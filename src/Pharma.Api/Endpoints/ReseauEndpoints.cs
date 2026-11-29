@@ -32,6 +32,28 @@ internal static class ReseauEndpoints
             })
            .ExigerPermission(Permissions.ReseauRegler)
            .ExigerPack(PacksOffre.MultiOfficines);
+
+        // Lot RS2 (scripts 179 et central 046) : stock du groupe du titulaire ; qui a consulté mon stock
+        g.MapGet("/groupe", async (long produitId, int? quantite, ChercherStockGroupe c, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var r = await c.ExecuterAsync(produitId, quantite ?? 1, user.UtilisateurId(), ct);
+                return Results.Ok(new StockGroupeDto(r.Produit, r.Quantite, r.Officines.Select(o => new DisponibiliteReseauDto(o.Officine, o.Nom, o.Telephone,
+                    o.WilayaCode, o.Commune, o.Resultat, o.Quantite, o.PeremptionProche,
+                    o.MajLeUtc is { } m ? new DateTimeOffset(DateTime.SpecifyKind(m, DateTimeKind.Utc)) : null)).ToList(),
+                    DateTime.SpecifyKind(r.ReponduLeUtc, DateTimeKind.Utc), r.DeLaMemoire));
+            })
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
+        g.MapGet("/consultations", async (int? page, int? taille, ConsulterConsultationsReseau c, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var p = await c.ExecuterAsync(Pharma.Application.Commun.DemandePage.Lire(page, Math.Clamp(taille ?? 20, 10, 100)), user.UtilisateurId(), ct);
+                return Results.Ok(new PageDto<ConsultationReseauDto>(p.Lignes.Select(l => new ConsultationReseauDto(
+                    new DateTimeOffset(DateTime.SpecifyKind(l.LeUtc, DateTimeKind.Utc)), l.Officine, l.Cercle, l.Cle, l.QuantiteDemandee, l.Resultat)).ToList(),
+                    p.Total, p.Numero, p.Taille));
+            })
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
     }
 
     private static ReglagesReseauDto VersDto(ReglagesReseau r) => new(

@@ -47,6 +47,8 @@ public interface IReseauDepot
     /// <summary>Localisation et adhésions enregistrées ensemble (tout ou rien), auteur et date posés sur chaque cercle.</summary>
     Task EnregistrerAsync(ReglagesReseau reglages, long utilisateurId, CancellationToken ct = default);
     Task<bool> WilayaConnueAsync(string code, CancellationToken ct = default);
+    /// <summary>Produit de cette officine pour une recherche dans le réseau (lot RS2) ; null s'il n'existe pas.</summary>
+    Task<ProduitReseau?> ProduitAsync(long produitId, CancellationToken ct = default) => Task.FromResult<ProduitReseau?>(null);
 }
 
 /// <summary>Règles des réglages du réseau, testées sans base (les contraintes du script 178 les reprennent).</summary>

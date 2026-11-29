@@ -1,0 +1,80 @@
+using Npgsql;
+using NpgsqlTypes;
+using Pharma.Shared;
+
+namespace Pharma.Cloud.Api.Reseau;
+
+/// <summary>
+/// Réseau d'officines, stock du groupe du titulaire (lot RS2, script central 046) : recherche d'un produit dans les autres officines du
+/// groupe et journal des consultations du stock de l'officine. Officine = celle du certificat (posée par l'API puis revérifiée par la
+/// base), jamais un champ de la demande. Toutes les règles (groupe, réciprocité, restrictions, limites, journal) sont dans la base.
+/// </summary>
+public static class ReseauPoste
+{
+    public static async Task<ReponseReseauGroupeDto> RechercherGroupeAsync(NpgsqlDataSource db, Guid officine, string certificat,
+        DemandeReseauGroupeDto d, CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        var lignes = new List<DisponibiliteReseauDto>();
+        var statut = "ok";
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT statut, officine_id, nom, telephone, wilaya_code, commune, resultat, quantite, peremption_proche, maj_le
+            FROM cloud_poste_reseau_groupe($1, $2, $3, $4)
+            """, cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Borne(d.NumEnregistrement) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Borne(d.CodeBarre) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.AddWithValue(d.Quantite);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                statut = r.GetString(0);
+                if (statut != "ok") break;
+                lignes.Add(new DisponibiliteReseauDto(r.GetGuid(1), r.IsDBNull(2) ? "Officine" : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3),
+                    r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6),
+                    r.IsDBNull(7) ? null : r.GetInt32(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateOnly>(8),
+                    r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9)));
+            }
+        }
+        await tx.CommitAsync(ct);
+        return new ReponseReseauGroupeDto(statut, lignes);
+    }
+
+    public static async Task<PageConsultationsReseauDto> ConsultationsAsync(NpgsqlDataSource db, Guid officine, string certificat, int page,
+        int taille, CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        var lignes = new List<ConsultationReseauDto>();
+        long total = 0;
+        await using (var cmd = new NpgsqlCommand(
+            "SELECT total, le, officine, cercle, cle, quantite_demandee, resultat FROM cloud_poste_reseau_consultations($1, $2, $3)", cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            cmd.Parameters.AddWithValue(page);
+            cmd.Parameters.AddWithValue(taille);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                total = r.GetInt64(0);
+                lignes.Add(new ConsultationReseauDto(r.GetFieldValue<DateTimeOffset>(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3),
+                    r.GetString(4), r.GetInt32(5), r.GetString(6)));
+            }
+        }
+        await tx.CommitAsync(ct);
+        return new PageConsultationsReseauDto(total, lignes);
+    }
+
+    private static string? Borne(string? s) => s is { Length: > 0 and <= 100 } ? s : null;
+
+    private static async Task PoserOfficineAsync(NpgsqlConnection cnx, NpgsqlTransaction tx, Guid officine, CancellationToken ct)
+    {
+        await using var poser = new NpgsqlCommand("SELECT set_config('app.officine_id', $1, true)", cnx, tx);
+        poser.Parameters.AddWithValue(officine.ToString("D"));
+        await poser.ExecuteScalarAsync(ct);
+    }
+}

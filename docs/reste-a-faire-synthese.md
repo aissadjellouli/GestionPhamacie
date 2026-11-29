@@ -60,15 +60,16 @@ Point d'avancement du 2026-11-26 (soir) : lot 2 (scripts 168 à 171 : réception
     toutes les wilayas ; types de réseaux proposés (groupe d'officines, national, région, wilaya, daïra, commune, personnalisé : questions
     sur les régions et les référentiels daïras/communes dans `besoin.md`) ; nom retenu « réseau d'entraide », nommé par ses membres,
     public ou privé (propositions N1 à N4 à valider) ; réseaux par défaut (national, région, wilaya, daïra, commune) visibles et proposés
-    à tous, entrée après signature de la charte (sanction d'un membre de ces réseaux à décider) ; localisation obligatoire pour entrer dans un réseau (wilaya au moins, fait).
-  - [x] **RS1 socle fait le 2026-11-29 (non commité)** : script 178 (localisation de la pharmacie, `reseau_adhesion` montante clé
+    à tous, entrée après signature de la charte ; sanction dans ces réseaux : suspension automatique, puis décision de l'éditeur en cas de récidive (« a + c ») ; N1 à N4 validés ; adhésion aux réseaux par défaut facultative ; rappel à l'ordre avant toute exclusion,
+    plaintes vérifiées dans les journaux du central (confirmées ou infirmées, abus du plaignant comme du mis en cause : V1 à V5 à valider) ; localisation obligatoire pour entrer dans un réseau (wilaya au moins, fait).
+  - [x] **RS1 socle fait le 2026-11-29, commité en `264bbc0`** (à pousser par l'utilisateur, avec `c301cd5` et `615588b`) : script 178 (localisation de la pharmacie, `reseau_adhesion` montante clé
     `cercle`, droit `reseau.regler`) passé sur dev et test (sauvegardes `*-avant-178-*`), init et seed à jour ; central : `002` régénéré,
     `036` et `045` (résumé `reseau_disponibilite`, aucun droit direct, recalcul par déclencheurs) passés sur `pharmacie_cloud_dev`
     (sauvegarde `pharmacie_cloud_dev-avant-045-*`, 332 lignes calculées) ; écran Administration › Réseau d'officines (pack G), mesuré
     0 px en 1 366 × 768 et 1 536 × 890, clair et sombre ; enregistrement et refus essayés sur le poste (état de `pharmacie_test` remis).
     Tests : application 2 274, SQL 90, architecture 767, central 163. Constat : la 1re version du 178 inscrivait les 3 lignes de départ
     avec la clé `id` (corrigé : clé `cercle`) ; sur dev et test, ces 3 lignes déjà en file gardent une clé vide, sans effet au central
-    (clé à une colonne lue dans les données). **Suivant : RS2 (stock du groupe) sur « go RS2 ».**
+    (clé à une colonne lue dans les données). **RS2 fait et commité le 2026-11-29** : script 179 (droit `reseau.consulter`) passé sur dev et test ; central `046` (résumés `reseau_cercle` et `reseau_officine`, journal `reseau_consultation`, recherche dans le groupe et consultations) passé sur `pharmacie_cloud_dev` (sauvegarde `pharmacie_cloud_dev-avant-046-*`), tests SQL au vert ; routes de l'API centrale `/api/v1/reseau/groupe` et `/consultations` ; écran Stock › Réseau d'officines (0 px, clair et sombre). **Non essayé avec un vrai central** (aucun central relié à `pharmacie_test`) : à faire avec l'essai à deux serveurs ou le central de développement. Ensuite : référentiel des wilayas, daïras et communes (textes officiels, « go » donné).
   - Q8 : application patient : application mobile (Android, iOS), page web, ou les deux ?
   - Q9 : application patient : réservation incluse ? envoi de la photo d'ordonnance inclus ?
   - Q10 : application patient : gratuite pour le patient ? payante pour l'officine (option) ?

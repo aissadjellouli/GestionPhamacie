@@ -131,7 +131,7 @@ Faite à partir des 275 fonctionnalités de [fonctionnalites.md](fonctionnalites
 | D | `/tresorerie`, `/suivi-dettes`, `/financements`, `/pilotage/financier` ; facture à une entreprise ou un organisme | facture à un patient, rapports |
 | E | `/pilotage`, rapport quotidien envoyé tout de suite | alertes de sécurité |
 | F | réglages `/admin/second-serveur` (consultation permise) | vigie et bascule de la paire déjà installée |
-| G | activation, envoi, rechargement, réglages (sauf désactiver), supervision, accès à distance, nouvelle époque de `/admin/synchronisation` ; réglages du réseau d'officines `/api/reseau/reglages` (2026-11-29) | statut, ordres reçus et leurs résultats, désactivation de la synchronisation (2026-11-27) |
+| G | activation, envoi, rechargement, réglages (sauf désactiver), supervision, accès à distance, nouvelle époque de `/admin/synchronisation` ; réglages du réseau d'officines `/api/reseau/reglages`, stock du groupe `/api/reseau/groupe` et consultations `/api/reseau/consultations` (2026-11-29) | statut, ordres reçus et leurs résultats, désactivation de la synchronisation (2026-11-27) |
 | H | `/ordonnances/analyser`, `/ordonnances/scans` (OCR) | lecture manuelle de l'ordonnance |
 
 **Limites connues** : le quota de **scanners mobiles** n'est pas compté (aucun registre des téléphones : seul le pack B ouvre `/mobile`) ;

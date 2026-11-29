@@ -150,6 +150,8 @@ builder.Services.AddSingleton<Pharma.Application.Synchronisation.IFormatLotSync,
 builder.Services.AddSingleton<Pharma.Api.Synchronisation.ClientServeurCentralHttp>();
 builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientServeurCentral>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientChargementCentral>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+// Réseau d'officines (lot RS2) : même client, même certificat que la synchronisation
+builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseau>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddScoped<Pharma.Application.Synchronisation.ITelechargementReferentiel, Pharma.Api.Synchronisation.TelechargementReferentielHttp>();
 if (veille)
 {

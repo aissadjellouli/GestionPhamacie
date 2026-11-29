@@ -55,4 +55,6 @@ public static class Permissions
     public const string SynchronisationSuivre = "sync.suivre";
     /// <summary>Régler la localisation de la pharmacie et le partage du stock avec le réseau d'officines (script 178, titulaire par défaut).</summary>
     public const string ReseauRegler = "reseau.regler";
+    /// <summary>Chercher un produit dans le stock des autres officines du réseau et voir qui a consulté le stock (script 179, titulaire par défaut).</summary>
+    public const string ReseauConsulter = "reseau.consulter";
 }

@@ -328,6 +328,10 @@ public static class DependencyInjection
         // Réseau d'officines, socle (lot RS1, script 178)
         services.AddScoped<Reseau.ConsulterReseau>();
         services.AddScoped<Reseau.ModifierReseau>();
+        // Stock du groupe du titulaire (lot RS2) : dernière réponse gardée si le central est injoignable
+        services.AddSingleton<Reseau.MemoireStockGroupe>();
+        services.AddScoped<Reseau.ChercherStockGroupe>();
+        services.AddScoped<Reseau.ConsulterConsultationsReseau>();
         // Synchronisation, lot S6 : chargement complet (activation, demande, réactivation, lots manquants)
         services.AddSingleton<Synchronisation.SuiviChargementSync>();
         services.AddScoped<Synchronisation.ChargementCompletSync>();

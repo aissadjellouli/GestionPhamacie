@@ -12,7 +12,7 @@ namespace Pharma.Api.Synchronisation;
 /// épinglée, jeton court (10 min) redemandé avant expiration. Initié par l'officine seulement (aucun port entrant). Aucune donnée
 /// personnelle dans les messages d'erreur rendus (codes et motifs du serveur central).
 /// </summary>
-public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogger<ClientServeurCentralHttp> logger) : IClientServeurCentral, IClientChargementCentral
+public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogger<ClientServeurCentralHttp> logger) : IClientServeurCentral, IClientChargementCentral, Pharma.Application.Reseau.IClientReseau
 {
     private static readonly TimeSpan Delai = TimeSpan.FromSeconds(60);
     private readonly SemaphoreSlim verrou = new(1, 1);
@@ -211,6 +211,26 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
     public async Task<int> RetirerCompteDistantAsync(string adresse, string compte, CancellationToken ct = default) =>
         (await PosterAsync<DemandeRetraitCompteDistantDto, ReponseCompteDistantDto>(adresse, "api/v1/acces-distants/retrait",
             new DemandeRetraitCompteDistantDto(compte), ct)).OrdresAnnules;
+
+    /// <summary>Lot RS2 : recherche dans le stock du groupe du titulaire (POST /api/v1/reseau/groupe) ; aucun nom de patient, aucun prix.</summary>
+    public async Task<Pharma.Application.Reseau.ReponseGroupeSync> RechercherGroupeAsync(string adresse, string? numEnregistrement, string? codeBarre,
+        int quantite, CancellationToken ct = default)
+    {
+        var r = await PosterAsync<DemandeReseauGroupeDto, ReponseReseauGroupeDto>(adresse, "api/v1/reseau/groupe",
+            new DemandeReseauGroupeDto(numEnregistrement, codeBarre, quantite), ct);
+        return new Pharma.Application.Reseau.ReponseGroupeSync(r.Statut, (r.Officines ?? []).Select(o => new Pharma.Application.Reseau.DisponibiliteGroupe(
+            o.Officine, o.Nom, o.Telephone, o.WilayaCode, o.Commune, o.Resultat, o.Quantite, o.PeremptionProche, o.MajLe?.UtcDateTime)).ToList());
+    }
+
+    /// <summary>Lot RS2 : qui a consulté le stock de cette officine (GET /api/v1/reseau/consultations), page par page.</summary>
+    public async Task<Pharma.Application.Commun.Page<Pharma.Application.Reseau.ConsultationReseau>> ConsultationsAsync(string adresse,
+        Pharma.Application.Commun.DemandePage page, CancellationToken ct = default)
+    {
+        var r = await LireGetAsync<PageConsultationsReseauDto>(adresse, $"api/v1/reseau/consultations?page={page.Page}&taille={page.Taille}", ct);
+        return new Pharma.Application.Commun.Page<Pharma.Application.Reseau.ConsultationReseau>((r?.Lignes ?? []).Select(c =>
+            new Pharma.Application.Reseau.ConsultationReseau(c.Le.UtcDateTime, c.Officine, c.Cercle, c.Cle, c.QuantiteDemandee, c.Resultat)).ToList(),
+            (int)Math.Min(int.MaxValue, r?.Total ?? 0), page.Page, page.Taille);
+    }
 
     private async Task<T> LireGetAsync<T>(string adresse, string route, CancellationToken ct)
     {

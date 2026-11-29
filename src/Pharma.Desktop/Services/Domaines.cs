@@ -49,6 +49,8 @@ public static class Domaines
             new("Registre des psychotropes", "stock/registre", ["stock/registre"], ["psychotropes.registre"]),
             new("Étiquettes internes", "stock/etiquettes", ["stock/etiquettes"], ["stock.consulter", "achats.receptionner"]),
             new("Traçabilité et rappel de lot", "tracabilite", ["tracabilite"], []),
+            // Réseau d'officines (lot RS2, 2026-11-29) : stock des autres officines du groupe, qui a consulté mon stock
+            new("Réseau d’officines", "reseau", ["reseau"], ["reseau.consulter"]),
         ]),
         new("achats", "Achats", 'H', [new("Achats", "achats", ["achats"], ["achats.commander", "achats.receptionner", "achats.retour_fournisseur"])]),
         new("finances", "Finances", 'F',

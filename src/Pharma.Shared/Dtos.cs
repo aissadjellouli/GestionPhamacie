@@ -1263,3 +1263,5 @@ public sealed record AdhesionReseauDto(string Cercle, bool Actif, string Niveau,
 /// <summary>Localisation de la pharmacie pour la recherche par zone (rayon en km, sinon commune, sinon wilaya).</summary>
 public sealed record LocalisationPharmacieDto(string? WilayaCode, string? Commune, decimal? Latitude, decimal? Longitude);
 public sealed record ReglagesReseauDto(LocalisationPharmacieDto Localisation, List<AdhesionReseauDto> Adhesions);
+/// <summary>Stock du groupe du titulaire (lot RS2) : réponse du serveur central, ou dernière réponse gardée (DeLaMemoire) avec son heure.</summary>
+public sealed record StockGroupeDto(string Produit, int Quantite, List<DisponibiliteReseauDto> Officines, DateTime ReponduLe, bool DeLaMemoire);

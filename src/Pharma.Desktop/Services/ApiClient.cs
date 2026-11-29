@@ -1013,6 +1013,12 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         (await EnvoyerCorpsAsync<TauxTvaDefautRequete, object>(HttpMethod.Put, $"api/fiscal/taux-tva/categories/{Uri.EscapeDataString(code)}", new(taux))).Item2;
     public async Task<string?> EnregistrerParametreFiscalAsync(ParametreFiscalDto d) =>
         (await EnvoyerCorpsAsync<ParametreFiscalDto, object>(HttpMethod.Put, "api/fiscal/parametres", d)).Item2;
+    // Réseau d'officines, stock du groupe (lot RS2) : recherche et journal des consultations
+    public Task<(StockGroupeDto?, string?)> StockGroupeAsync(long produitId, int quantite) =>
+        GetAsync<StockGroupeDto?>($"api/reseau/groupe?produitId={produitId}&quantite={quantite}", null);
+    public Task<(PageDto<ConsultationReseauDto>?, string?)> ConsultationsReseauAsync(int page, int taille) =>
+        GetAsync<PageDto<ConsultationReseauDto>?>($"api/reseau/consultations?page={page}&taille={taille}", null);
+
     // Réseau d'officines, socle (lot RS1, script 178)
     public Task<(ReglagesReseauDto?, string?)> ReglagesReseauAsync() => GetAsync<ReglagesReseauDto?>("api/reseau/reglages", null);
     public async Task<string?> EnregistrerReglagesReseauAsync(ReglagesReseauDto d) =>

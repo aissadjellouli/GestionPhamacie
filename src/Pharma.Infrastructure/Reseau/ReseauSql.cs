@@ -66,6 +66,16 @@ public sealed class ReseauSql(NpgsqlDataSource db) : IReseauDepot
         await tx.CommitAsync(ct);
     }
 
+    public async Task<ProduitReseau?> ProduitAsync(long produitId, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT id, nom_commercial, num_enregistrement, code_barre FROM produit WHERE id = $1");
+        cmd.Parameters.AddWithValue(produitId);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct)
+            ? new ProduitReseau(r.GetInt64(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3))
+            : null;
+    }
+
     public async Task<bool> WilayaConnueAsync(string code, CancellationToken ct = default)
     {
         await using var cmd = db.CreateCommand("SELECT EXISTS (SELECT 1 FROM wilaya WHERE code = $1)");

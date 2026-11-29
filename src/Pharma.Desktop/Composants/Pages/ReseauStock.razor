@@ -1,0 +1,226 @@
+@page "/reseau"
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject HistoriqueNavigation Historique
+
+@* Réseau d'officines, stock du groupe du titulaire (lot RS2, scripts 179 et central 046 ; décisions du titulaire des 2026-11-28 et
+   2026-11-29) : chercher un produit, pour une quantité souhaitée, dans les autres officines du groupe ; voir qui a consulté le stock de
+   l'officine. Tout passe par le serveur central (pack G) ; central injoignable : dernière réponse gardée, avec son heure. Droit
+   « reseau.consulter ». Jamais de prix d'achat, fournisseur, vente, patient ni médecin. Écran fixe. *@
+<div class="page page-serree avec-menu">
+    <NavDomaine Libelle="Écrans du stock" />
+    <div class="contenu-rubrique">
+        <div class="titre-page">
+            <div>
+                <h1>Réseau d’officines<AideEcran Cle="reseau" /></h1>
+                <OptionNonIncluse Pack="G" />
+                <p class="sous-titre">Stock de vos autres officines (groupe du titulaire), par le serveur central</p>
+            </div>
+            <div class="actions" role="group" aria-label="Rubriques">
+                <button type="button" class="btn @(rubrique == "chercher" ? "btn-principal" : null)" @onclick="@(() => rubrique = "chercher")">Chercher un produit</button>
+                <button type="button" class="btn @(rubrique == "consultations" ? "btn-principal" : null)" @onclick="OuvrirConsultationsAsync">Qui a consulté mon stock</button>
+            </div>
+        </div>
+
+        @if (!Session.A("reseau.consulter"))
+        {
+            <div class="erreur" role="alert">Le droit « Chercher dans le stock du réseau » est nécessaire pour cet écran.</div>
+        }
+        else if (rubrique == "chercher")
+        {
+            <section class="panneau" aria-labelledby="t-chercher">
+                <h2 id="t-chercher">Produit et quantité souhaitée</h2>
+                <div class="ligne-champs">
+                    <div class="champ" style="flex: 3 1 320px">
+                        <label for="r-produit">Produit (nom, DCI ou code-barres, puis Entrée)</label>
+                        <input id="r-produit" data-champ="produit" @bind="texte" @onkeyup="ToucheProduitAsync" placeholder="Ex. Amoxypen 1 g" autocomplete="off" />
+                    </div>
+                    <div class="champ" style="flex: 0 1 140px">
+                        <label for="r-quantite">Boîtes souhaitées</label>
+                        <input id="r-quantite" data-champ="quantite" inputmode="numeric" @bind="quantite" />
+                    </div>
+                    <div class="champ" style="flex: 0 0 auto; justify-content: flex-end">
+                        <button type="button" class="btn btn-principal" disabled="@(produit is null || enCours)" @onclick="ChercherAsync">Chercher</button>
+                    </div>
+                </div>
+                @if (suggestions.Count > 0)
+                {
+                    <ul class="suggestions-reseau" role="listbox" aria-label="Produits trouvés">
+                        @foreach (var p in suggestions)
+                        {
+                            <li><button type="button" class="lien-bouton" @onclick="() => Choisir(p)">@p.NomCommercial @(p.Dosage) @(p.Forme) · stock ici : @p.Stock</button></li>
+                        }
+                    </ul>
+                }
+                @if (produit is not null) { <p class="detail" style="margin: 0">Produit choisi : <strong>@produit.NomCommercial</strong></p> }
+            </section>
+
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            @if (resultat is { DeLaMemoire: true } m)
+            {
+                <div class="bandeau-attention" role="status">Serveur central injoignable : dernière réponse reçue le @m.ReponduLe.ToLocalTime().ToString("dd/MM à HH:mm").</div>
+            }
+            @if (resultat is { } r)
+            {
+                <section class="panneau cadre-unique" aria-labelledby="t-resultat">
+                    <h2 id="t-resultat">@r.Produit · @r.Quantite boîte(s) souhaitée(s) <span class="detail">· réponse du @r.ReponduLe.ToLocalTime().ToString("HH:mm")</span></h2>
+                    @if (r.Officines.Count == 0)
+                    {
+                        <p class="detail" style="margin: 0">Aucune autre officine du groupe ne partage son stock (cercle « Groupe du titulaire » à activer sur chacune).</p>
+                    }
+                    else
+                    {
+                        <div class="tableau-cadre">
+                            <table class="tableau">
+                                <thead><tr><th scope="col">Officine</th><th scope="col">Lieu</th><th scope="col">Téléphone</th><th scope="col">Réponse</th><th scope="col">Péremption la plus proche</th><th scope="col">Stock à jour du</th></tr></thead>
+                                <tbody>
+                                    @foreach (var o in r.Officines)
+                                    {
+                                        <tr>
+                                            <th scope="row">@o.Nom</th>
+                                            <td>@Lieu(o)</td>
+                                            <td>@(o.Telephone ?? "—")</td>
+                                            <td class="@(o.Resultat is "quantite" or "disponible" ? null : "detail")">@Reponse(o, r.Quantite)</td>
+                                            <td>@(o.PeremptionProche?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                            <td>@(o.MajLe?.ToLocalTime().ToString("dd/MM HH:mm") ?? "—")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </section>
+            }
+        }
+        else
+        {
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            <section class="panneau cadre-defilant" aria-labelledby="t-consultations">
+                <h2 id="t-consultations">Qui a consulté mon stock <span class="detail">· journal tenu par le serveur central</span></h2>
+                <div class="tableau-cadre">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Quand</th><th scope="col">Officine</th><th scope="col">Cercle</th><th scope="col">Produit (clé)</th><th scope="col">Quantité demandée</th><th scope="col">Réponse donnée</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in consultations)
+                            {
+                                <tr>
+                                    <td>@c.Le.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td>@(c.Officine ?? "Officine non nommée")</td>
+                                    <td>@(c.Cercle == "groupe" ? "Groupe du titulaire" : c.Cercle)</td>
+                                    <td>@c.Cle</td>
+                                    <td>@c.QuantiteDemandee</td>
+                                    <td>@ReponseDonnee(c.Resultat)</td>
+                                </tr>
+                            }
+                            @if (consultations.Count == 0 && !enCours) { <tr><td colspan="6" class="detail">Aucune consultation de votre stock.</td></tr> }
+                        </tbody>
+                    </table>
+                </div>
+                <Pagination Total="totalConsultations" Numero="pageConsultations" Taille="tailleConsultations" Libelle="Pages des consultations" OnChange="p => ChargerConsultationsAsync(p.Numero, p.Taille)" />
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    private string rubrique = "chercher";
+    private string? texte;
+    private string quantite = "1";
+    private ProduitDto? produit;
+    private List<ProduitDto> suggestions = [];
+    private StockGroupeDto? resultat;
+    private bool enCours;
+    private string? erreur;
+    private List<ConsultationReseauDto> consultations = [];
+    private int totalConsultations, pageConsultations = 1, tailleConsultations = 20;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // « ← Retour » : rubrique et page du journal des consultations retrouvées telles qu'elles étaient
+        Historique.Suivre("reseau", e =>
+        {
+            e.Mettre("rubrique", rubrique); e.Mettre("page", pageConsultations); e.Mettre("taille", tailleConsultations);
+        });
+        var retour = Historique.Restaurer("reseau");
+        if (retour?.Texte("rubrique") == "consultations" && Session.A("reseau.consulter"))
+        {
+            rubrique = "consultations";
+            await ChargerConsultationsAsync(retour.Entier("page") ?? 1, retour.Entier("taille") ?? tailleConsultations);
+        }
+    }
+
+    private async Task ToucheProduitAsync(KeyboardEventArgs k)
+    {
+        if (k.Key != "Enter" || string.IsNullOrWhiteSpace(texte)) return;
+        erreur = null;
+        var (liste, e) = await Api.RechercherProduitsAsync(texte.Trim());
+        erreur = e;
+        suggestions = liste.Take(8).ToList();
+        if (suggestions.Count == 1) Choisir(suggestions[0]);
+        else if (suggestions.Count == 0 && e is null) erreur = "Aucun produit trouvé.";
+    }
+
+    private void Choisir(ProduitDto p)
+    {
+        (produit, texte, suggestions, resultat) = (p, p.NomCommercial, [], null);
+    }
+
+    private async Task ChercherAsync()
+    {
+        if (produit is null) return;
+        erreur = null;
+        if (!int.TryParse(quantite?.Trim(), out var q)) { erreur = "Boîtes souhaitées : nombre entier attendu."; return; }
+        enCours = true;
+        try
+        {
+            var (r, e) = await Api.StockGroupeAsync(produit.Id, q);
+            (resultat, erreur) = (r, e);
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task OuvrirConsultationsAsync()
+    {
+        rubrique = "consultations";
+        erreur = null;
+        await ChargerConsultationsAsync(1, tailleConsultations);
+    }
+
+    private async Task ChargerConsultationsAsync(int page, int taille)
+    {
+        enCours = true;
+        try
+        {
+            var (p, e) = await Api.ConsultationsReseauAsync(page, taille);
+            erreur = e;
+            if (p is not null) (consultations, totalConsultations, pageConsultations, tailleConsultations) = (p.Lignes.ToList(), p.Total, p.Numero, p.Taille);
+        }
+        finally { enCours = false; }
+    }
+
+    private static string Lieu(DisponibiliteReseauDto o) =>
+        string.Join(" · ", new[] { o.Commune, o.WilayaCode is { } w ? $"wilaya {w}" : null }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } l ? l : "—";
+
+    /// <summary>Texte de la réponse d'une officine (le stock réel n'est montré que si elle l'a choisi : quantité exacte).</summary>
+    internal static string Reponse(DisponibiliteReseauDto o, int demande) => o.Resultat switch
+    {
+        "quantite" => o.Quantite is > 0 and var n ? $"{n} boîte(s) disponible(s)" : "Aucune boîte disponible",
+        "disponible" => $"Disponible ({demande} boîte(s))",
+        "indisponible" => $"Pas {demande} boîte(s) disponible(s)",
+        "plafond" => "Quantité au-dessus de ce que cette officine accepte par recherche",
+        "limite" => "Recherches du jour épuisées chez cette officine",
+        "exclu" => "Produit non partagé par cette officine",
+        _ => o.Resultat
+    };
+
+    private static string ReponseDonnee(string r) => r switch
+    {
+        "quantite" => "Quantité exacte",
+        "disponible" => "Disponible",
+        "indisponible" => "Pas disponible",
+        "plafond" => "Refus : au-dessus du plafond",
+        "limite" => "Refus : limite du jour",
+        "exclu" => "Produit non partagé",
+        _ => r
+    };
+}

@@ -1069,6 +1069,8 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .ligne-champs { display: flex; flex-wrap: wrap; gap: 12px 16px; }
 .ligne-champs > .champ { flex: 1 1 200px; min-width: 0; }
 input.nombre-court { width: 9ch; }
+/* Réseau d'officines (RS2) : produits trouvés, à choisir (8 au plus) */
+.suggestions-reseau { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow-y: auto; }
 /* Trois cercles affichés en entier, sans cadre défilant (cadre-unique) : cellules resserrées */
 .reseau-cercles .tableau { min-width: 0; }
 .reseau-cercles .tableau th, .reseau-cercles .tableau td { padding: 6px 10px; }

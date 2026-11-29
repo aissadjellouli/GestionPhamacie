@@ -365,3 +365,16 @@ public sealed record PageOrdresCentrauxDto(PageDto<OrdreCentralDto> Page, int AC
 public sealed record ConfirmerOrdreCentralDto(string? MotDePasse, string? MotDePasseTitulaire = null);
 
 public sealed record RefuserOrdreCentralDto(string? Motif, string? MotDePasseTitulaire = null);
+
+// ---- Réseau d'officines, stock du groupe du titulaire (lot RS2, script central 046) ----
+/// <summary>API centrale, POST /api/v1/reseau/groupe : produit (n° d'enregistrement et code-barres de l'officine qui cherche) et quantité
+/// souhaitée (1 à 999). L'officine est celle du certificat client, jamais un champ de la demande.</summary>
+public sealed record DemandeReseauGroupeDto(string? NumEnregistrement, string? CodeBarre, int Quantite);
+/// <summary>Une officine du groupe : résultat quantite (Quantite = boîtes utilisables), disponible, indisponible, plafond, limite ou exclu.</summary>
+public sealed record DisponibiliteReseauDto(Guid Officine, string Nom, string? Telephone, string? WilayaCode, string? Commune, string Resultat,
+    int? Quantite, DateOnly? PeremptionProche, DateTimeOffset? MajLe);
+/// <summary>Statut : ok, non_adherent (le groupe n'est pas activé ici : réciprocité), produit_sans_cle, quantite_invalide.</summary>
+public sealed record ReponseReseauGroupeDto(string Statut, List<DisponibiliteReseauDto> Officines);
+/// <summary>Consultation du stock de cette officine par une autre (Officine : nommée dans le groupe du titulaire).</summary>
+public sealed record ConsultationReseauDto(DateTimeOffset Le, string? Officine, string Cercle, string Cle, int QuantiteDemandee, string Resultat);
+public sealed record PageConsultationsReseauDto(long Total, List<ConsultationReseauDto> Lignes);

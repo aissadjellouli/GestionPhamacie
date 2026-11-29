@@ -126,6 +126,7 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/cloud/042_deconnexion_motif_inactivite.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) |
 | `database/cloud/043_regles_rattachement_ordres_central.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) |
 | `database/cloud/044_ordre_activation_offre.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) |
+| `database/cloud/046_reseau_groupe.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `045` |
 | `database/cloud/045_reseau_disponibilite.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `002` régénéré et `036` repassés |
 | `database/cloud/tests/001_base_centrale_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/003_chargement_complet_officine_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
@@ -171,6 +172,7 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/cloud/tests/043_regles_rattachement_ordres_central_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/044_ordre_activation_offre_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/045_reseau_disponibilite_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
+| `database/cloud/tests/046_reseau_groupe_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/data/900_donnees_demo.sql` | Jamais en production : données fictives de démonstration |
 | `database/data/901_complement_sintrom.sql` | Jamais en production : données fictives de démonstration |
 | `database/data/902_emplacements_demo.sql` | Jamais en production : données fictives de démonstration |

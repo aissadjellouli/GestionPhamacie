@@ -220,6 +220,26 @@ public static class PointsEntree
             catch (ReponseCentraleVideException v) { return AnomalieBase(lf, appelant.Officine, v); }
         }).RequireRateLimiting("officine");
 
+        // Lot RS2 (script 046) : stock du groupe du titulaire. Officine = celle du certificat et du jeton, jamais un champ de la demande ;
+        // règles (groupe, réciprocité, restrictions, limites) et journal des consultations dans la base ; aucun nom de patient, aucun prix.
+        v1.MapPost("/reseau/groupe", async (DemandeReseauGroupeDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Reseau.ReseauPoste.RechercherGroupeAsync(db, appelant.Officine, appelant.EmpreinteCertificat, d, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+        }).RequireRateLimiting("officine");
+
+        v1.MapGet("/reseau/consultations", async (int? page, int? taille, HttpContext ctx, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Reseau.ReseauPoste.ConsultationsAsync(db, appelant.Officine, appelant.EmpreinteCertificat, page ?? 1, taille ?? 20, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+        }).RequireRateLimiting("officine");
+
         v1.MapPost("/acces-distants/droits", async (DemandeDroitsCompteDistantDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
         {
             var (appelant, refus) = await AppelantAsync(ctx, ct);

@@ -1378,6 +1378,7 @@ Valeurs posées à la première installation ; le titulaire peut ensuite les cha
 | `admin.sauvegardes` | Gérer les sauvegardes | ✔ | – | – | – |
 | `reprise.doublons` | Valider les doublons d'import (2026-11-15, script 093) | ✔ | ✔ | – | – |
 | `sync.suivre` | Voir le bandeau de synchronisation (2026-11-16, script 140) ; à donner aux rôles choisis | ✔ | – | – | – |
+| `reseau.consulter` | Chercher un produit dans le stock des autres officines du réseau et voir qui a consulté le stock (2026-11-29, script 179) | ✔ | – | – | – |
 | `reseau.regler` | Régler la localisation de la pharmacie et le partage du stock avec le réseau d'officines (2026-11-29, script 178) ; sensible | ✔ | – | – | – |
 
 Sources : `database/init/seed_referentiel.sql`, `src/Pharma.Domain/Securite/Permissions.cs`. 36 permissions depuis le script 093 (35 depuis le script 085, 34 depuis le script 071), dont 3 réglées par personne (`caisse.remise`, `stock.donner`, `caisse.remises_auto`) ; `docs/securite-et-droits.md` est à jour (2026-11-14).
@@ -3089,3 +3090,25 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
   comportement signalé (paliers : avertissement, suspension 7 jours, vote de 72 h secret, droit de réponse), exclu notifié par le central.
 — `database/migration/178_reseau_officines_socle.sql`, `database/cloud/045_reseau_disponibilite.sql`, `src/Pharma.Application/Reseau/ReglagesReseau.cs`,
 `src/Pharma.Api/Endpoints/ReseauEndpoints.cs`, `src/Pharma.Desktop/Composants/Pages/AdminReseau.razor`
+### Stock du groupe du titulaire (lot RS2, 2026-11-29, scripts 179 et central 046)
+
+- **Recherche** (Stock › Réseau d'officines, droit `reseau.consulter`, titulaire par défaut ; pack G) : un produit de l'officine et la
+  **quantité souhaitée** (1 à 999 boîtes) ; recherche dans les **autres officines du même titulaire** (rattachées au même compte titulaire
+  actif des écrans du central) qui ont activé le cercle « Groupe du titulaire ». La clé produit commune est le n° d'enregistrement, sinon
+  le code-barres ; un produit sans l'un ni l'autre ne se cherche pas (message clair, aucun appel).
+- **Réciprocité** : l'officine qui cherche doit elle-même avoir activé le groupe (sinon « Activez d'abord le cercle Groupe du titulaire »).
+- **Réponse de chaque officine**, selon SES réglages : par défaut la **quantité exacte** utilisable (stock moins la réserve, 0 par défaut
+  dans le groupe) et la péremption la plus proche ; si son titulaire l'a choisi : « disponible / pas disponible » pour la quantité demandée
+  (jamais la quantité), « au-dessus de ce que cette officine accepte par recherche » (plafond), « recherches du jour épuisées » (limite par
+  jour et par officine qui cherche), « produit non partagé » (psychotrope ou produit sensible exclu). Officine d'un autre titulaire :
+  jamais vue. Heure du stock (dernière mise à jour reçue par le central) affichée.
+- **Journal des consultations** au central : chaque réponse donnée à une officine (qui, produit, quantité demandée, réponse, refus compris)
+  est inscrite (ajout seul) ; « **Qui a consulté mon stock** » le montre à l'officine consultée, page par page (officine nommée dans le
+  groupe du titulaire). Les recherches comptées pour la limite du jour sont celles qui ont reçu une réponse (pas les refus).
+- **Serveur central injoignable** : la dernière réponse reçue pour ce produit et cette quantité (mémoire du serveur de l'officine, 200
+  recherches au plus) s'affiche avec son heure (« Serveur central injoignable : dernière réponse reçue le … ») ; sans réponse gardée,
+  message clair. Synchronisation non activée : « Synchronisation non activée : le réseau d'officines passe par le serveur central… ».
+- Jamais de prix d'achat, fournisseur, vente, patient ni médecin, ni dans la demande ni dans la réponse ; le serveur central applique
+  toutes les règles (fonctions `cloud_poste_reseau_groupe` et `cloud_poste_reseau_consultations`, certificat de l'officine revérifié).
+— `database/migration/179_reseau_officines_consulter.sql`, `database/cloud/046_reseau_groupe.sql`, `src/Pharma.Application/Reseau/StockGroupe.cs`,
+`src/Pharma.Cloud.Api/Reseau/ReseauPoste.cs`, `src/Pharma.Desktop/Composants/Pages/ReseauStock.razor`

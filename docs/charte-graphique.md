@@ -286,6 +286,8 @@ clair, 1 366 × 768 et 1 536 × 890, captures regardées) :
 
 **Vérifié le 2026-11-29 (réseau d'officines, lot RS1 ; poste sur `pharmacie_test`, titulaire, clair et sombre, 1 366 × 768 et 1 536 × 890 : 0 px de défilement de la page, aucun élément hors de la fenêtre)** : Administration › Réseau d'officines (`/admin/reseau`) : panneau de localisation (quatre champs sur une ligne) et tableau des trois cercles affiché en entier (`cadre-unique`, cellules et champs resserrés, noms des cercles sur une ligne) ; refus « Zone géographique : renseignez au moins la wilaya » signalé sur le champ, saisie gardée.
 
+**Vérifié le 2026-11-29 (réseau d'officines, lot RS2 ; même montage, 1 366 × 768 et 1 536 × 890, clair et sombre : 0 px de défilement de la page, aucun élément hors de la fenêtre)** : Stock › Réseau d'officines (`/reseau`) : rubrique « Chercher un produit » (champ produit avec 8 produits proposés au plus, boîtes souhaitées, « Chercher » ; refus « Synchronisation non activée » sous le panneau) et rubrique « Qui a consulté mon stock » (tableau paginé dans son cadre défilant). Tableau des réponses non montré (aucun serveur central réel relié à cette base) : à mesurer à l'essai avec le central.
+
 **Ajouté le 2026-11-16 (lot 8, à mesurer sur le poste)** : Administration › Psychotropes et antibiotiques
 (`/admin/psychotropes`, rubriques « Alertes du registre » : un tableau de 4 règles ; « Suivi des antibiotiques » : deux
 panneaux côte à côte, chaque tableau en cadre défilant et paginé). Registre : nouvelle rubrique « Alertes forcées »
