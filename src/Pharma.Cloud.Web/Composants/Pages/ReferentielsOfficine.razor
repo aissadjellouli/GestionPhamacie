@@ -1,0 +1,113 @@
+﻿@page "/mes-officines/{Id:guid}/referentiels"
+@inject DepotEcrans Depot
+
+<PageTitle>Référentiels · écrans du central</PageTitle>
+
+@* Script central 051 (lot RS3d, décisions R1 à R5 du 2026-11-29) : écarts entre les référentiels géographiques de l'officine (empreintes
+   envoyées une fois par jour) et la référence du central ; proposition de mise à jour (droit « ordres », code de confirmation), confirmée
+   par le titulaire sur le poste avec l'aperçu des changements ; ajouts et corrections seulement, une ligne utilisée n'est jamais retirée. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Référentiels</h1>
+            <p class="sous-titre">Régions, wilayas, daïras et communes de l'officine comparées à la référence du central@(Version is { } v ? $" (référence n° {v})" : "").</p>
+        </div>
+        <div class="actions">
+            @if (!Refuse)
+            {
+                <DemandeCode Retour="@($"/mes-officines/{Id}/referentiels")" />
+            }
+            <a class="btn btn-contour" href="@($"mes-officines/{Id}")">Tableau de bord</a>
+            <a class="btn btn-contour" href="mes-officines">Mes officines</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Ok" />
+    @if (Refuse)
+    {
+        <Message Erreur="referentiel_refuse" />
+    }
+    else
+    {
+        <div class="tableau-cadre">
+            <table class="tableau tableau-serre tableau-central">
+                <thead>
+                    <tr>
+                        <th scope="col">Référentiel</th>
+                        <th scope="col">Empreintes reçues le</th>
+                        <th scope="col" class="nombre">À ajouter</th>
+                        <th scope="col" class="nombre">À corriger</th>
+                        <th scope="col" class="nombre">En trop</th>
+                        <th scope="col" class="nombre">Dont retirables</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Table.Lignes)
+                    {
+                        <tr>
+                            <td>@Nom(Table.Valeur(l, "referentiel") as string)</td>
+                            <td>@Recue(l)</td>
+                            <td class="nombre">@Table.Valeur(l, "ajouts")</td>
+                            <td class="nombre">@Table.Valeur(l, "corrections")</td>
+                            <td class="nombre">@Table.Valeur(l, "en_trop")</td>
+                            <td class="nombre">@Table.Valeur(l, "retirables")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @* Code et bouton sur une ligne (referentiels-proposer) : les quatre référentiels visibles, aucun défilement à 1 366 × 768 *@
+        <section class="panneau referentiels-proposer" aria-labelledby="t-proposer">
+            <h2 id="t-proposer">Proposer la mise à jour</h2>
+            <p>
+                @(DerniereProposition is { } p ? $"Dernière proposition : {Statut(p)}{(PropositionLe is { } le ? $" (le {Rubriques.Afficher("proposition_le", le)})" : "")}." : "Aucune proposition faite à cette officine.")
+                Le titulaire de l'officine voit chaque changement sur son poste et l'accepte ou le refuse ; un refus n'est pas reproposé avant une
+                nouvelle version de la référence.
+            </p>
+            <form method="post" action="@($"actions/mes-officines/{Id}/referentiel")" class="formulaire-action">
+                <AntiforgeryToken />
+                <div class="champ">
+                    <label for="code" class="requis">Code de confirmation reçu</label>
+                    <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
+                </div>
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Proposer la mise à jour</button>
+                </div>
+            </form>
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    // La base ne rend aucune ligne si l'ouverture est refusée (rattachement retiré, droit « ordres » absent : noté au journal)
+    private bool Refuse => Table.Lignes.Count == 0;
+    private object? Version => Table.Lignes.Count > 0 ? Table.Valeur(Table.Lignes[0], "version_reference") : null;
+    private string? DerniereProposition => Table.Lignes.Count > 0 ? Table.Valeur(Table.Lignes[0], "proposition") as string : null;
+    private object? PropositionLe => Table.Lignes.Count > 0 ? Table.Valeur(Table.Lignes[0], "proposition_le") : null;
+
+    private static string Nom(string? r) => r switch
+    {
+        "region" => "Régions", "wilaya" => "Wilayas", "daira" => "Daïras", "commune" => "Communes", _ => r ?? ""
+    };
+
+    private string Recue(object?[] l) => Table.Valeur(l, "recue_le") is null ? "jamais"
+        : Table.Valeur(l, "comparable") is false ? "non comparable (colonne inconnue du central)"
+        : Rubriques.Afficher("recue_le", Table.Valeur(l, "recue_le"));
+
+    private static string Statut(string s) => s switch
+    {
+        "en_attente" => "en attente de relève par l'officine", "a_confirmer" => "à confirmer sur le poste", "applique" => "acceptée",
+        "refuse" => "refusée", "expire" => "expirée", "annule" => "annulée", _ => s
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Table = await Depot.TitulaireReferentielsAsync(jeton, Id, Contexte.RequestAborted);
+    }
+}

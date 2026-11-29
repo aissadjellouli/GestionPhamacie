@@ -231,6 +231,28 @@ public static class PointsEntree
             catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
         }).RequireRateLimiting("officine");
 
+        // Lot RS3d (script 051) : empreintes des référentiels géographiques de l'officine (données publiques) ; écarts calculés par la base.
+        // Corps JSON lu tel quel (format empreintes-v1 contrôlé par la base), borné en taille.
+        v1.MapPost("/referentiels/empreintes", async (HttpContext ctx, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            if (ctx.Request.ContentLength is > Referentiels.ReferentielsPoste.OctetsMax) return Results.Problem("Empreintes trop volumineuses.", statusCode: 413);
+            string corps;
+            using (var lecteur = new StreamReader(ctx.Request.Body, System.Text.Encoding.UTF8))
+            {
+                var tampon = new char[Referentiels.ReferentielsPoste.OctetsMax + 1];
+                var lus = await lecteur.ReadBlockAsync(tampon.AsMemory(), ct);
+                if (lus > Referentiels.ReferentielsPoste.OctetsMax) return Results.Problem("Empreintes trop volumineuses.", statusCode: 413);
+                corps = new string(tampon, 0, lus);
+            }
+            try { System.Text.Json.JsonDocument.Parse(corps).Dispose(); }
+            catch (System.Text.Json.JsonException) { return Results.Ok(new ReponseEmpreintesReferentielsDto("format", 0)); }
+            try { return Results.Ok(await Referentiels.ReferentielsPoste.EmpreintesAsync(db, appelant.Officine, appelant.EmpreinteCertificat, corps, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+        }).RequireRateLimiting("officine");
+
         v1.MapGet("/reseau/consultations", async (int? page, int? taille, HttpContext ctx, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
         {
             var (appelant, refus) = await AppelantAsync(ctx, ct);

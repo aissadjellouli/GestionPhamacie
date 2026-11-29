@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 181 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 183 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 181 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 183 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -2734,6 +2734,158 @@ $$;
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
+
+--
+-- Name: referentiel_appliquer(jsonb, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.referentiel_appliquer(p_donnees jsonb, p_appliquer boolean) RETURNS TABLE(referentiel text, ajouts text[], corrections text[], retraits text[], gardees text[])
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE t text; cols text[]; cle text; maj text[]; lignes jsonb; recues text[]; v_set text; v_diff text; k text;
+        a text[]; c text[]; r text[]; g text[]; v_nom text;
+BEGIN
+    IF p_donnees IS NULL OR p_donnees ->> 'format' IS DISTINCT FROM 'referentiel-v1' OR jsonb_typeof(p_donnees -> 'tables') IS DISTINCT FROM 'object' THEN
+        RAISE EXCEPTION 'Ordre de référentiel illisible (format referentiel-v1 attendu).' USING ERRCODE = '22023';
+    END IF;
+    IF p_appliquer THEN PERFORM pg_advisory_xact_lock(hashtextextended('referentiel_appliquer', 0)); END IF;
+    CREATE TEMP TABLE IF NOT EXISTS referentiel_resultat (n int, referentiel text, ajouts text[], corrections text[], retraits text[], gardees text[]) ON COMMIT DROP;
+    DELETE FROM referentiel_resultat;
+    -- Ajouts et corrections, dans l'ordre des clés étrangères
+    FOREACH t IN ARRAY ARRAY['region', 'wilaya', 'daira', 'commune'] LOOP
+        lignes := p_donnees -> 'tables' -> t;
+        a := '{}'; c := '{}';
+        IF jsonb_typeof(lignes) = 'array' AND jsonb_array_length(lignes) > 0 THEN
+            IF jsonb_array_length(lignes) > 5000 THEN RAISE EXCEPTION 'Ordre de référentiel trop long (%).', t USING ERRCODE = '22023'; END IF;
+            cols := referentiel_colonnes(t);
+            cle := cols[1];
+            -- Colonnes reçues seulement : une colonne absente de l'ordre garde la valeur de l'officine
+            SELECT array_agg(DISTINCT x) INTO recues FROM jsonb_array_elements(lignes) e, jsonb_object_keys(e) x;
+            IF NOT cle = ANY (recues) THEN RAISE EXCEPTION 'Ordre de référentiel sans clé (%).', t USING ERRCODE = '22023'; END IF;
+            SELECT array_agg(x.c ORDER BY x.n) INTO maj FROM unnest(cols) WITH ORDINALITY x(c, n) WHERE x.n > 1 AND x.c = ANY (recues);
+            maj := coalesce(maj, '{}');
+            EXECUTE format('SELECT coalesce(array_agg(coalesce(r.nom::text, r.%1$I::text) ORDER BY r.%1$I), ''{}'') FROM jsonb_populate_recordset(NULL::%2$I, $1) r '
+                           || 'WHERE NOT EXISTS (SELECT 1 FROM %2$I x WHERE x.%1$I = r.%1$I)', cle, t) INTO a USING lignes;
+            IF cardinality(maj) > 0 THEN
+                -- Ligne par ligne : une colonne absente de la ligne reçue garde la valeur de l'officine
+                SELECT string_agg(format('(e ? %1$L AND x.%2$I IS DISTINCT FROM r.%2$I)', m, m), ' OR '),
+                       string_agg(format('%1$I = CASE WHEN e ? %2$L THEN r.%1$I ELSE x.%1$I END', m, m), ', ')
+                INTO v_diff, v_set FROM unnest(maj) m;
+                EXECUTE format('SELECT coalesce(array_agg(coalesce(r.nom::text, x.nom::text, r.%1$I::text) ORDER BY r.%1$I), ''{}'') '
+                               || 'FROM jsonb_array_elements($1) e CROSS JOIN LATERAL jsonb_populate_record(NULL::%2$I, e) r '
+                               || 'JOIN %2$I x ON x.%1$I = r.%1$I WHERE %3$s', cle, t, v_diff) INTO c USING lignes;
+            END IF;
+            IF p_appliquer THEN
+                EXECUTE format('INSERT INTO %2$I (%1$I%3$s) SELECT r.%1$I%4$s FROM jsonb_populate_recordset(NULL::%2$I, $1) r '
+                               || 'WHERE NOT EXISTS (SELECT 1 FROM %2$I x WHERE x.%1$I = r.%1$I) ORDER BY r.%1$I', cle, t,
+                               (SELECT coalesce(string_agg(', ' || quote_ident(m), ''), '') FROM unnest(maj) m),
+                               (SELECT coalesce(string_agg(', r.' || quote_ident(m), ''), '') FROM unnest(maj) m)) USING lignes;
+                IF cardinality(maj) > 0 THEN
+                    EXECUTE format('UPDATE %2$I x SET %3$s FROM jsonb_array_elements($1) e CROSS JOIN LATERAL jsonb_populate_record(NULL::%2$I, e) r '
+                                   || 'WHERE x.%1$I = r.%1$I AND (%4$s)', cle, t, v_set, v_diff) USING lignes;
+                END IF;
+            END IF;
+        END IF;
+        INSERT INTO referentiel_resultat VALUES (array_position(ARRAY['region', 'wilaya', 'daira', 'commune'], t), t, a, c, '{}', '{}');
+    END LOOP;
+    -- Retraits (R2) : seulement les lignes inutilisées, dans l'ordre inverse des clés étrangères
+    FOREACH t IN ARRAY ARRAY['commune', 'daira', 'wilaya', 'region'] LOOP
+        r := '{}'; g := '{}';
+        IF jsonb_typeof(p_donnees -> 'retraits' -> t) = 'array' THEN
+            cle := (referentiel_colonnes(t))[1];
+            FOR k IN SELECT jsonb_array_elements_text(p_donnees -> 'retraits' -> t) LOOP
+                EXECUTE format('SELECT coalesce(nom::text, %1$I::text) FROM %2$I WHERE %1$I::text = $1', cle, t) INTO v_nom USING k;
+                CONTINUE WHEN v_nom IS NULL;
+                IF k = ANY (referentiel_utilisees(t)) THEN
+                    g := g || v_nom;
+                ELSE
+                    IF p_appliquer THEN EXECUTE format('DELETE FROM %2$I WHERE %1$I::text = $1', cle, t) USING k; END IF;
+                    r := r || v_nom;
+                END IF;
+            END LOOP;
+        END IF;
+        UPDATE referentiel_resultat x SET retraits = r, gardees = g WHERE x.referentiel = t;
+    END LOOP;
+    RETURN QUERY SELECT x.referentiel, x.ajouts, x.corrections, x.retraits, x.gardees FROM referentiel_resultat x ORDER BY x.n;
+END $_$;
+
+
+--
+-- Name: FUNCTION referentiel_appliquer(p_donnees jsonb, p_appliquer boolean); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.referentiel_appliquer(p_donnees jsonb, p_appliquer boolean) IS 'Ordre « referentiel » du serveur central (script 183) : ajouts et corrections, retrait seulement d''une ligne inutilisée.';
+
+
+--
+-- Name: referentiel_colonnes(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.referentiel_colonnes(p_table text) RETURNS text[]
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT array_agg(x.c ORDER BY x.n)
+    FROM unnest(CASE p_table
+                    WHEN 'region' THEN ARRAY['code', 'nom']
+                    WHEN 'wilaya' THEN ARRAY['code', 'nom', 'wilaya_origine', 'region_code']
+                    WHEN 'daira' THEN ARRAY['id', 'wilaya_code', 'nom', 'nom_ar']
+                    WHEN 'commune' THEN ARRAY['id', 'wilaya_code', 'daira_id', 'nom', 'nom_ar', 'daira_a_confirmer', 'source', 'latitude', 'longitude']
+                END) WITH ORDINALITY x(c, n)
+    WHERE EXISTS (SELECT 1 FROM information_schema.columns k WHERE k.table_schema = 'public' AND k.table_name = p_table AND k.column_name = x.c)
+$$;
+
+
+--
+-- Name: referentiel_empreintes(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.referentiel_empreintes() RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE t text; cols text[]; cle text; expr text; lignes jsonb; res jsonb := '[]'::jsonb;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['region', 'wilaya', 'daira', 'commune'] LOOP
+        cols := referentiel_colonnes(t);
+        cle := cols[1];
+        SELECT string_agg(format('coalesce(%I::text, '''')', c), ', ' ORDER BY n) INTO expr FROM unnest(cols) WITH ORDINALITY x(c, n);
+        EXECUTE format('SELECT coalesce(jsonb_agg(jsonb_build_object(''c'', %1$I::text, ''e'', left(md5(concat_ws(''|'', %2$s)), 16), '
+                       || '''u'', %1$I::text = ANY ($1)) ORDER BY %1$I), ''[]''::jsonb) FROM %3$I', cle, expr, t)
+            INTO lignes USING referentiel_utilisees(t);
+        res := res || jsonb_build_array(jsonb_build_object('nom', t, 'colonnes', to_jsonb(cols), 'lignes', lignes));
+    END LOOP;
+    RETURN jsonb_build_object('format', 'empreintes-v1', 'referentiels', res);
+END $_$;
+
+
+--
+-- Name: FUNCTION referentiel_empreintes(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.referentiel_empreintes() IS 'Empreintes des référentiels géographiques envoyées au serveur central (lot RS3d, script 183) : données publiques seulement.';
+
+
+--
+-- Name: referentiel_utilisees(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.referentiel_utilisees(p_table text) RETURNS text[]
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE f record; v text[]; res text[] := '{}';
+BEGIN
+    FOR f IN SELECT c.conrelid::regclass AS enfant, a.attname AS col
+             FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+             WHERE c.contype = 'f' AND c.confrelid = to_regclass('public.' || p_table) AND array_length(c.conkey, 1) = 1 LOOP
+        EXECUTE format('SELECT coalesce(array_agg(DISTINCT %I::text), ''{}'') FROM %s WHERE %I IS NOT NULL', f.col, f.enfant, f.col) INTO v;
+        res := res || v;
+    END LOOP;
+    RETURN res;
+END $$;
+
 
 --
 -- Name: registre_psychotrope; Type: TABLE; Schema: public; Owner: -
@@ -14329,7 +14481,11 @@ CREATE TABLE public.commune (
     nom_ar text,
     daira_a_confirmer boolean DEFAULT false NOT NULL,
     source text NOT NULL,
-    CONSTRAINT ck_commune_daira CHECK (((daira_id IS NOT NULL) OR daira_a_confirmer))
+    latitude numeric(8,5),
+    longitude numeric(9,5),
+    position_source text,
+    CONSTRAINT ck_commune_daira CHECK (((daira_id IS NOT NULL) OR daira_a_confirmer)),
+    CONSTRAINT ck_commune_position CHECK (((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) = (position_source IS NULL)) AND ((latitude IS NULL) OR ((latitude BETWEEN 18 AND 38) AND (longitude BETWEEN -9 AND 12))) AND ((position_source IS NULL) OR (position_source IN ('GeoNames', 'GeoNames (nom proche)', 'daïra (approché)', 'wilaya (approché)'))))
 );
 
 
@@ -14345,6 +14501,20 @@ COMMENT ON TABLE public.commune IS 'Communes (script 180, 1 541) : nom du JO qua
 --
 
 COMMENT ON COLUMN public.commune.daira_a_confirmer IS 'Daïra inconnue après la réforme de 2026 (commune passée dans une wilaya créée, daïra restée dans l''ancienne).';
+
+
+--
+-- Name: COLUMN commune.latitude; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.commune.latitude IS 'Centre de la commune (degrés) : GeoNames (CC BY 4.0) ou approché ; voir position_source (script 182).';
+
+
+--
+-- Name: COLUMN commune.position_source; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.commune.position_source IS 'Origine de la position : GeoNames, GeoNames (nom proche), daïra (approché), wilaya (approché).';
 
 
 --

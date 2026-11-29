@@ -1402,7 +1402,7 @@ l'usage]** ; S5.4-D6 prix facultatif : à défaut, le dernier prix d'achat (mêm
 
 | Groupe | Tables | Décision |
 |---|---|---|
-| A. Listes fixes livrées par nos scripts | `wilaya`, `categorie_produit`, `substance_surveillee`, `parametre_gs1_ai`, `classe_suivie` | R-D1 : **pas d'envoi par le central** ; les scripts de mise à jour suffisent (à revoir si un changement doit arriver entre deux versions) |
+| A. Listes fixes livrées par nos scripts | `wilaya`, `categorie_produit`, `substance_surveillee`, `parametre_gs1_ai`, `classe_suivie` | R-D1 : **pas d'envoi par le central** ; les scripts de mise à jour suffisent. **Remplacée le 2026-11-29 (lot RS3d, R1 à R5)** pour les référentiels géographiques (région, wilaya, daïra, commune) : empreintes envoyées par l'officine, écarts vus au central, ordre « referentiel » confirmé par le titulaire (scripts 183 et central 051) |
 | B. Listes nationales que l'officine complète | `classe_suivie_dci`, `organisme`, `centre_payeur`, `type_prestation`, `indication`, `dci` | R-D2 / R-D3 : un lot par table, lignes désignées par leur clé naturelle (nom, sigle, code), jamais par le n° local, confirmation du titulaire avec l'aperçu des changements. **Toutes faites : `classe_suivie_dci` (lot 1), `organisme` + `centre_payeur` (lot 2), `type_prestation` (lot 3), `indication` (lot 4), `dci` (lot 5, § 28.1).** |
 | C. Liens vers les produits de l'officine | `chifa_code_produit`, `produit_indication` | R-D4 : **reclassées montantes le 2026-11-18 (§ 29)** |
 | D. À clarifier | `laboratoire` (vide, rien ne l'écrit), `zone_psychotrope_wilaya` (réglée par l'officine) | R-D5 **[À VÉRIFIER]** |

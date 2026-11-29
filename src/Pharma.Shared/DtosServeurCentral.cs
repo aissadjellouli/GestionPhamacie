@@ -378,3 +378,8 @@ public sealed record ReponseReseauGroupeDto(string Statut, List<DisponibiliteRes
 /// <summary>Consultation du stock de cette officine par une autre (Officine : nommée dans le groupe du titulaire).</summary>
 public sealed record ConsultationReseauDto(DateTimeOffset Le, string? Officine, string Cercle, string Cle, int QuantiteDemandee, string Resultat);
 public sealed record PageConsultationsReseauDto(long Total, List<ConsultationReseauDto> Lignes);
+
+// ---- Référentiels proposés par le serveur central (lot RS3d, script local 183, central 051) ----
+/// <summary>API centrale, POST /api/v1/referentiels/empreintes : réponse à l'envoi des empreintes des référentiels géographiques (format
+/// empreintes-v1, données publiques seulement). Statut : ok (Ecarts = écarts recalculés), format, trop_tot (une réception par heure).</summary>
+public sealed record ReponseEmpreintesReferentielsDto(string Statut, int Ecarts);

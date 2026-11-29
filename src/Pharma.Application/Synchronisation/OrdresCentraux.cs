@@ -53,16 +53,19 @@ public static class TypesOrdre
     /// <summary>Offre de base et options (script 172) : activation signée par l'éditeur, transmise par le central (qui ne peut pas en créer) ;
     /// contrôlée dans l'officine (signature, code de l'officine, NIF) et appliquée tout de suite.</summary>
     public const string ActivationOffre = "activation_offre";
+    /// <summary>Lot RS3d (script local 183, central 051) : référentiels géographiques (région, wilaya, daïra, commune) proposés par le
+    /// titulaire depuis le central quand un écart est vu ; ajouts et corrections, retrait d'une ligne inutilisée seulement ; toujours confirmé.</summary>
+    public const string Referentiel = "referentiel";
     public static readonly IReadOnlySet<string> Connus = new HashSet<string>(StringComparer.Ordinal)
     {
         Essai, EmployeCreer, EmployeModifier, EmployeBloquer, EmployeDebloquer, DroitsRole, PrixProduit, Nomenclature, Commande, ClasseSuivie, Organismes,
-        Prestations, Indications, Dci, Sauvegarde, VerificationIntegrite, Reglages, Message, ActivationOffre
+        Prestations, Indications, Dci, Sauvegarde, VerificationIntegrite, Reglages, Message, ActivationOffre, Referentiel
     };
 
     /// <summary>Confirmation du titulaire exigée avant application (décision S5-D3) ; le blocage et l'essai s'appliquent tout de suite.</summary>
     public static bool ConfirmationRequise(string type) =>
         type is EmployeCreer or EmployeModifier or EmployeDebloquer or DroitsRole or Nomenclature or ClasseSuivie or Organismes
-            or Prestations or Indications or Dci or Sauvegarde or Reglages;
+            or Prestations or Indications or Dci or Sauvegarde or Reglages or Referentiel;
 
     /// <summary>Lot S7.4 : accepter ou refuser exige le mot de passe du titulaire qui décide (ressaisi).</summary>
     public static bool MotDePasseTitulaireRequis(string type) => type is Reglages;
@@ -88,6 +91,7 @@ public static class TypesOrdre
         Reglages => "Réglages communs proposés à distance",
         Message => "Message du titulaire à distance",
         ActivationOffre => "Activation de l’offre (éditeur)",
+        Referentiel => "Référentiels géographiques",
         _ => type
     };
 }
@@ -171,7 +175,7 @@ public sealed class ExecuterOrdreCentral(IUtilisateursAdmin admin, CreerUtilisat
     Catalogue.IProduitsModification produits, IOrdresCentrauxDepot depot, Catalogue.ImporterNomenclature nomenclature,
     ITelechargementReferentiel referentiels, Achats.IAchats achats, IOrganismesCentraux organismes, IListesCentrales listes,
     Sauvegardes.LancerSauvegarde? sauvegarde = null, Integrite.VerifierIntegrite? integrite = null, ReglagesCommunsOrdre? reglagesCommuns = null,
-    IHorloge? horloge = null, Offre.GererOffre? offre = null)
+    IHorloge? horloge = null, Offre.GererOffre? offre = null, IReferentielsLocaux? referentielsLocaux = null)
 {
     /// <summary>Lignes au plus dans un ordre de commande (décision S5.4-D5).</summary>
     public const int LignesCommandeMax = 200;
@@ -259,6 +263,12 @@ public sealed class ExecuterOrdreCentral(IUtilisateursAdmin admin, CreerUtilisat
                        + (act.Fin is { } f ? $", jusqu’au {f:dd/MM/yyyy}." : ", définitive.");
             }
             catch (RegleMetierException x) { throw new OrdreInapplicableException(x.Message); }
+        }
+        // Lot RS3d : référentiels géographiques, appliqués en une transaction au nom du titulaire qui confirme (journal)
+        if (o.Type == TypesOrdre.Referentiel)
+        {
+            var r = await ReferentielsLocaux().AppliquerAsync(o.DonneesJson, true, titulaireId, o.Auteur, o.Id, ct);
+            return r.Texte();
         }
         var etat = await admin.LireAsync(ct);
         switch (o.Type)
@@ -397,9 +407,13 @@ public sealed class ExecuterOrdreCentral(IUtilisateursAdmin admin, CreerUtilisat
             // Lot S7.4 : liste fermée et bornes revérifiées à la réception (hors liste ou hors bornes : refusé, jamais à confirmer)
             TypesOrdre.Reglages => ReglagesCommunsOrdre.TexteComparaison(await (reglagesCommuns
                 ?? throw new OrdreInapplicableException("Réglages communs indisponibles sur ce serveur.")).ComparerAsync(o, ct)),
+            TypesOrdre.Referentiel => (await ReferentielsLocaux().AppliquerAsync(o.DonneesJson, false, null, o.Auteur, o.Id, ct)).Texte(),
             _ => null
         };
     }
+
+    private IReferentielsLocaux ReferentielsLocaux() =>
+        referentielsLocaux ?? throw new OrdreInapplicableException("Référentiels indisponibles sur ce serveur.");
 
     private static List<string> NomsDci(JsonElement d) => Textes(d, "dci");
 
@@ -726,6 +740,7 @@ public static class ResumeOrdre
                     : "Message illisible ou hors des bornes permises (refusé).",
                 TypesOrdre.ActivationOffre => "Activation de l’offre signée par l’éditeur : contrôlée dans l’officine (signature, code de l’officine, NIF), "
                                               + "appliquée tout de suite ; un code refusé ne change rien.",
+                TypesOrdre.Referentiel => ResumeReferentiel(d),
                 TypesOrdre.EmployeCreer => $"Nouveau compte « {T(d, "nom")} », identifiant {T(d, "identifiant")}, rôle {NomRole(T(d, "role"))}.",
                 TypesOrdre.EmployeModifier => $"{Employe()} : "
                     + string.Join(", ", new[]
@@ -768,6 +783,27 @@ public static class ResumeOrdre
 
     private static int Nombre(JsonElement d, string nom) =>
         d.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.GetArrayLength() : 0;
+
+    /// <summary>Lot RS3d : lignes reçues par référentiel, version et source de la référence, partie (ordre découpé).</summary>
+    private static string ResumeReferentiel(JsonElement d)
+    {
+        var tables = d.TryGetProperty("tables", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
+        var retraits = d.TryGetProperty("retraits", out var r) && r.ValueKind == JsonValueKind.Object ? r : default;
+        var parties = new[] { "region", "wilaya", "daira", "commune" }
+            .Select(n => (Nom: ChangementsReferentiels.Nom(n),
+                          Lignes: tables.ValueKind == JsonValueKind.Object ? Nombre(tables, n) : 0,
+                          Retraits: retraits.ValueKind == JsonValueKind.Object ? Nombre(retraits, n) : 0))
+            .Where(x => x.Lignes + x.Retraits > 0)
+            .Select(x => $"{x.Nom} : {x.Lignes} à ajouter ou corriger" + (x.Retraits > 0 ? $", {x.Retraits} à retirer si inutilisée(s)" : ""))
+            .ToList();
+        var version = d.TryGetProperty("version", out var v) && v.TryGetInt32(out var nv) ? $"référence n° {nv}" : "référence";
+        var source = d.TryGetProperty("source", out var s) && s.ValueKind == JsonValueKind.String ? $" ({s.GetString()})" : "";
+        var partie = d.TryGetProperty("partie", out var p) && p.TryGetInt32(out var np) && d.TryGetProperty("parties", out var q)
+                     && q.TryGetInt32(out var nq) && nq > 1 ? $" — partie {np} sur {nq}" : "";
+        return $"Référentiels géographiques, {version}{source}{partie} : "
+               + (parties.Count == 0 ? "rien à changer" : string.Join(" ; ", parties))
+               + ". Ajouts et corrections seulement ; une ligne utilisée n’est jamais retirée. Détail sous cette ligne.";
+    }
 
     private static string ResumeOrganismes(JsonElement d)
     {

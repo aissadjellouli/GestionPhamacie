@@ -355,6 +355,8 @@ public static class DependencyInjection
         services.AddScoped<Synchronisation.IListesCentrales, Synchronisation.ListesCentrales>();
         services.AddScoped<Synchronisation.ReglagesCommunsOrdre>();
         services.AddScoped<Synchronisation.ExecuterOrdreCentral>();
+        // Lot RS3d : empreintes des référentiels géographiques envoyées au central (tâche de fond quotidienne)
+        services.AddScoped<Synchronisation.EnvoyerEmpreintesReferentiels>();
         services.AddScoped<Synchronisation.AppliquerOrdresCentraux>();
         services.AddScoped<Synchronisation.ConfirmerOrdreCentral>();
         services.AddScoped<Synchronisation.RefuserOrdreCentral>();

@@ -371,6 +371,37 @@ recherche au comptoir, les réglages locaux du partage et les notifications.
   Une adhésion qui ne correspond plus à la localisation est retirée par le central (journal de l'officine).
 - Refus et décisions au journal des accès (`reseau_charte`, `reseau_adhesion`, `reseau_depart`) et au journal de l'officine.
 
+## 3 duodecies. Réseau d'officines RS3b : réseaux d'entraide (réalisé en local le 2026-11-29, script central 049)
+
+| Écran | Route | Rôle |
+|---|---|---|
+| Réseaux d'entraide (lien depuis « Réseaux d'officines ») | `/mes-officines/{officine}/entraide` (onglets `?onglet=demandes`, `?onglet=nouveau`) | titulaire, droit « ordres » |
+| Réseaux d'entraide publics | `/mes-officines/{officine}/entraide-liste` (recherche, 10 par page) | titulaire, droit « ordres » |
+
+- **Mes réseaux** : intitulé, visibilité, nombre de membres, wilayas, date de création, demandes ouvertes ; inviter une pharmacie
+  (code d'invitation tiré par l'écran, affiché une seule fois, 7 jours, usage unique ; la base ne garde que son empreinte) ; quitter un
+  réseau (un réseau resté à un seul membre est dissous).
+- **Demandes** : reçues (réseaux dont l'officine est membre : pharmacie demandeuse, sa wilaya, acceptations / membres) et envoyées ;
+  réponse « accepter » ou « refuser » pour l'officine ; entrée quand tous les membres ont accepté, un refus clôt la demande ; 7 jours.
+- **Nouveau** : créer un réseau (intitulé 3 à 60 caractères, unique sans casse ni accents, public ou privé ; charte signée exigée) ;
+  rejoindre avec un code d'invitation reçu.
+- **Liste publique** : réseaux publics seulement (intitulé, nombre de membres, wilayas des membres, date de création ; jamais les
+  officines) ; demande d'entrée (charte signée).
+- Actions (POST, code de confirmation) : `/actions/mes-officines/{officine}/entraide-creer`, `-demander`, `-rejoindre`, `-repondre`,
+  `-inviter`, `-quitter` ; refus et décisions au journal des accès (`entraide_*`) et au journal de l'officine.
+
+## 3 terdecies. Référentiels proposés par le central, lot RS3d (réalisé en local le 2026-11-29, script central 051)
+
+| Écran | Route | Rôle |
+|---|---|---|
+| Référentiels (lien depuis le tableau de bord) | `/mes-officines/{officine}/referentiels` | titulaire, droit « ordres » |
+
+- Une ligne par référentiel (régions, wilayas, daïras, communes) : date des dernières empreintes reçues (ou « jamais », ou « non
+  comparable »), lignes à ajouter, à corriger, en trop et, parmi elles, retirables (inutilisées) ; version de la référence.
+- « Proposer la mise à jour » (`/actions/mes-officines/{officine}/referentiel`, code de confirmation) : ordre(s) « referentiel » relevés
+  par l'officine et confirmés par son titulaire sur le poste (écran « Ordres du central », aperçu des changements). Refus : aucun
+  écart, déjà en cours, refus mémorisé pour cette version, 3 propositions par heure ; au journal des accès (`referentiel_titulaire`).
+
 ## 4. Actions de l'éditeur
 
 Chaque action : **nouveau code de second facteur** (« Recevoir un code de confirmation », objet `action`, usage unique), **motif obligatoire**

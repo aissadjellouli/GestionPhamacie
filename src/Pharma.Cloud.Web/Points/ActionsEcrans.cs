@@ -124,6 +124,30 @@ public static class Messages
         ["reseau_localisation"] = "Localisation insuffisante pour ce réseau : renseignez la wilaya (et la commune pour la daïra et la commune) sur le poste, Administration › Réseau d'officines.",
         ["reseau_deja"] = "L'officine est déjà membre de ce réseau.",
         ["reseau_non_adherent"] = "L'officine n'est pas membre de ce réseau : rien n'est changé.",
+        // Script central 049 (réseau RS3b) : réseaux d'entraide
+        ["entraide_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « ordres » non accordé depuis le poste de l'officine.",
+        ["entraide_partie"] = "Cette officine est partie : aucun réseau d'entraide.",
+        ["entraide_charte"] = "Signez d'abord la charte des réseaux pour cette officine (page Charte).",
+        ["entraide_intitule"] = "Intitulé invalide : de 3 à 60 caractères, lettres ou chiffres, sans balise (< >).",
+        ["entraide_visibilite"] = "Choisissez la visibilité du réseau : public ou privé.",
+        ["entraide_nom_refuse"] = "Intitulé refusé : il contient un nom réservé (marque, laboratoire, grossiste) ou un mot interdit.",
+        ["entraide_nom_officine"] = "Intitulé refusé : il reprend le nom d'une officine qui n'est pas membre.",
+        ["entraide_nom_pris"] = "Cet intitulé est déjà pris par un autre réseau d'entraide (majuscules, accents et ponctuation ne comptent pas).",
+        ["entraide_trop"] = "Limite atteinte : 20 réseaux d'entraide par officine, ou 10 codes d'invitation valables par réseau.",
+        ["entraide_reseau"] = "Réseau introuvable, dissous, privé ou dont l'officine n'est pas membre : rien n'est changé.",
+        ["entraide_deja_membre"] = "L'officine est déjà membre de ce réseau d'entraide.",
+        ["entraide_deja_demande"] = "Une demande d'entrée de cette officine attend déjà la réponse des membres de ce réseau.",
+        ["entraide_invitation"] = "Code d'invitation inconnu, déjà utilisé ou expiré (7 jours) : demandez-en un nouveau à un membre.",
+        ["entraide_demande"] = "Demande introuvable, déjà close, ou d'un réseau dont l'officine n'est pas membre.",
+        ["entraide_deja_repondu"] = "Cette officine a déjà répondu à cette demande.",
+        // Script central 051 (RS3d) : référentiels proposés par le central
+        ["referentiel_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « ordres » non accordé depuis le poste de l'officine.",
+        ["referentiel_partie"] = "Cette officine est partie : aucune proposition.",
+        ["referentiel_sans_empreinte"] = "L'officine n'a encore envoyé aucune empreinte de ses référentiels (envoi une fois par jour, synchronisation activée) : rien à comparer.",
+        ["referentiel_aucun_ecart"] = "Aucun écart à corriger : les référentiels de l'officine sont à jour (les lignes en trop encore utilisées ne sont jamais retirées).",
+        ["referentiel_deja_en_cours"] = "Une proposition attend déjà la décision du titulaire sur le poste de l'officine (24 heures au plus).",
+        ["referentiel_refus_memorise"] = "Proposition déjà refusée sur le poste pour cette version de la référence : rien n'est reproposé avant une nouvelle version.",
+        ["referentiel_trop_d_ordres"] = "Trop de propositions : 3 par heure au plus.",
         // Script central 040 : durée de vie du mot de passe provisoire, import de comptes
         ["session_inactivite"] = "Session fermée après inactivité : reconnectez-vous.",
         ["inactivite_editeur"] = "Durée d'inactivité de l'éditeur invalide : un nombre entier de minutes, de 5 à 60.",
@@ -168,6 +192,17 @@ public static class Messages
         ["charte_signee"] = "Charte signée pour cette officine : elle peut maintenant entrer dans les réseaux par défaut de son choix.",
         ["reseau_rejoint"] = "Adhésion enregistrée : l'officine est membre de ce réseau.",
         ["reseau_quitte"] = "Départ enregistré : l'officine n'est plus membre de ce réseau.",
+        // Script central 049
+        ["entraide_cree"] = "Réseau d'entraide créé : l'officine en est le premier membre. Invitez des confrères avec un code d'invitation.",
+        ["entraide_demandee"] = "Demande d'entrée envoyée : elle aboutit quand tous les membres l'acceptent (7 jours au plus).",
+        ["entraide_repondu"] = "Réponse enregistrée : la demande reste ouverte tant que tous les membres n'ont pas répondu.",
+        ["entraide_acceptee"] = "Réponse enregistrée : tous les membres ont accepté, la pharmacie est entrée dans le réseau.",
+        ["entraide_refusee"] = "Réponse enregistrée : la demande est refusée (un seul refus suffit).",
+        ["entraide_invitation_creee"] = "Code d'invitation créé : copiez-le maintenant, il n'est affiché qu'une fois (7 jours, usage unique).",
+        ["entraide_quitte"] = "Départ enregistré : l'officine n'est plus membre de ce réseau d'entraide.",
+        ["entraide_dissous"] = "Départ enregistré : le réseau n'avait plus qu'un membre, il est dissous.",
+        // Script central 051
+        ["referentiel_propose"] = "Mise à jour proposée : l'officine la relève à son prochain passage ; son titulaire voit les changements et l'accepte ou la refuse sur le poste (24 heures).",
     };
 
     public static string? Erreur(string? cle) => cle is not null && Erreurs.TryGetValue(cle, out var m) ? m : null;
@@ -430,6 +465,76 @@ public static class ActionsEcrans
             }).RequireRateLimiting("code");
         }
 
+        // Script central 049 (réseau RS3b) : réseaux d'entraide. Droit « ordres », code de confirmation ; contrôles par la base avant le
+        // code ; jamais un texte saisi renvoyé dans l'adresse. Le code d'invitation est tiré ici, montré une seule fois (CodesAffiches),
+        // seule son empreinte part vers la base.
+        g.MapPost("/mes-officines/{officine:guid}/entraide-creer", async (Guid officine, [FromForm] string? intitule, [FromForm] string? visibilite,
+            [FromForm] string? code, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            var (statut, _) = await depot.EntraideCreerAsync(ctx.EmpreinteJeton()!, officine, intitule?.Trim(), visibilite, codes.Empreinte("action", code), ctx.RequestAborted);
+            return Results.Redirect(statut == "ok"
+                ? $"/mes-officines/{officine}/entraide?ok=entraide_cree"
+                : $"/mes-officines/{officine}/entraide?onglet=nouveau&erreur={CleEntraide(statut)}");
+        }).RequireRateLimiting("code");
+
+        foreach (var fonction in new[] { "demander", "quitter", "inviter" })
+        {
+            g.MapPost($"/mes-officines/{{officine:guid}}/entraide-{fonction}", async (Guid officine, [FromForm] string? reseau, [FromForm] string? code,
+                HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes, CodesAffiches affiches) =>
+            {
+                var retour = fonction == "demander" ? $"/mes-officines/{officine}/entraide-liste" : $"/mes-officines/{officine}/entraide";
+                if (!Guid.TryParseExact(reseau, "D", out var r)) return Results.Redirect($"{retour}?erreur=entraide_reseau");
+                var invitation = fonction == "inviter" ? InvitationsEntraide.Generer() : null;
+                var statut = await depot.EntraideReseauAsync(fonction, ctx.EmpreinteJeton()!, officine, r,
+                    invitation is null ? null : InvitationsEntraide.Empreinte(invitation), codes.Empreinte("action", code), ctx.RequestAborted);
+                if (statut is not ("ok" or "ok_dissous")) return Results.Redirect($"{retour}?erreur={CleEntraide(statut)}");
+                if (invitation is not null)
+                {
+                    var reference = affiches.Garder(ctx.Session()!.Id, officine, CodesAffiches.Invitation, invitation);
+                    return Results.Redirect($"{retour}?ok=entraide_invitation_creee&ref={reference}");
+                }
+                // Départ : un réseau resté à un seul membre est dissous (E6), la base le dit (« ok_dissous »)
+                return Results.Redirect($"{retour}?ok={(fonction == "demander" ? "entraide_demandee" : statut == "ok_dissous" ? "entraide_dissous" : "entraide_quitte")}");
+            }).RequireRateLimiting("code");
+        }
+
+        g.MapPost("/mes-officines/{officine:guid}/entraide-rejoindre", async (Guid officine, [FromForm] string? invitation, [FromForm] string? code,
+            HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            var statut = await depot.EntraideRejoindreAsync(ctx.EmpreinteJeton()!, officine, InvitationsEntraide.Empreinte(invitation),
+                codes.Empreinte("action", code), ctx.RequestAborted);
+            return Results.Redirect(statut == "ok"
+                ? $"/mes-officines/{officine}/entraide?onglet=demandes&ok=entraide_demandee"
+                : $"/mes-officines/{officine}/entraide?onglet=nouveau&erreur={CleEntraide(statut)}");
+        }).RequireRateLimiting("code");
+
+        g.MapPost("/mes-officines/{officine:guid}/entraide-repondre", async (Guid officine, [FromForm] string? demande, [FromForm] string? reponse,
+            [FromForm] string? code, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            var page = $"/mes-officines/{officine}/entraide?onglet=demandes";
+            if (!long.TryParse(demande, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var d)
+                || reponse is not ("accepter" or "refuser"))
+                return Results.Redirect($"{page}&erreur=entraide_demande");
+            var (statut, etat) = await depot.EntraideRepondreAsync(ctx.EmpreinteJeton()!, officine, d, reponse == "accepter", codes.Empreinte("action", code),
+                ctx.RequestAborted);
+            return Results.Redirect(statut == "ok"
+                ? $"{page}&ok={etat switch { "acceptee" => "entraide_acceptee", "refusee" => "entraide_refusee", _ => "entraide_repondu" }}"
+                : $"{page}&erreur={CleEntraide(statut)}");
+        }).RequireRateLimiting("code");
+
+        // Script central 051 (RS3d) : proposition de mise à jour des référentiels de l'officine (droit « ordres », code de confirmation ;
+        // contrôles par la base avant le code ; ordre(s) « referentiel » confirmés par le titulaire sur le poste)
+        g.MapPost("/mes-officines/{officine:guid}/referentiel", async (Guid officine, [FromForm] string? code, HttpContext ctx, DepotEcrans depot,
+            CodesSecondFacteur codes) =>
+        {
+            var (statut, _) = await depot.ProposerReferentielAsync(ctx.EmpreinteJeton()!, officine, codes.Empreinte("action", code), ctx.RequestAborted);
+            var cle = Messages.Erreurs.ContainsKey("referentiel_" + statut) ? "referentiel_" + statut
+                : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "referentiel_refuse";
+            return Results.Redirect(statut == "ok"
+                ? $"/mes-officines/{officine}/referentiels?ok=referentiel_propose"
+                : $"/mes-officines/{officine}/referentiels?erreur={cle}");
+        }).RequireRateLimiting("code");
+
         // Code de confirmation d'une action (second facteur à chaque action sensible)
         g.MapPost("/code-action", async ([FromForm] string? retour, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes, ChoixEnvoiCodes envoi,
             ILoggerFactory journaux) =>
@@ -513,6 +618,10 @@ public static class ActionsEcrans
     }
 
     private static string Cle(string? statut) => statut is not null && Messages.Erreurs.ContainsKey(statut) ? statut : "officine";
+
+    /// <summary>Script central 049 : statut d'une décision sur les réseaux d'entraide → clé du message (code de confirmation compris).</summary>
+    private static string CleEntraide(string? statut) =>
+        Messages.Erreurs.ContainsKey("entraide_" + statut) ? "entraide_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "entraide_refuse";
 
     /// <summary>Script central 047 : statut d'une décision sur les réseaux → clé du message (code de confirmation compris).</summary>
     private static string CleReseau(string? statut) =>

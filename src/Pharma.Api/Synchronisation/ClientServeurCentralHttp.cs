@@ -12,7 +12,8 @@ namespace Pharma.Api.Synchronisation;
 /// épinglée, jeton court (10 min) redemandé avant expiration. Initié par l'officine seulement (aucun port entrant). Aucune donnée
 /// personnelle dans les messages d'erreur rendus (codes et motifs du serveur central).
 /// </summary>
-public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogger<ClientServeurCentralHttp> logger) : IClientServeurCentral, IClientChargementCentral, Pharma.Application.Reseau.IClientReseau
+public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogger<ClientServeurCentralHttp> logger) : IClientServeurCentral, IClientChargementCentral,
+    Pharma.Application.Reseau.IClientReseau, IClientReferentiels
 {
     private static readonly TimeSpan Delai = TimeSpan.FromSeconds(60);
     private readonly SemaphoreSlim verrou = new(1, 1);
@@ -230,6 +231,22 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
         return new Pharma.Application.Commun.Page<Pharma.Application.Reseau.ConsultationReseau>((r?.Lignes ?? []).Select(c =>
             new Pharma.Application.Reseau.ConsultationReseau(c.Le.UtcDateTime, c.Officine, c.Cercle, c.Cle, c.QuantiteDemandee, c.Resultat)).ToList(),
             (int)Math.Min(int.MaxValue, r?.Total ?? 0), page.Page, page.Taille);
+    }
+
+    /// <summary>Lot RS3d : empreintes des référentiels géographiques (POST /api/v1/referentiels/empreintes, JSON empreintes-v1 tel quel).</summary>
+    public async Task<(string Statut, int Ecarts)> EnvoyerEmpreintesAsync(string adresse, string empreintesJson, CancellationToken ct = default)
+    {
+        var (http, cert) = await ClientCertifieAsync(adresse, ct);
+        var j = await JetonAsync(http, cert, ct);
+        using var req = new HttpRequestMessage(HttpMethod.Post, "api/v1/referentiels/empreintes")
+        {
+            Content = new StringContent(empreintesJson, System.Text.Encoding.UTF8, "application/json")
+        };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", j);
+        using var rep = await http.SendAsync(req, ct);
+        if (rep.StatusCode == System.Net.HttpStatusCode.Unauthorized) await OublierJetonAsync(ct);
+        var r = await LireAsync<ReponseEmpreintesReferentielsDto>(rep, ct);
+        return (r.Statut, r.Ecarts);
     }
 
     private async Task<T> LireGetAsync<T>(string adresse, string route, CancellationToken ct)

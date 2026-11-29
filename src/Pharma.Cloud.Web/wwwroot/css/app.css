@@ -1145,6 +1145,11 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .explication-repliee { margin-top: 10px; }
 /* Script central 047 : texte de la charte des réseaux, seul cadre qui défile (le formulaire de signature reste visible) */
 .charte-texte { overflow-y: auto; }
+/* Script central 049 : création d'un réseau d'entraide, visibilité, code et bouton sur une seule ligne */
+.ordres-titulaire .entraide-creer .formulaire-action { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; }
+/* Script central 051 : proposition de mise à jour des référentiels, code et bouton sur une seule ligne */
+.referentiels-proposer .formulaire-action { grid-template-columns: minmax(0, 260px) auto; justify-content: start; }
+.referentiels-proposer .formulaire-action > .actions { grid-column: auto; align-self: end; }
 .charte-texte > p { margin: 0 0 8px; }
 .explication-repliee > summary { cursor: pointer; color: var(--accent-texte); font-weight: 500; width: fit-content; }
 .explication-repliee[open] > summary { margin-bottom: 6px; }

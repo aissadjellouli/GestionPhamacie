@@ -1,0 +1,288 @@
+@page "/mes-officines/{Id:guid}/entraide"
+@inject DepotEcrans Depot
+@inject CodesAffiches Codes
+
+<PageTitle>Réseaux d'entraide · écrans du central</PageTitle>
+
+@* Script central 049 (réseau RS3b, décisions du titulaire du 2026-11-29) : réseaux d'entraide nommés par leurs membres, publics ou
+   privés ; entrée seulement si tous les membres acceptent ; code d'invitation à usage unique (7 jours) montré une seule fois ; départ à
+   tout moment (un réseau de deux membres disparaît au départ de l'un). Trois onglets (rendu statique, aucun défilement de page) :
+   réseaux de l'officine, demandes reçues et envoyées, nouveau réseau ou code reçu. Droit « ordres », code de confirmation. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Réseaux d'entraide</h1>
+            <p class="sous-titre">Réseaux nommés par leurs membres : entraide seulement, entrée si tous les membres acceptent.</p>
+        </div>
+        <div class="actions">
+            @if (!Refuse)
+            {
+                <DemandeCode Retour="@($"/mes-officines/{Id}/entraide?onglet={Onglet}")" />
+            }
+            <a class="btn btn-contour" href="@($"mes-officines/{Id}/entraide-liste")">Réseaux publics</a>
+            <a class="btn btn-contour" href="@($"mes-officines/{Id}/reseaux")">Réseaux par défaut</a>
+            <a class="btn btn-contour" href="mes-officines">Mes officines</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Ok" />
+    @if (Refuse)
+    {
+        <Message Erreur="entraide_refuse" />
+    }
+    else
+    {
+        @if (Invitation is { } invitation)
+        {
+            <section class="panneau" aria-labelledby="t-invitation">
+                <h2 id="t-invitation">Code d'invitation · affiché une seule fois, 7 jours, usage unique</h2>
+                <p class="code-activation" id="code-invitation">@invitation</p>
+                <div class="actions">
+                    <button type="button" class="btn btn-principal" data-copier="code-invitation">Copier</button>
+                    <span class="detail" data-copie-faite="code-invitation" hidden>Copié.</span>
+                </div>
+                <p class="detail">À transmettre au titulaire de l'officine invitée, qui le saisit dans « Réseaux d'entraide › Nouveau ». Le central n'en garde que l'empreinte.</p>
+            </section>
+        }
+        @if (!CharteSignee)
+        {
+            <p class="texte-urgent">Charte des réseaux non signée pour cette officine : signez-la avant de créer ou de rejoindre un réseau. <a href="@($"mes-officines/{Id}/charte")">Lire et signer la charte</a></p>
+        }
+        <nav class="actions" aria-label="Onglets">
+            <a class="btn @(Onglet == "reseaux" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide")">Mes réseaux (@Reseaux.Lignes.Count)</a>
+            <a class="btn @(Onglet == "demandes" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide?onglet=demandes")">Demandes (@RecuesOuvertes.Count à traiter)</a>
+            <a class="btn @(Onglet == "nouveau" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide?onglet=nouveau")">Nouveau réseau ou code reçu</a>
+        </nav>
+        @switch (Onglet)
+        {
+            case "demandes":
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central">
+                        <thead>
+                            <tr>
+                                <th scope="col">Sens</th><th scope="col">Réseau</th><th scope="col">Pharmacie</th><th scope="col">Wilaya</th>
+                                <th scope="col">Envoyée le</th><th scope="col">État</th><th scope="col">Acceptations</th><th scope="col">Votre réponse</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Demandes.Lignes)
+                            {
+                                <tr>
+                                    <td>@(Demandes.Valeur(l, "sens") is "recue" ? "Reçue" : "Envoyée")</td>
+                                    <td>@Demandes.Valeur(l, "intitule")</td>
+                                    <td>@Demandes.Valeur(l, "demandeur")</td>
+                                    <td>@Demandes.Valeur(l, "demandeur_wilaya")</td>
+                                    <td>@Rubriques.Afficher("creee_le", Demandes.Valeur(l, "creee_le"))</td>
+                                    <td>@Etat(Demandes.Valeur(l, "statut") as string)</td>
+                                    <td class="nombre">@Demandes.Valeur(l, "acceptations") / @Demandes.Valeur(l, "membres_requis")</td>
+                                    <td>@(Demandes.Valeur(l, "ma_reponse") switch { "acceptee" => "Acceptée", "refusee" => "Refusée", _ => "" })</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (Demandes.Lignes.Count == 0)
+                {
+                    <p class="vide">Aucune demande ouverte ni close depuis 30 jours.</p>
+                }
+                <section class="panneau" aria-labelledby="t-repondre">
+                    <h2 id="t-repondre">Répondre à une demande reçue</h2>
+                    @if (RecuesOuvertes.Count == 0)
+                    {
+                        <p class="vide">Aucune demande en attente de votre réponse.</p>
+                    }
+                    else
+                    {
+                        <form method="post" action="@($"actions/mes-officines/{Id}/entraide-repondre")" class="formulaire-action">
+                            <AntiforgeryToken />
+                            <div class="champ">
+                                <label for="demande" class="requis">Demande</label>
+                                <select id="demande" name="demande" required>
+                                    @foreach (var (demande, libelle) in RecuesOuvertes)
+                                    {
+                                        <option value="@demande">@libelle</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="reponse" class="requis">Réponse</label>
+                                <select id="reponse" name="reponse" required>
+                                    <option value="accepter">Accepter l'entrée</option>
+                                    <option value="refuser">Refuser l'entrée</option>
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="code-reponse" class="requis">Code de confirmation reçu</label>
+                                <input id="code-reponse" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
+                            </div>
+                            <div class="actions">
+                                <button type="submit" class="btn btn-principal">Répondre</button>
+                            </div>
+                        </form>
+                    }
+                </section>
+                break;
+            case "nouveau":
+                <div class="ordres-titulaire">
+                    @* Visibilité, code et bouton sur une ligne (entraide-creer) : aucun défilement à 1 366 × 768 *@
+                    <section class="panneau entraide-creer" aria-labelledby="t-creer">
+                        <h2 id="t-creer">Créer un réseau d'entraide</h2>
+                        <form method="post" action="@($"actions/mes-officines/{Id}/entraide-creer")" class="formulaire-action">
+                            <AntiforgeryToken />
+                            <div class="champ champ-large">
+                                <label for="intitule" class="requis">Intitulé (3 à 60 caractères)</label>
+                                <input id="intitule" name="intitule" type="text" minlength="3" maxlength="60" autocomplete="off" required />
+                            </div>
+                            <div class="champ">
+                                <label for="visibilite" class="requis">Visibilité</label>
+                                <select id="visibilite" name="visibilite" required>
+                                    <option value="public">Public : visible des autres pharmaciens</option>
+                                    <option value="prive">Privé : entrée sur invitation seulement</option>
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="code-creer" class="requis">Code de confirmation reçu</label>
+                                <input id="code-creer" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
+                            </div>
+                            <div class="actions">
+                                <button type="submit" class="btn btn-principal">Créer</button>
+                            </div>
+                        </form>
+                        <details class="detail explication-repliee">
+                            <summary>Règles de l'intitulé</summary>
+                            Unique parmi les réseaux d'entraide (majuscules, accents et ponctuation ne comptent pas) ; jamais le nom d'une marque, d'un
+                            laboratoire, d'un grossiste ou d'une officine qui n'est pas membre. Le changement d'intitulé ou de visibilité se décidera
+                            par vote des membres.
+                        </details>
+                    </section>
+                    <section class="panneau" aria-labelledby="t-rejoindre">
+                        <h2 id="t-rejoindre">Rejoindre avec un code d'invitation</h2>
+                        <form method="post" action="@($"actions/mes-officines/{Id}/entraide-rejoindre")" class="formulaire-action">
+                            <AntiforgeryToken />
+                            <div class="champ">
+                                <label for="invitation" class="requis">Code d'invitation reçu</label>
+                                <input id="invitation" name="invitation" type="text" maxlength="20" autocomplete="off" placeholder="XXXX-XXXX-XXXX" required />
+                            </div>
+                            <div class="champ">
+                                <label for="code-rejoindre" class="requis">Code de confirmation reçu</label>
+                                <input id="code-rejoindre" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
+                            </div>
+                            <div class="actions">
+                                <button type="submit" class="btn btn-principal">Demander l'entrée</button>
+                            </div>
+                        </form>
+                        <details class="detail explication-repliee">
+                            <summary>Après la demande</summary>
+                            Chaque membre accepte ou refuse pour son officine ; l'entrée est faite quand tous ont accepté, un seul refus clôt la demande.
+                            Sans réponse de tous dans les 7 jours, la demande expire.
+                        </details>
+                    </section>
+                </div>
+                break;
+            default:
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central">
+                        <thead>
+                            <tr>
+                                <th scope="col">Réseau</th><th scope="col">Visibilité</th><th scope="col">Membres</th><th scope="col">Wilayas</th>
+                                <th scope="col">Créé le</th><th scope="col">Demandes ouvertes</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Reseaux.Lignes)
+                            {
+                                <tr>
+                                    <td>@Reseaux.Valeur(l, "intitule")</td>
+                                    <td>@(Reseaux.Valeur(l, "visibilite") is "public" ? "Public" : "Privé")</td>
+                                    <td class="nombre">@Reseaux.Valeur(l, "membres")</td>
+                                    <td>@Reseaux.Valeur(l, "wilayas")</td>
+                                    <td>@Rubriques.Afficher("cree_le", Reseaux.Valeur(l, "cree_le"))</td>
+                                    <td class="nombre">@Reseaux.Valeur(l, "demandes_ouvertes")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (Reseaux.Lignes.Count == 0)
+                {
+                    <p class="vide">L'officine n'est membre d'aucun réseau d'entraide : créez-en un ou rejoignez-en un (onglet « Nouveau »).</p>
+                }
+                else
+                {
+                    <div class="ordres-titulaire">
+                        @foreach (var (action, titre, bouton, classe) in new[] { ("entraide-inviter", "Inviter une pharmacie", "Créer un code", "btn-principal"),
+                                                                                 ("entraide-quitter", "Quitter un réseau", "Quitter", "btn-contour") })
+                        {
+                            <section class="panneau" aria-labelledby="@($"t-{action}")">
+                                <h2 id="@($"t-{action}")">@titre</h2>
+                                <form method="post" action="@($"actions/mes-officines/{Id}/{action}")" class="formulaire-action">
+                                    <AntiforgeryToken />
+                                    <div class="champ">
+                                        <label for="@($"reseau-{action}")" class="requis">Réseau</label>
+                                        <select id="@($"reseau-{action}")" name="reseau" required>
+                                            @foreach (var l in Reseaux.Lignes)
+                                            {
+                                                <option value="@Reseaux.Valeur(l, "reseau_id")">@Reseaux.Valeur(l, "intitule")</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="champ">
+                                        <label for="@($"code-{action}")" class="requis">Code de confirmation reçu</label>
+                                        <input id="@($"code-{action}")" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
+                                    </div>
+                                    <div class="actions">
+                                        <button type="submit" class="btn @classe">@bouton</button>
+                                    </div>
+                                </form>
+                            </section>
+                        }
+                    </div>
+                }
+                break;
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "onglet")] private string? OngletDemande { get; set; }
+    [SupplyParameterFromQuery(Name = "ref")] private string? Reference { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+
+    private TableEcran Charte { get; set; } = TableEcran.Vide;
+    private TableEcran Reseaux { get; set; } = TableEcran.Vide;
+    private TableEcran Demandes { get; set; } = TableEcran.Vide;
+    private string? Invitation { get; set; }
+
+    private string Onglet => OngletDemande is "demandes" or "nouveau" ? OngletDemande : "reseaux";
+    // La base ne rend aucune ligne si l'ouverture est refusée (rattachement retiré, droit « ordres » absent : noté au journal)
+    private bool Refuse => Charte.Lignes.Count == 0;
+    private bool CharteSignee => Charte.Lignes.Count > 0 && Charte.Valeur(Charte.Lignes[0], "signee_le") is not null;
+
+    private List<(long Demande, string Libelle)> RecuesOuvertes => Demandes.Lignes
+        .Where(l => Demandes.Valeur(l, "sens") is "recue" && Demandes.Valeur(l, "statut") is "ouverte" && Demandes.Valeur(l, "ma_reponse") is null)
+        .Select(l => ((long)Demandes.Valeur(l, "demande_id")!, $"{Demandes.Valeur(l, "demandeur")} → {Demandes.Valeur(l, "intitule")}")).ToList();
+
+    private static string Etat(string? statut) => statut switch
+    {
+        "ouverte" => "En attente des membres",
+        "acceptee" => "Acceptée",
+        "refusee" => "Refusée",
+        "expiree" => "Expirée",
+        "annulee" => "Annulée (réseau dissous)",
+        _ => statut ?? "",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Charte = await Depot.TitulaireCharteAsync(jeton, Id, Contexte.RequestAborted);
+        if (Refuse) return;
+        Reseaux = await Depot.EntraideReseauxAsync(jeton, Id, Contexte.RequestAborted);
+        Demandes = await Depot.EntraideDemandesAsync(jeton, Id, Contexte.RequestAborted);
+        // Code d'invitation tiré à l'instant : montré une seule fois, à cette session et pour cette officine
+        if (Contexte.Session() is { } s && Codes.Prendre(Reference, s.Id) is { } a && a.Officine == Id && a.Serveur == CodesAffiches.Invitation)
+            Invitation = a.Code;
+    }
+}

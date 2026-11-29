@@ -386,6 +386,97 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         return (string)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
+    // ------------------------------------------------------------------ réseaux d'entraide RS3b (script central 049)
+    // L'officine est ouverte PAR LA BASE (rattachement et droit « ordres ») : aucune ligne si refusé.
+    public Task<TableEcran> EntraideReseauxAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_entraide_reseaux($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    public Task<TableEcran> EntraideDemandesAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_entraide_demandes($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    public Task<TableEcran> EntraideListeAsync(string empreinteJeton, Guid officine, string? recherche, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_entraide_liste($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Uuid(officine), Texte(recherche is { Length: <= 60 } ? recherche : null), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Création d'un réseau d'entraide (intitulé et visibilité revérifiés par la base) ; rend le statut et le réseau créé.</summary>
+    public async Task<(string Statut, Guid? Reseau)> EntraideCreerAsync(string empreinteJeton, Guid officine, string? intitule, string? visibilite,
+        string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, reseau_id FROM cloud_ecran_titulaire_entraide_creer($1, $2, $3, $4, $5)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(Texte(intitule is { Length: <= 200 } ? intitule : null));
+        cmd.Parameters.Add(Texte(visibilite is "public" or "prive" ? visibilite : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetGuid(1));
+    }
+
+    /// <summary>Demande d'entrée depuis la liste publique, invitation créée par un membre ou départ (réseau désigné) ; rend le statut.</summary>
+    public async Task<string> EntraideReseauAsync(string fonction, string empreinteJeton, Guid officine, Guid reseau, string? empreinteInvitation,
+        string? empreinteCode, CancellationToken ct)
+    {
+        var sql = fonction switch
+        {
+            "demander" => "SELECT statut FROM cloud_ecran_titulaire_entraide_demander($1, $2, $3, $4)",
+            // Départ qui dissout le réseau (E6) : « ok_dissous »
+            "quitter" => "SELECT CASE WHEN statut = 'ok' AND dissous THEN 'ok_dissous' ELSE statut END FROM cloud_ecran_titulaire_entraide_quitter($1, $2, $3, $4)",
+            "inviter" => "SELECT statut FROM cloud_ecran_titulaire_entraide_inviter($1, $2, $3, $5, $4)",
+            _ => throw new ArgumentOutOfRangeException(nameof(fonction)),
+        };
+        await using var cmd = db.CreateCommand(sql);
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(Uuid(reseau));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        if (fonction == "inviter") cmd.Parameters.Add(Texte(empreinteInvitation));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Demande d'entrée par code d'invitation (empreinte seule) ; rend le statut.</summary>
+    public async Task<string> EntraideRejoindreAsync(string empreinteJeton, Guid officine, string? empreinteInvitation, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_titulaire_entraide_rejoindre($1, $2, $3, $4)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(Texte(empreinteInvitation));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Réponse d'un membre à une demande d'entrée ; rend le statut et l'état de la demande (ouverte, acceptee, refusee).</summary>
+    public async Task<(string Statut, string? Etat)> EntraideRepondreAsync(string empreinteJeton, Guid officine, long demande, bool accepte, string? empreinteCode,
+        CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, etat FROM cloud_ecran_titulaire_entraide_repondre($1, $2, $3, $4, $5)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = demande, NpgsqlDbType = NpgsqlDbType.Bigint });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = accepte, NpgsqlDbType = NpgsqlDbType.Boolean });
+        cmd.Parameters.Add(Texte(empreinteCode));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1));
+    }
+
+    // ------------------------------------------------------------------ référentiels proposés par le central, RS3d (script central 051)
+    /// <summary>Écarts des référentiels de l'officine (une ligne par référentiel) ; aucune ligne si l'ouverture est refusée (droit « ordres »).</summary>
+    public Task<TableEcran> TitulaireReferentielsAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_referentiels($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    /// <summary>Proposition de mise à jour (ordre(s) « referentiel ») ; seule l'empreinte du code part vers la base. Rend le statut.</summary>
+    public async Task<(string Statut, int Ordres)> ProposerReferentielAsync(string empreinteJeton, Guid officine, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, ordres FROM cloud_ecran_titulaire_proposer_referentiel($1, $2, $3)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.GetInt32(1));
+    }
+
     // ------------------------------------------------------------------ import de comptes et durée du provisoire (script central 040)
     /// <summary>Aperçu d'un import (aucun code) : statut de chaque ligne (n° de ligne du fichier → statut de la base).</summary>
     public async Task<Dictionary<int, string>> ApercuImportAsync(string empreinteJeton, string lignesJson, CancellationToken ct)

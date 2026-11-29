@@ -152,6 +152,7 @@ builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientServeurC
 builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientChargementCentral>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 // Réseau d'officines (lot RS2) : même client, même certificat que la synchronisation
 builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseau>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientReferentiels>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddScoped<Pharma.Application.Synchronisation.ITelechargementReferentiel, Pharma.Api.Synchronisation.TelechargementReferentielHttp>();
 if (veille)
 {
@@ -165,6 +166,8 @@ else if (!demo.Actif)
     // Synchronisation, lot S3 : alertes au titulaire (retard, erreur persistante, certificat, quota) et purge de la file après accusé
     builder.Services.AddHostedService<Pharma.Api.Taches.SurveillanceSynchronisation>();
     builder.Services.AddHostedService<Pharma.Api.Taches.PurgeSynchronisation>();
+    // Lot RS3d : empreintes des référentiels géographiques envoyées au central une fois par jour (données publiques seulement)
+    builder.Services.AddHostedService<Pharma.Api.Taches.EmpreintesReferentiels>();
     builder.Services.AddHostedService<EnvoiNotifications>();
     builder.Services.AddHostedService<SauvegardesAutomatiques>();
     builder.Services.AddHostedService<SurveillanceSecondServeur>();

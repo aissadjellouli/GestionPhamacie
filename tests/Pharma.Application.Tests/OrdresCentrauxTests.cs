@@ -941,4 +941,72 @@ public class OrdresCentrauxTests
         Assert.Contains("déjà passée", m.Depot.Ordres.Single(x => x.Id == echu.Id).Motif);
         Assert.Equal(StatutsOrdre.Applique, m.Depot.Statut(juste200.Id));
     }
+
+    // ---- Lot RS3d : référentiels géographiques proposés par le central (script local 183) ----
+    private sealed class ReferentielsLocauxFactices : IReferentielsLocaux
+    {
+        public List<(bool Appliquer, long? Par, Guid Ordre)> Appels { get; } = [];
+        public Task<string> EmpreintesAsync(CancellationToken ct = default) => Task.FromResult("""{"format":"empreintes-v1","referentiels":[]}""");
+        public Task<ChangementsReferentiels> AppliquerAsync(string donneesJson, bool appliquer, long? par, string auteurCentral, Guid ordre, CancellationToken ct = default)
+        {
+            if (!donneesJson.Contains("referentiel-v1")) throw new OrdreInapplicableException("Ordre de référentiel illisible.");
+            Appels.Add((appliquer, par, ordre));
+            return Task.FromResult(new ChangementsReferentiels([
+                new ChangementReferentiel("commune", ["Nouvelle"], ["Kouba"], ["Ancienne"], ["Gardée"]),
+                new ChangementReferentiel("region", [], [], [], [])]));
+        }
+    }
+
+    [Fact]
+    public async Task Referentiel_toujours_confirme_avec_l_apercu_puis_applique_au_nom_du_titulaire()
+    {
+        var m = Monter();
+        var locaux = new ReferentielsLocauxFactices();
+        var droits = new DroitsFactices("admin.utilisateurs") { Titulaire = true };
+        var executer = new ExecuterOrdreCentral(m.Admin, new CreerUtilisateur(m.Admin, new HacheurFactice(), m.Journal, droits),
+            new ModifierUtilisateur(m.Admin, new HacheurFactice(), m.Journal, droits), new EnregistrerDroits(m.Admin, m.Journal), m.Depot.Produits, m.Depot,
+            new Pharma.Application.Catalogue.ImporterNomenclature(new LecteurFactice(200), m.Depot.Nomenclature, droits, m.Journal), m.Depot.Referentiels,
+            m.Depot.Achats, m.Depot.Organismes, m.Depot.Listes, horloge: new Horloge(Maintenant), referentielsLocaux: locaux);
+        Assert.Contains(TypesOrdre.Referentiel, TypesOrdre.Connus);
+        Assert.True(TypesOrdre.ConfirmationRequise(TypesOrdre.Referentiel));
+        Assert.Equal("Référentiels géographiques", TypesOrdre.Libelle(TypesOrdre.Referentiel));
+
+        var o = Ordre(TypesOrdre.Referentiel, donnees: """
+            {"format":"referentiel-v1","version":2,"source":"JO 2026","partie":1,"parties":2,
+             "tables":{"commune":[{"id":1,"nom":"Nouvelle"},{"id":2,"nom":"Kouba"}]},"retraits":{"commune":["9"]}}
+            """);
+        m.Depot.Ordres.Add(o);
+        // Résumé lisible : lignes par référentiel, version, source, partie
+        var resume = ResumeOrdre.Texte(o, await m.Admin.LireAsync());
+        Assert.Contains("Communes : 2 à ajouter ou corriger, 1 à retirer si inutilisée(s)", resume);
+        Assert.Contains("référence n° 2 (JO 2026) — partie 1 sur 2", resume);
+
+        // Jamais appliqué sans le titulaire : à confirmer, aperçu calculé sans écrire
+        await new AppliquerOrdresCentraux(m.Depot, executer, new Horloge(Maintenant), m.Alertes).ExecuterAsync();
+        Assert.Equal(StatutsOrdre.AConfirmer, m.Depot.Statut(o.Id));
+        Assert.Contains("Communes : 1 ajout(s) (Nouvelle), 1 correction(s) (Kouba), 1 retrait(s) (Ancienne), 1 en trop gardée(s) car utilisée(s) (Gardée)",
+            m.Depot.Ordres.Single(x => x.Id == o.Id).Motif);
+        Assert.All(locaux.Appels, a => Assert.False(a.Appliquer));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => executer.ExecuterAsync(o, null, null));
+
+        // Confirmé par le titulaire n° 1 : appliqué à son nom
+        await new ConfirmerOrdreCentral(m.Depot, executer, droits, new Horloge(Maintenant)).ExecuterAsync(o.Id, null, 1);
+        Assert.Equal(StatutsOrdre.Applique, m.Depot.Statut(o.Id));
+        Assert.Contains((true, (long?)1L, o.Id), locaux.Appels);
+
+        // Ordre illisible : refusé définitivement
+        var faux = Ordre(TypesOrdre.Referentiel, donnees: """{"format":"autre"}""");
+        m.Depot.Ordres.Add(faux);
+        await new AppliquerOrdresCentraux(m.Depot, executer, new Horloge(Maintenant), m.Alertes).ExecuterAsync();
+        Assert.Equal(StatutsOrdre.Refuse, m.Depot.Statut(faux.Id));
+    }
+
+    [Fact]
+    public void Changements_des_referentiels_lisibles()
+    {
+        Assert.Equal("Rien ne change : déjà à jour.", new ChangementsReferentiels([new ChangementReferentiel("commune", [], [], [], [])]).Texte());
+        var c = new ChangementsReferentiels([new ChangementReferentiel("wilaya", ["59 Aflou"], [], [], []), new ChangementReferentiel("daira", [], ["Sebdou"], [], [])]);
+        Assert.Equal("Wilayas : 1 ajout(s) (59 Aflou) ; Daïras : 1 correction(s) (Sebdou).", c.Texte());
+        Assert.False(c.Vide);
+    }
 }

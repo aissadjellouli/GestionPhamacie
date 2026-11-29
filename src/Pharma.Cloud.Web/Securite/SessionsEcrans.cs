@@ -71,25 +71,31 @@ public static class ControleAcces
     public static bool Statique(PathString chemin) => Statiques.Any(s => chemin.Value?.StartsWith(s, StringComparison.OrdinalIgnoreCase) == true);
 
     /// <summary>Tableau de bord, journal, ordres ou retrait (script central 038) d'une officine du titulaire : /mes-officines/{uuid},
-    /// …/journal, …/ordres, …/retirer ; script central 047 : réseaux par défaut (…/reseaux) et charte (…/charte).</summary>
+    /// …/journal, …/ordres, …/retirer ; script central 047 : réseaux par défaut (…/reseaux) et charte (…/charte) ; script central 049 :
+    /// réseaux d'entraide de l'officine (…/entraide) et liste publique (…/entraide-liste) ; script central 051 :
+    /// écarts des référentiels (…/referentiels).</summary>
     public static bool EcranOfficineTitulaire(string chemin)
     {
         var morceaux = chemin.Split('/', StringSplitOptions.RemoveEmptyEntries);
         return morceaux.Length is 2 or 3 && string.Equals(morceaux[0], "mes-officines", StringComparison.OrdinalIgnoreCase)
                && Guid.TryParseExact(morceaux[1], "D", out _)
-               && (morceaux.Length == 2 || morceaux[2].ToLowerInvariant() is "journal" or "ordres" or "retirer" or "reseaux" or "charte");
+               && (morceaux.Length == 2
+                   || morceaux[2].ToLowerInvariant() is "journal" or "ordres" or "retirer" or "reseaux" or "charte" or "entraide" or "entraide-liste" or "referentiels");
     }
 
     /// <summary>Lot S7.3 : envoi d'un ordre du titulaire, /actions/mes-officines/{uuid}/ordre (POST) ; script central 038 : retrait du
     /// rattachement (…/retrait) et message à afficher sur les postes (…/message) ; script central 047 (réseau RS3a) : signature de la
-    /// charte (…/charte), adhésion à un réseau par défaut (…/adhesion) et départ (…/depart).</summary>
+    /// charte (…/charte), adhésion à un réseau par défaut (…/adhesion) et départ (…/depart) ; script central 049 (RS3b) : réseaux
+    /// d'entraide (…/entraide-creer, -demander, -rejoindre, -repondre, -inviter, -quitter) ; script central 051
+    /// (RS3d) : proposition de mise à jour des référentiels (…/referentiel).</summary>
     public static bool ActionOfficineTitulaire(string chemin)
     {
         var morceaux = chemin.Split('/', StringSplitOptions.RemoveEmptyEntries);
         return morceaux.Length == 4 && string.Equals(morceaux[0], "actions", StringComparison.OrdinalIgnoreCase)
                && string.Equals(morceaux[1], "mes-officines", StringComparison.OrdinalIgnoreCase)
                && Guid.TryParseExact(morceaux[2], "D", out _)
-               && morceaux[3].ToLowerInvariant() is "ordre" or "retrait" or "message" or "charte" or "adhesion" or "depart";
+               && morceaux[3].ToLowerInvariant() is "ordre" or "retrait" or "message" or "charte" or "adhesion" or "depart"
+                   or "entraide-creer" or "entraide-demander" or "entraide-rejoindre" or "entraide-repondre" or "entraide-inviter" or "entraide-quitter" or "referentiel";
     }
 
     /// <summary>Adresse de redirection, ou null si la requête peut passer (règle pure, testée).</summary>
@@ -147,6 +153,8 @@ public sealed class CodesAffiches(TimeProvider horloge)
 {
     /// <summary>Script central 038 : « serveur » réservé au mot de passe provisoire d'un compte (l'identifiant est alors celui du compte).</summary>
     public const string MotDePasse = "mot_de_passe";
+    /// <summary>Script central 049 : « serveur » réservé au code d'invitation d'un réseau d'entraide (l'identifiant est celui de l'officine).</summary>
+    public const string Invitation = "invitation";
 
     private sealed record Entree(long Session, Guid Officine, string Serveur, string Code, DateTimeOffset Expire);
 

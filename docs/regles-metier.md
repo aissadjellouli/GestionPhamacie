@@ -3074,8 +3074,9 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
 - **Localisation de la pharmacie** (même écran) : wilaya (référentiel ; reprise de la wilaya déjà réglée pour les psychotropes),
   daïra et commune du référentiel (autocomplétion), **adresse complète** (rue, numéro, quartier : `pharmacie.adresse`, la même que
   sur les factures, 300 caractères au plus, sur une ligne). **Aucune coordonnée GPS** (décision du titulaire du 2026-11-29, script
-  181 : colonnes retirées, au central aussi par le script 048) ; la position d'une officine sera déduite du centre de sa commune
-  (référentiel, sans service externe). Recherche par zone : même commune, sinon même wilaya (« repli sur l'information disponible »). **Localisation obligatoire pour entrer dans un réseau** (décision du titulaire du 2026-11-29) : la wilaya au moins, pour activer un cercle quel qu'il soit (groupe, réseaux d'entraide, zone) ; toujours envoyée au central.
+  181 : colonnes retirées, au central aussi par le script 048) ; la position d'une officine est celle du **centre de sa commune**
+  (script 182, au central 050 : GeoNames, licence CC BY 4.0, rapproché par nom et daïra puis contrôlé ; 53 communes en position
+  approchée, chef-lieu de daïra ou médiane de wilaya, marquées comme telles), sans service externe ni envoi de l'adresse. Recherche par zone : même commune, sinon même wilaya (« repli sur l'information disponible »). **Localisation obligatoire pour entrer dans un réseau** (décision du titulaire du 2026-11-29) : la wilaya au moins, pour activer un cercle quel qu'il soit (groupe, réseaux d'entraide, zone) ; toujours envoyée au central.
   Un **réseau d'entraide est ouvert à toutes les wilayas** (aucune restriction géographique).
 - Chaque modification est inscrite au **journal des actions sensibles** (« Réseau d'officines : localisation et partage du stock »,
   valeur avant et après) ; un cercle inchangé n'est pas réécrit (rien ne part au central pour lui).
@@ -3151,3 +3152,49 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
   des référentiels, lot RS3d).
 — `database/cloud/047_reseau_charte_reseaux_defaut.sql`, `src/Pharma.Cloud.Web/Composants/Pages/ReseauxOfficine.razor`,
 `src/Pharma.Cloud.Web/Composants/Pages/CharteReseau.razor`, `src/Pharma.Cloud.Web/Points/ActionsEcrans.cs`
+
+### Réseaux d'entraide (lot RS3b, 2026-11-29, script central 049)
+
+- **Gestion au serveur central** (écrans du titulaire, droit « ordres », code de confirmation pour chaque décision) ; but unique :
+  l'entraide (charte signée pour l'officine avant de créer un réseau ou de demander à y entrer).
+- **Intitulé (N1)** : 3 à 60 caractères (espaces réduits), sans balise ; **unique** parmi les réseaux non dissous, majuscules, accents
+  et ponctuation ne comptant pas ; refusé s'il contient un nom de la liste tenue par l'éditeur (marques, laboratoires, grossistes,
+  mots injurieux ; liste vide tant que l'éditeur ne l'a pas remplie, lot RS3c) ou s'il reprend le nom d'une officine qui n'est pas membre.
+- **Visibilité (N2, N3)** : choisie à la création. Public : listé avec l'intitulé, le nombre de membres, les wilayas des membres et la
+  date de création, **jamais la liste des officines** ; privé : jamais listé, entrée seulement par code d'invitation.
+- **Entrée à l'unanimité** : une demande (depuis la liste publique, ou par code d'invitation) aboutit quand **tous** les membres ont
+  accepté, chacun pour son officine ; **un seul refus** la clôt ; sans réponse de tous dans les **7 jours**, elle expire ; une seule demande
+  ouverte par officine et par réseau ; une nouvelle demande est possible après un refus ou une expiration. Le membre qui quitte le réseau
+  ne compte plus : si tous les membres restants avaient accepté, l'entrée est faite.
+- **Code d'invitation** : créé par un membre, affiché une seule fois, **usage unique, 7 jours**, 10 codes valables au plus par réseau ;
+  le central n'en garde que l'empreinte ; utilisé à l'envoi de la demande (qui suit ensuite la règle de l'unanimité).
+- **Plusieurs réseaux (N4)** : une officine peut être membre de plusieurs réseaux d'entraide (20 au plus), publics et privés.
+- **Départ** à tout moment ; un réseau de **deux membres disparaît** au départ de l'un (E6) : demandes ouvertes annulées, codes
+  d'invitation sans effet, intitulé libéré.
+- Journaux : chaque refus et chaque décision au journal des accès du compte et au journal de l'officine ; aucune donnée de stock.
+- Votes (expulsion, changement d'intitulé ou de visibilité), signalements, plaintes et sanctions : lot RS3c.
+— `database/cloud/049_reseau_entraide.sql`, `src/Pharma.Cloud.Web/Composants/Pages/EntraideOfficine.razor`,
+`src/Pharma.Cloud.Web/Composants/Pages/EntraideListe.razor`, `src/Pharma.Cloud.Web/Donnees/InvitationsEntraide.cs`
+
+### Référentiels proposés par le serveur central (lot RS3d, 2026-11-29, scripts 183 et central 051)
+
+- **Décisions du titulaire (R1 à R5, « R ok »)** ; remplace la décision R-D1 du 2026-11-18 (« pas d'envoi par le central ») pour les
+  référentiels géographiques. Première version : régions, wilayas, daïras, communes (référence du central : script 047).
+- **Empreintes** : une fois par jour, si la synchronisation est activée et le pack G inclus, l'officine envoie l'empreinte de chaque
+  ligne (colonnes de référence) et l'indicateur « utilisée » (ligne désignée par une autre table : pharmacie, commune, daïra…).
+  Données publiques seulement ; une réception par heure au plus au central.
+- **Écarts** (central) : ajout (ligne absente de l'officine), correction (empreinte différente), en trop (absente de la référence).
+  Une colonne que le central ne connaît pas rend le référentiel « non comparable » (aucun écart proposé).
+- **R2** : ajouts et corrections seulement ; une ligne en trop n'est proposée au retrait que si l'officine la déclare inutilisée, et elle
+  est revérifiée à l'application (une ligne utilisée n'est jamais retirée, elle est seulement signalée). Une colonne absente d'une ligne
+  reçue garde la valeur de l'officine.
+- **R3 et R4** : écarts visibles du titulaire sur les écrans du central (droit « ordres ») ; « Proposer la mise à jour » (code de
+  confirmation) crée un ou plusieurs ordres « referentiel » (50 000 octets au plus chacun), **toujours confirmés par le titulaire sur le
+  poste**, aperçu des changements à l'appui ; appliqués en une transaction, journal « referentiels_mis_a_jour ». Une seule proposition
+  ouverte à la fois ; 3 propositions par heure et par compte au plus.
+- **Refus mémorisé** : une proposition refusée sur le poste n'est pas reproposée tant que la version de la référence ne change pas.
+- **R5** : nouvelle version de la référence publiée par l'éditeur seul, avec sa source (texte, décret, JO) : fonction
+  `cloud_referentiel_publier(source)`, réservée au propriétaire de la base (aucun écran de l'éditeur dans cette version).
+— `database/migration/183_referentiels_empreintes.sql`, `database/cloud/051_referentiels_ecarts.sql`,
+`src/Pharma.Application/Synchronisation/ReferentielsCentraux.cs`, `src/Pharma.Api/Taches/EmpreintesReferentiels.cs`,
+`src/Pharma.Cloud.Web/Composants/Pages/ReferentielsOfficine.razor`

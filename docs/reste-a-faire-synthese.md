@@ -1,5 +1,23 @@
 # Reste à faire : synthèse
 
+**Travaux en parallèle (point du 2026-11-29, après-midi)** — numéros de scripts réservés pour éviter les collisions :
+
+| Lot | État | Qui | Scripts |
+|---|---|---|---|
+| RS3b réseaux d'entraide (central) | fait, fusionné, non commité (49 passé sur `pharmacie_cloud_dev`, écrans 0 px) ; 8 décisions validées le 2026-11-29 | agent puis session principale | central 049 |
+| GeoNames : centre de chaque commune (sans service externe) | fait, non commité (182 sur dev et test, 050 sur le central ; 53 positions approchées) | session principale | local 182, central 050 |
+| RS3d référentiels proposés par le central (géographiques d'abord) | fait, fusionné, non commité (183 sur dev et test, 051 sur le central, écran 0 px) ; 6 décisions validées le 2026-11-29 | agent puis session principale | local 183, central 051 |
+| Écrans de l'éditeur : noms refusés des réseaux d'entraide, publication de la référence | en cours | agent, copie isolée | central 052 |
+| Mode `-AvecTests` de `creer_base_centrale.ps1` (tests SQL au texte attendu) | en cours | agent, copie isolée | aucun |
+| « Deux serveurs » (outillage de développement) | écarté par le titulaire le 2026-11-29 (« pas les 2 serveurs ») | — | aucun |
+| RS3c votes, plaintes, sanctions | possible (décisions RS3b validées) ; sur « go » | — | central 053 et suivants |
+| RS4 recherche dans les réseaux, orientation des patients | conditions R1 à R6 (avis CNOP…) avant de commencer | — | — |
+| RSG pharmacies de garde | bloqué : questions Q11 à Q15 | — | — |
+| Essais réels (paquet, bascule PC de secours, lecteur, heure Windows), signal « dispo » d'une vraie réception, nettoyage des bases jetables | attendent le titulaire (présence ou accord) | — | — |
+
+Au plus deux agents en parallèle en plus de la session principale (fichiers communs à fusionner : actions et messages du central,
+documentation, solutions). Chaque lot d'agent est relu, fusionné, passé sur les bases et commité par la session principale.
+
 **Point du 2026-11-29 — ventes en attente en temps réel entre postes (« go temps réel » du titulaire)**. Commit précédent : `c301cd5`
 (écran de vente lisible, ventes en attente communes à tous les postes, script 176), à pousser par l'utilisateur. Étude et décisions
 (Q1 à Q8) : `docs/taches/2026-11-29-temps-reel-attentes/etude.md`. RAF mis à jour à la fin de chaque lot.
