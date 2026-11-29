@@ -12,7 +12,7 @@ namespace Pharma.Application.Reseau;
 // et l'adhésion à chaque cercle avec ses restrictions ; les tables partent au central par la synchronisation (script 178), où le
 // résumé du stock est tenu à jour (script central 045). Les recherches entre officines viendront au lot RS2.
 
-/// <summary>Cercles du réseau : groupe du titulaire, réseaux d'entraide, zone géographique.</summary>
+/// <summary>Cercles du réseau : groupe du titulaire, réseaux d'entraide, réseaux par défaut (national, région, wilaya, daïra, commune ; code interne « zone »).</summary>
 public static class CerclesReseau
 {
     public const string Groupe = "groupe", SousReseaux = "sous_reseaux", Zone = "zone";
@@ -121,7 +121,7 @@ public static class RegleReseau
     {
         CerclesReseau.Groupe => "Groupe du titulaire",
         CerclesReseau.SousReseaux => "Réseaux d'entraide",
-        CerclesReseau.Zone => "Zone géographique",
+        CerclesReseau.Zone => "Réseaux par défaut (national, région, wilaya, daïra, commune)",
         _ => cercle
     };
 

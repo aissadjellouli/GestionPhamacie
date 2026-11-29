@@ -248,6 +248,17 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
         return VersEtat(r.Etat);
     }
 
+    /// <summary>Script central 061 : réseaux de cette officine, en lecture seule (GET /api/v1/reseau/mes-reseaux).</summary>
+    public async Task<Pharma.Application.Reseau.EtatMesReseaux> MesReseauxAsync(string adresse, CancellationToken ct = default)
+    {
+        var r = await LireGetAsync<ReponseMesReseauxDto>(adresse, "api/v1/reseau/mes-reseaux", ct)
+                ?? throw new ServeurCentralException("réponse du serveur central vide (mes réseaux)");
+        return new Pharma.Application.Reseau.EtatMesReseaux(r.CharteVersion, r.CharteSigneeVersion, r.GroupeConfirme, r.AutresOfficines, r.AutresConfirmees,
+            r.DemandesEnAttente, r.VotesEnAttente,
+            (r.Defaut ?? []).Select(d => new Pharma.Application.Reseau.ReseauDefautRejoint(d.Niveau, d.Libelle)).ToList(),
+            (r.Entraide ?? []).Select(e => new Pharma.Application.Reseau.ReseauEntraideRejoint(e.Intitule, e.Prive, e.Membres, e.DemandesEnAttente, e.VotesEnAttente)).ToList());
+    }
+
     private static Pharma.Application.Reseau.EtatConfirmationGroupe VersEtat(EtatConfirmationGroupeDto e) =>
         new(e.Confirme, e.ConfirmeLe?.UtcDateTime, e.AutresOfficines, e.AutresConfirmees);
 

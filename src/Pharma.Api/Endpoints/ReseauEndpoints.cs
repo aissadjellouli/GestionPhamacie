@@ -45,6 +45,13 @@ internal static class ReseauEndpoints
            .ExigerPermission(Permissions.ReseauRegler)
            .ExigerPack(PacksOffre.MultiOfficines);
 
+        // « Mes réseaux » (script central 061) : réseaux de l'officine relus au serveur central, en lecture seule ; l'adhésion se fait au central.
+        // Central injoignable ou synchronisation non activée : 200 avec Disponible faux (l'écran n'est jamais bloqué).
+        g.MapGet("/mes-reseaux", async (ConsulterMesReseaux c, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(VersDto(await c.ExecuterAsync(user.UtilisateurId(), ct))))
+           .ExigerPermission(Permissions.ReseauRegler)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
         // Référentiel des communes (script 180) : communes d'une wilaya, pour choisir celle de la pharmacie
         g.MapGet("/communes", async (string? wilaya, ListerCommunes l, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok((await l.ExecuterAsync(wilaya, user.UtilisateurId(), ct)).Select(c => new CommuneDto(c.Id, c.Nom, c.Daira, c.DairaAConfirmer)).ToList()))
@@ -72,6 +79,17 @@ internal static class ReseauEndpoints
             })
            .ExigerPermission(Permissions.ReseauConsulter)
            .ExigerPack(PacksOffre.MultiOfficines);
+    }
+
+    private static MesReseauxDto VersDto(ResultatMesReseaux r)
+    {
+        var e = r.Etat;
+        DateTimeOffset? le = r.ReponduLeUtc is { } l ? new DateTimeOffset(DateTime.SpecifyKind(l, DateTimeKind.Utc)) : null;
+        if (e is null) return new MesReseauxDto(false, r.Indisponible, le, false, null, null, false, false, false, 0, 0, 0, 0, [], []);
+        return new MesReseauxDto(true, null, le, r.DeLaMemoire, e.CharteVersion, e.CharteSigneeVersion, e.CharteSignee, e.GroupeConfirme, e.GroupeActif,
+            e.AutresOfficines, e.AutresConfirmees, e.DemandesEnAttente, e.VotesEnAttente,
+            e.Defaut.Select(d => new ReseauDefautPosteDto(d.Niveau, d.Libelle)).ToList(),
+            e.Entraide.Select(x => new ReseauEntraidePosteDto(x.Intitule, x.Prive, x.Membres, x.DemandesEnAttente, x.VotesEnAttente)).ToList());
     }
 
     private static ConfirmationGroupeDto VersDto(EtatConfirmationGroupe e) => new(e.Confirme,

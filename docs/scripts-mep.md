@@ -31,17 +31,20 @@ exact, tenu à jour jusqu'au dernier script (le script de création refuse de d�
 ## 1 bis. Scripts copiés en officine : le dossier `scripts` de la livraison (lot P1 bis, 2026-11-27)
 
 En officine, on copie **`<dossier de livraison>\scripts`**, jamais le dossier `scripts` du dépôt. `creer_livraison.ps1` n'y met que
-18 fichiers, sans leurs commentaires :
+22 fichiers, sans leurs commentaires :
 
 | Dossier de la livraison | Scripts |
 |---|---|
-| `scripts\` | `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1` |
+| `scripts\` | `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1`, `garde_script.ps1` (garde commune : contrôle le manifeste signé et l'empreinte du script avant exécution, lot S2), `verifier_livraison.ps1` (contrôle de la livraison avant et après installation, `-Proteger` pour la lecture seule) |
 | `scripts\mep\` | `creer_base_officine.ps1`, `mettre_a_jour_base_officine.ps1`, `outils_mep.ps1`, `creer_dossier_journaux.ps1` (dossier commun des journaux `C:\Logs\PharmaOfficine` et ses droits, 2026-11-28), `migrer-secrets-serveur.ps1` (clé des jetons, clé entre serveurs `InterServeurs__Cle` si elle existe en variable, et chaîne de connexion : des variables machine vers le fichier protégé `secrets-serveur.dat`, puis retrait des variables ; 2026-11-29), `passer-api-compte-service.ps1` (service de l'API sous `NT SERVICE\PharmaOfficine API` avec les droits des dossiers de données et de journaux et le droit de lecture seule sur le fichier de la clé de l'offre ; `-Annuler` remet LocalSystem et retire ce droit de lecture ; 2026-11-29) |
 | `scripts\second-serveur\` | les dix scripts du 2e serveur (`commun.ps1` compris) |
 
 **Jamais livrés** : `scripts\dev\*`, `scripts\paquet\*`, `initialiser_base_locale.ps1`, `creer_paquet_essai.ps1`, `creer_livraison.ps1`,
-`nettoyer_livraison.ps1`, `obfusquer_livraison.ps1` (obfuscation de nos assemblys, appelé par `creer_livraison.ps1` et
+`nettoyer_livraison.ps1`, `garde_livraison.ps1`, `proteger_livraison.ps1` (manifeste signé et garde des scripts, lot S2), `signer_livraison.ps1` (Authenticode, lot S3), `obfusquer_livraison.ps1` (obfuscation de nos assemblys, appelé par `creer_livraison.ps1` et
 `creer_paquet_essai.ps1`), `NettoyageSql.cs` (PC des sources) et `mep\creer_base_centrale.ps1` (serveur central, jamais en officine).
+
+**Protection (lot S2, 2026-11-29)** : à la fabrication, `creer_livraison.ps1 -ClePrivee …` écrit la clé publique de livraison dans `garde_script.ps1`, ajoute à
+chaque script livré (après son bloc `param`) la ligne qui charge la garde et contrôle le script, puis écrit et signe le manifeste. Inventaire de tous les scripts et propositions de retrait : protection-du-code.md § 10.6.
 
 Tout nouveau fichier de `scripts\` doit être classé : livré (liste `$scriptsLivres` de `creer_livraison.ps1`) ou non livré (test
 `ScriptsLivraisonTests`, qui échoue tant que le fichier n'est pas classé). `creer_base_officine.ps1` et `mettre_a_jour_base_officine.ps1`
@@ -73,7 +76,7 @@ se lancent avec `-DossierDepot` et `-DossierMigration` pointant sur le dossier p
 | **2e serveur** (parcours C) | `scripts\second-serveur\` : `preparer-principal.ps1`, `ouvrir-port-base.ps1`, `initialiser-second-serveur.ps1`, `partager-ged.ps1`, `autoriser-lecture-copie-ged.ps1`, `copier-ged.ps1`, `verifier-second-serveur.ps1` (`commun.ps1` : fonctions communes) ; `basculer-second-serveur.ps1` seulement pour la bascule **manuelle** (F3) ; `remettre-en-second.ps1` au retour du PC réparé (F4). Voir [procedure-deux-serveurs.md](procedure-deux-serveurs.md) et [promotion-serveurs.md](promotion-serveurs.md) |
 | **PC de secours** (parcours D) | `scripts\basculer-pc-secours.ps1`, seulement en cas de panne (F2) |
 | **Restauration** (F1) | `scripts\restaurer_pharmacie.ps1` |
-| **Serveur central** (parcours E) | `scripts\mep\creer_base_centrale.ps1` et `database\cloud\001` au dernier (060 à ce jour) |
+| **Serveur central** (parcours E) | `scripts\mep\creer_base_centrale.ps1` et `database\cloud\001` au dernier (061 à ce jour) |
 
 ## 5. Inventaire complet des scripts de la branche `develop`
 
@@ -141,6 +144,7 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/cloud/058_reseau_corrections_groupe_entraide.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `056` |
 | `database/cloud/059_reseau_corrections_votes_plaintes.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `058` |
 | `database/cloud/060_reseau_groupe_confirme_faute_grave.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `059` |
+| `database/cloud/061_reseau_poste_mes_reseaux.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `060` ; fonction de lecture seule, aucune table |
 | `database/cloud/045_reseau_disponibilite.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `002` régénéré et `036` repassés |
 | `database/cloud/tests/001_base_centrale_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/003_chargement_complet_officine_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
@@ -201,7 +205,8 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/cloud/tests/058_reseau_corrections_groupe_entraide_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/059_reseau_corrections_votes_plaintes_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/060_reseau_groupe_confirme_faute_grave_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
-| `database/cloud/retour/045_…` à `060_…` (`*_retour.sql`) | Jamais lancés par un outil : retours arrière du serveur central, à passer seuls, du dernier au premier, après sauvegarde (voir `database/cloud/README.md`) |
+| `database/cloud/tests/061_reseau_poste_mes_reseaux_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
+| `database/cloud/retour/045_…` à `061_…` (`*_retour.sql`) | Jamais lancés par un outil : retours arrière du serveur central, à passer seuls, du dernier au premier, après sauvegarde (voir `database/cloud/README.md`) |
 | `database/data/900_donnees_demo.sql` | Jamais en production : données fictives de démonstration |
 | `database/data/901_complement_sintrom.sql` | Jamais en production : données fictives de démonstration |
 | `database/data/902_emplacements_demo.sql` | Jamais en production : données fictives de démonstration |

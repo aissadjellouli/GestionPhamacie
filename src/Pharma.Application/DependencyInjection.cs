@@ -335,6 +335,9 @@ public static class DependencyInjection
         services.AddScoped<Reseau.ConsulterConsultationsReseau>();
         services.AddScoped<Reseau.ConsulterConfirmationGroupe>();
         services.AddScoped<Reseau.ConfirmerGroupe>();
+        // « Mes réseaux » sur le poste (script central 061) : lecture seule, dernière réponse gardée 5 minutes au plus
+        services.AddSingleton<Reseau.MemoireMesReseaux>();
+        services.AddScoped<Reseau.ConsulterMesReseaux>();
         // Synchronisation, lot S6 : chargement complet (activation, demande, réactivation, lots manquants)
         services.AddSingleton<Synchronisation.SuiviChargementSync>();
         services.AddScoped<Synchronisation.ChargementCompletSync>();

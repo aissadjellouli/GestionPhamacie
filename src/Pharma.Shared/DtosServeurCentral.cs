@@ -391,6 +391,16 @@ public sealed record EtatConfirmationGroupeDto(bool Confirme, DateTimeOffset? Co
 /// <summary>Réponse du central à une confirmation. Statut : ok (Etat = nouvel état), format.</summary>
 public sealed record ReponseConfirmationGroupeDto(string Statut, EtatConfirmationGroupeDto? Etat);
 
+// ---- « Mes réseaux » sur le poste (script central 061) ----
+/// <summary>Réseau par défaut rejoint (Niveau : national, region, wilaya, daira, commune) avec son libellé.</summary>
+public sealed record ReseauDefautPosteDto(string Niveau, string Libelle);
+/// <summary>Réseau d'entraide dont l'officine est membre : intitulé, public ou privé, nombre de membres, demandes d'entrée et votes en attente ; jamais de nom de membre.</summary>
+public sealed record ReseauEntraidePosteDto(string Intitule, bool Prive, int Membres, int DemandesEnAttente, int VotesEnAttente);
+/// <summary>API centrale, GET /api/v1/reseau/mes-reseaux : réseaux de l'officine du certificat (lecture seule). CharteVersion : version courante ;
+/// CharteSigneeVersion : dernière version signée par l'officine ; groupe : confirmation de l'officine et des autres officines du titulaire.</summary>
+public sealed record ReponseMesReseauxDto(int? CharteVersion, int? CharteSigneeVersion, bool GroupeConfirme, int AutresOfficines, int AutresConfirmees,
+    int DemandesEnAttente, int VotesEnAttente, List<ReseauDefautPosteDto> Defaut, List<ReseauEntraidePosteDto> Entraide);
+
 // ---- Référentiels proposés par le serveur central (lot RS3d, script local 183, central 051) ----
 /// <summary>API centrale, POST /api/v1/referentiels/empreintes : réponse à l'envoi des empreintes des référentiels géographiques (format
 /// empreintes-v1, données publiques seulement). Statut : ok (Ecarts = écarts recalculés), format, trop_tot (une réception par heure).</summary>

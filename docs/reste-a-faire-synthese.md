@@ -56,7 +56,7 @@ Point d'avancement du 2026-11-26 (soir) : lot 2 (scripts 168 à 171 : réception
 `docs/taches/2026-11-28-reseau-stock/` (`besoin.md`, `plan.md`), rattachés au lot 12 de [analyse-ecarts.md](analyse-ecarts.md).
 - **Décidé** : service **uniquement par le serveur central**, même dans un groupe (pas de VPN entre officines ; VPN réservé à l'accès à
   distance) ; le poste passe toujours par son API locale ; format d'échange neutre ; formule réduite du central (visibilité du stock seule) ;
-  trois cercles volontaires : groupe du titulaire, groupe d'entraide entre indépendants, zone géographique (disponible oui/non seulement).
+  trois cercles volontaires : groupe du titulaire, groupe d'entraide entre indépendants, réseaux par défaut (national, région, wilaya, daïra, commune ; disponible oui/non seulement).
 - **Fonctions prévues** : stock du groupe, orientation des patients, bourse aux produits proches de la péremption, dépannage urgent,
   journal des consultations, limite de recherches, réciprocité.
 - **Lots** : RS1 socle → RS2 groupe du titulaire → RS3 formule réduite, puis RS4 zone → RS5 groupes d'entraide → RS6 bourse et dépannage
@@ -151,11 +151,16 @@ n'est absolue contre un administrateur du serveur de l'officine.
 - **Scripts PowerShell et SQL dans le livrable (remarque du titulaire du 2026-11-27)** : les `.sql` sont livrés sans commentaires (P1) mais
   leur logique reste lisible ; le manuel fait copier tout le dossier `scripts\` du dépôt, dont des scripts inutiles en officine (`dev\`,
   `initialiser_base_locale.ps1`, `creer_paquet_essai.ps1`). **Lot P1 bis FAIT (2026-11-27, « go P1 bis », non commité)** :
-  `creer_livraison.ps1` fabrique un `scripts\` de livraison de 17 scripts (certificat HTTPS, sauvegarde, restauration, PC de secours,
+  `creer_livraison.ps1` fabrique un `scripts\` de livraison de 17 scripts (22 depuis le lot S2) (certificat HTTPS, sauvegarde, restauration, PC de secours,
   `mep\` de l'officine, `second-serveur\` ; pas `creer_base_centrale.ps1`), commentaires retirés par l'analyseur PowerShell (`#Requires`
   et aide de tête gardés, refus si les instructions changent) ; manuels passés au `scripts` de la livraison ; essai réel sous Windows
   PowerShell 5.1 et tests `ScriptsLivraisonTests` ; détail et limites : protection-du-code.md § 8. Reste : signature des scripts (P3). **Zip/hash/chiffrement des scripts** : voir protection-du-code.md § 6 bis (hash = intégrité, pas secret ; chiffrement utile
   seulement après P2 ; PostgreSQL exige du SQL en clair ; signature du paquet = meilleur gain).
+- **Protection du code, point du 2026-11-29** : **S2 FAIT** (manifeste de livraison signé par une clé dédiée, refus de démarrer de l'API et des scripts livrés si un fichier
+  est modifié, sortie de secours = nouveau manifeste signé ; protection-du-code.md § 10.4) ; **S3 préparé** (chaîne Authenticode essayée avec un certificat de test ;
+  reste l'achat du certificat, `AllSigned` documenté) ; **P4 abandonné** (« API autonome seulement : pas de compilation native, l'obfuscation suffit » : API et poste
+  livrés autonomes et obfusqués, outils C++ inutiles). **Reste pour le titulaire** : générer la paire de clés de livraison (`Pharma.Editeur generer-cle`) et écrire la
+  clé publique dans `CleLivraison` ; décider des retraits proposés (§ 10.6) ; choisir le certificat (Q4). Scripts livrés : **22**.
 - **Licence .NET Reactor** (contrat lu le 2026-11-27) : nombre de logiciels illimité, sans redevance ; 199 USD = 1 développeur nommé, 2 machines ; 349 USD = toute la société (une entité juridique).
 - **Essai P2 EN COURS (2026-11-27, « go P2 », .NET Reactor 7.7.2.0, licence achetée et activée par le titulaire le 2026-11-27 ;
   outil dans `%LOCALAPPDATA%\Programs\dotNET_Reactor`, fichiers de licence dans `C:\MesAtlassian\NetReactor`, hors dépôt)** :
@@ -254,7 +259,8 @@ clé TPM et clé logicielle (texte de Mon offre à 1 366 × 768, clair et sombre
 **Point du 2026-11-23 (fin de nuit), après `d9eb621`, NON COMMITÉ : bascule du 2e serveur, vague 1 faite.**
 - Lots 3 (lecture seule API + base, démarrage en lecture seule, Q10, `--lever-ecart`), 5 (alertes), 6 (script administrateur **163b**, droit `pg_control_system`) et 7 (script **164**, saut des compteurs à la promotion) ; règle « un seul serveur → bascule inactive ». Scripts 163 et 164 passés sur `pharmacie_dev` et `pharmacie_test` (sauvegardes avant). **163b non exécuté** : il exige le compte administrateur PostgreSQL (à lancer par le titulaire).
 - **Décisions du titulaire** (plan `docs/taches/2026-11-23-bascule-2e-serveur/plan.md`) : périmètre « B allégée » ; Q9 rien sur le serveur écarté, vente en cours reprise sur le nouveau ; panier en mémoire seulement ; pas de déconnexion à la bascule (même `Jwt:Cle` sur les deux serveurs, à vérifier à l'installation) ; promotion AUTOMATIQUE : le poste qui perd le serveur 1 s'adresse au serveur 2, qui vérifie le serveur 1 et interroge les autres postes ; serveur 1 vivant mais injoignable par tous → mis hors jeu puis promotion ; quelques postes seulement → relais par le serveur 2, jamais de synchronisation bidirectionnelle.
-- **Reste** : lot 4 (postes : bascule simultanée, panier repris, contrat 503 `serveur_ecarte`) et nouveau lot « décision de promotion, mise hors jeu, relais » côté serveur 2 ; réplication synchrone à essayer ; rapport de reprise ; Q12 (levée d'une fausse alerte) ; sauter aussi `R-`, `RC-`, `RG-`, `BS-` ? ; sujet de notification dédié « 2e serveur » ?
+- **Mise à jour du 2026-11-29 : le lot 4 et le lot « décision de promotion, mise hors jeu, relais » sont faits depuis la vague 2 (V2-4, V2-5, essais réels des § 15 à 18 de [second-serveur-local.md](second-serveur-local.md)) ; la ligne « Reste » ci-dessous est périmée.** Seules restent les questions ouvertes (Q12, préfixes `R-`/`RC-`/`RG-`/`BS-`, sujet de notification).
+- **Reste (périmé, voir ci-dessus)** : lot 4 (postes : bascule simultanée, panier repris, contrat 503 `serveur_ecarte`) et nouveau lot « décision de promotion, mise hors jeu, relais » côté serveur 2 ; réplication synchrone à essayer ; rapport de reprise ; Q12 (levée d'une fausse alerte) ; sauter aussi `R-`, `RC-`, `RG-`, `BS-` ? ; sujet de notification dédié « 2e serveur » ?
 
 **Point du 2026-11-23 (nuit), après le commit `0648ae1` (revue complète), NON COMMITÉ :**
 - **Tests d'intégration SQL** : projet `tests/Pharma.Infrastructure.Sql.Tests` (lot 0 commité en `0648ae1`) + lots 1 à 5 : 49 tests sur PostgreSQL (caisse, attente et retours, stock, factures, registre). Plan : `docs/taches/2026-11-23-tests-integration-sql/plan.md`.

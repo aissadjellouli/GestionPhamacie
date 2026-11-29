@@ -524,6 +524,18 @@ select, .panneau input[type="date"] { height: 44px; padding: 0 10px; border-radi
   font-family: Consolas, "Courier New", monospace; font-size: 32px; font-weight: 700; letter-spacing: 0.08em; white-space: nowrap; user-select: all; }
 .achats-ligne > .champ.champ-compte-distant { flex: 1 1 260px; }
 .achats-ligne > .champ.champ-bouton { flex: 0 0 auto; }
+/* Réseau d'officines, « Mes réseaux » (script central 061) : à côté du groupe du titulaire ; replié sur une ligne, le contenu s'ouvre en surimpression
+   vers le haut (la page ne s'allonge jamais, 0 px de défilement) */
+.reseau-bas { display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch; }
+.reseau-bas > .reseau-confirmation { flex: 1 1 380px; min-width: 0; }
+.reseau-bas > .reseau-mes { flex: 1 1 380px; min-width: 0; position: relative; gap: 6px; }
+.reseau-mes summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; list-style-position: inside; }
+.reseau-mes summary:focus-visible { outline: 2px solid var(--accent-texte); outline-offset: 2px; border-radius: 4px; }
+.reseau-mes[open] .reseau-mes-corps, .reseau-mes details[open] > .reseau-mes-corps {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 20; max-height: 300px; overflow: auto; padding: 12px 16px;
+  background: var(--surface); border: 1px solid var(--bordure); border-radius: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
+.reseau-mes .reseau-mes-corps .tableau { min-width: 0; }
+.reseau-mes .reseau-mes-corps p { margin: 8px 0 0; }
 /* Lot S7.3 : comptes distants rattachés (Accès à distance) : seul le cadre défile (écran fixe), pied « Actualiser » sur une ligne */
 .cadre-defilant.cadre-empile { display: flex; flex-direction: column; gap: 20px; }
 .tableau-cadre.comptes-distants { max-height: 168px; }

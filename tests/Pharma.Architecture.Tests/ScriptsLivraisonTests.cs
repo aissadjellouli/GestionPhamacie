@@ -22,6 +22,8 @@ public class ScriptsLivraisonTests
         @"mep\garde_livraison.ps1",
         @"mep\nettoyer_livraison.ps1",
         @"mep\obfusquer_livraison.ps1",
+        @"mep\proteger_livraison.ps1",
+        @"mep\signer_livraison.ps1",
         @"mep\NettoyageSql.cs",
         @"paquet\autoriser_poste.cmd",
         @"paquet\demarrer.cmd",

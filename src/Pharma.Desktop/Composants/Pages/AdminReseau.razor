@@ -6,7 +6,11 @@
    adhésion à chaque cercle (groupe du titulaire, réseaux d'entraide, zone), avec ses restrictions. Le partage passe uniquement par le
    serveur central (pack G). Droit « reseau.regler » ; chaque modification est inscrite au journal (valeur avant et après). Écran fixe.
    Script central 060 (décision M3) : case « Je confirme que cette officine fait partie du groupe du titulaire » ; le groupe n'est actif
-   que si chaque officine du groupe l'a confirmée ; la confirmation s'enregistre au serveur central dès qu'on coche (ou décoche). *@
+   que si chaque officine du groupe l'a confirmée ; la confirmation s'enregistre au serveur central dès qu'on coche (ou décoche).
+   Script central 061 (proposition de design n° 9, décision du 2026-11-29) : cadre « Mes réseaux » en LECTURE SEULE (réseaux par défaut et
+   d'entraide rejoints, demandes et votes en attente, charte, état du groupe), relu au serveur central après l'affichage de l'écran ; replié
+   (une ligne), son contenu s'ouvre en surimpression vers le haut : la page ne s'allonge jamais (0 px de défilement). Le cercle « zone »
+   (code interne inchangé) s'appelle « Réseaux par défaut (national, région, wilaya, daïra, commune) », comme au central. *@
 <div class="page admin">
     <NavAdmin Actif="admin/reseau" />
 
@@ -89,7 +93,10 @@
                                 {
                                     var groupe = c.Cercle == "groupe";
                                     <tr>
-                                        <th scope="row" style="white-space: nowrap" title="@DetailCercle(c.Cercle)">@NomCercle(c.Cercle)</th>
+                                        <th scope="row" style="white-space: nowrap" title="@DetailCercle(c.Cercle)">
+                                            @if (c.Cercle == "zone") { <span>Réseaux par défaut</span><br /><span class="detail">(national, région, wilaya, daïra, commune)</span> }
+                                            else { @NomCercle(c.Cercle) }
+                                        </th>
                                         <td><input type="checkbox" aria-label="@($"Activer : {NomCercle(c.Cercle)}")" @bind="c.Actif" /></td>
                                         <td>
                                             @if (groupe)
@@ -120,6 +127,7 @@
             else if (erreur is null) { <Chargement /> }
             @if (s is not null)
             {
+                <div class="reseau-bas">
                 <fieldset class="panneau reseau-confirmation" aria-labelledby="t-confirmation">
                     <h2 id="t-confirmation">Groupe du titulaire</h2>
                     <label class="case">
@@ -130,6 +138,66 @@
                     <p class="detail" style="margin: 0" role="status" data-champ="groupe_etat">@EtatGroupe()</p>
                     @if (erreurGroupe is not null) { <div class="erreur" role="alert">@erreurGroupe</div> }
                 </fieldset>
+
+                <div class="panneau reseau-mes" data-zone="mes-reseaux">
+                    <details>
+                        <summary>
+                            <strong>Mes réseaux</strong>
+                            @if (mesReseaux is { Disponible: true } ms)
+                            {
+                                <span class="pastille ok" data-champ="mes_reseaux_total">@(ms.Defaut.Count + ms.Entraide.Count) réseau(x)</span>
+                                @if (ms.DeLaMemoire) { <span class="pastille attention" data-champ="mes_reseaux_memoire" title="Le serveur central ne répond pas : dernière réponse gardée quelques minutes">réponse gardée</span> }
+                                <span class="detail" data-champ="mes_reseaux_date">@DateLecture(ms)</span>
+                            }
+                            else if (mesReseaux is not null || erreurReseaux is not null)
+                            {
+                                <span class="pastille neutre" data-champ="mes_reseaux_total">indisponible</span>
+                            }
+                            else
+                            {
+                                <span class="detail">lecture au serveur central…</span>
+                            }
+                        </summary>
+                        <div class="reseau-mes-corps" data-champ="mes_reseaux_corps">
+                            @if (mesReseaux is { Disponible: true } mc)
+                            {
+                                <table class="tableau tableau-compact">
+                                    <caption class="detail">Lecture seule, relue au serveur central</caption>
+                                    <thead>
+                                        <tr><th scope="col">Réseau</th><th scope="col">Type</th><th scope="col">Détail</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var d in mc.Defaut)
+                                        {
+                                            <tr data-champ="reseau_defaut"><td>@d.Libelle</td><td>Par défaut</td><td>membre</td></tr>
+                                        }
+                                        @foreach (var e in mc.Entraide)
+                                        {
+                                            <tr data-champ="reseau_entraide">
+                                                <td>@e.Intitule</td>
+                                                <td>Entraide @(e.Prive ? "privé" : "public")</td>
+                                                <td>@e.Membres membre(s) · @e.DemandesEnAttente demande(s) · @e.VotesEnAttente vote(s) en attente</td>
+                                            </tr>
+                                        }
+                                        @if (mc.Defaut.Count == 0 && mc.Entraide.Count == 0)
+                                        {
+                                            <tr><td colspan="3" class="detail">Aucun réseau rejoint pour l’instant.</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                <p class="detail" data-champ="mes_reseaux_resume">
+                                    Demandes d’entrée en attente : @mc.DemandesEnAttente · Votes en attente : @mc.VotesEnAttente · @EtatCharte(mc) · Groupe du titulaire : @EtatGroupeCourt(mc)
+                                </p>
+                            }
+                            else
+                            {
+                                <p class="detail" role="status" data-champ="mes_reseaux_indisponible">@MessageIndisponible()</p>
+                            }
+                        </div>
+                    </details>
+                    <p class="detail" style="margin: 0" data-champ="mes_reseaux_aide">L’adhésion se fait au central par le titulaire (écrans du central › Réseaux).</p>
+                </div>
+                </div>
             }
         }
     </div>
@@ -254,11 +322,45 @@
         finally { confirmationEnCours = false; }
     }
 
+    // Script central 061 : « Mes réseaux » (lecture seule, relue au serveur central)
+    private MesReseauxDto? mesReseaux;
+    private string? erreurReseaux;
+
+    private async Task ChargerMesReseauxAsync()
+    {
+        var (m, e) = await Api.MesReseauxAsync();
+        mesReseaux = m;
+        erreurReseaux = e;
+    }
+
+    /// <summary>Date de la réponse, toujours affichée : une réponse gardée n'est jamais présentée comme fraîche.</summary>
+    private static string DateLecture(MesReseauxDto m) =>
+        m.ReponduLe is { } d ? (m.DeLaMemoire ? "dernière lecture le " : "relu au central le ") + d.ToLocalTime().ToString("dd/MM HH:mm") : "";
+
+    private string MessageIndisponible() => mesReseaux?.Indisponible switch
+    {
+        "injoignable" => "État des réseaux indisponible (serveur central injoignable)",
+        "non_activee" => "État des réseaux indisponible (synchronisation non activée)",
+        _ => erreurReseaux is { } e ? $"État des réseaux indisponible ({e})" : "État des réseaux indisponible"
+    };
+
+    private static string EtatCharte(MesReseauxDto m) =>
+        m.CharteVersion is not { } v ? "Charte : aucune version publiée"
+        : m.CharteSignee ? $"Charte version {v} : signée"
+        : m.CharteSigneeVersion is { } s ? $"Charte version {v} : non signée (dernière signée : version {s})"
+        : $"Charte version {v} : non signée";
+
+    private static string EtatGroupeCourt(MesReseauxDto m) =>
+        m.GroupeActif ? "actif"
+        : m.AutresOfficines == 0 ? "aucune autre officine du titulaire"
+        : m.GroupeConfirme ? "en attente de confirmation des autres officines"
+        : "en attente de confirmation de cette officine";
+
     private static string NomCercle(string c) => c switch
     {
         "groupe" => "Groupe du titulaire",
         "sous_reseaux" => "Réseaux d’entraide",
-        "zone" => "Zone géographique",
+        "zone" => "Réseaux par défaut (national, région, wilaya, daïra, commune)",
         _ => c
     };
 
@@ -266,9 +368,17 @@
     {
         "groupe" => "vos officines : sans restriction par défaut",
         "sous_reseaux" => "confrères choisis, entrée à l’unanimité",
-        "zone" => "officines proches inscrites",
+        "zone" => "réseaux national, de la région, de la wilaya, de la daïra et de la commune de la pharmacie",
         _ => ""
     };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Lecture du central après le premier affichage : l'écran n'attend jamais un central lent ou injoignable
+        if (!firstRender || !Session.A("reseau.regler")) return;
+        await ChargerMesReseauxAsync();
+        StateHasChanged();
+    }
 
     protected override async Task OnInitializedAsync()
     {

@@ -13,6 +13,12 @@ using Pharma.Shared;
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 var builder = WebApplication.CreateBuilder(args);
 
+// Livraison signée (lot S2, 2026-11-29) : fichier livré modifié, absent ou ajouté par rapport au manifeste signé par l'éditeur : refus de
+// démarrer (message et journal). Sans effet hors d'une livraison fabriquée par scripts\mep\creer_livraison.ps1 ; avant toute autre commande.
+if (await ControleLivraisonDemarrage.ControlerAsync(typeof(Program).Assembly, AppContext.BaseDirectory, builder.Configuration,
+        Pharma.Infrastructure.Systeme.DossiersDonnees.Racine(builder.Configuration["Donnees:Racine"])) is { } refusLivraison)
+    return refusLivraison;
+
 // Clé de ce serveur pour l'offre (point 5 du 2026-11-27) : Pharma.Api.exe --creer-cle-serveur | --empreinte-serveur, avant tout le reste
 // (ni base, ni clé des jetons, ni réseau : fonctionne aussi sur un 2e serveur en veille ou un PC de secours ; le serveur ne démarre pas)
 if (ConsoleCleServeur.Concerne(args))

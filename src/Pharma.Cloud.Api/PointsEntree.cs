@@ -243,6 +243,17 @@ public static class PointsEntree
             catch (ReponseCentraleVideException v) { return AnomalieBase(lf, appelant.Officine, v); }
         }).RequireRateLimiting("officine");
 
+        // Script central 061 : « Mes réseaux » du poste (lecture seule). Officine = celle du certificat et du jeton ; aucun nom de membre rendu.
+        v1.MapGet("/reseau/mes-reseaux", async (HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Reseau.ReseauPoste.MesReseauxAsync(db, appelant.Officine, appelant.EmpreinteCertificat, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+            catch (ReponseCentraleVideException v) { return AnomalieBase(lf, appelant.Officine, v); }
+        }).RequireRateLimiting("officine");
+
         v1.MapPost("/reseau/groupe/confirmation", async (DemandeConfirmationGroupeDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
         {
             var (appelant, refus) = await AppelantAsync(ctx, ct);

@@ -1268,5 +1268,12 @@ public sealed record ReglagesReseauDto(LocalisationPharmacieDto Localisation, Li
 /// <summary>Confirmation du groupe du titulaire (script central 060) : cette officine a-t-elle confirmé (et quand), combien d'autres officines du
 /// même titulaire existent, combien ont confirmé ; GroupeActif : le groupe fonctionne (chaque officine du groupe a confirmé).</summary>
 public sealed record ConfirmationGroupeDto(bool Confirme, DateTimeOffset? ConfirmeLe, int AutresOfficines, int AutresConfirmees, bool GroupeActif);
+/// <summary>
+/// « Mes réseaux » sur le poste (script central 061, lecture seule). Disponible faux : Indisponible dit pourquoi (« injoignable », « non_activee »)
+/// et rien d'autre n'est rempli. DeLaMemoire : dernière réponse gardée (5 minutes au plus) ; ReponduLe est toujours donnée pour être affichée.
+/// </summary>
+public sealed record MesReseauxDto(bool Disponible, string? Indisponible, DateTimeOffset? ReponduLe, bool DeLaMemoire, int? CharteVersion,
+    int? CharteSigneeVersion, bool CharteSignee, bool GroupeConfirme, bool GroupeActif, int AutresOfficines, int AutresConfirmees,
+    int DemandesEnAttente, int VotesEnAttente, List<ReseauDefautPosteDto> Defaut, List<ReseauEntraidePosteDto> Entraide);
 /// <summary>Stock du groupe du titulaire (lot RS2) : réponse du serveur central, ou dernière réponse gardée (DeLaMemoire) avec son heure.</summary>
 public sealed record StockGroupeDto(string Produit, int Quantite, List<DisponibiliteReseauDto> Officines, DateTime ReponduLe, bool DeLaMemoire);

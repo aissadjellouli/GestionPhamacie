@@ -100,6 +100,49 @@ public static class ReseauPoste
         return new ReponseConfirmationGroupeDto(statut, etat);
     }
 
+    /// <summary>
+    /// Script central 061 : réseaux de l'officine du certificat (lecture seule). La base rend une seule liste (résumé, réseaux par défaut,
+    /// réseaux d'entraide) ; aucun nom de membre n'est lu ni rendu.
+    /// </summary>
+    public static async Task<ReponseMesReseauxDto> MesReseauxAsync(NpgsqlDataSource db, Guid officine, string certificat, CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        var defaut = new List<ReseauDefautPosteDto>();
+        var entraide = new List<ReseauEntraidePosteDto>();
+        ReponseMesReseauxDto? resume = null;
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT genre, niveau, libelle, visibilite, membres, demandes, votes, charte_version, charte_signee_version,
+                   groupe_confirme, autres_officines, autres_confirmees
+            FROM cloud_poste_reseau_mes_reseaux($1)
+            """, cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                switch (r.GetString(0))
+                {
+                    case "resume":
+                        resume = new ReponseMesReseauxDto(r.IsDBNull(7) ? null : r.GetInt32(7), r.IsDBNull(8) ? null : r.GetInt32(8),
+                            !r.IsDBNull(9) && r.GetBoolean(9), r.IsDBNull(10) ? 0 : r.GetInt32(10), r.IsDBNull(11) ? 0 : r.GetInt32(11),
+                            r.IsDBNull(5) ? 0 : r.GetInt32(5), r.IsDBNull(6) ? 0 : r.GetInt32(6), defaut, entraide);
+                        break;
+                    case "defaut":
+                        defaut.Add(new ReseauDefautPosteDto(r.GetString(1), r.GetString(2)));
+                        break;
+                    case "entraide":
+                        entraide.Add(new ReseauEntraidePosteDto(r.GetString(2), r.GetString(3) == "prive", r.IsDBNull(4) ? 0 : r.GetInt32(4),
+                            r.IsDBNull(5) ? 0 : r.GetInt32(5), r.IsDBNull(6) ? 0 : r.GetInt32(6)));
+                        break;
+                }
+            }
+        }
+        await tx.CommitAsync(ct);
+        return resume ?? throw new ReponseCentraleVideException("cloud_poste_reseau_mes_reseaux");
+    }
+
     private static async Task<EtatConfirmationGroupeDto> LireEtatAsync(NpgsqlConnection cnx, NpgsqlTransaction tx, string certificat, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("SELECT confirme, confirmee_le, autres_officines, autres_confirmees FROM cloud_poste_reseau_groupe_etat($1)", cnx, tx);

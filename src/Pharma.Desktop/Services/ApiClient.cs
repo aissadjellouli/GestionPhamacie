@@ -1028,6 +1028,8 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         (await EnvoyerCorpsAsync<ReglagesReseauDto, object>(HttpMethod.Put, "api/reseau/reglages", d)).Item2;
     // Confirmation du groupe du titulaire (script central 060) : lue au serveur central, confirmée ou retirée depuis le poste
     public Task<(ConfirmationGroupeDto?, string?)> ConfirmationGroupeAsync() => GetAsync<ConfirmationGroupeDto?>("api/reseau/groupe/confirmation", null);
+    /// <summary>Réseaux de l'officine relus au serveur central (lecture seule, script central 061).</summary>
+    public Task<(MesReseauxDto?, string?)> MesReseauxAsync() => GetAsync<MesReseauxDto?>("api/reseau/mes-reseaux", null);
     public Task<(ConfirmationGroupeDto?, string?)> ConfirmerGroupeAsync(bool confirme) =>
         EnvoyerCorpsAsync<DemandeConfirmationGroupeDto, ConfirmationGroupeDto>(HttpMethod.Put, "api/reseau/groupe/confirmation", new(confirme));
 

@@ -453,6 +453,8 @@ recherche au comptoir, les réglages locaux du partage et les notifications.
 - **Votes** : sous 4 votants possibles, « Adopté » ou « Rejeté » seulement (colonnes `pour`, `contre`, `abstentions` NULL, jamais lues comme entiers) ; plainte reçue : « Non communiquée » pour la pharmacie plaignante ;
   motif d'un vote d'expulsion « Faute grave » ; suivi des fautes : colonne `motif_faute`. Les lectures d'entiers non nuls de `DepotEcrans` (ordres, retraits, références, import) sont tolérantes au NULL.
 - **Non vérifié sans base** : les rendus (captures clair et sombre, 0 px de défilement à 1366×768 et 1536×890) et les appels réels aux fonctions 058 à 060 sont à faire par la session principale.
+- **Vocabulaire commun avec le poste (2026-11-29, script 061)** : l'adhésion se fait ici, aux écrans « Réseaux » du titulaire ; le poste (Administration › Réseau d'officines) montre en lecture seule, dans « Mes réseaux »,
+  les réseaux par défaut (national, région, wilaya, daïra, commune) et d'entraide dont l'officine est membre, la charte et l'état du groupe, relus ici par la fonction `cloud_poste_reseau_mes_reseaux`. Mêmes mots des deux côtés.
 
 ## 3 sexdecies. Droit « Réseaux d'officines » (réalisé en local le 2026-11-29, script central 055)
 

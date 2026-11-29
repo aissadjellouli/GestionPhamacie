@@ -15,6 +15,15 @@
          (111b, 163b, 166b). Jamais clean.sql (efface la base) ni 101b (irréversible, resté dans database\migration et exclu ci-dessus). -->
     <None Include="..\..\database\init\*.sql" Exclude="..\..\database\init\clean.sql" Link="database\init\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
+  <ItemGroup Condition="'$(ControleLivraison)' == 'true'">
+    <!-- Lot S2 (2026-11-29) : posé seulement par scripts\mep\creer_livraison.ps1 (-p:ControleLivraison=true). L'API refuse alors de démarrer si un
+         fichier livré ne correspond plus au manifeste signé. Jamais dans une compilation de développement. -->
+    <AssemblyMetadata Include="ControleLivraison" Value="oui" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ClePubliqueEssai)' != ''">
+    <!-- Clé de TEST d'une livraison d'essai (option d'essai de creer_livraison.ps1) : jamais pour une livraison d'officine -->
+    <AssemblyMetadata Include="ClePubliqueEssai" Value="$(ClePubliqueEssai)" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pharma.Application\Pharma.Application.csproj" />
     <ProjectReference Include="..\Pharma.Infrastructure\Pharma.Infrastructure.csproj" />

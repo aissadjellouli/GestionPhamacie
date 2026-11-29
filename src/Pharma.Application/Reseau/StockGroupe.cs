@@ -38,6 +38,8 @@ public interface IClientReseau
     Task<EtatConfirmationGroupe> EtatGroupeAsync(string adresse, CancellationToken ct = default);
     /// <summary>Script central 060 : confirme (ou retire la confirmation) ; rend le nouvel état.</summary>
     Task<EtatConfirmationGroupe> ConfirmerGroupeAsync(string adresse, bool confirme, CancellationToken ct = default);
+    /// <summary>Script central 061 : réseaux de cette officine (par défaut, entraide, charte, groupe), en lecture seule.</summary>
+    Task<EtatMesReseaux> MesReseauxAsync(string adresse, CancellationToken ct = default);
 }
 
 /// <summary>

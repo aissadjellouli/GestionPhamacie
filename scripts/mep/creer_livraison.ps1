@@ -34,19 +34,59 @@
 .PARAMETER SansObfuscation
     Fabrique une livraison NON obfusquée (essai interne, comparaison avec une livraison obfusquée). Ne se livre pas en officine.
 
+.PARAMETER ClePrivee
+    Chemin de la clé privée de LIVRAISON de l'éditeur (cle-editeur.pem de la paire dédiée aux livraisons, hors dépôt). Son mot de passe est
+    demandé (ou variable PHARMA_EDITEUR_MDP). Elle signe le manifeste de livraison (lot S2) ; obligatoire, sauf -SansManifeste. Le chemin et le
+    mot de passe ne sont écrits nulle part. Sa clé publique doit être celle écrite dans le programme (CleLivraison).
+
+.PARAMETER CleEssai
+    La clé donnée est une clé de TEST (jamais celle de l'éditeur) : la livraison fabriquée la reconnaît pour un essai, est marquée « essai » et ne se livre pas.
+
+.PARAMETER SansManifeste
+    Fabrique une livraison SANS manifeste signé ni garde des scripts (essai interne) : l'API démarre sans contrôle. Ne se livre pas en officine.
+
+.PARAMETER Certificat
+    Empreinte du certificat de signature de code (lot S3) : signe en Authenticode les programmes et les scripts avant le manifeste. Vide : non signé
+    (certificat de l'éditeur pas encore acheté).
+
+.PARAMETER CertificatEssai
+    Signe en Authenticode avec un certificat auto-signé de test (supprimé aussitôt) : essai de la chaîne, la livraison ne se livre pas.
+
+.PARAMETER Horodatage
+    Serveur d'horodatage pour -Certificat.
+
 .EXAMPLE
-    .\scripts\mep\creer_livraison.ps1 -Sortie D:\Livraison
+    .\scripts\mep\creer_livraison.ps1 -Sortie D:\Livraison -ClePrivee E:\cles\livraison\cle-editeur.pem
 #>
 param(
     [Parameter(Mandatory)][string]$Sortie,
     [switch]$Remplacer,
     [string]$Obfuscateur = "",
     [string]$Correspondances = "",
-    [switch]$SansObfuscation
+    [switch]$SansObfuscation,
+    [string]$ClePrivee = "",
+    [switch]$CleEssai,
+    [switch]$SansManifeste,
+    [string]$Certificat = "",
+    [switch]$CertificatEssai,
+    [string]$Horodatage = ""
 )
 
 $ErrorActionPreference = "Stop"
 $racine = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+
+# Manifeste signé (lot S2) : la clé de livraison est contrôlée avant toute publication (pas de livraison fabriquée à moitié)
+. (Join-Path $PSScriptRoot "proteger_livraison.ps1")
+$editeur = $null; $clePublique = ""
+if ($SansManifeste) {
+    Write-Warning "Livraison SANS manifeste signé ni garde des scripts (-SansManifeste) : essai interne seulement, ne pas la livrer en officine."
+}
+else {
+    if (-not $ClePrivee) { throw "Précisez -ClePrivee <cle privée de livraison de l'éditeur> (ou -SansManifeste pour un essai interne)." }
+    $editeur = Initialize-OutilEditeur $racine
+    $clePublique = Get-ClePubliqueLivraison $editeur $ClePrivee
+    if ($CleEssai) { Write-Warning "Clé de TEST : la livraison est marquée « essai » et ne se livre pas." } else { Assert-ClePubliqueReelle $racine $clePublique }
+}
 
 # L'outil d'obfuscation est cherché avant toute publication : pas de livraison fabriquée à moitié
 if (-not $SansObfuscation) { $Obfuscateur = & (Join-Path $PSScriptRoot "obfusquer_livraison.ps1") -ChercherOutil -Obfuscateur $Obfuscateur }
@@ -70,13 +110,20 @@ if (Test-Path -LiteralPath $Sortie) { Remove-Item -LiteralPath $Sortie -Recurse 
 New-Item -ItemType Directory -Force $Sortie | Out-Null
 try {
 
-function Publier([string]$Projet, [string]$Dossier) {
+function Publier([string]$Projet, [string]$Dossier, [string[]]$Propietes = @()) {
     Write-Host "== Publication de $Projet vers $Dossier" -ForegroundColor Cyan
+    # Autonome (runtime .NET inclus, rien à installer chez le client) ; le manifeste signé couvre aussi les fichiers du runtime
     & dotnet publish (Join-Path $racine "src\$Projet\$Projet.csproj") -c Release -r win-x64 --self-contained true `
-        -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -o (Join-Path $Sortie $Dossier) -nologo -v q
+        -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false @Propietes -o (Join-Path $Sortie $Dossier) -nologo -v q
     if ($LASTEXITCODE -ne 0) { throw "Échec de la publication de $Projet" }
 }
-Publier "Pharma.Api" "Api"
+# L'API livrée refuse de démarrer si un fichier livré ne correspond plus au manifeste (métadonnée posée à la publication, aucun réglage local)
+$proprietesApi = @()
+if (-not $SansManifeste) {
+    $proprietesApi += "-p:ControleLivraison=true"
+    if ($CleEssai) { $proprietesApi += "-p:ClePubliqueEssai=$clePublique" }
+}
+Publier "Pharma.Api" "Api" $proprietesApi
 Publier "Pharma.Desktop" "Poste"
 
 # Aucun mot de passe dans la configuration livrée (il est saisi sur le PC serveur, voir le manuel de MEP)
@@ -95,6 +142,8 @@ else {
 # scripts du PC des sources, ni ceux du serveur central). Un nouveau script se classe ici ou dans ScriptsLivraisonTests (« non livrés »).
 $scriptsLivres = @(
     "certificat_https.ps1"
+    "garde_script.ps1"
+    "verifier_livraison.ps1"
     "sauvegarde_pharmacie.ps1"
     "restaurer_pharmacie.ps1"
     "basculer-pc-secours.ps1"
@@ -129,6 +178,23 @@ $racineScripts = (Get-Item -LiteralPath $sortieScripts).FullName.TrimEnd('\')
 $presents = @(Get-ChildItem -LiteralPath $sortieScripts -Recurse -File | ForEach-Object { $_.FullName.Substring($racineScripts.Length + 1) })
 $enTrop = @($presents | Where-Object { $scriptsLivres -notcontains $_ })
 if ($enTrop.Count -gt 0 -or $presents.Count -ne $scriptsLivres.Count) { throw "Le dossier scripts de la livraison ne correspond pas à la liste des scripts livrés ($($enTrop -join ', ')) : livraison refusée." }
+
+if (-not $SansManifeste) {
+    # Garde des scripts : la clé publique de livraison est écrite dans garde_script.ps1 et chaque script se contrôle avant de s'exécuter
+    Write-Host "== Garde des scripts et manifeste signé" -ForegroundColor Cyan
+    $cles = $clePublique
+    if (-not $CleEssai) { $cles = (@([regex]::Matches((Get-Content -LiteralPath (Join-Path $racine "src\Pharma.Application\Livraison\ManifesteLivraison.cs") -Raw -Encoding UTF8), 'Base64 = "(?<c>[^"]+)";') | ForEach-Object { $_.Groups["c"].Value }) -join ";") }
+    Add-GardeScripts (Join-Path $sortieScripts "garde_script.ps1") @(Get-ChildItem -LiteralPath $sortieScripts -Recurse -File -Filter "*.ps1" | ForEach-Object { $_.FullName }) $cles `
+        @{ "creer_base_officine.ps1" = @("Api"); "mettre_a_jour_base_officine.ps1" = @("Api") }
+    # Signature Authenticode (lot S3) : après le nettoyage et la garde, avant le manifeste (qui scelle les octets finaux)
+    if ($Certificat -or $CertificatEssai) {
+        $signer = @{ Dossier = $Sortie; Horodatage = $Horodatage }
+        if ($CertificatEssai) { $signer.CertificatEssai = $true } else { $signer.Empreinte = $Certificat }
+        & (Join-Path $PSScriptRoot "signer_livraison.ps1") @signer
+    }
+    else { Write-Warning "Programmes et scripts NON signés en Authenticode (aucun certificat : lot S3, décision du titulaire ouverte) : seul le manifeste signé les protège." }
+    Write-ManifesteLivraison $editeur $ClePrivee $clePublique $Sortie ([bool]$CleEssai -or [bool]$CertificatEssai) (Join-Path $sortieScripts "garde_script.ps1") @("Api", "Poste", "scripts")
+}
 
 $dernier = @(Get-ChildItem -LiteralPath (Join-Path $Sortie "Api\database") -File -Filter "*.sql" | Where-Object { $_.Name -match '^\d{3}_' } |
     Sort-Object Name)[-1].Name

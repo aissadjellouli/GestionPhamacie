@@ -130,18 +130,24 @@ Faire de même pour chaque base (`pharmacie_dev`, `pharmacie_test`).
 
 ## 4. Lancer l'API et le poste dans Visual Studio
 
-1. Liste à côté du bouton ▶ : **« API + Poste client »** (défini dans `PharmaOfficine.slnLaunch`).
-2. **F5** : l'API écoute sur http://localhost:5080 (contrôle : http://localhost:5080/api/healthcheck), puis la fenêtre du
-   poste s'ouvre.
-3. Comptes de démonstration : `titulaire`, `assistant`, `vendeur`, mot de passe `demo`.
+1. **Une fois par PC, avant le premier lancement** : l'API de développement écoute sur le port **5081** (`Urls` de
+   `appsettings.json`, décision du 2026-11-28), alors que le poste vise `http://localhost:5080/` sans réglage. Poser la
+   variable d'utilisateur, puis **redémarrer Visual Studio** :
+   ```powershell
+   [Environment]::SetEnvironmentVariable("PHARMA_API", "http://localhost:5081/", "User")
+   ```
+2. Liste à côté du bouton ▶ : **« API + Poste client »** (défini dans `PharmaOfficine.slnLaunch`).
+3. **F5** : l'API écoute sur http://localhost:5081 (contrôle : http://localhost:5081/api/healthcheck), puis la fenêtre du
+   poste s'ouvre ; barre d'état « Connecté ».
+4. Comptes de démonstration : `titulaire`, `assistant`, `vendeur`, mot de passe `demo`.
 
-Réglages facultatifs du poste (`PHARMA_API`, `PHARMA_PHARMACIE`, `PHARMA_POSTE`, imprimante d'étiquettes) :
+Réglages facultatifs du poste (`PHARMA_PHARMACIE`, `PHARMA_POSTE`, imprimante d'étiquettes) :
 [poste-de-developpement.md](poste-de-developpement.md) § 4.
 
-**Une seule API par port** : un deuxième lancement sur 5080 (ligne de commande, démo Docker) échoue
-(« address already in use »). Pour une deuxième instance : `dotnet run --project src\Pharma.Api -- --urls http://localhost:5081`
-(l'argument de ligne de commande est prioritaire ; la variable `ASPNETCORE_URLS` ne suffit pas, `appsettings.json` règle déjà
-`Urls`).
+**Une seule API par port** : un deuxième lancement sur 5081 (ligne de commande, démo Docker) échoue
+(« address already in use »). Pour une instance d'essai à côté : `dotnet run --project src\Pharma.Api -- --urls http://localhost:5083`
+(ports 5083 à 5086 ; l'argument de ligne de commande est prioritaire, la variable `ASPNETCORE_URLS` ne suffit pas car
+`appsettings.json` règle déjà `Urls`) ; arrêter ses instances d'essai après usage.
 
 ---
 
@@ -152,8 +158,13 @@ dotnet test PharmaOfficine.slnx -v q --nologo
 ```
 
 Projets : `Pharma.Domain.Tests`, `Pharma.Application.Tests`, `Pharma.Architecture.Tests` (lit les sources, les scripts et
-la documentation ; une partie utilise PostgreSQL), `Pharma.Cloud.Tests`. Avec `PHARMA_EXIGER_BASE=1`, un PostgreSQL
-injoignable fait échouer les tests de base au lieu de les sauter.
+la documentation ; une partie utilise PostgreSQL), `Pharma.Cloud.Tests`, `Pharma.Cloud.Web.Tests`,
+`Pharma.Infrastructure.Sql.Tests`. Si PostgreSQL ne répond pas, les tests qui ont besoin d'une base sont **ignorés** (et non
+comptés réussis) ; avec `PHARMA_EXIGER_BASE=1`, ils **échouent** au lieu d'être ignorés. Sur un PC prêt, il ne doit y avoir
+aucun test ignoré hors exception signalée par le test lui-même.
+
+Tests lancés depuis un dossier de sortie hors du dépôt (`-o`) : poser `PHARMA_RACINE_DEPOT` (chemin du dépôt), sinon les tests
+qui lisent les sources ne trouvent pas la racine.
 
 Arrêter le débogage (**Maj+F5**) avant de compiler : sinon `MSB3027 … fichier verrouillé`.
 
@@ -262,8 +273,13 @@ Règles qui reviennent tout le temps :
   `PharmaOfficine.sln`, dossier correspondant) dans la même modification ; le test `SolutionFichiersTests` le vérifie.
 - **Paquets NuGet** : jamais publiés depuis un poste de développement ; une nouvelle dépendance seulement sous licence
   permissive, version gérée dans `Directory.Packages.props`.
-- **Port 5080** : c'est celui de l'API lancée dans Visual Studio ; pour un essai à côté, utiliser un autre port et arrêter
-  ses propres instances après usage.
+- **Port 5081** : c'est celui de l'API lancée dans Visual Studio (le poste le vise par `PHARMA_API`) ; pour un essai à côté,
+  utiliser les ports 5083 à 5086 et arrêter ses propres instances après usage.
+- **Scripts de sauvegarde, de restauration et du 2e serveur** : leur base par défaut est celle d'une officine en production
+  (`tracodex` après le renommage du produit) ; sur un PC de développement, toujours préciser la base, par exemple
+  `.\scripts\sauvegarde_pharmacie.ps1 -Base pharmacie_dev`.
+- **Livraison signée** : le contrôle du manifeste (refus de démarrer si un fichier livré est modifié) n'existe que dans une
+  livraison fabriquée par `scripts\mep\creer_livraison.ps1` ; il ne s'applique jamais à l'API lancée depuis Visual Studio.
 - Fin de chaque tâche : build et tests au vert, docs à jour (règles métier, fonctionnalités, reste à faire), liste des
   fichiers modifiés.
 
@@ -276,6 +292,7 @@ Règles qui reviennent tout le temps :
 - [ ] `dotnet build PharmaOfficine.slnx` : 0 erreur
 - [ ] Bases `pharmacie_dev` et `pharmacie_test` créées, `appsettings.Development.json` présent (non commité)
 - [ ] Nomenclature importée et jeu 905 chargé (facultatif mais conseillé)
+- [ ] Variable d'utilisateur `PHARMA_API` = `http://localhost:5081/`, Visual Studio redémarré
 - [ ] Profil « API + Poste client » : connexion en `titulaire` / `demo` réussie
 - [ ] `dotnet test PharmaOfficine.slnx` : tout au vert
 - [ ] (Facultatif) profil « API + Poste + Central » préparé et officine de développement activée

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using Pharma.Application.Livraison;
 using Pharma.Application.Offre;
 
 namespace Pharma.Editeur;
@@ -24,10 +25,12 @@ public static class Program
                 "cle-publique" => ClePublique(Exiger(args, "--cle")),
                 "signer" => Signer(args),
                 "lire" => Lire(Exiger(args, "--code"), Option(args, "--cle-publique")),
+                "signer-livraison" => SignerLivraison(args),
+                "verifier-livraison" => VerifierLivraison(args),
                 _ => Aide()
             };
         }
-        catch (Exception e) when (e is ArgumentException or ActivationInvalideException or CryptographicException or IOException)
+        catch (Exception e) when (e is ArgumentException or ActivationInvalideException or LivraisonInvalideException or CryptographicException or IOException)
         {
             Console.Error.WriteLine($"Refusé : {e.Message}");
             return 1;
@@ -53,6 +56,14 @@ public static class Program
               lire --code <code> [--cle-publique <base64>]
                   Affiche le contenu d'un code ; avec la clé publique, contrôle aussi sa signature.
 
+              signer-livraison --cle <cle-livraison.pem> --dossier <livraison> [--essai]
+                  Écrit manifeste-livraison.json (SHA-256 de chaque fichier) et manifeste-livraison.sig à la racine de la livraison, signés par la
+                  clé de LIVRAISON (paire dédiée, distincte de la clé des codes d'offre ; générée par generer-cle dans son propre dossier).
+                  Appelé par scripts\mep\creer_livraison.ps1 ; sert aussi de sortie de secours de l'éditeur : nouveau manifeste signé après un
+                  correctif qu'il a validé (docs/protection-du-code.md § 10). --essai : manifeste marqué « essai » (clé de test, jamais livrable).
+              verifier-livraison --dossier <livraison> [--cle-publique <base64>]
+                  Contrôle les fichiers d'une livraison contre son manifeste (sans clé publique : celle du programme, CleLivraison).
+
             Mot de passe : demandé au clavier, ou variable d'environnement PHARMA_EDITEUR_MDP.
             """);
         return 0;
@@ -73,7 +84,7 @@ public static class Program
         File.WriteAllText(Path.Combine(dossier, FichierPublique), publique + Environment.NewLine);
         Console.WriteLine($"Clé créée : {fichier}");
         Console.WriteLine("Copiez ce fichier sur une clé USB rangée à part. Sans lui ou sans son mot de passe, plus aucun code ne peut être signé.");
-        Console.WriteLine($"Clé publique (à intégrer au programme : CleEditeur.PrincipaleBase64, ou SecoursBase64 pour la clé de secours) :{Environment.NewLine}{publique}");
+        Console.WriteLine($"Clé publique (à intégrer au programme : CleEditeur.PrincipaleBase64 pour les codes d'offre, ou CleLivraison.PrincipaleBase64 pour les livraisons ; SecoursBase64 pour la clé de secours) :{Environment.NewLine}{publique}");
         return 0;
     }
 
@@ -145,6 +156,37 @@ public static class Program
         if (liste.Count > CodeActivation.ServeursMax) throw new ArgumentException($"{CodeActivation.ServeursMax} serveurs au plus (--serveur).");
         if (liste.Distinct().Count() != liste.Count) throw new ArgumentException("Même empreinte de serveur donnée deux fois.");
         return liste;
+    }
+
+    private static int SignerLivraison(string[] args)
+    {
+        var dossier = Path.GetFullPath(Exiger(args, "--dossier"));
+        if (!Directory.Exists(dossier)) throw new ArgumentException($"Dossier de livraison introuvable : {dossier}");
+        using var ecdsa = Charger(Exiger(args, "--cle"), MotDePasse("Mot de passe de la clé de livraison"));
+        SignerLivraison(dossier, ecdsa, args.Contains("--essai"), DateTime.UtcNow);
+        var m = ManifesteLivraison.Lire(File.ReadAllBytes(Path.Combine(dossier, ManifesteLivraison.NomManifeste)),
+            Convert.FromBase64String(File.ReadAllText(Path.Combine(dossier, ManifesteLivraison.NomSignature)).Trim()), [ecdsa.ExportSubjectPublicKeyInfo()]);
+        Console.WriteLine($"Manifeste signé : {m.Fichiers.Count} fichier(s){(m.Essai ? " (ESSAI : ne se livre pas)" : "")}.");
+        return 0;
+    }
+
+    /// <summary>Écrit le manifeste et sa signature à la racine du dossier (la clé privée n'est jamais écrite ni journalisée).</summary>
+    public static void SignerLivraison(string dossier, ECDsa clePrivee, bool essai, DateTime maintenantUtc)
+    {
+        var manifeste = ControleLivraison.ConstruireAsync(dossier, essai, maintenantUtc).GetAwaiter().GetResult();
+        var contenu = ManifesteLivraison.Serialiser(manifeste);
+        File.WriteAllBytes(Path.Combine(dossier, ManifesteLivraison.NomManifeste), contenu);
+        File.WriteAllText(Path.Combine(dossier, ManifesteLivraison.NomSignature), Convert.ToBase64String(ManifesteLivraison.Signer(contenu, clePrivee)));
+    }
+
+    private static int VerifierLivraison(string[] args)
+    {
+        var dossier = Path.GetFullPath(Exiger(args, "--dossier"));
+        IReadOnlyList<byte[]> cles = Option(args, "--cle-publique") is { } c ? [Convert.FromBase64String(c)] : CleLivraison.Publiques;
+        var sousDossiers = Directory.GetDirectories(dossier).Select(Path.GetFileName).OfType<string>().ToList();
+        var r = ControleLivraison.ControlerAsync(dossier, sousDossiers, cles).GetAwaiter().GetResult();
+        Console.WriteLine(r.Conforme ? $"Conforme : {r.Resume()}" : $"NON CONFORME : {r.Resume(50)}");
+        return r.Conforme ? 0 : 1;
     }
 
     private static int Lire(string code, string? clePublique)

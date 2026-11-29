@@ -136,7 +136,8 @@ public class ComptesDistantsConsoleTests
                      "053_reseau_votes_plaintes_sanctions_tests.sql", "054_ref_wilayas_orthographe_jo_tests.sql", "055_droit_reseaux_tests.sql",
                      "056_resume_reseaux_titulaire_tests.sql", "057_charte_lecture_obligatoire_tests.sql",
                      "058_reseau_corrections_groupe_entraide_tests.sql",
-                     "059_reseau_corrections_votes_plaintes_tests.sql", "060_reseau_groupe_confirme_faute_grave_tests.sql" })
+                     "059_reseau_corrections_votes_plaintes_tests.sql", "060_reseau_groupe_confirme_faute_grave_tests.sql",
+                     "061_reseau_poste_mes_reseaux_tests.sql" })
             base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "tests", t));
     }
 

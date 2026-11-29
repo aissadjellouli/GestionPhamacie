@@ -367,7 +367,10 @@ Un seul script enchaîne tout dans le bon ordre, avec des contrôles : `scripts\
     versions commentées), en-têtes « 001 à NNN » gardés ; il s'arrête si un contrôle échoue. Dossier existant non vide : refusé (ou `-Remplacer`).
     Détail : scripts-mep.md, protection-du-code.md.
   - Il **obfusque nos sept assemblys** (lot P2, 2026-11-28) avec .NET Reactor **en version complète** : l'outil doit être installé et activé sur le PC des sources (protection-du-code.md § 9) ; sans lui, ou s'il n'est pas activé (code 101), **la livraison est refusée**. Les fichiers de correspondance vont dans `<dossier de livraison>-correspondances\<date-heure>\`, à côté de la livraison : **les archiver avec la version livrée, ne jamais les copier sur la clé USB ni en officine** (noms réels, pour décoder une trace d'erreur de cette livraison). `-SansObfuscation` : essai interne seulement.
-  - Il crée aussi `<dossier de livraison>\scripts` (lot P1 bis, 2026-11-27) : **les seuls scripts utiles en officine** (18 fichiers : certificat HTTPS, sauvegarde, restauration, PC de secours, `mep\` pour la base de l'officine, `second-serveur\`), **sans commentaires** (l'aide de tête de chaque script est gardée : `Get-Help .\<script>.ps1`).
+  - Il crée aussi `<dossier de livraison>\scripts` (lot P1 bis, 2026-11-27) : **les seuls scripts utiles en officine** (22 fichiers : certificat HTTPS, sauvegarde, restauration, PC de secours, `mep\` pour la base de l'officine, `second-serveur\`), **sans commentaires** (l'aide de tête de chaque script est gardée : `Get-Help .\<script>.ps1`).
+  - **Manifeste signé** (lot S2, 2026-11-29) : `-ClePrivee <clé privée de livraison de l'éditeur, hors dépôt>` ; `manifeste-livraison.json` et `.sig` à la
+    racine de la livraison (empreinte de chaque fichier, runtime .NET compris) ; chaque script livré contrôle sa propre empreinte avant de s'exécuter. Sans
+    clé publique de livraison dans le programme, la livraison est refusée. Voir protection-du-code.md § 10.4.
   - `--self-contained true` : aucun runtime .NET à installer sur le PC serveur.
   - Le dossier publié contient `Pharma.Api.exe`, `database\` (scripts numérotés de la suite) et `database\init\` (tous les scripts de mise en production : `schema.sql`, `seed_referentiel.sql`, `fuseau_horaire.sql`, `111b`, `163b`, `166b` ; jamais `clean.sql` ni `101b`).
   - Contrepartie : les correctifs de sécurité de .NET n'arrivent qu'avec une nouvelle publication (parcours B).
@@ -378,9 +381,12 @@ Un seul script enchaîne tout dans le bon ordre, avec des contrôles : `scripts\
   ```powershell
   New-Item -ItemType Directory -Force "C:\Program Files\PharmaOfficine" | Out-Null
   Copy-Item -Recurse -Force "E:\<dossier de livraison>\Api" "C:\Program Files\PharmaOfficine\"
+  Copy-Item -Force "E:\<dossier de livraison>\manifeste-livraison.json", "E:\<dossier de livraison>\manifeste-livraison.sig" "C:\Program Files\PharmaOfficine\"
   Test-Path "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe"
   ```
   - **Attendu** : `True`.
+  - **Vérifier** (lot S2) : `.\scripts\verifier_livraison.ps1` (puis `-Proteger`) depuis le dossier parent de `scripts` : attendu `[OK] Livraison conforme au manifeste signé`.
+    Un fichier modifié, absent ou ajouté : livraison refusée, et l'API ne démarre pas ; sortie de secours : nouveau manifeste signé par l'éditeur (protection-du-code.md § 10.4).
 
 - [ ] **4.3** Copier le dossier `scripts` **de la livraison** (`<dossier de livraison>\scripts`, créé à l'étape 4.1) sur le PC serveur ; **jamais le dossier `scripts` du dépôt** (scripts de développement, versions commentées). **Où** : PC serveur. **Compte** : administrateur Windows. Il contient `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1`, `mep\` (création et mise à jour de la base de l'officine) et `second-serveur\`. **[À CONFIRMER : dossier de destination officiel sur le PC serveur, par exemple `C:\Program Files\PharmaOfficine\scripts`.]**
   - Ces scripts **ne sont pas** dans le dossier publié de l'API.

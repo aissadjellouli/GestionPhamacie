@@ -16,6 +16,8 @@
     <File Path="docs/offre-et-options.md" />
     <File Path="docs/second-serveur-local.md" />
     <File Path="docs/essai-cloud-officine.md" />
+    <File Path="docs/autorite-racine-hors-ligne.md" />
+    <File Path="docs/decoupage-tables-central.md" />
     <File Path="docs/ecrans-central.md" />
     <File Path="docs/ged-protection-a-decider.md" />
     <File Path="docs/reste-a-faire-synthese.md" />
@@ -490,6 +492,7 @@
     <File Path="database/cloud/058_reseau_corrections_groupe_entraide.sql" />
     <File Path="database/cloud/059_reseau_corrections_votes_plaintes.sql" />
     <File Path="database/cloud/060_reseau_groupe_confirme_faute_grave.sql" />
+    <File Path="database/cloud/061_reseau_poste_mes_reseaux.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -511,6 +514,7 @@
     <File Path="database/cloud/tests/058_reseau_corrections_groupe_entraide_tests.sql" />
     <File Path="database/cloud/tests/059_reseau_corrections_votes_plaintes_tests.sql" />
     <File Path="database/cloud/tests/060_reseau_groupe_confirme_faute_grave_tests.sql" />
+    <File Path="database/cloud/tests/061_reseau_poste_mes_reseaux_tests.sql" />
     <File Path="database/cloud/retour/045_reseau_disponibilite_retour.sql" />
     <File Path="database/cloud/retour/046_reseau_groupe_retour.sql" />
     <File Path="database/cloud/retour/047_reseau_charte_reseaux_defaut_retour.sql" />
@@ -527,6 +531,7 @@
     <File Path="database/cloud/retour/058_reseau_corrections_groupe_entraide_retour.sql" />
     <File Path="database/cloud/retour/059_reseau_corrections_votes_plaintes_retour.sql" />
     <File Path="database/cloud/retour/060_reseau_groupe_confirme_faute_grave_retour.sql" />
+    <File Path="database/cloud/retour/061_reseau_poste_mes_reseaux_retour.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />
@@ -545,6 +550,8 @@
   </Folder>
   <Folder Name="/scripts/">
     <File Path="scripts/certificat_https.ps1" />
+    <File Path="scripts/garde_script.ps1" />
+    <File Path="scripts/verifier_livraison.ps1" />
     <File Path="scripts/initialiser_base_locale.ps1" />
     <File Path="scripts/restaurer_pharmacie.ps1" />
     <File Path="scripts/sauvegarde_pharmacie.ps1" />
@@ -561,6 +568,8 @@
     <File Path="scripts/mep/migrer-secrets-serveur.ps1" />
     <File Path="scripts/mep/passer-api-compte-service.ps1" />
     <File Path="scripts/mep/obfusquer_livraison.ps1" />
+    <File Path="scripts/mep/proteger_livraison.ps1" />
+    <File Path="scripts/mep/signer_livraison.ps1" />
     <File Path="scripts/mep/creer_base_officine.ps1" />
     <File Path="scripts/mep/mettre_a_jour_base_officine.ps1" />
     <File Path="scripts/mep/creer_base_centrale.ps1" />

@@ -3088,7 +3088,7 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
   - **Groupe du titulaire** (ses propres officines) : **aucune restriction par défaut** (quantité exacte, sans plafond, sans réserve, sans
     limite de recherches, psychotropes et produits sensibles compris) ; le titulaire peut en ajouter (réponse oui/non, plafond, réserve,
     limite, exclusions).
-  - **Réseaux d'entraide** et **zone géographique** : réponse **« disponible oui/non » pour la quantité demandée, jamais la
+  - **Réseaux d'entraide** et **réseaux par défaut (national, région, wilaya, daïra, commune ; cercle « zone » dans le code)** : réponse **« disponible oui/non » pour la quantité demandée, jamais la
     quantité** ; contrôles toujours présents, réglables dans des bornes : **5 boîtes au plus par recherche** (1 à 20), **réserve gardée
     pour les patients de l'officine** (vide : stock minimum du produit, sinon 2 boîtes ; 0 : aucune ; 0 à 999), **50 recherches par jour**
     et par officine qui cherche (1 à 500) ; psychotropes et produits sensibles **exclus par défaut**, réglable.
@@ -3341,7 +3341,19 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
   (`GET`, fonction `cloud_poste_reseau_groupe_etat`) : état de cette officine, nombre d'autres officines du même titulaire et nombre de celles qui ont confirmé. Le poste dit : « Tant que chaque officine du groupe n'a pas confirmé,
   le groupe n'est pas actif. » Serveur central injoignable ou synchronisation non activée : la case est grisée avec la raison, rien n'est gardé sur le poste. Action « reseau_groupe_confirme » au journal local, sans donnée personnelle.
   — `src/Pharma.Application/Reseau/ConfirmationGroupe.cs`, `src/Pharma.Api/Endpoints/ReseauEndpoints.cs`, `src/Pharma.Cloud.Api/Reseau/ReseauPoste.cs`, `src/Pharma.Desktop/Composants/Pages/AdminReseau.razor`
-— `database/cloud/058_reseau_corrections_groupe_entraide.sql`, `database/cloud/059_reseau_corrections_votes_plaintes.sql`, `database/cloud/060_reseau_groupe_confirme_faute_grave.sql`,
+- **« Mes réseaux » sur le poste (script central 061, 2026-11-29, proposition de design n° 9)** : Administration › Réseau d'officines affiche, en **lecture seule**, les réseaux dont l'officine est membre, relus au
+  serveur central : **réseaux par défaut rejoints** (national, région, wilaya, daïra, commune, avec leur libellé), **réseaux d'entraide** (intitulé, public ou privé, nombre de membres), **demandes d'entrée et votes en
+  attente** (demandes ouvertes auxquelles l'officine n'a pas répondu ; votes ouverts où elle peut voter et n'a pas voté), **charte** (version courante, signée ou non, dernière version signée) et **état du groupe du
+  titulaire** (actif, ou en attente de confirmation). Le cadre est replié sur une ligne (son contenu s'ouvre en surimpression : la page ne s'allonge pas) et dit toujours : « L'adhésion se fait au central par le titulaire
+  (écrans du central › Réseaux). » Droit « reseau.regler », pack G (`GET /api/reseau/mes-reseaux`, qui appelle `GET /api/v1/reseau/mes-reseaux` du central, fonction `cloud_poste_reseau_mes_reseaux`). La fonction
+  déduit l'officine du certificat, ne rend que des **intitulés et des comptes** (jamais le nom d'un membre, d'un réseau privé ou public, ni une autre officine) et n'est accordée qu'à `pharma_cloud_api`.
+  **Central injoignable ou synchronisation non activée** : « État des réseaux indisponible (serveur central injoignable) » (ou « … synchronisation non activée »), sans bloquer l'écran (réponse 200,
+  `Disponible` faux). **Mémoire** : la dernière réponse est gardée **5 minutes au plus** sur le serveur de l'officine ; si le central ne répond pas, elle est montrée avec la mention « réponse gardée » et sa date
+  (« dernière lecture le … »), jamais présentée comme fraîche ; au-delà, « indisponible ». Rien n'est écrit : aucune adhésion ni confirmation depuis ce cadre.
+  Vocabulaire commun poste et central : « **Réseaux par défaut (national, région, wilaya, daïra, commune)** » remplace « Zone géographique » sur le poste (libellés, aides, messages) ; le code interne `zone` ne change pas.
+  — `src/Pharma.Application/Reseau/MesReseaux.cs`, `src/Pharma.Api/Endpoints/ReseauEndpoints.cs`, `src/Pharma.Cloud.Api/Reseau/ReseauPoste.cs`, `src/Pharma.Desktop/Composants/Pages/AdminReseau.razor`,
+  `database/cloud/061_reseau_poste_mes_reseaux.sql`
+— `database/cloud/058_reseau_corrections_groupe_entraide.sql`, `database/cloud/059_reseau_corrections_votes_plaintes.sql`, `database/cloud/060_reseau_groupe_confirme_faute_grave.sql`, `database/cloud/061_reseau_poste_mes_reseaux.sql`,
 `database/migration/185_reseau_commentaires_localisation.sql`, `src/Pharma.Cloud.Web/Composants/Pages/EntraideVotes.razor`, `src/Pharma.Cloud.Web/Composants/Pages/FautesReseau.razor`
 
 ## Codes de confirmation du central et e-mails (2026-11-29)
@@ -3361,3 +3373,22 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
   caisse, lot bloqué, sauvegarde, écart d'inventaire, lot délaissé, surveillance, synchronisation, réglages centraux, rapport quotidien) ;
   aucune expiration pour les autres e-mails (bon de commande au grossiste, essai d'envoi, mot de passe provisoire, remise de mot de passe,
   départ d'officine).
+
+## Livraison signée par l'éditeur (lot S2 de la protection du code, 2026-11-29)
+
+- **Une livraison est accompagnée d'un manifeste signé par l'éditeur** : `manifeste-livraison.json` (chemin, taille et SHA-256 de chaque fichier de `Api`, `Poste` et
+  `scripts`, runtime .NET compris) et `manifeste-livraison.sig` (signature ECDSA P-256 / SHA-256 du fichier). La clé de signature est une **paire dédiée aux livraisons**,
+  distincte de celle des codes d'offre ; seule la clé publique est dans le programme (`CleLivraison`), la clé privée n'est jamais dans le dépôt, la livraison ni les journaux.
+  Sans clé publique de livraison dans le programme, aucune livraison n'est fabriquée. — `src/Pharma.Application/Livraison/ManifesteLivraison.cs`, `scripts/mep/creer_livraison.ps1`
+- **L'API refuse de démarrer** si un fichier de son dossier ou de `scripts` est modifié, absent, ou si un programme ou script (`.dll`, `.exe`, `.ps1`, `.cmd`…) n'est pas
+  au manifeste, ou si le manifeste est absent ou mal signé : message clair, ligne critique au journal `Pharma.Livraison`, code de sortie 1. Les configurations écrites sur le
+  PC (`appsettings.Https.json`, `appsettings.Production.json`) ne sont pas contrôlées. Aucun réglage ni variable d'environnement ne désactive ce contrôle : il n'existe que dans
+  une livraison fabriquée par `creer_livraison.ps1`. — `src/Pharma.Application/Livraison/ControleLivraison.cs`, `src/Pharma.Api/Securite/ControleLivraisonDemarrage.cs`
+- **Un script livré refuse de s'exécuter** si lui-même, la garde ou le manifeste ne correspond plus au manifeste signé ; la trace va dans `C:\Logs\PharmaOfficine\Scripts\controle-livraison.log`
+  (aucune clé, aucun chemin de clé). `verifier_livraison.ps1` contrôle toute la livraison avant et après installation. — `scripts/garde_script.ps1`, `scripts/verifier_livraison.ps1`
+- **Sortie de secours** : jamais un réglage local ; l'éditeur fournit un nouveau manifeste signé (`Pharma.Editeur signer-livraison`). Une livraison fabriquée avec une clé de test est marquée
+  « essai » et ne se livre pas. — protection-du-code.md § 10.4
+- **Droits** : après un contrôle réussi, l'API pose sur `Api` et `scripts` la lecture et l'exécution seules pour les utilisateurs (SYSTEM et Administrateurs : contrôle total). —
+  `FichiersProteges.LectureSeuleDossier` (`src/Pharma.Infrastructure/Securite/ProtectionDonnees.cs`)
+- **La livraison et le paquet d'essai sont autonomes** (`--self-contained true`, `win-x64`, runtime .NET inclus) et obfusqués ; pas de compilation native (décision du 2026-11-29). —
+  `scripts/mep/creer_livraison.ps1`, `scripts/creer_paquet_essai.ps1`

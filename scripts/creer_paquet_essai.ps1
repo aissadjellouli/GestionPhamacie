@@ -29,11 +29,28 @@ param(
     [switch]$Zip,
     [string]$Obfuscateur = "",          # dotNET_Reactor.Console.exe ; vide : cherché par scripts\mep\obfusquer_livraison.ps1
     [string]$Correspondances = "",      # archive des fichiers de correspondance ; vide : « <Sortie>-correspondances », hors du paquet
-    [switch]$SansObfuscation            # paquet en clair : essai interne seulement, jamais remis à un pharmacien
+    [switch]$SansObfuscation,           # paquet en clair : essai interne seulement, jamais remis à un pharmacien
+    [string]$ClePrivee = "",            # clé privée de LIVRAISON de l'éditeur (hors dépôt) : signe le manifeste du paquet (lot S2) ; voir creer_livraison.ps1
+    [switch]$CleEssai,                  # la clé donnée est une clé de test : paquet marqué « essai », jamais remis
+    [switch]$SansManifeste,             # paquet sans manifeste signé ni garde des scripts : essai interne seulement
+    [string]$Certificat = "",           # empreinte du certificat de signature de code (lot S3) ; vide : non signé
+    [switch]$CertificatEssai,           # signature Authenticode avec un certificat auto-signé de test
+    [string]$Horodatage = ""
 )
 
 $ErrorActionPreference = "Stop"
 $racine = Split-Path $PSScriptRoot -Parent
+
+# Manifeste signé (lot S2) : le paquet remis à un pharmacien est protégé comme une livraison d'officine (voir scripts\mep\creer_livraison.ps1)
+. (Join-Path $PSScriptRoot "mep\proteger_livraison.ps1")
+$editeur = $null; $clePublique = ""
+if ($SansManifeste) { Write-Warning "Paquet SANS manifeste signé ni garde des scripts (-SansManifeste) : essai interne seulement, ne pas le remettre à un pharmacien." }
+else {
+    if (-not $ClePrivee) { throw "Précisez -ClePrivee <cle privée de livraison de l'éditeur> (ou -SansManifeste pour un essai interne)." }
+    $editeur = Initialize-OutilEditeur $racine
+    $clePublique = Get-ClePubliqueLivraison $editeur $ClePrivee
+    if ($CleEssai) { Write-Warning "Clé de TEST : le paquet est marqué « essai » et ne se remet pas." } else { Assert-ClePubliqueReelle $racine $clePublique }
+}
 if (-not $Sortie) { $Sortie = Join-Path (Split-Path $racine -Parent) "PharmaOfficine-essai" }
 
 # Lot P2 de la protection du code (2026-11-28) : le paquet remis à un pharmacien est obfusqué comme une livraison. L'outil est cherché avant
@@ -52,13 +69,19 @@ if (Test-Path $Sortie) {
 }
 New-Item -ItemType Directory -Force $Sortie | Out-Null
 
-function Publier([string]$projet, [string]$dossier) {
+function Publier([string]$projet, [string]$dossier, [string[]]$proprietes = @()) {
     Write-Host "Publication de $projet..."
+    # Autonome (runtime .NET inclus, rien à installer chez le pharmacien) ; le manifeste signé couvre aussi les fichiers du runtime
     & dotnet publish (Join-Path $racine "src\$projet\$projet.csproj") -c Release -r win-x64 --self-contained true `
-        -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -o (Join-Path $Sortie $dossier) -nologo -v q
+        -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false @proprietes -o (Join-Path $Sortie $dossier) -nologo -v q
     if ($LASTEXITCODE -ne 0) { throw "Échec de la publication de $projet" }
 }
-Publier "Pharma.Api" "api"
+$proprietesApi = @()
+if (-not $SansManifeste) {
+    $proprietesApi += "-p:ControleLivraison=true"
+    if ($CleEssai) { $proprietesApi += "-p:ClePubliqueEssai=$clePublique" }
+}
+Publier "Pharma.Api" "api" $proprietesApi
 Publier "Pharma.Desktop" "poste"
 
 # La configuration de développement (base pharmacie_dev, clé d'exemple) ne part pas dans le paquet :
@@ -83,10 +106,27 @@ Copy-Item (Join-Path $PSScriptRoot "paquet\*") $Sortie
 $adm = New-Item -ItemType Directory -Force (Join-Path $Sortie "scripts\second-serveur")
 Copy-Item (Join-Path $PSScriptRoot "second-serveur\*.ps1") $adm
 Copy-Item (Join-Path $PSScriptRoot "basculer-pc-secours.ps1") (Join-Path $Sortie "scripts")
+Copy-Item (Join-Path $PSScriptRoot "garde_script.ps1") (Join-Path $Sortie "scripts")
+Copy-Item (Join-Path $PSScriptRoot "verifier_livraison.ps1") (Join-Path $Sortie "scripts")
 
 # Lot P1 de la protection du code (décision du titulaire du 2026-11-27) : la copie livrée est nettoyée (plus de .pdb ni de configuration
 # de développement, scripts SQL sans commentaires) ; le dépôt garde tout
 & (Join-Path $PSScriptRoot "mep\nettoyer_livraison.ps1") -Dossier $Sortie
+
+if (-not $SansManifeste) {
+    # Lot S2 : garde des scripts (installer.ps1 contrôle aussi le programme et la base avant d'installer), puis lot S3 (Authenticode), puis manifeste signé
+    $garde = Join-Path $Sortie "scripts\garde_script.ps1"
+    $cles = $clePublique
+    if (-not $CleEssai) { $cles = (@([regex]::Matches((Get-Content -LiteralPath (Join-Path $racine "src\Pharma.Application\Livraison\ManifesteLivraison.cs") -Raw -Encoding UTF8), 'Base64 = "(?<c>[^"]+)";') | ForEach-Object { $_.Groups["c"].Value }) -join ";") }
+    Add-GardeScripts $garde @(Get-ChildItem -LiteralPath $Sortie -Recurse -File -Filter "*.ps1" | ForEach-Object { $_.FullName }) $cles @{ "installer.ps1" = @("api", "database") }
+    if ($Certificat -or $CertificatEssai) {
+        $signer = @{ Dossier = $Sortie; Horodatage = $Horodatage }
+        if ($CertificatEssai) { $signer.CertificatEssai = $true } else { $signer.Empreinte = $Certificat }
+        & (Join-Path $PSScriptRoot "mep\signer_livraison.ps1") @signer
+    }
+    else { Write-Warning "Programmes et scripts NON signés en Authenticode (aucun certificat) : seul le manifeste signé les protège." }
+    Write-ManifesteLivraison $editeur $ClePrivee $clePublique $Sortie ([bool]$CleEssai -or [bool]$CertificatEssai) $garde @("api", "poste", "database", "scripts")
+}
 Write-Host "Paquet prêt : $Sortie"
 
 if ($Zip) {

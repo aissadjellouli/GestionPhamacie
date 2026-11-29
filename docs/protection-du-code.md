@@ -193,7 +193,7 @@ d'antériorité et d'usage.
    nettoyés, 26 % plus légers. Tests : `NettoyageLivraisonTests` (cas limites, tous les scripts livrés, et **base créée puis mise à jour avec
    les scripts nettoyés identique** à celle des scripts du dépôt : structure et données). Les `COMMENT ON` (descriptions stockées dans la
    base) restent : ce sont des instructions, pas des commentaires.
-   **Lot P1 bis — fait le 2026-11-27** (« go P1 bis ») : la livraison porte son propre dossier `scripts\`, limité aux **17 scripts utiles
+   **Lot P1 bis — fait le 2026-11-27** (« go P1 bis ») : la livraison porte son propre dossier `scripts\`, limité aux **17 scripts utiles (22 depuis le lot S2, § 10.6)
    en officine** (liste fermée `$scriptsLivres` de `creer_livraison.ps1` : certificat HTTPS, sauvegarde, restauration, PC de secours,
    `mep\` pour la base de l'officine, `second-serveur\`) ; jamais `dev\`, `paquet\`, les scripts du PC des sources ni
    `creer_base_centrale.ps1`. `nettoyer_livraison.ps1` retire les commentaires des `.ps1` par l'analyse du langage PowerShell (un « # »
@@ -234,7 +234,10 @@ d'antériorité et d'usage.
      licence perpétuelle, 12 mois de mises à jour. Ces prix **diffèrent** des 199 et 349 USD notés plus haut le même jour : à
      revérifier au moment de l'achat.
 3. **Lot P3** dès que le certificat est disponible : signature après obfuscation, et contrôle des signatures au démarrage de l'API.
-4. **Lot P4** : étude faite le 2026-11-27 (§ 6.1) ; suite possible : **P4-0, essai de faisabilité** (outils C++ à installer), sur go.
+   **Préparé le 2026-11-29** (lots S2 et S3, § 10.4 et 10.5) : manifeste signé par l'éditeur et refus de démarrer **faits** ; chaîne
+   Authenticode **prête et essayée avec un certificat de test** ; reste l'achat du certificat réel.
+4. **Lot P4** : étude faite le 2026-11-27 (§ 6.1). **ABANDONNÉ le 2026-11-29** (décision du titulaire : « API autonome seulement : pas de
+   compilation native, l'obfuscation suffit », § 10.7) : pas de P4-0, les outils C++ ne sont pas nécessaires.
 
 ## 9. .NET Reactor : installation, licence, activation, usage (constaté et lu le 2026-11-27)
 
@@ -412,3 +415,166 @@ paramétré relue depuis du JSON n'est pas détectée (aucune trouvée à ce jou
 
 **Décisions attendues du titulaire** : « go P1 » ; accord pour l'essai de .NET Reactor (version d'essai, puis achat éventuel) ou choix d'un
 autre outil ; démarche juridique.
+
+## 10. Point du 2026-11-29
+
+> Point fait à la lecture des fichiers du dépôt le 2026-11-29 (aucun code modifié, aucune commande lancée) ; sources : ce document,
+> [reste-a-faire-synthese.md](reste-a-faire-synthese.md) lignes 117 à 190, `scripts/mep/*.ps1`, tests d'architecture. L'état des commits
+> (fait mais « non commité » selon le RAF des 27 et 28 novembre) **n'a pas été vérifié** ici.
+
+### 10.1 État exact des lots
+
+| Lot | État | Preuve dans le dépôt | Reste | Bloqué par |
+|---|---|---|---|---|
+| **P1** Livraison nettoyée | **Fait** (2026-11-27) | `scripts/mep/creer_livraison.ps1` (publication sans symboles, ligne 76), `scripts/mep/nettoyer_livraison.ps1`, test `tests/Pharma.Architecture.Tests/NettoyageLivraisonTests.cs` | — | — |
+| **P1 bis** Scripts livrés | **Fait** (2026-11-27) | Liste fermée `$scriptsLivres` (`creer_livraison.ps1:96-117`), contrôle de la liste (lignes 128-131), `tests/Pharma.Architecture.Tests/ScriptsLivraisonTests.cs` | **Écart de texte** : la liste compte aujourd'hui **20 scripts** (ajouts `creer_dossier_journaux.ps1`, `migrer-secrets-serveur.ps1`, `passer-api-compte-service.ps1`), alors que § 8, le RAF (ligne 154) et `fonctionnalites.md` (ligne 484) disent encore 17 : à corriger dans ces documents. | — |
+| **P2** Obfuscation | **Fait pour la fabrication** (2026-11-28) ; **essais en cours** | Licence achetée et activée (2026-11-27, § 9.3) ; `scripts/mep/obfusquer_livraison.ps1`, appelé par `creer_livraison.ps1:91` et par `scripts/creer_paquet_essai.ps1` ; `-licensed` exigé ; correspondances hors livraison ; test `tests/Pharma.Architecture.Tests/ObjetsJsonObfuscationTests.cs` (17 objets marqués) | Essais du § 9.8 « Non fait » : impression réelle, tiers payant, code d'activation de l'offre, relecture des JSON enregistrés par une version non obfusquée, synchronisation avec le central, connexion super admin, écrans à paramètre, temps en écriture ; paquet d'essai obfusqué jamais installé ; NecroBit, anti-modification et virtualisation non activés (mesure à faire). | Rien (aucun achat) ; les essais de synchronisation demandent un central relié. |
+| **P3** Signature | **Préparé le 2026-11-29** (S2 et S3 faits, § 10.4 et 10.5) ; certificat réel non acheté. Ancien constat : non commencé | Aucune signature dans les scripts (constaté : ni `signtool` ni `Set-AuthenticodeSignature` sous `scripts/`) ; `signtool.exe` absent du PC (dossier `C:\Program Files (x86)\Windows Kits\10\bin` inexistant, constaté le 2026-11-29) | Tout le lot | **Achat du certificat de signature de code** (OV ou EV, au nom de la société, clé sur support matériel ou signature en ligne ; prix, délai et accès depuis l'Algérie **à vérifier** par le titulaire). Une partie se prépare sans achat (§ 10.2). |
+| **P4** API en code machine | **ABANDONNÉ** (décision du titulaire du 2026-11-29, § 10.7) ; étude faite le 2026-11-27 (§ 6.1) | Aucun fichier (essai fait dans un dossier temporaire) ; outils C++ toujours absents (aucun dossier `VC\Tools\MSVC` sous `C:\Program Files\Microsoft Visual Studio`, constaté le 2026-11-29) | P4-0 puis P4-1 à P4-4 | **Installation des outils C++** (gratuite ; conditions de licence de Visual Studio selon la taille de la société **à vérifier**) ; aucun achat de certificat. |
+| Volet juridique | **Non commencé** (connu du dépôt) | — | Dépôt du logiciel, contrat de licence | Titulaire et juriste. |
+
+Rattachés au même chapitre du RAF : **preuve de poste** (lignes 171-175) : décision prise le 2026-11-28 (jetons sans poste limités à la
+page mobile, RAF ligne 48) ; **journaux dans `C:\Logs`** : faits (lignes 175-178), essai en compte Windows standard encore à faire ;
+**à nettoyer sur accord** : bases `pharmacie_jetable_p2_20261127` et `pharmacie_jetable_paquet_20261128`, API d'essai, poste et dossiers
+d'essai (RAF lignes 51 et 182-183).
+
+### 10.2 Ce qui peut être fait sans aucun achat
+
+| N° | Travail | Gain | Fichiers à toucher | Condition |
+|---|---|---|---|---|
+| **S1** | **Finir les essais P2** du § 9.8 (« Non fait ») sur une livraison obfusquée, procédure du § 9.6 ; puis mesurer NecroBit et l'anti-modification sur les seules parties sensibles (offre, preuve des postes, règles fiscales) | Livrer obfusqué sans surprise | Aucun en principe ; si un défaut apparaît : le fichier source fautif et `scripts/mep/obfusquer_livraison.ps1` (réglage) ; résultat noté ici (§ 9.8) | Base jetable ; central relié pour la synchronisation |
+| **S2** | **Manifeste de livraison signé par l'éditeur** : à la fabrication, empreinte SHA-256 de chaque fichier livré (`Api`, `Poste`, `scripts`) dans un manifeste signé par une clé ECDSA de l'éditeur (outil `Pharma.Editeur`, qui signe déjà les codes d'offre) ; vérifié **avant installation** par un script livré et **au démarrage de l'API** (d'abord journal seul, puis refus sur décision). Détecte tout fichier remplacé ou modifié, `.ps1` et `.sql` compris. Ne remplace pas Authenticode (Windows ne le reconnaît pas, pas d'effet sur SmartScreen) et un administrateur peut toujours modifier le contrôle lui-même : c'est un frein, pas une barrière. | Intégrité du paquet dès maintenant (meilleur gain cité au § 6 bis) | `src/Pharma.Editeur/Program.cs` (commande `signer-livraison`) ; `scripts/mep/creer_livraison.ps1` (manifeste après `nettoyer_livraison.ps1`, ligne 126, et avant le déplacement final, lignes 141-142) ; nouveau `scripts/mep/verifier_livraison.ps1` (livré : à ajouter à `$scriptsLivres`) ; contrôle au démarrage : nouvelle classe dans `src/Pharma.Infrastructure` (ex. `Livraison/ControleLivraison.cs`) appelée depuis `src/Pharma.Api/Program.cs` ; clé publique à côté de `CleEditeur` (`src/Pharma.Application/Offre/ActivationOffre.cs:211-216`) ; `scripts/creer_paquet_essai.ps1` ; tests `ScriptsLivraisonTests` + tests du contrôle ; `docs/manuel-mep.md`, `docs/mise-en-production.md`, `docs/regles-metier.md`, `docs/fonctionnalites.md` | Décision Q1 et Q2 ci-dessous ; aucune clé d'essai dans les sources (seulement la clé publique réelle, générée par le titulaire) |
+| **S3** | **Chaîne de signature Authenticode prête** : script commun `signer_livraison.ps1` (signe `.exe`, nos `.dll` et `.ps1` **après** nettoyage et obfuscation, avec horodatage ; contrôle `Get-AuthenticodeSignature` de chaque fichier ; refus de livrer un fichier non signé, sauf `-SansSignature` avec avertissement, comme `-SansObfuscation`), essayé avec un **certificat de test auto-signé** créé sur le PC des sources, jamais livré (la livraison est refusée si le signataire n'est pas le certificat réel, sauf option d'essai). Outil : `Set-AuthenticodeSignature` de PowerShell (inclus dans Windows), ou `signtool.exe` (SDK Windows, gratuit, à installer). | Le jour de l'achat, il ne reste qu'à brancher le certificat | Nouveau `scripts/mep/signer_livraison.ps1` (non livré, à classer dans `ScriptsLivraisonTests`) ; `scripts/mep/creer_livraison.ps1` (appel juste avant le déplacement final, lignes 141-142 : `nettoyer_livraison.ps1` réécrit les `.ps1`, la signature doit venir après) ; `scripts/creer_paquet_essai.ps1` ; `tests/Pharma.Architecture.Tests/ScriptsLivraisonTests.cs` ; `docs/manuel-mep.md`, `docs/mise-en-production.md` | Compatibilité de `Set-AuthenticodeSignature` avec le support du futur certificat (jeton USB ou signature en ligne) **[À VÉRIFIER auprès du fournisseur choisi]** |
+| **S4** | **Contrôle Authenticode au démarrage de l'API** (refus si un de ses fichiers n'est pas signé par l'éditeur attendu), écrit et testé avec le certificat de test, **désactivé** tant que l'empreinte du certificat réel n'est pas connue | Lot P3 prêt côté code | `src/Pharma.Infrastructure` (nouvelle classe de contrôle), `src/Pharma.Api/Program.cs`, réglage de l'éditeur attendu, tests | Redondant avec S2 si S2 est fait : à faire seulement si le titulaire veut les deux |
+| **S5** | **P4-0, essai de faisabilité** (§ 6.1) : installer les outils C++, publier l'API en natif dans un dossier temporaire, essayer PDF, connexion, e-mail, reprise ODBC | Décider P4 sur des faits | Aucun fichier du dépôt | Outils C++ installés (licence à vérifier) ; « go P4-0 » |
+| **S6** | **Inventaire des règles SQL sensibles** (lot P5 éventuel, § 6 bis) : liste des fonctions SQL livrées qui portent une règle de valeur, à déplacer en C# obfusqué | Prépare le seul vrai gain sur le SQL | Aucun (document) | — |
+
+**Ordre conseillé** : S1 (avant toute livraison obfusquée réelle), puis S2 (gain immédiat sur l'intégrité), puis S3 ; S5 en parallèle si
+les outils C++ sont acceptés ; S4 seulement après le choix du certificat.
+
+### 10.3 Questions au titulaire
+
+| N° | Question | Proposition |
+|---|---|---|
+| Q1 | Manifeste signé (S2) : le faire maintenant, sans attendre le certificat ? | Oui. |
+| Q2 | Clé du manifeste : la **clé principale de l'éditeur** (celle des codes d'offre, avec un contexte de signature distinct) ou une **nouvelle paire** dédiée aux livraisons (à générer par vous, comme la clé de l'offre) ? | Nouvelle paire dédiée (une fuite de l'une n'atteint pas l'autre). |
+| Q3 | Au démarrage, manifeste absent ou fichier modifié : journal et alerte seulement, ou refus de démarrer ? | Journal et alerte pendant une version, puis refus. |
+| Q4 | Certificat de signature de code : fournisseur, type (OV ou EV) et support (jeton USB ou signature en ligne) choisis ? Accès et paiement depuis l'Algérie vérifiés ? | À choisir ; S3 est prêt pour les deux supports si l'outil le permet. |
+| Q5 | Installation des outils C++ de Visual Studio sur le PC des sources pour P4-0 : accord (et licence compatible avec la société) ? | Oui, si la licence le permet. |
+| Q6 | Liste des scripts livrés : confirmer les 20 scripts actuels (3 ajoutés depuis P1 bis) et corriger « 17 » dans le RAF et `fonctionnalites.md` ? | Oui. |
+
+### 10.4 Lot S2 fait le 2026-11-29 : manifeste de livraison signé, refus de démarrer, sortie de secours
+
+**Décisions du titulaire (2026-11-29)** : S2 à faire maintenant, avec une **nouvelle paire de clés de l'éditeur**, distincte de celle des
+codes d'offre (Q1 et Q2) ; si un fichier livré (DLL, exe, script) est modifié, **refus de démarrer** avec un message clair et une trace au
+journal (Q3, sans période « journal seul »), au démarrage de l'API **et** à l'installation.
+
+**Ce qui est fait (code et scripts écrits et essayés ; installation réelle chez un client non essayée)**
+
+| Élément | Rôle | Fichier |
+|---|---|---|
+| Manifeste | `manifeste-livraison.json` : SHA-256 et taille de chaque fichier livré (`Api`, `Poste`, `scripts`, dont le runtime .NET inclus) ; `manifeste-livraison.sig` : signature ECDSA P-256 / SHA-256 du fichier tel quel (base64) | `src/Pharma.Application/Livraison/ManifesteLivraison.cs` |
+| Clé publique | `CleLivraison.PrincipaleBase64` et `SecoursBase64` (même mécanisme que `CleEditeur`, **paire distincte**). **Vides tant que le titulaire n'a pas généré sa paire** : aucune livraison réelle ne peut être fabriquée avant | même fichier |
+| Contrôle | chaque fichier des dossiers contrôlés : présent, même taille, même empreinte ; un programme ou script (`.dll`, `.exe`, `.ps1`, `.cmd`…) **absent du manifeste** est refusé ; les configurations écrites sur le PC (`appsettings.Https.json`, `appsettings.Production.json`) ne sont pas contrôlées | `src/Pharma.Application/Livraison/ControleLivraison.cs` |
+| Démarrage de l'API | avant toute autre commande : refus de démarrer (code 1, message, ligne `CRI` au journal `Pharma.Livraison` : détail des fichiers, jamais de clé ni de chemin de clé) ; si le contrôle réussit, droits en lecture seule posés sur `Api` et `scripts` (`FichiersProteges.LectureSeuleDossier` : SYSTEM et Administrateurs en contrôle total, les autres en lecture et exécution) | `src/Pharma.Api/Securite/ControleLivraisonDemarrage.cs`, `Program.cs` |
+| Outil de l'éditeur | `Pharma.Editeur signer-livraison --cle <pem> --dossier <livraison> [--essai]` et `verifier-livraison --dossier <livraison> [--cle-publique <base64>]` | `src/Pharma.Editeur/Program.cs` |
+| Fabrication | `creer_livraison.ps1 -ClePrivee <chemin de la clé privée>` : clé et mot de passe (demandé, ou `PHARMA_EDITEUR_MDP`) jamais écrits ; la clé publique de la clé donnée doit être celle de `CleLivraison` (sinon refus) ; manifeste relu par **deux implémentations** (C# et PowerShell) avant que la livraison ne soit rendue | `scripts/mep/creer_livraison.ps1`, `scripts/mep/proteger_livraison.ps1` |
+| Garde des scripts | `garde_script.ps1` (livré) : contrôle la signature du manifeste (clé publique écrite dans le script **à la fabrication**), puis l'empreinte du script appelant et de la garde ; ajouté en tête de chaque script livré (après son bloc `param`) par la fabrication, jamais dans le dépôt | `scripts/garde_script.ps1` |
+| Contrôle à l'installation | `verifier_livraison.ps1 -Racine <livraison>` (livré) : tous les fichiers de `Api`, `Poste` et `scripts` ; `-Proteger` pose la lecture seule (PowerShell en administrateur) ; `creer_base_officine.ps1` et `mettre_a_jour_base_officine.ps1` contrôlent aussi `Api` (ils lisent ses scripts SQL) | `scripts/verifier_livraison.ps1` |
+
+**Où se trouve le manifeste** : à la racine de la livraison, à côté de `Api`, `Poste` et `scripts` ; sur le PC serveur, dans
+`C:\Program Files\PharmaOfficine` (le dossier parent de `Api`). Au démarrage, l'API contrôle son propre dossier et `scripts` s'il est à côté ;
+`Poste` est contrôlé à l'installation par `verifier_livraison.ps1` (le poste n'a pas de contrôle à son démarrage : **non fait**).
+
+**Pas de réglage local** : l'API de développement n'a aucun contrôle ; seule la publication de `creer_livraison.ps1` (`-p:ControleLivraison=true`) pose
+la métadonnée d'assembly qui l'active ; aucun réglage de configuration ni variable d'environnement ne le désactive (test d'architecture).
+
+**Essai** : `-CleEssai` avec une clé de test générée à part (`Pharma.Editeur generer-cle --dossier <dossier jetable>`) : la livraison est marquée
+« essai » (manifeste et avertissement à chaque script), reconnaît cette seule clé de test (métadonnée `ClePubliqueEssai`) et **ne se livre jamais**.
+Aucune clé d'essai n'est dans les sources.
+
+**Générer la paire de l'éditeur (titulaire, une fois)** :
+```powershell
+dotnet run --project src\Pharma.Editeur -c Release -- generer-cle --dossier E:\cles\livraison            # hors dépôt, mot de passe de 12 caractères au moins
+```
+Copier `cle-editeur.pem` sur une clé USB rangée à part, écrire la clé publique affichée dans `CleLivraison.PrincipaleBase64`, recompiler. Une
+seconde paire (autre dossier, autre mot de passe, rangée ailleurs) va dans `SecoursBase64`.
+
+**Sortie de secours de l'éditeur (jamais un réglage local)**
+1. **Un fichier livré doit changer** (correctif urgent, fichier abîmé) : l'éditeur fabrique et signe une nouvelle livraison (`creer_livraison.ps1`) ou, pour un
+   seul fichier validé, remplace le fichier sur une copie de la livraison puis relance `Pharma.Editeur signer-livraison --cle <cle> --dossier <livraison>` ;
+   il fournit au client **le fichier et les deux fichiers de manifeste** ; le technicien les copie, puis lance `verifier_livraison.ps1`.
+2. **Livraison refusée par erreur** : réinstaller la livraison d'origine (clé USB), puis `verifier_livraison.ps1`.
+3. **Clé privée perdue ou volée** : la clé de secours (`SecoursBase64`) signe ; si les deux sont perdues, nouvelle paire, nouvelle version du programme
+   et **nouvelle livraison complète** (les clés publiques sont dans le programme).
+Un administrateur du PC qui remplacerait lui-même `Pharma.Api.dll` par une version sans contrôle n'est pas arrêté : **c'est un frein, pas une
+barrière** ; la signature Authenticode (S3) et `AllSigned` (§ 10.5) réduisent ce risque.
+
+**Tests** : `tests/Pharma.Application.Tests/LivraisonSigneeTests.cs` (manifeste, DLL ou script modifié, fichier supprimé ou ajouté, manifeste
+refait ou signé par une autre clé, clé publique absente) ; `tests/Pharma.Architecture.Tests/LivraisonSigneeTests.cs` (garde ajoutée aux 22 scripts
+livrés, scripts qui s'exécutent puis refusent, manifeste écrit par C# relu par PowerShell, signature Authenticode d'essai, aucun réglage de contournement,
+aucune clé privée dans le dépôt). **Essai réel** (livraison complète fabriquée sans obfuscation, clé et certificat de test) : 1 067 fichiers au manifeste ;
+`Pharma.Api.exe` démarre intact (« 612 fichier(s) conformes ») puis **refuse** après modification d'un fichier de configuration livré, avec la ligne au
+journal ; un script livré s'exécute avec sa garde. **Non vérifié** : installation réelle sur un PC serveur, service Windows, droits en lecture seule sur
+`C:\Program Files`, mise à jour d'une officine déjà installée, livraison obfusquée (le contrôle porte sur les fichiers finaux ; l'outil d'obfuscation n'a pas été lancé).
+
+### 10.5 Lot S3 préparé le 2026-11-29 : chaîne Authenticode
+
+- `scripts/mep/signer_livraison.ps1` (non livré) : signe avec `Set-AuthenticodeSignature` les `.exe`, nos `.dll` (`Pharma.*`) et tous les `.ps1`
+  **après** le nettoyage, l'obfuscation et la garde, **avant** le manifeste (qui scelle les octets finaux, signature comprise) ; contrôle chaque fichier
+  avec `Get-AuthenticodeSignature` (signataire attendu, statut `Valid` pour un certificat réel) ; certificat réel : `-Certificat <empreinte>` avec
+  `-Horodatage <serveur>` obligatoire. Appelé par `creer_livraison.ps1 -Certificat …` et `creer_paquet_essai.ps1`.
+- **Essayé avec un certificat de test** auto-signé (`-CertificatEssai`), créé pour l'occasion dans le magasin de l'utilisateur et supprimé ensuite, jamais livré :
+  33 fichiers signés et contrôlés (essai réel de fabrication) ; le test d'architecture signe un script jetable. Windows ne reconnaît pas ce certificat : un script
+  signé par lui est **refusé sous `AllSigned`** (constaté), ce qui prouve que la politique fonctionne.
+- Sans certificat, la fabrication avertit : « programmes et scripts NON signés en Authenticode » ; seul le manifeste les protège.
+- **`ExecutionPolicy AllSigned` (pour plus tard)** : une fois le certificat réel acheté, installer son certificat public comme « éditeur approuvé » sur les PC
+  (`Import-Certificate -CertStoreLocation Cert:\LocalMachine\TrustedPublisher`), puis `Set-ExecutionPolicy AllSigned -Scope LocalMachine`. Tout script non signé
+  ou modifié depuis sa signature est alors refusé par Windows lui-même, en plus de la garde. À essayer avant de le généraliser (les scripts appelés par des tâches
+  planifiées doivent tous être signés).
+- Compatibilité de `Set-AuthenticodeSignature` avec un jeton USB ou une signature en ligne : **à vérifier auprès du fournisseur** (Q4, choix du certificat toujours ouvert).
+  `signtool.exe` (SDK Windows) reste possible : il se branche dans `signer_livraison.ps1`.
+
+### 10.6 Inventaire des scripts (Q6, 2026-11-29)
+
+« Nécessaire » : indispensable chez un client ou pour fabriquer sa livraison. Rien n'est retiré d'office ; les retraits sont **proposés**.
+Protection des scripts livrés (tous) : listés dans `$scriptsLivres`, inclus dans le manifeste signé, garde en tête (refus d'exécution si modifiés),
+lecture seule pour les utilisateurs (`verifier_livraison.ps1 -Proteger`), signature Authenticode quand le certificat existera, `AllSigned` documenté.
+
+| Script | Rôle | Nécessaire ? | Protection |
+|---|---|---|---|
+| `scripts\certificat_https.ps1` | HTTPS de l'API sur le réseau de la pharmacie | Oui (A23) | livré, manifeste, garde |
+| `scripts\sauvegarde_pharmacie.ps1` | sauvegarde planifiée de secours | Dépannage seulement (la sauvegarde normale est faite par l'application) : **à retirer ?** | livré, manifeste, garde |
+| `scripts\restaurer_pharmacie.ps1` | restauration de la base et de la GED | Oui (sinistre) | livré, manifeste, garde |
+| `scripts\basculer-pc-secours.ps1` | remise en service sur le PC de secours | Seulement si l'officine a un PC de secours | livré, manifeste, garde |
+| `scripts\garde_script.ps1` | garde commune (S2) | Oui | livré, manifeste, se contrôle lui-même |
+| `scripts\verifier_livraison.ps1` | contrôle de la livraison avant et après installation (S2) | Oui | livré, manifeste, garde |
+| `scripts\mep\creer_base_officine.ps1` | base neuve d'officine | Oui (installation) | livré, manifeste, garde, contrôle de `Api` |
+| `scripts\mep\mettre_a_jour_base_officine.ps1` | mise à jour de la base | Oui | livré, manifeste, garde, contrôle de `Api` |
+| `scripts\mep\outils_mep.ps1` | fonctions communes de `mep\` | Oui | livré, manifeste, garde |
+| `scripts\mep\creer_dossier_journaux.ps1` | dossier `C:\Logs\PharmaOfficine` et ses droits | Facultatif pour le fonctionnement, utile à la sécurité des journaux | livré, manifeste, garde |
+| `scripts\mep\passer-api-compte-service.ps1` | API sous un compte de service virtuel | Facultatif (renforce la sécurité) | livré, manifeste, garde |
+| `scripts\mep\migrer-secrets-serveur.ps1` | clés et chaîne de connexion des variables d'environnement vers le fichier protégé | **Inutile sur une installation neuve** (`--definir-secret`) ; utile seulement pour les officines déjà installées : **à retirer** quand plus aucune ne l'est | livré, manifeste, garde |
+| `scripts\second-serveur\*.ps1` (10 : `commun`, `preparer-principal`, `initialiser-second-serveur`, `ouvrir-port-base`, `partager-ged`, `autoriser-lecture-copie-ged`, `copier-ged`, `verifier-second-serveur`, `basculer-second-serveur`, `remettre-en-second`) | installation, surveillance et bascule du 2e serveur | **Seulement si l'officine a un 2e serveur** : à ne livrer qu'à celles-là ? | livrés, manifeste, garde |
+| `scripts\mep\creer_livraison.ps1`, `nettoyer_livraison.ps1`, `obfusquer_livraison.ps1`, `garde_livraison.ps1`, `proteger_livraison.ps1`, `signer_livraison.ps1`, `NettoyageSql.cs` | fabrication de la livraison (PC des sources) | Oui, **jamais livrés** | non livrés (aucune garde : ils ne sortent pas du PC des sources) |
+| `scripts\creer_paquet_essai.ps1` | paquet d'essai remis à un pharmacien | Oui, jamais livré en officine | non livré |
+| `scripts\paquet\installer.ps1` | installation du paquet d'essai | Oui (essai) | dans le paquet : manifeste, garde, contrôle de `api` et `database` |
+| `scripts\paquet\demarrer.cmd`, `autoriser_poste.cmd`, `LISEZMOI.txt` | lancement du paquet d'essai | Oui (essai) | manifeste signé seulement (un `.cmd` ne peut pas se contrôler lui-même) |
+| `scripts\initialiser_base_locale.ps1`, `scripts\dev\*.ps1` (2) | développement | Oui, jamais livrés | non livrés |
+| `scripts\mep\creer_base_centrale.ps1` | base du serveur central | Oui, jamais en officine | non livré |
+
+Constat : le paquet d'essai embarque les 10 scripts du 2e serveur et `basculer-pc-secours.ps1`, inutiles à un pharmacien qui essaie : **à retirer du paquet ?**
+**Nombre de scripts livrés en officine : 22** (20 + `garde_script.ps1` et `verifier_livraison.ps1`).
+
+### 10.7 Décisions du titulaire du 2026-11-29
+
+| Question | Décision |
+|---|---|
+| Q1 manifeste signé maintenant | **Oui** (S2 fait, § 10.4) |
+| Q2 clé | **Nouvelle paire dédiée aux livraisons**, clé privée jamais dans le dépôt |
+| Q3 fichier modifié au démarrage | **Refus de démarrer**, message clair, trace au journal ; sortie de secours = nouveau manifeste signé par l'éditeur |
+| Q5 outils C++ / compilation native | **Refus : « API autonome seulement : pas de compilation native, l'obfuscation suffit »**. **P4 (NativeAOT) abandonné** ; les outils C++ ne sont pas nécessaires. L'API **et** le poste sont livrés **autonomes** (runtime .NET inclus, rien à installer chez le client) et **obfusqués** (P2) |
+| Q6 scripts | Inventaire fait (§ 10.6) ; protection identique aux DLL ; retraits **proposés**, non faits |
+
+**Constat (2026-11-29)** : `creer_livraison.ps1` et `creer_paquet_essai.ps1` publient déjà l'API et le poste avec `-r win-x64 --self-contained true` ; rien à corriger. Le
+manifeste signé couvre tous les fichiers publiés, **runtime .NET compris** (612 fichiers pour l'API et `scripts` dans l'essai réel). Le test d'architecture vérifie ces deux options.

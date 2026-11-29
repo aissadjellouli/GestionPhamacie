@@ -517,9 +517,14 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
     refusée**. Les fichiers de correspondance vont dans `<dossier de livraison>-correspondances\<date-heure>\`, à côté de la
     livraison : **les archiver avec la version livrée, ne jamais les copier sur la clé USB ni en officine** (ils contiennent les
     noms réels et servent à décoder une trace d'erreur de cette livraison). `-SansObfuscation` : essai interne seulement.
-  - Il crée aussi `<dossier de livraison>\scripts` (lot P1 bis, 2026-11-27) : **les seuls scripts utiles en officine** (18 fichiers :
+  - Il crée aussi `<dossier de livraison>\scripts` (lot P1 bis, 2026-11-27) : **les seuls scripts utiles en officine** (22 fichiers :
     `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1`, `mep\` pour la base de
     l'officine, `second-serveur\`), **sans commentaires** (l'aide de tête de chaque script est gardée : `Get-Help .\<script>.ps1`).
+  - **Manifeste signé** (lot S2, 2026-11-29) : il faut `-ClePrivee <chemin de la clé privée de livraison de l'éditeur>` (hors dépôt, hors clé USB de livraison ;
+    mot de passe demandé, ou variable `PHARMA_EDITEUR_MDP`). `creer_livraison.ps1` écrit `manifeste-livraison.json` et `manifeste-livraison.sig` à la racine de la
+    livraison (empreinte de chaque fichier de `Api`, `Poste` et `scripts`, runtime .NET compris) et ajoute à chaque script livré le contrôle de sa propre
+    empreinte. Sans clé publique de livraison dans le programme (`CleLivraison`), **la livraison est refusée** ; `-SansManifeste` : essai interne seulement.
+    Le certificat de signature de code (Authenticode, `-Certificat`) n'est pas encore acheté : la fabrication avertit que rien n'est signé. Détail : protection-du-code.md § 10.4.
   - `--self-contained true` : aucun runtime .NET à installer sur le PC serveur. Contrepartie : les correctifs de sécurité .NET n'arrivent
     qu'avec une nouvelle publication (chapitre B).
   - Le dossier publié contient `Pharma.Api.exe`, `database\` (scripts numérotés, à plat) et `database\init\` (`schema.sql`, `seed_referentiel.sql`, `fuseau_horaire.sql`,
@@ -532,6 +537,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   ```powershell
   New-Item -ItemType Directory -Force "C:\Program Files\PharmaOfficine" | Out-Null
   Copy-Item -Recurse -Force "E:\<dossier de livraison>\Api" "C:\Program Files\PharmaOfficine\"
+  Copy-Item -Force "E:\<dossier de livraison>\manifeste-livraison.json", "E:\<dossier de livraison>\manifeste-livraison.sig" "C:\Program Files\PharmaOfficine\"
   Test-Path "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe"
   ```
   - **Attendu** : `True`.
@@ -544,6 +550,20 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   dans le dossier publié de l'API.
   **[À CONFIRMER : dossier de destination officiel sur le PC serveur, par exemple `C:\Program Files\PharmaOfficine\scripts`.]**
   - Détail : MEP § A 4.3.
+
+- [ ] **A20 ter — Vérifier la livraison copiée** (lot S2, 2026-11-29). **Qui** : technicien. **Où** : PC serveur, PowerShell en administrateur, dossier parent de `scripts`
+  (`C:\Program Files\PharmaOfficine`, avec `Api`, `scripts` et les deux fichiers `manifeste-livraison.*`). À faire **avant** et **après** la copie
+  (avant : depuis la clé USB, `-Racine E:\<dossier de livraison>`).
+  ```powershell
+  .\scripts\verifier_livraison.ps1
+  .\scripts\verifier_livraison.ps1 -Proteger      # après un contrôle réussi : lecture seule pour les utilisateurs
+  ```
+  - **Attendu** : `[OK] Livraison conforme au manifeste signé : N fichier(s) contrôlés`.
+  - **Si refus** (« Exécution refusée : la livraison ne correspond plus au manifeste signé… ») : un fichier est modifié, absent ou ajouté ; le nom est donné.
+    **Ne rien contourner** : recopier la livraison d'origine depuis la clé USB ; si le fichier doit vraiment changer, demander à l'éditeur un nouveau manifeste
+    signé (protection-du-code.md § 10.4). Trace : `C:\Logs\PharmaOfficine\Scripts\controle-livraison.log`.
+  - **Désormais** : l'API **refuse de démarrer** (message au démarrage, ligne au journal `Pharma.Livraison`) si un fichier livré ne correspond plus au manifeste ;
+    chaque script livré refuse de s'exécuter s'il a été modifié. **Non essayé en réel sur un PC serveur** (à faire à la première installation).
 
 - [ ] **A20 bis — Préparer le dossier des journaux** (2026-11-28). **Qui** : technicien. **Où** : PC serveur, puis chaque PC de caisse
   (`-Roles Poste`), PowerShell en administrateur, dossier parent de `scripts`.

@@ -87,6 +87,34 @@ public static class FichiersProteges
         else File.SetUnixFileMode(dossier, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
+    /// <summary>
+    /// Droits d'un dossier de programmes ou de scripts livrés (lot S2, 2026-11-29) : SYSTEM et Administrateurs en contrôle total, tous les
+    /// autres comptes (Utilisateurs, comptes de service) en lecture et exécution SEULEMENT, propagés aux fichiers. Sans effet hors Windows.
+    /// Demande les droits d'administrateur ou le compte système ; sinon <see cref="UnauthorizedAccessException"/>.
+    /// </summary>
+    public static void LectureSeuleDossier(string dossier)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var droits = DroitsLectureSeule();
+        new DirectoryInfo(dossier).SetAccessControl(droits);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static System.Security.AccessControl.DirectorySecurity DroitsLectureSeule()
+    {
+        var droits = new System.Security.AccessControl.DirectorySecurity();
+        droits.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        var heritage = System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit;
+        void Ajouter(System.Security.Principal.WellKnownSidType sid, System.Security.AccessControl.FileSystemRights droit) =>
+            droits.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(new System.Security.Principal.SecurityIdentifier(sid, null),
+                droit, heritage, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+        Ajouter(System.Security.Principal.WellKnownSidType.LocalSystemSid, System.Security.AccessControl.FileSystemRights.FullControl);
+        Ajouter(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, System.Security.AccessControl.FileSystemRights.FullControl);
+        Ajouter(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, System.Security.AccessControl.FileSystemRights.ReadAndExecute);
+        Ajouter(System.Security.Principal.WellKnownSidType.AuthenticatedUserSid, System.Security.AccessControl.FileSystemRights.ReadAndExecute);
+        return droits;
+    }
+
     /// <summary>Dossier monté par l'exploitant (volume) dont l'API n'est pas propriétaire : ses droits restent ceux du montage.</summary>
     public static void RestreindreDossierSiPossible(string dossier)
     {
