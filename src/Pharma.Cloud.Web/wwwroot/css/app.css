@@ -1236,3 +1236,15 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .ordres-titulaire .noms-refuses-ajout { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(240px, 0.9fr) auto; }
 .ordres-titulaire .noms-refuses-retrait { grid-template-columns: minmax(240px, 330px) auto; }
 .reference-publication { grid-template-columns: minmax(0, 1fr) minmax(240px, 300px) auto; }
+
+/* Démo du 2026-11-29 : réseaux par défaut, formulaires Entrer / Quitter sur une ligne (plus de place pour le tableau des 5 niveaux) */
+.ordres-titulaire .formulaire-ligne { grid-template-columns: minmax(140px, 1fr) auto auto; align-items: end; }
+.ordres-titulaire .formulaire-ligne select { width: 100%; min-width: 0; }
+.ordres-titulaire .formulaire-ligne .champ-code-ligne { flex-wrap: nowrap; }
+.ordres-titulaire .formulaire-ligne .champ-code-ligne > input { flex: 0 0 88px; min-width: 88px; max-width: 88px; }
+.ordres-titulaire .formulaire-ligne > .actions { grid-column: auto; align-self: end; }
+/* Code d'invitation affiché en compact : code, Copier et consigne sur une ligne (pas de défilement) */
+.invitation-affichee h2 { margin-bottom: 6px; }
+.invitation-ligne { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.invitation-ligne .code-activation { padding: 6px 12px; font-size: 18px; }
+.invitation-ligne > .detail { flex: 1 1 320px; margin: 0; }

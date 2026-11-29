@@ -33,14 +33,15 @@
     {
         @if (Invitation is { } invitation)
         {
-            <section class="panneau" aria-labelledby="t-invitation">
+            <section class="panneau invitation-affichee" aria-labelledby="t-invitation">
                 <h2 id="t-invitation">Code d'invitation · affiché une seule fois, 7 jours, usage unique</h2>
-                <p class="code-activation" id="code-invitation">@invitation</p>
-                <div class="actions">
+                @* Affichage compact (code, Copier et consigne sur une ligne) : la page ne défile pas pendant l'affichage du code *@
+                <div class="invitation-ligne">
+                    <p class="code-activation" id="code-invitation">@invitation</p>
                     <button type="button" class="btn btn-principal" data-copier="code-invitation">Copier</button>
                     <span class="detail" data-copie-faite="code-invitation" hidden>Copié.</span>
+                    <p class="detail">À transmettre au titulaire de l'officine invitée, qui le saisit dans « Réseaux d'entraide › Nouveau ». Le central n'en garde que l'empreinte.</p>
                 </div>
-                <p class="detail">À transmettre au titulaire de l'officine invitée, qui le saisit dans « Réseaux d'entraide › Nouveau ». Le central n'en garde que l'empreinte.</p>
             </section>
         }
         @if (!CharteSignee)
@@ -139,8 +140,8 @@
                             <div class="champ">
                                 <label for="visibilite" class="requis">Visibilité</label>
                                 <select id="visibilite" name="visibilite" required>
-                                    <option value="public" selected="@Saisie.Choisi("entraide-creer", "visibilite", "public")">Public : visible des autres pharmaciens</option>
-                                    <option value="prive" selected="@Saisie.Choisi("entraide-creer", "visibilite", "prive")">Privé : entrée sur invitation seulement</option>
+                                    <option value="public" selected="@Saisie.Choisi("entraide-creer", "visibilite", "public")">Public (visible de tous)</option>
+                                    <option value="prive" selected="@Saisie.Choisi("entraide-creer", "visibilite", "prive")">Privé (sur invitation)</option>
                                 </select>
                             </div>
                             <ChampCode Action="entraide" Id="code-creer" Formulaire="entraide-creer" Retour="@RetourPage" Saisie="@Saisie" />
