@@ -78,7 +78,7 @@ se lancent avec `-DossierDepot` et `-DossierMigration` pointant sur le dossier p
 | **2e serveur** (parcours C) | `scripts\second-serveur\` : `preparer-principal.ps1`, `ouvrir-port-base.ps1`, `initialiser-second-serveur.ps1`, `partager-ged.ps1`, `autoriser-lecture-copie-ged.ps1`, `copier-ged.ps1`, `verifier-second-serveur.ps1` ; `basculer-second-serveur.ps1` seulement pour la bascule **manuelle** (F3) ; `remettre-en-second.ps1` au retour du PC réparé (F4). Voir [procedure-deux-serveurs.md](procedure-deux-serveurs.md) et [promotion-serveurs.md](promotion-serveurs.md) |
 | **PC de secours** (parcours D) | `scripts\basculer-pc-secours.ps1`, seulement en cas de panne (F2) |
 | **Restauration** (F1) | `scripts\restaurer_pharmacie.ps1` |
-| **Serveur central** (parcours E) | `scripts\mep\creer_base_centrale.ps1` et `database\cloud\001` au dernier (065 à ce jour) |
+| **Serveur central** (parcours E) | `scripts\mep\creer_base_centrale.ps1` et `database\cloud\001` au dernier (066 à ce jour) |
 
 ## 5. Inventaire complet des scripts de la branche `develop`
 
@@ -150,6 +150,7 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/cloud/062_reseau_rs4_zone_entraide.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `061` ; recherche dans les réseaux par défaut et d'entraide (RS4), **installée DÉSACTIVÉE** (interrupteur « RS4 activé » faux, changé par l'éditeur depuis ses écrans avec un code) ; fonctions des postes accordées à l'API des postes, fonctions de l'éditeur aux écrans |
 | `database/cloud/063_pharmacies_de_garde.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `061` ; tables du tableau de garde, fonctions des écrans et de lecture du poste |
 | `database/cloud/064_gardes_import_liste_officielle.sql` | Serveur central seulement ; après `063` ; import d'une liste officielle de gardes, contrôlée par l'éditeur |
+| `database/cloud/066_reseau_exceptions_poste.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `062` et `059`, et `002` régénéré après le script local `192` ; exceptions de réglage par réseau (résumé `reseau_exception_cercle`, réglage effectif appliqué aux recherches), liste de tous les réseaux et départ d'un réseau depuis le poste (fonctions accordées à l'API des postes seulement) |
 | `database/cloud/065_code_autre_action.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `065` ; colonne `code_second_facteur.action_code`, statut `autre_action` des codes de confirmation |
 | `database/cloud/045_reseau_disponibilite.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `002` régénéré et `036` repassés |
 | `database/cloud/tests/001_base_centrale_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
@@ -216,8 +217,8 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/cloud/retour/045_…` à `062_…` (`*_retour.sql`) | Jamais lancés par un outil : retours arrière du serveur central, à passer seuls, du dernier au premier, après sauvegarde (voir `database/cloud/README.md`) |
 | `database/cloud/tests/063_pharmacies_de_garde_tests.sql` et `064_gardes_import_liste_officielle_tests.sql` | Jamais en production : tests du serveur central, sur une base d'essai |
 | `database/cloud/retour/045_…` à `064_…` (`*_retour.sql`) | Jamais lancés par un outil : retours arrière du serveur central, à passer seuls, du dernier au premier, après sauvegarde (voir `database/cloud/README.md`) |
-| `database/cloud/tests/065_code_autre_action_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
-| `database/cloud/retour/045_…` à `065_…` (`*_retour.sql`) | Jamais lancés par un outil : retours arrière du serveur central, à passer seuls, du dernier au premier, après sauvegarde (voir `database/cloud/README.md`) |
+| `database/cloud/tests/065_code_autre_action_tests.sql` et `066_reseau_exceptions_poste_tests.sql` | Jamais en production : tests du serveur central, sur une base d'essai |
+| `database/cloud/retour/045_…` à `066_…` (`*_retour.sql`) | Jamais lancés par un outil : retours arrière du serveur central, à passer seuls, du dernier au premier, après sauvegarde (voir `database/cloud/README.md`) |
 | `database/data/900_donnees_demo.sql` | Jamais en production : données fictives de démonstration |
 | `database/data/901_complement_sintrom.sql` | Jamais en production : données fictives de démonstration |
 | `database/data/902_emplacements_demo.sql` | Jamais en production : données fictives de démonstration |
@@ -402,6 +403,8 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/migration/187_bascule_saut_sequences.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/188_notification_sujet_second_serveur.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/189_bascule_rapport.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
+| `database/migration/192_reseau_exception.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
+| `database/migration/193_saisons_horizon_sujet_commandes_gardes.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/170_pret_paiement_partiel_remboursement_anticipe.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/171_taux_tva_liste.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/172_activation_offre.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
@@ -422,6 +425,8 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/migration/retour/187_bascule_saut_sequences_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/188_notification_sujet_second_serveur_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/189_bascule_rapport_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
+| `database/migration/retour/192_reseau_exception_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
+| `database/migration/retour/193_saisons_horizon_sujet_commandes_gardes_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/170_pret_paiement_partiel_remboursement_anticipe_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/171_taux_tva_liste_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/172_activation_offre_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
@@ -481,6 +486,7 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/tests/187_bascule_saut_sequences_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/188_notification_sujet_second_serveur_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/189_bascule_rapport_tests.sql` | Jamais en production : test, sur une base d'essai |
+| `database/tests/192_reseau_exception_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/170_pret_paiement_partiel_remboursement_anticipe_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/171_taux_tva_liste_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/172_activation_offre_tests.sql` | Jamais en production : test, sur une base d'essai |
@@ -489,6 +495,7 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/tests/175_remise_medicament_au_controle_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/186_jetons_revoques_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/rejeu_complet.ps1` | Jamais en production : test, sur une base d'essai |
+| `database/tests/193_saisons_horizon_sujet_commandes_gardes_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `deploy/demo/docker-compose.yml` | Jamais en production : démonstration cloud (Docker) |
 | `deploy/demo/init/10_base_officine.sh` | Jamais en production : démonstration cloud (Docker) |
 | `deploy/demo/reinit/remise_a_zero.sh` | Jamais en production : démonstration cloud (Docker) |

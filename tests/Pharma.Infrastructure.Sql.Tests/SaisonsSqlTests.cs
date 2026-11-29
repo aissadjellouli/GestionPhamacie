@@ -18,7 +18,7 @@ public sealed class SaisonsSqlTests(CopieSql copie) : IClassFixture<CopieSql>
     public async Task Les_reglages_de_depart_sont_ceux_de_la_decision_du_titulaire()
     {
         var p = await Depot.ParametresAsync();
-        Assert.Equal(new ParametresSaisons(0.50m, 3.00m, 30, 365, 30, 3, 6), p);
+        Assert.Equal(new ParametresSaisons(0.50m, 3.00m, 30, 365, 30, 3, 6, 30), p);   // horizon de 30 jours (script 193)
         var saisons = await Depot.SaisonsAsync();
         Assert.Equal(8, saisons.Count);
         Assert.Equal(["ete", "hiver", "ramadan"], saisons.Where(s => s.Actif).Select(s => s.Code).Order(StringComparer.Ordinal).ToArray());
@@ -32,8 +32,8 @@ public sealed class SaisonsSqlTests(CopieSql copie) : IClassFixture<CopieSql>
     [FactSql]
     public async Task Les_reglages_et_les_saisons_s_enregistrent_et_se_relisent()
     {
-        await Depot.EnregistrerParametresAsync(new ParametresSaisons(0.6m, 4m, 45, 200, 20, 2, 10));
-        Assert.Equal(new ParametresSaisons(0.6m, 4m, 45, 200, 20, 2, 10), await Depot.ParametresAsync());
+        await Depot.EnregistrerParametresAsync(new ParametresSaisons(0.6m, 4m, 45, 200, 20, 2, 10, 60));
+        Assert.Equal(new ParametresSaisons(0.6m, 4m, 45, 200, 20, 2, 10, 60), await Depot.ParametresAsync());
 
         var printemps = (await Depot.SaisonsAsync()).Single(s => s.Code == "printemps");
         await Depot.EnregistrerSaisonAsync(printemps with { Actif = true, DebutMois = 2, DebutJour = 15, AvanceJours = 40 });
@@ -46,6 +46,8 @@ public sealed class SaisonsSqlTests(CopieSql copie) : IClassFixture<CopieSql>
         Assert.Equal(("mobile", "aid_adha", -5, 8, null, null), (mobile.TypeDates, mobile.Evenement, mobile.DecalageJours, mobile.DureeJours, mobile.DebutMois, mobile.AvanceJours));
 
         await Assert.ThrowsAnyAsync<Exception>(() => Depot.EnregistrerParametresAsync(new ParametresSaisons(CoefficientMin: 2m)));   // la base refuse aussi
+        await Assert.ThrowsAnyAsync<Exception>(() => Depot.EnregistrerParametresAsync(new ParametresSaisons(HorizonJours: 6)));
+        await Assert.ThrowsAnyAsync<Exception>(() => Depot.EnregistrerParametresAsync(new ParametresSaisons(HorizonJours: 91)));
     }
 
     [FactSql]
@@ -110,7 +112,8 @@ public sealed class SaisonsSqlTests(CopieSql copie) : IClassFixture<CopieSql>
         await copie.Donnees.LotAsync(p1, 7, bloque: true);
         await copie.Donnees.LotAsync(p1, 5, peremption: DateOnly.FromDateTime(DateTime.Today).AddDays(-3));
         await copie.Donnees.ExecuterAsync("UPDATE produit SET bloque_achat = true, motif_blocage = 'Essai' WHERE id = @p", ("p", p3));
-        await VenteAsync(p1, u, DateTime.UtcNow.AddDays(-10), 18);
+        await VenteAsync(p1, u, DateTime.UtcNow.AddDays(-100), 10);   // 18 boîtes sur les 100 jours depuis sa première vente
+        await VenteAsync(p1, u, DateTime.UtcNow.AddDays(-10), 8);
         await VenteAsync(p3, u, DateTime.UtcNow.AddDays(-10), 9);
         await VenteAsync(p4, u, DateTime.UtcNow.AddDays(-10), 9, statut: "annulee");
 
@@ -138,11 +141,71 @@ public sealed class SaisonsSqlTests(CopieSql copie) : IClassFixture<CopieSql>
         Assert.Equal(22, x.EnCours);
         Assert.Equal(6, x.DelaiGrossisteJours);
         Assert.Equal(20, x.RuptureLaPlusLongueJours);
-        Assert.Equal(0.2m, Math.Round(x.ConsoJour, 1));   // 18 boîtes sur 90 jours
+        Assert.Equal(18m, x.Ventes);
+        Assert.InRange(x.JoursObservation, 99, 101);   // jours depuis la première vente (période disponible du produit)
+        Assert.Equal(0.18m, Math.Round(x.ConsoJour!.Value, 2));
         Assert.Equal("medicament", x.Categorie);
 
         // La rupture n'est plus comptée hors de la fenêtre réglée (10 jours : la rupture a pris fin il y a 20 jours)
         Assert.Equal(0, Assert.Single(await Depot.ProduitsAsync(new ParametresSaisons(RuptureFenetreJours: 10)), p => p.ProduitId == p1).RuptureLaPlusLongueJours);
+    }
+
+    [FactSql]
+    public async Task Les_ventes_sont_celles_des_365_derniers_jours_et_la_periode_ne_depasse_pas_un_an()
+    {
+        var u = await copie.Donnees.UtilisateurAsync();
+        var ancien = await copie.Donnees.ProduitAsync();      // vendu depuis longtemps : 365 jours d'observation, seules les ventes de l'année comptent
+        var recent = await copie.Donnees.ProduitAsync();      // vendu depuis 70 jours seulement
+        var tresRecent = await copie.Donnees.ProduitAsync();  // vendu depuis 20 jours : présent, mais sans consommation (moins de 60 jours)
+        var oublie = await copie.Donnees.ProduitAsync();      // dernière vente il y a plus d'un an : absent
+        await VenteAsync(ancien, u, DateTime.UtcNow.AddDays(-500), 50);
+        await VenteAsync(ancien, u, DateTime.UtcNow.AddDays(-200), 30);
+        await VenteAsync(ancien, u, DateTime.UtcNow.AddDays(-5), 5);
+        await VenteAsync(recent, u, DateTime.UtcNow.AddDays(-70), 7);
+        await VenteAsync(recent, u, DateTime.UtcNow.AddDays(-3), 3);
+        await VenteAsync(tresRecent, u, DateTime.UtcNow.AddDays(-20), 40);
+        await VenteAsync(oublie, u, DateTime.UtcNow.AddDays(-400), 20);
+
+        var produits = await Depot.ProduitsAsync(new ParametresSaisons());
+        var a = Assert.Single(produits, x => x.ProduitId == ancien);
+        Assert.Equal((35m, 365), (a.Ventes, a.JoursObservation));   // 30 + 5 boîtes ; la vente d'il y a 500 jours est hors de l'année
+        Assert.Equal(35m / 365m, a.ConsoJour);
+        var r = Assert.Single(produits, x => x.ProduitId == recent);
+        Assert.Equal(10m, r.Ventes);
+        Assert.InRange(r.JoursObservation, 69, 71);
+        Assert.NotNull(r.ConsoJour);
+        var t = Assert.Single(produits, x => x.ProduitId == tresRecent);
+        Assert.Null(t.ConsoJour);   // moins de 60 jours de ventes
+        Assert.DoesNotContain(produits, x => x.ProduitId == oublie);
+    }
+
+    [FactSql]
+    public async Task La_rupture_n_allonge_l_avance_que_chez_tous_les_grossistes_connus_en_meme_temps()
+    {
+        var u = await copie.Donnees.UtilisateurAsync();
+        var g1 = await copie.Donnees.FournisseurAsync();
+        var g2 = await copie.Donnees.FournisseurAsync();
+        var seul = await copie.Donnees.ProduitAsync();       // un seul grossiste, rupture de 20 jours : règle d'origine
+        var un = await copie.Donnees.ProduitAsync();         // deux grossistes, rupture chez un seul : aucun allongement
+        var deux = await copie.Donnees.ProduitAsync();       // deux grossistes en rupture ensemble pendant 15 jours
+        foreach (var produit in new[] { seul, un, deux }) await VenteAsync(produit, u, DateTime.UtcNow.AddDays(-100), 10);
+        async Task Catalogue(long f, long produit) =>
+            await copie.Donnees.ExecuterAsync("INSERT INTO catalogue_grossiste (fournisseur_id, produit_id, prix_ht, disponible) VALUES (@f, @p, 50, true)", ("f", f), ("p", produit));
+        async Task Rupture(long f, long produit, int debut, int? fin) =>
+            await copie.Donnees.ExecuterAsync("INSERT INTO rupture_grossiste (fournisseur_id, produit_id, debut, fin) VALUES (@f, @p, now() - make_interval(days => @d), CASE WHEN @e::int IS NULL THEN NULL ELSE now() - make_interval(days => @e::int) END)",
+                ("f", f), ("p", produit), ("d", debut), ("e", (object?)fin ?? DBNull.Value));
+        await Catalogue(g1, seul);
+        await Rupture(g1, seul, 40, 20);
+        await Catalogue(g1, un); await Catalogue(g2, un);
+        await Rupture(g1, un, 40, 5);
+        await Catalogue(g1, deux); await Catalogue(g2, deux);
+        await Rupture(g1, deux, 40, 5);
+        await Rupture(g2, deux, 20, null);
+
+        var produits = await Depot.ProduitsAsync(new ParametresSaisons());
+        Assert.Equal((20, 1), (produits.Single(x => x.ProduitId == seul).RuptureLaPlusLongueJours, produits.Single(x => x.ProduitId == seul).Grossistes));
+        Assert.Equal((0, 2), (produits.Single(x => x.ProduitId == un).RuptureLaPlusLongueJours, produits.Single(x => x.ProduitId == un).Grossistes));
+        Assert.Equal((15, 2), (produits.Single(x => x.ProduitId == deux).RuptureLaPlusLongueJours, produits.Single(x => x.ProduitId == deux).Grossistes));
     }
 
     [FactSql]
@@ -179,9 +242,13 @@ public sealed class SaisonsSqlTests(CopieSql copie) : IClassFixture<CopieSql>
                                                WHERE v.date_vente::date BETWEEN (@debut::date - k * interval '1 year')::date AND (@fin::date - k * interval '1 year')::date) THEN 4 ELSE 2 END, 100, 100
             FROM ventes v
             """, ("u", u), ("p", avecHistorique), ("debut", debut), ("fin", fin));
-        // Le produit sans historique ne se vend que depuis 30 jours
-        for (var j = 1; j <= 30; j++) await VenteAsync(sansHistorique, u, DateTime.UtcNow.AddDays(-j), 2);
-        for (var j = 1; j <= 30; j++) await VenteAsync(sansCoefficient, u, DateTime.UtcNow.AddDays(-j), 2);
+        // Le produit sans historique ne se vend que depuis 70 jours (au moins 60 : sa consommation moyenne se calcule sur la période disponible)
+        for (var j = 1; j <= 70; j++) await VenteAsync(sansHistorique, u, DateTime.UtcNow.AddDays(-j), 2);
+        for (var j = 1; j <= 70; j++) await VenteAsync(sansCoefficient, u, DateTime.UtcNow.AddDays(-j), 2);
+        // Un produit vendu depuis 20 jours seulement : trop récent, aucune suggestion et l'écran le signale
+        var tropRecent = await copie.Donnees.ProduitAsync();
+        await copie.Donnees.LotAsync(tropRecent, 3);
+        for (var j = 1; j <= 20; j++) await VenteAsync(tropRecent, u, DateTime.UtcNow.AddDays(-j), 2);
         await Depot.RemplacerCoefficientsAsync("hiver", [new("hiver", FamilleProduit.Categorie, "dermo_cosmetique", 1.5m)]);
 
         var calcul = new CalculerPlanSaisonnier(Depot, new HorlogeSql(aujourdhui), new CacheHistoriqueSaisons());
@@ -198,6 +265,9 @@ public sealed class SaisonsSqlTests(CopieSql copie) : IClassFixture<CopieSql>
         Assert.Equal((RegleSaisonniere.SourceFamille, 1.5m), (f.SourceCoefficient, f.Coefficient));
         Assert.DoesNotContain(plan.Produits, p => p.ProduitId == sansCoefficient);
         Assert.Equal(1, saison.SansCoefficient);   // le produit sans historique ni coefficient de famille est signalé, sans suggestion
+        Assert.Equal(1, saison.TropRecents);       // le produit vendu depuis moins de 60 jours aussi, à part
+        Assert.DoesNotContain(plan.Produits, p => p.ProduitId == tropRecent);
+        Assert.Equal(30, f.HorizonJours);
     }
 
     private sealed class HorlogeSql(DateOnly aujourdhui) : Pharma.Application.Commun.IHorloge

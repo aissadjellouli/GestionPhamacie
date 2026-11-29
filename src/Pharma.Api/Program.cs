@@ -178,6 +178,7 @@ builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientChargeme
 // Réseau d'officines (lot RS2) : même client, même certificat que la synchronisation
 builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseau>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseauZone>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseauPoste>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientReferentiels>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 // Pharmacies de garde (lot RSG) : même client, même certificat
 builder.Services.AddSingleton<Pharma.Application.Gardes.IClientGardes>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());

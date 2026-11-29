@@ -86,13 +86,15 @@ public class RejeuScriptsCentrauxTests
     [Fact]
     public async Task Retour_du_062_seul_retire_rs4_puis_le_repassage_redonne_le_meme_etat()
     {
-        // RS4 : le retour 062 supprime l'interrupteur, les fonctions de recherche et rend les anciennes définitions (053, 058, 059), puis le 062 repasse
+        // RS4 : le retour 062 supprime l'interrupteur, les fonctions de recherche et rend les anciennes définitions (053, 058, 059), puis le 062 repasse.
+        // Les retours se lancent du dernier au premier : le 066 (exceptions par réseau, qui redéfinit des fonctions du 062) est d'abord retiré, puis repassé.
         using var base_ = BaseCentraleJetable.Creer();
         if (base_ is null) return;
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
         var cloud = Path.Combine(Depot.Racine(), "database", "cloud");
+        base_.Rejouer(Path.Combine(cloud, "retour", "066_reseau_exceptions_poste_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "062_reseau_rs4_zone_entraide_retour.sql"));
         await using (var cmd = db.CreateCommand("""
             SELECT to_regclass('public.reseau_rs4_reglage') IS NULL AND to_regprocedure('public.cloud_poste_reseau_zone(text,text,text,text,integer)') IS NULL
@@ -102,6 +104,7 @@ public class RejeuScriptsCentrauxTests
             """))
             Assert.True((bool)(await cmd.ExecuteScalarAsync(ct))!, "après le retour 062 : RS4 retiré, anciennes définitions de retour");
         base_.Rejouer(Path.Combine(cloud, "062_reseau_rs4_zone_entraide.sql"));
+        base_.Rejouer(Path.Combine(cloud, "066_reseau_exceptions_poste.sql"));
         var apres = await Lire(db, ct);
         var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
         Assert.True(ecarts.Count == 0, "Écarts après retour 062 et repassage : " + string.Join(" | ", ecarts));

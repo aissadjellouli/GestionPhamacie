@@ -283,7 +283,7 @@
         public HashSet<string> Types { get; set; } = [.. TypesAbonnables];
     }
 
-    private static readonly string[] TypesAbonnables = ["rapport_quotidien", "ecart_caisse", "lot_bloque", "sauvegarde", "ecart_inventaire", "lot_delaisse", "surveillance", "synchronisation", "reglages_centraux", "second_serveur"];
+    private static readonly string[] TypesAbonnables = ["rapport_quotidien", "ecart_caisse", "lot_bloque", "sauvegarde", "ecart_inventaire", "lot_delaisse", "surveillance", "synchronisation", "reglages_centraux", "second_serveur", "commandes_gardes"];
 
     private Reglages? r;
     private bool motDePasseEnregistre;
@@ -529,7 +529,7 @@
 
     private static string LibelleType(string t) => t switch
     {
-        "rapport_quotidien" => "Rapport du soir", "ecart_caisse" => "Écart de caisse", "lot_bloque" => "Lot bloqué", "sauvegarde" => "Sauvegarde", "ecart_inventaire" => "Écart d’inventaire", "lot_delaisse" => "Ancien lot délaissé", "surveillance" => "Contrôle interne", "synchronisation" => "Synchronisation", "reglages_centraux" => "Réglages fixés par le serveur central", "second_serveur" => "2e serveur", _ => t
+        "rapport_quotidien" => "Rapport du soir", "ecart_caisse" => "Écart de caisse", "lot_bloque" => "Lot bloqué", "sauvegarde" => "Sauvegarde", "ecart_inventaire" => "Écart d’inventaire", "lot_delaisse" => "Ancien lot délaissé", "surveillance" => "Contrôle interne", "synchronisation" => "Synchronisation", "reglages_centraux" => "Réglages fixés par le serveur central", "second_serveur" => "2e serveur", "commandes_gardes" => "Commandes et gardes", _ => t
     };
 
     private static string LibelleStatut(string s) => s switch { "envoye" => "Envoyé", "echec" => "Abandonné", _ => "En attente" };

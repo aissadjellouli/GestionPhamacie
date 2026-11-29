@@ -215,7 +215,7 @@ public class GardesTests
     [Fact]
     public async Task Rappel_de_la_veille_par_e_mail_sans_sms_une_seule_fois_par_garde()
     {
-        var depot = new NotificationsEnMemoire { Destinataires = { Dest(1, TypeNotification.Synchronisation) } };
+        var depot = new NotificationsEnMemoire { Destinataires = { Dest(1, TypeNotification.CommandesGardes) } };
         var rappels = new RappelsEnMemoire();
         var horloge = new Horloge(Local(4, 15));
         var cas = new RappelsGarde(new AlertesTitulaire(depot, new NotificationService(depot)), rappels, horloge);
@@ -224,7 +224,7 @@ public class GardesTests
         Assert.Equal(1, await cas.ExecuterAsync(etat));   // seule la garde de demain
         var message = Assert.Single(depot.Ajoutes);
         Assert.Equal(CanalNotification.Email, message.Canal);
-        Assert.Equal(TypeNotification.Synchronisation, message.Type);   // sujet existant : aucune contrainte de base à changer
+        Assert.Equal(TypeNotification.CommandesGardes, message.Type);   // sujet « Commandes et gardes » (script 193)
         Assert.Equal("Garde demain : nuit", message.Objet);
         Assert.Contains("n’est pas encore confirmée", message.Corps);
         Assert.DoesNotContain(depot.Ajoutes, m => m.Canal == CanalNotification.Sms);   // aucun fournisseur de SMS
@@ -246,7 +246,7 @@ public class GardesTests
         var etat = new EtatGardes([], [Mienne(Local(5, 20), Local(6, 8))]);
         Assert.Equal(0, await cas.ExecuterAsync(etat));
         Assert.Empty(rappels.Faits);
-        depot.Destinataires.Add(Dest(1, TypeNotification.Synchronisation));
+        depot.Destinataires.Add(Dest(1, TypeNotification.CommandesGardes));
         Assert.Equal(1, await cas.ExecuterAsync(etat));
         Assert.Single(rappels.Faits);
     }

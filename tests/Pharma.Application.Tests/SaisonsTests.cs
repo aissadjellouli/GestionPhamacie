@@ -61,8 +61,8 @@ public class SaisonsTests
     private static readonly DateOnly Aujourdhui = new(2026, 1, 5);
 
     private static ProduitPlanifie Produit(long id, string nom = "Produit", string categorie = "medicament", decimal conso = 3m, int stock = 10, int enCours = 4,
-        int? delai = null, int rupture = 0, params string[] classes) =>
-        new(id, $"{nom} {id}", categorie, classes, conso, stock, enCours, delai, rupture);
+        int? delai = null, int rupture = 0, int jours = 365, int grossistes = 1, params string[] classes) =>
+        new(id, $"{nom} {id}", categorie, classes, conso * jours, jours, stock, enCours, delai, rupture, grossistes);
 
     /// <summary>Vente d'une année : 2 boîtes par jour sur les 12 mois de référence, et <paramref name="parJourEnSaison"/> par jour pendant la saison.</summary>
     private static VentesFenetre Annee(long produit, FenetreHistorique f, decimal parJourEnSaison, DateOnly? premiere = null, decimal reference = 730m) =>
@@ -87,13 +87,14 @@ public class SaisonsTests
         var x = Assert.Single(plan.Produits);
         Assert.Equal(2.0m, Math.Round(x.Coefficient, 1));
         Assert.Equal(RegleSaisonniere.SourceHistorique, x.SourceCoefficient);
-        // 3 boîtes par jour × 2 × (2 + 7) jours = 54 ; moins le stock 10 et les 4 en commande : 40
-        Assert.Equal(9, x.HorizonJours);
-        Assert.Equal(40, x.Quantite);
+        // 3 boîtes par jour en moyenne sur l'année × 2 × 30 jours d'horizon = 180 ; moins le stock 10 et les 4 en commande : 166
+        Assert.Equal(30, x.HorizonJours);
+        Assert.Equal(166, x.Quantite);
         Assert.Equal("Ramadan", x.Saison);
         Assert.Contains("Ramadan du 18/02/2026 au 19/03/2026", x.Explication);
         Assert.Contains("3 années", x.Explication);   // les trois dernières années moyennées
-        Assert.Contains("= 40 à commander", x.Explication);
+        Assert.Contains("Consommation moyenne 3 boîte par jour (1095 boîtes vendues sur 365 jours) × 2 sur 30 jours = 180 boîtes", x.Explication);
+        Assert.Contains("= 166 à commander", x.Explication);
     }
 
     [Fact]
@@ -105,7 +106,7 @@ public class SaisonsTests
         var x = Assert.Single((await calcul.ExecuterAsync()).Produits);
         Assert.Equal(3.00m, x.Coefficient);
         Assert.Contains("ramené de 10 à la borne 3", x.Explication);
-        Assert.Equal(81 - 10 - 4, x.Quantite);   // 3 × 3 × 9 = 81
+        Assert.Equal(270 - 10 - 4, x.Quantite);   // 3 × 3 × 30 = 270
     }
 
     [Fact]
@@ -173,7 +174,7 @@ public class SaisonsTests
     public async Task Un_produit_deja_couvert_par_le_stock_et_les_commandes_n_est_pas_a_renforcer()
     {
         var (d, calcul) = Banc();
-        d.Produits.Add(Produit(1, stock: 50, enCours: 10));
+        d.Produits.Add(Produit(1, stock: 200, enCours: 10));
         d.Ventes = (p, f) => Annee(p, f, parJourEnSaison: 4m);
         Assert.Empty((await calcul.ExecuterAsync()).Produits);
     }
@@ -204,10 +205,10 @@ public class SaisonsTests
         Assert.Equal((30, false), (produits[1].AvanceJours, produits[1].PreparationCommencee));
         Assert.Equal((50, true), (produits[2].AvanceJours, produits[2].PreparationCommencee));
         Assert.Equal((53, true), (produits[3].AvanceJours, produits[3].PreparationCommencee));
-        Assert.Contains("+20 j : rupture chez un grossiste", produits[2].Explication);
+        Assert.Contains("+20 j : rupture chez son grossiste", produits[2].Explication);
         Assert.Contains("+3 j : délai du grossiste long", produits[3].Explication);
-        // Le délai du grossiste (5 jours) porte aussi l'horizon du besoin : 5 + 7 jours au lieu de 2 + 7
-        Assert.Equal((9, 9, 12), (produits[1].HorizonJours, produits[2].HorizonJours, produits[3].HorizonJours));
+        // L'horizon du besoin est réglé (30 jours) : ni le délai du grossiste ni la sécurité ne le changent
+        Assert.Equal((30, 30, 30), (produits[1].HorizonJours, produits[2].HorizonJours, produits[3].HorizonJours));
     }
 
     [Fact]
@@ -219,6 +220,70 @@ public class SaisonsTests
         d.Ventes = (p, f) => Annee(p, f, 4m);
         var x = Assert.Single((await calcul.ExecuterAsync()).Produits);
         Assert.Equal((60, true), (x.AvanceJours, x.PreparationCommencee));
+    }
+
+    // ---- Horizon, consommation annuelle, rupture chez tous les grossistes (décisions du 2026-11-29) ------------------------------
+
+    [Fact]
+    public async Task L_horizon_regle_par_le_titulaire_remplace_les_30_jours()
+    {
+        var (d, calcul) = Banc();
+        d.Parametres = new ParametresSaisons(HorizonJours: 14);
+        d.Produits.Add(Produit(1));
+        d.Ventes = (p, f) => Annee(p, f, 4m);
+        var x = Assert.Single((await calcul.ExecuterAsync()).Produits);
+        Assert.Equal(14, x.HorizonJours);
+        Assert.Equal(3 * 2 * 14 - 10 - 4, x.Quantite);   // 3 boîtes par jour × coefficient 2 × 14 jours, moins stock et commandes en cours
+        Assert.Contains("sur 14 jours", x.Explication);
+    }
+
+    [Fact]
+    public async Task Le_besoin_part_de_la_consommation_moyenne_de_l_annee_pas_des_derniers_mois()
+    {
+        var (d, calcul) = Banc();
+        // 730 boîtes sur 365 jours : 2 par jour, quelle que soit la répartition dans l'année (la saison précédente ne compte pas deux fois)
+        d.Produits.Add(new ProduitPlanifie(1, "Produit 1", "medicament", [], 730m, 365, 0, 0, null, 0));
+        d.Ventes = (p, f) => Annee(p, f, 4m);
+        var x = Assert.Single((await calcul.ExecuterAsync()).Produits);
+        Assert.Equal((2m, 2m), (x.ConsoJour, Math.Round(x.Coefficient, 0)));
+        Assert.Equal(2 * 2 * 30, x.Quantite);
+    }
+
+    [Fact]
+    public async Task Un_produit_vendu_depuis_moins_d_un_an_prend_sa_periode_disponible_a_partir_de_60_jours()
+    {
+        var (d, calcul) = Banc();
+        d.Produits.Add(Produit(1, jours: 60));    // 60 jours de ventes : le minimum, consommation moyenne sur 60 jours
+        d.Produits.Add(Produit(2, jours: 59));    // un jour de moins : trop récent
+        d.Ventes = (p, f) => Annee(p, f, 4m);
+        var plan = await calcul.ExecuterAsync();
+        var x = Assert.Single(plan.Produits);
+        Assert.Equal((1L, 3m, 166), (x.ProduitId, x.ConsoJour, x.Quantite));
+        Assert.Contains("(180 boîtes vendues sur 60 jours, période disponible du produit)", x.Explication);
+        var saison = Assert.Single(plan.Saisons);
+        Assert.Equal((1, 0), (saison.TropRecents, saison.SansCoefficient));   // le produit trop récent n'est pas non plus compté « sans coefficient »
+    }
+
+    [Fact]
+    public async Task Un_produit_trop_recent_n_a_aucune_suggestion_meme_avec_un_coefficient_de_famille()
+    {
+        var (d, calcul) = Banc();
+        d.Produits.Add(Produit(1, categorie: "dermo_cosmetique", jours: 30));
+        d.Coefficients.Add(new CoefficientFamille("ramadan", FamilleProduit.Categorie, "dermo_cosmetique", 2m));
+        var plan = await calcul.ExecuterAsync();
+        Assert.Empty(plan.Produits);
+        Assert.Equal(1, Assert.Single(plan.Saisons).TropRecents);
+    }
+
+    [Fact]
+    public async Task L_explication_dit_rupture_chez_tous_les_grossistes_quand_le_produit_en_a_plusieurs()
+    {
+        var (d, calcul) = Banc();
+        d.Produits.Add(Produit(1, rupture: 12, grossistes: 3));
+        d.Ventes = (p, f) => Annee(p, f, 4m);
+        var x = Assert.Single((await calcul.ExecuterAsync()).Produits);
+        Assert.Equal(42, x.AvanceJours);
+        Assert.Contains("+12 j : rupture chez tous ses grossistes en même temps", x.Explication);
     }
 
     // ---- Saisons -------------------------------------------------------------------------------------------------------------
@@ -292,10 +357,10 @@ public class SaisonsTests
 
         var l = (await liste.ListerAsync()).ToDictionary(s => s.ProduitId);
         Assert.Equal(2, l.Count);
-        Assert.Equal((40, 5, "Ramadan", "rupture"), (l[1].QteSuggeree, l[1].QteHabituelle, l[1].Saison, l[1].Statut));
+        Assert.Equal((166, 5, "Ramadan", "rupture"), (l[1].QteSuggeree, l[1].QteHabituelle, l[1].Saison, l[1].Statut));
         Assert.Contains("Ramadan", l[1].Explication);
         var ajoute = l[2];
-        Assert.Equal((SuggestionsSaisonnieres.EtatSaison, 54, "Ramadan"), (ajoute.Statut, ajoute.QteSuggeree, ajoute.Saison));
+        Assert.Equal((SuggestionsSaisonnieres.EtatSaison, 180, "Ramadan"), (ajoute.Statut, ajoute.QteSuggeree, ajoute.Saison));
         Assert.Equal((120m, 7L, "Grossiste 7"), (ajoute.DernierPrixHt, ajoute.DernierFournisseurId, ajoute.DernierFournisseur));
     }
 
@@ -372,8 +437,8 @@ public class SaisonsTests
     public async Task Les_reglages_valides_sont_enregistres_et_inscrits_au_journal()
     {
         var (enregistrer, d, journal) = BancReglage(Permissions.AdminParametres);
-        await enregistrer.ExecuterAsync(new ParametresSaisons(CoefficientMax: 4m, AvanceDefautJours: 45), 1);
-        Assert.Equal(4m, d.ParametresEnregistres!.CoefficientMax);
+        await enregistrer.ExecuterAsync(new ParametresSaisons(CoefficientMax: 4m, AvanceDefautJours: 45, HorizonJours: 60), 1);
+        Assert.Equal((4m, 60), (d.ParametresEnregistres!.CoefficientMax, d.ParametresEnregistres.HorizonJours));
         Assert.Contains("saison_parametres", journal.Actions);
     }
 
@@ -382,6 +447,8 @@ public class SaisonsTests
     {
         var (enregistrer, d, _) = BancReglage(Permissions.AdminParametres);
         await Assert.ThrowsAsync<RegleMetierException>(() => enregistrer.ExecuterAsync(new ParametresSaisons(CoefficientMin: 2m), 1));
+        await Assert.ThrowsAsync<RegleMetierException>(() => enregistrer.ExecuterAsync(new ParametresSaisons(HorizonJours: 6), 1));
+        await Assert.ThrowsAsync<RegleMetierException>(() => enregistrer.ExecuterAsync(new ParametresSaisons(HorizonJours: 91), 1));
         Assert.Null(d.ParametresEnregistres);
     }
 

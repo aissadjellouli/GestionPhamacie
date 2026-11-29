@@ -156,6 +156,12 @@ END $rejeu$;
 
 -- V1 (plaintes) : faits RÉELS (30 derniers jours, seuils de E1 : 3 jours à la limite, 4 quantités, 1 recherche sans réciprocité) et faits
 -- NEUFS (parmi eux, ceux que ni un signalement ni une plainte n'a déjà retenus : jours postérieurs à la période retenue)
+-- Garde de rejeu (script 066) : fonction redéfinie par le script 066 (exceptions de réglage par réseau) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_actif(uuid,text)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_faits_plainte') THEN
+        RAISE NOTICE 'cloud_reseau_faits_plainte : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_faits_plainte(p_officine uuid, p_reseau text, OUT reel_limites integer, OUT neuf_limites integer,
     OUT reel_essais integer, OUT neuf_essais integer, OUT reel_sans integer, OUT neuf_sans integer)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -183,6 +189,9 @@ BEGIN
         WHERE c.officine_cherche = p_officine AND c.reseau = p_reseau AND c.le > now() - interval '30 days';
     END IF;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 4. Signalements automatiques (B1, F8) ----
 -- Nouveau signalement (une fois par réseau, officine, règle et jour) suivi de son palier ; retient la période pour les trois règles vérifiables

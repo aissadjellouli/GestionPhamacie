@@ -86,6 +86,11 @@
                 <p class="detail" style="margin: 0" role="note">@saison.Libelle @saison.Delai : @saison.SansCoefficient @(saison.SansCoefficient > 1 ? "produits" : "produit") sans coefficient (historique de ventes insuffisant et aucun coefficient réglé pour leur famille) : pas de suggestion saisonnière pour @(saison.SansCoefficient > 1 ? "eux" : "lui").
                     @if (Session.A("admin.parametres")) { <a href="admin/saisons?rubrique=familles">Régler les coefficients</a> }</p>
             }
+            @* Produits vendus depuis moins de 60 jours : consommation moyenne trop incertaine, aucune suggestion saisonnière *@
+            @foreach (var saison in saisonsSuivies.Where(x => x.TropRecents > 0))
+            {
+                <p class="detail" style="margin: 0" role="note">@saison.Libelle @saison.Delai : @saison.TropRecents @(saison.TropRecents > 1 ? "produits" : "produit") vendu@(saison.TropRecents > 1 ? "s" : "") depuis moins de 60 jours : pas assez de ventes pour prévoir leur besoin, pas de suggestion saisonnière.</p>
+            }
             <section class="tableau-cadre" data-hauteur-min="140" aria-labelledby="t-sugg">
                 <table class="tableau" style="min-width: 0">
                     <thead><tr><th scope="col">Produit</th><th scope="col">État</th><th scope="col">Saison</th><th scope="col">Stock</th><th scope="col">Suggéré</th><th scope="col">Dernier achat</th><th scope="col"></th></tr></thead>

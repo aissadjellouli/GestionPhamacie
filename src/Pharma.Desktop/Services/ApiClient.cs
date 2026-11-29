@@ -1035,6 +1035,14 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(ConfirmationGroupeDto?, string?)> ConfirmationGroupeAsync() => GetAsync<ConfirmationGroupeDto?>("api/reseau/groupe/confirmation", null);
     /// <summary>Réseaux de l'officine relus au serveur central (lecture seule, script central 061).</summary>
     public Task<(MesReseauxDto?, string?)> MesReseauxAsync() => GetAsync<MesReseauxDto?>("api/reseau/mes-reseaux", null);
+    // Exceptions de réglage par réseau (script 192) et départ d'un réseau depuis le poste (script central 066)
+    public Task<(List<ExceptionReseauDto>, string?)> ExceptionsReseauAsync() => GetAsync<List<ExceptionReseauDto>>("api/reseau/exceptions", []);
+    public async Task<string?> EnregistrerExceptionReseauAsync(ExceptionReseauDto d) =>
+        (await EnvoyerCorpsAsync<ExceptionReseauDto, object>(HttpMethod.Put, "api/reseau/exceptions", d)).Item2;
+    public async Task<string?> RetirerExceptionReseauAsync(string reseau) =>
+        (await EnvoyerCorpsAsync<object?, object>(HttpMethod.Delete, $"api/reseau/exceptions?reseau={Uri.EscapeDataString(reseau)}", null)).Item2;
+    public Task<(ReponseQuitterReseauDto?, string?)> QuitterReseauAsync(string reseau, string motDePasse) =>
+        EnvoyerCorpsAsync<DemandeQuitterReseauDto, ReponseQuitterReseauDto>(HttpMethod.Post, "api/reseau/quitter", new(reseau, motDePasse));
     /// <summary>Pharmacies de garde (lot RSG, script central 063) : lecture du jour gardée en mémoire (afficheur client, barre d'état) ou, pour l'écran du poste, lue au central.</summary>
     public Task<(GardesPosteDto?, string?)> GardesJourAsync() => GetAsync<GardesPosteDto?>("api/gardes/jour", null);
     public Task<(GardesPosteDto?, string?)> GardesAsync(bool actualiser) => GetAsync<GardesPosteDto?>(actualiser ? "api/gardes?actualiser=true" : "api/gardes", null);

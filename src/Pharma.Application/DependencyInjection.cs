@@ -349,6 +349,11 @@ public static class DependencyInjection
         services.AddScoped<Reseau.ConsulterConsultationsReseau>();
         services.AddScoped<Reseau.ConsulterConfirmationGroupe>();
         services.AddScoped<Reseau.ConfirmerGroupe>();
+        // Exceptions de réglage par réseau (script 192) et départ d'un réseau depuis le poste (script central 066)
+        services.AddScoped<Reseau.ConsulterExceptionsReseau>();
+        services.AddScoped<Reseau.EnregistrerExceptionReseau>();
+        services.AddScoped<Reseau.RetirerExceptionReseau>();
+        services.AddScoped<Reseau.QuitterReseau>();
         // « Mes réseaux » sur le poste (script central 061) : lecture seule, dernière réponse gardée 5 minutes au plus
         services.AddSingleton<Reseau.MemoireMesReseaux>();
         services.AddScoped<Reseau.ConsulterMesReseaux>();

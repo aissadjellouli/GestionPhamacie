@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (065 à ce jour) dans l'ordre, contrôles, tests facultatifs.
+    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (066 à ce jour) dans l'ordre, contrôles, tests facultatifs.
 
 .DESCRIPTION
     À utiliser pour le parcours E, étape 2 (serveur central). Ne sert jamais sur la base d'une officine.
@@ -13,7 +13,7 @@
 
     Étapes :
       1. création de la base (propriétaire = -Proprietaire, UTF8) par -CompteAdmin si elle n'existe pas ;
-      2. scripts 001 au dernier (065 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
+      2. scripts 001 au dernier (066 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
          applicatif pharma_cloud_api SANS connexion (non propriétaire des tables : la sécurité au niveau des lignes s'applique) ;
          le script 029 crée le rôle de lecture technique pharma_cloud_etat SANS connexion (aucune connexion créée ici) ; le script 030
          crée le rôle des écrans pharma_cloud_ecrans SANS connexion ni droit sur les tables (fonctions cloud_ecran_* seulement) ; le script 037
@@ -57,7 +57,7 @@
 
 .EXAMPLE
     .\scripts\mep\creer_base_centrale.ps1 -Base tracodex_central -Proprietaire central_proprietaire
-    Crée la base et passe tous les scripts 001 au dernier (065 à ce jour ; la suite numérotée sans trou).
+    Crée la base et passe tous les scripts 001 au dernier (066 à ce jour ; la suite numérotée sans trou).
 
 .EXAMPLE
     .\scripts\mep\creer_base_centrale.ps1 -Base tracodex_central -Proprietaire central_proprietaire -AvecTests -WhatIf
@@ -243,6 +243,10 @@ Invoke-Principal {
         $s063 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('garde', 'garde_responsable', 'garde_import_lot', 'garde_import_ligne')) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_garde_etat' AND has_function_privilege('pharma_cloud_api', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_garde_etat' AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_garde_import_publier' AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE'))"
         if ($s063 -ne "4/1/0/1") { throw "Scripts 063 et 064 incomplets (pharmacies de garde : tables / lecture du poste pour l'API des postes / lecture du poste fermée aux écrans / publication pour les écrans) : $s063 au lieu de 4/1/0/1." }
         Write-Ok "Pharmacies de garde : tableau par zone (responsables de zone, import contrôlé par l'éditeur, confirmation par l'officine), lecture du poste."
+        # Script 066 : exceptions de réglage par réseau (résumé sans droit direct), liste de tous les réseaux et départ depuis le poste (accordés à l'API des postes seulement), fonctions internes fermées
+        $s066 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname = 'reseau_exception_cercle' AND NOT has_table_privilege('pharma_cloud_api', oid, 'SELECT') AND NOT has_table_privilege('pharma_cloud_ecrans', oid, 'SELECT')) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('cloud_poste_reseau_liste', 'cloud_poste_reseau_quitter') AND has_function_privilege('pharma_cloud_api', oid, 'EXECUTE') AND NOT has_function_privilege('pharma_cloud_ecrans', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('cloud_reseau_reglage', 'cloud_reseau_actif') AND (has_function_privilege('pharma_cloud_api', oid, 'EXECUTE') OR has_function_privilege('pharma_cloud_ecrans', oid, 'EXECUTE')))"
+        if ($s066 -ne "1/2/0") { throw "Script 066 incomplet (résumé des exceptions sans droit direct / liste et départ accordés à l'API des postes seulement / fonctions internes fermées) : $s066 au lieu de 1/2/0." }
+        Write-Ok "Réseaux par poste : exceptions de réglage par réseau, liste de tous les réseaux et départ d'un réseau depuis le poste (règles des écrans du titulaire)."
         $parts = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT count(*) FROM pg_inherits WHERE inhparent = 'public.lot_recu'::regclass"
         Write-Ok "Partitions de lot_recu : $parts."
 

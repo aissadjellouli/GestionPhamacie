@@ -11,6 +11,17 @@ namespace Pharma.Application.Reseau;
 /// <summary>Réseau par défaut rejoint (niveau : national, region, wilaya, daira, commune) avec son libellé.</summary>
 public sealed record ReseauDefautRejoint(string Niveau, string Libelle);
 
+/// <summary>
+/// Un réseau de l'officine pour le tableau du poste (script central 066) : réseaux par défaut, rejoints ou non, et réseaux d'entraide dont elle est
+/// membre. Reseau : clé « defaut:niveau » ou « entraide:identifiant » (celle des exceptions de réglage). Genre : defaut ou entraide. Indisponible :
+/// pourquoi un réseau par défaut ne peut pas être rejoint (wilaya, commune, daira_a_confirmer). Jamais un nom de membre.
+/// </summary>
+public sealed record ReseauListe(string Reseau, string Genre, string? Niveau, string Libelle, bool Prive, bool Rejoint, int Membres,
+    int DemandesEnAttente, int VotesEnAttente, string? Indisponible)
+{
+    public bool EstDefaut => Genre == "defaut";
+}
+
 /// <summary>Réseau d'entraide dont l'officine est membre : intitulé, public ou privé, nombre de membres, demandes d'entrée et votes en attente. Jamais de nom de membre.</summary>
 public sealed record ReseauEntraideRejoint(string Intitule, bool Prive, int Membres, int DemandesEnAttente, int VotesEnAttente);
 
@@ -19,8 +30,12 @@ public sealed record ReseauEntraideRejoint(string Intitule, bool Prive, int Memb
 /// signée par l'officine (vide si jamais signée). Le groupe du titulaire n'est actif que si chaque officine du groupe a confirmé.
 /// </summary>
 public sealed record EtatMesReseaux(int? CharteVersion, int? CharteSigneeVersion, bool GroupeConfirme, int AutresOfficines, int AutresConfirmees,
-    int DemandesEnAttente, int VotesEnAttente, IReadOnlyList<ReseauDefautRejoint> Defaut, IReadOnlyList<ReseauEntraideRejoint> Entraide)
+    int DemandesEnAttente, int VotesEnAttente, IReadOnlyList<ReseauDefautRejoint> Defaut, IReadOnlyList<ReseauEntraideRejoint> Entraide,
+    IReadOnlyList<ReseauListe>? Liste = null)
 {
+    /// <summary>Tous les réseaux de l'officine (script central 066) ; vide si le central est d'avant le 066.</summary>
+    public IReadOnlyList<ReseauListe> Reseaux => Liste ?? [];
+
     /// <summary>La charte courante est signée.</summary>
     public bool CharteSignee => CharteVersion is { } v && CharteSigneeVersion == v;
 

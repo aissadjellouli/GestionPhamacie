@@ -118,13 +118,14 @@ public class GardesPosteTests
     }
 
     [Fact]
-    public void Rappel_par_e_mail_sans_sms_sur_un_sujet_existant_et_pastille_sur_le_poste()
+    public void Rappel_par_e_mail_sans_sms_sur_le_sujet_commandes_gardes_et_pastille_sur_le_poste()
     {
         var alertes = Lire("src", "Pharma.Application", "Notifications", "Notifications.cs");
         var debut = alertes.IndexOf("public Task<int> GardeAsync", StringComparison.Ordinal);
         Assert.True(debut > 0);
         var corps = alertes[debut..alertes.IndexOf("public Task ReglagesImposesAsync", debut, StringComparison.Ordinal)];
-        Assert.Contains("TypeNotification.Synchronisation", corps);
+        Assert.Contains("TypeNotification.CommandesGardes", corps);
+        Assert.DoesNotContain("TypeNotification.Synchronisation", corps);
         Assert.Contains("detail, null, null)", corps);   // ni HTML particulier ni SMS
         Assert.Contains("GardeAsync", Lire("src", "Pharma.Application", "Notifications", "AlertesSelonOffre.cs"));
         Assert.Contains("AddHostedService<Pharma.Api.Taches.ActualisationGardes>", Lire("src", "Pharma.Api", "Program.cs"));

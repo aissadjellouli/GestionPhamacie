@@ -1,8 +1,9 @@
 namespace Pharma.Architecture.Tests;
 
 /// <summary>
-/// « Mes réseaux » sur le poste (script central 061, proposition de design n° 9, 2026-11-29) : lecture seule, droit de lecture des réglages du
-/// réseau, pack G ; même chaîne que la confirmation du groupe ; vocabulaire commun avec le central (« Réseaux par défaut »).
+/// « Mes réseaux » sur le poste (script central 061, proposition de design n° 9, 2026-11-29) : la LECTURE reste en lecture seule, droit de lecture des
+/// réglages du réseau, pack G ; même chaîne que la confirmation du groupe ; vocabulaire commun avec le central (« Réseaux par défaut »). Depuis le « go
+/// réseaux sur poste » (scripts 192 et central 066), le tableau porte aussi « Régler » (exception) et « Quitter » (mot de passe), testés dans ReseauxPosteExceptionsTests.
 /// </summary>
 public class MesReseauxPosteTests
 {
@@ -63,9 +64,10 @@ public class MesReseauxPosteTests
         Assert.Contains("L’adhésion se fait au central par le titulaire (écrans du central › Réseaux).", page);
         Assert.Contains("État des réseaux indisponible (serveur central injoignable)", page);
         Assert.DoesNotContain("Zone géographique", Lire("src", "Pharma.Application", "Reseau", "ReglagesReseau.cs"));
-        // Lecture seule : aucun bouton ni champ d'adhésion dans le cadre
+        // Rejoindre reste au central : aucun bouton ni case d'adhésion dans le cadre (seulement Régler et Quitter)
         var cadre = page[page.IndexOf("data-zone=\"mes-reseaux\"", StringComparison.Ordinal)..page.IndexOf("@code {", StringComparison.Ordinal)];
-        Assert.DoesNotContain("<button", cadre);
-        Assert.DoesNotContain("<input", cadre);
+        Assert.DoesNotContain("Rejoindre", cadre);
+        Assert.DoesNotContain("Adhérer", cadre);
+        Assert.DoesNotContain("type=\"checkbox\"", cadre);
     }
 }

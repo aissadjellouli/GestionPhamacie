@@ -311,6 +311,8 @@
     <File Path="database/migration/189_bascule_rapport.sql" />
     <File Path="database/migration/190_rapport_reprise.sql" />
     <File Path="database/migration/191_commandes_saisonnieres.sql" />
+    <File Path="database/migration/192_reseau_exception.sql" />
+    <File Path="database/migration/193_saisons_horizon_sujet_commandes_gardes.sql" />
     <File Path="database/migration/retour/165_presence_postes_retour.sql" />
     <File Path="database/migration/retour/166_bascule_retrait_decision_retour.sql" />
     <File Path="database/migration/retour/167_postes_autorises_retour.sql" />
@@ -338,6 +340,8 @@
     <File Path="database/migration/retour/189_bascule_rapport_retour.sql" />
     <File Path="database/migration/retour/190_rapport_reprise_retour.sql" />
     <File Path="database/migration/retour/191_commandes_saisonnieres_retour.sql" />
+    <File Path="database/migration/retour/192_reseau_exception_retour.sql" />
+    <File Path="database/migration/retour/193_saisons_horizon_sujet_commandes_gardes_retour.sql" />
   </Folder>
   <Folder Name="/database/tests/">
     <File Path="database/tests/111_integrite_hachage_tests.sql" />
@@ -409,6 +413,8 @@
     <File Path="database/tests/189_bascule_rapport_tests.sql" />
     <File Path="database/tests/190_rapport_reprise_tests.sql" />
     <File Path="database/tests/191_commandes_saisonnieres_tests.sql" />
+    <File Path="database/tests/192_reseau_exception_tests.sql" />
+    <File Path="database/tests/193_saisons_horizon_sujet_commandes_gardes_tests.sql" />
     <File Path="database/tests/117_registre_renforce_tests.sql" />
     <File Path="database/tests/101b_suppression_num_facture_chifa_tests.sql" />
     <File Path="database/tests/rejeu_complet.ps1" />
@@ -516,6 +522,7 @@
     <File Path="database/cloud/063_pharmacies_de_garde.sql" />
     <File Path="database/cloud/064_gardes_import_liste_officielle.sql" />
     <File Path="database/cloud/065_code_autre_action.sql" />
+    <File Path="database/cloud/066_reseau_exceptions_poste.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -542,6 +549,7 @@
     <File Path="database/cloud/tests/063_pharmacies_de_garde_tests.sql" />
     <File Path="database/cloud/tests/064_gardes_import_liste_officielle_tests.sql" />
     <File Path="database/cloud/tests/065_code_autre_action_tests.sql" />
+    <File Path="database/cloud/tests/066_reseau_exceptions_poste_tests.sql" />
     <File Path="database/cloud/retour/045_reseau_disponibilite_retour.sql" />
     <File Path="database/cloud/retour/046_reseau_groupe_retour.sql" />
     <File Path="database/cloud/retour/047_reseau_charte_reseaux_defaut_retour.sql" />
@@ -563,6 +571,7 @@
     <File Path="database/cloud/retour/063_pharmacies_de_garde_retour.sql" />
     <File Path="database/cloud/retour/064_gardes_import_liste_officielle_retour.sql" />
     <File Path="database/cloud/retour/065_code_autre_action_retour.sql" />
+    <File Path="database/cloud/retour/066_reseau_exceptions_poste_retour.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />

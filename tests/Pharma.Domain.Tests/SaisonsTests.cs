@@ -181,6 +181,93 @@ public class SaisonsTests
     // ---- Avance, besoin, quantité --------------------------------------------------------------------------------------------
 
     [Fact]
+    public void L_horizon_de_depart_est_de_30_jours_et_se_regle_de_7_a_90()
+    {
+        Assert.Equal(30, new ParametresSaisons().HorizonJours);
+        Assert.Equal(90, RegleSaisonniere.Besoin(1m, 3m, new ParametresSaisons(HorizonJours: 90).HorizonJours) / 3);
+        RegleSaisonniere.Verifier(new ParametresSaisons(HorizonJours: 7));
+        RegleSaisonniere.Verifier(new ParametresSaisons(HorizonJours: 90));
+        Assert.Equal("horizonJours", Assert.Throws<RegleMetierException>(() => RegleSaisonniere.Verifier(new ParametresSaisons(HorizonJours: 6))).Champ);
+        Assert.Equal("horizonJours", Assert.Throws<RegleMetierException>(() => RegleSaisonniere.Verifier(new ParametresSaisons(HorizonJours: 91))).Champ);
+    }
+
+    [Fact]
+    public void La_consommation_est_la_moyenne_sur_365_jours()
+    {
+        Assert.Equal(2m, RegleSaisonniere.ConsommationJour(730m, 365));
+        Assert.Equal(0m, RegleSaisonniere.ConsommationJour(0m, 365));
+        // Au-delà d'un an d'observation, la période reste de 365 jours
+        Assert.Equal(2m, RegleSaisonniere.ConsommationJour(730m, 900));
+    }
+
+    [Fact]
+    public void Un_produit_vendu_depuis_moins_d_un_an_prend_sa_periode_disponible_a_partir_de_60_jours()
+    {
+        Assert.Equal(60, RegleSaisonniere.JoursObservationMin);
+        Assert.Equal(3m, RegleSaisonniere.ConsommationJour(180m, 60));       // 60 jours : le minimum
+        Assert.Equal(1.5m, RegleSaisonniere.ConsommationJour(150m, 100));    // période disponible : 100 jours
+        Assert.Null(RegleSaisonniere.ConsommationJour(180m, 59));            // un jour de moins : trop récent
+        Assert.Null(RegleSaisonniere.ConsommationJour(500m, 0));
+    }
+
+    // ---- Rupture chez tous les grossistes en même temps ----------------------------------------------------------------------
+
+    private static readonly DateTime Maintenant = new(2026, 1, 5, 9, 0, 0, DateTimeKind.Utc);
+    private static DateTime Il_y_a(int jours) => Maintenant.AddDays(-jours);
+
+    [Fact]
+    public void Un_produit_d_un_seul_grossiste_garde_la_regle_de_sa_plus_longue_rupture()
+    {
+        RuptureChezGrossiste[] ruptures = [new(1, Il_y_a(40), Il_y_a(20)), new(1, Il_y_a(10), Il_y_a(8))];
+        Assert.Equal(20, RegleSaisonniere.RuptureCommuneJours([1], ruptures, Maintenant, 365));
+        Assert.Equal(20, RegleSaisonniere.RuptureCommuneJours([], ruptures, Maintenant, 365));   // grossiste connu par son historique de ruptures
+        Assert.Equal(0, RegleSaisonniere.RuptureCommuneJours([1], [], Maintenant, 365));
+    }
+
+    [Fact]
+    public void Un_grossiste_qui_a_le_produit_en_stock_supprime_l_urgence()
+    {
+        // Deux grossistes connus, rupture chez le seul grossiste 1 : aucun allongement
+        Assert.Equal(0, RegleSaisonniere.RuptureCommuneJours([1, 2], [new(1, Il_y_a(40), Il_y_a(5))], Maintenant, 365));
+        // Troisième grossiste jamais en rupture : aucun allongement non plus
+        Assert.Equal(0, RegleSaisonniere.RuptureCommuneJours([1, 2, 3], [new(1, Il_y_a(40), null), new(2, Il_y_a(40), null)], Maintenant, 365));
+    }
+
+    [Fact]
+    public void Plusieurs_grossistes_seule_la_rupture_commune_compte()
+    {
+        // Grossiste 1 en rupture du J-40 au J-5, grossiste 2 du J-30 au J-10 : commune du J-30 au J-10 = 20 jours
+        RuptureChezGrossiste[] ruptures = [new(1, Il_y_a(40), Il_y_a(5)), new(2, Il_y_a(30), Il_y_a(10))];
+        Assert.Equal(20, RegleSaisonniere.RuptureCommuneJours([1, 2], ruptures, Maintenant, 365));
+        // Des ruptures qui ne se chevauchent pas : jamais en rupture partout en même temps
+        Assert.Equal(0, RegleSaisonniere.RuptureCommuneJours([1, 2], [new(1, Il_y_a(40), Il_y_a(30)), new(2, Il_y_a(20), Il_y_a(10))], Maintenant, 365));
+    }
+
+    [Fact]
+    public void Plusieurs_ruptures_par_grossiste_on_retient_la_plus_longue_periode_commune()
+    {
+        RuptureChezGrossiste[] ruptures =
+        [
+            new(1, Il_y_a(100), Il_y_a(50)), new(1, Il_y_a(20), null),      // grossiste 1 : une longue rupture, puis une rupture en cours
+            new(2, Il_y_a(90), Il_y_a(70)), new(2, Il_y_a(15), null)        // grossiste 2 : 20 jours en commun avec la première, 15 jours avec la seconde
+        ];
+        Assert.Equal(20, RegleSaisonniere.RuptureCommuneJours([1, 2], ruptures, Maintenant, 365));
+    }
+
+    [Fact]
+    public void Une_rupture_en_cours_chez_tous_compte_jusqu_a_aujourd_hui()
+    {
+        Assert.Equal(12, RegleSaisonniere.RuptureCommuneJours([1, 2], [new(1, Il_y_a(20), null), new(2, Il_y_a(12), null)], Maintenant, 365));
+    }
+
+    [Fact]
+    public void Les_ruptures_terminees_avant_la_fenetre_reglee_sont_ignorees()
+    {
+        Assert.Equal(0, RegleSaisonniere.RuptureCommuneJours([1], [new(1, Il_y_a(40), Il_y_a(20))], Maintenant, 10));
+        Assert.Equal(0, RegleSaisonniere.RuptureCommuneJours([1, 2], [new(1, Il_y_a(40), Il_y_a(20)), new(2, Il_y_a(40), Il_y_a(20))], Maintenant, 10));
+    }
+
+    [Fact]
     public void L_avance_par_defaut_est_d_un_mois()
     {
         var p = new ParametresSaisons();
@@ -208,9 +295,9 @@ public class SaisonsTests
     }
 
     [Fact]
-    public void Le_besoin_est_la_consommation_fois_le_coefficient_sur_delai_plus_securite_arrondi_au_dessus()
+    public void Le_besoin_est_la_consommation_fois_le_coefficient_sur_l_horizon_arrondi_au_dessus()
     {
-        // 0,9 boîte par jour × 1,8 × (2 + 7) jours = 14,58 : 15 boîtes
+        // 0,9 boîte par jour × 1,8 × 9 jours = 14,58 : 15 boîtes
         Assert.Equal(15, RegleSaisonniere.Besoin(0.9m, 1.8m, 9));
         Assert.Equal(0, RegleSaisonniere.Besoin(0m, 2m, 9));
     }
@@ -262,6 +349,7 @@ public class SaisonsTests
         Assert.Equal("avanceDefautJours", Assert.Throws<RegleMetierException>(() => RegleSaisonniere.Verifier(new ParametresSaisons(AvanceDefautJours: 200))).Champ);
         Assert.Equal("anneesHistorique", Assert.Throws<RegleMetierException>(() => RegleSaisonniere.Verifier(new ParametresSaisons(AnneesHistorique: 0))).Champ);
         Assert.Equal("ventesMinReference", Assert.Throws<RegleMetierException>(() => RegleSaisonniere.Verifier(new ParametresSaisons(VentesMinReference: 0))).Champ);
+        Assert.Equal("horizonJours", Assert.Throws<RegleMetierException>(() => RegleSaisonniere.Verifier(new ParametresSaisons(HorizonJours: 5))).Champ);
         RegleSaisonniere.Verifier(new ParametresSaisons());
     }
 

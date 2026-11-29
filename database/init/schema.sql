@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 191 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 193 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 190 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 193 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -8077,7 +8077,7 @@ CREATE TABLE public.destinataire_notification (
     code_verification_essais integer DEFAULT 0 NOT NULL,
     CONSTRAINT destinataire_notification_check CHECK (((NOT canal_email) OR (email IS NOT NULL))),
     CONSTRAINT destinataire_notification_check1 CHECK (((NOT canal_sms) OR (telephone IS NOT NULL))),
-    CONSTRAINT destinataire_notification_types_check CHECK ((types <@ ARRAY['rapport_quotidien'::text, 'ecart_caisse'::text, 'lot_bloque'::text, 'sauvegarde'::text, 'ecart_inventaire'::text, 'lot_delaisse'::text, 'surveillance'::text, 'synchronisation'::text, 'reglages_centraux'::text, 'second_serveur'::text]))
+    CONSTRAINT destinataire_notification_types_check CHECK ((types <@ ARRAY['rapport_quotidien'::text, 'ecart_caisse'::text, 'lot_bloque'::text, 'sauvegarde'::text, 'ecart_inventaire'::text, 'lot_delaisse'::text, 'surveillance'::text, 'synchronisation'::text, 'reglages_centraux'::text, 'second_serveur'::text, 'commandes_gardes'::text]))
 );
 
 
@@ -9368,7 +9368,7 @@ CREATE TABLE public.message_sortant (
     signale_le timestamp with time zone,
     CONSTRAINT message_sortant_canal_check CHECK ((canal = ANY (ARRAY['email'::text, 'sms'::text]))),
     CONSTRAINT message_sortant_statut_check CHECK ((statut = ANY (ARRAY['en_attente'::text, 'envoye'::text, 'echec'::text]))),
-    CONSTRAINT message_sortant_type_check CHECK ((type = ANY (ARRAY['rapport_quotidien'::text, 'ecart_caisse'::text, 'lot_bloque'::text, 'sauvegarde'::text, 'ecart_inventaire'::text, 'lot_delaisse'::text, 'surveillance'::text, 'synchronisation'::text, 'reglages_centraux'::text, 'second_serveur'::text, 'test'::text])))
+    CONSTRAINT message_sortant_type_check CHECK ((type = ANY (ARRAY['rapport_quotidien'::text, 'ecart_caisse'::text, 'lot_bloque'::text, 'sauvegarde'::text, 'ecart_inventaire'::text, 'lot_delaisse'::text, 'surveillance'::text, 'synchronisation'::text, 'reglages_centraux'::text, 'second_serveur'::text, 'commandes_gardes'::text, 'test'::text])))
 );
 
 
@@ -11846,6 +11846,64 @@ COMMENT ON COLUMN public.reseau_adhesion.reserve_boites IS 'Boîtes jamais annon
 --
 
 COMMENT ON COLUMN public.reseau_adhesion.recherches_jour IS 'Recherches au plus par jour et par officine qui cherche (1 à 500) ; vide : sans limite (groupe du titulaire seulement).';
+
+
+--
+-- Name: reseau_exception; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reseau_exception (
+    reseau text NOT NULL,
+    actif boolean,
+    exclure_psychotropes boolean,
+    exclure_sensibles boolean,
+    plafond_boites integer,
+    reserve_boites integer,
+    recherches_jour integer,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    modifie_par bigint,
+    officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    CONSTRAINT ck_reseau_exception_non_vide CHECK ((num_nonnulls(actif, exclure_psychotropes, exclure_sensibles, plafond_boites, reserve_boites, recherches_jour) > 0)),
+    CONSTRAINT ck_reseau_exception_plafond CHECK (((plafond_boites IS NULL) OR ((plafond_boites >= 1) AND (plafond_boites <= 20)))),
+    CONSTRAINT ck_reseau_exception_recherches CHECK (((recherches_jour IS NULL) OR ((recherches_jour >= 1) AND (recherches_jour <= 500)))),
+    CONSTRAINT ck_reseau_exception_reserve CHECK (((reserve_boites IS NULL) OR ((reserve_boites >= 0) AND (reserve_boites <= 999)))),
+    CONSTRAINT ck_reseau_exception_reseau CHECK ((reseau ~ '^(entraide:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|defaut:(national|region|wilaya|daira|commune))$'::text))
+);
+
+
+--
+-- Name: TABLE reseau_exception; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.reseau_exception IS 'Réseau d''officines (script 192) : exception de réglage d''UN réseau (« defaut:<niveau> » ou « entraide:<uuid> ») au réglage de sa catégorie (reseau_adhesion) ; valeur vide = comme la catégorie ; copiée au serveur central.';
+
+
+--
+-- Name: COLUMN reseau_exception.reseau; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.reseau_exception.reseau IS 'Clé du réseau : defaut:national|region|wilaya|daira|commune, ou entraide:<identifiant du réseau d''entraide> (même clé que la recherche du central).';
+
+
+--
+-- Name: COLUMN reseau_exception.plafond_boites; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.reseau_exception.plafond_boites IS 'Quantité demandable au plus par recherche dans ce réseau (1 à 20) ; vide : celle de la catégorie.';
+
+
+--
+-- Name: COLUMN reseau_exception.reserve_boites; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.reseau_exception.reserve_boites IS 'Boîtes jamais annoncées dans ce réseau (0 à 999) ; vide : celle de la catégorie.';
+
+
+--
+-- Name: COLUMN reseau_exception.recherches_jour; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.reseau_exception.recherches_jour IS 'Recherches au plus par jour et par officine qui cherche dans ce réseau (1 à 500) ; vide : celle de la catégorie.';
 
 
 --
@@ -16316,6 +16374,14 @@ ALTER TABLE ONLY public.remise_cheques
 
 ALTER TABLE ONLY public.reseau_adhesion
     ADD CONSTRAINT reseau_adhesion_pkey PRIMARY KEY (cercle);
+
+
+--
+-- Name: reseau_exception reseau_exception_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reseau_exception
+    ADD CONSTRAINT reseau_exception_pkey PRIMARY KEY (reseau);
 
 
 --
@@ -21623,6 +21689,14 @@ ALTER TABLE ONLY public.reseau_adhesion
 
 
 --
+-- Name: reseau_exception reseau_exception_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reseau_exception
+    ADD CONSTRAINT reseau_exception_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
 -- Name: retour_client_ligne retour_client_ligne_ligne_vente_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22076,9 +22150,11 @@ CREATE TABLE public.parametre_saison (
     annees_historique integer DEFAULT 3 NOT NULL,
     ventes_min_reference integer DEFAULT 6 NOT NULL,
     modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    horizon_jours integer DEFAULT 30 NOT NULL,
     CONSTRAINT ck_parametre_saison_avance CHECK (((avance_defaut_jours >= 0) AND (avance_defaut_jours <= 120))),
     CONSTRAINT ck_parametre_saison_coefficients CHECK (((coefficient_min > (0)::numeric) AND (coefficient_min <= (1)::numeric) AND (coefficient_max >= (1)::numeric) AND (coefficient_max <= (20)::numeric))),
     CONSTRAINT ck_parametre_saison_historique CHECK (((annees_historique >= 1) AND (annees_historique <= 5) AND (ventes_min_reference >= 1))),
+    CONSTRAINT ck_parametre_saison_horizon CHECK (((horizon_jours >= 7) AND (horizon_jours <= 90))),
     CONSTRAINT ck_parametre_saison_rupture CHECK (((rupture_fenetre_jours >= 1) AND (rupture_fenetre_jours <= 1095) AND (rupture_plafond_jours >= 0) AND (rupture_plafond_jours <= 120))),
     CONSTRAINT parametre_saison_id_check CHECK ((id = 1))
 );
@@ -22138,6 +22214,13 @@ COMMENT ON COLUMN public.parametre_saison.annees_historique IS 'Nombre de saison
 --
 
 COMMENT ON COLUMN public.parametre_saison.ventes_min_reference IS 'Boîtes vendues au moins sur les 12 mois de référence d''une année pour que son coefficient compte (sinon : historique insuffisant)';
+
+
+--
+-- Name: COLUMN parametre_saison.horizon_jours; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.horizon_jours IS 'Jours de besoin prévu que la quantité suggérée couvre pour un produit en saison (30 jours par défaut, de 7 à 90) ; la consommation de départ est la moyenne des 365 derniers jours';
 
 
 --

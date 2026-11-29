@@ -26,13 +26,21 @@ public sealed record CoefficientFamille(string SaisonCode, string Type, string C
 /// <summary>Famille avec son coefficient réglé pour une saison (null : aucun).</summary>
 public sealed record FamilleCoefficient(string Type, string Code, string Libelle, int Produits, decimal? Coefficient);
 
-/// <summary>Délai du grossiste et stock de sécurité (parametre_alerte) : l'horizon du besoin prévu est leur somme.</summary>
+/// <summary>Délai standard du grossiste et stock de sécurité (parametre_alerte) : le délai sert à mesurer l'excédent du délai d'un produit (avance) ; l'horizon du besoin est réglé à part.</summary>
 public sealed record ReglagesStockSaison(int DelaiJours, int SecuriteJours);
 
-/// <summary>Produit vendu récemment, avec ce que le calcul saisonnier doit savoir de lui.</summary>
+/// <summary>
+/// Produit vendu sur les 365 derniers jours, avec ce que le calcul saisonnier doit savoir de lui. <paramref name="Ventes"/> : boîtes vendues sur la
+/// période observée ; <paramref name="JoursObservation"/> : jours depuis sa première vente, au plus 365 ; <paramref name="RuptureLaPlusLongueJours"/> :
+/// rupture retenue pour l'avance (chez tous ses grossistes en même temps s'il en a plusieurs) ; <paramref name="Grossistes"/> : grossistes qui le connaissent.
+/// </summary>
 public sealed record ProduitPlanifie(
-    long ProduitId, string Nom, string Categorie, IReadOnlyList<string> Classes, decimal ConsoJour, int Stock, int EnCours,
-    int? DelaiGrossisteJours, int RuptureLaPlusLongueJours);
+    long ProduitId, string Nom, string Categorie, IReadOnlyList<string> Classes, decimal Ventes, int JoursObservation, int Stock, int EnCours,
+    int? DelaiGrossisteJours, int RuptureLaPlusLongueJours, int Grossistes = 1)
+{
+    /// <summary>Consommation moyenne par jour (boîtes) ; null si le produit est trop récent (moins de 60 jours de ventes).</summary>
+    public decimal? ConsoJour => RegleSaisonniere.ConsommationJour(Ventes, JoursObservation);
+}
 
 /// <summary>Période d'une saison passée et ses 12 mois de référence (365 jours qui se terminent à la fin de la saison).</summary>
 public sealed record FenetreHistorique(int Index, DateOnly Debut, DateOnly Fin, DateOnly DebutReference);
@@ -52,7 +60,7 @@ public interface ISaisons
     Task<IReadOnlyList<CoefficientFamille>> CoefficientsFamilleAsync(CancellationToken ct = default);
     Task<IReadOnlyList<FamilleProduit>> FamillesAsync(CancellationToken ct = default);
 
-    /// <summary>Produits actifs, non bloqués à l'achat, vendus dans la fenêtre de consommation (consommation récente &gt; 0).</summary>
+    /// <summary>Produits actifs, non bloqués à l'achat, vendus sur les 365 derniers jours (boîtes vendues et jours d'observation ; la consommation moyenne en découle).</summary>
     Task<IReadOnlyList<ProduitPlanifie>> ProduitsAsync(ParametresSaisons parametres, CancellationToken ct = default);
     /// <summary>Jour de la première vente validée de l'officine ; null sans aucune vente.</summary>
     Task<DateOnly?> PremiereVenteOfficineAsync(CancellationToken ct = default);
@@ -105,7 +113,8 @@ public sealed record ProduitSaisonnier(
 
 /// <summary>Saison suivie : prochaine occurrence non terminée et ce qu'elle demande.</summary>
 public sealed record SaisonSuivie(
-    string Code, string Libelle, DateOnly Debut, DateOnly Fin, bool Corrigee, string Delai, int ARenforcer, int ARenforcerPlusTard, int SansCoefficient)
+    string Code, string Libelle, DateOnly Debut, DateOnly Fin, bool Corrigee, string Delai, int ARenforcer, int ARenforcerPlusTard, int SansCoefficient,
+    int TropRecents = 0)
 {
     /// <summary>Phrase d'alerte (« Ramadan dans 4 semaines : 12 produits à renforcer ») ; vide s'il n'y a rien à renforcer maintenant.</summary>
     public string? Alerte => ARenforcer > 0 ? RegleSaisonniere.Alerte(Libelle, Delai, ARenforcer) : null;
@@ -119,8 +128,9 @@ public sealed record PlanSaisonnier(IReadOnlyList<SaisonSuivie> Saisons, IReadOn
 /// <summary>
 /// Calcule le plan saisonnier du jour. Pour chaque saison active dont la prochaine occurrence commence dans les 120 jours, et chaque produit vendu :
 /// coefficient (ventes de l'officine, sinon famille réglée, sinon rien), avance du produit, besoin prévu, quantité à commander.
-/// Un produit sans coefficient n'a aucune suggestion saisonnière (compté dans <see cref="SaisonSuivie.SansCoefficient"/>) ; un coefficient d'au
-/// plus 1 ne demande aucun renfort.
+/// Un produit sans coefficient n'a aucune suggestion saisonnière (compté dans <see cref="SaisonSuivie.SansCoefficient"/>) ; un produit vendu depuis moins
+/// de 60 jours non plus (<see cref="SaisonSuivie.TropRecents"/>) ; un coefficient d'au plus 1 ne demande aucun renfort. Besoin prévu = consommation
+/// moyenne par jour sur les 365 derniers jours (ou la période disponible, 60 jours au moins) × coefficient × horizon réglé (30 jours).
 /// </summary>
 public sealed class CalculerPlanSaisonnier(ISaisons saisons, IHorloge horloge, CacheHistoriqueSaisons cache)
 {
@@ -158,10 +168,12 @@ public sealed class CalculerPlanSaisonnier(ISaisons saisons, IHorloge horloge, C
         {
             var avanceBase = s.AvanceJours ?? p.AvanceDefautJours;
             var sansCoefficient = 0;
+            var tropRecents = 0;
             var surSaison = new List<ProduitSaisonnier>();
             var annuels = historique.GetValueOrDefault(s.Code);
             foreach (var x in produits)
             {
+                if (x.ConsoJour is not { } conso) { tropRecents++; continue; }   // moins de 60 jours de ventes : aucune suggestion saisonnière
                 var annees = annuels?.GetValueOrDefault(x.ProduitId) ?? [];
                 var (coefFamille, nomFamille) = CoefficientDeFamille(s.Code, x, coefficientsFamille, familles);
                 var retenu = RegleSaisonniere.Retenir(annees.Select(a => a.Valeur).ToList(), coefFamille, nomFamille, p);
@@ -169,20 +181,20 @@ public sealed class CalculerPlanSaisonnier(ISaisons saisons, IHorloge horloge, C
                 if (retenu.Valeur <= 1m) continue;   // la saison ne demande aucun renfort
 
                 var delai = x.DelaiGrossisteJours ?? stock.DelaiJours;
-                var horizon = delai + stock.SecuriteJours;
-                var besoin = RegleSaisonniere.Besoin(x.ConsoJour, retenu.Valeur, horizon);
+                var horizon = p.HorizonJours;
+                var besoin = RegleSaisonniere.Besoin(conso, retenu.Valeur, horizon);
                 var quantite = RegleSaisonniere.Quantite(besoin, x.Stock, x.EnCours);
                 if (quantite == 0) continue;
 
                 var avance = RegleSaisonniere.Avance(avanceBase, x.RuptureLaPlusLongueJours, delai, stock.DelaiJours, p);
                 var debutPreparation = RegleSaisonniere.DebutPreparation(f.Debut, avance);
-                surSaison.Add(new ProduitSaisonnier(x.ProduitId, x.Nom, s.Code, s.Libelle, x.Stock, x.EnCours, x.ConsoJour, retenu.Valeur,
+                surSaison.Add(new ProduitSaisonnier(x.ProduitId, x.Nom, s.Code, s.Libelle, x.Stock, x.EnCours, conso, retenu.Valeur,
                     retenu.Source, horizon, quantite, avance, debutPreparation, aujourdhui >= debutPreparation,
-                    Expliquer(s.Libelle, f, retenu, annees, x, stock, horizon, besoin, quantite, avanceBase, avance, debutPreparation, p)));
+                    Expliquer(s.Libelle, f, retenu, annees, x, conso, stock, delai, horizon, besoin, quantite, avanceBase, avance, debutPreparation, p)));
             }
             lignes.AddRange(surSaison);
             suivies.Add(new SaisonSuivie(s.Code, s.Libelle, f.Debut, f.Fin, f.Corrigee, RegleSaisonniere.Delai(aujourdhui, f.Debut, f.Fin),
-                surSaison.Count(l => l.PreparationCommencee), surSaison.Count(l => !l.PreparationCommencee), sansCoefficient));
+                surSaison.Count(l => l.PreparationCommencee), surSaison.Count(l => !l.PreparationCommencee), sansCoefficient, tropRecents));
         }
         return new PlanSaisonnier(suivies, lignes);
     }
@@ -245,21 +257,23 @@ public sealed class CalculerPlanSaisonnier(ISaisons saisons, IHorloge horloge, C
 
     /// <summary>Explication du calcul, en français, pour l'infobulle de la liste « À commander » : aucune donnée de patient.</summary>
     private static string Expliquer(string saison, FenetreSaison f, CoefficientRetenu c, IReadOnlyList<CoefficientAnnuel> annees, ProduitPlanifie x,
-        ReglagesStockSaison stock, int horizon, int besoin, int quantite, int avanceBase, int avance, DateOnly debutPreparation, ParametresSaisons p)
+        decimal conso, ReglagesStockSaison stock, int delai, int horizon, int besoin, int quantite, int avanceBase, int avance, DateOnly debutPreparation,
+        ParametresSaisons p)
     {
         var origine = c.Source == RegleSaisonniere.SourceHistorique
             ? $"d’après les ventes de l’officine (ventes de la saison par jour ÷ ventes moyennes par jour de l’année), moyenne de {c.Annees} " +
               $"{(c.Annees > 1 ? "années" : "année")} : {string.Join(", ", annees.Take(c.Annees).Select(a => $"{a.Annee} ×{Nombre(a.Valeur)}"))}"
             : $"coefficient réglé pour la famille « {c.Famille} » (historique de ventes insuffisant)";
         var borne = c.Borne ? $", ramené de {Nombre(c.Brut)} à la borne {Nombre(c.Valeur)}" : "";
-        var delai = horizon - stock.SecuriteJours;
         var rupture = Math.Clamp(x.RuptureLaPlusLongueJours, 0, Math.Max(0, p.RupturePlafondJours));
         var exces = Math.Max(0, delai - stock.DelaiJours);
         var raisons = new List<string>();
-        if (rupture > 0) raisons.Add($"+{rupture} j : rupture chez un grossiste");
+        if (rupture > 0)
+            raisons.Add(x.Grossistes > 1 ? $"+{rupture} j : rupture chez tous ses grossistes en même temps" : $"+{rupture} j : rupture chez son grossiste");
         if (exces > 0) raisons.Add($"+{exces} j : délai du grossiste long");
         return $"{saison} du {f.Debut:dd/MM/yyyy} au {f.Fin:dd/MM/yyyy}. Coefficient {Nombre(c.Valeur)} {origine}{borne}. "
-            + $"Consommation récente {Nombre(x.ConsoJour)} boîte par jour × {Nombre(c.Valeur)} sur {horizon} jours (délai {delai} + sécurité {stock.SecuriteJours}) = {besoin} boîtes ; "
+            + $"Consommation moyenne {Nombre(conso)} boîte par jour ({Nombre(x.Ventes)} boîtes vendues sur {x.JoursObservation} jours"
+            + (x.JoursObservation < RegleSaisonniere.JoursReference ? ", période disponible du produit" : "") + $") × {Nombre(c.Valeur)} sur {horizon} jours = {besoin} boîtes ; "
             + $"moins le stock ({x.Stock}) et les commandes en cours ({x.EnCours}) = {quantite} à commander. "
             + $"Préparation dès le {debutPreparation:dd/MM/yyyy} (avance {avance} jours : {avanceBase} d’avance de la saison"
             + (raisons.Count > 0 ? $", {string.Join(", ", raisons)}" : "") + ").";
@@ -462,7 +476,7 @@ public interface ISaisonsRappelDepot
 }
 
 /// <summary>
-/// Alerte avant chaque saison : quand des produits sont à renforcer, un e-mail part aux destinataires des alertes techniques (une seule fois par
+/// Alerte avant chaque saison : quand des produits sont à renforcer, un e-mail part aux abonnés du sujet « Commandes et gardes » (une seule fois par
 /// saison et occurrence, aucun SMS). Mise en file d'abord, note ensuite : au pire un rappel en double, jamais un rappel perdu ; aucun
 /// destinataire (rien mis en file) : non noté, nouvel essai au passage suivant. Aucune donnée de patient : des noms de produits seulement.
 /// </summary>

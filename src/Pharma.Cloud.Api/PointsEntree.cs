@@ -276,6 +276,24 @@ public static class PointsEntree
             catch (ReponseCentraleVideException v) { return AnomalieBase(lf, appelant.Officine, v); }
         }).RequireRateLimiting("officine");
 
+        // Script central 066 : l'officine quitte un réseau (par défaut ou d'entraide) depuis le poste. Officine = celle du certificat et du jeton, jamais un
+        // champ de la demande ; le poste a vérifié le droit « reseau.regler » et le mot de passe de l'employé ; les règles et le journal (action venue du
+        // poste, numéro d'employé seulement) sont dans la base. Aucune donnée de patient ni de stock.
+        v1.MapPost("/reseau/quitter", async (DemandeQuitterReseauCentralDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                var r = await Reseau.ReseauPoste.QuitterAsync(db, appelant.Officine, appelant.EmpreinteCertificat, d, ct);
+                lf.CreateLogger("Pharma.Cloud.Reseau").LogInformation("Officine {Officine} : départ d'un réseau depuis le poste, statut {Statut}", appelant.Officine, r.Statut);
+                return Results.Ok(r);
+            }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+            catch (ReponseCentraleVideException v) { return AnomalieBase(lf, appelant.Officine, v); }
+        }).RequireRateLimiting("officine");
+
         // Script central 063 (lot RSG) : pharmacies de garde du jour de la zone de l'officine et gardes à venir de l'officine (lecture seule).
         // Officine = celle du certificat et du jeton ; informations publiques seulement ; ouvert à toute officine inscrite (décision Q14).
         v1.MapGet("/gardes", async (HttpContext ctx, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>

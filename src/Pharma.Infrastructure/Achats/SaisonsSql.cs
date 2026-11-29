@@ -16,12 +16,12 @@ public sealed class SaisonsSql(NpgsqlDataSource db) : ISaisons
     public async Task<ParametresSaisons> ParametresAsync(CancellationToken ct = default)
     {
         await using var cmd = db.CreateCommand("""
-            SELECT coefficient_min, coefficient_max, avance_defaut_jours, rupture_fenetre_jours, rupture_plafond_jours, annees_historique, ventes_min_reference
+            SELECT coefficient_min, coefficient_max, avance_defaut_jours, rupture_fenetre_jours, rupture_plafond_jours, annees_historique, ventes_min_reference, horizon_jours
             FROM parametre_saison WHERE id = 1
             """);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct)
-            ? new ParametresSaisons(r.GetDecimal(0), r.GetDecimal(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6))
+            ? new ParametresSaisons(r.GetDecimal(0), r.GetDecimal(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7))
             : new ParametresSaisons();
     }
 
@@ -91,10 +91,17 @@ public sealed class SaisonsSql(NpgsqlDataSource db) : ISaisons
 
     public async Task<IReadOnlyList<ProduitPlanifie>> ProduitsAsync(ParametresSaisons parametres, CancellationToken ct = default)
     {
-        // Stock vendable (ni périmé ni bloqué), commandes en cours (brouillon, envoyée, reçue en partie : reste à recevoir), plus court délai
-        // annoncé par les catalogues des grossistes pour ce produit, plus longue rupture chez un grossiste sur la fenêtre réglée, classes suivies
+        // Ventes validées des 365 derniers jours et jours d'observation du produit (depuis sa première vente, au plus 365 : un produit vendu depuis moins
+        // d'un an prend la période disponible), stock vendable (ni périmé ni bloqué), commandes en cours (brouillon, envoyée, reçue en partie : reste à
+        // recevoir), plus court délai annoncé par les catalogues des grossistes, classes suivies. Les grossistes qui connaissent le produit et ses ruptures
+        // sont lus à part : la rupture retenue pour l'avance se calcule dans le domaine (chez tous les grossistes en même temps).
         await using var cmd = db.CreateCommand("""
-            WITH stock AS (
+            WITH ventes AS (
+                SELECT lv.produit_id, SUM(lv.quantite)::numeric AS qte, MIN(v.date_vente) AS premiere
+                FROM ligne_vente lv JOIN vente v ON v.id = lv.vente_id
+                WHERE v.statut = 'validee' AND lv.produit_id IS NOT NULL AND v.date_vente >= now() - make_interval(days => $1)
+                GROUP BY lv.produit_id),
+            stock AS (
                 SELECT produit_id, SUM(quantite_disponible)::int AS qte FROM lot
                 WHERE date_peremption > current_date AND NOT bloque GROUP BY produit_id),
             en_cours AS (
@@ -104,32 +111,72 @@ public sealed class SaisonsSql(NpgsqlDataSource db) : ISaisons
             delai AS (
                 SELECT produit_id, MIN(delai_jours)::int AS jours FROM catalogue_grossiste
                 WHERE delai_jours IS NOT NULL AND disponible IS NOT FALSE GROUP BY produit_id),
-            rupture AS (
-                SELECT produit_id, MAX(COALESCE(fin::date, current_date) - debut::date)::int AS jours FROM rupture_grossiste
-                WHERE COALESCE(fin, now()) >= now() - make_interval(days => $1) GROUP BY produit_id),
             classes AS (
                 SELECT p.id AS produit_id, array_agg(DISTINCT k.code ORDER BY k.code) AS codes
                 FROM produit p JOIN classe_suivie_dci d ON d.dci_id = p.dci_id JOIN classe_suivie k ON k.code = d.classe_code AND k.active
                 GROUP BY p.id)
-            SELECT p.id, p.nom_commercial, p.categorie, c.conso_jour, COALESCE(s.qte, 0), COALESCE(e.qte, 0), d.jours, COALESCE(r.jours, 0),
-                   COALESCE(cl.codes, '{}'::text[])
+            SELECT p.id, p.nom_commercial, p.categorie, v.qte,
+                   CASE WHEN v.premiere::date <= current_date - $1
+                             OR EXISTS (SELECT 1 FROM ligne_vente lv2 JOIN vente v2 ON v2.id = lv2.vente_id
+                                        WHERE lv2.produit_id = p.id AND v2.statut = 'validee' AND v2.date_vente < now() - make_interval(days => $1))
+                        THEN $1 ELSE LEAST($1, current_date - v.premiere::date) END::int AS jours,
+                   COALESCE(s.qte, 0), COALESCE(e.qte, 0), d.jours, COALESCE(cl.codes, '{}'::text[])
             FROM produit p
-            JOIN v_consommation c ON c.produit_id = p.id
+            JOIN ventes v ON v.produit_id = p.id
             LEFT JOIN stock s ON s.produit_id = p.id
             LEFT JOIN en_cours e ON e.produit_id = p.id
             LEFT JOIN delai d ON d.produit_id = p.id
-            LEFT JOIN rupture r ON r.produit_id = p.id
             LEFT JOIN classes cl ON cl.produit_id = p.id
-            WHERE p.actif AND NOT p.bloque_achat AND c.conso_jour > 0
+            WHERE p.actif AND NOT p.bloque_achat AND v.qte > 0
             ORDER BY p.nom_commercial, p.id
             """);
-        cmd.Parameters.AddWithValue(parametres.RuptureFenetreJours);
-        var liste = new List<ProduitPlanifie>();
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct))
-            liste.Add(new ProduitPlanifie(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetFieldValue<string[]>(8), r.GetDecimal(3), r.GetInt32(4), r.GetInt32(5),
-                r.IsDBNull(6) ? null : r.GetInt32(6), r.GetInt32(7)));
-        return liste;
+        cmd.Parameters.Add(new NpgsqlParameter { Value = RegleSaisonniere.JoursReference, NpgsqlDbType = NpgsqlDbType.Integer });
+        var brutes = new List<(long Id, string Nom, string Categorie, decimal Ventes, int Jours, int Stock, int EnCours, int? Delai, string[] Classes)>();
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct))
+                brutes.Add((r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetDecimal(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6),
+                    r.IsDBNull(7) ? null : r.GetInt32(7), r.GetFieldValue<string[]>(8)));
+        if (brutes.Count == 0) return [];
+
+        var ids = brutes.Select(b => b.Id).ToArray();
+        var connus = new Dictionary<long, HashSet<long>>();
+        await using (var gros = db.CreateCommand("""
+            SELECT DISTINCT c.produit_id, c.fournisseur_id FROM catalogue_grossiste c WHERE c.produit_id = ANY($1)
+            """))
+        {
+            gros.Parameters.Add(new NpgsqlParameter { Value = ids, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Bigint });
+            await using var r = await gros.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                if (!connus.TryGetValue(r.GetInt64(0), out var ensemble)) connus[r.GetInt64(0)] = ensemble = [];
+                ensemble.Add(r.GetInt64(1));
+            }
+        }
+        var ruptures = new Dictionary<long, List<RuptureChezGrossiste>>();
+        await using (var rup = db.CreateCommand("""
+            SELECT produit_id, fournisseur_id, debut, fin FROM rupture_grossiste
+            WHERE produit_id = ANY($1) AND COALESCE(fin, now()) >= now() - make_interval(days => $2)
+            """))
+        {
+            rup.Parameters.Add(new NpgsqlParameter { Value = ids, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Bigint });
+            rup.Parameters.Add(new NpgsqlParameter { Value = parametres.RuptureFenetreJours, NpgsqlDbType = NpgsqlDbType.Integer });
+            await using var r = await rup.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                if (!ruptures.TryGetValue(r.GetInt64(0), out var liste)) ruptures[r.GetInt64(0)] = liste = [];
+                liste.Add(new RuptureChezGrossiste(r.GetInt64(1), r.GetFieldValue<DateTime>(2), r.IsDBNull(3) ? null : r.GetFieldValue<DateTime>(3)));
+            }
+        }
+
+        var maintenant = DateTime.UtcNow;
+        return brutes.Select(b =>
+        {
+            var grossistes = connus.GetValueOrDefault(b.Id) ?? [];
+            var rupturesProduit = ruptures.GetValueOrDefault(b.Id) ?? [];
+            var tous = grossistes.Concat(rupturesProduit.Select(x => x.FournisseurId)).Distinct().Count();
+            return new ProduitPlanifie(b.Id, b.Nom, b.Categorie, b.Classes, b.Ventes, b.Jours, b.Stock, b.EnCours, b.Delai,
+                RegleSaisonniere.RuptureCommuneJours(grossistes, rupturesProduit, maintenant, parametres.RuptureFenetreJours), Math.Max(1, tous));
+        }).ToList();
     }
 
     public async Task<DateOnly?> PremiereVenteOfficineAsync(CancellationToken ct = default)
@@ -205,10 +252,10 @@ public sealed class SaisonsSql(NpgsqlDataSource db) : ISaisons
     {
         await using var cmd = db.CreateCommand("""
             UPDATE parametre_saison SET coefficient_min = $1, coefficient_max = $2, avance_defaut_jours = $3, rupture_fenetre_jours = $4,
-                   rupture_plafond_jours = $5, annees_historique = $6, ventes_min_reference = $7, modifie_le = now()
+                   rupture_plafond_jours = $5, annees_historique = $6, ventes_min_reference = $7, horizon_jours = $8, modifie_le = now()
             WHERE id = 1
             """);
-        foreach (var v in new object[] { p.CoefficientMin, p.CoefficientMax, p.AvanceDefautJours, p.RuptureFenetreJours, p.RupturePlafondJours, p.AnneesHistorique, p.VentesMinReference })
+        foreach (var v in new object[] { p.CoefficientMin, p.CoefficientMax, p.AvanceDefautJours, p.RuptureFenetreJours, p.RupturePlafondJours, p.AnneesHistorique, p.VentesMinReference, p.HorizonJours })
             cmd.Parameters.AddWithValue(v);
         await cmd.ExecuteNonQueryAsync(ct);
     }

@@ -166,6 +166,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 
 -- ---- 5. Faits vérifiables (059) : le réseau « groupe » a son cercle ----
+-- Garde de rejeu (script 066) : fonction redéfinie par le script 066 (exceptions de réglage par réseau) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_actif(uuid,text)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_faits') THEN
+        RAISE NOTICE 'cloud_reseau_faits : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_faits(p_officine uuid, p_reseau text, OUT jours_limite integer, OUT essais_max integer, OUT sans_reciprocite integer)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_cercle text := CASE WHEN p_reseau = 'groupe' THEN 'groupe' WHEN p_reseau LIKE 'entraide:%' THEN 'sous_reseaux' ELSE 'zone' END;
@@ -192,6 +198,9 @@ BEGIN
         WHERE c.officine_cherche = p_officine AND c.reseau = p_reseau AND c.le >= v_debut;
     END IF;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 6. Paliers (059) : dans le groupe du titulaire, un signalement reste un rappel d'information (aucune sanction) ----
 CREATE OR REPLACE FUNCTION cloud_reseau_palier(p_signalement bigint) RETURNS text
@@ -341,6 +350,12 @@ END $$;
 -- jour), rafale (10 par minute), essais (plus de 3 quantités différentes du même produit dans ce réseau le même jour) : refus
 -- journalisés ; produit_exclu (toutes les officines du réseau l'excluent selon sa catégorie).
 -- Rend les officines qui PEUVENT fournir la quantité (resultat « disponible » toujours), 20 au plus, les plus proches d'abord.
+-- Garde de rejeu (script 066) : fonction redéfinie par le script 066 (exceptions de réglage par réseau) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_actif(uuid,text)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_zone') THEN
+        RAISE NOTICE 'cloud_poste_reseau_zone : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_zone(p_certificat text, p_reseau text, p_num_enregistrement text, p_code_barre text, p_quantite int)
 RETURNS TABLE (statut text, nom text, telephone text, adresse text, wilaya_code text, commune text, zone text, distance_km numeric,
                resultat text, maj_le timestamptz)
@@ -481,10 +496,19 @@ BEGIN
                           CASE r ->> 'zone' WHEN 'commune' THEN 1 WHEN 'daira' THEN 2 WHEN 'wilaya' THEN 3 WHEN 'region' THEN 4 ELSE 5 END, r ->> 'nom'
                  LIMIT g.resultats_max;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 9. État de RS4 et réseaux de recherche de l'officine (poste) ----
 -- Interrupteur faux : UNE ligne (actif faux), rien d'autre. Sinon : une ligne « actif vrai » sans réseau, puis un réseau par ligne.
 -- pret : l'officine peut y chercher (cercle activé, charte courante signée).
+-- Garde de rejeu (script 066) : fonction redéfinie par le script 066 (exceptions de réglage par réseau) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_actif(uuid,text)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_rs4_etat') THEN
+        RAISE NOTICE 'cloud_poste_reseau_rs4_etat : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_rs4_etat(p_certificat text)
 RETURNS TABLE (actif boolean, reseau text, libelle text, pret boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -510,6 +534,9 @@ BEGIN
     FROM reseau_entraide_membre m JOIN reseau_entraide e ON e.id = m.reseau_id AND e.dissous_le IS NULL
     WHERE m.officine_id = v_off;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 10. Écrans de l'éditeur : interrupteur « RS4 activé » ----
 CREATE OR REPLACE FUNCTION cloud_ecran_editeur_reseau_rs4_etat(p_empreinte_jeton text)

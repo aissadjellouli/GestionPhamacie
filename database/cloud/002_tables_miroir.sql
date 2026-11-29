@@ -2586,6 +2586,32 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public."reseau_adhesion" TO pharma_cloud
 INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('reseau_adhesion', '{cercle}', '{cercle,actif,niveau,exclure_psychotropes,exclure_sensibles,plafond_boites,reserve_boites,recherches_jour,modifie_le,modifie_par,officine_id}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
+CREATE TABLE IF NOT EXISTS public."reseau_exception" (
+    officine_id uuid NOT NULL,
+    "reseau" text NOT NULL,
+    sync_epoque integer NOT NULL,
+    sync_numero bigint NOT NULL,
+    sync_recu_le timestamp with time zone DEFAULT now() NOT NULL,
+    PRIMARY KEY (officine_id, "reseau")
+);
+ALTER TABLE public."reseau_exception" ADD COLUMN IF NOT EXISTS "actif" boolean;
+ALTER TABLE public."reseau_exception" ADD COLUMN IF NOT EXISTS "exclure_psychotropes" boolean;
+ALTER TABLE public."reseau_exception" ADD COLUMN IF NOT EXISTS "exclure_sensibles" boolean;
+ALTER TABLE public."reseau_exception" ADD COLUMN IF NOT EXISTS "plafond_boites" integer;
+ALTER TABLE public."reseau_exception" ADD COLUMN IF NOT EXISTS "reserve_boites" integer;
+ALTER TABLE public."reseau_exception" ADD COLUMN IF NOT EXISTS "recherches_jour" integer;
+ALTER TABLE public."reseau_exception" ADD COLUMN IF NOT EXISTS "modifie_le" timestamp with time zone;
+ALTER TABLE public."reseau_exception" ADD COLUMN IF NOT EXISTS "modifie_par" bigint;
+ALTER TABLE public."reseau_exception" ADD COLUMN IF NOT EXISTS sync_chargement integer;
+ALTER TABLE public."reseau_exception" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
+ALTER TABLE public."reseau_exception" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."reseau_exception" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cloisonnement ON public."reseau_exception";
+CREATE POLICY cloisonnement ON public."reseau_exception" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public."reseau_exception" TO pharma_cloud_api;
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('reseau_exception', '{reseau}', '{reseau,actif,exclure_psychotropes,exclure_sensibles,plafond_boites,reserve_boites,recherches_jour,modifie_le,modifie_par,officine_id}')
+    ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
+
 CREATE TABLE IF NOT EXISTS public."retour_client" (
     officine_id uuid NOT NULL,
     "id" bigint NOT NULL,

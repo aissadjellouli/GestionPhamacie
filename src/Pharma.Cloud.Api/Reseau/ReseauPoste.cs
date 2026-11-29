@@ -200,8 +200,48 @@ public static class ReseauPoste
                 }
             }
         }
+        if (resume is null) throw new ReponseCentraleVideException("cloud_poste_reseau_mes_reseaux");
+        // Script central 066 : TOUS les réseaux de l'officine (par défaut rejoints ou non, entraide), clés de réglage comprises
+        var reseaux = new List<ReseauPosteDto>();
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT reseau, genre, niveau, libelle, visibilite, rejoint, membres, demandes, votes, indisponible
+            FROM cloud_poste_reseau_liste($1)
+            """, cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                reseaux.Add(new ReseauPosteDto(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3),
+                    !r.IsDBNull(4) && r.GetString(4) == "prive", !r.IsDBNull(5) && r.GetBoolean(5), r.IsDBNull(6) ? 0 : r.GetInt32(6),
+                    r.IsDBNull(7) ? 0 : r.GetInt32(7), r.IsDBNull(8) ? 0 : r.GetInt32(8), r.IsDBNull(9) ? null : r.GetString(9)));
+        }
         await tx.CommitAsync(ct);
-        return resume ?? throw new ReponseCentraleVideException("cloud_poste_reseau_mes_reseaux");
+        return resume with { Reseaux = reseaux };
+    }
+
+    /// <summary>
+    /// Script central 066 : l'officine du certificat quitte un réseau depuis le poste. Le poste a vérifié le droit « reseau.regler » et le mot de passe
+    /// de l'employé ; toutes les règles (départ, dissolution, votes, demandes, retrait d'adhésion) et le journal sont dans la base. L'auteur (numéro
+    /// d'employé) ne sert qu'au journal du central.
+    /// </summary>
+    public static async Task<ReponseQuitterReseauCentralDto> QuitterAsync(NpgsqlDataSource db, Guid officine, string certificat,
+        DemandeQuitterReseauCentralDto d, CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        ReponseQuitterReseauCentralDto reponse;
+        await using (var cmd = new NpgsqlCommand("SELECT statut, dissous, libelle FROM cloud_poste_reseau_quitter($1, $2, $3)", cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Borne(d.Reseau) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = d.Auteur, NpgsqlDbType = NpgsqlDbType.Bigint });
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) throw new ReponseCentraleVideException("cloud_poste_reseau_quitter");
+            reponse = new ReponseQuitterReseauCentralDto(r.GetString(0), !r.IsDBNull(1) && r.GetBoolean(1), r.IsDBNull(2) ? null : r.GetString(2));
+        }
+        await tx.CommitAsync(ct);
+        return reponse;
     }
 
     private static async Task<EtatConfirmationGroupeDto> LireEtatAsync(NpgsqlConnection cnx, NpgsqlTransaction tx, string certificat, CancellationToken ct)

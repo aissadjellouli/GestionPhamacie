@@ -399,7 +399,17 @@ public sealed record ReseauEntraidePosteDto(string Intitule, bool Prive, int Mem
 /// <summary>API centrale, GET /api/v1/reseau/mes-reseaux : réseaux de l'officine du certificat (lecture seule). CharteVersion : version courante ;
 /// CharteSigneeVersion : dernière version signée par l'officine ; groupe : confirmation de l'officine et des autres officines du titulaire.</summary>
 public sealed record ReponseMesReseauxDto(int? CharteVersion, int? CharteSigneeVersion, bool GroupeConfirme, int AutresOfficines, int AutresConfirmees,
-    int DemandesEnAttente, int VotesEnAttente, List<ReseauDefautPosteDto> Defaut, List<ReseauEntraidePosteDto> Entraide);
+    int DemandesEnAttente, int VotesEnAttente, List<ReseauDefautPosteDto> Defaut, List<ReseauEntraidePosteDto> Entraide,
+    List<ReseauPosteDto>? Reseaux = null);
+
+// ---- Départ d'un réseau depuis le poste (script central 066) ----
+/// <summary>API centrale, POST /api/v1/reseau/quitter : réseau (« defaut:national|region|wilaya|daira|commune » ou « entraide:&lt;uuid&gt; ») et
+/// numéro de l'employé du poste qui quitte (pour le journal du central seulement). L'officine est celle du certificat client, jamais un
+/// champ de la demande. Le poste a déjà vérifié le droit « reseau.regler » et le mot de passe de l'employé.</summary>
+public sealed record DemandeQuitterReseauCentralDto(string Reseau, long Auteur);
+/// <summary>Statut : ok, reseau (clé invalide), auteur (numéro invalide), non_membre (l'officine n'est plus dans ce réseau). Dissous : le réseau
+/// d'entraide a disparu faute de membres. Libelle : libellé du réseau quitté (pour le message au titulaire).</summary>
+public sealed record ReponseQuitterReseauCentralDto(string Statut, bool Dissous, string? Libelle = null);
 
 // ---- Recherche dans les réseaux par défaut et d'entraide, orientation des patients (lot RS4, script central 062) ----
 /// <summary>API centrale, POST /api/v1/reseau/zone : réseau (« defaut:national|region|wilaya|daira|commune » ou « entraide:&lt;uuid&gt; »), produit

@@ -371,12 +371,12 @@ public sealed record SuggestionsCommandePageDto(PageDto<SuggestionCommandeDto> P
     IReadOnlyList<SaisonSuivieDto>? Saisons = null);
 
 // ---- Commandes saisonnières (script 191) ----------------------------------------------------------------------------------
-/// <summary>Saison suivie : prochaine occurrence, produits à renforcer maintenant et plus tard, produits sans coefficient (ni historique ni famille réglée).</summary>
+/// <summary>Saison suivie : prochaine occurrence, produits à renforcer maintenant et plus tard, produits sans coefficient (ni historique ni famille réglée), produits vendus depuis moins de 60 jours.</summary>
 public sealed record SaisonSuivieDto(string Code, string Libelle, DateOnly Debut, DateOnly Fin, bool Corrigee, string Delai, int ARenforcer,
-    int ARenforcerPlusTard, int SansCoefficient, string? Alerte);
+    int ARenforcerPlusTard, int SansCoefficient, string? Alerte, int TropRecents = 0);
 
 public sealed record ParametresSaisonsDto(decimal CoefficientMin, decimal CoefficientMax, int AvanceDefautJours, int RuptureFenetreJours,
-    int RupturePlafondJours, int AnneesHistorique, int VentesMinReference);
+    int RupturePlafondJours, int AnneesHistorique, int VentesMinReference, int HorizonJours = 30);
 
 /// <summary>Occurrence d'une saison ; Occurrence = année hégirienne (saison mobile) ou année du début (saison fixe) ; EvenementCalcule : jour calculé de l'événement (saison mobile).</summary>
 public sealed record OccurrenceSaisonDto(int Occurrence, DateOnly Debut, DateOnly Fin, bool Corrigee, DateOnly? EvenementCalcule);
@@ -1336,7 +1336,26 @@ public sealed record ConfirmationGroupeDto(bool Confirme, DateTimeOffset? Confir
 /// </summary>
 public sealed record MesReseauxDto(bool Disponible, string? Indisponible, DateTimeOffset? ReponduLe, bool DeLaMemoire, int? CharteVersion,
     int? CharteSigneeVersion, bool CharteSignee, bool GroupeConfirme, bool GroupeActif, int AutresOfficines, int AutresConfirmees,
-    int DemandesEnAttente, int VotesEnAttente, List<ReseauDefautPosteDto> Defaut, List<ReseauEntraidePosteDto> Entraide);
+    int DemandesEnAttente, int VotesEnAttente, List<ReseauDefautPosteDto> Defaut, List<ReseauEntraidePosteDto> Entraide,
+    List<ReseauPosteDto>? Reseaux = null);
+/// <summary>
+/// Un réseau de l'officine dans le tableau du poste (script central 066) : les cinq réseaux par défaut (rejoints ou non) et les réseaux
+/// d'entraide dont elle est membre. Reseau : clé « defaut:&lt;niveau&gt; » ou « entraide:&lt;uuid&gt; » (celle des exceptions et de la recherche) ;
+/// Genre : defaut ou entraide ; Niveau : niveau du réseau par défaut ; Indisponible : pourquoi on ne peut pas le rejoindre (wilaya, commune,
+/// daira_a_confirmer). Jamais un nom de membre.
+/// </summary>
+public sealed record ReseauPosteDto(string Reseau, string Genre, string? Niveau, string Libelle, bool Prive, bool Rejoint, int Membres,
+    int DemandesEnAttente, int VotesEnAttente, string? Indisponible);
+/// <summary>
+/// Exception de réglage d'UN réseau au réglage de sa catégorie (script local 192) : chaque valeur vide suit la catégorie. La réponse reste
+/// « disponible oui/non » (la quantité exacte est réservée au groupe du titulaire).
+/// </summary>
+public sealed record ExceptionReseauDto(string Reseau, bool? Actif, bool? ExclurePsychotropes, bool? ExclureSensibles, int? PlafondBoites,
+    int? ReserveBoites, int? RecherchesJour);
+/// <summary>Départ d'un réseau depuis le poste : clé du réseau et mot de passe de l'employé connecté (ressaisi, jamais gardé ni journalisé).</summary>
+public sealed record DemandeQuitterReseauDto(string Reseau, string MotDePasse);
+/// <summary>Départ effectué au serveur central. Dissous : le réseau d'entraide a disparu faute de membres (il n'en restait qu'un).</summary>
+public sealed record ReponseQuitterReseauDto(bool Dissous);
 /// <summary>
 /// Recherche dans les réseaux (lot RS4, script central 062) : état de l'interrupteur de l'éditeur. Actif faux : le poste n'affiche rien
 /// (ou « fonction en préparation »). Disponible faux : Indisponible dit pourquoi (« injoignable », « non_activee »).

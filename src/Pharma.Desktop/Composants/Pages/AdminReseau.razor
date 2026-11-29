@@ -1,6 +1,7 @@
 @page "/admin/reseau"
 @inject ApiClient Api
 @inject SessionPoste Session
+@inject HistoriqueNavigation Historique
 
 @* Réseau d'officines, socle (lot RS1, script 178 ; décisions du titulaire des 2026-11-28 et 2026-11-29) : localisation de la pharmacie et
    adhésion à chaque cercle (groupe du titulaire, réseaux d'entraide, zone), avec ses restrictions. Le partage passe uniquement par le
@@ -10,7 +11,10 @@
    Script central 061 (proposition de design n° 9, décision du 2026-11-29) : cadre « Mes réseaux » en LECTURE SEULE (réseaux par défaut et
    d'entraide rejoints, demandes et votes en attente, charte, état du groupe), relu au serveur central après l'affichage de l'écran ; replié
    (une ligne), son contenu s'ouvre en surimpression vers le haut : la page ne s'allonge jamais (0 px de défilement). Le cercle « zone »
-   (code interne inchangé) s'appelle « Réseaux par défaut (national, région, wilaya, daïra, commune) », comme au central. *@
+   (code interne inchangé) s'appelle « Réseaux par défaut (national, région, wilaya, daïra, commune) », comme au central.
+   « Go réseaux sur poste » (2026-11-29, scripts local 192 et central 066) : « Mes réseaux » devient le tableau principal de l'onglet (TOUS les réseaux :
+   par défaut rejoints ou non, entraide), paginé et filtré ; chaque réseau peut recevoir une EXCEPTION au réglage de sa catégorie (fiche qui prend la
+   place de la liste) ; « Quitter » demande le mot de passe de l'employé (droit « reseau.regler »), le serveur central reste la seule vérité. *@
 <div class="page admin">
     <NavAdmin Actif="admin/reseau" />
 
@@ -27,7 +31,7 @@
                     <button type="button" role="tab" class="puce" aria-selected="@(onglet == "partage" ? "true" : "false")" @onclick="@(() => onglet = "partage")">Partage du stock</button>
                     <button type="button" role="tab" class="puce" aria-selected="@(onglet == "groupe" ? "true" : "false")" @onclick="@(() => onglet = "groupe")">Groupe et mes réseaux</button>
                 </div>
-                <button type="button" class="btn btn-principal" disabled="@(s is null || enCours)" @onclick="EnregistrerAsync">Enregistrer</button>
+                <button type="button" class="btn btn-principal" disabled="@(s is null || enCours || onglet != "partage")" @onclick="EnregistrerAsync">Enregistrer</button>
             </div>
         </div>
 
@@ -133,7 +137,65 @@
             else if (s is null && erreur is null) { <Chargement /> }
             @if (s is not null && onglet == "groupe")
             {
-                <div class="reseau-bas">
+                @if (fiche is { } f)
+                {
+                    @* Exception de réglage d'UN réseau (script 192) : elle prend la place de la liste (écran fixe, aucun défilement de la page) *@
+                    <fieldset class="panneau reseau-exception" data-zone="exception-reseau" aria-labelledby="t-exception">
+                        <h2 id="t-exception">Réglage du réseau « @f.Libelle »</h2>
+                        <p class="detail" style="margin: 0">Chaque valeur laissée « comme la catégorie » suit le réglage de la catégorie (onglet Partage du stock). Seules les valeurs qui diffèrent sont enregistrées. Réponse : toujours « disponible oui/non ».</p>
+                        @if (erreurFiche is not null) { <div class="erreur" role="alert">@erreurFiche</div> }
+                        <div class="ligne-champs">
+                            <div class="champ">
+                                <label for="x-actif">Activé</label>
+                                <select id="x-actif" data-champ="exception_actif" @bind="f.Actif">
+                                    <option value="">Comme la catégorie (@Oui(Categorie(f)?.Actif))</option>
+                                    <option value="oui">Oui</option>
+                                    <option value="non">Non</option>
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="x-psy">Sans psychotropes</label>
+                                <select id="x-psy" data-champ="exception_psychotropes" @bind="f.Psychotropes">
+                                    <option value="">Comme la catégorie (@Oui(Categorie(f)?.ExclurePsychotropes))</option>
+                                    <option value="oui">Oui</option>
+                                    <option value="non">Non</option>
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="x-sens">Sans sensibles</label>
+                                <select id="x-sens" data-champ="exception_sensibles" @bind="f.Sensibles">
+                                    <option value="">Comme la catégorie (@Oui(Categorie(f)?.ExclureSensibles))</option>
+                                    <option value="oui">Oui</option>
+                                    <option value="non">Non</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="ligne-champs">
+                            <div class="champ">
+                                <label for="x-plafond">Boîtes max. par recherche</label>
+                                <input id="x-plafond" class="nombre-court" data-champ="exception_plafond" inputmode="numeric" autocomplete="off"
+                                       placeholder="@($"catégorie : {Valeur(Categorie(f)?.Plafond, "aucun")}")" @bind="f.Plafond" />
+                            </div>
+                            <div class="champ">
+                                <label for="x-reserve">Réserve gardée</label>
+                                <input id="x-reserve" class="nombre-court" data-champ="exception_reserve" inputmode="numeric" autocomplete="off"
+                                       placeholder="@($"catégorie : {Valeur(Categorie(f)?.Reserve, "stock min.")}")" @bind="f.Reserve" />
+                            </div>
+                            <div class="champ">
+                                <label for="x-recherches">Recherches par jour</label>
+                                <input id="x-recherches" class="nombre-court" data-champ="exception_recherches" inputmode="numeric" autocomplete="off"
+                                       placeholder="@($"catégorie : {Valeur(Categorie(f)?.Recherches, "aucune")}")" @bind="f.Recherches" />
+                            </div>
+                        </div>
+                        <div class="filtres">
+                            <button type="button" class="btn btn-principal" disabled="@enCours" data-champ="exception_enregistrer" @onclick="EnregistrerExceptionAsync">Enregistrer l’exception</button>
+                            @if (f.Existe) { <button type="button" class="btn" disabled="@enCours" data-champ="exception_retirer" @onclick="RetirerExceptionAsync">Revenir au réglage de la catégorie</button> }
+                            <button type="button" class="btn" disabled="@enCours" data-champ="exception_annuler" @onclick="() => fiche = null">Annuler</button>
+                        </div>
+                    </fieldset>
+                }
+                else
+                {
                 @* Mesures du 2026-11-29 : encadré sur une ligne (titre dans la case), aucun défilement à 1 366 × 768 *@
                 <fieldset class="panneau reseau-confirmation" aria-label="Groupe du titulaire">
                     <label class="case">
@@ -145,69 +207,76 @@
                     @if (erreurGroupe is not null) { <div class="erreur" role="alert">@erreurGroupe</div> }
                 </fieldset>
 
-                <div class="panneau reseau-mes" data-zone="mes-reseaux">
-                    <details>
-                        <summary>
-                            <strong>Mes réseaux</strong>
-                            @if (mesReseaux is { Disponible: true } ms)
-                            {
-                                <span class="pastille ok" data-champ="mes_reseaux_total">@(ms.Defaut.Count + ms.Entraide.Count) réseau(x)</span>
-                                @if (ms.DeLaMemoire) { <span class="pastille attention" data-champ="mes_reseaux_memoire" title="Le serveur central ne répond pas : dernière réponse gardée quelques minutes">réponse gardée</span> }
-                                <span class="detail" data-champ="mes_reseaux_date">@DateLecture(ms)</span>
-                            }
-                            else if (mesReseaux is not null || erreurReseaux is not null)
-                            {
-                                <span class="pastille neutre" data-champ="mes_reseaux_total">indisponible</span>
-                            }
-                            else
-                            {
-                                <span class="detail">lecture au serveur central…</span>
-                            }
-                        </summary>
-                        <div class="reseau-mes-corps" data-champ="mes_reseaux_corps">
-                            @if (mesReseaux is { Disponible: true } mc)
-                            {
-                                <table class="tableau tableau-compact">
-                                    <caption class="detail">Lecture seule, relue au serveur central</caption>
-                                    <thead>
-                                        <tr><th scope="col">Réseau</th><th scope="col">Type</th><th scope="col">Détail</th></tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var d in mc.Defaut)
-                                        {
-                                            <tr data-champ="reseau_defaut"><td>@d.Libelle</td><td>Par défaut</td><td>membre</td></tr>
-                                        }
-                                        @foreach (var e in mc.Entraide)
-                                        {
-                                            <tr data-champ="reseau_entraide">
-                                                <td>@e.Intitule</td>
-                                                <td>Entraide @(e.Prive ? "privé" : "public")</td>
-                                                <td>@e.Membres membre(s) · @e.DemandesEnAttente demande(s) · @e.VotesEnAttente vote(s) en attente</td>
-                                            </tr>
-                                        }
-                                        @if (mc.Defaut.Count == 0 && mc.Entraide.Count == 0)
-                                        {
-                                            <tr><td colspan="3" class="detail">Aucun réseau rejoint pour l’instant.</td></tr>
-                                        }
-                                    </tbody>
-                                </table>
-                                <p class="detail" data-champ="mes_reseaux_resume">
-                                    Demandes d’entrée en attente : @mc.DemandesEnAttente · Votes en attente : @mc.VotesEnAttente · @EtatCharte(mc) · Groupe du titulaire : @EtatGroupeCourt(mc)
-                                </p>
-                            }
-                            else
-                            {
-                                <p class="detail" role="status" data-champ="mes_reseaux_indisponible">@MessageIndisponible()</p>
-                            }
-                        </div>
-                    </details>
-                    <p class="detail" style="margin: 0" data-champ="mes_reseaux_aide">L’adhésion se fait au central par le titulaire (écrans du central › Réseaux).</p>
+                @* « Mes réseaux » (scripts centraux 061 et 066, décision du 2026-11-29) : TOUS les réseaux de l'officine, relus au serveur central
+                   (le poste ne garde aucune liste d'adhésions) ; réglage par réseau en exception, départ avec ressaisie du mot de passe *@
+                <div class="reseau-mes-liste" data-zone="mes-reseaux">
+                    <div class="filtres-liste" role="search" aria-label="Filtrer les réseaux">
+                        <strong style="align-self: center">Mes réseaux</strong>
+                        @if (mesReseaux is { Disponible: true } ms)
+                        {
+                            <span class="pastille ok" style="align-self: center" data-champ="mes_reseaux_total">@((ms.Reseaux ?? []).Count(r => r.Rejoint)) rejoint(s) sur @((ms.Reseaux ?? []).Count)</span>
+                            @if (ms.DeLaMemoire) { <span class="pastille attention" style="align-self: center" data-champ="mes_reseaux_memoire" title="Le serveur central ne répond pas : dernière réponse gardée quelques minutes">réponse gardée</span> }
+                            <span class="detail" style="align-self: center" data-champ="mes_reseaux_date">@DateLecture(ms)</span>
+                        }
+                        else if (mesReseaux is not null || erreurReseaux is not null)
+                        {
+                            <span class="pastille neutre" style="align-self: center" data-champ="mes_reseaux_total">indisponible</span>
+                        }
+                        else
+                        {
+                            <span class="detail" style="align-self: center">lecture au serveur central…</span>
+                        }
+                        <div class="champ" style="flex: 1 1 200px"><label for="fr-texte">Réseau</label>
+                            <input id="fr-texte" type="search" autocomplete="off" @bind="fTexte" @bind:event="oninput" @bind:after="() => pageR = 1" /></div>
+                        <div class="champ" style="flex: 0 0 170px"><label for="fr-etat">État</label>
+                            <select id="fr-etat" @bind="fEtat" @bind:after="() => pageR = 1"><option value="">Tous</option><option value="rejoint">Rejoints</option><option value="non">Non rejoints</option></select></div>
+                    </div>
+                    @if (mesReseaux is { Disponible: true })
+                    {
+                        <section class="tableau-cadre" data-hauteur-min="120" aria-label="Mes réseaux" data-champ="mes_reseaux_corps">
+                            <table class="tableau tableau-compact" style="min-width: 0">
+                                <thead>
+                                    <tr><th scope="col">Réseau</th><th scope="col">Type</th><th scope="col">État</th><th scope="col">Réglage</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr>
+                                </thead>
+                                <tbody>
+                                    @if (ReseauxFiltres.Count == 0)
+                                    {
+                                        <tr><td colspan="5" class="vide">@(fTexte.Length > 0 || fEtat.Length > 0 ? "Aucun réseau pour ces filtres." : "Aucun réseau.")</td></tr>
+                                    }
+                                    @foreach (var r in ReseauxPage)
+                                    {
+                                        <tr data-champ="@(r.Genre == "defaut" ? "reseau_defaut" : "reseau_entraide")" data-reseau="@r.Reseau">
+                                            <td>@r.Libelle</td>
+                                            <td>@TypeReseau(r)</td>
+                                            <td>@EtatReseau(r)</td>
+                                            <td data-champ="reseau_reglage">@ReglageReseau(r)</td>
+                                            <td style="white-space: nowrap">
+                                                <button type="button" class="lien-bouton" data-champ="reseau_regler" @onclick="() => OuvrirFiche(r)">Régler</button>
+                                                @if (r.Rejoint) { <button type="button" class="lien-bouton" data-champ="reseau_quitter" @onclick="() => DemanderQuitter(r)">Quitter</button> }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </section>
+                        <Pagination Total="ReseauxFiltres.Count" Numero="pageR" Taille="tailleR" Libelle="Pages des réseaux" OnChange="p => (pageR, tailleR) = (p.Numero, p.Taille)" />
+                        <p class="detail" style="margin: 0" data-champ="mes_reseaux_resume">
+                            Demandes d’entrée en attente : @mesReseaux.DemandesEnAttente · Votes en attente : @mesReseaux.VotesEnAttente · @EtatCharte(mesReseaux) · Groupe du titulaire : @EtatGroupeCourt(mesReseaux)
+                        </p>
+                    }
+                    else if (mesReseaux is not null || erreurReseaux is not null)
+                    {
+                        <p class="detail" role="status" data-champ="mes_reseaux_indisponible">@MessageIndisponible()</p>
+                    }
+                    <p class="detail" style="margin: 0" data-champ="mes_reseaux_aide">L’adhésion se fait au central par le titulaire (écrans du central › Réseaux). Quitter un réseau se fait ici ou au central, avec votre mot de passe.</p>
                 </div>
-                </div>
+                }
             }
         }
     </div>
 </div>
+
+<FenetreMotDePasseTitulaire Demande="demandeMdp" Fermee="() => demandeMdp = null" />
 
 @code {
     private sealed class LigneCercle
@@ -287,6 +356,7 @@
     }
     private bool enCours;
     private string? erreur, message;
+    private FenetreMotDePasseTitulaire.DemandeMotDePasse? demandeMdp;
     private string onglet = "partage";
 
     // Script central 060 : confirmation du groupe du titulaire (lue au serveur central ; jamais gardée sur le poste)
@@ -340,6 +410,165 @@
         erreurReseaux = e;
     }
 
+    // ---- Tableau « Mes réseaux » : filtre, pagination, libellés ----
+    private string fTexte = "", fEtat = "";
+    private int pageR = 1, tailleR = Pagination.TailleParDefaut;
+
+    private static readonly string[] NiveauxDefaut = ["national", "region", "wilaya", "daira", "commune"];
+
+    /// <summary>Réseaux par défaut dans l'ordre des niveaux, puis réseaux d'entraide par intitulé ; filtrés par nom et par état.</summary>
+    private List<ReseauPosteDto> ReseauxFiltres => (mesReseaux?.Reseaux ?? [])
+        .Where(r => (fEtat == "" || (fEtat == "rejoint") == r.Rejoint) && (fTexte.Length == 0 || Cle(r.Libelle).Contains(Cle(fTexte))))
+        .OrderBy(r => r.Genre == "defaut" ? 0 : 1).ThenBy(r => Array.IndexOf(NiveauxDefaut, r.Niveau)).ThenBy(r => r.Libelle, StringComparer.CurrentCultureIgnoreCase)
+        .ToList();
+
+    private IEnumerable<ReseauPosteDto> ReseauxPage => ReseauxFiltres.Skip((pageR - 1) * tailleR).Take(tailleR);
+
+    private static string TypeReseau(ReseauPosteDto r) => r.Genre == "defaut" ? "Par défaut" : $"Entraide {(r.Prive ? "privé" : "public")}";
+
+    private static string EtatReseau(ReseauPosteDto r) => r.Genre == "defaut"
+        ? r.Rejoint ? $"Rejoint · {r.Membres} officine(s)"
+            : r.Indisponible switch
+            {
+                "wilaya" => "Non rejoint · wilaya de la pharmacie à renseigner",
+                "commune" => "Non rejoint · commune de la pharmacie à renseigner",
+                "daira_a_confirmer" => "Non rejoint · daïra à confirmer",
+                _ => "Non rejoint"
+            }
+        : $"Membre · {r.Membres} officine(s) · {r.DemandesEnAttente} demande(s) · {r.VotesEnAttente} vote(s) en attente";
+
+    private string ReglageReseau(ReseauPosteDto r) =>
+        exceptions.TryGetValue(r.Reseau, out var e) ? "Exception : " + ResumeException(e) : "Comme la catégorie";
+
+    private static string ResumeException(ExceptionReseauDto e)
+    {
+        var parts = new List<string>();
+        if (e.Actif is { } a) parts.Add(a ? "activé" : "désactivé");
+        if (e.ExclurePsychotropes is { } p) parts.Add(p ? "sans psychotropes" : "psychotropes permis");
+        if (e.ExclureSensibles is { } n) parts.Add(n ? "sans sensibles" : "sensibles permis");
+        if (e.PlafondBoites is { } b) parts.Add($"{b} boîte(s) max.");
+        if (e.ReserveBoites is { } v) parts.Add($"réserve {v}");
+        if (e.RecherchesJour is { } j) parts.Add($"{j} recherche(s)/jour");
+        return string.Join(" · ", parts);
+    }
+
+    // ---- Exceptions de réglage par réseau (script 192) ----
+    private Dictionary<string, ExceptionReseauDto> exceptions = [];
+
+    private sealed class FicheException
+    {
+        public string Reseau { get; init; } = "";
+        public string Libelle { get; init; } = "";
+        public string Cercle { get; init; } = "zone";
+        public bool Existe { get; init; }
+        public string Actif { get; set; } = "";
+        public string Psychotropes { get; set; } = "";
+        public string Sensibles { get; set; } = "";
+        public string? Plafond { get; set; }
+        public string? Reserve { get; set; }
+        public string? Recherches { get; set; }
+    }
+
+    private FicheException? fiche;
+    private string? erreurFiche;
+
+    private async Task ChargerExceptionsAsync()
+    {
+        var (liste, _) = await Api.ExceptionsReseauAsync();
+        exceptions = liste.ToDictionary(x => x.Reseau);
+    }
+
+    /// <summary>Réglage de la catégorie du réseau (valeurs de repli montrées dans la fiche).</summary>
+    private LigneCercle? Categorie(FicheException f) => s?.Cercles.FirstOrDefault(c => c.Cercle == f.Cercle);
+
+    private static string Valeur(string? v, string defaut) => string.IsNullOrWhiteSpace(v) ? defaut : v.Trim();
+
+    private void OuvrirFiche(ReseauPosteDto r)
+    {
+        erreurFiche = null;
+        var existe = exceptions.TryGetValue(r.Reseau, out var e);
+        fiche = new FicheException
+        {
+            Reseau = r.Reseau, Libelle = r.Libelle, Cercle = r.Genre == "defaut" ? "zone" : "sous_reseaux", Existe = existe,
+            Actif = Tri(e?.Actif), Psychotropes = Tri(e?.ExclurePsychotropes), Sensibles = Tri(e?.ExclureSensibles),
+            Plafond = e?.PlafondBoites?.ToString(), Reserve = e?.ReserveBoites?.ToString(), Recherches = e?.RecherchesJour?.ToString()
+        };
+    }
+
+    private static string Tri(bool? v) => v is null ? "" : v.Value ? "oui" : "non";
+    private static bool? Tri(string v) => v == "" ? null : v == "oui";
+    private static string Oui(bool? v) => v is null ? "—" : v.Value ? "oui" : "non";
+
+    private async Task EnregistrerExceptionAsync()
+    {
+        if (fiche is not { } f) return;
+        erreurFiche = null;
+        // Saisie gardée en cas de refus : seuls les nombres illisibles sont signalés ici, le serveur contrôle le reste
+        if (!Nombre(f.Plafond, "boîtes au plus par recherche", out var p) || !Nombre(f.Reserve, "réserve", out var r)
+            || !Nombre(f.Recherches, "recherches par jour", out var q)) return;
+        enCours = true;
+        try
+        {
+            erreurFiche = await Api.EnregistrerExceptionReseauAsync(new ExceptionReseauDto(f.Reseau, Tri(f.Actif), Tri(f.Psychotropes), Tri(f.Sensibles), p, r, q));
+            if (erreurFiche is not null) return;
+            message = $"Exception du réseau « {f.Libelle} » enregistrée.";
+            fiche = null;
+            await ChargerExceptionsAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task RetirerExceptionAsync()
+    {
+        if (fiche is not { } f) return;
+        erreurFiche = null;
+        enCours = true;
+        try
+        {
+            erreurFiche = await Api.RetirerExceptionReseauAsync(f.Reseau);
+            if (erreurFiche is not null) return;
+            message = $"Le réseau « {f.Libelle} » suit de nouveau le réglage de sa catégorie.";
+            fiche = null;
+            await ChargerExceptionsAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    private bool Nombre(string? texte, string nom, out int? valeur)
+    {
+        valeur = null;
+        if (string.IsNullOrWhiteSpace(texte)) return true;
+        if (int.TryParse(texte.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v))
+        {
+            valeur = v;
+            return true;
+        }
+        erreurFiche = $"{nom} : nombre entier attendu.";
+        return false;
+    }
+
+    // ---- Quitter un réseau depuis le poste : mot de passe de l'employé ressaisi, le serveur central applique les règles de ses écrans ----
+    private void DemanderQuitter(ReseauPosteDto r)
+    {
+        (erreur, message) = (null, null);
+        demandeMdp = new FenetreMotDePasseTitulaire.DemandeMotDePasse(
+            "Quitter le réseau",
+            r.Genre == "defaut"
+                ? $"Vous quittez « {r.Libelle} » depuis ce poste. Pour y revenir, le titulaire adhère de nouveau depuis les écrans du central. Ressaisissez votre mot de passe pour confirmer."
+                : $"Vous quittez « {r.Libelle} » depuis ce poste : le réseau est dissous s'il ne reste qu'un membre, et pour revenir il faut être invité ou voter selon la charte. Ressaisissez votre mot de passe pour confirmer.",
+            async motDePasse =>
+            {
+                var (rep, err) = await Api.QuitterReseauAsync(r.Reseau, motDePasse);
+                if (err is not null || rep is null) return err ?? "Réponse inattendue.";
+                message = rep.Dissous ? $"Réseau « {r.Libelle} » quitté et dissous (il ne restait qu'un membre)." : $"Réseau « {r.Libelle} » quitté.";
+                await ChargerMesReseauxAsync();
+                await ChargerExceptionsAsync();
+                pageR = 1;
+                return null;
+            },
+            "Votre mot de passe");
+    }
+
     /// <summary>Date de la réponse, toujours affichée : une réponse gardée n'est jamais présentée comme fraîche.</summary>
     private static string DateLecture(MesReseauxDto m) =>
         m.ReponduLe is { } d ? (m.DeLaMemoire ? "dernière lecture le " : "relu au central le ") + d.ToLocalTime().ToString("dd/MM HH:mm") : "";
@@ -390,9 +619,14 @@
     protected override async Task OnInitializedAsync()
     {
         if (!Session.A("reseau.regler")) return;
+        // « ← Retour » : l'onglet, les filtres et la page du tableau « Mes réseaux » sont retrouvés
+        Historique.Suivre("reseau", e => { e.Mettre("onglet", onglet); e.Mettre("texte", fTexte); e.Mettre("etat", fEtat); e.Mettre("page", pageR); e.Mettre("taille", tailleR); });
+        if (Historique.Restaurer("reseau") is { } r)
+            (onglet, fTexte, fEtat, pageR, tailleR) = (r.Texte("onglet") is "groupe" ? "groupe" : "partage", r.Texte("texte") ?? "", r.Texte("etat") ?? "", r.Entier("page") ?? 1, r.Entier("taille") ?? Pagination.TailleParDefaut);
         (wilayas, _) = await Api.WilayasAsync();
         await ChargerAsync();
         await ChargerGroupeAsync();
+        await ChargerExceptionsAsync();
     }
 
     private async Task ChargerAsync()

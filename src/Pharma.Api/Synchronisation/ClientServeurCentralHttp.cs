@@ -13,7 +13,7 @@ namespace Pharma.Api.Synchronisation;
 /// personnelle dans les messages d'erreur rendus (codes et motifs du serveur central).
 /// </summary>
 public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogger<ClientServeurCentralHttp> logger) : IClientServeurCentral, IClientChargementCentral,
-    Pharma.Application.Reseau.IClientReseau, IClientReferentiels, Pharma.Application.Reseau.IClientReseauZone, Pharma.Application.Gardes.IClientGardes
+    Pharma.Application.Reseau.IClientReseau, IClientReferentiels, Pharma.Application.Reseau.IClientReseauZone, Pharma.Application.Gardes.IClientGardes, Pharma.Application.Reseau.IClientReseauPoste
 {
     private static readonly TimeSpan Delai = TimeSpan.FromSeconds(60);
     private readonly SemaphoreSlim verrou = new(1, 1);
@@ -256,7 +256,17 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
         return new Pharma.Application.Reseau.EtatMesReseaux(r.CharteVersion, r.CharteSigneeVersion, r.GroupeConfirme, r.AutresOfficines, r.AutresConfirmees,
             r.DemandesEnAttente, r.VotesEnAttente,
             (r.Defaut ?? []).Select(d => new Pharma.Application.Reseau.ReseauDefautRejoint(d.Niveau, d.Libelle)).ToList(),
-            (r.Entraide ?? []).Select(e => new Pharma.Application.Reseau.ReseauEntraideRejoint(e.Intitule, e.Prive, e.Membres, e.DemandesEnAttente, e.VotesEnAttente)).ToList());
+            (r.Entraide ?? []).Select(e => new Pharma.Application.Reseau.ReseauEntraideRejoint(e.Intitule, e.Prive, e.Membres, e.DemandesEnAttente, e.VotesEnAttente)).ToList(),
+            (r.Reseaux ?? []).Select(x => new Pharma.Application.Reseau.ReseauListe(x.Reseau, x.Genre, x.Niveau, x.Libelle, x.Prive, x.Rejoint, x.Membres,
+                x.DemandesEnAttente, x.VotesEnAttente, x.Indisponible)).ToList());
+    }
+
+    /// <summary>Script central 066 : l'officine quitte un réseau depuis le poste (POST /api/v1/reseau/quitter) ; auteur : numéro de l'employé, pour le journal du central.</summary>
+    public async Task<Pharma.Application.Reseau.ReponseQuitter> QuitterAsync(string adresse, string reseau, long auteur, CancellationToken ct = default)
+    {
+        var r = await PosterAsync<DemandeQuitterReseauCentralDto, ReponseQuitterReseauCentralDto>(adresse, "api/v1/reseau/quitter",
+            new DemandeQuitterReseauCentralDto(reseau, auteur), ct);
+        return new Pharma.Application.Reseau.ReponseQuitter(r.Statut, r.Dissous, r.Libelle);
     }
 
     /// <summary>Lot RS4 (script central 062) : état de l'interrupteur « RS4 activé » et réseaux de recherche (GET /api/v1/reseau/zone/etat).</summary>

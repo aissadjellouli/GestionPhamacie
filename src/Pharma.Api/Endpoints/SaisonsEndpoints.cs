@@ -26,7 +26,7 @@ internal static class SaisonsEndpoints
         saisons.MapPut("/parametres", async (ParametresSaisonsDto d, EnregistrerParametresSaisons enregistrer, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 await enregistrer.ExecuterAsync(new ParametresSaisons(d.CoefficientMin, d.CoefficientMax, d.AvanceDefautJours, d.RuptureFenetreJours,
-                    d.RupturePlafondJours, d.AnneesHistorique, d.VentesMinReference), user.UtilisateurId(), ct);
+                    d.RupturePlafondJours, d.AnneesHistorique, d.VentesMinReference, d.HorizonJours), user.UtilisateurId(), ct);
                 return Results.NoContent();
             })
            .ExigerPermission(Permissions.AdminParametres);
@@ -79,11 +79,11 @@ internal static class SaisonsEndpoints
     }
 
     internal static SaisonSuivieDto VersDto(SaisonSuivie s) =>
-        new(s.Code, s.Libelle, s.Debut, s.Fin, s.Corrigee, s.Delai, s.ARenforcer, s.ARenforcerPlusTard, s.SansCoefficient, s.Alerte);
+        new(s.Code, s.Libelle, s.Debut, s.Fin, s.Corrigee, s.Delai, s.ARenforcer, s.ARenforcerPlusTard, s.SansCoefficient, s.Alerte, s.TropRecents);
 
     private static ReglagesSaisonsDto VersDto(ReglagesSaisons r) =>
         new(new ParametresSaisonsDto(r.Parametres.CoefficientMin, r.Parametres.CoefficientMax, r.Parametres.AvanceDefautJours, r.Parametres.RuptureFenetreJours,
-                r.Parametres.RupturePlafondJours, r.Parametres.AnneesHistorique, r.Parametres.VentesMinReference),
+                r.Parametres.RupturePlafondJours, r.Parametres.AnneesHistorique, r.Parametres.VentesMinReference, r.Parametres.HorizonJours),
             r.Saisons.Select(x => new SaisonDto(x.Saison.Code, x.Saison.Libelle, x.Saison.Description, x.Saison.Actif, x.Saison.TypeDates, x.Saison.DebutMois,
                 x.Saison.DebutJour, x.Saison.FinMois, x.Saison.FinJour, x.Saison.Evenement,
                 x.Saison.Evenement is null ? null : CalendrierSaisons.LibelleEvenement(x.Saison.Evenement), x.Saison.DecalageJours, x.Saison.DureeJours,

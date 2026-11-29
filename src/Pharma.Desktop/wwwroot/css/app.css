@@ -1474,3 +1474,7 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
 .actions-titre > .filtres { margin: 0; }
 .reseau-localisation { padding-top: 10px; padding-bottom: 10px; }
 .reseau-cercles { padding-top: 12px; padding-bottom: 12px; }
+/* « Mes réseaux » (2026-11-29, scripts 192 et central 066) : tableau principal de l'onglet « Groupe et mes réseaux » ; seul le tableau défile (poste.js) */
+.reseau-mes-liste { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.reseau-mes-liste .tableau th, .reseau-mes-liste .tableau td { padding: 6px 10px; }
+.reseau-exception { padding-top: 12px; padding-bottom: 12px; }

@@ -418,17 +418,23 @@ public interface IAlertesTitulaire
     Task<int> OffreAsync(string objet, string detail, string sms, CancellationToken ct = default) => Task.FromResult(0);
     /// <summary>
     /// Rappel de la veille d'une garde de l'officine (lot RSG, décision Q13 du 2026-11-29) : e-mail seulement, jamais de SMS (aucun fournisseur) ;
-    /// texte sans donnée de patient. Mêmes destinataires que les alertes techniques.
+    /// texte sans donnée de patient. Sujet « commandes_gardes » (« Commandes et gardes », script 193, décision du 2026-11-29).
     /// </summary>
     /// <returns>Nombre de messages mis en file (0 : aucun destinataire, ou mise en file impossible) : le rappel n'est noté que s'il est au moins 1.</returns>
     Task<int> GardeAsync(string objet, string detail, CancellationToken ct = default) => Task.FromResult(0);
     /// <summary>
     /// Alerte avant une saison (script 191, « go stock saisonnier » du 2026-11-29) : produits à renforcer avant Ramadan, l'été, l'hiver… ;
-    /// e-mail seulement, jamais de SMS ; noms de produits seulement, aucune donnée de patient. Même sujet et mêmes destinataires que le rappel de garde
-    /// (alertes techniques) : aucun sujet nouveau.
+    /// e-mail seulement, jamais de SMS ; noms de produits seulement, aucune donnée de patient. Même sujet que le rappel de garde :
+    /// « commandes_gardes » (« Commandes et gardes », script 193, décision du 2026-11-29).
     /// </summary>
     /// <returns>Nombre de messages mis en file (0 : aucun destinataire, ou mise en file impossible) : l'alerte n'est notée que s'il est au moins 1.</returns>
     Task<int> SaisonAsync(string objet, string detail, CancellationToken ct = default) => Task.FromResult(0);
+    /// <summary>
+    /// Départ d'un réseau d'officines depuis le poste par un employé autre que le titulaire (décision du 2026-11-29) : e-mail seulement ; texte sans donnée
+    /// de patient (nom de l'employé et réseau quitté). Mêmes destinataires que les alertes techniques (aucun nouveau sujet).
+    /// </summary>
+    /// <returns>Nombre de messages mis en file (0 : aucun destinataire, ou mise en file impossible).</returns>
+    Task<int> ReseauQuitteAsync(string objet, string detail, CancellationToken ct = default) => Task.FromResult(0);
 }
 
 /// <summary>
@@ -542,15 +548,20 @@ public sealed class AlertesTitulaire(INotificationsDepot depot, INotificationSer
                 r.SmsSauvegarde ? sms : null), ct);
         });
 
-    // Même sujet existant (aucun nouveau sujet : il exigerait de modifier les contraintes de la base) ; e-mail seulement, pas de SMS
-    public Task<int> GardeAsync(string objet, string detail, CancellationToken ct = default) =>
+    // Départ d'un réseau depuis le poste : sujet des alertes techniques (ni commande ni garde) ; e-mail seulement
+    public Task<int> ReseauQuitteAsync(string objet, string detail, CancellationToken ct = default) =>
         ProtegerAsync(TypeNotification.Synchronisation, objet, () =>
             notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.Synchronisation, objet, detail, null, null), ct));
 
-    // Même sujet que le rappel de garde (aucun sujet nouveau : il exigerait de modifier les contraintes de la base) ; e-mail seulement
+    // Sujet dédié « commandes_gardes » (script 193, décision du titulaire du 2026-11-29) ; e-mail seulement, pas de SMS
+    public Task<int> GardeAsync(string objet, string detail, CancellationToken ct = default) =>
+        ProtegerAsync(TypeNotification.CommandesGardes, objet, () =>
+            notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.CommandesGardes, objet, detail, null, null), ct));
+
+    // Même sujet que le rappel de garde ; e-mail seulement
     public Task<int> SaisonAsync(string objet, string detail, CancellationToken ct = default) =>
-        ProtegerAsync(TypeNotification.Synchronisation, objet, () =>
-            notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.Synchronisation, objet, detail, null, null), ct));
+        ProtegerAsync(TypeNotification.CommandesGardes, objet, () =>
+            notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.CommandesGardes, objet, detail, null, null), ct));
 
     public Task ReglagesImposesAsync(IReadOnlyList<Reglages.ReglageImpose> tables, CancellationToken ct = default)
     {
