@@ -106,6 +106,12 @@ BEGIN
     RETURN NULL;
 END $$;
 
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 047 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_defaut_recalculer(uuid)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_pharmacie_change') THEN
+        RAISE NOTICE 'cloud_reseau_pharmacie_change : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_pharmacie_change() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
@@ -119,6 +125,9 @@ BEGIN
         commune = EXCLUDED.commune, maj_le = now();
     RETURN NULL;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 DROP TRIGGER IF EXISTS trg_reseau_adhesion ON reseau_adhesion;
 CREATE TRIGGER trg_reseau_adhesion AFTER INSERT OR UPDATE OR DELETE ON reseau_adhesion FOR EACH ROW EXECUTE FUNCTION cloud_reseau_adhesion_change();
@@ -157,6 +166,12 @@ BEGIN
 END $$;
 
 -- Autres officines du groupe : rattachées à un même compte titulaire actif, rattachements en cours, officines non parties
+-- Garde de rejeu (script 060) : fonction redéfinie par le script 060 (groupe confirmé par chaque officine) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regclass('public.reseau_groupe_confirmation') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_groupe_officines') THEN
+        RAISE NOTICE 'cloud_reseau_groupe_officines : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_groupe_officines(p_officine uuid) RETURNS SETOF uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT DISTINCT b.officine_id
@@ -166,6 +181,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     JOIN officine o ON o.id = b.officine_id AND o.resiliee_le IS NULL
     WHERE a.officine_id = p_officine AND a.retire_le IS NULL
 $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 4. Recherche dans le groupe ----
 -- statut : ok (une ligne par officine du groupe qui a activé le groupe), non_adherent (l'officine qui cherche n'a pas activé le
@@ -173,6 +191,12 @@ $$;
 -- resultat : quantite (quantité utilisable : stock moins réserve), disponible / indisponible (réponse oui/non pour la quantité
 -- demandée), plafond (quantité demandée au-dessus du plafond de cette officine), limite (recherches du jour épuisées chez elle),
 -- exclu (produit que cette officine ne partage pas : psychotrope ou produit sensible exclu).
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 058 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_entraide_membres_actifs(uuid)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_groupe') THEN
+        RAISE NOTICE 'cloud_poste_reseau_groupe : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_groupe(p_certificat text, p_num_enregistrement text, p_code_barre text, p_quantite int)
 RETURNS TABLE (statut text, officine_id uuid, nom text, telephone text, wilaya_code text, commune text,
                resultat text, quantite integer, peremption_proche date, maj_le timestamptz)
@@ -233,8 +257,17 @@ BEGIN
                             CASE WHEN v_res = 'quantite' THEN d.peremption_proche END, coalesce(d.maj_le, g.maj_le);
     END LOOP;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 5. Qui a consulté mon stock ----
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 058 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_entraide_membres_actifs(uuid)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_consultations') THEN
+        RAISE NOTICE 'cloud_poste_reseau_consultations : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_consultations(p_certificat text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, le timestamptz, officine text, cercle text, cle text, quantite_demandee integer, resultat text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -252,6 +285,9 @@ BEGIN
         WHERE c.officine_consultee = v_off
         ORDER BY c.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- Droits : rien pour PUBLIC ; l'API centrale n'exécute que les deux fonctions du poste ----
 REVOKE ALL ON FUNCTION cloud_reseau_adhesion_change(), cloud_reseau_pharmacie_change(), cloud_reseau_exiger_certificat(text),

@@ -128,6 +128,12 @@ LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 
 -- Conclusion d'une demande ouverte : un refus d'un membre actuel → refusée ; tous les membres actuels ont accepté → entrée
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 058 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_entraide_membres_actifs(uuid)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_entraide_conclure') THEN
+        RAISE NOTICE 'cloud_entraide_conclure : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_entraide_conclure(p_demande bigint) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE d reseau_entraide_demande;
@@ -150,15 +156,33 @@ BEGIN
     END IF;
     RETURN 'ouverte';
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Charte de la version courante signée pour l'officine (047)
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 057 (signature conforme) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_charte_signature_conforme(uuid,integer)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_entraide_charte_signee') THEN
+        RAISE NOTICE 'cloud_entraide_charte_signee : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_entraide_charte_signee(p_officine uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT EXISTS (SELECT 1 FROM reseau_signature s WHERE s.officine_id = p_officine AND s.version = (SELECT max(c.version) FROM reseau_charte c))
 $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 3. Lectures des écrans du titulaire ----
 -- Réseaux d'entraide de l'officine
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 058 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_entraide_membres_actifs(uuid)') IS NOT NULL OR EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_entraide_reseaux') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_entraide_reseaux : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_entraide_reseaux(p_empreinte_jeton text, p_officine uuid)
 RETURNS TABLE (reseau_id uuid, intitule text, visibilite text, membres integer, wilayas text, cree_le timestamptz, entre_le timestamptz,
                demandes_ouvertes integer, charte_signee boolean)
@@ -180,8 +204,17 @@ BEGIN
         WHERE m.officine_id = p_officine
         ORDER BY e.intitule;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Demandes reçues (réseaux dont l'officine est membre) et envoyées (par l'officine), ouvertes ou closes depuis 30 jours
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 058 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_entraide_membres_actifs(uuid)') IS NOT NULL OR EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_entraide_demandes') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_entraide_demandes : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_entraide_demandes(p_empreinte_jeton text, p_officine uuid)
 RETURNS TABLE (sens text, demande_id bigint, reseau_id uuid, intitule text, demandeur text, demandeur_wilaya text, creee_le timestamptz,
                expire_le timestamptz, statut text, ma_reponse text, acceptations integer, membres_requis integer)
@@ -208,8 +241,17 @@ BEGIN
         ORDER BY (d.statut = 'ouverte') DESC, d.creee_le DESC
         LIMIT 100;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Liste publique (N2) : réseaux publics non dissous, recherche sur l'intitulé ; jamais la liste des officines
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 058 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_entraide_membres_actifs(uuid)') IS NOT NULL OR EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_entraide_liste') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_entraide_liste : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_entraide_liste(p_empreinte_jeton text, p_officine uuid, p_recherche text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, reseau_id uuid, intitule text, membres integer, wilayas text, cree_le timestamptz, est_membre boolean, demande_ouverte boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -231,10 +273,19 @@ BEGIN
         WHERE e.visibilite = 'public' AND e.dissous_le IS NULL AND (v_cle = '' OR position(v_cle IN e.intitule_cle) > 0)
         ORDER BY e.intitule OFFSET (v_page - 1) * v_taille LIMIT v_taille;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 4. Décisions du titulaire ----
 -- Création. Statuts : ok, refuse, partie, charte, intitule (longueur ou caractères), visibilite, nom_refuse, nom_officine, nom_pris, trop
 -- (20 réseaux d'entraide au plus par officine), puis ceux du code.
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%') OR to_regprocedure('public.cloud_entraide_membres_actifs(uuid)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_entraide_creer') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_entraide_creer : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_entraide_creer(p_empreinte_jeton text, p_officine uuid, p_intitule text, p_visibilite text,
                                                                 p_empreinte_code text)
 RETURNS TABLE (statut text, reseau_id uuid)
@@ -269,8 +320,17 @@ BEGIN
         format('réseau d''entraide « %s » (%s) créé par l''écran du titulaire, compte n° %s', v_intitule, p_visibilite, left(v.compte_id::text, 8)));
     RETURN QUERY SELECT 'ok'::text, v_id;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Contrôles communs d'une demande d'entrée (liste publique ou invitation) ; NULL si elle peut être faite
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 053 (statut exclu) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_exclu(uuid,text)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_entraide_peut_demander') THEN
+        RAISE NOTICE 'cloud_entraide_peut_demander : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_entraide_peut_demander(p_officine uuid, p_reseau uuid) RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT CASE WHEN EXISTS (SELECT 1 FROM officine o WHERE o.id = p_officine AND o.resiliee_le IS NOT NULL) THEN 'partie'
@@ -280,9 +340,18 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
                 WHEN EXISTS (SELECT 1 FROM reseau_entraide_demande d WHERE d.reseau_id = p_reseau AND d.officine_id = p_officine AND d.statut = 'ouverte') THEN 'deja_demande'
            END
 $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Demande d'entrée depuis la liste publique. Statuts : ok, refuse, partie, charte, reseau (inconnu, dissous ou privé), deja_membre,
 -- deja_demande, puis ceux du code.
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_entraide_demander') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_entraide_demander : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_entraide_demander(p_empreinte_jeton text, p_officine uuid, p_reseau uuid, p_empreinte_code text)
 RETURNS TABLE (statut text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -308,9 +377,18 @@ BEGIN
         format('demande d''entrée dans un réseau d''entraide public (%s) par l''écran du titulaire, compte n° %s', left(p_reseau::text, 8), left(v.compte_id::text, 8)));
     RETURN QUERY SELECT 'ok'::text;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Demande d'entrée par code d'invitation (empreinte seule). Statuts : ok, refuse, invitation (inconnue, utilisée ou expirée), partie,
 -- charte, reseau, deja_membre, deja_demande, puis ceux du code de confirmation. Le code d'invitation n'est consommé qu'à la réussite.
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_entraide_rejoindre') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_entraide_rejoindre : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_entraide_rejoindre(p_empreinte_jeton text, p_officine uuid, p_empreinte_invitation text,
                                                                     p_empreinte_code text)
 RETURNS TABLE (statut text)
@@ -339,9 +417,18 @@ BEGIN
         format('demande d''entrée dans un réseau d''entraide (%s) par code d''invitation, compte n° %s', left(i.reseau_id::text, 8), left(v.compte_id::text, 8)));
     RETURN QUERY SELECT 'ok'::text;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Réponse d'un membre (pour son officine) à une demande ouverte. Statuts : ok (rend aussi l'état de la demande), refuse, demande
 -- (inconnue, close ou d'un réseau dont l'officine n'est pas membre), deja_repondu, puis ceux du code.
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_entraide_repondre') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_entraide_repondre : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_entraide_repondre(p_empreinte_jeton text, p_officine uuid, p_demande bigint, p_accepte boolean,
                                                                    p_empreinte_code text)
 RETURNS TABLE (statut text, etat text)
@@ -372,10 +459,19 @@ BEGIN
                left(d.reseau_id::text, 8), left(v.compte_id::text, 8)));
     RETURN QUERY SELECT 'ok'::text, v_etat;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Code d'invitation créé par un membre (empreinte calculée par l'écran ; le code n'est jamais gardé). Statuts : ok, refuse, partie,
 -- reseau (inconnu, dissous, ou officine non membre), trop (10 codes valables au plus par réseau), invitation (empreinte illisible ou
 -- déjà prise), puis ceux du code de confirmation.
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_entraide_inviter') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_entraide_inviter : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_entraide_inviter(p_empreinte_jeton text, p_officine uuid, p_reseau uuid, p_empreinte_invitation text,
                                                                   p_empreinte_code text)
 RETURNS TABLE (statut text)
@@ -405,8 +501,17 @@ BEGIN
         format('code d''invitation créé pour le réseau d''entraide %s (7 jours, usage unique), compte n° %s', left(p_reseau::text, 8), left(v.compte_id::text, 8)));
     RETURN QUERY SELECT 'ok'::text;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Départ (à tout moment). Statuts : ok (rend aussi « dissous » si le réseau disparaît : E6), refuse, reseau (non membre), puis ceux du code.
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 058 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_entraide_membres_actifs(uuid)') IS NOT NULL OR EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_entraide_quitter') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_entraide_quitter : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_entraide_quitter(p_empreinte_jeton text, p_officine uuid, p_reseau uuid, p_empreinte_code text)
 RETURNS TABLE (statut text, dissous boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -448,6 +553,9 @@ BEGIN
         'depart:' || left(p_reseau::text, 8) || CASE WHEN v_reste <= 1 THEN ':dissous' ELSE '' END);
     RETURN QUERY SELECT 'ok'::text, v_reste <= 1;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 5. Droits : rien pour PUBLIC ; les écrans n'exécutent que les neuf fonctions du titulaire ----
 REVOKE ALL ON FUNCTION cloud_entraide_cle(text), cloud_entraide_libelle(uuid), cloud_entraide_expirer(), cloud_entraide_conclure(bigint),

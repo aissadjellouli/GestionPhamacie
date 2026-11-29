@@ -105,11 +105,11 @@ public class EnvoiCodesReglageTests
         Assert.Equal("--dossier-cles", ReglageSmtpBase.OptionDossierCles);
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Migration_sans_perte_des_comptes_et_des_codes_puis_reglage_relu_par_la_console()
     {
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;   // pas de serveur, de psql ou de droit CREATEDB : rien à vérifier ici
+        Assert.NotNull(base_);
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         async Task<object?> Sql(string sql, params object[] p)
         {

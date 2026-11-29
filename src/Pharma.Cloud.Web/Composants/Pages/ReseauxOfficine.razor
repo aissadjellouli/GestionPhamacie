@@ -1,5 +1,6 @@
 ﻿@page "/mes-officines/{Id:guid}/reseaux"
 @inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
 
 <PageTitle>Réseaux d'officines · écrans du central</PageTitle>
 
@@ -12,35 +13,25 @@
             <h1>Réseaux d'officines</h1>
             <p class="sous-titre">Réseaux par défaut, ouverts à tous : entrée au choix, réseau par réseau, après signature de la charte.</p>
         </div>
+        @* Propositions de design n° 5 et 6 : un seul bouton d'action visible, le lien secondaire dans « Plus » ; le code se demande
+           dans chaque formulaire (« Envoyer un code »), plus en haut de page *@
         <div class="actions">
-            @if (!Refuse)
-            {
-                <DemandeCode Retour="@($"/mes-officines/{Id}/reseaux")" />
-            }
             <a class="btn btn-contour" href="@($"mes-officines/{Id}/entraide")">Réseaux d'entraide</a>
-            <a class="btn btn-contour" href="@($"mes-officines/{Id}/charte")">Charte</a>
-            <a class="btn btn-contour" href="@($"mes-officines/{Id}")">Tableau de bord</a>
-            <a class="btn btn-contour" href="mes-officines">Mes officines</a>
+            <MenuPlus>
+                <a href="@($"mes-officines/{Id}/charte")">Charte</a>
+            </MenuPlus>
         </div>
     </div>
-    <Message Erreur="@Erreur" Ok="@Ok" />
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
     @if (Refuse)
     {
         <Message Erreur="reseau_refuse" />
     }
     else
     {
-        <p class="@(CharteSignee is null ? "texte-urgent" : null)">
-            @if (CharteSignee is { } le)
-            {
-                <text>Charte des réseaux, version @Version : signée pour cette officine le @Rubriques.Afficher("charte_signee_le", le).</text>
-            }
-            else
-            {
-                <text>Charte des réseaux, version @Version : non signée pour cette officine ; aucune adhésion possible avant la signature. </text>
-                <a href="@($"mes-officines/{Id}/charte")">Lire et signer la charte</a>
-            }
-        </p>
+        @* Proposition de design n° 3 : la ligne d'étapes remplace la phrase d'alerte « charte non signée » (la version et la date de
+           signature restent dans l'infobulle de l'étape et sur l'écran de la charte) *@
+        <EtapesEntree Etapes="@EtapesDEntree" />
         <div class="tableau-cadre">
             <table class="tableau tableau-serre tableau-central">
                 <thead>
@@ -65,25 +56,23 @@
                 <h2 id="t-adherer">Entrer dans un réseau</h2>
                 @if (Proposes.Count == 0)
                 {
-                    <p class="vide">Aucun autre réseau à rejoindre.</p>
+                    <EtatVide Contenu="@EtatsVides.AucunReseauARejoindre(!Table.Lignes.Any(l => Table.Valeur(l, "indisponible") is not null))" />
                 }
                 else
                 {
                     <form method="post" action="@($"actions/mes-officines/{Id}/adhesion")" class="formulaire-action">
                         <AntiforgeryToken />
+                        <SoumissionParDefaut />
                         <div class="champ">
                             <label for="niveau-adhesion" class="requis">Réseau</label>
                             <select id="niveau-adhesion" name="niveau" required>
                                 @foreach (var (niveau, libelle) in Proposes)
                                 {
-                                    <option value="@niveau">@libelle</option>
+                                    <option value="@niveau" selected="@Saisie.Choisi("adhesion", "niveau", niveau)">@libelle</option>
                                 }
                             </select>
                         </div>
-                        <div class="champ">
-                            <label for="code-adhesion" class="requis">Code de confirmation reçu</label>
-                            <input id="code-adhesion" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                        </div>
+                        <ChampCode Id="code-adhesion" Formulaire="adhesion" Retour="@RetourPage" Saisie="@Saisie" />
                         <div class="actions">
                             <button type="submit" class="btn btn-principal">Entrer</button>
                         </div>
@@ -94,25 +83,23 @@
                 <h2 id="t-quitter">Quitter un réseau</h2>
                 @if (Membres.Count == 0)
                 {
-                    <p class="vide">L'officine n'est membre d'aucun réseau par défaut.</p>
+                    <EtatVide Contenu="@EtatsVides.AucunReseauDefautRejoint(Id, CharteSignee is not null, Proposes.Count > 0)" />
                 }
                 else
                 {
                     <form method="post" action="@($"actions/mes-officines/{Id}/depart")" class="formulaire-action">
                         <AntiforgeryToken />
+                        <SoumissionParDefaut />
                         <div class="champ">
                             <label for="niveau-depart" class="requis">Réseau</label>
                             <select id="niveau-depart" name="niveau" required>
                                 @foreach (var (niveau, libelle) in Membres)
                                 {
-                                    <option value="@niveau">@libelle</option>
+                                    <option value="@niveau" selected="@Saisie.Choisi("depart", "niveau", niveau)">@libelle</option>
                                 }
                             </select>
                         </div>
-                        <div class="champ">
-                            <label for="code-depart" class="requis">Code de confirmation reçu</label>
-                            <input id="code-depart" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                        </div>
+                        <ChampCode Id="code-depart" Formulaire="depart" Retour="@RetourPage" Saisie="@Saisie" />
                         <div class="actions">
                             <button type="submit" class="btn btn-contour">Quitter</button>
                         </div>
@@ -135,11 +122,15 @@
     [CascadingParameter] private HttpContext? Contexte { get; set; }
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    // Revue I7 : saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private string RetourPage => $"/mes-officines/{Id}/reseaux";
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
     // La base ne rend aucune ligne si l'ouverture est refusée (rattachement retiré, droit « ordres » absent : noté au journal)
     private bool Refuse => Table.Lignes.Count == 0;
-    private object? Version => Table.Lignes.Count > 0 ? Table.Valeur(Table.Lignes[0], "charte_version") : null;
     private object? CharteSignee => Table.Lignes.Count > 0 ? Table.Valeur(Table.Lignes[0], "charte_signee_le") : null;
 
     private List<(string Niveau, string Libelle)> Proposes => Table.Lignes
@@ -154,14 +145,17 @@
         ? $"Membre depuis le {Rubriques.Afficher("adhere_le", Table.Valeur(l, "adhere_le"))}"
         : Table.Valeur(l, "indisponible") switch
         {
-            "wilaya" => "Indisponible : wilaya de l'officine non renseignée",
-            "commune" => "Indisponible : commune de l'officine non renseignée",
+            "wilaya" => "Indisponible : wilaya à renseigner sur le poste de l'officine",
+            "commune" => "Indisponible : commune à renseigner sur le poste de l'officine",
             "daira_a_confirmer" => "Indisponible : daïra de la commune à confirmer (réforme de 2026)",
-            _ => "Non membre",
+            _ => CharteSignee is null ? "Après la signature de la charte" : "Non membre",
         };
+
+    private IReadOnlyList<EtapeEntree> EtapesDEntree => ParcoursEntree.Depuis(Id, Table, CharteSignee is not null, "reseaux");
 
     protected override async Task OnInitializedAsync()
     {
+        Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         Table = await Depot.TitulaireReseauxAsync(jeton, Id, Contexte.RequestAborted);
     }

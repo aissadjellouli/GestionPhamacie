@@ -36,8 +36,8 @@ JOIN officine o ON o.id = x.o;
 INSERT INTO session_distante (empreinte_jeton, compte_id, etape, expire_le)
 SELECT j, c.id, 'ouverte', now() + interval '2 hours' FROM compte_distant c
 JOIN (VALUES ('titulaire.t491', repeat('41', 32)), ('titulaire.u491', repeat('42', 32)), ('titulaire.v491', repeat('43', 32))) x(i, j) ON x.i = c.identifiant;
-INSERT INTO reseau_signature (officine_id, version, compte_id)
-SELECT o.id, (SELECT max(version) FROM reseau_charte), c.id FROM officine o, compte_distant c
+INSERT INTO reseau_signature (officine_id, version, compte_id, lecture_verifiee)
+SELECT o.id, (SELECT max(version) FROM reseau_charte), c.id, true FROM officine o, compte_distant c
 WHERE c.identifiant = 'titulaire.t491' AND o.id IN ('a0000000-0000-0000-0000-000000000491', 'b0000000-0000-0000-0000-000000000491', 'c0000000-0000-0000-0000-000000000491');
 INSERT INTO reseau_officine (officine_id, nom, wilaya_code) VALUES ('a0000000-0000-0000-0000-000000000491', 'Pharmacie Alpha 491', '16'),
     ('b0000000-0000-0000-0000-000000000491', 'Pharmacie Beta 491', '31'), ('c0000000-0000-0000-0000-000000000491', 'Pharmacie Gamma 491', '25')
@@ -65,14 +65,14 @@ BEGIN
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_entraide_creer(t1, a, 'Entraide <b>', 'public', pg_temp.code(t1))) = 'intitule', 'pas de balise';
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_entraide_creer(t1, a, 'Entraide 491', 'secret', pg_temp.code(t1))) = 'visibilite', 'public ou privé';
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_entraide_creer(t1, a, 'Groupe Interdit 491', 'public', pg_temp.code(t1))) = 'nom_refuse', 'nom refusé par l''éditeur';
-    ASSERT (SELECT statut FROM cloud_ecran_titulaire_entraide_creer(t1, a, 'Pharmacie Gamma 491', 'public', pg_temp.code(t1))) = 'nom_officine', 'libellé d''une officine non membre';
+    ASSERT (SELECT statut FROM cloud_ecran_titulaire_entraide_creer(t1, a, 'Pharmacie Gamma 491', 'public', pg_temp.code(t1))) = 'intitule_indisponible', 'libellé d''une officine non membre';
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_entraide_creer(t1, a, 'Entraide 491', 'public', repeat('d', 64))) = 'faux', 'code faux';
     SELECT * INTO r FROM cloud_ecran_titulaire_entraide_creer(t1, a, '  Entraide   Est 491 ', 'public', pg_temp.code(t1));
     ASSERT r.statut = 'ok' AND r.reseau_id IS NOT NULL, 'réseau public créé';
     est := r.reseau_id;
     INSERT INTO essai_reseaux VALUES ('est', est);
     ASSERT (SELECT intitule FROM reseau_entraide WHERE id = est) = 'Entraide Est 491', 'espaces réduits';
-    ASSERT (SELECT statut FROM cloud_ecran_titulaire_entraide_creer(t2, c, 'ENTRAIDE-est 491', 'prive', pg_temp.code(t2))) = 'nom_pris',
+    ASSERT (SELECT statut FROM cloud_ecran_titulaire_entraide_creer(t2, c, 'ENTRAIDE-est 491', 'prive', pg_temp.code(t2))) = 'intitule_indisponible',
         'unicité sans casse, accents ni ponctuation';
     ASSERT (SELECT membres FROM cloud_ecran_titulaire_entraide_reseaux(t1, a) x WHERE x.reseau_id = est) = 1, 'le créateur est membre';
 

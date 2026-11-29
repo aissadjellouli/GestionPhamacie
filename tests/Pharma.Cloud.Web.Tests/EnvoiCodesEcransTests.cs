@@ -240,11 +240,11 @@ public class EnvoiCodesEcransTests
         Assert.Equal(Path.Combine(@"C:\dossier-central", "cles-protection"), r.DossierCles);
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Bout_en_bout_reglage_chiffre_jamais_rendu_essai_canal_lu_en_base_et_contact_d_un_compte()
     {
         using var b = BaseCentraleJetable.Creer();
-        if (b is null) return;
+        Assert.NotNull(b);
         var dossier = Path.Combine(Path.GetTempPath(), "pharma_envoi_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dossier);
         try

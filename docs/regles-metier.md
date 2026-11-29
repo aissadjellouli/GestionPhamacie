@@ -1315,6 +1315,16 @@ Décisions du titulaire du 2026-11-15 (« go bordereaux complet », script `110_
 - **La remise maximale n'est plus réglée par rôle mais sur chaque employé** (2026-11-14) ; `role.remise_max_pct` reste en base pour le rejeu des scripts mais n'est plus lu. À la mise à jour, chaque employé a reçu le maximum de son rôle (assistant 10 %, vendeur et stagiaire 0 %). — `database/migration/071_don_remise_par_personne.sql`
 - **Les droits de départ ne sont posés qu'à la première installation (aucun compte encore créé).** : une réexécution du script ne touche jamais aux droits modifiés ensuite par le titulaire. — `database/init/seed_referentiel.sql`
 
+### Secrets du serveur, en-têtes et accès réseau (revue de sécurité du 2026-11-29)
+
+- **La clé des jetons et la chaîne de connexion de l'API ne sont plus des variables d'environnement « machine » mais un fichier protégé** (`secrets-serveur.dat` sous la racine des données : DPAPI machine, droits limités au système, aux administrateurs et au compte du service). L'API le lit au démarrage ; une variable `Jwt__Cle` ou `ConnectionStrings__Pharmacie` encore présente l'emporte avec un avertissement au journal (installations anciennes). Commandes : `--definir-secret` (valeur sur l'entrée standard), `--verifier-secrets` (jamais une valeur), `--migrer-secrets` ; script `scripts\mep\migrer-secrets-serveur.ps1`. **Aucune session Windows d'employé sur le PC serveur.** — `src/Pharma.Infrastructure/Securite/SecretsServeurFichier.cs`, `src/Pharma.Api/Securite/SecretsServeur.cs`, `src/Pharma.Api/Program.cs`, `tests/Pharma.Architecture.Tests/SecretsEtEnTetesServeurTests.cs`
+- **Le service de l'API tourne sous un compte virtuel `NT SERVICE\PharmaOfficine API`** (droits de modification sur les dossiers de données et de journaux seulement), pas sous LocalSystem. — `scripts/mep/passer-api-compte-service.ps1`, `scripts/mep/creer_dossier_journaux.ps1`
+- **Toutes les réponses de l'API locale portent des en-têtes de sécurité** : `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy` (`default-src 'self'` pour la page mobile et les fichiers statiques, `default-src 'none'; frame-ancestors 'none'` pour `/api`). La page mobile n'a ni script ni style en ligne. — `src/Pharma.Api/Securite/EnTetesSecurite.cs`
+- **`/api/healthcheck` ne donne le rôle du serveur, l'état « écarté » et l'adresse du serveur retenu qu'à un appel authentifié, à un poste prouvé ou à un appel local au PC serveur** ; un appel anonyme venu du réseau reçoit `statut` et `heure`. — `src/Pharma.Api/Securite/DetailSante.cs`, `src/Pharma.Api/Endpoints/PharmaEndpoints.cs`
+- **Le poste refuse une adresse d'API en `http://` qui n'est pas celle du PC lui-même** (`localhost`, `127.0.0.1`, `::1`), avec un message clair ; le poste ne démarre pas avec une adresse refusée. — `src/Pharma.Shared/LiaisonServeur.cs` (`AdresseApiPoste`), `src/Pharma.Desktop/Services/AdresseApiCourante.cs`, `src/Pharma.Desktop/App.xaml.cs`
+- **Réglage du réseau d'officines : le journal « reseau_regle » est écrit dans la transaction de l'enregistrement** (pas de réglage sans trace, pas de trace sans réglage). — `src/Pharma.Application/Reseau/ReglagesReseau.cs`, `src/Pharma.Infrastructure/Reseau/ReseauSql.cs`
+- **Empreintes des référentiels envoyées au central : corps lu en flux, 300 000 octets au plus** (110 395 mesurés pour les 1 541 communes), 413 au-delà ; la limite de 16 Kio reste celle de tout appelant inconnu et de toute autre route. — `src/Pharma.Cloud.Api/Referentiels/ReferentielsPoste.cs`, `src/Pharma.Cloud.Api/Securite/LimiteCorpsRequetes.cs`, `tests/Pharma.Cloud.Tests/LimiteCorpsRequetesTests.cs`
+
 ### Matrice des droits
 
 - **Le titulaire (ou toute personne ayant le droit `admin.utilisateurs`) règle, rôle par rôle, la liste des droits**, sauf les droits réglés par personne (ci-dessous), absents de la matrice et refusés s'ils y sont envoyés. — `src/Pharma.Api/Endpoints/AdminEndpoints.cs`, `src/Pharma.Application/Administration/Utilisateurs.cs`
@@ -1422,12 +1432,14 @@ Sources : `database/init/seed_referentiel.sql`, `src/Pharma.Domain/Securite/Perm
 
 - **La connexion se fait par identifiant et mot de passe ; seul un compte actif peut se connecter.** — `src/Pharma.Application/Securite/SeConnecter.cs`
 - **Un échec de connexion ne dit pas si c'est l'identifiant ou le mot de passe qui est faux.** : message unique « Identifiant ou mot de passe incorrect ». — `src/Pharma.Api/Endpoints/AuthEndpoints.cs`
-- **Après 5 mots de passe faux, l'identifiant est bloqué 5 minutes.** — `src/Pharma.Application/Securite/EssaisConnexion.cs`
+- **Après 5 mots de passe faux, la paire « identifiant + adresse du client » est bloquée 5 minutes** (revue de sécurité du 2026-11-29, F3) : cinq essais faux envoyés par quelqu'un d'autre, d'une autre adresse, ne verrouillent plus le titulaire sur son poste. Sans adresse connue, le blocage reste par identifiant. L'adresse n'est jamais écrite au journal. Le blocage d'un compte existant reste inscrit au journal (alerte du titulaire, « Connexion bloquée »). — `src/Pharma.Application/Securite/EssaisConnexion.cs` (`Partition`), `src/Pharma.Application/Securite/SeConnecter.cs`, `src/Pharma.Api/Endpoints/AuthEndpoints.cs`, `tests/Pharma.Application.Tests/BlocageConnexionParAdresseTests.cs`
 - **Le blocage s'applique même à un identifiant qui n'existe pas.** : la réponse ne révèle pas quels comptes existent. — `src/Pharma.Application/Securite/SeConnecter.cs`
 - **Le compteur d'erreurs repart de zéro après 15 minutes sans nouvel essai, après un blocage terminé, ou après une connexion réussie** ; un mot de passe actuel faux au changement de mot de passe compte aussi (2026-11-15), et un identifiant encore bloqué n'est jamais oublié, même lors d'une rafale d'identifiants inventés (2026-11-15). — `src/Pharma.Application/Securite/EssaisConnexion.cs`, `src/Pharma.Application/Securite/ChangerMonMotDePasse.cs`
 - **Le blocage d'un compte existant est inscrit au journal.** : action `connexion_bloquee`. — `src/Pharma.Application/Securite/SeConnecter.cs`
 - **Les compteurs d'erreurs sont gardés en mémoire du serveur : un redémarrage du serveur les remet à zéro.** — `src/Pharma.Application/Securite/EssaisConnexion.cs`
 - **Chaque connexion réussie est tracée avec le poste et la méthode (mot de passe ou code comptoir)** (table `connexion_employe`) ; elle relance le calcul des anomalies (employé sur deux postes à la fois). — `src/Pharma.Application/Securite/SeConnecter.cs`, `src/Pharma.Application/Securite/ConnexionComptoir.cs`, `database/migration/058_surveillance_comptes.sql`
+
+- **Jeton sans poste (page mobile) : durée réduite réglable et révocation à la déconnexion** (revue de sécurité du 2026-11-29, F4) : `Jwt__DureeSansPosteHeures` réduit la durée des seuls jetons qui ne tiennent à aucun poste (jamais celle d'un poste, du super admin ni du titulaire « Administration seulement ») ; absent, la durée reste celle de `Jwt__DureeHeures` (12 h). `POST /api/auth/deconnexion` révoque le jeton présenté jusqu'à son expiration (liste en mémoire du serveur, vidée au redémarrage, non partagée entre les deux serveurs) ; « Se déconnecter » de la page mobile l'appelle. Chaque jeton porte un identifiant unique (`jti`). **Durée à décider par le titulaire** (proposition : 2 h). — `src/Pharma.Api/Securite/JetonService.cs`, `src/Pharma.Api/Securite/RevocationJetons.cs`, `src/Pharma.Api/Securite/ValidationJeton.cs`, `src/Pharma.Api/wwwroot/mobile/mobile.js`, `tests/Pharma.Architecture.Tests/SecretsEtEnTetesServeurTests.cs`
 
 ### Sessions et postes
 
@@ -3150,7 +3162,20 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
   notée au journal de l'officine.
 - Référentiel géographique de référence au central : même contenu que le script local 180 (base des propositions de mise à jour
   des référentiels, lot RS3d).
-— `database/cloud/047_reseau_charte_reseaux_defaut.sql`, `src/Pharma.Cloud.Web/Composants/Pages/ReseauxOfficine.razor`,
+- **Lecture obligatoire avant la signature** (décision du titulaire, 2026-11-29, script central 057) : « avant d'accepter l'adhésion à
+  un réseau, il faut s'assurer que le titulaire a ouvert la charte et l'a lue ». La charte s'affiche **par parties** (une par article ;
+  le préambule reçoit le titre et l'introduction) ; chaque partie affichée à un compte, pour une officine et une version, est
+  enregistrée (première heure d'affichage) et la lecture est notée au journal des accès. La case « J'ai lu… », le code et « Signer »
+  n'apparaissent qu'à la dernière partie. La **base refuse la signature** (avant le code de confirmation) si les parties de la version
+  n'ont pas **toutes** été affichées par **ce compte** pour **cette officine** (`charte_non_lue`), ou si le **temps minimal de lecture**
+  ne s'est pas écoulé depuis le premier affichage (`charte_lecture_trop_rapide`) : **2 minutes, validé par le titulaire, réglable**
+  (`reseau_charte_reglage.lecture_minimale_secondes`, 120 par défaut), **et 15 secondes par partie** (décision du titulaire du 2026-11-29, « les deux » ; `lecture_partie_secondes`, 15 par défaut) : la partie suivante n'est affichée qu'après 15 s sur la précédente (sinon la même partie revient avec « Prenez le temps de lire cette partie »), et la signature exige aussi 15 s sur la dernière partie. L'adhésion à un réseau par défaut et tous les contrôles de charte
+  des réseaux d'entraide (création, demande, invitation, votes, plaintes) exigent une signature **conforme** (signée par cette règle).
+  **Une nouvelle version de la charte remet la lecture à zéro** (lecture et conformité sont par version).
+- **Signatures déjà en base** (décision du titulaire, 2026-11-29) : elles sont **GARDÉES, sans relecture demandée** ; elles restent
+  valables pour adhérer même sans trace de lecture. La nouvelle règle s'applique aux signatures futures et à toute nouvelle version.
+  (Interrupteur technique `relecture_anterieures`, faux : non utilisé.)
+— `database/cloud/057_charte_lecture_obligatoire.sql`, `database/cloud/047_reseau_charte_reseaux_defaut.sql`, `src/Pharma.Cloud.Web/Composants/Pages/ReseauxOfficine.razor`,
 `src/Pharma.Cloud.Web/Composants/Pages/CharteReseau.razor`, `src/Pharma.Cloud.Web/Points/ActionsEcrans.cs`
 
 ### Réseaux d'entraide (lot RS3b, 2026-11-29, script central 049)
@@ -3159,7 +3184,7 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
   l'entraide (charte signée pour l'officine avant de créer un réseau ou de demander à y entrer).
 - **Intitulé (N1)** : 3 à 60 caractères (espaces réduits), sans balise ; **unique** parmi les réseaux non dissous, majuscules, accents
   et ponctuation ne comptant pas ; refusé s'il contient un nom de la liste tenue par l'éditeur (marques, laboratoires, grossistes,
-  mots injurieux ; liste vide tant que l'éditeur ne l'a pas remplie, lot RS3c) ou s'il reprend le nom d'une officine qui n'est pas membre.
+  mots injurieux ; liste tenue par l'éditeur depuis le lot RS3c, script 052) ou s'il reprend le nom d'une officine qui n'est pas membre.
 - **Visibilité (N2, N3)** : choisie à la création. Public : listé avec l'intitulé, le nombre de membres, les wilayas des membres et la
   date de création, **jamais la liste des officines** ; privé : jamais listé, entrée seulement par code d'invitation.
 - **Entrée à l'unanimité** : une demande (depuis la liste publique, ou par code d'invitation) aboutit quand **tous** les membres ont
@@ -3172,7 +3197,7 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
 - **Départ** à tout moment ; un réseau de **deux membres disparaît** au départ de l'un (E6) : demandes ouvertes annulées, codes
   d'invitation sans effet, intitulé libéré.
 - Journaux : chaque refus et chaque décision au journal des accès du compte et au journal de l'officine ; aucune donnée de stock.
-- Votes (expulsion, changement d'intitulé ou de visibilité), signalements, plaintes et sanctions : lot RS3c.
+- Votes (expulsion, changement d'intitulé ou de visibilité), signalements, plaintes et sanctions : faits au lot RS3c (script central 053, voir plus bas).
 — `database/cloud/049_reseau_entraide.sql`, `src/Pharma.Cloud.Web/Composants/Pages/EntraideOfficine.razor`,
 `src/Pharma.Cloud.Web/Composants/Pages/EntraideListe.razor`, `src/Pharma.Cloud.Web/Donnees/InvitationsEntraide.cs`
 
@@ -3189,7 +3214,7 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
   est revérifiée à l'application (une ligne utilisée n'est jamais retirée, elle est seulement signalée). Une colonne absente d'une ligne
   reçue garde la valeur de l'officine.
 - **R3 et R4** : écarts visibles du titulaire sur les écrans du central (droit « ordres ») ; « Proposer la mise à jour » (code de
-  confirmation) crée un ou plusieurs ordres « referentiel » (50 000 octets au plus chacun), **toujours confirmés par le titulaire sur le
+  confirmation) crée un ou plusieurs ordres « referentiel » (contenu de 50 000 octets au plus par partie, jamais plus de 60 000 octets par ordre ; les clés à retirer sont comptées : avec la dernière partie si elles tiennent, sinon dans leurs propres parties), **toujours confirmés par le titulaire sur le
   poste**, aperçu des changements à l'appui ; appliqués en une transaction, journal « referentiels_mis_a_jour ». Une seule proposition
   ouverte à la fois ; 3 propositions par heure et par compte au plus.
 - **Refus mémorisé** : une proposition refusée sur le poste n'est pas reproposée tant que la version de la référence ne change pas.
@@ -3251,3 +3276,48 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
 — `database/cloud/053_reseau_votes_plaintes_sanctions.sql`, `src/Pharma.Domain/Reseau/MessageReseau.cs`,
 `src/Pharma.Application/Synchronisation/OrdresCentraux.cs`, `src/Pharma.Cloud.Web/Composants/Pages/EntraideVotes.razor`,
 `src/Pharma.Cloud.Web/Composants/Pages/DossiersReseau.razor`
+
+### Design des écrans du central (2026-11-29)
+
+- **Un seul bouton d'action visible en haut à droite** ; les liens secondaires vont dans un menu « Plus » en HTML seul, accessible au clavier
+  (contour ambre). — `src/Pharma.Cloud.Web/Composants/Partages/MenuPlus.razor`
+- **Le code de confirmation se demande dans le formulaire** : « Envoyer un code » à côté du champ, canal masqué (« par e-mail à a•••@•••.dz,
+  valable 5 minutes ») ; le bouton du haut disparaît sur les écrans du réseau. Entrée valide le formulaire, jamais un envoi de code. —
+  `src/Pharma.Cloud.Web/Composants/Partages/ChampCode.razor`, `src/Pharma.Cloud.Web/Points/ActionsEcrans.cs`
+- **Saisie gardée après un refus ou un envoi de code** : le texte tapé revient (mémoire du serveur, référence aléatoire dans l'adresse,
+  10 minutes, même session et même page) ; jamais de texte dans l'adresse, jamais de mot de passe, de code de confirmation ni de code
+  d'invitation. — `src/Pharma.Cloud.Web/Securite/SaisiesGardees.cs`
+- **Contrôle d'accès en liste fermée pour l'éditeur comme pour le titulaire** (revue I2). — `src/Pharma.Cloud.Web/Securite/SessionsEcrans.cs`
+
+- **Accueil du titulaire** : carte « À faire » (chartes à signer, demandes d'entrée, votes ouverts, toutes officines) ; une tuile mène à
+  l'écran de l'unique officine concernée, sinon à la page Réseaux ; une officine sans le droit « Réseaux d'officines » est comptée à
+  part, jamais comme « rien à faire ».
+- **État vide** : la raison et 1 à 3 étapes cliquables dans l'ordre ; une étape faite (charte signée) reste cochée, sans lien.
+- **Tableau sans ligne** : jamais d'en-tête, seulement le message ou l'état vide.
+- **Fil d'Ariane** sous la barre, onglet du menu juste ; le nom de l'officine vient de la base, jamais de l'adresse.
+- **Accessibilité (central)** : focus ambre de 3 px ; cases à cocher d'au moins 32 px de zone de clic ; textes d'aide en `--texte-2`.
+### Corrections des revues des réseaux (2026-11-29, scripts centraux 058 à 060, local 185)
+
+- **Signalements sans répétition (B1)** : un même fait n'est jamais signalé deux fois. « Limites » ne compte que les jours à la limite postérieurs au dernier
+  signalement (3 jours au moins) ; « essais de quantités » et « sans réciprocité » ne comptent que les recherches du **jour courant, à l'heure d'Africa/Algiers**,
+  une fois par jour. La période déjà retenue est mémorisée par réseau, officine et règle (`reseau_fait_retenu`).
+- **Plaintes (M1)** : confirmée à partir de **3 jours à la limite** (même seuil que le signalement automatique) ; un fait déjà signalé ou déjà retenu dans une plainte
+  ne compte qu'une fois ; au plus **une plainte confirmée comptée par cible et par réseau tous les 7 jours**, tous plaignants confondus (les autres restent
+  « confirmées » pour leur auteur, sans nouveau signalement) ; au plaignant : « confirmée » ou « infirmée », **sans aucun chiffre** ; une liste de faits avec un élément vide est
+  nettoyée. **Le plaignant n'est jamais révélé au mis en cause** (F5), même pour une plainte confirmée.
+- **Vote secret (M2)** : les officines qui ont voté (`reseau_vote_votant`, sans horodatage ni choix) sont séparées des compteurs de voix (`reseau_vote_decompte`) : aucun bulletin
+  individuel n'est gardé ; une voix déposée compte même si le membre quitte ensuite le réseau. À la clôture : majorité des membres **dont l'officine n'est pas résiliée**, hors membre visé ;
+  clôture sous le verrou des décisions (I4). **Moins de 4 votants possibles (F4)** : seul « adopté » ou « rejeté » est publié, jamais le décompte (écrans, notifications, motif d'exclusion).
+- **Départ et exclusion (I5)** : un membre qui part ou qui est exclu fait dissoudre le réseau s'il ne reste qu'un membre actif (demandes, codes d'invitation et votes annulés), sinon les demandes d'entrée
+  ouvertes sont conclues sans lui ; les votes qui le visaient sont annulés. Un membre dont l'officine est résiliée n'est plus attendu pour l'unanimité d'une demande d'entrée.
+- **Groupe du titulaire confirmé (M3, script 060)** : le groupe n'existe que si **chaque** officine l'a confirmé depuis son poste (`cloud_poste_reseau_groupe_confirmer`) ; sans confirmation, aucune officine
+  n'est dans le groupe d'une autre. **Transition : les groupes existants sont inactifs tant que chaque officine n'a pas confirmé.**
+- **Expulsion (B2)** : un vote d'expulsion proposé par un membre est refusé (statut `rappel`) tant que le membre visé n'a pas reçu de rappel à l'ordre dans ce réseau. Exception, la **faute grave**
+  (divulgation des données du réseau, usurpation d'identité, fraude ou falsification) : le membre dépose une demande avec les faits ; elle est soumise à l'**éditeur** ; le vote d'expulsion (72 h)
+  ne s'ouvre qu'après sa décision « prouvée » ; « non prouvée » : demande refusée et membre informé ; tout est journalisé. Jamais de vote direct avec la catégorie « faute grave ».
+- **Résultat « exclu » du groupe (F2)** : selon la catégorie du produit (psychotrope, sensible), que l'officine consultée le détienne ou non. **Jour des recherches limitées (I3)** : à l'heure d'Africa/Algiers.
+- **Sécurité** : l'écran de l'éditeur refuse tout rôle différent de « editeur » (I1) ; numéros de page bornés de 1 à 10 000 (I4) ; aucun message d'erreur SQL dans le journal du titulaire (F8).
+- **Pas d'oracle sur les noms (F6)** : à la création d'un réseau d'entraide et à la proposition d'un nouvel intitulé, un nom d'officine non membre et un nom de réseau déjà pris donnent le même statut `intitule_indisponible`.
+- **Motif d'exclusion (F7)** : l'alerte envoyée au poste ne relaie que la catégorie du motif (comportement signalé, accord non respecté, faute grave, autre motif, récidive) ; le texte libre reste lisible dans les écrans du central.
+— `database/cloud/058_reseau_corrections_groupe_entraide.sql`, `database/cloud/059_reseau_corrections_votes_plaintes.sql`, `database/cloud/060_reseau_groupe_confirme_faute_grave.sql`,
+`database/migration/185_reseau_commentaires_localisation.sql`

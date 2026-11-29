@@ -74,14 +74,20 @@ if ($second -and $service) {
     if ($roleApi -and $roleApi -ne "veille") { Write-Warning "2e serveur : le rôle publié devrait être « veille »." }
 }
 Write-Host ("Clé de scellement : {0}" -f $(if ($empreinte) { "présente, empreinte $empreinte (à comparer à celle du principal, écran « 2e serveur »)" } else { "ABSENTE ou illisible" }))
-$cleJetons = [Environment]::GetEnvironmentVariable("Jwt__Cle", "Machine")
-if (-not $cleJetons) { Write-Warning "Clé des jetons (Jwt__Cle) absente sur ce PC." }
+# Clé des jetons : lue par l'API elle-même (fichier protégé des secrets, ou variable Jwt__Cle d'une installation ancienne) ; jamais affichée
+$empJetons = $null
+if (Test-Path $exeApi) {
+    $sortieJetons = & $exeApi --empreinte-jeton 2>$null
+    if ($LASTEXITCODE -eq 0 -and "$sortieJetons" -match '([0-9a-f]{16})') { $empJetons = $Matches[1] }
+}
+if (-not $empJetons) { Write-Warning "Clé des jetons absente ou illisible sur ce PC (Pharma.Api.exe --verifier-secrets ; installation ancienne : scripts\mep\migrer-secrets-serveur.ps1)." }
 else {
-    $empJetons = Get-EmpreinteJeton $cleJetons
     Write-Host "Clé des jetons : empreinte $empJetons (doit être identique sur les deux serveurs)."
     if ($EmpreinteJetonPrincipal -and $EmpreinteJetonPrincipal -ne $empJetons) { Write-Warning "Clé des jetons DIFFÉRENTE de celle du principal ($EmpreinteJetonPrincipal) : bascule sans reconnexion, retrait et relais impossibles." }
 }
-$cleJetons = $null
+if ([Environment]::GetEnvironmentVariable("Jwt__Cle", "Machine") -or [Environment]::GetEnvironmentVariable("ConnectionStrings__Pharmacie", "Machine")) {
+    Write-Warning "Des secrets sont encore en variables d'environnement machine (lisibles par tout compte de ce PC) : lancer scripts\mep\migrer-secrets-serveur.ps1."
+}
 $imprimantes = (Get-Printer -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'PDF|XPS|OneNote|Fax' } | Select-Object -ExpandProperty Name) -join ", "
 Write-Host ("Imprimantes : {0}" -f $(if ($imprimantes) { $imprimantes } else { "aucune" }))
 function Joignable([string]$d) { if (-not $d) { return "" } if (Test-Path $d -PathType Container) { return "true" } return "false" }

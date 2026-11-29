@@ -10,11 +10,11 @@ namespace Pharma.Architecture.Tests;
 /// </summary>
 public class JournalVentesSqlTests
 {
-    [Fact]
+    [FactBase(FactBaseAttribute.SondeJournalVentes)]
     public async Task Vente_encaissee_puis_annulee_ecrit_deux_lignes_chainees_et_le_ticket_garde_son_numero()
     {
         await using var cx = await OuvrirAsync();
-        if (cx is null) return;
+        Assert.NotNull(cx);
         await using var tx = await cx.BeginTransactionAsync();
         var (venteId, numero) = await VenteAsync(cx, tx, 119m, 19m);
         await ExecAsync(cx, tx, "UPDATE vente SET statut = 'validee' WHERE id = $1", venteId);
@@ -38,11 +38,11 @@ public class JournalVentesSqlTests
         await tx.RollbackAsync();
     }
 
-    [Fact]
+    [FactBase(FactBaseAttribute.SondeJournalVentes)]
     public async Task Vente_restee_en_cours_n_ecrit_rien_et_ligne_impossible_annule_la_vente()
     {
         await using var cx = await OuvrirAsync();
-        if (cx is null) return;
+        Assert.NotNull(cx);
         await using var tx = await cx.BeginTransactionAsync();
         var (venteId, _) = await VenteAsync(cx, tx, 50m, 0m);
         await ExecAsync(cx, tx, "SET CONSTRAINTS ALL IMMEDIATE");
@@ -63,12 +63,13 @@ public class JournalVentesSqlTests
         Assert.Equal(0L, await ScalaireAsync<long>(cx, null, "SELECT count(*) FROM vente WHERE id = $1", autre));
     }
 
-    [Fact]
+    [FactBase(FactBaseAttribute.SondeJournalVentes)]
     public async Task Numerotation_sans_trou_sous_concurrence_le_numero_d_une_transaction_annulee_est_repris()
     {
         await using var a = await OuvrirAsync();
         await using var b = await OuvrirAsync();
-        if (a is null || b is null) return;
+        Assert.NotNull(a);
+        Assert.NotNull(b);
         await using var ta = await a.BeginTransactionAsync();
         var premier = await ScalaireAsync<string>(a, ta, "SELECT prochain_numero_vente()");
         // La seconde caisse attend la fin de la première (ligne du compteur verrouillée)
@@ -81,11 +82,11 @@ public class JournalVentesSqlTests
         await tb.RollbackAsync();
     }
 
-    [Fact]
+    [FactBase(FactBaseAttribute.SondeJournalVentes)]
     public async Task Compteur_et_cloture_fiscale_ne_se_modifient_pas()
     {
         await using var cx = await OuvrirAsync();
-        if (cx is null) return;
+        Assert.NotNull(cx);
         await using var tx = await cx.BeginTransactionAsync();
         await ExecAsync(cx, tx, "SAVEPOINT s");
         await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(cx, tx, "UPDATE compteur_ticket SET dernier_numero = dernier_numero - 1"));

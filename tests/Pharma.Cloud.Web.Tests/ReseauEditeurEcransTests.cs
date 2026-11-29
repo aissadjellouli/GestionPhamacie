@@ -54,7 +54,7 @@ public class ReseauEditeurEcransTests
         {
             var texte = File.ReadAllText(Path.Combine(racine, page));
             Assert.Equal(Regex.Matches(texte, "<form method=\"post\"").Count, Regex.Matches(texte, "<AntiforgeryToken />").Count);
-            Assert.Contains("name=\"code\"", texte);
+            Assert.Contains("<ChampCode ", texte);   // champ « code » et bouton « Envoyer un code » (design n° 6)
         }
         var menu = File.ReadAllText(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants", "Mise", "MiseEnPage.razor"));
         Assert.Contains("href=\"noms-refuses\"", menu);

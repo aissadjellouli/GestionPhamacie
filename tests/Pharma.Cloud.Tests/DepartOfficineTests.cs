@@ -56,11 +56,11 @@ public class DepartOfficineTests
         finally { dossier.Delete(true); }
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Maximums_export_complet_et_effacement_refuse_avant_le_delai()
     {
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;   // pas de serveur, de psql ou de droit CREATEDB : rien à vérifier ici
+        Assert.NotNull(base_);
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         await Executer(db, "INSERT INTO officine (id, libelle) VALUES ($1, 'Essai départ A'), ($2, 'Essai départ B')", ct, A, B);

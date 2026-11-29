@@ -216,6 +216,12 @@ END $$;
 -- Proposition de mise à jour. Statuts : ok, refuse (officine non rattachée ou droit « ordres » absent), partie, sans_empreinte (rien
 -- reçu de l'officine), aucun_ecart, deja_en_cours (une proposition encore ouverte), refus_memorise (refusée pour cette version de la
 -- référence), trop_d_ordres (3 propositions par heure et par compte), puis ceux du code. Contrôles AVANT le code ; refus au journal.
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 058 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_entraide_membres_actifs(uuid)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_proposer_referentiel') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_proposer_referentiel : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_proposer_referentiel(p_empreinte_jeton text, p_officine uuid, p_empreinte_code text)
 RETURNS TABLE (statut text, ordres integer)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -282,8 +288,17 @@ BEGIN
                     vv.version, n, left(v.compte_id::text, 8)), 500));
     RETURN QUERY SELECT 'ok'::text, n;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 5. Publication d'une nouvelle version de la référence (éditeur, propriétaire de la base seulement : aucun droit accordé) ----
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 052 (historique des versions) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regclass('public.referentiel_version_historique') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_referentiel_publier') THEN
+        RAISE NOTICE 'cloud_referentiel_publier : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_referentiel_publier(p_source text) RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v integer;
@@ -295,6 +310,9 @@ BEGIN
     PERFORM cloud_journaliser(NULL, NULL, 'referentiel_publie', left(format('référence des référentiels publiée : version %s (%s)', v, btrim(p_source)), 500));
     RETURN v;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 6. Droits ----
 REVOKE ALL ON FUNCTION cloud_referentiel_colonnes_permises(text), cloud_poste_referentiels_empreintes(text, jsonb),

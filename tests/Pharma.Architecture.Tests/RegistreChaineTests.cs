@@ -10,11 +10,11 @@ namespace Pharma.Architecture.Tests;
 /// </summary>
 public class RegistreChaineTests
 {
-    [Fact]
+    [FactBase(FactBaseAttribute.SondeRegistre)]
     public async Task Ligne_ajoutee_recopiee_et_modification_detectee()
     {
         await using var cx = await OuvrirAsync();
-        if (cx is null) return;
+        Assert.NotNull(cx);
         await using var tx = await cx.BeginTransactionAsync();
         // Deux suites lancées en même temps sur la même base (agents, session) : chacune insère (verrou léger sur la table) puis désactive
         // un déclencheur (ALTER TABLE, verrou exclusif) → interblocage 40P01 constaté le 2026-11-29. Verrou consultatif pris AVANT

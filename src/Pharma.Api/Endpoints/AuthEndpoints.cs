@@ -16,10 +16,21 @@ internal static class AuthEndpoints
         app.MapPost("/api/auth/connexion", async (ConnexionRequete req, SeConnecter seConnecter, HttpRequest requete, CancellationToken ct) =>
         {
             var pcNonProuve = AccesAdministrationSeule.PcNonProuve(requete.HttpContext);
-            return await seConnecter.ExecuterAsync(req.Identifiant, req.MotDePasse, ct, pcNonProuve ? null : requete.Poste(), titulaireSeulement: pcNonProuve) is { } session
+            return await seConnecter.ExecuterAsync(req.Identifiant, req.MotDePasse, ct, pcNonProuve ? null : requete.Poste(), titulaireSeulement: pcNonProuve,
+                    adresse: requete.HttpContext.Connection.RemoteIpAddress?.ToString()) is { } session
                 ? Results.Ok(session.VersDto() with { AdministrationSeule = pcNonProuve })
                 : Results.Json(new ErreurDto("Identifiant ou mot de passe incorrect."), statusCode: 401);
         });
+
+        // Déconnexion : le jeton présenté est révoqué (refusé jusqu'à son expiration), surtout pour la page mobile dont le jeton ne tient à aucun poste
+        app.MapPost("/api/auth/deconnexion", (HttpRequest requete, RevocationJetons revocation) =>
+            {
+                var porteur = requete.Headers.Authorization.FirstOrDefault()?.Split(' ', 2) is { Length: 2 } p ? p[1] : null;
+                if (porteur is not null && new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler().ReadJsonWebToken(porteur) is { } jeton)
+                    revocation.Revoquer(jeton.Id, jeton.ValidTo);
+                return Results.NoContent();
+            })
+           .ExigerConnexion(motDePasseProvisoire: true, superAdmin: true);
 
         // L'employé connecté change son mot de passe (obligatoire avec un mot de passe provisoire) : nouveau jeton, droits du rôle
         app.MapPost("/api/auth/mot-de-passe", async (ChangementMotDePasseRequete req, ChangerMonMotDePasse changer, ClaimsPrincipal user, HttpRequest requete, CancellationToken ct) =>

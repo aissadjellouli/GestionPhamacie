@@ -51,7 +51,7 @@ public class ReseauStockGroupeTests
     private sealed class Depot : IReseauDepot
     {
         public Task<ReglagesReseau> LireAsync(CancellationToken ct = default) => throw new NotSupportedException();
-        public Task EnregistrerAsync(ReglagesReseau r, long u, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task EnregistrerAsync(ReglagesReseau r, long u, Commun.JournalDansTransaction? journal = null, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<bool> WilayaConnueAsync(string code, CancellationToken ct = default) => Task.FromResult(true);
         public Task<ProduitReseau?> ProduitAsync(long id, CancellationToken ct = default) => Task.FromResult(id switch
         {

@@ -11,9 +11,6 @@
                 <h1>Tableau de bord</h1>
                 <p class="sous-titre">Aucun accès à cette officine.</p>
             </div>
-            <div class="actions">
-                <a class="btn btn-contour" href="mes-officines">Mes officines</a>
-            </div>
         </div>
         <Message Erreur="officine_refusee" />
     }
@@ -27,11 +24,13 @@
                     · journée au fuseau @Texte("fuseau") · totaux seulement, aucun patient ni aucune vente détaillée
                 </p>
             </div>
+            @* Proposition de design n° 5 : un seul bouton d'action visible, les liens secondaires dans « Plus » *@
             <div class="actions">
                 <a class="btn btn-contour" href="@($"mes-officines/{Id}/reseaux")">Réseaux d'officines</a>
-                <a class="btn btn-contour" href="@($"mes-officines/{Id}/referentiels")">Référentiels</a>
-                <a class="btn btn-contour" href="@($"mes-officines/{Id}/journal")">Journal des accès</a>
-                <a class="btn btn-contour" href="mes-officines">Mes officines</a>
+                <MenuPlus>
+                    <a href="@($"mes-officines/{Id}/referentiels")">Référentiels</a>
+                    <a href="@($"mes-officines/{Id}/journal")">Journal des accès</a>
+                </MenuPlus>
             </div>
         </div>
         <Message Erreur="@Erreur" Ok="@Ok" />

@@ -1,0 +1,14 @@
+@* Menu « Plus » des liens secondaires en haut à droite d'un écran (proposition de design n° 5) : HTML seul (details/summary), sans
+   JavaScript ; atteint et ouvert au clavier (Tab, Entrée ou Espace), contour ambre au focus (règle commune des éléments cliquables).
+   Un seul bouton d'action reste visible à côté : l'écran le pose avant ce menu. *@
+<details class="menu-plus">
+    <summary class="btn btn-contour">@Libelle<span aria-hidden="true"> ▾</span></summary>
+    <div class="menu-plus-liste">
+        @ChildContent
+    </div>
+</details>
+
+@code {
+    [Parameter] public string Libelle { get; set; } = "Plus";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

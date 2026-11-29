@@ -82,6 +82,12 @@ END $$;
 -- ---- 3. Écrans de l'éditeur : noms refusés ----
 -- Liste (filtre sur la forme normalisée, catégorie facultative) ; reseaux_concernes : intitulés de réseaux non dissous qui contiennent
 -- déjà ce nom (aucun changement automatique)
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 058 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_entraide_membres_actifs(uuid)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_nomrefuse_liste') THEN
+        RAISE NOTICE 'cloud_ecran_nomrefuse_liste : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_nomrefuse_liste(p_empreinte_jeton text, p_recherche text, p_categorie text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, forme text, libelle text, categorie text, ajoute_le timestamptz, par text, reseaux_concernes bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -96,6 +102,9 @@ BEGIN
         WHERE (v_cle = '' OR position(v_cle IN n.nom_cle) > 0) AND (p_categorie IS NULL OR p_categorie = '' OR n.categorie = p_categorie)
         ORDER BY n.libelle, n.nom_cle OFFSET (v_page - 1) * v_taille LIMIT v_taille;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Ajout. Statuts : ok, libelle (2 à 60 caractères, sans balise, forme normalisée de 2 caractères au moins), categorie, existe,
 -- puis ceux du code (faux, expire, epuise, aucun)
@@ -147,6 +156,12 @@ BEGIN
 END $$;
 
 -- ---- 4. Écrans de l'éditeur : référence des référentiels ----
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 058 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_entraide_membres_actifs(uuid)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_reference_versions') THEN
+        RAISE NOTICE 'cloud_ecran_reference_versions : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_reference_versions(p_empreinte_jeton text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, version integer, source text, publiee_le timestamptz, par text, courante boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -159,6 +174,9 @@ BEGIN
         FROM referentiel_version_historique h LEFT JOIN compte_distant c ON c.id = h.compte_id
         ORDER BY h.version DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Publication. Statuts : ok (avec la nouvelle version), source (5 à 300 caractères, sans balise), puis ceux du code
 CREATE OR REPLACE FUNCTION cloud_ecran_reference_publier(p_empreinte_jeton text, p_source text, p_empreinte_code text)

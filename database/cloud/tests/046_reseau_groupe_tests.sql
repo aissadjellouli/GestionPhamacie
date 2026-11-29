@@ -54,6 +54,13 @@ BEGIN
     PERFORM set_config('app.officine_id', '11111111-0000-0000-0000-000000000461', true);
 END $$;
 
+-- Groupe confirmé par chaque officine depuis son poste (script 060) ; sans confirmation, aucune officine n'est dans le groupe d'une autre
+DO $$ BEGIN
+    IF to_regclass('public.reseau_groupe_confirmation') IS NOT NULL THEN
+        ASSERT NOT EXISTS (SELECT 1 FROM cloud_poste_reseau_groupe(repeat('a', 63) || '6', 'X46', NULL, 2) g WHERE g.statut = 'ok'), 'sans confirmation : aucun groupe';
+        EXECUTE 'INSERT INTO reseau_groupe_confirmation (officine_id) SELECT id FROM essai_officines';
+    END IF;
+END $$;
 DO $$
 DECLARE r record; n int; refuse boolean := false;
 BEGIN

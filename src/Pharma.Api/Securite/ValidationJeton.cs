@@ -20,6 +20,12 @@ public static class ValidationJeton
             ctx.Fail("Jeton sans employé.");
             return;
         }
+        // Déconnexion explicite (jeton sans poste de la page mobile) : le jeton révoqué est refusé jusqu'à son expiration
+        if (ctx.HttpContext.RequestServices.GetService<RevocationJetons>()?.EstRevoque(ctx.SecurityToken.Id) == true)
+        {
+            ctx.Fail("Jeton révoqué par la déconnexion.");
+            return;
+        }
         EtatConnexion? etat;
         try { etat = await ctx.HttpContext.RequestServices.GetRequiredService<IEtatConnexions>().LireAsync(id, ctx.HttpContext.RequestAborted); }
         // Base illisible : le healthcheck (route publique, sans base) répond comme avant ; le jeton est simplement tenu pour non valide (poste non compté « vu »)

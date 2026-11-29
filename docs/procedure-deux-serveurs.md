@@ -60,7 +60,7 @@ absent, promotion automatique désactivée.
 
 | # | Action | Où / compte | Détail |
 |---|---|---|---|
-| 3.1 | Variables machine : `ConnectionStrings__Pharmacie` (`Host=localhost`, même compte `pharma_app`, même mot de passe), `Chifa__DossierExport` propre au PC ; **ne pas** régler `AutoriserHttpReseau` | 2e serveur, admin Windows | Parcours C, étape 7. La clé des jetons `Jwt__Cle` est posée par l'étape 3.3 |
+| 3.1 | Secret `ConnectionStrings:Pharmacie` dans le fichier protégé (`Pharma.Api.exe --definir-secret`, `Host=localhost`, même compte `pharma_app`, même mot de passe), variable machine `Chifa__DossierExport` propre au PC ; **ne pas** régler `AutoriserHttpReseau` | 2e serveur, admin Windows | Parcours C, étape 7. La clé des jetons `Jwt:Cle` est enregistrée dans le fichier protégé par l'étape 3.3 ; aucune session Windows d'employé sur ce PC |
 | 3.2 | **Certificat HTTPS** signé par la **même autorité** que le PC serveur : généré sur le PC serveur (`certificat_https.ps1 -CertificatPourAutrePc …`), importé sur le 2e (`-Importer … -PareFeu`) | PC serveur puis 2e serveur, admin Windows | Nom et IP **exacts** que les postes utiliseront ; phrase de passe au coffre ; rien à réinstaller sur les postes. Parcours C, étapes 8a et 8b |
 | 3.3 | `initialiser-second-serveur.ps1 -Principal <IP du principal> -EmpreinteJetonPrincipal <empreinte 2.5> -FichierCle E:\cle-scellement-<…>.pocle` (`-Essai` d'abord) | 2e serveur, admin Windows + mots de passe réplication, `postgres`, clé de scellement (titulaire) | Taper `OUI`. Le script : contrôle la **clé des jetons** (saisie masquée, s'arrête si l'empreinte diffère), règle le service de l'API en démarrage automatique avec relance (arrêté pour l'instant), garde l'ancien dossier PostgreSQL, copie la base (`pg_basebackup`), **ajoute le nom `second_serveur`** à la copie (réplication synchrone), démarre et contrôle « lecture seule », importe la clé de scellement. Parcours C, étape 9 |
 | 3.4 | Déclarer le principal et **démarrer l'API en veille** : `SecondServeur__AutreServeur = <IP du principal>`, `Start-Service "PharmaOfficine API"` | 2e serveur, admin Windows | **Attendu** : service `Running` / `Automatic`, `https://<IP du 2e>:5443/api/healthcheck` → `role = veille`. Parcours C, étape 10 |
@@ -174,7 +174,7 @@ promotion, bascule de chaque poste) dans le dossier de l'officine.
 | Secret ou fichier | Créé à | Utilisé à |
 |---|---|---|
 | Mot de passe du rôle de réplication | 2.2 | 3.3, phase 9 |
-| Clé des jetons `Jwt__Cle` (même valeur sur les deux serveurs) | Parcours A | 3.3 (saisie masquée, contrôle d'empreinte) |
+| Clé des jetons `Jwt:Cle` (même valeur sur les deux serveurs) | Parcours A | 3.3 (saisie masquée, contrôle d'empreinte) |
 | Fichier de clé de scellement `.pocle` + son mot de passe (à part) | 2.6 | 3.3 |
 | PFX du certificat du 2e serveur + phrase de passe | 3.2 | Renouvellement (825 jours, F6) |
 | Mot de passe du compte `PharmaGedCopie` | 4.1 | 4.4, phase 9 |

@@ -362,6 +362,12 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> TitulaireReseauxResumeAsync(string empreinteJeton, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_reseaux_resume($1)", [Texte(empreinteJeton)], ct);
 
+    /// <summary>Script central 057 : une partie de la charte, ENREGISTRÉE comme lue par ce compte pour cette officine (sauf si la charte est déjà
+    /// signée) et notée au journal des accès ; partie ramenée dans 1..parties par la base ; aucune ligne si refusé ou version périmée.</summary>
+    public Task<TableEcran> TitulaireCharteLireAsync(string empreinteJeton, Guid officine, int version, int partie, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_charte_lire($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Uuid(officine), Entier(version), Entier(partie)], ct);
+
     /// <summary>Charte courante (texte) et sa signature pour l'officine.</summary>
     public Task<TableEcran> TitulaireCharteAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_charte($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);

@@ -460,6 +460,16 @@ client sur fond « encre » #102A33 (texte #CCEEEA). Fonds neutres du thème cla
 
 Seule exception de taille : « Encaisser » à la caisse (`.btn-large`, 52 px).
 
+**Accessibilité du poste** (revue de design n° 8, 2026-11-29 ; règles communes en fin de `app.css`, aucun style en ligne) :
+- **Focus visible** : contour ambre (`--ambre`) de 3 px, décalé de 2 px, sur tout élément cliquable (boutons, liens, onglets, champs,
+  cases), clair et sombre. Exceptions : l'en-tête vert garde un contour blanc (l'ambre y est trop peu contrasté) et le champ de la
+  palette de recherche (cadre déjà marqué).
+- **Cases à cocher et boutons radio** : zone de clic de 32 × 32 px (`input[type=checkbox|radio]`, tracé de 18 px au centre, bordure
+  `--texte-2`, coche blanche sur `--accent`). La zone déborde par une marge de −7 px : elle ne pousse rien, aucune hauteur de ligne
+  ne change. Une étiquette `.case` fait au moins 32 × 32 px et se clique en entier.
+- **Textes indicatifs** (`placeholder` : « aucun », « stock min. », « 1 à 20 »…) : gris `--texte-2`, jamais `--texte-inactif`, réservé
+  aux éléments désactivés (menu grisé, élément annulé).
+
 ## Listes et fenêtres
 
 - **Règle des listes, valable sur tous les écrans** (demandée par le titulaire du projet le 2026-11-13) : tout tableau dont le

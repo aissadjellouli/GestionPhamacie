@@ -324,7 +324,7 @@ function blocRangement(p) {
       (e.zone === "vente" ? vente : reserve).append(opt);
     }
   });
-  return el("div", { style: "margin-top:12px" }, bloc);
+  return el("div", { class: "marge-haut" }, bloc);
 }
 
 // ---- Inventaire tournant -----------------------------------------------------------
@@ -385,7 +385,7 @@ function ligneComptage(inventaireId, l) {
   return el("li", { class: l.compte !== null ? "compte" : null },
     el("div", {},
       el("div", { class: "nom" }, l.produit),
-      el("div", { class: "detail", style: "margin:0" }, `Lot ${l.numeroLot}${l.emplacement ? " · " + l.emplacement : ""}`),
+      el("div", { class: "detail sans-marge" }, `Lot ${l.numeroLot}${l.emplacement ? " · " + l.emplacement : ""}`),
       date ? el("div", {}, el("span", { class: "pastille attention" }, "Date à vérifier"), date) : null),
     nombre);
 }
@@ -419,7 +419,7 @@ async function afficherReception() {
       el("ul", { class: "liste" }, scans.map(s => el("li", {},
         el("div", {},
           el("div", { class: "nom" }, s.produit),
-          el("div", { class: "detail", style: "margin:0" },
+          el("div", { class: "detail sans-marge" },
             [s.numeroLot && "lot " + s.numeroLot, s.peremption && dateFr(s.peremption), s.numeroSerie && "série " + s.numeroSerie, s.scannePar].filter(Boolean).join(" · ") || "sans Data Matrix : lot et date à saisir sur le poste")),
         el("button", { type: "button", class: "btn btn-icone", "aria-label": `Retirer ${s.produit}`, onclick: async () => {
           try { await api("DELETE", `/api/mobile/reception/scans/${s.id}`); await afficherReception(); } catch (err) { statut(err.message, "erreur"); }
@@ -430,7 +430,15 @@ async function afficherReception() {
 // ---- Démarrage ---------------------------------------------------------------------
 
 $("form-connexion").addEventListener("submit", connecter);
-$("deconnexion").addEventListener("click", () => deconnecter());
+// Le jeton de cette page ne tient à aucun poste : la déconnexion le révoque aussi côté serveur (échec réseau : déconnexion locale quand même)
+async function quitter() {
+  const jeton = etat.jeton;
+  if (jeton) {
+    try { await fetch("/api/auth/deconnexion", { method: "POST", headers: { Authorization: "Bearer " + jeton } }); } catch { }
+  }
+  deconnecter();
+}
+$("deconnexion").addEventListener("click", () => quitter());
 $("scan").addEventListener("keydown", toucheScan);
 $("camera").addEventListener("click", demarrerCamera);
 $("arreter-camera").addEventListener("click", () => { arreterCamera(); focaliserScan(); });

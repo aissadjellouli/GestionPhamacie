@@ -152,6 +152,12 @@ BEGIN
 END $$;
 
 -- Résumé tenu par le miroir pharmacie (redéfinition de 046 : commune du référentiel en plus, adhésions recalculées)
+-- Garde de rejeu : une définition qui tient déjà la commune du référentiel (047 ou plus récente : 048…) est gardée
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_pharmacie_change' AND prosrc LIKE '%commune_id%') THEN
+        RAISE NOTICE 'cloud_reseau_pharmacie_change : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_pharmacie_change() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
@@ -167,6 +173,9 @@ BEGIN
     PERFORM cloud_reseau_defaut_recalculer(NEW.officine_id);
     RETURN NULL;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Remplissage de la commune (miroirs lus officine par officine : RLS forcée)
 DO $remplissage$
@@ -190,6 +199,12 @@ BEGIN
 END $ancienne$;
 -- Réseaux par défaut de l'officine : un par niveau, adhésion, charte courante et sa signature pour cette officine
 -- (code_reseau : code du réseau ; indisponible : motif d'indisponibilité, cf. cloud_reseau_defaut_proposes)
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseaux') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_reseaux : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_reseaux(p_empreinte_jeton text, p_officine uuid)
 RETURNS TABLE (rang integer, niveau text, code_reseau text, libelle text, indisponible text, adherent boolean, adhere_le timestamptz,
                charte_version integer, charte_signee_le timestamptz)
@@ -206,8 +221,17 @@ BEGIN
         LEFT JOIN reseau_defaut_adhesion a ON a.officine_id = p_officine AND a.niveau = p.niveau
         ORDER BY p.rang;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Charte courante et sa signature pour l'officine
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_charte') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_charte : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_charte(p_empreinte_jeton text, p_officine uuid)
 RETURNS TABLE (version integer, texte text, publiee_le timestamptz, signee_le timestamptz)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -220,9 +244,18 @@ BEGIN
                (SELECT s.signe_le FROM reseau_signature s WHERE s.officine_id = p_officine AND s.version = c.version)
         FROM reseau_charte c ORDER BY c.version DESC LIMIT 1;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Signature de la charte courante. Statuts : ok, refuse (officine non rattachée ou droit « ordres » absent), partie, version (la
 -- version signée n'est plus la courante), non_cochee, deja_signee, puis ceux du code (faux, expire, epuise, aucun).
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_signer_charte') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_signer_charte : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_signer_charte(p_empreinte_jeton text, p_officine uuid, p_version integer, p_coche boolean,
                                                                p_empreinte_code text)
 RETURNS TABLE (statut text)
@@ -250,9 +283,18 @@ BEGIN
         format('charte des réseaux, version %s, signée par l''écran du titulaire, compte n° %s', v_version, left(v.compte_id::text, 8)));
     RETURN QUERY SELECT 'ok'::text;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Adhésion à un réseau par défaut (niveau). Statuts : ok, refuse, partie, niveau (inconnu), charte (version courante non signée),
 -- localisation (wilaya, commune ou daïra manquante pour ce niveau), deja, puis ceux du code.
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 053 (statut exclu) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_exclu(uuid,text)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_adherer_reseau') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_adherer_reseau : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_adherer_reseau(p_empreinte_jeton text, p_officine uuid, p_niveau text, p_empreinte_code text)
 RETURNS TABLE (statut text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -282,8 +324,17 @@ BEGIN
         format('adhésion au réseau par défaut %s (%s) par l''écran du titulaire, compte n° %s', p.libelle, p.code, left(v.compte_id::text, 8)));
     RETURN QUERY SELECT 'ok'::text;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Départ d'un réseau par défaut (à tout moment). Statuts : ok, refuse, niveau, non_adherent, puis ceux du code.
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_quitter_reseau') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_quitter_reseau : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_quitter_reseau(p_empreinte_jeton text, p_officine uuid, p_niveau text, p_empreinte_code text)
 RETURNS TABLE (statut text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -309,6 +360,9 @@ BEGIN
         format('départ du réseau par défaut %s (%s) par l''écran du titulaire, compte n° %s', p_niveau, a.code, left(v.compte_id::text, 8)));
     RETURN QUERY SELECT 'ok'::text;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 6. Droits : rien pour PUBLIC ; les écrans n'exécutent que les cinq fonctions du titulaire ----
 REVOKE ALL ON FUNCTION cloud_reseau_signature_ajout_seul(), cloud_reseau_defaut_proposes(uuid), cloud_reseau_defaut_recalculer(uuid),

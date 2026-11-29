@@ -15,10 +15,12 @@ public class ReseauReglagesTests
     {
         public ReglagesReseau Etat { get; set; } = new(new LocalisationPharmacie(null, null, null, null), Defaut());
         public long? Auteur { get; private set; }
+        public List<Commun.JournalDansTransaction> Journal { get; } = [];
         public Task<ReglagesReseau> LireAsync(CancellationToken ct = default) => Task.FromResult(Etat);
-        public Task EnregistrerAsync(ReglagesReseau r, long utilisateurId, CancellationToken ct = default)
+        public Task EnregistrerAsync(ReglagesReseau r, long utilisateurId, Commun.JournalDansTransaction? journal = null, CancellationToken ct = default)
         {
             (Etat, Auteur) = (r, utilisateurId);
+            if (journal is not null) Journal.Add(journal);   // écrit avec l'enregistrement (même transaction côté SQL)
             return Task.CompletedTask;
         }
         public Task<bool> WilayaConnueAsync(string code, CancellationToken ct = default) => Task.FromResult(code is "16" or "31");
@@ -136,17 +138,18 @@ public class ReseauReglagesTests
     public async Task Enregistrement_exige_le_droit_puis_journalise_avant_et_apres()
     {
         var depot = new DepotEnMemoire();
-        var journal = new Journal();
         var saisie = Avec(a => a.Cercle == CerclesReseau.Groupe ? a with { Actif = true } : a, new LocalisationPharmacie("16", "Alger-Centre", "Rue Didouche Mourad"));
 
-        await Assert.ThrowsAsync<Commun.DroitRefuseException>(() => new ModifierReseau(depot, new DroitsFactices(), journal).ExecuterAsync(saisie, 7));
+        await Assert.ThrowsAsync<Commun.DroitRefuseException>(() => new ModifierReseau(depot, new DroitsFactices()).ExecuterAsync(saisie, 7));
         await Assert.ThrowsAsync<Commun.DroitRefuseException>(() => new ConsulterReseau(depot, new DroitsFactices()).ExecuterAsync(7));
-        Assert.Empty(journal.Entrees);
+        Assert.Empty(depot.Journal);
 
-        await new ModifierReseau(depot, new DroitsFactices(Permissions.ReseauRegler), journal).ExecuterAsync(saisie, 7);
+        await new ModifierReseau(depot, new DroitsFactices(Permissions.ReseauRegler)).ExecuterAsync(saisie, 7);
         Assert.Equal(7, depot.Auteur);
         Assert.True(depot.Etat.Adhesions[0].Actif);
-        var (action, details, droit) = Assert.Single(journal.Entrees);
+        // Le journal part AVEC l'enregistrement (même transaction), jamais dans un second appel
+        var entree = Assert.Single(depot.Journal);
+        var (action, details, droit) = (entree.Action, entree.Details, entree.PermissionCode);
         Assert.Equal((ModifierReseau.Action, Permissions.ReseauRegler), (action, droit));
         Assert.True(details.ContainsKey("avant") && details.ContainsKey("apres"));
         Assert.Contains("Rue Didouche Mourad", System.Text.Json.JsonSerializer.Serialize(details["apres"]));
@@ -155,7 +158,7 @@ public class ReseauReglagesTests
     [Fact]
     public async Task Wilaya_absente_du_referentiel_refusee()
     {
-        var e = await Assert.ThrowsAsync<RegleMetierException>(() => new ModifierReseau(new DepotEnMemoire(), new DroitsFactices(Permissions.ReseauRegler), new Journal())
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => new ModifierReseau(new DepotEnMemoire(), new DroitsFactices(Permissions.ReseauRegler))
             .ExecuterAsync(Avec(a => a, new LocalisationPharmacie("42", null, null, null)), 7));
         Assert.Equal("wilaya", e.Champ);
     }
@@ -164,7 +167,7 @@ public class ReseauReglagesTests
     public async Task Commune_du_referentiel_reprend_son_nom_et_doit_etre_dans_la_wilaya()
     {
         var depot = new DepotEnMemoire();
-        var modifier = new ModifierReseau(depot, new DroitsFactices(Permissions.ReseauRegler), new Journal());
+        var modifier = new ModifierReseau(depot, new DroitsFactices(Permissions.ReseauRegler));
 
         await modifier.ExecuterAsync(Avec(a => a, new LocalisationPharmacie("16", "saisie ignorée", null, 1)), 7);
         Assert.Equal(("16", "Alger Centre", (int?)1), (depot.Etat.Localisation.WilayaCode, depot.Etat.Localisation.Commune, depot.Etat.Localisation.CommuneId));

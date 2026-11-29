@@ -1,52 +1,80 @@
 @page "/mes-officines/{Id:guid}/charte"
 @inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
 
 <PageTitle>Charte des réseaux · écrans du central</PageTitle>
 
 @* Script central 047 (réseau RS3a) : charte des réseaux d'officines, version courante ; signée officine par officine (case cochée,
-   code de confirmation, droit « ordres ») ; le texte signé reste consultable. *@
+   code de confirmation, droit « reseaux ») ; le texte signé reste consultable.
+   Script central 057 : la charte s'affiche PAR PARTIES (une par article), « Partie précédente » et « Partie suivante » ; chaque partie
+   affichée est enregistrée comme lue par la base ; la case, le code et le bouton « Signer » n'apparaissent qu'à la dernière partie, et la
+   base refuse la signature tant que toutes les parties n'ont pas été affichées par ce compte et que le temps minimal n'est pas écoulé. *@
 <div class="page page-serree">
     <div class="titre-page titre-actions-cote">
         <div>
             <h1>Charte des réseaux</h1>
             <p class="sous-titre">@(Ligne is null ? "Aucun accès à cette officine." : SousTitre)</p>
         </div>
-        <div class="actions">
-            @if (Ligne is not null && Signee is null)
-            {
-                <DemandeCode Retour="@($"/mes-officines/{Id}/charte")" />
-            }
-            <a class="btn btn-contour" href="@($"mes-officines/{Id}/reseaux")">Réseaux</a>
-            <a class="btn btn-contour" href="mes-officines">Mes officines</a>
-        </div>
+        @* Proposition de design n° 6 : le code se demande dans le formulaire de signature (« Envoyer un code »), plus en haut de page *@
     </div>
-    <Message Erreur="@Erreur" Ok="@Ok" />
-    @if (Ligne is null)
+    @if (Erreur == "reseau_charte_lecture_trop_rapide")
+    {
+        <div class="erreur" role="alert">Prenez le temps de lire la charte : signature possible @(SignaturePossible is { } a ? $"à partir de {a}" : "après le temps minimal de lecture").</div>
+    }
+    else
+    {
+        <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    }
+    @if (Ligne is null || Lecture is null)
     {
         <Message Erreur="reseau_refuse" />
     }
     else
     {
-        @* tableau-cadre : hauteur restante posée par ecrans.js, seul le texte défile (formulaire de signature toujours visible) *@
-        <section class="panneau tableau-cadre charte-texte" aria-label="Texte de la charte">
+        @* Proposition de design n° 3 : étapes « Localisation › Charte › Réseaux » (la localisation vient de l'écran des réseaux par défaut) *@
+        <EtapesEntree Etapes="@EtapesDEntree" />
+        @* tableau-cadre : hauteur restante posée par ecrans.js, seul le texte de la partie défile (navigation et formulaire toujours visibles) *@
+        <section class="panneau tableau-cadre charte-texte" aria-label="@($"Charte, partie {Partie} sur {Parties}")">
             @foreach (var paragraphe in Paragraphes)
             {
                 <p>@paragraphe</p>
             }
         </section>
-        @if (Signee is null)
+        <nav class="charte-parties" aria-label="Parties de la charte">
+            @if (Partie > 1)
+            {
+                <a class="btn btn-contour" href="@($"mes-officines/{Id}/charte?partie={Partie - 1}")">← Partie précédente</a>
+            }
+            <span>Partie @Partie sur @Parties</span>
+            @if (Signee is null && NumeroPartie is int demandee && demandee > Partie && demandee <= Parties)
+            {
+                @* Script 057 : 15 secondes au moins sur chaque partie ; la base a rendu la même partie de nouveau *@
+                <span class="detail" role="status">Prenez le temps de lire cette partie (15 secondes au moins) avant de passer à la suivante.</span>
+            }
+            @if (Partie < Parties)
+            {
+                <a class="btn btn-principal" href="@($"mes-officines/{Id}/charte?partie={Partie + 1}")">Partie suivante →</a>
+            }
+        </nav>
+        @if (Signee is null && Partie == Parties)
         {
+            @if (!LectureComplete)
+            {
+                <p class="detail">Toutes les parties de la charte n'ont pas encore été affichées : <a href="@($"mes-officines/{Id}/charte?partie=1")">reprendre au début</a>.</p>
+            }
+            else if (SignaturePossible is { } possible && AttendreEncore)
+            {
+                <p class="detail">Temps minimal de lecture : signature possible à partir de @possible.</p>
+            }
             <form method="post" action="@($"actions/mes-officines/{Id}/charte")" class="formulaire-action">
                 <AntiforgeryToken />
+                <SoumissionParDefaut />
                 <input type="hidden" name="version" value="@Version" />
                 <label class="case champ-large">
-                    <input type="checkbox" name="lu" value="oui" required />
+                    <input type="checkbox" name="lu" value="oui" required checked="@Saisie.Choisi("charte", "lu", "oui")" />
                     <span>J'ai lu la charte et je m'engage à la respecter</span>
                 </label>
-                <div class="champ">
-                    <label for="code" class="requis">Code de confirmation reçu</label>
-                    <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                </div>
+                <ChampCode Id="code" Formulaire="charte" Retour="@($"/mes-officines/{Id}/charte?partie=99")" Saisie="@Saisie" />
                 <div class="actions">
                     <button type="submit" class="btn btn-principal">Signer pour cette officine</button>
                 </div>
@@ -58,22 +86,48 @@
 @code {
     [Parameter] public Guid Id { get; set; }
     [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "partie")] private int? NumeroPartie { get; set; }
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    // Revue I7 : case cochée et indication du code envoyé, relues du serveur ; jamais dans l'adresse
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Reseaux { get; set; } = TableEcran.Vide;
+    private TableEcran LectureTable { get; set; } = TableEcran.Vide;
+    private IReadOnlyList<EtapeEntree> EtapesDEntree => ParcoursEntree.Depuis(Id, Reseaux, Signee is not null, "charte");
     private object?[]? Ligne => Table.Lignes.Count > 0 ? Table.Lignes[0] : null;
+    private object?[]? Lecture => LectureTable.Lignes.Count > 0 ? LectureTable.Lignes[0] : null;
     private object? Version => Ligne is { } l ? Table.Valeur(l, "version") : null;
     private object? Signee => Ligne is { } l ? Table.Valeur(l, "signee_le") : null;
+    private int Partie => Lecture is { } l && LectureTable.Valeur(l, "partie") is int p ? p : 1;
+    private int Parties => Lecture is { } l && LectureTable.Valeur(l, "parties") is int p ? p : 1;
+    private bool LectureComplete => Lecture is { } l && LectureTable.Valeur(l, "lecture_complete") is true;
     private string SousTitre => Signee is { } le
         ? $"Version {Version} : signée pour cette officine le {Rubriques.Afficher("signee_le", le)}."
-        : $"Version {Version} : à lire, puis à signer pour cette officine avant d'entrer dans un réseau.";
-    private IEnumerable<string> Paragraphes => (Ligne is { } l ? Table.Valeur(l, "texte") as string ?? "" : "")
+        : $"Version {Version} : à lire en entier, partie par partie, puis à signer pour cette officine avant d'entrer dans un réseau.";
+    private IEnumerable<string> Paragraphes => (Lecture is { } l ? LectureTable.Valeur(l, "texte") as string ?? "" : "")
         .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>Heure (HH:mm, heure du serveur) à partir de laquelle la signature est possible : premier affichage + temps minimal de lecture.</summary>
+    private string? SignaturePossible => Lecture is { } l ? Heure(LectureTable.Valeur(l, "signature_possible_le")) : null;
+    private bool AttendreEncore => Lecture is { } l && LectureTable.Valeur(l, "signature_possible_le") is DateTime d && d.ToUniversalTime() > DateTime.UtcNow;
+
+    private static string? Heure(object? valeur) => valeur is DateTime d
+        ? (d.Kind == DateTimeKind.Utc ? d.ToLocalTime() : d).ToString("HH:mm", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))
+        : null;
 
     protected override async Task OnInitializedAsync()
     {
+        Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         Table = await Depot.TitulaireCharteAsync(jeton, Id, Contexte.RequestAborted);
+        if (Ligne is not { } premiere || Table.Valeur(premiere, "version") is not int version) return;
+        // Partie affichée : enregistrée comme lue par la base (script 057) ; elle la ramène dans 1..parties
+        LectureTable = await Depot.TitulaireCharteLireAsync(jeton, Id, version, Math.Clamp(NumeroPartie ?? 1, 1, 1000), Contexte.RequestAborted);
+        // Localisation et réseaux rejoints, pour la ligne d'étapes (même fonction que l'écran des réseaux par défaut)
+        Reseaux = await Depot.TitulaireReseauxAsync(jeton, Id, Contexte.RequestAborted);
     }
 }

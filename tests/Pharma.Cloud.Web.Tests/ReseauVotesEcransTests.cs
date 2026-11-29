@@ -72,7 +72,7 @@ public class ReseauVotesEcransTests
         {
             var texte = File.ReadAllText(Path.Combine(racine, "Composants", "Pages", page));
             Assert.Equal(Regex.Matches(texte, "<form method=\"post\"").Count, Regex.Matches(texte, "<AntiforgeryToken />").Count);
-            Assert.Contains("name=\"code\"", texte);
+            Assert.Contains("<ChampCode ", texte);   // champ « code » et bouton « Envoyer un code » (design n° 6)
         }
         // Les fonctions des écrans ne rendent jamais le choix d'un bulletin (seuls les totaux, à la clôture)
         var sql = Sql();

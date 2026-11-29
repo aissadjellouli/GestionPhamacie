@@ -202,11 +202,11 @@ public class ImportComptesTests
         Assert.Throws<ArgumentException>(() => ImportComptesConsole.Lire(["--creer-comptes", "c.csv", "--auteur", "A", "--adresse-ecrans", "http://x.invalid"]));
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Console_creer_comptes_tout_ou_rien_sur_une_base_jetable()
     {
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;   // pas de serveur, de psql ou de droit CREATEDB : rien à vérifier ici
+        Assert.NotNull(base_);
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var dossier = Path.Combine(Path.GetTempPath(), "pharma_import_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dossier);

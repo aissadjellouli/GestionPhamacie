@@ -145,10 +145,13 @@ chiffrement résistant au quantique.
 
 ### Variables d'environnement de l'API (système, scope Machine)
 
+Les deux secrets (`Jwt:Cle`, `ConnectionStrings:Pharmacie`) ne sont **plus** des variables machine : fichier protégé, voir « Secrets du serveur » après ce tableau.
+
 | Variable | Obligatoire | Exemple (à remplacer) | Rôle |
 | --- | --- | --- | --- |
-| `ConnectionStrings__Pharmacie` | oui | `Host=localhost;Port=5432;Database=<base>;Username=pharma_app;Password=<mot de passe>` | Connexion à la base. Pas de caractère « ; » dans le mot de passe |
-| `Jwt__Cle` | oui | 64 caractères minimum, aléatoire | Signature des connexions. Refus si absente ou trop courte |
+| `ConnectionStrings:Pharmacie` | oui | `Host=localhost;Port=5432;Database=<base>;Username=pharma_app;Password=<mot de passe>` | Connexion à la base. Pas de caractère « ; » dans le mot de passe. **Fichier protégé** `secrets-serveur.dat` (`Pharma.Api.exe --definir-secret`), plus de variable machine : voir « Secrets du serveur » ci-dessous |
+| `Jwt:Cle` | oui | 64 caractères minimum, aléatoire | Signature des connexions. Refus si absente ou trop courte. **Fichier protégé** (même fichier) |
+| `Jwt__DureeSansPosteHeures` | non | absent (= `Jwt__DureeHeures`, 12) | Durée du jeton de la page mobile (aucun poste lié) ; à fixer par le titulaire |
 | `Chifa__DossierExport` | oui | `<dossier d'export de CHIFA-Officine sur ce PC>` | Par défaut `D:\CHIFA_OFFICINE\CNAS_SIGNED` : **à remplacer** |
 | `Ged__Dossier` | non | `C:\ProgramData\PharmaOfficine\GED` (défaut) | Dossier de tous les documents |
 | `Ged__RetentionSauvegardesJours` | non | `7` (défaut) | Conservation (en jours) des copies de base dans `GED\Sauvegardes`, si le titulaire n'a pas fixé la sienne dans Administration, Sauvegardes. Distinct du nombre de sauvegardes gardées sur le disque externe (14 par défaut) |
@@ -160,11 +163,39 @@ chiffrement résistant au quantique.
 | `SuperAdmin:Fichier` | non | `C:\ProgramData\PharmaOfficine\super-admin.dat` (défaut) | Compte super admin |
 | `Integrite:FichierCle` | non | `C:\ProgramData\PharmaOfficine\cle-integrite.dat` (défaut) | Clé de scellement |
 
+### Secrets du serveur, compte du service et sécurité de l'API locale (revue du 2026-11-29)
+
+**Secrets : un fichier protégé, plus de variable machine.** La clé des jetons (`Jwt:Cle`) et la chaîne de connexion (`ConnectionStrings:Pharmacie`, avec le mot de passe de la base) sont rangées dans `C:\ProgramData\PharmaOfficine\secrets-serveur.dat` : fichier chiffré par DPAPI (portée machine, comme `super-admin.dat`), dont les droits sont limités au système, aux administrateurs et, si on le règle, au compte du service de l'API. Une variable d'environnement « machine » est lisible par tout compte du PC : elle ne sert plus à ces deux secrets.
+
+| Commande (invite en administrateur, sur le PC serveur) | Rôle |
+| --- | --- |
+| `"<valeur>" \| Pharma.Api.exe --definir-secret Jwt:Cle` (ou `ConnectionStrings:Pharmacie`) | Écrit un secret. La valeur est lue sur l'entrée standard : jamais en argument, jamais affichée |
+| `Pharma.Api.exe --verifier-secrets` | Contrôle le fichier : présence, longueur de la clé, hôte et base de la chaîne ; jamais une valeur ni le mot de passe |
+| `Pharma.Api.exe --migrer-secrets` | Copie `Jwt__Cle` et `ConnectionStrings__Pharmacie` (variables du processus, puis variables machine) dans le fichier. Ne retire rien : voir le script ci-dessous |
+| `scripts\mep\migrer-secrets-serveur.ps1` | Migration complète d'un PC déjà installé : copie, contrôle, **puis** retrait des variables machine ; `-Redemarrer` relance le service et contrôle `/api/healthcheck` |
+
+- **Ordre de lecture au démarrage** : une variable d'environnement encore présente (`Jwt__Cle`, `ConnectionStrings__Pharmacie`) l'emporte, avec un avertissement dans le journal du serveur (« lue dans une variable d'environnement … ») ; sinon le fichier ; sinon `appsettings` (poste de développement seulement). Une installation ancienne continue donc de démarrer avant sa migration.
+- **Postes déjà installés** : lancer une fois `scripts\mep\migrer-secrets-serveur.ps1 -Redemarrer` sur le PC serveur, sur le 2e serveur et sur le PC de secours (officine fermée). Vérifier ensuite que le journal ne contient plus l'avertissement.
+- **Aucune session Windows d'employé sur le PC serveur.** DPAPI en portée machine déchiffre pour tout compte local : ce sont les droits du fichier qui protègent les secrets, et un compte Windows ouvert par un employé (ou un compte administrateur partagé) les rend accessibles. Le PC serveur ne sert qu'au serveur : pas de session de caisse ni de messagerie, un compte administrateur **nominatif** pour le technicien, session fermée après chaque intervention.
+- **Sauvegarde** : le fichier ne se lit que sur ce PC (DPAPI machine) ; la clé des jetons et le mot de passe de la base restent **au coffre**, pour reconstruire un serveur.
+
+**Compte du service : compte virtuel, pas LocalSystem.** Le service « PharmaOfficine API » tourne sous `NT SERVICE\PharmaOfficine API` : un compte sans mot de passe, qui n'a que les droits donnés (modification de `C:\ProgramData\PharmaOfficine` et de `C:\Logs\PharmaOfficine\Api`, plus les dossiers réglés ailleurs : GED, sauvegardes, export CHIFA). Après `New-Service`, lancer `scripts\mep\passer-api-compte-service.ps1 -DossiersEnPlus <dossiers réglés ailleurs> -Redemarrer` (`-WhatIf` pour voir sans rien faire ; `-Annuler` remet LocalSystem). Contrôles à faire après le premier démarrage : `/api/healthcheck`, **Administration › Mon offre** (la clé de ce serveur doit rester lisible : elle a été créée avec les droits système et administrateurs seulement), une sauvegarde manuelle, un document dans la GED, la synchronisation.
+
+**En-têtes de sécurité de l'API locale.** Toutes les réponses portent `X-Content-Type-Options: nosniff` et `Referrer-Policy: no-referrer` ; la page du scanner mobile et les fichiers statiques portent `Content-Security-Policy: default-src 'self'` (scripts, styles, polices et images du serveur seulement, aucun cadre) ; les routes `/api` portent `default-src 'none'; frame-ancestors 'none'`. La page mobile n'a ni script ni style en ligne.
+
+**`/api/healthcheck`.** Un appel **anonyme venu du réseau** ne reçoit que `statut` et `heure`. Le détail (`ecarte`, `serveurRetenu`, `role`) est rendu à un appel authentifié (jeton valide), à un poste prouvé par sa signature (la vigie du poste sonde aussi sans employé connecté) et à un appel local au PC serveur (scripts de bascule et de contrôle : `localhost`). Un contrôle à distance (supervision) doit donc se contenter de `statut`, ou s'authentifier.
+
+**Poste : HTTPS seulement hors du PC serveur.** Le poste refuse une adresse `http://` qui n'est pas celle du PC lui-même (`localhost`, `127.0.0.1`, `::1`), dans `poste.json` (`AdresseApi`, `AdresseApiSecours`), dans `PHARMA_API` et dans l'écran Administration › Imprimantes et poste : message « Adresse en http:// refusée … », le poste ne démarre pas avec une adresse refusée. Écrire `https://<serveur>:5443/`.
+
+**Jeton de la page mobile.** Le jeton d'un employé connecté depuis le téléphone ne tient à aucun poste : sa durée peut être réduite par `Jwt__DureeSansPosteHeures` (absent : même durée que `Jwt__DureeHeures`, 12 h) et « Se déconnecter » le révoque côté serveur (liste en mémoire, vidée au redémarrage de l'API ; sans effet sur l'autre serveur).
+
+**Connexion : blocage par identifiant et adresse.** Cinq mots de passe faux bloquent la paire « identifiant + adresse du client » cinq minutes ; le titulaire n'est donc plus verrouillé sur son poste par des essais venus d'ailleurs. Chaque blocage est inscrit au journal (« Connexion bloquée », alerte du titulaire).
+
 Côté postes :
 
 | Variable | Où | Valeur |
 | --- | --- | --- |
-| `PHARMA_API` | chaque poste | `https://<serveur>:5443/` (HTTPS, obligatoire sauf sur le PC serveur) |
+| `PHARMA_API` | chaque poste | `https://<serveur>:5443/` (HTTPS, obligatoire sauf sur le PC serveur ; `http://` hors `localhost` est refusé par le poste) |
 | `PHARMA_POSTE` | chaque poste | un nom **différent** par poste, ex. `Caisse 1`, `Caisse 2` (c'est le tiroir de la caisse) |
 
 Côté serveur central (outils d'administration) : voir parcours E, étape 3.2.
@@ -353,30 +384,30 @@ Un seul script enchaîne tout dans le bon ordre, avec des contrôles : `scripts\
 - [ ] **4.3** Copier le dossier `scripts` **de la livraison** (`<dossier de livraison>\scripts`, créé à l'étape 4.1) sur le PC serveur ; **jamais le dossier `scripts` du dépôt** (scripts de développement, versions commentées). **Où** : PC serveur. **Compte** : administrateur Windows. Il contient `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1`, `mep\` (création et mise à jour de la base de l'officine) et `second-serveur\`. **[À CONFIRMER : dossier de destination officiel sur le PC serveur, par exemple `C:\Program Files\PharmaOfficine\scripts`.]**
   - Ces scripts **ne sont pas** dans le dossier publié de l'API.
 
-- [ ] **4.4** Régler les variables d'environnement de l'API. **Où** : PC serveur. **Compte** : administrateur Windows.
-  Ouvrir une **nouvelle** fenêtre PowerShell en administrateur. Remplacer les valeurs `<...>` :
-  ```powershell
-  [Environment]::SetEnvironmentVariable("ConnectionStrings__Pharmacie", "Host=localhost;Port=5432;Database=<base>;Username=pharma_app;Password=<mot de passe pharma_app>", "Machine")
-  [Environment]::SetEnvironmentVariable("Chifa__DossierExport", "<dossier d'export de CHIFA-Officine>", "Machine")
-  ```
-  Générer la clé de signature (64 caractères minimum, 72 ici). La noter au coffre, puis la coller dans la commande suivante :
+- [ ] **4.4** Enregistrer les secrets de l'API (fichier protégé) et régler `Chifa__DossierExport`. **Où** : PC serveur. **Compte** : administrateur Windows. **Aucune session Windows d'employé sur ce PC** (voir « Secrets du serveur »).
+  Ouvrir une **nouvelle** fenêtre PowerShell en administrateur. La clé des jetons et la chaîne de connexion (avec le mot de passe de la base) vont dans `C:\ProgramData\PharmaOfficine\secrets-serveur.dat` (DPAPI machine, droits limités), **jamais en variable d'environnement**. La valeur passe par l'entrée standard de l'API : ni argument visible dans la liste des processus, ni fichier. Générer la clé de signature (64 caractères minimum, 72 ici) :
   ```powershell
   $alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
   $octets = New-Object byte[] 72
   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($octets)
-  -join ($octets | ForEach-Object { $alphabet[$_ % $alphabet.Length] })
+  $cle = -join ($octets | ForEach-Object { $alphabet[$_ % $alphabet.Length] })
+  $cle      # à noter au coffre maintenant, puis effacer l'écran (Clear-Host)
   ```
+  Enregistrer la clé et la chaîne de connexion (remplacer les valeurs `<...>`) :
   ```powershell
-  [Environment]::SetEnvironmentVariable("Jwt__Cle", "<clé générée>", "Machine")
+  $exe = "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe"
+  $cle | & $exe --definir-secret Jwt:Cle
+  $mdp = Read-Host "Mot de passe de pharma_app" -AsSecureString
+  $clair = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($mdp))
+  "Host=localhost;Port=5432;Database=<base>;Username=pharma_app;Password=$clair" | & $exe --definir-secret ConnectionStrings:Pharmacie
+  $cle = $null; $clair = $null
+  & $exe --verifier-secrets
+  [Environment]::SetEnvironmentVariable("Chifa__DossierExport", "<dossier d'export de CHIFA-Officine>", "Machine")
   ```
   - **Ne jamais** mettre la clé ou le mot de passe dans `appsettings.json`, dans le dépôt, ni dans un courriel.
-  - **Vérifier** sans afficher les secrets :
-    ```powershell
-    [Environment]::GetEnvironmentVariable("Jwt__Cle", "Machine").Length    # doit être 64 ou plus
-    [Environment]::GetEnvironmentVariable("ConnectionStrings__Pharmacie", "Machine") -ne $null
-    ```
-  - **Attendu** : `True`, et un nombre ≥ 64.
-  - **Si échec** : les variables ne sont pas vues par l'API tant qu'elle n'a pas été redémarrée (étape 4.7 : le service se lance avec les variables système).
+  - **Attendu** : `Jwt:Cle : présente (72 caractères), empreinte …` et `ConnectionStrings:Pharmacie : présente (hôte localhost, base <base>)`. Jamais une valeur.
+  - **Si échec** : « Refusé : … (invite de commandes en administrateur ?) » : relancer en administrateur. « la clé des jetons doit être aléatoire, d'au moins 64 caractères » : régénérer. L'API ne lit le fichier qu'à son démarrage (étape 4.7).
+  - **Installation déjà faite avec des variables machine** : `scripts\mep\migrer-secrets-serveur.ps1` (voir « Secrets du serveur »).
 
 - [ ] **4.5** Régler les réglages facultatifs (seulement si besoin). **Où** : PC serveur. **Compte** : administrateur Windows. Mêmes commandes que 4.4 (`SetEnvironmentVariable`, scope `Machine`) :
   - `Ged__Dossier` : dossier unique des documents (défaut `C:\ProgramData\PharmaOfficine\GED`) ;
@@ -435,7 +466,8 @@ Un seul script enchaîne tout dans le bon ordre, avec des contrôles : `scripts\
   ```
   - **Attendu** : `Status : Running`.
   - Les guillemets autour du chemin sont **obligatoires** (le chemin contient des espaces). Les versions précédentes de ce manuel donnaient une commande `sc.exe` sans ces guillemets : elle était fausse.
-  - **Si échec** : le service se ferme aussitôt. Lire le journal du serveur (voir « Dépannage » en annexe) : le message « Démarrage refusé : l'API écoute en HTTP (non chiffré) » signifie que l'étape 4.6 n'est pas faite. Un message sur `Jwt:Cle` signifie que la variable (4.4) est absente ou trop courte.
+  - **Compte du service** (revue du 2026-11-29) : `New-Service` crée le service sous LocalSystem. Le passer sous le compte virtuel `NT SERVICE\PharmaOfficine API`, avec ses droits, **avant l'ouverture** : `.\scripts\mep\passer-api-compte-service.ps1 -Redemarrer` (voir « Secrets du serveur, compte du service »). Contrôler ensuite Administration › Mon offre (clé de ce serveur) ; retour arrière : `-Annuler`.
+  - **Si échec** : le service se ferme aussitôt. Lire le journal du serveur (voir « Dépannage » en annexe) : le message « Démarrage refusé : l'API écoute en HTTP (non chiffré) » signifie que l'étape 4.6 n'est pas faite. Un message sur `Jwt:Cle` signifie que la clé (4.4, `--verifier-secrets`) est absente ou trop courte.
 
 - [ ] **4.7 bis** Créer la **clé de ce serveur** pour l'offre et relever son **empreinte** (décision du titulaire du 2026-11-27, point 5). **Où** : PC serveur. **Compte** : administrateur Windows (invite de commandes « en tant qu'administrateur »).
   ```powershell
@@ -686,7 +718,7 @@ Les publications étant autonomes (.NET inclus), Windows Update ne corrige **pas
     ```
     - Publication de l'API et du poste, et nettoyage de la copie livrée (voir 4.1).
   - Copier `<dossier de livraison>` (les scripts numérotés y sont **à plat** dans `Api\database\`, l'init dans `Api\database\init\` : `Pharma.Api.csproj`), dossier `scripts` de la livraison compris, sur la clé USB (plus le dossier `scripts` du dépôt). Les scripts d'administrateur (`111b`, `163b`, `166b`) sont dans `Api\database\init\` du dossier publié : rien à copier à part.
-  - **Attendu** : `Api\Pharma.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`184_wilayas_orthographe_jo.sql` à ce jour : le numéro le plus haut de `database\migration` du dépôt), `Api\database\init\111b_roles_integrite.sql` et `Poste\Pharma.Desktop.exe` sont présents sur la clé.
+  - **Attendu** : `Api\Pharma.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`185_reseau_commentaires_localisation.sql` à ce jour : le numéro le plus haut de `database\migration` du dépôt), `Api\database\init\111b_roles_integrite.sql` et `Poste\Pharma.Desktop.exe` sont présents sur la clé.
 - [ ] **2.** Si l'officine est synchronisée avec le serveur central : **mettre le serveur central à jour d'abord** (parcours E, étape 10), puis l'officine.
 - [ ] **3.** Arrêter le service. **Où** : PC serveur. **Compte** : administrateur Windows. Le script de l'étape 4 refuse de travailler si le service tourne.
   ```powershell
@@ -845,13 +877,13 @@ Scripts (dans `scripts\second-serveur\`, à copier sur les deux serveurs avec `c
   - Fichier produit : `cle-scellement-AAAAMMJJ-<empreinte>.pocle` (protégé par le mot de passe). La clé n'est jamais en clair.
   - Ranger la clé USB **au coffre** et le mot de passe **à part**.
 
-- [ ] **7.** 2e serveur : mêmes variables que le principal. **Où** : 2e serveur. **Compte** : administrateur Windows.
-  - `ConnectionStrings__Pharmacie` : `Host=localhost` (la base locale), même compte `pharma_app`, même mot de passe.
-  - `Jwt__Cle` : **la même valeur** que le principal (transmise au coffre, jamais par courriel).
-    - **Contrôle par empreinte** (bascule, vague 2) : sur le principal, `Pharma.Api.exe --empreinte-jeton` affiche 16 caractères (jamais la clé). Le script `initialiser-second-serveur.ps1 -EmpreinteJetonPrincipal <ces 16 caractères>` demande la clé **masquée**, la compare et **s'arrête** si elle diffère ; sinon il l'enregistre en variable machine `Jwt__Cle`. Contrôle ensuite possible avec `verifier-second-serveur.ps1`. Sans clé commune, la bascule se fait sans reconnexion des postes, le retrait et le relais sont impossibles ; en marche, une alerte au titulaire le signale (« clés des jetons différentes »).
+- [ ] **7.** 2e serveur : mêmes secrets et variables que le principal. **Où** : 2e serveur. **Compte** : administrateur Windows. Aucune session Windows d'employé sur ce PC.
+  - `ConnectionStrings:Pharmacie` (fichier protégé, `"Host=localhost;…" | Pharma.Api.exe --definir-secret ConnectionStrings:Pharmacie`, comme à l'étape 4.4) : `Host=localhost` (la base locale), même compte `pharma_app`, même mot de passe.
+  - `Jwt:Cle` : **la même valeur** que le principal (transmise au coffre, jamais par courriel).
+    - **Contrôle par empreinte** (bascule, vague 2) : sur le principal, `Pharma.Api.exe --empreinte-jeton` affiche 16 caractères (jamais la clé). Le script `initialiser-second-serveur.ps1 -EmpreinteJetonPrincipal <ces 16 caractères>` demande la clé **masquée**, la compare et **s'arrête** si elle diffère ; sinon il l'enregistre dans le fichier protégé des secrets (`Pharma.Api.exe --definir-secret Jwt:Cle`, valeur sur l'entrée standard). Contrôle ensuite possible avec `verifier-second-serveur.ps1`. Sans clé commune, la bascule se fait sans reconnexion des postes, le retrait et le relais sont impossibles ; en marche, une alerte au titulaire le signale (« clés des jetons différentes »).
   - `Chifa__DossierExport` : propre à ce PC (étape 4.4 du parcours A).
   - **Ne pas** régler `AutoriserHttpReseau`.
-  - Vérifier la longueur de `Jwt__Cle` (64 ou plus) comme à l'étape 4.4 du parcours A.
+  - Vérifier la clé avec `Pharma.Api.exe --verifier-secrets` (64 caractères ou plus) comme à l'étape 4.4 du parcours A.
 
 - [ ] **8.** 2e serveur : certificat HTTPS, **signé par la même autorité que le PC serveur**. Les postes et téléphones lui font déjà confiance (parcours A, étapes 5.4 et 6.2) : **rien à réinstaller sur les postes**. Aucune autorité n'est créée sur le 2e serveur. Clé USB branchée (ici `E:\`). Prérequis : parcours A, étape 4.6 fait (autorité créée et PFX au coffre).
 
@@ -1026,12 +1058,13 @@ Les copies ne sont **pas chiffrées** : les ranger comme les sauvegardes (accès
   ```
   Créer aussi le rôle `pharma_proprietaire` (sans connexion) : `CREATE ROLE pharma_proprietaire NOLOGIN;`. **[À CONFIRMER : la restauration rejoue les propriétaires des objets ; les rôles doivent exister avant la restauration.]**
 - [ ] **4.** API à la **même version** que le PC serveur, dans `C:\Program Files\PharmaOfficine\Api` (parcours A, étape 4.1 et 4.2). **Où** : PC de secours. **Compte** : administrateur Windows.
-- [ ] **5.** Variables de l'API (parcours A, étape 4.4) : `ConnectionStrings__Pharmacie` (base `<base>`, même compte, même mot de passe), `Jwt__Cle` **[À CONFIRMER : même valeur que le PC serveur ? Sinon, reconnexion obligatoire après bascule.]**, `Chifa__DossierExport` propre à ce PC.
+- [ ] **5.** Secrets et variables de l'API (parcours A, étape 4.4, fichier protégé) : `ConnectionStrings:Pharmacie` (base `<base>`, même compte, même mot de passe), `Jwt:Cle` **[À CONFIRMER : même valeur que le PC serveur ? Sinon, reconnexion obligatoire après bascule.]**, `Chifa__DossierExport` propre à ce PC.
 - [ ] **6.** Certificat HTTPS du PC de secours : **la même autorité** que le PC serveur (aucune autorité n'est créée sur le PC de secours, rien à réinstaller sur les postes). Deux temps, comme pour le 2e serveur (parcours C, étape 8) : **6a** sur le PC serveur, génération du certificat du PC de secours ; **6b** sur le PC de secours, import. Voir ces deux sous-étapes à l'étape 8 du parcours C, en remplaçant « 2e serveur » par « PC de secours » ; fichier conseillé : `E:\certificat-secours.pfx`, noms et adresses : ceux que les postes saisiront dans « PC de secours » (étape 13). **Où** : PC serveur (6a) puis PC de secours (6b). **Compte** : administrateur Windows.
   - Le script `basculer-pc-secours.ps1` (procédure F2) affiche les adresses du PC de secours en `https://<IP>:5443/` : cette IP doit figurer dans le certificat.
 - [ ] **7.** Service de l'API : créer, puis **arrêter et passer en démarrage manuel** (la bascule le démarre). **Où** : PC de secours. **Compte** : administrateur Windows.
   ```powershell
   New-Service -Name "PharmaOfficine API" -BinaryPathName '"C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe"' -DisplayName "PharmaOfficine API" -StartupType Manual
+  .\scripts\mep\passer-api-compte-service.ps1     # compte virtuel NT SERVICE\PharmaOfficine API (sans -Redemarrer : le service reste arrêté)
   Get-Service "PharmaOfficine API"
   ```
   - **Attendu** : `Stopped`.
@@ -1672,7 +1705,8 @@ Cocher tout avant le jour J.
 - [ ] Onduleur branché, PC serveur allumé en permanence, mise en veille désactivée
 - [ ] PostgreSQL : service démarré automatiquement ; 5432 écouté seulement sur `127.0.0.1` (parcours A, étape 2.4)
 - [ ] Base : `schema.sql`, `083`, `seed_referentiel.sql`, `111b` faits, `objets_encore_a_pharma_app = 0`
-- [ ] Variables de l'API réglées (`ConnectionStrings__Pharmacie`, `Jwt__Cle` ≥ 64, `Chifa__DossierExport`)
+- [ ] Secrets de l'API dans le fichier protégé (`Pharma.Api.exe --verifier-secrets` : clé ≥ 64, base visée ; aucune variable `Jwt__Cle` ni `ConnectionStrings__Pharmacie` restante), `Chifa__DossierExport` réglée
+- [ ] Service de l'API sous `NT SERVICE\PharmaOfficine API` (`passer-api-compte-service.ps1`), aucune session Windows d'employé sur le PC serveur
 - [ ] Certificat HTTPS créé ; `appsettings.Https.json` présent ; règle de pare-feu 5443 active
 - [ ] PFX de l'autorité au coffre (hors ligne, seconde copie ailleurs), phrase de passe notée à part ; empreinte de l'autorité notée
 - [ ] Service `PharmaOfficine API` en démarrage automatique et `Running`

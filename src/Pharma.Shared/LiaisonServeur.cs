@@ -62,11 +62,20 @@ public static class LiaisonServeur
 /// <summary>Contrôle des adresses d'API saisies sur un poste (poste.json).</summary>
 public static class AdresseApiPoste
 {
-    /// <summary>Adresse absolue http ou https ; sinon message d'erreur (bloquant). Vide : accepté.</summary>
-    public static string? Controler(string? adresse) =>
-        string.IsNullOrWhiteSpace(adresse) ? null
-        : Uri.TryCreate(adresse.Trim(), UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? null
-        : "Adresse invalide : saisissez par exemple https://<serveur>:5443/ (http://localhost:5080/ n’est permis que sur le PC serveur lui-même).";
+    public const string MessageHttpRefuse = "Adresse en http:// refusée : hors du PC serveur lui-même, le poste n’accepte que https://<serveur>:5443/ "
+                                            + "(mots de passe et jetons ne doivent jamais circuler en clair sur le réseau de l’officine). http://localhost:5080/ n’est permis que sur le PC serveur lui-même.";
+
+    /// <summary>Adresse http:// qui ne vise pas le PC lui-même (localhost, 127.0.0.1, ::1) : refusée par le poste.</summary>
+    public static bool EstHttpHorsLocal(Uri adresse) => adresse.Scheme == Uri.UriSchemeHttp && !adresse.IsLoopback;
+
+    /// <summary>Adresse absolue https, ou http sur le PC lui-même ; sinon message d'erreur (bloquant). Vide : accepté.</summary>
+    public static string? Controler(string? adresse)
+    {
+        if (string.IsNullOrWhiteSpace(adresse)) return null;
+        if (!Uri.TryCreate(adresse.Trim(), UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https"))
+            return "Adresse invalide : saisissez par exemple https://<serveur>:5443/ (http://localhost:5080/ n’est permis que sur le PC serveur lui-même).";
+        return EstHttpHorsLocal(u) ? MessageHttpRefuse : null;
+    }
 
     /// <summary>
     /// Avertissement (non bloquant) pour une adresse http:// qui n'est pas celle du PC lui-même : le réseau de l'officine est en HTTPS seul,

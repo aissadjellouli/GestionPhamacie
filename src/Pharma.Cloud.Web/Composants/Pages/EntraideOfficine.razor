@@ -1,6 +1,7 @@
 @page "/mes-officines/{Id:guid}/entraide"
 @inject DepotEcrans Depot
 @inject CodesAffiches Codes
+@inject SaisiesGardees Saisies
 
 <PageTitle>Réseaux d'entraide · écrans du central</PageTitle>
 
@@ -14,17 +15,16 @@
             <h1>Réseaux d'entraide</h1>
             <p class="sous-titre">Réseaux nommés par leurs membres : entraide seulement, entrée si tous les membres acceptent.</p>
         </div>
+        @* Propositions de design n° 5 et 6 : un seul bouton d'action visible, le lien secondaire dans « Plus » ; le code se demande
+           dans chaque formulaire (« Envoyer un code »), plus en haut de page *@
         <div class="actions">
-            @if (!Refuse)
-            {
-                <DemandeCode Retour="@($"/mes-officines/{Id}/entraide?onglet={Onglet}")" />
-            }
             <a class="btn btn-contour" href="@($"mes-officines/{Id}/entraide-liste")">Réseaux publics</a>
-            <a class="btn btn-contour" href="@($"mes-officines/{Id}/reseaux")">Réseaux par défaut</a>
-            <a class="btn btn-contour" href="mes-officines">Mes officines</a>
+            <MenuPlus>
+                <a href="@($"mes-officines/{Id}/reseaux")">Réseaux par défaut</a>
+            </MenuPlus>
         </div>
     </div>
-    <Message Erreur="@Erreur" Ok="@Ok" />
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
     @if (Refuse)
     {
         <Message Erreur="entraide_refuse" />
@@ -57,6 +57,12 @@
         @switch (Onglet)
         {
             case "demandes":
+                @if (Demandes.Lignes.Count == 0)
+                {
+                    <EtatVide Contenu="@EtatsVides.AucuneDemande(Id)" />
+                }
+                else
+                {
                 <div class="tableau-cadre">
                     <table class="tableau tableau-serre tableau-central">
                         <thead>
@@ -82,9 +88,6 @@
                         </tbody>
                     </table>
                 </div>
-                @if (Demandes.Lignes.Count == 0)
-                {
-                    <p class="vide">Aucune demande ouverte ni close depuis 30 jours.</p>
                 }
                 <section class="panneau" aria-labelledby="t-repondre">
                     <h2 id="t-repondre">Répondre à une demande reçue</h2>
@@ -96,26 +99,24 @@
                     {
                         <form method="post" action="@($"actions/mes-officines/{Id}/entraide-repondre")" class="formulaire-action">
                             <AntiforgeryToken />
+                            <SoumissionParDefaut />
                             <div class="champ">
                                 <label for="demande" class="requis">Demande</label>
                                 <select id="demande" name="demande" required>
                                     @foreach (var (demande, libelle) in RecuesOuvertes)
                                     {
-                                        <option value="@demande">@libelle</option>
+                                        <option value="@demande" selected="@Saisie.Choisi("entraide-repondre", "demande", demande.ToString())">@libelle</option>
                                     }
                                 </select>
                             </div>
                             <div class="champ">
                                 <label for="reponse" class="requis">Réponse</label>
                                 <select id="reponse" name="reponse" required>
-                                    <option value="accepter">Accepter l'entrée</option>
-                                    <option value="refuser">Refuser l'entrée</option>
+                                    <option value="accepter" selected="@Saisie.Choisi("entraide-repondre", "reponse", "accepter")">Accepter l'entrée</option>
+                                    <option value="refuser" selected="@Saisie.Choisi("entraide-repondre", "reponse", "refuser")">Refuser l'entrée</option>
                                 </select>
                             </div>
-                            <div class="champ">
-                                <label for="code-reponse" class="requis">Code de confirmation reçu</label>
-                                <input id="code-reponse" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                            </div>
+                            <ChampCode Id="code-reponse" Formulaire="entraide-repondre" Retour="@RetourPage" Saisie="@Saisie" />
                             <div class="actions">
                                 <button type="submit" class="btn btn-principal">Répondre</button>
                             </div>
@@ -130,21 +131,19 @@
                         <h2 id="t-creer">Créer un réseau d'entraide</h2>
                         <form method="post" action="@($"actions/mes-officines/{Id}/entraide-creer")" class="formulaire-action">
                             <AntiforgeryToken />
+                            <SoumissionParDefaut />
                             <div class="champ champ-large">
                                 <label for="intitule" class="requis">Intitulé (3 à 60 caractères)</label>
-                                <input id="intitule" name="intitule" type="text" minlength="3" maxlength="60" autocomplete="off" required />
+                                <input id="intitule" name="intitule" type="text" minlength="3" maxlength="60" autocomplete="off" required value="@Saisie.Texte("entraide-creer", "intitule")" />
                             </div>
                             <div class="champ">
                                 <label for="visibilite" class="requis">Visibilité</label>
                                 <select id="visibilite" name="visibilite" required>
-                                    <option value="public">Public : visible des autres pharmaciens</option>
-                                    <option value="prive">Privé : entrée sur invitation seulement</option>
+                                    <option value="public" selected="@Saisie.Choisi("entraide-creer", "visibilite", "public")">Public : visible des autres pharmaciens</option>
+                                    <option value="prive" selected="@Saisie.Choisi("entraide-creer", "visibilite", "prive")">Privé : entrée sur invitation seulement</option>
                                 </select>
                             </div>
-                            <div class="champ">
-                                <label for="code-creer" class="requis">Code de confirmation reçu</label>
-                                <input id="code-creer" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                            </div>
+                            <ChampCode Id="code-creer" Formulaire="entraide-creer" Retour="@RetourPage" Saisie="@Saisie" />
                             <div class="actions">
                                 <button type="submit" class="btn btn-principal">Créer</button>
                             </div>
@@ -160,14 +159,13 @@
                         <h2 id="t-rejoindre">Rejoindre avec un code d'invitation</h2>
                         <form method="post" action="@($"actions/mes-officines/{Id}/entraide-rejoindre")" class="formulaire-action">
                             <AntiforgeryToken />
+                            <SoumissionParDefaut />
+                            @* Le code d'invitation est un code : il n'est jamais gardé (à ressaisir, comme le code de confirmation) *@
                             <div class="champ">
                                 <label for="invitation" class="requis">Code d'invitation reçu</label>
                                 <input id="invitation" name="invitation" type="text" maxlength="20" autocomplete="off" placeholder="XXXX-XXXX-XXXX" required />
                             </div>
-                            <div class="champ">
-                                <label for="code-rejoindre" class="requis">Code de confirmation reçu</label>
-                                <input id="code-rejoindre" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                            </div>
+                            <ChampCode Id="code-rejoindre" Formulaire="entraide-rejoindre" Retour="@RetourPage" Saisie="@Saisie" />
                             <div class="actions">
                                 <button type="submit" class="btn btn-principal">Demander l'entrée</button>
                             </div>
@@ -181,6 +179,12 @@
                 </div>
                 break;
             default:
+                @if (Reseaux.Lignes.Count == 0)
+                {
+                    <EtatVide Contenu="@EtatsVides.SansReseauEntraide(Id, CharteSignee, "reseaux")" />
+                }
+                else
+                {
                 <div class="tableau-cadre">
                     <table class="tableau tableau-serre tableau-central">
                         <thead>
@@ -204,12 +208,6 @@
                         </tbody>
                     </table>
                 </div>
-                @if (Reseaux.Lignes.Count == 0)
-                {
-                    <p class="vide">L'officine n'est membre d'aucun réseau d'entraide : créez-en un ou rejoignez-en un (onglet « Nouveau »).</p>
-                }
-                else
-                {
                     <div class="ordres-titulaire">
                         @foreach (var (action, titre, bouton, classe) in new[] { ("entraide-inviter", "Inviter une pharmacie", "Créer un code", "btn-principal"),
                                                                                  ("entraide-quitter", "Quitter un réseau", "Quitter", "btn-contour") })
@@ -218,19 +216,17 @@
                                 <h2 id="@($"t-{action}")">@titre</h2>
                                 <form method="post" action="@($"actions/mes-officines/{Id}/{action}")" class="formulaire-action">
                                     <AntiforgeryToken />
+                                    <SoumissionParDefaut />
                                     <div class="champ">
                                         <label for="@($"reseau-{action}")" class="requis">Réseau</label>
                                         <select id="@($"reseau-{action}")" name="reseau" required>
                                             @foreach (var l in Reseaux.Lignes)
                                             {
-                                                <option value="@Reseaux.Valeur(l, "reseau_id")">@Reseaux.Valeur(l, "intitule")</option>
+                                                <option value="@Reseaux.Valeur(l, "reseau_id")" selected="@Saisie.Choisi(action, "reseau", $"{Reseaux.Valeur(l, "reseau_id")}")">@Reseaux.Valeur(l, "intitule")</option>
                                             }
                                         </select>
                                     </div>
-                                    <div class="champ">
-                                        <label for="@($"code-{action}")" class="requis">Code de confirmation reçu</label>
-                                        <input id="@($"code-{action}")" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                                    </div>
+                                    <ChampCode Id="@($"code-{action}")" Formulaire="@action" Retour="@RetourPage" Saisie="@Saisie" />
                                     <div class="actions">
                                         <button type="submit" class="btn @classe">@bouton</button>
                                     </div>
@@ -249,6 +245,11 @@
     [CascadingParameter] private HttpContext? Contexte { get; set; }
     [SupplyParameterFromQuery(Name = "onglet")] private string? OngletDemande { get; set; }
     [SupplyParameterFromQuery(Name = "ref")] private string? Reference { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    // Revue I7 : saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private string RetourPage => $"/mes-officines/{Id}/entraide?onglet={Onglet}";
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
 
@@ -278,6 +279,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         Charte = await Depot.TitulaireCharteAsync(jeton, Id, Contexte.RequestAborted);
         if (Refuse) return;

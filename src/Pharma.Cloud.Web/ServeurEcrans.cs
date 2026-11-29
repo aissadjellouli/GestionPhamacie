@@ -106,6 +106,9 @@ public static class ServeurEcrans
             copieFichier: fichierEtMail ? new EnvoiCodeFichier(reglages.DossierCodes, horloge) : null));
         builder.Services.AddSingleton(new EpinglageAutorite(reglages.CertificatAutorite));
         builder.Services.AddSingleton<CodesAffiches>();
+        // Revue I7 : saisie des formulaires gardée en mémoire après un refus ou « Envoyer un code » (10 minutes, même session, même page)
+        builder.Services.AddSingleton<SaisiesGardees>();
+        builder.Services.AddSingleton<NomsOfficines>();
         // Script central 040 : import de comptes (aperçu gardé en mémoire), comptes transmis montrés une fois, SMS du mot de passe
         builder.Services.AddSingleton<ApercusImport>();
         builder.Services.AddSingleton<ComptesAffiches>();

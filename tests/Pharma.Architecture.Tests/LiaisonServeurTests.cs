@@ -136,7 +136,7 @@ public class LiaisonServeurTests
     [InlineData("https://192.168.1.20:5443/")]
     [InlineData("https://PC-SECOURS:5443")]
     [InlineData("http://localhost:5080/")]
-    [InlineData("http://192.168.1.20:5080/")]   // valide : seul l'avertissement s'applique, rien n'est bloqué
+    [InlineData("http://127.0.0.1:5080/")]
     public void Adresses_acceptees(string? adresse) => Assert.Null(AdresseApiPoste.Controler(adresse));
 
     [Theory]
@@ -157,12 +157,14 @@ public class LiaisonServeurTests
     [InlineData("http://192.168.1.20:5080/")]
     [InlineData("http://PC-SECOURS:5080")]
     [InlineData(" http://serveur.local:5080/ ")]
-    public void Http_hors_du_pc_serveur_avertit_sans_bloquer(string adresse)
+    public void Http_hors_du_pc_serveur_est_refuse_avec_un_message_clair(string adresse)
     {
-        Assert.Null(AdresseApiPoste.Controler(adresse));
-        var avertissement = AdresseApiPoste.Avertir(adresse)!;
-        Assert.Contains("https://<serveur>:5443/", avertissement);
-        Assert.Contains("http://localhost:5080/", avertissement);
+        var refus = AdresseApiPoste.Controler(adresse)!;
+        Assert.Contains("https://<serveur>:5443/", refus);
+        Assert.Contains("http://localhost:5080/", refus);
+        Assert.Contains("refusée", refus);
+        // L'avertissement reste cohérent (jamais appelé pour une adresse refusée, mais sans effet de bord)
+        Assert.NotNull(AdresseApiPoste.Avertir(adresse));
     }
 
     [Theory]

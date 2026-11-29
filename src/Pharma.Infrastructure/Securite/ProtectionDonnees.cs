@@ -72,9 +72,12 @@ public sealed class ProtectionDpapiMachine : IProtectionDonnees
 /// <summary>Droits des fichiers de secrets : ACL Windows d'origine sous Windows ; ailleurs, lecture et écriture par le seul compte de l'API.</summary>
 public static class FichiersProteges
 {
-    public static void Restreindre(string fichier)
+    public static void Restreindre(string fichier) => Restreindre(fichier, null);
+
+    /// <summary>Droits d'origine, plus la lecture pour les comptes Windows donnés (compte du service de l'API : « NT SERVICE\... »). Sans effet hors Windows.</summary>
+    public static void Restreindre(string fichier, IEnumerable<string>? lecteursSupplementaires)
     {
-        if (OperatingSystem.IsWindows()) CompteSuperAdminFichier.Restreindre(fichier);
+        if (OperatingSystem.IsWindows()) CompteSuperAdminFichier.Restreindre(fichier, lecteursSupplementaires);
         else File.SetUnixFileMode(fichier, UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 

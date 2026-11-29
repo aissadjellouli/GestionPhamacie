@@ -54,7 +54,7 @@ public class ReseauxEcransTests
         {
             var texte = File.ReadAllText(Path.Combine(racine, "Composants", "Pages", page));
             Assert.Equal(Regex.Matches(texte, "<form method=\"post\"").Count, Regex.Matches(texte, "<AntiforgeryToken />").Count);
-            Assert.Contains("name=\"code\"", texte);
+            Assert.Contains("<ChampCode ", texte);   // champ « code » et bouton « Envoyer un code » (design n° 6)
         }
         var actions = File.ReadAllText(Path.Combine(racine, "Points", "ActionsEcrans.cs"));
         Assert.Contains("niveau is \"national\" or \"region\" or \"wilaya\" or \"daira\" or \"commune\"", actions);

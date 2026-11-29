@@ -1066,7 +1066,10 @@ public class RelaisVeilleTests
         {
             "ReseauSecurise.cs", "InterServeurs.cs", "VigieEndpoints.cs", "RelaisOrigineMiddleware.cs", "RelaisVeille.cs", "ProxysInverses.cs", "Program.cs",
             // Liste des postes autorisés : l'adresse ne sert qu'au journal des preuves refusées et au texte de l'alerte, jamais à un privilège
-            "PreuvePosteMiddleware.cs"
+            "PreuvePosteMiddleware.cs",
+            // Détail du healthcheck : local seulement hors relais (ViaRelais refusé) ; connexion : l'adresse (origine authentique, reprise par le relais) ne sert
+            // qu'à partitionner le blocage des essais, jamais à un privilège
+            "DetailSante.cs", "AuthEndpoints.cs"
         };
         var dossier = Path.Combine(Racine(), "src", "Pharma.Api");
         var motif = new Regex(@"RemoteIpAddress|IsLoopback|LocalIpAddress|IPAddress\.Loopback", RegexOptions.Compiled);

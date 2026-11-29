@@ -1,0 +1,32 @@
+@* Champ du code de confirmation (second facteur) avec son propre bouton « Envoyer un code » juste à côté (proposition de design n° 6) :
+   un seul geste au lieu de deux (plus de bouton « Recevoir un code » en haut de page). Le bouton envoie le MÊME formulaire à
+   « actions/code-action » (attribut formaction, HTML seul, sans JavaScript, sans validation des autres champs) : la page se recharge,
+   et la saisie du formulaire (hors code, mot de passe, code d'invitation) revient du serveur (SaisiesGardees, référence « s »).
+   Le formulaire doit commencer par « SoumissionParDefaut » : la touche Entrée valide le formulaire, elle n'envoie pas un code.
+   L'indication du canal reste masquée (« par e-mail à a•••@•••.dz ») et n'apparaît qu'une fois le code envoyé. *@
+<div class="champ champ-code">
+    <input type="hidden" name="formulaire" value="@Formulaire" />
+    <input type="hidden" name="retour" value="@Retour" />
+    <label for="@Id" class="requis">@Libelle</label>
+    <div class="champ-code-ligne">
+        <input id="@Id" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required aria-describedby="@(Indication is null ? null : $"{Id}-aide")" />
+        <button type="submit" class="btn btn-contour" formaction="actions/code-action" formnovalidate title="Le code part par e-mail : valable 5 minutes, usage unique.">Envoyer un code</button>
+    </div>
+    @if (Indication is { } indication)
+    {
+        <span class="detail champ-code-aide" id="@($"{Id}-aide")" role="status">@indication</span>
+    }
+</div>
+
+@code {
+    /// <summary>Identifiant du champ (unique dans la page).</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "code";
+    /// <summary>Identifiant du formulaire gardé (ex. « entraide-creer ») : minuscules, chiffres, tirets.</summary>
+    [Parameter, EditorRequired] public string Formulaire { get; set; } = "";
+    /// <summary>Adresse de la page où revenir après l'envoi (chemin et requête locaux, sans texte saisi).</summary>
+    [Parameter, EditorRequired] public string Retour { get; set; } = "";
+    [Parameter] public SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    [Parameter] public string Libelle { get; set; } = "Code de confirmation reçu";
+
+    private string? Indication => Saisie.IndicationDe(Formulaire);
+}

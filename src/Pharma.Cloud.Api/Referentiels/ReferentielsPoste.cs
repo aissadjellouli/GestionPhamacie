@@ -11,8 +11,33 @@ namespace Pharma.Cloud.Api.Referentiels;
 /// </summary>
 public static class ReferentielsPoste
 {
-    /// <summary>Taille maximale du corps reçu (environ 2 200 lignes de 40 octets en pratique).</summary>
-    public const int OctetsMax = 1_000_000;
+    /// <summary>
+    /// Taille maximale du corps reçu : 110 395 octets mesurés le 2026-11-29 pour les 1 541 communes (environ 72 octets par commune), donc 300 000
+    /// laisse plus de deux fois la taille réelle (test : au moins 2 × 110 395) sans ouvrir la mémoire du serveur à un corps énorme.
+    /// </summary>
+    public const int OctetsMax = 300_000;
+
+    /// <summary>
+    /// Corps lu en flux, par blocs de 8 Kio, et refusé (null) dès que <see cref="OctetsMax"/> est dépassé : jamais de tampon de la taille maximale
+    /// réservé d'avance, et un corps trop gros n'est lu que jusqu'à la limite. Texte UTF-8 ; un octet invalide devient un caractère de
+    /// remplacement (le contrôle du format JSON qui suit le refuse).
+    /// </summary>
+    public static async Task<string?> LireCorpsAsync(Stream flux, CancellationToken ct)
+    {
+        using var memoire = new MemoryStream();
+        var bloc = System.Buffers.ArrayPool<byte>.Shared.Rent(8 * 1024);
+        try
+        {
+            int lus;
+            while ((lus = await flux.ReadAsync(bloc.AsMemory(), ct)) > 0)
+            {
+                if (memoire.Length + lus > OctetsMax) return null;
+                memoire.Write(bloc, 0, lus);
+            }
+        }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(bloc); }
+        return System.Text.Encoding.UTF8.GetString(memoire.GetBuffer(), 0, (int)memoire.Length);
+    }
 
     public static async Task<ReponseEmpreintesReferentielsDto> EmpreintesAsync(NpgsqlDataSource db, Guid officine, string certificat, string empreintesJson,
         CancellationToken ct)

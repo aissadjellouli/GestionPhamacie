@@ -50,11 +50,11 @@ public class RattachementPosteTests
         Assert.NotEqual(code, ComptesDistants.TirerCodeRattachement().Code);
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Officine_du_certificat_reponse_neutre_et_limite_sur_une_base_jetable()
     {
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;   // pas de serveur, de psql ou de droit CREATEDB : rien à vérifier ici
+        Assert.NotNull(base_);
         await using var proprietaire = NpgsqlDataSource.Create(base_.Connexion);
         Guid a, b;
         await using (var cmd = proprietaire.CreateCommand("""

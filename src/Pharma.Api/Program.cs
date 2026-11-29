@@ -18,6 +18,20 @@ var builder = WebApplication.CreateBuilder(args);
 if (ConsoleCleServeur.Concerne(args))
     return ConsoleCleServeur.Executer(args, Pharma.Infrastructure.Systeme.DossiersDonnees.Racine(builder.Configuration["Donnees:Racine"]));
 
+// Racine des données du serveur (Donnees:Racine) : C:\ProgramData\PharmaOfficine sous Windows sans réglage (inchangé),
+// /var/lib/pharmaofficine ailleurs. Hors Windows, un chemin Windows réglé (ex. appsettings.json) est ignoré : défaut sous la racine.
+var dossierPharma = Pharma.Infrastructure.Systeme.DossiersDonnees.Racine(builder.Configuration["Donnees:Racine"]);
+
+// Secrets locaux : DPAPI machine sous Windows sans réglage (inchangé), DataProtection ailleurs (section « Protection »)
+var protectionDonnees = ProtectionDataProtection.Choisir(builder.Configuration.GetSection("Protection").Get<Pharma.Infrastructure.Securite.ReglagesProtection>()
+                                                         ?? new Pharma.Infrastructure.Securite.ReglagesProtection(), dossierPharma, OperatingSystem.IsWindows());
+var secretsServeur = new Pharma.Infrastructure.Securite.SecretsServeurFichier(Pharma.Infrastructure.Securite.SecretsServeurFichier.Chemin(dossierPharma), protectionDonnees);
+// Gestion des secrets du serveur : Pharma.Api.exe --migrer-secrets | --definir-secret | --verifier-secrets, avant tout le reste (le serveur ne démarre pas)
+if (ConsoleSecrets.Concerne(args))
+    return ConsoleSecrets.Executer(args, secretsServeur, Console.In, Console.Out, Console.Error);
+// Clé des jetons et chaîne de connexion : fichier protégé (secrets-serveur.dat) ; la variable d'environnement, si elle existe encore, l'emporte avec un avertissement
+var avertissementsSecrets = SecretsServeur.Appliquer(builder.Configuration, secretsServeur);
+
 // HTTPS sur le réseau de la pharmacie (postes et téléphones) : fichier écrit par scripts/certificat_https.ps1
 builder.Configuration.AddJsonFile("appsettings.Https.json", optional: true, reloadOnChange: false);
 
@@ -31,9 +45,6 @@ if (ReseauSecurise.RefusDemarrage(builder.Configuration, builder.Environment.IsD
 // Exécution en service Windows sur le PC serveur de l'officine (sans effet hors service Windows, donc hors Windows)
 builder.Host.UseWindowsService(o => o.ServiceName = "PharmaOfficine API");
 
-// Racine des données du serveur (Donnees:Racine) : C:\ProgramData\PharmaOfficine sous Windows sans réglage (inchangé),
-// /var/lib/pharmaofficine ailleurs. Hors Windows, un chemin Windows réglé (ex. appsettings.json) est ignoré : défaut sous la racine.
-var dossierPharma = Pharma.Infrastructure.Systeme.DossiersDonnees.Racine(builder.Configuration["Donnees:Racine"]);
 static string? Chemin(string? valeur) => Pharma.Infrastructure.Systeme.DossiersDonnees.CheminUtilisable(valeur);
 
 // Journal du serveur en fichiers (un par jour, taille et durée de conservation réglables : section « Journaux »)
@@ -124,15 +135,14 @@ builder.Services.AddInfrastructure(new InfrastructureOptions(
     builder.Configuration["Integrite:FichierCle"],
     builder.Configuration["Synchronisation:Dossier"],
     dossierPharma,
-    // Secrets locaux : DPAPI machine sous Windows sans réglage (inchangé), DataProtection ailleurs (section « Protection »)
-    ProtectionDataProtection.Choisir(builder.Configuration.GetSection("Protection").Get<Pharma.Infrastructure.Securite.ReglagesProtection>()
-                                     ?? new Pharma.Infrastructure.Securite.ReglagesProtection(), dossierPharma, OperatingSystem.IsWindows()),
+    protectionDonnees,
     builder.Configuration["Fiscal:DossierArchives"],
     builder.Configuration["CopieSecours:Fichier"],
     // Démonstration : e-mails, SMS et export Chifa factices, filigrane « DÉMONSTRATION » sur les PDF
     demo.Actif));
 builder.Services.Configure<Pharma.Api.Securite.ReglagesJwt>(builder.Configuration.GetSection("Jwt"));
 builder.Services.AddSingleton<JetonService>();
+builder.Services.AddSingleton<RevocationJetons>();
 builder.Services.AddSingleton<IGenerateurJeton>(sp => sp.GetRequiredService<JetonService>());
 // Liste des postes autorisés (script 167) : vérification des preuves (nonces en mémoire de ce serveur) et enrôlement par code
 builder.Services.AddSingleton<Pharma.Api.Securite.VerificateurPreuvePoste>();
@@ -223,6 +233,9 @@ builder.Services
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+// Poste de développement : les variables d'utilisateur (ConnectionStrings__Pharmacie…) sont la règle, sans avertissement
+if (!builder.Environment.IsDevelopment())
+    foreach (var avertissementSecret in avertissementsSecrets) app.Logger.LogWarning("{Avertissement}", avertissementSecret);
 if (JetonService.AvertissementCleExemple(builder.Configuration, builder.Environment.IsDevelopment()) is { } avertissementCle)
     app.Logger.LogWarning("{Avertissement}", avertissementCle);
 
@@ -365,6 +378,9 @@ if (ProxysInverses.Options(app.Configuration) is { } proxys)
     app.Logger.LogInformation("En-têtes de proxy acceptés de {Proxys}", string.Join(", ",
         proxys.KnownProxies.Select(p => p.ToString()).Concat(proxys.KnownIPNetworks.Select(r => r.ToString()))));
 }
+
+// En-têtes de sécurité (CSP, nosniff, Referrer-Policy) sur toutes les réponses, y compris la page mobile et les fichiers statiques
+app.UtiliserEnTetesSecurite();
 
 // Règles métier et refus de la base (déclencheurs) renvoyés au poste avec un message clair
 app.UseExceptionHandler(erreur => erreur.Run(async ctx =>

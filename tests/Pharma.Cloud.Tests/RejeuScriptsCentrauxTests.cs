@@ -29,11 +29,11 @@ public class RejeuScriptsCentrauxTests
         ORDER BY 1, 2, 3
         """;
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Rejouer_tous_les_scripts_un_par_un_ne_change_aucune_definition()
     {
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;   // pas de serveur, de psql ou de droit CREATEDB : rien à vérifier ici
+        Assert.NotNull(base_);
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
@@ -48,12 +48,12 @@ public class RejeuScriptsCentrauxTests
         Assert.True(ecarts.Count == 0, "Écarts après rejeu complet : " + string.Join(" | ", ecarts));
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Rejouer_le_040_seul_apres_le_041_ne_ramene_pas_l_ancienne_echeance_du_provisoire()
     {
         // Revue du 2026-11-23 : le 040 redéfinissait cloud_compte_provisoire_echeance sans garde (le 041 la remplace)
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;
+        Assert.NotNull(base_);
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
@@ -63,6 +63,50 @@ public class RejeuScriptsCentrauxTests
         Assert.True(ecarts.Count == 0, "Écarts après rejeu du 040 seul : " + string.Join(" | ", ecarts));
         await using var cmd = db.CreateCommand("SELECT pg_get_functiondef('cloud_compte_provisoire_echeance(timestamptz, timestamptz)'::regprocedure)");
         Assert.Contains("provisoire_controle_depuis", (string)(await cmd.ExecuteScalarAsync(ct))!);
+    }
+
+    [Fact]
+    public async Task Rejouer_seul_un_ancien_script_des_reseaux_ne_ramene_aucune_ancienne_definition()
+    {
+        // Revue du 2026-11-29 : 046, 047, 049 et 051 redéfinissaient sans garde des fonctions remplacées plus tard (058 à 060, 053, 055)
+        using var base_ = BaseCentraleJetable.Creer();
+        if (base_ is null) return;
+        await using var db = NpgsqlDataSource.Create(base_.Connexion);
+        var ct = CancellationToken.None;
+        var avant = await Lire(db, ct);
+        foreach (var nom in new[] { "046_reseau_groupe.sql", "047_reseau_charte_reseaux_defaut.sql", "049_reseau_entraide.sql", "051_referentiels_ecarts.sql", "031_ecrans_editeur.sql", "052_ecrans_editeur_reseau.sql", "053_reseau_votes_plaintes_sanctions.sql", "057_charte_lecture_obligatoire.sql" })
+        {
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            var apres = await Lire(db, ct);
+            var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
+            Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
+        }
+    }
+
+    [Fact]
+    public async Task Retours_arriere_centraux_de_045_au_dernier_puis_repassage_redonnent_le_meme_etat()
+    {
+        // Un retour par script de 045 au dernier (database/cloud/retour), lancés du dernier au premier, puis la suite repassée
+        using var base_ = BaseCentraleJetable.Creer();
+        if (base_ is null) return;
+        await using var db = NpgsqlDataSource.Create(base_.Connexion);
+        var ct = CancellationToken.None;
+        var avant = await Lire(db, ct);
+        var cloud = Path.Combine(Depot.Racine(), "database", "cloud");
+        var scripts = Directory.GetFiles(cloud, "0*.sql").Where(f => string.CompareOrdinal(Path.GetFileName(f)[..3], "045") >= 0).Order(StringComparer.Ordinal).ToList();
+        foreach (var script in scripts)
+        {
+            var numero = Path.GetFileName(script)[..3];
+            Assert.True(Directory.GetFiles(Path.Combine(cloud, "retour"), numero + "_*_retour.sql").Length == 1, $"retour arrière manquant pour le script {numero}");
+        }
+        foreach (var script in Enumerable.Reverse(scripts))
+            base_.Rejouer(Directory.GetFiles(Path.Combine(cloud, "retour"), Path.GetFileName(script)[..3] + "_*_retour.sql").Single());
+        await using (var cmd = db.CreateCommand("SELECT to_regclass('public.reseau_disponibilite') IS NULL AND to_regclass('public.reseau_entraide') IS NULL"))
+            Assert.True((bool)(await cmd.ExecuteScalarAsync(ct))!, "après les retours, les tables des réseaux n'existent plus");
+        foreach (var script in scripts) base_.Rejouer(script);
+        var apres = await Lire(db, ct);
+        var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
+        Assert.True(ecarts.Count == 0, "Écarts après retours et repassage : " + string.Join(" | ", ecarts));
     }
 
     private static async Task<List<string>> Lire(NpgsqlDataSource db, CancellationToken ct)

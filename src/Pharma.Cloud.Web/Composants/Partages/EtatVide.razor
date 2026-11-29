@@ -1,0 +1,33 @@
+@* État vide qui dit « que faire maintenant » (proposition de design n° 2) : titre, raison, 0 à 3 étapes dans l'ordre, cliquables.
+   Remplace la phrase négative d'une liste vide ; sans ligne, pas d'en-tête de tableau au-dessus (proposition n° 7). Rendu statique. *@
+<section class="etat-vide" aria-label="@Contenu.Titre">
+    <h2 class="etat-vide-titre">@Contenu.Titre</h2>
+    <p class="detail etat-vide-raison">@Contenu.Raison</p>
+    @if (Contenu.Etapes.Count > 0)
+    {
+        <ol class="etat-vide-etapes">
+            @foreach (var e in Contenu.Etapes)
+            {
+                <li class="@(e.Faite ? "faite" : null)">
+                    @if (e.Faite)
+                    {
+                        <span class="coche" aria-hidden="true">✓</span>
+                        <span>@e.Libelle</span>
+                    }
+                    else if (e.Adresse is { } adresse)
+                    {
+                        <a href="@adresse">@e.Libelle</a>
+                    }
+                    else
+                    {
+                        <span>@e.Libelle</span>
+                    }
+                </li>
+            }
+        </ol>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ContenuVide Contenu { get; set; } = new("", "", []);
+}

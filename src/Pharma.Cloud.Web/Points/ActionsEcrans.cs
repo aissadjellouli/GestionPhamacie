@@ -119,6 +119,9 @@ public static class Messages
         ["reseau_version"] = "La charte a changé depuis l'ouverture de la page : relisez la version affichée, puis signez-la.",
         ["reseau_non_cochee"] = "Cochez « J'ai lu la charte et je m'engage à la respecter » pour signer.",
         ["reseau_deja_signee"] = "Cette version de la charte est déjà signée pour cette officine.",
+        // Script central 057 : lecture de la charte avant la signature (le temps restant est affiché par la page elle-même)
+        ["reseau_charte_non_lue"] = "Lisez la charte jusqu'à la dernière partie avant de signer.",
+        ["reseau_charte_lecture_trop_rapide"] = "Prenez le temps de lire la charte : la signature n'est possible qu'après le temps minimal de lecture.",
         ["reseau_niveau"] = "Réseau inconnu : choisissez un réseau de la liste.",
         ["reseau_charte"] = "Signez d'abord la charte des réseaux pour cette officine.",
         ["reseau_localisation"] = "Localisation insuffisante pour ce réseau : renseignez la wilaya (et la commune pour la daïra et la commune) sur le poste, Administration › Réseau d'officines.",
@@ -348,6 +351,8 @@ public static class ActionsEcrans
         // Jeton anti-falsification exigé pour TOUTES les actions (2026-11-21, script central 040 : constaté qu'une action qui lit le
         // formulaire elle-même, sans paramètre [FromForm], n'était pas vérifiée ; le cookie SameSite=Strict limitait déjà le risque)
         var g = app.MapGroup("/actions").WithMetadata(new Microsoft.AspNetCore.Antiforgery.RequireAntiforgeryTokenAttribute());
+        // Saisie gardée (revue I7) : après un refus ou « Envoyer un code », la saisie du formulaire reste côté serveur (référence « s » dans l'adresse)
+        g.AddEndpointFilter(GarderSaisieAsync);
 
         g.MapPost("/connexion", async ([FromForm] string? identifiant, [FromForm(Name = "mot_de_passe")] string? motDePasse, HttpContext ctx,
             DepotEcrans depot, CodesSecondFacteur codes, ChoixEnvoiCodes envoi, ILoggerFactory journaux) =>
@@ -501,7 +506,9 @@ public static class ActionsEcrans
             var statut = await depot.SignerCharteAsync(ctx.EmpreinteJeton()!, officine, v, lu == "oui", codes.Empreinte("action", code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"/mes-officines/{officine}/reseaux?ok=charte_signee"
-                : $"/mes-officines/{officine}/charte?erreur={CleReseau(statut)}");
+                // Script 057 : une charte non lue repart de la première partie ; tout autre refus revient à la dernière (le formulaire s'y trouve ;
+                // la base borne « partie » : 99 = la dernière), champs gardés par ecrans.js
+                : $"/mes-officines/{officine}/charte?partie={(statut == "charte_non_lue" ? 1 : 99)}&erreur={CleReseau(statut)}");
         }).RequireRateLimiting("code");
 
         foreach (var (route, adherer) in new[] { ("adhesion", true), ("depart", false) })
@@ -632,6 +639,8 @@ public static class ActionsEcrans
         g.MapPost("/dossiers-reseau/{dossier:long}/decision", async (long dossier, [FromForm] string? decision, [FromForm] string? texte, [FromForm] string? code,
             HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
+            // Revue I2 : comme les autres actions de l'éditeur, le rôle est revérifié ici (en plus du contrôle d'accès et de la base)
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
             var statut = await depot.EditeurDeciderDossierAsync(ctx.EmpreinteJeton()!, dossier, decision, texte?.Trim(), codes.Empreinte("action", code), ctx.RequestAborted);
             var cle = Messages.Erreurs.ContainsKey("dossierreseau_" + statut) ? "dossierreseau_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "dossierreseau_dossier";
             return Results.Redirect(statut == "ok" ? "/dossiers-reseau?ok=dossierreseau_decide" : $"/dossiers-reseau?erreur={cle}");
@@ -641,7 +650,8 @@ public static class ActionsEcrans
         g.MapPost("/code-action", async ([FromForm] string? retour, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes, ChoixEnvoiCodes envoi,
             ILoggerFactory journaux) =>
         {
-            var erreur = await EnvoyerCodeAsync(depot, codes, envoi, ctx.EmpreinteJeton()!, "action", journaux, ctx.RequestAborted);
+            var (erreur, indication) = await EnvoyerCodeIndiqueAsync(depot, codes, envoi, ctx.EmpreinteJeton()!, "action", journaux, ctx.RequestAborted);
+            ctx.Items[CleIndication] = indication;
             return Results.Redirect(AvecParametre(RetourLocal(retour, "/officines"), erreur is null ? "ok=code_envoye" : $"erreur={erreur}"));
         }).RequireRateLimiting("code");
 
@@ -709,6 +719,47 @@ public static class ActionsEcrans
         return (code, CodeActivationSync.EmpreinteSecret(CodeActivationSync.Lire(code)!.Value.Secret));
     }
 
+    /// <summary>Clé de ctx.Items : indication masquée du canal du code qui vient d'être envoyé (posée par « code-action », lue par le filtre).</summary>
+    public const string CleIndication = "ecrans-indication-code";
+
+    /// <summary>
+    /// Saisie gardée (revue I7) : pour un formulaire qui se désigne (champ caché « formulaire »), un refus (« erreur= ») ou « Envoyer un
+    /// code » (« ok=code_envoye ») garde sa saisie en mémoire du serveur (session, page de retour, 10 minutes) et ajoute sa référence
+    /// « s » à l'adresse de retour ; une réussite l'oublie. Jamais de texte dans l'adresse, jamais de mot de passe ni de code
+    /// (<see cref="SaisiesGardees.Gardable"/>).
+    /// </summary>
+    public static async ValueTask<object?> GarderSaisieAsync(EndpointFilterInvocationContext contexte, EndpointFilterDelegate suite)
+    {
+        var resultat = await suite(contexte);
+        var ctx = contexte.HttpContext;
+        if (resultat is not Microsoft.AspNetCore.Http.HttpResults.RedirectHttpResult { Url: { } url } || ctx.Session() is not { } session
+            || !ctx.Request.HasFormContentType) return resultat;
+        var formulaire = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
+        var id = formulaire[SaisiesGardees.ChampFormulaire].ToString();
+        if (!SaisiesGardees.FormulaireValide(id)) return resultat;
+        var saisies = ctx.RequestServices.GetRequiredService<SaisiesGardees>();
+        var morceaux = url.Split('?', 2);
+        var requete = morceaux.Length > 1 ? Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(morceaux[1]) : [];
+        var ok = requete.TryGetValue("ok", out var o) ? o.ToString() : null;
+        if (requete.ContainsKey("erreur") || ok == "code_envoye")
+        {
+            var reference = saisies.Garder(session.Id, morceaux[0], id, formulaire, ctx.Items[CleIndication] as string);
+            return reference is null ? resultat : Results.Redirect(AvecSaisie(url, reference));
+        }
+        if (ok is not null) saisies.Oublier(session.Id, id);
+        return resultat;
+    }
+
+    /// <summary>Adresse avec la référence de la saisie gardée (« s ») ; une ancienne référence est remplacée.</summary>
+    public static string AvecSaisie(string adresse, string reference)
+    {
+        var morceaux = adresse.Split('?', 2);
+        var autres = morceaux.Length > 1
+            ? morceaux[1].Split('&', StringSplitOptions.RemoveEmptyEntries).Where(p => !p.StartsWith(SaisiesGardees.Parametre + "=", StringComparison.Ordinal))
+            : [];
+        return $"{morceaux[0]}?{string.Join('&', autres.Append($"{SaisiesGardees.Parametre}={reference}"))}";
+    }
+
     /// <summary>Adresse de retour locale seulement (jamais une autre origine).</summary>
     public static string RetourLocal(string? retour, string defaut) =>
         retour is { Length: > 1 and < 300 } r && r[0] == '/' && r[1] != '/' && r[1] != '\\' && !r.Contains("://", StringComparison.Ordinal) && !r.Contains('\\')
@@ -723,7 +774,6 @@ public static class ActionsEcrans
 
     private static string Cle(string? statut) => statut is not null && Messages.Erreurs.ContainsKey(statut) ? statut : "officine";
 
-    /// <summary>Script central 049 : statut d'une décision sur les réseaux d'entraide → clé du message (code de confirmation compris).</summary>
     /// <summary>Script central 053 : statut d'un vote ou d'une plainte → clé du message (code de confirmation compris).</summary>
     private static string CleVote(string? statut) =>
         Messages.Erreurs.ContainsKey("vote_" + statut) ? "vote_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "vote_refuse";
@@ -731,6 +781,7 @@ public static class ActionsEcrans
     private static string ClePlainte(string? statut) =>
         Messages.Erreurs.ContainsKey("plainte_" + statut) ? "plainte_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "plainte_refuse";
 
+    /// <summary>Script central 049 : statut d'une décision sur les réseaux d'entraide → clé du message (code de confirmation compris).</summary>
     private static string CleEntraide(string? statut) =>
         Messages.Erreurs.ContainsKey("entraide_" + statut) ? "entraide_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "entraide_refuse";
 
@@ -743,19 +794,27 @@ public static class ActionsEcrans
     /// d'erreur. Résultat de chaque canal noté au journal des accès (jamais le code, l'adresse ni le numéro).
     /// </summary>
     private static async Task<string?> EnvoyerCodeAsync(DepotEcrans depot, CodesSecondFacteur codes, ChoixEnvoiCodes choix, string empreinteJeton, string objet,
-        ILoggerFactory journaux, CancellationToken ct)
+        ILoggerFactory journaux, CancellationToken ct) =>
+        (await EnvoyerCodeIndiqueAsync(depot, codes, choix, empreinteJeton, objet, journaux, ct)).Erreur;
+
+    /// <summary>
+    /// Comme <see cref="EnvoyerCodeAsync"/>, avec en plus l'indication MASQUÉE du canal réellement parti (« Code envoyé par e-mail à
+    /// a•••@•••.dz, valable 5 minutes, usage unique. ») ; jamais l'adresse ni le numéro en entier.
+    /// </summary>
+    private static async Task<(string? Erreur, string? Indication)> EnvoyerCodeIndiqueAsync(DepotEcrans depot, CodesSecondFacteur codes, ChoixEnvoiCodes choix,
+        string empreinteJeton, string objet, ILoggerFactory journaux, CancellationToken ct)
     {
         var journal = journaux.CreateLogger("Pharma.Cloud.Web.Codes");
         var (envoi, refus) = await choix.ChoisirAsync(empreinteJeton, ct);
         if (envoi is null)
         {
             await depot.NoterEnvoiAsync(empreinteJeton, "code_envoi", "reglage:incomplet", ct);
-            return refus ?? ChoixEnvoiCodes.RefusIncomplet;
+            return (refus ?? ChoixEnvoiCodes.RefusIncomplet, null);
         }
         var code = CodesSecondFacteur.Tirer();
         var (statut, destinataire) = await depot.CreerCodeAsync(empreinteJeton, objet, codes.Empreinte(objet, code)!, envoi.Canal, ct);
-        if (statut is "trop_de_codes" or "sans_contact" or "session") return CleRefusCode(statut, envoi.Canal);
-        if (statut != "envoye" || destinataire is null) return "envoi";
+        if (statut is "trop_de_codes" or "sans_contact" or "session") return (CleRefusCode(statut, envoi.Canal), null);
+        if (statut != "envoye" || destinataire is null) return ("envoi", null);
         // Code créé : l'envoi et sa trace ne dépendent plus de la requête du navigateur (délai propre de 30 s au plus)
         using var delai = new CancellationTokenSource(EnvoisCodes.DelaiMaximum);
         var resultats = await EnvoisCodes.EnvoyerAsync(envoi, destinataire, code, delai.Token);
@@ -764,9 +823,11 @@ public static class ActionsEcrans
             await depot.NoterEnvoiAsync(empreinteJeton, "code_envoi", r.Objet, CancellationToken.None);
             if (!r.Parti) journal.LogWarning("Envoi d'un code de second facteur : {Canal} {Resultat} ({Type})", r.Canal, r.Resultat, r.TypeErreur ?? "-");
         }
-        if (resultats.Any(r => r.Parti)) return null;
-        return resultats.All(r => r.Canal == "sms" && r.Resultat == "indisponible") ? "sms_indisponible"
-            : resultats.All(r => r.Resultat == "sans_contact") ? CleRefusCode("sans_contact", envoi.Canal) : "envoi";
+        if (resultats.Any(r => r.Parti))
+            return (null, MasqueContact.Indication(resultats.Any(r => r is { Parti: true, Canal: "email" }), destinataire.Email,
+                resultats.Any(r => r is { Parti: true, Canal: "sms" }), destinataire.Telephone));
+        return (resultats.All(r => r.Canal == "sms" && r.Resultat == "indisponible") ? "sms_indisponible"
+            : resultats.All(r => r.Resultat == "sans_contact") ? CleRefusCode("sans_contact", envoi.Canal) : "envoi", null);
     }
 
     /// <summary>

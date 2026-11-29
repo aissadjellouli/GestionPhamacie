@@ -14,7 +14,7 @@
     </div>
     @if (Table.Lignes.Count == 0)
     {
-        <p class="vide">Aucune officine rattachée à votre compte : rattachez-en une (menu « Rattacher une officine ») avec le code donné par son poste.</p>
+        <EtatVide Contenu="@EtatsVides.AucuneOfficine()" />
     }
     else
     {

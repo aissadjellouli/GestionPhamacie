@@ -1166,3 +1166,71 @@ fieldset.panneau:disabled { opacity: 0.85; }
 /* Retrait d'un rattachement (script central 038) */
 .panneau.retrait-officine { max-width: 760px; }
 @media (max-width: 1100px) { .envoi-codes, .comptes-contact { grid-template-columns: 1fr; } .envoi-codes .grille-envoi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* ==== Design du central (propositions 1, 2, 3, 4, 7 et 8, décision du titulaire du 2026-11-29) ==== */
+/* 4. Fil d'Ariane sous la barre : une ligne, chaque niveau cliquable sauf la page courante ; la page passe sous lui avec un haut réduit */
+.fil-ariane { max-width: 1280px; margin: 0 auto; padding: 10px 24px 0; box-sizing: border-box; font-size: 13px; color: var(--texte-2); }
+.fil-ariane ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; }
+.fil-ariane li + li::before { content: "›"; margin-right: 6px; color: var(--texte-2); }
+.fil-ariane [aria-current="page"] { color: var(--texte); font-weight: 600; }
+.fil-ariane + main > .page { padding-top: 12px; }
+/* 2. État vide : raison et 1 à 3 étapes cliquables dans l'ordre (aucun tableau sans ligne au-dessus) */
+.etat-vide { background: var(--surface); border: 1px dashed var(--accent-trait); border-radius: 10px; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; }
+.etat-vide-titre { margin: 0; font-size: 16px; font-weight: 600; color: var(--accent-texte); }
+.etat-vide-raison { margin: 0; }
+.etat-vide-etapes { list-style: none; counter-reset: etape; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 28px; font-size: 14px; }
+.etat-vide-etapes li { counter-increment: etape; display: flex; gap: 6px; align-items: baseline; }
+.etat-vide-etapes li::before { content: counter(etape) "."; color: var(--texte-2); font-weight: 600; }
+.etat-vide-etapes li.faite { color: var(--accent-texte); font-weight: 600; }
+.etat-vide-etapes li.faite::before { content: none; }
+.etat-vide-etapes .coche { font-weight: 700; }
+.etat-vide-etapes a { font-weight: 500; }
+/* 3. Ligne d'étapes « Localisation › Charte › Réseaux » : étape faite cochée, courante pleine, à venir en retrait */
+.etapes-entree { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; font-size: 13px; }
+.etapes-entree li { flex: 1 1 0; min-width: 0; text-align: center; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--bordure); background: var(--surface-2); color: var(--texte-2); }
+.etapes-entree li.faite { background: var(--accent-clair); border-color: var(--accent-trait); color: var(--accent-texte); font-weight: 600; }
+.etapes-entree li.courante { background: var(--accent); border-color: var(--accent); color: #FFFFFF; font-weight: 600; }
+.etapes-entree li a { display: block; color: inherit; text-decoration: none; }
+.etapes-entree li a:hover { text-decoration: underline; }
+.etapes-entree li > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 1. Carte « À faire » de l'accueil du titulaire : trois tuiles sur une ligne, chacune mène à son écran */
+.a-faire { padding: 12px 16px; gap: 10px; }
+.a-faire-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.a-faire-tete h2 { margin: 0; color: var(--accent-texte); }
+.a-faire-tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.a-faire-tuiles .tuile { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "valeur libelle" "valeur note"; column-gap: 14px; row-gap: 0; align-items: center; padding: 8px 14px; min-width: 0; }
+.a-faire-tuiles .tuile-valeur { grid-area: valeur; font-size: 26px; min-width: 32px; text-align: center; }
+.a-faire-tuiles .tuile-libelle { grid-area: libelle; }
+.a-faire-tuiles .tuile-note { grid-area: note; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) { .a-faire-tuiles { grid-template-columns: 1fr; } .etapes-entree { flex-direction: column; } }
+/* Script central 057 : charte par parties, navigation « Partie précédente / suivante » sous le texte de la partie */
+.charte-parties { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.charte-parties span { color: var(--texte-2); font-size: 14px; }
+.charte-parties .btn-principal { margin-left: auto; }
+/* 8. Accessibilité : contour de focus ambre de 3 px sur tout élément cliquable (remplace les contours verts, blancs ou absents) */
+:is(a, button, input, select, textarea, summary, label.case, .btn, .lien, .lien-bouton, .tuile-lien):focus-visible { outline: 3px solid var(--ambre) !important; outline-offset: 2px !important; }
+/* 8. Zone de clic d'au moins 32 px autour des cases à cocher (toute la ligne, case comprise, est cliquable) */
+.case { min-height: 32px; min-width: 32px; padding: 4px 8px; border-radius: 6px; cursor: pointer; box-sizing: border-box; }
+.case:hover:not(.inactif) { background: var(--surface-2); }
+.case input { flex: 0 0 auto; cursor: pointer; }
+/* 8. Textes d'aide au gris foncé de la charte (--texte-2) ; le gris inactif reste réservé aux éléments désactivés */
+::placeholder { color: var(--texte-2); opacity: 1; }
+/* ==== Design du central (propositions 5 et 6, décision du titulaire du 2026-11-29) ==== */
+/* 5. Menu « Plus » : un seul bouton d'action visible, les liens secondaires dans un details/summary (HTML seul, sans script) */
+.menu-plus { position: relative; }
+.menu-plus > summary { list-style: none; cursor: pointer; user-select: none; }
+.menu-plus > summary::-webkit-details-marker { display: none; }
+.menu-plus-liste { position: absolute; right: 0; top: calc(100% + 6px); z-index: 15; min-width: 220px; display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  background: var(--surface); border: 1px solid var(--bordure); border-radius: 10px; box-shadow: 0 8px 24px rgba(16, 24, 40, 0.18); }
+.menu-plus-liste a { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; color: var(--accent-texte); font-weight: 500; text-decoration: none; }
+.menu-plus-liste a:is(:hover, :focus-visible) { background: var(--accent-clair); }
+/* 6. Code de confirmation : champ et bouton « Envoyer un code » sur une ligne ; le bouton passe dessous seulement si la colonne est trop étroite */
+.champ-code-ligne { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.champ-code-ligne > input { flex: 1 1 96px; min-width: 96px; max-width: 150px; }
+.champ-code-ligne > .btn { flex: 0 0 auto; padding: 0 12px; white-space: nowrap; }
+.champ-code-aide { font-size: 13px; line-height: 1.3; }
+.ordres-titulaire .formulaire-action { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.ordres-titulaire .entraide-creer .formulaire-action { grid-template-columns: minmax(0, 1.2fr) minmax(240px, 1fr) auto; }
+.referentiels-proposer .formulaire-action { grid-template-columns: minmax(240px, 330px) auto; }
+.ordres-titulaire .noms-refuses-ajout { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(240px, 0.9fr) auto; }
+.ordres-titulaire .noms-refuses-retrait { grid-template-columns: minmax(240px, 330px) auto; }
+.reference-publication { grid-template-columns: minmax(0, 1fr) minmax(240px, 300px) auto; }

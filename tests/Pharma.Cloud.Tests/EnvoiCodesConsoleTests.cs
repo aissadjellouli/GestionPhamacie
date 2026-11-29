@@ -44,11 +44,11 @@ public class EnvoiCodesConsoleTests
         Assert.IsAssignableFrom<NotSupportedException>(new AdresseReserveeException());
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Enregistre_chiffre_relu_a_l_identique_et_journal_sans_identifiant()
     {
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;   // pas de serveur, de psql ou de droit CREATEDB : rien à vérifier ici
+        Assert.NotNull(base_);
         var dossier = Path.Combine(Path.GetTempPath(), "pharma_central_" + Guid.NewGuid().ToString("N")[..8]);
         try
         {

@@ -34,8 +34,8 @@ INSERT INTO session_distante (empreinte_jeton, compte_id, etape, expire_le)
 SELECT repeat('53', 32), id, 'ouverte', now() + interval '2 hours' FROM compte_distant WHERE identifiant = 'titulaire.t531';
 INSERT INTO session_distante (empreinte_jeton, compte_id, etape, expire_le)
 SELECT repeat('5e', 32), id, 'ouverte', now() + interval '2 hours' FROM compte_distant WHERE identifiant = 'editeur.e531';
-INSERT INTO reseau_signature (officine_id, version, compte_id)
-SELECT o.id, (SELECT max(version) FROM reseau_charte), c.id FROM officine o, compte_distant c WHERE o.libelle LIKE 'Essai 0531 %' AND c.identifiant = 'titulaire.t531';
+INSERT INTO reseau_signature (officine_id, version, compte_id, lecture_verifiee)
+SELECT o.id, (SELECT max(version) FROM reseau_charte), c.id, true FROM officine o, compte_distant c WHERE o.libelle LIKE 'Essai 0531 %' AND c.identifiant = 'titulaire.t531';
 INSERT INTO reseau_entraide (id, intitule, intitule_cle, visibilite, cree_par_officine, cree_par_compte)
 SELECT 'eeeeeeee-0000-0000-0000-000000000531', 'Entraide Essai 531', 'entraideessai531', 'public', 'aaaaaaaa-0000-0000-0000-000000000531', id
 FROM compte_distant WHERE identifiant = 'titulaire.t531';
@@ -111,6 +111,9 @@ END $$;
 -- D entre ; visibilité adoptée, intitulé rejeté faute de majorité, expulsion rejetée (1 pour sur 2 votants possibles)
 INSERT INTO reseau_entraide_membre (reseau_id, officine_id, compte_id)
 SELECT 'eeeeeeee-0000-0000-0000-000000000531', 'dddddddd-0000-0000-0000-000000000531', id FROM compte_distant WHERE identifiant = 'titulaire.t531';
+-- Rappel à l'ordre ancien de D dans ce réseau (script 060 : pas d'expulsion proposée sans rappel préalable)
+INSERT INTO reseau_signalement (reseau, officine_id, regle, faits, nombre, jour, palier, cree_le)
+VALUES ('entraide:eeeeeeee-0000-0000-0000-000000000531', 'dddddddd-0000-0000-0000-000000000531', 'limites', 'essai', 3, current_date - 40, 'rappel', now() - interval '40 days');
 DO $$
 DECLARE j text := repeat('53', 32); b uuid := 'bbbbbbbb-0000-0000-0000-000000000531'; c uuid := 'cccccccc-0000-0000-0000-000000000531';
         d uuid := 'dddddddd-0000-0000-0000-000000000531'; e uuid := 'eeeeeeee-0000-0000-0000-000000000531'; vv bigint; vi bigint; ve bigint;
@@ -148,11 +151,15 @@ BEGIN
     ASSERT x.statut = 'ok' AND x.resultat = 'non_verifiable', 'aucun fait cité : non vérifiable';
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_reseau_porter_plainte(j, b, e, c, '{limites}', NULL, pg_temp.code(j))) = 'deja', 'une plainte par jour contre la même pharmacie';
     -- D essaie 4 quantités : signalement automatique (rappel) ; la plainte de C contre D est confirmée (2e signalement : suspension)
+    -- Détection automatique suspendue le temps de l'insertion (script 059 : un fait déjà signalé automatiquement ne compte pas deux fois)
+    ALTER TABLE reseau_consultation DISABLE TRIGGER trg_reseau_consultation_detecter;
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau)
     SELECT d, c, 'sous_reseaux', 'N:W531', q, 'indisponible', 'entraide:' || e FROM generate_series(1, 4) q;
+    ALTER TABLE reseau_consultation ENABLE TRIGGER trg_reseau_consultation_detecter;
     SELECT * INTO x FROM cloud_ecran_titulaire_reseau_porter_plainte(j, c, e, d, '{essais_quantites}', 'Essais répétés', pg_temp.code(j));
     ASSERT x.resultat = 'confirmee', 'plainte confirmée par les journaux';
-    ASSERT (SELECT palier FROM reseau_signalement WHERE officine_id = d AND regle = 'plainte') = 'suspension', 'plainte confirmée = signalement (paliers)';
+    ASSERT (SELECT palier FROM reseau_signalement WHERE officine_id = d AND regle = 'plainte') = 'rappel', 'plainte confirmée = signalement (paliers)';
+    ASSERT (SELECT comptee FROM reseau_plainte WHERE mis_en_cause = d AND resultat = 'confirmee'), 'plainte comptée';
     ASSERT pg_temp.messages(c, 'plainte') = 1, 'résultat notifié au plaignant';
     -- B : deux plaintes infirmées antérieures, la 3e infirmée suspend ses plaintes ; la suivante est refusée
     INSERT INTO reseau_plainte (entraide_id, plaignant, plaignant_compte, mis_en_cause, faits_cites, resultat, constats, deposee_le)
@@ -191,8 +198,8 @@ END $$;
 DO $$
 DECLARE refuse boolean := false;
 BEGIN
-    BEGIN DELETE FROM reseau_vote_bulletin; EXCEPTION WHEN raise_exception THEN refuse := true; END;
-    ASSERT refuse, 'bulletins en ajout seul';
+    BEGIN DELETE FROM reseau_vote_votant; EXCEPTION WHEN raise_exception THEN refuse := true; END;
+    ASSERT refuse, 'votants en ajout seul';
     ASSERT (SELECT count(*) FROM journal_securite WHERE evenement = 'reseau_detection_erreur') = 0, 'aucune erreur de détection';
 END $$;
 

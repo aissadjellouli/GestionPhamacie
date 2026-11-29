@@ -12,13 +12,13 @@ namespace Pharma.Application.Tests;
 /// </summary>
 public class BasculePosteTests
 {
-    private static readonly Uri Serveur1 = new("http://s1:5080/");
-    private static readonly Uri Secours = new("http://s2:5080/");
+    private static readonly Uri Serveur1 = new("https://s1:5443/");
+    private static readonly Uri Secours = new("https://s2:5443/");
 
     // ---- Doublures ----
     private sealed class FauxReglages : IReglagesVigie
     {
-        public ReglagesPoste.Valeurs Actuelles { get; private set; } = new() { AdresseApi = "http://s1:5080/", AdresseApiSecours = "http://s2:5080/" };
+        public ReglagesPoste.Valeurs Actuelles { get; private set; } = new() { AdresseApi = "https://s1:5443/", AdresseApiSecours = "https://s2:5443/" };
         public int Ecritures { get; private set; }
         public string? Erreur { get; set; }
         public string? Enregistrer(ReglagesPoste.Valeurs valeurs) { Ecritures++; if (Erreur is null) Actuelles = valeurs; return Erreur; }
@@ -81,9 +81,9 @@ public class BasculePosteTests
     [Fact]
     public void Case_cochee_par_defaut_des_qu_une_adresse_de_secours_existe()
     {
-        Assert.False(BasculeSecours.Automatique(new() { AdresseApi = "http://s1:5080/" }));
-        Assert.True(BasculeSecours.Automatique(new() { AdresseApiSecours = "http://s2:5080/" }));
-        Assert.False(BasculeSecours.Automatique(new() { AdresseApiSecours = "http://s2:5080/", BasculeAutomatique = false }));
+        Assert.False(BasculeSecours.Automatique(new() { AdresseApi = "https://s1:5443/" }));
+        Assert.True(BasculeSecours.Automatique(new() { AdresseApiSecours = "https://s2:5443/" }));
+        Assert.False(BasculeSecours.Automatique(new() { AdresseApiSecours = "https://s2:5443/", BasculeAutomatique = false }));
         Assert.False(BasculeSecours.Automatique(new() { AdresseApiSecours = "pas une adresse", BasculeAutomatique = true }));
     }
 
@@ -118,10 +118,10 @@ public class BasculePosteTests
     [Fact]
     public void Echange_des_deux_adresses_garde_les_autres_reglages()
     {
-        var v = new ReglagesPoste.Valeurs { AdresseApi = "http://s1:5080/", AdresseApiSecours = "http://s2:5080/", ImprimanteTickets = "Tickets", BasculeAutomatique = false };
-        var apres = BasculeSecours.Echanger(v, "http://s1:5080/");
-        Assert.Equal("http://s2:5080/", apres.AdresseApi);
-        Assert.Equal("http://s1:5080/", apres.AdresseApiSecours);
+        var v = new ReglagesPoste.Valeurs { AdresseApi = "https://s1:5443/", AdresseApiSecours = "https://s2:5443/", ImprimanteTickets = "Tickets", BasculeAutomatique = false };
+        var apres = BasculeSecours.Echanger(v, "https://s1:5443/");
+        Assert.Equal("https://s2:5443/", apres.AdresseApi);
+        Assert.Equal("https://s1:5443/", apres.AdresseApiSecours);
         Assert.Equal("Tickets", apres.ImprimanteTickets);
         Assert.False(apres.BasculeAutomatique);
     }
@@ -130,9 +130,9 @@ public class BasculePosteTests
     [Fact]
     public void Requete_reecrite_vers_l_adresse_courante_chemin_et_requete_gardes()
     {
-        var r = AdresseApiCourante.Reecrire(new Uri("http://s1:5080/api/produits?q=a%20b"), Serveur1, new Uri("https://s2:5443/"));
+        var r = AdresseApiCourante.Reecrire(new Uri("https://s1:5443/api/produits?q=a%20b"), Serveur1, new Uri("https://s2:5443/"));
         Assert.Equal("https://s2:5443/api/produits?q=a%20b", r.AbsoluteUri);
-        Assert.Equal(new Uri("http://s1:5080/api/x"), AdresseApiCourante.Reecrire(new Uri("http://s1:5080/api/x"), Serveur1, Serveur1));
+        Assert.Equal(new Uri("https://s1:5443/api/x"), AdresseApiCourante.Reecrire(new Uri("https://s1:5443/api/x"), Serveur1, Serveur1));
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public class BasculePosteTests
         await client.GetAsync("api/healthcheck");
         adresse.Changer(Secours);
         await client.GetAsync("api/healthcheck");
-        Assert.Equal(["http://s1:5080/api/healthcheck", "http://s2:5080/api/healthcheck"], capteur.Vues.Select(u => u.ToString()));
+        Assert.Equal(["https://s1:5443/api/healthcheck", "https://s2:5443/api/healthcheck"], capteur.Vues.Select(u => u.ToString()));
     }
 
     private sealed class Ecoute : IEcouteEcart
@@ -226,7 +226,7 @@ public class BasculePosteTests
         b.Session.Jeton = "jeton-1";
         await b.Vigie.EtapeAsync();
         var r = Assert.Single(b.Reseau.Rapports);
-        Assert.Equal(new RapportPosteDto("Poste caisse 1", true, null, "2026.11", "http://s1:5080/"), r);
+        Assert.Equal(new RapportPosteDto("Poste caisse 1", true, null, "2026.11", "https://s1:5443/"), r);
         Assert.Equal("jeton-1", b.Reseau.Jetons[0]);
         Assert.Equal(TimeSpan.FromSeconds(15), b.Vigie.Cadence);
     }
@@ -295,8 +295,8 @@ public class BasculePosteTests
         Assert.False(b.Panier.EnAttente);
         Assert.True(leve > 0);
         // Q27 : adresses échangées
-        Assert.Equal("http://s2:5080/", b.Reglages.Actuelles.AdresseApi);
-        Assert.Equal("http://s1:5080/", b.Reglages.Actuelles.AdresseApiSecours);
+        Assert.Equal("https://s2:5443/", b.Reglages.Actuelles.AdresseApi);
+        Assert.Equal("https://s1:5443/", b.Reglages.Actuelles.AdresseApiSecours);
     }
 
     [Fact]
@@ -323,7 +323,7 @@ public class BasculePosteTests
         for (var i = 0; i < 20; i++) { b.Maintenant = b.Maintenant.AddMinutes(1); await b.Vigie.EtapeAsync(); }
         Assert.Equal(Secours, b.Adresse.Actuelle);
         Assert.Equal(1, b.Vigie.Generation);
-        Assert.Equal("http://s2:5080/", b.Reglages.Actuelles.AdresseApi);
+        Assert.Equal("https://s2:5443/", b.Reglages.Actuelles.AdresseApi);
     }
 
     [Fact]
@@ -491,7 +491,7 @@ public class BasculePosteTests
         SecoursDevientPrincipal(b);
         Assert.Null(await b.Vigie.BasculerManuellementAsync());
         Assert.Equal(Secours, b.Adresse.Actuelle);
-        Assert.Equal("http://s2:5080/", b.Reglages.Actuelles.AdresseApi);
+        Assert.Equal("https://s2:5443/", b.Reglages.Actuelles.AdresseApi);
     }
 
     [Fact]

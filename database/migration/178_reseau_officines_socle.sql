@@ -21,14 +21,24 @@ SET client_encoding = 'UTF8';
 -- ---- 1. Localisation de la pharmacie ----
 ALTER TABLE pharmacie ADD COLUMN IF NOT EXISTS wilaya_code text;
 ALTER TABLE pharmacie ADD COLUMN IF NOT EXISTS commune text;
-ALTER TABLE pharmacie ADD COLUMN IF NOT EXISTS latitude numeric(8,6);
-ALTER TABLE pharmacie ADD COLUMN IF NOT EXISTS longitude numeric(9,6);
+-- Garde de rejeu (script 181) : les coordonnées GPS ont été retirées par le script 181 ; rejouer ce script ensuite ne les remet pas
+-- (marqueur : commentaire de pharmacie.adresse posé par le 181).
+DO $rejeu$ BEGIN
+    IF coalesce((SELECT col_description('public.pharmacie'::regclass, a.attnum) FROM pg_attribute a
+                 WHERE a.attrelid = 'public.pharmacie'::regclass AND a.attname = 'adresse'), '') LIKE '%script 181%' THEN
+        RAISE NOTICE 'pharmacie.latitude et longitude : retirées par le script 181, gardées absentes';
+    ELSE
+        ALTER TABLE pharmacie ADD COLUMN IF NOT EXISTS latitude numeric(8,6);
+        ALTER TABLE pharmacie ADD COLUMN IF NOT EXISTS longitude numeric(9,6);
+    END IF;
+END $rejeu$;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_pharmacie_wilaya') THEN
         ALTER TABLE pharmacie ADD CONSTRAINT fk_pharmacie_wilaya FOREIGN KEY (wilaya_code) REFERENCES wilaya (code);
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_pharmacie_coordonnees') THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_pharmacie_coordonnees')
+       AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'pharmacie' AND column_name = 'latitude') THEN
         ALTER TABLE pharmacie ADD CONSTRAINT ck_pharmacie_coordonnees CHECK (
             (latitude IS NULL) = (longitude IS NULL)
             AND (latitude IS NULL OR latitude BETWEEN -90 AND 90)
@@ -38,10 +48,20 @@ BEGIN
         ALTER TABLE pharmacie ADD CONSTRAINT ck_pharmacie_commune CHECK (commune IS NULL OR char_length(commune) BETWEEN 1 AND 80);
     END IF;
 END $$;
-COMMENT ON COLUMN pharmacie.wilaya_code IS 'Wilaya de la pharmacie (réseau d''officines, script 178) : recherche par zone, repli quand ni coordonnées ni commune.';
-COMMENT ON COLUMN pharmacie.commune IS 'Commune de la pharmacie (texte, script 178) : recherche par zone, repli quand pas de coordonnées.';
-COMMENT ON COLUMN pharmacie.latitude IS 'Latitude de la pharmacie en degrés (script 178) : recherche par rayon en km ; avec longitude, ou les deux vides.';
-COMMENT ON COLUMN pharmacie.longitude IS 'Longitude de la pharmacie en degrés (script 178) : recherche par rayon en km ; avec latitude, ou les deux vides.';
+-- Commentaires : l'ancien texte (coordonnées) n'est posé que si le script 185 n'est pas passé ; ceux de latitude et longitude seulement si ces colonnes existent
+DO $rejeu$ BEGIN
+    IF coalesce((SELECT col_description('public.pharmacie'::regclass, a.attnum) FROM pg_attribute a
+                 WHERE a.attrelid = 'public.pharmacie'::regclass AND a.attname = 'wilaya_code'), '') LIKE '%185%' THEN
+        RAISE NOTICE 'commentaires de pharmacie.wilaya_code et commune : définition plus récente (script 185) gardée';
+    ELSE
+        COMMENT ON COLUMN pharmacie.wilaya_code IS 'Wilaya de la pharmacie (réseau d''officines, script 178) : recherche par zone, repli quand ni coordonnées ni commune.';
+        COMMENT ON COLUMN pharmacie.commune IS 'Commune de la pharmacie (texte, script 178) : recherche par zone, repli quand pas de coordonnées.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'pharmacie' AND column_name = 'latitude') THEN
+        COMMENT ON COLUMN pharmacie.latitude IS 'Latitude de la pharmacie en degrés (script 178) : recherche par rayon en km ; avec longitude, ou les deux vides.';
+        COMMENT ON COLUMN pharmacie.longitude IS 'Longitude de la pharmacie en degrés (script 178) : recherche par rayon en km ; avec latitude, ou les deux vides.';
+    END IF;
+END $rejeu$;
 
 -- Wilaya de l'officine déjà connue (zone des psychotropes, script 118) : reprise une fois, jamais écrasée
 UPDATE pharmacie p SET wilaya_code = z.wilaya

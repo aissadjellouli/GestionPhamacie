@@ -236,16 +236,8 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
     /// <summary>Lot RS3d : empreintes des référentiels géographiques (POST /api/v1/referentiels/empreintes, JSON empreintes-v1 tel quel).</summary>
     public async Task<(string Statut, int Ecarts)> EnvoyerEmpreintesAsync(string adresse, string empreintesJson, CancellationToken ct = default)
     {
-        var (http, cert) = await ClientCertifieAsync(adresse, ct);
-        var j = await JetonAsync(http, cert, ct);
-        using var req = new HttpRequestMessage(HttpMethod.Post, "api/v1/referentiels/empreintes")
-        {
-            Content = new StringContent(empreintesJson, System.Text.Encoding.UTF8, "application/json")
-        };
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", j);
-        using var rep = await http.SendAsync(req, ct);
-        if (rep.StatusCode == System.Net.HttpStatusCode.Unauthorized) await OublierJetonAsync(ct);
-        var r = await LireAsync<ReponseEmpreintesReferentielsDto>(rep, ct);
+        var r = await PosterAsync<ReponseEmpreintesReferentielsDto>(adresse, "api/v1/referentiels/empreintes",
+            new StringContent(empreintesJson, System.Text.Encoding.UTF8, "application/json"), ct);
         return (r.Statut, r.Ecarts);
     }
 
@@ -260,11 +252,16 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
         return await LireAsync<T>(rep, ct);
     }
 
-    private async Task<TOut> PosterAsync<TIn, TOut>(string adresse, string route, TIn corps, CancellationToken ct)
+    private Task<TOut> PosterAsync<TIn, TOut>(string adresse, string route, TIn corps, CancellationToken ct) =>
+        PosterAsync<TOut>(adresse, route, JsonContent.Create(corps), ct);
+
+    /// <summary>POST avec le jeton du central ; le contenu (JSON ou texte déjà sérialisé) est libéré avec la requête.</summary>
+    private async Task<TOut> PosterAsync<TOut>(string adresse, string route, HttpContent contenu, CancellationToken ct)
     {
+        using var _ = contenu;
         var (http, cert) = await ClientCertifieAsync(adresse, ct);
         var j = await JetonAsync(http, cert, ct);
-        using var req = new HttpRequestMessage(HttpMethod.Post, route) { Content = JsonContent.Create(corps) };
+        using var req = new HttpRequestMessage(HttpMethod.Post, route) { Content = contenu };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", j);
         using var rep = await http.SendAsync(req, ct);
         if (rep.StatusCode == System.Net.HttpStatusCode.Unauthorized) await OublierJetonAsync(ct);

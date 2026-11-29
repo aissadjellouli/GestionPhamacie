@@ -53,7 +53,7 @@ public class EntraideEcransTests
         {
             var texte = File.ReadAllText(Path.Combine(pages, page));
             Assert.Equal(Regex.Matches(texte, "<form method=\"post\"").Count, Regex.Matches(texte, "<AntiforgeryToken />").Count);
-            Assert.Contains("name=\"code\"", texte);
+            Assert.Contains("<ChampCode ", texte);   // champ « code » et bouton « Envoyer un code » (design n° 6)
         }
         // Code d'invitation : 12 caractères sans caractère ambigu, empreinte SHA-256 identique quelle que soit la saisie ; jamais sur la
         // page du code d'activation de l'éditeur

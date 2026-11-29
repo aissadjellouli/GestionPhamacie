@@ -1,7 +1,15 @@
 @* Tableau d'une fonction cloud_ecran_* : colonnes de la base (libellés français), seul le cadre défile (règle des listes) *@
+@* Sans ligne : jamais d'en-tête de colonnes (proposition de design n° 7), seulement le message ou l'état vide qui dit quoi faire (n° 2) *@
 @if (Table.Lignes.Count == 0)
 {
-    <p class="vide" id="@Id">@Vide</p>
+    @if (Etat is not null)
+    {
+        <EtatVide Contenu="@Etat" />
+    }
+    else
+    {
+        <p class="vide" id="@Id">@Vide</p>
+    }
 }
 else
 {
@@ -42,6 +50,8 @@ else
 @code {
     [Parameter, EditorRequired] public TableEcran Table { get; set; } = TableEcran.Vide;
     [Parameter] public string Vide { get; set; } = "Aucune ligne.";
+    /// <summary>État vide (raison et étapes cliquables) à la place du message simple ; null = message « Vide ».</summary>
+    [Parameter] public ContenuVide? Etat { get; set; }
     /// <summary>Ancre du tableau (cible d'une tuile navigable) ; aucune si null.</summary>
     [Parameter] public string? Id { get; set; }
     [Parameter] public RenderFragment<object?[]>? Action { get; set; }

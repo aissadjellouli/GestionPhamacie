@@ -59,10 +59,24 @@ function Aleatoire([int]$longueur) {
     -join ($octets | ForEach-Object { "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"[$_ % 56] })
 }
 
-function Psql([string]$utilisateur, [string]$motDePasse, [string]$cible, [string[]]$arguments) {
+# $entree : texte SQL transmis par l'entrée standard de psql (« -f - »). Il sert aux ordres qui portent un mot de passe : il ne passe
+# ni par la ligne de commande (visible de tout compte du PC dans la liste des processus) ni par un fichier.
+function Psql([string]$utilisateur, [string]$motDePasse, [string]$cible, [string[]]$arguments, [string]$entree = "") {
     $env:PGPASSWORD = $motDePasse
+    if ($entree) {
+        $entree | & $psql -h localhost -p $Port -U $utilisateur -d $cible -v ON_ERROR_STOP=1 -q -f -
+        if ($LASTEXITCODE -ne 0) { throw "Échec de psql sur $cible (ordre transmis par l'entrée standard)." }
+        return
+    }
     & $psql -h localhost -p $Port -U $utilisateur -d $cible -v ON_ERROR_STOP=1 -q @arguments
     if ($LASTEXITCODE -ne 0) { throw "Échec de psql sur $cible : $($arguments -join ' ')" }
+}
+
+# Droits d'un fichier de configuration qui porte des secrets : système, administrateurs et compte qui installe, rien d'autre
+function Restreindre-Fichier([string]$fichier) {
+    $moi = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    & icacls.exe $fichier /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" "*${moi}:(F)" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Droits non réglés sur $fichier (icacls, code $LASTEXITCODE)." }
 }
 
 $config = Join-Path $ici "api\appsettings.Production.json"
@@ -79,10 +93,12 @@ try {
     if (-not $motDePasse) { $motDePasse = Aleatoire 24 }
 
     # 1. Compte et base de l'essai
+    # Le mot de passe passe par l'entrée standard de psql (apostrophes doublées), jamais par la ligne de commande
+    $motDePasseSql = $motDePasse -replace "'", "''"
     if (Psql "postgres" $superPwd "postgres" @("-tAc", "SELECT 1 FROM pg_roles WHERE rolname = '$compte'")) {
-        Psql "postgres" $superPwd "postgres" @("-c", "ALTER ROLE $compte LOGIN PASSWORD '$motDePasse'")
+        Psql "postgres" $superPwd "postgres" @() "ALTER ROLE $compte LOGIN PASSWORD '$motDePasseSql';"
     } else {
-        Psql "postgres" $superPwd "postgres" @("-c", "CREATE ROLE $compte LOGIN PASSWORD '$motDePasse'")
+        Psql "postgres" $superPwd "postgres" @() "CREATE ROLE $compte LOGIN PASSWORD '$motDePasseSql';"
     }
     if ($Recreer) { Psql "postgres" $superPwd "postgres" @("-c", "DROP DATABASE IF EXISTS $base WITH (FORCE)") }
     if (-not (Psql "postgres" $superPwd "postgres" @("-tAc", "SELECT 1 FROM pg_database WHERE datname = '$base'"))) {
@@ -114,6 +130,8 @@ try {
         Chifa = @{ DossierExport = (Join-Path $donnees "Chifa") }
         Sauvegardes = @{ PgDump = (Join-Path $PgBin "pg_dump.exe") }
     } | ConvertTo-Json -Depth 4 | Set-Content $config -Encoding UTF8
+    # Mot de passe de la base et clé des jetons : fichier lisible par le seul système, les administrateurs et le compte qui installe
+    Restreindre-Fichier $config
     Write-Host "Configuration écrite : $config"
 }
 finally {

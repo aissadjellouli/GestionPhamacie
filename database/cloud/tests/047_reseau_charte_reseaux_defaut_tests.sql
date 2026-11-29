@@ -77,6 +77,11 @@ BEGIN
     -- Signature : version périmée, case non cochée, sans code, puis bonne signature, puis déjà signée
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_signer_charte(j, a, v + 1, true, repeat('c', 64))) = 'version', 'version courante seulement';
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_signer_charte(j, a, v, false, repeat('c', 64))) = 'non_cochee', 'case à cocher';
+    -- Script 057 : la charte se lit d'abord, partie par partie (temps minimaux, total et par partie, ramenés à 0 ici ; le script 057 a ses propres tests)
+    UPDATE reseau_charte_reglage SET lecture_minimale_secondes = 0, lecture_partie_secondes = 0;
+    FOR n IN 1..(SELECT count(*) FROM cloud_charte_parties((SELECT texte FROM reseau_charte WHERE version = v))) LOOP
+        PERFORM cloud_ecran_titulaire_charte_lire(j, a, v, n);
+    END LOOP;
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_signer_charte(j, a, v, true, repeat('d', 64))) = 'faux', 'code faux';
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_signer_charte(j, a, v, true, pg_temp.code_action())) = 'ok', 'charte signée';
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_signer_charte(j, a, v, true, pg_temp.code_action())) = 'deja_signee', 'une seule signature par version';
@@ -90,6 +95,9 @@ BEGIN
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_adherer_reseau(j, a, 'quartier', pg_temp.code_action())) = 'niveau', 'niveau inconnu';
     ASSERT (SELECT string_agg(x.niveau, ',' ORDER BY x.rang) FROM cloud_ecran_titulaire_reseaux(j, a) x WHERE x.adherent) = 'national,wilaya,commune', 'trois adhésions';
     -- B : charte signée, commune manquante → localisation
+    FOR n IN 1..(SELECT count(*) FROM cloud_charte_parties((SELECT texte FROM reseau_charte WHERE version = v))) LOOP
+        PERFORM cloud_ecran_titulaire_charte_lire(j, b, v, n);
+    END LOOP;
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_signer_charte(j, b, v, true, pg_temp.code_action())) = 'ok', 'charte signée pour B';
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_adherer_reseau(j, b, 'commune', pg_temp.code_action())) = 'localisation', 'B : commune manquante';
 END $$;

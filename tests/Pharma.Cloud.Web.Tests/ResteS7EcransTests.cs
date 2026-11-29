@@ -76,11 +76,11 @@ public class ResteS7EcransTests
         Assert.Contains("a.Serveur != CodesAffiches.MotDePasse", page);
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Bout_en_bout_remise_a_zero_retrait_et_message()
     {
         using var b = BaseCentraleJetable.Creer();
-        if (b is null) return;
+        Assert.NotNull(b);
         var dossier = Path.Combine(Path.GetTempPath(), "pharma_s7r_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dossier);
         try

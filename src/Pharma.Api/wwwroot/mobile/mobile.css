@@ -32,6 +32,8 @@ main { padding: 12px 16px 32px; max-width: 640px; margin: 0 auto; }
 h1 { font-size: 20px; margin: 0 0 12px; color: var(--accent-texte); }
 h2 { font-size: 17px; margin: 0 0 8px; }
 .detail { color: var(--texte-2); font-size: 14px; margin: 4px 0 12px; }
+.detail.sans-marge { margin: 0; }
+.marge-haut { margin-top: 12px; }
 
 .carte { background: var(--surface); border: 1px solid var(--bordure); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
 form, .champs { display: flex; flex-direction: column; gap: 6px; }

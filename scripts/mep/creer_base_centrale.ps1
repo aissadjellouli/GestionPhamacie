@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (056 à ce jour) dans l'ordre, contrôles, tests facultatifs.
+    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (060 à ce jour) dans l'ordre, contrôles, tests facultatifs.
 
 .DESCRIPTION
     À utiliser pour le parcours E, étape 2 (serveur central). Ne sert jamais sur la base d'une officine.
@@ -13,7 +13,7 @@
 
     Étapes :
       1. création de la base (propriétaire = -Proprietaire, UTF8) par -CompteAdmin si elle n'existe pas ;
-      2. scripts 001 au dernier (056 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
+      2. scripts 001 au dernier (060 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
          applicatif pharma_cloud_api SANS connexion (non propriétaire des tables : la sécurité au niveau des lignes s'applique) ;
          le script 029 crée le rôle de lecture technique pharma_cloud_etat SANS connexion (aucune connexion créée ici) ; le script 030
          crée le rôle des écrans pharma_cloud_ecrans SANS connexion ni droit sur les tables (fonctions cloud_ecran_* seulement) ; le script 037
@@ -57,7 +57,7 @@
 
 .EXAMPLE
     .\scripts\mep\creer_base_centrale.ps1 -Base pharmacie_central -Proprietaire central_proprietaire
-    Crée la base et passe tous les scripts 001 au dernier (056 à ce jour ; la suite numérotée sans trou).
+    Crée la base et passe tous les scripts 001 au dernier (060 à ce jour ; la suite numérotée sans trou).
 
 .EXAMPLE
     .\scripts\mep\creer_base_centrale.ps1 -Base pharmacie_central -Proprietaire central_proprietaire -AvecTests -WhatIf
@@ -206,7 +206,7 @@ Invoke-Principal {
         Write-Ok "Écrans de l'éditeur : noms refusés et référence des référentiels (cinq fonctions), historique des versions amorcé."
         # Script 053 (RS3c) : votes, signalements, plaintes et sanctions ; huit fonctions des écrans du titulaire, deux de l'éditeur ; type d'ordre « reseau_message »
         $s053 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND (proname LIKE 'cloud\_ecran\_titulaire\_reseau\_%' OR proname LIKE 'cloud\_ecran\_editeur\_reseau\_%') AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM pg_constraint WHERE conname = 'ck_ordre_central_type' AND pg_get_constraintdef(oid) LIKE '%''reseau_message''%')"
-        if ($s053 -ne "10/1") { throw "Script 053 incomplet (fonctions des écrans du réseau RS3c / type d'ordre reseau_message) : $s053 au lieu de 10/1." }
+        if ($s053 -ne "14/1") { throw "Script 053 (et 060) incomplet (fonctions des écrans du réseau RS3c et des fautes graves / type d'ordre reseau_message) : $s053 au lieu de 14/1." }
         Write-Ok "Votes, signalements, plaintes et sanctions des réseaux : fonctions des écrans du titulaire et de l'éditeur, notifications aux postes."
         # Script 055 : droit « reseaux » permis, et plus aucun écran des réseaux n'ouvre l'officine avec « ordres »
         $s055 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%') || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND (proname LIKE 'cloud\_ecran\_titulaire\_reseau%' OR proname LIKE 'cloud\_ecran\_titulaire\_entraide%' OR proname IN ('cloud_ecran_titulaire_charte', 'cloud_ecran_titulaire_signer_charte', 'cloud_ecran_titulaire_adherer_reseau', 'cloud_ecran_titulaire_quitter_reseau')) AND prosrc ~ 'cloud_ecran_ouvrir_titulaire\([^;]*?''ordres''')"
@@ -216,6 +216,18 @@ Invoke-Principal {
         $s056 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseaux_resume' AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE')"
         if ($s056 -ne "1") { throw "Fonction du script 056 (résumé des réseaux du titulaire) absente ou non accordée à $RoleEcrans." }
         Write-Ok "Menu « Réseaux » du titulaire : résumé des réseaux de ses officines."
+        # Script 057 : lecture obligatoire de la charte (fonction de lecture accordée aux écrans, tables sans droit direct)
+        $s057 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_charte_lire' AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM reseau_charte_reglage) || '/' || (CASE WHEN has_table_privilege('$RoleEcrans', 'reseau_charte_lecture', 'INSERT') THEN 1 ELSE 0 END)"
+        if ($s057 -ne "1/1/0") { throw "Script 057 incomplet (lecture de la charte : fonction accordée / réglage / droit direct sur les lectures) : $s057 au lieu de 1/1/0." }
+        Write-Ok "Charte des réseaux : lecture par parties obligatoire avant la signature (temps minimal réglable, 120 s par défaut)."
+        # Scripts 058 à 060 : corrections des revues des réseaux (membres actifs, votes secrets, groupe confirmé, faute grave)
+        $s058 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_entraide_membres_actifs') || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_entraide_quitter' AND prosrc LIKE '%cloud_entraide_dissoudre_si_seul%')"
+        if ($s058 -ne "1/1") { throw "Script 058 incomplet (membres actifs / départ d'un réseau d'entraide) : $s058 au lieu de 1/1." }
+        $s059 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('reseau_vote_votant', 'reseau_vote_decompte', 'reseau_fait_retenu')) || '/' || (SELECT count(*) FROM reseau_vote_bulletin)"
+        if ($s059 -ne "3/0") { throw "Script 059 incomplet (votants, compteurs, périodes retenues / ancienne table des bulletins vidée) : $s059 au lieu de 3/0." }
+        $s060 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('reseau_groupe_confirmation', 'reseau_faute_grave')) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('cloud_poste_reseau_groupe_confirmer', 'cloud_poste_reseau_groupe_etat') AND has_function_privilege('pharma_cloud_api', oid, 'EXECUTE'))"
+        if ($s060 -ne "2/2") { throw "Script 060 incomplet (confirmation du groupe, fautes graves / fonctions des postes) : $s060 au lieu de 2/2." }
+        Write-Ok "Corrections des réseaux : membres actifs, votes secrets séparés des compteurs, groupe confirmé par chaque officine, faute grave soumise à l'éditeur."
         $parts = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT count(*) FROM pg_inherits WHERE inhparent = 'public.lot_recu'::regclass"
         Write-Ok "Partitions de lot_recu : $parts."
 

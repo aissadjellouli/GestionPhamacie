@@ -55,7 +55,7 @@ public sealed class CompteSuperAdminFichier(string chemin, IProtectionDonnees pr
     }
 
     [SupportedOSPlatform("windows")]
-    internal static void Restreindre(string fichier)
+    internal static void Restreindre(string fichier, IEnumerable<string>? lecteursSupplementaires = null)
     {
         var droits = new FileSecurity();
         droits.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
@@ -66,6 +66,14 @@ public sealed class CompteSuperAdminFichier(string chemin, IProtectionDonnees pr
                      WindowsIdentity.GetCurrent().User!
                  }.Distinct())
             droits.AddAccessRule(new FileSystemAccessRule(compte, FileSystemRights.FullControl, AccessControlType.Allow));
+        // Compte du service (ex. compte virtuel « NT SERVICE\PharmaOfficine API ») : lecture seule ; un compte inconnu de ce PC est une erreur claire
+        foreach (var nom in lecteursSupplementaires ?? [])
+        {
+            IdentityReference lecteur;
+            try { lecteur = new NTAccount(nom).Translate(typeof(SecurityIdentifier)); }
+            catch (IdentityNotMappedException e) { throw new InvalidOperationException($"Compte « {nom} » inconnu sur ce PC : créez d'abord le service (docs/mise-en-production.md).", e); }
+            droits.AddAccessRule(new FileSystemAccessRule(lecteur, FileSystemRights.Read | FileSystemRights.Synchronize, AccessControlType.Allow));
+        }
         new FileInfo(fichier).SetAccessControl(droits);
     }
 }

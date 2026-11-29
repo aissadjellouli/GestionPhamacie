@@ -33,6 +33,27 @@ internal sealed class BaseCentraleJetable : IDisposable
 
     private BaseCentraleJetable(string administration, string nom, string connexion) => (this.administration, this.nom, Connexion) = (administration, nom, connexion);
 
+    /// <summary>
+    /// Null si une base centrale jetable peut être créée (psql trouvé, connexion lue, compte avec CREATEDB) ; sinon la raison, en une phrase.
+    /// Sert à FactBaseCentrale : le test est IGNORÉ avec cette raison (jamais vert en silence).
+    /// </summary>
+    public static string? Indisponibilite()
+    {
+        if (Outil("psql.exe") is null) return "psql introuvable (installer PostgreSQL ou définir PHARMA_PG_BIN).";
+        try
+        {
+            var modele = new NpgsqlConnectionStringBuilder(ChaineConnexion(Depot.Racine()));
+            using var cx = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(modele.ConnectionString) { Database = "postgres", Pooling = false, Timeout = 5 }.ConnectionString);
+            cx.Open();
+            using var droit = new NpgsqlCommand("SELECT rolcreatedb OR rolsuper FROM pg_roles WHERE rolname = current_user", cx);
+            return droit.ExecuteScalar() is true ? null : "le compte de connexion n'a pas le droit CREATEDB.";
+        }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException or IOException or KeyNotFoundException or JsonException or DirectoryNotFoundException)
+        {
+            return "serveur injoignable ou connexion introuvable (" + e.GetType().Name + ").";
+        }
+    }
+
     public static BaseCentraleJetable? Creer()
     {
         var psql = Outil("psql.exe");

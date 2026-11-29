@@ -1,0 +1,27 @@
+@* Ligne d'étapes « Localisation › Charte › Réseaux » (proposition de design n° 3) : elle remplace la phrase d'alerte « charte non signée ».
+   Étape faite : coche ; étape courante : en avant, aria-current="step" ; étape cliquable si elle mène à un écran du central. *@
+@if (Etapes.Count > 0)
+{
+    <ol class="etapes-entree" aria-label="Étapes pour entrer dans un réseau">
+        @foreach (var e in Etapes)
+        {
+            <li class="@Classe(e)" aria-current="@(e.Etat == EtatEtape.Courante ? "step" : null)">
+                @if (e.Adresse is { } adresse)
+                {
+                    <a href="@adresse">@Texte(e)</a>
+                }
+                else
+                {
+                    <span>@Texte(e)</span>
+                }
+            </li>
+        }
+    </ol>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<EtapeEntree> Etapes { get; set; } = [];
+
+    private static string Classe(EtapeEntree e) => e.Etat switch { EtatEtape.Faite => "faite", EtatEtape.Courante => "courante", _ => "a-venir" };
+    private static string Texte(EtapeEntree e) => $"{(e.Etat == EtatEtape.Faite ? "✓ " : "")}{e.Numero}. {e.Libelle}";
+}

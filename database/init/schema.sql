@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 184 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 185 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 184 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 185 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -10320,14 +10320,14 @@ COMMENT ON COLUMN public.pharmacie.commune_id IS 'Commune de la pharmacie dans l
 -- Name: COLUMN pharmacie.wilaya_code; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.pharmacie.wilaya_code IS 'Wilaya de la pharmacie (réseau d''officines, script 178) : recherche par zone, repli quand ni coordonnées ni commune.';
+COMMENT ON COLUMN public.pharmacie.wilaya_code IS 'Wilaya de la pharmacie (réseau d''officines, scripts 178 et 185) : recherche par zone ; sert de repli quand la commune n''est pas renseignée.';
 
 
 --
 -- Name: COLUMN pharmacie.commune; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.pharmacie.commune IS 'Commune de la pharmacie (texte, script 178) : recherche par zone, repli quand pas de coordonnées.';
+COMMENT ON COLUMN public.pharmacie.commune IS 'Commune de la pharmacie (texte, scripts 178 et 185) : recherche par zone, avec repli sur la wilaya quand elle n''est pas renseignée.';
 
 
 --

@@ -1,5 +1,6 @@
 @page "/dossiers-reseau"
 @inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
 
 <PageTitle>Dossiers réseau · écrans du central</PageTitle>
 
@@ -12,11 +13,9 @@
             <h1>Dossiers réseau</h1>
             <p class="sous-titre">Récidives dans les réseaux par défaut : décision de l'éditeur, motif notifié à l'officine.</p>
         </div>
-        <div class="actions">
-            <DemandeCode Retour="/dossiers-reseau" />
-        </div>
+        @* Proposition de design n° 6 : le code se demande dans le formulaire (« Envoyer un code »), plus en haut de page *@
     </div>
-    <Message Erreur="@Erreur" Ok="@Ok" />
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
     <div class="tableau-cadre">
         <table class="tableau tableau-serre tableau-central">
             <thead>
@@ -58,6 +57,7 @@
         {
             <form method="post" action="@($"actions/dossiers-reseau/{DossierChoisi}/decision")" class="formulaire-action">
                 <AntiforgeryToken />
+                <SoumissionParDefaut />
                 <div class="champ">
                     <label for="dossier-choisi">Dossier</label>
                     <select id="dossier-choisi" disabled>
@@ -67,18 +67,15 @@
                 <div class="champ">
                     <label for="decision" class="requis">Décision</label>
                     <select id="decision" name="decision" required>
-                        <option value="classe">Classer (aucune sanction)</option>
-                        <option value="exclusion">Exclure du réseau par défaut (6 mois)</option>
+                        <option value="classe" selected="@Saisie.Choisi("dossier-decision", "decision", "classe")">Classer (aucune sanction)</option>
+                        <option value="exclusion" selected="@Saisie.Choisi("dossier-decision", "decision", "exclusion")">Exclure du réseau par défaut (6 mois)</option>
                     </select>
                 </div>
                 <div class="champ champ-large">
                     <label for="texte" class="requis">Motif notifié à l'officine (5 à 300 caractères)</label>
-                    <input id="texte" name="texte" type="text" minlength="5" maxlength="300" autocomplete="off" required />
+                    <input id="texte" name="texte" type="text" minlength="5" maxlength="300" autocomplete="off" required value="@Saisie.Texte("dossier-decision", "texte")" />
                 </div>
-                <div class="champ">
-                    <label for="code" class="requis">Code de confirmation reçu</label>
-                    <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                </div>
+                <ChampCode Id="code" Formulaire="dossier-decision" Retour="/dossiers-reseau" Saisie="@Saisie" />
                 <div class="actions">
                     <button type="submit" class="btn btn-principal">Enregistrer la décision</button>
                 </div>
@@ -95,6 +92,10 @@
     [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    // Revue I7 : saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
     private int PageCourante => Math.Clamp(Numero ?? 1, 1, 100_000);
@@ -118,6 +119,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         Table = await Depot.EditeurDossiersReseauAsync(jeton, PageCourante, Taille, Contexte.RequestAborted);
     }

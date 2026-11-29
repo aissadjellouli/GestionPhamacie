@@ -16,7 +16,10 @@
       6. clé de scellement : import du fichier exporté par le titulaire (-FichierCle ; le titulaire tape son mot de passe).
     Clé des jetons (Jwt__Cle, même valeur que le principal : sans elle, bascule sans reconnexion, retrait et relais impossibles) : saisie
     MASQUÉE avant toute modification, contrôlée par son empreinte (-EmpreinteJetonPrincipal) ; différente : l'installation s'arrête sans rien
-    toucher. Identique : enregistrée comme variable machine Jwt__Cle (jamais écrite dans un fichier).
+    toucher. Identique : enregistrée dans le fichier protégé des secrets du serveur (secrets-serveur.dat, DPAPI machine, droits limités au système,
+    aux administrateurs et au compte du service) par « Pharma.Api.exe --definir-secret Jwt:Cle » (valeur transmise par l'entrée standard) :
+    jamais en variable d'environnement, jamais en argument, jamais dans un fichier lisible. Ce PC ne doit avoir AUCUNE session Windows d'employé
+    (docs/mise-en-production.md, « Secrets du serveur »).
     -Essai : n'arrête rien, n'écrit rien ; contrôle et affiche ce qui serait fait.
 
 .EXAMPLE
@@ -34,6 +37,7 @@ param(
     [string]$ServiceApi      = "PharmaOfficine API",
     [string]$FichierCle      = "",                     # export .pocle de la clé de scellement (clé USB du coffre)
     [Parameter(Mandatory)] [string]$EmpreinteJetonPrincipal,   # 16 caractères, affichés sur le principal par « Pharma.Api.exe --empreinte-jeton »
+    [string]$CompteService   = "",                     # compte Windows du service de l'API s'il n'est pas LocalSystem (ex. « NT SERVICE\PharmaOfficine API »)
     [switch]$Essai
 )
 . (Join-Path $PSScriptRoot "commun.ps1")
@@ -66,7 +70,7 @@ $cleJetons = Read-CleJetonsControlee $EmpreinteJetonPrincipal
 $horodatage = "{0:yyyyMMdd_HHmmss}" -f (Get-Date)
 $ancien = "{0}_avant_second_{1}" -f $DossierDonnees.TrimEnd('\'), $horodatage
 if ($Essai) {
-    Write-Etape $mode "Clé des jetons contrôlée (empreinte identique) puis enregistrée en variable machine Jwt__Cle."
+    Write-Etape $mode "Clé des jetons contrôlée (empreinte identique) puis enregistrée dans le fichier protégé des secrets (Pharma.Api.exe --definir-secret Jwt:Cle)."
     Write-Etape $mode "Service « $ServiceApi » arrêté, démarrage automatique et relance sur erreur (démarré à la fin si SecondServeur:AutreServeur est déjà réglé : voir le message final)."
     Write-Etape $mode "Service $ServicePg arrêté ; $DossierDonnees renommé en $ancien (gardé)."
     Write-Etape $mode "pg_basebackup -h $Principal -U $RoleReplication -S $Slot -X stream -R -D $DossierDonnees (mot de passe de $RoleReplication demandé) ; application_name=$Slot ajouté à primary_conninfo (réplication synchrone)."
@@ -79,10 +83,15 @@ if ($Essai) {
 $confirmation = Read-Host "La base PostgreSQL de CE PC va être remplacée par la copie du principal (l'ancienne est gardée sous $ancien). Taper OUI pour continuer"
 if ($confirmation -ne "OUI") { Write-Host "Abandon : rien n'a été modifié."; return }
 
-# Clé des jetons : variable machine (comme sur le principal), lue par le service au prochain démarrage de l'API
-[Environment]::SetEnvironmentVariable("Jwt__Cle", $cleJetons, "Machine")
+# Clé des jetons : fichier protégé des secrets (comme sur le principal), lu par le service au prochain démarrage de l'API.
+# La valeur passe par l'entrée standard de l'API : ni variable d'environnement, ni argument visible dans la liste des processus.
+if (-not (Test-Path $exeApi)) { throw "API introuvable ($exeApi) : installer l'API sur ce PC avant d'enregistrer la clé des jetons." }
+$argumentsSecret = @("--definir-secret", "Jwt:Cle")
+if ($CompteService) { $argumentsSecret += @("--compte-service", $CompteService) }
+$cleJetons | & $exeApi @argumentsSecret
+if ($LASTEXITCODE -ne 0) { throw "Clé des jetons non enregistrée (Pharma.Api.exe --definir-secret, code $LASTEXITCODE) : rien d'autre n'a été modifié." }
 $cleJetons = $null
-Write-Host "Variable machine Jwt__Cle enregistrée (empreinte contrôlée)."
+Write-Host "Clé des jetons enregistrée dans le fichier protégé des secrets (empreinte contrôlée)."
 
 # 2. API de secours en veille
 if (Get-Service $ServiceApi -ErrorAction SilentlyContinue) {

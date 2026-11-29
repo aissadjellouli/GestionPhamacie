@@ -53,12 +53,12 @@ public class DescendantsMutuV1Tests
             """)
     ];
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Chaque_element_mutu_produit_par_cloud_descendants_est_accepte_par_la_validation_du_domaine()
     {
         Assert.Equal(TablesMutualisables.Toutes.Count, Modeles.Length);
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;   // pas de serveur, de psql ou de droit CREATEDB : rien à vérifier ici
+        Assert.NotNull(base_);
 
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var officine = Guid.NewGuid();
@@ -139,6 +139,27 @@ public class DescendantsMutuV1Tests
 
         /// <summary>Passe un script SQL sur cette base jetable (psql, ON_ERROR_STOP), comme à la création.</summary>
         public void Rejouer(string script) => Psql(psql, modele, nom, script);
+
+        /// <summary>
+        /// Null si une base centrale jetable peut être créée (psql trouvé, connexion lue, compte avec CREATEDB) ; sinon la raison, en une phrase.
+        /// Sert à FactBaseCentrale : le test est IGNORÉ avec cette raison (jamais vert en silence).
+        /// </summary>
+        public static string? Indisponibilite()
+        {
+            if (Outil("psql.exe") is null) return "psql introuvable (installer PostgreSQL ou définir PHARMA_PG_BIN).";
+            try
+            {
+                var modele = new NpgsqlConnectionStringBuilder(ChaineConnexion(Depot.Racine()));
+                using var cx = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(modele.ConnectionString) { Database = "postgres", Pooling = false, Timeout = 5 }.ConnectionString);
+                cx.Open();
+                using var droit = new NpgsqlCommand("SELECT rolcreatedb OR rolsuper FROM pg_roles WHERE rolname = current_user", cx);
+                return droit.ExecuteScalar() is true ? null : "le compte de connexion n'a pas le droit CREATEDB.";
+            }
+            catch (Exception e) when (e is NpgsqlException or InvalidOperationException or IOException or KeyNotFoundException or JsonException or DirectoryNotFoundException)
+            {
+                return "serveur injoignable ou connexion introuvable (" + e.GetType().Name + ").";
+            }
+        }
 
         public static BaseCentraleJetable? Creer()
         {

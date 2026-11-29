@@ -96,12 +96,8 @@ app.Use(async (ctx, suite) =>
     // délivré par l'autorité du central et valable ; révocation revérifiée ensuite par la route). Dépôt des lots : limite de Kestrel
     // (ControleLot.TailleMax) ; empreintes des référentiels (lot RS3d, ≈ 110 Ko pour les 1 541 communes) : ReferentielsPoste.OctetsMax.
     // Tout le reste, et tout appelant inconnu, même sur ces deux routes : 16 Kio (refus 413 avant toute lecture).
-    if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } taille)
-    {
-        if (!connu) taille.MaxRequestBodySize = 16 * 1024;
-        else if (chemin.StartsWithSegments("/api/v1/referentiels/empreintes")) taille.MaxRequestBodySize = Pharma.Cloud.Api.Referentiels.ReferentielsPoste.OctetsMax;
-        else if (!chemin.StartsWithSegments("/api/v1/lots")) taille.MaxRequestBodySize = 16 * 1024;
-    }
+    // La règle est testée par son comportement (LimiteCorpsRequetesTests : hôte Kestrel réel, 413 pour un inconnu, 120 Ko acceptés pour un connu)
+    LimiteCorpsRequetes.Appliquer(ctx, connu);
     await suite();
 });
 app.UseRateLimiter();

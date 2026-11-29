@@ -1,0 +1,32 @@
+@* Carte « À faire » de l'accueil du titulaire (proposition de design n° 1) : chartes à signer, demandes d'entrée et votes ouverts de
+   toutes ses officines. Chaque tuile (TuileTableau) mène à son écran de détail. Données : cloud_ecran_titulaire_reseaux_resume (script 056). *@
+<section class="panneau a-faire" aria-labelledby="t-a-faire">
+    <div class="a-faire-tete">
+        <h2 id="t-a-faire">À faire</h2>
+        <span class="detail">@Resume</span>
+    </div>
+    <div class="a-faire-tuiles">
+        @foreach (var a in Actions)
+        {
+            <TuileTableau Lien="@a.Lien" Libelle="@a.Libelle" Valeur="@a.Nombre.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                          Note="@(a.Nombre > 0 ? $"{a.Bouton} · {a.Note}" : a.Note)" Urgent="@(a.Nombre > 0)" />
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ActionAFaire> Actions { get; set; } = [];
+    /// <summary>Officines dont le droit « Réseaux d'officines » n'est pas accordé : leurs réseaux ne sont pas comptés.</summary>
+    [Parameter] public int SansDroit { get; set; }
+
+    private string Resume
+    {
+        get
+        {
+            var total = AFaire.Total(Actions);
+            var texte = total == 0 ? "Rien ne vous attend pour le moment." : total == 1 ? "1 action vous attend." : $"{total} actions vous attendent.";
+            return SansDroit == 0 ? texte
+                : $"{texte} {SansDroit} officine{(SansDroit > 1 ? "s" : "")} sans le droit « Réseaux d'officines » : non comptée{(SansDroit > 1 ? "s" : "")}.";
+        }
+    }
+}

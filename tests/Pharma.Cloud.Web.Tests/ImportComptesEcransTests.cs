@@ -80,11 +80,11 @@ public class ImportComptesEcransTests
         }
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Bout_en_bout_import_duree_expiration_et_regeneration()
     {
         using var b = BaseCentraleJetable.Creer();
-        if (b is null) return;
+        Assert.NotNull(b);
         var dossier = Path.Combine(Path.GetTempPath(), "pharma_imp_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dossier);
         try
@@ -295,11 +295,11 @@ public class ImportComptesEcransTests
         Assert.Contains("Rester connecté", mise);
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Bout_en_bout_inactivite_reglee_signal_d_activite_et_deconnexion()
     {
         using var b = BaseCentraleJetable.Creer();
-        if (b is null) return;
+        Assert.NotNull(b);
         var dossier = Path.Combine(Path.GetTempPath(), "pharma_inact_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dossier);
         try

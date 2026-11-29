@@ -17,7 +17,7 @@ public static class ConsoleEmpreinteJeton
         var cle = config["Jwt:Cle"];
         if (string.IsNullOrWhiteSpace(cle))
         {
-            Console.Error.WriteLine("Jwt__Cle absente sur ce PC : aucune empreinte à afficher.");
+            Console.Error.WriteLine("Clé des jetons (Jwt:Cle) absente sur ce PC : aucune empreinte à afficher (Pharma.Api.exe --verifier-secrets).");
             return 1;
         }
         Console.WriteLine($"Empreinte de la clé des jetons : {CleInterServeurs.Empreinte(cle)}");

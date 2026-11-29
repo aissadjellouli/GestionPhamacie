@@ -14,6 +14,11 @@ public sealed class ReglagesJwt
     public string? Emetteur { get; set; }
     /// <summary>Durée d'un jeton d'employé, en heures (12 par défaut).</summary>
     public int DureeHeures { get; set; } = 12;
+    /// <summary>
+    /// Durée d'un jeton « sans poste » (page mobile : aucun poste lié), en heures. Absente : même durée que <see cref="DureeHeures"/>
+    /// (comportement d'avant la revue de sécurité F4). Une valeur plus courte ne s'applique qu'à ces jetons ; durée à décider par le titulaire.
+    /// </summary>
+    public int? DureeSansPosteHeures { get; set; }
 }
 
 /// <summary>Jetons JWT signés avec la clé de configuration Jwt:Cle.</summary>
@@ -41,8 +46,9 @@ public sealed class JetonService(Microsoft.Extensions.Options.IOptions<ReglagesJ
         var cle = config["Jwt:Cle"];
         if (string.IsNullOrWhiteSpace(cle) || cle.StartsWith(PrefixeCleExemple, StringComparison.OrdinalIgnoreCase) || cle.Length < LongueurMinCle)
             throw new InvalidOperationException(
-                $"Jwt:Cle absente, trop courte ou restée à la valeur d'exemple : définissez la variable d'environnement Jwt__Cle "
-                + $"avec une clé aléatoire d'au moins {LongueurMinCle} caractères, propre à la pharmacie (docs/mise-en-production.md).");
+                $"Jwt:Cle absente, trop courte ou restée à la valeur d'exemple : enregistrez-la dans le fichier protégé des secrets "
+                + $"(Pharma.Api.exe --definir-secret Jwt:Cle, valeur lue sur l'entrée standard) avec une clé aléatoire d'au moins {LongueurMinCle} caractères, "
+                + "propre à la pharmacie (docs/mise-en-production.md, « Secrets du serveur »).");
     }
 
     /// <summary>
@@ -57,7 +63,7 @@ public sealed class JetonService(Microsoft.Extensions.Options.IOptions<ReglagesJ
         if (!string.IsNullOrWhiteSpace(cle) && !cle.StartsWith(PrefixeCleExemple, StringComparison.OrdinalIgnoreCase) && cle.Length >= LongueurMinCle) return null;
         return ReseauSecurise.EcouteAilleursQueLocalhost(config)
             ? "Jwt:Cle absente, trop courte ou restée à la valeur d'exemple, et l'API n'écoute pas seulement sur localhost : toute personne qui joint cette API "
-              + "peut fabriquer un jeton de titulaire. Définissez la variable d'environnement Jwt__Cle (64 caractères aléatoires au moins) ou limitez l'écoute à localhost."
+              + "peut fabriquer un jeton de titulaire. Définissez la clé (variable d'environnement Jwt__Cle en développement ; 64 caractères aléatoires au moins) ou limitez l'écoute à localhost."
             : null;
     }
 
@@ -72,7 +78,6 @@ public sealed class JetonService(Microsoft.Extensions.Options.IOptions<ReglagesJ
     public (string Jeton, DateTime ExpireLe) Creer(long utilisateurId, string nomComplet, bool comptoir = false, bool motDePasseAChanger = false,
         string? poste = null)
     {
-        var expire = DateTime.UtcNow.AddHours(jwt.DureeHeures);
         var revendications = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, utilisateurId.ToString()),
@@ -93,11 +98,20 @@ public sealed class JetonService(Microsoft.Extensions.Options.IOptions<ReglagesJ
             if (requeteCourante?.HttpContext?.PosteProuve() is { } prouve && string.Equals(prouve.Nom, poste.Trim(), StringComparison.Ordinal))
                 revendications.Add(new Claim(PorteeConnexion.RevendicationPosteId, prouve.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
-        return Signer(revendications, expire);
+        return Signer(revendications, DateTime.UtcNow.AddHours(DureeHeures(revendications)));
+    }
+
+    /// <summary>Durée du jeton : réduite (<see cref="ReglagesJwt.DureeSansPosteHeures"/>) pour un jeton sans poste, hors « Administration seulement ».</summary>
+    private double DureeHeures(IReadOnlyCollection<Claim> revendications)
+    {
+        var sansPoste = revendications.All(c => c.Type != PorteeConnexion.RevendicationPoste && c.Type != AccesAdministrationSeule.Revendication);
+        return sansPoste && jwt.DureeSansPosteHeures is > 0 and var reduite && reduite < jwt.DureeHeures ? reduite : jwt.DureeHeures;
     }
 
     private (string Jeton, DateTime ExpireLe) Signer(List<Claim> revendications, DateTime expire)
     {
+        // Identifiant du jeton : permet de le révoquer à la déconnexion (RevocationJetons)
+        revendications.Add(new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")));
         var descripteur = new SecurityTokenDescriptor
         {
             Issuer = jwt.Emetteur,

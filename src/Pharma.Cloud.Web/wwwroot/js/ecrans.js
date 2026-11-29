@@ -90,13 +90,13 @@
   // 4. Saisie gardée après un refus (« Enregistrer », e-mail d'essai, contact, ordres…) : à l'envoi d'un formulaire, ses valeurs
   //    sont gardées pour l'onglet (sessionStorage, jamais dans l'adresse ni au serveur) ; si la page revient avec « ?erreur= », elles
   //    sont remises dans les champs de même nom ; « ?ok= » les efface. JAMAIS gardés : mot de passe, code de confirmation, champs
-  //    cachés (jeton anti-falsification, retour).
+  //    cachés (jeton anti-falsification, retour), code d'invitation d'un réseau d'entraide.
   var CLE_SAISIE = "pharma-saisie:";
   function gardable(c) {
     if (!c.name || c.disabled) return false;
     var type = (c.type || "").toLowerCase();
     if (type === "password" || type === "hidden" || type === "submit" || type === "button" || type === "file") return false;
-    return !/^(code|__RequestVerificationToken|mot_de_passe|retour|confirmation)$/i.test(c.name);
+    return !/^(code|__RequestVerificationToken|mot_de_passe|retour|confirmation|invitation)$/i.test(c.name);
   }
   function garderSaisie(e) {
     var f = e.target;

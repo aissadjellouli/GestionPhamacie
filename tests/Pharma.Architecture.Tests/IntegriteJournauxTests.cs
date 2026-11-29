@@ -70,11 +70,11 @@ public class IntegriteJournauxTests
 
     // ---- Brique SQL (script 111) ----
 
-    [Fact]
+    [FactBase(FactBaseAttribute.SondeIntegrite)]
     public async Task Verification_detecte_une_modification_et_une_suppression_simulees()
     {
         await using var cx = await OuvrirAsync();
-        if (cx is null) return;
+        Assert.NotNull(cx);
         await using var tx = await cx.BeginTransactionAsync();
         // Même cause que RegistreChaineTests : insertion puis ALTER TABLE ; deux suites simultanées s'interbloquaient (40P01, constaté le
         // 2026-11-29). Verrou consultatif pris AVANT l'insertion : la seconde suite attend ; ce que le test vérifie ne change pas.
@@ -99,11 +99,11 @@ public class IntegriteJournauxTests
         await tx.RollbackAsync();
     }
 
-    [Fact]
+    [FactBase(FactBaseAttribute.SondeIntegrite)]
     public async Task Modification_et_suppression_refusees_par_la_base()
     {
         await using var cx = await OuvrirAsync();
-        if (cx is null) return;
+        Assert.NotNull(cx);
         await using var tx = await cx.BeginTransactionAsync();
         await ExecAsync(cx, tx, "INSERT INTO integrite_essai (libelle, cle_chaine) VALUES ('a', 'essai-refus')");
         await ExecAsync(cx, tx, "SAVEPOINT s");
@@ -115,11 +115,11 @@ public class IntegriteJournauxTests
         await tx.RollbackAsync();
     }
 
-    [Fact]
+    [FactBase(FactBaseAttribute.SondeIntegrite)]
     public async Task Deux_insertions_concurrentes_sont_serialisees_et_restent_chainees()
     {
         await using var a = await OuvrirAsync();
-        if (a is null) return;
+        Assert.NotNull(a);
         await using var b = (await OuvrirAsync())!;
         var cle = "essai-concurrence-" + Guid.NewGuid().ToString("N")[..8];
 

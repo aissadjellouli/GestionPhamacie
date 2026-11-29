@@ -56,11 +56,11 @@ public class BoutEnBoutEcransTests
         return (a, o);
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Depot_verrouillage_codes_sessions_et_colonnes_interdites()
     {
         using var b = BaseCentraleJetable.Creer();
-        if (b is null) return;
+        Assert.NotNull(b);
         var (a, _) = await PreparerAsync(b, "editeur.depot", provisoire: false);
         await using var source = NpgsqlDataSource.Create(b.ConnexionEcrans);
         var depot = new DepotEcrans(source);
@@ -120,11 +120,11 @@ public class BoutEnBoutEcransTests
         Assert.Equal(DBNull.Value, await b.ScalaireAsync("SELECT premiere_rupture FROM cloud_ecran_verifier_journal_acces()"));
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Bout_en_bout_https_connexion_mot_de_passe_provisoire_liste_fiche_et_creation()
     {
         using var b = BaseCentraleJetable.Creer();
-        if (b is null) return;
+        Assert.NotNull(b);
         var (a, _) = await PreparerAsync(b, "editeur.web", provisoire: true);
         var dossier = Path.Combine(Path.GetTempPath(), "pharma_ecrans_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dossier);

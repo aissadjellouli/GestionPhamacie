@@ -1,5 +1,6 @@
 ﻿@page "/mes-officines/{Id:guid}/referentiels"
 @inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
 
 <PageTitle>Référentiels · écrans du central</PageTitle>
 
@@ -12,16 +13,9 @@
             <h1>Référentiels</h1>
             <p class="sous-titre">Régions, wilayas, daïras et communes de l'officine comparées à la référence du central@(Version is { } v ? $" (référence n° {v})" : "").</p>
         </div>
-        <div class="actions">
-            @if (!Refuse)
-            {
-                <DemandeCode Retour="@($"/mes-officines/{Id}/referentiels")" />
-            }
-            <a class="btn btn-contour" href="@($"mes-officines/{Id}")">Tableau de bord</a>
-            <a class="btn btn-contour" href="mes-officines">Mes officines</a>
-        </div>
+        @* Proposition de design n° 6 : le code se demande dans le formulaire (« Envoyer un code »), plus en haut de page *@
     </div>
-    <Message Erreur="@Erreur" Ok="@Ok" />
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
     @if (Refuse)
     {
         <Message Erreur="referentiel_refuse" />
@@ -65,10 +59,8 @@
             </p>
             <form method="post" action="@($"actions/mes-officines/{Id}/referentiel")" class="formulaire-action">
                 <AntiforgeryToken />
-                <div class="champ">
-                    <label for="code" class="requis">Code de confirmation reçu</label>
-                    <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                </div>
+                <SoumissionParDefaut />
+                <ChampCode Id="code" Formulaire="referentiel" Retour="@($"/mes-officines/{Id}/referentiels")" Saisie="@Saisie" />
                 <div class="actions">
                     <button type="submit" class="btn btn-principal">Proposer la mise à jour</button>
                 </div>
@@ -82,6 +74,10 @@
     [CascadingParameter] private HttpContext? Contexte { get; set; }
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    // Revue I7 : indication du canal du code envoyé (« Envoyer un code »), relue du serveur ; jamais dans l'adresse
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
     // La base ne rend aucune ligne si l'ouverture est refusée (rattachement retiré, droit « ordres » absent : noté au journal)
@@ -107,6 +103,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         Table = await Depot.TitulaireReferentielsAsync(jeton, Id, Contexte.RequestAborted);
     }

@@ -100,6 +100,8 @@ $scriptsLivres = @(
     "basculer-pc-secours.ps1"
     "mep\creer_base_officine.ps1"
     "mep\creer_dossier_journaux.ps1"
+    "mep\migrer-secrets-serveur.ps1"
+    "mep\passer-api-compte-service.ps1"
     "mep\mettre_a_jour_base_officine.ps1"
     "mep\outils_mep.ps1"
     "second-serveur\autoriser-lecture-copie-ged.ps1"

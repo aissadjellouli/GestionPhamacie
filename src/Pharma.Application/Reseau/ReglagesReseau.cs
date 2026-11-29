@@ -52,7 +52,8 @@ public interface IReseauDepot
 {
     Task<ReglagesReseau> LireAsync(CancellationToken ct = default);
     /// <summary>Localisation et adhésions enregistrées ensemble (tout ou rien), auteur et date posés sur chaque cercle.</summary>
-    Task EnregistrerAsync(ReglagesReseau reglages, long utilisateurId, CancellationToken ct = default);
+    /// <param name="journal">Entrée du journal des actions, écrite dans la MÊME transaction que l'enregistrement (tout ou rien).</param>
+    Task EnregistrerAsync(ReglagesReseau reglages, long utilisateurId, JournalDansTransaction? journal = null, CancellationToken ct = default);
     Task<bool> WilayaConnueAsync(string code, CancellationToken ct = default);
     /// <summary>Produit de cette officine pour une recherche dans le réseau (lot RS2) ; null s'il n'existe pas.</summary>
     Task<ProduitReseau?> ProduitAsync(long produitId, CancellationToken ct = default) => Task.FromResult<ProduitReseau?>(null);
@@ -151,9 +152,10 @@ public sealed class ListerCommunes(IReseauDepot depot, IPermissionService droits
 
 /// <summary>
 /// Réglage du réseau (droit « reseau.regler », titulaire par défaut ; pack G contrôlé par la route) : localisation et adhésions
-/// enregistrées ensemble ; inscrit au journal des actions sensibles avec la valeur avant et après (action « reseau_regle »).
+/// enregistrées ensemble ; inscrit au journal des actions sensibles avec la valeur avant et après (action « reseau_regle »), dans la même
+/// transaction que l'enregistrement (convention des opérations sensibles : pas de réglage sans trace, pas de trace sans réglage).
 /// </summary>
-public sealed class ModifierReseau(IReseauDepot depot, IPermissionService droits, IJournal journal)
+public sealed class ModifierReseau(IReseauDepot depot, IPermissionService droits)
 {
     public const string Action = "reseau_regle";
 
@@ -172,11 +174,10 @@ public sealed class ModifierReseau(IReseauDepot depot, IPermissionService droits
             r = r with { Localisation = r.Localisation with { WilayaCode = c.WilayaCode, Commune = c.Nom } };
         }
         var avant = await depot.LireAsync(ct);
-        await depot.EnregistrerAsync(r, utilisateurId, ct);
-        await journal.EcrireAsync(utilisateurId, Action, "reseau_adhesion", null, new Dictionary<string, object?>
+        await depot.EnregistrerAsync(r, utilisateurId, new JournalDansTransaction(Action, "reseau_adhesion", null, new Dictionary<string, object?>
         {
             ["avant"] = Valeur(avant), ["apres"] = Valeur(r)
-        }, Permissions.ReseauRegler, ct);
+        }, Permissions.ReseauRegler), ct);
     }
 
     private static object Valeur(ReglagesReseau r) => new

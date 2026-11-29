@@ -1,4 +1,6 @@
 @inherits LayoutComponentBase
+@inject DepotEcrans Depot
+@inject NomsOfficines Noms
 
 @* En-tête de la charte (docs/charte-graphique.md) : logo et nom à gauche, écrans au centre, compte et déconnexion à droite *@
 @* Script central 040 : session ouverte : secondes avant la déconnexion après inactivité (échéance glissante lue en base), lues par
@@ -75,6 +77,28 @@
         <button type="button" class="btn btn-principal" data-rester-connecte>Rester connecté</button>
     </div>
 }
+@* Proposition de design n° 4 : fil d'Ariane sous la barre (titulaire), onglet du menu juste ; il remplace les boutons de retour
+   « Mes officines » et « Tableau de bord » des pages d'une officine *@
+@if (Ouverte && Session!.Titulaire && Miettes.Count > 0)
+{
+    <nav class="fil-ariane" aria-label="Fil d'Ariane">
+        <ol>
+            @foreach (var m in Miettes)
+            {
+                <li>
+                    @if (m.Adresse is { } adresse)
+                    {
+                        <a href="@adresse">@m.Libelle</a>
+                    }
+                    else
+                    {
+                        <span aria-current="page">@m.Libelle</span>
+                    }
+                </li>
+            }
+        </ol>
+    </nav>
+}
 <main>
     @Body
 </main>
@@ -89,7 +113,31 @@
     private string Retour => Contexte is null ? "/" + Accueil : Contexte.Request.Path + Contexte.Request.QueryString;
     private string? Theme => Contexte?.Request.Cookies[Jetons.CookieTheme] is "clair" or "sombre" ? Contexte.Request.Cookies[Jetons.CookieTheme] : null;
 
-    private bool EstActif(string ecran) => Chemin == ecran || Chemin.StartsWith(ecran + "/", StringComparison.Ordinal) || (ecran == Accueil && Chemin == "");
+    private IReadOnlyList<Miette> Miettes { get; set; } = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Ouverte || !Session!.Titulaire || Contexte?.EmpreinteJeton() is not { } jeton) return;
+        string? nom = null;
+        if (FilAriane.Officine(Chemin) is { } officine)
+        {
+            // Nom lu en base (rattachement du compte), gardé 5 minutes en mémoire : jamais lu dans l'adresse
+            nom = await Noms.ObtenirAsync(Session.Id, officine, async ct =>
+            {
+                var t = await Depot.TitulaireOfficinesAsync(jeton, ct);
+                return (IReadOnlyDictionary<Guid, string>)t.Lignes.Where(l => t.Valeur(l, "id") is Guid && t.Valeur(l, "libelle") is string)
+                    .ToDictionary(l => (Guid)t.Valeur(l, "id")!, l => (string)t.Valeur(l, "libelle")!);
+            }, Contexte.RequestAborted);
+        }
+        Miettes = FilAriane.Construire(Chemin, nom);
+    }
+
+    // Titulaire : « Mes officines » et « Réseaux » se distinguent par la page (les pages réseaux d'une officine relèvent de « Réseaux »)
+    private bool EstActif(string ecran) => Session is { Titulaire: true } && ecran is "mes-officines" or "reseaux"
+        ? FilAriane.Onglet(Chemin) == ecran
+        : EstActifParChemin(ecran);
+
+    private bool EstActifParChemin(string ecran) => Chemin == ecran || Chemin.StartsWith(ecran + "/", StringComparison.Ordinal) || (ecran == Accueil && Chemin == "");
     private string? Actif(string ecran) => EstActif(ecran) ? "active" : null;
     private string? Courant(string ecran) => EstActif(ecran) ? "page" : null;
 }

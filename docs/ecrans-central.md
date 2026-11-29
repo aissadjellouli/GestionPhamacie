@@ -462,6 +462,50 @@ officines → officine → Tableau de bord → « Réseaux d'officines ».
   recherche d'un produit sur le poste.
 - Lecture seule (`cloud_ecran_titulaire_reseaux_resume`), notée au journal des accès (`reseaux_resume`) ; aucune donnée de stock.
 
+## 3 octodecies. Design du central et lecture de la charte (réalisé en local le 2026-11-29, script central 057)
+
+Propositions de design 1, 2, 3, 4, 5, 6, 7 et 8 (partie central) validées par le titulaire (« go all », 2026-11-29) ; 9 pour le poste.
+Rendu statique, aucun JavaScript nouveau.
+
+- **Un seul bouton d'action en haut à droite (proposition 5)** : composant `MenuPlus` (`<details>`/`<summary>`, HTML seul, sans script ;
+  Tab puis Entrée ou Espace, contour ambre). Le bouton visible est l'action principale, les liens secondaires sont dans « Plus » : Réseaux
+  d'entraide (visible) et « Réseaux par défaut » ; Réseaux par défaut (visible) et « Charte » ; tableau de bord (Réseaux d'officines visible ;
+  Référentiels et Journal des accès dans « Plus ») ; Mes officines (Rattacher visible ; Vue d'ensemble et Réglages communs dans « Plus »).
+  Le menu s'ouvre au clic sur « Plus » et se referme au même clic (pas de fermeture au clic ailleurs : cela demanderait du script).
+- **Code de confirmation dans le formulaire (proposition 6)** : le champ « Code de confirmation reçu » porte son bouton « Envoyer un code »
+  (composant `ChampCode`, attribut `formaction` vers `actions/code-action`, sans validation des autres champs) ; le bouton « Recevoir un code
+  de confirmation » du haut disparaît sur Charte, Réseaux par défaut, Réseaux d'entraide (liste, publics, votes), Référentiels, Noms refusés,
+  Référence des référentiels et Dossiers réseau. Après l'envoi la page revient sur elle-même et dit, sous le champ, le canal masqué :
+  « Code envoyé par e-mail à a•••@•••.dz, valable 5 minutes, usage unique. » (première lettre et fin du domaine seulement ; SMS : deux
+  derniers chiffres). La touche Entrée valide le formulaire (bouton invisible `SoumissionParDefaut` placé en premier), elle n'envoie jamais un code.
+  Les écrans qui ne sont pas du réseau (Comptes, Envoi des codes, Ordres, Retrait, Réglages communs, actions sensibles de l'éditeur) gardent
+  leur bouton du haut.
+- **Saisie gardée côté serveur (revue I7)** : après un refus (`?erreur=`) ou « Envoyer un code », le texte tapé revient dans le formulaire.
+  Il est gardé en mémoire du serveur (`SaisiesGardees`, sur le modèle de `CodesAffiches`) : référence aléatoire de 32 caractères dans
+  l'adresse (`s`), 10 minutes, même session, même page, un exemplaire par session et par formulaire (8 au plus par session), valeurs de
+  1 100 caractères au plus. Jamais de texte dans l'adresse. Jamais gardés : mots de passe, code de confirmation, code d'invitation,
+  ressaisies de confirmation, jeton anti-falsification. Un formulaire se désigne par un champ caché `formulaire` ; une réussite oublie sa saisie.
+  Le script du navigateur (`ecrans.js`) exclut aussi `invitation` de sa propre copie.
+
+- **Accueil du titulaire (`/mes-officines`)** : carte « À faire » au-dessus du tableau (chartes à signer, demandes d'entrée, votes
+  ouverts de toutes ses officines, trois tuiles qui mènent chacune à son écran : l'officine concernée si elle est seule, sinon la page
+  Réseaux). Même fonction que la page Réseaux (`cloud_ecran_titulaire_reseaux_resume`, script 056), appelée seulement si le compte a au
+  moins une officine ; une officine sans le droit « Réseaux d'officines » est comptée à part, jamais « rien à faire ».
+- **États vides utiles** (composant `EtatVide`) : raison et 1 à 3 étapes cliquables dans l'ordre, sur Mes officines, Réseaux, réseaux par
+  défaut, entraide (réseaux, demandes, liste publique), votes, signalements, plaintes, noms refusés et référence des référentiels.
+- **Ligne d'étapes « Localisation › Charte › Réseaux »** en haut des pages Réseaux par défaut et Charte, à la place de la phrase d'alerte.
+- **Fil d'Ariane** sous la barre (Mes officines › officine › Réseaux › page) et onglet du menu juste (« Réseaux » actif sur les pages
+  réseaux d'une officine) ; il remplace les boutons « Mes officines » et « Tableau de bord ». Le nom de l'officine est lu en base
+  (jamais dans l'adresse) et gardé 5 minutes en mémoire par session. Référentiels, journal, ordres : onglet « Mes officines ».
+- **Tableau sans ligne** : jamais d'en-tête, seulement le message ou l'état vide.
+- **Accessibilité (central)** : contour de focus ambre de 3 px, zone de clic des cases d'au moins 32 px, textes d'aide en `--texte-2`.
+- **Charte par parties (script 057)** : la charte s'affiche partie par partie (une par article), « Partie précédente » et « Partie
+  suivante » (`/mes-officines/{officine}/charte?partie=N`) ; chaque partie affichée est enregistrée comme lue
+  (`cloud_ecran_titulaire_charte_lire`, notée au journal des accès, événement `reseau_charte_lecture`) ; la case, le code et le bouton
+  « Signer » n'apparaissent qu'à la dernière partie ; la base refuse la signature si toutes les parties n'ont pas été affichées par CE
+  compte pour CETTE officine (`charte_non_lue`) ou si 2 minutes (réglage) ne se sont pas écoulées depuis le premier affichage ou 15 secondes sur la dernière partie ; la partie suivante n'est affichée qu'après 15 secondes sur la précédente (message « Prenez le temps de lire cette partie »)
+  (`charte_lecture_trop_rapide`, « signature possible à partir de HH:MM »).
+
 ## 4. Actions de l'éditeur
 
 Chaque action : **nouveau code de second facteur** (« Recevoir un code de confirmation », objet `action`, usage unique), **motif obligatoire**
@@ -480,6 +524,11 @@ Le **code d'activation** est tiré par les écrans (`CodeActivationSync`, comme 
 (`autorite.crt`) : seule son empreinte va en base. Les écrans ne lisent **jamais** la clé de l'autorité (test d'architecture).
 
 ## 5. Sécurité
+
+- **Contrôle d'accès en listes fermées pour les deux rôles (revue I2, 2026-11-29)** : le titulaire n'ouvre que ses écrans et actions listés ;
+  l'éditeur aussi (écrans : accueil, officines et leurs pages, envoi des codes, comptes, noms refusés, référence des référentiels, dossiers
+  réseau ; actions correspondantes) ; tout autre chemin, y compris ceux du titulaire, mène à « accès refusé ». Un test échoue si une page
+  ou une action de l'éditeur n'est pas dans la liste. La décision sur un dossier réseau revérifie aussi le rôle éditeur.
 
 - **Base** : rôle `pharma_cloud_ecrans` **sans connexion**, sans aucun droit sur les tables ; EXECUTE sur les seules fonctions `cloud_ecran_*`
   (`SECURITY DEFINER`, `search_path` fixé, retirées à PUBLIC). Chaque fonction **revérifie le jeton** (session ouverte, rôle). L'officine courante

@@ -9,15 +9,18 @@ public static class PharmaEndpoints
         // Santé du serveur (2026-11-19 : /api/healthcheck, ancien nom /api/sante retiré sur demande du titulaire)
         // Serveur écarté (lot 3) : statut reste « ok » (le serveur répond) ; ecarte = vrai et serveurRetenu = adresse du serveur retenu (null si indécis) le signalent
         // Vague 2 : role = principal | veille | ecarte (ajout seul ; ecarte l'emporte, puis veille)
-        app.MapGet("/api/healthcheck", (Pharma.Application.SecondServeur.IServeurEcarteDetecte ecart, Pharma.Application.SecondServeur.IVeilleServeur veille) =>
-            Results.Ok(new
-            {
-                statut = "ok",
-                heure = DateTime.Now,
-                ecarte = ecart.Ecart is not null,
-                serveurRetenu = ecart.Ecart?.ServeurRetenu,
-                role = BarrageServeurVeille.Role(ecart.Ecart is not null, veille.EstVeille)
-            }));
+        // Détail (ecarte, serveurRetenu, role) réservé à un appel authentifié, à un poste prouvé ou local (DetailSante) : un appel anonyme du réseau reçoit statut et heure
+        app.MapGet("/api/healthcheck", (HttpContext ctx, Pharma.Application.SecondServeur.IServeurEcarteDetecte ecart, Pharma.Application.SecondServeur.IVeilleServeur veille) =>
+            DetailSante.Autorise(ctx)
+                ? Results.Ok(new
+                {
+                    statut = "ok",
+                    heure = DateTime.Now,
+                    ecarte = ecart.Ecart is not null,
+                    serveurRetenu = ecart.Ecart?.ServeurRetenu,
+                    role = BarrageServeurVeille.Role(ecart.Ecart is not null, veille.EstVeille)
+                })
+                : Results.Ok(new { statut = "ok", heure = DateTime.Now }));
         // Vague 2, lot V2-2 : état signé de ce serveur pour l'autre serveur (signature par l'intergiciel InterServeursMiddleware)
         app.MapInterServeurs();
         // Mode démonstration (docs/demo-cloud.md, étape 2) : lu sans connexion par le poste et la page mobile (bandeau permanent)

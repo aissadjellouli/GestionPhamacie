@@ -9,14 +9,22 @@
             <h1>Mes officines</h1>
             <p class="sous-titre">Officines rattachées à votre compte. Le tableau de bord ne montre que des totaux, jamais un patient ni une vente.</p>
         </div>
+        @* Proposition de design n° 5 : un seul bouton d'action visible, les liens secondaires dans « Plus » *@
         <div class="actions">
-            <a class="btn btn-contour" href="mes-officines/ensemble">Vue d'ensemble</a>
-            <a class="btn btn-contour" href="mes-officines/reglages">Réglages communs</a>
             <a class="btn btn-principal" href="rattacher">Rattacher une officine</a>
+            <MenuPlus>
+                <a href="mes-officines/ensemble">Vue d'ensemble</a>
+                <a href="mes-officines/reglages">Réglages communs</a>
+            </MenuPlus>
         </div>
     </div>
     <Message Erreur="@Erreur" Ok="@Ok" />
-    <TableauEcran Table="@Table" Vide="Aucune officine rattachée. Demandez un code de rattachement, puis « Rattacher une officine ».">
+    @* Proposition de design n° 1 : ce qui attend le titulaire, toutes officines confondues (même fonction que la page « Réseaux », script 056) *@
+    @if (Officines.Count > 0)
+    {
+        <CarteAFaire Actions="@Actions" SansDroit="@AFaire.SansDroit(Officines)" />
+    }
+    <TableauEcran Table="@Table" Etat="@EtatsVides.AucuneOfficine()">
         <Action Context="ligne">
             <a class="lien" href="@($"mes-officines/{Table.Valeur(ligne, "id")}")">Tableau de bord</a>
             @if (Table.Valeur(ligne, "droits") is string d && d.Split(',').Contains("journal_acces"))
@@ -45,10 +53,15 @@
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
+    private IReadOnlyList<ResumeOfficine> Officines { get; set; } = [];
+    private IReadOnlyList<ActionAFaire> Actions => AFaire.Calculer(Officines);
 
     protected override async Task OnInitializedAsync()
     {
-        if (Contexte?.EmpreinteJeton() is { } jeton)
-            Table = await Depot.TitulaireOfficinesAsync(jeton, Contexte.RequestAborted);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Table = await Depot.TitulaireOfficinesAsync(jeton, Contexte.RequestAborted);
+        // Sans officine rattachée, rien à résumer (l'état vide du tableau dit quoi faire)
+        if (Table.Lignes.Count > 0)
+            Officines = AFaire.Lire(await Depot.TitulaireReseauxResumeAsync(jeton, Contexte.RequestAborted));
     }
 }

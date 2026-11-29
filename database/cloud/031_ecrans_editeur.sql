@@ -38,6 +38,12 @@ END $version$;
 -- ---- Contrôles internes (jamais accordés) ----
 
 -- Session ouverte d'un compte éditeur ; sinon erreur 42501
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 058 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_entraide_membres_actifs(uuid)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_editeur') THEN
+        RAISE NOTICE 'cloud_ecran_editeur : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_editeur(p_empreinte_jeton text, OUT session_id bigint, OUT compte_id uuid)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v record;
@@ -48,6 +54,9 @@ BEGIN
     END IF;
     session_id := v.session_id; compte_id := v.compte_id;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Officine ouverte (posée par cloud_ecran_ouvrir dans la transaction) pour un éditeur ; sinon erreur 42501
 CREATE OR REPLACE FUNCTION cloud_ecran_officine_editeur(p_empreinte_jeton text, OUT session_id bigint, OUT compte_id uuid, OUT officine_id uuid)

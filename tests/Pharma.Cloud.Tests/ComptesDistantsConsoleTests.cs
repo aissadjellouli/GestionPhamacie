@@ -23,11 +23,11 @@ public class ComptesDistantsConsoleTests
         Assert.Throws<ArgumentException>(() => ComptesDistantsAdministration.LireCreation(["--creer-compte-editeur", "a.b.c", "--nom", "A", "--email", "pas une adresse"]));
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Creation_liste_desactivation_et_deblocage_sur_une_base_jetable()
     {
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;   // pas de serveur, de psql ou de droit CREATEDB : rien à vérifier ici
+        Assert.NotNull(base_);
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var sortie = new StringWriter();
         Assert.Equal(0, await ComptesDistantsAdministration.ExecuterAsync(db, ["--creer-compte-editeur", "editeur.console", "--nom", "Éditeur console", "--email", "c@exemple.org"], sortie));
@@ -76,11 +76,11 @@ public class ComptesDistantsConsoleTests
         Assert.Equal("Essai", ComptesDistantsAdministration.Auteur(["--creer-compte-titulaire", "t.a", "--auteur", "Essai"]));
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Titulaire_et_code_de_rattachement_sur_une_base_jetable_puis_tests_sql_030_a_037()
     {
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;   // pas de serveur, de psql ou de droit CREATEDB : rien à vérifier ici
+        Assert.NotNull(base_);
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         // Sans --auteur : refus, rien n'est créé
         await Assert.ThrowsAsync<ArgumentException>(() => ComptesDistantsAdministration.ExecuterAsync(db,
@@ -134,7 +134,9 @@ public class ComptesDistantsConsoleTests
                      "047_reseau_charte_reseaux_defaut_tests.sql", "048_reseau_sans_gps_tests.sql", "049_reseau_entraide_tests.sql", "050_ref_commune_position_tests.sql",
                      "051_referentiels_ecarts_tests.sql", "052_ecrans_editeur_reseau_tests.sql",
                      "053_reseau_votes_plaintes_sanctions_tests.sql", "054_ref_wilayas_orthographe_jo_tests.sql", "055_droit_reseaux_tests.sql",
-                     "056_resume_reseaux_titulaire_tests.sql" })
+                     "056_resume_reseaux_titulaire_tests.sql", "057_charte_lecture_obligatoire_tests.sql",
+                     "058_reseau_corrections_groupe_entraide_tests.sql",
+                     "059_reseau_corrections_votes_plaintes_tests.sql", "060_reseau_groupe_confirme_faute_grave_tests.sql" })
             base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "tests", t));
     }
 
@@ -150,11 +152,11 @@ public class ComptesDistantsConsoleTests
         Assert.Throws<ArgumentException>(() => ComptesDistantsAdministration.LireContact(["--contact-compte", "editeur.x", "--email", "n@exemple.org"]));
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Contact_compte_change_sur_le_serveur_sans_adresse_au_journal()
     {
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;   // pas de serveur, de psql ou de droit CREATEDB : rien à vérifier ici
+        Assert.NotNull(base_);
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var sortie = new StringWriter();
         Assert.Equal(0, await ComptesDistantsAdministration.ExecuterAsync(db, ["--creer-compte-editeur", "editeur.contact", "--nom", "Éditeur contact", "--email", "ancien@exemple.org"], sortie));

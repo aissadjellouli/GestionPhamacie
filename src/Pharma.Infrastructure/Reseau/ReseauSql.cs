@@ -1,5 +1,6 @@
 using Npgsql;
 using NpgsqlTypes;
+using Pharma.Application.Commun;
 using Pharma.Application.Reseau;
 
 namespace Pharma.Infrastructure.Reseau;
@@ -28,7 +29,7 @@ public sealed class ReseauSql(NpgsqlDataSource db) : IReseauDepot
         return new ReglagesReseau(loc, adhesions);
     }
 
-    public async Task EnregistrerAsync(ReglagesReseau reglages, long utilisateurId, CancellationToken ct = default)
+    public async Task EnregistrerAsync(ReglagesReseau reglages, long utilisateurId, JournalDansTransaction? journal = null, CancellationToken ct = default)
     {
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
@@ -63,6 +64,10 @@ public sealed class ReseauSql(NpgsqlDataSource db) : IReseauDepot
             cmd.Parameters.AddWithValue(utilisateurId);
             await cmd.ExecuteNonQueryAsync(ct);
         }
+        // Journal des actions dans la même transaction : pas de réglage sans trace, pas de trace sans réglage
+        if (journal is not null)
+            await Securite.JournalSql.EcrireAsync(cx, tx, utilisateurId, journal.Action, journal.TableCible, journal.EnregistrementId, journal.Details,
+                journal.PermissionCode, ct);
         await tx.CommitAsync(ct);
     }
 

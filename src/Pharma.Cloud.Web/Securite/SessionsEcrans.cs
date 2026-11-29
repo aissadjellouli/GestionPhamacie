@@ -66,6 +66,38 @@ public static class ControleAcces
     private static readonly string[] Titulaire = ["/mes-officines", "/mes-officines/ensemble", "/mes-officines/reglages", "/rattacher", "/actions/rattacher",
         "/actions/code-action", "/actions/mes-officines/reglages", "/reseaux"];
 
+    /// <summary>Écrans et actions de l'éditeur (liste fermée, revue I2) : accueil, officines, envoi des codes, comptes, noms refusés, référence des
+    /// référentiels, dossiers réseau et leurs actions sans identifiant dans le chemin ; le code de confirmation de ses actions.</summary>
+    private static readonly string[] Editeur = ["/", "/officines", "/officines/nouvelle", "/envoi-codes", "/comptes", "/comptes/mot-de-passe-affiche",
+        "/noms-refuses", "/reference-referentiels", "/dossiers-reseau", "/actions/code-action", "/actions/creer-officine", "/actions/envoi-codes",
+        "/actions/envoi-codes/duree", "/actions/envoi-codes/essai", "/actions/envoi-codes/inactivite", "/actions/comptes/creer", "/actions/comptes/importer",
+        "/actions/comptes/importer/apercu", "/actions/noms-refuses/ajouter", "/actions/noms-refuses/retirer", "/actions/reference/publier"];
+
+    /// <summary>Écran d'une officine pour l'éditeur : /officines/{uuid}, …/code-affiche, …/nouveau-code, …/revoquer-certificat, …/revoquer-serveur.</summary>
+    public static bool EcranOfficineEditeur(string chemin)
+    {
+        var morceaux = chemin.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return morceaux.Length is 2 or 3 && string.Equals(morceaux[0], "officines", StringComparison.OrdinalIgnoreCase)
+               && Guid.TryParseExact(morceaux[1], "D", out _)
+               && (morceaux.Length == 2 || morceaux[2].ToLowerInvariant() is "code-affiche" or "nouveau-code" or "revoquer-certificat" or "revoquer-serveur");
+    }
+
+    /// <summary>Actions de l'éditeur avec un identifiant dans le chemin : /actions/officines/{uuid}/(nouveau-code|revoquer-certificat|revoquer-serveur),
+    /// /actions/comptes/{uuid}/(contact|mot-de-passe), /actions/dossiers-reseau/{n}/decision.</summary>
+    public static bool ActionEditeur(string chemin)
+    {
+        var m = chemin.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (m.Length != 4 || !string.Equals(m[0], "actions", StringComparison.OrdinalIgnoreCase)) return false;
+        var fin = m[3].ToLowerInvariant();
+        return m[1].ToLowerInvariant() switch
+        {
+            "officines" => Guid.TryParseExact(m[2], "D", out _) && fin is "nouveau-code" or "revoquer-certificat" or "revoquer-serveur",
+            "comptes" => Guid.TryParseExact(m[2], "D", out _) && fin is "contact" or "mot-de-passe",
+            "dossiers-reseau" => long.TryParse(m[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _) && fin == "decision",
+            _ => false,
+        };
+    }
+
     /// <summary>Accueil de chaque rôle (après la connexion, le code, le mot de passe).</summary>
     public static string Accueil(SessionEcran session) => session.Titulaire ? "/mes-officines" : "/officines";
 
@@ -116,11 +148,10 @@ public static class ControleAcces
             "mot_de_passe" => Parmi(EtapeMotDePasse) || Parmi(Publiques) ? null : "/mot-de-passe",
             _ when session.Titulaire => c is "/" or "/officines" or "/connexion" or "/code" ? "/mes-officines"
                 : Parmi(Communs) || Parmi(Titulaire) || EcranOfficineTitulaire(c) || ActionOfficineTitulaire(c) ? null : "/acces-refuse",
-            // L'éditeur garde le code de confirmation de ses propres actions ; aucun écran ni aucune action du titulaire
+            // Revue I2 : LISTE FERMÉE pour l'éditeur aussi (comme pour le titulaire) ; tout chemin hors liste, y compris ceux du titulaire,
+            // mène à « accès refusé ». L'éditeur garde le code de confirmation de ses propres actions (/actions/code-action).
             _ when session.Editeur => c is "/connexion" or "/code" ? "/officines"
-                : (Parmi(Titulaire) && c != "/actions/code-action") || EcranOfficineTitulaire(c) || ActionOfficineTitulaire(c)
-                  || c.StartsWith("/mes-officines/", StringComparison.OrdinalIgnoreCase)
-                  || c.StartsWith("/actions/mes-officines/", StringComparison.OrdinalIgnoreCase) ? "/acces-refuse" : null,
+                : Parmi(Communs) || Parmi(Editeur) || EcranOfficineEditeur(c) || ActionEditeur(c) ? null : "/acces-refuse",
             _ => Parmi(Communs) ? null : "/acces-refuse",
         };
     }

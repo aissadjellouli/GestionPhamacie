@@ -36,7 +36,7 @@ En officine, on copie **`<dossier de livraison>\scripts`**, jamais le dossier `s
 | Dossier de la livraison | Scripts |
 |---|---|
 | `scripts\` | `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1` |
-| `scripts\mep\` | `creer_base_officine.ps1`, `mettre_a_jour_base_officine.ps1`, `outils_mep.ps1`, `creer_dossier_journaux.ps1` (dossier commun des journaux `C:\Logs\PharmaOfficine` et ses droits, 2026-11-28) |
+| `scripts\mep\` | `creer_base_officine.ps1`, `mettre_a_jour_base_officine.ps1`, `outils_mep.ps1`, `creer_dossier_journaux.ps1` (dossier commun des journaux `C:\Logs\PharmaOfficine` et ses droits, 2026-11-28), `migrer-secrets-serveur.ps1` (clé des jetons et chaîne de connexion : des variables machine vers le fichier protégé `secrets-serveur.dat`, puis retrait des variables ; 2026-11-29), `passer-api-compte-service.ps1` (service de l'API sous `NT SERVICE\PharmaOfficine API` avec les droits des dossiers de données et de journaux ; `-Annuler` remet LocalSystem ; 2026-11-29) |
 | `scripts\second-serveur\` | les dix scripts du 2e serveur (`commun.ps1` compris) |
 
 **Jamais livrés** : `scripts\dev\*`, `scripts\paquet\*`, `initialiser_base_locale.ps1`, `creer_paquet_essai.ps1`, `creer_livraison.ps1`,
@@ -73,7 +73,7 @@ se lancent avec `-DossierDepot` et `-DossierMigration` pointant sur le dossier p
 | **2e serveur** (parcours C) | `scripts\second-serveur\` : `preparer-principal.ps1`, `ouvrir-port-base.ps1`, `initialiser-second-serveur.ps1`, `partager-ged.ps1`, `autoriser-lecture-copie-ged.ps1`, `copier-ged.ps1`, `verifier-second-serveur.ps1` (`commun.ps1` : fonctions communes) ; `basculer-second-serveur.ps1` seulement pour la bascule **manuelle** (F3) ; `remettre-en-second.ps1` au retour du PC réparé (F4). Voir [procedure-deux-serveurs.md](procedure-deux-serveurs.md) et [promotion-serveurs.md](promotion-serveurs.md) |
 | **PC de secours** (parcours D) | `scripts\basculer-pc-secours.ps1`, seulement en cas de panne (F2) |
 | **Restauration** (F1) | `scripts\restaurer_pharmacie.ps1` |
-| **Serveur central** (parcours E) | `scripts\mep\creer_base_centrale.ps1` et `database\cloud\001` au dernier (044 à ce jour) |
+| **Serveur central** (parcours E) | `scripts\mep\creer_base_centrale.ps1` et `database\cloud\001` au dernier (060 à ce jour) |
 
 ## 5. Inventaire complet des scripts de la branche `develop`
 
@@ -137,6 +137,10 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/cloud/054_ref_wilayas_orthographe_jo.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `047` |
 | `database/cloud/055_droit_reseaux.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `054` |
 | `database/cloud/056_resume_reseaux_titulaire.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `053` (et `055`) |
+| `database/cloud/057_charte_lecture_obligatoire.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `056` |
+| `database/cloud/058_reseau_corrections_groupe_entraide.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `056` |
+| `database/cloud/059_reseau_corrections_votes_plaintes.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `058` |
+| `database/cloud/060_reseau_groupe_confirme_faute_grave.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `059` |
 | `database/cloud/045_reseau_disponibilite.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `002` régénéré et `036` repassés |
 | `database/cloud/tests/001_base_centrale_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/003_chargement_complet_officine_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
@@ -193,6 +197,11 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/cloud/tests/054_ref_wilayas_orthographe_jo_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/055_droit_reseaux_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/056_resume_reseaux_titulaire_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
+| `database/cloud/tests/057_charte_lecture_obligatoire_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
+| `database/cloud/tests/058_reseau_corrections_groupe_entraide_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
+| `database/cloud/tests/059_reseau_corrections_votes_plaintes_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
+| `database/cloud/tests/060_reseau_groupe_confirme_faute_grave_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
+| `database/cloud/retour/045_…` à `060_…` (`*_retour.sql`) | Jamais lancés par un outil : retours arrière du serveur central, à passer seuls, du dernier au premier, après sauvegarde (voir `database/cloud/README.md`) |
 | `database/data/900_donnees_demo.sql` | Jamais en production : données fictives de démonstration |
 | `database/data/901_complement_sintrom.sql` | Jamais en production : données fictives de démonstration |
 | `database/data/902_emplacements_demo.sql` | Jamais en production : données fictives de démonstration |

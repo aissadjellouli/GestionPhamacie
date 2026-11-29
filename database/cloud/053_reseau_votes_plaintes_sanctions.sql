@@ -272,6 +272,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 
 -- Dissolution d'un réseau resté à un seul membre ou sans membre (E6) ; vrai si dissous
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_entraide_dissoudre_si_seul') THEN
+        RAISE NOTICE 'cloud_entraide_dissoudre_si_seul : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_entraide_dissoudre_si_seul(p_reseau uuid) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE o uuid;
@@ -287,8 +293,17 @@ BEGIN
     UPDATE reseau_vote SET statut = 'annule', clos_le = now() WHERE entraide_id = p_reseau AND statut = 'ouvert';
     RETURN true;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Exclusion (E7) : vote adopté (réseau d'entraide) ou décision de l'éditeur (réseau par défaut) ; 6 mois ; notification
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_exclure') THEN
+        RAISE NOTICE 'cloud_reseau_exclure : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_exclure(p_reseau text, p_officine uuid, p_origine text, p_raison text, p_vote bigint, p_dossier bigint) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_entraide uuid; v_libelle text := cloud_reseau_libelle(p_reseau);
@@ -308,6 +323,9 @@ BEGIN
     PERFORM cloud_reseau_notifier(p_officine, 'exclusion', left(format('Exclusion du %s pour 6 mois, décidée le %s (%s). Motif : %s', v_libelle,
         to_char(now() AT TIME ZONE 'Africa/Algiers', 'DD/MM/YYYY'), CASE p_origine WHEN 'vote' THEN 'vote des membres' ELSE 'décision de l''éditeur' END, p_raison), 400));
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Ouverture d'un vote (contrôles faits par l'appelant) ; notification au membre visé par une expulsion
 CREATE OR REPLACE FUNCTION cloud_reseau_ouvrir_vote(p_entraide uuid, p_objet text, p_vise uuid, p_valeur text, p_categorie text, p_texte text,
@@ -327,6 +345,12 @@ BEGIN
 END $$;
 
 -- Paliers (E2) après un nouveau signalement : rappel, suspension 7 jours, puis vote (entraide) ou dossier de l'éditeur (défaut)
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_palier') THEN
+        RAISE NOTICE 'cloud_reseau_palier : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_palier(p_signalement bigint) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE s reseau_signalement; n integer; v_palier text; v_libelle text; v_entraide uuid;
@@ -359,8 +383,17 @@ BEGIN
     PERFORM cloud_journaliser(s.officine_id, NULL, 'reseau_signalement', left(format('signalement (%s, %s) : %s ; palier : %s', v_libelle, s.regle, s.faits, v_palier), 500));
     RETURN v_palier;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Nouveau signalement (une fois par réseau, officine, règle et jour) suivi de son palier ; NULL s'il existait déjà
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_signaler') THEN
+        RAISE NOTICE 'cloud_reseau_signaler : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_signaler(p_reseau text, p_officine uuid, p_regle text, p_faits text, p_nombre integer, p_jour date, p_plainte bigint)
 RETURNS bigint
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -372,9 +405,18 @@ BEGIN
     IF v_id IS NOT NULL THEN PERFORM cloud_reseau_palier(v_id); END IF;
     RETURN v_id;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Faits vérifiables (E1, V1) d'une officine dans un réseau sur 30 jours : nombre de jours à limite, pire nombre de quantités essayées le
 -- même jour sur un même produit chez une même officine, recherches faites sans être consultable dans ce cercle
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_faits') THEN
+        RAISE NOTICE 'cloud_reseau_faits : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_faits(p_officine uuid, p_reseau text, OUT jours_limite integer, OUT essais_max integer, OUT sans_reciprocite integer)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_cercle text := CASE WHEN p_reseau LIKE 'entraide:%' THEN 'sous_reseaux' ELSE 'zone' END;
@@ -389,9 +431,18 @@ BEGIN
     WHERE c.officine_cherche = p_officine AND c.reseau = p_reseau AND c.le > now() - interval '30 days'
       AND NOT EXISTS (SELECT 1 FROM reseau_cercle r WHERE r.officine_id = p_officine AND r.cercle = v_cercle AND r.actif);
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Signalements automatiques (E1) des officines qui viennent de chercher (déclencheur par instruction ; une erreur n'empêche jamais
 -- la recherche : elle est notée au journal de sécurité)
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_detecter') THEN
+        RAISE NOTICE 'cloud_reseau_detecter : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_detecter() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE c record; f record; v_jour date := (now() AT TIME ZONE 'Africa/Algiers')::date;
@@ -418,11 +469,20 @@ BEGIN
     END LOOP;
     RETURN NULL;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 DROP TRIGGER IF EXISTS trg_reseau_consultation_detecter ON reseau_consultation;
 CREATE TRIGGER trg_reseau_consultation_detecter AFTER INSERT ON reseau_consultation REFERENCING NEW TABLE AS nouvelles
     FOR EACH STATEMENT EXECUTE FUNCTION cloud_reseau_detecter();
 
 -- Clôture des votes échus (à chaque lecture ou décision) : majorité des membres hors membre visé ; effets ; notifications
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_clore_votes') THEN
+        RAISE NOTICE 'cloud_reseau_clore_votes : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_clore_votes() RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v reseau_vote; p int; c int; a int; possibles int; adopte boolean; n int := 0; v_cle text;
@@ -462,6 +522,9 @@ BEGIN
     END LOOP;
     RETURN n;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Membre actif d'un réseau d'entraide non dissous
 CREATE OR REPLACE FUNCTION cloud_reseau_membre(p_officine uuid, p_entraide uuid) RETURNS boolean
@@ -484,6 +547,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 
 -- 047 : adhésion à un réseau par défaut refusée pendant une exclusion (statut « exclu ») ; reste identique au 047
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 057 (lecture de la charte) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_charte_signature_conforme(uuid,integer)') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_adherer_reseau') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_adherer_reseau : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_adherer_reseau(p_empreinte_jeton text, p_officine uuid, p_niveau text, p_empreinte_code text)
 RETURNS TABLE (statut text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -514,10 +583,19 @@ BEGIN
         format('adhésion au réseau par défaut %s (%s) par l''écran du titulaire, compte n° %s', p.libelle, p.code, left(v.compte_id::text, 8)));
     RETURN QUERY SELECT 'ok'::text;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 5. Écrans du titulaire (droit « ordres ») ----
 -- Membres d'un réseau d'entraide dont l'officine est membre, avec les indicateurs de confiance (E9 : ancienneté, signalements des
 -- 90 derniers jours ; dépannages et offres : lot RS6)
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_membres') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_reseau_membres : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_reseau_membres(p_empreinte_jeton text, p_officine uuid, p_entraide uuid)
 RETURNS TABLE (officine_id uuid, pharmacie text, wilaya text, entre_le timestamptz, signalements_90j integer, moi boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -535,8 +613,17 @@ BEGIN
         WHERE m.reseau_id = p_entraide
         ORDER BY m.entre_le;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Votes des réseaux dont l'officine est membre (ouverts, ou clos depuis 30 jours) et votes qui l'ont visée ; bulletins jamais rendus
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_votes') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_reseau_votes : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_reseau_votes(p_empreinte_jeton text, p_officine uuid)
 RETURNS TABLE (vote_id bigint, entraide_id uuid, intitule text, objet text, valeur text, vise text, vise_moi boolean, raison_categorie text,
                raison_texte text, reponse text, ouvert_le timestamptz, echeance timestamptz, statut text, pour integer, contre integer,
@@ -561,10 +648,19 @@ BEGIN
         ORDER BY (x.statut = 'ouvert') DESC, x.ouvert_le DESC
         LIMIT 50;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Proposition d'un vote par un membre. Statuts : ok, refuse, reseau (non membre ou dissous), petit (deux membres : pas de vote, E6),
 -- objet, vise (pas membre, ou soi-même), raison (catégorie ou texte), deja_ce_mois (une demande d'expulsion par membre et par mois
 -- contre la même pharmacie), deja_ouvert, intitule, nom_refuse, nom_officine, nom_pris, visibilite, meme (valeur inchangée), puis ceux du code.
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») et redéfinie par le script 060 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_proposer_vote') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_reseau_proposer_vote : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_reseau_proposer_vote(p_empreinte_jeton text, p_officine uuid, p_entraide uuid, p_objet text,
     p_vise uuid, p_valeur text, p_categorie text, p_texte text, p_empreinte_code text)
 RETURNS TABLE (statut text)
@@ -612,9 +708,18 @@ BEGIN
         format('vote « %s » proposé dans le réseau d''entraide %s, 72 heures, compte n° %s', p_objet, left(p_entraide::text, 8), left(v.compte_id::text, 8)));
     RETURN QUERY SELECT 'ok'::text;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Bulletin (secret). Statuts : ok, refuse, vote (inconnu, clos, ou officine non membre), vise (on ne vote pas sur sa propre
 -- expulsion), choix, deja_vote, puis ceux du code.
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_voter') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_reseau_voter : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_reseau_voter(p_empreinte_jeton text, p_officine uuid, p_vote bigint, p_choix text, p_empreinte_code text)
 RETURNS TABLE (statut text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -643,9 +748,18 @@ BEGIN
     PERFORM cloud_journaliser(p_officine, NULL, 'reseau_vote_bulletin', format('bulletin déposé au vote n° %s, compte n° %s', x.id, left(v.compte_id::text, 8)));
     RETURN QUERY SELECT 'ok'::text;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Droit de réponse du membre visé (E4), lu par tous avant de voter. Statuts : ok, refuse, vote (inconnu ou clos), pas_vise,
 -- deja_repondu, texte (1 à 1 000 caractères, texte simple), puis ceux du code.
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_repondre_vote') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_reseau_repondre_vote : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_reseau_repondre_vote(p_empreinte_jeton text, p_officine uuid, p_vote bigint, p_texte text, p_empreinte_code text)
 RETURNS TABLE (statut text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -672,8 +786,17 @@ BEGIN
     PERFORM cloud_journaliser(p_officine, NULL, 'reseau_vote_reponse', format('réponse au vote d''expulsion n° %s, compte n° %s', x.id, left(v.compte_id::text, 8)));
     RETURN QUERY SELECT 'ok'::text;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Signalements de l'officine (tous réseaux) et des membres de ses réseaux d'entraide (E1 : visibles des membres, sans détail de stock)
+-- Garde de rejeu (scripts 058/059) : fonction réécrite par le script 055 (droit « reseaux ») ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%')) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_signalements') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_reseau_signalements : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_reseau_signalements(p_empreinte_jeton text, p_officine uuid)
 RETURNS TABLE (signalement_id bigint, reseau_libelle text, pharmacie text, moi boolean, regle text, faits text, nombre integer, jour date, palier text,
                suspendu_jusqu_au timestamptz)
@@ -694,8 +817,17 @@ BEGIN
         ORDER BY s.cree_le DESC
         LIMIT 100;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Plaintes déposées par l'officine, et plaintes confirmées qui la visent (V2, V5)
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_plaintes') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_reseau_plaintes : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_reseau_plaintes(p_empreinte_jeton text, p_officine uuid)
 RETURNS TABLE (plainte_id bigint, intitule text, sens text, autre_pharmacie text, faits_cites text, texte text, deposee_le timestamptz, resultat text, constats text,
                plaintes_suspendues_jusqu_au timestamptz)
@@ -715,10 +847,19 @@ BEGIN
         ORDER BY p.deposee_le DESC
         LIMIT 50;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Plainte d'un membre contre un autre membre d'un réseau d'entraide commun, vérifiée tout de suite dans les journaux (V1) avec les
 -- critères vérifiables seulement. Statuts : ok (rend aussi le résultat), refuse, reseau, vise, suspendu (V3), faits (fait inconnu),
 -- texte, deja (une plainte par jour contre la même pharmacie dans ce réseau), puis ceux du code.
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseau_porter_plainte') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_reseau_porter_plainte : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_reseau_porter_plainte(p_empreinte_jeton text, p_officine uuid, p_entraide uuid, p_vise uuid,
     p_faits text[], p_texte text, p_empreinte_code text)
 RETURNS TABLE (statut text, resultat text)
@@ -781,8 +922,17 @@ BEGIN
     END IF;
     RETURN QUERY SELECT 'ok'::text, v_res;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 6. Écrans de l'éditeur : dossiers des réseaux par défaut (a + c) ----
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_editeur_reseau_dossiers') THEN
+        RAISE NOTICE 'cloud_ecran_editeur_reseau_dossiers : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_editeur_reseau_dossiers(p_empreinte_jeton text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, dossier_id bigint, pharmacie text, wilaya text, niveau text, ouvert_le timestamptz, signalements integer, faits text,
                statut text, decide_le timestamptz, decision_texte text)
@@ -800,8 +950,17 @@ BEGIN
         ORDER BY (d.statut = 'ouvert') DESC, d.ouvert_le DESC
         OFFSET (v_page - 1) * v_taille LIMIT v_taille;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Décision de l'éditeur. Statuts : ok, dossier (inconnu ou déjà décidé), decision, texte (5 à 300 caractères), puis ceux du code.
+-- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regprocedure('public.cloud_reseau_votes_migrer_bulletins()') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_editeur_reseau_decider') THEN
+        RAISE NOTICE 'cloud_ecran_editeur_reseau_decider : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_editeur_reseau_decider(p_empreinte_jeton text, p_dossier bigint, p_decision text, p_texte text, p_empreinte_code text)
 RETURNS TABLE (statut text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -830,6 +989,9 @@ BEGIN
     PERFORM cloud_journaliser(d.officine_id, NULL, 'reseau_dossier', left(format('dossier n° %s (%s) décidé par l''éditeur : %s ; %s', d.id, d.niveau, p_decision, v_txt), 500));
     RETURN QUERY SELECT 'ok'::text;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 7. Droits : rien pour PUBLIC ; écrans : fonctions cloud_ecran_* seulement ----
 REVOKE ALL ON FUNCTION cloud_reseau_ajout_seul(), cloud_reseau_message_controle(jsonb), cloud_reseau_libelle(text), cloud_reseau_regle_libelle(text),

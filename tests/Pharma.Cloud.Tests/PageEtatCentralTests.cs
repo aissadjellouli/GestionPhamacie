@@ -204,11 +204,11 @@ public class PageEtatCentralTests
     }
 
     // ------------------------------------------------------------------ bout en bout (base jetable)
-    [Fact]
+    [FactBaseCentrale]
     public async Task Bout_en_bout_sur_une_base_jetable_role_de_lecture_et_cloisonnement()
     {
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;   // pas de serveur, de psql ou de droit CREATEDB : rien à vérifier ici
+        Assert.NotNull(base_);
         base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "tests", "029_role_lecture_etat_tests.sql"));
 
         var a = Guid.NewGuid();

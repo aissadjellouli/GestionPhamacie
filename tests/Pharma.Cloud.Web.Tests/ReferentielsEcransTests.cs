@@ -50,7 +50,7 @@ public class ReferentielsEcransTests
     {
         var page = File.ReadAllText(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants", "Pages", "ReferentielsOfficine.razor"));
         Assert.Equal(Regex.Matches(page, "<form method=\"post\"").Count, Regex.Matches(page, "<AntiforgeryToken />").Count);
-        Assert.Contains("name=\"code\"", page);
+        Assert.Contains("<ChampCode ", page);   // champ « code » et bouton « Envoyer un code » (design n° 6)
         // Colonnes rendues par les fonctions des écrans : jamais un nom interdit par le test SQL 031 (code, motif, nom, cible…)
         var sql = Sql();
         foreach (var f in new[] { "cloud_ecran_titulaire_referentiels", "cloud_ecran_titulaire_proposer_referentiel" })

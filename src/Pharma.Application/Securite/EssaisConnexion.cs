@@ -15,6 +15,13 @@ public sealed class EssaisConnexion
     public static readonly TimeSpan Oubli = TimeSpan.FromMinutes(15);
     private const int TailleMax = 10_000;
 
+    /// <summary>
+    /// Clé de comptage d'une connexion : « identifiant|adresse » (blocage propre à l'adresse du client), ou l'identifiant seul sans adresse.
+    /// Une adresse qui se trompe cinq fois n'empêche donc pas le titulaire de se connecter depuis la sienne.
+    /// </summary>
+    public static string Partition(string identifiant, string? adresse) =>
+        string.IsNullOrWhiteSpace(adresse) ? identifiant : identifiant + "|" + adresse.Trim();
+
     private sealed record Etat(int Essais, DateTime DernierEssai, DateTime? BloqueJusqu);
 
     private readonly ConcurrentDictionary<string, Etat> _etats = new(StringComparer.OrdinalIgnoreCase);

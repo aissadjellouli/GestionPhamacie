@@ -1,5 +1,6 @@
 @page "/mes-officines/{Id:guid}/entraide-liste"
 @inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
 
 <PageTitle>Réseaux d'entraide publics · écrans du central</PageTitle>
 
@@ -12,16 +13,12 @@
             <h1>Réseaux d'entraide publics</h1>
             <p class="sous-titre">Les membres de chaque réseau ne sont jamais listés : seuls leur nombre et leurs wilayas sont montrés.</p>
         </div>
+        @* Propositions de design n° 5 et 6 : un seul bouton visible ; le code se demande dans le formulaire (« Envoyer un code ») *@
         <div class="actions">
-            @if (!Refuse && Demandables.Count > 0)
-            {
-                <DemandeCode Retour="@($"/mes-officines/{Id}/entraide-liste")" />
-            }
             <a class="btn btn-contour" href="@($"mes-officines/{Id}/entraide")">Mes réseaux d'entraide</a>
-            <a class="btn btn-contour" href="mes-officines">Mes officines</a>
         </div>
     </div>
-    <Message Erreur="@Erreur" Ok="@Ok" />
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
     @if (Refuse)
     {
         <Message Erreur="entraide_refuse" />
@@ -35,6 +32,12 @@
             </div>
             <button type="submit" class="btn btn-contour">Chercher</button>
         </form>
+        @if (Table.Lignes.Count == 0)
+        {
+            <EtatVide Contenu="@EtatsVides.AucunReseauPublic(Id, !string.IsNullOrWhiteSpace(Recherche))" />
+        }
+        else
+        {
         <div class="tableau-cadre">
             <table class="tableau tableau-serre tableau-central">
                 <thead>
@@ -54,9 +57,6 @@
                 </tbody>
             </table>
         </div>
-        @if (Table.Lignes.Count == 0)
-        {
-            <p class="vide">Aucun réseau d'entraide public@(string.IsNullOrWhiteSpace(Recherche) ? "" : " pour cette recherche").</p>
         }
         <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total"
                          Base="@($"mes-officines/{Id}/entraide-liste?recherche={Uri.EscapeDataString(Recherche ?? "")}")" />
@@ -66,19 +66,17 @@
                 <h2 id="t-demander">Demander à entrer</h2>
                 <form method="post" action="@($"actions/mes-officines/{Id}/entraide-demander")" class="formulaire-action">
                     <AntiforgeryToken />
+                    <SoumissionParDefaut />
                     <div class="champ">
                         <label for="reseau" class="requis">Réseau</label>
                         <select id="reseau" name="reseau" required>
                             @foreach (var (reseau, intitule) in Demandables)
                             {
-                                <option value="@reseau">@intitule</option>
+                                <option value="@reseau" selected="@Saisie.Choisi("entraide-demander", "reseau", reseau.ToString())">@intitule</option>
                             }
                         </select>
                     </div>
-                    <div class="champ">
-                        <label for="code" class="requis">Code de confirmation reçu</label>
-                        <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                    </div>
+                    <ChampCode Id="code" Formulaire="entraide-demander" Retour="@($"/mes-officines/{Id}/entraide-liste?page={PageCourante}")" Saisie="@Saisie" />
                     <div class="actions">
                         <button type="submit" class="btn btn-principal">Demander</button>
                     </div>
@@ -97,6 +95,10 @@
     [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    // Revue I7 : saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
 
     private TableEcran Charte { get; set; } = TableEcran.Vide;
     private TableEcran Table { get; set; } = TableEcran.Vide;
@@ -109,6 +111,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         // Ouverture contrôlée par la base (rattachement, droit « ordres ») : la charte sert de témoin d'accès
         Charte = await Depot.TitulaireCharteAsync(jeton, Id, Contexte.RequestAborted);

@@ -1,4 +1,5 @@
 using System.Net.Http;
+using Pharma.Shared;
 
 namespace Pharma.Desktop.Services;
 
@@ -27,13 +28,13 @@ public sealed class AdresseApiCourante
         Changee?.Invoke();
     }
 
-    /// <summary>Adresse d'API normalisée (barre finale) ; null si elle n'est pas une adresse http(s) absolue.</summary>
+    /// <summary>Adresse d'API normalisée (barre finale) ; null si elle n'est pas une adresse https absolue ou http sur le PC lui-même (http:// hors localhost refusé).</summary>
     public static Uri? Lire(string? adresse)
     {
         if (string.IsNullOrWhiteSpace(adresse)) return null;
         var texte = adresse.Trim();
         if (!texte.EndsWith('/')) texte += "/";
-        return Uri.TryCreate(texte, UriKind.Absolute, out var uri) && (uri.Scheme is "http" or "https") ? uri : null;
+        return Uri.TryCreate(texte, UriKind.Absolute, out var uri) && (uri.Scheme is "http" or "https") && !AdresseApiPoste.EstHttpHorsLocal(uri) ? uri : null;
     }
 
     /// <summary>Requête réécrite vers l'adresse courante : même chemin et même requête, hôte et port de la nouvelle adresse.</summary>

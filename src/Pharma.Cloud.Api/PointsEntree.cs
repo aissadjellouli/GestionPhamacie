@@ -239,14 +239,8 @@ public static class PointsEntree
             if (appelant is null) return refus!;
             ctx.Response.Headers.CacheControl = "no-store";
             if (ctx.Request.ContentLength is > Referentiels.ReferentielsPoste.OctetsMax) return Results.Problem("Empreintes trop volumineuses.", statusCode: 413);
-            string corps;
-            using (var lecteur = new StreamReader(ctx.Request.Body, System.Text.Encoding.UTF8))
-            {
-                var tampon = new char[Referentiels.ReferentielsPoste.OctetsMax + 1];
-                var lus = await lecteur.ReadBlockAsync(tampon.AsMemory(), ct);
-                if (lus > Referentiels.ReferentielsPoste.OctetsMax) return Results.Problem("Empreintes trop volumineuses.", statusCode: 413);
-                corps = new string(tampon, 0, lus);
-            }
+            // Lecture en flux, bornée : refus dès que la limite est dépassée, aucun tampon de la taille maximale
+            if (await Referentiels.ReferentielsPoste.LireCorpsAsync(ctx.Request.Body, ct) is not { } corps) return Results.Problem("Empreintes trop volumineuses.", statusCode: 413);
             try { System.Text.Json.JsonDocument.Parse(corps).Dispose(); }
             catch (System.Text.Json.JsonException) { return Results.Ok(new ReponseEmpreintesReferentielsDto("format", 0)); }
             try { return Results.Ok(await Referentiels.ReferentielsPoste.EmpreintesAsync(db, appelant.Officine, appelant.EmpreinteCertificat, corps, ct)); }

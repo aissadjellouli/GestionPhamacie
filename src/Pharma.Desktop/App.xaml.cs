@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Pharma.Desktop.Services;
+using Pharma.Shared;
 
 namespace Pharma.Desktop;
 
@@ -29,6 +30,14 @@ public partial class App : Application
         // Adresse réglée dans poste.json (AdresseApi : bascule du poste sur le PC de secours) prioritaire sur PHARMA_API
         var reglages = new ReglagesPoste();
         var api = ReglagesPoste.AdresseApiDemarrage(reglages.Actuelles, Environment.GetEnvironmentVariable("PHARMA_API"));
+        // http:// hors du PC lui-même refusé (jetons et mots de passe en clair sur le réseau) : message clair, le poste ne démarre pas
+        if (AdresseApiPoste.Controler(api) is { } refusAdresse)
+        {
+            MessageBox.Show(refusAdresse + "\n\nCorrigez l’adresse du serveur (poste.json, champ AdresseApi, ou variable PHARMA_API) puis relancez le poste.",
+                "Tracodex Officine", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
         // Liste des postes autorisés : identité du poste enrôlé (clé privée non exportable de Windows) et heure du serveur ; chaque requête est signée
         var identite = new IdentitePoste();
         var horlogeServeur = new HorlogePoste();

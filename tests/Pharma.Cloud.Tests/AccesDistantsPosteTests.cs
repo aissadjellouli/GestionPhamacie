@@ -37,11 +37,11 @@ public class AccesDistantsPosteTests
         }
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Comptes_droits_et_retrait_de_l_officine_du_certificat_sur_une_base_jetable()
     {
         using var base_ = BaseCentraleJetable.Creer();
-        if (base_ is null) return;   // pas de serveur, de psql ou de droit CREATEDB : rien à vérifier ici
+        Assert.NotNull(base_);
         await using var proprietaire = NpgsqlDataSource.Create(base_.Connexion);
         Guid a, b;
         await using (var cmd = proprietaire.CreateCommand("INSERT INTO officine (libelle) VALUES ('Poste A'), ('Poste B') RETURNING id"))

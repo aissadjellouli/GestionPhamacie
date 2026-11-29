@@ -90,11 +90,11 @@ public class TitulaireEcransTests
         return Jetons.Empreinte(jeton);
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Depot_rattachement_non_fuite_roles_croises_et_agregats()
     {
         using var b = BaseCentraleJetable.Creer();
-        if (b is null) return;
+        Assert.NotNull(b);
         var e = await PreparerAsync(b, "tit.depot");
         await using var source = NpgsqlDataSource.Create(b.ConnexionEcrans);
         var depot = new DepotEcrans(source);
@@ -174,11 +174,11 @@ public class TitulaireEcransTests
         Assert.Equal(DBNull.Value, await b.ScalaireAsync("SELECT premiere_rupture FROM cloud_ecran_verifier_journal_acces()"));
     }
 
-    [Fact]
+    [FactBaseCentrale]
     public async Task Bout_en_bout_https_titulaire_rattachement_tableau_journal_et_ecrans_editeur_refuses()
     {
         using var b = BaseCentraleJetable.Creer();
-        if (b is null) return;
+        Assert.NotNull(b);
         var e = await PreparerAsync(b, "tit.web");
         var dossier = Path.Combine(Path.GetTempPath(), "pharma_titulaire_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dossier);
