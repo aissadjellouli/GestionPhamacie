@@ -31,7 +31,11 @@
                     <button type="button" role="tab" class="puce" aria-selected="@(onglet == "partage" ? "true" : "false")" @onclick="@(() => onglet = "partage")">Partage du stock</button>
                     <button type="button" role="tab" class="puce" aria-selected="@(onglet == "groupe" ? "true" : "false")" @onclick="@(() => onglet = "groupe")">Groupe et mes réseaux</button>
                 </div>
-                <button type="button" class="btn btn-principal" disabled="@(s is null || enCours || onglet != "partage")" @onclick="EnregistrerAsync">Enregistrer</button>
+                @* Enregistrer ne sert qu'à l'onglet « Partage du stock » : absent de l'autre onglet (pas de bouton grisé sans usage) *@
+                @if (onglet == "partage")
+                {
+                    <button type="button" class="btn btn-principal" disabled="@(s is null || enCours)" @onclick="EnregistrerAsync">Enregistrer</button>
+                }
             </div>
         </div>
 
@@ -250,7 +254,7 @@
                                             <td>@TypeReseau(r)</td>
                                             <td>@EtatReseau(r)</td>
                                             <td data-champ="reseau_reglage">@ReglageReseau(r)</td>
-                                            <td style="white-space: nowrap">
+                                            <td class="actions-ligne">
                                                 <button type="button" class="lien-bouton" data-champ="reseau_regler" @onclick="() => OuvrirFiche(r)">Régler</button>
                                                 @if (r.Rejoint) { <button type="button" class="lien-bouton" data-champ="reseau_quitter" @onclick="() => DemanderQuitter(r)">Quitter</button> }
                                             </td>
@@ -370,8 +374,11 @@
         const string regle = "Tant que chaque officine du groupe n’a pas confirmé, le groupe n’est pas actif.";
         if (confirmation is null) return regle;
         if (confirmation.AutresOfficines == 0) return $"{regle} Aucune autre officine n’est rattachée au même titulaire pour l’instant.";
-        var autres = $"{confirmation.AutresConfirmees} autre(s) officine(s) sur {confirmation.AutresOfficines} ont confirmé";
-        return confirmation.GroupeActif ? $"Groupe actif : chaque officine a confirmé ({autres})."
+        // Accord du verbe : « 1 autre officine sur 2 a confirmé », « 2 autres officines sur 3 ont confirmé »
+        var n = confirmation.AutresConfirmees;
+        var autres = n <= 1 ? $"{n} autre officine sur {confirmation.AutresOfficines} a confirmé"
+            : $"{n} autres officines sur {confirmation.AutresOfficines} ont confirmé";
+        return confirmation.GroupeActif ? $"Groupe actif : les {confirmation.AutresOfficines + 1} officines ont confirmé."
             : confirmation.Confirme ? $"{regle} Cette officine a confirmé ; {autres}."
             : $"{regle} Cette officine n’a pas confirmé ; {autres}.";
     }

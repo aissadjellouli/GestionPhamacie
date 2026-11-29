@@ -1466,8 +1466,12 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
 .reseau-localisation h2, .reseau-cercles h2 { margin-bottom: 4px; }
 .reseau-bas { gap: 12px; }
 .reseau-bas > .panneau { padding: 10px 16px; }
-.reseau-confirmation { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+/* Groupe du titulaire sur une ligne (2026-11-29) : .panneau est en colonne ; sans « row », la base de 260 px de la phrase d'état
+   s'appliquait à sa HAUTEUR (cadre de 390 px pour une ligne, texte centré) */
+.reseau-confirmation { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 16px; }
+.reseau-confirmation > .case { flex: 0 0 auto; }
 .reseau-confirmation > .detail { flex: 1 1 260px; }
+.reseau-confirmation > .erreur { flex: 1 1 100%; }
 .reseau-cercles .tableau th, .reseau-cercles .tableau td { padding: 4px 8px; }
 .reseau-cercles .tableau input:not([type=checkbox]), .reseau-cercles .tableau select { height: 32px; }
 .actions-titre { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
