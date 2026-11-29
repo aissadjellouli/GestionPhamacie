@@ -175,7 +175,7 @@ public class ReseauxPosteExceptionsTests
         Assert.Contains("<Pagination Total=\"ReseauxFiltres.Count\"", page);
         Assert.Contains("data-champ=\"reseau_regler\"", page);
         Assert.Contains("data-champ=\"reseau_quitter\"", page);
-        Assert.Contains("@if (r.Rejoint) { <button type=\"button\" class=\"lien-bouton\" data-champ=\"reseau_quitter\"", page);   // « Quitter » seulement pour un réseau rejoint
+        Assert.Contains("@if (r.Rejoint) { <button type=\"button\" class=\"lien-bouton danger\" data-champ=\"reseau_quitter\"", page);   // « Quitter » seulement pour un réseau rejoint
         Assert.Contains("<FenetreMotDePasseTitulaire Demande=\"demandeMdp\"", page);
         Assert.Contains("\"Votre mot de passe\"", page);                                         // l'employé connecté, pas seulement le titulaire
         Assert.Contains("class=\"tableau-cadre\" data-hauteur-min=\"120\"", page);               // seul le tableau défile (poste.js)
