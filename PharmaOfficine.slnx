@@ -296,6 +296,7 @@
     <File Path="database/migration/178_reseau_officines_socle.sql" />
     <File Path="database/migration/179_reseau_officines_consulter.sql" />
     <File Path="database/migration/180_referentiel_dairas_communes.sql" />
+    <File Path="database/migration/181_reseau_adresse_sans_gps.sql" />
     <File Path="database/migration/retour/165_presence_postes_retour.sql" />
     <File Path="database/migration/retour/166_bascule_retrait_decision_retour.sql" />
     <File Path="database/migration/retour/167_postes_autorises_retour.sql" />
@@ -312,6 +313,7 @@
     <File Path="database/migration/retour/178_reseau_officines_socle_retour.sql" />
     <File Path="database/migration/retour/179_reseau_officines_consulter_retour.sql" />
     <File Path="database/migration/retour/180_referentiel_dairas_communes_retour.sql" />
+    <File Path="database/migration/retour/181_reseau_adresse_sans_gps_retour.sql" />
   </Folder>
   <Folder Name="/database/tests/">
     <File Path="database/tests/111_integrite_hachage_tests.sql" />
@@ -372,6 +374,7 @@
     <File Path="database/tests/178_reseau_officines_socle_tests.sql" />
     <File Path="database/tests/179_reseau_officines_consulter_tests.sql" />
     <File Path="database/tests/180_referentiel_dairas_communes_tests.sql" />
+    <File Path="database/tests/181_reseau_adresse_sans_gps_tests.sql" />
     <File Path="database/tests/117_registre_renforce_tests.sql" />
     <File Path="database/tests/101b_suppression_num_facture_chifa_tests.sql" />
     <File Path="database/tests/rejeu_complet.ps1" />
@@ -461,6 +464,7 @@
     <File Path="database/cloud/045_reseau_disponibilite.sql" />
     <File Path="database/cloud/046_reseau_groupe.sql" />
     <File Path="database/cloud/047_reseau_charte_reseaux_defaut.sql" />
+    <File Path="database/cloud/048_reseau_sans_gps.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -469,6 +473,7 @@
     <File Path="database/cloud/tests/045_reseau_disponibilite_tests.sql" />
     <File Path="database/cloud/tests/046_reseau_groupe_tests.sql" />
     <File Path="database/cloud/tests/047_reseau_charte_reseaux_defaut_tests.sql" />
+    <File Path="database/cloud/tests/048_reseau_sans_gps_tests.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />

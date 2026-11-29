@@ -21,7 +21,7 @@ public sealed class ReseauSqlTests(CopieSql copie) : IClassFixture<CopieSql>
         Assert.False(await sql.WilayaConnueAsync("99"));
 
         var avant = await DatesAsync();
-        var nouveau = new ReglagesReseau(new LocalisationPharmacie("16", "Alger-Centre", 36.752887m, 3.042048m),
+        var nouveau = new ReglagesReseau(new LocalisationPharmacie("16", "Alger-Centre", "12, rue Didouche Mourad"),
             lu.Adhesions.Select(a => a.Cercle == CerclesReseau.Groupe ? a with { Actif = true, PlafondBoites = 4 } : a).ToList());
         await sql.EnregistrerAsync(nouveau, utilisateur);
 

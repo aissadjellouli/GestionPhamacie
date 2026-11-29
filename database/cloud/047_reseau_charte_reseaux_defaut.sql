@@ -160,10 +160,10 @@ BEGIN
         PERFORM cloud_reseau_defaut_recalculer(OLD.officine_id);
         RETURN NULL;
     END IF;
-    INSERT INTO reseau_officine (officine_id, nom, telephone, wilaya_code, commune, commune_id, latitude, longitude, maj_le)
-    VALUES (NEW.officine_id, NEW.nom, NEW.telephone, NEW.wilaya_code, NEW.commune, NEW.commune_id, NEW.latitude, NEW.longitude, now())
+    INSERT INTO reseau_officine (officine_id, nom, telephone, wilaya_code, commune, commune_id, maj_le)
+    VALUES (NEW.officine_id, NEW.nom, NEW.telephone, NEW.wilaya_code, NEW.commune, NEW.commune_id, now())
     ON CONFLICT (officine_id) DO UPDATE SET nom = EXCLUDED.nom, telephone = EXCLUDED.telephone, wilaya_code = EXCLUDED.wilaya_code,
-        commune = EXCLUDED.commune, commune_id = EXCLUDED.commune_id, latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude, maj_le = now();
+        commune = EXCLUDED.commune, commune_id = EXCLUDED.commune_id, maj_le = now();
     PERFORM cloud_reseau_defaut_recalculer(NEW.officine_id);
     RETURN NULL;
 END $$;

@@ -106,14 +106,12 @@ public class ReseauReglagesTests
     [Fact]
     public void Localisation_mise_en_forme_et_controlee()
     {
-        var l = RegleReseau.VerifierLocalisation(new LocalisationPharmacie("9", "  Blida  ", 36.4702871m, 2.8277389m));
-        Assert.Equal(("09", "Blida", 36.470287m, 2.827739m), (l.WilayaCode, l.Commune, l.Latitude, l.Longitude));
-        Assert.Equal("longitude", Assert.Throws<RegleMetierException>(() =>
-            RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, null, 36m, null))).Champ);
-        Assert.Equal("latitude", Assert.Throws<RegleMetierException>(() =>
-            RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, null, 91m, 3m))).Champ);
-        Assert.Equal("longitude", Assert.Throws<RegleMetierException>(() =>
-            RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, null, 36m, 181m))).Champ);
+        // Script 181 : plus de coordonnées ; adresse sur une ligne (espaces et retours réduits), 300 caractères au plus
+        var l = RegleReseau.VerifierLocalisation(new LocalisationPharmacie("9", "  Blida  ", "  12, rue des Roses \r\n  Ouled Yaïch "));
+        Assert.Equal(("09", "Blida", "12, rue des Roses Ouled Yaïch"), (l.WilayaCode, l.Commune, l.Adresse));
+        Assert.Null(RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, null, "   ")).Adresse);
+        Assert.Equal("adresse", Assert.Throws<RegleMetierException>(() =>
+            RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, null, new string('x', 301)))).Champ);
         Assert.Equal("commune", Assert.Throws<RegleMetierException>(() =>
             RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, new string('x', 81), null, null))).Champ);
         Assert.Equal("wilaya", Assert.Throws<RegleMetierException>(() =>
@@ -128,7 +126,7 @@ public class ReseauReglagesTests
     {
         // Décision du titulaire du 2026-11-29 : localisation obligatoire pour entrer dans un réseau, quel qu'il soit
         var e = Assert.Throws<RegleMetierException>(() => RegleReseau.Verifier(Avec(a => a.Cercle == cercle ? a with { Actif = true } : a,
-            new LocalisationPharmacie(null, "Blida", 36.47m, 2.83m))));
+            new LocalisationPharmacie(null, "Blida", "1, rue de la Liberté"))));
         Assert.Equal("wilaya", e.Champ);
         // Tous les cercles inactifs : la localisation peut rester vide
         Assert.Null(RegleReseau.Verifier(Avec(a => a, new LocalisationPharmacie(null, null, null, null))).Localisation.WilayaCode);
@@ -139,7 +137,7 @@ public class ReseauReglagesTests
     {
         var depot = new DepotEnMemoire();
         var journal = new Journal();
-        var saisie = Avec(a => a.Cercle == CerclesReseau.Groupe ? a with { Actif = true } : a, new LocalisationPharmacie("16", "Alger-Centre", 36.752887m, 3.042048m));
+        var saisie = Avec(a => a.Cercle == CerclesReseau.Groupe ? a with { Actif = true } : a, new LocalisationPharmacie("16", "Alger-Centre", "Rue Didouche Mourad"));
 
         await Assert.ThrowsAsync<Commun.DroitRefuseException>(() => new ModifierReseau(depot, new DroitsFactices(), journal).ExecuterAsync(saisie, 7));
         await Assert.ThrowsAsync<Commun.DroitRefuseException>(() => new ConsulterReseau(depot, new DroitsFactices()).ExecuterAsync(7));
@@ -151,7 +149,7 @@ public class ReseauReglagesTests
         var (action, details, droit) = Assert.Single(journal.Entrees);
         Assert.Equal((ModifierReseau.Action, Permissions.ReseauRegler), (action, droit));
         Assert.True(details.ContainsKey("avant") && details.ContainsKey("apres"));
-        Assert.Contains("36.752887", System.Text.Json.JsonSerializer.Serialize(details["apres"]));
+        Assert.Contains("Rue Didouche Mourad", System.Text.Json.JsonSerializer.Serialize(details["apres"]));
     }
 
     [Fact]
@@ -168,11 +166,11 @@ public class ReseauReglagesTests
         var depot = new DepotEnMemoire();
         var modifier = new ModifierReseau(depot, new DroitsFactices(Permissions.ReseauRegler), new Journal());
 
-        await modifier.ExecuterAsync(Avec(a => a, new LocalisationPharmacie("16", "saisie ignorée", null, null, 1)), 7);
+        await modifier.ExecuterAsync(Avec(a => a, new LocalisationPharmacie("16", "saisie ignorée", null, 1)), 7);
         Assert.Equal(("16", "Alger Centre", (int?)1), (depot.Etat.Localisation.WilayaCode, depot.Etat.Localisation.Commune, depot.Etat.Localisation.CommuneId));
 
-        var autre = await Assert.ThrowsAsync<RegleMetierException>(() => modifier.ExecuterAsync(Avec(a => a, new LocalisationPharmacie("16", null, null, null, 2)), 7));
-        var inconnue = await Assert.ThrowsAsync<RegleMetierException>(() => modifier.ExecuterAsync(Avec(a => a, new LocalisationPharmacie("16", null, null, null, 99)), 7));
+        var autre = await Assert.ThrowsAsync<RegleMetierException>(() => modifier.ExecuterAsync(Avec(a => a, new LocalisationPharmacie("16", null, null, 2)), 7));
+        var inconnue = await Assert.ThrowsAsync<RegleMetierException>(() => modifier.ExecuterAsync(Avec(a => a, new LocalisationPharmacie("16", null, null, 99)), 7));
         Assert.Equal(("commune", "commune"), (autre.Champ, inconnue.Champ));
         Assert.Equal((int?)1, depot.Etat.Localisation.CommuneId);
     }

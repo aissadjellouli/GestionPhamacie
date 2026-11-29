@@ -37,10 +37,11 @@ public sealed record AdhesionReseau(string Cercle, bool Actif, string Niveau, bo
     int? PlafondBoites, int? ReserveBoites, int? RecherchesJour);
 
 /// <summary>
-/// Localisation de la pharmacie (recherche par zone : rayon en km, sinon commune, sinon wilaya). CommuneId : commune du référentiel
-/// (script 180) ; Commune : son nom (affichage).
+/// Localisation de la pharmacie (recherche par zone : même commune, sinon même wilaya ; position déduite du centre de la commune,
+/// jamais de coordonnées saisies : script 181). CommuneId : commune du référentiel (script 180) ; Commune : son nom (affichage) ;
+/// Adresse : rue, numéro, quartier (pharmacie.adresse, la même que sur les factures).
 /// </summary>
-public sealed record LocalisationPharmacie(string? WilayaCode, string? Commune, decimal? Latitude, decimal? Longitude, int? CommuneId = null);
+public sealed record LocalisationPharmacie(string? WilayaCode, string? Commune, string? Adresse, int? CommuneId = null);
 
 /// <summary>Commune du référentiel (script 180) : daïra (vide si à confirmer après la réforme de 2026).</summary>
 public sealed record CommuneReferentiel(int Id, string Nom, string WilayaCode, string? Daira, bool DairaAConfirmer);
@@ -63,7 +64,7 @@ public interface IReseauDepot
 /// <summary>Règles des réglages du réseau, testées sans base (les contraintes du script 178 les reprennent).</summary>
 public static class RegleReseau
 {
-    public const int PlafondMax = 20, ReserveMax = 999, RecherchesMax = 500, CommuneMax = 80;
+    public const int PlafondMax = 20, ReserveMax = 999, RecherchesMax = 500, CommuneMax = 80, AdresseMax = 300;
     /// <summary>Valeurs de départ hors groupe du titulaire (décisions P1 et P4 du 2026-11-29).</summary>
     public const int PlafondDefaut = 5, RecherchesDefaut = 50;
 
@@ -76,7 +77,7 @@ public static class RegleReseau
             throw new RegleMetierException("Réseau : les trois cercles (groupe, réseaux d'entraide, zone) doivent être réglés, chacun une fois.");
         var adhesions = r.Adhesions.Select(VerifierAdhesion).OrderBy(a => CerclesReseau.Tous.ToList().IndexOf(a.Cercle)).ToList();
         // Localisation obligatoire pour entrer dans un réseau, quel qu'il soit (décision du titulaire du 2026-11-29) : la wilaya au moins
-        // (commune et coordonnées affinent la recherche par zone ; sans elles, repli sur la wilaya)
+        // (la commune affine la recherche par zone ; sans elle, repli sur la wilaya)
         if (adhesions.Any(a => a.Actif) && loc.WilayaCode is null)
             throw new RegleMetierException("Réseau d'officines : renseignez au moins la wilaya de la pharmacie pour activer un cercle.", "wilaya");
         return new ReglagesReseau(loc, adhesions);
@@ -87,12 +88,10 @@ public static class RegleReseau
         var wilaya = RegleWilaya.Normaliser(l.WilayaCode);
         var commune = string.IsNullOrWhiteSpace(l.Commune) ? null : l.Commune.Trim();
         if (commune is { Length: > CommuneMax }) throw new RegleMetierException($"Commune : {CommuneMax} caractères au plus.", "commune");
-        if (l.Latitude.HasValue != l.Longitude.HasValue)
-            throw new RegleMetierException("Coordonnées : saisissez la latitude et la longitude, ou aucune des deux.", l.Latitude.HasValue ? "longitude" : "latitude");
-        if (l.Latitude is { } lat && (lat < -90 || lat > 90)) throw new RegleMetierException("Latitude : de -90 à 90 degrés.", "latitude");
-        if (l.Longitude is { } lon && (lon < -180 || lon > 180)) throw new RegleMetierException("Longitude : de -180 à 180 degrés.", "longitude");
-        return new LocalisationPharmacie(wilaya, commune,
-            l.Latitude is { } la ? Math.Round(la, 6) : null, l.Longitude is { } lo ? Math.Round(lo, 6) : null, l.CommuneId);
+        // Adresse sur une ligne (espaces et retours à la ligne réduits), longueur bornée
+        var adresse = string.IsNullOrWhiteSpace(l.Adresse) ? null : string.Join(" ", l.Adresse.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (adresse is { Length: > AdresseMax }) throw new RegleMetierException($"Adresse : {AdresseMax} caractères au plus.", "adresse");
+        return new LocalisationPharmacie(wilaya, commune, adresse, l.CommuneId);
     }
 
     public static AdhesionReseau VerifierAdhesion(AdhesionReseau a)
@@ -127,8 +126,6 @@ public static class RegleReseau
 
     private static string Champ(AdhesionReseau a, string champ) => $"{a.Cercle}_{champ}";
 
-    /// <summary>Texte d'une coordonnée pour le journal (point décimal, 6 décimales).</summary>
-    public static string? Texte(decimal? d) => d?.ToString("0.000000", CultureInfo.InvariantCulture);
 }
 
 /// <summary>Lecture des réglages du réseau (droit « reseau.regler »).</summary>
@@ -185,7 +182,7 @@ public sealed class ModifierReseau(IReseauDepot depot, IPermissionService droits
     private static object Valeur(ReglagesReseau r) => new
     {
         wilaya = r.Localisation.WilayaCode, commune = r.Localisation.Commune, commune_id = r.Localisation.CommuneId,
-        latitude = RegleReseau.Texte(r.Localisation.Latitude), longitude = RegleReseau.Texte(r.Localisation.Longitude),
+        adresse = r.Localisation.Adresse,
         cercles = r.Adhesions.Select(a => new
         {
             cercle = a.Cercle, actif = a.Actif, niveau = a.Niveau, exclure_psychotropes = a.ExclurePsychotropes, exclure_sensibles = a.ExclureSensibles,

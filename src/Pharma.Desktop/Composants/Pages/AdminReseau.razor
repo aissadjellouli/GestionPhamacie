@@ -30,7 +30,7 @@
             @if (s is not null)
             {
                 <fieldset class="panneau" aria-labelledby="t-localisation">
-                    <h2 id="t-localisation" title="Officines proches : rayon en km si coordonnées, sinon même commune, sinon même wilaya">Localisation de la pharmacie</h2>
+                    <h2 id="t-localisation" title="Officines proches : même commune, sinon même wilaya (position déduite de la commune, aucune coordonnée à saisir)">Localisation de la pharmacie</h2>
                     <div class="ligne-champs">
                         <div class="champ">
                             <label for="r-wilaya">Wilaya</label>
@@ -42,7 +42,7 @@
                         <div class="champ">
                             @* Référentiel (script 180) : autocomplétion par le menu natif du champ (hors de la page, aucun défilement ajouté) *@
                             <label for="r-daira">Daïra</label>
-                            <input id="r-daira" data-champ="daira" list="r-dairas" autocomplete="off" maxlength="80"
+                            <input id="r-daira" type="text" data-champ="daira" list="r-dairas" autocomplete="off" maxlength="80"
                                    placeholder="@(string.IsNullOrEmpty(s.Wilaya) ? "Choisissez la wilaya" : "Toutes")"
                                    disabled="@(string.IsNullOrEmpty(s.Wilaya))" @bind="s.DairaTexte" @bind:event="oninput" @bind:after="ChangerDaira" />
                             <datalist id="r-dairas">
@@ -51,20 +51,17 @@
                         </div>
                         <div class="champ">
                             <label for="r-commune">Commune</label>
-                            <input id="r-commune" data-champ="commune" list="r-communes" autocomplete="off" maxlength="80"
+                            <input id="r-commune" type="text" data-champ="commune" list="r-communes" autocomplete="off" maxlength="80"
                                    placeholder="@(string.IsNullOrEmpty(s.Wilaya) ? "Choisissez la wilaya" : "Tapez le début du nom")"
                                    disabled="@(string.IsNullOrEmpty(s.Wilaya))" @bind="s.CommuneTexte" @bind:event="oninput" @bind:after="ChangerCommune" />
                             <datalist id="r-communes">
                                 @foreach (var c in CommunesProposees()) { <option value="@Libelle(c)"></option> }
                             </datalist>
                         </div>
-                        <div class="champ champ-court">
-                            <label for="r-latitude">Latitude (degrés)</label>
-                            <input id="r-latitude" data-champ="latitude" inputmode="decimal" placeholder="ex. 36.752887" @bind="s.Latitude" />
-                        </div>
-                        <div class="champ champ-court">
-                            <label for="r-longitude">Longitude (degrés)</label>
-                            <input id="r-longitude" data-champ="longitude" inputmode="decimal" placeholder="ex. 3.042048" @bind="s.Longitude" />
+                        @* Script 181 : adresse complète (rue, numéro, quartier) au lieu de coordonnées GPS ; même adresse que sur les factures *@
+                        <div class="champ">
+                            <label for="r-adresse" title="Même adresse que sur les factures (Langue et pharmacie)">Adresse (rue, numéro, quartier)</label>
+                            <input id="r-adresse" type="text" data-champ="adresse" maxlength="300" autocomplete="off" @bind="s.Adresse" />
                         </div>
                     </div>
                 </fieldset>
@@ -142,8 +139,7 @@
         public int? CommuneId { get; set; }
         public string? CommuneTexte { get; set; }
         public string? DairaTexte { get; set; }
-        public string? Latitude { get; set; }
-        public string? Longitude { get; set; }
+        public string? Adresse { get; set; }
         public List<LigneCercle> Cercles { get; } = [];
     }
 
@@ -234,7 +230,7 @@
         var n = new Saisie
         {
             Wilaya = d.Localisation.WilayaCode ?? "", CommuneId = d.Localisation.CommuneId,
-            Latitude = Texte(d.Localisation.Latitude), Longitude = Texte(d.Localisation.Longitude)
+            Adresse = d.Localisation.Adresse
         };
         foreach (var a in d.Adhesions)
             n.Cercles.Add(new LigneCercle
@@ -246,14 +242,11 @@
         await ChangerWilayaAsync();
     }
 
-    private static string? Texte(decimal? d) => d?.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
-
     private async Task EnregistrerAsync()
     {
         if (s is null) return;
         (erreur, message) = (null, null);
-        // Saisie gardée en cas de refus (règle du poste) : seuls les nombres illisibles sont signalés ici, le serveur contrôle le reste
-        if (!Decimal(s.Latitude, "Latitude", out var lat) || !Decimal(s.Longitude, "Longitude", out var lon)) return;
+        // Saisie gardée en cas de refus (règle du poste) : seuls les nombres illisibles sont signalés ici, le serveur contrôle le reste.
         // Commune tapée : doit être une commune proposée (saisie gardée sinon)
         int? communeId = null;
         if (!string.IsNullOrWhiteSpace(s.CommuneTexte))
@@ -273,7 +266,7 @@
         try
         {
             erreur = await Api.EnregistrerReglagesReseauAsync(new ReglagesReseauDto(
-                new LocalisationPharmacieDto(string.IsNullOrEmpty(s.Wilaya) ? null : s.Wilaya, null, lat, lon,
+                new LocalisationPharmacieDto(string.IsNullOrEmpty(s.Wilaya) ? null : s.Wilaya, null, s.Adresse,
                 communeId), adhesions));
             if (erreur is not null) return;
             message = "Réglages du réseau d’officines enregistrés.";
@@ -282,18 +275,6 @@
         finally { enCours = false; }
     }
 
-    private bool Decimal(string? texte, string nom, out decimal? valeur)
-    {
-        valeur = null;
-        if (string.IsNullOrWhiteSpace(texte)) return true;
-        if (decimal.TryParse(texte.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v))
-        {
-            valeur = v;
-            return true;
-        }
-        erreur = $"{nom} : nombre de degrés attendu (ex. 36.752887).";
-        return false;
-    }
 
     private bool Entier(string? texte, string nom, out int? valeur)
     {

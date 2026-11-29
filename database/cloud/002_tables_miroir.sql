@@ -2045,8 +2045,6 @@ ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "nis" text;
 ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "article_imposition" text;
 ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "wilaya_code" text;
 ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "commune" text;
-ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "latitude" numeric(8,6);
-ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "longitude" numeric(9,6);
 ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "commune_id" integer;
 ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
@@ -2055,7 +2053,7 @@ ALTER TABLE public."pharmacie" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."pharmacie";
 CREATE POLICY cloisonnement ON public."pharmacie" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."pharmacie" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('pharmacie', '{id}', '{id,nom,titulaire,adresse,telephone,nif,chifa_officine,langue_defaut,rc,nis,article_imposition,officine_id,wilaya_code,commune,latitude,longitude,commune_id}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('pharmacie', '{id}', '{id,nom,titulaire,adresse,telephone,nif,chifa_officine,langue_defaut,rc,nis,article_imposition,officine_id,wilaya_code,commune,commune_id}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."pret_bancaire" (

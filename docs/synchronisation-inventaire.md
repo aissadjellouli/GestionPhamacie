@@ -139,7 +139,7 @@ Décision du titulaire (2026-11-16, « ok proposition familles ») : `parametre_
 | `paiement_echeance_pret` | montante | id | - | - | |
 | `paiement_effet` | montante | id | - | - | |
 | `patient` | montante | id | nom, prenom, date_naissance, telephone, num_assure, email | id, assure_principal_id | Pseudonyme : le code remplace l'identifiant |
-| `pharmacie` | montante | id | - | - | colonnes `wilaya_code`, `commune`, `latitude`, `longitude` ajoutées par le script 178 (miroir `002` à repasser) |
+| `pharmacie` | montante | id | - | - | colonnes `wilaya_code`, `commune` ajoutées par le script 178, `commune_id` par le 180 ; `latitude`, `longitude` retirées par le 181 (miroir `002` régénéré, central 048) |
 | `pret_bancaire` | montante | id | - | - | |
 | `reception` | montante | id | - | - | |
 | `reception_ligne` | montante | id | - | - | |

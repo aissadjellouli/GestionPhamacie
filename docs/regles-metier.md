@@ -3072,8 +3072,10 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
     et par officine qui cherche (1 à 500) ; psychotropes et produits sensibles **exclus par défaut**, réglable.
   - Contraintes de la base (`reseau_adhesion`) : quantité exacte refusée hors groupe, plafond et limite obligatoires hors groupe.
 - **Localisation de la pharmacie** (même écran) : wilaya (référentiel ; reprise de la wilaya déjà réglée pour les psychotropes),
-  commune (80 caractères), latitude et longitude (les deux ou aucune). Recherche par zone : rayon en km si les deux officines ont des
-  coordonnées, sinon même commune, sinon même wilaya (« repli sur l'information disponible »). **Localisation obligatoire pour entrer dans un réseau** (décision du titulaire du 2026-11-29) : la wilaya au moins, pour activer un cercle quel qu'il soit (groupe, réseaux d'entraide, zone) ; toujours envoyée au central.
+  daïra et commune du référentiel (autocomplétion), **adresse complète** (rue, numéro, quartier : `pharmacie.adresse`, la même que
+  sur les factures, 300 caractères au plus, sur une ligne). **Aucune coordonnée GPS** (décision du titulaire du 2026-11-29, script
+  181 : colonnes retirées, au central aussi par le script 048) ; la position d'une officine sera déduite du centre de sa commune
+  (référentiel, sans service externe). Recherche par zone : même commune, sinon même wilaya (« repli sur l'information disponible »). **Localisation obligatoire pour entrer dans un réseau** (décision du titulaire du 2026-11-29) : la wilaya au moins, pour activer un cercle quel qu'il soit (groupe, réseaux d'entraide, zone) ; toujours envoyée au central.
   Un **réseau d'entraide est ouvert à toutes les wilayas** (aucune restriction géographique).
 - Chaque modification est inscrite au **journal des actions sensibles** (« Réseau d'officines : localisation et partage du stock »,
   valeur avant et après) ; un cercle inchangé n'est pas réécrit (rien ne part au central pour lui).

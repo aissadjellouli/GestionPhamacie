@@ -11,6 +11,7 @@
 --   * cloud_poste_reseau_groupe(certificat, n° d'enregistrement, code-barres, quantité) : recherche (réciprocité : l'officine qui
 --     cherche doit elle-même avoir activé le groupe) ; cloud_poste_reseau_consultations(certificat, page, taille).
 --   Jamais de prix d'achat, fournisseur, vente, patient ni médecin. Rôle pharma_cloud_api : ces deux fonctions seulement.
+--   Coordonnées GPS retirées le 2026-11-29 (script local 181, central 048) : plus de latitude ni de longitude ici.
 --   Prérequis : 045. Idempotent. À passer après 045.
 -- =====================================================================
 SET client_encoding = 'UTF8';
@@ -44,8 +45,6 @@ CREATE TABLE IF NOT EXISTS reseau_officine (
     telephone    text,
     wilaya_code  text,
     commune      text,
-    latitude     numeric(8,6),
-    longitude    numeric(9,6),
     maj_le       timestamptz NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE reseau_officine IS 'Réseau d''officines (script 046) : nom, téléphone et localisation de chaque officine (miroir pharmacie) pour les réponses aux autres officines ; aucun droit direct.';
@@ -114,10 +113,10 @@ BEGIN
         DELETE FROM reseau_officine WHERE officine_id = OLD.officine_id;
         RETURN NULL;
     END IF;
-    INSERT INTO reseau_officine (officine_id, nom, telephone, wilaya_code, commune, latitude, longitude, maj_le)
-    VALUES (NEW.officine_id, NEW.nom, NEW.telephone, NEW.wilaya_code, NEW.commune, NEW.latitude, NEW.longitude, now())
+    INSERT INTO reseau_officine (officine_id, nom, telephone, wilaya_code, commune, maj_le)
+    VALUES (NEW.officine_id, NEW.nom, NEW.telephone, NEW.wilaya_code, NEW.commune, now())
     ON CONFLICT (officine_id) DO UPDATE SET nom = EXCLUDED.nom, telephone = EXCLUDED.telephone, wilaya_code = EXCLUDED.wilaya_code,
-        commune = EXCLUDED.commune, latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude, maj_le = now();
+        commune = EXCLUDED.commune, maj_le = now();
     RETURN NULL;
 END $$;
 
@@ -137,8 +136,8 @@ BEGIN
                coalesce(a.exclure_sensibles, true), a.plafond_boites, a.reserve_boites, a.recherches_jour
         FROM reseau_adhesion a WHERE a.officine_id = o AND a.sync_absente_le IS NULL
         ON CONFLICT (officine_id, cercle) DO NOTHING;
-        INSERT INTO reseau_officine (officine_id, nom, telephone, wilaya_code, commune, latitude, longitude)
-        SELECT p.officine_id, p.nom, p.telephone, p.wilaya_code, p.commune, p.latitude, p.longitude FROM pharmacie p WHERE p.officine_id = o
+        INSERT INTO reseau_officine (officine_id, nom, telephone, wilaya_code, commune)
+        SELECT p.officine_id, p.nom, p.telephone, p.wilaya_code, p.commune FROM pharmacie p WHERE p.officine_id = o
         ON CONFLICT (officine_id) DO NOTHING;
     END LOOP;
     PERFORM set_config('app.officine_id', '', true);
