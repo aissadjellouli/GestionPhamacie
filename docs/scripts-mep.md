@@ -39,7 +39,7 @@ En officine, on copie **`<dossier de livraison>\scripts`**, jamais le dossier `s
 | `scripts\mep\` | `creer_base_officine.ps1`, `mettre_a_jour_base_officine.ps1`, `creer_dossier_journaux.ps1` (dossier commun des journaux `C:\Logs\Tracodex` et ses droits, 2026-11-28), `migrer-secrets-serveur.ps1` (clé des jetons, clé entre serveurs `InterServeurs__Cle` si elle existe en variable, et chaîne de connexion : des variables machine vers le fichier protégé `secrets-serveur.dat`, puis retrait des variables ; 2026-11-29), `passer-api-compte-service.ps1` (service de l'API sous `NT SERVICE\Tracodex API` avec les droits des dossiers de données et de journaux et le droit de lecture seule sur le fichier de la clé de l'offre ; `-Annuler` remet LocalSystem et retire ce droit de lecture ; 2026-11-29) |
 | `scripts\` | `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1` |
 | `scripts\mep\` | `creer_base_officine.ps1`, `mettre_a_jour_base_officine.ps1`, `creer_dossier_journaux.ps1` (dossier commun des journaux `C:\Logs\Tracodex` et ses droits, 2026-11-28), `migrer-secrets-serveur.ps1` (clé des jetons, clé entre serveurs `InterServeurs__Cle` si elle existe en variable, et chaîne de connexion : des variables machine vers le fichier protégé `secrets-serveur.dat`, puis retrait des variables ; 2026-11-29), `passer-api-compte-service.ps1` (service de l'API sous `NT SERVICE\Tracodex API` avec les droits des dossiers de données et de journaux et le droit de lecture seule sur le fichier de la clé de l'offre, plus la lecture et l'usage dans le descripteur de sécurité de la clé par `Tracodex.Api.exe --autoriser-cle-serveur "<compte>"` (paramètre `-DossierApi`) ; `-Annuler` remet LocalSystem et retire ces deux droits (`--retirer-cle-serveur`) ; 2026-11-29) |
-| `scripts\second-serveur\` | les dix scripts du 2e serveur (`commun.ps1` compris) |
+| `scripts\second-serveur\` | les neuf scripts du 2e serveur (`commun.ps1` n'existe plus : ses fonctions sont dans l'outil compilé) |
 
 **Jamais livrés** : `scripts\dev\*`, `scripts\paquet\*`, `initialiser_base_locale.ps1`, `creer_paquet_essai.ps1`, `creer_livraison.ps1`,
 `nettoyer_livraison.ps1`, `garde_livraison.ps1`, `proteger_livraison.ps1` (manifeste signé et garde des scripts, lot S2), `signer_livraison.ps1` (Authenticode, lot S3), `obfusquer_livraison.ps1` (obfuscation de nos assemblys, appelé par `creer_livraison.ps1` et
@@ -75,7 +75,7 @@ se lancent avec `-DossierDepot` et `-DossierMigration` pointant sur le dossier p
 
 | Cas | Scripts |
 |---|---|
-| **2e serveur** (parcours C) | `scripts\second-serveur\` : `preparer-principal.ps1`, `ouvrir-port-base.ps1`, `initialiser-second-serveur.ps1`, `partager-ged.ps1`, `autoriser-lecture-copie-ged.ps1`, `copier-ged.ps1`, `verifier-second-serveur.ps1` (`commun.ps1` : fonctions communes) ; `basculer-second-serveur.ps1` seulement pour la bascule **manuelle** (F3) ; `remettre-en-second.ps1` au retour du PC réparé (F4). Voir [procedure-deux-serveurs.md](procedure-deux-serveurs.md) et [promotion-serveurs.md](promotion-serveurs.md) |
+| **2e serveur** (parcours C) | `scripts\second-serveur\` : `preparer-principal.ps1`, `ouvrir-port-base.ps1`, `initialiser-second-serveur.ps1`, `partager-ged.ps1`, `autoriser-lecture-copie-ged.ps1`, `copier-ged.ps1`, `verifier-second-serveur.ps1` ; `basculer-second-serveur.ps1` seulement pour la bascule **manuelle** (F3) ; `remettre-en-second.ps1` au retour du PC réparé (F4). Voir [procedure-deux-serveurs.md](procedure-deux-serveurs.md) et [promotion-serveurs.md](promotion-serveurs.md) |
 | **PC de secours** (parcours D) | `scripts\basculer-pc-secours.ps1`, seulement en cas de panne (F2) |
 | **Restauration** (F1) | `scripts\restaurer_pharmacie.ps1` |
 | **Serveur central** (parcours E) | `scripts\mep\creer_base_centrale.ps1` et `database\cloud\001` au dernier (065 à ce jour) |
@@ -511,7 +511,6 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `scripts/sauvegarde_pharmacie.ps1` | Dépannage seulement : sauvegarde planifiée de secours (la sauvegarde normale est faite par l'application) |
 | `scripts/second-serveur/autoriser-lecture-copie-ged.ps1` | 2e serveur : installation (lecture de la copie de la GED) |
 | `scripts/second-serveur/basculer-second-serveur.ps1` | 2e serveur : incident F3, bascule **manuelle** seulement (la promotion automatique n'en a pas besoin) |
-| `scripts/second-serveur/commun.ps1` | 2e serveur : fonctions communes, jamais lancé seul |
 | `scripts/second-serveur/copier-ged.ps1` | 2e serveur : installation (tâche de copie de la GED) ; `-Desinstaller` après une bascule |
 | `scripts/second-serveur/initialiser-second-serveur.ps1` | 2e serveur : installation (copie de la base) |
 | `scripts/second-serveur/ouvrir-port-base.ps1` | 2e serveur : installation et retour F4 |
@@ -537,10 +536,21 @@ Le texte des scripts livrés ne montre plus la logique d'installation et d'explo
 | `mep\creer_dossier_journaux.ps1` | `creer_dossier_journaux` | `src/Pharma.Outils/CommandesSysteme.cs` |
 | `basculer-pc-secours.ps1` | `basculer-pc-secours` | `src/Pharma.Outils/BasculerPcSecours.cs` |
 | `verifier_livraison.ps1 -Proteger` (le contrôle du manifeste reste dans la garde) | `droits_livraison` | `src/Pharma.Outils/VerifierLivraison.cs`, `DroitsLivraison.cs` |
+| `certificat_https.ps1` | `certificat_https` | `src/Pharma.Outils/CertificatHttps.cs`, `FabriqueCertificats.cs` |
+| `second-serveur\preparer-principal.ps1` | `preparer-principal` | `src/Pharma.Outils/PreparerPrincipal.cs` |
+| `second-serveur\ouvrir-port-base.ps1` | `ouvrir-port-base` | `src/Pharma.Outils/OuvrirPortBase.cs`, `PareFeuCommun.cs` |
+| `second-serveur\initialiser-second-serveur.ps1` | `initialiser-second-serveur` | `src/Pharma.Outils/InitialiserSecondServeur.cs` |
+| `second-serveur\basculer-second-serveur.ps1` | `basculer-second-serveur` | `src/Pharma.Outils/BasculerSecondServeur.cs` |
+| `second-serveur\remettre-en-second.ps1` | `remettre-en-second` | `src/Pharma.Outils/RemettreEnSecond.cs` |
+| `second-serveur\verifier-second-serveur.ps1` | `verifier-second-serveur` | `src/Pharma.Outils/VerifierSecondServeur.cs` |
+| `second-serveur\partager-ged.ps1` | `partager-ged` | `src/Pharma.Outils/PartagerGed.cs`, `PareFeuCommun.cs` |
+| `second-serveur\copier-ged.ps1` | `copier-ged` | `src/Pharma.Outils/CopierGed.cs` |
+| `second-serveur\autoriser-lecture-copie-ged.ps1` | `autoriser-lecture-copie-ged` | `src/Pharma.Outils/AutoriserLectureCopieGed.cs` |
 
-Restent en PowerShell lisible (liste fermée, contrôlée par `ScriptsLivraisonTests.RestentEnPowerShell`) : `garde_script.ps1` et le contrôle de `verifier_livraison.ps1`
-(la garde du manifeste doit s'exécuter avant tout et ne peut pas dépendre de l'outil qu'elle protège), `certificat_https.ps1` (magasin de certificats et liaison HTTPS,
-**pas encore converti**) et les dix scripts de `second-serveur\` (**pas encore convertis**). Ils gardent leur protection d'avant (manifeste signé, garde, lecture limitée).
+Restent en PowerShell lisible (liste fermée, contrôlée par `ScriptsLivraisonTests.RestentEnPowerShell`) : **seulement** `garde_script.ps1` et le contrôle de
+`verifier_livraison.ps1` (la garde du manifeste doit s'exécuter avant tout et ne peut pas dépendre de l'outil qu'elle protège). `certificat_https.ps1` et les scripts de
+`second-serveur\` sont convertis (2026-11-29) : même aide, mêmes paramètres, mêmes sorties et mêmes codes de retour ; **`copier-ged.ps1 -Installer`** crée la tâche planifiée qui relance
+`Tracodex.Api.exe outil copier-ged` (et non plus un script, le dossier `scripts` étant fermé aux utilisateurs). Détail et écarts : protection-du-code.md § 10.8.
 
 Nouveauté : `verifier_livraison.ps1 -Proteger` pose aussi les droits du dossier `scripts` (SYSTEM, Administrateurs et compte du service seulement) ; paramètres facultatifs
 `-ServiceApi` (défaut « Tracodex API ») et `-CompteService`.

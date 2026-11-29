@@ -360,14 +360,14 @@ Un seul script enchaîne tout dans le bon ordre, avec des contrôles : `scripts\
 
 - [ ] **4.1** Publier l'API. **Où** : PC des sources. **Compte** : administrateur Windows. Depuis le dossier du dépôt :
   ```powershell
-  .\scripts\mep\creer_livraison.ps1 -Sortie "<dossier de livraison>"
+  .\scripts\mep\creer_livraison.ps1 -Sortie "<dossier de livraison>" -ClePrivee "<chemin de la clé privée de livraison>"
   ```
   - `creer_livraison.ps1` publie l'API (`Api\`) **et** le poste (`Poste\`), puis **nettoie la copie livrée** (protection du code, lot P1,
     2026-11-27) : plus de fichiers `.pdb` ni de configuration de développement, scripts SQL **sans commentaires** (le dépôt garde les
     versions commentées), en-têtes « 001 à NNN » gardés ; il s'arrête si un contrôle échoue. Dossier existant non vide : refusé (ou `-Remplacer`).
     Détail : scripts-mep.md, protection-du-code.md.
-  - Il **obfusque nos sept assemblys** (lot P2, 2026-11-28) avec .NET Reactor **en version complète** : l'outil doit être installé et activé sur le PC des sources (protection-du-code.md § 9) ; sans lui, ou s'il n'est pas activé (code 101), **la livraison est refusée**. Les fichiers de correspondance vont dans `<dossier de livraison>-correspondances\<date-heure>\`, à côté de la livraison : **les archiver avec la version livrée, ne jamais les copier sur la clé USB ni en officine** (noms réels, pour décoder une trace d'erreur de cette livraison). `-SansObfuscation` : essai interne seulement.
-  - Il crée aussi `<dossier de livraison>\scripts` (lot P1 bis, 2026-11-27) : **les seuls scripts utiles en officine** (21 fichiers : certificat HTTPS, sauvegarde, restauration, PC de secours, `mep\` pour la base de l'officine, `second-serveur\`), **sans commentaires** (l'aide de tête de chaque script est gardée : `Get-Help .\<script>.ps1`).
+  - Il **obfusque nos huit assemblys** (lot P2, 2026-11-28) avec .NET Reactor **en version complète** : l'outil doit être installé et activé sur le PC des sources (protection-du-code.md § 9) ; sans lui, ou s'il n'est pas activé (code 101), **la livraison est refusée**. Les fichiers de correspondance vont dans `<dossier de livraison>-correspondances\<date-heure>\`, à côté de la livraison : **les archiver avec la version livrée, ne jamais les copier sur la clé USB ni en officine** (noms réels, pour décoder une trace d'erreur de cette livraison). `-SansObfuscation` : essai interne seulement.
+  - Il crée aussi `<dossier de livraison>\scripts` (lot P1 bis, 2026-11-27) : **les seuls scripts utiles en officine** (20 fichiers : certificat HTTPS, sauvegarde, restauration, PC de secours, `mep\` pour la base de l'officine, `second-serveur\`), **sans commentaires** (l'aide de tête de chaque script est gardée : `Get-Help .\<script>.ps1`).
   - **Manifeste signé** (lot S2, 2026-11-29) : `-ClePrivee <clé privée de livraison de l'éditeur, hors dépôt>` ; `manifeste-livraison.json` et `.sig` à la
     racine de la livraison (empreinte de chaque fichier, runtime .NET compris) ; chaque script livré contrôle sa propre empreinte avant de s'exécuter. Sans
     clé publique de livraison dans le programme, la livraison est refusée. Voir protection-du-code.md § 10.4.
@@ -723,7 +723,7 @@ Les publications étant autonomes (.NET inclus), Windows Update ne corrige **pas
 - [ ] **1.** Lire la note de version et choisir un créneau **sans caisse ouverte**. **Où** : PC serveur. **Compte** : aucun. Prévenir les employés.
   - **Préparer la livraison avant le créneau** (le service reste en marche pendant ce temps). **Où** : PC des sources. **Compte** : administrateur Windows.
     ```powershell
-    .\scripts\mep\creer_livraison.ps1 -Sortie "<dossier de livraison>"
+    .\scripts\mep\creer_livraison.ps1 -Sortie "<dossier de livraison>" -ClePrivee "<chemin de la clé privée de livraison>"
     ```
     - Publication de l'API et du poste, et nettoyage de la copie livrée (voir 4.1).
   - Copier `<dossier de livraison>` (les scripts numérotés y sont **à plat** dans `Api\database\`, l'init dans `Api\database\init\` : `Pharma.Api.csproj`), dossier `scripts` de la livraison compris, sur la clé USB (plus le dossier `scripts` du dépôt). Les scripts d'administrateur (`111b`, `163b`, `166b`) sont dans `Api\database\init\` du dossier publié : rien à copier à part.
@@ -823,7 +823,7 @@ Toujours **une seule base en écriture** : la base du 2e serveur est en lecture 
 
 **Droits du compte de l'API pour la bascule** (scripts d'administrateur, lancés avec le superutilisateur PostgreSQL par `creer_base_officine.ps1` et `mettre_a_jour_base_officine.ps1` sur le PC serveur, recopiés sur le 2e serveur par la réplication) : `163b_droit_identifiant_base.sql` (lire l'identifiant de la base : sans lui, aucun serveur n'est jamais écarté) et `166b_droit_promotion_base.sql` (promouvoir la base : sans lui, pas de promotion automatique, seulement le script manuel). Voir [scripts-base-de-donnees.md](scripts-base-de-donnees.md) § 3.9 et § 3.10. La même clé des jetons (`Jwt:Cle`) est exigée sur les deux serveurs : `initialiser-second-serveur.ps1` s'arrête si son empreinte diffère de celle du PC serveur (`Tracodex.Api.exe --empreinte-jeton`).
 
-Scripts (dans `scripts\second-serveur\`, à copier sur les deux serveurs avec `commun.ps1` à côté des autres). Ils demandent un administrateur Windows et le superutilisateur PostgreSQL. **Chacun a un mode `-Essai`** qui n'écrit rien : **toujours le lancer d'abord**.
+Scripts (dans `scripts\second-serveur\`, à copier sur les deux serveurs ; chacun appelle `Api\Tracodex.Api.exe outil <commande>`, protection-du-code.md § 10.8). Ils demandent un administrateur Windows et le superutilisateur PostgreSQL. **Chacun a un mode `-Essai`** qui n'écrit rien : **toujours le lancer d'abord**.
 
 | Script | Où | Rôle |
 | --- | --- | --- |

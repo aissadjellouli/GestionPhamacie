@@ -42,7 +42,7 @@ public static class ConsoleCleServeur
             var retirer = Valeur(args, ArgumentRetirer);
             if ((args.Contains(ArgumentAutoriser) && autoriser is null) || (args.Contains(ArgumentRetirer) && retirer is null) || (autoriser is not null && retirer is not null))
             {
-                erreurs.WriteLine($"Usage : Pharma.Api.exe {ArgumentAutoriser} \"NT SERVICE\\PharmaOfficine API\" (ou {ArgumentRetirer} avec le même compte) ; "
+                erreurs.WriteLine($"Usage : Tracodex.Api.exe {ArgumentAutoriser} \"NT SERVICE\\Tracodex API\" (ou {ArgumentRetirer} avec le même compte) ; "
                                   + $"{ArgumentAutoriser} se combine avec {ArgumentCreer}. Un seul compte à la fois.");
                 return 1;
             }

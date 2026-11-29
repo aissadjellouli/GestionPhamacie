@@ -154,7 +154,6 @@ $scriptsLivres = @(
     "mep\mettre_a_jour_base_officine.ps1"
     "second-serveur\autoriser-lecture-copie-ged.ps1"
     "second-serveur\basculer-second-serveur.ps1"
-    "second-serveur\commun.ps1"
     "second-serveur\copier-ged.ps1"
     "second-serveur\initialiser-second-serveur.ps1"
     "second-serveur\ouvrir-port-base.ps1"

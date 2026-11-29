@@ -12,12 +12,14 @@ variables `TRACODEX_*` ; anciens noms relus en secours ; clés CNG et protection
 
 | Reste | État |
 |---|---|
-| Scripts livrés illisibles (logique dans un outil obfusqué + droits Windows sur `scripts`) | en cours |
+| Scripts livrés illisibles (logique dans un outil obfusqué + droits Windows sur `scripts`) | conversion complète faite (2026-11-29 : 19 commandes, ne restent lisibles que la garde et le contrôle du manifeste) ; reste l'essai réel (pare-feu, tâche planifiée, compte local, partage SMB, magasin de certificats, `pg_basebackup`) et la revue du titulaire |
 | Guide de livraison et de mise en production pas à pas | après les scripts illisibles |
 | Captures et mesures 0 px des écrans ajoutés le 2026-11-29 (charte, faute grave, votes, accueil titulaire, gardes, recherche réseaux, poste Réseau d'officines et Gardes) | à faire |
 | Exécutables du serveur central renommés en Tracodex | plus tard, avec le premier central chez l'hébergeur |
 | Clés de livraison (principale et secours) à générer par l'éditeur, clé publique à inscrire dans `CleLivraison` | titulaire |
-| Cadrages à décider : autorité racine hors ligne (A ou D, Q1 à Q8), découpage des tables du central (Q1 à Q6), protection du code (Q4 fournisseur du certificat) | titulaire |
+| Cadrages à décider : autorité racine hors ligne (A ou D, Q1 à Q8), protection du code (Q4 fournisseur du certificat) | titulaire |
+| Découpage des tables du central : **validé le 2026-11-29** (hachage sur officine_id, 32 parties, ~35 tables, avant la première officine en production) ; lots D0 à D6 à programmer | sur go du lot |
+| Décisions du 2026-11-29 : droits du dossier `scripts` validés (SYSTEM et Administrateurs en contrôle total, aucun accès utilisateurs) ; choix des équipes RS4 (R-a à R-f) et pharmacies de garde (G-a à G-g) validés tels quels ; sujet de notification dédié aux gardes proposé (rappel aujourd'hui sur « synchronisation ») | fait / sur go |
 | Lot 9 chiffrement | sur « go chiffrement » |
 | 48 bases jetables à supprimer | sur accord |
 
@@ -182,7 +184,7 @@ n'est absolue contre un administrateur du serveur de l'officine.
 - **Scripts PowerShell et SQL dans le livrable (remarque du titulaire du 2026-11-27)** : les `.sql` sont livrés sans commentaires (P1) mais
   leur logique reste lisible ; le manuel fait copier tout le dossier `scripts\` du dépôt, dont des scripts inutiles en officine (`dev\`,
   `initialiser_base_locale.ps1`, `creer_paquet_essai.ps1`). **Lot P1 bis FAIT (2026-11-27, « go P1 bis », non commité)** :
-  `creer_livraison.ps1` fabrique un `scripts\` de livraison de 17 scripts (22 depuis le lot S2) (certificat HTTPS, sauvegarde, restauration, PC de secours,
+  `creer_livraison.ps1` fabrique un `scripts\` de livraison de 17 scripts au lot P1 bis (20 depuis le lot S2, liste `$scriptsLivres`) (certificat HTTPS, sauvegarde, restauration, PC de secours,
   `mep\` de l'officine, `second-serveur\` ; pas `creer_base_centrale.ps1`), commentaires retirés par l'analyseur PowerShell (`#Requires`
   et aide de tête gardés, refus si les instructions changent) ; manuels passés au `scripts` de la livraison ; essai réel sous Windows
   PowerShell 5.1 et tests `ScriptsLivraisonTests` ; détail et limites : protection-du-code.md § 8. Reste : signature des scripts (P3). **Zip/hash/chiffrement des scripts** : voir protection-du-code.md § 6 bis (hash = intégrité, pas secret ; chiffrement utile
@@ -191,7 +193,7 @@ n'est absolue contre un administrateur du serveur de l'officine.
   est modifié, sortie de secours = nouveau manifeste signé ; protection-du-code.md § 10.4) ; **S3 préparé** (chaîne Authenticode essayée avec un certificat de test ;
   reste l'achat du certificat, `AllSigned` documenté) ; **P4 abandonné** (« API autonome seulement : pas de compilation native, l'obfuscation suffit » : API et poste
   livrés autonomes et obfusqués, outils C++ inutiles). **Reste pour le titulaire** : générer la paire de clés de livraison (`Pharma.Editeur generer-cle`) et écrire la
-  clé publique dans `CleLivraison` ; décider des retraits proposés (§ 10.6) ; choisir le certificat (Q4). Scripts livrés : **22**.
+  clé publique dans `CleLivraison` ; décider des retraits proposés (§ 10.6) ; choisir le certificat (Q4). Scripts livrés : **20** (constaté le 2026-11-29).
 - **Licence .NET Reactor** (contrat lu le 2026-11-27) : nombre de logiciels illimité, sans redevance ; 199 USD = 1 développeur nommé, 2 machines ; 349 USD = toute la société (une entité juridique).
 - **Essai P2 EN COURS (2026-11-27, « go P2 », .NET Reactor 7.7.2.0, licence achetée et activée par le titulaire le 2026-11-27 ;
   outil dans `%LOCALAPPDATA%\Programs\dotNET_Reactor`, fichiers de licence dans `C:\MesAtlassian\NetReactor`, hors dépôt)** :

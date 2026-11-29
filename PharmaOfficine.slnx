@@ -29,6 +29,7 @@
     <File Path="docs/manuel-mep.md" />
     <File Path="docs/ergonomie-2026-11-27.md" />
     <File Path="docs/protection-du-code.md" />
+    <File Path="docs/procedure-livraison-et-mep.md" />
     <File Path="docs/scripts-mep.md" />
     <File Path="docs/navigation.md" />
     <File Path="docs/notifications.md" />
@@ -606,7 +607,6 @@
     <File Path="scripts/dev/preparer_central_vs.ps1" />
   </Folder>
   <Folder Name="/scripts/second-serveur/">
-    <File Path="scripts/second-serveur/commun.ps1" />
     <File Path="scripts/second-serveur/preparer-principal.ps1" />
     <File Path="scripts/second-serveur/initialiser-second-serveur.ps1" />
     <File Path="scripts/second-serveur/verifier-second-serveur.ps1" />

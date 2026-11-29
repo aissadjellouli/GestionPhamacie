@@ -193,7 +193,7 @@ d'antériorité et d'usage.
    nettoyés, 26 % plus légers. Tests : `NettoyageLivraisonTests` (cas limites, tous les scripts livrés, et **base créée puis mise à jour avec
    les scripts nettoyés identique** à celle des scripts du dépôt : structure et données). Les `COMMENT ON` (descriptions stockées dans la
    base) restent : ce sont des instructions, pas des commentaires.
-   **Lot P1 bis — fait le 2026-11-27** (« go P1 bis ») : la livraison porte son propre dossier `scripts\`, limité aux **17 scripts utiles (22 depuis le lot S2, § 10.6)
+   **Lot P1 bis — fait le 2026-11-27** (« go P1 bis ») : la livraison porte son propre dossier `scripts\`, limité aux **17 scripts utiles (20 depuis le lot S2, § 10.6)
    en officine** (liste fermée `$scriptsLivres` de `creer_livraison.ps1` : certificat HTTPS, sauvegarde, restauration, PC de secours,
    `mep\` pour la base de l'officine, `second-serveur\`) ; jamais `dev\`, `paquet\`, les scripts du PC des sources ni
    `creer_base_centrale.ps1`. `nettoyer_livraison.ps1` retire les commentaires des `.ps1` par l'analyse du langage PowerShell (un « # »
@@ -315,7 +315,7 @@ Procédure par l'interface, telle que l'éditeur la décrit :
 
 ### 9.5 Commande d'obfuscation retenue (constaté) ; intégrée à la fabrication le 2026-11-28
 
-**Intégration (« go intégration P2 », 2026-11-28)** : `scripts\mep\creer_livraison.ps1` obfusque lui-même les sept assemblys après la
+**Intégration (« go intégration P2 », 2026-11-28)** : `scripts\mep\creer_livraison.ps1` obfusque lui-même les huit assemblys après la
 publication et avant le nettoyage, avec la commande ci-dessous et `-licensed`. Il cherche l'outil avant de publier (paramètre
 `-Obfuscateur`, sinon `%LOCALAPPDATA%\Programs\dotNET_Reactor` puis `Program Files`), **refuse la livraison** si l'outil manque, s'il
 n'est pas activé (code 101), si un assembly n'a pas changé, si sa correspondance manque, ou si un `Pharma.*.dll` publié n'est pas dans
@@ -331,7 +331,7 @@ dotNET_Reactor.Console.exe -file "<livraison>\Api\Pharma.Application.dll" -targe
 ```
 
 - Un appel par assembly : `Tracodex.Api.dll`, `Pharma.Application.dll`, `Pharma.Domain.dll`, `Pharma.Infrastructure.dll`,
-  `Pharma.Shared.dll` (API) ; `Tracodex.dll`, `Pharma.Shared.dll` (poste). Jamais les assemblys de .NET ni des bibliothèques.
+  `Pharma.Outils.dll`, `Pharma.Shared.dll` (API) ; `Tracodex.dll`, `Pharma.Shared.dll` (poste). Jamais les assemblys de .NET ni des bibliothèques.
 - `-obfuscate_public_types 0` : le public garde son nom (objets échangés en JSON, composants d'écran). `-exclude_properties 1` : aucune
   propriété renommée (sans lui, le JSON d'un type privé casse : § 8, essai P2).
 - En fabrication réelle, ajouter **`-licensed`** : la commande échoue (code 101) si l'outil n'est pas en version complète ; aucun
@@ -343,7 +343,7 @@ dotNET_Reactor.Console.exe -file "<livraison>\Api\Pharma.Application.dll" -targe
 ### 9.6 Procédure d'essai d'une livraison obfusquée (constaté, à refaire à chaque changement d'outil ou de réglage)
 
 1. Fabriquer une livraison dans un dossier d'essai (`creer_livraison.ps1 -Sortie <essai>\livraison`), la copier (`<essai>\obf`),
-   obfusquer les sept assemblys de la copie (§ 9.5), ranger les `.nrmap` à part.
+   obfusquer les huit assemblys de la copie (§ 9.5), ranger les `.nrmap` à part.
 2. Base **jetable** (jamais `pharmacie_dev` ni `pharmacie_test`), créée avec le compte applicatif puis
    `initialiser_base_locale.ps1 -MiseAJour -Bases <base jetable>`.
 3. Lancer **deux API** sur cette base, chacune avec ses dossiers (`Donnees__Racine`, `Journaux__Dossier`, `Ged__Dossier`) et son port
@@ -427,7 +427,7 @@ autre outil ; démarche juridique.
 | Lot | État | Preuve dans le dépôt | Reste | Bloqué par |
 |---|---|---|---|---|
 | **P1** Livraison nettoyée | **Fait** (2026-11-27) | `scripts/mep/creer_livraison.ps1` (publication sans symboles, ligne 76), `scripts/mep/nettoyer_livraison.ps1`, test `tests/Pharma.Architecture.Tests/NettoyageLivraisonTests.cs` | — | — |
-| **P1 bis** Scripts livrés | **Fait** (2026-11-27) | Liste fermée `$scriptsLivres` (`creer_livraison.ps1:96-117`), contrôle de la liste (lignes 128-131), `tests/Pharma.Architecture.Tests/ScriptsLivraisonTests.cs` | **Écart de texte** : la liste compte aujourd'hui **20 scripts** (ajouts `creer_dossier_journaux.ps1`, `migrer-secrets-serveur.ps1`, `passer-api-compte-service.ps1`), alors que § 8, le RAF (ligne 154) et `fonctionnalites.md` (ligne 484) disent encore 17 : à corriger dans ces documents. | — |
+| **P1 bis** Scripts livrés | **Fait** (2026-11-27) | Liste fermée `$scriptsLivres` (`creer_livraison.ps1:143-164`), contrôle de la liste (lignes 177-178), `tests/Pharma.Architecture.Tests/ScriptsLivraisonTests.cs` | **Écart corrigé le 2026-11-29** : la liste compte **20 scripts** (constaté : 20 entrées dans `$scriptsLivres` ; ajouts depuis P1 bis : `creer_dossier_journaux.ps1`, `migrer-secrets-serveur.ps1`, `passer-api-compte-service.ps1`). Le RAF et `fonctionnalites.md` sont alignés sur 20. | — |
 | **P2** Obfuscation | **Fait pour la fabrication** (2026-11-28) ; **essais en cours** | Licence achetée et activée (2026-11-27, § 9.3) ; `scripts/mep/obfusquer_livraison.ps1`, appelé par `creer_livraison.ps1:91` et par `scripts/creer_paquet_essai.ps1` ; `-licensed` exigé ; correspondances hors livraison ; test `tests/Pharma.Architecture.Tests/ObjetsJsonObfuscationTests.cs` (17 objets marqués) | Essais du § 9.8 « Non fait » : impression réelle, tiers payant, code d'activation de l'offre, relecture des JSON enregistrés par une version non obfusquée, synchronisation avec le central, connexion super admin, écrans à paramètre, temps en écriture ; paquet d'essai obfusqué jamais installé ; NecroBit, anti-modification et virtualisation non activés (mesure à faire). | Rien (aucun achat) ; les essais de synchronisation demandent un central relié. |
 | **P3** Signature | **Préparé le 2026-11-29** (S2 et S3 faits, § 10.4 et 10.5) ; certificat réel non acheté. Ancien constat : non commencé | Aucune signature dans les scripts (constaté : ni `signtool` ni `Set-AuthenticodeSignature` sous `scripts/`) ; `signtool.exe` absent du PC (dossier `C:\Program Files (x86)\Windows Kits\10\bin` inexistant, constaté le 2026-11-29) | Tout le lot | **Achat du certificat de signature de code** (OV ou EV, au nom de la société, clé sur support matériel ou signature en ligne ; prix, délai et accès depuis l'Algérie **à vérifier** par le titulaire). Une partie se prépare sans achat (§ 10.2). |
 | **P4** API en code machine | **ABANDONNÉ** (décision du titulaire du 2026-11-29, § 10.7) ; étude faite le 2026-11-27 (§ 6.1) | Aucun fichier (essai fait dans un dossier temporaire) ; outils C++ toujours absents (aucun dossier `VC\Tools\MSVC` sous `C:\Program Files\Microsoft Visual Studio`, constaté le 2026-11-29) | P4-0 puis P4-1 à P4-4 | **Installation des outils C++** (gratuite ; conditions de licence de Visual Studio selon la taille de la société **à vérifier**) ; aucun achat de certificat. |
@@ -443,7 +443,7 @@ d'essai (RAF lignes 51 et 182-183).
 | N° | Travail | Gain | Fichiers à toucher | Condition |
 |---|---|---|---|---|
 | **S1** | **Finir les essais P2** du § 9.8 (« Non fait ») sur une livraison obfusquée, procédure du § 9.6 ; puis mesurer NecroBit et l'anti-modification sur les seules parties sensibles (offre, preuve des postes, règles fiscales) | Livrer obfusqué sans surprise | Aucun en principe ; si un défaut apparaît : le fichier source fautif et `scripts/mep/obfusquer_livraison.ps1` (réglage) ; résultat noté ici (§ 9.8) | Base jetable ; central relié pour la synchronisation |
-| **S2** | **Manifeste de livraison signé par l'éditeur** : à la fabrication, empreinte SHA-256 de chaque fichier livré (`Api`, `Poste`, `scripts`) dans un manifeste signé par une clé ECDSA de l'éditeur (outil `Pharma.Editeur`, qui signe déjà les codes d'offre) ; vérifié **avant installation** par un script livré et **au démarrage de l'API** (d'abord journal seul, puis refus sur décision). Détecte tout fichier remplacé ou modifié, `.ps1` et `.sql` compris. Ne remplace pas Authenticode (Windows ne le reconnaît pas, pas d'effet sur SmartScreen) et un administrateur peut toujours modifier le contrôle lui-même : c'est un frein, pas une barrière. | Intégrité du paquet dès maintenant (meilleur gain cité au § 6 bis) | `src/Pharma.Editeur/Program.cs` (commande `signer-livraison`) ; `scripts/mep/creer_livraison.ps1` (manifeste après `nettoyer_livraison.ps1`, ligne 126, et avant le déplacement final, lignes 141-142) ; nouveau `scripts/mep/verifier_livraison.ps1` (livré : à ajouter à `$scriptsLivres`) ; contrôle au démarrage : nouvelle classe dans `src/Pharma.Infrastructure` (ex. `Livraison/ControleLivraison.cs`) appelée depuis `src/Pharma.Api/Program.cs` ; clé publique à côté de `CleEditeur` (`src/Pharma.Application/Offre/ActivationOffre.cs:211-216`) ; `scripts/creer_paquet_essai.ps1` ; tests `ScriptsLivraisonTests` + tests du contrôle ; `docs/manuel-mep.md`, `docs/mise-en-production.md`, `docs/regles-metier.md`, `docs/fonctionnalites.md` | Décision Q1 et Q2 ci-dessous ; aucune clé d'essai dans les sources (seulement la clé publique réelle, générée par le titulaire) |
+| **S2** | **Manifeste de livraison signé par l'éditeur** : à la fabrication, empreinte SHA-256 de chaque fichier livré (`Api`, `Poste`, `scripts`) dans un manifeste signé par une **paire de clés dédiée aux livraisons**, distincte de celle de l'offre (Q2, décision du 2026-11-29 ; outil `Pharma.Editeur`) ; vérifié **avant installation** par un script livré et **au démarrage de l'API** (refus de démarrer dès le départ, Q3 du 2026-11-29). Détecte tout fichier remplacé ou modifié, `.ps1` et `.sql` compris. Ne remplace pas Authenticode (Windows ne le reconnaît pas, pas d'effet sur SmartScreen) et un administrateur peut toujours modifier le contrôle lui-même : c'est un frein, pas une barrière. | Intégrité du paquet dès maintenant (meilleur gain cité au § 6 bis) | `src/Pharma.Editeur/Program.cs` (commande `signer-livraison`) ; `scripts/mep/creer_livraison.ps1` (manifeste après `nettoyer_livraison.ps1`, ligne 126, et avant le déplacement final, lignes 141-142) ; nouveau `scripts/mep/verifier_livraison.ps1` (livré : à ajouter à `$scriptsLivres`) ; contrôle au démarrage : nouvelle classe dans `src/Pharma.Infrastructure` (ex. `Livraison/ControleLivraison.cs`) appelée depuis `src/Pharma.Api/Program.cs` ; clé publique `CleLivraison` (`src/Pharma.Application/Livraison/ManifesteLivraison.cs`), distincte de `CleEditeur` (`src/Pharma.Application/Offre/ActivationOffre.cs:211-216`) ; `scripts/creer_paquet_essai.ps1` ; tests `ScriptsLivraisonTests` + tests du contrôle ; `docs/manuel-mep.md`, `docs/mise-en-production.md`, `docs/regles-metier.md`, `docs/fonctionnalites.md` | Décision Q1 et Q2 ci-dessous ; aucune clé d'essai dans les sources (seulement la clé publique réelle, générée par le titulaire) |
 | **S3** | **Chaîne de signature Authenticode prête** : script commun `signer_livraison.ps1` (signe `.exe`, nos `.dll` et `.ps1` **après** nettoyage et obfuscation, avec horodatage ; contrôle `Get-AuthenticodeSignature` de chaque fichier ; refus de livrer un fichier non signé, sauf `-SansSignature` avec avertissement, comme `-SansObfuscation`), essayé avec un **certificat de test auto-signé** créé sur le PC des sources, jamais livré (la livraison est refusée si le signataire n'est pas le certificat réel, sauf option d'essai). Outil : `Set-AuthenticodeSignature` de PowerShell (inclus dans Windows), ou `signtool.exe` (SDK Windows, gratuit, à installer). | Le jour de l'achat, il ne reste qu'à brancher le certificat | Nouveau `scripts/mep/signer_livraison.ps1` (non livré, à classer dans `ScriptsLivraisonTests`) ; `scripts/mep/creer_livraison.ps1` (appel juste avant le déplacement final, lignes 141-142 : `nettoyer_livraison.ps1` réécrit les `.ps1`, la signature doit venir après) ; `scripts/creer_paquet_essai.ps1` ; `tests/Pharma.Architecture.Tests/ScriptsLivraisonTests.cs` ; `docs/manuel-mep.md`, `docs/mise-en-production.md` | Compatibilité de `Set-AuthenticodeSignature` avec le support du futur certificat (jeton USB ou signature en ligne) **[À VÉRIFIER auprès du fournisseur choisi]** |
 | **S4** | **Contrôle Authenticode au démarrage de l'API** (refus si un de ses fichiers n'est pas signé par l'éditeur attendu), écrit et testé avec le certificat de test, **désactivé** tant que l'empreinte du certificat réel n'est pas connue | Lot P3 prêt côté code | `src/Pharma.Infrastructure` (nouvelle classe de contrôle), `src/Pharma.Api/Program.cs`, réglage de l'éditeur attendu, tests | Redondant avec S2 si S2 est fait : à faire seulement si le titulaire veut les deux |
 | **S5** | **P4-0, essai de faisabilité** (§ 6.1) : installer les outils C++, publier l'API en natif dans un dossier temporaire, essayer PDF, connexion, e-mail, reprise ODBC | Décider P4 sur des faits | Aucun fichier du dépôt | Outils C++ installés (licence à vérifier) ; « go P4-0 » |
@@ -476,7 +476,7 @@ journal (Q3, sans période « journal seul »), au démarrage de l'API **et** à
 | Manifeste | `manifeste-livraison.json` : SHA-256 et taille de chaque fichier livré (`Api`, `Poste`, `scripts`, dont le runtime .NET inclus) ; `manifeste-livraison.sig` : signature ECDSA P-256 / SHA-256 du fichier tel quel (base64) | `src/Pharma.Application/Livraison/ManifesteLivraison.cs` |
 | Clé publique | `CleLivraison.PrincipaleBase64` et `SecoursBase64` (même mécanisme que `CleEditeur`, **paire distincte**). **Vides tant que le titulaire n'a pas généré sa paire** : aucune livraison réelle ne peut être fabriquée avant | même fichier |
 | Contrôle | chaque fichier des dossiers contrôlés : présent, même taille, même empreinte ; un programme ou script (`.dll`, `.exe`, `.ps1`, `.cmd`…) **absent du manifeste** est refusé ; les configurations écrites sur le PC (`appsettings.Https.json`, `appsettings.Production.json`) ne sont pas contrôlées | `src/Pharma.Application/Livraison/ControleLivraison.cs` |
-| Démarrage de l'API | avant toute autre commande : refus de démarrer (code 1, message, ligne `CRI` au journal `Pharma.Livraison` : détail des fichiers, jamais de clé ni de chemin de clé) ; si le contrôle réussit, droits en lecture seule posés sur `Api` et `scripts` (`FichiersProteges.LectureSeuleDossier` : SYSTEM et Administrateurs en contrôle total, les autres en lecture et exécution) | `src/Pharma.Api/Securite/ControleLivraisonDemarrage.cs`, `Program.cs` |
+| Démarrage de l'API | avant toute autre commande : refus de démarrer (code 1, message, ligne `CRI` au journal `Pharma.Livraison` : détail des fichiers, jamais de clé ni de chemin de clé) ; si le contrôle réussit, droits posés sur `Api` et `Poste` (lecture et exécution pour les utilisateurs) et sur `scripts` (fermé aux utilisateurs : SYSTEM et Administrateurs en contrôle total, compte du service en lecture et exécution ; § 10.8) | `src/Pharma.Api/Securite/ControleLivraisonDemarrage.cs`, `src/Pharma.Outils/DroitsLivraison.cs`, `Program.cs` |
 | Outil de l'éditeur | `Pharma.Editeur signer-livraison --cle <pem> --dossier <livraison> [--essai]` et `verifier-livraison --dossier <livraison> [--cle-publique <base64>]` | `src/Pharma.Editeur/Program.cs` |
 | Fabrication | `creer_livraison.ps1 -ClePrivee <chemin de la clé privée>` : clé et mot de passe (demandé, ou `PHARMA_EDITEUR_MDP`) jamais écrits ; la clé publique de la clé donnée doit être celle de `CleLivraison` (sinon refus) ; manifeste relu par **deux implémentations** (C# et PowerShell) avant que la livraison ne soit rendue | `scripts/mep/creer_livraison.ps1`, `scripts/mep/proteger_livraison.ps1` |
 | Garde des scripts | `garde_script.ps1` (livré) : contrôle la signature du manifeste (clé publique écrite dans le script **à la fabrication**), puis l'empreinte du script appelant et de la garde ; ajouté en tête de chaque script livré (après son bloc `param`) par la fabrication, jamais dans le dépôt | `scripts/garde_script.ps1` |
@@ -485,6 +485,8 @@ journal (Q3, sans période « journal seul »), au démarrage de l'API **et** à
 **Où se trouve le manifeste** : à la racine de la livraison, à côté de `Api`, `Poste` et `scripts` ; sur le PC serveur, dans
 `C:\Program Files\Tracodex` (le dossier parent de `Api`). Au démarrage, l'API contrôle son propre dossier et `scripts` s'il est à côté ;
 `Poste` est contrôlé à l'installation par `verifier_livraison.ps1` (le poste n'a pas de contrôle à son démarrage : **non fait**).
+**Droits** (§ 10.8) : `Api` et `Poste` en lecture et exécution pour les utilisateurs ; `scripts` fermé aux utilisateurs (SYSTEM et administrateurs
+en contrôle total, compte du service en lecture et exécution). Posés par l'API à chaque démarrage (`Api`, `scripts`) et par `verifier_livraison.ps1 -Proteger` (les trois dossiers).
 
 **Pas de réglage local** : l'API de développement n'a aucun contrôle ; seule la publication de `creer_livraison.ps1` (`-p:ControleLivraison=true`) pose
 la métadonnée d'assembly qui l'active ; aucun réglage de configuration ni variable d'environnement ne le désactive (test d'architecture).
@@ -511,7 +513,7 @@ Un administrateur du PC qui remplacerait lui-même `Tracodex.Api.dll` par une ve
 barrière** ; la signature Authenticode (S3) et `AllSigned` (§ 10.5) réduisent ce risque.
 
 **Tests** : `tests/Pharma.Application.Tests/LivraisonSigneeTests.cs` (manifeste, DLL ou script modifié, fichier supprimé ou ajouté, manifeste
-refait ou signé par une autre clé, clé publique absente) ; `tests/Pharma.Architecture.Tests/LivraisonSigneeTests.cs` (garde ajoutée aux 22 scripts
+refait ou signé par une autre clé, clé publique absente) ; `tests/Pharma.Architecture.Tests/LivraisonSigneeTests.cs` (garde ajoutée aux 20 scripts
 livrés, scripts qui s'exécutent puis refusent, manifeste écrit par C# relu par PowerShell, signature Authenticode d'essai, aucun réglage de contournement,
 aucune clé privée dans le dépôt). **Essai réel** (livraison complète fabriquée sans obfuscation, clé et certificat de test) : 1 067 fichiers au manifeste ;
 `Tracodex.Api.exe` démarre intact (« 612 fichier(s) conformes ») puis **refuse** après modification d'un fichier de configuration livré, avec la ligne au
@@ -555,7 +557,7 @@ lecture seule pour les utilisateurs (`verifier_livraison.ps1 -Proteger`), signat
 | `scripts\mep\creer_dossier_journaux.ps1` | dossier `C:\Logs\Tracodex` et ses droits | Facultatif pour le fonctionnement, utile à la sécurité des journaux | livré, manifeste, garde |
 | `scripts\mep\passer-api-compte-service.ps1` | API sous un compte de service virtuel | Facultatif (renforce la sécurité) | livré, manifeste, garde |
 | `scripts\mep\migrer-secrets-serveur.ps1` | clés et chaîne de connexion des variables d'environnement vers le fichier protégé | **Inutile sur une installation neuve** (`--definir-secret`) ; utile seulement pour les officines déjà installées : **à retirer** quand plus aucune ne l'est | livré, manifeste, garde |
-| `scripts\second-serveur\*.ps1` (10 : `commun`, `preparer-principal`, `initialiser-second-serveur`, `ouvrir-port-base`, `partager-ged`, `autoriser-lecture-copie-ged`, `copier-ged`, `verifier-second-serveur`, `basculer-second-serveur`, `remettre-en-second`) | installation, surveillance et bascule du 2e serveur | **Seulement si l'officine a un 2e serveur** : à ne livrer qu'à celles-là ? | livrés, manifeste, garde |
+| `scripts\second-serveur\*.ps1` (9 : `preparer-principal`, `initialiser-second-serveur`, `ouvrir-port-base`, `partager-ged`, `autoriser-lecture-copie-ged`, `copier-ged`, `verifier-second-serveur`, `basculer-second-serveur`, `remettre-en-second`) | installation, surveillance et bascule du 2e serveur | **Seulement si l'officine a un 2e serveur** : à ne livrer qu'à celles-là ? | livrés, manifeste, garde |
 | `scripts\mep\creer_livraison.ps1`, `nettoyer_livraison.ps1`, `obfusquer_livraison.ps1`, `garde_livraison.ps1`, `proteger_livraison.ps1`, `signer_livraison.ps1`, `NettoyageSql.cs` | fabrication de la livraison (PC des sources) | Oui, **jamais livrés** | non livrés (aucune garde : ils ne sortent pas du PC des sources) |
 | `scripts\creer_paquet_essai.ps1` | paquet d'essai remis à un pharmacien | Oui, jamais livré en officine | non livré |
 | `scripts\paquet\installer.ps1` | installation du paquet d'essai | Oui (essai) | dans le paquet : manifeste, garde, contrôle de `api` et `database` |
@@ -563,8 +565,8 @@ lecture seule pour les utilisateurs (`verifier_livraison.ps1 -Proteger`), signat
 | `scripts\initialiser_base_locale.ps1`, `scripts\dev\*.ps1` (2) | développement | Oui, jamais livrés | non livrés |
 | `scripts\mep\creer_base_centrale.ps1` | base du serveur central | Oui, jamais en officine | non livré |
 
-Constat : le paquet d'essai embarque les 10 scripts du 2e serveur et `basculer-pc-secours.ps1`, inutiles à un pharmacien qui essaie : **à retirer du paquet ?**
-**Nombre de scripts livrés en officine : 21** (22 moins `outils_mep.ps1`, devenu inutile, § 10.8).
+Constat : le paquet d'essai embarque les 9 scripts du 2e serveur et `basculer-pc-secours.ps1`, inutiles à un pharmacien qui essaie : **à retirer du paquet ?**
+**Nombre de scripts livrés en officine : 20** (liste `$scriptsLivres` de `creer_livraison.ps1`, 20 entrées, constatées le 2026-11-29). `outils_mep.ps1` et `second-serveur\commun.ps1` ne sont pas livrés (leur logique est dans l'outil, § 10.8).
 
 ### 10.7 Décisions du titulaire du 2026-11-29
 
@@ -606,10 +608,46 @@ La garde du manifeste est ajoutée avant cette ligne par la fabrication, comme p
 | `mep\creer_dossier_journaux.ps1` | `creer_dossier_journaux` | `src/Pharma.Outils/CommandesSysteme.cs` |
 | `basculer-pc-secours.ps1` | `basculer-pc-secours` | `src/Pharma.Outils/BasculerPcSecours.cs` |
 | `verifier_livraison.ps1 -Proteger` (le contrôle du manifeste reste dans la garde) | `droits_livraison` | `src/Pharma.Outils/VerifierLivraison.cs`, `DroitsLivraison.cs` |
+| `certificat_https.ps1` | `certificat_https` | `src/Pharma.Outils/CertificatHttps.cs`, `FabriqueCertificats.cs` |
+| `second-serveur\preparer-principal.ps1` | `preparer-principal` | `src/Pharma.Outils/PreparerPrincipal.cs` |
+| `second-serveur\ouvrir-port-base.ps1` | `ouvrir-port-base` | `src/Pharma.Outils/OuvrirPortBase.cs`, `PareFeuCommun.cs` |
+| `second-serveur\initialiser-second-serveur.ps1` | `initialiser-second-serveur` | `src/Pharma.Outils/InitialiserSecondServeur.cs` |
+| `second-serveur\basculer-second-serveur.ps1` | `basculer-second-serveur` | `src/Pharma.Outils/BasculerSecondServeur.cs` |
+| `second-serveur\remettre-en-second.ps1` | `remettre-en-second` | `src/Pharma.Outils/RemettreEnSecond.cs` |
+| `second-serveur\verifier-second-serveur.ps1` | `verifier-second-serveur` | `src/Pharma.Outils/VerifierSecondServeur.cs` |
+| `second-serveur\partager-ged.ps1` | `partager-ged` | `src/Pharma.Outils/PartagerGed.cs`, `PareFeuCommun.cs` |
+| `second-serveur\copier-ged.ps1` | `copier-ged` | `src/Pharma.Outils/CopierGed.cs` |
+| `second-serveur\autoriser-lecture-copie-ged.ps1` | `autoriser-lecture-copie-ged` | `src/Pharma.Outils/AutoriserLectureCopieGed.cs` |
 
-Restent en PowerShell lisible (liste fermée, contrôlée par `ScriptsLivraisonTests.RestentEnPowerShell`) : `garde_script.ps1` et le contrôle de `verifier_livraison.ps1`
-(la garde du manifeste doit s'exécuter avant tout et ne peut pas dépendre de l'outil qu'elle protège), `certificat_https.ps1` (magasin de certificats et liaison HTTPS,
-**pas encore converti**) et les dix scripts de `second-serveur\` (**pas encore convertis**). Ils gardent leur protection d'avant (manifeste signé, garde, lecture limitée).
+Restent en PowerShell lisible (liste fermée, contrôlée par `ScriptsLivraisonTests.RestentEnPowerShell`) : **seulement** `garde_script.ps1` et le contrôle de
+`verifier_livraison.ps1` (la garde du manifeste doit s'exécuter avant tout et ne peut pas dépendre de l'outil qu'elle protège). Depuis la conversion du 2026-11-29 (suite),
+`certificat_https.ps1` et les 9 scripts de `second-serveur\` sont eux aussi une ligne d'appel (`second-serveur\commun.ps1` n'existe plus : ses fonctions sont dans
+`src/Pharma.Outils/SecondServeurCommun.cs`, classe `OutilsSecondServeur`, et `PsqlSecond`). Mêmes paramètres, mêmes valeurs par défaut, mêmes sorties et mêmes codes de retour
+(`copier-ged` : 0, 1 ou 2) ; `-WhatIf` est transmis (`certificat_https`, `ouvrir-port-base`, `partager-ged`), `-Essai` aux autres, `-Confirm` demande une confirmation avant chaque action.
+
+**Appels de Windows de ces commandes** (hors programmes externes) : isolés derrière des interfaces simulables (`src/Pharma.Outils/Plateforme.cs`), jamais une chaîne de commande.
+
+| Besoin | Moyen | Remplace |
+|---|---|---|
+| Règles du pare-feu (lire, créer, supprimer) | interface COM `HNetCfg.FwPolicy2` (indépendante de la langue de Windows) | `New-NetFirewallRule`, `Get-NetFirewallRule`, `Remove-NetFirewallRule` |
+| Tâche planifiée de la copie de la GED | interface COM `Schedule.Service` (le mot de passe du compte n'est gardé que par le Planificateur de tâches) | `Register-ScheduledTask` |
+| Compte local dédié (sans groupe) | `NetUserAdd` (netapi32) ; mot de passe en mémoire seulement | `New-LocalUser` |
+| Partage SMB en lecture seule | `NetShareAdd` niveau 502 avec descripteur de sécurité à une seule entrée (lecture, ce compte), puis `NetShareSetInfo` 1005 (chiffrement SMB exigé, énumération selon les droits, pas de cache hors ligne) ; contrôle des droits par `NetShareGetInfo` | `New-SmbShare`, `Get-SmbShareAccess` |
+| Certificats (autorité, certificat du PC, magasin, PFX) | API .NET `CertificateRequest`, `X509Store`, `X509CertificateLoader` ; clé importée non exportable | fonctions `New-CertificatAutorite`, `Add-AuMagasin`… |
+| Droits NTFS, services, copie | `icacls.exe`, `sc.exe`, `robocopy.exe`, `pg_basebackup.exe` par `ArgumentList` | idem, en chaîne |
+| Clé de scellement importée (`--importer-cle`) | `Tracodex.Api.exe --importer-cle` lancé en mode **interactif** (il garde la console : le titulaire tape son mot de passe) | idem |
+
+**Tâche de copie de la GED** : elle relance `Tracodex.Api.exe outil copier-ged …` (chemin : l'exécutable en cours) et non plus `powershell.exe -File copier-ged.ps1`. Raison : le dossier
+`scripts` n'est plus lisible que par les administrateurs et le service, alors que la tâche tourne sous un compte local sans droit ; `Api\` reste lisible et exécutable par tous.
+La ligne de la tâche est une chaîne imposée par le Planificateur : les valeurs y sont entre guillemets et un guillemet dans une valeur est refusé ; elle ne porte jamais de mot de passe.
+
+**Écarts de comportement à valider** (corrigés ou précisés pendant la conversion) :
+- `certificat_https -Importer` : l'avertissement « ni le nom ni aucune adresse de ce PC ne figure dans le certificat » ne pouvait jamais se déclencher (la boucle locale 127.0.0.1 est toujours
+  dans le certificat et comptait comme adresse de ce PC) ; la boucle locale ne compte plus.
+- `copier-ged` : le journal temporaire de robocopy est écrit en Unicode (`/UNILOG`) et non dans la page de code ANSI ; la confirmation du mot de passe d'un nouveau compte (`partager-ged`,
+  `copier-ged -Installer`) distingue les majuscules (PowerShell `-ne` ne les distinguait pas).
+- Ces scripts n'écrivent plus de signature UTF-8 (BOM) dans `appsettings.Https.json` ; l'API lit les deux.
+- `-Confirm` : confirmation O/N de l'outil à la place de celle de PowerShell.
 
 **Appels externes** (`psql`, `pg_dump`, `pg_restore`, `sc.exe`, `icacls`, `robocopy`) : par `System.Diagnostics.Process` avec `ArgumentList`, **jamais une chaîne de commande assemblée**
 (test `ScriptsLivraisonTests`). Un mot de passe PostgreSQL est saisi sans écho, gardé en mémoire et transmis par la variable `PGPASSWORD` du **processus enfant** seulement ;
@@ -623,6 +661,10 @@ lecture seule, `ControleLivraisonDemarrage`). `Api` et `Poste` gardent lecture e
 `OutilsLivraisonTests` (`DroitsLivraison.Scripts`). **Écart à valider** : l'énoncé disait « lecture et exécution » aussi pour SYSTEM et les Administrateurs ; le contrôle total
 est gardé pour eux (comme pour les autres dossiers livrés), faute de quoi la copie d'une mise à jour échouerait.
 
-**Limites assumées** : un administrateur du PC reste maître de la machine ; l'obfuscation ralentit la lecture, elle ne la rend pas impossible. Les scripts non encore
-convertis (liste ci-dessus) restent lisibles. **Non vérifié en réel** : exécution de chaque commande contre un vrai PostgreSQL, un vrai service Windows et de vrais droits
-(essayée seulement avec des appels simulés et, pour la ligne d'appel PowerShell 5.1, sur `creer_dossier_journaux`, `creer_base_officine` et `migrer-secrets-serveur` en simulation ou en refus).
+**Limites assumées** : un administrateur du PC reste maître de la machine ; l'obfuscation ralentit la lecture, elle ne la rend pas impossible. Seuls la garde et le contrôle du
+manifeste restent lisibles (liste ci-dessus). **Non vérifié en réel** : exécution de chaque commande contre un vrai PostgreSQL, un vrai service Windows et de vrais droits
+(essayée seulement avec des appels simulés et, pour la ligne d'appel PowerShell 5.1, sur `creer_dossier_journaux`, `creer_base_officine` et `migrer-secrets-serveur` en simulation ou en refus ;
+pour la conversion du 2026-11-29 (suite) : `ouvrir-port-base -WhatIf`, `partager-ged -Essai`, `copier-ged -Installer -Essai` et `certificat_https -Importer -WhatIf`, qui ne font que lire).
+**Jamais essayés en réel** : création d'une règle de pare-feu par COM, d'une tâche planifiée par COM, d'un compte local et d'un partage SMB par netapi32 (appartenance éventuelle du compte
+au groupe « Utilisateurs » à contrôler, chiffrement SMB exigé), import dans le magasin de certificats de la machine, lecture d'un nom de service PostgreSQL et de son dossier de données par `sc.exe`,
+`pg_basebackup`, `--importer-cle` interactif et exécution de la tâche sous le compte dédié (droit de lecture de `Api\` par ce compte).

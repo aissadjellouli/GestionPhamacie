@@ -34,7 +34,7 @@ absent, promotion automatique désactivée.
 | 1.1 | **PC serveur installé et en service** | Parcours A complet (PostgreSQL, base, API, HTTPS, service, postes) — mise-en-production.md, parcours A |
 | 1.2 | **2e serveur** : un PC allumé en permanence, même réseau local, **IP fixe** | Parcours C, étape 1 |
 | 1.3 | **Même version majeure de PostgreSQL** et **même version de l'API** sur les deux PC | Parcours A, étapes 2.1 et 4.1 ; API dans `C:\Program Files\Tracodex\Api` sur le 2e serveur |
-| 1.4 | Dossier `scripts\second-serveur` copié sur **les deux** PC (avec `commun.ps1`) | Parcours C, étape 2 |
+| 1.4 | Dossier `scripts\second-serveur` copié sur **les deux** PC (l'API installée sur chacun : les scripts appellent `Api\Tracodex.Api.exe outil <commande>`) | Parcours C, étape 2 |
 | 1.5 | Comptes nécessaires | Administrateur Windows des deux PC ; mot de passe du superutilisateur PostgreSQL `postgres` ; titulaire dans l'application |
 | 1.6 | **Clé USB du coffre** | Pour le certificat HTTPS du 2e serveur et la clé de scellement |
 | 1.7 | **Heure** des PC (serveurs et postes) | À moins d'une minute entre les deux serveurs (échanges signés), à moins de 2 minutes entre chaque poste et le serveur |

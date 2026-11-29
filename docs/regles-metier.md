@@ -2221,7 +2221,7 @@ Revue de code et audit de sécurité de la branche (`docs/taches/2026-11-15-revu
   - **Offre sur une base en lecture seule** (2e serveur en veille) : la constatation d'un refus n'y est pas notée, sans erreur.
   - **Relais du 2e serveur** : une cible de requête en forme absolue (ou « //hôte ») n'est jamais relayée (400 « relais_cible_invalide »).
   - **Création d'un patient** (Fichier des patients, Caisse) : un double clic ne crée qu'une fiche.
-  - **Scripts du 2e serveur** (`commun.ps1`) : les valeurs passées à psql ne sont plus sur la ligne de commande (« \set » sur l'entrée
+  - **Scripts du 2e serveur** (fonctions communes, aujourd'hui `OutilsSecondServeur` / `PsqlSecond` dans `src/Pharma.Outils/SecondServeurCommun.cs`) : les valeurs passées à psql ne sont plus sur la ligne de commande (« \set » sur l'entrée
     standard) : un guillemet dans un mot de passe ne le modifie plus, il n'est plus visible dans la liste des processus ; les variables
     d'environnement sont remises. Essai réel sous Windows PowerShell 5.1 (guillemet, apostrophe, accent, barre inverse).
     `initialiser-second-serveur.ps1` : plus d'avertissement « pas en lecture seule » à tort.
@@ -3450,6 +3450,12 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
 - **Les scripts d'officine ne portent plus leur logique** (décision du titulaire du 2026-11-29) : chacun appelle une commande de `Tracodex.Api.exe outil <commande>` (compilé, obfusqué, couvert par le
   manifeste) avec les mêmes paramètres, sorties et codes de retour. Appels externes par liste d'arguments, jamais une chaîne de commande ; mot de passe par l'environnement du seul processus enfant ;
   aucun paramètre ni secret dans le journal des passages (`C:\Logs\Tracodex\Scripts\outils.log`). — `src/Pharma.Outils`, `ScriptsLivraisonTests`, `OutilsLivraisonTests`
+- **Tous les scripts livrés sont convertis, sauf la garde et le contrôle du manifeste** (2026-11-29, suite) : `certificat_https.ps1` et les 9 scripts de `second-serveur\` appellent l'outil
+  (`commun.ps1` supprimé). Pare-feu par l'interface COM, tâche planifiée par l'interface COM, compte local et partage SMB par netapi32 (partage en lecture seule pour le seul compte de copie,
+  chiffrement SMB exigé), certificats par l'API .NET (clé importée non exportable) ; aucun mot de passe en argument ni dans la sortie ; une erreur de psql n'affiche jamais une ligne qui contient un
+  mot de passe. La tâche de copie de la GED relance `Tracodex.Api.exe outil copier-ged` (le dossier `scripts` est fermé aux utilisateurs). — `src/Pharma.Outils` (`CertificatHttps`, `PreparerPrincipal`,
+  `OuvrirPortBase`, `InitialiserSecondServeur`, `BasculerSecondServeur`, `RemettreEnSecond`, `VerifierSecondServeur`, `PartagerGed`, `CopierGed`, `AutoriserLectureCopieGed`, `Plateforme`),
+  `OutilsSecondServeurTests`, `CopieGedSecondServeurTests`, `PareFeuBaseSecondServeurTests`, `CertificatsHttpsTests`, `NomCopieSynchroneTests`
 - **La livraison et le paquet d'essai sont autonomes** (`--self-contained true`, `win-x64`, runtime .NET inclus) et obfusqués ; pas de compilation native (décision du 2026-11-29). —
   `scripts/mep/creer_livraison.ps1`, `scripts/creer_paquet_essai.ps1`
 ## Pharmacies de garde (lot RSG, 2026-11-29, scripts centraux 063 et 064 ; aucun script local)

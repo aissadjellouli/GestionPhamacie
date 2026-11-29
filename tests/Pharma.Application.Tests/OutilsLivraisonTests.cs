@@ -69,6 +69,7 @@ public sealed class OutilsLivraisonTests : IDisposable
         public bool Reponse { get; set; } = true;
         public int Demandes { get; private set; }
         public string DemanderSecret(string invite) { Demandes++; return Secrets.Count > 0 ? Secrets.Dequeue() : "secret-d-essai-12345"; }
+        public string DemanderTexte(string invite) => "OUI";
         public bool Confirmer(string question) => Reponse;
     }
 

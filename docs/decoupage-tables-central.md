@@ -269,3 +269,7 @@ D4 après D2 et D3 ; D5 en parallèle de D4.
 | Q4 | Nombre de partitions : **32** au départ ? | 32. |
 | Q5 | Activité de référence pour la projection : nombre moyen de ventes par jour et par officine, durée de conservation au central (6 ans minimum aujourd'hui pour les lots bruts) ; baisse de débit acceptable après découpage ? | À fournir. |
 | Q6 | Arrêt du central accepté pendant la migration (les officines gardent leurs lots en file) ? Délai maximum acceptable ? | Arrêt court, hors heures d'ouverture. |
+
+## Décision du titulaire (2026-11-29)
+
+« Découpage ok » : recommandations validées (hachage sur `officine_id`, 32 parties au départ, liste fermée des grandes tables, migration par table avec contrôle et ancienne table gardée sans droit, à faire avant la première officine en production). Les valeurs de Q5 (activité de référence, conservation, débit) et la durée d'arrêt acceptable (Q6) seront mesurées au lot D0 et soumises avant D2.

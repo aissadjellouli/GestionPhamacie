@@ -30,47 +30,5 @@ param(
     [string]$ServiceApi      = "Tracodex API",
     [switch]$Essai
 )
-. (Join-Path $PSScriptRoot "commun.ps1")
 
-if (-not [Net.IPAddress]::TryParse($NouveauPrincipal, [ref]$null)) { throw "Adresse IPv4 invalide : $NouveauPrincipal" }
-if ($RoleReplication -notmatch '^[a-z_][a-z0-9_]*$' -or $Slot -notmatch '^[a-z_][a-z0-9_]*$') { throw "Nom de rôle ou de slot invalide." }
-$mode = if ($Essai) { "[ESSAI : rien n'est modifié] " } else { "" }
-$PgBin = Get-PgBin $PgBin
-
-if (-not (Test-Port $NouveauPrincipal $Port)) { throw "Nouveau principal $NouveauPrincipal injoignable sur le port $Port." }
-if (-not $ServicePg) { $ServicePg = (Get-Service "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1).Name }
-if (-not $DossierDonnees) {
-    $chemin = (Get-CimInstance Win32_Service -Filter "Name='$ServicePg'").PathName
-    if ($chemin -match '-D\s+"([^"]+)"') { $DossierDonnees = $Matches[1] } elseif ($chemin -match '-D\s+(\S+)') { $DossierDonnees = $Matches[1] }
-}
-if (-not $DossierDonnees) { throw "Dossier de données introuvable (préciser -DossierDonnees)." }
-$ancien = "{0}_ancien_principal_{1:yyyyMMdd_HHmmss}" -f $DossierDonnees.TrimEnd('\'), (Get-Date)
-
-if ($Essai) {
-    Write-Etape $mode "Service « $ServiceApi » arrêté, démarrage automatique avec relance sur erreur ; à démarrer ensuite (veille) une fois SecondServeur:AutreServeur réglé sur le nouveau principal."
-    Write-Etape $mode "Service $ServicePg arrêté ; $DossierDonnees gardé sous $ancien (dernières saisies d'avant la panne à examiner)."
-    Write-Etape $mode "pg_basebackup -h $NouveauPrincipal -U $RoleReplication -S $Slot -X stream -R -D $DossierDonnees ; application_name=$Slot ajouté à primary_conninfo (réplication synchrone) ; démarrage ; contrôle « lecture seule »."
-    Write-Host "$mode Simulation terminée : rien n'a été modifié."
-    return
-}
-if ((Read-Host "Ce PC redevient 2e serveur : sa base actuelle est mise de côté ($ancien) et remplacée par la copie de $NouveauPrincipal. Taper OUI") -ne "OUI") {
-    Write-Host "Abandon : rien n'a été modifié."; return
-}
-
-if (Get-Service $ServiceApi -ErrorAction SilentlyContinue) { Stop-Service $ServiceApi -ErrorAction SilentlyContinue; Set-ServiceApiRelance $ServiceApi }
-Stop-Service $ServicePg
-if (Test-Path $DossierDonnees) { Rename-Item $DossierDonnees $ancien; Write-Host "Ancienne base gardée : $ancien" }
-
-$env:PGPASSWORD = Read-MotDePasse "Mot de passe du rôle $RoleReplication"
-try {
-    & (Join-Path $PgBin "pg_basebackup.exe") -h $NouveauPrincipal -p $Port -U $RoleReplication -D $DossierDonnees -S $Slot -X stream -R -P -w
-    if ($LASTEXITCODE -ne 0) { throw "pg_basebackup a échoué (slot $Slot créé sur le nouveau principal ? preparer-principal.ps1). Ancienne base : $ancien." }
-} finally { Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue }
-# Nom de la copie (réplication synchrone des ventes, factures et registre) : pg_basebackup -R ne l'écrit pas
-Write-Host "Nom de la copie pour la réplication synchrone (application_name=$Slot) : $(Set-NomCopieSynchrone $DossierDonnees $Slot)."
-$compte = (Get-CimInstance Win32_Service -Filter "Name='$ServicePg'").StartName
-if ($compte -and $compte -ne "LocalSystem") { & icacls $DossierDonnees /grant "${compte}:(OI)(CI)F" /T /Q | Out-Null }
-Start-Service $ServicePg
-Write-Host "Ce PC est de nouveau 2e serveur (copie en continu de $NouveauPrincipal). Contrôle : verifier-second-serveur.ps1 -Principal $NouveauPrincipal."
-Write-Host "Réglez SecondServeur:AutreServeur = $NouveauPrincipal dans l'appsettings de l'API de CE PC, puis démarrez le service « $ServiceApi » : elle démarre en veille (role = veille)."
-Write-Host "Ancienne base ($ancien) : à examiner avec le support avant toute suppression."
+. (Join-Path $PSScriptRoot '..\garde_script.ps1'); & (Get-OutilTracodex) @(ConvertTo-ArgumentsOutil 'remettre-en-second' $PSBoundParameters $PSScriptRoot); exit $LASTEXITCODE

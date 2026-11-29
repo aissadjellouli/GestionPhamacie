@@ -21,6 +21,8 @@ public sealed class ExceptionOutil(string message, int code = 1) : Exception(mes
 public interface ISaisieOutil
 {
     string DemanderSecret(string invite);
+    /// <summary>Saisie visible d'un texte non secret (mot de confirmation « OUI », « BASCULER »).</summary>
+    string DemanderTexte(string invite);
     /// <summary>Question à réponse Oui / Non (opération à fort impact, comme la confirmation de PowerShell).</summary>
     bool Confirmer(string question);
 }
@@ -59,6 +61,15 @@ public interface ISysteme
 public sealed record ContexteOutil(ISortieOutil Sortie, ILanceurProcessus Lanceur, ISysteme Systeme, ISaisieOutil Saisie, IJournalOutil Journal)
 {
     public IPoseDroits Droits { get; init; } = new PoseDroitsWindows();
+    /// <summary>Réseau, imprimantes (sondes du poste) : simulable par les tests.</summary>
+    public IPlateforme Plateforme { get; init; } = new PlateformeWindows();
+    public IPareFeu PareFeu { get; init; } = new PareFeuWindows();
+    public IPlanificateur Planificateur { get; init; } = new PlanificateurWindows();
+    public IComptesLocaux Comptes { get; init; } = new ComptesLocauxWindows();
+    public IPartagesSmb Partages { get; init; } = new PartagesSmbWindows();
+    public IMagasinCertificats Certificats { get; init; } = new MagasinCertificatsWindows();
+    /// <summary>Chemin de Tracodex.Api.exe en cours d'exécution : la tâche planifiée de la copie de la GED le relance (il est lisible par tous, le dossier scripts ne l'est pas).</summary>
+    public string ExecutableOutil { get; init; } = Environment.ProcessPath ?? "";
 
     public void Etape(string texte) { Sortie.EcrireLigne(); Sortie.EcrireLigne("== " + texte, CouleurSortie.Cyan); }
     public void Ok(string texte) => Sortie.EcrireLigne("   [OK] " + texte, CouleurSortie.Vert);

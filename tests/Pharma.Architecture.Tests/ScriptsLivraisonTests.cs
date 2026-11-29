@@ -236,22 +236,12 @@ public class ScriptsLivraisonTests
     /// <summary>
     /// Scripts livrés qui gardent une logique PowerShell, avec la raison. Liste fermée : tout autre script livré n'est qu'une ligne d'appel de
     /// l'outil (Tracodex.Api.exe outil &lt;commande&gt;). Un script converti sort de cette liste ; ne jamais y en ajouter un sans décision du titulaire.
+    /// Depuis la conversion de certificat_https.ps1 et des scripts de second-serveur\ (2026-11-29), il ne reste que la garde et le contrôle du manifeste.
     /// </summary>
     private static readonly Dictionary<string, string> RestentEnPowerShell = new(StringComparer.OrdinalIgnoreCase)
     {
         ["garde_script.ps1"] = "garde du manifeste signé : elle doit s'exécuter avant tout et ne peut dépendre de l'outil qu'elle protège",
         ["verifier_livraison.ps1"] = "contrôle du manifeste par la garde (testé avec la garde) ; seule la pose des droits (-Proteger) passe par l'outil",
-        ["certificat_https.ps1"] = "certificats Windows (magasin de certificats, liaison HTTPS) : pas encore converti",
-        [@"second-serveur\autoriser-lecture-copie-ged.ps1"] = "2e serveur : pas encore converti",
-        [@"second-serveur\basculer-second-serveur.ps1"] = "2e serveur : pas encore converti",
-        [@"second-serveur\commun.ps1"] = "2e serveur : fonctions communes, pas encore converties",
-        [@"second-serveur\copier-ged.ps1"] = "2e serveur : pas encore converti",
-        [@"second-serveur\initialiser-second-serveur.ps1"] = "2e serveur : pas encore converti",
-        [@"second-serveur\ouvrir-port-base.ps1"] = "2e serveur : pas encore converti",
-        [@"second-serveur\partager-ged.ps1"] = "2e serveur : pas encore converti",
-        [@"second-serveur\preparer-principal.ps1"] = "2e serveur : pas encore converti",
-        [@"second-serveur\remettre-en-second.ps1"] = "2e serveur : pas encore converti",
-        [@"second-serveur\verifier-second-serveur.ps1"] = "2e serveur : pas encore converti",
     };
 
     private static readonly System.Text.RegularExpressions.Regex LigneAppel = new(
@@ -323,7 +313,9 @@ public class ScriptsLivraisonTests
         }
         // Le registre de l'outil porte toutes les commandes trouvées dans les sources
         var registre = File.ReadAllText(Path.Combine(BaseJetableM4.RacineDepot(), "src", "Pharma.Outils", "VerifierLivraison.cs"));
-        foreach (var classe in new[] { "CreerBaseOfficine", "MettreAJourBaseOfficine", "SauvegardePharmacie", "RestaurerPharmacie", "MigrerSecretsServeur", "PasserApiCompteService", "CreerDossierJournaux", "BasculerPcSecours", "PoserDroitsLivraison" })
+        foreach (var classe in new[] { "CreerBaseOfficine", "MettreAJourBaseOfficine", "SauvegardePharmacie", "RestaurerPharmacie", "MigrerSecretsServeur", "PasserApiCompteService", "CreerDossierJournaux", "BasculerPcSecours", "PoserDroitsLivraison",
+            "CertificatHttps", "PreparerPrincipal", "OuvrirPortBase", "InitialiserSecondServeur", "BasculerSecondServeur", "RemettreEnSecond",
+            "VerifierSecondServeur", "PartagerGed", "CopierGed", "AutoriserLectureCopieGed" })
             Assert.Contains($"new {classe}()", registre);
         Assert.Equal(commandes.Count, Pharma.Outils.ProgrammeOutil.Commandes.Count);
     }
@@ -356,7 +348,7 @@ public class ScriptsLivraisonTests
             Assert.DoesNotContain("powershell.exe", texte, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("-Command", texte);
             Assert.DoesNotMatch(@"ProcessStartInfo\([^,)]+,\s*[^)]", texte);   // jamais ProcessStartInfo(fichier, chaîne d'arguments)
-            Assert.DoesNotContain(".Arguments =", texte);
+            Assert.DoesNotMatch(@"(?<!\baction)\.Arguments =", texte);   // jamais ProcessStartInfo.Arguments (seule la ligne de la tâche planifiée, action.Arguments du Planificateur, est une chaîne : imposée par Windows, valeurs contrôlées)
             // Mot de passe : jamais dans une liste d'arguments (-W, --password, -p <mdp>), seulement par l'environnement du processus enfant
             Assert.DoesNotMatch(@"""--password|""-W""|PGPASSWORD=", texte);
         }

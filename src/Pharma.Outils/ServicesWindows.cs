@@ -51,6 +51,65 @@ public static class ServicesWindows
         await AttendreEtatAsync(c, nom, "Running", ct);
     }
 
+    /// <summary>Noms des services dont le nom commence par <paramref name="prefixe"/> (sans tenir compte de la casse), dans l'ordre alphabétique.</summary>
+    public static async Task<IReadOnlyList<string>> ListerAsync(ContexteOutil c, string prefixe, CancellationToken ct)
+    {
+        var r = await c.Lanceur.LancerAsync(new DemandeProcessus(ScExe, ["query", "type=", "service", "state=", "all"]), ct);
+        if (r.Code != 0) return [];
+        return Regex.Matches(r.Texte, @"SERVICE_NAME:\s*(?<nom>\S[^\r\n]*?)\s*(?:\r?\n|$)").Select(m => m.Groups["nom"].Value)
+            .Where(n => n.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase)).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Ligne de commande du service (BINARY_PATH_NAME), null s'il est inconnu.</summary>
+    public static async Task<string?> CheminBinaireAsync(ContexteOutil c, string nom, CancellationToken ct)
+    {
+        var r = await c.Lanceur.LancerAsync(new DemandeProcessus(ScExe, ["qc", nom]), ct);
+        if (r.Code != 0) return null;
+        var m = Regex.Match(r.Texte, @"BINARY_PATH_NAME\s*:\s*(?<chemin>.+)");
+        return m.Success ? m.Groups["chemin"].Value.Trim() : null;
+    }
+
+    /// <summary>« Auto », « Manual » ou « Disabled » (comme Win32_Service.StartMode), null si le service est inconnu.</summary>
+    public static async Task<string?> ModeDemarrageAsync(ContexteOutil c, string nom, CancellationToken ct)
+    {
+        var r = await c.Lanceur.LancerAsync(new DemandeProcessus(ScExe, ["qc", nom]), ct);
+        if (r.Code != 0) return null;
+        var m = Regex.Match(r.Texte, @"START_TYPE\s*:\s*\d+\s+(?<type>[A-Z_]+)");
+        if (!m.Success) return null;
+        return m.Groups["type"].Value switch
+        {
+            "AUTO_START" => "Auto",
+            "DEMAND_START" => "Manual",
+            "DISABLED" => "Disabled",
+            "BOOT_START" => "Boot",
+            "SYSTEM_START" => "System",
+            var autre => autre,
+        };
+    }
+
+    /// <summary>Démarrage automatique et relance en cas d'arrêt avec erreur (l'API en veille s'arrête avec le code 10 une fois la base promue : « failureflag 1 » le compte comme un échec). Réglages seulement.</summary>
+    public static async Task ConfigurerRelanceAsync(ContexteOutil c, string nom, CancellationToken ct)
+    {
+        await c.Lanceur.LancerAsync(new DemandeProcessus(ScExe, ["config", nom, "start=", "auto"]), ct);
+        await c.Lanceur.LancerAsync(new DemandeProcessus(ScExe, ["failure", nom, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/30000"]), ct);
+        await c.Lanceur.LancerAsync(new DemandeProcessus(ScExe, ["failureflag", nom, "1"]), ct);
+    }
+
+    /// <summary>Démarre le service et attend qu'il tourne (comme Start-Service) ; refus si sc.exe échoue.</summary>
+    public static async Task DemarrerEtAttendreAsync(ContexteOutil c, string nom, CancellationToken ct)
+    {
+        var code = await DemarrerAsync(c, nom, ct);
+        if (code != 0) throw new ExceptionOutil($"Le service « {nom} » n'a pas démarré (sc.exe start, code {code}).");
+        await AttendreEtatAsync(c, nom, "Running", ct);
+    }
+
+    /// <summary>Arrête le service (sans erreur s'il est absent ou déjà arrêté) et attend son arrêt.</summary>
+    public static async Task ArreterSiPresentAsync(ContexteOutil c, string nom, CancellationToken ct)
+    {
+        if (await EtatAsync(c, nom, ct) is null) return;
+        await ArreterAsync(c, nom, ct);
+    }
+
     private static async Task AttendreEtatAsync(ContexteOutil c, string nom, string attendu, CancellationToken ct)
     {
         for (var i = 0; i < 30; i++)

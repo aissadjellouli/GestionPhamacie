@@ -44,13 +44,14 @@ public class ReseauSecuriseTests
     [Fact]
     public void Configuration_ecrite_par_le_script_donne_http_localhost_et_https_reseau_sans_autorisation_http_reseau()
     {
-        var script = File.ReadAllText(Path.Combine(RacineDepot(), "scripts", "certificat_https.ps1"));
-        Assert.Contains("Url = \"http://localhost:$PortHttp\"", script);
-        Assert.Contains("Url         = \"https://0.0.0.0:$PortHttps\"", script);
-        Assert.DoesNotContain("http://0.0.0.0", script);
-        Assert.DoesNotContain("AutoriserHttpReseau=true", script);
+        // La configuration est écrite par la commande « certificat_https » de l'outil (src/Pharma.Outils/CertificatHttps.cs)
+        var commande = File.ReadAllText(Path.Combine(RacineDepot(), "src", "Pharma.Outils", "CertificatHttps.cs"));
+        Assert.Contains("Url = $\"http://localhost:{_portHttp}\"", commande);
+        Assert.Contains("Url = $\"https://0.0.0.0:{_portHttps}\"", commande);
+        Assert.DoesNotContain("http://0.0.0.0", commande);
+        Assert.DoesNotContain("AutoriserHttpReseau=true", commande);
 
-        // Même forme que le fichier écrit par le script (appsettings.Https.json)
+        // Même forme que le fichier écrit par la commande (appsettings.Https.json)
         const string json = """
             { "Kestrel": { "Endpoints": {
                 "Http": { "Url": "http://localhost:5080" },

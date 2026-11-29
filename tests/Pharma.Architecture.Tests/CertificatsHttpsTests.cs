@@ -9,13 +9,20 @@ using System.Text.RegularExpressions;
 namespace Pharma.Architecture.Tests;
 
 /// <summary>
-/// Une seule autorité de certification par pharmacie (principal, 2e serveur, PC de secours) : contenu du script
-/// scripts/certificat_https.ps1 et essai réel de la chaîne de certificats, en mémoire (aucun magasin Windows touché).
+/// Une seule autorité de certification par pharmacie (principal, 2e serveur, PC de secours) : contenu de la commande « certificat_https »
+/// (src/Pharma.Outils/CertificatHttps.cs, FabriqueCertificats.cs, Plateforme.cs) et du script livré scripts/certificat_https.ps1 (aide et paramètres),
+/// et essai réel de la chaîne de certificats, en mémoire (aucun magasin Windows touché).
 /// </summary>
 public class CertificatsHttpsTests
 {
-    // Fins de ligne ramenées à LF : un clone avec core.autocrlf=true reçoit le script en CRLF
+    // Fins de ligne ramenées à LF : un clone avec core.autocrlf=true reçoit les fichiers en CRLF
     private static string Script() => File.ReadAllText(Path.Combine(RacineDepot(), "scripts", "certificat_https.ps1")).Replace("\r\n", "\n");
+    private static string Commande() => Sans(File.ReadAllText(Path.Combine(RacineDepot(), "src", "Pharma.Outils", "CertificatHttps.cs")));
+    private static string Plateforme() => Sans(File.ReadAllText(Path.Combine(RacineDepot(), "src", "Pharma.Outils", "Plateforme.cs")));
+    private static string Fabrique() => Sans(File.ReadAllText(Path.Combine(RacineDepot(), "src", "Pharma.Outils", "FabriqueCertificats.cs")));
+
+    /// <summary>Texte C# sans les lignes de commentaire (« // » et « /// ») et en LF.</summary>
+    private static string Sans(string source) => string.Join('\n', source.Replace("\r\n", "\n").Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
 
     private static string RacineDepot()
     {
@@ -33,7 +40,14 @@ public class CertificatsHttpsTests
         return script[debut..fin];
     }
 
-    // ----- Contenu du script -----
+    private static string Methode(string code, string signature, string suivante)
+    {
+        var debut = code.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(debut >= 0, signature);
+        return code[debut..code.IndexOf(suivante, debut, StringComparison.Ordinal)];
+    }
+
+    // ----- Contenu du script livré (aide et paramètres) et de la commande « certificat_https » de l'outil -----
 
     [Fact]
     public void Quatre_modes_exclusifs_par_jeux_de_parametres()
@@ -49,6 +63,12 @@ public class CertificatsHttpsTests
         Assert.Matches(@"Mandatory, ParameterSetName = ""Restaurer""\)\] \[switch\] \$RestaurerAutorite", param);
         // Le certificat de l'autre PC n'écrit ni configuration ni pare-feu : ces paramètres ne lui appartiennent pas
         Assert.DoesNotMatch(@"ParameterSetName = ""AutrePc""\)\][^\[]*\[switch\] \$PareFeu", param);
+        // La commande choisit le mode par ces interrupteurs, et le mode principal est le défaut
+        var commande = Commande();
+        Assert.Contains("if (_a.Drapeau(\"RestaurerAutorite\")) return Task.FromResult(Restaurer());", commande);
+        Assert.Contains("if (_a.Drapeau(\"CertificatPourAutrePc\")) return Task.FromResult(AutrePc());", commande);
+        Assert.Contains("if (_a.Drapeau(\"Importer\")) return Task.FromResult(Importer());", commande);
+        Assert.Contains("return Task.FromResult(Principal());", commande);
     }
 
     [Fact]
@@ -57,94 +77,78 @@ public class CertificatsHttpsTests
         var script = Script();
         var param = BlocParam(script);
         Assert.DoesNotMatch(@"(?i)\$\w*(phrase|passe|password|motdepasse|secret)\w*\s*[=,\r\n]", param.Replace("FichierSauvegardeAutorite", ""));
+        var commande = Commande();
+        Assert.DoesNotMatch("(?i)\"[A-Za-z]*(phrase|passe|password|motdepasse|secret)[A-Za-z]*\"", Regex.Match(commande, @"Parametres =\s*\[[^\]]*\]").Value.Replace("FichierSauvegardeAutorite", ""));
         Assert.DoesNotContain("-AsPlainText", script);
         Assert.DoesNotContain("ConvertTo-SecureString", script);
-        // Toute saisie de phrase se fait à l'écran, en SecureString
-        var lectures = script.Split('\n').Where(l => l.Contains("Read-Host") && !l.TrimStart().StartsWith('#')).ToList();
-        Assert.NotEmpty(lectures);
-        Assert.All(lectures, l => Assert.Contains("-AsSecureString", l));
+        // Toute saisie de phrase se fait à l'écran, masquée (jamais d'argument, jamais de lecture visible)
+        Assert.Contains("DemanderSecret(", commande);
+        Assert.DoesNotContain("DemanderTexte(", commande);
         // Jamais écrite dans un journal ni affichée
-        Assert.DoesNotMatch(@"(?i)(Write-Host|Write-Output|Write-Verbose|Write-Debug|Out-File|Set-Content|Add-Content)[^\r\n]*\$(phrase|p1|p2|phraseInterne)\b", script);
+        Assert.DoesNotMatch(@"(?i)(Ligne|EcrireLigne|EcrireErreur|Avertissement|Journal|WriteAllText|WriteAllLines|AppendAll\w*)\([^\n]*(\{(phrase|p1|p2|phraseInterne)\}|[,(]\s*(phrase|p1|p2|phraseInterne)\s*[,)])", commande);
     }
 
     [Fact]
     public void Aucun_export_de_pfx_sans_phrase_de_passe_et_cles_non_exportables_dans_le_magasin()
     {
-        var script = Script();
-        foreach (Match m in Regex.Matches(script, @"Export-PfxCertificate[^\r\n]*"))
-            Assert.Contains("-Password", m.Value);
-        // Les exports .NET en PFX passent toujours la phrase (surcharge à deux arguments)
-        Assert.DoesNotMatch(@"Export\(\[[\w\.]*X509ContentType\]::Pfx\)", script);
-        Assert.Matches(@"Export\(\[System\.Security\.Cryptography\.X509Certificates\.X509ContentType\]::Pfx, \$\w+\)", script);
-        // Import dans le magasin : jamais le drapeau Exportable, jamais -KeyExportPolicy Exportable
-        Assert.DoesNotMatch(@"KeyStorageFlags\]::Exportable", script);
-        Assert.DoesNotMatch(@"-KeyExportPolicy\s+Exportable", script);
-        Assert.Contains("PersistKeySet", script);
-        Assert.Contains("MachineKeySet", script);
+        var tout = Commande() + Plateforme() + Fabrique();
+        // Les exports PFX passent toujours la phrase (surcharge à deux arguments)
+        Assert.DoesNotMatch(@"Export\(X509ContentType\.Pfx\)", tout);
+        Assert.Matches(@"Export\(X509ContentType\.Pfx, \w+\)", tout);
+        // Import dans le magasin : jamais le drapeau Exportable
+        Assert.DoesNotMatch(@"X509KeyStorageFlags\.Exportable", tout);
+        Assert.Contains("PersistKeySet", Plateforme());
+        Assert.Contains("MachineKeySet", Plateforme());
     }
 
     [Fact]
     public void Configuration_http_localhost_et_https_reseau_dans_tous_les_modes_qui_l_ecrivent()
     {
-        var script = Script();
-        Assert.Contains("Url = \"http://localhost:$PortHttp\"", script);
-        Assert.Contains("Url         = \"https://0.0.0.0:$PortHttps\"", script);
-        Assert.DoesNotContain("http://0.0.0.0", script);
-        Assert.DoesNotContain("AutoriserHttpReseau", script);
+        var commande = Commande();
+        Assert.Contains("Url = $\"http://localhost:{_portHttp}\"", commande);
+        Assert.Contains("Url = $\"https://0.0.0.0:{_portHttps}\"", commande);
+        Assert.DoesNotContain("http://0.0.0.0", commande);
+        Assert.DoesNotContain("AutoriserHttpReseau", commande);
         // Mode importer : même écriture et même règle de pare-feu que le principal (une seule fonction)
-        Assert.Single(Regex.Matches(script, @"Url\s+= ""https://0\.0\.0\.0"));
-        var importer = script[script.IndexOf("# Mode -Importer :", StringComparison.Ordinal)..script.IndexOf("# Mode principal (par défaut)", StringComparison.Ordinal)];
-        Assert.Contains("Write-ConfigurationApi", importer);
-        Assert.Contains("Set-ReglePareFeu", importer);
+        Assert.Single(Regex.Matches(commande, @"Url = \$""https://0\.0\.0\.0"));
+        var importer = Methode(commande, "private int Importer()", "private int Principal()");
+        Assert.Contains("EcrireConfigurationApi();", importer);
+        Assert.Contains("RegleDuPareFeu();", importer);
         // Le 2e serveur et le PC de secours ne créent jamais d'autorité
-        Assert.DoesNotContain("New-CertificatAutorite", importer);
+        Assert.DoesNotContain("NouvelleAutorite", importer);
         // Pare-feu : réseau privé seulement, port https seul
-        Assert.Contains("-Profile Private", script);
-        Assert.DoesNotMatch(@"New-NetFirewallRule[^\r\n]*\$PortHttp\b", script);
+        Assert.Contains("regle.Profiles = ProfilPrive;", Plateforme());
+        Assert.DoesNotMatch(@"AjouterEntrante\([^\n]*_portHttp\b", commande);
+        Assert.Contains("_c.PareFeu.AjouterEntrante(nom, _portHttps, null,", commande);
     }
 
     [Fact]
     public void Ancienne_autorite_par_pc_detectee_signalee_jamais_supprimee_automatiquement()
     {
-        var script = Script();
-        Assert.Contains("CN=PharmaOfficine Autorite locale", script);
-        Assert.Contains("Show-AncienneAutorite", script);
-        Assert.Contains("n'est PAS supprimée", script);
-        // Aucune suppression de certificat n'est faite sur le sujet de l'ancienne autorité
-        Assert.DoesNotMatch(@"Where-Object[^\r\n]*\$sujetAutoriteAncienne[^\r\n]*\|\s*Remove-Item", script.Replace("'$sujetAutoriteAncienne' | Remove-Item", ""));
-        Assert.Contains("-WhatIf", script);
-        Assert.Contains("SupportsShouldProcess", script);
+        var commande = Commande();
+        Assert.Contains("CN=PharmaOfficine Autorite locale", Fabrique());
+        Assert.Contains("SignalerAncienneAutorite", commande);
+        Assert.Contains("n'est PAS supprimée", commande);
+        // Aucune suppression de certificat n'est faite sur le sujet de l'ancienne autorité : la seule suppression vise les certificats de SERVEUR
+        var signalement = Methode(commande, "private void SignalerAncienneAutorite()", "private void EcrireConfigurationApi()");
+        Assert.DoesNotContain("Retirer(", signalement);
+        Assert.Single(Regex.Matches(commande, @"Certificats\.Retirer\("));
+        var retrait = Methode(commande, "private void RetirerAnciensCertificatsServeur", "private int Restaurer()");
+        Assert.Contains("x.Subject == FabriqueCertificats.SujetServeur", retrait);
+        Assert.DoesNotContain("SujetAutoriteAncienne", retrait);
+        Assert.Contains("\"WhatIf\"", commande);
+        Assert.Contains("SupportsShouldProcess", Script());
+        // Les sujets déjà posés sur les postes ne changent pas (décision du 2026-11-29)
+        Assert.Contains("CN=PharmaOfficine Autorite pharmacie", Fabrique());
+        Assert.Contains("CN=PharmaOfficine Mobile", Fabrique());
     }
 
-    // ----- Essai réel de la chaîne : mêmes profils de certificats que le script, en mémoire -----
+    // ----- Essai réel de la chaîne : les certificats sont fabriqués par le code de l'outil (FabriqueCertificats), en mémoire -----
 
-    private static X509Certificate2 CreerAutorite()
-    {
-        using var rsa = RSA.Create(3072);
-        var req = new CertificateRequest("CN=PharmaOfficine Autorite pharmacie", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        req.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
-        req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign | X509KeyUsageFlags.DigitalSignature, true));
-        req.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(req.PublicKey, false));
-        return req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(10));
-    }
+    private static X509Certificate2 CreerAutorite() => Pharma.Outils.FabriqueCertificats.NouvelleAutorite(Pharma.Outils.FabriqueCertificats.SujetAutorite);
 
-    private static X509Certificate2 CreerServeur(X509Certificate2 autorite, params string[] noms)
-    {
-        var rsa = RSA.Create(2048);
-        var req = new CertificateRequest("CN=PharmaOfficine Mobile", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-        req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
-        req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1")], false));
-        var san = new SubjectAlternativeNameBuilder();
-        foreach (var n in noms)
-            if (IPAddress.TryParse(n, out var ip)) san.AddIpAddress(ip); else san.AddDnsName(n);
-        req.CertificateExtensions.Add(san.Build());
-        req.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(req.PublicKey, false));
-        var serie = RandomNumberGenerator.GetBytes(16);
-        serie[0] = (byte)((serie[0] & 0x7F) | 0x01);
-        using var signe = req.Create(autorite, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(825), serie);
-        return signe.CopyWithPrivateKey(rsa);
-    }
+    private static X509Certificate2 CreerServeur(X509Certificate2 autorite, params string[] noms) =>
+        Pharma.Outils.FabriqueCertificats.NouveauServeur(autorite, noms, Pharma.Outils.FabriqueCertificats.SujetServeur, Pharma.Outils.FabriqueCertificats.JoursServeur);
 
     private static bool ChaineValide(X509Certificate2 certificat, X509Certificate2 racine, out X509ChainStatusFlags statut, out int elements)
     {

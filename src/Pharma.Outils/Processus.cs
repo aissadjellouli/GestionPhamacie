@@ -15,6 +15,8 @@ public sealed record DemandeProcessus(string Executable, IReadOnlyList<string> A
     public string? Entree { get; init; }
     /// <summary>Les lignes produites sont aussi écrites sur la sortie de l'outil au fur et à mesure (comme un programme lancé dans la console).</summary>
     public bool Afficher { get; init; }
+    /// <summary>Le programme garde la console de l'outil (entrée, sortie, erreur) : il pose lui-même ses questions (mot de passe tapé par le titulaire). Rien n'est capté.</summary>
+    public bool Interactif { get; init; }
 }
 
 public sealed record ResultatProcessus(int Code, IReadOnlyList<string> Sortie, IReadOnlyList<string> Erreur)
@@ -34,14 +36,17 @@ public sealed class LanceurProcessus(ISortieOutil sortie) : ILanceurProcessus
     {
         var info = new ProcessStartInfo(demande.Executable)
         {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = demande.Entree is not null,
+            RedirectStandardOutput = !demande.Interactif,
+            RedirectStandardError = !demande.Interactif,
+            RedirectStandardInput = !demande.Interactif && demande.Entree is not null,
             UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = new UTF8Encoding(false),
-            StandardErrorEncoding = new UTF8Encoding(false),
+            CreateNoWindow = !demande.Interactif,
         };
+        if (!demande.Interactif)
+        {
+            info.StandardOutputEncoding = new UTF8Encoding(false);
+            info.StandardErrorEncoding = new UTF8Encoding(false);
+        }
         foreach (var a in demande.Arguments) info.ArgumentList.Add(a);
         if (demande.Entree is not null) info.StandardInputEncoding = new UTF8Encoding(false);
         if (demande.Environnement is not null)
@@ -58,6 +63,16 @@ public sealed class LanceurProcessus(ISortieOutil sortie) : ILanceurProcessus
         }
         using (process)
         {
+            if (demande.Interactif)
+            {
+                try { await process.WaitForExitAsync(ct); }
+                catch (OperationCanceledException)
+                {
+                    try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                    throw;
+                }
+                return new ResultatProcessus(process.ExitCode, [], []);
+            }
             var sorties = new List<string>();
             var erreurs = new List<string>();
             async Task Lire(StreamReader lecteur, List<string> cible, bool erreur)

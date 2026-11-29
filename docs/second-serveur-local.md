@@ -458,7 +458,7 @@ API du serveur arrêtée, encaissement mis en suspens, API relancée : vente T-1
 
 **Constat pour la mise en production, corrigé (« go script application_name »)** : `initialiser-second-serveur.ps1` et `remettre-en-second.ps1`
 créent la copie avec `pg_basebackup -R`, qui n'écrit pas `application_name=second_serveur` : le principal ne voyait jamais la copie comme
-synchrone. Les deux scripts l'ajoutent désormais avant le démarrage de PostgreSQL (`Set-NomCopieSynchrone`, `commun.ps1`, sans BOM, une seule
+synchrone. Les deux scripts l'ajoutent désormais avant le démarrage de PostgreSQL (`OutilsSecondServeur.PoserNomCopieSynchrone`, ex-`Set-NomCopieSynchrone` de `commun.ps1`, sans BOM, une seule
 fois ; test `NomCopieSynchroneTests` sur le format réel). Non rejoué avec les scripts eux-mêmes (administrateur Windows et `postgres` requis).
 
 **Pas de mise en attente pendant la panne (décision du titulaire)** : vérifié en réel sur le serveur promu : suspens puis annulation, bouton

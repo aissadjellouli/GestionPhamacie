@@ -56,5 +56,15 @@ internal static class Registre
         new CreerDossierJournaux(),
         new BasculerPcSecours(),
         new PoserDroitsLivraison(),
+        new CertificatHttps(),
+        new PreparerPrincipal(),
+        new OuvrirPortBase(),
+        new InitialiserSecondServeur(),
+        new BasculerSecondServeur(),
+        new RemettreEnSecond(),
+        new VerifierSecondServeur(),
+        new PartagerGed(),
+        new CopierGed(),
+        new AutoriserLectureCopieGed(),
     ];
 }

@@ -36,6 +36,12 @@ public sealed class SaisieConsole : ISaisieOutil
         return reponse.Equals("O", StringComparison.OrdinalIgnoreCase) || reponse.Equals("Oui", StringComparison.OrdinalIgnoreCase);
     }
 
+    public string DemanderTexte(string invite)
+    {
+        Console.Out.Write(invite + " : ");
+        return (Console.In.ReadLine() ?? "").Trim();
+    }
+
     public string DemanderSecret(string invite)
     {
         Console.Out.Write(invite + " : ");

@@ -191,18 +191,23 @@ public class CleInterServeursDedieeTests : IDisposable
     [Fact]
     public void Les_scripts_des_deux_serveurs_posent_la_meme_cle_par_le_fichier_protege_sans_variable_machine()
     {
-        var initialiser = Fichier("scripts", "second-serveur", "initialiser-second-serveur.ps1");
-        Assert.Contains("[string]$EmpreinteCleInterServeursPrincipal", initialiser);
-        Assert.Contains("Read-CleInterServeursControlee", initialiser);
-        Assert.Contains("\"--definir-secret\", \"InterServeurs:Cle\"", initialiser);
-        Assert.Contains("| & $exeApi @argumentsInter", initialiser);      // entrée standard : ni argument, ni variable d'environnement
-        Assert.DoesNotMatch(@"SetEnvironmentVariable\(""InterServeurs__Cle""", initialiser);
-        var commun = Fichier("scripts", "second-serveur", "commun.ps1");
-        Assert.Contains("function Read-CleInterServeursControlee", commun);
+        // La logique est dans l'outil (Pharma.Outils) : le script livré n'en garde que l'aide et les paramètres
+        var script = Fichier("scripts", "second-serveur", "initialiser-second-serveur.ps1");
+        Assert.Contains("[string]$EmpreinteCleInterServeursPrincipal", script);
+        var initialiser = Fichier("src", "Pharma.Outils", "InitialiserSecondServeur.cs");
+        Assert.Contains("\"EmpreinteCleInterServeursPrincipal\"", initialiser);
+        Assert.Contains("LireCleInterServeursControlee", initialiser);
+        Assert.Contains("\"InterServeurs:Cle\"", initialiser);
+        Assert.Contains("DefinirSecretAsync(", initialiser);
+        var commun = Fichier("src", "Pharma.Outils", "SecondServeurCommun.cs");
+        Assert.Contains("Entree = valeur + Environment.NewLine", commun);   // entrée standard : ni argument, ni variable d'environnement
+        Assert.DoesNotContain("SetEnvironmentVariable", initialiser + commun);
+        Assert.DoesNotContain("PoserVariableMachine", initialiser + commun);
+        Assert.Contains("public static string LireCleInterServeursControlee", commun);
         Assert.Contains("DIFFÉRENTE de la clé des jetons", commun);
         var migrer = Fichier("src", "Pharma.Outils", "CommandesSysteme.cs");
         Assert.Contains("[\"Jwt__Cle\", \"InterServeurs__Cle\", \"ConnectionStrings__Pharmacie\"]", migrer);
-        var verifier = Fichier("scripts", "second-serveur", "verifier-second-serveur.ps1");
+        var verifier = Fichier("src", "Pharma.Outils", "VerifierSecondServeur.cs");
         Assert.Contains("EmpreinteCleInterServeursPrincipal", verifier);
     }
 

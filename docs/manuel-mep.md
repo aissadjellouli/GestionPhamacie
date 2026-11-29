@@ -506,18 +506,19 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
 
 - [ ] **A18 — Publier l'API.** **Qui** : technicien. **Où** : PC des sources, administrateur Windows, depuis le dossier du dépôt.
   ```powershell
-  .\scripts\mep\creer_livraison.ps1 -Sortie "<dossier de livraison>"
+  .\scripts\mep\creer_livraison.ps1 -Sortie "<dossier de livraison>" -ClePrivee "<chemin de la clé privée de livraison>"
   ```
+  `-ClePrivee` est obligatoire (le manifeste signé l'exige) ; `-SansManifeste` n'existe que pour un essai interne.
   - `creer_livraison.ps1` publie l'API (`Api\`) **et** le poste (`Poste\`), puis **nettoie la copie livrée** (protection du code, lot P1,
     2026-11-27) : plus de fichiers `.pdb` ni de configuration de développement, scripts SQL **sans commentaires** (le dépôt garde les
     versions commentées), en-têtes « 001 à NNN » gardés ; il s'arrête si un contrôle échoue. Dossier existant non vide : refusé (ou `-Remplacer`).
     Détail : scripts-mep.md, protection-du-code.md.
-  - Il **obfusque nos sept assemblys** (lot P2, 2026-11-28) avec .NET Reactor **en version complète** : l'outil doit être installé
+  - Il **obfusque nos huit assemblys** (lot P2, 2026-11-28) avec .NET Reactor **en version complète** : l'outil doit être installé
     et activé sur le PC des sources (protection-du-code.md § 9) ; sans lui, ou s'il n'est pas activé (code 101), **la livraison est
     refusée**. Les fichiers de correspondance vont dans `<dossier de livraison>-correspondances\<date-heure>\`, à côté de la
     livraison : **les archiver avec la version livrée, ne jamais les copier sur la clé USB ni en officine** (ils contiennent les
     noms réels et servent à décoder une trace d'erreur de cette livraison). `-SansObfuscation` : essai interne seulement.
-  - Il crée aussi `<dossier de livraison>\scripts` (lot P1 bis, 2026-11-27) : **les seuls scripts utiles en officine** (21 fichiers :
+  - Il crée aussi `<dossier de livraison>\scripts` (lot P1 bis, 2026-11-27) : **les seuls scripts utiles en officine** (20 fichiers :
     `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1`, `mep\` pour la base de
     l'officine, `second-serveur\`), **sans commentaires** (l'aide de tête de chaque script est gardée : `Get-Help .\<script>.ps1`).
   - **Manifeste signé** (lot S2, 2026-11-29) : il faut `-ClePrivee <chemin de la clé privée de livraison de l'éditeur>` (hors dépôt, hors clé USB de livraison ;
@@ -548,7 +549,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   serveur, administrateur Windows. Il contient `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`,
   `basculer-pc-secours.ps1`, `mep\` (création et mise à jour de la base de l'officine, dossier des journaux) et `second-serveur\`. Ces scripts **ne sont pas**
   dans le dossier publié de l'API.
-  **[À CONFIRMER : dossier de destination officiel sur le PC serveur, par exemple `C:\Program Files\Tracodex\scripts`.]**
+  Destination : `C:\Program Files\Tracodex\scripts` (emplacement que suppose `verifier_livraison.ps1`, dont la racine par défaut est le dossier parent de `scripts`). **[À CONFIRMER : emplacement à confirmer par le titulaire.]**
   - Détail : MEP § A 4.3.
 
 - [ ] **A20 ter — Vérifier la livraison copiée** (lot S2, 2026-11-29). **Qui** : technicien. **Où** : PC serveur, PowerShell en administrateur, dossier parent de `scripts`
@@ -1033,7 +1034,7 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
   Fonctionnement de la promotion : [promotion-serveurs.md](promotion-serveurs.md).
 - **Règle** : chaque script a un mode `-Essai` (ou `-WhatIf`) : **toujours le lancer d'abord**.
 
-| Script (`scripts\second-serveur\`, avec `commun.ps1`) | Où | Rôle |
+| Script (`scripts\second-serveur\`) | Où | Rôle |
 | --- | --- | --- |
 | `preparer-principal.ps1` | PC serveur | Rôle de réplication, `postgresql.conf`, `pg_hba.conf`, slot `second_serveur`, `pg_monitor` pour `pharma_app` |
 | `ouvrir-port-base.ps1` | serveur principal | Port 5432 ouvert à la seule IP de l'autre serveur |
@@ -1057,7 +1058,7 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
     **clé USB du coffre** ; heure à moins d'une minute entre les deux serveurs, à moins de 2 minutes entre poste et serveur.
   - Détail : MEP § C 1 ; procedure-deux-serveurs.md § 1.
 
-- [ ] **C-02 — Copier `scripts\second-serveur` de la livraison** (avec `commun.ps1`) sur les **deux** serveurs. **Où** : les deux, administrateur Windows.
+- [ ] **C-02 — Copier `scripts\second-serveur` de la livraison** sur les **deux** serveurs (chaque script appelle `Api\Tracodex.Api.exe outil <commande>` : l'API est installée sur les deux). **Où** : les deux, administrateur Windows.
   **[À CONFIRMER : dossier de destination.]** Détail : MEP § C 2.
 
 ### Phase C2 — PC serveur (principal)
@@ -1698,9 +1699,9 @@ Les scripts `database\migration\NNN_*.sql` sont réexécutables sans dégât ; `
 - [ ] **B-01 — Préparer.** **Qui** : technicien. Lire la note de version ; choisir un créneau **sans caisse ouverte** ; prévenir les employés.
   Avant le créneau, **sur le PC des sources** (administrateur Windows) :
   ```powershell
-  .\scripts\mep\creer_livraison.ps1 -Sortie "<dossier de livraison>"
+  .\scripts\mep\creer_livraison.ps1 -Sortie "<dossier de livraison>" -ClePrivee "<chemin de la clé privée de livraison>"
   ```
-  - Publication de l'API et du poste, et nettoyage de la copie livrée (voir A18).
+  - Publication de l'API et du poste, et nettoyage de la copie livrée (voir A18). `-ClePrivee` obligatoire, comme en A18.
   - Copier `<dossier de livraison>` (scripts numérotés **à plat** dans `Api\database\`, init dans `Api\database\init\` :
     `Pharma.Api.csproj`), dossier `scripts` de la livraison compris, sur la clé USB. `111b`, `163b`, `166b` sont dans `Api\database\init\` : rien à copier à part.
   - **Attendu** : `Api\Tracodex.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`175_remise_medicament_au_controle.sql` à ce jour : le
@@ -1781,7 +1782,13 @@ Les scripts `database\migration\NNN_*.sql` sont réexécutables sans dégât ; `
   base neuve puis renommage). Les ventes saisies depuis sont perdues : décider vite. Détail : MEP § B 10.
 - [ ] **B-11 — Remplacer les fichiers de l'API.** **Où** : PC serveur, administrateur Windows. Renommer `C:\Program Files\Tracodex\Api` en
   `Api_ancien`, copier le nouveau dossier `Api` (clé USB). `appsettings.Https.json` n'est pas publié : **le recopier** depuis `Api_ancien` si
-  absent. Les variables restent. Détail : MEP § B 11.
+  absent. Les variables restent.
+  - **Copier aussi le manifeste et le dossier `scripts`** de la livraison (clé USB) : `manifeste-livraison.json` et `manifeste-livraison.sig` dans
+    `C:\Program Files\Tracodex\` (à côté de `Api`, écrasent les anciens) ; `scripts` dans `C:\Program Files\Tracodex\scripts` (renommer l'ancien en
+    `scripts_ancien` s'il existe). **[À VÉRIFIER : procédure de remplacement du dossier `scripts`, non essayée sur PC réel.]**
+  - **Contrôler la livraison** : `C:\Program Files\Tracodex\scripts\verifier_livraison.ps1` en PowerShell administrateur, depuis `C:\Program Files\Tracodex`.
+    **Attendu** : `[OK] Livraison conforme au manifeste signé`. **Si refus** : ne rien contourner, voir A20 ter et protection-du-code.md § 10.4.
+  - Détail : MEP § B 11.
 - [ ] **B-12 — Démarrer et vérifier.**
   ```powershell
   Start-Service "Tracodex API"

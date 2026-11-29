@@ -196,8 +196,9 @@ public class InterServeursSignatureTests
     [Fact]
     public void L_empreinte_correspond_au_calcul_des_scripts_d_installation()
     {
-        // Valeur calculée par Get-EmpreinteJeton (scripts/second-serveur/commun.ps1, HKDF écrit à la main) sur la même clé d'essai
+        // Valeur calculée à l'origine par le script d'installation (HKDF écrit à la main), aujourd'hui par l'outil (OutilsSecondServeur.EmpreinteJeton) : même clé d'essai
         Assert.Equal("7bfbbe003192de62", CleInterServeurs.Empreinte(Cle));
+        Assert.Equal("7bfbbe003192de62", Pharma.Outils.OutilsSecondServeur.EmpreinteJeton(Cle));
     }
 
     // ---- Appelant ----
