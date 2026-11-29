@@ -1,13 +1,53 @@
 # Reste à faire : synthèse
 
-**Point du 2026-11-28 (nuit)** — commité `596925e` et **poussé par l'utilisateur** (constaté : `origin/develop` = `596925e`, plus aucun commit en attente) : P1 bis, P2 (obfuscation de la livraison et du paquet d'essai), journaux sous `C:\Logs`, études P4 et preuve de poste. **Revue de code du 2026-11-28 : les 15 constats importants sont corrigés (« go all points », commité `fac1411`)**, avec la limite des jetons sans poste à la page mobile (décision prise par ce « go ») ; détail dans regles-metier.md (2026-11-28). Tests : domaine 736, application 2 235, architecture 736, central 163, SQL 83 ; script 175 passé sur `pharmacie_dev` et `pharmacie_test`. **Reste de la revue** :
-- **Décisions du titulaire prises le 2026-11-28** : (1) « 3 * » devant une boîte identifiée : message (confirmé) ; (2) alertes « codes faux répétés » toujours envoyées (confirmé) ; (3) ancien code d'offre version 1 plus ancien qu'un code version 2 : ignoré (codé, testé).
-- **Essais réels du 2026-11-28 (nuit)** : (1) horloge : l'heure du PC n'a pas pu être changée (session non administrateur) ; essai fait par une date plancher posée 3 jours après l'horloge, sur une API d'essai : après 94 secondes d'arrêt, la date plancher du fichier a avancé de 94 secondes ; (2) paquet d'essai : fabriqué (obfusqué), base créée à la main avec le compte de développement (**`installer.ps1` non lancé** : il demande le mot de passe du compte `postgres`), `--autoriser-poste` de l'API du paquet (code obtenu), poste du paquet : écran « Autoriser ce poste », code saisi, connexion du vendeur, garde du fond de caisse, caisse ouverte ; **non essayés** : `installer.ps1`, `demarrer.cmd` et `autoriser_poste.cmd` eux-mêmes (port 5080 fixe), une vente ; (3) envoi sans le pack G : aucune alerte au titulaire pour une erreur d'envoi (supervision réservée au pack G), erreur visible dans Administration › Synchronisation et au journal ; test ajouté.
-- **Non essayé en réel** : `autoriser-lecture-copie-ged.ps1`, bascule sur un PC de secours, paquet d'essai installé de bout en bout (autorisation du poste comprise), caisse au clavier avec un vrai lecteur, écran de connexion pendant un redémarrage de la base.
-- **Constats secondaires : 25 traités sur 26** (lots commités `b3d158c`, `5c433b1`, `6a5614b` ; constats 5, 6 et 25 décidés et codés le 2026-11-28 : certificat renouvelé sans le pack G, Administration seulement déconnectée après 15 minutes, menus repliés par employé ; détail dans regles-metier.md). **Constat 26 traité le 2026-11-28** (« go conventions 1 3 4 ») : SQL de la bascule paramétré, section Jwt en options, arrêt du journal sans attente bloquante ; erreurs métier en `ErreurDto` gardées (écart accepté par le titulaire le 2026-11-28). **Tous les constats de la revue du 2026-11-28 sont traités.**
-- **À nettoyer sur accord** : base `pharmacie_jetable_p2_20261127`, dossiers `C:\Logs\essai-p2` et `C:\Logs\PharmaOfficine\Api` créés par les essais.
+**Point du 2026-11-28 (fin de nuit)** — **revue de code du 2026-11-28 entièrement traitée** : 15 constats importants (`fac1411`), 26 constats secondaires (`b3d158c`, `5c433b1`, `6a5614b`, `2f64054` ; constat 26 : erreurs métier en `ErreurDto` gardées, écart accepté par le titulaire). Aussi : port de développement 5081 et création du compte super admin à la MEP (`db9e0ac`), récupération du super admin d'essai (`43ececd`), pack H renommé « Comptoir assisté » et packs toujours affichés avec leur nom (`2f64054`). **Commits à pousser par l'utilisateur** : `43ececd`, `db9e0ac`, `2f64054`. Tests au dernier passage : domaine 736, application 2 241, architecture 750, central 163, écrans du central 54, SQL 83. Script 175 passé sur `pharmacie_dev` et `pharmacie_test`. Détail de chaque correctif et décision : regles-metier.md (2026-11-28).
+- **Décisions du titulaire du 2026-11-28** : « 3 * » devant une boîte identifiée : message ; alertes « codes faux répétés » toujours envoyées ; ancien code d'offre version 1 ignoré derrière un code version 2 ; certificat de synchronisation renouvelé sans le pack G ; Administration seulement déconnectée après 15 minutes ; menus repliés par employé ; jetons sans poste limités à la page mobile ; port de l'API en développement 5081.
+- **Essais réels faits** : horloge reculée (par une date plancher en avance : 94 s d'arrêt comptées) ; paquet d'essai fabriqué, poste autorisé, connexion, caisse ouverte ; livraison fabriquée dans un dossier provisoire (échec provoqué : précédente intacte) ; jetons sans poste refusés hors page mobile ; compte super admin d'essai (connexion acceptée quand l'API lit son fichier).
+- **Non essayé en réel** : `autoriser-lecture-copie-ged.ps1` ; bascule sur un PC de secours (SQL paramétré compris) ; `installer.ps1`, `demarrer.cmd` et `autoriser_poste.cmd` du paquet, et une vente sur le paquet ; caisse au clavier avec un vrai lecteur ; écran de connexion pendant un redémarrage de la base ; changement réel de l'heure de Windows, API en marche ; déconnexion après 15 minutes et menus au changement d'employé, à l'écran ; dernières lignes du journal écrites à l'arrêt d'un serveur ; journaux `C:\Logs` en compte Windows standard.
+- **À nettoyer sur accord** : bases `pharmacie_jetable_p2_20261127` et `pharmacie_jetable_paquet_20261128`, clé de poste d'essai `PharmaOfficine-Poste-2c650f782037` (TPM), livraison et paquet d'essai du dossier temporaire, dossiers `C:\Logs\essai-p2` et `C:\Logs\PharmaOfficine\Api`.
 
 Point d'avancement du 2026-11-26 (soir) : lot 2 (scripts 168 à 171 : réception abandonnée, contenances, prêts, TVA réglable), miroir du central et essai bascule à deux postes **commités** (`dc82c32`) ; **32 commits à pousser** par l'utilisateur (`origin/develop..develop`). Aucune instance de l'assistant ne tourne (montage d'essai arrêté, aucun port d'essai ouvert). Scripts 168 à 171 passés sur `pharmacie_dev` et `pharmacie_test`, sauvegardes avant dans `C:\MesAtlassian\sauvegardes-bd`. **Bases à supprimer par l'utilisateur** : `pharmacie_cmp170`, `pharmacie_jetable_renommage_202611260005`, `pharmacie_essai_v28`. Détail : [a-faire.md](a-faire.md), [fonctionnalites.md](fonctionnalites.md) (inventaire complet), [second-serveur-local.md](second-serveur-local.md) (essais réels de la bascule, § 15 à 18), [diagrammes-sequence.md](diagrammes-sequence.md). À mettre à jour à chaque point d'avancement.
+
+**Réseau de stock entre officines (discussion du titulaire du 2026-11-28, aucun code : en attente du go)** — besoin et plan dans
+`docs/taches/2026-11-28-reseau-stock/` (`besoin.md`, `plan.md`), rattachés au lot 12 de [analyse-ecarts.md](analyse-ecarts.md).
+- **Décidé** : service **uniquement par le serveur central**, même dans un groupe (pas de VPN entre officines ; VPN réservé à l'accès à
+  distance) ; le poste passe toujours par son API locale ; format d'échange neutre ; formule réduite du central (visibilité du stock seule) ;
+  trois cercles volontaires : groupe du titulaire, groupe d'entraide entre indépendants, zone géographique (disponible oui/non seulement).
+- **Fonctions prévues** : stock du groupe, orientation des patients, bourse aux produits proches de la péremption, dépannage urgent,
+  journal des consultations, limite de recherches, réciprocité.
+- **Lots** : RS1 socle → RS2 groupe du titulaire → RS3 formule réduite, puis RS4 zone → RS5 groupes d'entraide → RS6 bourse et dépannage
+  → RS7 application patient ; RSG pharmacies de garde après RS1 (en parallèle de RS2, avant RS7).
+- **Questions au titulaire (sans réponse)** :
+  - Q1 : niveau de détail par défaut dans le groupe du titulaire : quantité exacte, fourchette ou disponible oui/non ?
+  - Q2 : exclusion des psychotropes du partage : définitive ou réglable ?
+  - Q3 : zone géographique : wilaya seule (référentiel existant), commune (référentiel à créer) ou rayon en km (coordonnées à saisir) ?
+  - Q4 : nombre maximum de recherches par officine et par jour ?
+  - Q5 : durée de vie d'une demande de dépannage ?
+  - Q6 : bourse aux produits proches de la péremption : prix libre, plafonné au prix public, ou échange seulement ?
+  - Q7 : formule réduite : nouvelle option d'abonnement ou option existante ?
+  - Q8 : application patient : application mobile (Android, iOS), page web, ou les deux ?
+  - Q9 : application patient : réservation incluse ? envoi de la photo d'ordonnance inclus ?
+  - Q10 : application patient : gratuite pour le patient ? payante pour l'officine (option) ?
+  - Q11 : pharmacies de garde : tableau saisi par chaque officine, par un responsable de zone, ou import d'une liste officielle ?
+  - Q12 : pharmacies de garde : types de garde (nuit, week-end, jours fériés, autres) et zone (commune, daïra, wilaya) ?
+  - Q13 : pharmacies de garde : rappel avant la garde : combien de temps avant, par quel canal (poste, e-mail, SMS) ?
+  - Q14 : pharmacies de garde : ouvert à toutes les officines inscrites au central, même sans partage de stock ?
+  - Q15 : pharmacies de garde : quel organisme fixe aujourd'hui les gardes, sous quelle forme il les publie (affiche, PDF, tableau,
+    site), et peut-on obtenir le fichier ?
+  - Q16 : application patient : délai d'expiration d'une réservation non retirée ?
+  - Q17 : application patient : durée de conservation de la photo d'ordonnance envoyée ?
+- **Pharmacies de garde (lot RSG, ajouté le 2026-11-28)** : horaires d'ouverture de chaque officine ; tableau de garde par zone (nuit,
+  week-end, fériés, heures de début et de fin) ; nom, adresse, téléphone, localisation, heures de garde et, si adhésion, disponibilité
+  oui/non d'un produit ; écran du poste et lien depuis le comptoir ; affiche de vitrine imprimable ; rappel avant la garde ; journal des
+  modifications ; informations publiques (sans compte), reprises par l'application patient. Faisable juste après RS1, avant RS7.
+- **Application patient (lot RS7, ajoutée le 2026-11-28)** : le patient cherche un médicament et voit les officines proches qui l'ont
+  (oui/non, jamais de quantité), adresse, téléphone, distance, horaires, garde ; option réservation traitée sur le poste ; option envoi
+  de l'ordonnance ; reliée au central seulement ; psychotropes exclus par défaut ; officines volontaires (cercle « patients »).
+  Condition R6 : publication sur les magasins d'applications et hébergement des données de santé (loi 18-07).
+- **Conditions à lever (avant RS4 à RS6)** : R1 avis du CNOP (orientation des patients, partage de disponibilités) ; R2 cadre légal de
+  la cession de médicaments entre officines (permise, prix, facture, psychotropes) ; R3 partage entre indépendants et droit de la
+  concurrence ; R4 hébergeur réel du central (agrément ARPCE, aussi requis pour RS1 à RS3) ; R5 modèle commercial.
+- **Démarrage** : réponses à Q1, Q2, Q3, puis « go RS1 ».
 
 **Protection du code contre la lecture et la copie (demande du titulaire du 2026-11-27, aucun code : en attente du go)** — objectif
 réaliste : rendre la copie ou la compréhension du logiciel plus coûteuse que sa réécriture, et pouvoir agir en justice ; aucune protection
@@ -403,7 +443,7 @@ Comptes de la recette du 2026-11-22, **désactivés** : `editeur.recette`, `rece
 
 ## 3. Ensuite
 
-- [ ] **Push** des commits locaux par le titulaire : 11 commits en attente au 2026-11-22 au soir (liste en tête de ce fichier).
+- [ ] **Push** des commits locaux par le titulaire : 3 commits en attente au 2026-11-28 (`43ececd`, `db9e0ac`, `2f64054`).
 - [ ] **Port 5432 du poste de développement** (par le titulaire, PowerShell administrateur) : `listen_addresses = 'localhost'` dans
       `C:\Program Files\PostgreSQL\18\data\postgresql.conf` (copie `postgresql.conf.avant-localhost` gardée), puis `Restart-Service postgresql-x64-18`,
       Visual Studio arrêté avant. Constat du 2026-11-18 : écoute sur toutes les adresses, `pg_hba.conf` limité à 127.0.0.1 et ::1, aucune règle de pare-feu.

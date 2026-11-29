@@ -58,4 +58,74 @@ public sealed class VentesEnAttenteSqlTests(CopieSql copie, ITestOutputHelper so
         Assert.Equal(0, await copie.Donnees.NombrePaniersAsync(posteA));
         await bloqueur.ValiderAsync();
     }
+
+    [FactSql]
+    public async Task Annulation_depuis_un_autre_poste_sauf_pendant_une_reprise()
+    {
+        var posteA = $"POSTE-ESSAI-A{Donnees.Suivant()}";
+        var utilisateur = await copie.Donnees.UtilisateurAsync();
+        var sql = new VentesEnAttenteSql(copie.Source);
+        var id = await sql.EnregistrerAsync(posteA, utilisateur, "Panier d'essai", 1, 10m, "{}", null);
+        await sql.ReprendreAsync(id, "POSTE-ESSAI-AUTRE", TimeSpan.FromMinutes(15));
+        Assert.Null(await sql.SupprimerAsync(id, "POSTE-ESSAI-AUTRE"));   // reprise en cours : pas d'annulation
+        Assert.True(await sql.EnregistrerAsync("POSTE-ESSAI-AUTRE", utilisateur, "x", 1, 10m, "{}", null, default, 20, repriseDe: id) == id);
+        Assert.Equal(10m, await sql.SupprimerAsync(id, "POSTE-ESSAI-TROISIEME"));
+        Assert.Null(await sql.SupprimerAsync(id, posteA));
+    }
+
+    [FactSql]
+    public async Task Vente_mise_en_attente_sur_un_poste_listee_partout_et_reprise_une_seule_fois_depuis_un_autre()
+    {
+        // Décision du titulaire (2026-11-29) : reprise depuis n'importe quel poste
+        var posteA = $"POSTE-ESSAI-A{Donnees.Suivant()}";
+        var utilisateur = await copie.Donnees.UtilisateurAsync();
+        var sql = new VentesEnAttenteSql(copie.Source);
+        var id = await sql.EnregistrerAsync(posteA, utilisateur, "Panier d'essai", 1, 10m, "{\"x\":1}", null);
+
+        Assert.Equal(posteA, (await sql.ListerToutesAsync()).Single(v => v.Id == id).Poste);
+        // Script 176 : reprise = réservation (masquée partout, ni reprise ni abandon pendant ce temps)
+        var posteB = $"POSTE-ESSAI-B{Donnees.Suivant()}";
+        Assert.Equal("{\"x\": 1}", await sql.ReprendreAsync(id, posteB, TimeSpan.FromMinutes(15)));
+        Assert.Null(await sql.ReprendreAsync(id, posteA, TimeSpan.FromMinutes(15)));
+        Assert.DoesNotContain(await sql.ListerToutesAsync(), v => v.Id == id);
+        Assert.Null(await sql.SupprimerAsync(id, posteA));
+        Assert.True(await sql.ProlongerAsync(id, posteB, TimeSpan.FromMinutes(15)));
+        Assert.False(await sql.ProlongerAsync(id, posteA, TimeSpan.FromMinutes(15)));
+        // Encaissée (ou annulée) par le poste qui la tient : supprimée pour de bon
+        Assert.Null(await sql.TerminerAsync(id, posteA));
+        Assert.NotNull(await sql.TerminerAsync(id, posteB));
+        Assert.Equal(0, await copie.Donnees.NombrePaniersAsync(posteA));
+    }
+
+    [FactSql]
+    public async Task Vente_reprise_remise_en_attente_revient_partout_sur_la_meme_ligne_nom_et_heure_d_origine_gardes()
+    {
+        var posteA = $"POSTE-ESSAI-A{Donnees.Suivant()}";
+        var posteB = $"POSTE-ESSAI-B{Donnees.Suivant()}";
+        var utilisateur = await copie.Donnees.UtilisateurAsync();
+        var sql = new VentesEnAttenteSql(copie.Source);
+        var id = await sql.EnregistrerAsync(posteA, utilisateur, "Patient d'essai", 1, 10m, "{\"x\":1}", null);
+        var avant = (await sql.ListerToutesAsync()).Single(v => v.Id == id);
+        await sql.ReprendreAsync(id, posteB, TimeSpan.FromMinutes(15));
+
+        Assert.Equal(id, await sql.EnregistrerAsync(posteB, utilisateur, "Vente de 10:42", 2, 20m, "{\"x\":2}", null, default, 20, repriseDe: id));
+        var apres = (await sql.ListerToutesAsync()).Single(v => v.Id == id);
+        Assert.Equal((avant.Libelle, avant.CreeLe, posteB, 2, 20m), (apres.Libelle, apres.CreeLe, apres.Poste, apres.Lignes, apres.Total));
+        Assert.Equal("{\"x\": 2}", await sql.ReprendreAsync(id, posteA, TimeSpan.FromMinutes(15)));
+        Assert.NotNull(await sql.TerminerAsync(id, posteA));
+    }
+
+    [FactSql]
+    public async Task Reservation_passee_poste_ferme_ou_plante_la_vente_revient_partout_telle_qu_elle_etait()
+    {
+        var posteA = $"POSTE-ESSAI-A{Donnees.Suivant()}";
+        var utilisateur = await copie.Donnees.UtilisateurAsync();
+        var sql = new VentesEnAttenteSql(copie.Source);
+        var id = await sql.EnregistrerAsync(posteA, utilisateur, "Patient d'essai", 1, 10m, "{\"x\":1}", null);
+        // Réservation déjà passée (durée négative) : la vente est de nouveau visible et se reprend ailleurs, contenu d'origine
+        await sql.ReprendreAsync(id, "POSTE-ESSAI-PLANTE", TimeSpan.FromMinutes(-1));
+        Assert.Contains(await sql.ListerToutesAsync(), v => v.Id == id);
+        Assert.Equal("{\"x\": 1}", await sql.ReprendreAsync(id, posteA, TimeSpan.FromMinutes(15)));
+        Assert.NotNull(await sql.TerminerAsync(id, posteA));
+    }
 }

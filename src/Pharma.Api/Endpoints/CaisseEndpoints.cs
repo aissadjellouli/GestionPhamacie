@@ -184,20 +184,36 @@ internal static class CaisseEndpoints
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
-        // Ventes en attente du poste : mises de côté, reprises par n'importe quel employé du poste
+        // Ventes en attente de tous les postes (2026-11-29) : reprises depuis n'importe quel poste ; AutrePoste : mise en attente ailleurs
         caisse.MapGet("/attente", async (GererVentesEnAttente gerer, HttpRequest requete, CancellationToken ct) =>
-                Results.Ok((await gerer.ListerAsync(requete.Poste(), ct))
+            {
+                var poste = requete.Poste();
+                return Results.Ok((await gerer.ListerAsync(poste, ct))
                     .Select(v => new VenteEnAttenteDto(v.Id, v.Libelle, v.Lignes, v.Total, v.Employe, v.CreeLe, v.Motif,
-                        v.ProduitsDus?.Select(d => new ProduitDuDto(d.ProduitId, d.Nom, d.Quantite)).ToList()))))
+                        v.ProduitsDus?.Select(d => new ProduitDuDto(d.ProduitId, d.Nom, d.Quantite)).ToList(),
+                        v.Poste, !string.Equals(v.Poste?.Trim(), poste?.Trim(), StringComparison.OrdinalIgnoreCase))));
+            })
            .ExigerPermission(Permissions.CaisseVendre);
 
         caisse.MapPost("/attente", async (MiseEnAttenteRequete req, GererVentesEnAttente gerer, ClaimsPrincipal user, HttpRequest requete, CancellationToken ct) =>
                 Results.Ok(new IdentifiantDto(await gerer.MettreEnAttenteAsync(requete.Poste(), user.UtilisateurId(), req.Libelle, req.Lignes, req.Total, req.Contenu, ct,
-                    req.MotifCode, req.MotifTexte, req.ProduitsDus?.Select(d => new ProduitDu(d.ProduitId, d.Nom, d.Quantite)).ToList()))))
+                    req.MotifCode, req.MotifTexte, req.ProduitsDus?.Select(d => new ProduitDu(d.ProduitId, d.Nom, d.Quantite)).ToList(), req.RepriseDe))))
            .ExigerPermission(Permissions.CaisseVendre);
 
+        // Reprise (script 176) : la vente est réservée au poste et disparaît de la liste de tous les postes
         caisse.MapPost("/attente/{id:long}/reprendre", async (long id, GererVentesEnAttente gerer, HttpRequest requete, CancellationToken ct) =>
                 Results.Content(await gerer.ReprendreAsync(id, requete.Poste(), ct), "application/json"))
+           .ExigerPermission(Permissions.CaisseVendre);
+
+        // Réservation prolongée tant que la vente reprise est ouverte sur le poste ; false : ce poste ne la tient plus
+        caisse.MapPost("/attente/{id:long}/prolonger", async (long id, GererVentesEnAttente gerer, HttpRequest requete, CancellationToken ct) =>
+                Results.Ok(await gerer.ProlongerAsync(id, requete.Poste(), ct)))
+           .ExigerPermission(Permissions.CaisseVendre);
+
+        // Vente reprise encaissée ou annulée (tous les produits retirés, annulee=true : inscrite pour la surveillance) : supprimée pour de bon
+        caisse.MapPost("/attente/{id:long}/terminer", async (long id, bool? annulee, GererVentesEnAttente gerer, HttpRequest requete, ClaimsPrincipal user,
+                CancellationToken ct) =>
+                Results.Ok(await gerer.TerminerAsync(id, requete.Poste(), ct, annulee == true, user.UtilisateurId())))
            .ExigerPermission(Permissions.CaisseVendre);
 
         caisse.MapDelete("/attente/{id:long}", async (long id, GererVentesEnAttente gerer, HttpRequest requete, ClaimsPrincipal user, CancellationToken ct) =>

@@ -518,6 +518,13 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         catch (Exception ex) when (EstEchecAppel(ex)) { return (null, MessageEchec(ex)); }
     }
 
+    /// <summary>Réservation de la vente reprise prolongée (script 176) ; (false, null) : ce poste ne la tient plus.</summary>
+    public Task<(bool, string?)> ProlongerVenteEnAttenteAsync(long id) => PostAsync<object?, bool>($"api/caisse/attente/{id}/prolonger", null);
+
+    /// <summary>Vente reprise encaissée, ou annulée (inscrite pour la surveillance) : supprimée pour de bon de l'attente (script 176).</summary>
+    public Task<(bool, string?)> TerminerVenteEnAttenteAsync(long id, bool annulee = false) =>
+        PostAsync<object?, bool>($"api/caisse/attente/{id}/terminer{(annulee ? "?annulee=true" : "")}", null);
+
     public async Task<string?> SupprimerVenteEnAttenteAsync(long id) =>
         (await EnvoyerCorpsAsync<object?, object>(HttpMethod.Delete, $"api/caisse/attente/{id}", null)).Item2;
 

@@ -793,15 +793,17 @@ public sealed record AffichageDto(string Affichage);
 // ---- Ventes en attente -------------------------------------------------------------
 
 /// <summary>Motif : texte du motif de mise en attente (null : automatique ou ancienne) ; ProduitsDus : motif « produit manquant ».</summary>
+/// <summary>Vente en attente ; Poste : poste de la mise en attente ; AutrePoste : mise en attente sur un autre poste que celui qui lit (2026-11-29).</summary>
 public sealed record VenteEnAttenteDto(long Id, string Libelle, int Lignes, decimal Total, string Employe, DateTime CreeLe,
-    string? Motif = null, IReadOnlyList<ProduitDuDto>? ProduitsDus = null);
+    string? Motif = null, IReadOnlyList<ProduitDuDto>? ProduitsDus = null, string? Poste = null, bool AutrePoste = false);
 
 /// <summary>
 /// Contenu : panier du poste en JSON (PanierAttenteDto), rendu tel quel à la reprise. Motif (script 094) : obligatoire au bouton « Attente »,
 /// absent des mises en attente automatiques (départ de la caisse, changement d'utilisateur).
 /// </summary>
+/// <summary>Mise en attente ; RepriseDe (script 176) : vente reprise par ce poste, remise en attente sur la même vente (nom et heure d'origine gardés).</summary>
 public sealed record MiseEnAttenteRequete(string? Libelle, int Lignes, decimal Total, string Contenu,
-    string? MotifCode = null, string? MotifTexte = null, IReadOnlyList<ProduitDuDto>? ProduitsDus = null);
+    string? MotifCode = null, string? MotifTexte = null, IReadOnlyList<ProduitDuDto>? ProduitsDus = null, long? RepriseDe = null);
 
 /// <summary>Réception mise en attente. Mode : reception, facture, comptage ou recompte (ces deux-là repris par EmployeId seul).</summary>
 public sealed record ReceptionEnAttenteDto(long Id, string Libelle, string Mode, int Lignes, long EmployeId, string Employe, string Poste, DateTime CreeLe);

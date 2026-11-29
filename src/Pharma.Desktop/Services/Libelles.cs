@@ -338,6 +338,7 @@ public static class Libelles
         "comptage_intermediaire" => "État intermédiaire de la caisse (comptage)",
         "comptage_recompte" => "Livraison recomptée",
         "reception_attente_abandonnee" => "Réception en attente abandonnée",
+        "vente_attente_annulee" => "Vente en attente annulée",
         "tiroir_ouvert" => "Tiroir ouvert sans vente",
         "correction_tiroir" => "Correction d’une sortie du tiroir (écriture inverse)",
         "motif_reglable" => "Motif ou catégorie modifié",
@@ -511,6 +512,9 @@ public static class Libelles
                                       + (N("montant_pharmacie") < 0 ? $" · perte pharmacie {Dinars(-N("montant_pharmacie"), 2)}"
                                          : N("montant_pharmacie") > 0 ? $" · gain organisme {Dinars(N("montant_pharmacie"), 2)}" : "")
                                       + (T("patient") is "—" ? "" : $" · {T("patient")}"),
+                // Annulation d'une vente en attente (2026-11-29) : par le × de la liste, ou par le retrait du dernier produit après reprise
+                "vente_attente_annulee" => (T("facon") == "dernier_produit_retire" ? "Reprise puis annulée (dernier produit retiré)" : "Annulée depuis la liste")
+                                      + $" · poste {T("poste")} · {Dinars(N("montant"), 2)}",
                 "volet_chifa_rattache" => $"Ticket {T("ticket")} · volet n° {T("volet")}"
                                       + (B("concorde") ? " · concorde avec la vente" : $" · différences : {T("ecarts")}" + (T("motif") is "—" ? "" : $" · motif : {T("motif")}"))
                                       + (N("ecart_part_organisme") != 0 ? $" · écart de part organisme {Dinars(N("ecart_part_organisme"), 2)}" : ""),

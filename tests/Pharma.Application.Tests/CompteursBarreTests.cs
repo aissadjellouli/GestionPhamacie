@@ -56,7 +56,7 @@ public class CompteursBarreTests
         bool bordereauxEnErreur = false)
     {
         var h = horloge ?? new Horloge(new DateTime(2026, 11, 21, 9, 0, 0, DateTimeKind.Utc));
-        var (ventes, fv) = Creer<IVentesEnAttente>(f => f.Reponses[nameof(IVentesEnAttente.ListerAsync)] = () => Task.FromResult(Liste<VenteEnAttente>(3)));
+        var (ventes, fv) = Creer<IVentesEnAttente>(f => f.Reponses[nameof(IVentesEnAttente.ListerToutesAsync)] = () => Task.FromResult(Liste<VenteEnAttente>(3)));
         var (demandes, fd) = Creer<IDemandesPatients>(f =>
         {
             f.Reponses[nameof(IDemandesPatients.DisponiblesAsync)] = () => Task.FromResult(Liste<DemandePatient>(1));

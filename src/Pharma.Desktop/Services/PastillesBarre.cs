@@ -127,8 +127,9 @@ public static class PastillesBarre
         // Compteurs (déjà filtrés par les droits au serveur ; revérifiés ici pour le lien et l'affichage)
         if (e.Compteurs is not { } c) yield break;
         if (c.VentesEnAttente > 0 && e.Droit("caisse.vendre"))
-            yield return new("ventes-attente", Pluriel(c.VentesEnAttente, "vente en attente", "ventes en attente"), null, "caisse",
-                "Ventes mises en attente sur ce poste");
+            // 2026-11-29 : ouvre la liste « En attente » de la Caisse, ventes au produit dû redevenu disponible en tête
+            yield return new("ventes-attente", Pluriel(c.VentesEnAttente, "vente en attente", "ventes en attente"), null, "caisse?attentes=1",
+                "Ventes en attente de tous les postes, à reprendre depuis ce poste");
         if (c.ProduitsDisponibles > 0 && e.Droit("caisse.vendre"))
             yield return new("produits-revenus", Pluriel(c.ProduitsDisponibles, "produit revenu", "produits revenus"), null, "patients/attente",
                 "Produits redevenus disponibles : patients à prévenir et produits dus des ventes en attente");

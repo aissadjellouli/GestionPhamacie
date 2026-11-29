@@ -108,6 +108,8 @@ document.addEventListener('keydown', function (e) {
     prevu = false;
     var ecran = location.pathname + location.search;
     if (ecran === dernier) return;
+    // Vue agrandie de l'ordonnance ouverte (2026-11-28) : jamais de curseur placé dans la caisse, derrière elle
+    if (document.querySelector('.lecture-ordonnance')) return;
     var actif = document.activeElement;
     var libre = !actif || actif === document.body || actif.tagName === 'A' || actif.tagName === 'BUTTON'
       || (actif.closest && actif.closest('.entete, .nav-laterale, .admin-nav'));
@@ -382,6 +384,31 @@ window.pharma.largeur = {
   }
 };
 window.addEventListener("resize", function () { window.pharma.largeur.maj(); });
+
+// Vue agrandie de l'ordonnance (Caisse, 2026-11-28) : Échap revient à la caisse où que soit le curseur (il restait souvent sur la
+// miniature ou la recherche de produit, derrière la vue, et Échap ne faisait rien) ; Ctrl + « + », « − », « 0 » et Ctrl + molette
+// sur l'image zooment l'ordonnance au lieu de tout l'écran. Les boutons de la vue portent data-lecture.
+(function () {
+  function bouton(nom) { return document.querySelector('.lecture-ordonnance [data-lecture="' + nom + '"]'); }
+  document.addEventListener('keydown', function (e) {
+    if (!document.querySelector('.lecture-ordonnance') || e.altKey) return;
+    var b = null;
+    if (e.key === 'Escape') b = bouton('fermer');
+    else if (e.ctrlKey && (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd')) b = bouton('plus');
+    else if (e.ctrlKey && (e.key === '-' || e.code === 'NumpadSubtract')) b = bouton('moins');
+    else if (e.ctrlKey && (e.key === '0' || e.key === 'à' || e.code === 'Numpad0')) b = bouton('page');
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    b.click();
+  }, true);
+  document.addEventListener('wheel', function (e) {
+    if (!e.ctrlKey || !e.target.closest || !e.target.closest('.lecture-defilement')) return;
+    e.preventDefault();
+    var b = bouton(e.deltaY < 0 ? 'plus' : 'moins');
+    if (b) b.click();
+  }, { passive: false });
+})();
 // Fenêtre redimensionnée : le lien affiché du menu de l'Administration reste visible
 window.addEventListener("resize", function () { window.pharma.voirLienActif(document.querySelector(".admin-nav")); });
 window.pharma.zoom.appliquer(window.pharma.zoom.lire());

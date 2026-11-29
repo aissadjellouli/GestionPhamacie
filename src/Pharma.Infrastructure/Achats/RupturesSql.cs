@@ -194,6 +194,7 @@ public sealed class DemandesPatientsSql(NpgsqlDataSource db) : IDemandesPatients
                 CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(a.produits_dus) = 'array' THEN a.produits_dus ELSE '[]'::jsonb END) j
                 JOIN produit p ON p.id = (j->>'ProduitId')::bigint
                 WHERE a.produits_dus IS NOT NULL AND (j->>'ProduitId') ~ '^[0-9]+$'
+                  AND (a.reprise_jusqua IS NULL OR a.reprise_jusqua < now())   -- vente reprise en cours sur un poste (script 176) : pas signalée
             ) x
             WHERE x.stock_dispo > 0 OR x.dispo_grossiste
             ORDER BY x.cree_le LIMIT 200

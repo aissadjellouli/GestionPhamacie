@@ -52,7 +52,9 @@
     else
     {
         <NavCaisse Actif="@AdresseRubrique" OuverteLe="etat.OuverteLe" OuvertePar="@etat.OuvertePar" Fond="etat.FondCaisse" Poste="@etat.Poste" />
-        <div class="contenu-rubrique">
+        @* lecture-ouverte (2026-11-29) : la colonne passe au-dessus de l'en-tête quand la vue agrandie de l'ordonnance est ouverte
+           (classe posée ici plutôt qu'un sélecteur :has(), essai d'isolement du plantage du navigateur intégré) *@
+        <div class="contenu-rubrique @(imageAgrandie && image is not null ? "lecture-ouverte" : null)">
         @if (rubrique == "annulation")
         {
             <PanneauAnnulation EnLigne="true" NumeroInitial="@annulationNumero" OnFerme="RetourVente" OnAnnulee="VenteAnnuleeAsync" />
@@ -82,9 +84,18 @@
                 @if (venteFaite.PayeParAvoir > 0) { <span>payé par avoir : @Libelles.Dinars(venteFaite.PayeParAvoir, 2)</span> }
                 <button type="button" class="btn" disabled="@impressionEnCours" @onclick="ImprimerTicketAsync">@(impressionEnCours ? "Impression…" : "Imprimer le ticket")</button>
                 <button type="button" class="lien-bouton" @onclick="() => OuvrirAnnulation(venteFaite.Numero)">Annuler ou retour</button>
+                @* ✕ (2026-11-29) ; disparaît seul au bout de DureeBandeauxVente ou dès la saisie ou le scan du produit suivant *@
+                <button type="button" class="lien-bouton bandeau-fermer" style="margin-left: auto" title="Fermer" aria-label="Fermer le message de la vente" @onclick="FermerBandeauxVente">✕</button>
             </div>
             @if (venteFaite.CatalogueChifa is { } majCatalogue) { <div class="info-bandeau" role="status" data-champ="catalogue_chifa">@majCatalogue</div> }
-            @if (messageTicket is not null) { <div class="@(ticketImprime ? "info-bandeau" : "erreur")" role="status">@messageTicket</div> }
+        }
+        @* Message du ticket hors du bloc de la vente (2026-11-29) : une erreur d'impression reste affichée après la fermeture du bandeau de la vente *@
+        @if (messageTicket is not null)
+        {
+            <div class="@(ticketImprime ? "info-bandeau" : "erreur") bandeau-fermable" role="status">
+                <span>@messageTicket</span>
+                <button type="button" class="lien-bouton bandeau-fermer" title="Fermer" aria-label="Fermer le message du ticket" @onclick="() => messageTicket = null">✕</button>
+            </div>
         }
         @if (messageRattachement is not null)
         {
@@ -144,46 +155,68 @@
 
                 @if (image is not null)
                 {
-                    <section class="ordonnance" aria-label="Ordonnance scannée">
-                        <button type="button" class="ordonnance-image" title="Agrandir l’ordonnance" @onclick="() => imageAgrandie = true">
+                    @* Ordonnance repliable (2026-11-28) : repliée, une ligne (miniature, résumé, actions) ; dépliée, cadre compact à hauteur
+                       bornée, médicaments à traiter sur une ligne chacun. Dépliée d'office tant qu'il reste un médicament à ajouter ou écarter
+                       (ou rien de reconnu), repliée d'office ensuite ; « Déplier » / « Replier » l'emporte jusqu'à la prochaine ordonnance. *@
+                    <section class="ordonnance @(OrdonnanceDepliee ? "ordonnance-depliee" : "ordonnance-repliee")" aria-label="Ordonnance scannée" data-champ="ordonnance">
+                        <button type="button" class="ordonnance-image" title="Agrandir l’ordonnance" aria-label="Agrandir l’ordonnance" @onclick="() => imageAgrandie = true">
                             <img src="@image.UrlDonnees" alt="Ordonnance scannée" />
                         </button>
                         <div class="ordonnance-lignes">
-                            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px">
-                                <div>
-                                    <strong>Médicaments de l’ordonnance</strong><br />
-                                    <span class="detail">@lignesOrdonnance.Count reconnu(s)@(lignesIgnorees > 0 ? $" · {lignesIgnorees} ligne(s) non reconnue(s) : vérifiez l’image" : "")</span>
+                            <div class="ordonnance-entete">
+                                <div class="ordonnance-resume">
+                                    <strong>Ordonnance</strong>
+                                    <span class="detail">
+                                        <span>@lignesOrdonnance.Count reconnu(s)</span>
+                                        @if (OrdonnanceATraiter > 0)
+                                        {
+                                            <span> · <span class="texte-attention">@OrdonnanceATraiter à ajouter ou écarter</span></span>
+                                        }
+                                        @if (lignesIgnorees > 0)
+                                        {
+                                            <span> · @lignesIgnorees ligne(s) non reconnue(s) : vérifiez l’image</span>
+                                        }
+                                        @if (lignesOrdonnance.Count > 0 && OrdonnanceATraiter == 0)
+                                        {
+                                            <span> · tout est traité</span>
+                                        }
+                                    </span>
                                 </div>
                                 <div class="actions">
-                                    @if (lignesOrdonnance.Any(l => !l.Traitee))
+                                    @if (OrdonnanceATraiter > 0)
                                     {
                                         <button type="button" class="btn btn-principal" @onclick="ToutAjouterAsync">Tout ajouter</button>
                                     }
-                                    <button type="button" class="btn" @onclick="RetirerOrdonnanceAsync">Retirer l’ordonnance</button>
+                                    <button type="button" class="btn" aria-expanded="@(OrdonnanceDepliee ? "true" : "false")" @onclick="() => ordonnanceDeplieeChoisie = !OrdonnanceDepliee">@(OrdonnanceDepliee ? "Replier ▴" : "Déplier ▾")</button>
+                                    <button type="button" class="btn btn-icone" title="Retirer l’ordonnance" aria-label="Retirer l’ordonnance" @onclick="RetirerOrdonnanceAsync">✕</button>
                                 </div>
                             </div>
-                            @if (lignesOrdonnance.Count == 0)
+                            @if (!OrdonnanceDepliee) { }
+                            else if (lignesOrdonnance.Count == 0)
                             {
                                 <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
                                     <p class="detail" style="margin: 0; flex: 1 1 240px">@(motifSaisieManuelle ?? "Aucun médicament reconnu") : saisissez les produits à la main en lisant l’image.</p>
                                     <button type="button" class="btn btn-principal" @onclick="OuvrirSaisieManuelleAsync">Saisir les produits à la main</button>
                                 </div>
                             }
-                            @foreach (var lo in lignesOrdonnance.Where(l => !l.Traitee))
+                            @if (OrdonnanceDepliee && OrdonnanceATraiter > 0)
                             {
-                                <div class="ligne-ordonnance">
-                                    <span class="detail">Lu : « @lo.Texte »</span>
-                                    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
-                                        <select class="selection" style="flex: 999 1 260px; min-width: 0" aria-label="Produit pour « @lo.Texte »" @bind="lo.ChoixId">
-                                            @foreach (var c in lo.Candidats)
-                                            {
-                                                <option value="@c.ProduitId">@c.NomCommercial @c.Dosage · @(c.Stock > 0 ? $"stock {c.Stock}" : "rupture : équivalent proposé") · @Math.Round(c.Score * 100) %</option>
-                                            }
-                                        </select>
-                                        <input type="number" min="1" style="width: 80px" aria-label="Nombre de boîtes" @bind="lo.Quantite" />
-                                        <button type="button" class="btn btn-principal" @onclick="() => AjouterLigneOrdonnanceAsync(lo)">Ajouter</button>
-                                        <button type="button" class="btn" @onclick="() => lo.Traitee = true">Écarter</button>
-                                    </div>
+                                <div class="ordonnance-a-traiter">
+                                    @foreach (var lo in lignesOrdonnance.Where(l => !l.Traitee))
+                                    {
+                                        <div class="ligne-ordonnance">
+                                            <span class="detail" title="@lo.Texte">Lu : « @lo.Texte »</span>
+                                            <select class="selection" aria-label="Produit pour « @lo.Texte »" @bind="lo.ChoixId">
+                                                @foreach (var c in lo.Candidats)
+                                                {
+                                                    <option value="@c.ProduitId">@c.NomCommercial @c.Dosage · @(c.Stock > 0 ? $"stock {c.Stock}" : "rupture : équivalent proposé") · @Math.Round(c.Score * 100) %</option>
+                                                }
+                                            </select>
+                                            <input type="number" min="1" aria-label="Nombre de boîtes" @bind="lo.Quantite" />
+                                            <button type="button" class="btn btn-principal" @onclick="() => AjouterLigneOrdonnanceAsync(lo)">Ajouter</button>
+                                            <button type="button" class="btn" @onclick="() => lo.Traitee = true">Écarter</button>
+                                        </div>
+                                    }
                                 </div>
                             }
                         </div>
@@ -195,18 +228,26 @@
                                 <div class="lecture-outils" role="toolbar" aria-label="Affichage de l’ordonnance">
                                     <button type="button" class="btn btn-icone" title="Tourner à gauche" aria-label="Tourner à gauche" @onclick="() => rotation = (rotation + 270) % 360">↺</button>
                                     <button type="button" class="btn btn-icone" title="Tourner à droite" aria-label="Tourner à droite" @onclick="() => rotation = (rotation + 90) % 360">↻</button>
-                                    <button type="button" class="btn btn-icone" title="Réduire" aria-label="Réduire" @onclick="() => zoom = Math.Max(0.5, zoom - 0.25)">−</button>
-                                    <span class="detail">@Math.Round(zoom * 100) %</span>
-                                    <button type="button" class="btn btn-icone" title="Agrandir" aria-label="Agrandir" @onclick="() => zoom = Math.Min(4, zoom + 0.25)">+</button>
+                                    @* Dézoom (2026-11-28, maquette B) : « Page entière » (par défaut, toute l'image dans la zone), « Largeur », zoom
+                                       de 25 à 400 % ; Ctrl + molette sur l'image, Ctrl + « + », « − », « 0 » (poste.js, data-lecture) *@
+                                    <span class="separateur-outils" aria-hidden="true"></span>
+                                    <button type="button" class="btn btn-icone" title="Dézoomer (Ctrl + −)" aria-label="Dézoomer" data-lecture="moins" @onclick="() => ZoomerLecture(-0.25)">−</button>
+                                    <span class="lecture-niveau" role="status">@LibelleAffichageLecture</span>
+                                    <button type="button" class="btn btn-icone" title="Zoomer (Ctrl + +)" aria-label="Zoomer" data-lecture="plus" @onclick="() => ZoomerLecture(0.25)">+</button>
+                                    <span class="separateur-outils" aria-hidden="true"></span>
+                                    <button type="button" class="btn @(affichageLecture == AffichagePage ? "btn-principal" : null)" aria-pressed="@(affichageLecture == AffichagePage ? "true" : "false")" title="Toute l’ordonnance dans la zone (Ctrl + 0)" data-lecture="page" @onclick="() => affichageLecture = AffichagePage">Page entière</button>
+                                    <button type="button" class="btn @(affichageLecture == AffichageLargeur ? "btn-principal" : null)" aria-pressed="@(affichageLecture == AffichageLargeur ? "true" : "false")" title="Ordonnance à la largeur de la zone" @onclick="() => affichageLecture = AffichageLargeur">Largeur</button>
+                                    <span class="detail lecture-aide-zoom">Ctrl + molette · Ctrl + + − 0</span>
                                 </div>
-                                <div class="lecture-defilement">
-                                    <img src="@image.UrlDonnees" alt="Ordonnance" style="transform: rotate(@(rotation)deg); width: @(Math.Round(zoom * 100))%" />
+                                <div class="lecture-defilement @(affichageLecture == AffichagePage ? "mode-page" : null)">
+                                    <img src="@image.UrlDonnees" alt="Ordonnance" style="transform: rotate(@(rotation)deg); @StyleImageLecture(affichageLecture, zoom, rotation)" />
                                 </div>
                             </div>
                             <aside class="lecture-saisie" aria-label="Saisie des produits lus">
                                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
                                     <strong>Produits lus sur l’ordonnance</strong>
-                                    <button type="button" class="btn" @onclick="() => imageAgrandie = false">Fermer (Échap)</button>
+                                    @* Retour à la caisse (2026-11-28) : Échap aussi, où que soit le curseur (poste.js) *@
+                                    <button type="button" class="btn" data-lecture="fermer" @onclick="() => imageAgrandie = false">← Retour à la caisse (Échap)</button>
                                 </div>
                                 @if (lignesOrdonnance.Count == 0)
                                 {
@@ -339,8 +380,14 @@
                         <button type="button" class="btn" disabled="@(enCours || lignes.Count == 0 || cleEnDoute)" @onclick="DemanderMotifAttenteAsync" title="@(cleEnDoute ? MessageAttenteRefusee : "Mettre ce panier de côté pour servir un autre patient (motif demandé)")">⏸ Attente</button>
                         @if (attentes.Count > 0)
                         {
-                            <button type="button" class="btn bouton-attentes" aria-expanded="@(attentesOuvertes ? "true" : "false")" @onclick="() => attentesOuvertes = !attentesOuvertes">
-                                En attente (@attentes.Count) @(attentesOuvertes ? "▴" : "▾")
+                            <button type="button" class="btn bouton-attentes" aria-expanded="@(attentesOuvertes ? "true" : "false")" @onclick="BasculerAttentesAsync">
+                                En attente (@attentes.Count)
+                                @if (alertesDispo is { VentesEnAttente.Count: > 0 } adp)
+                                {
+                                    @* Pastille (2026-11-28) : produits dus redevenus disponibles, même bandeau masqué *@
+                                    <span class="pastille-dispo" title="Produit(s) dû(s) redevenu(s) disponible(s)">@adp.VentesEnAttente.Count dispo</span>
+                                }
+                                @(attentesOuvertes ? "▴" : "▾")
                             </button>
                         }
                         @if (attentesOuvertes && attentes.Count > 0)
@@ -348,12 +395,19 @@
                             @* Liste déroulante au-dessus du panier : un clic ailleurs la referme, elle ne reste plus sur la ligne du panier (recette 2026-11-15) *@
                             <div class="fond-attentes" aria-hidden="true" @onclick="() => attentesOuvertes = false"></div>
                             <div class="liste-attentes" role="group" aria-label="Ventes en attente">
-                                @foreach (var v in attentes)
+                                @{ var dusDispo = VentesSignalees(attentes, alertesDispo); }
+                                @foreach (var v in OrdreAttentes(attentes, dusDispo.Keys))
                                 {
-                                    <div class="vente-attente">
+                                    @* Vente dont un produit dû est redevenu disponible (2026-11-29) : en tête, mise en avant, produit nommé *@
+                                    <div class="vente-attente @(dusDispo.ContainsKey(v.Id) ? "signalee" : null)">
                                         <span>
+                                            @if (dusDispo.TryGetValue(v.Id, out var dispos))
+                                            {
+                                                <span class="dispo-signale" role="status">● @string.Join(", ", dispos) @(dispos.Count > 1 ? "redevenus disponibles" : "redevenu disponible")</span><br />
+                                            }
                                             <strong>@v.Libelle</strong> · @v.Lignes produit(s) · <strong>@Libelles.Dinars(v.Total, 2)</strong><br />
-                                            <span class="detail">mise en attente à @v.CreeLe.ToLocalTime().ToString("HH:mm") par @v.Employe</span>
+                                            @* Poste d'origine (2026-11-29) : toutes les ventes en attente se reprennent depuis n'importe quel poste *@
+                                            <span class="detail">mise en attente @(v.CreeLe.ToLocalTime().Date == DateTime.Today ? "à " + v.CreeLe.ToLocalTime().ToString("HH:mm") : "le " + v.CreeLe.ToLocalTime().ToString("dd/MM à HH:mm")) par @v.Employe@(v.AutrePoste ? $" · sur {v.Poste}" : "")</span>
                                             @* Motif (2026-11-15, script 094) ; « produit manquant » : produits dus au patient (aucune commande créée) *@
                                             @if (v.Motif is { } motifV) { <span class="motif-attente">Motif : @motifV</span> }
                                             @if (v.ProduitsDus is { Count: > 0 } dus)
@@ -365,13 +419,16 @@
                                         </span>
                                         @if (aAbandonner == v.Id)
                                         {
-                                            <button type="button" class="lien-bouton danger" @onclick="() => AbandonnerAsync(v)">Confirmer l’abandon</button>
-                                            <button type="button" class="lien-bouton" @onclick="() => aAbandonner = null">Garder</button>
+                                            @* Confirmation de l'annulation (2026-11-29) : la vente disparaît de tous les postes *@
+                                            <span class="detail">Annuler cette vente ?</span>
+                                            <button type="button" class="lien-bouton danger" @onclick="() => AbandonnerAsync(v)">Oui, annuler</button>
+                                            <button type="button" class="lien-bouton" @onclick="() => aAbandonner = null">Non, garder</button>
                                         }
                                         else
                                         {
-                                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => ReprendreDepuisListeAsync(v)">Reprendre</button>
-                                            <button type="button" class="btn btn-icone" aria-label="@($"Abandonner la vente en attente {v.Libelle}")" title="Abandonner" @onclick="() => aAbandonner = v.Id">×</button>
+                                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => ReprendreDepuisListeAsync(v)">@(v.AutrePoste ? "Reprendre ici" : "Reprendre")</button>
+                                            @* Annulation (×) sur toutes les ventes, de n'importe quel poste, avec confirmation (décision du titulaire du 2026-11-29) *@
+                                            <button type="button" class="btn btn-icone" aria-label="@($"Annuler la vente en attente {v.Libelle}")" title="Annuler cette vente" @onclick="() => aAbandonner = v.Id">×</button>
                                         }
                                     </div>
                                 }
@@ -379,6 +436,20 @@
                         }
                     </div>
                 </div>
+                @if (ligneAnnulation is not null)
+                {
+                    @* Dernier produit d'une vente reprise (2026-11-29) : confirmation, la vente est annulée pour de bon sur tous les postes *@
+                    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-annuler-vente" aria-describedby="d-annuler-vente">
+                        <section class="panneau" style="max-width: 520px; width: 100%; display: flex; flex-direction: column; gap: 12px">
+                            <h2 id="t-annuler-vente" style="margin: 0">Voulez-vous annuler cette vente ?</h2>
+                            <p id="d-annuler-vente" style="margin: 0">Vous retirez le dernier produit de la vente en attente reprise : elle sera annulée et disparaîtra de la liste des ventes en attente de tous les postes. L’annulation est inscrite au journal des actions.</p>
+                            <div class="actions" style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap">
+                                <button type="button" class="btn" autofocus @onclick="() => ligneAnnulation = null">Non, garder le produit</button>
+                                <button type="button" class="btn btn-danger" @onclick="ConfirmerAnnulationRepriseAsync">Oui, annuler la vente</button>
+                            </div>
+                        </section>
+                    </div>
+                }
                 @if (prestationsOuvert)
                 {
                     @* Prestations (2026-11-15, script 105) : types actifs réglés dans Administration › Prestations ; seul le tableau défile *@
@@ -458,20 +529,24 @@
                 @if (erreurAttente is not null) { <div class="erreur" role="alert">@erreurAttente</div> }
                 @if (messageRetour is not null) { <div class="info-bandeau" role="status">@messageRetour</div> }
                 @* Lot 7 : produit attendu par un patient (ou dû d'une vente en attente) redevenu disponible *@
-                @if (alertesDispo is { } ad && ad.Patients.Count + ad.VentesEnAttente.Count > 0)
+                @if (alertesDispo is { } ad && ad.Patients.Count + ad.VentesEnAttente.Count > 0 && TexteDisponibilite(ad) != bandeauDispoMasque)
                 {
                     @* Seules les parties non nulles sont dites (2026-11-18 : « 0 patient à prévenir » laissait croire à un message sur les patients) ;
-                       un seul produit dû : vente et produit nommés ; le lien mène à ce qui est signalé *@
-                    <div class="info-bandeau" role="status" data-champ="patients_a_prevenir">
-                        Produit redevenu disponible : @TexteDisponibilite(ad).
+                       un seul produit dû : vente et produit nommés ; le lien mène à ce qui est signalé.
+                       2026-11-28 : une seule ligne (texte complet en info-bulle) ; ✕ le masque jusqu'à ce que son contenu change *@
+                    <div class="info-bandeau compact bandeau-dispo" role="status" data-champ="patients_a_prevenir">
+                        <span class="bandeau-dispo-texte" title="Produit redevenu disponible : @TexteDisponibilite(ad)">Produit redevenu disponible : @TexteDisponibilite(ad)</span>
                         @if (ad.Patients.Count > 0)
                         {
-                            <button type="button" class="lien-bouton" @onclick="() => patientsAttenteOuvert = true">Voir les patients en attente</button>
+                            <button type="button" class="lien-bouton" @onclick="() => patientsAttenteOuvert = true">Patients</button>
                         }
-                        @if (ad.VentesEnAttente.Count > 0 && attentes.Count > 0)
+                        @* 2026-11-29 : le lien ouvre la liste « En attente » (ventes de tous les postes) avec la ou les ventes concernées en
+                           tête, mises en avant *@
+                        @if (VentesSignalees(attentes, ad) is { Count: > 0 } signalees)
                         {
-                            <button type="button" class="lien-bouton" @onclick="() => attentesOuvertes = true">Voir les ventes en attente</button>
+                            <button type="button" class="lien-bouton" @onclick="OuvrirAttentesAsync">@(signalees.Count > 1 ? "Voir les ventes" : "Voir la vente")</button>
                         }
+                        <button type="button" class="lien-bouton bandeau-fermer" title="Masquer jusqu’au prochain produit redevenu disponible" aria-label="Masquer le bandeau" @onclick="() => bandeauDispoMasque = TexteDisponibilite(ad)">✕</button>
                     </div>
                 }
                 @if (patientsAttenteOuvert)
@@ -611,16 +686,8 @@
                     </div>
                 }
 
-                @if (bandeau is not null)
-                {
-                    <div class="bandeau" role="alert">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M5.6 5.6l12.8 12.8"></path></svg>
-                        <div>
-                            <strong>@bandeau.Titre</strong>
-                            @if (bandeau.Detail is not null) { <span>@bandeau.Detail</span> }
-                        </div>
-                    </div>
-                }
+                @* Lot écarté (périmé, bloqué) : plus de bandeau rouge au-dessus du panier (2026-11-29) ; l'information est sur la ligne
+                   du produit (« ⊘ Lot … périmé écarté : à retirer du stock »), voir TexteLotsEcartes *@
 
                 @if (lignes.Count == 0)
                 {
@@ -628,7 +695,8 @@
                 }
                 else
                 {
-                    <div class="panier cadre-defilant cadre-prioritaire" data-champ="lignes">
+                    @* data-hauteur-min (2026-11-28) : environ trois lignes de panier toujours visibles *@
+                    <div class="panier cadre-defilant cadre-prioritaire" data-champ="lignes" data-hauteur-min="190">
                         @foreach (var l in lignes)
                         {
                             @if (l.EstPrestation)
@@ -665,10 +733,14 @@
                                         <span>@l.Nom</span>
                                         <span>Lot servi @lot.NumeroLot · exp. @Libelles.Date(lot.DatePeremption) ·
                                             @if (l.LotConseilleServi) { <span class="fefo">lot conseillé (péremption proche)</span> } else if (l.BoiteScannee) { <span class="fefo">boîte scannée</span> } else if (lignes.FirstOrDefault(x => x.ProduitId == l.ProduitId && x.Lot is not null && !x.BoiteScannee) != l) { <span class="fefo">lot suivant (FEFO), le précédent ne suffit pas</span> } else { <span class="fefo">premier à expirer (FEFO)</span> }
+                                            @* Stock sur la même ligne que le lot (2026-11-28) : une ligne de panier tient sur deux lignes de texte *@
+                                            · <span class="stock-restant @(StockApresVente(l) == 0 ? "epuise" : null)">stock @l.StockProduit · reste @StockApresVente(l) après cette vente</span>
                                         </span>
-                                        <span class="stock-restant @(StockApresVente(l) == 0 ? "epuise" : null)">
-                                            Stock : @l.StockProduit boîte(s) · reste @StockApresVente(l) après cette vente
-                                        </span>
+                                        @if (l.Ecartes.Count > 0 && lignes.First(x => x.ProduitId == l.ProduitId && x.Lot is not null) == l)
+                                        {
+                                            @* Lots écartés à la caisse (2026-11-29) : une ligne courte sur le produit, détail en info-bulle ; une fois par produit *@
+                                            <span class="lot-ecarte" role="status" title="@TexteLotsEcartes(l.Ecartes, true)">⊘ @TexteLotsEcartes(l.Ecartes, false)</span>
+                                        }
                                     </div>
                                     @if (l.AvertissementFefo is not null && l.LotConseille is { } conseille)
                                     {
@@ -1320,6 +1392,15 @@
                 {
                     <p id="raison-encaisser" class="raison-encaisser" role="status">@raisonBlocage</p>
                 }
+                @* Ticket de la dernière vente (2026-11-29) : une fois le bandeau de la vente parti (✕, 10 secondes, saisie), seul moyen
+                   d'imprimer son ticket ; dernière vente encaissée sur ce poste depuis l'ouverture de la Caisse, oubliée si elle est annulée *@
+                @if (venteFaite is null && derniereVente is { } dv)
+                {
+                    <button type="button" class="lien-bouton ticket-derniere-vente" disabled="@impressionEnCours" data-champ="ticket_derniere_vente"
+                            title="Imprimer le ticket de la vente @dv.Numero" @onclick="() => ImprimerTicketAsync(dv)">
+                        @(impressionEnCours ? "Impression…" : $"Ticket de la dernière vente ({dv.Numero} · {Libelles.Dinars(dv.MontantTotal, 2)})")
+                    </button>
+                }
             </aside>
         </div>
         }
@@ -1390,7 +1471,6 @@
     }
 
     [System.Reflection.Obfuscation(Exclude = true, ApplyToMembers = true)]
-    private sealed record Bandeau(string Titre, string? Detail);
 
     private static readonly (string, string)[] Modes = [("especes", "Espèces"), ("carte", "Carte"), ("cheque", "Chèque")];
 
@@ -1418,9 +1498,6 @@
     private string texte = "";
     private List<ProduitComptoirDto> suggestions = [];
     private readonly List<LignePanier> lignes = [];
-    private Bandeau? bandeau;
-    /// <summary>Produit expliqué par le bandeau : le bandeau disparaît quand ce produit quitte le panier.</summary>
-    private long? bandeauProduit;
     private string? erreur;
     private int requete;
     /// <summary>Une Entrée à la fois : deux scans rapprochés sont traités l'un après l'autre, chacun avec son propre code.</summary>
@@ -1492,6 +1569,16 @@
     private ImageOrdonnance? image;
     private string? jetonScan, texteReconnu, erreurScan;
     private List<LigneOrdonnance> lignesOrdonnance = [];
+    /// <summary>Choix « Déplier » / « Replier » du caissier (2026-11-28) ; null : repli automatique. Remis à null à chaque nouvelle ordonnance.</summary>
+    private bool? ordonnanceDeplieeChoisie;
+    /// <summary>Médicaments reconnus restant à ajouter ou écarter.</summary>
+    private int OrdonnanceATraiter => lignesOrdonnance.Count(l => !l.Traitee);
+    /// <summary>
+    /// Cadre de l'ordonnance déplié (2026-11-28) : choix du caissier, sinon déplié tant qu'il reste un médicament à traiter
+    /// ou que rien n'a été reconnu (saisie à la main à proposer), replié une fois tout ajouté ou écarté.
+    /// </summary>
+    internal static bool OrdonnanceDeplieeAuto(bool? choix, int reconnus, int aTraiter) => choix ?? (reconnus == 0 || aTraiter > 0);
+    private bool OrdonnanceDepliee => OrdonnanceDeplieeAuto(ordonnanceDeplieeChoisie, lignesOrdonnance.Count, OrdonnanceATraiter);
     private int lignesIgnorees;
     private bool lectureEnCours, cameraOuverte, imageAgrandie;
 
@@ -1722,8 +1809,16 @@
     private string rubrique = "";
     private string AdresseRubrique => rubrique == "" ? "caisse" : $"caisse?rubrique={rubrique}";
 
+    /// <summary>
+    /// caisse?attentes=1 (pastille « ventes en attente » de la barre d'état, 2026-11-29) : la liste « En attente » s'ouvre, ventes au
+    /// produit dû redevenu disponible en tête ; l'adresse est ensuite remise à « caisse » pour qu'un nouveau clic la rouvre.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "attentes")] public int? Attentes { get; set; }
+    private bool nettoyerAdresseAttentes;
+
     protected override void OnParametersSet()
     {
+        if (Attentes == 1) (attentesOuvertes, nettoyerAdresseAttentes) = (true, true);
         rubrique = Rubrique is "annulation" or "credit" ? Rubrique : Credit is > 0 ? "credit" : "";
         if (rubrique != "annulation") annulationNumero = null;
         if (Credit == creditDemande) return;
@@ -1759,6 +1854,8 @@
         await ChargerEtatAsync();
         if (Session.A("caisse.vendre")) (alertesDispo, _) = await Api.AlertesDisponibiliteAsync();
         _ = ActualiserAlertesDispoAsync();
+        _ = ActualiserAttentesAsync();
+        _ = ProlongerRepriseAsync();
         if (Session.A("caisse.vendre")) _ = SuivreAttenteEncaissementAsync();
         if (aReprendre is { } id) await ReprendreAuRetourAsync(id);
         // Vente laissée en attente au « Changer d'utilisateur » : reprise par l'employé qui se connecte ensuite sur ce poste
@@ -1825,6 +1922,36 @@
         return string.Join(", ", parties);
     }
     private bool patientsAttenteOuvert;
+    /// <summary>
+    /// Ventes en attente de ce poste dont un produit dû est redevenu disponible (2026-11-29), avec « produit × quantité ».
+    /// Rapprochées par produit dû (le produit de l'alerte figure parmi les produits dus de la vente), et aussi par identifiant :
+    /// une vente reprise puis remise en attente change d'identifiant, alors que l'alerte peut dater de quelques minutes.
+    /// </summary>
+    internal static Dictionary<long, List<string>> VentesSignalees(IEnumerable<VenteEnAttenteDto> attentes, AlertesDisponibiliteDto? ad)
+    {
+        var resultat = new Dictionary<long, List<string>>();
+        if (ad is null || ad.VentesEnAttente.Count == 0) return resultat;
+        var produitsDispo = ad.VentesEnAttente.Select(x => x.ProduitId).ToHashSet();
+        foreach (var v in attentes)
+        {
+            IReadOnlyList<ProduitDuDto> dus = v.ProduitsDus ?? [];
+            var noms = dus.Where(d => produitsDispo.Contains(d.ProduitId)).Select(d => $"{d.Nom} × {d.Quantite}")
+                .Concat(ad.VentesEnAttente.Where(x => x.PanierId == v.Id && dus.All(d => d.ProduitId != x.ProduitId)).Select(x => $"{x.Produit} × {x.Quantite}"))
+                .ToList();
+            if (noms.Count > 0) resultat[v.Id] = noms;
+        }
+        return resultat;
+    }
+
+    /// <summary>Liste « En attente » : ventes signalées (produit dû redevenu disponible) en tête, ordre d'origine gardé sinon.</summary>
+    internal static IEnumerable<VenteEnAttenteDto> OrdreAttentes(IEnumerable<VenteEnAttenteDto> attentes, IEnumerable<long> signalees)
+    {
+        var s = signalees.ToHashSet();
+        return attentes.OrderByDescending(v => s.Contains(v.Id));
+    }
+
+    /// <summary>Texte du bandeau masqué par ✕ (2026-11-28) : il reparaît dès que ce texte change (autre produit, autre vente, patients).</summary>
+    private string? bandeauDispoMasque;
 
     /// <summary>Fermeture de la fenêtre « Patients en attente » : le bandeau est relu (demandes servies ou prévenues entre-temps).</summary>
     /// <summary>2026-11-16 : bandeau « produit redevenu disponible » relu toutes les 5 minutes tant que la Caisse est ouverte.</summary>
@@ -2031,8 +2158,9 @@
             return;
         }
         signeAEffacer = false;
+        // Saisie ou scan du produit suivant (2026-11-29) : les bandeaux de la vente précédente disparaissent
+        if (texte.Length > 0) RetirerBandeauxVenteSeuls();
         var numero = ++requete;
-        if (texte.Length > 0) (bandeau, bandeauProduit) = (null, null);   // nouvelle recherche : l'explication précédente n'a plus lieu d'être
         if (TexteRecherche.Trim().Length < 2) { suggestions = []; return; }
         await Task.Delay(DelaiSaisie);
         if (numero == requete) await RechercherAsync();
@@ -2233,7 +2361,7 @@
         if (code.Length >= 8 && !code.Contains(' '))
         {
             var (boite, errBoite) = await Api.BoiteCaisseAsync(code);
-            if (errBoite is not null) { (suggestions, erreur, bandeau) = ([], errBoite, null); return; }
+            if (errBoite is not null) { (suggestions, erreur) = ([], errBoite); return; }
             if (boite is not null)
             {
                 await AjouterBoiteAsync(boite, viderSaisie: false);
@@ -2260,7 +2388,8 @@
     private async Task AjouterAsync(long produitId, string nom, decimal prix, int quantite = 1, bool viderSaisie = true)
     {
         if (viderSaisie) texte = "";
-        (suggestions, erreur, bandeau, venteFaite) = ([], null, null, null);
+        (suggestions, erreur) = ([], null);
+        RetirerBandeauxVenteSeuls();   // rendu à donner : le bandeau de la vente reste jusqu'à son ✕ (2026-11-29)
         quantite = Math.Max(1, quantite);
 
         // Lignes du produit déjà au panier (une par lot) : on y ajoute d'abord, dans la limite de chaque lot.
@@ -2297,14 +2426,12 @@
             }
             var prise = Math.Min(reste, lot.Quantite);
             if (prise <= 0) break;   // lot annoncé vide : on n'insiste pas
-            var premiere = derniere is null;
             derniere = new LignePanier
             {
                 ProduitId = produitId, Nom = nom, Prix = prix, Lot = lot, Ecartes = reponse.Ecartes, StockProduit = lot.StockProduit,
                 QuantiteDemandee = prise, Quantite = prise
             };
             lignes.Add(derniere);
-            if (premiere) (bandeau, bandeauProduit) = (Expliquer(reponse), Expliquer(reponse) is null ? null : produitId);
             reste -= prise;
         }
 
@@ -2321,7 +2448,8 @@
     private async Task AjouterBoiteAsync(BoiteCaisseDto b, bool viderSaisie = true)
     {
         if (viderSaisie) texte = "";
-        (suggestions, erreur, bandeau, venteFaite) = ([], null, null, null);
+        (suggestions, erreur) = ([], null);
+        RetirerBandeauxVenteSeuls();   // rendu à donner : le bandeau de la vente reste jusqu'à son ✕ (2026-11-29)
         if (b.BoiteId is { } dejaVue && lignes.Any(l => l.Boites.Contains(dejaVue)))
         {
             erreur = $"{b.Produit} : cette boîte est déjà au panier (même étiquette scannée deux fois).";
@@ -2446,7 +2574,8 @@
             if (nouvelle is null) return;
             image = nouvelle;
             jetonScan = null;
-            (rotation, zoom) = (0, 1);
+            (rotation, zoom, affichageLecture) = (0, 1, AffichagePage);
+            ordonnanceDeplieeChoisie = null;
             lectureAjouts.Clear();
 
             motifSaisieManuelle = null;
@@ -2499,6 +2628,35 @@
 
     private int rotation;
     private double zoom = 1;
+    internal const string AffichagePage = "page", AffichageLargeur = "largeur", AffichageZoom = "zoom";
+    /// <summary>Affichage de la vue agrandie (2026-11-28) : page entière par défaut à chaque nouvelle ordonnance.</summary>
+    private string affichageLecture = AffichagePage;
+    private string LibelleAffichageLecture => affichageLecture switch
+    {
+        AffichagePage => "Page",
+        AffichageLargeur => "Largeur",
+        _ => $"{Math.Round(zoom * 100)} %"
+    };
+
+    /// <summary>« − » / « + » : part de 100 % depuis « Page entière » ou « Largeur », pas de 25 %, entre 25 et 400 %.</summary>
+    private void ZoomerLecture(double pas)
+    {
+        zoom = ZoomSuivant(affichageLecture == AffichageZoom ? zoom : 1, pas);
+        affichageLecture = AffichageZoom;
+    }
+    internal static double ZoomSuivant(double actuel, double pas) => Math.Clamp(actuel + pas, 0.25, 4);
+
+    /// <summary>
+    /// Taille de l'image agrandie (2026-11-28), en pourcentages de la zone d'affichage (2026-11-29 : plus d'unités cqw / cqh, essai
+    /// d'isolement du plantage du navigateur intégré). « Page entière » : l'image tient dans la zone (object-fit) ; une ordonnance en
+    /// hauteur tournée d'un quart de tour tient aussi dans une zone plus large que haute.
+    /// </summary>
+    internal static string StyleImageLecture(string affichage, double zoom, int rotation) => affichage switch
+    {
+        AffichagePage => "width: 100%; height: 100%; object-fit: contain",
+        AffichageLargeur => "width: 100%; height: auto",
+        _ => $"width: {Math.Round(zoom * 100).ToString(System.Globalization.CultureInfo.InvariantCulture)}%; height: auto"
+    };
     private string lectureTexte = "";
     private int lectureQuantite = 1;
     private List<ProduitDto> lectureSuggestions = [];
@@ -2520,6 +2678,14 @@
 
     protected override async Task OnAfterRenderAsync(bool premierAffichage)
     {
+        // Arrivée par caisse?attentes=1 : liste ouverte, adresse remise à « caisse » (un nouveau clic sur la pastille la rouvre)
+        if (nettoyerAdresseAttentes)
+        {
+            nettoyerAdresseAttentes = false;
+            Nav.NavigateTo("caisse", replace: true);
+            await ChargerAttentesAsync();   // liste à jour (ventes de tous les postes)
+            StateHasChanged();
+        }
         // Case « porteur » cochée : curseur dans le nom du porteur, une fois les champs affichés
         if (focaliserPorteur && porteurAutre)
         {
@@ -2624,7 +2790,6 @@
 
     private void EffacerBandeauSiRetire(long produitId)
     {
-        if (bandeauProduit == produitId && lignes.All(x => x.ProduitId != produitId)) (bandeau, bandeauProduit) = (null, null);
     }
 
     // ---- Prestations sans stock (2026-11-15, script 105) ----
@@ -2673,21 +2838,47 @@
         await RecalculerAsync();
     }
 
-    private async Task RetirerAsync(LignePanier l)
+    /// <summary>Dernier produit d'une vente reprise en attente de confirmation (2026-11-29) ; delta null : ligne retirée en entier.</summary>
+    private LignePanier? ligneAnnulation;
+    private int? deltaAnnulation;
+
+    /// <summary>Retrait qui viderait le panier d'une vente reprise : confirmation demandée d'abord (la vente serait annulée).</summary>
+    private bool DemanderConfirmationAnnulation(LignePanier l, int? delta)
     {
+        var vide = lignes.Count == 1 && lignes[0] == l && (delta is null || l.Quantite + delta.Value <= 0);
+        if (!vide || repriseAttenteId is null) return false;
+        (ligneAnnulation, deltaAnnulation) = (l, delta);
+        return true;
+    }
+
+    private async Task ConfirmerAnnulationRepriseAsync()
+    {
+        if (ligneAnnulation is not { } l) return;
+        var delta = deltaAnnulation;
+        (ligneAnnulation, deltaAnnulation) = (null, null);
+        if (delta is { } d) await ChangerAsync(l, d, confirme: true);
+        else await RetirerAsync(l, confirme: true);
+    }
+
+    private async Task RetirerAsync(LignePanier l, bool confirme = false)
+    {
+        if (!confirme && DemanderConfirmationAnnulation(l, null)) return;
         lignes.Remove(l);
         EffacerBandeauSiRetire(l.ProduitId);
         SignalerRetrait(l, l.Quantite);
+        await AnnulerRepriseSiPanierVideAsync();
         await RecalculerAsync();
     }
 
-    private async Task ChangerAsync(LignePanier l, int delta)
+    private async Task ChangerAsync(LignePanier l, int delta, bool confirme = false)
     {
         if (l.Lot is { } lot && l.Quantite + delta > lot.Quantite) return;
+        if (!confirme && DemanderConfirmationAnnulation(l, delta)) return;
         l.Quantite += delta;
         l.QuantiteDemandee = l.Quantite;   // réglage manuel : le caissier a tranché
         if (l.Quantite <= 0) { lignes.Remove(l); EffacerBandeauSiRetire(l.ProduitId); }
         if (delta < 0) SignalerRetrait(l, -delta);
+        await AnnulerRepriseSiPanierVideAsync();
         await RecalculerAsync();
     }
 
@@ -2703,18 +2894,21 @@
 
     // Tiroir ouvert sans vente : dans la colonne d'actions (NavCaisse), avec confirmation
 
-    /// <summary>Explique au comptoir pourquoi un lot a été écarté et lequel est servi à la place.</summary>
-    private static Bandeau? Expliquer(ReponseLotFefo r)
+    /// <summary>
+    /// Lots écartés à la caisse, sur la ligne du produit (2026-11-29, remplace le bandeau rouge « vente bloquée » : seul le lot est
+    /// écarté, un autre lot est servi). Court : « Lot D83A périmé écarté : à retirer du stock » ; « Lots D83A, D83C écartés… » au-delà
+    /// d'un lot. Détaillé (info-bulle) : chaque lot avec sa raison, sa péremption et le motif de blocage.
+    /// </summary>
+    internal static string TexteLotsEcartes(IReadOnlyList<LotEcarteDto> ecartes, bool detaille)
     {
-        if (r.Ecartes.FirstOrDefault() is not { } e) return null;
-        var titre = e.Raison == "bloque"
-            ? $"Lot {e.NumeroLot} bloqué ({e.MotifBlocage ?? "sans motif"}) : vente bloquée"
-            : $"Lot {e.NumeroLot} périmé : vente bloquée";
-        if (r.Ecartes.Count > 1) titre += $" (+{r.Ecartes.Count - 1} autre(s) lot(s) écarté(s))";
-        var detail = r.Lot is { } lot
-            ? $"Le lot {lot.NumeroLot} (expire le {Libelles.Date(lot.DatePeremption)}) a été proposé automatiquement."
-            : "Aucun autre lot vendable pour ce produit.";
-        return new Bandeau(titre, detail);
+        static string Raison(LotEcarteDto e) => e.Raison == "bloque" ? "bloqué" : "périmé";
+        if (detaille)
+            return string.Join(" ; ", ecartes.Select(e => $"Lot {e.NumeroLot} {Raison(e)}"
+                + (e.Raison == "bloque" ? $" ({e.MotifBlocage ?? "sans motif"})" : $" (exp. {Libelles.Date(e.DatePeremption)})")
+                + " : écarté de la vente, à retirer du stock"));
+        if (ecartes.Count == 1) return $"Lot {ecartes[0].NumeroLot} {Raison(ecartes[0])} écarté : à retirer du stock";
+        var raisons = ecartes.Select(Raison).Distinct().ToList();
+        return $"Lots {string.Join(", ", ecartes.Select(e => e.NumeroLot))} {(raisons.Count == 1 ? raisons[0] + "s" : "périmés ou bloqués")} écartés : à retirer du stock";
     }
 
     // ---- Règlement ------------------------------------------------------------
@@ -3292,10 +3486,15 @@
     private bool impressionEnCours, ticketImprime;
     private string? messageTicket;
 
-    private async Task ImprimerTicketAsync()
+    /// <summary>Dernière vente encaissée sur ce poste (2026-11-29) : son ticket reste imprimable après le retrait du bandeau.</summary>
+    private VenteEncaisseeDto? derniereVente;
+
+    private async Task ImprimerTicketAsync() => await ImprimerTicketAsync(venteFaite);
+
+    private async Task ImprimerTicketAsync(VenteEncaisseeDto? venteAImprimer)
     {
         // Vente gardée ici : le caissier peut scanner le produit suivant pendant l'impression (venteFaite repasse alors à null)
-        if (venteFaite is not { } vente) return;
+        if (venteAImprimer is not { } vente) return;
         (impressionEnCours, messageTicket) = (true, null);
         try
         {
@@ -3319,7 +3518,58 @@
             // Une imprimante en panne ne fait jamais perdre le panier en cours
             messageTicket = $"Ticket {vente.Numero} non imprimé : {ex.Message}";
         }
-        finally { impressionEnCours = false; }
+        finally
+        {
+            impressionEnCours = false;
+            // Message du ticket affiché : les 10 secondes repartent pour qu'il soit lu (sauf erreur d'impression, gardée)
+            if (ticketImprime) ProgrammerFermetureBandeauxVente();
+        }
+    }
+
+    /// <summary>Durée d'affichage des bandeaux de la vente encaissée et du ticket (2026-11-29).</summary>
+    internal static readonly TimeSpan DureeBandeauxVente = TimeSpan.FromSeconds(10);
+    private CancellationTokenSource? minuterieBandeauxVente;
+
+    /// <summary>✕ du bandeau de la vente : ferme la vente et le message du ticket (rendu compris).</summary>
+    private void FermerBandeauxVente()
+    {
+        minuterieBandeauxVente?.Cancel();
+        minuterieBandeauxVente = null;
+        if (venteFaite is null && messageTicket is null) return;
+        venteFaite = null;
+        venteRenvoyee = false;
+        messageTicket = null;
+    }
+
+    /// <summary>
+    /// Rendu de monnaie à donner (espèces, rendu &gt; 0) : le bandeau de la vente ne part qu'avec son ✕ (décision du titulaire,
+    /// 2026-11-29) ; ni les 10 secondes ni la saisie suivante ne le retirent.
+    /// </summary>
+    internal static bool BandeauVenteGardeJusquAuClic(VenteEncaisseeDto? vente) => vente is { Mode: "especes", Rendu: > 0 };
+
+    /// <summary>Retrait automatique (10 secondes, saisie ou scan) : le message du ticket imprimé part ; la vente aussi, sauf rendu à donner.</summary>
+    private void RetirerBandeauxVenteSeuls()
+    {
+        if (impressionEnCours) return;   // impression en cours : la fin de l'impression relance les 10 secondes
+        if (!BandeauVenteGardeJusquAuClic(venteFaite)) (venteFaite, venteRenvoyee) = (null, false);
+        if (ticketImprime) messageTicket = null;   // erreur d'impression gardée
+    }
+
+    private void ProgrammerFermetureBandeauxVente()
+    {
+        minuterieBandeauxVente?.Cancel();
+        var arret = minuterieBandeauxVente = new CancellationTokenSource();
+        _ = Task.Delay(DureeBandeauxVente, arret.Token).ContinueWith(t =>
+        {
+            if (t.IsCanceled) return;
+            _ = InvokeAsync(() =>
+            {
+                if (arret.IsCancellationRequested) return;
+                minuterieBandeauxVente = null;
+                RetirerBandeauxVenteSeuls();
+                StateHasChanged();
+            });
+        }, TaskScheduler.Default);
     }
 
     // ---- Alertes du registre des psychotropes (lot 8) ----
@@ -3475,7 +3725,10 @@
             return;
         }
 
-        venteFaite = vente;
+        venteFaite = derniereVente = vente;
+        // Vente reprise encaissée : supprimée pour de bon de l'attente, sur tous les postes (script 176)
+        if (repriseAttenteId is { } repriseEncaissee) { repriseAttenteId = null; _ = TerminerRepriseAsync(repriseEncaissee); }
+        ProgrammerFermetureBandeauxVente();
         // Vente à crédit : rien n'est payé au comptoir, l'afficheur client remercie sans montant
         Afficheur.Paiement(vente!.PartPatient, vente.Mode == "especes" ? montantRecu : null, vente.Mode == "especes" ? vente.Rendu : 0,
             credit: vente.Mode == "credit");
@@ -3503,6 +3756,8 @@
     private async Task VenteAnnuleeAsync()
     {
         if (venteFaite is not null && venteFaite.Numero == annulationNumero) venteFaite = null;
+        // Vente annulée ou rendue : son ticket n'est plus proposé (2026-11-29)
+        if (derniereVente is not null && derniereVente.Numero == annulationNumero) derniereVente = null;
         await ChargerEtatAsync();   // attendu de caisse mis à jour
     }
 
@@ -3511,10 +3766,50 @@
     private long? aAbandonner;
     private string? erreurAttente;
 
+    /// <summary>
+    /// Liste « En attente » relue à chaque ouverture (2026-11-29) : les ventes de tous les postes y figurent, une vente mise en attente ou
+    /// reprise sur un autre poste depuis l'ouverture de la Caisse doit y apparaître ou en disparaître.
+    /// </summary>
+    private async Task OuvrirAttentesAsync()
+    {
+        await ChargerAttentesAsync();
+        attentesOuvertes = true;
+    }
+
+    private async Task BasculerAttentesAsync()
+    {
+        if (attentesOuvertes) { attentesOuvertes = false; return; }
+        await OuvrirAttentesAsync();
+    }
+
+    /// <summary>Liste « En attente » relue toutes les 30 secondes tant que la Caisse est ouverte (compteur à jour d'un poste à l'autre).</summary>
+    public static readonly TimeSpan IntervalleAttentes = TimeSpan.FromSeconds(30);
+
+    private async Task ActualiserAttentesAsync()
+    {
+        using var minuterie = new PeriodicTimer(IntervalleAttentes);
+        try
+        {
+            while (await minuterie.WaitForNextTickAsync(arretAlertesDispo.Token))
+            {
+                if (enCours || !Session.A("caisse.vendre")) continue;
+                try
+                {
+                    var (liste, e) = await Api.VentesEnAttenteAsync();
+                    if (e is null && !arretAlertesDispo.IsCancellationRequested) await InvokeAsync(() => { attentes = liste; StateHasChanged(); });
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
     private async Task ChargerAttentesAsync()
     {
         var (liste, e) = await Api.VentesEnAttenteAsync();
         (attentes, erreurAttente) = (liste, e);
+        // Alerte relue avec la liste (2026-11-29) : les ventes signalées restent celles de la liste affichée
+        if (e is null && Session.A("caisse.vendre") && await Api.AlertesDisponibiliteAsync() is (var a, null)) alertesDispo = a;
     }
 
     // ---- Motif de mise en attente (2026-11-15, script 094) : au bouton « Attente » seulement ;
@@ -3576,7 +3871,56 @@
             ChoixChifaAttente.Garder(voletBrut, choixChifa), dureeTraitement);
         var libelle = (patient is { } p ? $"{p.Nom} {p.Prenom}".Trim() : $"Vente de {DateTime.Now:HH:mm}") + precision;
         var total = apercu?.MontantTotal ?? lignes.Sum(l => l.Prix * l.Quantite);
-        return new MiseEnAttenteRequete(libelle, lignes.Count, total, System.Text.Json.JsonSerializer.Serialize(panier));
+        // Vente reprise (script 176) : remise en attente sur la même vente (nom et heure d'origine gardés par le serveur)
+        return new MiseEnAttenteRequete(libelle, lignes.Count, total, System.Text.Json.JsonSerializer.Serialize(panier), RepriseDe: repriseAttenteId);
+    }
+
+    // ---- Vente en attente reprise (script 176, décisions du titulaire du 2026-11-29) ----
+    // Reprise : la vente est réservée à ce poste (disparaît de tous les postes). Encaissée ou annulée (tous les produits retirés) :
+    // supprimée pour de bon. Remise en attente, sortie de la Caisse, changement d'utilisateur : revient partout sur la même vente
+    // (DemandeAttente porte RepriseDe). Poste fermé ou planté : revient telle qu'elle était à la fin de la réservation (15 min).
+
+    /// <summary>Vente en attente reprise et ouverte dans le panier de ce poste (null : panier sans reprise).</summary>
+    private long? repriseAttenteId;
+
+    /// <summary>Prolongation de la réservation tant que la vente reprise est ouverte (bien avant ses 15 minutes).</summary>
+    public static readonly TimeSpan IntervalleProlongationReprise = TimeSpan.FromMinutes(5);
+
+    private async Task ProlongerRepriseAsync()
+    {
+        using var minuterie = new PeriodicTimer(IntervalleProlongationReprise);
+        try
+        {
+            while (await minuterie.WaitForNextTickAsync(arretAlertesDispo.Token))
+            {
+                if (repriseAttenteId is not { } id) continue;
+                try { await Api.ProlongerVenteEnAttenteAsync(id); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>
+    /// Vente reprise encaissée, ou annulée (tous ses produits retirés du panier) : supprimée pour de bon de l'attente. Trois essais : un
+    /// échec laisserait la vente revenir dans la liste à la fin de sa réservation.
+    /// </summary>
+    private async Task TerminerRepriseAsync(long id, bool annulee = false)
+    {
+        for (var essai = 0; essai < 3; essai++)
+        {
+            try { if ((await Api.TerminerVenteEnAttenteAsync(id, annulee)).Item2 is null) return; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { }
+            await Task.Delay(TimeSpan.FromSeconds(2));
+        }
+    }
+
+    /// <summary>Dernier produit retiré d'une vente reprise : vente annulée, supprimée pour de bon (décision du titulaire du 2026-11-29).</summary>
+    private async Task AnnulerRepriseSiPanierVideAsync()
+    {
+        if (lignes.Count > 0 || repriseAttenteId is not { } id) return;
+        repriseAttenteId = null;
+        await TerminerRepriseAsync(id, annulee: true);   // inscrite au journal des actions et pour la surveillance
     }
 
     private async Task MettreDeCoteAsync(MiseEnAttenteRequete? demande = null)
@@ -3589,7 +3933,7 @@
         var (id, e) = await Api.MettreEnAttenteAsync(demande ?? DemandeAttente());
         if (e is not null) { erreurAttente = e; return; }
         derniereMiseEnAttente = id;
-        venteFaite = null;
+        RetirerBandeauxVenteSeuls();
         ViderPanier();
         await ChargerAttentesAsync();
         Afficheur.Accueil();   // le panier mis de côté ne reste pas affiché devant le client suivant
@@ -3610,20 +3954,22 @@
         erreurAttente = null;
         if (lignes.Count > 0) { await MettreDeCoteAsync(); if (erreurAttente is not null) return; }
         var (json, e) = await Api.ReprendreVenteEnAttenteAsync(v.Id);
-        if (e is not null) { erreurAttente = e; await ChargerAttentesAsync(); return; }
+        // Liste relue d'abord, message ensuite (2026-11-29 : le rechargement effaçait le message « déjà reprise par un collègue »)
+        if (e is not null) { await ChargerAttentesAsync(); erreurAttente = e; return; }
         PanierAttenteDto? p;
         try { p = System.Text.Json.JsonSerializer.Deserialize<PanierAttenteDto>(json!); }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or NotSupportedException) { p = null; }
         if (p?.Lignes is null)
         {
             // Contenu illisible (format d'une ancienne version) : la vente est remise en attente telle quelle au lieu d'être perdue
-            await Api.MettreEnAttenteAsync(new MiseEnAttenteRequete(v.Libelle, v.Lignes, v.Total, json!));
+            await Api.MettreEnAttenteAsync(new MiseEnAttenteRequete(v.Libelle, v.Lignes, v.Total, json!, RepriseDe: v.Id));
             erreurAttente = "Cette vente en attente n’a pas pu être reprise (contenu illisible) : elle reste dans la liste, ressaisissez-la.";
             await ChargerAttentesAsync();
             return;
         }
         ViderPanier();
-        venteFaite = null;
+        RetirerBandeauxVenteSeuls();
+        repriseAttenteId = v.Id;   // réservée à ce poste (script 176) : encaissée ou annulée, supprimée ; sinon elle revient partout
         foreach (var l in p.Lignes)
         {
             var ligne = new LignePanier { ProduitId = l.ProduitId, Nom = l.Nom, Prix = l.Prix, Lot = l.Lot, Quantite = l.Quantite, BoiteScannee = l.BoiteScannee,
@@ -3663,10 +4009,11 @@
     private void ViderPanier()
     {
         lignes.Clear();
+        repriseAttenteId = null;   // panier vidé après un encaissement ou une mise en attente : plus de vente reprise ouverte
         cleEncaissement = Guid.NewGuid();
         cleEnDoute = false;
         focaliserScan = true;   // le curseur ne reste jamais dans « Montant reçu » : le scan du client suivant va dans la recherche
-        (apercu, bandeau, erreur, montantRecu, remisePct, remiseAdditionnee) = (null, null, null, null, 0, false);
+        (apercu, erreur, montantRecu, remisePct, remiseAdditionnee) = (null, null, null, 0, false);
         erreurRemise = null;
         (patient, medecin, medecinTexte, numeroOrdonnance, tiersPayant, mode, resteSaisi) = (null, null, "", null, false, "especes", null);
         (nouveauPatient, np, controlePatient, patientTexte, patients, alerterPatient) = (false, new(), false, "", [], false);
@@ -3746,6 +4093,7 @@
         arretAlertesDispo.Dispose();
         arretAttenteEncaissement.Cancel();
         arretAttenteEncaissement.Dispose();
+        minuterieBandeauxVente?.Cancel();
         // Caisse quittée pendant un encaissement en suspens : renvoi automatique abandonné, panier traité comme d'habitude
         ArreterRenvoi();
         Historique.Oublier("caisse");

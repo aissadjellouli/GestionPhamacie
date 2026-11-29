@@ -43,7 +43,7 @@ public class PastillesBarreTests
         var a = Calculer(Droits("caisse.vendre"), PosteOk(Maintenant.Date.AddHours(8).AddMinutes(2)), compteurs: Compteurs(ventes: 3, produits: 2));
         Assert.Equal(["Caisse depuis 08:02", "3 ventes en attente", "2 produits revenus"], Libelles(a.Visibles));
         Assert.All(a.Visibles, p => Assert.Null(p.Niveau));
-        Assert.Equal(["cloture", "caisse", "patients/attente"], a.Visibles.Select(p => p.Lien ?? "").ToArray());
+        Assert.Equal(["cloture", "caisse?attentes=1", "patients/attente"], a.Visibles.Select(p => p.Lien ?? "").ToArray());
         Assert.False(a.Regroupe);
     }
 
@@ -52,7 +52,7 @@ public class PastillesBarreTests
     {
         var a = Calculer(poste: PosteOk(Maintenant.Date.AddHours(8)), compteurs: Compteurs(ventes: 1, volets: 5, deposer: 12, traites: 2));
         Assert.Equal(["Caisse depuis 08:00", "1 vente en attente", "5 volets Chifa", "12 Chifa à déposer", "2 traites à payer"], Libelles(a.Visibles));
-        Assert.Equal(["cloture", "caisse", "chifa", "bordereaux-chifa?rubrique=a-deposer", "achats?onglet=traites"], a.Visibles.Select(p => p.Lien ?? "").ToArray());
+        Assert.Equal(["cloture", "caisse?attentes=1", "chifa", "bordereaux-chifa?rubrique=a-deposer", "achats?onglet=traites"], a.Visibles.Select(p => p.Lien ?? "").ToArray());
     }
 
     [Fact]

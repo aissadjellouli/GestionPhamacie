@@ -122,7 +122,8 @@ public sealed class ConsulterCompteursBarre(IVentesEnAttente ventesEnAttente, ID
             var p = poste.Trim();
             if (!memoire.LirePoste(p, out enAttente))
             {
-                enAttente = await LireAsync("ventes en attente du poste", async () => (await ventesEnAttente.ListerAsync(p, ct)).Count);
+                // Tous les postes (2026-11-29) : une vente en attente se reprend depuis n'importe quel poste
+                enAttente = await LireAsync("ventes en attente", async () => (await ventesEnAttente.ListerToutesAsync(ct)).Count);
                 memoire.GarderPoste(p, enAttente);
             }
         }
