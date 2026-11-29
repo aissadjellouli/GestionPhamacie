@@ -18,7 +18,7 @@
             @* Code de confirmation dans la ligne du titre : une ligne de moins, panneaux et historique sans défilement à 1 366 × 768 *@
             @if (!Refuse)
             {
-                <DemandeCode Retour="@($"/mes-officines/{Id}/ordres")" />
+                <DemandeCode Action="ordre" Retour="@($"/mes-officines/{Id}/ordres")" />
             }
         </div>
     </div>

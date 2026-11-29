@@ -1026,6 +1026,10 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(ReglagesReseauDto?, string?)> ReglagesReseauAsync() => GetAsync<ReglagesReseauDto?>("api/reseau/reglages", null);
     public async Task<string?> EnregistrerReglagesReseauAsync(ReglagesReseauDto d) =>
         (await EnvoyerCorpsAsync<ReglagesReseauDto, object>(HttpMethod.Put, "api/reseau/reglages", d)).Item2;
+    // Confirmation du groupe du titulaire (script central 060) : lue au serveur central, confirmée ou retirée depuis le poste
+    public Task<(ConfirmationGroupeDto?, string?)> ConfirmationGroupeAsync() => GetAsync<ConfirmationGroupeDto?>("api/reseau/groupe/confirmation", null);
+    public Task<(ConfirmationGroupeDto?, string?)> ConfirmerGroupeAsync(bool confirme) =>
+        EnvoyerCorpsAsync<DemandeConfirmationGroupeDto, ConfirmationGroupeDto>(HttpMethod.Put, "api/reseau/groupe/confirmation", new(confirme));
 
     public Task<(ParametreTracabiliteDto?, string?)> ParametreTracabiliteAsync() => GetAsync<ParametreTracabiliteDto?>("api/tracabilite/parametres", null);
     public async Task<string?> EnregistrerParametreTracabiliteAsync(ParametreTracabiliteDto d) =>

@@ -1265,5 +1265,8 @@ public sealed record LocalisationPharmacieDto(string? WilayaCode, string? Commun
 /// <summary>Commune du référentiel (script 180) : daïra vide si elle reste à confirmer après la réforme de 2026.</summary>
 public sealed record CommuneDto(int Id, string Nom, string? Daira, bool DairaAConfirmer);
 public sealed record ReglagesReseauDto(LocalisationPharmacieDto Localisation, List<AdhesionReseauDto> Adhesions);
+/// <summary>Confirmation du groupe du titulaire (script central 060) : cette officine a-t-elle confirmé (et quand), combien d'autres officines du
+/// même titulaire existent, combien ont confirmé ; GroupeActif : le groupe fonctionne (chaque officine du groupe a confirmé).</summary>
+public sealed record ConfirmationGroupeDto(bool Confirme, DateTimeOffset? ConfirmeLe, int AutresOfficines, int AutresConfirmees, bool GroupeActif);
 /// <summary>Stock du groupe du titulaire (lot RS2) : réponse du serveur central, ou dernière réponse gardée (DeLaMemoire) avec son heure.</summary>
 public sealed record StockGroupeDto(string Produit, int Quantite, List<DisponibiliteReseauDto> Officines, DateTime ReponduLe, bool DeLaMemoire);

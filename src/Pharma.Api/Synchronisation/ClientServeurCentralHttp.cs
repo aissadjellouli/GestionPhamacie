@@ -233,6 +233,24 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
             (int)Math.Min(int.MaxValue, r?.Total ?? 0), page.Page, page.Taille);
     }
 
+    /// <summary>Script central 060 : état de la confirmation du groupe du titulaire (GET /api/v1/reseau/groupe/confirmation).</summary>
+    public async Task<Pharma.Application.Reseau.EtatConfirmationGroupe> EtatGroupeAsync(string adresse, CancellationToken ct = default) =>
+        VersEtat(await LireGetAsync<EtatConfirmationGroupeDto>(adresse, "api/v1/reseau/groupe/confirmation", ct)
+                 ?? throw new ServeurCentralException("réponse du serveur central vide (confirmation du groupe)"));
+
+    /// <summary>Script central 060 : confirme, ou retire la confirmation de, l'appartenance au groupe du titulaire
+    /// (POST /api/v1/reseau/groupe/confirmation) ; rend le nouvel état.</summary>
+    public async Task<Pharma.Application.Reseau.EtatConfirmationGroupe> ConfirmerGroupeAsync(string adresse, bool confirme, CancellationToken ct = default)
+    {
+        var r = await PosterAsync<DemandeConfirmationGroupeDto, ReponseConfirmationGroupeDto>(adresse, "api/v1/reseau/groupe/confirmation",
+            new DemandeConfirmationGroupeDto(confirme), ct);
+        if (r.Statut != "ok" || r.Etat is null) throw new ServeurCentralException("réponse du serveur central refusée (confirmation du groupe)");
+        return VersEtat(r.Etat);
+    }
+
+    private static Pharma.Application.Reseau.EtatConfirmationGroupe VersEtat(EtatConfirmationGroupeDto e) =>
+        new(e.Confirme, e.ConfirmeLe?.UtcDateTime, e.AutresOfficines, e.AutresConfirmees);
+
     /// <summary>Lot RS3d : empreintes des référentiels géographiques (POST /api/v1/referentiels/empreintes, JSON empreintes-v1 tel quel).</summary>
     public async Task<(string Statut, int Ecarts)> EnvoyerEmpreintesAsync(string adresse, string empreintesJson, CancellationToken ct = default)
     {

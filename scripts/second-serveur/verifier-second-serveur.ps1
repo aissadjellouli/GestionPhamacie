@@ -28,6 +28,7 @@ param(
     [string]$DossierChifa   = "",
     [string]$DossierMdn     = "",
     [string]$EmpreinteJetonPrincipal = "",           # facultatif : empreinte du principal (Pharma.Api.exe --empreinte-jeton), pour contrôler la clé des jetons
+    [string]$EmpreinteCleInterServeursPrincipal = "", # facultatif : seconde ligne de « Pharma.Api.exe --empreinte-jeton » sur le principal, pour contrôler la clé entre serveurs
     [switch]$Essai
 )
 . (Join-Path $PSScriptRoot "commun.ps1")
@@ -85,7 +86,18 @@ else {
     Write-Host "Clé des jetons : empreinte $empJetons (doit être identique sur les deux serveurs)."
     if ($EmpreinteJetonPrincipal -and $EmpreinteJetonPrincipal -ne $empJetons) { Write-Warning "Clé des jetons DIFFÉRENTE de celle du principal ($EmpreinteJetonPrincipal) : bascule sans reconnexion, retrait et relais impossibles." }
 }
-if ([Environment]::GetEnvironmentVariable("Jwt__Cle", "Machine") -or [Environment]::GetEnvironmentVariable("ConnectionStrings__Pharmacie", "Machine")) {
+# Clé entre serveurs (InterServeurs__Cle, 2026-11-29) : seconde ligne de la même commande ; jamais affichée, seulement son empreinte
+$empInter = $null
+if ($sortieJetons) {
+    $ligneInter = @($sortieJetons) | Where-Object { "$_" -match "clé entre serveurs" } | Select-Object -First 1
+    if ("$ligneInter" -match ':\s*([0-9a-f]{16})\s*$') { $empInter = $Matches[1] }
+}
+if (-not $empInter) { Write-Warning "Clé entre serveurs (InterServeurs__Cle) absente : la signature entre les deux serveurs reste dérivée de la clé des jetons (transition ; Pharma.Api.exe --definir-secret InterServeurs:Cle sur les deux serveurs)." }
+else {
+    Write-Host "Clé entre serveurs : empreinte $empInter (doit être identique sur les deux serveurs)."
+    if ($EmpreinteCleInterServeursPrincipal -and $EmpreinteCleInterServeursPrincipal -ne $empInter) { Write-Warning "Clé entre serveurs DIFFÉRENTE de celle du principal ($EmpreinteCleInterServeursPrincipal) : les deux serveurs ne se reconnaissent plus (état, retrait, relais, alertes refusés)." }
+}
+if ([Environment]::GetEnvironmentVariable("Jwt__Cle", "Machine") -or [Environment]::GetEnvironmentVariable("InterServeurs__Cle", "Machine") -or [Environment]::GetEnvironmentVariable("ConnectionStrings__Pharmacie", "Machine")) {
     Write-Warning "Des secrets sont encore en variables d'environnement machine (lisibles par tout compte de ce PC) : lancer scripts\mep\migrer-secrets-serveur.ps1."
 }
 $imprimantes = (Get-Printer -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'PDF|XPS|OneNote|Fax' } | Select-Object -ExpandProperty Name) -join ", "

@@ -39,7 +39,12 @@ public class EntraideEcransTests
             .Where(s => s is not ("refusee" or "acceptee" or "accepte" or "refuse" or "ouverte" or "envoyee")).Distinct().ToList();
         foreach (var attendu in new[] { "charte", "intitule", "nom_pris", "nom_officine", "nom_refuse", "invitation", "deja_repondu" })
             Assert.Contains(attendu, statuts);
-        foreach (var s in statuts.Append("refuse")) Assert.NotNull(Messages.Erreur("entraide_" + s));
+        // Script central 058 (F6) : « nom_officine » et « nom_pris » ne se distinguent plus, un seul message « intitule_indisponible »
+        foreach (var s in statuts.Where(s => s is not ("nom_pris" or "nom_officine")).Append("refuse").Append("intitule_indisponible"))
+            Assert.NotNull(Messages.Erreur("entraide_" + s));
+        Assert.Null(Messages.Erreur("entraide_nom_pris"));
+        Assert.Null(Messages.Erreur("entraide_nom_officine"));
+        Assert.Equal("Cet intitulé n'est pas disponible.", Messages.Erreur("entraide_intitule_indisponible"));
         foreach (var s in new[] { "entraide_cree", "entraide_demandee", "entraide_repondu", "entraide_acceptee", "entraide_refusee",
                                   "entraide_invitation_creee", "entraide_quitte", "entraide_dissous" })
             Assert.True(Messages.Succes.ContainsKey(s), s);

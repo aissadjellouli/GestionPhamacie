@@ -1,5 +1,6 @@
 using Npgsql;
 using NpgsqlTypes;
+using Pharma.Cloud.Api.Reception;
 using Pharma.Shared;
 
 namespace Pharma.Cloud.Api.Reseau;
@@ -67,6 +68,46 @@ public static class ReseauPoste
         }
         await tx.CommitAsync(ct);
         return new PageConsultationsReseauDto(total, lignes);
+    }
+
+    /// <summary>Script central 060 : état de la confirmation du groupe du titulaire pour l'officine du certificat.</summary>
+    public static async Task<EtatConfirmationGroupeDto> EtatGroupeAsync(NpgsqlDataSource db, Guid officine, string certificat, CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        var etat = await LireEtatAsync(cnx, tx, certificat, ct);
+        await tx.CommitAsync(ct);
+        return etat;
+    }
+
+    /// <summary>Script central 060 : confirme (ou retire la confirmation) ; rend le statut de la base (ok, format) et le nouvel état.</summary>
+    public static async Task<ReponseConfirmationGroupeDto> ConfirmerGroupeAsync(NpgsqlDataSource db, Guid officine, string certificat, bool confirme,
+        CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        string statut;
+        await using (var cmd = new NpgsqlCommand("SELECT statut FROM cloud_poste_reseau_groupe_confirmer($1, $2)", cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = confirme, NpgsqlDbType = NpgsqlDbType.Boolean });
+            statut = (string)(await cmd.ExecuteScalarAsync(ct))!;
+        }
+        var etat = statut == "ok" ? await LireEtatAsync(cnx, tx, certificat, ct) : null;
+        await tx.CommitAsync(ct);
+        return new ReponseConfirmationGroupeDto(statut, etat);
+    }
+
+    private static async Task<EtatConfirmationGroupeDto> LireEtatAsync(NpgsqlConnection cnx, NpgsqlTransaction tx, string certificat, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT confirme, confirmee_le, autres_officines, autres_confirmees FROM cloud_poste_reseau_groupe_etat($1)", cnx, tx);
+        cmd.Parameters.AddWithValue(certificat);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        if (!await r.ReadAsync(ct)) throw new ReponseCentraleVideException("cloud_poste_reseau_groupe_etat");
+        return new EtatConfirmationGroupeDto(!r.IsDBNull(0) && r.GetBoolean(0), r.IsDBNull(1) ? null : r.GetFieldValue<DateTimeOffset>(1),
+            r.IsDBNull(2) ? 0 : r.GetInt32(2), r.IsDBNull(3) ? 0 : r.GetInt32(3));
     }
 
     private static string? Borne(string? s) => s is { Length: > 0 and <= 100 } ? s : null;

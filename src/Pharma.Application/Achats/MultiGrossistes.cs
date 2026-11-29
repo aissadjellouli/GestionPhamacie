@@ -503,7 +503,7 @@ public sealed class GrossisteConnecteurEmail(INotificationsDepot reglages, IProt
         if (!r.SmtpConfigure) throw new RegleMetierException("Serveur d’envoi des e-mails non configuré.");
         var chiffre = await reglages.MotDePasseChiffreAsync(ct);
         var connexion = new ConnexionSmtp(r.SmtpServeur!, r.SmtpPort, r.SmtpTls, r.SmtpExpediteur!, r.SmtpIdentifiant,
-            chiffre is null ? null : secrets.Dechiffrer(chiffre));
+            chiffre is null ? null : secrets.Dechiffrer(chiffre), NomOfficine: envoi.Pharmacie);
         var adresse = envoi.Grossiste.Email!.Trim();
         var de = string.IsNullOrWhiteSpace(envoi.Pharmacie) ? "la pharmacie" : envoi.Pharmacie;
         await email.EnvoyerAsync(connexion, adresse, $"Bon de commande {envoi.Numero}{(string.IsNullOrWhiteSpace(envoi.Pharmacie) ? "" : " · " + envoi.Pharmacie)}",

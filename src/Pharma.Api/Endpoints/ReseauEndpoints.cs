@@ -33,6 +33,18 @@ internal static class ReseauEndpoints
            .ExigerPermission(Permissions.ReseauRegler)
            .ExigerPack(PacksOffre.MultiOfficines);
 
+        // Script central 060 (décision M3) : le titulaire confirme, depuis le poste, que cette officine fait partie du groupe de son compte ;
+        // le groupe n'est actif que si chaque officine du groupe a confirmé. L'enregistrement est fait par le serveur central.
+        g.MapGet("/groupe/confirmation", async (ConsulterConfirmationGroupe c, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(VersDto(await c.ExecuterAsync(user.UtilisateurId(), ct))))
+           .ExigerPermission(Permissions.ReseauRegler)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
+        g.MapPut("/groupe/confirmation", async (DemandeConfirmationGroupeDto d, ConfirmerGroupe c, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(VersDto(await c.ExecuterAsync(d.Confirme, user.UtilisateurId(), ct))))
+           .ExigerPermission(Permissions.ReseauRegler)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
         // Référentiel des communes (script 180) : communes d'une wilaya, pour choisir celle de la pharmacie
         g.MapGet("/communes", async (string? wilaya, ListerCommunes l, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok((await l.ExecuterAsync(wilaya, user.UtilisateurId(), ct)).Select(c => new CommuneDto(c.Id, c.Nom, c.Daira, c.DairaAConfirmer)).ToList()))
@@ -61,6 +73,9 @@ internal static class ReseauEndpoints
            .ExigerPermission(Permissions.ReseauConsulter)
            .ExigerPack(PacksOffre.MultiOfficines);
     }
+
+    private static ConfirmationGroupeDto VersDto(EtatConfirmationGroupe e) => new(e.Confirme,
+        e.ConfirmeLeUtc is { } l ? new DateTimeOffset(DateTime.SpecifyKind(l, DateTimeKind.Utc)) : null, e.AutresOfficines, e.AutresConfirmees, e.GroupeActif);
 
     private static ReglagesReseauDto VersDto(ReglagesReseau r) => new(
         new LocalisationPharmacieDto(r.Localisation.WilayaCode, r.Localisation.Commune, r.Localisation.Adresse, r.Localisation.CommuneId),

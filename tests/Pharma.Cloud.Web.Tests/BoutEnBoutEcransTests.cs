@@ -213,7 +213,7 @@ public class BoutEnBoutEcransTests
                 Assert.Contains(attendu, absentes);
 
             // Créer une officine : code de confirmation, motif, ressaisie du nom ; code d'activation affiché une seule fois
-            var demandeCode = await Poster(client, "/officines/nouvelle", "/actions/code-action", new() { ["retour"] = "/officines/nouvelle" });
+            var demandeCode = await Poster(client, "/officines/nouvelle", "/actions/code-action", new() { ["retour"] = "/officines/nouvelle", ["action"] = "editeur" });
             Assert.Equal("/officines/nouvelle?ok=code_envoye", demandeCode.Headers.Location?.OriginalString);
             var codeAction = Regex.Match(await File.ReadAllTextAsync(Path.Combine(codes, "editeur.web.txt")), "[0-9]{6}").Value;
             var mauvaise = await Poster(client, "/officines/nouvelle", "/actions/creer-officine",

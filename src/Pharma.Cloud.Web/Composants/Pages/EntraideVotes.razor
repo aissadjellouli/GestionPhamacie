@@ -7,7 +7,9 @@
 @* Script central 053 (réseau RS3c, décisions E1 à E9 et V1 à V5 du titulaire) : votes des réseaux d'entraide (expulsion, intitulé,
    visibilité ; 72 heures ; vote secret, seul le résultat est publié ; droit de réponse du membre visé), signalements et rappels à
    l'ordre (sans détail de stock), indicateurs de confiance des membres, plaintes vérifiées dans les journaux du central. Quatre onglets
-   (rendu statique, aucun défilement de page). Droit « ordres », code de confirmation pour chaque décision. *@
+   (rendu statique, aucun défilement de page). Droit « ordres », code de confirmation pour chaque décision.
+   Script central 060 : cinquième onglet « Faute grave » (demande d'expulsion soumise à l'éditeur : divulgation des données, usurpation
+   d'identité, fraude ou falsification ; le vote ne s'ouvre que si la faute est prouvée) et suivi des demandes. *@
 <div class="page page-serree">
     <div class="titre-page titre-actions-cote">
         <div>
@@ -31,6 +33,7 @@
             <a class="btn @(Onglet == "proposer" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide-votes?onglet=proposer")">Proposer un vote</a>
             <a class="btn @(Onglet == "signalements" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide-votes?onglet=signalements")">Signalements et membres</a>
             <a class="btn @(Onglet == "plaintes" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide-votes?onglet=plaintes")">Plaintes</a>
+            <a class="btn @(Onglet == "fautes" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide-votes?onglet=fautes")">Faute grave</a>
         </nav>
         @switch (Onglet)
         {
@@ -90,7 +93,7 @@
                                 <label for="texte-vote">Précision du motif</label>
                                 <input id="texte-vote" name="texte" type="text" maxlength="300" autocomplete="off" value="@Saisie.Texte("vote-proposer", "texte")" />
                             </div>
-                            <ChampCode Id="code-proposer" Formulaire="vote-proposer" Retour="@RetourPage" Saisie="@Saisie" />
+                            <ChampCode Action="vote" Id="code-proposer" Formulaire="vote-proposer" Retour="@RetourPage" Saisie="@Saisie" />
                             <div class="actions">
                                 <button type="submit" class="btn btn-principal">Ouvrir le vote</button>
                             </div>
@@ -190,7 +193,7 @@
                                     <td class="nombre">@Plaintes.Valeur(l, "plainte_id")</td>
                                     <td>@Plaintes.Valeur(l, "intitule")</td>
                                     <td>@(Plaintes.Valeur(l, "sens") is "deposee" ? "Déposée" : "Reçue (confirmée)")</td>
-                                    <td>@Plaintes.Valeur(l, "autre_pharmacie")</td>
+                                    <td>@(Plaintes.Valeur(l, "autre_pharmacie") ?? "Non communiquée")</td>
                                     <td>@Plaintes.Valeur(l, "faits_cites")</td>
                                     <td>@Rubriques.Afficher("deposee_le", Plaintes.Valeur(l, "deposee_le"))</td>
                                     <td>@Resultat(Plaintes.Valeur(l, "resultat") as string)</td>
@@ -244,11 +247,94 @@
                                 <label for="texte-plainte">Précisions (facultatif)</label>
                                 <input id="texte-plainte" name="texte" type="text" maxlength="500" autocomplete="off" value="@Saisie.Texte("plainte-porter", "texte")" />
                             </div>
-                            <ChampCode Id="code-plainte" Formulaire="plainte-porter" Retour="@RetourPage" Saisie="@Saisie" />
+                            <ChampCode Action="plainte" Id="code-plainte" Formulaire="plainte-porter" Retour="@RetourPage" Saisie="@Saisie" />
                             <div class="actions">
                                 <button type="submit" class="btn btn-principal">Porter plainte</button>
                             </div>
                         </form>
+                    }
+                </section>
+                break;
+            case "fautes":
+                @if (Fautes.Lignes.Count == 0)
+                {
+                    <p class="vide">Aucune demande pour faute grave déposée par votre officine.</p>
+                }
+                else
+                {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central">
+                        <thead>
+                            <tr>
+                                <th scope="col">N°</th><th scope="col">Réseau</th><th scope="col">Membre visé</th><th scope="col">Motif</th><th scope="col">Faits</th>
+                                <th scope="col">Déposée le</th><th scope="col">Suite</th><th scope="col">Décision de l'éditeur</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Fautes.Lignes)
+                            {
+                                <tr>
+                                    <td class="nombre">@Fautes.Valeur(l, "faute_id")</td>
+                                    <td>@Fautes.Valeur(l, "intitule")</td>
+                                    <td>@Fautes.Valeur(l, "vise")</td>
+                                    <td>@Fautes.Valeur(l, "motif_faute")</td>
+                                    <td class="texte-long" title="@Fautes.Valeur(l, "faits")">@Fautes.Valeur(l, "faits")</td>
+                                    <td>@Rubriques.Afficher("deposee_le", Fautes.Valeur(l, "deposee_le"))</td>
+                                    <td>@EtatFaute(Fautes.Valeur(l, "statut") as string)</td>
+                                    <td class="texte-long" title="@Fautes.Valeur(l, "decision_texte")">@(Fautes.Valeur(l, "decision_texte") ?? "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                }
+                <section class="panneau" aria-labelledby="t-faute">
+                    <h2 id="t-faute">Demande pour faute grave</h2>
+                    @if (AutresMembres.Count == 0)
+                    {
+                        <EtatVide Contenu="@(Reseaux.Lignes.Count == 0 ? EtatsVides.SansReseauEntraide(Id, CharteSignee, "fautes") : EtatsVides.AucunAutreMembre(Id))" />
+                    }
+                    else
+                    {
+                        <form method="post" action="@($"actions/mes-officines/{Id}/faute-grave")" class="formulaire-action">
+                            <AntiforgeryToken />
+                            <SoumissionParDefaut />
+                            <div class="champ">
+                                <label for="reseau-faute" class="requis">Réseau</label>
+                                <select id="reseau-faute" name="reseau" required>
+                                    @foreach (var l in Reseaux.Lignes)
+                                    {
+                                        <option value="@Reseaux.Valeur(l, "reseau_id")" selected="@Saisie.Choisi("faute-grave", "reseau", $"{Reseaux.Valeur(l, "reseau_id")}")">@Reseaux.Valeur(l, "intitule")</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="vise-faute" class="requis">Membre visé</label>
+                                <select id="vise-faute" name="vise" required>
+                                    @foreach (var (officine, libelle) in AutresMembres)
+                                    {
+                                        <option value="@officine" selected="@Saisie.Choisi("faute-grave", "vise", officine.ToString())">@libelle</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="motif-faute" class="requis">Motif</label>
+                                <select id="motif-faute" name="motif" required>
+                                    <option value="divulgation_donnees" selected="@Saisie.Choisi("faute-grave", "motif", "divulgation_donnees")">Divulgation des données du réseau</option>
+                                    <option value="usurpation_identite" selected="@Saisie.Choisi("faute-grave", "motif", "usurpation_identite")">Usurpation d'identité</option>
+                                    <option value="fraude_falsification" selected="@Saisie.Choisi("faute-grave", "motif", "fraude_falsification")">Fraude ou falsification</option>
+                                </select>
+                            </div>
+                            <div class="champ champ-large">
+                                <label for="faits-faute" class="requis">Faits (10 à 500 caractères, texte simple)</label>
+                                <input id="faits-faute" name="faits" type="text" minlength="10" maxlength="500" autocomplete="off" required value="@Saisie.Texte("faute-grave", "faits")" />
+                            </div>
+                            <ChampCode Action="faute_grave" Id="code-faute" Formulaire="faute-grave" Retour="@RetourPage" Saisie="@Saisie" />
+                            <div class="actions">
+                                <button type="submit" class="btn btn-principal">Transmettre à l'éditeur</button>
+                            </div>
+                        </form>
+                        <p class="detail">L'éditeur examine la demande. Si la faute est prouvée, le vote d'expulsion s'ouvre pour 72 heures, sans rappel à l'ordre préalable ; sinon la demande est refusée. Pas de demande dans un réseau de moins de 3 membres.</p>
                     }
                 </section>
                 break;
@@ -313,7 +399,7 @@
                                         <option value="abstention" selected="@Saisie.Choisi("vote-voter", "valeur", "abstention")">Abstention</option>
                                     </select>
                                 </div>
-                                <ChampCode Id="code-voter" Formulaire="vote-voter" Retour="@RetourPage" Saisie="@Saisie" />
+                                <ChampCode Action="vote" Id="code-voter" Formulaire="vote-voter" Retour="@RetourPage" Saisie="@Saisie" />
                                 <div class="actions">
                                     <button type="submit" class="btn btn-principal">Voter</button>
                                 </div>
@@ -344,7 +430,7 @@
                                     <label for="reponse" class="requis">Votre réponse (lue par tous avant de voter)</label>
                                     <input id="reponse" name="valeur" type="text" maxlength="1000" autocomplete="off" required value="@Saisie.Texte("vote-repondre", "valeur")" />
                                 </div>
-                                <ChampCode Id="code-repondre" Formulaire="vote-repondre" Retour="@RetourPage" Saisie="@Saisie" />
+                                <ChampCode Action="vote" Id="code-repondre" Formulaire="vote-repondre" Retour="@RetourPage" Saisie="@Saisie" />
                                 <div class="actions">
                                     <button type="submit" class="btn btn-principal">Répondre</button>
                                 </div>
@@ -374,9 +460,10 @@
     private TableEcran Votes { get; set; } = TableEcran.Vide;
     private TableEcran Signalements { get; set; } = TableEcran.Vide;
     private TableEcran Plaintes { get; set; } = TableEcran.Vide;
+    private TableEcran Fautes { get; set; } = TableEcran.Vide;
     private List<(string Intitule, TableEcran Table, object?[] Ligne)> Membres { get; } = [];
 
-    private string Onglet => OngletDemande is "proposer" or "signalements" or "plaintes" ? OngletDemande : "votes";
+    private string Onglet => OngletDemande is "proposer" or "signalements" or "plaintes" or "fautes" ? OngletDemande : "votes";
     // La base ne rend aucune ligne si l'ouverture est refusée (rattachement retiré, droit « ordres » absent : noté au journal)
     private bool Refuse => Charte.Lignes.Count == 0;
     private bool CharteSignee => Charte.Lignes.Count > 0 && Charte.Valeur(Charte.Lignes[0], "signee_le") is not null;
@@ -408,16 +495,31 @@
             "comportement_signale" => "Comportement signalé",
             "accord_non_respecte" => "Accord non respecté",
             "autre" => "Autre",
+            "faute_grave" => "Faute grave",
             _ => "",
         }) + (Votes.Valeur(l, "raison_texte") is string t ? $" : {t}" : "");
 
     private string EtatVote(object?[] l) => Votes.Valeur(l, "statut") switch
     {
         "ouvert" => "Ouvert (résultat à l'échéance)",
-        "adopte" => $"Adopté : {Votes.Valeur(l, "pour")} pour, {Votes.Valeur(l, "contre")} contre, {Votes.Valeur(l, "abstentions")} abst. / {Votes.Valeur(l, "votants_possibles")}",
-        "rejete" => $"Rejeté : {Votes.Valeur(l, "pour")} pour, {Votes.Valeur(l, "contre")} contre, {Votes.Valeur(l, "abstentions")} abst. / {Votes.Valeur(l, "votants_possibles")}",
+        "adopte" => $"Adopté{Decompte(l)}",
+        "rejete" => $"Rejeté{Decompte(l)}",
         "annule" => "Annulé",
         var s => s as string ?? "",
+    };
+
+    // Script central 059 (F4) : sous 4 votants possibles la base ne rend aucun décompte (pour, contre et abstentions NULL) : « adopté » ou « rejeté » seulement
+    private string Decompte(object?[] l) =>
+        Votes.Valeur(l, "pour") is int pour && Votes.Valeur(l, "contre") is int contre && Votes.Valeur(l, "abstentions") is int abstentions
+            ? $" : {pour} pour, {contre} contre, {abstentions} abst." + (Votes.Valeur(l, "votants_possibles") is int possibles ? $" / {possibles}" : "")
+            : "";
+
+    private static string EtatFaute(string? statut) => statut switch
+    {
+        "ouverte" => "En attente de l'éditeur",
+        "prouvee" => "Prouvée : vote d'expulsion ouvert",
+        "non_prouvee" => "Non prouvée : demande refusée",
+        _ => statut ?? "",
     };
 
     private static string Regle(string? regle) => regle switch
@@ -455,7 +557,7 @@
         if (Refuse) return;
         Reseaux = await Depot.EntraideReseauxAsync(jeton, Id, ct);
         Votes = await Depot.ReseauVotesAsync(jeton, Id, ct);
-        if (Onglet is "proposer" or "signalements" or "plaintes")
+        if (Onglet is "proposer" or "signalements" or "plaintes" or "fautes")
         {
             foreach (var r in Reseaux.Lignes)
             {
@@ -465,5 +567,6 @@
         }
         if (Onglet == "signalements") Signalements = await Depot.ReseauSignalementsAsync(jeton, Id, ct);
         if (Onglet == "plaintes") Plaintes = await Depot.ReseauPlaintesAsync(jeton, Id, ct);
+        if (Onglet == "fautes") Fautes = await Depot.ReseauFautesAsync(jeton, Id, ct);
     }
 }

@@ -5,7 +5,8 @@ using System.Text.Json;
 namespace Pharma.Infrastructure.Securite;
 
 /// <summary>
-/// Secrets de l'API du PC serveur (clé des jetons « Jwt:Cle », chaîne de connexion « ConnectionStrings:Pharmacie » avec son mot de passe) rangés
+/// Secrets de l'API du PC serveur (clé des jetons « Jwt:Cle », clé de signature entre serveurs « InterServeurs:Cle », chaîne de connexion
+/// « ConnectionStrings:Pharmacie » avec son mot de passe) rangés
 /// dans UN fichier de la racine des données (secrets-serveur.dat), protégé par <see cref="IProtectionDonnees"/> (DPAPI machine sous Windows) et
 /// dont les droits sont limités (<see cref="FichiersProteges.Restreindre"/> : système, administrateurs, compte qui l'écrit ; le compte du service
 /// de l'API s'y ajoute en lecture quand il est donné). Remplace les variables d'environnement « machine » Jwt__Cle et
@@ -18,11 +19,14 @@ public sealed class SecretsServeurFichier(string chemin, IProtectionDonnees prot
     public const string Usage = "PharmaOfficine.SecretsServeur";
     public const string CleJwt = "Jwt:Cle";
     public const string ChaineConnexion = "ConnectionStrings:Pharmacie";
+    /// <summary>Clé de signature entre les deux serveurs (décision du 2026-11-29), distincte de la clé des jetons ; identique sur les deux serveurs.</summary>
+    public const string CleEntreServeurs = "InterServeurs:Cle";
 
     /// <summary>Clés permises (clé de configuration → nom de la variable d'environnement qu'elles remplacent).</summary>
     public static readonly IReadOnlyDictionary<string, string> Variables = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         [CleJwt] = "Jwt__Cle",
+        [CleEntreServeurs] = "InterServeurs__Cle",
         [ChaineConnexion] = "ConnectionStrings__Pharmacie"
     };
 

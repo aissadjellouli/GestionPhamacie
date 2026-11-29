@@ -141,7 +141,7 @@ public class ImportComptesEcransTests
             // Sans code demandé : refus, rien de créé ; puis UN code pour tout le fichier
             Assert.Equal($"{apercu}&erreur=aucun", (await Poster(ed, apercu, "/actions/comptes/importer",
                 new() { ["apercu"] = reference, ["code"] = "000000", ["envoyer_identifiant"] = "1" })).Headers.Location?.OriginalString);
-            await Poster(ed, apercu, "/actions/code-action", new() { ["retour"] = apercu });
+            await Poster(ed, apercu, "/actions/code-action", new() { ["retour"] = apercu, ["action"] = "editeur" });
             var resultat = (await Poster(ed, apercu, "/actions/comptes/importer",
                 new() { ["apercu"] = reference, ["code"] = Code(codes, "editeur.imp"), ["envoyer_identifiant"] = "1" })).Headers.Location?.OriginalString ?? "";
             Assert.Matches("^/comptes/mot-de-passe-affiche\\?ref=[0-9a-f]{32}&import=1$", resultat);
@@ -180,7 +180,7 @@ public class ImportComptesEcransTests
             Assert.Contains("value=\"7\"", await Texte(ed, "/envoi-codes"));
             Assert.Equal("/envoi-codes?erreur=duree_duree", (await Poster(ed, "/envoi-codes", "/actions/envoi-codes/duree",
                 new() { ["duree_jours"] = "40", ["code"] = "000000" })).Headers.Location?.OriginalString);
-            await Poster(ed, "/envoi-codes", "/actions/code-action", new() { ["retour"] = "/envoi-codes" });
+            await Poster(ed, "/envoi-codes", "/actions/code-action", new() { ["retour"] = "/envoi-codes", ["action"] = "editeur" });
             Assert.Equal("/envoi-codes?ok=duree_enregistree", (await Poster(ed, "/envoi-codes", "/actions/envoi-codes/duree",
                 new() { ["duree_jours"] = "3", ["code"] = Code(codes, "editeur.imp") })).Headers.Location?.OriginalString);
             Assert.Equal(3, await b.ScalaireAsync("SELECT duree_provisoire_jours FROM parametre_envoi_codes"));
@@ -217,7 +217,7 @@ public class ImportComptesEcransTests
             html = await Texte(ed2, regen);
             Assert.Contains("value=\"Mot de passe provisoire expiré\"", html);                     // motif prérempli, modifiable
             Assert.Contains("name=\"envoyer_identifiant\" value=\"1\" checked", html);
-            await Poster(ed2, regen, "/actions/code-action", new() { ["retour"] = regen });
+            await Poster(ed2, regen, "/actions/code-action", new() { ["retour"] = regen, ["action"] = "editeur" });
             courriel.Envoyes.Clear();
             var affiche = (await Poster(ed2, regen, $"/actions/comptes/{un}/mot-de-passe", new()
             {
@@ -241,7 +241,7 @@ public class ImportComptesEcransTests
             // Création unitaire : case décochée (aucun e-mail), téléphone et fournisseur SMS en service : mot de passe envoyé par SMS
             const string creer = "/comptes?action=creer";
             Assert.Contains("Envoyer l'identifiant par e-mail", await Texte(ed2, creer));
-            await Poster(ed2, creer, "/actions/code-action", new() { ["retour"] = creer });
+            await Poster(ed2, creer, "/actions/code-action", new() { ["retour"] = creer, ["action"] = "editeur" });
             courriel.Envoyes.Clear();
             var cree = (await Poster(ed2, creer, "/actions/comptes/creer", new()
             {
@@ -327,7 +327,7 @@ public class ImportComptesEcransTests
             Assert.Contains("id=\"inactivite_editeur\" name=\"inactivite_editeur\" type=\"number\" min=\"5\" max=\"60\" step=\"1\" value=\"15\"", html);
             Assert.Equal("/envoi-codes?erreur=inactivite_editeur", (await Poster(ed, "/envoi-codes", "/actions/envoi-codes/inactivite",
                 new() { ["inactivite_editeur"] = "4", ["inactivite_titulaire"] = "30", ["code"] = "000000" })).Headers.Location?.OriginalString);
-            await Poster(ed, "/envoi-codes", "/actions/code-action", new() { ["retour"] = "/envoi-codes" });
+            await Poster(ed, "/envoi-codes", "/actions/code-action", new() { ["retour"] = "/envoi-codes", ["action"] = "editeur" });
             Assert.Equal("/envoi-codes?ok=inactivite_enregistree", (await Poster(ed, "/envoi-codes", "/actions/envoi-codes/inactivite",
                 new() { ["inactivite_editeur"] = "10", ["inactivite_titulaire"] = "20", ["code"] = Code(codes, "editeur.ina") })).Headers.Location?.OriginalString);
             Assert.Equal("10|20", await b.ScalaireAsync("SELECT inactivite_editeur_minutes || '|' || inactivite_titulaire_minutes FROM parametre_envoi_codes"));

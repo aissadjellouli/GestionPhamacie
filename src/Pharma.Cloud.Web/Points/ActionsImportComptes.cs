@@ -73,7 +73,7 @@ public static class ActionsImportComptes
                 empreintes[p.Key] = BCrypt.Net.BCrypt.HashPassword(p.Value, ComptesDistants.CoutBcrypt);
                 return ValueTask.CompletedTask;
             });
-            var resultat = await depot.ImporterComptesAsync(jeton, codes.Empreinte("action", f["code"].ToString()), ImportComptesCsv.Json(lignes, empreintes), ct);
+            var resultat = await depot.ImporterComptesAsync(jeton, codes.EmpreinteAction(ActionsCode.Editeur, f["code"].ToString()), ImportComptesCsv.Json(lignes, empreintes), ct);
             if (resultat.FirstOrDefault(r => r.Numero is null) is { Statut: { } global })
                 return Results.Redirect($"{retour}&erreur={Cle("import_", global)}");
             if (resultat.Any(r => r.Statut != "ok"))
@@ -98,7 +98,7 @@ public static class ActionsImportComptes
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
             int? jours = int.TryParse(f["duree_jours"].ToString().Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var j) ? j : null;
-            var statut = await depot.EnregistrerDureeProvisoireAsync(ctx.EmpreinteJeton()!, codes.Empreinte("action", f["code"].ToString()), jours, ctx.RequestAborted);
+            var statut = await depot.EnregistrerDureeProvisoireAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Editeur, f["code"].ToString()), jours, ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"{ActionsEnvoiCodes.Page}?ok=duree_enregistree" : $"{ActionsEnvoiCodes.Page}?erreur={Cle("duree_", statut)}");
         }).RequireRateLimiting("code");
     }
@@ -115,7 +115,7 @@ public static class ActionsImportComptes
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
             int? Minutes(string nom) => int.TryParse(f[nom].ToString().Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var m) ? m : null;
-            var statut = await depot.EnregistrerInactiviteAsync(ctx.EmpreinteJeton()!, codes.Empreinte("action", f["code"].ToString()),
+            var statut = await depot.EnregistrerInactiviteAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Editeur, f["code"].ToString()),
                 Minutes("inactivite_editeur"), Minutes("inactivite_titulaire"), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"{ActionsEnvoiCodes.Page}?ok=inactivite_enregistree" : $"{ActionsEnvoiCodes.Page}?erreur={Cle("inactivite_", statut)}");
         }).RequireRateLimiting("code");

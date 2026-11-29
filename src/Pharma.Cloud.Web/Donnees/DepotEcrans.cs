@@ -196,7 +196,7 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         cmd.Parameters.Add(Texte(empreinteCode));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);
-        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.GetInt32(2));
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.IsDBNull(2) ? 0 : r.GetInt32(2));
     }
 
     /// <summary>Mes envois de réglages communs (officines encore rattachées avec le droit « ordres ») : une ligne par officine.</summary>
@@ -336,7 +336,7 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         cmd.Parameters.Add(Texte(empreinteCode));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);
-        return (r.GetString(0), r.GetInt32(1));
+        return (r.GetString(0), r.IsDBNull(1) ? 0 : r.GetInt32(1));
     }
 
     /// <summary>Message à afficher sur les postes d'une officine (texte déjà contrôlé par l'écran, revérifié par la base) ; rend le statut.</summary>
@@ -549,6 +549,42 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         return (string)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
+    // ------------------------------------------------------------------ demandes pour faute grave (script central 060)
+    /// <summary>Demande d'expulsion pour faute grave (membre, droit « reseaux », code de confirmation) ; rend le statut.</summary>
+    public async Task<string> ReseauFauteGraveAsync(string empreinteJeton, Guid officine, Guid entraide, Guid? vise, string? motif, string? faits,
+        string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_titulaire_reseau_faute_grave($1, $2, $3, $4, $5, $6, $7)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(Uuid(entraide));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = vise is { } v ? v : DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+        cmd.Parameters.Add(Texte(motif is { Length: <= 40 } ? motif : null));
+        cmd.Parameters.Add(Texte(faits is { Length: <= 1000 } ? faits : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Demandes pour faute grave déposées par l'officine, avec la décision de l'éditeur (50 au plus).</summary>
+    public Task<TableEcran> ReseauFautesAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_reseau_fautes($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    /// <summary>Éditeur : demandes pour faute grave, les ouvertes d'abord (une page).</summary>
+    public Task<TableEcran> EditeurFautesAsync(string empreinteJeton, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_editeur_reseau_fautes($1, $2, $3)", [Texte(empreinteJeton), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Éditeur : décision « prouvee » ou « non_prouvee » avec son motif (notifiée à l'officine) ; rend le statut.</summary>
+    public async Task<string> EditeurDeciderFauteAsync(string empreinteJeton, long faute, string? decision, string? texte, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_editeur_reseau_faute_decider($1, $2, $3, $4, $5)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = faute, NpgsqlDbType = NpgsqlDbType.Bigint });
+        cmd.Parameters.Add(Texte(decision is "prouvee" or "non_prouvee" ? decision : null));
+        cmd.Parameters.Add(Texte(texte is { Length: <= 1000 } ? texte : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
     // ------------------------------------------------------------------ référentiels proposés par le central, RS3d (script central 051)
     /// <summary>Écarts des référentiels de l'officine (une ligne par référentiel) ; aucune ligne si l'ouverture est refusée (droit « ordres »).</summary>
     public Task<TableEcran> TitulaireReferentielsAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
@@ -563,7 +599,7 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         cmd.Parameters.Add(Texte(empreinteCode));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);
-        return (r.GetString(0), r.GetInt32(1));
+        return (r.GetString(0), r.IsDBNull(1) ? 0 : r.GetInt32(1));
     }
 
     // ------------------------------------------------------------------ éditeur : noms refusés et référence des référentiels (script central 052)
@@ -612,7 +648,7 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         cmd.Parameters.Add(Json(lignesJson));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var statuts = new Dictionary<int, string>();
-        while (await r.ReadAsync(ct)) statuts.TryAdd(r.GetInt32(0), r.GetString(1));
+        while (await r.ReadAsync(ct)) { if (!r.IsDBNull(0)) statuts.TryAdd(r.GetInt32(0), r.GetString(1)); }
         return statuts;
     }
 
@@ -678,7 +714,7 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     {
         await using var cmd = Commande("SELECT inactivite_editeur_minutes, inactivite_titulaire_minutes FROM cloud_ecran_inactivite_lire($1)", empreinteJeton);
         await using var r = await cmd.ExecuteReaderAsync(ct);
-        return await r.ReadAsync(ct) ? (r.GetInt32(0), r.GetInt32(1)) : (15, 30);
+        return await r.ReadAsync(ct) && !r.IsDBNull(0) && !r.IsDBNull(1) ? (r.GetInt32(0), r.GetInt32(1)) : (15, 30);
     }
 
     /// <summary>Inactivité enregistrée (5 à 60 minutes par rôle, code de confirmation) ; rend le statut de la base.</summary>

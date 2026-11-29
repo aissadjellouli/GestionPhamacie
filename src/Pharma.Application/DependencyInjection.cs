@@ -185,7 +185,7 @@ public static class DependencyInjection
         services.AddScoped<SuperAdmin.EnvoiCodeSuperAdmin>(sp => new SuperAdmin.EnvoiCodeSuperAdmin(
             sp.GetRequiredService<SuperAdmin.ICompteSuperAdmin>(), sp.GetRequiredService<Notifications.IEnvoiSms>(),
             sp.GetRequiredService<Notifications.IEnvoiEmail>(), sp.GetRequiredService<Notifications.IProtectionSecret>(),
-            sp.GetService<Notifications.INotificationsDepot>()));
+            sp.GetService<Notifications.INotificationsDepot>(), pharmacie: sp.GetService<Administration.IPharmacie>()));
         services.AddScoped<SuperAdmin.DemanderValidationSuperAdmin>();
         services.AddScoped<SuperAdmin.CreerCompteSuperAdmin>();
         services.AddScoped<SuperAdmin.ListerRestaurations>();
@@ -333,6 +333,8 @@ public static class DependencyInjection
         services.AddSingleton<Reseau.MemoireStockGroupe>();
         services.AddScoped<Reseau.ChercherStockGroupe>();
         services.AddScoped<Reseau.ConsulterConsultationsReseau>();
+        services.AddScoped<Reseau.ConsulterConfirmationGroupe>();
+        services.AddScoped<Reseau.ConfirmerGroupe>();
         // Synchronisation, lot S6 : chargement complet (activation, demande, réactivation, lots manquants)
         services.AddSingleton<Synchronisation.SuiviChargementSync>();
         services.AddScoped<Synchronisation.ChargementCompletSync>();

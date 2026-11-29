@@ -74,7 +74,7 @@
                     <input type="checkbox" name="lu" value="oui" required checked="@Saisie.Choisi("charte", "lu", "oui")" />
                     <span>J'ai lu la charte et je m'engage à la respecter</span>
                 </label>
-                <ChampCode Id="code" Formulaire="charte" Retour="@($"/mes-officines/{Id}/charte?partie=99")" Saisie="@Saisie" />
+                <ChampCode Action="charte" Id="code" Formulaire="charte" Retour="@($"/mes-officines/{Id}/charte?partie=99")" Saisie="@Saisie" />
                 <div class="actions">
                     <button type="submit" class="btn btn-principal">Signer pour cette officine</button>
                 </div>

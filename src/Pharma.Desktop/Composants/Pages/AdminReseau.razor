@@ -4,7 +4,9 @@
 
 @* Réseau d'officines, socle (lot RS1, script 178 ; décisions du titulaire des 2026-11-28 et 2026-11-29) : localisation de la pharmacie et
    adhésion à chaque cercle (groupe du titulaire, réseaux d'entraide, zone), avec ses restrictions. Le partage passe uniquement par le
-   serveur central (pack G). Droit « reseau.regler » ; chaque modification est inscrite au journal (valeur avant et après). Écran fixe. *@
+   serveur central (pack G). Droit « reseau.regler » ; chaque modification est inscrite au journal (valeur avant et après). Écran fixe.
+   Script central 060 (décision M3) : case « Je confirme que cette officine fait partie du groupe du titulaire » ; le groupe n'est actif
+   que si chaque officine du groupe l'a confirmée ; la confirmation s'enregistre au serveur central dès qu'on coche (ou décoche). *@
 <div class="page admin">
     <NavAdmin Actif="admin/reseau" />
 
@@ -116,6 +118,19 @@
                 </fieldset>
             }
             else if (erreur is null) { <Chargement /> }
+            @if (s is not null)
+            {
+                <fieldset class="panneau reseau-confirmation" aria-labelledby="t-confirmation">
+                    <h2 id="t-confirmation">Groupe du titulaire</h2>
+                    <label class="case">
+                        <input type="checkbox" data-champ="groupe_confirme" checked="@(confirmation?.Confirme == true)" disabled="@(confirmation is null || confirmationEnCours)"
+                               @onchange="ChangerConfirmationAsync" />
+                        <span>Je confirme que cette officine fait partie du groupe du titulaire</span>
+                    </label>
+                    <p class="detail" style="margin: 0" role="status" data-champ="groupe_etat">@EtatGroupe()</p>
+                    @if (erreurGroupe is not null) { <div class="erreur" role="alert">@erreurGroupe</div> }
+                </fieldset>
+            }
         }
     </div>
 </div>
@@ -199,6 +214,46 @@
     private bool enCours;
     private string? erreur, message;
 
+    // Script central 060 : confirmation du groupe du titulaire (lue au serveur central ; jamais gardée sur le poste)
+    private ConfirmationGroupeDto? confirmation;
+    private bool confirmationEnCours;
+    private string? erreurGroupe;
+
+    /// <summary>Phrase d'état sous la case : le groupe n'est actif que si chaque officine du groupe a confirmé.</summary>
+    private string EtatGroupe()
+    {
+        const string regle = "Tant que chaque officine du groupe n’a pas confirmé, le groupe n’est pas actif.";
+        if (confirmation is null) return regle;
+        if (confirmation.AutresOfficines == 0) return $"{regle} Aucune autre officine n’est rattachée au même titulaire pour l’instant.";
+        var autres = $"{confirmation.AutresConfirmees} autre(s) officine(s) sur {confirmation.AutresOfficines} ont confirmé";
+        return confirmation.GroupeActif ? $"Groupe actif : chaque officine a confirmé ({autres})."
+            : confirmation.Confirme ? $"{regle} Cette officine a confirmé ; {autres}."
+            : $"{regle} Cette officine n’a pas confirmé ; {autres}.";
+    }
+
+    private async Task ChargerGroupeAsync()
+    {
+        var (g, e) = await Api.ConfirmationGroupeAsync();
+        confirmation = g;
+        // Serveur central injoignable, synchronisation non activée ou option non incluse : la raison est dite, la case reste grisée
+        erreurGroupe = e;
+    }
+
+    private async Task ChangerConfirmationAsync(ChangeEventArgs e)
+    {
+        if (confirmation is null || confirmationEnCours) return;
+        var confirme = e.Value is true;
+        confirmationEnCours = true;
+        erreurGroupe = null;
+        try
+        {
+            var (g, err) = await Api.ConfirmerGroupeAsync(confirme);
+            if (g is not null) confirmation = g;
+            erreurGroupe = err;
+        }
+        finally { confirmationEnCours = false; }
+    }
+
     private static string NomCercle(string c) => c switch
     {
         "groupe" => "Groupe du titulaire",
@@ -220,6 +275,7 @@
         if (!Session.A("reseau.regler")) return;
         (wilayas, _) = await Api.WilayasAsync();
         await ChargerAsync();
+        await ChargerGroupeAsync();
     }
 
     private async Task ChargerAsync()

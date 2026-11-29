@@ -180,20 +180,51 @@ public sealed class ProtectionSmtpCentral
 public interface IEnvoiCourriel
 {
     Task EnvoyerAsync(string adresse, string objet, string texte, CancellationToken ct);
+
+    /// <summary>Envoi d'une nature donnée (code : expire 24 h après l'envoi ; alerte : 60 jours). Par défaut, nature « autre ».</summary>
+    Task EnvoyerAsync(string adresse, string objet, string texte, NatureCourriel nature, CancellationToken ct) =>
+        EnvoyerAsync(adresse, objet, texte, ct);
 }
 
+/// <summary>
+/// Nature d'un e-mail, qui fixe son expiration (en-tête « Expires », RFC 4021, que respecte Outlook ; un e-mail ne se détruit pas chez
+/// le destinataire) : « code » 24 h, « alerte » 60 jours, « autre » (mot de passe provisoire, essai d'envoi, départ d'officine…) aucune.
+/// </summary>
+public enum NatureCourriel { Autre, Code, Alerte }
+
 /// <summary>Envoi par le compte SMTP de l'éditeur (MailKit), TLS obligatoire, certificat du serveur vérifié.</summary>
-public sealed class EnvoiCourrielSmtp(ReglagesSmtpCentral reglages) : IEnvoiCourriel
+public sealed class EnvoiCourrielSmtp(ReglagesSmtpCentral reglages, TimeProvider? horloge = null) : IEnvoiCourriel
 {
-    public async Task EnvoyerAsync(string adresse, string objet, string texte, CancellationToken ct)
+    /// <summary>Nom affiché de l'expéditeur de tout e-mail du central (l'adresse reste celle du compte SMTP réglé).</summary>
+    public const string NomExpediteur = "Tracodex Officine — Serveur central";
+
+    /// <summary>Première ligne du texte de tout e-mail du central.</summary>
+    public const string PremiereLigne = "Envoyé par : le serveur central";
+
+    public static readonly TimeSpan ExpirationCode = TimeSpan.FromHours(24);
+    public static readonly TimeSpan ExpirationAlerte = TimeSpan.FromDays(60);
+
+    public Task EnvoyerAsync(string adresse, string objet, string texte, CancellationToken ct) =>
+        EnvoyerAsync(adresse, objet, texte, NatureCourriel.Autre, ct);
+
+    /// <summary>Message tel qu'il part (expéditeur nommé, première ligne, expiration selon la nature), construit sans envoi.</summary>
+    public static MimeMessage Construire(string expediteur, string adresse, string objet, string texte, NatureCourriel nature, DateTimeOffset maintenant)
+    {
+        var message = new MimeMessage();
+        message.From.Add(new MailboxAddress(NomExpediteur, MailboxAddress.Parse(expediteur).Address));
+        message.To.Add(MailboxAddress.Parse(adresse));
+        message.Subject = objet;
+        message.Body = new TextPart("plain") { Text = PremiereLigne + "\r\n\r\n" + texte };
+        TimeSpan? duree = nature switch { NatureCourriel.Code => ExpirationCode, NatureCourriel.Alerte => ExpirationAlerte, _ => null };
+        if (duree is { } d) message.Headers.Add(HeaderId.Expires, MimeKit.Utils.DateUtils.FormatDate(maintenant + d));
+        return message;
+    }
+
+    public async Task EnvoyerAsync(string adresse, string objet, string texte, NatureCourriel nature, CancellationToken ct)
     {
         // Domaine réservé « .invalid » (RFC 2606, n'existe jamais) : rien ne part (comptes de test et de mesure, 2026-11-22)
         if (AdresseCourriel.Reservee(adresse)) throw new AdresseReserveeException();
-        var message = new MimeMessage();
-        message.From.Add(MailboxAddress.Parse(reglages.Expediteur));
-        message.To.Add(MailboxAddress.Parse(adresse));
-        message.Subject = objet;
-        message.Body = new TextPart("plain") { Text = texte };
+        var message = Construire(reglages.Expediteur, adresse, objet, texte, nature, (horloge ?? TimeProvider.System).GetUtcNow());
         using var client = new SmtpClient { Timeout = 30_000 };
         await client.ConnectAsync(reglages.Hote, reglages.Port, reglages.Securite, ct);
         await client.AuthenticateAsync(reglages.Utilisateur, reglages.MotDePasse, ct);

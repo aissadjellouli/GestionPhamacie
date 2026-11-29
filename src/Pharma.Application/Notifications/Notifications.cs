@@ -26,8 +26,18 @@ public sealed record ModificationReglagesNotification(
     string? SmtpServeur, int SmtpPort, bool SmtpTls, string? SmtpExpediteur, string? SmtpIdentifiant, string? NouveauMotDePasse,
     string? ModemPort, TimeOnly HeureRapport, decimal? SmsSeuilEcart, bool SmsLotBloque, bool SmsSauvegarde, bool SignalerSansDestinataire = true);
 
-/// <summary>Paramètres de connexion passés à l'adaptateur d'envoi, mot de passe déchiffré en mémoire seulement.</summary>
-public sealed record ConnexionSmtp(string Serveur, int Port, bool Tls, string Expediteur, string? Identifiant, string? MotDePasse);
+/// <summary>
+/// Nature d'un e-mail de l'officine, qui fixe son expiration (en-tête « Expires », RFC 4021, que respecte Outlook ; un e-mail ne se
+/// détruit pas chez le destinataire) : « code » 24 h, « alerte » 60 jours, « autre » (bon de commande, essai) aucune.
+/// </summary>
+public enum NatureCourriel { Autre, Code, Alerte }
+
+/// <summary>
+/// Paramètres de connexion passés à l'adaptateur d'envoi, mot de passe déchiffré en mémoire seulement. Nature et nom de l'officine
+/// servent au message : nom affiché de l'expéditeur (« Logiciel de l'officine — nom »), première ligne du texte, expiration.
+/// </summary>
+public sealed record ConnexionSmtp(string Serveur, int Port, bool Tls, string Expediteur, string? Identifiant, string? MotDePasse,
+    NatureCourriel Nature = NatureCourriel.Autre, string? NomOfficine = null);
 
 public sealed record NouveauMessage(
     CanalNotification Canal, long DestinataireId, string Adresse, TypeNotification Type, string? Objet, string Corps, string? CorpsHtml);
@@ -162,8 +172,11 @@ public sealed class NotificationService(INotificationsDepot depot, Administratio
 public sealed record BilanEnvoi(int Envoyes, int Echecs);
 
 public sealed class TraiterFileAttente(INotificationsDepot depot, IEnvoiEmail email, IEnvoiSms sms, IProtectionSecret secrets,
-    IAlertesNonEnvoyees? nonEnvoyees = null, ITraceErreurs? trace = null)
+    IAlertesNonEnvoyees? nonEnvoyees = null, ITraceErreurs? trace = null, Administration.IPharmacie? pharmacie = null)
 {
+    /// <summary>Nature d'un e-mail de la file : tout est une alerte (60 jours), sauf l'essai d'envoi (« test »), sans expiration.</summary>
+    public static NatureCourriel NatureDe(TypeNotification type) => type == TypeNotification.Test ? NatureCourriel.Autre : NatureCourriel.Alerte;
+
     public async Task<BilanEnvoi> ExecuterAsync(DateTime maintenantUtc, CancellationToken ct = default)
     {
         var aEnvoyer = await depot.MessagesAEnvoyerAsync(maintenantUtc, 50, ct);
@@ -187,6 +200,12 @@ public sealed class TraiterFileAttente(INotificationsDepot depot, IEnvoiEmail em
             }
         }
 
+        // Nom de l'officine (réglages de la pharmacie), pour l'expéditeur et la première ligne ; inconnu = « Logiciel de l'officine »
+        string? nomOfficine = null;
+        if (connexion is not null && pharmacie is not null)
+            try { nomOfficine = (await pharmacie.LireAsync(ct)).Nom; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { trace?.Erreur("Nom de l'officine illisible pour l'expéditeur des e-mails", ex); }
+
         int envoyes = 0, echecs = 0;
         foreach (var m in aEnvoyer)
         {
@@ -196,7 +215,8 @@ public sealed class TraiterFileAttente(INotificationsDepot depot, IEnvoiEmail em
                 {
                     if (connexion is null) throw new InvalidOperationException(erreurSmtp ?? "Serveur SMTP non configuré.");
                     // « 3 lot(s) » → « 3 lots », « 1 boîte(s) » → « 1 boîte » (Accord) : textes venus du code et de la base
-                    await email.EnvoyerAsync(connexion, m.Adresse, Accord.Texte(m.Objet ?? "Tracodex Officine"), Accord.Texte(m.Corps),
+                    await email.EnvoyerAsync(connexion with { Nature = NatureDe(m.Type), NomOfficine = nomOfficine }, m.Adresse,
+                        Accord.Texte(m.Objet ?? "Tracodex Officine"), Accord.Texte(m.Corps),
                         m.CorpsHtml is null ? null : Accord.Texte(m.CorpsHtml), ct);
                 }
                 else

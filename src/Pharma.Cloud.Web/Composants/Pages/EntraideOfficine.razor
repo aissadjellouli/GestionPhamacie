@@ -116,7 +116,7 @@
                                     <option value="refuser" selected="@Saisie.Choisi("entraide-repondre", "reponse", "refuser")">Refuser l'entrée</option>
                                 </select>
                             </div>
-                            <ChampCode Id="code-reponse" Formulaire="entraide-repondre" Retour="@RetourPage" Saisie="@Saisie" />
+                            <ChampCode Action="entraide" Id="code-reponse" Formulaire="entraide-repondre" Retour="@RetourPage" Saisie="@Saisie" />
                             <div class="actions">
                                 <button type="submit" class="btn btn-principal">Répondre</button>
                             </div>
@@ -143,7 +143,7 @@
                                     <option value="prive" selected="@Saisie.Choisi("entraide-creer", "visibilite", "prive")">Privé : entrée sur invitation seulement</option>
                                 </select>
                             </div>
-                            <ChampCode Id="code-creer" Formulaire="entraide-creer" Retour="@RetourPage" Saisie="@Saisie" />
+                            <ChampCode Action="entraide" Id="code-creer" Formulaire="entraide-creer" Retour="@RetourPage" Saisie="@Saisie" />
                             <div class="actions">
                                 <button type="submit" class="btn btn-principal">Créer</button>
                             </div>
@@ -165,7 +165,7 @@
                                 <label for="invitation" class="requis">Code d'invitation reçu</label>
                                 <input id="invitation" name="invitation" type="text" maxlength="20" autocomplete="off" placeholder="XXXX-XXXX-XXXX" required />
                             </div>
-                            <ChampCode Id="code-rejoindre" Formulaire="entraide-rejoindre" Retour="@RetourPage" Saisie="@Saisie" />
+                            <ChampCode Action="entraide" Id="code-rejoindre" Formulaire="entraide-rejoindre" Retour="@RetourPage" Saisie="@Saisie" />
                             <div class="actions">
                                 <button type="submit" class="btn btn-principal">Demander l'entrée</button>
                             </div>
@@ -226,7 +226,7 @@
                                             }
                                         </select>
                                     </div>
-                                    <ChampCode Id="@($"code-{action}")" Formulaire="@action" Retour="@RetourPage" Saisie="@Saisie" />
+                                    <ChampCode Action="entraide" Id="@($"code-{action}")" Formulaire="@action" Retour="@RetourPage" Saisie="@Saisie" />
                                     <div class="actions">
                                         <button type="submit" class="btn @classe">@bouton</button>
                                     </div>

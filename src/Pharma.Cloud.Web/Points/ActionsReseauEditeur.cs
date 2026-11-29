@@ -25,7 +25,7 @@ public static class ActionsReseauEditeur
             [Microsoft.AspNetCore.Mvc.FromForm] string? code, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
-            var statut = await depot.AjouterNomRefuseAsync(ctx.EmpreinteJeton()!, libelle?.Trim(), categorie, codes.Empreinte("action", code), ctx.RequestAborted);
+            var statut = await depot.AjouterNomRefuseAsync(ctx.EmpreinteJeton()!, libelle?.Trim(), categorie, codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"{PageNoms}?ok=nomrefuse_ajoute" : $"{PageNoms}?erreur={Cle("nomrefuse_", statut)}");
         }).RequireRateLimiting("code");
 
@@ -33,7 +33,7 @@ public static class ActionsReseauEditeur
             HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
-            var statut = await depot.RetirerNomRefuseAsync(ctx.EmpreinteJeton()!, forme, codes.Empreinte("action", code), ctx.RequestAborted);
+            var statut = await depot.RetirerNomRefuseAsync(ctx.EmpreinteJeton()!, forme, codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"{PageNoms}?ok=nomrefuse_retire" : $"{PageNoms}?erreur={Cle("nomrefuse_", statut)}");
         }).RequireRateLimiting("code");
 
@@ -41,7 +41,7 @@ public static class ActionsReseauEditeur
             HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
-            var (statut, _) = await depot.PublierReferenceAsync(ctx.EmpreinteJeton()!, source, codes.Empreinte("action", code), ctx.RequestAborted);
+            var (statut, _) = await depot.PublierReferenceAsync(ctx.EmpreinteJeton()!, source, codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"{PageReference}?ok=reference_publiee" : $"{PageReference}?erreur={Cle("reference_", statut)}");
         }).RequireRateLimiting("code");
     }

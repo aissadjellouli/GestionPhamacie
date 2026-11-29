@@ -96,7 +96,7 @@
                 <dt>Modifié le</dt>
                 <dd>@Rubriques.Afficher("modifie_le", Valeur("modifie_le"))</dd>
             </dl>
-            <DemandeCode Retour="/envoi-codes" />
+            <DemandeCode Action="editeur" Retour="/envoi-codes" />
             @* Script central 040 : durée de vie d'un mot de passe provisoire non utilisé (création, import, console, remise à zéro) *@
             <form method="post" action="actions/envoi-codes/duree" class="formulaire-duree" aria-labelledby="t-duree">
                 <AntiforgeryToken />

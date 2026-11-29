@@ -107,6 +107,22 @@ function Get-EmpreinteJeton([string]$Cle) {
     return (($mac[0..7] | ForEach-Object { $_.ToString("x2") }) -join "")
 }
 
+# Clé de signature entre serveurs (InterServeurs__Cle, décision du 2026-11-29), distincte de la clé des jetons : même contrôle (saisie MASQUÉE,
+# jamais affichée ni écrite, empreinte comparée à celle du principal ; « Pharma.Api.exe --empreinte-jeton » l'affiche sur la seconde ligne).
+# $CleJetons : la clé des jetons déjà saisie ; la clé entre serveurs doit en être différente. Retourne la clé (en mémoire seulement).
+function Read-CleInterServeursControlee([string]$EmpreintePrincipal, [string]$CleJetons) {
+    if ($EmpreintePrincipal -notmatch '^[0-9a-f]{16}$') { throw "Empreinte de la clé entre serveurs du principal invalide : 16 caractères hexadécimaux en minuscules (Pharma.Api.exe --empreinte-jeton sur le principal, seconde ligne)." }
+    $cle = Read-MotDePasse "Clé entre serveurs du principal (InterServeurs__Cle, 64 caractères au moins ; la saisie n'est pas affichée)"
+    if ($cle.Length -lt 64) { throw "Clé entre serveurs trop courte (64 caractères au moins) : installation arrêtée." }
+    if ($cle -ceq $CleJetons) { throw "La clé entre serveurs doit être DIFFÉRENTE de la clé des jetons : installation arrêtée." }
+    $locale = Get-EmpreinteJeton $cle
+    if ($locale -ne $EmpreintePrincipal) {
+        throw "Clé entre serveurs DIFFÉRENTE de celle du principal (empreinte saisie $locale, principal $EmpreintePrincipal) : ressaisir la clé exacte du coffre. Installation arrêtée."
+    }
+    Write-Host "Clé entre serveurs identique à celle du principal (empreinte $locale)."
+    return $cle
+}
+
 # Contrôle d'installation du 2e serveur (docs/second-serveur-local.md) : la clé des jetons est saisie MASQUÉE (jamais affichée, jamais écrite
 # dans un fichier ni dans un journal), son empreinte est comparée à celle du principal ; si elle diffère, l'installation s'arrête (throw).
 # $EmpreintePrincipal : affichée sur le principal par « Pharma.Api.exe --empreinte-jeton ». Retourne la clé (en mémoire seulement).

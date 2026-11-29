@@ -7,6 +7,7 @@
 <div class="champ champ-code">
     <input type="hidden" name="formulaire" value="@Formulaire" />
     <input type="hidden" name="retour" value="@Retour" />
+    <input type="hidden" name="action" value="@Action" />
     <label for="@Id" class="requis">@Libelle</label>
     <div class="champ-code-ligne">
         <input id="@Id" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required aria-describedby="@(Indication is null ? null : $"{Id}-aide")" />
@@ -25,6 +26,8 @@
     [Parameter, EditorRequired] public string Formulaire { get; set; } = "";
     /// <summary>Adresse de la page où revenir après l'envoi (chemin et requête locaux, sans texte saisi).</summary>
     [Parameter, EditorRequired] public string Retour { get; set; } = "";
+    /// <summary>Action du code (liste fermée ActionsCode : charte, reseau, entraide, vote, plainte, faute_grave, retrait, ordre, referentiel, reglages, editeur) ; le code ne vaut que pour elle.</summary>
+    [Parameter, EditorRequired] public string Action { get; set; } = "";
     [Parameter] public SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
     [Parameter] public string Libelle { get; set; } = "Code de confirmation reçu";
 

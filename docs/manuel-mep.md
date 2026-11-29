@@ -197,7 +197,7 @@ Détail : mise-en-production.md, « Services Windows ».
 | --- | --- | --- | --- |
 | `ConnectionStrings:Pharmacie` | oui | `Host=localhost;Port=5432;Database=<base>;Username=pharma_app;Password=<mot de passe>` | Connexion à la base. Pas de caractère « ; » dans le mot de passe. **Fichier protégé** `secrets-serveur.dat` (A21), plus de variable machine |
 | `Jwt:Cle` | oui | 64 caractères minimum, aléatoire | Signature des connexions. Même valeur sur les deux serveurs (chapitre C). **Fichier protégé** (A21) |
-| `Jwt__DureeSansPosteHeures` | non | absent (= 12 h) | Durée du jeton de la page mobile (aucun poste lié) ; à fixer par le titulaire |
+| `Jwt__DureeSansPosteHeures` | non | absent (= 2 h) | Durée du jeton de la page mobile (aucun poste lié) : 2 h par défaut (décision du titulaire du 2026-11-29) ; le jeton d'un poste reste à 12 h |
 | `Chifa__DossierExport` | oui | `<dossier d'export de CHIFA-Officine sur ce PC>` | Par défaut `D:\CHIFA_OFFICINE\CNAS_SIGNED` : **à remplacer** |
 | `Ged__Dossier` | non | `C:\ProgramData\PharmaOfficine\GED` (défaut) | Dossier de tous les documents |
 | `Ged__RetentionSauvegardesJours` | non | `7` (défaut) | Conservation (en jours) des copies de base dans `GED\Sauvegardes`, si le titulaire n'a pas fixé la sienne (Administration, Sauvegardes). Distinct du nombre de sauvegardes gardées sur le disque externe (14 par défaut) |
@@ -1078,6 +1078,10 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
 
 - [ ] **C-08 — Relever l'empreinte de la clé des jetons** : `Pharma.Api.exe --empreinte-jeton` (16 caractères, jamais la clé). **Où** : PC
   serveur. À noter pour C-13. Détail : procedure-deux-serveurs.md § 2.5 ; MEP § C 7.
+  **Clé entre serveurs** (décision du 2026-11-29, `InterServeurs:Cle`, distincte de la clé des jetons) : la commande affiche une seconde ligne
+  (empreinte de cette clé, ou « absente : transition »). Sur le principal : `Pharma.Api.exe --definir-secret InterServeurs:Cle` (64 caractères
+  aléatoires au moins, différents de `Jwt:Cle`, valeur sur l'entrée standard, copie au coffre), redémarrer le service, noter l'empreinte pour
+  `-EmpreinteCleInterServeursPrincipal` (C-13). La même clé va sur les deux serveurs.
 
 - [ ] **C-09 — Exporter la clé de scellement.** **Qui** : titulaire, dans l'application. Administration, 2e serveur, **Clé de scellement** :
   mot de passe de 12 caractères au moins (deux fois), dossier de la clé USB, « Exporter la clé ». Fichier `cle-scellement-AAAAMMJJ-<empreinte>.pocle`.
@@ -1089,6 +1093,9 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
   - `ConnectionStrings:Pharmacie` (fichier protégé, comme A21) : `Host=localhost`, même compte `pharma_app`, même mot de passe.
   - `Jwt:Cle` : **la même valeur** que le principal (transmise au coffre, jamais par courriel) ; enregistrée dans le fichier protégé et contrôlée
     par C-13 (`-EmpreinteJetonPrincipal`), contrôle possible ensuite avec `verifier-second-serveur.ps1`.
+  - `InterServeurs:Cle` (décision du 2026-11-29) : **la même valeur** que le principal (secret distinct de `Jwt:Cle`, au coffre) ; enregistrée dans
+    le fichier protégé par C-13 (`-EmpreinteCleInterServeursPrincipal`). Sans elle sur les deux serveurs, la signature entre serveurs reste
+    dérivée de `Jwt:Cle` (avertissement au journal) ; avec elle sur un seul, les deux serveurs ne se reconnaissent plus.
   - `Chifa__DossierExport` : propre à ce PC. **Ne pas** régler `AutoriserHttpReseau`. Clé ≥ 64 caractères (`Pharma.Api.exe --verifier-secrets`, comme A21).
   - Détail : MEP § C 7 ; procedure-deux-serveurs.md § 3.1.
 

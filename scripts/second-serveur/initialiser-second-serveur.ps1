@@ -20,6 +20,12 @@
     aux administrateurs et au compte du service) par « Pharma.Api.exe --definir-secret Jwt:Cle » (valeur transmise par l'entrée standard) :
     jamais en variable d'environnement, jamais en argument, jamais dans un fichier lisible. Ce PC ne doit avoir AUCUNE session Windows d'employé
     (docs/mise-en-production.md, « Secrets du serveur »).
+    Clé entre serveurs (InterServeurs__Cle, décision du 2026-11-29 : secret DISTINCT de la clé des jetons, qui signe les échanges entre les deux
+    serveurs ; identique sur les deux) : même traitement, juste après la clé des jetons, contrôlée par son empreinte
+    (-EmpreinteCleInterServeursPrincipal, seconde ligne de « Pharma.Api.exe --empreinte-jeton » sur le principal) puis enregistrée par
+    « Pharma.Api.exe --definir-secret InterServeurs:Cle ». Sans ce paramètre (principal qui n'a pas encore la clé : transition), rien n'est
+    posé et la signature reste dérivée de la clé des jetons avec un avertissement au journal ; si le principal a la clé et pas ce PC, les deux
+    serveurs ne se reconnaissent plus : poser la clé sur les deux avant de démarrer.
     -Essai : n'arrête rien, n'écrit rien ; contrôle et affiche ce qui serait fait.
 
 .EXAMPLE
@@ -37,6 +43,7 @@ param(
     [string]$ServiceApi      = "PharmaOfficine API",
     [string]$FichierCle      = "",                     # export .pocle de la clé de scellement (clé USB du coffre)
     [Parameter(Mandatory)] [string]$EmpreinteJetonPrincipal,   # 16 caractères, affichés sur le principal par « Pharma.Api.exe --empreinte-jeton »
+    [string]$EmpreinteCleInterServeursPrincipal = "",  # 16 caractères, seconde ligne de « Pharma.Api.exe --empreinte-jeton » sur le principal ; vide : transition (pas de clé entre serveurs)
     [string]$CompteService   = "",                     # compte Windows du service de l'API s'il n'est pas LocalSystem (ex. « NT SERVICE\PharmaOfficine API »)
     [switch]$Essai
 )
@@ -66,11 +73,16 @@ if ($FichierCle -and -not (Test-Path $FichierCle)) { throw "Fichier de clé intr
 
 # Clé des jetons : contrôle bloquant AVANT toute modification (aussi en -Essai : lecture seule, la clé reste en mémoire)
 $cleJetons = Read-CleJetonsControlee $EmpreinteJetonPrincipal
+# Clé entre serveurs : même contrôle bloquant, avant toute modification
+$cleInterServeurs = $null
+if ($EmpreinteCleInterServeursPrincipal) { $cleInterServeurs = Read-CleInterServeursControlee $EmpreinteCleInterServeursPrincipal $cleJetons }
+else { Write-Warning "Aucune clé entre serveurs (InterServeurs__Cle) posée : la signature entre les deux serveurs reste dérivée de la clé des jetons (transition). Si le principal a déjà cette clé, relancer avec -EmpreinteCleInterServeursPrincipal : sinon les deux serveurs ne se reconnaîtront pas." }
 
 $horodatage = "{0:yyyyMMdd_HHmmss}" -f (Get-Date)
 $ancien = "{0}_avant_second_{1}" -f $DossierDonnees.TrimEnd('\'), $horodatage
 if ($Essai) {
     Write-Etape $mode "Clé des jetons contrôlée (empreinte identique) puis enregistrée dans le fichier protégé des secrets (Pharma.Api.exe --definir-secret Jwt:Cle)."
+    if ($cleInterServeurs) { Write-Etape $mode "Clé entre serveurs contrôlée (empreinte identique) puis enregistrée dans le même fichier (Pharma.Api.exe --definir-secret InterServeurs:Cle)." }
     Write-Etape $mode "Service « $ServiceApi » arrêté, démarrage automatique et relance sur erreur (démarré à la fin si SecondServeur:AutreServeur est déjà réglé : voir le message final)."
     Write-Etape $mode "Service $ServicePg arrêté ; $DossierDonnees renommé en $ancien (gardé)."
     Write-Etape $mode "pg_basebackup -h $Principal -U $RoleReplication -S $Slot -X stream -R -D $DossierDonnees (mot de passe de $RoleReplication demandé) ; application_name=$Slot ajouté à primary_conninfo (réplication synchrone)."
@@ -92,6 +104,14 @@ $cleJetons | & $exeApi @argumentsSecret
 if ($LASTEXITCODE -ne 0) { throw "Clé des jetons non enregistrée (Pharma.Api.exe --definir-secret, code $LASTEXITCODE) : rien d'autre n'a été modifié." }
 $cleJetons = $null
 Write-Host "Clé des jetons enregistrée dans le fichier protégé des secrets (empreinte contrôlée)."
+if ($cleInterServeurs) {
+    $argumentsInter = @("--definir-secret", "InterServeurs:Cle")
+    if ($CompteService) { $argumentsInter += @("--compte-service", $CompteService) }
+    $cleInterServeurs | & $exeApi @argumentsInter
+    if ($LASTEXITCODE -ne 0) { throw "Clé entre serveurs non enregistrée (Pharma.Api.exe --definir-secret, code $LASTEXITCODE) : rien d'autre n'a été modifié, sauf la clé des jetons déjà enregistrée." }
+    $cleInterServeurs = $null
+    Write-Host "Clé entre serveurs enregistrée dans le fichier protégé des secrets (empreinte contrôlée)."
+}
 
 # 2. API de secours en veille
 if (Get-Service $ServiceApi -ErrorAction SilentlyContinue) {

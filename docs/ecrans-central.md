@@ -436,6 +436,24 @@ recherche au comptoir, les réglages locaux du partage et les notifications.
   `plainte-porter` ; `/actions/dossiers-reseau/{dossier}/decision` ; refus et décisions au journal des accès (`reseau_vote`,
   `reseau_plainte`, `reseau_dossier`) et au journal de l'officine.
 
+### Faute grave et résultats de vote (écrans, réalisé en local le 2026-11-29, scripts centraux 058 à 060)
+
+| Écran | Route | Rôle |
+|---|---|---|
+| Faute grave (5e onglet de « Votes, signalements et plaintes ») | `/mes-officines/{officine}/entraide-votes?onglet=fautes` | titulaire, droit « Réseaux d'officines » |
+| Fautes graves (bouton depuis « Dossiers réseau » ; l'onglet « Dossiers réseau » reste surligné) | `/fautes-reseau` | éditeur |
+
+- **Faute grave, membre** : suivi des demandes de l'officine (fonction `cloud_ecran_titulaire_reseau_fautes`) puis formulaire (fonction `cloud_ecran_titulaire_reseau_faute_grave`) : réseau, membre visé, motif en liste fermée
+  (divulgation des données, usurpation d'identité, fraude ou falsification), faits (10 à 500 caractères, sans balise), code de confirmation (`ChampCode`), saisie gardée après un refus (`SaisiesGardees`, formulaire « faute-grave »).
+  Action `/actions/mes-officines/{officine}/faute-grave`. Succès : « Demande transmise à l'éditeur ; le vote ne s'ouvrira que si la faute est prouvée. »
+- **Faute grave, éditeur** : liste paginée (20 par page, ouvertes d'abord, fonction `cloud_ecran_editeur_reseau_fautes`) et décision « prouvée » ou « non prouvée » avec un motif de 5 à 300 caractères et le code de confirmation
+  (fonction `cloud_ecran_editeur_reseau_faute_decider`, action `/actions/fautes-reseau/{faute}/decision`, rôle éditeur revérifié). La page est dans la liste fermée de l'éditeur (`SessionsEcrans`).
+- **Messages** : `vote_rappel` (expulsion sans rappel à l'ordre : utiliser la demande pour faute grave), `vote_intitule_indisponible` et `entraide_intitule_indisponible` (« Cet intitulé n'est pas disponible. », remplacent `nom_officine` et
+  `nom_pris`), `faute_*` (membre : reseau, petit, vise, motif, texte, deja_ouverte), `fautediteur_*` (éditeur : faute, decision, texte, reseau).
+- **Votes** : sous 4 votants possibles, « Adopté » ou « Rejeté » seulement (colonnes `pour`, `contre`, `abstentions` NULL, jamais lues comme entiers) ; plainte reçue : « Non communiquée » pour la pharmacie plaignante ;
+  motif d'un vote d'expulsion « Faute grave » ; suivi des fautes : colonne `motif_faute`. Les lectures d'entiers non nuls de `DepotEcrans` (ordres, retraits, références, import) sont tolérantes au NULL.
+- **Non vérifié sans base** : les rendus (captures clair et sombre, 0 px de défilement à 1366×768 et 1536×890) et les appels réels aux fonctions 058 à 060 sont à faire par la session principale.
+
 ## 3 sexdecies. Droit « Réseaux d'officines » (réalisé en local le 2026-11-29, script central 055)
 
 - Les écrans des réseaux (Réseaux d'officines, Charte, Réseaux d'entraide, Réseaux publics, Votes, signalements et plaintes) exigent le
@@ -505,6 +523,42 @@ Rendu statique, aucun JavaScript nouveau.
   « Signer » n'apparaissent qu'à la dernière partie ; la base refuse la signature si toutes les parties n'ont pas été affichées par CE
   compte pour CETTE officine (`charte_non_lue`) ou si 2 minutes (réglage) ne se sont pas écoulées depuis le premier affichage ou 15 secondes sur la dernière partie ; la partie suivante n'est affichée qu'après 15 secondes sur la précédente (message « Prenez le temps de lire cette partie »)
   (`charte_lecture_trop_rapide`, « signature possible à partir de HH:MM »).
+
+## 3 novodecies. Code réservé à l'action, objet du mail, expéditeur et expiration (réalisé en local le 2026-11-29, aucun changement de SQL)
+
+Liste fermée d'actions (`Codes/ActionsCode.cs`) : chaque demande de code porte une action. Le bouton « Envoyer un code »
+(`ChampCode`, `DemandeCode`, `FormulaireAction`, et le bouton de `ReglagesCommuns`) envoie l'action dans un champ caché `action` vers
+`actions/code-action`, qui la valide contre la liste : une valeur absente ou inconnue est refusée (« Action inconnue : le code n'a pas été
+envoyé. », rien ne part). Un test lit toutes les pages et vérifie que chaque champ de code porte une action de la liste.
+
+| Action (`action`) | Où | Objet du mail |
+|---|---|---|
+| `connexion` | connexion (route dédiée, objet inchangé) | Code de connexion |
+| `charte` | signature de la charte | Code pour signer la charte des réseaux |
+| `reseau` | adhésion à un réseau par défaut, départ | Code pour rejoindre ou quitter un réseau |
+| `entraide` | créer, demander, quitter, inviter, rejoindre, répondre (réseaux d'entraide) | Code pour une action d'entraide |
+| `vote` | proposer un vote, voter, répondre | Code pour voter |
+| `plainte` | porter plainte | Code pour déposer une plainte |
+| `faute_grave` | demande pour faute grave | Code pour une demande pour faute grave |
+| `retrait` | retrait d'une officine du compte | Code pour retirer une officine de votre compte |
+| `ordre` | ordre et message envoyés à l'officine | Code pour confirmer un ordre envoyé à l'officine |
+| `referentiel` | envoi des référentiels à l'officine | Code pour confirmer l'envoi des référentiels à l'officine |
+| `reglages` | réglages communs | Code pour confirmer des réglages communs |
+| `editeur` | comptes, codes d'activation, certificats, serveurs, dossiers et fautes graves (décisions), noms refusés, référentiels, envoi des codes | Code pour une action de l'éditeur |
+
+- **Texte du mail** : « Envoyé par : le serveur central », puis l'action rappelée, l'officine concernée (nom lu en base dans la liste des
+  officines du compte, à partir de l'identifiant d'officine de l'adresse de retour ; jamais pris dans l'adresse e-mail ; ligne absente si
+  inconnu, par exemple pour l'éditeur), la validité de 5 minutes, l'usage unique pour cette seule action, et la consigne « si vous n'êtes
+  pas à l'origine de cette demande, ne communiquez ce code à personne et prévenez l'éditeur ». Mode fichier (développement) : le fichier
+  indique aussi l'action et l'officine. Les SMS restent indisponibles (aucun texte SMS).
+- **Code réservé à l'action** : l'empreinte HMAC est calculée sur `action:<clé>|code` à la création (action du formulaire) comme à la
+  vérification (action de la route soumise, jamais une valeur libre) ; la base garde l'objet `action`. Un code demandé pour une action est
+  refusé (« faux ») sur une autre : « Code de confirmation incorrect, ou demandé pour une autre action : demandez-en un nouveau ici. »
+  (la base ne distingue pas les deux cas). La connexion garde l'objet `connexion`.
+- **Expéditeur** : nom affiché « Tracodex Officine — Serveur central » (l'adresse reste celle du compte SMTP réglé).
+- **Expiration** : en-tête `Expires` (RFC 4021, respecté par Outlook) 24 h après l'envoi pour un code ; 60 jours pour une alerte (aucune
+  alerte n'est envoyée par le central aujourd'hui) ; aucune pour les autres e-mails (mot de passe provisoire, essai d'envoi, départ
+  d'officine). Les e-mails ne sont pas détruits chez le destinataire.
 
 ## 4. Actions de l'éditeur
 

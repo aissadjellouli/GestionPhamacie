@@ -28,7 +28,7 @@
             <p class="detail">Effet immédiat : plus aucun écran de cette officine depuis votre compte ; vos ordres encore en attente pour elle sont
                 annulés. Rien ne change dans l'officine elle-même. Pour la rattacher de nouveau, il faudra un nouveau code tiré sur son poste
                 (Administration › Synchronisation › Accès à distance).</p>
-            <DemandeCode Retour="@($"/mes-officines/{Id}/retirer")" />
+            <DemandeCode Action="retrait" Retour="@($"/mes-officines/{Id}/retirer")" />
             <form method="post" action="@($"actions/mes-officines/{Id}/retrait")" class="formulaire-action">
                 <AntiforgeryToken />
                 <div class="champ">

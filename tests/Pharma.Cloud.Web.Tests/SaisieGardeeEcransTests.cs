@@ -226,9 +226,9 @@ public class SaisieGardeeEcransTests
         var (ctx, saisies) = Requete(7, ("formulaire", "entraide-creer"), ("retour", "/x"), ("intitule", "Pharmacie Les Oliviers"), ("visibilite", "prive"),
             ("code", "123456"), ("__RequestVerificationToken", "jeton"));
 
-        var url = Url(await Filtrer(ctx, $"/mes-officines/{Officine}/entraide?onglet=nouveau&erreur=entraide_nom_pris"));
+        var url = Url(await Filtrer(ctx, $"/mes-officines/{Officine}/entraide?onglet=nouveau&erreur=entraide_intitule_indisponible"));
 
-        Assert.Matches($@"^/mes-officines/{Officine}/entraide\?onglet=nouveau&erreur=entraide_nom_pris&s=[0-9a-f]{{32}}$", url);
+        Assert.Matches($@"^/mes-officines/{Officine}/entraide\?onglet=nouveau&erreur=entraide_intitule_indisponible&s=[0-9a-f]{{32}}$", url);
         Assert.DoesNotContain("Oliviers", url);
         Assert.DoesNotContain("123456", url);
         var reference = Regex.Match(url, "s=([0-9a-f]{32})").Groups[1].Value;
@@ -263,7 +263,7 @@ public class SaisieGardeeEcransTests
     public async Task Reussite_oublie_la_saisie_et_ne_change_pas_l_adresse()
     {
         var (ctx, saisies) = Requete(7, ("formulaire", "entraide-creer"), ("intitule", "Mon réseau"));
-        var refus = Url(await Filtrer(ctx, $"/mes-officines/{Officine}/entraide?erreur=entraide_nom_pris"));
+        var refus = Url(await Filtrer(ctx, $"/mes-officines/{Officine}/entraide?erreur=entraide_intitule_indisponible"));
         var reference = Regex.Match(refus, "s=([0-9a-f]{32})").Groups[1].Value;
         Assert.NotSame(SaisieLue.Aucune, saisies.Lire(reference, 7, Page));
 
@@ -359,7 +359,7 @@ public class SaisieGardeeEcransTests
     [Fact]
     public void Formulaires_du_central_gardent_leur_saisie_sans_texte_dans_l_adresse_et_sans_bouton_de_code_en_haut()
     {
-        var convertis = new[] { "CharteReseau", "ReseauxOfficine", "EntraideOfficine", "EntraideListe", "EntraideVotes", "ReferentielsOfficine", "NomsRefuses", "ReferenceReferentiels", "DossiersReseau" };
+        var convertis = new[] { "CharteReseau", "ReseauxOfficine", "EntraideOfficine", "EntraideListe", "EntraideVotes", "ReferentielsOfficine", "NomsRefuses", "ReferenceReferentiels", "DossiersReseau", "FautesReseau" };
         foreach (var nom in convertis)
         {
             var page = Pages(nom);
@@ -381,6 +381,9 @@ public class SaisieGardeeEcransTests
         Assert.Contains("Saisie.Texte(\"noms-refuses-ajouter\", \"libelle\")", Pages("NomsRefuses"));
         Assert.Contains("Saisie.Texte(\"reference-publier\", \"source\")", Pages("ReferenceReferentiels"));
         Assert.Contains("Saisie.Texte(\"dossier-decision\", \"texte\")", Pages("DossiersReseau"));
+        // Script central 060 : faute grave (membre) et décision de l'éditeur
+        Assert.Contains("Saisie.Texte(\"faute-grave\", \"faits\")", Pages("EntraideVotes"));
+        Assert.Contains("Saisie.Texte(\"faute-decision\", \"texte\")", Pages("FautesReseau"));
         // Jamais gardés : le code d'invitation se ressaisit (aucune valeur relue dans son champ)
         var entraide = Pages("EntraideOfficine");
         Assert.DoesNotMatch("name=\"invitation\"[^>]*value=", entraide);
@@ -447,6 +450,7 @@ public class SaisieGardeeEcransTests
         var points = Directory.GetFiles(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Points"), "*.cs")
             .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"MapPost\(""(/[^""]+)""").Select(m => m.Groups[1].Value)).ToList();
         Assert.Contains("/dossiers-reseau/{dossier:long}/decision", points);
+        Assert.Contains("/fautes-reseau/{faute:long}/decision", points);
         foreach (var route in points)
         {
             var chemin = "/actions" + Exemple(route);
@@ -464,6 +468,7 @@ public class SaisieGardeeEcransTests
     [InlineData("/officines/5b0c2f4e-1d2a-4c3b-9e8f-0a1b2c3d4e5f/autre")]
     [InlineData("/actions/officines/5b0c2f4e-1d2a-4c3b-9e8f-0a1b2c3d4e5f/autre")]
     [InlineData("/actions/dossiers-reseau/abc/decision")]
+    [InlineData("/actions/fautes-reseau/abc/decision")]
     [InlineData("/comptes/autre")]
     public void Chemin_inconnu_refuse_a_l_editeur(string chemin) => Assert.Equal("/acces-refuse", ControleAcces.Redirection(chemin, Editeur));
 

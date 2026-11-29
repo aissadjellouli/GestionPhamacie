@@ -32,10 +32,20 @@ public sealed class CodesSecondFacteur
         if (c is not { Length: 6 } || !c.All(char.IsAsciiDigit)) return null;
         return Convert.ToHexStringLower(HMACSHA256.HashData(cle, Encoding.UTF8.GetBytes(objet + "|" + c)));
     }
+
+    /// <summary>
+    /// Empreinte d'un code RÉSERVÉ à une action de la liste fermée (<see cref="ActionsCode"/>) : objet « action:&lt;clé&gt; » ; null si
+    /// l'action est inconnue (le code est alors refusé) ou si le code n'a pas la forme de 6 chiffres. La connexion garde « connexion ».
+    /// </summary>
+    public string? EmpreinteAction(string? action, string? code) =>
+        ActionsCode.Trouver(action) is { } a ? Empreinte(ActionsCode.ObjetEmpreinte(a.Cle), code) : null;
 }
 
-/// <summary>Destinataire d'un code (contact du compte, rendu par la base pour l'envoi seulement).</summary>
-public sealed record DestinataireCode(string Identifiant, string? Email, string? Telephone);
+/// <summary>
+/// Destinataire d'un code (contact du compte, rendu par la base pour l'envoi seulement) et contexte du code (action, officine) ;
+/// sans contexte, le code est celui de la connexion.
+/// </summary>
+public sealed record DestinataireCode(string Identifiant, string? Email, string? Telephone, ContexteCode? Contexte = null);
 
 /// <summary>Envoi d'un code de second facteur. Jamais le code dans un journal ni sur la console.</summary>
 public interface IEnvoiCodeDistant
@@ -62,9 +72,12 @@ public sealed class EnvoiCodeFichier(string dossier, TimeProvider horloge) : IEn
         var chemin = Path.Combine(dossier, destinataire.Identifiant + ".txt");
         if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(chemin)), Path.GetFullPath(dossier).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Chemin du code hors du dossier des codes.", nameof(destinataire));
+        var contexte = destinataire.Contexte ?? ContexteCode.Connexion;
         await File.WriteAllTextAsync(chemin,
             $"Code de second facteur des écrans du central (DÉVELOPPEMENT) : {code}{Environment.NewLine}" +
-            $"Écrit le {horloge.GetLocalNow():yyyy-MM-dd HH:mm:ss}, valable 5 minutes, usage unique.{Environment.NewLine}", ct);
+            $"Action : {contexte.Action.Libelle} ({contexte.Action.Cle}){Environment.NewLine}" +
+            (TexteCode.NomPropre(contexte.NomOfficine) is { } nom ? $"Officine : {nom}{Environment.NewLine}" : "") +
+            $"Écrit le {horloge.GetLocalNow():yyyy-MM-dd HH:mm:ss}, valable 5 minutes, usage unique, pour cette seule action.{Environment.NewLine}", ct);
     }
 }
 
@@ -73,18 +86,13 @@ public sealed class EnvoiCodeCourriel(IEnvoiCourriel courriel) : IEnvoiCodeDista
 {
     public string Canal => "email";
 
-    public Task EnvoyerAsync(DestinataireCode destinataire, string code, CancellationToken ct) =>
-        destinataire.Email is { Length: > 0 } adresse
-            ? courriel.EnvoyerAsync(adresse, "Code de connexion aux écrans du central",
-                $"""
-                Bonjour,
-
-                Votre code : {code}
-                Il est valable 5 minutes et ne sert qu'une fois.
-
-                Si vous n'êtes pas à l'origine de cette demande, ne communiquez ce code à personne et prévenez l'éditeur.
-                """, ct)
-            : throw new InvalidOperationException("Compte sans adresse e-mail.");
+    public Task EnvoyerAsync(DestinataireCode destinataire, string code, CancellationToken ct)
+    {
+        if (destinataire.Email is not { Length: > 0 } adresse) throw new InvalidOperationException("Compte sans adresse e-mail.");
+        var contexte = destinataire.Contexte ?? ContexteCode.Connexion;
+        // Courriel de code : expire 24 h après l'envoi (en-tête Expires)
+        return courriel.EnvoyerAsync(adresse, TexteCode.Objet(contexte), TexteCode.Corps(contexte, code), NatureCourriel.Code, ct);
+    }
 }
 
 /// <summary>SMS : interface prévue, AUCUN fournisseur retenu ; chaque envoi est refusé (message clair et journal des accès).</summary>

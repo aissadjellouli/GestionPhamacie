@@ -138,11 +138,11 @@ public class JetonsSansPosteTests
         Assert.Contains("tableowner = :'proprio'", texte);
     }
 
-    /// <summary>Jetons : la section Jwt est lue par IOptions (durée réglée prise en compte).</summary>
+    /// <summary>Jetons : la section Jwt est lue par IOptions (durée réglée prise en compte ; durée « sans poste » retirée : 2 h par défaut sinon, décision du 2026-11-29).</summary>
     [Fact]
     public void La_duree_des_jetons_vient_des_options()
     {
-        var options = Microsoft.Extensions.Options.Options.Create(new ReglagesJwt { Cle = new string('k', 64), Emetteur = "pharma", DureeHeures = 3 });
+        var options = Microsoft.Extensions.Options.Options.Create(new ReglagesJwt { Cle = new string('k', 64), Emetteur = "pharma", DureeHeures = 3, DureeSansPosteHeures = null });
         var (_, expire) = new JetonService(options).Creer(1, "Essai");
         Assert.InRange(expire - DateTime.UtcNow, TimeSpan.FromHours(2.9), TimeSpan.FromHours(3.1));
     }

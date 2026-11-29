@@ -97,7 +97,7 @@
                     {
                         <p class="detail">Toutes les lignes sont prêtes. Un mot de passe provisoire est tiré pour chaque compte et affiché <strong>une seule fois</strong>
                             après la création ; tout ou rien : si une ligne devient invalide, aucun compte n'est créé.</p>
-                        <DemandeCode Retour="@($"/comptes?action=importer&apercu={ApercuRef}")" />
+                        <DemandeCode Action="editeur" Retour="@($"/comptes?action=importer&apercu={ApercuRef}")" />
                         <form method="post" action="actions/comptes/importer" class="formulaire-contact">
                             <AntiforgeryToken />
                             <input type="hidden" name="apercu" value="@ApercuRef" />
@@ -127,7 +127,7 @@
                 <h2 id="t-contact">Ajouter un compte</h2>
                 <p class="detail">Un mot de passe provisoire est tiré au sort et affiché <strong>une seule fois</strong> après la création ; la personne
                     le change à sa première connexion. Ses codes de connexion partent au contact saisi ici.</p>
-                <DemandeCode Retour="/comptes?action=creer" />
+                <DemandeCode Action="editeur" Retour="/comptes?action=creer" />
                 <form method="post" action="actions/comptes/creer" class="formulaire-contact">
                     <AntiforgeryToken />
                     <div class="champ">
@@ -190,7 +190,7 @@
                         <dt>Mot de passe</dt>
                         <dd>@(Table.Valeur(Choisi, EtatMotDePasse.Colonne) is string { Length: > 0 } etat ? etat : "choisi par la personne")</dd>
                     </dl>
-                    <DemandeCode Retour="@($"/comptes?compte={Compte}&page={PageCourante}")" />
+                    <DemandeCode Action="editeur" Retour="@($"/comptes?compte={Compte}&page={PageCourante}")" />
                     <form method="post" action="@($"actions/comptes/{Compte}/contact")" class="formulaire-contact">
                         <AntiforgeryToken />
                         @* Page de la liste gardée au retour (le compte choisi n'est cherché que dans la page affichée) *@
@@ -225,7 +225,7 @@
                     <p class="detail">Un mot de passe provisoire est tiré au sort et affiché <strong>une seule fois</strong> ; le compte devra le changer
                         à sa prochaine connexion (sa durée de vie repart à zéro) et ses sessions ouvertes sont fermées. Transmettez-le par SMS ou de vive
                         voix après avoir vérifié l'identité de la personne (jamais par e-mail : le code de connexion part déjà sur son contact).</p>
-                    <DemandeCode Retour="@($"/comptes?compte={Compte}&page={PageCourante}&action=mot-de-passe{(MotifPrerempli is null ? "" : $"&motif={EtatMotDePasse.CleMotifExpire}")}")" />
+                    <DemandeCode Action="editeur" Retour="@($"/comptes?compte={Compte}&page={PageCourante}&action=mot-de-passe{(MotifPrerempli is null ? "" : $"&motif={EtatMotDePasse.CleMotifExpire}")}")" />
                     <form method="post" action="@($"actions/comptes/{Compte}/mot-de-passe")" class="formulaire-contact">
                         <AntiforgeryToken />
                         <input type="hidden" name="page" value="@PageCourante" />

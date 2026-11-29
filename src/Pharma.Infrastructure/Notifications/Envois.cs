@@ -47,13 +47,57 @@ public sealed class EnvoiEmailMailKit : IEnvoiEmail, Pharma.Application.Achats.I
         return EnvoyerMessageAsync(c, adresse, objet, corps, ct);
     }
 
-    private static async Task EnvoyerMessageAsync(ConnexionSmtp c, string adresse, string objet, BodyBuilder corps, CancellationToken ct)
+    /// <summary>Expiration d'un e-mail de code (en-tête « Expires », RFC 4021 : Outlook le respecte), après l'envoi.</summary>
+    public static readonly TimeSpan ExpirationCode = TimeSpan.FromHours(24);
+
+    /// <summary>Expiration d'un e-mail d'alerte, après l'envoi.</summary>
+    public static readonly TimeSpan ExpirationAlerte = TimeSpan.FromDays(60);
+
+    /// <summary>Nom affiché de l'expéditeur : « Logiciel de l'officine — nom » ; sans nom d'officine, « Logiciel de l'officine ».</summary>
+    public static string NomExpediteur(string? nomOfficine) =>
+        NomPropre(nomOfficine) is { } nom ? $"Logiciel de l'officine — {nom}" : "Logiciel de l'officine";
+
+    /// <summary>Première ligne du texte : « Envoyé par : le logiciel de l'officine nom ».</summary>
+    public static string PremiereLigne(string? nomOfficine) =>
+        NomPropre(nomOfficine) is { } nom ? $"Envoyé par : le logiciel de l'officine {nom}" : "Envoyé par : le logiciel de l'officine";
+
+    private static string? NomPropre(string? nom)
+    {
+        var propre = nom is null ? "" : new string(nom.Select(ch => char.IsControl(ch) ? ' ' : ch).ToArray()).Trim();
+        return propre.Length == 0 ? null : propre;
+    }
+
+    /// <summary>
+    /// Message tel qu'il part (expéditeur nommé, première ligne du texte, expiration selon la nature), construit sans envoi réel.
+    /// L'adresse de l'expéditeur reste celle du compte SMTP réglé ; seul le nom affiché change.
+    /// </summary>
+    public static MimeMessage Construire(ConnexionSmtp c, string adresse, string objet, BodyBuilder corps, DateTimeOffset maintenant)
     {
         var message = new MimeMessage();
-        message.From.Add(new MailboxAddress("Tracodex Officine", c.Expediteur));
+        message.From.Add(new MailboxAddress(NomExpediteur(c.NomOfficine), c.Expediteur));
         message.To.Add(MailboxAddress.Parse(adresse));
         message.Subject = objet;
+        var ligne = PremiereLigne(c.NomOfficine);
+        corps.TextBody = ligne + "\r\n\r\n" + corps.TextBody;
+        if (corps.HtmlBody is { Length: > 0 } html) corps.HtmlBody = AvecPremiereLigne(html, ligne);
         message.Body = corps.ToMessageBody();
+        TimeSpan? duree = c.Nature switch { NatureCourriel.Code => ExpirationCode, NatureCourriel.Alerte => ExpirationAlerte, _ => null };
+        if (duree is { } d) message.Headers.Add(HeaderId.Expires, MimeKit.Utils.DateUtils.FormatDate(maintenant + d));
+        return message;
+    }
+
+    /// <summary>Paragraphe « Envoyé par » juste après l'ouverture de &lt;body&gt; (sinon au début du HTML).</summary>
+    private static string AvecPremiereLigne(string html, string ligne)
+    {
+        var paragraphe = $"<p>{System.Net.WebUtility.HtmlEncode(ligne)}</p>";
+        var debut = html.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
+        var fin = debut < 0 ? -1 : html.IndexOf('>', debut);
+        return fin < 0 ? paragraphe + html : html.Insert(fin + 1, paragraphe);
+    }
+
+    private static async Task EnvoyerMessageAsync(ConnexionSmtp c, string adresse, string objet, BodyBuilder corps, CancellationToken ct)
+    {
+        var message = Construire(c, adresse, objet, corps, DateTimeOffset.UtcNow);
 
         using var client = new SmtpClient { Timeout = 30_000 };
         // Port 465 : TLS direct ; sinon STARTTLS exigé si TLS demandé

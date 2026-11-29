@@ -121,7 +121,7 @@ public class ResteS7EcransTests
             // Remise à zéro du titulaire : identifiant mal ressaisi, puis code, puis réussite
             var page = $"/comptes?compte={titulaire}&action=mot-de-passe";
             Assert.Contains("Remettre à zéro le mot de passe", await Texte(ed, page));
-            await Poster(ed, page, "/actions/code-action", new() { ["retour"] = page });
+            await Poster(ed, page, "/actions/code-action", new() { ["retour"] = page, ["action"] = "editeur" });
             // Page de la liste gardée (2026-11-22) au refus comme au retour de la page du mot de passe affiché
             Assert.Equal($"/comptes?compte={titulaire}&page=2&action=mot-de-passe&erreur=remise_confirmation", (await Poster(ed, page, $"/actions/comptes/{titulaire}/mot-de-passe",
                 new() { ["motif"] = "Oubli du mot de passe", ["confirmation"] = "titulaire.b7r", ["code"] = Code(codes, "editeur.s7r"), ["page"] = "2" })).Headers.Location?.OriginalString);
@@ -167,14 +167,14 @@ public class ResteS7EcransTests
                 new() { ["texte"] = "Voir www.exemple", ["jours"] = "2", ["code"] = "000000" })).Headers.Location?.OriginalString);
             Assert.Equal($"{ordres}?erreur=message_duree", (await Poster(apres, ordres, $"/actions/mes-officines/{o1}/message",
                 new() { ["texte"] = "Inventaire lundi", ["jours"] = "8", ["code"] = "000000" })).Headers.Location?.OriginalString);
-            await Poster(apres, ordres, "/actions/code-action", new() { ["retour"] = ordres });
+            await Poster(apres, ordres, "/actions/code-action", new() { ["retour"] = ordres, ["action"] = "ordre" });
             Assert.Equal($"{ordres}?ok=message_envoye", (await Poster(apres, ordres, $"/actions/mes-officines/{o1}/message",
                 new() { ["texte"] = "Inventaire lundi : caisse fermée à 17 h", ["jours"] = "3", ["code"] = Code(codes, "titulaire.s7r") })).Headers.Location?.OriginalString);
             Assert.Contains("Message sur les postes", await Texte(apres, ordres));               // ligne du tableau
             // Non-fuite : B n'envoie rien vers O1
             using var autre = Client(app, tls);
             await ConnecterAsync(autre, "titulaire.b7r", MotDePasse, codes, "/mes-officines");
-            await Poster(autre, "/mes-officines", "/actions/code-action", new() { ["retour"] = "/mes-officines" });
+            await Poster(autre, "/mes-officines", "/actions/code-action", new() { ["retour"] = "/mes-officines", ["action"] = "ordre" });
             Assert.Equal($"{ordres}?erreur=message_refuse", (await Poster(autre, "/mes-officines", $"/actions/mes-officines/{o1}/message",
                 new() { ["texte"] = "Message de B", ["jours"] = "1", ["code"] = Code(codes, "titulaire.b7r") })).Headers.Location?.OriginalString);
             Assert.Contains("Officine introuvable", await Texte(autre, $"/mes-officines/{o1}/retirer"));
@@ -182,7 +182,7 @@ public class ResteS7EcransTests
             // Retrait par le titulaire : nom mal ressaisi, puis réussite ; accès coupé, message annulé
             var retirer = $"/mes-officines/{o1}/retirer";
             Assert.Contains("Officine S7R Un", await Texte(apres, retirer));
-            await Poster(apres, retirer, "/actions/code-action", new() { ["retour"] = retirer });
+            await Poster(apres, retirer, "/actions/code-action", new() { ["retour"] = retirer, ["action"] = "retrait" });
             Assert.Equal($"{retirer}?erreur=retrait_confirmation", (await Poster(apres, retirer, $"/actions/mes-officines/{o1}/retrait",
                 new() { ["confirmation"] = "Officine S7R Deux", ["code"] = Code(codes, "titulaire.s7r") })).Headers.Location?.OriginalString);
             Assert.Equal("/mes-officines?ok=rattachement_retire", (await Poster(apres, retirer, $"/actions/mes-officines/{o1}/retrait",
@@ -206,7 +206,7 @@ public class ResteS7EcransTests
             Assert.Contains("Créer le compte", await Texte(ed2, creer));
             Assert.Equal($"{creer}&erreur=creation_existe", (await Poster(ed2, creer, "/actions/comptes/creer",
                 new() { ["role"] = "titulaire", ["identifiant"] = "titulaire.s7r", ["nom"] = "Doublon", ["email"] = "d@exemple.invalid", ["code"] = "000000" })).Headers.Location?.OriginalString);
-            await Poster(ed2, creer, "/actions/code-action", new() { ["retour"] = creer });
+            await Poster(ed2, creer, "/actions/code-action", new() { ["retour"] = creer, ["action"] = "editeur" });
             var cree = (await Poster(ed2, creer, "/actions/comptes/creer", new()
             {
                 ["role"] = "titulaire", ["identifiant"] = "nouveau.s7r", ["nom"] = "Nouveau titulaire", ["email"] = "n7r@exemple.invalid",

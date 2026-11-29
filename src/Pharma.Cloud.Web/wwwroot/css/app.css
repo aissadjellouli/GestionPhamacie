@@ -1046,6 +1046,8 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .entete .choix-theme option { color: var(--texte); background: var(--surface); }
 .tableau.tableau-central { min-width: 0; font-size: 14px; }
 .tableau.tableau-central td { white-space: nowrap; }
+/* Texte libre (faits d'une demande pour faute grave, motif d'une décision) : passe à la ligne dans une colonne bornée plutôt que d'élargir le tableau */
+.tableau.tableau-central td.texte-long { white-space: normal; min-width: 18ch; max-width: 40ch; overflow-wrap: anywhere; }
 /* Mes officines : la liste des droits et les liens d'action passent à la ligne (« Retirer » ajouté, 038) plutôt que de faire défiler le tableau en largeur */
 .page-mes-officines .tableau-central td:nth-child(4), .page-mes-officines .tableau-central td:last-child { white-space: normal; }
 .formulaire-action { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 20px; align-items: end; }

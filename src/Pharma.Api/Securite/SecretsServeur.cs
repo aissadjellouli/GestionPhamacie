@@ -43,9 +43,9 @@ public static class SecretsServeur
 /// Gestion des secrets du serveur en ligne de commande (le serveur ne démarre pas ; ni base ni clé des jetons exigées ; invite de commandes en
 /// administrateur) :
 /// <list type="bullet">
-/// <item>--migrer-secrets [--compte-service "NT SERVICE\PharmaOfficine API"] : copie Jwt__Cle et ConnectionStrings__Pharmacie (variables du processus, puis
+/// <item>--migrer-secrets [--compte-service "NT SERVICE\PharmaOfficine API"] : copie Jwt__Cle, InterServeurs__Cle et ConnectionStrings__Pharmacie (variables du processus, puis
 /// variables « machine ») dans le fichier protégé. Ne retire rien : scripts\mep\migrer-secrets-serveur.ps1 contrôle puis retire les variables.</item>
-/// <item>--definir-secret Jwt:Cle | ConnectionStrings:Pharmacie [--compte-service X] : la valeur est lue sur l'entrée standard (jamais en argument).</item>
+/// <item>--definir-secret Jwt:Cle | InterServeurs:Cle | ConnectionStrings:Pharmacie [--compte-service X] : la valeur est lue sur l'entrée standard (jamais en argument).</item>
 /// <item>--verifier-secrets : présence, longueur de la clé, base visée par la chaîne ; jamais une valeur ni le mot de passe.</item>
 /// </list>
 /// </summary>
@@ -87,7 +87,7 @@ public static class ConsoleSecrets
         }
         if (trouves.Count == 0)
         {
-            erreurs.WriteLine("Aucune variable Jwt__Cle ni ConnectionStrings__Pharmacie sur ce PC : rien à migrer (--definir-secret pour saisir un secret).");
+            erreurs.WriteLine("Aucune variable Jwt__Cle, InterServeurs__Cle ni ConnectionStrings__Pharmacie sur ce PC : rien à migrer (--definir-secret pour saisir un secret).");
             return 1;
         }
         if (trouves.TryGetValue(SecretsServeurFichier.CleJwt, out var jwt) && MessageCleJwt(jwt) is { } refus)
@@ -120,6 +120,11 @@ public static class ConsoleSecrets
             erreurs.WriteLine($"Refusé : {refus}");
             return 1;
         }
+        if (cle == SecretsServeurFichier.CleEntreServeurs && MessageCleEntreServeurs(valeur, JwtDuFichier(fichier)) is { } refusInter)
+        {
+            erreurs.WriteLine($"Refusé : {refusInter}");
+            return 1;
+        }
         if (cle == SecretsServeurFichier.ChaineConnexion && !ChaineValide(valeur, out _, out _))
         {
             erreurs.WriteLine("Refusé : chaîne de connexion illisible (Host=…;Port=…;Database=…;Username=…;Password=…).");
@@ -140,6 +145,14 @@ public static class ConsoleSecrets
             else sortie.WriteLine($"Jwt:Cle : présente ({jwt.Length} caractères), empreinte {CleInterServeurs.Empreinte(jwt)}");
         }
         else { erreurs.WriteLine("Jwt:Cle : absente du fichier."); ok = false; }
+        // Clé entre serveurs : facultative pendant la transition (la signature reste alors dérivée de Jwt:Cle, avec un avertissement au journal)
+        if (lus.TryGetValue(SecretsServeurFichier.CleEntreServeurs, out var inter))
+        {
+            lus.TryGetValue(SecretsServeurFichier.CleJwt, out var jwtLu);
+            if (MessageCleEntreServeurs(inter, jwtLu) is { } problemeInter) { erreurs.WriteLine($"InterServeurs:Cle : {problemeInter}"); ok = false; }
+            else sortie.WriteLine($"InterServeurs:Cle : présente ({inter.Length} caractères), empreinte {CleInterServeurs.Empreinte(inter)} (à comparer avec l'autre serveur)");
+        }
+        else sortie.WriteLine("InterServeurs:Cle : absente (transition : la signature entre serveurs reste dérivée de Jwt:Cle ; --definir-secret InterServeurs:Cle).");
         if (lus.TryGetValue(SecretsServeurFichier.ChaineConnexion, out var chaine))
         {
             if (ChaineValide(chaine, out var hote, out var base_)) sortie.WriteLine($"ConnectionStrings:Pharmacie : présente (hôte {hote}, base {base_})");
@@ -154,6 +167,14 @@ public static class ConsoleSecrets
         cle.Length < JetonService.LongueurMinCle || cle.StartsWith(JetonService.PrefixeCleExemple, StringComparison.OrdinalIgnoreCase)
             ? $"la clé des jetons doit être aléatoire, d'au moins {JetonService.LongueurMinCle} caractères."
             : null;
+
+    /// <summary>Raison du refus de la clé entre serveurs (courte, valeur d'exemple, identique à la clé des jetons) ; null si elle convient.</summary>
+    public static string? MessageCleEntreServeurs(string cle, string? jwt) =>
+        cle.Length < ReglagesInterServeurs.LongueurMinCleDediee || cle.StartsWith(JetonService.PrefixeCleExemple, StringComparison.OrdinalIgnoreCase)
+            ? $"la clé entre serveurs doit être aléatoire, d'au moins {ReglagesInterServeurs.LongueurMinCleDediee} caractères."
+            : string.Equals(cle, jwt, StringComparison.Ordinal) ? "la clé entre serveurs doit être différente de la clé des jetons (Jwt:Cle)." : null;
+
+    private static string? JwtDuFichier(SecretsServeurFichier fichier) => fichier.Lire().TryGetValue(SecretsServeurFichier.CleJwt, out var jwt) ? jwt : null;
 
     private static bool ChaineValide(string chaine, out string hote, out string base_)
     {

@@ -35,7 +35,7 @@
                         }
                     </select>
                 </div>
-                <ChampCode Id="code" Formulaire="noms-refuses-ajouter" Libelle="Code reçu" Retour="@ActionsReseauEditeur.PageNoms" Saisie="@Saisie" />
+                <ChampCode Action="editeur" Id="code" Formulaire="noms-refuses-ajouter" Libelle="Code reçu" Retour="@ActionsReseauEditeur.PageNoms" Saisie="@Saisie" />
                 <div class="actions">
                     <button type="submit" class="btn btn-principal">Ajouter</button>
                 </div>
@@ -49,7 +49,7 @@
                     <AntiforgeryToken />
                     <SoumissionParDefaut />
                     <input type="hidden" name="forme" value="@r.Forme" />
-                    <ChampCode Id="code-retrait" Formulaire="noms-refuses-retirer" Libelle="Code reçu" Retour="@($"/{Base}&retirer={Uri.EscapeDataString(r.Forme)}")" Saisie="@Saisie" />
+                    <ChampCode Action="editeur" Id="code-retrait" Formulaire="noms-refuses-retirer" Libelle="Code reçu" Retour="@($"/{Base}&retirer={Uri.EscapeDataString(r.Forme)}")" Saisie="@Saisie" />
                     <div class="actions">
                         <button type="submit" class="btn btn-contour">Retirer</button>
                         <a class="btn btn-contour" href="@Base">Annuler</a>

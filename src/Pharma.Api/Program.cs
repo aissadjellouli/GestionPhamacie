@@ -80,14 +80,15 @@ var ceServeur = new Pharma.Application.SecondServeur.CeServeur(Pharma.Infrastruc
     Pharma.Application.SecondServeur.DossiersServeur.Choisir(demarrage.DossierMdn, builder.Configuration["Mdn:Dossier"]),
     typeof(Program).Assembly.GetName().Version is { } va ? (va.Build > 0 ? $"{va.Major}.{va.Minor:00}.{va.Build}" : $"{va.Major}.{va.Minor:00}") : null);
 builder.Services.AddSingleton(ceServeur);
-// Bascule vague 2, lot V2-2 : signature entre serveurs (clé dérivée de Jwt:Cle), contrôle de l'appelant, client signé, suivi de la clé des jetons.
+// Bascule vague 2, lot V2-2 : signature entre serveurs (clé dérivée de InterServeurs:Cle, ou de Jwt:Cle tant qu'elle manque), contrôle de l'appelant, client signé, suivi de la clé des jetons.
 // Sans 2e serveur déclaré (SecondServeur:AutreServeur) ou sans clé : mécanisme inactif (routes /api/inter-serveurs en 404, aucune sonde)
 builder.Services.AddSingleton(new Pharma.Application.SecondServeur.ControleAppelantInterServeurs(builder.Configuration["SecondServeur:AutreServeur"]));
 builder.Services.AddSingleton(new Pharma.Application.SecondServeur.SuiviCleJetons());
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Jwt:Cle"])
     && Pharma.Application.SecondServeur.SignatureInterServeurs.NomValide(ceServeur.Nom))
     builder.Services.AddSingleton(new Pharma.Application.SecondServeur.SignatureInterServeurs(
-        builder.Configuration["Jwt:Cle"]!, ceServeur.Nom, Pharma.Api.Securite.ReglagesInterServeurs.Fenetre(builder.Configuration)));
+        builder.Configuration["Jwt:Cle"]!, ceServeur.Nom, Pharma.Api.Securite.ReglagesInterServeurs.Fenetre(builder.Configuration),
+        cleInterServeurs: Pharma.Api.Securite.ReglagesInterServeurs.CleDediee(builder.Configuration)));
 builder.Services.AddHttpClient(Pharma.Api.Securite.ClientInterServeurs.NomClient);
 builder.Services.AddSingleton<Pharma.Api.Securite.IClientInterServeurs>(sp => new Pharma.Api.Securite.ClientInterServeurs(
     sp.GetRequiredService<IHttpClientFactory>(), sp.GetService<Pharma.Application.SecondServeur.SignatureInterServeurs>(),
@@ -238,6 +239,9 @@ if (!builder.Environment.IsDevelopment())
     foreach (var avertissementSecret in avertissementsSecrets) app.Logger.LogWarning("{Avertissement}", avertissementSecret);
 if (JetonService.AvertissementCleExemple(builder.Configuration, builder.Environment.IsDevelopment()) is { } avertissementCle)
     app.Logger.LogWarning("{Avertissement}", avertissementCle);
+// Transition (2026-11-29) : clé dédiée à la signature entre serveurs absente ou refusée ; l'avertissement ne contient aucune valeur
+if (Pharma.Api.Securite.ReglagesInterServeurs.AvertissementCleDediee(builder.Configuration) is { } avertissementInterServeurs)
+    app.Logger.LogWarning("{Avertissement}", avertissementInterServeurs);
 
 // Démonstration sur une base sans marqueur (base réelle, ou marqueur illisible) : refus de démarrer, message clair.
 // Base de démonstration sans Demo:Actif, hors développement : avertissement seulement (le démarrage reste permis).

@@ -52,7 +52,7 @@ public static class ActionsEnvoiCodes
                 chiffre = choix.Protection?.ProtegerOuNull(s.MotDePasse);
                 if (chiffre is null) return Results.Redirect($"{Page}?erreur=envoi_codes_cles");
             }
-            var statut = await depot.EnregistrerReglageEnvoiCodesAsync(ctx.EmpreinteJeton()!, codes.Empreinte("action", f["code"].ToString()), s.Canal, s.Serveur,
+            var statut = await depot.EnregistrerReglageEnvoiCodesAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Editeur, f["code"].ToString()), s.Canal, s.Serveur,
                 s.Port, s.Tls, s.Identifiant, s.Expediteur, chiffre, ctx.RequestAborted);
             if (statut == "ok")
             {
@@ -121,7 +121,7 @@ public static class ActionsEnvoiCodes
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
             var f = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
-            var statut = await depot.ModifierContactAsync(ctx.EmpreinteJeton()!, codes.Empreinte("action", f["code"].ToString()), compte,
+            var statut = await depot.ModifierContactAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Editeur, f["code"].ToString()), compte,
                 f["email"].ToString().Trim(), f["telephone"].ToString().Replace(" ", "", StringComparison.Ordinal).Trim(), ctx.RequestAborted);
             // Page de la liste gardée : « Comptes » ne cherche le compte choisi que dans la page affichée (20 comptes par page)
             var page = PageRetour(f["page"].ToString());
@@ -152,7 +152,7 @@ public static class ActionsEnvoiCodes
             // Son propre compte : refusé avant tout (la base le refuse aussi)
             if (compte == session.Compte) return Results.Redirect($"{retour}&erreur=remise_soi_meme");
             var provisoire = Pharma.Shared.ComptesDistants.MotDePasseProvisoire();
-            var statut = await depot.RemettreMotDePasseAsync(ctx.EmpreinteJeton()!, codes.Empreinte("action", f["code"].ToString()), compte, f["motif"].ToString(),
+            var statut = await depot.RemettreMotDePasseAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Editeur, f["code"].ToString()), compte, f["motif"].ToString(),
                 f["confirmation"].ToString(), BCrypt.Net.BCrypt.HashPassword(provisoire, Pharma.Shared.ComptesDistants.CoutBcrypt), ctx.RequestAborted);
             if (statut != "ok") return Results.Redirect($"{retour}&erreur={Cle("remise_", statut)}");
             // Contact du compte tout juste remis à zéro (la base ne le rend que dans les 2 minutes qui suivent la remise)
@@ -173,7 +173,7 @@ public static class ActionsEnvoiCodes
             if (ctx.Session() is not { Editeur: true } session) return Results.Redirect("/acces-refuse");
             var f = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
             var provisoire = Pharma.Shared.ComptesDistants.MotDePasseProvisoire();
-            var (statut, cree) = await depot.CreerCompteAsync(ctx.EmpreinteJeton()!, codes.Empreinte("action", f["code"].ToString()), f["identifiant"].ToString(),
+            var (statut, cree) = await depot.CreerCompteAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Editeur, f["code"].ToString()), f["identifiant"].ToString(),
                 f["nom"].ToString(), f["role"].ToString(), f["telephone"].ToString(), f["email"].ToString(),
                 BCrypt.Net.BCrypt.HashPassword(provisoire, Pharma.Shared.ComptesDistants.CoutBcrypt), ctx.RequestAborted);
             if (statut != "ok" || cree is not { } compte) return Results.Redirect($"{PageComptes}?action=creer&erreur={Cle("creation_", statut)}");

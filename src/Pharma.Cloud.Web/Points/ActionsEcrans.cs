@@ -31,7 +31,8 @@ public static class Messages
         ["serveur"] = "Serveur inconnu : principal ou second.",
         ["partie"] = "Officine partie : aucun nouveau code.",
         ["inconnu"] = "Élément introuvable ou déjà révoqué.",
-        ["faux"] = "Code de confirmation incorrect.",
+        ["faux"] = "Code de confirmation incorrect, ou demandé pour une autre action : demandez-en un nouveau ici.",
+        ["action_inconnue"] = "Action inconnue : le code n'a pas été envoyé.",
         ["expire"] = "Code de confirmation expiré : demandez-en un nouveau.",
         ["epuise"] = "Trop d'essais sur ce code : demandez-en un nouveau.",
         ["aucun"] = "Demandez d'abord un code de confirmation.",
@@ -134,8 +135,8 @@ public static class Messages
         ["entraide_intitule"] = "Intitulé invalide : de 3 à 60 caractères, lettres ou chiffres, sans balise (< >).",
         ["entraide_visibilite"] = "Choisissez la visibilité du réseau : public ou privé.",
         ["entraide_nom_refuse"] = "Intitulé refusé : il contient un nom réservé (marque, laboratoire, grossiste) ou un mot interdit.",
-        ["entraide_nom_officine"] = "Intitulé refusé : il reprend le nom d'une officine qui n'est pas membre.",
-        ["entraide_nom_pris"] = "Cet intitulé est déjà pris par un autre réseau d'entraide (majuscules, accents et ponctuation ne comptent pas).",
+        // Script central 058 (F6) : un seul message pour « nom d'une officine non membre » et « nom de réseau déjà pris » (aucun oracle sur les noms)
+        ["entraide_intitule_indisponible"] = "Cet intitulé n'est pas disponible.",
         ["entraide_trop"] = "Limite atteinte : 20 réseaux d'entraide par officine, ou 10 codes d'invitation valables par réseau.",
         ["entraide_reseau"] = "Réseau introuvable, dissous, privé ou dont l'officine n'est pas membre : rien n'est changé.",
         ["entraide_deja_membre"] = "L'officine est déjà membre de ce réseau d'entraide.",
@@ -152,12 +153,12 @@ public static class Messages
         ["vote_objet"] = "Choisissez l'objet du vote : expulsion, intitulé ou visibilité.",
         ["vote_vise"] = "Membre visé invalide : choisissez un autre membre de ce réseau (jamais votre propre officine).",
         ["vote_raison"] = "Motif de l'expulsion invalide : choisissez un motif ; « autre » demande un texte (300 caractères au plus, texte simple).",
+        ["vote_rappel"] = "L'expulsion n'est possible qu'après un rappel à l'ordre : ce membre n'en a pas reçu dans ce réseau. Si la faute est grave, utilisez la demande pour faute grave.",
         ["vote_deja_ce_mois"] = "Une seule demande d'expulsion par membre et par mois contre la même pharmacie.",
         ["vote_deja_ouvert"] = "Un vote sur le même objet est déjà ouvert dans ce réseau : attendez son résultat (72 heures).",
         ["vote_intitule"] = "Intitulé invalide : de 3 à 60 caractères, lettres ou chiffres, sans balise (< >).",
         ["vote_nom_refuse"] = "Intitulé refusé : il contient un nom réservé (marque, laboratoire, grossiste) ou un mot interdit.",
-        ["vote_nom_officine"] = "Intitulé refusé : il reprend le nom d'une officine qui n'est pas membre.",
-        ["vote_nom_pris"] = "Cet intitulé est déjà pris par un autre réseau d'entraide.",
+        ["vote_intitule_indisponible"] = "Cet intitulé n'est pas disponible.",
         ["vote_visibilite"] = "Visibilité invalide : public ou privé.",
         ["vote_meme"] = "Valeur inchangée : le réseau a déjà cet intitulé ou cette visibilité.",
         ["vote_vote"] = "Vote introuvable, déjà clos, ou d'un réseau dont l'officine n'est pas membre.",
@@ -173,6 +174,19 @@ public static class Messages
         ["plainte_faits"] = "Faits invalides : cochez seulement les faits proposés.",
         ["plainte_texte"] = "Texte invalide : 500 caractères au plus, texte simple sans balise.",
         ["plainte_deja"] = "Une plainte par jour contre la même pharmacie dans ce réseau.",
+        // Script central 060 : demande d'expulsion pour faute grave (membre)
+        ["faute_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « Réseaux d'officines » non accordé depuis le poste de l'officine (Administration › Synchronisation › Accès à distance).",
+        ["faute_reseau"] = "Vous n'êtes pas membre de ce réseau.",
+        ["faute_petit"] = "Moins de 3 membres : pas de vote possible.",
+        ["faute_vise"] = "Membre visé invalide.",
+        ["faute_motif"] = "Choisissez un motif dans la liste (divulgation des données, usurpation d'identité, fraude ou falsification).",
+        ["faute_texte"] = "Décrivez les faits (10 à 500 caractères, sans balise).",
+        ["faute_deja_ouverte"] = "Une demande est déjà en cours contre ce membre.",
+        // Script central 060 : décision de l'éditeur sur une demande pour faute grave
+        ["fautediteur_faute"] = "Demande inconnue ou déjà décidée.",
+        ["fautediteur_decision"] = "Décision invalide.",
+        ["fautediteur_texte"] = "Motif de la décision : 5 à 300 caractères.",
+        ["fautediteur_reseau"] = "Réseau dissous, membre parti ou moins de 3 membres : seule « non prouvée » est possible.",
         ["dossierreseau_dossier"] = "Dossier introuvable ou déjà décidé.",
         ["dossierreseau_decision"] = "Choisissez la décision : exclusion de 6 mois ou classement.",
         ["dossierreseau_texte"] = "Motif invalide : de 5 à 300 caractères, texte simple (il est notifié à l'officine).",
@@ -259,6 +273,9 @@ public static class Messages
         ["plainte_infirmee"] = "Plainte infirmée : aucun des faits cités n'apparaît dans les journaux du central (30 derniers jours).",
         ["plainte_non_verifiable"] = "Plainte non vérifiable : aucun fait vérifiable n'a été cité.",
         ["dossierreseau_decide"] = "Décision enregistrée et notifiée à l'officine.",
+        // Script central 060
+        ["faute_ok"] = "Demande transmise à l'éditeur ; le vote ne s'ouvrira que si la faute est prouvée.",
+        ["fautediteur_ok"] = "Décision enregistrée.",
     };
 
     public static string? Erreur(string? cle) => cle is not null && Erreurs.TryGetValue(cle, out var m) ? m : null;
@@ -368,13 +385,13 @@ public static class ActionsEcrans
             if (statut == "provisoire_expire") return Results.Redirect("/connexion?erreur=provisoire_expire");
             if (statut != "code_attendu") return Results.Redirect("/connexion?erreur=identifiants");
             Jetons.Poser(ctx.Response, jeton);
-            var envoye = await EnvoyerCodeAsync(depot, codes, envoi, Jetons.Empreinte(jeton), "connexion", journaux, ct);
+            var envoye = await EnvoyerCodeAsync(depot, codes, envoi, Jetons.Empreinte(jeton), ActionsCode.Connexion, null, journaux, ct);
             return Results.Redirect(envoye is null ? "/code" : $"/code?erreur={envoye}");
         }).RequireRateLimiting("connexion");
 
         g.MapPost("/renvoyer-code", async (HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes, ChoixEnvoiCodes envoi, ILoggerFactory journaux) =>
         {
-            var erreur = await EnvoyerCodeAsync(depot, codes, envoi, ctx.EmpreinteJeton()!, "connexion", journaux, ctx.RequestAborted);
+            var erreur = await EnvoyerCodeAsync(depot, codes, envoi, ctx.EmpreinteJeton()!, ActionsCode.Connexion, null, journaux, ctx.RequestAborted);
             return Results.Redirect(erreur is null ? "/code?ok=code_envoye" : $"/code?erreur={erreur}");
         }).RequireRateLimiting("code");
 
@@ -439,7 +456,7 @@ public static class ActionsEcrans
         g.MapPost("/mes-officines/{officine:guid}/ordre", async (Guid officine, [FromForm] string? type, [FromForm] string? code, HttpContext ctx,
             DepotEcrans depot, CodesSecondFacteur codes) =>
         {
-            var statut = await depot.CreerOrdreTitulaireAsync(ctx.EmpreinteJeton()!, officine, type, codes.Empreinte("action", code), ctx.RequestAborted);
+            var statut = await depot.CreerOrdreTitulaireAsync(ctx.EmpreinteJeton()!, officine, type, codes.EmpreinteAction(ActionsCode.Ordre, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"/mes-officines/{officine}/ordres?ok=ordre_envoye"
                 : $"/mes-officines/{officine}/ordres?erreur={(Messages.Erreurs.ContainsKey("ordre_" + statut) ? "ordre_" + statut : Cle(statut))}");
@@ -461,7 +478,7 @@ public static class ActionsEcrans
             else
             {
                 var r = await depot.EnvoyerReglagesAsync(ctx.EmpreinteJeton()!, officines, Pharma.Domain.Reglages.ReglagesCommuns.Json(valeurs),
-                    codes.Empreinte("action", formulaire["code"].ToString()), ctx.RequestAborted);
+                    codes.EmpreinteAction(ActionsCode.Reglages, formulaire["code"].ToString()), ctx.RequestAborted);
                 if (r.Statut == "ok") return Results.Redirect($"/mes-officines/reglages?ok=reglages_envoyes&n={r.Ordres}");
                 statut = r.Statut;
             }
@@ -473,7 +490,7 @@ public static class ActionsEcrans
         g.MapPost("/mes-officines/{officine:guid}/retrait", async (Guid officine, [FromForm] string? confirmation, [FromForm] string? code, HttpContext ctx,
             DepotEcrans depot, CodesSecondFacteur codes) =>
         {
-            var (statut, _) = await depot.RetirerRattachementAsync(ctx.EmpreinteJeton()!, officine, confirmation, codes.Empreinte("action", code), ctx.RequestAborted);
+            var (statut, _) = await depot.RetirerRattachementAsync(ctx.EmpreinteJeton()!, officine, confirmation, codes.EmpreinteAction(ActionsCode.Retrait, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? "/mes-officines?ok=rattachement_retire"
                 : $"/mes-officines/{officine}/retirer?erreur={(Messages.Erreurs.ContainsKey("retrait_" + statut) ? "retrait_" + statut : Cle(statut))}");
@@ -491,7 +508,7 @@ public static class ActionsEcrans
                 || !Pharma.Domain.Reglages.MessagePostes.JoursValides(j))
                 statut = "duree";
             else if (Pharma.Domain.Reglages.MessagePostes.ControlerTexte(t) is { } refus) statut = refus;
-            else statut = await depot.EnvoyerMessageAsync(ctx.EmpreinteJeton()!, officine, t, j, codes.Empreinte("action", code), ctx.RequestAborted);
+            else statut = await depot.EnvoyerMessageAsync(ctx.EmpreinteJeton()!, officine, t, j, codes.EmpreinteAction(ActionsCode.Ordre, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"{page}?ok=message_envoye"
                 : $"{page}?erreur={(Messages.Erreurs.ContainsKey("message_" + statut) ? "message_" + statut : Cle(statut))}");
@@ -503,7 +520,7 @@ public static class ActionsEcrans
             HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             int? v = int.TryParse(version, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
-            var statut = await depot.SignerCharteAsync(ctx.EmpreinteJeton()!, officine, v, lu == "oui", codes.Empreinte("action", code), ctx.RequestAborted);
+            var statut = await depot.SignerCharteAsync(ctx.EmpreinteJeton()!, officine, v, lu == "oui", codes.EmpreinteAction(ActionsCode.Charte, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"/mes-officines/{officine}/reseaux?ok=charte_signee"
                 // Script 057 : une charte non lue repart de la première partie ; tout autre refus revient à la dernière (le formulaire s'y trouve ;
@@ -518,7 +535,7 @@ public static class ActionsEcrans
             {
                 var n = niveau is "national" or "region" or "wilaya" or "daira" or "commune" ? niveau : null;
                 var statut = n is null ? "niveau"
-                    : await depot.ReseauDefautAsync(ctx.EmpreinteJeton()!, officine, adherer, n, codes.Empreinte("action", code), ctx.RequestAborted);
+                    : await depot.ReseauDefautAsync(ctx.EmpreinteJeton()!, officine, adherer, n, codes.EmpreinteAction(ActionsCode.Reseau, code), ctx.RequestAborted);
                 return Results.Redirect(statut == "ok"
                     ? $"/mes-officines/{officine}/reseaux?ok={(adherer ? "reseau_rejoint" : "reseau_quitte")}"
                     : $"/mes-officines/{officine}/reseaux?erreur={CleReseau(statut)}");
@@ -531,7 +548,7 @@ public static class ActionsEcrans
         g.MapPost("/mes-officines/{officine:guid}/entraide-creer", async (Guid officine, [FromForm] string? intitule, [FromForm] string? visibilite,
             [FromForm] string? code, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
-            var (statut, _) = await depot.EntraideCreerAsync(ctx.EmpreinteJeton()!, officine, intitule?.Trim(), visibilite, codes.Empreinte("action", code), ctx.RequestAborted);
+            var (statut, _) = await depot.EntraideCreerAsync(ctx.EmpreinteJeton()!, officine, intitule?.Trim(), visibilite, codes.EmpreinteAction(ActionsCode.Entraide, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"/mes-officines/{officine}/entraide?ok=entraide_cree"
                 : $"/mes-officines/{officine}/entraide?onglet=nouveau&erreur={CleEntraide(statut)}");
@@ -546,7 +563,7 @@ public static class ActionsEcrans
                 if (!Guid.TryParseExact(reseau, "D", out var r)) return Results.Redirect($"{retour}?erreur=entraide_reseau");
                 var invitation = fonction == "inviter" ? InvitationsEntraide.Generer() : null;
                 var statut = await depot.EntraideReseauAsync(fonction, ctx.EmpreinteJeton()!, officine, r,
-                    invitation is null ? null : InvitationsEntraide.Empreinte(invitation), codes.Empreinte("action", code), ctx.RequestAborted);
+                    invitation is null ? null : InvitationsEntraide.Empreinte(invitation), codes.EmpreinteAction(ActionsCode.Entraide, code), ctx.RequestAborted);
                 if (statut is not ("ok" or "ok_dissous")) return Results.Redirect($"{retour}?erreur={CleEntraide(statut)}");
                 if (invitation is not null)
                 {
@@ -562,7 +579,7 @@ public static class ActionsEcrans
             HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             var statut = await depot.EntraideRejoindreAsync(ctx.EmpreinteJeton()!, officine, InvitationsEntraide.Empreinte(invitation),
-                codes.Empreinte("action", code), ctx.RequestAborted);
+                codes.EmpreinteAction(ActionsCode.Entraide, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"/mes-officines/{officine}/entraide?onglet=demandes&ok=entraide_demandee"
                 : $"/mes-officines/{officine}/entraide?onglet=nouveau&erreur={CleEntraide(statut)}");
@@ -575,7 +592,7 @@ public static class ActionsEcrans
             if (!long.TryParse(demande, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var d)
                 || reponse is not ("accepter" or "refuser"))
                 return Results.Redirect($"{page}&erreur=entraide_demande");
-            var (statut, etat) = await depot.EntraideRepondreAsync(ctx.EmpreinteJeton()!, officine, d, reponse == "accepter", codes.Empreinte("action", code),
+            var (statut, etat) = await depot.EntraideRepondreAsync(ctx.EmpreinteJeton()!, officine, d, reponse == "accepter", codes.EmpreinteAction(ActionsCode.Entraide, code),
                 ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"{page}&ok={etat switch { "acceptee" => "entraide_acceptee", "refusee" => "entraide_refusee", _ => "entraide_repondu" }}"
@@ -587,7 +604,7 @@ public static class ActionsEcrans
         g.MapPost("/mes-officines/{officine:guid}/referentiel", async (Guid officine, [FromForm] string? code, HttpContext ctx, DepotEcrans depot,
             CodesSecondFacteur codes) =>
         {
-            var (statut, _) = await depot.ProposerReferentielAsync(ctx.EmpreinteJeton()!, officine, codes.Empreinte("action", code), ctx.RequestAborted);
+            var (statut, _) = await depot.ProposerReferentielAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Referentiel, code), ctx.RequestAborted);
             var cle = Messages.Erreurs.ContainsKey("referentiel_" + statut) ? "referentiel_" + statut
                 : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "referentiel_refuse";
             return Results.Redirect(statut == "ok"
@@ -605,7 +622,7 @@ public static class ActionsEcrans
             if (!Guid.TryParseExact(reseau, "D", out var r)) return Results.Redirect($"{page}&erreur=vote_reseau");
             Guid? v = Guid.TryParseExact(vise, "D", out var g2) ? g2 : null;
             var statut = await depot.ReseauProposerVoteAsync(ctx.EmpreinteJeton()!, officine, r, objet, v, valeur?.Trim(), categorie, texte?.Trim(),
-                codes.Empreinte("action", code), ctx.RequestAborted);
+                codes.EmpreinteAction(ActionsCode.Vote, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"/mes-officines/{officine}/entraide-votes?ok=vote_propose" : $"{page}&erreur={CleVote(statut)}");
         }).RequireRateLimiting("code");
 
@@ -617,7 +634,7 @@ public static class ActionsEcrans
                 var page = $"/mes-officines/{officine}/entraide-votes";
                 if (!long.TryParse(vote, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v))
                     return Results.Redirect($"{page}?erreur=vote_vote");
-                var statut = await depot.ReseauVoteAsync(reponse, ctx.EmpreinteJeton()!, officine, v, valeur?.Trim(), codes.Empreinte("action", code), ctx.RequestAborted);
+                var statut = await depot.ReseauVoteAsync(reponse, ctx.EmpreinteJeton()!, officine, v, valeur?.Trim(), codes.EmpreinteAction(ActionsCode.Vote, code), ctx.RequestAborted);
                 return Results.Redirect(statut == "ok" ? $"{page}?ok={(reponse ? "vote_reponse" : "vote_depose")}" : $"{page}?erreur={CleVote(statut)}");
             }).RequireRateLimiting("code");
         }
@@ -631,8 +648,29 @@ public static class ActionsEcrans
             var faits = formulaire["faits"].Where(f => f is "limites" or "essais_quantites" or "sans_reciprocite").Select(f => f!).Distinct().ToList();
             if (formulaire["faits"].Count != faits.Count) return Results.Redirect($"{page}&erreur=plainte_faits");
             var (statut, resultat) = await depot.ReseauPorterPlainteAsync(ctx.EmpreinteJeton()!, officine, r, v, faits, formulaire["texte"].ToString().Trim(),
-                codes.Empreinte("action", formulaire["code"].ToString()), ctx.RequestAborted);
+                codes.EmpreinteAction(ActionsCode.Plainte, formulaire["code"].ToString()), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"{page}&ok=plainte_{resultat}" : $"{page}&erreur={ClePlainte(statut)}");
+        }).RequireRateLimiting("code");
+
+        // Script central 060 : demande d'expulsion pour faute grave (droit « Réseaux d'officines », code de confirmation ; soumise à l'éditeur)
+        g.MapPost("/mes-officines/{officine:guid}/faute-grave", async (Guid officine, [FromForm] string? reseau, [FromForm] string? vise, [FromForm] string? motif,
+            [FromForm] string? faits, [FromForm] string? code, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            var page = $"/mes-officines/{officine}/entraide-votes?onglet=fautes";
+            if (!Guid.TryParseExact(reseau, "D", out var r)) return Results.Redirect($"{page}&erreur=faute_reseau");
+            Guid? v = Guid.TryParseExact(vise, "D", out var g2) ? g2 : null;
+            var statut = await depot.ReseauFauteGraveAsync(ctx.EmpreinteJeton()!, officine, r, v, motif, faits?.Trim(), codes.EmpreinteAction(ActionsCode.FauteGrave, code), ctx.RequestAborted);
+            return Results.Redirect(statut == "ok" ? $"{page}&ok=faute_ok" : $"{page}&erreur={CleFaute(statut)}");
+        }).RequireRateLimiting("code");
+
+        // Éditeur : décision sur une demande pour faute grave (prouvée : le vote d'expulsion s'ouvre ; non prouvée : demande refusée)
+        g.MapPost("/fautes-reseau/{faute:long}/decision", async (long faute, [FromForm] string? decision, [FromForm] string? texte, [FromForm] string? code,
+            HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
+            var statut = await depot.EditeurDeciderFauteAsync(ctx.EmpreinteJeton()!, faute, decision, texte?.Trim(), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
+            var cle = Messages.Erreurs.ContainsKey("fautediteur_" + statut) ? "fautediteur_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "fautediteur_faute";
+            return Results.Redirect(statut == "ok" ? "/fautes-reseau?ok=fautediteur_ok" : $"/fautes-reseau?erreur={cle}");
         }).RequireRateLimiting("code");
 
         // Éditeur : décision sur un dossier de récidive d'un réseau par défaut (a + c)
@@ -641,16 +679,20 @@ public static class ActionsEcrans
         {
             // Revue I2 : comme les autres actions de l'éditeur, le rôle est revérifié ici (en plus du contrôle d'accès et de la base)
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
-            var statut = await depot.EditeurDeciderDossierAsync(ctx.EmpreinteJeton()!, dossier, decision, texte?.Trim(), codes.Empreinte("action", code), ctx.RequestAborted);
+            var statut = await depot.EditeurDeciderDossierAsync(ctx.EmpreinteJeton()!, dossier, decision, texte?.Trim(), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
             var cle = Messages.Erreurs.ContainsKey("dossierreseau_" + statut) ? "dossierreseau_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "dossierreseau_dossier";
             return Results.Redirect(statut == "ok" ? "/dossiers-reseau?ok=dossierreseau_decide" : $"/dossiers-reseau?erreur={cle}");
         }).RequireRateLimiting("code");
 
         // Code de confirmation d'une action (second facteur à chaque action sensible)
-        g.MapPost("/code-action", async ([FromForm] string? retour, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes, ChoixEnvoiCodes envoi,
-            ILoggerFactory journaux) =>
+        g.MapPost("/code-action", async ([FromForm] string? retour, [FromForm] string? action, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes,
+            ChoixEnvoiCodes envoi, ILoggerFactory journaux) =>
         {
-            var (erreur, indication) = await EnvoyerCodeIndiqueAsync(depot, codes, envoi, ctx.EmpreinteJeton()!, "action", journaux, ctx.RequestAborted);
+            // Action du code : liste fermée (ActionsCode), la connexion a sa propre route ; une valeur inconnue est refusée, rien ne part
+            if (ActionsCode.Trouver(action) is not { } demandee || demandee.Cle == ActionsCode.Connexion)
+                return Results.Redirect(AvecParametre(RetourLocal(retour, "/officines"), "erreur=action_inconnue"));
+            var (erreur, indication) = await EnvoyerCodeIndiqueAsync(depot, codes, envoi, ctx.EmpreinteJeton()!, demandee.Cle, RetourLocal(retour, "/officines"), journaux,
+                ctx.RequestAborted);
             ctx.Items[CleIndication] = indication;
             return Results.Redirect(AvecParametre(RetourLocal(retour, "/officines"), erreur is null ? "ok=code_envoye" : $"erreur={erreur}"));
         }).RequireRateLimiting("code");
@@ -661,7 +703,7 @@ public static class ActionsEcrans
             if (autorite.Empreinte() is not { } epinglage) return Results.Redirect("/officines/nouvelle?erreur=autorite");
             var (activation, empreinte) = CodeActivation(epinglage);
             var srv = serveur ?? "principal";
-            var (statut, officine) = await depot.CreerOfficineAsync(ctx.EmpreinteJeton()!, codes.Empreinte("action", code), motif, libelle, confirmation, srv,
+            var (statut, officine) = await depot.CreerOfficineAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Editeur, code), motif, libelle, confirmation, srv,
                 empreinte, ctx.RequestAborted);
             if (statut != "ok" || officine is null) return Results.Redirect($"/officines/nouvelle?erreur={Cle(statut)}");
             var reference = affiches.Garder(ctx.Session()!.Id, officine.Value, srv, activation);
@@ -676,7 +718,7 @@ public static class ActionsEcrans
             if (autorite.Empreinte() is not { } epinglage) return Results.Redirect($"{page}?erreur=autorite");
             var (activation, empreinte) = CodeActivation(epinglage);
             var srv = serveur ?? "principal";
-            var statut = await depot.NouveauCodeActivationAsync(ctx.EmpreinteJeton()!, officine, codes.Empreinte("action", code), motif, confirmation, srv,
+            var statut = await depot.NouveauCodeActivationAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Editeur, code), motif, confirmation, srv,
                 empreinte, ctx.RequestAborted);
             if (statut != "ok") return Results.Redirect($"{page}?serveur={srv}&erreur={Cle(statut)}");
             var reference = affiches.Garder(ctx.Session()!.Id, officine, srv, activation);
@@ -686,7 +728,7 @@ public static class ActionsEcrans
         g.MapPost("/officines/{officine:guid}/revoquer-certificat", async (Guid officine, [FromForm] string? code, [FromForm] string? motif,
             [FromForm] string? empreinte, [FromForm] string? confirmation, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
-            var statut = await depot.RevoquerCertificatAsync(ctx.EmpreinteJeton()!, officine, codes.Empreinte("action", code), motif, empreinte, confirmation,
+            var statut = await depot.RevoquerCertificatAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Editeur, code), motif, empreinte, confirmation,
                 ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"/officines/{officine}?rubrique=certificats&ok=certificat_revoque"
@@ -697,7 +739,7 @@ public static class ActionsEcrans
             [FromForm] string? serveur, [FromForm] string? confirmation, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             var srv = serveur is "second" ? "second" : "principal";
-            var statut = await depot.RevoquerServeurAsync(ctx.EmpreinteJeton()!, officine, codes.Empreinte("action", code), motif, srv, confirmation,
+            var statut = await depot.RevoquerServeurAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Editeur, code), motif, srv, confirmation,
                 ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"/officines/{officine}?rubrique=certificats&ok=serveur_revoque"
@@ -778,6 +820,10 @@ public static class ActionsEcrans
     private static string CleVote(string? statut) =>
         Messages.Erreurs.ContainsKey("vote_" + statut) ? "vote_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "vote_refuse";
 
+    /// <summary>Script central 060 : statut d'une demande pour faute grave (membre) → clé du message (code de confirmation compris).</summary>
+    private static string CleFaute(string? statut) =>
+        Messages.Erreurs.ContainsKey("faute_" + statut) ? "faute_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "faute_refuse";
+
     private static string ClePlainte(string? statut) =>
         Messages.Erreurs.ContainsKey("plainte_" + statut) ? "plainte_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "plainte_refuse";
 
@@ -793,17 +839,18 @@ public static class ActionsEcrans
     /// Tire un code, garde son empreinte HMAC en base, l'envoie sur le canal du réglage (lot S7.6) ; rend null ou la clé du message
     /// d'erreur. Résultat de chaque canal noté au journal des accès (jamais le code, l'adresse ni le numéro).
     /// </summary>
-    private static async Task<string?> EnvoyerCodeAsync(DepotEcrans depot, CodesSecondFacteur codes, ChoixEnvoiCodes choix, string empreinteJeton, string objet,
-        ILoggerFactory journaux, CancellationToken ct) =>
-        (await EnvoyerCodeIndiqueAsync(depot, codes, choix, empreinteJeton, objet, journaux, ct)).Erreur;
+    private static async Task<string?> EnvoyerCodeAsync(DepotEcrans depot, CodesSecondFacteur codes, ChoixEnvoiCodes choix, string empreinteJeton, string action,
+        string? retour, ILoggerFactory journaux, CancellationToken ct) =>
+        (await EnvoyerCodeIndiqueAsync(depot, codes, choix, empreinteJeton, action, retour, journaux, ct)).Erreur;
 
     /// <summary>
     /// Comme <see cref="EnvoyerCodeAsync"/>, avec en plus l'indication MASQUÉE du canal réellement parti (« Code envoyé par e-mail à
     /// a•••@•••.dz, valable 5 minutes, usage unique. ») ; jamais l'adresse ni le numéro en entier.
     /// </summary>
     private static async Task<(string? Erreur, string? Indication)> EnvoyerCodeIndiqueAsync(DepotEcrans depot, CodesSecondFacteur codes, ChoixEnvoiCodes choix,
-        string empreinteJeton, string objet, ILoggerFactory journaux, CancellationToken ct)
+        string empreinteJeton, string action, string? retour, ILoggerFactory journaux, CancellationToken ct)
     {
+        var contexte = ActionsCode.Trouver(action) ?? throw new ArgumentException("Action de code inconnue.", nameof(action));
         var journal = journaux.CreateLogger("Pharma.Cloud.Web.Codes");
         var (envoi, refus) = await choix.ChoisirAsync(empreinteJeton, ct);
         if (envoi is null)
@@ -812,12 +859,13 @@ public static class ActionsEcrans
             return (refus ?? ChoixEnvoiCodes.RefusIncomplet, null);
         }
         var code = CodesSecondFacteur.Tirer();
-        var (statut, destinataire) = await depot.CreerCodeAsync(empreinteJeton, objet, codes.Empreinte(objet, code)!, envoi.Canal, ct);
+        var (statut, destinataire) = await depot.CreerCodeAsync(empreinteJeton, ActionsCode.ObjetBase(action), codes.Empreinte(ActionsCode.ObjetEmpreinte(action), code)!, envoi.Canal, ct);
         if (statut is "trop_de_codes" or "sans_contact" or "session") return (CleRefusCode(statut, envoi.Canal), null);
         if (statut != "envoye" || destinataire is null) return ("envoi", null);
         // Code créé : l'envoi et sa trace ne dépendent plus de la requête du navigateur (délai propre de 30 s au plus)
         using var delai = new CancellationTokenSource(EnvoisCodes.DelaiMaximum);
-        var resultats = await EnvoisCodes.EnvoyerAsync(envoi, destinataire, code, delai.Token);
+        var nomOfficine = action == ActionsCode.Connexion ? null : await NomOfficineAsync(depot, empreinteJeton, retour, journal, ct);
+        var resultats = await EnvoisCodes.EnvoyerAsync(envoi, destinataire with { Contexte = new ContexteCode(contexte, nomOfficine) }, code, delai.Token);
         foreach (var r in resultats)
         {
             await depot.NoterEnvoiAsync(empreinteJeton, "code_envoi", r.Objet, CancellationToken.None);
@@ -829,6 +877,30 @@ public static class ActionsEcrans
         return (resultats.All(r => r.Canal == "sms" && r.Resultat == "indisponible") ? "sms_indisponible"
             : resultats.All(r => r.Resultat == "sans_contact") ? CleRefusCode("sans_contact", envoi.Canal) : "envoi", null);
     }
+
+    /// <summary>
+    /// Nom de l'officine concernée par le code, LU EN BASE (liste des officines du compte, rattachement vérifié par la base) à partir de
+    /// l'identifiant d'officine de l'adresse de retour (« /mes-officines/&lt;id&gt;/… ») ; null si absent ou inconnu (jamais déduit de l'adresse e-mail).
+    /// </summary>
+    internal static async Task<string?> NomOfficineAsync(DepotEcrans depot, string empreinteJeton, string? retour, ILogger journal, CancellationToken ct)
+    {
+        var m = retour is null ? null : OfficineDeRetour.Match(retour);
+        if (m is not { Success: true } || !Guid.TryParseExact(m.Groups[1].Value, "D", out var id)) return null;
+        try
+        {
+            var t = await depot.TitulaireOfficinesAsync(empreinteJeton, ct);
+            return t.Lignes.Where(l => t.Valeur(l, "id") is Guid g && g == id).Select(l => t.Valeur(l, "libelle") as string).FirstOrDefault();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            journal.LogWarning("Nom de l'officine du code non lu ({Type})", e.GetType().Name);
+            return null;
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex OfficineDeRetour =
+        new(@"^/(?:mes-)?officines/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?:[/?]|$)",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
 
     /// <summary>
     /// Clé du message d'un refus de code (règle pure, testée ; 2026-11-22) : compte sans contact alors que le code part par e-mail

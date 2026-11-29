@@ -283,7 +283,7 @@ public sealed class ValidationsSuperAdmin(IHorloge? horloge = null)
 /// </summary>
 public sealed class EnvoiCodeSuperAdmin(
     ICompteSuperAdmin comptes, IEnvoiSms sms, IEnvoiEmail email, IProtectionSecret secrets, INotificationsDepot? depot = null,
-    Action<string>? signaler = null)
+    Action<string>? signaler = null, Administration.IPharmacie? pharmacie = null)
 {
     /// <summary>
     /// Action sensible ou validation d'identité : le même code part sur chaque canal vérifié du compte (SMS au téléphone, e-mail à l'adresse) ;
@@ -305,6 +305,10 @@ public sealed class EnvoiCodeSuperAdmin(
         if (!parSms && !parEmail)
             throw new RegleMetierException("Ce compte n'a aucun canal vérifié : recréez-le avec Pharma.Api.exe --super-admin.");
         var enBase = await ReglagesBaseAsync(ct);
+        string? nomOfficine = null;
+        if (parEmail && pharmacie is not null)
+            try { nomOfficine = (await pharmacie.LireAsync(ct)).Nom; }
+            catch (Exception e) when (e is not OperationCanceledException) { signaler?.Invoke($"Code super admin : nom de l'officine illisible ({e.GetType().Name})"); }
         var essais = new List<(CopieEnvoi Reglages, string Origine)>();
         if (enBase is not null) essais.Add((enBase, "réglages de la base"));
         if (compte.Envoi is not null && compte.Envoi != enBase) essais.Add((compte.Envoi, "copie du compte"));
@@ -338,7 +342,8 @@ public sealed class EnvoiCodeSuperAdmin(
                 else
                     try
                     {
-                        await email.EnvoyerAsync(new ConnexionSmtp(reglages.SmtpServeur!, reglages.SmtpPort, reglages.SmtpTls, reglages.SmtpExpediteur!, reglages.SmtpIdentifiant, reglages.SmtpMotDePasse),
+                        await email.EnvoyerAsync(new ConnexionSmtp(reglages.SmtpServeur!, reglages.SmtpPort, reglages.SmtpTls, reglages.SmtpExpediteur!, reglages.SmtpIdentifiant, reglages.SmtpMotDePasse,
+                                NatureCourriel.Code, nomOfficine),
                             adresse!, "Code de validation du super admin", texte, null, ct);
                         emailOk = RegleDestinataire.MasquerEmail(adresse!);
                     }

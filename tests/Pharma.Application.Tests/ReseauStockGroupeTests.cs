@@ -46,6 +46,10 @@ public class ReseauStockGroupeTests
         }
         public Task<Page<ConsultationReseau>> ConsultationsAsync(string adresse, DemandePage page, CancellationToken ct = default) =>
             Task.FromResult(new Page<ConsultationReseau>([], 0, page.Page, page.Taille));
+        public EtatConfirmationGroupe Etat { get; set; } = new(false, null, 1, 0);
+        public Task<EtatConfirmationGroupe> EtatGroupeAsync(string adresse, CancellationToken ct = default) => Task.FromResult(Etat);
+        public Task<EtatConfirmationGroupe> ConfirmerGroupeAsync(string adresse, bool confirme, CancellationToken ct = default) =>
+            Task.FromResult(Etat = Etat with { Confirme = confirme, ConfirmeLeUtc = confirme ? DateTime.UtcNow : null });
     }
 
     private sealed class Depot : IReseauDepot

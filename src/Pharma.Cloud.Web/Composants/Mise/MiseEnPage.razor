@@ -137,7 +137,8 @@
         ? FilAriane.Onglet(Chemin) == ecran
         : EstActifParChemin(ecran);
 
-    private bool EstActifParChemin(string ecran) => Chemin == ecran || Chemin.StartsWith(ecran + "/", StringComparison.Ordinal) || (ecran == Accueil && Chemin == "");
+    // Script central 060 : la page des fautes graves relève de l'onglet « Dossiers réseau » (aucune place pour un huitième onglet)
+    private bool EstActifParChemin(string ecran) => (ecran == "dossiers-reseau" && Chemin == "fautes-reseau") || Chemin == ecran || Chemin.StartsWith(ecran + "/", StringComparison.Ordinal) || (ecran == Accueil && Chemin == "");
     private string? Actif(string ecran) => EstActif(ecran) ? "active" : null;
     private string? Courant(string ecran) => EstActif(ecran) ? "page" : null;
 }

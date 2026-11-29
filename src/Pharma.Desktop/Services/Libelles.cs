@@ -246,6 +246,7 @@ public static class Libelles
         "seuils_alerte" => "Seuils d’alerte",
         "pharmacie_modifiee" => "Identité de la pharmacie",
         "reseau_regle" => "Réseau d’officines : localisation et partage du stock",
+        "reseau_groupe_confirme" => "Réseau d’officines : confirmation du groupe du titulaire",
         "commande_emise" => "Commande émise",
         "commande_annulee" => "Commande annulée",
         "reception" => "Réception",

@@ -231,6 +231,34 @@ public static class PointsEntree
             catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
         }).RequireRateLimiting("officine");
 
+        // Script central 060 (décision M3) : confirmation, depuis le poste, de l'appartenance au groupe du titulaire. Officine = celle du
+        // certificat et du jeton, jamais un champ de la demande ; la base journalise la confirmation (journal de l'officine).
+        v1.MapGet("/reseau/groupe/confirmation", async (HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Reseau.ReseauPoste.EtatGroupeAsync(db, appelant.Officine, appelant.EmpreinteCertificat, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+            catch (ReponseCentraleVideException v) { return AnomalieBase(lf, appelant.Officine, v); }
+        }).RequireRateLimiting("officine");
+
+        v1.MapPost("/reseau/groupe/confirmation", async (DemandeConfirmationGroupeDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                var r = await Reseau.ReseauPoste.ConfirmerGroupeAsync(db, appelant.Officine, appelant.EmpreinteCertificat, d.Confirme, ct);
+                lf.CreateLogger("Pharma.Cloud.Reseau").LogInformation("Officine {Officine} : confirmation du groupe du titulaire {Etat} depuis le poste",
+                    appelant.Officine, d.Confirme ? "donnée" : "retirée");
+                return Results.Ok(r);
+            }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+            catch (ReponseCentraleVideException v) { return AnomalieBase(lf, appelant.Officine, v); }
+        }).RequireRateLimiting("officine");
+
         // Lot RS3d (script 051) : empreintes des référentiels géographiques de l'officine (données publiques) ; écarts calculés par la base.
         // Corps JSON lu tel quel (format empreintes-v1 contrôlé par la base), borné en taille.
         v1.MapPost("/referentiels/empreintes", async (HttpContext ctx, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>

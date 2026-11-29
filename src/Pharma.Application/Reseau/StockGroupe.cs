@@ -34,6 +34,10 @@ public interface IClientReseau
 {
     Task<ReponseGroupeSync> RechercherGroupeAsync(string adresse, string? numEnregistrement, string? codeBarre, int quantite, CancellationToken ct = default);
     Task<Page<ConsultationReseau>> ConsultationsAsync(string adresse, DemandePage page, CancellationToken ct = default);
+    /// <summary>Script central 060 : état de la confirmation du groupe du titulaire pour cette officine.</summary>
+    Task<EtatConfirmationGroupe> EtatGroupeAsync(string adresse, CancellationToken ct = default);
+    /// <summary>Script central 060 : confirme (ou retire la confirmation) ; rend le nouvel état.</summary>
+    Task<EtatConfirmationGroupe> ConfirmerGroupeAsync(string adresse, bool confirme, CancellationToken ct = default);
 }
 
 /// <summary>

@@ -69,7 +69,7 @@ public static class ControleAcces
     /// <summary>Écrans et actions de l'éditeur (liste fermée, revue I2) : accueil, officines, envoi des codes, comptes, noms refusés, référence des
     /// référentiels, dossiers réseau et leurs actions sans identifiant dans le chemin ; le code de confirmation de ses actions.</summary>
     private static readonly string[] Editeur = ["/", "/officines", "/officines/nouvelle", "/envoi-codes", "/comptes", "/comptes/mot-de-passe-affiche",
-        "/noms-refuses", "/reference-referentiels", "/dossiers-reseau", "/actions/code-action", "/actions/creer-officine", "/actions/envoi-codes",
+        "/noms-refuses", "/reference-referentiels", "/dossiers-reseau", "/fautes-reseau", "/actions/code-action", "/actions/creer-officine", "/actions/envoi-codes",
         "/actions/envoi-codes/duree", "/actions/envoi-codes/essai", "/actions/envoi-codes/inactivite", "/actions/comptes/creer", "/actions/comptes/importer",
         "/actions/comptes/importer/apercu", "/actions/noms-refuses/ajouter", "/actions/noms-refuses/retirer", "/actions/reference/publier"];
 
@@ -83,7 +83,7 @@ public static class ControleAcces
     }
 
     /// <summary>Actions de l'éditeur avec un identifiant dans le chemin : /actions/officines/{uuid}/(nouveau-code|revoquer-certificat|revoquer-serveur),
-    /// /actions/comptes/{uuid}/(contact|mot-de-passe), /actions/dossiers-reseau/{n}/decision.</summary>
+    /// /actions/comptes/{uuid}/(contact|mot-de-passe), /actions/dossiers-reseau/{n}/decision et, script central 060, /actions/fautes-reseau/{n}/decision.</summary>
     public static bool ActionEditeur(string chemin)
     {
         var m = chemin.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -93,7 +93,7 @@ public static class ControleAcces
         {
             "officines" => Guid.TryParseExact(m[2], "D", out _) && fin is "nouveau-code" or "revoquer-certificat" or "revoquer-serveur",
             "comptes" => Guid.TryParseExact(m[2], "D", out _) && fin is "contact" or "mot-de-passe",
-            "dossiers-reseau" => long.TryParse(m[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _) && fin == "decision",
+            "dossiers-reseau" or "fautes-reseau" => long.TryParse(m[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _) && fin == "decision",
             _ => false,
         };
     }
@@ -132,7 +132,9 @@ public static class ControleAcces
                && morceaux[3].ToLowerInvariant() is "ordre" or "retrait" or "message" or "charte" or "adhesion" or "depart"
                    or "entraide-creer" or "entraide-demander" or "entraide-rejoindre" or "entraide-repondre" or "entraide-inviter" or "entraide-quitter" or "referentiel"
                    // Script central 053 (RS3c) : proposer un vote, voter, répondre (membre visé), porter plainte
-                   or "vote-proposer" or "vote-voter" or "vote-repondre" or "plainte-porter";
+                   or "vote-proposer" or "vote-voter" or "vote-repondre" or "plainte-porter"
+                   // Script central 060 : demande d'expulsion pour faute grave
+                   or "faute-grave";
     }
 
     /// <summary>Adresse de redirection, ou null si la requête peut passer (règle pure, testée).</summary>

@@ -1,0 +1,119 @@
+@page "/fautes-reseau"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Fautes graves · écrans du central</PageTitle>
+
+@* Script central 060 (décision du titulaire, réseaux d'entraide) : demandes d'expulsion pour faute grave déposées par un membre
+   (divulgation des données, usurpation d'identité, fraude ou falsification). L'éditeur décide « prouvée » (le vote d'expulsion
+   s'ouvre pour 72 heures, sans rappel à l'ordre préalable) ou « non prouvée » (demande refusée), avec un motif notifié à l'officine.
+   Code de confirmation. Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Fautes graves</h1>
+            <p class="sous-titre">Demandes d'expulsion des réseaux d'entraide : décision de l'éditeur, motif notifié à l'officine.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="dossiers-reseau">Dossiers réseau</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <div class="tableau-cadre">
+        <table class="tableau tableau-serre tableau-central">
+            <thead>
+                <tr>
+                    <th scope="col">N°</th><th scope="col">Réseau</th><th scope="col">Demandeur</th><th scope="col">Membre visé</th><th scope="col">Motif</th>
+                    <th scope="col">Faits</th><th scope="col">Déposée le</th><th scope="col">État</th><th scope="col">Décision</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var l in Table.Lignes)
+                {
+                    <tr>
+                        <td class="nombre">@Table.Valeur(l, "faute_id")</td>
+                        <td>@Table.Valeur(l, "intitule")</td>
+                        <td>@Table.Valeur(l, "demandeur")</td>
+                        <td>@Table.Valeur(l, "vise")</td>
+                        <td>@Table.Valeur(l, "motif_faute")</td>
+                        <td class="texte-long">@Table.Valeur(l, "faits")</td>
+                        <td>@Rubriques.Afficher("deposee_le", Table.Valeur(l, "deposee_le"))</td>
+                        <td>@(Table.Valeur(l, "statut") switch { "ouverte" => "À décider", "prouvee" => "Prouvée", "non_prouvee" => "Non prouvée", var s => s })</td>
+                        <td class="texte-long">@Table.Valeur(l, "decision_texte")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Table.Lignes.Count == 0)
+    {
+        <p class="vide">Aucune demande pour faute grave.</p>
+    }
+    <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="fautes-reseau" />
+    <section class="panneau" aria-labelledby="t-decider-faute">
+        <h2 id="t-decider-faute">Décider</h2>
+        @if (Ouvertes.Count == 0)
+        {
+            <p class="vide">Aucune demande à décider.</p>
+        }
+        else
+        {
+            <form method="post" action="@($"actions/fautes-reseau/{FauteChoisie}/decision")" class="formulaire-action">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <div class="champ">
+                    <label for="faute-choisie">Demande</label>
+                    <select id="faute-choisie" disabled>
+                        <option>@Ouvertes[0].Libelle</option>
+                    </select>
+                </div>
+                <div class="champ">
+                    <label for="decision-faute" class="requis">Décision</label>
+                    <select id="decision-faute" name="decision" required>
+                        <option value="non_prouvee" selected="@Saisie.Choisi("faute-decision", "decision", "non_prouvee")">Non prouvée (demande refusée)</option>
+                        <option value="prouvee" selected="@Saisie.Choisi("faute-decision", "decision", "prouvee")">Prouvée (ouvre le vote d'expulsion, 72 heures)</option>
+                    </select>
+                </div>
+                <div class="champ champ-large">
+                    <label for="texte-faute" class="requis">Motif notifié à l'officine (5 à 300 caractères)</label>
+                    <input id="texte-faute" name="texte" type="text" minlength="5" maxlength="300" autocomplete="off" required value="@Saisie.Texte("faute-decision", "texte")" />
+                </div>
+                <ChampCode Action="editeur" Id="code-faute-decision" Formulaire="faute-decision" Retour="/fautes-reseau" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Enregistrer la décision</button>
+                </div>
+            </form>
+            <p class="detail">Les demandes sont décidées de la plus ancienne à la plus récente.</p>
+        }
+    </section>
+</div>
+
+@code {
+    private const int Taille = 20;
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    // Revue I7 : saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 100_000);
+
+    // Demandes ouvertes de la page, de la plus ancienne à la plus récente (la base les rend en tête, de la plus récente à la plus ancienne)
+    private List<(long Faute, string Libelle)> Ouvertes => Table.Lignes.Where(l => Table.Valeur(l, "statut") is "ouverte" && Table.Valeur(l, "faute_id") is long)
+        .Select(l => ((long)Table.Valeur(l, "faute_id")!, $"n° {Table.Valeur(l, "faute_id")} · {Table.Valeur(l, "intitule")} · {Table.Valeur(l, "vise")}"))
+        .Reverse().ToList();
+
+    private long FauteChoisie => Ouvertes.Count > 0 ? Ouvertes[0].Faute : 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Table = await Depot.EditeurFautesAsync(jeton, PageCourante, Taille, Contexte.RequestAborted);
+    }
+}

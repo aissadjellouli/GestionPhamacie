@@ -279,7 +279,7 @@ public class EnvoiCodesEcransTests
 
                 // Enregistrer : code de confirmation exigé ; mot de passe CHIFFRÉ en base, jamais réaffiché
                 Assert.Equal("/envoi-codes?erreur=aucun", (await Poster(client, "/envoi-codes", "/actions/envoi-codes", Formulaire(code: "000000"))).Headers.Location?.OriginalString);
-                await Poster(client, "/envoi-codes", "/actions/code-action", new() { ["retour"] = "/envoi-codes" });
+                await Poster(client, "/envoi-codes", "/actions/code-action", new() { ["retour"] = "/envoi-codes", ["action"] = "editeur" });
                 var ok = await Poster(client, "/envoi-codes", "/actions/envoi-codes", Formulaire(code: Code(codes, "editeur.s76")));
                 Assert.Equal("/envoi-codes?ok=envoi_codes_enregistre", ok.Headers.Location?.OriginalString);
                 var chiffre = (string)(await b.ScalaireAsync("SELECT smtp_mot_de_passe_chiffre FROM parametre_envoi_codes"))!;
@@ -292,7 +292,7 @@ public class EnvoiCodesEcransTests
                 Assert.DoesNotContain("style=\"", page);
 
                 // Champ vide = inchangé (port changé, même texte chiffré)
-                await Poster(client, "/envoi-codes", "/actions/code-action", new() { ["retour"] = "/envoi-codes" });
+                await Poster(client, "/envoi-codes", "/actions/code-action", new() { ["retour"] = "/envoi-codes", ["action"] = "editeur" });
                 var sansMdp = Formulaire(code: Code(codes, "editeur.s76"));
                 sansMdp["mot_de_passe"] = "";
                 sansMdp["port"] = "465";
@@ -320,7 +320,7 @@ public class EnvoiCodesEcransTests
                 // Contact d'un compte : e-mail ajouté au titulaire (téléphone gardé) ; compte sans aucun contact refusé
                 var titulaire = (Guid)(await b.ScalaireAsync("SELECT id FROM compte_distant WHERE identifiant = 'titulaire.s76'"))!;
                 Assert.Contains("***76", await Texte(client, $"/comptes?compte={titulaire}"));
-                await Poster(client, $"/comptes?compte={titulaire}", "/actions/code-action", new() { ["retour"] = $"/comptes?compte={titulaire}" });
+                await Poster(client, $"/comptes?compte={titulaire}", "/actions/code-action", new() { ["retour"] = $"/comptes?compte={titulaire}", ["action"] = "editeur" });
                 var vide = await Poster(client, $"/comptes?compte={titulaire}", $"/actions/comptes/{titulaire}/contact",
                     new() { ["email"] = "", ["telephone"] = "-", ["code"] = Code(codes, "editeur.s76"), ["page"] = "3" });
                 // Page de la liste gardée (2026-11-22) : le panneau retrouve le compte et l'erreur au-delà de 20 comptes

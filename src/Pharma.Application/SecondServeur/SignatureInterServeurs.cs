@@ -8,8 +8,11 @@ using System.Text;
 namespace Pharma.Application.SecondServeur;
 
 // ---- Bascule du 2e serveur, vague 2, lot V2-2 : signature entre serveurs (contrat-api.md § 4) --------------------------------------
-// Les deux serveurs partagent Jwt:Cle. La clé de signature en est DÉRIVÉE (HKDF-SHA256, étiquette propre) : Jwt:Cle n'est jamais utilisée
-// telle quelle, et ni la clé, ni sa dérivée, ni leurs octets ne sortent de cette classe (journal, réponse, message d'erreur).
+// Les deux serveurs partagent un secret DISTINCT de Jwt:Cle, « InterServeurs:Cle » (décision du titulaire du 2026-11-29), rangé comme les autres
+// dans le fichier protégé des secrets. La clé de signature en est DÉRIVÉE (HKDF-SHA256, étiquette propre) : le secret n'est jamais utilisé tel
+// quel, et ni la clé, ni sa dérivée, ni leurs octets ne sortent de cette classe (journal, réponse, message d'erreur).
+// Transition : tant que « InterServeurs:Cle » est absente, la dérivation d'avant (à partir de Jwt:Cle) reste en service, avec un avertissement
+// au journal (sans valeur) ; les deux serveurs doivent porter la même clé dédiée, sinon leurs signatures ne se vérifient plus.
 
 /// <summary>En-têtes reçus, tels quels (null = absent). Valeurs d'un correspondant non encore authentifié : à ne jamais journaliser brutes.</summary>
 public sealed record EnTetesRecus(string? Serveur, string? Horodatage, string? Nonce, string? Signature);
@@ -23,7 +26,7 @@ public enum RefusSignature
     EnTetesInvalides,
     /// <summary>Écart d'horloge supérieur à la fenêtre (±60 s par défaut).</summary>
     HorodatageHorsFenetre,
-    /// <summary>Signature fausse : autre clé Jwt:Cle, message modifié, ou fabrication.</summary>
+    /// <summary>Signature fausse : autre clé entre les serveurs (InterServeurs:Cle, ou Jwt:Cle en transition), message modifié, ou fabrication.</summary>
     SignatureFausse,
     /// <summary>Nonce déjà vu dans la durée de conservation (rejeu).</summary>
     NonceRejoue,
@@ -31,7 +34,7 @@ public enum RefusSignature
     CapaciteAtteinte
 }
 
-/// <summary>Dérivations de clés à partir de Jwt:Cle (HKDF-SHA256, 32 octets, sans sel).</summary>
+/// <summary>Dérivations de clés à partir d'un secret : InterServeurs:Cle pour la signature, Jwt:Cle pour l'empreinte (HKDF-SHA256, 32 octets, sans sel).</summary>
 public static class CleInterServeurs
 {
     public const string InfoSignature = "pharmaofficine/inter-serveurs/v1";
@@ -115,13 +118,17 @@ public sealed class SignatureInterServeurs
 
     public string NomServeur { get; }
     public int FenetreSecondes { get; }
-    /// <summary>Empreinte publique de Jwt:Cle (§ 4.2) : sans danger à exposer.</summary>
+    /// <summary>Empreinte publique de Jwt:Cle (§ 4.2) : sans danger à exposer. Sert à vérifier que les deux serveurs ont la même clé des jetons.</summary>
     public string EmpreinteJeton { get; }
+    /// <summary>Vrai si la signature repose sur la clé dédiée « InterServeurs:Cle » ; faux : dérivation de transition à partir de Jwt:Cle.</summary>
+    public bool CleDediee { get; }
 
-    public SignatureInterServeurs(string jwtCle, string nomServeur, int fenetreSecondes = 60, TimeProvider? temps = null)
+    /// <param name="cleInterServeurs">Secret « InterServeurs:Cle » (absent ou vide : signature dérivée de Jwt:Cle, transition).</param>
+    public SignatureInterServeurs(string jwtCle, string nomServeur, int fenetreSecondes = 60, TimeProvider? temps = null, string? cleInterServeurs = null)
     {
         if (!NomValide(nomServeur)) throw new ArgumentException("Nom de serveur invalide.", nameof(nomServeur));
-        _cle = CleInterServeurs.Deriver(jwtCle, CleInterServeurs.InfoSignature);
+        CleDediee = !string.IsNullOrWhiteSpace(cleInterServeurs);
+        _cle = CleInterServeurs.Deriver(CleDediee ? cleInterServeurs! : jwtCle, CleInterServeurs.InfoSignature);
         EmpreinteJeton = CleInterServeurs.Empreinte(jwtCle);
         NomServeur = nomServeur;
         FenetreSecondes = Math.Clamp(fenetreSecondes, FenetreMin, FenetreMax);

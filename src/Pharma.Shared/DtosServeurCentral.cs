@@ -381,6 +381,16 @@ public sealed record ReponseReseauGroupeDto(string Statut, List<DisponibiliteRes
 public sealed record ConsultationReseauDto(DateTimeOffset Le, string? Officine, string Cercle, string Cle, int QuantiteDemandee, string Resultat);
 public sealed record PageConsultationsReseauDto(long Total, List<ConsultationReseauDto> Lignes);
 
+// ---- Confirmation du groupe du titulaire depuis le poste (script central 060, décision M3) ----
+/// <summary>API centrale, POST /api/v1/reseau/groupe/confirmation : le titulaire confirme (ou retire sa confirmation) que cette officine fait
+/// partie du groupe de son compte. L'officine est celle du certificat client, jamais un champ de la demande.</summary>
+public sealed record DemandeConfirmationGroupeDto(bool Confirme);
+/// <summary>État de la confirmation : cette officine a-t-elle confirmé (et quand), combien d'autres officines du même titulaire existent et
+/// combien ont confirmé. Le groupe n'est actif que si chaque officine du groupe a confirmé.</summary>
+public sealed record EtatConfirmationGroupeDto(bool Confirme, DateTimeOffset? ConfirmeLe, int AutresOfficines, int AutresConfirmees);
+/// <summary>Réponse du central à une confirmation. Statut : ok (Etat = nouvel état), format.</summary>
+public sealed record ReponseConfirmationGroupeDto(string Statut, EtatConfirmationGroupeDto? Etat);
+
 // ---- Référentiels proposés par le serveur central (lot RS3d, script local 183, central 051) ----
 /// <summary>API centrale, POST /api/v1/referentiels/empreintes : réponse à l'envoi des empreintes des référentiels géographiques (format
 /// empreintes-v1, données publiques seulement). Statut : ok (Ecarts = écarts recalculés), format, trop_tot (une réception par heure).</summary>

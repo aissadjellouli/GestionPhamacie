@@ -250,7 +250,7 @@ public class TitulaireEcransTests
             Assert.Contains("Aucun ordre envoyé", await Texte(client, $"/mes-officines/{e.A}/ordres"));
             var hors = await Poster(client, $"/mes-officines/{e.A}/ordres", $"/actions/mes-officines/{e.A}/ordre", new() { ["type"] = "prix_produit", ["code"] = "000000" });
             Assert.Equal($"/mes-officines/{e.A}/ordres?erreur=ordre_hors_liste", hors.Headers.Location?.OriginalString);
-            var demandeCode = await Poster(client, $"/mes-officines/{e.A}/ordres", "/actions/code-action", new() { ["retour"] = $"/mes-officines/{e.A}/ordres" });
+            var demandeCode = await Poster(client, $"/mes-officines/{e.A}/ordres", "/actions/code-action", new() { ["retour"] = $"/mes-officines/{e.A}/ordres", ["action"] = "ordre" });
             Assert.Equal($"/mes-officines/{e.A}/ordres?ok=code_envoye", demandeCode.Headers.Location?.OriginalString);
             var codeOrdre = Regex.Match(await File.ReadAllTextAsync(Path.Combine(codes, "tit.web.a.txt")), "[0-9]{6}").Value;
             var envoi = await Poster(client, $"/mes-officines/{e.A}/ordres", $"/actions/mes-officines/{e.A}/ordre", new() { ["type"] = "sauvegarde", ["code"] = codeOrdre });
@@ -281,7 +281,7 @@ public class TitulaireEcransTests
             Assert.Equal($"/mes-officines/reglages?v=jours_orange:120&o={e.B}&erreur=reglages_refuse", versB.Headers.Location?.OriginalString);
             Assert.Contains("Rien n'est envoyé", await Texte(client, versB.Headers.Location!.OriginalString));
             Assert.Equal("/mes-officines/reglages?ok=code_envoye",
-                (await Poster(client, "/mes-officines/reglages", "/actions/code-action", new() { ["retour"] = "/mes-officines/reglages" })).Headers.Location?.OriginalString);
+                (await Poster(client, "/mes-officines/reglages", "/actions/code-action", new() { ["retour"] = "/mes-officines/reglages", ["action"] = "reglages" })).Headers.Location?.OriginalString);
             var codeReglages = Regex.Match(await File.ReadAllTextAsync(Path.Combine(codes, "tit.web.a.txt")), "[0-9]{6}").Value;
             var propose = await Poster(client, "/mes-officines/reglages", "/actions/mes-officines/reglages",
                 new() { ["reglage"] = "jours_orange", ["valeur"] = "120", ["officine"] = e.A.ToString(), ["code"] = codeReglages });

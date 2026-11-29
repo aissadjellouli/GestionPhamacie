@@ -307,6 +307,19 @@ public class SecretsEtEnTetesServeurTests : IDisposable
     }
 
     [Fact]
+    public void Par_defaut_le_jeton_de_la_page_mobile_dure_deux_heures()
+    {
+        // Décision du titulaire (2026-11-29) : 2 h sans réglage (et non plus 12 h) ; le jeton d'un poste garde 12 h
+        Assert.Equal(2, new ReglagesJwt().DureeSansPosteHeures);
+        var service = new JetonService(Microsoft.Extensions.Options.Options.Create(new ReglagesJwt { Cle = new string('k', 64), Emetteur = "pharma" }));
+        var (_, sans) = service.Creer(1, "Mobile");
+        var (_, avec) = service.Creer(1, "Caisse", poste: "CAISSE-1");
+        Assert.InRange(sans - DateTime.UtcNow, TimeSpan.FromHours(1.9), TimeSpan.FromHours(2.1));
+        Assert.InRange(avec - DateTime.UtcNow, TimeSpan.FromHours(11.9), TimeSpan.FromHours(12.1));
+        Assert.Contains("\"DureeSansPosteHeures\": 2", File.ReadAllText(Path.Combine(BaseJetableM4.RacineDepot(), "src", "Pharma.Api", "appsettings.json")));
+    }
+
+    [Fact]
     public void Sans_reglage_la_duree_du_jeton_sans_poste_reste_celle_d_avant()
     {
         var (_, expire) = Jetons(null).Creer(1, "Mobile");

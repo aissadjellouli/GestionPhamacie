@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
-    Déplace la clé des jetons (Jwt__Cle) et la chaîne de connexion (ConnectionStrings__Pharmacie) des variables d'environnement « machine » vers le
-    fichier protégé des secrets du serveur, puis retire ces variables.
+    Déplace la clé des jetons (Jwt__Cle), la clé entre serveurs (InterServeurs__Cle, si elle existe en variable) et la chaîne de connexion
+    (ConnectionStrings__Pharmacie) des variables d'environnement « machine » vers le fichier protégé des secrets du serveur, puis retire ces variables.
 
 .DESCRIPTION
     Revue de sécurité du 2026-11-29 (E1). Une variable d'environnement « machine » est lisible par tout compte du PC (une simple commande suffit) :
@@ -20,6 +20,11 @@
 
     Retour arrière : remettre les variables machine (valeurs du coffre) suffit, l'API les relit et elles l'emportent sur le fichier.
     Le fichier n'est jamais supprimé par ce script.
+
+    Clé entre serveurs (InterServeurs__Cle, décision du 2026-11-29) : secret distinct de la clé des jetons, qui signe les échanges entre les deux
+    serveurs ; elle n'est jamais obligatoire ici. Absente (cas normal d'un poste installé avant cette décision), elle se pose avec
+    « Pharma.Api.exe --definir-secret InterServeurs:Cle » sur les DEUX serveurs (même valeur, scripts\second-serveur\initialiser-second-serveur.ps1) ;
+    jusque-là la signature reste dérivée de la clé des jetons, avec un avertissement au journal.
 
     Même opération sur le 2e serveur : lancer ce script sur chaque PC serveur. Ce PC ne doit avoir AUCUNE session Windows d'employé (DPAPI en
     portée machine ne distingue pas les comptes Windows locaux : voir docs/mise-en-production.md, « Secrets du serveur »).
@@ -56,7 +61,7 @@ if (-not $administrateur -and -not $WhatIfPreference) { throw "À lancer dans un
 
 $exe = Join-Path $DossierApi "Pharma.Api.exe"
 if (-not (Test-Path $exe)) { throw "API introuvable ($exe) : indiquer -DossierApi." }
-$variables = @("Jwt__Cle", "ConnectionStrings__Pharmacie")
+$variables = @("Jwt__Cle", "InterServeurs__Cle", "ConnectionStrings__Pharmacie")
 
 Write-Host ""
 Write-Host "== Secrets du serveur : variables machine vers le fichier protégé" -ForegroundColor Cyan
@@ -69,7 +74,7 @@ if ($CompteService) { $argumentsMigration += @("--compte-service", $CompteServic
 if ($presentes.Count -eq 0) {
     Write-Host "Aucune variable machine à déplacer. Contrôle du fichier :" -ForegroundColor Yellow
     & $exe --verifier-secrets
-    if ($LASTEXITCODE -ne 0) { throw "Le fichier des secrets est incomplet : saisir les secrets manquants avec « Pharma.Api.exe --definir-secret Jwt:Cle » (valeur sur l'entrée standard)." }
+    if ($LASTEXITCODE -ne 0) { throw "Le fichier des secrets est incomplet : saisir les secrets manquants avec « Pharma.Api.exe --definir-secret Jwt:Cle » (valeur sur l'entrée standard). La clé entre serveurs (InterServeurs:Cle) est facultative pendant la transition." }
     return
 }
 

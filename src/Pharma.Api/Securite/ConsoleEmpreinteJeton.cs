@@ -3,8 +3,9 @@ using Pharma.Application.SecondServeur;
 namespace Pharma.Api.Securite;
 
 /// <summary>
-/// Pharma.Api.exe --empreinte-jeton : affiche l'empreinte (16 caractères) de la clé des jetons (Jwt__Cle) de CE PC, à comparer à celle de l'autre
-/// serveur (installation du 2e serveur, docs/second-serveur-local.md). Jamais la clé ni sa dérivée ; le serveur ne démarre pas.
+/// Pharma.Api.exe --empreinte-jeton : affiche l'empreinte (16 caractères) de la clé des jetons (Jwt__Cle) de CE PC, puis, sur une seconde ligne,
+/// celle de la clé de signature entre serveurs (InterServeurs__Cle, décision du 2026-11-29) si elle est posée ; à comparer à celles de l'autre
+/// serveur (installation du 2e serveur, docs/second-serveur-local.md). Jamais une clé ni sa dérivée ; le serveur ne démarre pas.
 /// </summary>
 public static class ConsoleEmpreinteJeton
 {
@@ -21,6 +22,10 @@ public static class ConsoleEmpreinteJeton
             return 1;
         }
         Console.WriteLine($"Empreinte de la clé des jetons : {CleInterServeurs.Empreinte(cle)}");
+        // Seconde ligne : clé entre serveurs (jamais une valeur). Absente : transition, la signature reste dérivée de Jwt:Cle.
+        if (ReglagesInterServeurs.CleDediee(config) is { } inter) Console.WriteLine($"Empreinte de la clé entre serveurs : {CleInterServeurs.Empreinte(inter)}");
+        else if (ReglagesInterServeurs.MessageCleDediee(config) is { } refus) Console.WriteLine($"Clé entre serveurs (InterServeurs:Cle) refusée : {refus}");
+        else Console.WriteLine("Clé entre serveurs (InterServeurs:Cle) absente : la signature entre serveurs reste dérivée de Jwt:Cle (transition).");
         return 0;
     }
 }

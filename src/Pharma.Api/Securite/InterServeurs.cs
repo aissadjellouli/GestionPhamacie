@@ -14,6 +14,39 @@ public static class ReglagesInterServeurs
 {
     public const int PortApiParDefaut = 5443;
 
+    public const string NomCleDediee = "InterServeurs:Cle";
+    public const int LongueurMinCleDediee = 64;
+
+    /// <summary>
+    /// Clé dédiée à la signature entre serveurs, si elle est présente ET valable (64 caractères au moins, pas la valeur d'exemple, différente de
+    /// Jwt:Cle : une clé identique ne séparerait rien). Null : transition, la signature reste dérivée de Jwt:Cle.
+    /// </summary>
+    public static string? CleDediee(IConfiguration c) => MessageCleDediee(c) is null && !string.IsNullOrWhiteSpace(c[NomCleDediee]) ? c[NomCleDediee] : null;
+
+    /// <summary>Raison pour laquelle la clé dédiée présente est refusée ; null si elle convient ou si elle est absente.</summary>
+    public static string? MessageCleDediee(IConfiguration c)
+    {
+        var cle = c[NomCleDediee];
+        if (string.IsNullOrWhiteSpace(cle)) return null;
+        if (cle.Length < LongueurMinCleDediee || cle.StartsWith(JetonService.PrefixeCleExemple, StringComparison.OrdinalIgnoreCase))
+            return $"la clé entre serveurs doit être aléatoire, d'au moins {LongueurMinCleDediee} caractères.";
+        if (string.Equals(cle, c["Jwt:Cle"], StringComparison.Ordinal))
+            return "la clé entre serveurs doit être différente de la clé des jetons (Jwt:Cle).";
+        return null;
+    }
+
+    /// <summary>
+    /// Avertissement du démarrage (sans aucune valeur) tant que deux serveurs sont déclarés et que la clé dédiée manque ou est refusée : la
+    /// signature reste alors dérivée de Jwt:Cle (transition). Null : rien à signaler (clé dédiée en service, ou un seul serveur).
+    /// </summary>
+    public static string? AvertissementCleDediee(IConfiguration c)
+    {
+        if (!DeuxServeursDeclares.Est(c["SecondServeur:AutreServeur"]) || CleDediee(c) is not null) return null;
+        var raison = MessageCleDediee(c) is { } r ? $"InterServeurs:Cle refusée ({r})" : "InterServeurs:Cle absente";
+        return $"{raison} : la signature entre les deux serveurs reste dérivée de Jwt:Cle (transition). Posez la même clé dédiée sur les deux serveurs "
+               + "(Pharma.Api.exe --definir-secret InterServeurs:Cle, scripts\\second-serveur\\initialiser-second-serveur.ps1 ; docs/procedure-deux-serveurs.md).";
+    }
+
     public static int Fenetre(IConfiguration c) =>
         Math.Clamp(c.GetValue("SecondServeur:Bascule:FenetreSignatureSecondes", ReglagesBasculeParDefaut.FenetreSignatureSecondes),
             SignatureInterServeurs.FenetreMin, SignatureInterServeurs.FenetreMax);

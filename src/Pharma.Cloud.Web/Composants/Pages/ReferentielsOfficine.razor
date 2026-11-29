@@ -60,7 +60,7 @@
             <form method="post" action="@($"actions/mes-officines/{Id}/referentiel")" class="formulaire-action">
                 <AntiforgeryToken />
                 <SoumissionParDefaut />
-                <ChampCode Id="code" Formulaire="referentiel" Retour="@($"/mes-officines/{Id}/referentiels")" Saisie="@Saisie" />
+                <ChampCode Action="referentiel" Id="code" Formulaire="referentiel" Retour="@($"/mes-officines/{Id}/referentiels")" Saisie="@Saisie" />
                 <div class="actions">
                     <button type="submit" class="btn btn-principal">Proposer la mise à jour</button>
                 </div>

@@ -15,10 +15,11 @@ public sealed class ReglagesJwt
     /// <summary>Durée d'un jeton d'employé, en heures (12 par défaut).</summary>
     public int DureeHeures { get; set; } = 12;
     /// <summary>
-    /// Durée d'un jeton « sans poste » (page mobile : aucun poste lié), en heures. Absente : même durée que <see cref="DureeHeures"/>
-    /// (comportement d'avant la revue de sécurité F4). Une valeur plus courte ne s'applique qu'à ces jetons ; durée à décider par le titulaire.
+    /// Durée d'un jeton « sans poste » (page mobile : aucun poste lié), en heures : 2 h par défaut (décision du titulaire du 2026-11-29,
+    /// revue de sécurité F4). Une valeur plus courte que <see cref="DureeHeures"/> ne s'applique qu'à ces jetons ; une valeur plus longue
+    /// n'allonge jamais un jeton ; null (jamais produit par la configuration) : même durée que <see cref="DureeHeures"/>.
     /// </summary>
-    public int? DureeSansPosteHeures { get; set; }
+    public int? DureeSansPosteHeures { get; set; } = 2;
 }
 
 /// <summary>Jetons JWT signés avec la clé de configuration Jwt:Cle.</summary>
