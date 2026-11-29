@@ -16,7 +16,7 @@ exact, tenu à jour jusqu'au dernier script (le script de création refuse de d�
 | `scripts\mep\creer_base_officine.ps1` | **Oui, une fois** | Lance à lui seul, dans l'ordre, les six fichiers ci-dessous, puis vérifie (rôles, comptages, droits des journaux) |
 | `database\init\schema.sql` | Oui (par le script) | Toute la structure, équivaut aux scripts 001 à 175 |
 | `database\init\fuseau_horaire.sql` | Oui (par le script) | Fuseau Africa/Algiers de la base (absent d'un dump de schéma) |
-| `database\init\seed_referentiel.sql` | Oui (par le script) | Référentiel de départ (wilayas, rôles, taux de TVA…) |
+| `database\init\seed_referentiel.sql` | Oui (par le script) | Référentiel de départ (wilayas et régions, daïras, communes, rôles, taux de TVA…) |
 | `database\init\111b_roles_integrite.sql` | Oui (par le script) | Séparation des rôles, journaux protégés |
 | `database\init\163b_droit_identifiant_base.sql` | Oui (par le script) | Droit de lire l'identifiant de la base (2e serveur) |
 | `database\init\166b_droit_promotion_base.sql` | Oui (par le script) | Droit de promouvoir la base (2e serveur) |

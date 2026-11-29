@@ -34,20 +34,35 @@
                     <div class="ligne-champs">
                         <div class="champ">
                             <label for="r-wilaya">Wilaya</label>
-                            <select id="r-wilaya" data-champ="wilaya" @bind="s.Wilaya">
+                            <select id="r-wilaya" data-champ="wilaya" @bind="s.Wilaya" @bind:after="ChangerWilayaAsync">
                                 <option value="">— Non renseignée —</option>
                                 @foreach (var w in wilayas) { <option value="@w.Code">@w.Code · @w.Nom</option> }
                             </select>
                         </div>
                         <div class="champ">
-                            <label for="r-commune">Commune</label>
-                            <input id="r-commune" data-champ="commune" maxlength="80" @bind="s.Commune" />
+                            @* Référentiel (script 180) : autocomplétion par le menu natif du champ (hors de la page, aucun défilement ajouté) *@
+                            <label for="r-daira">Daïra</label>
+                            <input id="r-daira" data-champ="daira" list="r-dairas" autocomplete="off" maxlength="80"
+                                   placeholder="@(string.IsNullOrEmpty(s.Wilaya) ? "Choisissez la wilaya" : "Toutes")"
+                                   disabled="@(string.IsNullOrEmpty(s.Wilaya))" @bind="s.DairaTexte" @bind:event="oninput" @bind:after="ChangerDaira" />
+                            <datalist id="r-dairas">
+                                @foreach (var d in Dairas()) { <option value="@d"></option> }
+                            </datalist>
                         </div>
                         <div class="champ">
+                            <label for="r-commune">Commune</label>
+                            <input id="r-commune" data-champ="commune" list="r-communes" autocomplete="off" maxlength="80"
+                                   placeholder="@(string.IsNullOrEmpty(s.Wilaya) ? "Choisissez la wilaya" : "Tapez le début du nom")"
+                                   disabled="@(string.IsNullOrEmpty(s.Wilaya))" @bind="s.CommuneTexte" @bind:event="oninput" @bind:after="ChangerCommune" />
+                            <datalist id="r-communes">
+                                @foreach (var c in CommunesProposees()) { <option value="@Libelle(c)"></option> }
+                            </datalist>
+                        </div>
+                        <div class="champ champ-court">
                             <label for="r-latitude">Latitude (degrés)</label>
                             <input id="r-latitude" data-champ="latitude" inputmode="decimal" placeholder="ex. 36.752887" @bind="s.Latitude" />
                         </div>
-                        <div class="champ">
+                        <div class="champ champ-court">
                             <label for="r-longitude">Longitude (degrés)</label>
                             <input id="r-longitude" data-champ="longitude" inputmode="decimal" placeholder="ex. 3.042048" @bind="s.Longitude" />
                         </div>
@@ -124,7 +139,9 @@
     private sealed class Saisie
     {
         public string Wilaya { get; set; } = "";
-        public string? Commune { get; set; }
+        public int? CommuneId { get; set; }
+        public string? CommuneTexte { get; set; }
+        public string? DairaTexte { get; set; }
         public string? Latitude { get; set; }
         public string? Longitude { get; set; }
         public List<LigneCercle> Cercles { get; } = [];
@@ -132,6 +149,57 @@
 
     private Saisie? s;
     private List<WilayaDto> wilayas = [];
+    private List<CommuneDto> communes = [];
+
+    /// <summary>Wilaya changée : ses communes sont chargées ; la commune choisie est oubliée si elle n'en fait pas partie.</summary>
+    private async Task ChangerWilayaAsync()
+    {
+        if (s is null) return;
+        communes = string.IsNullOrEmpty(s.Wilaya) ? [] : (await Api.CommunesAsync(s.Wilaya)).Item1;
+        var choisie = communes.FirstOrDefault(c => c.Id == s.CommuneId);
+        (s.CommuneId, s.CommuneTexte, s.DairaTexte) = choisie is null ? ((int?)null, (string?)null, (string?)null) : (choisie.Id, Libelle(choisie), choisie.Daira);
+    }
+
+    /// <summary>Daïras de la wilaya choisie, par nom.</summary>
+    private IEnumerable<string> Dairas() => communes.Select(c => c.Daira).OfType<string>().Distinct().Order();
+
+    /// <summary>Daïra tapée : nom exact (accents et casse ignorés), sinon aucune (toutes les communes proposées).</summary>
+    private string? DairaTapee() =>
+        string.IsNullOrWhiteSpace(s?.DairaTexte) ? null : Dairas().FirstOrDefault(d => Cle(d) == Cle(s.DairaTexte));
+
+    /// <summary>Communes proposées : celles de la daïra tapée si elle est reconnue, sinon toutes celles de la wilaya.</summary>
+    private IEnumerable<CommuneDto> CommunesProposees() => DairaTapee() is { } d ? communes.Where(c => c.Daira == d) : communes;
+
+    /// <summary>Daïra changée : la commune choisie est oubliée si elle n'est pas dans cette daïra.</summary>
+    private void ChangerDaira()
+    {
+        if (s is null || DairaTapee() is not { } d) return;
+        if (CommuneTapee(s.CommuneTexte) is { } c && c.Daira != d) (s.CommuneId, s.CommuneTexte) = (null, null);
+    }
+
+    /// <summary>Commune reconnue : sa daïra est remplie.</summary>
+    private void ChangerCommune()
+    {
+        if (s is null || CommuneTapee(s.CommuneTexte) is not { } c) return;
+        s.CommuneId = c.Id;
+        if (c.Daira is { } d) s.DairaTexte = d;
+    }
+
+    /// <summary>Libellé proposé : nom, puis daïra (deux communes de même nom se distinguent par leur daïra).</summary>
+    private static string Libelle(CommuneDto c) =>
+        c.Nom + (c.Daira is { } d ? $" (daïra de {d})" : c.DairaAConfirmer ? " (daïra à confirmer)" : "");
+
+    private static string Cle(string t) => new(t.Normalize(System.Text.NormalizationForm.FormD)
+        .Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+
+    /// <summary>Commune tapée : libellé proposé, sinon nom seul s'il est unique (accents et casse ignorés).</summary>
+    private CommuneDto? CommuneTapee(string? texte)
+    {
+        if (string.IsNullOrWhiteSpace(texte)) return null;
+        var k = Cle(texte);
+        return communes.FirstOrDefault(c => Cle(Libelle(c)) == k)
+            ?? (CommunesProposees().Where(c => Cle(c.Nom) == k).ToList() is [var seule] ? seule : null);
+    }
     private bool enCours;
     private string? erreur, message;
 
@@ -165,7 +233,7 @@
         if (d is null) return;
         var n = new Saisie
         {
-            Wilaya = d.Localisation.WilayaCode ?? "", Commune = d.Localisation.Commune,
+            Wilaya = d.Localisation.WilayaCode ?? "", CommuneId = d.Localisation.CommuneId,
             Latitude = Texte(d.Localisation.Latitude), Longitude = Texte(d.Localisation.Longitude)
         };
         foreach (var a in d.Adhesions)
@@ -175,6 +243,7 @@
                 Plafond = a.PlafondBoites?.ToString(), Reserve = a.ReserveBoites?.ToString(), Recherches = a.RecherchesJour?.ToString()
             });
         s = n;
+        await ChangerWilayaAsync();
     }
 
     private static string? Texte(decimal? d) => d?.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
@@ -185,6 +254,13 @@
         (erreur, message) = (null, null);
         // Saisie gardée en cas de refus (règle du poste) : seuls les nombres illisibles sont signalés ici, le serveur contrôle le reste
         if (!Decimal(s.Latitude, "Latitude", out var lat) || !Decimal(s.Longitude, "Longitude", out var lon)) return;
+        // Commune tapée : doit être une commune proposée (saisie gardée sinon)
+        int? communeId = null;
+        if (!string.IsNullOrWhiteSpace(s.CommuneTexte))
+        {
+            if (CommuneTapee(s.CommuneTexte) is not { } c) { erreur = "Commune : choisissez un nom proposé dans la liste des communes de la wilaya."; return; }
+            communeId = c.Id;
+        }
         var adhesions = new List<AdhesionReseauDto>();
         foreach (var c in s.Cercles)
         {
@@ -197,7 +273,8 @@
         try
         {
             erreur = await Api.EnregistrerReglagesReseauAsync(new ReglagesReseauDto(
-                new LocalisationPharmacieDto(string.IsNullOrEmpty(s.Wilaya) ? null : s.Wilaya, s.Commune, lat, lon), adhesions));
+                new LocalisationPharmacieDto(string.IsNullOrEmpty(s.Wilaya) ? null : s.Wilaya, null, lat, lon,
+                communeId), adhesions));
             if (erreur is not null) return;
             message = "Réglages du réseau d’officines enregistrés.";
             await ChargerAsync();

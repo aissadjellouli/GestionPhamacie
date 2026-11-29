@@ -336,6 +336,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "migration", "migration", "{
 		database\migration\177_ventes_attente_reprise_depuis.sql = database\migration\177_ventes_attente_reprise_depuis.sql
 		database\migration\178_reseau_officines_socle.sql = database\migration\178_reseau_officines_socle.sql
 		database\migration\179_reseau_officines_consulter.sql = database\migration\179_reseau_officines_consulter.sql
+		database\migration\180_referentiel_dairas_communes.sql = database\migration\180_referentiel_dairas_communes.sql
 		database\migration\retour\165_presence_postes_retour.sql = database\migration\retour\165_presence_postes_retour.sql
 		database\migration\retour\166_bascule_retrait_decision_retour.sql = database\migration\retour\166_bascule_retrait_decision_retour.sql
 		database\migration\retour\167_postes_autorises_retour.sql = database\migration\retour\167_postes_autorises_retour.sql
@@ -351,6 +352,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "migration", "migration", "{
 		database\migration\retour\177_ventes_attente_reprise_depuis_retour.sql = database\migration\retour\177_ventes_attente_reprise_depuis_retour.sql
 		database\migration\retour\178_reseau_officines_socle_retour.sql = database\migration\retour\178_reseau_officines_socle_retour.sql
 		database\migration\retour\179_reseau_officines_consulter_retour.sql = database\migration\retour\179_reseau_officines_consulter_retour.sql
+		database\migration\retour\180_referentiel_dairas_communes_retour.sql = database\migration\retour\180_referentiel_dairas_communes_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{7D3C1E52-9A41-4B8E-A5F2-3C6D11B0E111}"
@@ -412,6 +414,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{7D3C1E52
 		database\tests\177_ventes_attente_reprise_depuis_tests.sql = database\tests\177_ventes_attente_reprise_depuis_tests.sql
 		database\tests\178_reseau_officines_socle_tests.sql = database\tests\178_reseau_officines_socle_tests.sql
 		database\tests\179_reseau_officines_consulter_tests.sql = database\tests\179_reseau_officines_consulter_tests.sql
+		database\tests\180_referentiel_dairas_communes_tests.sql = database\tests\180_referentiel_dairas_communes_tests.sql
 		database\tests\117_registre_renforce_tests.sql = database\tests\117_registre_renforce_tests.sql
 		database\tests\101b_suppression_num_facture_chifa_tests.sql = database\tests\101b_suppression_num_facture_chifa_tests.sql
 		database\tests\rejeu_complet.ps1 = database\tests\rejeu_complet.ps1

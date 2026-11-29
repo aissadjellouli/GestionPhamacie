@@ -3090,6 +3090,25 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
   comportement signalé (paliers : avertissement, suspension 7 jours, vote de 72 h secret, droit de réponse), exclu notifié par le central.
 — `database/migration/178_reseau_officines_socle.sql`, `database/cloud/045_reseau_disponibilite.sql`, `src/Pharma.Application/Reseau/ReglagesReseau.cs`,
 `src/Pharma.Api/Endpoints/ReseauEndpoints.cs`, `src/Pharma.Desktop/Composants/Pages/AdminReseau.razor`
+### Référentiel des daïras et des communes (2026-11-29, script 180)
+
+- **Contenu** : 69 wilayas, 548 daïras, 1 541 communes (article 3 de la loi n° 26-06 du 4 avril 2026). Chaque commune porte sa source :
+  « JO 2026 » (communes des wilayas créées ou modifiées en 2026), « JO 2019 » (loi n° 19-12) ou « internet (algeria-cities) » pour le
+  reste (textes de 1984 et décret des daïras publiés seulement en images). Le JO l'emporte sur le fichier : Tabelbala en wilaya 52,
+  El Borma en wilaya 55.
+- **Daïra à confirmer** : El Aricha et El Gor, passées en 2026 à la wilaya d'El Aricha alors que leur daïra (Sebdou) reste à Tlemcen :
+  daïra vide, marquée « à confirmer », jamais une daïra d'une autre wilaya.
+- **Régions** (rattachement validé par le titulaire le 2026-11-29) : **Centre** 02, 06, 09, 10, 15, 16, 26, 35, 42, 44 ; **Est** 18,
+  21, 23, 24, 25, 36, 41, 43 ; **Ouest** 13, 22, 27, 29, 31, 46, 48 ; **Hauts Plateaux** 03, 04, 05, 12, 14, 17, 19, 20, 28, 32, 34,
+  38, 40, 45, 59, 60, 62 à 69 ; **Sud** 01, 07, 08, 11, 30, 33, 37, 39, 47, 49 à 58, 61. Une wilaya déjà rattachée n'est jamais modifiée
+  par un script.
+- **Commune de la pharmacie** : saisie avec autocomplétion sur les communes de la wilaya choisie (daïra affichée) ; une daïra tapée (autocomplétion aussi) limite les communes proposées, une commune choisie remplit sa daïra ; un nom hors liste est refusé sans vider la saisie ; refusée si elle est inconnue
+  ou d'une autre wilaya (champ « commune ») ; son nom est repris du référentiel. Changer de wilaya efface la commune choisie.
+- **Livraison** : tables identiques dans chaque officine, livrées par les scripts, jamais synchronisées ; la commune choisie part au
+  serveur central avec la pharmacie.
+— `database/migration/180_referentiel_dairas_communes.sql`, `src/Pharma.Application/Reseau/ReglagesReseau.cs` (`ListerCommunes`,
+`ModifierReseau`), `src/Pharma.Desktop/Composants/Pages/AdminReseau.razor`.
+
 ### Stock du groupe du titulaire (lot RS2, 2026-11-29, scripts 179 et central 046)
 
 - **Recherche** (Stock › Réseau d'officines, droit `reseau.consulter`, titulaire par défaut ; pack G) : un produit de l'officine et la

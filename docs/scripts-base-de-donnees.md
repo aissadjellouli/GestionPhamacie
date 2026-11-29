@@ -38,7 +38,7 @@ Options communes : `-Hote` (défaut `localhost`), `-Port` (défaut 5432), `-PgBi
 5. Passe `init\schema.sql`, puis `init\fuseau_horaire.sql` (copie du script 083 : le fuseau horaire n'est pas repris dans `schema.sql`), puis `init\seed_referentiel.sql`.
 6. Sauf `-SansSeparationRoles` : passe `111b_roles_integrite.sql` avec le superutilisateur (voir 3.1).
 6 bis. Passe `163b_droit_identifiant_base.sql` avec le superutilisateur, avec ou sans séparation des rôles (voir 3.9).
-7. Vérifie : fuseau `Africa/Algiers` ; comptages de référence (wilayas, rôles, utilisateurs, aucune vente) ; `pharma_app` lit et écrit (écriture d'essai annulée) ; avec `111b` : `objets_encore_a_pharma_app = 0`, propriétaire de la base `pharma_proprietaire`, `pharma_app` ne peut plus modifier `journal_audit`.
+7. Vérifie : fuseau `Africa/Algiers` ; comptages de référence (69 wilayas toutes rattachées à une région, 548 daïras, 1 541 communes, 5 régions, rôles, utilisateurs, aucune vente) ; `pharma_app` lit et écrit (écriture d'essai annulée) ; avec `111b` : `objets_encore_a_pharma_app = 0`, propriétaire de la base `pharma_proprietaire`, `pharma_app` ne peut plus modifier `journal_audit`.
 
 **Résultat attendu** : la ligne « Terminé », le compte de départ `titulaire` (mot de passe provisoire à changer à la première connexion), code de sortie 0.
 

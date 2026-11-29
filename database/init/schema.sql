@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 179 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 180 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 179 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 180 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -10145,11 +10145,19 @@ CREATE TABLE public.pharmacie (
     commune text,
     latitude numeric(8,6),
     longitude numeric(9,6),
+    commune_id integer,
     CONSTRAINT ck_pharmacie_commune CHECK (((commune IS NULL) OR ((char_length(commune) >= 1) AND (char_length(commune) <= 80)))),
     CONSTRAINT ck_pharmacie_coordonnees CHECK ((((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) OR ((latitude >= ('-90'::integer)::numeric) AND (latitude <= (90)::numeric))) AND ((longitude IS NULL) OR ((longitude >= ('-180'::integer)::numeric) AND (longitude <= (180)::numeric))))),
     CONSTRAINT pharmacie_id_check CHECK ((id = 1)),
     CONSTRAINT pharmacie_langue_defaut_check CHECK ((langue_defaut = ANY (ARRAY['ar'::text, 'fr'::text, 'en'::text])))
 );
+
+
+--
+-- Name: COLUMN pharmacie.commune_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.pharmacie.commune_id IS 'Commune de la pharmacie dans le référentiel (script 180) ; pharmacie.commune garde son nom.';
 
 
 --
@@ -14320,6 +14328,73 @@ ALTER TABLE public.versement_bordereau ALTER COLUMN id ADD GENERATED ALWAYS AS I
 
 
 --
+-- Name: commune; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.commune (
+    id integer NOT NULL,
+    wilaya_code text NOT NULL,
+    daira_id integer,
+    nom text NOT NULL,
+    nom_ar text,
+    daira_a_confirmer boolean DEFAULT false NOT NULL,
+    source text NOT NULL,
+    CONSTRAINT ck_commune_daira CHECK (((daira_id IS NOT NULL) OR daira_a_confirmer))
+);
+
+
+--
+-- Name: TABLE commune; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.commune IS 'Communes (script 180, 1 541) : nom du JO quand il le donne ; source : JO 2026, JO 2019 ou fichier internet algeria-cities.';
+
+
+--
+-- Name: COLUMN commune.daira_a_confirmer; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.commune.daira_a_confirmer IS 'Daïra inconnue après la réforme de 2026 (commune passée dans une wilaya créée, daïra restée dans l''ancienne).';
+
+
+--
+-- Name: daira; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.daira (
+    id integer NOT NULL,
+    wilaya_code text NOT NULL,
+    nom text NOT NULL,
+    nom_ar text
+);
+
+
+--
+-- Name: TABLE daira; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.daira IS 'Daïras (script 180) ; sources dans le script ; identifiants stables, identiques dans chaque officine.';
+
+
+--
+-- Name: region; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.region (
+    code text NOT NULL,
+    nom text NOT NULL,
+    CONSTRAINT ck_region_code CHECK ((code ~ '^[a-z_]{2,20}$'::text))
+);
+
+
+--
+-- Name: TABLE region; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.region IS 'Régions du réseau d''officines (script 180) : Est, Ouest, Centre, Hauts Plateaux, Sud.';
+
+
+--
 -- Name: wilaya; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -14328,8 +14403,16 @@ CREATE TABLE public.wilaya (
     nom text NOT NULL,
     wilaya_origine text,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    region_code text,
     CONSTRAINT ck_wilaya_code CHECK ((code ~ '^[0-9]{2}$'::text))
 );
+
+
+--
+-- Name: COLUMN wilaya.region_code; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.wilaya.region_code IS 'Région de la wilaya (script 180, rattachement validé par le titulaire le 2026-11-29).';
 
 
 --
@@ -16081,6 +16164,46 @@ ALTER TABLE ONLY public.versement_bordereau
 
 
 --
+-- Name: commune commune_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune
+    ADD CONSTRAINT commune_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: daira daira_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daira
+    ADD CONSTRAINT daira_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: region region_nom_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.region
+    ADD CONSTRAINT region_nom_key UNIQUE (nom);
+
+
+--
+-- Name: region region_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.region
+    ADD CONSTRAINT region_pkey PRIMARY KEY (code);
+
+
+--
+-- Name: daira uq_daira_wilaya_nom; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daira
+    ADD CONSTRAINT uq_daira_wilaya_nom UNIQUE (wilaya_code, nom);
+
+
+--
 -- Name: wilaya wilaya_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16094,6 +16217,20 @@ ALTER TABLE ONLY public.wilaya
 
 ALTER TABLE ONLY public.zone_psychotrope_wilaya
     ADD CONSTRAINT zone_psychotrope_wilaya_pkey PRIMARY KEY (wilaya);
+
+
+--
+-- Name: ix_commune_daira; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_commune_daira ON public.commune USING btree (daira_id);
+
+
+--
+-- Name: ix_commune_wilaya; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_commune_wilaya ON public.commune USING btree (wilaya_code);
 
 
 --
@@ -19522,6 +19659,46 @@ ALTER TABLE ONLY public.medecin
 
 ALTER TABLE ONLY public.patient
     ADD CONSTRAINT fk_patient_assure_principal FOREIGN KEY (assure_principal_id) REFERENCES public.patient(id) ON DELETE SET NULL;
+
+
+--
+-- Name: commune commune_daira_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune
+    ADD CONSTRAINT commune_daira_id_fkey FOREIGN KEY (daira_id) REFERENCES public.daira(id);
+
+
+--
+-- Name: commune commune_wilaya_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune
+    ADD CONSTRAINT commune_wilaya_code_fkey FOREIGN KEY (wilaya_code) REFERENCES public.wilaya(code);
+
+
+--
+-- Name: daira daira_wilaya_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daira
+    ADD CONSTRAINT daira_wilaya_code_fkey FOREIGN KEY (wilaya_code) REFERENCES public.wilaya(code);
+
+
+--
+-- Name: pharmacie fk_pharmacie_commune; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pharmacie
+    ADD CONSTRAINT fk_pharmacie_commune FOREIGN KEY (commune_id) REFERENCES public.commune(id);
+
+
+--
+-- Name: wilaya fk_wilaya_region; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.wilaya
+    ADD CONSTRAINT fk_wilaya_region FOREIGN KEY (region_code) REFERENCES public.region(code);
 
 
 --

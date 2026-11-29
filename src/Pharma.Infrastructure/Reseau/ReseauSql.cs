@@ -10,11 +10,11 @@ public sealed class ReseauSql(NpgsqlDataSource db) : IReseauDepot
     public async Task<ReglagesReseau> LireAsync(CancellationToken ct = default)
     {
         LocalisationPharmacie loc = new(null, null, null, null);
-        await using (var cmd = db.CreateCommand("SELECT wilaya_code, commune, latitude, longitude FROM pharmacie WHERE id = 1"))
+        await using (var cmd = db.CreateCommand("SELECT wilaya_code, commune, latitude, longitude, commune_id FROM pharmacie WHERE id = 1"))
         await using (var r = await cmd.ExecuteReaderAsync(ct))
             if (await r.ReadAsync(ct))
                 loc = new LocalisationPharmacie(r.IsDBNull(0) ? null : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1),
-                    r.IsDBNull(2) ? null : r.GetDecimal(2), r.IsDBNull(3) ? null : r.GetDecimal(3));
+                    r.IsDBNull(2) ? null : r.GetDecimal(2), r.IsDBNull(3) ? null : r.GetDecimal(3), r.IsDBNull(4) ? null : r.GetInt32(4));
 
         var adhesions = new List<AdhesionReseau>();
         await using (var cmd = db.CreateCommand("""
@@ -34,12 +34,13 @@ public sealed class ReseauSql(NpgsqlDataSource db) : IReseauDepot
         await using var tx = await cx.BeginTransactionAsync(ct);
         var l = reglages.Localisation;
         await using (var cmd = new NpgsqlCommand(
-            "UPDATE pharmacie SET wilaya_code = $1, commune = $2, latitude = $3, longitude = $4 WHERE id = 1", cx, tx))
+            "UPDATE pharmacie SET wilaya_code = $1, commune = $2, latitude = $3, longitude = $4, commune_id = $5 WHERE id = 1", cx, tx))
         {
             cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)l.WilayaCode ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
             cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)l.Commune ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
             cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)l.Latitude ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Numeric });
             cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)l.Longitude ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Numeric });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)l.CommuneId ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer });
             await cmd.ExecuteNonQueryAsync(ct);
         }
         foreach (var a in reglages.Adhesions)
@@ -75,6 +76,29 @@ public sealed class ReseauSql(NpgsqlDataSource db) : IReseauDepot
             ? new ProduitReseau(r.GetInt64(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3))
             : null;
     }
+
+    private const string SelectionCommune = "SELECT c.id, c.nom, c.wilaya_code, d.nom, c.daira_a_confirmer FROM commune c LEFT JOIN daira d ON d.id = c.daira_id";
+
+    public async Task<IReadOnlyList<CommuneReferentiel>> CommunesAsync(string wilaya, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand(SelectionCommune + " WHERE c.wilaya_code = $1 ORDER BY c.nom");
+        cmd.Parameters.AddWithValue(wilaya);
+        var res = new List<CommuneReferentiel>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) res.Add(LireCommune(r));
+        return res;
+    }
+
+    public async Task<CommuneReferentiel?> CommuneAsync(int id, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand(SelectionCommune + " WHERE c.id = $1");
+        cmd.Parameters.AddWithValue(id);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? LireCommune(r) : null;
+    }
+
+    private static CommuneReferentiel LireCommune(NpgsqlDataReader r) =>
+        new(r.GetInt32(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetBoolean(4));
 
     public async Task<bool> WilayaConnueAsync(string code, CancellationToken ct = default)
     {

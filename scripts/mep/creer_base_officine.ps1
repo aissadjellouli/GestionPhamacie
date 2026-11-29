@@ -25,7 +25,7 @@
          compte superutilisateur
          (sauf -SansSeparationRoles : les journaux ne sont alors PAS protégés) ;
       7. vérifications finales : objets_encore_a_pharma_app = 0 (si séparé), comptages de référence
-         (wilayas, rôles, utilisateurs, ventes = 0), lecture et écriture par pharma_app, droits sur les journaux.
+         (69 wilayas rattachées à une région, 548 daïras, 1 541 communes, rôles, utilisateurs, ventes = 0), lecture et écriture par pharma_app, droits sur les journaux.
 
     Le script 101b (suppression de num_facture_chifa) n'est JAMAIS lancé par ce script.
 
@@ -216,13 +216,18 @@ Invoke-Principal {
         Write-Ok "Fuseau horaire de la base : $tz."
 
         $comptes = @{}
-        foreach ($t in "wilaya", "role", "utilisateur", "vente") {
+        foreach ($t in "wilaya", "daira", "commune", "region", "role", "utilisateur", "vente") {
             $comptes[$t] = [int](Get-Scalaire -Compte $RoleApp -Base $Base -Sql "SELECT count(*) FROM $t")
         }
-        if ($comptes["wilaya"] -lt 58) { throw "Référentiel incomplet : $($comptes['wilaya']) wilaya(s), 58 au moins attendues." }
+        if ($comptes["wilaya"] -lt 69) { throw "Référentiel incomplet : $($comptes['wilaya']) wilaya(s), 69 au moins attendues." }
+        # Référentiel géographique (script 180) : 548 daïras, 1 541 communes, 5 régions, chaque wilaya rattachée à une région
+        $sansRegion = [int](Get-Scalaire -Compte $RoleApp -Base $Base -Sql "SELECT count(*) FROM wilaya WHERE region_code IS NULL")
+        if ($comptes["daira"] -lt 548 -or $comptes["commune"] -lt 1541 -or $comptes["region"] -ne 5 -or $sansRegion -ne 0) {
+            throw "Référentiel géographique incomplet : daira=$($comptes['daira']) (548), commune=$($comptes['commune']) (1541), region=$($comptes['region']) (5), wilaya sans région=$sansRegion (0)."
+        }
         if ($comptes["role"] -lt 1 -or $comptes["utilisateur"] -lt 1) { throw "Référentiel incomplet : role=$($comptes['role']), utilisateur=$($comptes['utilisateur'])." }
         if ($comptes["vente"] -ne 0) { throw "La base n'est pas vierge : $($comptes['vente']) vente(s)." }
-        Write-Ok "Comptages : wilaya=$($comptes['wilaya']), role=$($comptes['role']), utilisateur=$($comptes['utilisateur']), vente=0."
+        Write-Ok "Comptages : wilaya=$($comptes['wilaya']), daira=$($comptes['daira']), commune=$($comptes['commune']), region=$($comptes['region']), role=$($comptes['role']), utilisateur=$($comptes['utilisateur']), vente=0."
 
         # lecture et écriture par pharma_app (écriture annulée)
         $ecr = Get-Scalaire -Compte $RoleApp -Base $Base -Sql "BEGIN; WITH u AS (UPDATE utilisateur SET identifiant = identifiant WHERE id = (SELECT min(id) FROM utilisateur) RETURNING 1) SELECT count(*) FROM u; ROLLBACK;"

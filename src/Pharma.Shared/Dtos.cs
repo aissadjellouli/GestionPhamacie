@@ -1261,7 +1261,9 @@ public sealed record RemboursementAvoirRequete(decimal Montant, string? Motif);
 public sealed record AdhesionReseauDto(string Cercle, bool Actif, string Niveau, bool ExclurePsychotropes, bool ExclureSensibles,
     int? PlafondBoites, int? ReserveBoites, int? RecherchesJour);
 /// <summary>Localisation de la pharmacie pour la recherche par zone (rayon en km, sinon commune, sinon wilaya).</summary>
-public sealed record LocalisationPharmacieDto(string? WilayaCode, string? Commune, decimal? Latitude, decimal? Longitude);
+public sealed record LocalisationPharmacieDto(string? WilayaCode, string? Commune, decimal? Latitude, decimal? Longitude, int? CommuneId = null);
+/// <summary>Commune du référentiel (script 180) : daïra vide si elle reste à confirmer après la réforme de 2026.</summary>
+public sealed record CommuneDto(int Id, string Nom, string? Daira, bool DairaAConfirmer);
 public sealed record ReglagesReseauDto(LocalisationPharmacieDto Localisation, List<AdhesionReseauDto> Adhesions);
 /// <summary>Stock du groupe du titulaire (lot RS2) : réponse du serveur central, ou dernière réponse gardée (DeLaMemoire) avec son heure.</summary>
 public sealed record StockGroupeDto(string Produit, int Quantite, List<DisponibiliteReseauDto> Officines, DateTime ReponduLe, bool DeLaMemoire);

@@ -36,8 +36,14 @@ public static class NiveauxReseau
 public sealed record AdhesionReseau(string Cercle, bool Actif, string Niveau, bool ExclurePsychotropes, bool ExclureSensibles,
     int? PlafondBoites, int? ReserveBoites, int? RecherchesJour);
 
-/// <summary>Localisation de la pharmacie (recherche par zone : rayon en km, sinon commune, sinon wilaya).</summary>
-public sealed record LocalisationPharmacie(string? WilayaCode, string? Commune, decimal? Latitude, decimal? Longitude);
+/// <summary>
+/// Localisation de la pharmacie (recherche par zone : rayon en km, sinon commune, sinon wilaya). CommuneId : commune du référentiel
+/// (script 180) ; Commune : son nom (affichage).
+/// </summary>
+public sealed record LocalisationPharmacie(string? WilayaCode, string? Commune, decimal? Latitude, decimal? Longitude, int? CommuneId = null);
+
+/// <summary>Commune du référentiel (script 180) : daïra (vide si à confirmer après la réforme de 2026).</summary>
+public sealed record CommuneReferentiel(int Id, string Nom, string WilayaCode, string? Daira, bool DairaAConfirmer);
 
 public sealed record ReglagesReseau(LocalisationPharmacie Localisation, IReadOnlyList<AdhesionReseau> Adhesions);
 
@@ -49,6 +55,9 @@ public interface IReseauDepot
     Task<bool> WilayaConnueAsync(string code, CancellationToken ct = default);
     /// <summary>Produit de cette officine pour une recherche dans le réseau (lot RS2) ; null s'il n'existe pas.</summary>
     Task<ProduitReseau?> ProduitAsync(long produitId, CancellationToken ct = default) => Task.FromResult<ProduitReseau?>(null);
+    /// <summary>Communes d'une wilaya (référentiel, script 180), par nom.</summary>
+    Task<IReadOnlyList<CommuneReferentiel>> CommunesAsync(string wilaya, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CommuneReferentiel>>([]);
+    Task<CommuneReferentiel?> CommuneAsync(int id, CancellationToken ct = default) => Task.FromResult<CommuneReferentiel?>(null);
 }
 
 /// <summary>Règles des réglages du réseau, testées sans base (les contraintes du script 178 les reprennent).</summary>
@@ -83,7 +92,7 @@ public static class RegleReseau
         if (l.Latitude is { } lat && (lat < -90 || lat > 90)) throw new RegleMetierException("Latitude : de -90 à 90 degrés.", "latitude");
         if (l.Longitude is { } lon && (lon < -180 || lon > 180)) throw new RegleMetierException("Longitude : de -180 à 180 degrés.", "longitude");
         return new LocalisationPharmacie(wilaya, commune,
-            l.Latitude is { } la ? Math.Round(la, 6) : null, l.Longitude is { } lo ? Math.Round(lo, 6) : null);
+            l.Latitude is { } la ? Math.Round(la, 6) : null, l.Longitude is { } lo ? Math.Round(lo, 6) : null, l.CommuneId);
     }
 
     public static AdhesionReseau VerifierAdhesion(AdhesionReseau a)
@@ -132,6 +141,17 @@ public sealed class ConsulterReseau(IReseauDepot depot, IPermissionService droit
     }
 }
 
+/// <summary>Communes d'une wilaya, pour choisir celle de la pharmacie (droit « reseau.regler »).</summary>
+public sealed class ListerCommunes(IReseauDepot depot, IPermissionService droits)
+{
+    public async Task<IReadOnlyList<CommuneReferentiel>> ExecuterAsync(string? wilaya, long utilisateurId, CancellationToken ct = default)
+    {
+        await droits.ExigerAsync(utilisateurId, Permissions.ReseauRegler, "voir les communes", ct);
+        var w = RegleWilaya.Normaliser(wilaya) ?? throw new RegleMetierException("Wilaya attendue.", "wilaya");
+        return await depot.CommunesAsync(w, ct);
+    }
+}
+
 /// <summary>
 /// Réglage du réseau (droit « reseau.regler », titulaire par défaut ; pack G contrôlé par la route) : localisation et adhésions
 /// enregistrées ensemble ; inscrit au journal des actions sensibles avec la valeur avant et après (action « reseau_regle »).
@@ -146,6 +166,14 @@ public sealed class ModifierReseau(IReseauDepot depot, IPermissionService droits
         var r = RegleReseau.Verifier(saisie);
         if (r.Localisation.WilayaCode is { } w && !await depot.WilayaConnueAsync(w, ct))
             throw new RegleMetierException($"Wilaya {w} : absente du référentiel des wilayas.", "wilaya");
+        // Commune du référentiel (script 180) : son nom est repris ; elle doit être dans la wilaya choisie
+        if (r.Localisation.CommuneId is { } id)
+        {
+            var c = await depot.CommuneAsync(id, ct) ?? throw new RegleMetierException("Commune inconnue du référentiel des communes.", "commune");
+            if (r.Localisation.WilayaCode is { } wc && wc != c.WilayaCode)
+                throw new RegleMetierException($"La commune {c.Nom} n'est pas dans la wilaya {wc} : choisissez une commune de cette wilaya.", "commune");
+            r = r with { Localisation = r.Localisation with { WilayaCode = c.WilayaCode, Commune = c.Nom } };
+        }
         var avant = await depot.LireAsync(ct);
         await depot.EnregistrerAsync(r, utilisateurId, ct);
         await journal.EcrireAsync(utilisateurId, Action, "reseau_adhesion", null, new Dictionary<string, object?>
@@ -156,7 +184,7 @@ public sealed class ModifierReseau(IReseauDepot depot, IPermissionService droits
 
     private static object Valeur(ReglagesReseau r) => new
     {
-        wilaya = r.Localisation.WilayaCode, commune = r.Localisation.Commune,
+        wilaya = r.Localisation.WilayaCode, commune = r.Localisation.Commune, commune_id = r.Localisation.CommuneId,
         latitude = RegleReseau.Texte(r.Localisation.Latitude), longitude = RegleReseau.Texte(r.Localisation.Longitude),
         cercles = r.Adhesions.Select(a => new
         {

@@ -22,6 +22,10 @@ public class ReseauReglagesTests
             return Task.CompletedTask;
         }
         public Task<bool> WilayaConnueAsync(string code, CancellationToken ct = default) => Task.FromResult(code is "16" or "31");
+        private static readonly CommuneReferentiel[] Communes = [new(1, "Alger Centre", "16", "Sidi M'hamed", false), new(2, "Oran", "31", "Oran", false)];
+        public Task<IReadOnlyList<CommuneReferentiel>> CommunesAsync(string wilaya, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CommuneReferentiel>>(Communes.Where(c => c.WilayaCode == wilaya).ToList());
+        public Task<CommuneReferentiel?> CommuneAsync(int id, CancellationToken ct = default) => Task.FromResult(Communes.FirstOrDefault(c => c.Id == id));
     }
 
     private sealed class Journal : Commun.IJournal
@@ -156,5 +160,30 @@ public class ReseauReglagesTests
         var e = await Assert.ThrowsAsync<RegleMetierException>(() => new ModifierReseau(new DepotEnMemoire(), new DroitsFactices(Permissions.ReseauRegler), new Journal())
             .ExecuterAsync(Avec(a => a, new LocalisationPharmacie("42", null, null, null)), 7));
         Assert.Equal("wilaya", e.Champ);
+    }
+
+    [Fact]
+    public async Task Commune_du_referentiel_reprend_son_nom_et_doit_etre_dans_la_wilaya()
+    {
+        var depot = new DepotEnMemoire();
+        var modifier = new ModifierReseau(depot, new DroitsFactices(Permissions.ReseauRegler), new Journal());
+
+        await modifier.ExecuterAsync(Avec(a => a, new LocalisationPharmacie("16", "saisie ignorée", null, null, 1)), 7);
+        Assert.Equal(("16", "Alger Centre", (int?)1), (depot.Etat.Localisation.WilayaCode, depot.Etat.Localisation.Commune, depot.Etat.Localisation.CommuneId));
+
+        var autre = await Assert.ThrowsAsync<RegleMetierException>(() => modifier.ExecuterAsync(Avec(a => a, new LocalisationPharmacie("16", null, null, null, 2)), 7));
+        var inconnue = await Assert.ThrowsAsync<RegleMetierException>(() => modifier.ExecuterAsync(Avec(a => a, new LocalisationPharmacie("16", null, null, null, 99)), 7));
+        Assert.Equal(("commune", "commune"), (autre.Champ, inconnue.Champ));
+        Assert.Equal((int?)1, depot.Etat.Localisation.CommuneId);
+    }
+
+    [Fact]
+    public async Task Communes_d_une_wilaya_exigent_le_droit_et_une_wilaya()
+    {
+        var depot = new DepotEnMemoire();
+        await Assert.ThrowsAsync<Commun.DroitRefuseException>(() => new ListerCommunes(depot, new DroitsFactices()).ExecuterAsync("16", 7));
+        var lister = new ListerCommunes(depot, new DroitsFactices(Permissions.ReseauRegler));
+        Assert.Equal("wilaya", (await Assert.ThrowsAsync<RegleMetierException>(() => lister.ExecuterAsync(" ", 7))).Champ);
+        Assert.Equal("Oran", Assert.Single(await lister.ExecuterAsync("31", 7)).Nom);
     }
 }

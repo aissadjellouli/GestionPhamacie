@@ -25,11 +25,17 @@ internal static class ReseauEndpoints
         g.MapPut("/reglages", async (ReglagesReseauDto d, ModifierReseau m, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 await m.ExecuterAsync(new ReglagesReseau(
-                    new LocalisationPharmacie(d.Localisation.WilayaCode, d.Localisation.Commune, d.Localisation.Latitude, d.Localisation.Longitude),
+                    new LocalisationPharmacie(d.Localisation.WilayaCode, d.Localisation.Commune, d.Localisation.Latitude, d.Localisation.Longitude, d.Localisation.CommuneId),
                     d.Adhesions.Select(a => new AdhesionReseau(a.Cercle, a.Actif, a.Niveau, a.ExclurePsychotropes, a.ExclureSensibles,
                         a.PlafondBoites, a.ReserveBoites, a.RecherchesJour)).ToList()), user.UtilisateurId(), ct);
                 return Results.NoContent();
             })
+           .ExigerPermission(Permissions.ReseauRegler)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
+        // Référentiel des communes (script 180) : communes d'une wilaya, pour choisir celle de la pharmacie
+        g.MapGet("/communes", async (string? wilaya, ListerCommunes l, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok((await l.ExecuterAsync(wilaya, user.UtilisateurId(), ct)).Select(c => new CommuneDto(c.Id, c.Nom, c.Daira, c.DairaAConfirmer)).ToList()))
            .ExigerPermission(Permissions.ReseauRegler)
            .ExigerPack(PacksOffre.MultiOfficines);
 
@@ -57,7 +63,7 @@ internal static class ReseauEndpoints
     }
 
     private static ReglagesReseauDto VersDto(ReglagesReseau r) => new(
-        new LocalisationPharmacieDto(r.Localisation.WilayaCode, r.Localisation.Commune, r.Localisation.Latitude, r.Localisation.Longitude),
+        new LocalisationPharmacieDto(r.Localisation.WilayaCode, r.Localisation.Commune, r.Localisation.Latitude, r.Localisation.Longitude, r.Localisation.CommuneId),
         r.Adhesions.Select(a => new AdhesionReseauDto(a.Cercle, a.Actif, a.Niveau, a.ExclurePsychotropes, a.ExclureSensibles,
             a.PlafondBoites, a.ReserveBoites, a.RecherchesJour)).ToList());
 }

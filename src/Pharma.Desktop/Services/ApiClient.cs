@@ -1019,6 +1019,9 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(PageDto<ConsultationReseauDto>?, string?)> ConsultationsReseauAsync(int page, int taille) =>
         GetAsync<PageDto<ConsultationReseauDto>?>($"api/reseau/consultations?page={page}&taille={taille}", null);
 
+    // Référentiel des communes (script 180)
+    public Task<(List<CommuneDto>, string?)> CommunesAsync(string wilaya) => GetAsync<List<CommuneDto>>($"api/reseau/communes?wilaya={Uri.EscapeDataString(wilaya)}", []);
+
     // Réseau d'officines, socle (lot RS1, script 178)
     public Task<(ReglagesReseauDto?, string?)> ReglagesReseauAsync() => GetAsync<ReglagesReseauDto?>("api/reseau/reglages", null);
     public async Task<string?> EnregistrerReglagesReseauAsync(ReglagesReseauDto d) =>
