@@ -47,4 +47,5 @@ DO $$ BEGIN
     ASSERT cloud_tolerance_inactivite_page() = interval '30 seconds', 'tolérance';
 END $$;
 
+\echo 'Tests 042 : tous réussis (transaction annulée)'
 ROLLBACK;

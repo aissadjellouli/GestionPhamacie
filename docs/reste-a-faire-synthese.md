@@ -7,10 +7,10 @@
 | RS3b réseaux d'entraide (central) | fait, fusionné, non commité (49 passé sur `pharmacie_cloud_dev`, écrans 0 px) ; 8 décisions validées le 2026-11-29 | agent puis session principale | central 049 |
 | GeoNames : centre de chaque commune (sans service externe) | fait, non commité (182 sur dev et test, 050 sur le central ; 53 positions approchées) | session principale | local 182, central 050 |
 | RS3d référentiels proposés par le central (géographiques d'abord) | fait, fusionné, non commité (183 sur dev et test, 051 sur le central, écran 0 px) ; 6 décisions validées le 2026-11-29 | agent puis session principale | local 183, central 051 |
-| Écrans de l'éditeur : noms refusés des réseaux d'entraide, publication de la référence | en cours | agent, copie isolée | central 052 |
-| Mode `-AvecTests` de `creer_base_centrale.ps1` (tests SQL au texte attendu) | en cours | agent, copie isolée | aucun |
+| Écrans de l'éditeur : noms refusés des réseaux d'entraide, publication de la référence | fait, fusionné, non commité (052 sur le central, écrans 0 px) ; 5 décisions validées le 2026-11-29 | agent puis session principale | central 052 |
+| Mode `-AvecTests` de `creer_base_centrale.ps1` (tests SQL au texte attendu) | fait, fusionné, non commité (50 tests sur base neuve ; 040 valable sur base neuve seulement) | agent puis session principale | aucun |
 | « Deux serveurs » (outillage de développement) | écarté par le titulaire le 2026-11-29 (« pas les 2 serveurs ») | — | aucun |
-| RS3c votes, plaintes, sanctions | possible (décisions RS3b validées) ; sur « go » | — | central 053 et suivants |
+| RS3c votes, plaintes, sanctions | en cours (« go RS3c ») | agent, copie isolée | central 053 |
 | RS4 recherche dans les réseaux, orientation des patients | conditions R1 à R6 (avis CNOP…) avant de commencer | — | — |
 | RSG pharmacies de garde | bloqué : questions Q11 à Q15 | — | — |
 | Essais réels (paquet, bascule PC de secours, lecteur, heure Windows), signal « dispo » d'une vraie réception, nettoyage des bases jetables | attendent le titulaire (présence ou accord) | — | — |

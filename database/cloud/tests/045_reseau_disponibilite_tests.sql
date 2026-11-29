@@ -85,5 +85,5 @@ BEGIN
     ASSERT refuse, 'recalcul pour une autre officine que celle posée refusé';
 END $$;
 
-\echo 'Tests 045 : OK (transaction annulée)'
+\echo 'Tests 045 : tous réussis (transaction annulée)'
 ROLLBACK;

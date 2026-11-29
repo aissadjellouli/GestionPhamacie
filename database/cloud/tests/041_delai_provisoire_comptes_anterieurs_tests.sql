@@ -59,4 +59,5 @@ DO $$ DECLARE avant timestamptz; BEGIN
     ASSERT (SELECT provisoire_controle_depuis FROM parametre_envoi_codes WHERE id = 1) = avant, 'rejeu : départ inchangé';
 END $$;
 
+\echo 'Tests 041 : tous réussis (transaction annulée)'
 ROLLBACK;

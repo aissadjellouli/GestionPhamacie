@@ -242,6 +242,30 @@ public partial class ScriptsMepTests
         for (var i = 0; i < cloud.Count; i++) Assert.StartsWith($"{i + 1:000}_", cloud[i]);   // sans trou, sinon le script refuse
     }
 
+    /// <summary>
+    /// Mode -AvecTests de creer_base_centrale.ps1 : chaque test SQL du central annonce sa réussite par un dernier \echo contenant
+    /// « tous réussis » (format commun : « Tests NNN : tous réussis (transaction annulée) »), placé après tous ses contrôles (rien
+    /// d'autre ne suit que le ROLLBACK) ; le script exige ce texte sur la dernière ligne de la sortie, psql terminé sans erreur.
+    /// </summary>
+    [Fact]
+    public void Chaque_test_sql_du_central_annonce_tous_reussis_en_dernier()
+    {
+        var central = Mep("creer_base_centrale.ps1");
+        Assert.Contains("tous r\\u00e9ussis", central);
+        Assert.Contains("$derniere", central);   // contrôle sur la dernière ligne de la sortie
+        var tests = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "cloud", "tests"), "*_tests.sql").Order(StringComparer.Ordinal).ToList();
+        Assert.NotEmpty(tests);
+        foreach (var f in tests)
+        {
+            var lignes = File.ReadAllLines(f).Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            var dernierEcho = lignes.FindLastIndex(l => l.StartsWith(@"\echo", StringComparison.Ordinal));
+            Assert.True(dernierEcho >= 0, $"{Path.GetFileName(f)} : aucun \\echo final");
+            Assert.Contains("tous réussis", lignes[dernierEcho]);
+            Assert.All(lignes.Skip(dernierEcho + 1), l => Assert.Equal("ROLLBACK;", l));
+            Assert.Contains("ROLLBACK;", lignes);
+        }
+    }
+
     [Fact]
     public void La_documentation_est_reliee()
     {

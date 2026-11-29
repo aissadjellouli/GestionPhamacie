@@ -118,5 +118,5 @@ BEGIN
     EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE '%ajout seul%', SQLERRM; END;
 END $$;
 
-\echo 'Tests 013 : ordres vers les officines réussis'
+\echo 'Tests 013 : tous réussis (transaction annulée)'
 ROLLBACK;

@@ -402,6 +402,20 @@ recherche au comptoir, les réglages locaux du partage et les notifications.
   par l'officine et confirmés par son titulaire sur le poste (écran « Ordres du central », aperçu des changements). Refus : aucun
   écart, déjà en cours, refus mémorisé pour cette version, 3 propositions par heure ; au journal des accès (`referentiel_titulaire`).
 
+## 3 quaterdecies. Écrans de l'éditeur pour le réseau (réalisé en local le 2026-11-29, script central 052)
+
+| Écran | Route | Rôle |
+|---|---|---|
+| Noms refusés (menu « Noms refusés ») | `/noms-refuses` (filtre « contient », catégorie, 20 par page) | éditeur |
+| Référence des référentiels (menu « Référentiels ») | `/reference-referentiels` | éditeur |
+
+- **Noms refusés** (décision N1) : nom, catégorie (marque, laboratoire, grossiste, mot injurieux, autre), date, auteur, nombre de
+  réseaux d'entraide existants dont l'intitulé le contient (ils ne changent pas) ; ajout (`/actions/noms-refuses/ajouter`) et retrait
+  (« Retirer » sur la ligne, puis `/actions/noms-refuses/retirer`), code de confirmation ; journal des accès `nom_refuse`.
+- **Référence des référentiels** (décision R5) : version courante, historique (version, source, date, auteur) ; « Publier une nouvelle
+  version » (`/actions/reference/publier`, source de 5 à 300 caractères, code de confirmation) ; journal `reference_publiee`. Les
+  données de la référence restent mises à jour par script du central, à passer avant de publier.
+
 ## 4. Actions de l'éditeur
 
 Chaque action : **nouveau code de second facteur** (« Recevoir un code de confirmation », objet `action`, usage unique), **motif obligatoire**

@@ -45,5 +45,5 @@ BEGIN
 END $$;
 RESET ROLE;
 
-\echo 'Tests 015 : nomenclature envoyée aux officines réussis'
+\echo 'Tests 015 : tous réussis (transaction annulée)'
 ROLLBACK;

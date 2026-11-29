@@ -474,6 +474,7 @@
     <File Path="database/cloud/049_reseau_entraide.sql" />
     <File Path="database/cloud/050_ref_commune_position.sql" />
     <File Path="database/cloud/051_referentiels_ecarts.sql" />
+    <File Path="database/cloud/052_ecrans_editeur_reseau.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -486,6 +487,7 @@
     <File Path="database/cloud/tests/049_reseau_entraide_tests.sql" />
     <File Path="database/cloud/tests/050_ref_commune_position_tests.sql" />
     <File Path="database/cloud/tests/051_referentiels_ecarts_tests.sql" />
+    <File Path="database/cloud/tests/052_ecrans_editeur_reseau_tests.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />

@@ -114,5 +114,5 @@ BEGIN
     ASSERT refuse, 'journal en ajout seul';
 END $$;
 
-\echo 'Tests 046 : OK (transaction annulée)'
+\echo 'Tests 046 : tous réussis (transaction annulée)'
 ROLLBACK;

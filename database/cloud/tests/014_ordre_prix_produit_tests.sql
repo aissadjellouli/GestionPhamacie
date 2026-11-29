@@ -44,5 +44,5 @@ BEGIN
     PERFORM cloud_creer_ordre(a, 'essai', NULL, '{}', 'admin.essai');
 END $$;
 
-\echo 'Tests 014 : ordre de prix réussis'
+\echo 'Tests 014 : tous réussis (transaction annulée)'
 ROLLBACK;

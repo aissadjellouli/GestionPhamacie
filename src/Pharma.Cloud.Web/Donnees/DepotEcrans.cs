@@ -477,6 +477,43 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         return (r.GetString(0), r.GetInt32(1));
     }
 
+    // ------------------------------------------------------------------ éditeur : noms refusés et référence des référentiels (script central 052)
+    /// <summary>Noms refusés des réseaux d'entraide (filtre sur la forme normalisée, catégorie facultative), avec les réseaux concernés.</summary>
+    public Task<TableEcran> NomsRefusesAsync(string empreinteJeton, string? recherche, string? categorie, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_nomrefuse_liste($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Texte(recherche is { Length: <= 60 } ? recherche : null), Texte(categorie is { Length: <= 20 } ? categorie : null),
+             Entier(page), Entier(taille)], ct);
+
+    /// <summary>Ajout d'un nom refusé (libellé et catégorie revérifiés par la base) ; seule l'empreinte du code part. Rend le statut.</summary>
+    public async Task<string> AjouterNomRefuseAsync(string empreinteJeton, string? libelle, string? categorie, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = Commande("SELECT statut FROM cloud_ecran_nomrefuse_ajouter($1, $2, $3, $4)", empreinteJeton,
+            libelle is { Length: <= 200 } ? libelle : null, categorie is { Length: <= 20 } ? categorie : null, empreinteCode);
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Retrait d'un nom refusé, désigné par sa forme normalisée ; rend le statut.</summary>
+    public async Task<string> RetirerNomRefuseAsync(string empreinteJeton, string? forme, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = Commande("SELECT statut FROM cloud_ecran_nomrefuse_retirer($1, $2, $3)", empreinteJeton,
+            forme is { Length: <= 200 } ? forme : null, empreinteCode);
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Versions publiées de la référence des référentiels (la plus récente d'abord, la courante marquée).</summary>
+    public Task<TableEcran> VersionsReferenceAsync(string empreinteJeton, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_reference_versions($1, $2, $3)", [Texte(empreinteJeton), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Publication d'une nouvelle version de la référence (source obligatoire) ; rend le statut et la nouvelle version.</summary>
+    public async Task<(string Statut, int? Version)> PublierReferenceAsync(string empreinteJeton, string? source, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = Commande("SELECT statut, version FROM cloud_ecran_reference_publier($1, $2, $3)", empreinteJeton,
+            source is { Length: <= 1000 } ? source : null, empreinteCode);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetInt32(1));
+    }
+
     // ------------------------------------------------------------------ import de comptes et durée du provisoire (script central 040)
     /// <summary>Aperçu d'un import (aucun code) : statut de chaque ligne (n° de ligne du fichier → statut de la base).</summary>
     public async Task<Dictionary<int, string>> ApercuImportAsync(string empreinteJeton, string lignesJson, CancellationToken ct)

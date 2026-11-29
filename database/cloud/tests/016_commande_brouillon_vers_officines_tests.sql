@@ -58,5 +58,5 @@ BEGIN
     PERFORM cloud_creer_ordre(a, 'essai', NULL, '{}', 'admin.essai');
 END $$;
 
-\echo 'Tests 016 : commandes en brouillon envoyées aux officines réussis'
+\echo 'Tests 016 : tous réussis (transaction annulée)'
 ROLLBACK;

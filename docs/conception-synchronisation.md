@@ -1577,7 +1577,7 @@ au reclassement, si la synchronisation est active ; RC-D3 `associe_par` (n° d'e
 - Durée de conservation après départ (6 ans minimum) : **[À VÉRIFIER : avis du juriste, loi 18-07 et durée fiscale]** ; durée de conservation des sauvegardes de la base centrale (les données effacées y restent jusqu'à leur expiration) : **[À VÉRIFIER]**.
 - Rejouer `004` ou `012` après `021` referme les gardes (l'effacement échoue sur « Effacement incomplet », rien n'est perdu) : repasser `021`. `020` ne remplace pas la garde de `ligne_remplacee` posée par `021`.
 - Contrôle d'intégrité (§ 30.3 point 6, « remplacés après restauration ») : non traité ici (hors S6.1 / S6.3) **[À VÉRIFIER : lot à prévoir]**.
-- `creer_base_centrale.ps1 -AvecTests` exige que chaque test finisse par « tous réussis » : les tests `012` à `019` ne le disent pas (défaut antérieur, non corrigé ici) ; `020` et `021` le disent.
+- `creer_base_centrale.ps1 -AvecTests` exige que chaque test finisse par « tous réussis » : **corrigé le 2026-11-29** (tests `012` à `019`, `033`, `041` à `046` ramenés au format commun « Tests NNN : tous réussis (transaction annulée) » ; contrôle sur la dernière ligne de la sortie, test d'architecture `ScriptsMepTests`).
 
 ### 30.6 Réalisation S6.2 (2026-11-18, « go » du titulaire sur le plan § 30) — officine
 

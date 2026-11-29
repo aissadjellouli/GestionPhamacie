@@ -48,4 +48,4 @@ BEGIN
 END $$;
 
 ROLLBACK;
-\echo '044_ordre_activation_offre_tests : OK'
+\echo 'Tests 044 : tous réussis (transaction annulée)'

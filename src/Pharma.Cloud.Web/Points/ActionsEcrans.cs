@@ -148,6 +148,14 @@ public static class Messages
         ["referentiel_deja_en_cours"] = "Une proposition attend déjà la décision du titulaire sur le poste de l'officine (24 heures au plus).",
         ["referentiel_refus_memorise"] = "Proposition déjà refusée sur le poste pour cette version de la référence : rien n'est reproposé avant une nouvelle version.",
         ["referentiel_trop_d_ordres"] = "Trop de propositions : 3 par heure au plus.",
+        // Script central 052 (éditeur) : noms refusés des réseaux d'entraide, référence des référentiels
+        ["nomrefuse_refuse"] = "Refusé : action réservée à l'éditeur.",
+        ["nomrefuse_libelle"] = "Nom invalide : de 2 à 60 caractères (au moins 2 lettres ou chiffres), sans balise (< >).",
+        ["nomrefuse_categorie"] = "Choisissez la catégorie dans la liste.",
+        ["nomrefuse_existe"] = "Ce nom figure déjà dans la liste (majuscules, accents et ponctuation ne comptent pas).",
+        ["nomrefuse_inconnu"] = "Ce nom n'est plus dans la liste : rien n'est changé.",
+        ["reference_refuse"] = "Refusé : action réservée à l'éditeur.",
+        ["reference_source"] = "Source obligatoire : de 5 à 300 caractères (texte, décret, JO), sans balise (< >).",
         // Script central 040 : durée de vie du mot de passe provisoire, import de comptes
         ["session_inactivite"] = "Session fermée après inactivité : reconnectez-vous.",
         ["inactivite_editeur"] = "Durée d'inactivité de l'éditeur invalide : un nombre entier de minutes, de 5 à 60.",
@@ -202,7 +210,11 @@ public static class Messages
         ["entraide_quitte"] = "Départ enregistré : l'officine n'est plus membre de ce réseau d'entraide.",
         ["entraide_dissous"] = "Départ enregistré : le réseau n'avait plus qu'un membre, il est dissous.",
         // Script central 051
-        ["referentiel_propose"] = "Mise à jour proposée : l'officine la relève à son prochain passage ; son titulaire voit les changements et l'accepte ou la refuse sur le poste (24 heures).",
+        // Script central 052
+        ["nomrefuse_ajoute"] = "Nom ajouté : tout nouvel intitulé de réseau d'entraide qui le contient est refusé. Les réseaux existants ne changent pas.",
+        ["nomrefuse_retire"] = "Nom retiré de la liste.",
+        ["reference_publiee"] = "Nouvelle version de la référence publiée : les écarts des officines sont recomparés à leur prochain envoi ; les refus mémorisés tombent.",
+        ["referentiel_propose"] ="Mise à jour proposée : l'officine la relève à son prochain passage ; son titulaire voit les changements et l'accepte ou la refuse sur le poste (24 heures).",
     };
 
     public static string? Erreur(string? cle) => cle is not null && Erreurs.TryGetValue(cle, out var m) ? m : null;
@@ -594,6 +606,8 @@ public static class ActionsEcrans
 
         // Lot S7.6 : envoi des codes (réglage, e-mail d'essai) et contact des comptes, éditeur seulement
         ActionsEnvoiCodes.Mapper(g);
+        // Script central 052 : noms refusés des réseaux d'entraide, référence des référentiels (éditeur)
+        ActionsReseauEditeur.Mapper(g);
         // Script central 038 : remise à zéro du mot de passe d'un autre compte, éditeur seulement
         ActionsEnvoiCodes.MapperRemise(g);
     }

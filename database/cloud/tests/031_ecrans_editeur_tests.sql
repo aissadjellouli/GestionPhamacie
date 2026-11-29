@@ -39,6 +39,8 @@ DO $$ BEGIN
             -- Import de comptes et durée du mot de passe provisoire (script 040) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_comptes\_%' AND p.proname NOT LIKE 'cloud\_ecran\_provisoire\_%'
             AND p.proname NOT LIKE 'cloud\_ecran\_inactivite\_%'
+            -- Noms refusés et référence des référentiels (script 052) : comptées par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_nomrefuse\_%' AND p.proname NOT LIKE 'cloud\_ecran\_reference\_%'
             -- Déconnexion avec motif (script 042, seconde signature) : comptée par son propre test
             AND p.oid IS DISTINCT FROM to_regprocedure('public.cloud_ecran_deconnexion(text,text)')) = 27, 'fonctions des écrans : 8 (030) + 19 (031)';
 END $$;

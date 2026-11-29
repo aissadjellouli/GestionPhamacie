@@ -25,5 +25,5 @@ SELECT set_config('app.officine_id', 'bbbbbbbb-0000-0000-0000-000000000019', tru
 DO $$ BEGIN ASSERT (SELECT count(*) FROM chifa_code_produit) + (SELECT count(*) FROM produit_indication) = 0, 'officine B : rien'; END $$;
 RESET ROLE;
 
-\echo 'Tests 019 : associations de produits reçues au central réussis'
+\echo 'Tests 019 : tous réussis (transaction annulée)'
 ROLLBACK;

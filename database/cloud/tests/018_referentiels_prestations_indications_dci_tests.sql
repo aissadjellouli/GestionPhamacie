@@ -43,5 +43,5 @@ BEGIN
     PERFORM cloud_creer_ordre(a, 'classe_suivie', 'antibiotiques', '{"dci":["A"]}', 'admin.essai');
 END $$;
 
-\echo 'Tests 018 : prestations, indications et DCI réussis'
+\echo 'Tests 018 : tous réussis (transaction annulée)'
 ROLLBACK;

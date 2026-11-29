@@ -3194,7 +3194,12 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
   ouverte à la fois ; 3 propositions par heure et par compte au plus.
 - **Refus mémorisé** : une proposition refusée sur le poste n'est pas reproposée tant que la version de la référence ne change pas.
 - **R5** : nouvelle version de la référence publiée par l'éditeur seul, avec sa source (texte, décret, JO) : fonction
-  `cloud_referentiel_publier(source)`, réservée au propriétaire de la base (aucun écran de l'éditeur dans cette version).
+  `cloud_referentiel_publier(source)`, réservée au propriétaire de la base, et depuis le 2026-11-29 l'écran de l'éditeur
+  « Référence des référentiels » (script central 052 : source de 5 à 300 caractères, code de confirmation, historique des versions).
+- **Noms refusés des réseaux d'entraide (N1, script central 052)** : liste tenue par l'éditeur à l'écran « Noms refusés » (catégorie :
+  marque, laboratoire, grossiste, mot injurieux, autre ; 2 à 60 caractères ; forme normalisée sans majuscules, accents ni
+  ponctuation, unique) ; un nouvel intitulé qui **contient** un nom de la liste est refusé ; **les réseaux existants ne changent pas**
+  (l'écran compte ceux qui sont concernés).
 — `database/migration/183_referentiels_empreintes.sql`, `database/cloud/051_referentiels_ecarts.sql`,
 `src/Pharma.Application/Synchronisation/ReferentielsCentraux.cs`, `src/Pharma.Api/Taches/EmpreintesReferentiels.cs`,
 `src/Pharma.Cloud.Web/Composants/Pages/ReferentielsOfficine.razor`

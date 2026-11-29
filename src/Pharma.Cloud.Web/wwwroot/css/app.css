@@ -483,6 +483,8 @@ select, .panneau input[type="date"] { height: 44px; padding: 0 10px; border-radi
 .pagination-taille { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
 /* Barre de filtres au-dessus d'un tableau paginé */
 .filtres-liste { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+/* Filtre posé dans un panneau (ex. Noms refusés) : reste en ligne, aligné à gauche, comme hors panneau */
+.panneau.filtres-liste { flex-direction: row; align-content: flex-start; }
 .pagination select { height: 36px; padding: 0 8px; border-radius: 6px; font-size: 14px; }
 .pagination .btn { height: 36px; padding: 0 12px; }
 .tableau td input { height: 36px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--bordure-champ); font-size: 14px; }
@@ -1150,6 +1152,11 @@ fieldset.panneau:disabled { opacity: 0.85; }
 /* Script central 051 : proposition de mise à jour des référentiels, code et bouton sur une seule ligne */
 .referentiels-proposer .formulaire-action { grid-template-columns: minmax(0, 260px) auto; justify-content: start; }
 .referentiels-proposer .formulaire-action > .actions { grid-column: auto; align-self: end; }
+/* Script central 052 (éditeur) : formulaires sur une ligne (nom, catégorie, code, bouton ; source, code, bouton) */
+.ordres-titulaire .noms-refuses-ajout { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr) auto; }
+.ordres-titulaire .noms-refuses-retrait { grid-template-columns: minmax(0, 200px) auto; justify-content: start; }
+.noms-refuses-ajout > .actions, .noms-refuses-retrait > .actions, .reference-publication > .actions { grid-column: auto; align-self: end; }
+.reference-publication { grid-template-columns: minmax(0, 1fr) minmax(0, 180px) auto; }
 .charte-texte > p { margin: 0 0 8px; }
 .explication-repliee > summary { cursor: pointer; color: var(--accent-texte); font-weight: 500; width: fit-content; }
 .explication-repliee[open] > summary { margin-bottom: 6px; }

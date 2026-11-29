@@ -99,7 +99,7 @@ Options communes : `-Hote` (défaut `localhost`), `-Port` (défaut 5432), `-PgBi
 | `-Base <nom>` (obligatoire) | Nom de la base centrale |
 | `-Proprietaire <compte>` (obligatoire) | Compte propriétaire de la base, distinct de `pharma_cloud_api`. Il doit exister (parcours E, étape 1.3) |
 | `-CompteAdmin <compte>` | Compte qui crée la base (défaut `postgres`) |
-| `-AvecTests` | Passe aussi les tests de `database\cloud\tests` (transaction annulée) |
+| `-AvecTests` | Passe aussi les tests de `database\cloud\tests` (transaction annulée) : psql doit se terminer sans erreur et la dernière ligne de la sortie annoncer « tous réussis » (format commun des tests : `\echo 'Tests NNN : tous réussis (transaction annulée)'`, vérifié par le test d'architecture `ScriptsMepTests`) |
 | `-WhatIf` | Simulation |
 
 **Ce que fait le script** : contrôle la suite `database\cloud\001` au dernier (`044` à ce jour, sans trou) ; refuse si la base contient déjà des tables centrales ; crée la base si elle n'existe pas ; passe `001` au dernier dans l'ordre avec le compte propriétaire (il n'y a pas de `schema.sql` central : un seul endroit à tenir à jour) ; vérifie les tables, la sécurité au niveau des lignes sur les tables miroir, le rôle `pharma_cloud_api` (créé **sans connexion** par `001`, propriétaire d'aucune table), les rôles `pharma_cloud_etat` (`029`) et `pharma_cloud_ecrans` (`030`, sans connexion ni droit sur les tables) ; avec `-AvecTests`, chaque fichier de test doit finir par « tous réussis ».

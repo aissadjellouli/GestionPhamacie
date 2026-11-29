@@ -49,5 +49,5 @@ BEGIN
     PERFORM cloud_creer_ordre(a, 'essai', NULL, '{}', 'admin.essai');
 END $$;
 
-\echo 'Tests 017 : référentiels envoyés aux officines réussis'
+\echo 'Tests 017 : tous réussis (transaction annulée)'
 ROLLBACK;

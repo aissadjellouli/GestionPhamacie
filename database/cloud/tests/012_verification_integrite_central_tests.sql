@@ -189,5 +189,5 @@ BEGIN
     END;
 END $$;
 
-\echo 'Tests 012 : vérification d''intégrité au central réussis'
+\echo 'Tests 012 : tous réussis (transaction annulée)'
 ROLLBACK;

@@ -81,4 +81,5 @@ DO $$ BEGIN
     ASSERT (SELECT utilise_le IS NULL FROM code_rattachement WHERE empreinte_code = repeat('c', 64)), 'code non consommé pendant le blocage';
 END $$;
 
+\echo 'Tests 043 : tous réussis (transaction annulée)'
 ROLLBACK;

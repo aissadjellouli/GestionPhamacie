@@ -137,4 +137,5 @@ DO $$ BEGIN
     ASSERT (SELECT premiere_rupture FROM cloud_ecran_verifier_journal_acces()) IS NULL, 'chaîne du journal des accès intacte';
 END $$;
 
+\echo 'Tests 033 : tous réussis (transaction annulée)'
 ROLLBACK;

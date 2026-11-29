@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (051 à ce jour) dans l'ordre, contrôles, tests facultatifs.
+    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (052 à ce jour) dans l'ordre, contrôles, tests facultatifs.
 
 .DESCRIPTION
     À utiliser pour le parcours E, étape 2 (serveur central). Ne sert jamais sur la base d'une officine.
@@ -13,7 +13,7 @@
 
     Étapes :
       1. création de la base (propriétaire = -Proprietaire, UTF8) par -CompteAdmin si elle n'existe pas ;
-      2. scripts 001 au dernier (051 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
+      2. scripts 001 au dernier (052 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
          applicatif pharma_cloud_api SANS connexion (non propriétaire des tables : la sécurité au niveau des lignes s'applique) ;
          le script 029 crée le rôle de lecture technique pharma_cloud_etat SANS connexion (aucune connexion créée ici) ; le script 030
          crée le rôle des écrans pharma_cloud_ecrans SANS connexion ni droit sur les tables (fonctions cloud_ecran_* seulement) ; le script 037
@@ -57,7 +57,7 @@
 
 .EXAMPLE
     .\scripts\mep\creer_base_centrale.ps1 -Base pharmacie_central -Proprietaire central_proprietaire
-    Crée la base et passe tous les scripts 001 au dernier (051 à ce jour ; la suite numérotée sans trou).
+    Crée la base et passe tous les scripts 001 au dernier (052 à ce jour ; la suite numérotée sans trou).
 
 .EXAMPLE
     .\scripts\mep\creer_base_centrale.ps1 -Base pharmacie_central -Proprietaire central_proprietaire -AvecTests -WhatIf
@@ -200,6 +200,10 @@ Invoke-Principal {
         $s051 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM referentiel_version) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('cloud_ecran_titulaire_referentiels', 'cloud_ecran_titulaire_proposer_referentiel') AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_referentiel_publier' AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE'))"
         if ($s051 -ne "1/2/0") { throw "Script 051 incomplet (version de la référence / fonctions des écrans / publication fermée aux écrans) : $s051 au lieu de 1/2/0." }
         Write-Ok "Référentiels proposés par le central : version de la référence, deux fonctions des écrans du titulaire, publication réservée au propriétaire."
+        # Script 052 : écrans de l'éditeur (noms refusés des réseaux d'entraide, publication de la référence des référentiels)
+        $s052 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM referentiel_version_historique) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('cloud_ecran_nomrefuse_liste', 'cloud_ecran_nomrefuse_ajouter', 'cloud_ecran_nomrefuse_retirer', 'cloud_ecran_reference_versions', 'cloud_ecran_reference_publier') AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE'))"
+        if ($s052 -ne "1/5") { throw "Script 052 incomplet (historique des versions / fonctions des écrans de l'éditeur) : $s052 au lieu de 1/5." }
+        Write-Ok "Écrans de l'éditeur : noms refusés et référence des référentiels (cinq fonctions), historique des versions amorcé."
         $parts = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT count(*) FROM pg_inherits WHERE inhparent = 'public.lot_recu'::regclass"
         Write-Ok "Partitions de lot_recu : $parts."
 
@@ -207,7 +211,10 @@ Invoke-Principal {
             Write-Etape "Tests SQL (transaction annulée)"
             foreach ($t in $tests) {
                 $r = Invoke-Psql -Compte $Proprietaire -Base $Base -Arguments @("-f", $t.FullName)
-                if ($r.Texte -notmatch "tous r\u00e9ussis") { throw "Le test $($t.Name) ne s'est pas terminé par « tous réussis » :`n$($r.Texte)" }
+                # psql terminé sans erreur (Invoke-Psql, ON_ERROR_STOP) ET dernière ligne de la sortie « … tous réussis … » (format commun
+                # des tests : « Tests NNN : tous réussis (transaction annulée) », test d'architecture ScriptsMepTests)
+                $derniere = @($r.Lignes | Where-Object { $_.Trim() }) | Select-Object -Last 1
+                if ("$derniere" -notmatch "tous r\u00e9ussis") { throw "Le test $($t.Name) ne s'est pas terminé par « tous réussis » :`n$($r.Texte)" }
                 Write-Info "$($t.Name) : tous réussis"
             }
             Write-Ok "$($tests.Count) fichiers de test réussis."
