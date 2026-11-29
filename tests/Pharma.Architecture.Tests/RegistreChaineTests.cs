@@ -16,6 +16,10 @@ public class RegistreChaineTests
         await using var cx = await OuvrirAsync();
         if (cx is null) return;
         await using var tx = await cx.BeginTransactionAsync();
+        // Deux suites lancées en même temps sur la même base (agents, session) : chacune insère (verrou léger sur la table) puis désactive
+        // un déclencheur (ALTER TABLE, verrou exclusif) → interblocage 40P01 constaté le 2026-11-29. Verrou consultatif pris AVANT
+        // l'insertion : la seconde suite attend la fin de la première ; rien ne change à ce que le test vérifie.
+        await ExecAsync(cx, tx, "SELECT pg_advisory_xact_lock(hashtextextended('tests:registre_psychotrope', 0))");
         var reference = "XUNIT-117-" + Guid.NewGuid().ToString("N")[..8];
         await ExecAsync(cx, tx, """
             INSERT INTO registre_psychotrope (lot_id, type_mouvement, quantite, solde_apres, utilisateur_id, reference)

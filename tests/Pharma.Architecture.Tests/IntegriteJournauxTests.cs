@@ -76,6 +76,9 @@ public class IntegriteJournauxTests
         await using var cx = await OuvrirAsync();
         if (cx is null) return;
         await using var tx = await cx.BeginTransactionAsync();
+        // Même cause que RegistreChaineTests : insertion puis ALTER TABLE ; deux suites simultanées s'interbloquaient (40P01, constaté le
+        // 2026-11-29). Verrou consultatif pris AVANT l'insertion : la seconde suite attend ; ce que le test vérifie ne change pas.
+        await ExecAsync(cx, tx, "SELECT pg_advisory_xact_lock(hashtextextended('tests:integrite_essai', 0))");
         var cle = "essai-xunit-" + Guid.NewGuid().ToString("N")[..8];
         await ExecAsync(cx, tx, "INSERT INTO integrite_essai (libelle, montant, cle_chaine) VALUES ('a', 1, $1), ('b', 2, $1), ('c', 3, $1), ('d', 4, $1)", cle);
         Assert.Null((await VerifierAsync(cx, tx, cle)).Rang);
