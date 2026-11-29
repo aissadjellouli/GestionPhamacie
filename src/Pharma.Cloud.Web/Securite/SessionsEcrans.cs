@@ -61,9 +61,10 @@ public static class ControleAcces
         "/actions/activite"];
 
     /// <summary>Écrans du titulaire (liste fermée) : ses officines, la vue d'ensemble (S7.3), le rattachement, le code de confirmation
-    /// d'un ordre (S7.3), le tableau de bord, le journal et les ordres d'une officine ; les réglages communs et leur envoi (S7.4).</summary>
+    /// d'un ordre (S7.3), le tableau de bord, le journal et les ordres d'une officine ; les réglages communs et leur envoi (S7.4) ;
+    /// script central 056 : résumé des réseaux de ses officines (/reseaux, menu « Réseaux »).</summary>
     private static readonly string[] Titulaire = ["/mes-officines", "/mes-officines/ensemble", "/mes-officines/reglages", "/rattacher", "/actions/rattacher",
-        "/actions/code-action", "/actions/mes-officines/reglages"];
+        "/actions/code-action", "/actions/mes-officines/reglages", "/reseaux"];
 
     /// <summary>Accueil de chaque rôle (après la connexion, le code, le mot de passe).</summary>
     public static string Accueil(SessionEcran session) => session.Titulaire ? "/mes-officines" : "/officines";

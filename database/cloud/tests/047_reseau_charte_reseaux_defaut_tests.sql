@@ -56,10 +56,10 @@ DO $$
 DECLARE j text := repeat('47', 32); a uuid := '11111111-0000-0000-0000-000000000471'; b uuid := '22222222-0000-0000-0000-000000000471';
         n int; r record; v int := (SELECT max(version) FROM reseau_charte);
 BEGIN
-    -- Sans le droit « ordres » : rien n'est lu, toute décision refusée
-    ASSERT NOT EXISTS (SELECT 1 FROM cloud_ecran_titulaire_reseaux(j, a)), 'droit « ordres » exigé pour lire';
-    ASSERT (SELECT statut FROM cloud_ecran_titulaire_signer_charte(j, a, v, true, pg_temp.code_action())) = 'refuse', 'droit « ordres » exigé pour signer';
-    UPDATE compte_officine SET droits = array_append(droits, 'ordres') WHERE officine_id IN (a, b);
+    -- Sans le droit des réseaux (« reseaux » depuis le script 055, « ordres » avant) : rien n'est lu, toute décision refusée
+    ASSERT NOT EXISTS (SELECT 1 FROM cloud_ecran_titulaire_reseaux(j, a)), 'droit des réseaux exigé pour lire';
+    ASSERT (SELECT statut FROM cloud_ecran_titulaire_signer_charte(j, a, v, true, pg_temp.code_action())) = 'refuse', 'droit des réseaux exigé pour signer';
+    UPDATE compte_officine SET droits = array_append(droits, CASE WHEN EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%') THEN 'reseaux' ELSE 'ordres' END) WHERE officine_id IN (a, b);
 
     -- Réseaux proposés à A (Kouba) : cinq niveaux, aucun motif, aucune adhésion ; charte non signée
     SELECT count(*) INTO n FROM cloud_ecran_titulaire_reseaux(j, a) x WHERE x.indisponible IS NULL AND NOT x.adherent AND x.charte_signee_le IS NULL;

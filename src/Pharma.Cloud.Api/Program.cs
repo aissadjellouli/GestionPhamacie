@@ -83,15 +83,24 @@ app.UseStatusCodePages();
 app.Use(async (ctx, suite) =>
 {
     var chemin = ctx.Request.Path;
-    if (!chemin.StartsWithSegments("/api/v1/lots")
-        && ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } taille)
-        taille.MaxRequestBodySize = 16 * 1024;
     // Même horloge que PointsEntree.CertificatAsync, qui réutilise ce résultat (chaîne X509 construite une seule fois par appel)
+    var connu = false;
     if (ctx.Connection.ClientCertificate is { } c && autorite.ValiderClient(c, ctx.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow()))
     {
+        connu = true;
         ctx.Items[CertificatVerifie] = c;
         if (chemin.StartsWithSegments("/api/v1/lots"))
             ctx.Items[ChargementEnCours] = await ctx.RequestServices.GetRequiredService<SuiviChargementCentral>().EnCoursAsync(AutoriteCertification.Empreinte(c), ctx.RequestAborted);
+    }
+    // Taille du corps (2026-11-29, demande du titulaire) : une taille élevée n'est accordée qu'à un APPELANT CONNU (certificat d'officine
+    // délivré par l'autorité du central et valable ; révocation revérifiée ensuite par la route). Dépôt des lots : limite de Kestrel
+    // (ControleLot.TailleMax) ; empreintes des référentiels (lot RS3d, ≈ 110 Ko pour les 1 541 communes) : ReferentielsPoste.OctetsMax.
+    // Tout le reste, et tout appelant inconnu, même sur ces deux routes : 16 Kio (refus 413 avant toute lecture).
+    if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } taille)
+    {
+        if (!connu) taille.MaxRequestBodySize = 16 * 1024;
+        else if (chemin.StartsWithSegments("/api/v1/referentiels/empreintes")) taille.MaxRequestBodySize = Pharma.Cloud.Api.Referentiels.ReferentielsPoste.OctetsMax;
+        else if (!chemin.StartsWithSegments("/api/v1/lots")) taille.MaxRequestBodySize = 16 * 1024;
     }
     await suite();
 });

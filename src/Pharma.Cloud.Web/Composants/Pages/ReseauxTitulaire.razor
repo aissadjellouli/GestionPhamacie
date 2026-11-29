@@ -1,0 +1,92 @@
+@page "/reseaux"
+@inject DepotEcrans Depot
+
+<PageTitle>Réseaux · écrans du central</PageTitle>
+
+@* Script central 056 (demande du titulaire du 2026-11-29 : « où sont les réseaux ? ») : une ligne par officine rattachée, avec l'état
+   de ses réseaux et des liens directs vers chaque écran ; sans droit, la ligne dit où l'accorder au lieu d'une page « Refusé ». *@
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Réseaux d'officines</h1>
+            <p class="sous-titre">Charte, réseaux par défaut, réseaux d'entraide, votes et plaintes de chacune de vos officines.</p>
+        </div>
+    </div>
+    @if (Table.Lignes.Count == 0)
+    {
+        <p class="vide">Aucune officine rattachée à votre compte : rattachez-en une (menu « Rattacher une officine ») avec le code donné par son poste.</p>
+    }
+    else
+    {
+        <div class="tableau-cadre">
+            <table class="tableau tableau-serre tableau-central">
+                <thead>
+                    <tr>
+                        <th scope="col">Officine</th>
+                        <th scope="col">Charte</th>
+                        <th scope="col" class="nombre">Réseaux par défaut</th>
+                        <th scope="col" class="nombre">Réseaux d'entraide</th>
+                        <th scope="col" class="nombre">Demandes à traiter</th>
+                        <th scope="col" class="nombre">Votes ouverts</th>
+                        <th scope="col" class="nombre">Signalements (30 j)</th>
+                        <th scope="col">Aller à</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Table.Lignes)
+                    {
+                        var id = Table.Valeur(l, "id");
+                        <tr>
+                            <td>@Table.Valeur(l, "libelle")</td>
+                            @if (Table.Valeur(l, "acces") is true)
+                            {
+                                <td>@Charte(l)</td>
+                                <td class="nombre">@Table.Valeur(l, "defaut_rejoints")</td>
+                                <td class="nombre">@Table.Valeur(l, "entraide")</td>
+                                <td class="nombre @(Table.Valeur(l, "demandes_a_traiter") is int d && d > 0 ? "texte-urgent" : null)">@Table.Valeur(l, "demandes_a_traiter")</td>
+                                <td class="nombre @(Table.Valeur(l, "votes_ouverts") is int v && v > 0 ? "texte-urgent" : null)">@Table.Valeur(l, "votes_ouverts")</td>
+                                <td class="nombre">@Table.Valeur(l, "signalements_30j")</td>
+                                <td class="liens-reseaux">
+                                    <a href="@($"mes-officines/{id}/reseaux")">Réseaux par défaut</a>
+                                    <a href="@($"mes-officines/{id}/charte")">Charte</a>
+                                    <a href="@($"mes-officines/{id}/entraide")">Réseaux d'entraide</a>
+                                    <a href="@($"mes-officines/{id}/entraide-votes")">Votes et plaintes</a>
+                                </td>
+                            }
+                            else
+                            {
+                                <td colspan="7" class="texte-urgent">
+                                    Droit non accordé depuis le poste de l'officine : Administration › Synchronisation › Accès à distance.
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <details class="detail explication-repliee">
+        <summary>Comment ça marche</summary>
+        Sur le poste de l'officine (Administration › Réseau d'officines), le titulaire saisit la localisation (wilaya, daïra, commune,
+        adresse) et règle ce qu'il partage (réponse oui/non, plafond, réserve, exclusions). Ici, pour chaque officine : signer d'abord la
+        charte, puis entrer dans les réseaux par défaut (national, région, wilaya, daïra, commune) déduits de sa localisation, créer ou
+        rejoindre des réseaux d'entraide (entrée à l'unanimité des membres), voter et suivre les plaintes. La recherche d'un produit reste
+        sur le poste (Stock › Réseau d'officines).
+    </details>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+
+    private string Charte(object?[] l) => Table.Valeur(l, "charte_signee_le") is { } le
+        ? $"Signée (v{Table.Valeur(l, "charte_version")}) le {Rubriques.Afficher("charte_signee_le", le)}"
+        : $"À signer (v{Table.Valeur(l, "charte_version")})";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Table = await Depot.TitulaireReseauxResumeAsync(jeton, Contexte.RequestAborted);
+    }
+}

@@ -28,7 +28,7 @@ DO $$ BEGIN
     PERFORM cloud_compte_distant_creer('editeur.e531', 'Éditeur 0531', 'editeur', '$2a$12$' || repeat('e', 53), NULL, 'e531@exemple.invalid', 'tests 053');
 END $$;
 INSERT INTO compte_officine (compte_id, officine_id, accorde_par, droits)
-SELECT c.id, o.id, 'tests 053', '{consulter,journal_acces,ordres}' FROM compte_distant c, officine o
+SELECT c.id, o.id, 'tests 053', ARRAY['consulter', 'journal_acces', 'ordres', CASE WHEN EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%') THEN 'reseaux' ELSE 'ordres' END] FROM compte_distant c, officine o
 WHERE c.identifiant = 'titulaire.t531' AND o.libelle LIKE 'Essai 0531 %';
 INSERT INTO session_distante (empreinte_jeton, compte_id, etape, expire_le)
 SELECT repeat('53', 32), id, 'ouverte', now() + interval '2 hours' FROM compte_distant WHERE identifiant = 'titulaire.t531';

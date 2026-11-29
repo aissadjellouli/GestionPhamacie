@@ -114,7 +114,7 @@ public static class Messages
         ["message_deja_en_cours"] = "Un message attend déjà d'être relevé par l'officine : attendez son résultat (ou son expiration, 24 heures).",
         ["message_trop_d_ordres"] = "Trop d'ordres envoyés : 10 par heure au plus (messages compris).",
         // Script central 047 (réseau RS3a) : charte et réseaux par défaut
-        ["reseau_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « ordres » non accordé depuis le poste de l'officine.",
+        ["reseau_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « Réseaux d'officines » non accordé depuis le poste de l'officine (Administration › Synchronisation › Accès à distance).",
         ["reseau_partie"] = "Cette officine est partie : aucun réseau.",
         ["reseau_version"] = "La charte a changé depuis l'ouverture de la page : relisez la version affichée, puis signez-la.",
         ["reseau_non_cochee"] = "Cochez « J'ai lu la charte et je m'engage à la respecter » pour signer.",
@@ -125,7 +125,7 @@ public static class Messages
         ["reseau_deja"] = "L'officine est déjà membre de ce réseau.",
         ["reseau_non_adherent"] = "L'officine n'est pas membre de ce réseau : rien n'est changé.",
         // Script central 049 (réseau RS3b) : réseaux d'entraide
-        ["entraide_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « ordres » non accordé depuis le poste de l'officine.",
+        ["entraide_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « Réseaux d'officines » non accordé depuis le poste de l'officine (Administration › Synchronisation › Accès à distance).",
         ["entraide_partie"] = "Cette officine est partie : aucun réseau d'entraide.",
         ["entraide_charte"] = "Signez d'abord la charte des réseaux pour cette officine (page Charte).",
         ["entraide_intitule"] = "Intitulé invalide : de 3 à 60 caractères, lettres ou chiffres, sans balise (< >).",
@@ -143,7 +143,7 @@ public static class Messages
         // Script central 053 (RS3c) : exclusion de 6 mois, votes, plaintes, dossiers de l'éditeur
         ["entraide_exclu"] = "Officine exclue de ce réseau d'entraide il y a moins de 6 mois : nouvelle demande impossible pour l'instant.",
         ["reseau_exclu"] = "Officine exclue de ce réseau par défaut il y a moins de 6 mois (décision de l'éditeur) : nouvelle adhésion impossible pour l'instant.",
-        ["vote_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « ordres » non accordé depuis le poste de l'officine.",
+        ["vote_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « Réseaux d'officines » non accordé depuis le poste de l'officine (Administration › Synchronisation › Accès à distance).",
         ["vote_reseau"] = "Réseau introuvable, dissous, ou dont l'officine n'est pas membre : rien n'est changé.",
         ["vote_petit"] = "Pas de vote dans un réseau de deux membres : chacun peut le quitter (ce qui le dissout).",
         ["vote_objet"] = "Choisissez l'objet du vote : expulsion, intitulé ou visibilité.",
@@ -163,7 +163,7 @@ public static class Messages
         ["vote_pas_vise"] = "Seul le membre visé par une expulsion peut y répondre.",
         ["vote_deja_repondu"] = "Réponse déjà donnée à ce vote.",
         ["vote_texte"] = "Réponse invalide : de 1 à 1 000 caractères, texte simple sans balise.",
-        ["plainte_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « ordres » non accordé depuis le poste de l'officine.",
+        ["plainte_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « Réseaux d'officines » non accordé depuis le poste de l'officine (Administration › Synchronisation › Accès à distance).",
         ["plainte_reseau"] = "Réseau introuvable, dissous, ou dont l'officine n'est pas membre.",
         ["plainte_vise"] = "Pharmacie visée invalide : choisissez un autre membre de ce réseau.",
         ["plainte_suspendu"] = "Plaintes suspendues 30 jours : 3 plaintes infirmées en 90 jours.",

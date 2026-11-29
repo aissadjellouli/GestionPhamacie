@@ -113,7 +113,7 @@ public static class Rubriques
         string s when colonne == "cause" => LignesAbsentes.Cause(s),
         Guid g => g.ToString()[..8],
         string s when colonne == "etat" && Etats.TryGetValue(s, out var e) => e,
-        string s when colonne == "droits" => string.Join(", ", s.Split(',').Select(d => d switch { "consulter" => "tableau de bord", "journal_acces" => "journal des accès", "ordres" => "ordres à distance", _ => d })),
+        string s when colonne == "droits" => string.Join(", ", s.Split(',').Select(d => d switch { "consulter" => "tableau de bord", "journal_acces" => "journal des accès", "ordres" => "ordres à distance", "reseaux" => "réseaux d'officines", _ => d })),
         string s when colonne == "type" && OrdresTitulaire.FirstOrDefault(o => o.Type == s) is { Libelle: { } l } => l,
         string s when colonne == "type" && s == Pharma.Domain.Reglages.ReglagesCommuns.TypeOrdre => "Réglages communs",
         string s when colonne == "type" && s == Pharma.Domain.Reglages.MessagePostes.TypeOrdre => "Message sur les postes",

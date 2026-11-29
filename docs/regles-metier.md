@@ -3204,6 +3204,17 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
 `src/Pharma.Application/Synchronisation/ReferentielsCentraux.cs`, `src/Pharma.Api/Taches/EmpreintesReferentiels.cs`,
 `src/Pharma.Cloud.Web/Composants/Pages/ReferentielsOfficine.razor`
 
+### Droit « Réseaux d'officines » d'un compte distant (2026-11-29, script central 055)
+
+- **Droit dédié** (décision du titulaire, « droit réseau ») : les écrans des réseaux au central (charte, réseaux par défaut, réseaux
+  d'entraide, votes, signalements, plaintes) exigent le droit **« Réseaux d'officines »** du compte sur l'officine, accordé **seulement
+  depuis le poste** (Administration › Synchronisation › Accès à distance, mot de passe du titulaire ressaisi, journal), comme
+  « Ordres à distance ». Les référentiels proposés par le central gardent « Ordres à distance » (ils envoient des ordres).
+- **Transition** : un compte qui avait « Ordres à distance » a reçu « Réseaux d'officines » au passage du script 055, une seule fois,
+  noté au journal de sécurité de l'officine ; le titulaire peut ensuite le retirer depuis son poste.
+— `database/cloud/055_droit_reseaux.sql`, `src/Pharma.Desktop/Composants/Pages/AdminSynchronisation.razor`,
+`src/Pharma.Application/Synchronisation/AccesDistant.cs`
+
 ### Votes, signalements, plaintes et sanctions des réseaux (lot RS3c, 2026-11-29, script central 053)
 
 - **Décisions du titulaire** : E1 à E9 (« E ok »), V1 à V5 (« V ok »), sanction « a + c » dans les réseaux par défaut, **jamais

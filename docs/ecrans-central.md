@@ -436,6 +436,32 @@ recherche au comptoir, les réglages locaux du partage et les notifications.
   `plainte-porter` ; `/actions/dossiers-reseau/{dossier}/decision` ; refus et décisions au journal des accès (`reseau_vote`,
   `reseau_plainte`, `reseau_dossier`) et au journal de l'officine.
 
+## 3 sexdecies. Droit « Réseaux d'officines » (réalisé en local le 2026-11-29, script central 055)
+
+- Les écrans des réseaux (Réseaux d'officines, Charte, Réseaux d'entraide, Réseaux publics, Votes, signalements et plaintes) exigent le
+  droit **« reseaux »** du compte sur l'officine, et non plus « ordres ». Il s'accorde **seulement depuis le poste de l'officine** :
+  Administration › Synchronisation › Accès à distance, case « Réseaux d'officines ». Refus : « droit « Réseaux d'officines » non
+  accordé depuis le poste de l'officine ».
+- Les **référentiels** (écarts, proposition de mise à jour) gardent le droit « ordres » : ils envoient des ordres à l'officine.
+- Transition : un compte qui avait « ordres » sur une officine a reçu « reseaux » au passage du script 055 (journal de sécurité).
+## 3 septdecies. Menu « Réseaux » du titulaire (réalisé en local le 2026-11-29, script central 056)
+
+Demande du titulaire : « je ne comprends pas le central, où sont les réseaux ». Les écrans des réseaux ne s'atteignaient que par Mes
+officines → officine → Tableau de bord → « Réseaux d'officines ».
+
+| Écran | Route | Rôle |
+|---|---|---|
+| Réseaux (menu du haut du titulaire) | `/reseaux` | titulaire |
+
+- Une ligne par officine rattachée au compte (50 au plus, par nom) : charte (signée et version, ou « À signer »), nombre de réseaux par
+  défaut rejoints, de réseaux d'entraide, demandes d'entrée à traiter, votes ouverts, signalements des 30 derniers jours ; liens directs :
+  Réseaux par défaut, Charte, Réseaux d'entraide, Votes et plaintes.
+- **Officine sans le droit** : la ligne dit « Droit non accordé depuis le poste de l'officine : Administration › Synchronisation › Accès
+  à distance » (jamais une page « Refusé »). Accès = droit « reseaux » (script 055) ; « ordres » seul n'ouvre pas les réseaux.
+- Encadré « Comment ça marche » : localisation et partage réglés sur le poste ; charte d'abord ; réseaux par défaut ; réseaux d'entraide ;
+  recherche d'un produit sur le poste.
+- Lecture seule (`cloud_ecran_titulaire_reseaux_resume`), notée au journal des accès (`reseaux_resume`) ; aucune donnée de stock.
+
 ## 4. Actions de l'éditeur
 
 Chaque action : **nouveau code de second facteur** (« Recevoir un code de confirmation », objet `action`, usage unique), **motif obligatoire**

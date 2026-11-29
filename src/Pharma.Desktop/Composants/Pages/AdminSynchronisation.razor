@@ -626,6 +626,7 @@
                                 <label class="case"><input type="checkbox" data-champ="droit_consulter" @bind="droitConsulter" /><span>Tableau de bord</span></label>
                                 <label class="case"><input type="checkbox" data-champ="droit_journal" @bind="droitJournal" /><span>Journal des accès</span></label>
                                 <label class="case"><input type="checkbox" data-champ="droit_ordres" @bind="droitOrdres" /><span>Ordres à distance</span></label>
+                                <label class="case"><input type="checkbox" data-champ="droit_reseaux" @bind="droitReseaux" /><span>Réseaux d’officines</span></label>
                             }
                             <div class="champ champ-compte-distant"><label for="s-mdp-compte" class="requis">Votre mot de passe</label>
                                 <input id="s-mdp-compte" data-champ="mot_de_passe_compte" type="password" autocomplete="current-password" @bind="motDePasseCompte" @bind:event="oninput" /></div>
@@ -637,7 +638,7 @@
                     else
                     {
                         <div class="actions">
-                            <p class="detail">« Ordres à distance » : sauvegarde, vérification d’intégrité ou essai demandés depuis les écrans du serveur central ; ce droit ne s’accorde qu’ici. Une sauvegarde demandée attend votre confirmation (Ordres du central).</p>
+                            <p class="detail">« Ordres à distance » : sauvegarde, vérification d’intégrité ou essai demandés depuis les écrans du serveur central ; ce droit ne s’accorde qu’ici. Une sauvegarde demandée attend votre confirmation (Ordres du central). « Réseaux d’officines » : charte, réseaux par défaut, réseaux d’entraide, votes et plaintes, depuis les écrans du serveur central ; ce droit ne s’accorde qu’ici.</p>
                             <button type="button" class="btn" disabled="@enCours" @onclick="ChargerComptesAsync">Actualiser</button>
                         </div>
                     }
@@ -986,14 +987,14 @@
 
     // Lot S7.3 : comptes distants rattachés, droits par officine, retrait (mot de passe ressaisi, jamais gardé après l'essai)
     private List<CompteDistantRattacheDto> comptesDistants = [];
-    private bool comptesCharges, retraitCompte, droitConsulter, droitJournal, droitOrdres;
+    private bool comptesCharges, retraitCompte, droitConsulter, droitJournal, droitOrdres, droitReseaux;
     private int comptesPage = 1, comptesTaille = 5;
     private CompteDistantRattacheDto? compteOuvert;
     private string motDePasseCompte = "";
 
     private static string LibelleDroits(IReadOnlyList<string> droits) => string.Join(", ", droits.Select(d => d switch
     {
-        "consulter" => "tableau de bord", "journal_acces" => "journal des accès", "ordres" => "ordres à distance", _ => d
+        "consulter" => "tableau de bord", "journal_acces" => "journal des accès", "ordres" => "ordres à distance", "reseaux" => "réseaux d’officines", _ => d
     }));
 
     private Task ChargerComptesAsync() => Executer(async () =>
@@ -1007,7 +1008,8 @@
     private async Task OuvrirCompte(CompteDistantRattacheDto c, bool retrait)
     {
         (compteOuvert, retraitCompte, motDePasseCompte) = (c, retrait, "");
-        (droitConsulter, droitJournal, droitOrdres) = (c.Droits.Contains("consulter"), c.Droits.Contains("journal_acces"), c.Droits.Contains("ordres"));
+        (droitConsulter, droitJournal, droitOrdres, droitReseaux) = (c.Droits.Contains("consulter"), c.Droits.Contains("journal_acces"), c.Droits.Contains("ordres"),
+            c.Droits.Contains("reseaux"));
         // La zone s'ouvre sous le tableau, dans le cadre défilant : elle est amenée à l'écran (la page, elle, ne bouge pas)
         StateHasChanged();
         await JS.InvokeVoidAsync("pharma.voirZone", "[data-zone=compte-distant-edition]");
@@ -1020,7 +1022,7 @@
         if (compteOuvert is not { } c) return null;
         var mdp = motDePasseCompte;
         motDePasseCompte = "";   // jamais gardé à l'écran après l'essai
-        var droits = new[] { droitConsulter ? "consulter" : null, droitJournal ? "journal_acces" : null, droitOrdres ? "ordres" : null }
+        var droits = new[] { droitConsulter ? "consulter" : null, droitJournal ? "journal_acces" : null, droitOrdres ? "ordres" : null, droitReseaux ? "reseaux" : null }
             .OfType<string>().ToList();
         var (r, e) = retraitCompte ? await Api.RetirerAccesDistantAsync(c.Identifiant, mdp) : await Api.DroitsAccesDistantAsync(c.Identifiant, droits, mdp);
         if (r is null) return e;

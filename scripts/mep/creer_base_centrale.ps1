@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (054 à ce jour) dans l'ordre, contrôles, tests facultatifs.
+    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (056 à ce jour) dans l'ordre, contrôles, tests facultatifs.
 
 .DESCRIPTION
     À utiliser pour le parcours E, étape 2 (serveur central). Ne sert jamais sur la base d'une officine.
@@ -13,7 +13,7 @@
 
     Étapes :
       1. création de la base (propriétaire = -Proprietaire, UTF8) par -CompteAdmin si elle n'existe pas ;
-      2. scripts 001 au dernier (054 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
+      2. scripts 001 au dernier (056 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
          applicatif pharma_cloud_api SANS connexion (non propriétaire des tables : la sécurité au niveau des lignes s'applique) ;
          le script 029 crée le rôle de lecture technique pharma_cloud_etat SANS connexion (aucune connexion créée ici) ; le script 030
          crée le rôle des écrans pharma_cloud_ecrans SANS connexion ni droit sur les tables (fonctions cloud_ecran_* seulement) ; le script 037
@@ -57,7 +57,7 @@
 
 .EXAMPLE
     .\scripts\mep\creer_base_centrale.ps1 -Base pharmacie_central -Proprietaire central_proprietaire
-    Crée la base et passe tous les scripts 001 au dernier (054 à ce jour ; la suite numérotée sans trou).
+    Crée la base et passe tous les scripts 001 au dernier (056 à ce jour ; la suite numérotée sans trou).
 
 .EXAMPLE
     .\scripts\mep\creer_base_centrale.ps1 -Base pharmacie_central -Proprietaire central_proprietaire -AvecTests -WhatIf
@@ -208,6 +208,14 @@ Invoke-Principal {
         $s053 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND (proname LIKE 'cloud\_ecran\_titulaire\_reseau\_%' OR proname LIKE 'cloud\_ecran\_editeur\_reseau\_%') AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM pg_constraint WHERE conname = 'ck_ordre_central_type' AND pg_get_constraintdef(oid) LIKE '%''reseau_message''%')"
         if ($s053 -ne "10/1") { throw "Script 053 incomplet (fonctions des écrans du réseau RS3c / type d'ordre reseau_message) : $s053 au lieu de 10/1." }
         Write-Ok "Votes, signalements, plaintes et sanctions des réseaux : fonctions des écrans du titulaire et de l'éditeur, notifications aux postes."
+        # Script 055 : droit « reseaux » permis, et plus aucun écran des réseaux n'ouvre l'officine avec « ordres »
+        $s055 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%') || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND (proname LIKE 'cloud\_ecran\_titulaire\_reseau%' OR proname LIKE 'cloud\_ecran\_titulaire\_entraide%' OR proname IN ('cloud_ecran_titulaire_charte', 'cloud_ecran_titulaire_signer_charte', 'cloud_ecran_titulaire_adherer_reseau', 'cloud_ecran_titulaire_quitter_reseau')) AND prosrc ~ 'cloud_ecran_ouvrir_titulaire\([^;]*?''ordres''')"
+        if ($s055 -ne "1/0") { throw "Script 055 incomplet (droit reseaux permis / écrans des réseaux encore ouverts avec « ordres ») : $s055 au lieu de 1/0." }
+        Write-Ok "Droit « Réseaux d'officines » : permis, exigé par les écrans des réseaux (les référentiels gardent « ordres »)."
+        # Script 056 : résumé des réseaux pour le menu « Réseaux » du titulaire
+        $s056 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseaux_resume' AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE')"
+        if ($s056 -ne "1") { throw "Fonction du script 056 (résumé des réseaux du titulaire) absente ou non accordée à $RoleEcrans." }
+        Write-Ok "Menu « Réseaux » du titulaire : résumé des réseaux de ses officines."
         $parts = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT count(*) FROM pg_inherits WHERE inhparent = 'public.lot_recu'::regclass"
         Write-Ok "Partitions de lot_recu : $parts."
 

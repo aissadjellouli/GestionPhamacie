@@ -357,6 +357,11 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> TitulaireReseauxAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_reseaux($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
 
+    /// <summary>Script central 056 : résumé des réseaux de chaque officine du compte (menu « Réseaux ») ; accès = droit « reseaux » ou
+    /// « ordres » ; sans accès, la ligne n'a aucun compte.</summary>
+    public Task<TableEcran> TitulaireReseauxResumeAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_reseaux_resume($1)", [Texte(empreinteJeton)], ct);
+
     /// <summary>Charte courante (texte) et sa signature pour l'officine.</summary>
     public Task<TableEcran> TitulaireCharteAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_charte($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);

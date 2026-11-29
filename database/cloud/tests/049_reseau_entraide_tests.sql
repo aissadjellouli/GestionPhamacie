@@ -28,7 +28,7 @@ DO $$ BEGIN
     PERFORM cloud_compte_distant_creer('titulaire.v491', 'Titulaire T3 0491', 'titulaire', '$2a$12$' || repeat('a', 53), NULL, 'v491@exemple.invalid', 'tests 049');
 END $$;
 INSERT INTO compte_officine (compte_id, officine_id, accorde_par, droits)
-SELECT c.id, o.id, 'tests 049', ARRAY['consulter', 'journal_acces', 'ordres'] FROM compte_distant c
+SELECT c.id, o.id, 'tests 049', ARRAY['consulter', 'journal_acces', 'ordres', CASE WHEN EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_compte_officine_droits' AND pg_get_constraintdef(oid) LIKE '%''reseaux''%') THEN 'reseaux' ELSE 'ordres' END] FROM compte_distant c
 JOIN (VALUES ('titulaire.t491', 'a0000000-0000-0000-0000-000000000491'::uuid), ('titulaire.t491', 'b0000000-0000-0000-0000-000000000491'::uuid),
              ('titulaire.u491', 'c0000000-0000-0000-0000-000000000491'::uuid), ('titulaire.v491', 'd0000000-0000-0000-0000-000000000491'::uuid)) x(i, o)
   ON x.i = c.identifiant

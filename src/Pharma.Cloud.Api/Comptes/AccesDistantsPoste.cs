@@ -14,7 +14,7 @@ namespace Pharma.Cloud.Api.Comptes;
 public static class AccesDistantsPoste
 {
     public const string RefusInconnu = "Compte distant non rattaché à cette officine (ou déjà retiré).";
-    public const string RefusDroits = "Droits attendus : au moins un parmi consulter, journal_acces, ordres.";
+    public const string RefusDroits = "Droits attendus : au moins un parmi consulter, journal_acces, ordres, reseaux.";
 
     /// <summary>Statut rendu par la base → (code HTTP, motif) ; null pour « ok ».</summary>
     public static (int Code, string Motif)? Reponse(string statut) => statut switch

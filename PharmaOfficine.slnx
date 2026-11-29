@@ -481,6 +481,8 @@
     <File Path="database/cloud/052_ecrans_editeur_reseau.sql" />
     <File Path="database/cloud/053_reseau_votes_plaintes_sanctions.sql" />
     <File Path="database/cloud/054_ref_wilayas_orthographe_jo.sql" />
+    <File Path="database/cloud/055_droit_reseaux.sql" />
+    <File Path="database/cloud/056_resume_reseaux_titulaire.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -496,6 +498,8 @@
     <File Path="database/cloud/tests/052_ecrans_editeur_reseau_tests.sql" />
     <File Path="database/cloud/tests/053_reseau_votes_plaintes_sanctions_tests.sql" />
     <File Path="database/cloud/tests/054_ref_wilayas_orthographe_jo_tests.sql" />
+    <File Path="database/cloud/tests/055_droit_reseaux_tests.sql" />
+    <File Path="database/cloud/tests/056_resume_reseaux_titulaire_tests.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />

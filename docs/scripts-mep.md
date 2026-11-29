@@ -135,6 +135,8 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/cloud/052_ecrans_editeur_reseau.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `051` |
 | `database/cloud/053_reseau_votes_plaintes_sanctions.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `049` et `051` |
 | `database/cloud/054_ref_wilayas_orthographe_jo.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `047` |
+| `database/cloud/055_droit_reseaux.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `054` |
+| `database/cloud/056_resume_reseaux_titulaire.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `053` (et `055`) |
 | `database/cloud/045_reseau_disponibilite.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `002` régénéré et `036` repassés |
 | `database/cloud/tests/001_base_centrale_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/003_chargement_complet_officine_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
@@ -189,6 +191,8 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/cloud/tests/052_ecrans_editeur_reseau_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/053_reseau_votes_plaintes_sanctions_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/054_ref_wilayas_orthographe_jo_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
+| `database/cloud/tests/055_droit_reseaux_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
+| `database/cloud/tests/056_resume_reseaux_titulaire_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/data/900_donnees_demo.sql` | Jamais en production : données fictives de démonstration |
 | `database/data/901_complement_sintrom.sql` | Jamais en production : données fictives de démonstration |
 | `database/data/902_emplacements_demo.sql` | Jamais en production : données fictives de démonstration |

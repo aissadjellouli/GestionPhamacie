@@ -18,7 +18,7 @@ public class AccesDistantsPosteTests
         Assert.Equal((422, AccesDistantsPoste.RefusDroits), AccesDistantsPoste.Reponse("droits_invalides"));
         foreach (var s in new[] { "inconnu", "autre" })
             Assert.Equal((422, AccesDistantsPoste.RefusInconnu), AccesDistantsPoste.Reponse(s));
-        Assert.Equal(["consulter", "journal_acces", "ordres"], DroitsCompteDistant.Tous);
+        Assert.Equal(["consulter", "journal_acces", "ordres", "reseaux"], DroitsCompteDistant.Tous);
     }
 
     [Fact]
@@ -83,6 +83,9 @@ public class AccesDistantsPosteTests
         Assert.Equal("droits_invalides", (await AccesDistantsPoste.DroitsAsync(api, a, new string('a', 64), "titulaire.groupe", ["admin"], ct)).Statut);
         Assert.Equal("droits_invalides", (await AccesDistantsPoste.DroitsAsync(api, a, new string('a', 64), "titulaire.groupe", null, ct)).Statut);
         Assert.Equal(["consulter", "ordres"], (await AccesDistantsPoste.ListerAsync(api, a, new string('a', 64), ct))[0].Droits);
+        // Script central 055 : « reseaux » (Réseaux d'officines) s'accorde aussi depuis le poste
+        Assert.Equal(("ok", 0), await AccesDistantsPoste.DroitsAsync(api, a, new string('a', 64), "titulaire.groupe", ["consulter", "ordres", "reseaux"], ct));
+        Assert.Equal(["consulter", "ordres", "reseaux"], (await AccesDistantsPoste.ListerAsync(api, a, new string('a', 64), ct))[0].Droits);
 
         // Certificat d'une autre officine que celle posée : refus de la base
         var e = await Assert.ThrowsAsync<PostgresException>(() => AccesDistantsPoste.RetirerAsync(api, a, new string('b', 64), "titulaire.groupe", ct));

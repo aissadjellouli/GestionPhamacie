@@ -267,17 +267,19 @@ public sealed record CodeAccesDistantDto(string Code, DateTime ExpireLe);
 
 // ---- Lot S7.3 : comptes distants rattachés, droits par officine, retrait (docs/ecrans-central.md § 3 quater) ----
 
-/// <summary>Droits d'un compte distant sur une officine (liste fermée, script central 034). « ordres » n'est accordé que depuis le poste.</summary>
+/// <summary>Droits d'un compte distant sur une officine (liste fermée, scripts centraux 034 et 055). « ordres » et « reseaux » ne
+/// s'accordent que depuis le poste ; « reseaux » ouvre les écrans des réseaux d'officines (charte, réseaux par défaut, entraide, votes,
+/// plaintes).</summary>
 public static class DroitsCompteDistant
 {
-    public const string Consulter = "consulter", JournalAcces = "journal_acces", Ordres = "ordres";
-    public static readonly IReadOnlyList<string> Tous = [Consulter, JournalAcces, Ordres];
+    public const string Consulter = "consulter", JournalAcces = "journal_acces", Ordres = "ordres", Reseaux = "reseaux";
+    public static readonly IReadOnlyList<string> Tous = [Consulter, JournalAcces, Ordres, Reseaux];
 }
 
 /// <summary>Compte distant rattaché à l'officine du certificat (GET /api/v1/acces-distants ; API locale : même forme).</summary>
 public sealed record CompteDistantRattacheDto(string Identifiant, string Nom, IReadOnlyList<string> Droits, DateTimeOffset RattacheLe, bool Actif);
 
-/// <summary>API centrale, POST /api/v1/acces-distants/droits : compte rattaché et droits voulus (consulter, journal_acces, ordres).</summary>
+/// <summary>API centrale, POST /api/v1/acces-distants/droits : compte rattaché et droits voulus (consulter, journal_acces, ordres, reseaux).</summary>
 public sealed record DemandeDroitsCompteDistantDto(string? Compte, IReadOnlyList<string>? Droits);
 
 /// <summary>API centrale, POST /api/v1/acces-distants/retrait : compte rattaché à retirer (effet immédiat).</summary>

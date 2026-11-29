@@ -1147,6 +1147,8 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .explication-repliee { margin-top: 10px; }
 /* Script central 047 : texte de la charte des réseaux, seul cadre qui défile (le formulaire de signature reste visible) */
 .charte-texte { overflow-y: auto; }
+/* Script central 056 : menu « Réseaux », liens directs de chaque officine sur une ligne */
+.liens-reseaux { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 /* Script central 049 : création d'un réseau d'entraide, visibilité, code et bouton sur une seule ligne */
 .ordres-titulaire .entraide-creer .formulaire-action { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; }
 /* Script central 051 : proposition de mise à jour des référentiels, code et bouton sur une seule ligne */

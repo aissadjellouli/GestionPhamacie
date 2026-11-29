@@ -78,8 +78,8 @@ public sealed class ComptesAccesDistant(IEnvoiSyncDepot depot, ICertificatSync c
     VerificationMotDePasseActuel motDePasse, IClientServeurCentral client, IJournal journal)
 {
     public const string ChampDroits = "droits";
-    public static readonly IReadOnlyList<string> DroitsPermis = ["consulter", "journal_acces", "ordres"];
-    public const string RefusDroits = "Cochez au moins un droit : tableau de bord, journal des accès ou ordres à distance.";
+    public static readonly IReadOnlyList<string> DroitsPermis = ["consulter", "journal_acces", "ordres", "reseaux"];
+    public const string RefusDroits = "Cochez au moins un droit : tableau de bord, journal des accès, ordres à distance ou réseaux d’officines.";
     public const string RefusInconnu = "Compte distant non rattaché à cette officine (ou déjà retiré) : actualisez la liste.";
     public const string RefusInjoignable = "Serveur central injoignable : rien n’a été changé. Réessayez dans un instant.";
 
