@@ -70,6 +70,7 @@
                         <option value="">Tous</option>
                         <option value="rupture">Rupture</option>
                         <option value="critique">Critique</option>
+                        <option value="saison">À renforcer (saison)</option>
                     </select></div>
                 <div class="champ" style="flex: 0 0 220px"><label for="fs-grossiste">Dernier grossiste</label>
                     <select id="fs-grossiste" @bind="sGrossiste" @bind:after="PremierePageSuggestionsAsync">
@@ -79,24 +80,32 @@
                     </select></div>
                 @if (FiltreSuggestionsActif) { <button type="button" class="btn" @onclick="EffacerFiltresSuggestionsAsync">Tout afficher</button> }
             </div>
+            @* Saisons qui approchent : produits sans coefficient (ni historique de ventes suffisant, ni coefficient réglé pour leur famille) : aucune suggestion saisonnière pour eux *@
+            @foreach (var saison in saisonsSuivies.Where(x => x.SansCoefficient > 0))
+            {
+                <p class="detail" style="margin: 0" role="note">@saison.Libelle @saison.Delai : @saison.SansCoefficient @(saison.SansCoefficient > 1 ? "produits" : "produit") sans coefficient (historique de ventes insuffisant et aucun coefficient réglé pour leur famille) : pas de suggestion saisonnière pour @(saison.SansCoefficient > 1 ? "eux" : "lui").
+                    @if (Session.A("admin.parametres")) { <a href="admin/saisons?rubrique=familles">Régler les coefficients</a> }</p>
+            }
             <section class="tableau-cadre" data-hauteur-min="140" aria-labelledby="t-sugg">
                 <table class="tableau" style="min-width: 0">
-                    <thead><tr><th scope="col">Produit</th><th scope="col">État</th><th scope="col">Stock</th><th scope="col">Suggéré</th><th scope="col">Dernier achat</th><th scope="col"></th></tr></thead>
+                    <thead><tr><th scope="col">Produit</th><th scope="col">État</th><th scope="col">Saison</th><th scope="col">Stock</th><th scope="col">Suggéré</th><th scope="col">Dernier achat</th><th scope="col"></th></tr></thead>
                     <tbody>
                         @foreach (var s in suggestions)
                         {
                             <tr>
                                 <td><span class="nom"><LienProduit Texte="@s.Produit" /></span></td>
-                                <td><span class="pastille @(s.Statut == "rupture" ? "urgent" : "attention")">@(s.Statut == "rupture" ? "Rupture" : "Critique")</span></td>
+                                <td><span class="pastille @(s.Statut == "rupture" ? "urgent" : "attention")">@(s.Statut switch { "rupture" => "Rupture", "saison" => "À renforcer", _ => "Critique" })</span></td>
+                                @* Saison : le calcul s'explique en infobulle (focus clavier compris) *@
+                                <td>@if (s.Saison is not null) { <span tabindex="0" title="@s.Explication" aria-label="@($"{s.Saison} : {s.Explication}")" style="cursor: help; text-decoration: underline dotted">@s.Saison</span> }</td>
                                 <td>@s.Stock</td>
-                                <td>@Math.Max(1, s.QteSuggeree)</td>
+                                <td title="@(s.QteHabituelle is { } h ? $"Quantité habituelle {h}, relevée à {s.QteSuggeree} par la saison" : null)">@Math.Max(1, s.QteSuggeree)@if (s.QteHabituelle is { } habituelle) { <span class="detail"> (habituel @habituelle)</span> }</td>
                                 <td>@(s.DernierPrixHt is { } p ? $"{Libelles.Dinars(p, 2)} · {s.DernierFournisseur}" : s.DernierFournisseur ?? "aucun")</td>
                                 <td><button type="button" class="btn" disabled="@enCours" @onclick="() => AjouterSuggestionAsync(s)">Ajouter</button></td>
                             </tr>
                         }
                         @if (suggestions.Count == 0)
                         {
-                            <tr><td colspan="6" class="vide">@(FiltreSuggestionsActif ? "Aucun produit à commander pour ces filtres." : "Aucune rupture ni stock critique : rien à commander.")</td></tr>
+                            <tr><td colspan="7" class="vide">@(FiltreSuggestionsActif ? "Aucun produit à commander pour ces filtres." : "Aucune rupture ni stock critique : rien à commander.")</td></tr>
                         }
                     </tbody>
                 </table>
@@ -230,6 +239,9 @@
     [Parameter] public string? NomProduit { get; set; }
     /// <summary>Liste des bons filtrée sur ce grossiste (depuis sa fiche contact).</summary>
     [Parameter] public long? Grossiste { get; set; }
+    /// <summary>État demandé par l'adresse (« saison » : produits à renforcer, depuis l'alerte de la barre d'état) : filtre des produits à commander.</summary>
+    [Parameter] public string? Etat { get; set; }
+    private string? etatApplique;
     private long? grossisteApplique;
     private bool initialise, premiereLecture;
     private string? vueChargee;
@@ -241,6 +253,11 @@
         // les suggestions sont lues à ce moment (recette 2026-11-15 : liste vide à tort après l'ouverture d'un bon)
         if (Vue != vueChargee && Vue != "bons" && PeutCommander) { vueChargee = Vue; await ChargerSuggestionsAsync(pageSuggestions, tailleSuggestions); }
         vueChargee = Vue;
+        if (initialise && Etat != etatApplique && Etat is "saison" or "rupture" or "critique")
+        {
+            (sStatut, etatApplique) = (Etat!, Etat);
+            if (PeutCommander && Vue != "bons") await ChargerSuggestionsAsync(1, tailleSuggestions);
+        }
         if (Grossiste == grossisteApplique) return;
         (fFournisseur, grossisteApplique) = (Grossiste ?? 0, Grossiste);
         await PremierePageAsync();
@@ -271,6 +288,7 @@
     // Produits à commander : page et filtres appliqués par le serveur (règle des listes)
     private List<SuggestionCommandeDto> suggestions = [];
     private List<CodeLibelleDto> grossistesSuggestions = [];
+    private List<SaisonSuivieDto> saisonsSuivies = [];
     private bool sansAchat;
     private int totalSuggestions, pageSuggestions = 1, tailleSuggestions = Pagination.TailleParDefaut, requeteSuggestions, lectureSuggestions;
     private string sRecherche = "", sStatut = "", sGrossiste = "";
@@ -298,6 +316,7 @@
         if (r.Page.Lignes.Count == 0 && numero > 1) { await ChargerSuggestionsAsync(1, nouvelleTaille); return; }
         (suggestions, totalSuggestions, pageSuggestions, tailleSuggestions) = (r.Page.Lignes.ToList(), r.Page.Total, r.Page.Numero, r.Page.Taille);
         (grossistesSuggestions, sansAchat) = (r.Grossistes.ToList(), r.SansAchat);
+        saisonsSuivies = r.Saisons?.ToList() ?? [];
     }
     private CommandeAchatDetailDto? detail;
     private List<LigneEdition> lignesEdition = [];
@@ -341,6 +360,9 @@
             (sRecherche, sStatut, sGrossiste) = (r.Texte("s_recherche") ?? "", r.Texte("s_etat") ?? "", r.Texte("s_grossiste") ?? "");
             (pageSuggestions, tailleSuggestions) = (r.Entier("s_page") ?? 1, r.Entier("s_taille") ?? tailleSuggestions);
         }
+        // Arrivée par l'alerte de saison (adresse avec l'état voulu) : le filtre demandé l'emporte sur celui d'une visite précédente
+        if (Etat is "saison" or "rupture" or "critique") { sStatut = Etat; pageSuggestions = 1; }
+        etatApplique = Etat;
         await RechargerAsync();
         if (r?.Long("bon") is { } bon) await OuvrirAsync(bon);
         vueChargee = Vue;

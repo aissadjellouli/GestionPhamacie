@@ -1,0 +1,381 @@
+@page "/admin/saisons"
+@inject ApiClient Api
+@inject HistoriqueNavigation Historique
+@inject SaisonsDuPoste SaisonsPoste
+
+@* Réglage des commandes saisonnières (script 191) : saisons (activer, dates, avance), dates annoncées des saisons mobiles, coefficients par famille de
+   produits, bornes et avance par défaut. Écran fixe : une rubrique à la fois ; les tableaux défilent dans leur cadre. Saisie gardée : une saisie refusée
+   n'est jamais vidée. Règles : docs/regles-metier.md, « Commandes saisonnières ». *@
+<div class="page admin">
+    <NavAdmin Actif="admin/saisons" Rubrique="@Rubrique" />
+
+    <div class="admin-contenu">
+        <div class="titre-page">
+            <div>
+                <h1>Saisons et commandes · @NavAdmin.Libelle("admin/saisons", Rubrique)<AideEcran Cle="admin/saisons" /></h1>
+                <p class="sous-titre">Le réassort anticipe les saisons d’après les ventes de l’officine · chaque modification est inscrite au journal</p>
+            </div>
+            @if (rubrique != "dates")
+            {
+                <div class="ligne-bouton-raison">
+                    @if (reglages is not null && !enCours && Modifie) { <span class="raison-grise texte-attention" role="status">Modifications non enregistrées</span> }
+                    <button type="button" class="btn btn-principal" disabled="@(reglages is null || enCours)" @onclick="EnregistrerAsync">Enregistrer</button>
+                </div>
+            }
+        </div>
+
+        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+        @if (message is not null) { <div class="succes" role="status">@message</div> }
+
+        @if (reglages is not null)
+        {
+            @if (rubrique == "saisons")
+            {
+                <section class="panneau" aria-labelledby="t-saisons">
+                    <div>
+                        <h2 id="t-saisons">Saisons</h2>
+                        <p class="sous-titre">Seules les saisons activées produisent des suggestions et des alertes. Ramadan, été et hiver le sont au départ ; les autres, proposées pour
+                            l’Algérie, sont à activer selon votre clientèle. L’avance vide reprend l’avance par défaut (@reglages.Parametres.AvanceDefautJours jours).</p>
+                    </div>
+                    <div class="tableau-cadre" data-hauteur-min="160">
+                        <table class="tableau" style="min-width: 760px">
+                            <thead><tr><th scope="col">Active</th><th scope="col">Saison</th><th scope="col">Dates</th><th scope="col">Avance (jours)</th><th scope="col">Prochaine période</th></tr></thead>
+                            <tbody>
+                                @foreach (var s in saisons)
+                                {
+                                    <tr>
+                                        <td><input type="checkbox" aria-label="Activer @s.Libelle" @bind="s.Actif" /></td>
+                                        <td><span class="nom" title="@s.Description">@s.Libelle</span></td>
+                                        <td>
+                                            @if (s.TypeDates == "mobile")
+                                            {
+                                                <span class="detail">@s.LibelleEvenement</span>
+                                                <label class="detail">décalé de <input type="number" min="-120" max="120" style="width: 72px" aria-label="Décalage en jours, @s.Libelle" data-champ="decalage" @bind="s.DecalageJours" /> j</label>
+                                                <label class="detail">pendant <input type="number" min="1" max="120" style="width: 72px" aria-label="Durée en jours, @s.Libelle" data-champ="duree" @bind="s.DureeJours" /> j</label>
+                                            }
+                                            else
+                                            {
+                                                <label class="detail">du <input type="number" min="1" max="31" style="width: 60px" aria-label="Jour de début, @s.Libelle" data-champ="jour" @bind="s.DebutJour" />
+                                                    / <input type="number" min="1" max="12" style="width: 60px" aria-label="Mois de début, @s.Libelle" data-champ="mois" @bind="s.DebutMois" /></label>
+                                                <label class="detail">au <input type="number" min="1" max="31" style="width: 60px" aria-label="Jour de fin, @s.Libelle" data-champ="jour" @bind="s.FinJour" />
+                                                    / <input type="number" min="1" max="12" style="width: 60px" aria-label="Mois de fin, @s.Libelle" data-champ="mois" @bind="s.FinMois" /></label>
+                                            }
+                                        </td>
+                                        <td><input type="number" min="0" max="120" style="width: 90px" placeholder="@reglages.Parametres.AvanceDefautJours" aria-label="Avance en jours, @s.Libelle" data-champ="avance" @bind="s.AvanceJours" /></td>
+                                        <td>@if (s.Prochaines.FirstOrDefault() is { } f)
+                                            {
+                                                <span>@f.Debut.ToString("dd/MM/yyyy") au @f.Fin.ToString("dd/MM/yyyy")</span>
+                                                @if (f.Corrigee) { <span class="pastille attention" title="Date annoncée saisie dans « Dates annoncées »">annoncée</span> }
+                                            }
+                                            else { <span class="detail">aucune date calculée</span> }</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+
+            @if (rubrique == "dates")
+            {
+                <section class="panneau" aria-labelledby="t-dates">
+                    <div>
+                        <h2 id="t-dates">Dates annoncées</h2>
+                        <p class="sous-titre">Les dates de Ramadan, de l’Aïd et du hadj sont calculées par le calendrier hégirien (Umm al-Qura) ; l’annonce officielle de l’année peut
+                            différer d’un ou deux jours. Saisissez le jour annoncé : il remplace le jour calculé et la saison se décale d’autant.</p>
+                    </div>
+                    <div class="tableau-cadre" data-hauteur-min="120">
+                        <table class="tableau" style="min-width: 760px">
+                            <thead><tr><th scope="col">Saison</th><th scope="col">Événement</th><th scope="col">Jour calculé</th><th scope="col">Jour annoncé</th><th scope="col">Période de la saison</th><th scope="col"></th></tr></thead>
+                            <tbody>
+                                @foreach (var l in LignesDates)
+                                {
+                                    <tr>
+                                        <td><span class="nom">@l.Saison.Libelle</span>@if (!l.Saison.Actif) { <span class="detail"> (désactivée)</span> }</td>
+                                        <td>@l.Saison.LibelleEvenement</td>
+                                        <td>@l.Calcule.ToString("dd/MM/yyyy")</td>
+                                        <td><input type="date" aria-label="Jour annoncé, @l.Saison.Libelle, année hégirienne @l.Occurrence.Occurrence" data-champ="jour" value="@(l.Saisie?.ToString("yyyy-MM-dd"))"
+                                                   @onchange="e => l.Saisie = DateOnly.TryParse(e.Value?.ToString(), out var d) ? d : null" /></td>
+                                        <td>@l.Occurrence.Debut.ToString("dd/MM/yyyy") au @l.Occurrence.Fin.ToString("dd/MM/yyyy")</td>
+                                        <td>
+                                            <button type="button" class="btn" disabled="@(enCours || l.Saisie is null)" @onclick="() => AnnoncerAsync(l)">Enregistrer</button>
+                                            @if (l.Occurrence.Corrigee) { <button type="button" class="btn" disabled="@enCours" @onclick="() => RevenirAuCalculAsync(l)">Revenir au calcul</button> }
+                                        </td>
+                                    </tr>
+                                }
+                                @if (LignesDates.Count == 0) { <tr><td colspan="6" class="vide">Aucune saison à dates mobiles.</td></tr> }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+
+            @if (rubrique == "familles")
+            {
+                <section class="panneau" aria-labelledby="t-familles">
+                    <div>
+                        <h2 id="t-familles">Coefficients par famille de produits</h2>
+                        <p class="sous-titre">Utilisés seulement quand l’historique de ventes d’un produit ne suffit pas (après une reprise, produit récent). Un produit sans historique et dont la famille
+                            n’a pas de coefficient reste sans suggestion saisonnière. Un coefficient de 1,8 : on vend 80 % de plus par jour en saison. Il est ramené entre @Nombre(reglages.Parametres.CoefficientMin)
+                            et @Nombre(reglages.Parametres.CoefficientMax). Une classe suivie l’emporte sur la catégorie.</p>
+                    </div>
+                    <div class="filtres-liste" role="search" aria-label="Filtrer les familles de produits">
+                        <div class="champ" style="flex: 0 0 240px"><label for="f-saison">Saison</label>
+                            <select id="f-saison" value="@saisonFamilles" @onchange="ChangerSaisonFamillesAsync">
+                                @foreach (var s in saisons) { <option value="@s.Code" selected="@(s.Code == saisonFamilles)">@s.Libelle@(s.Actif ? "" : " (désactivée)")</option> }
+                            </select></div>
+                        <div class="champ" style="flex: 1 1 240px"><label for="f-texte">Famille</label>
+                            <input id="f-texte" type="search" autocomplete="off" placeholder="Ex. dermo" @bind="fFamille" @bind:event="oninput" @bind:after="() => pageFamilles = 1" /></div>
+                        <label class="case" style="align-self: end"><input type="checkbox" @bind="fReglees" @bind:after="() => pageFamilles = 1" /><span>Coefficient réglé seulement</span></label>
+                        @if (fFamille.Trim() != "" || fReglees) { <button type="button" class="btn" @onclick="() => (fFamille, fReglees, pageFamilles) = (string.Empty, false, 1)">Tout afficher</button> }
+                    </div>
+                    <div class="tableau-cadre" data-hauteur-min="140">
+                        <table class="tableau" style="min-width: 520px">
+                            <thead><tr><th scope="col">Famille</th><th scope="col">Sorte</th><th scope="col">Produits</th><th scope="col">Coefficient</th></tr></thead>
+                            <tbody>
+                                @foreach (var f in FamillesFiltrees.Skip((pageFamilles - 1) * tailleFamilles).Take(tailleFamilles))
+                                {
+                                    <tr>
+                                        <td><span class="nom">@f.Libelle</span></td>
+                                        <td>@(f.Type == "classe" ? "Classe suivie" : "Catégorie")</td>
+                                        <td>@f.Produits</td>
+                                        <td><input type="number" min="0.1" max="20" step="0.05" style="width: 110px" placeholder="aucun" aria-label="Coefficient, @f.Libelle" data-champ="coefficient" @bind="f.Coefficient" /></td>
+                                    </tr>
+                                }
+                                @if (FamillesFiltrees.Count == 0) { <tr><td colspan="4" class="vide">Aucune famille pour ces filtres.</td></tr> }
+                            </tbody>
+                        </table>
+                    </div>
+                    <Pagination Total="FamillesFiltrees.Count" Numero="pageFamilles" Taille="tailleFamilles" Libelle="Pages des familles de produits" OnChange="p => (pageFamilles, tailleFamilles) = (p.Numero, p.Taille)" />
+                </section>
+            }
+
+            @if (rubrique == "regles")
+            {
+                <section class="panneau" aria-labelledby="t-regles">
+                    <div>
+                        <h2 id="t-regles">Bornes et avance</h2>
+                        <p class="sous-titre">Les bornes évitent qu’une vente exceptionnelle fausse un coefficient. L’avance dit combien de temps avant la saison on commence à commander ; elle
+                            s’allonge pour un produit en rupture chez ses grossistes ou à délai de livraison long.</p>
+                    </div>
+                    <div class="tuiles" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr))">
+                        <div class="champ"><label for="r-min">Coefficient minimal</label><input id="r-min" data-champ="coefficientMin" type="number" min="0.1" max="1" step="0.05" @bind="p.CoefficientMin" /><span class="tuile-note">entre 0 et 1</span></div>
+                        <div class="champ"><label for="r-max">Coefficient maximal</label><input id="r-max" data-champ="coefficientMax" type="number" min="1" max="20" step="0.1" @bind="p.CoefficientMax" /><span class="tuile-note">entre 1 et 20</span></div>
+                        <div class="champ"><label for="r-avance">Avance par défaut (jours)</label><input id="r-avance" data-champ="avanceDefautJours" type="number" min="0" max="120" @bind="p.AvanceDefautJours" /><span class="tuile-note">30 jours : environ un mois</span></div>
+                        <div class="champ"><label for="r-rupt-f">Ruptures prises en compte (derniers jours)</label><input id="r-rupt-f" data-champ="ruptureFenetreJours" type="number" min="1" max="1095" @bind="p.RuptureFenetreJours" /><span class="tuile-note">historique des ruptures chez les grossistes</span></div>
+                        <div class="champ"><label for="r-rupt-p">Allongement maximal dû aux ruptures (jours)</label><input id="r-rupt-p" data-champ="rupturePlafondJours" type="number" min="0" max="120" @bind="p.RupturePlafondJours" /><span class="tuile-note">la plus longue rupture, au plus ce plafond</span></div>
+                        <div class="champ"><label for="r-annees">Années d’historique</label><input id="r-annees" data-champ="anneesHistorique" type="number" min="1" max="5" @bind="p.AnneesHistorique" /><span class="tuile-note">saisons passées moyennées</span></div>
+                        <div class="champ"><label for="r-ventes">Ventes minimales sur 12 mois (boîtes)</label><input id="r-ventes" data-champ="ventesMinReference" type="number" min="1" @bind="p.VentesMinReference" /><span class="tuile-note">en dessous : historique jugé insuffisant</span></div>
+                    </div>
+                </section>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Sous-rubrique dans l'adresse (admin/saisons?rubrique=…) : une partie à la fois, l'écran reste fixe.</summary>
+    [SupplyParameterFromQuery(Name = "rubrique")] public string? Rubrique { get; set; }
+    private string rubrique => NavAdmin.RubriqueCourante("admin/saisons", Rubrique);
+
+    private sealed class SaisonEdition
+    {
+        public string Code { get; init; } = "";
+        public string Libelle { get; init; } = "";
+        public string? Description { get; init; }
+        public bool Actif { get; set; }
+        public string TypeDates { get; init; } = "fixe";
+        public int? DebutMois { get; set; }
+        public int? DebutJour { get; set; }
+        public int? FinMois { get; set; }
+        public int? FinJour { get; set; }
+        public string? Evenement { get; init; }
+        public string? LibelleEvenement { get; init; }
+        public int? DecalageJours { get; set; }
+        public int? DureeJours { get; set; }
+        public int? AvanceJours { get; set; }
+        public IReadOnlyList<OccurrenceSaisonDto> Prochaines { get; init; } = [];
+    }
+
+    private sealed class LigneDate
+    {
+        public required SaisonEdition Saison { get; init; }
+        public required OccurrenceSaisonDto Occurrence { get; init; }
+        public DateOnly Calcule { get; init; }
+        public DateOnly? Saisie { get; set; }
+    }
+
+    private sealed class FamilleEdition
+    {
+        public string Type { get; init; } = "";
+        public string Code { get; init; } = "";
+        public string Libelle { get; init; } = "";
+        public int Produits { get; init; }
+        public decimal? Coefficient { get; set; }
+    }
+
+    private sealed class ParametresEdition
+    {
+        public decimal CoefficientMin { get; set; }
+        public decimal CoefficientMax { get; set; }
+        public int AvanceDefautJours { get; set; }
+        public int RuptureFenetreJours { get; set; }
+        public int RupturePlafondJours { get; set; }
+        public int AnneesHistorique { get; set; }
+        public int VentesMinReference { get; set; }
+    }
+
+    private ReglagesSaisonsDto? reglages;
+    private List<SaisonEdition> saisons = [];
+    private List<LigneDate> lignesDates = [];
+    private ParametresEdition p = new();
+    private List<FamilleEdition> familles = [];
+    private string saisonFamilles = "";
+    private string? erreur, message;
+    private bool enCours;
+
+    // Familles : filtres et page (à l'écran) ; « ← Retour » les retrouve
+    private string fFamille = "";
+    private bool fReglees;
+    private int pageFamilles = 1, tailleFamilles = Pagination.TailleParDefaut;
+    private List<FamilleEdition> FamillesFiltrees => familles.Where(f => RechercheTexte.Contient(fFamille, f.Libelle) && (!fReglees || f.Coefficient is not null)).ToList();
+    private List<LigneDate> LignesDates => lignesDates;
+
+    private static string Nombre(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
+
+    protected override async Task OnInitializedAsync()
+    {
+        Historique.Suivre("saisons", e => { e.Mettre("famille", fFamille); e.Mettre("reglees", fReglees); e.Mettre("page", pageFamilles); e.Mettre("taille", tailleFamilles); e.Mettre("saison", saisonFamilles); });
+        if (Historique.Restaurer("saisons") is { } h)
+            (fFamille, fReglees, pageFamilles, tailleFamilles, saisonFamilles) = (h.Texte("famille") ?? "", h.Oui("reglees"), h.Entier("page") ?? 1, h.Entier("taille") ?? tailleFamilles, h.Texte("saison") ?? "");
+        await ChargerAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Rubrique « familles » ouverte : les coefficients de la saison choisie sont lus au premier affichage
+        if (reglages is not null && rubrique == "familles" && familles.Count == 0 && saisonFamilles != "") await ChargerFamillesAsync();
+    }
+
+    /// <summary>Saisie telle qu'au dernier chargement : un écart affiche « Modifications non enregistrées ».</summary>
+    private string? saisieChargee;
+    private bool Modifie => saisieChargee is not null && Signature() != saisieChargee;
+
+    private string Signature() => string.Join("|",
+        string.Join(",", saisons.Select(s => $"{s.Code}:{s.Actif}:{s.DebutMois}:{s.DebutJour}:{s.FinMois}:{s.FinJour}:{s.DecalageJours}:{s.DureeJours}:{s.AvanceJours}")),
+        $"{p.CoefficientMin};{p.CoefficientMax};{p.AvanceDefautJours};{p.RuptureFenetreJours};{p.RupturePlafondJours};{p.AnneesHistorique};{p.VentesMinReference}",
+        string.Join(",", familles.Select(f => $"{f.Type}:{f.Code}:{f.Coefficient}")));
+
+    private async Task ChargerAsync()
+    {
+        var (r, err) = await Api.SaisonsAsync();
+        erreur = err;
+        if (r is null) return;
+        reglages = r;
+        saisons = r.Saisons.Select(s => new SaisonEdition
+        {
+            Code = s.Code, Libelle = s.Libelle, Description = s.Description, Actif = s.Actif, TypeDates = s.TypeDates, DebutMois = s.DebutMois, DebutJour = s.DebutJour,
+            FinMois = s.FinMois, FinJour = s.FinJour, Evenement = s.Evenement, LibelleEvenement = s.LibelleEvenement, DecalageJours = s.DecalageJours,
+            DureeJours = s.DureeJours, AvanceJours = s.AvanceJours, Prochaines = s.Prochaines
+        }).ToList();
+        lignesDates = saisons.Where(s => s.TypeDates == "mobile").SelectMany(s => s.Prochaines.Select(o =>
+        {
+            var evenement = o.Debut.AddDays(-(s.DecalageJours ?? 0));
+            return new LigneDate { Saison = s, Occurrence = o, Calcule = o.EvenementCalcule ?? evenement, Saisie = o.Corrigee ? evenement : null };
+        })).ToList();
+        p = new ParametresEdition
+        {
+            CoefficientMin = r.Parametres.CoefficientMin, CoefficientMax = r.Parametres.CoefficientMax, AvanceDefautJours = r.Parametres.AvanceDefautJours,
+            RuptureFenetreJours = r.Parametres.RuptureFenetreJours, RupturePlafondJours = r.Parametres.RupturePlafondJours,
+            AnneesHistorique = r.Parametres.AnneesHistorique, VentesMinReference = r.Parametres.VentesMinReference
+        };
+        if (saisonFamilles == "" || saisons.All(s => s.Code != saisonFamilles)) saisonFamilles = saisons.FirstOrDefault(s => s.Actif)?.Code ?? saisons.FirstOrDefault()?.Code ?? "";
+        if (rubrique == "familles" && saisonFamilles != "") await ChargerFamillesAsync(); else familles = [];
+        saisieChargee = Signature();
+    }
+
+    private async Task ChargerFamillesAsync()
+    {
+        var (liste, err) = await Api.FamillesSaisonAsync(saisonFamilles);
+        erreur = err ?? erreur;
+        familles = liste.Select(f => new FamilleEdition { Type = f.Type, Code = f.Code, Libelle = f.Libelle, Produits = f.Produits, Coefficient = f.Coefficient }).ToList();
+        pageFamilles = 1;
+    }
+
+    private async Task ChangerSaisonFamillesAsync(ChangeEventArgs e)
+    {
+        // Les coefficients modifiés de la saison quittée ne sont pas perdus en silence : l'employé enregistre avant de changer
+        if (familles.Count > 0 && Modifie) { erreur = "Enregistrez les coefficients de cette saison avant d’en choisir une autre."; return; }
+        saisonFamilles = e.Value?.ToString() ?? "";
+        erreur = null;
+        await ChargerFamillesAsync();
+        saisieChargee = Signature();
+    }
+
+    private async Task EnregistrerAsync()
+    {
+        if (reglages is null) return;
+        enCours = true;
+        (message, erreur) = (null, null);
+        try
+        {
+            switch (rubrique)
+            {
+                case "saisons":
+                    foreach (var s in saisons)
+                    {
+                        if (!Different(reglages.Saisons.First(x => x.Code == s.Code), s)) continue;
+                        erreur = await Api.EnregistrerSaisonAsync(s.Code, new SaisonRequete(s.Libelle, s.Actif, s.TypeDates, s.DebutMois, s.DebutJour, s.FinMois, s.FinJour,
+                            s.Evenement, s.DecalageJours, s.DureeJours, s.AvanceJours));
+                        if (erreur is not null) { erreur = $"{s.Libelle} : {erreur}"; return; }
+                    }
+                    message = "Saisons enregistrées.";
+                    break;
+                case "regles":
+                    erreur = await Api.EnregistrerParametresSaisonsAsync(new ParametresSaisonsDto(p.CoefficientMin, p.CoefficientMax, p.AvanceDefautJours, p.RuptureFenetreJours,
+                        p.RupturePlafondJours, p.AnneesHistorique, p.VentesMinReference));
+                    if (erreur is not null) return;
+                    message = "Réglages enregistrés.";
+                    break;
+                case "familles":
+                    erreur = await Api.EnregistrerFamillesSaisonAsync(saisonFamilles, familles.Where(f => f.Coefficient is > 0)
+                        .Select(f => new CoefficientFamilleRequete(f.Type, f.Code, f.Coefficient!.Value)).ToList());
+                    if (erreur is not null) return;
+                    message = "Coefficients enregistrés.";
+                    break;
+            }
+            await ChargerAsync();
+            await SaisonsPoste.ChargerAsync(forcer: true);   // la pastille de la barre d'état suit aussitôt
+        }
+        finally { enCours = false; }
+    }
+
+    private static bool Different(SaisonDto a, SaisonEdition b) =>
+        a.Actif != b.Actif || a.DebutMois != b.DebutMois || a.DebutJour != b.DebutJour || a.FinMois != b.FinMois || a.FinJour != b.FinJour
+        || a.DecalageJours != b.DecalageJours || a.DureeJours != b.DureeJours || a.AvanceJours != b.AvanceJours;
+
+    private async Task AnnoncerAsync(LigneDate l)
+    {
+        if (l.Saisie is not { } jour) return;
+        enCours = true;
+        (message, erreur) = (null, null);
+        erreur = await Api.CorrigerSaisonAsync(l.Saison.Code, l.Occurrence.Occurrence, jour);
+        enCours = false;
+        if (erreur is not null) return;
+        message = $"{l.Saison.Libelle} : jour annoncé enregistré ({jour:dd/MM/yyyy}).";
+        await ChargerAsync();
+        await SaisonsPoste.ChargerAsync(forcer: true);
+    }
+
+    private async Task RevenirAuCalculAsync(LigneDate l)
+    {
+        enCours = true;
+        (message, erreur) = (null, null);
+        erreur = await Api.RetirerCorrectionSaisonAsync(l.Saison.Code, l.Occurrence.Occurrence);
+        enCours = false;
+        if (erreur is not null) return;
+        message = $"{l.Saison.Libelle} : retour à la date calculée.";
+        await ChargerAsync();
+        await SaisonsPoste.ChargerAsync(forcer: true);
+    }
+}

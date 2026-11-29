@@ -107,7 +107,7 @@ public sealed class AchatsSql(NpgsqlDataSource db) : IAchats
     /// Prix retenu : celui de l'entrée en stock, net de remise ; une entrée à 0 DA (unités gratuites) n'est pas un achat
     /// et est ignorée.
     /// </summary>
-    private static string AchatsDuProduit(string produit) => $"""
+    internal static string AchatsDuProduit(string produit) => $"""
         SELECT l.fournisseur_id, COALESCE(m.prix_achat_ht, l.prix_achat_ht) AS prix_achat_ht, r.date_reception, m.id AS ordre
         FROM mouvement_stock m JOIN lot l ON l.id = m.lot_id
         JOIN reception r ON r.id = COALESCE(m.reception_id, l.reception_id)

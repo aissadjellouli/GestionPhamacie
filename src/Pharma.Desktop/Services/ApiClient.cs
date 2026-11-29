@@ -1417,6 +1417,22 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
             + (string.IsNullOrWhiteSpace(recherche) ? "" : $"&recherche={Uri.EscapeDataString(recherche.Trim())}")
             + (string.IsNullOrEmpty(statut) ? "" : $"&statut={Uri.EscapeDataString(statut)}") + (grossiste is { } g ? $"&grossiste={g}" : ""), null);
 
+    // ---- Commandes saisonnières (script 191) ----
+    public Task<(ReglagesSaisonsDto?, string?)> SaisonsAsync() => GetAsync<ReglagesSaisonsDto?>("api/achats/saisons", null);
+    public Task<(List<SaisonSuivieDto>, string?)> AlertesSaisonsAsync() => GetAsync<List<SaisonSuivieDto>>("api/achats/saisons/alertes", []);
+    public async Task<string?> EnregistrerParametresSaisonsAsync(ParametresSaisonsDto d) =>
+        (await EnvoyerCorpsAsync<ParametresSaisonsDto, object>(HttpMethod.Put, "api/achats/saisons/parametres", d)).Item2;
+    public async Task<string?> EnregistrerSaisonAsync(string code, SaisonRequete d) =>
+        (await EnvoyerCorpsAsync<SaisonRequete, object>(HttpMethod.Put, $"api/achats/saisons/{Uri.EscapeDataString(code)}", d)).Item2;
+    public async Task<string?> CorrigerSaisonAsync(string code, int anneeHegirienne, DateOnly jour) =>
+        (await EnvoyerCorpsAsync<CorrectionSaisonRequete, object>(HttpMethod.Put, $"api/achats/saisons/{Uri.EscapeDataString(code)}/correction", new(anneeHegirienne, jour))).Item2;
+    public async Task<string?> RetirerCorrectionSaisonAsync(string code, int anneeHegirienne) =>
+        (await EnvoyerCorpsAsync<object?, object>(HttpMethod.Delete, $"api/achats/saisons/{Uri.EscapeDataString(code)}/correction/{anneeHegirienne}", null)).Item2;
+    public Task<(List<FamilleCoefficientDto>, string?)> FamillesSaisonAsync(string code) =>
+        GetAsync<List<FamilleCoefficientDto>>($"api/achats/saisons/{Uri.EscapeDataString(code)}/familles", []);
+    public async Task<string?> EnregistrerFamillesSaisonAsync(string code, List<CoefficientFamilleRequete> coefficients) =>
+        (await EnvoyerCorpsAsync<List<CoefficientFamilleRequete>, object>(HttpMethod.Put, $"api/achats/saisons/{Uri.EscapeDataString(code)}/familles", coefficients)).Item2;
+
     public Task<(IdentifiantDto?, string?)> AjouterACommandeAsync(long fournisseurId, long produitId, int quantite, decimal? prixHt) =>
         PostAsync<AjoutCommandeRequete, IdentifiantDto>("api/achats/commandes/lignes", new(fournisseurId, produitId, quantite, prixHt));
 

@@ -129,7 +129,8 @@ Recompté le 2026-11-24 à partir des lignes ci-dessous (275 lignes ; « Fait en
 | Retour en préparation et facture en préparation gardés pour la session : retrouvés par « Retour » | Fait | Achats, Factures |
 | « Payer un grossiste » (droit « achats.regler ») : dette par grossiste, factures ouvertes, règlement imputé aux factures cochées ou aux plus anciennes ; espèces (coffre, complément pris dans le tiroir), chèque, virement, effet ; derniers règlements ; journal | Fait | Achats › Payer un grossiste |
 | Traites à payer : paiement à l’échéance confirmé par le titulaire | Fait | Achats › Traites à payer |
-| Commandes intelligentes (Ramadan, classement ABC) | En attente (V2) | a-faire.md « Questions pour la V2 » |
+| Commandes intelligentes selon les saisons (2026-11-29, script 191) : Ramadan, été et hiver actifs au départ, cinq autres saisons à activer (Aïd el-Adha, rentrée scolaire, printemps et pollens, départs au hadj et à la omra, examens) ; dates fixes réglables ou mobiles (calendrier hégirien Umm al-Qura, jour annoncé corrigeable) ; coefficient de saison d'après les ventes de l'officine (moyenne des saisons passées, borné), ou coefficient par famille réglé par le titulaire sans historique suffisant, sinon aucune suggestion saisonnière ; avance d'un mois par défaut, allongée par les ruptures chez les grossistes et le délai du grossiste ; colonne « Saison » et explication du calcul dans Achats › À commander ; alerte avant chaque saison (barre d'état et e-mail au titulaire) | Fait | Administration › Saisons et commandes ; Achats › Commandes › À commander ; barre d'état |
+| Classement ABC des produits dans le calcul des commandes | En attente (V2) | a-faire.md « Questions pour la V2 » ; le calcul saisonnier peut le recevoir (un coefficient de plus) |
 
 ## Catalogue et nomenclature
 

@@ -81,6 +81,7 @@ public partial class App : Application
         services.AddSingleton<OffrePoste>();
         // Pharmacies de garde du jour (lot RSG), relues au serveur de l'officine (mémoire des gardes lues au central) : afficheur client, barre d'état
         services.AddSingleton<GardesDuPoste>();
+        services.AddSingleton<SaisonsDuPoste>();
         services.AddSingleton<FichesContact>();
         // Compteurs du travail en attente (menu du haut et menu de gauche)
         services.AddSingleton<CompteursAttente>();

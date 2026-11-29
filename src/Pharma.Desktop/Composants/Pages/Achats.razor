@@ -37,7 +37,7 @@
         @switch (onglet)
         {
             case "commandes":
-                <OngletCommandes Vue="@vue" ProduitAAjouter="Produit" NomProduit="@Nom" CommandeOuverte="Commande" Grossiste="Grossiste" />
+                <OngletCommandes Vue="@vue" ProduitAAjouter="Produit" NomProduit="@Nom" CommandeOuverte="Commande" Grossiste="Grossiste" Etat="@Etat" />
                 break;
             case "receptions":
                 <OngletReceptions Vue="@vue" CommandeId="Commande" />
@@ -80,6 +80,7 @@
     [SupplyParameterFromQuery(Name = "numeroLot")] public string? NumeroLot { get; set; }
     [SupplyParameterFromQuery(Name = "motif")] public string? Motif { get; set; }
     [SupplyParameterFromQuery(Name = "grossiste")] public long? Grossiste { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] public string? Etat { get; set; }
 
     private string onglet = "commandes";
     private string vue = "";

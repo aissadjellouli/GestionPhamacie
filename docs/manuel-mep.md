@@ -549,7 +549,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   serveur, administrateur Windows. Il contient `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`,
   `basculer-pc-secours.ps1`, `mep\` (création et mise à jour de la base de l'officine, dossier des journaux) et `second-serveur\`. Ces scripts **ne sont pas**
   dans le dossier publié de l'API.
-  Destination : `C:\Program Files\Tracodex\scripts` (emplacement que suppose `verifier_livraison.ps1`, dont la racine par défaut est le dossier parent de `scripts`). **[À CONFIRMER : emplacement à confirmer par le titulaire.]**
+  Destination : `C:\Program Files\Tracodex\scripts` (emplacement que suppose `verifier_livraison.ps1`, dont la racine par défaut est le dossier parent de `scripts`). Emplacement officiel validé par le titulaire le 2026-11-29.
   - Détail : MEP § A 4.3.
 
 - [ ] **A20 ter — Vérifier la livraison copiée** (lot S2, 2026-11-29). **Qui** : technicien. **Où** : PC serveur, PowerShell en administrateur, dossier parent de `scripts`

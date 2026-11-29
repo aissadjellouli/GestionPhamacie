@@ -16,7 +16,7 @@ public sealed record Pastille(string Cle, string Libelle, string? Niveau, string
 /// </summary>
 public sealed record EtatBarre(bool ServeurJoignable, DateTime Maintenant, Func<string, bool> Droit, EtatPosteDto? Poste = null,
     EtatLiaisonsPosteDto? Liaisons = null, CompteursBarreDto? Compteurs = null, int? SecondesAvantDeconnexion = null, string? ErreurImprimante = null,
-    MessageCentralDto? Message = null, RappelGardeDto? Garde = null);
+    MessageCentralDto? Message = null, RappelGardeDto? Garde = null, IReadOnlyList<SaisonSuivieDto>? Saisons = null);
 
 /// <summary>
 /// Pastilles à dessiner. Regroupe : au moins une pastille orange ou rouge est affichée, les pastilles grises passent dans « À traiter (N) »
@@ -57,6 +57,9 @@ public static class PastillesBarre
     /// 1366). Reste du lot S7.3 : le message du titulaire peut en faire une 7e ; au-delà de 6, elles passent toutes dans « À traiter ».
     /// </summary>
     public const int GrisesVisiblesMax = 6;
+
+    /// <summary>Liste des produits à renforcer pour la saison (alerte avant saison).</summary>
+    public const string LienSaison = "achats?onglet=commandes&vue=a-commander&etat=saison";
 
     /// <summary>Lien réservé de la pastille du message : la barre ouvre sa petite fenêtre au lieu de changer d'écran.</summary>
     public const string LienMessage = "#message-central";
@@ -121,6 +124,12 @@ public static class PastillesBarre
             yield return new("garde", garde.Aujourdhui ? "De garde aujourd’hui" : "De garde demain", null, "patients/gardes",
                 $"Garde {(garde.Type switch { "nuit" => "de nuit", "week_end" => "de week-end", "ferie" => "d’un jour férié", _ => garde.Type })} de {garde.Debut.LocalDateTime:dd/MM HH:mm} à {garde.Fin.LocalDateTime:dd/MM HH:mm}"
                 + (garde.Confirmee ? " (confirmée)" : " (à confirmer par le titulaire, écrans du central)"));
+
+        // Alerte avant saison (script 191) : grise, pour qui peut commander ; « Ramadan dans 4 semaines : 12 à renforcer » ; un clic ouvre la liste des
+        // produits concernés (Achats › Commandes › À commander, état « Saison »). La première saison (la plus proche) ; les autres sont dans l'infobulle.
+        if (e.Saisons is { Count: > 0 } saisons && e.Droit("achats.commander") && saisons.FirstOrDefault(x => x.ARenforcer > 0) is { } saison)
+            yield return new("saison", $"{saison.Libelle} {saison.Delai} : {saison.ARenforcer} à renforcer", null, LienSaison,
+                string.Join(" ; ", saisons.Where(x => x.ARenforcer > 0).Select(x => x.Alerte)));
 
         // Caisse du poste : grise, orange si elle a été ouverte un autre jour (clôture oubliée)
         if (e.Droit("caisse.vendre") && e.Poste?.CaisseOuverteLe is { } ouverte)

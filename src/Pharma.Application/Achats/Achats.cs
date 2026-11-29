@@ -65,10 +65,14 @@ public sealed record LigneCommandeAchat(
 
 public sealed record CommandeDetail(CommandeResume Entete, IReadOnlyList<LigneCommandeAchat> Lignes);
 
-/// <summary>Produit à commander (vue v_etat_stock) avec son dernier prix d'achat et son dernier grossiste.</summary>
+/// <summary>
+/// Produit à commander (vue v_etat_stock) avec son dernier prix d'achat et son dernier grossiste. Saison (script 191) : saison qui relève la
+/// quantité ou qui ajoute le produit (état « saison ») avec l'explication du calcul ; QteHabituelle : quantité d'avant le relèvement.
+/// </summary>
 public sealed record SuggestionCommande(
     long ProduitId, string Produit, string Statut, int Stock, int QteSuggeree,
-    decimal? DernierPrixHt, long? DernierFournisseurId, string? DernierFournisseur);
+    decimal? DernierPrixHt, long? DernierFournisseurId, string? DernierFournisseur,
+    string? Saison = null, string? Explication = null, int? QteHabituelle = null);
 
 public sealed record DernierAchat(decimal PrixAchatHt, long FournisseurId);
 
@@ -232,9 +236,10 @@ public sealed class ObtenirCommande(IAchats achats)
     public Task<CommandeDetail?> ExecuterAsync(long id, CancellationToken ct = default) => achats.CommandeAsync(id, ct);
 }
 
-public sealed class ListerSuggestionsCommande(IAchats achats)
+public sealed class ListerSuggestionsCommande(IAchats achats, SuggestionsSaisonnieres? saisonnieres = null)
 {
-    public Task<IReadOnlyList<SuggestionCommande>> ExecuterAsync(CancellationToken ct = default) => achats.SuggestionsAsync(ct);
+    public Task<IReadOnlyList<SuggestionCommande>> ExecuterAsync(CancellationToken ct = default) =>
+        saisonnieres is null ? achats.SuggestionsAsync(ct) : saisonnieres.ListerAsync(ct);
 
     /// <summary>
     /// Produits à commander, paginés et filtrés (règle des listes) : produit (sans tenir compte des majuscules ni des accents),
@@ -243,24 +248,33 @@ public sealed class ListerSuggestionsCommande(IAchats achats)
     /// </summary>
     public async Task<PageSuggestions> PageAsync(string? recherche, string? statut, long? grossisteId, DemandePage page, CancellationToken ct = default)
     {
-        var toutes = await achats.SuggestionsAsync(ct);
+        IReadOnlyList<SuggestionCommande> toutes;
+        IReadOnlyList<SaisonSuivie> saisons = [];
+        if (saisonnieres is null) toutes = await achats.SuggestionsAsync(ct);
+        else
+        {
+            var (suggestions, plan) = await saisonnieres.ListerAvecPlanAsync(ct);
+            (toutes, saisons) = (suggestions, plan.Saisons);
+        }
+        // État « saison » : tout produit que la saison relève ou ajoute (même en rupture ou critique)
         var lignes = toutes
             .Where(x => TexteRecherche.Contient(recherche, x.Produit)
-                && (string.IsNullOrEmpty(statut) || x.Statut == statut)
+                && (string.IsNullOrEmpty(statut) || (statut == SuggestionsSaisonnieres.EtatSaison ? x.Saison is not null : x.Statut == statut))
                 && (grossisteId is null || (grossisteId == 0 ? x.DernierFournisseurId is null : x.DernierFournisseurId == grossisteId)))
             .ToList();
         var grossistes = toutes.Where(x => x.DernierFournisseurId is not null)
             .Select(x => new GrossisteSuggere(x.DernierFournisseurId!.Value, x.DernierFournisseur ?? "")).Distinct()
             .OrderBy(g => g.Nom, StringComparer.CurrentCulture).ToList();
         return new PageSuggestions(new Page<SuggestionCommande>(lignes.Skip(page.Decalage).Take(page.Taille).ToList(), lignes.Count, page.Page, page.Taille),
-            grossistes, toutes.Any(x => x.DernierFournisseurId is null));
+            grossistes, toutes.Any(x => x.DernierFournisseurId is null), saisons);
     }
 }
 
 public sealed record GrossisteSuggere(long Id, string Nom);
 
 /// <summary>Page des produits à commander et grossistes des derniers achats (filtre) ; SansAchat : au moins un produit jamais acheté.</summary>
-public sealed record PageSuggestions(Page<SuggestionCommande> Page, IReadOnlyList<GrossisteSuggere> Grossistes, bool SansAchat);
+public sealed record PageSuggestions(Page<SuggestionCommande> Page, IReadOnlyList<GrossisteSuggere> Grossistes, bool SansAchat,
+    IReadOnlyList<SaisonSuivie>? Saisons = null);
 
 /// <summary>
 /// Ajoute un produit au bon de commande en brouillon du grossiste (créé au besoin).

@@ -310,6 +310,7 @@
     <File Path="database/migration/188_notification_sujet_second_serveur.sql" />
     <File Path="database/migration/189_bascule_rapport.sql" />
     <File Path="database/migration/190_rapport_reprise.sql" />
+    <File Path="database/migration/191_commandes_saisonnieres.sql" />
     <File Path="database/migration/retour/165_presence_postes_retour.sql" />
     <File Path="database/migration/retour/166_bascule_retrait_decision_retour.sql" />
     <File Path="database/migration/retour/167_postes_autorises_retour.sql" />
@@ -336,6 +337,7 @@
     <File Path="database/migration/retour/188_notification_sujet_second_serveur_retour.sql" />
     <File Path="database/migration/retour/189_bascule_rapport_retour.sql" />
     <File Path="database/migration/retour/190_rapport_reprise_retour.sql" />
+    <File Path="database/migration/retour/191_commandes_saisonnieres_retour.sql" />
   </Folder>
   <Folder Name="/database/tests/">
     <File Path="database/tests/111_integrite_hachage_tests.sql" />
@@ -406,6 +408,7 @@
     <File Path="database/tests/188_notification_sujet_second_serveur_tests.sql" />
     <File Path="database/tests/189_bascule_rapport_tests.sql" />
     <File Path="database/tests/190_rapport_reprise_tests.sql" />
+    <File Path="database/tests/191_commandes_saisonnieres_tests.sql" />
     <File Path="database/tests/117_registre_renforce_tests.sql" />
     <File Path="database/tests/101b_suppression_num_facture_chifa_tests.sql" />
     <File Path="database/tests/rejeu_complet.ps1" />

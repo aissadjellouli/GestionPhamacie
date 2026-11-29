@@ -62,7 +62,7 @@ creer_livraison.ps1  ->  dossier de livraison  ->  clé USB  ->  verifier_livrai
 |---|---|
 | Programme de l'API | `C:\Program Files\Tracodex\Api\Tracodex.Api.exe` |
 | Programme du poste | `C:\Program Files\Tracodex\Poste\Tracodex.exe` |
-| Scripts installés | `C:\Program Files\Tracodex\scripts\` **[À VÉRIFIER : emplacement officiel, § 7]** |
+| Scripts installés | `C:\Program Files\Tracodex\scripts\` (emplacement officiel, validé par le titulaire le 2026-11-29) |
 | Manifeste installé | `C:\Program Files\Tracodex\manifeste-livraison.json` et `.sig` |
 | Données (secrets, clés, GED, sauvegardes locales) | `C:\ProgramData\Tracodex\` |
 | Journaux | `C:\Logs\Tracodex\Api`, `C:\Logs\Tracodex\Poste`, `C:\Logs\Tracodex\Scripts` |
@@ -78,7 +78,7 @@ creer_livraison.ps1  ->  dossier de livraison  ->  clé USB  ->  verifier_livrai
 
 | Outil | Version | État | Remarque |
 |---|---|---|---|
-| SDK .NET | 10.x | à installer sur le PC des sources | `dotnet --version` doit répondre `10.x`. **[À VÉRIFIER : qui compile les livraisons de production ?]** |
+| SDK .NET | 10.x | à installer sur le PC des sources | `dotnet --version` doit répondre `10.x`. Les livraisons de production sont fabriquées par l'éditeur sur ce poste de fabrication (décision du titulaire du 2026-11-29) ; la clé privée de livraison reste chez le titulaire et n'est fournie qu'au moment de la signature. |
 | .NET Reactor (obfuscateur) | 7.7.2.0 | installé et **activé** le 2026-11-27 | Installé dans `%LOCALAPPDATA%\Programs\dotNET_Reactor` ; `dotNET_Reactor.Console.exe` est le seul utilisé. Licences `license.license` et `license.v3lic` rangées **hors dépôt** (`C:\MesAtlassian\NetReactor`). **[À VÉRIFIER : type de licence achetée, Single Developer ou Company]** |
 | Outils C++ de Visual Studio | — | **non nécessaires** | Décision du titulaire du 2026-11-29 : API et poste livrés autonomes, pas de compilation native (protection-du-code.md § 10.7). |
 | Certificat de signature de code | — | **non acheté** | Voir § 1.4. |
@@ -322,7 +322,7 @@ Copy-Item -Force "E:\<livraison>\manifeste-livraison.json", "E:\<livraison>\mani
 Test-Path "C:\Program Files\Tracodex\Api\Tracodex.Api.exe"
 ```
 - **Attendu** : `True`.
-- **[À VÉRIFIER : emplacement officiel du dossier `scripts` sur le PC serveur. Le contrôle par défaut (`verifier_livraison.ps1` sans `-Racine`) suppose `C:\Program Files\Tracodex\scripts` ; le manuel A20 écrit « par exemple ».]**
+- **Emplacement officiel** du dossier `scripts` : `C:\Program Files\Tracodex\scripts` (validé par le titulaire le 2026-11-29), à côté de `Api`, `Poste` et du manifeste.
 - **Ne jamais copier** le dossier `scripts` du dépôt : il contient les versions commentées et des scripts de développement.
 
 3. Contrôler après copie, puis poser les droits :
@@ -866,9 +866,9 @@ Règles pour le PC de développement :
 |---|---|---|---|
 | 1 | Fournisseur, type (OV ou EV) et support du certificat de signature de code ; accès et paiement depuis l'Algérie | § 1.4 ; protection-du-code.md Q4 | Titulaire |
 | 2 | Serveur d'horodatage du certificat | § 1.4, § 2.1 | Fournisseur |
-| 3 | Qui compile les livraisons de production (SDK .NET 10) | § 1.1 ; manuel-mep.md A06 | Titulaire |
-| 4 | Type de licence .NET Reactor achetée (Single Developer ou Company) | § 1.1 ; protection-du-code.md § 9.2 | Titulaire |
-| 5 | Emplacement officiel du dossier `scripts` sur le PC serveur | § 0.4, § 3.2 ; manuel A20 | Titulaire |
+| 3 | Livraisons de production fabriquées par l'éditeur sur ce poste de fabrication (décision du 2026-11-29) | § 1.1 | Fait |
+| 4 | Licence .NET Reactor : **fournie** par le titulaire (2026-11-29), en version complète | § 1.1 | Fait |
+| 5 | Emplacement du dossier `scripts` : `C:\Program Files\Tracodex\scripts`, validé le 2026-11-29 | § 0.4, § 3.2 ; manuel A20 | Fait |
 | 6 | Emplacement de `Tracodex.Editeur.exe` une fois compilé | § 1.2 | Éditeur |
 | 7 | Nom des clés : `cle-editeur.pem` sert pour l'offre et pour la livraison (dossiers différents) : risque de confusion | § 1.2 ; procedure-cle-editeur.md | Éditeur : renommer ou ranger dans deux dossiers nommés |
 | 8 | Création et lecture de la clé de l'offre par le compte du service, non essayées | § 3.8, § 5.3 | Essai sur PC réel |

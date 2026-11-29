@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 190 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 191 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -22060,6 +22060,298 @@ ALTER TABLE ONLY public.zone_psychotrope_wilaya
 
 ALTER TABLE ONLY public.zone_psychotrope_wilaya
     ADD CONSTRAINT zone_psychotrope_wilaya_wilaya_fkey FOREIGN KEY (wilaya) REFERENCES public.wilaya(code);
+
+
+--
+-- Name: parametre_saison; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.parametre_saison (
+    id integer DEFAULT 1 NOT NULL,
+    coefficient_min numeric(5,2) DEFAULT 0.50 NOT NULL,
+    coefficient_max numeric(5,2) DEFAULT 3.00 NOT NULL,
+    avance_defaut_jours integer DEFAULT 30 NOT NULL,
+    rupture_fenetre_jours integer DEFAULT 365 NOT NULL,
+    rupture_plafond_jours integer DEFAULT 30 NOT NULL,
+    annees_historique integer DEFAULT 3 NOT NULL,
+    ventes_min_reference integer DEFAULT 6 NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_parametre_saison_avance CHECK (((avance_defaut_jours >= 0) AND (avance_defaut_jours <= 120))),
+    CONSTRAINT ck_parametre_saison_coefficients CHECK (((coefficient_min > (0)::numeric) AND (coefficient_min <= (1)::numeric) AND (coefficient_max >= (1)::numeric) AND (coefficient_max <= (20)::numeric))),
+    CONSTRAINT ck_parametre_saison_historique CHECK (((annees_historique >= 1) AND (annees_historique <= 5) AND (ventes_min_reference >= 1))),
+    CONSTRAINT ck_parametre_saison_rupture CHECK (((rupture_fenetre_jours >= 1) AND (rupture_fenetre_jours <= 1095) AND (rupture_plafond_jours >= 0) AND (rupture_plafond_jours <= 120))),
+    CONSTRAINT parametre_saison_id_check CHECK ((id = 1))
+);
+
+
+--
+-- Name: TABLE parametre_saison; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.parametre_saison IS 'Réglages des commandes saisonnières (script 191) : bornes des coefficients, avance par défaut, majoration pour rupture chez les grossistes, années d''historique, ventes minimales de référence';
+
+
+--
+-- Name: COLUMN parametre_saison.coefficient_min; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.coefficient_min IS 'Borne basse du coefficient de saison (une vente exceptionnelle ne le fait pas descendre plus bas)';
+
+
+--
+-- Name: COLUMN parametre_saison.coefficient_max; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.coefficient_max IS 'Borne haute du coefficient de saison (une vente exceptionnelle ne le fait pas monter plus haut)';
+
+
+--
+-- Name: COLUMN parametre_saison.avance_defaut_jours; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.avance_defaut_jours IS 'Avance de préparation d''une saison avant son début (30 jours : environ 1 mois), allongée par produit selon les ruptures et le délai du grossiste';
+
+
+--
+-- Name: COLUMN parametre_saison.rupture_fenetre_jours; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.rupture_fenetre_jours IS 'Les ruptures chez les grossistes des N derniers jours allongent l''avance du produit';
+
+
+--
+-- Name: COLUMN parametre_saison.rupture_plafond_jours; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.rupture_plafond_jours IS 'Allongement maximal de l''avance dû à une rupture chez un grossiste';
+
+
+--
+-- Name: COLUMN parametre_saison.annees_historique; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.annees_historique IS 'Nombre de saisons passées (années précédentes) prises en compte pour le coefficient d''un produit';
+
+
+--
+-- Name: COLUMN parametre_saison.ventes_min_reference; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.ventes_min_reference IS 'Boîtes vendues au moins sur les 12 mois de référence d''une année pour que son coefficient compte (sinon : historique insuffisant)';
+
+
+--
+-- Name: saison; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.saison (
+    code text NOT NULL,
+    libelle text NOT NULL,
+    description text,
+    actif boolean DEFAULT false NOT NULL,
+    type_dates text NOT NULL,
+    debut_mois smallint,
+    debut_jour smallint,
+    fin_mois smallint,
+    fin_jour smallint,
+    evenement text,
+    decalage_jours integer,
+    duree_jours integer,
+    avance_jours integer,
+    ordre integer DEFAULT 0 NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_saison_avance CHECK (((avance_jours IS NULL) OR ((avance_jours >= 0) AND (avance_jours <= 120)))),
+    CONSTRAINT ck_saison_code CHECK ((code ~ '^[a-z0-9_]{2,40}$'::text)),
+    CONSTRAINT ck_saison_fixe CHECK (((type_dates <> 'fixe'::text) OR COALESCE((((debut_mois >= 1) AND (debut_mois <= 12)) AND ((debut_jour >= 1) AND (debut_jour <= 31)) AND ((fin_mois >= 1) AND (fin_mois <= 12)) AND ((fin_jour >= 1) AND (fin_jour <= 31)) AND (evenement IS NULL) AND (decalage_jours IS NULL) AND (duree_jours IS NULL)), false))),
+    CONSTRAINT ck_saison_mobile CHECK (((type_dates <> 'mobile'::text) OR COALESCE(((evenement = ANY (ARRAY['ramadan'::text, 'aid_adha'::text, 'hadj'::text])) AND ((decalage_jours >= '-120'::integer) AND (decalage_jours <= 120)) AND ((duree_jours >= 1) AND (duree_jours <= 120)) AND (debut_mois IS NULL) AND (debut_jour IS NULL) AND (fin_mois IS NULL) AND (fin_jour IS NULL)), false))),
+    CONSTRAINT ck_saison_type CHECK ((type_dates = ANY (ARRAY['fixe'::text, 'mobile'::text])))
+);
+
+
+--
+-- Name: TABLE saison; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.saison IS 'Saisons de vente (script 191) : dates fixes (mois et jour, un jour absent du mois est ramené à son dernier jour) ou mobiles (jour d''un événement hégirien + décalage, durée) ; avance propre à la saison (vide : avance par défaut)';
+
+
+--
+-- Name: COLUMN saison.type_dates; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.saison.type_dates IS 'fixe : debut/fin en mois et jour (la fin avant le début passe l''année) ; mobile : evenement (ramadan = 1er jour du mois de Ramadan, aid_adha = 10 Dhou al-Hijja, hadj = 1er Dhou al-Hijja), decalage_jours depuis cet événement, duree_jours';
+
+
+--
+-- Name: COLUMN saison.actif; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.saison.actif IS 'Désactivée par défaut, sauf Ramadan, été et hiver : une saison inactive ne produit ni suggestion ni alerte';
+
+
+--
+-- Name: saison_correction; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.saison_correction (
+    saison_code text NOT NULL,
+    annee_hegirienne integer NOT NULL,
+    jour_evenement date NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    modifie_par bigint,
+    CONSTRAINT ck_saison_correction_annee CHECK (((annee_hegirienne >= 1300) AND (annee_hegirienne <= 1600)))
+);
+
+
+--
+-- Name: TABLE saison_correction; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.saison_correction IS 'Jour réel de l''événement d''une saison mobile pour une année hégirienne (annonce officielle), à la place du jour calculé (script 191) ; la fenêtre de la saison s''en déduit par son décalage et sa durée';
+
+
+--
+-- Name: saison_famille_coefficient; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.saison_famille_coefficient (
+    id bigint NOT NULL,
+    saison_code text NOT NULL,
+    categorie_code text,
+    classe_code text,
+    coefficient numeric(5,2) NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_saison_famille_coefficient CHECK (((coefficient > (0)::numeric) AND (coefficient <= (20)::numeric))),
+    CONSTRAINT ck_saison_famille_une CHECK (((categorie_code IS NULL) <> (classe_code IS NULL)))
+);
+
+
+--
+-- Name: TABLE saison_famille_coefficient; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.saison_famille_coefficient IS 'Coefficient de saison réglé par le titulaire pour une famille de produits (catégorie de produit ou classe suivie), utilisé seulement quand l''historique de ventes du produit ne suffit pas (script 191) ; aucune valeur de départ';
+
+
+--
+-- Name: saison_famille_coefficient_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.saison_famille_coefficient ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.saison_famille_coefficient_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: parametre_saison parametre_saison_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_saison
+    ADD CONSTRAINT parametre_saison_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: saison saison_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison
+    ADD CONSTRAINT saison_pkey PRIMARY KEY (code);
+
+
+--
+-- Name: saison_correction saison_correction_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_correction
+    ADD CONSTRAINT saison_correction_pkey PRIMARY KEY (saison_code, annee_hegirienne);
+
+
+--
+-- Name: saison_famille_coefficient saison_famille_coefficient_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_famille_coefficient
+    ADD CONSTRAINT saison_famille_coefficient_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ix_saison_correction_modifie_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_saison_correction_modifie_par ON public.saison_correction USING btree (modifie_par);
+
+
+--
+-- Name: ix_saison_famille_categorie; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_saison_famille_categorie ON public.saison_famille_coefficient USING btree (categorie_code);
+
+
+--
+-- Name: ix_saison_famille_classe; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_saison_famille_classe ON public.saison_famille_coefficient USING btree (classe_code);
+
+
+--
+-- Name: ux_saison_famille_categorie; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_saison_famille_categorie ON public.saison_famille_coefficient USING btree (saison_code, categorie_code) WHERE (categorie_code IS NOT NULL);
+
+
+--
+-- Name: ux_saison_famille_classe; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_saison_famille_classe ON public.saison_famille_coefficient USING btree (saison_code, classe_code) WHERE (classe_code IS NOT NULL);
+
+
+--
+-- Name: saison_correction saison_correction_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_correction
+    ADD CONSTRAINT saison_correction_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: saison_correction saison_correction_saison_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_correction
+    ADD CONSTRAINT saison_correction_saison_code_fkey FOREIGN KEY (saison_code) REFERENCES public.saison(code) ON DELETE CASCADE;
+
+
+--
+-- Name: saison_famille_coefficient saison_famille_coefficient_categorie_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_famille_coefficient
+    ADD CONSTRAINT saison_famille_coefficient_categorie_code_fkey FOREIGN KEY (categorie_code) REFERENCES public.categorie_produit(code) ON DELETE CASCADE;
+
+
+--
+-- Name: saison_famille_coefficient saison_famille_coefficient_classe_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_famille_coefficient
+    ADD CONSTRAINT saison_famille_coefficient_classe_code_fkey FOREIGN KEY (classe_code) REFERENCES public.classe_suivie(code) ON DELETE CASCADE;
+
+
+--
+-- Name: saison_famille_coefficient saison_famille_coefficient_saison_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_famille_coefficient
+    ADD CONSTRAINT saison_famille_coefficient_saison_code_fkey FOREIGN KEY (saison_code) REFERENCES public.saison(code) ON DELETE CASCADE;
 
 
 --

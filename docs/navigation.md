@@ -144,6 +144,8 @@ Code : `src/Pharma.Desktop/Services/HistoriqueNavigation.cs` (historique), `Comp
 | Inventaire | `inventaire` | rubrique dans l'adresse ; écarts (produit, rayon, page), historique (rayon, état, période, page) |
 | Administration › Sauvegardes | `sauvegardes` | journal : résultat, période, page |
 | Administration › Alertes et seuils | `seuils`, `seuils-produits` | grossistes (nom, délai à renseigner, page) ; seuils saisis (produit, état, page) |
+| Administration › Saisons et commandes | `saisons` | familles de produits (saison choisie, famille, « coefficient réglé seulement », page) ; sous-rubriques `saisons`, `dates`, `familles`, `regles` (`admin/saisons?rubrique=familles`) |
+| Achats › À commander | `commandes` | état « saison » (adresse `achats?onglet=commandes&vue=a-commander&etat=saison`, depuis la pastille de la barre d'état) ; produit, état, grossiste, page |
 | Administration › Nomenclature | `nomenclature` | produits à vérifier : texte, motif, page |
 | Stock › Blocage des produits | `blocages` | produit ou motif, achat ou vente, page |
 | Stock › Remises automatiques | `remises-auto` | texte, état (en cours et à venir par défaut), page, taille |

@@ -176,6 +176,15 @@ Un ancien script rejoué seul peut ramener une **fonction ou une vue à une anci
 - Retour arrière (règle 11) : `database\migration\retour\166b_droit_promotion_base_retour.sql` (`REVOKE`), superutilisateur, rejouable.
 - Test : `database\tests\166b_droit_promotion_base_tests.sql` (aller, retour, aller, aucun autre droit) ; exige un superutilisateur sur une base jetable, **ignoré avec un message** sinon.
 
+### 3.11 `191` : commandes saisonnières (réglages classés « jamais », retour qui perd des réglages)
+
+`database\migration\191_commandes_saisonnieres.sql` crée quatre tables de **réglage** (`parametre_saison`, `saison`, `saison_correction`, `saison_famille_coefficient`) et pose les valeurs de départ (une ligne de réglage, huit saisons dont trois actives). Aucune vente, aucun produit, aucune commande n'est copié : le calcul est fait par l'application.
+
+- **Classement `sync_table` : « jamais » pour les quatre tables.** Ce sont des réglages propres à l'officine (dates annoncées, coefficients de sa clientèle) que le serveur central n'a pas à lire ; ni montante (rien à agréger), ni descendante (le central ne les impose pas), ni bidirectionnelle (pas de mutualisation voulue). Un classement ultérieur (montante, pour que le central les voie) se fait par un nouveau script et la régénération du miroir (`database\cloud\002_tables_miroir.sql`) ; il n'est pas nécessaire aujourd'hui, et ne casse rien de rester « jamais ».
+- **Rejeu** : `INSERT … ON CONFLICT DO NOTHING` pour les saisons et la ligne de réglage : une saison activée, déplacée ou une avance modifiée par le titulaire n'est jamais réécrite.
+- **Retour arrière** (`retour\191_commandes_saisonnieres_retour.sql`) : supprime les quatre tables et leur classement. **Seuls des réglages sont perdus** (saisons activées, dates annoncées, coefficients par famille, bornes) ; à lancer avec la version de l'API d'avant 191 (celle d'après a besoin des tables).
+- Test : `database\tests\191_commandes_saisonnieres_tests.sql` (huit saisons, trois actives, contraintes de dates, de bornes et de coefficients, unicité d'un coefficient par saison et famille, correction d'un événement, rejeu qui n'écrase pas, retour, aller après retour).
+
 ## 4. Règles pour écrire un nouveau script
 
 1. **Nom parlant** : `NNN_ce_que_fait_le_script.sql` (le numéro suivant le dernier ; pas de nom du genre `corrections` ou `complement`).

@@ -354,12 +354,53 @@ public sealed record CommandeAchatDto(
 public sealed record LigneCommandeAchatDto(long Id, long ProduitId, string Produit, int QteCommandee, int QteRecue, decimal? PrixAchatHt);
 public sealed record CommandeAchatDetailDto(CommandeAchatDto Entete, IReadOnlyList<LigneCommandeAchatDto> Lignes);
 
+/// <summary>
+/// Produit à commander. Saison (script 191) : saison qui relève la quantité ou ajoute le produit (Statut « saison »), avec l'explication du
+/// calcul ; QteHabituelle : quantité d'avant le relèvement par la saison.
+/// </summary>
 public sealed record SuggestionCommandeDto(
     long ProduitId, string Produit, string Statut, int Stock, int QteSuggeree,
-    decimal? DernierPrixHt, long? DernierFournisseurId, string? DernierFournisseur);
+    decimal? DernierPrixHt, long? DernierFournisseurId, string? DernierFournisseur,
+    string? Saison = null, string? Explication = null, int? QteHabituelle = null);
 
-/// <summary>Produits à commander paginés ; grossistes des derniers achats pour le filtre ; SansAchat : au moins un produit jamais acheté.</summary>
-public sealed record SuggestionsCommandePageDto(PageDto<SuggestionCommandeDto> Page, IReadOnlyList<CodeLibelleDto> Grossistes, bool SansAchat);
+/// <summary>
+/// Produits à commander paginés ; grossistes des derniers achats pour le filtre ; SansAchat : au moins un produit jamais acheté ;
+/// Saisons : saisons actives qui approchent (produits à renforcer, produits sans coefficient).
+/// </summary>
+public sealed record SuggestionsCommandePageDto(PageDto<SuggestionCommandeDto> Page, IReadOnlyList<CodeLibelleDto> Grossistes, bool SansAchat,
+    IReadOnlyList<SaisonSuivieDto>? Saisons = null);
+
+// ---- Commandes saisonnières (script 191) ----------------------------------------------------------------------------------
+/// <summary>Saison suivie : prochaine occurrence, produits à renforcer maintenant et plus tard, produits sans coefficient (ni historique ni famille réglée).</summary>
+public sealed record SaisonSuivieDto(string Code, string Libelle, DateOnly Debut, DateOnly Fin, bool Corrigee, string Delai, int ARenforcer,
+    int ARenforcerPlusTard, int SansCoefficient, string? Alerte);
+
+public sealed record ParametresSaisonsDto(decimal CoefficientMin, decimal CoefficientMax, int AvanceDefautJours, int RuptureFenetreJours,
+    int RupturePlafondJours, int AnneesHistorique, int VentesMinReference);
+
+/// <summary>Occurrence d'une saison ; Occurrence = année hégirienne (saison mobile) ou année du début (saison fixe) ; EvenementCalcule : jour calculé de l'événement (saison mobile).</summary>
+public sealed record OccurrenceSaisonDto(int Occurrence, DateOnly Debut, DateOnly Fin, bool Corrigee, DateOnly? EvenementCalcule);
+
+/// <summary>TypeDates : « fixe » (mois et jour) ou « mobile » (Evenement + décalage + durée). Avance vide : avance par défaut.</summary>
+public sealed record SaisonDto(string Code, string Libelle, string? Description, bool Actif, string TypeDates, int? DebutMois, int? DebutJour,
+    int? FinMois, int? FinJour, string? Evenement, string? LibelleEvenement, int? DecalageJours, int? DureeJours, int? AvanceJours, int Coefficients,
+    IReadOnlyList<OccurrenceSaisonDto> Prochaines);
+
+public sealed record ReglagesSaisonsDto(ParametresSaisonsDto Parametres, IReadOnlyList<SaisonDto> Saisons, IReadOnlyList<CodeLibelleDto> Evenements);
+
+public sealed record SaisonRequete(string Libelle, bool Actif, string TypeDates, int? DebutMois, int? DebutJour, int? FinMois, int? FinJour,
+    string? Evenement, int? DecalageJours, int? DureeJours, int? AvanceJours);
+
+public sealed record CorrectionSaisonRequete(int AnneeHegirienne, DateOnly JourEvenement);
+
+/// <summary>Famille de produits (Type « categorie » ou « classe ») avec son coefficient réglé pour la saison (null : aucun).</summary>
+public sealed record FamilleCoefficientDto(string Type, string Code, string Libelle, int Produits, decimal? Coefficient);
+
+public sealed record CoefficientFamilleRequete(string Type, string Code, decimal Coefficient);
+
+/// <summary>Produit à renforcer pour une saison.</summary>
+public sealed record ProduitSaisonnierDto(long ProduitId, string Produit, int Stock, int EnCours, decimal Coefficient, string SourceCoefficient,
+    int Quantite, int AvanceJours, DateOnly DebutPreparation, bool PreparationCommencee, string Explication);
 
 /// <summary>Sans prix, le dernier prix d'achat connu est repris.</summary>
 public sealed record AjoutCommandeRequete(long FournisseurId, long ProduitId, int Quantite, decimal? PrixAchatHt);

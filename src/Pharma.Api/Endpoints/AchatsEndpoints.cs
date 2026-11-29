@@ -19,6 +19,7 @@ internal static class AchatsEndpoints
     public static void MapAchats(this RouteGroupBuilder api)
     {
         var achats = api.MapGroup("/achats");
+        achats.MapSaisons();   // commandes saisonnières (script 191) : /api/achats/saisons
 
         achats.MapGet("/fournisseurs", async (ListerFournisseurs lister, IPermissionService droits, ClaimsPrincipal user, CancellationToken ct) =>
             {
@@ -51,8 +52,7 @@ internal static class AchatsEndpoints
         achats.MapGet("/suggestions", async (ListerSuggestionsCommande lister, IPermissionService droits, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var v = await VisibiliteAchats.LireAsync(droits, user.UtilisateurId(), ct);
-                return Results.Ok((await lister.ExecuterAsync(ct)).Select(s => new SuggestionCommandeDto(
-                    s.ProduitId, s.Produit, s.Statut, s.Stock, s.QteSuggeree, v.Prix(s.DernierPrixHt), s.DernierFournisseurId, s.DernierFournisseur)));
+                return Results.Ok((await lister.ExecuterAsync(ct)).Select(s => VersDto(s, v)));
             })
            .ExigerPermission(Permissions.AchatsCommander);
 
@@ -63,10 +63,10 @@ internal static class AchatsEndpoints
                 var v = await VisibiliteAchats.LireAsync(droits, user.UtilisateurId(), ct);
                 var r = await lister.PageAsync(recherche, statut, grossiste, DemandePage.Lire(page, taille), ct);
                 return Results.Ok(new SuggestionsCommandePageDto(
-                    new PageDto<SuggestionCommandeDto>(r.Page.Lignes.Select(s => new SuggestionCommandeDto(
-                        s.ProduitId, s.Produit, s.Statut, s.Stock, s.QteSuggeree, v.Prix(s.DernierPrixHt), s.DernierFournisseurId, s.DernierFournisseur)).ToList(),
+                    new PageDto<SuggestionCommandeDto>(r.Page.Lignes.Select(s => VersDto(s, v)).ToList(),
                         r.Page.Total, r.Page.Numero, r.Page.Taille),
-                    r.Grossistes.Select(g => new CodeLibelleDto(g.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), g.Nom)).ToList(), r.SansAchat));
+                    r.Grossistes.Select(g => new CodeLibelleDto(g.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), g.Nom)).ToList(), r.SansAchat,
+                    r.Saisons?.Select(SaisonsEndpoints.VersDto).ToList()));
             })
            .ExigerPermission(Permissions.AchatsCommander);
 
@@ -326,6 +326,10 @@ internal static class AchatsEndpoints
 
     private static PageDto<TDto> VersPage<T, TDto>(Page<T> p, Func<T, TDto> convertir) =>
         new(p.Lignes.Select(convertir).ToList(), p.Total, p.Numero, p.Taille);
+
+    private static SuggestionCommandeDto VersDto(SuggestionCommande s, VisibiliteAchats v) =>
+        new(s.ProduitId, s.Produit, s.Statut, s.Stock, s.QteSuggeree, v.Prix(s.DernierPrixHt), s.DernierFournisseurId, s.DernierFournisseur,
+            s.Saison, s.Explication, s.QteHabituelle);
 
     private static CommandeAchatDto VersDto(CommandeResume c, VisibiliteAchats v) =>
         new(c.Id, c.Numero, c.FournisseurId, c.Fournisseur, c.Date, c.Statut, c.NombreLignes, v.Prix(c.MontantHt), c.AuteurCentral);

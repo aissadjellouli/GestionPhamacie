@@ -83,7 +83,7 @@ Faite à partir des 275 fonctionnalités de [fonctionnalites.md](fonctionnalites
 |---|---|---|
 | **A. Contrôle et anti-fraude** | Contrôle interne (anomalies par employé), pertes et vigilance par employé, réception à l'aveugle avec double saisie, ancien lot délaissé et alertes au titulaire | Pharmacie avec plusieurs employés : c'est le pack qui fait gagner de l'argent au titulaire |
 | **B. Inventaire et traçabilité** | Inventaire tournant, identité par boîte et frise, étiquettes EAN et imprimante thermique, rappel de lot avec patients à contacter, scanner mobile | Pharmacie qui veut un stock juste au jour près |
-| **C. Achats avancés** | Multi-grossistes (import des catalogues, comparaison des prix), historique des ruptures, commandes intelligentes (V2), prévenir un patient quand un produit revient | Pharmacie à gros volume d'achats |
+| **C. Achats avancés** | Multi-grossistes (import des catalogues, comparaison des prix), historique des ruptures, commandes intelligentes selon les saisons (script 191), prévenir un patient quand un produit revient | Pharmacie à gros volume d'achats |
 | **D. Gestion financière** | Trésorerie (coffre, banques, dépenses), dettes et créances avec échéancier, financements et prêts, tableau de bord financier, marge par produit ou laboratoire, factures aux entreprises et organismes | Titulaire qui gère sa comptabilité dans le logiciel |
 | **E. Pilotage et notifications** | Pilotage mobile du titulaire, rapport quotidien par e-mail, SMS d'urgence (modem GSM) | Titulaire souvent absent du comptoir |
 | **F. Continuité de service** | 2e serveur, réplication synchrone, bascule automatique, relais, copie de la GED, PC de secours | Pharmacie qui ne peut pas s'arrêter (garde, gros débit) |

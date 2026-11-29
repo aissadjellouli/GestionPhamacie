@@ -144,7 +144,7 @@ Vue d'ensemble courte (point d'avancement) : [reste-a-faire-synthese.md](reste-a
 ## Questions pour la V2
 
 - [ ] **Pharma** : de quoi s'agit-il exactement (ordonnance préparée à l'avance ?), et qui l'envoie ?
-- Autres sujets V2 déjà notés : commandes intelligentes (Ramadan, classement ABC), fidélisation parapharmacie, messagerie interne.
+- Autres sujets V2 déjà notés : classement ABC des produits (les commandes saisonnières sont faites : script 191, 2026-11-29), fidélisation parapharmacie, messagerie interne.
 
 ## À confirmer avec l'éditeur de Chifa (CNAS)
 

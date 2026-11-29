@@ -14,7 +14,8 @@ variables `TRACODEX_*` ; anciens noms relus en secours ; clés CNG et protection
 |---|---|
 | Scripts livrés illisibles (logique dans un outil obfusqué + droits Windows sur `scripts`) | conversion complète faite (2026-11-29 : 19 commandes, ne restent lisibles que la garde et le contrôle du manifeste) ; reste l'essai réel (pare-feu, tâche planifiée, compte local, partage SMB, magasin de certificats, `pg_basebackup`) et la revue du titulaire |
 | Guide de livraison et de mise en production pas à pas | après les scripts illisibles |
-| Captures et mesures 0 px des écrans ajoutés le 2026-11-29 (charte, faute grave, votes, accueil titulaire, gardes, recherche réseaux, poste Réseau d'officines et Gardes) | à faire |
+| Commandes intelligentes selon les saisons (script 191 : tables de réglage, calcul, écran Administration › Saisons et commandes, colonne Saison dans À commander, alerte) | codé et testé en local sur bases jetables, non commité ; **script 191 à passer sur `pharmacie_dev` et `pharmacie_test`** (sauvegarde avant), rendu des écrans à mesurer, 6 questions au titulaire |
+| Captures et mesures 0 px des écrans ajoutés le 2026-11-29 (charte, faute grave, votes, accueil titulaire, gardes, recherche réseaux, poste Réseau d'officines et Gardes, Saisons et commandes) | à faire |
 | Exécutables du serveur central renommés en Tracodex | plus tard, avec le premier central chez l'hébergeur |
 | Clés de livraison (principale et secours) à générer par l'éditeur, clé publique à inscrire dans `CleLivraison` | titulaire |
 | Cadrages à décider : autorité racine hors ligne (A ou D, Q1 à Q8), protection du code (Q4 fournisseur du certificat) | titulaire |

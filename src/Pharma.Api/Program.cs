@@ -198,6 +198,7 @@ else if (!demo.Actif)
     builder.Services.AddHostedService<Pharma.Api.Taches.EmpreintesReferentiels>();
     // Lot RSG : gardes du jour et gardes de l'officine relues au central (mémoire du poste), rappel de la veille par e-mail
     builder.Services.AddHostedService<Pharma.Api.Taches.ActualisationGardes>();
+    builder.Services.AddHostedService<Pharma.Api.Taches.RappelsSaisonsQuotidiens>();
     builder.Services.AddHostedService<EnvoiNotifications>();
     builder.Services.AddHostedService<SauvegardesAutomatiques>();
     builder.Services.AddHostedService<SurveillanceSecondServeur>();

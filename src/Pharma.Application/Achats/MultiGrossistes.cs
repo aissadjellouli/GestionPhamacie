@@ -349,12 +349,14 @@ public sealed record ComparaisonProduit(SuggestionCommande Produit, IReadOnlyLis
 /// Écran « Commander » : liste à commander (règle des listes : paginée et filtrée par produit et état), comparaison par produit des
 /// grossistes (prix, disponibilité, délai, dernier achat) et grossiste proposé.
 /// </summary>
-public sealed class ComparerGrossistes(IAchats achats, ICatalogueGrossistes catalogue)
+public sealed class ComparerGrossistes(IAchats achats, ICatalogueGrossistes catalogue, SuggestionsSaisonnieres? saisonnieres = null)
 {
     public async Task<Page<ComparaisonProduit>> PageAsync(string? recherche, string? statut, DemandePage page, CancellationToken ct = default)
     {
-        var lignes = (await achats.SuggestionsAsync(ct))
-            .Where(x => TexteRecherche.Contient(recherche, x.Produit) && (string.IsNullOrEmpty(statut) || x.Statut == statut)).ToList();
+        var toutes = saisonnieres is null ? await achats.SuggestionsAsync(ct) : await saisonnieres.ListerAsync(ct);
+        var lignes = toutes
+            .Where(x => TexteRecherche.Contient(recherche, x.Produit)
+                && (string.IsNullOrEmpty(statut) || (statut == SuggestionsSaisonnieres.EtatSaison ? x.Saison is not null : x.Statut == statut))).ToList();
         var pageLignes = lignes.Skip(page.Decalage).Take(page.Taille).ToList();
         var offres = (await catalogue.OffresAsync(pageLignes.Select(s => s.ProduitId).ToList(), ct)).ToLookup(o => o.ProduitId);
         var r = pageLignes.Select(s =>

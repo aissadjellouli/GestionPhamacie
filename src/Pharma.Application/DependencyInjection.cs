@@ -94,6 +94,18 @@ public static class DependencyInjection
         services.AddScoped<Achats.ListerCommandes>();
         services.AddScoped<Achats.ObtenirCommande>();
         services.AddScoped<Achats.ListerSuggestionsCommande>();
+        // Commandes saisonnières (script 191) : l'historique des coefficients est gardé en mémoire (calcul sur plusieurs années de ventes)
+        services.AddSingleton<Achats.CacheHistoriqueSaisons>();
+        services.AddScoped<Achats.CalculerPlanSaisonnier>();
+        services.AddScoped<Achats.SuggestionsSaisonnieres>();
+        services.AddScoped<Achats.ConsulterReglagesSaisons>();
+        services.AddScoped<Achats.EnregistrerParametresSaisons>();
+        services.AddScoped<Achats.EnregistrerSaison>();
+        services.AddScoped<Achats.CorrigerEvenementSaison>();
+        services.AddScoped<Achats.CoefficientsFamilleSaison>();
+        services.AddScoped<Achats.LireAlertesSaisons>();
+        services.AddScoped<Achats.ListerProduitsSaison>();
+        services.AddScoped<Achats.RappelsSaisons>();
         services.AddScoped<Achats.AjouterACommande>();
         services.AddScoped<Achats.ModifierLigneCommande>();
         services.AddScoped<Achats.EmettreCommande>();

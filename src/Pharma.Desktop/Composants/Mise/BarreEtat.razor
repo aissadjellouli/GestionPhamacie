@@ -10,6 +10,7 @@
 @inject IJSRuntime JS
 @inject EcouteCaisse Ecoute
 @inject GardesDuPoste GardesPoste
+@inject SaisonsDuPoste SaisonsPoste
 
 @* Barre d'état en bas de la fenêtre (charte graphique, « Barre d'état », maquette validée le 2026-11-21). Fixes, toujours affichés : liaison
    au serveur, poste et vendeur connecté, date et heure (version dans l'infobulle). Ponctuelles, au centre, seulement s'il y a une
@@ -171,6 +172,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
     private EtatLiaisonsPosteDto? liaisons;
     private CompteursBarreDto? compteurs;
     private int? secondesAvantDeconnexion;
+    private IReadOnlyList<SaisonSuivieDto>? saisons;   // script 191 : saisons dont des produits sont à renforcer (relues toutes les 10 minutes)
     private RappelGardeDto? garde;   // lot RSG : garde de l'officine aujourd'hui ou demain (lecture du jour gardée au serveur de l'officine)
 
     // Pastilles recalculées à chaque rendu (état du serveur, du poste, droits de l'employé connecté)
@@ -190,7 +192,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
         var connecte = Session.EstConnecte;
         affichage = PastillesBarre.Calculer(new EtatBarre(serveurJoignable == true && connecte, maintenant, Session.A,
             connecte ? etat : null, connecte ? liaisons : null, connecte ? compteurs : null, connecte ? secondesAvantDeconnexion : null,
-            Tickets.DerniereErreur, connecte ? message : null, connecte ? garde : null));
+            Tickets.DerniereErreur, connecte ? message : null, connecte ? garde : null, connecte ? saisons : null));
         if (!affichage.Regroupe) listeOuverte = false;
         if (!connecte || message is null) messageOuvert = false;
     }
@@ -365,10 +367,12 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
                 // Rappel de garde (lot RSG) : lu au serveur de l'officine (mémoire, jamais le central) ; sans lecture, aucune pastille
                 await GardesPoste.ChargerAsync();
                 garde = GardesPoste.Rappel;
+                // Alerte avant saison (script 191) : seulement pour qui peut commander ; une lecture toutes les 10 minutes, sans lecture aucune pastille
+                if (Session.A("achats.commander")) { await SaisonsPoste.ChargerAsync(); saisons = SaisonsPoste.Alertes; } else saisons = null;
             }
         }
         if (!Session.EstConnecte) (etat, attenteSync, liaisons, compteurs) = (null, null, null, null);
-        if (!Session.EstConnecte) (message, garde) = (null, null);
+        if (!Session.EstConnecte) (message, garde, saisons) = (null, null, null);
         secondesAvantDeconnexion = await SecondesAvantDeconnexionAsync();
     }
 

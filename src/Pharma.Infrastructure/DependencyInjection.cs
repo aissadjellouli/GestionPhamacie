@@ -100,6 +100,8 @@ public static class DependencyInjection
         services.AddScoped<Pharma.Application.Stock.ISortiesStock, SortiesStockSql>();
         services.AddScoped<Pharma.Application.Stock.IEntreesStock, EntreesStockSql>();
         services.AddScoped<Pharma.Application.Achats.IGrossistes, Achats.GrossistesSql>();
+        services.AddScoped<Pharma.Application.Achats.ISaisons, Achats.SaisonsSql>();
+        services.AddScoped<Pharma.Application.Achats.ISaisonsRappelDepot, Achats.SaisonsRappelSql>();
         services.AddScoped<Pharma.Application.Achats.ICatalogueGrossistes, Achats.CatalogueGrossistesSql>();
         // Ruptures et substitution (lot 7, 116)
         services.AddScoped<Pharma.Application.Achats.IRupturesGrossistes, Achats.RupturesGrossistesSql>();
