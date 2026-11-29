@@ -80,7 +80,9 @@ public static class ControleAcces
         return morceaux.Length is 2 or 3 && string.Equals(morceaux[0], "mes-officines", StringComparison.OrdinalIgnoreCase)
                && Guid.TryParseExact(morceaux[1], "D", out _)
                && (morceaux.Length == 2
-                   || morceaux[2].ToLowerInvariant() is "journal" or "ordres" or "retirer" or "reseaux" or "charte" or "entraide" or "entraide-liste" or "referentiels");
+                   || morceaux[2].ToLowerInvariant() is "journal" or "ordres" or "retirer" or "reseaux" or "charte" or "entraide" or "entraide-liste" or "referentiels"
+                       // Script central 053 (RS3c) : votes, signalements et plaintes
+                       or "entraide-votes");
     }
 
     /// <summary>Lot S7.3 : envoi d'un ordre du titulaire, /actions/mes-officines/{uuid}/ordre (POST) ; script central 038 : retrait du
@@ -95,7 +97,9 @@ public static class ControleAcces
                && string.Equals(morceaux[1], "mes-officines", StringComparison.OrdinalIgnoreCase)
                && Guid.TryParseExact(morceaux[2], "D", out _)
                && morceaux[3].ToLowerInvariant() is "ordre" or "retrait" or "message" or "charte" or "adhesion" or "depart"
-                   or "entraide-creer" or "entraide-demander" or "entraide-rejoindre" or "entraide-repondre" or "entraide-inviter" or "entraide-quitter" or "referentiel";
+                   or "entraide-creer" or "entraide-demander" or "entraide-rejoindre" or "entraide-repondre" or "entraide-inviter" or "entraide-quitter" or "referentiel"
+                   // Script central 053 (RS3c) : proposer un vote, voter, répondre (membre visé), porter plainte
+                   or "vote-proposer" or "vote-voter" or "vote-repondre" or "plainte-porter";
     }
 
     /// <summary>Adresse de redirection, ou null si la requête peut passer (règle pure, testée).</summary>

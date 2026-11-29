@@ -416,6 +416,26 @@ recherche au comptoir, les réglages locaux du partage et les notifications.
   version » (`/actions/reference/publier`, source de 5 à 300 caractères, code de confirmation) ; journal `reference_publiee`. Les
   données de la référence restent mises à jour par script du central, à passer avant de publier.
 
+## 3 quindecies. Votes, signalements, plaintes et sanctions des réseaux, lot RS3c (réalisé en local le 2026-11-29, script central 053)
+
+| Écran | Route | Rôle |
+|---|---|---|
+| Votes, signalements et plaintes (lien depuis « Réseaux d'entraide ») | `/mes-officines/{officine}/entraide-votes` (onglets `?onglet=proposer`, `?onglet=signalements`, `?onglet=plaintes`) | titulaire, droit « ordres » |
+| Dossiers réseau (menu de l'éditeur) | `/dossiers-reseau` | éditeur |
+
+- **Votes** : votes ouverts et clos depuis 30 jours des réseaux d'entraide de l'officine (objet, motif, réponse du membre visé, échéance,
+  résultat publié à la clôture seulement : pour, contre, abstentions sur les votants possibles) ; voter (bulletin secret) ; répondre
+  quand l'officine est visée. **Proposer** : expulsion d'un membre (motif choisi, précision), nouvel intitulé, nouvelle visibilité.
+- **Signalements et membres** : signalements de l'officine et des membres de ses réseaux d'entraide (règle, faits sans détail de
+  stock, suite donnée, suspension) ; membres de chaque réseau avec l'ancienneté et les signalements des 90 derniers jours (E9).
+- **Plaintes** : plaintes déposées et plaintes confirmées qui visent l'officine ; porter plainte (faits vérifiables à cocher), résultat
+  immédiat (confirmée, infirmée, non vérifiable).
+- **Dossiers réseau** (éditeur) : récidives dans les réseaux par défaut ; décision (exclusion de 6 mois ou classement) avec un motif
+  notifié à l'officine, code de confirmation.
+- Actions (POST, code de confirmation) : `/actions/mes-officines/{officine}/vote-proposer`, `vote-voter`, `vote-repondre`,
+  `plainte-porter` ; `/actions/dossiers-reseau/{dossier}/decision` ; refus et décisions au journal des accès (`reseau_vote`,
+  `reseau_plainte`, `reseau_dossier`) et au journal de l'officine.
+
 ## 4. Actions de l'éditeur
 
 Chaque action : **nouveau code de second facteur** (« Recevoir un code de confirmation », objet `action`, usage unique), **motif obligatoire**

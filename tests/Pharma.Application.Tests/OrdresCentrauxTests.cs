@@ -887,6 +887,42 @@ public class OrdresCentrauxTests
         Assert.Null(autre.Seuils.Enregistres);
     }
 
+    // ---- Lot RS3c : notification du réseau d'officines (ordre « reseau_message », script central 053) ----
+    private static string NotificationReseau(string sujet, string texte) =>
+        System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["format"] = "reseau-message-v1", ["sujet"] = sujet, ["texte"] = texte });
+
+    [Fact]
+    public async Task Notification_du_reseau_appliquee_tout_de_suite_et_remise_au_titulaire()
+    {
+        var m = Monter();
+        var o = Ordre(TypesOrdre.ReseauMessage, donnees: NotificationReseau("rappel",
+            "Rappel à l'ordre (réseau d'entraide « Entraide Est », 29/11/2026) : essais de quantités successifs sur un même produit."));
+        m.Depot.Ordres.Add(o);
+        Assert.Equal(1, await m.Auto.ExecuterAsync());
+        Assert.Equal(StatutsOrdre.Applique, m.Depot.Statut(o.Id));
+        Assert.Equal("notification reçue : Rappel à l'ordre", m.Depot.Ordres.Single().Motif);
+        Assert.Equal("Réseau d’officines : Rappel à l'ordre", Assert.Single(m.Alertes.Objets));      // remise au titulaire
+        Assert.Contains("essais de quantités", ResumeOrdre.Texte(m.Depot.Ordres.Single(), new EtatDroits([], [], [])));
+        Assert.False(TypesOrdre.ConfirmationRequise(TypesOrdre.ReseauMessage));
+        Assert.Contains(TypesOrdre.ReseauMessage, TypesOrdre.Connus);
+    }
+
+    [Theory]
+    [InlineData("rappel", "Voir www.exemple.invalid")]
+    [InlineData("rappel", "<b>Rappel</b>")]
+    [InlineData("inconnu", "Sujet hors liste")]
+    [InlineData("rappel", " espace en tête")]
+    public async Task Notification_du_reseau_hors_bornes_refusee_a_la_reception(string sujet, string texte)
+    {
+        var m = Monter();
+        var o = Ordre(TypesOrdre.ReseauMessage, donnees: NotificationReseau(sujet, texte));
+        m.Depot.Ordres.Add(o);
+        await m.Auto.ExecuterAsync();
+        Assert.Equal(StatutsOrdre.Refuse, m.Depot.Statut(o.Id));
+        Assert.StartsWith("Notification du réseau illisible", m.Depot.Ordres.Single().Motif);
+        Assert.Null(Pharma.Domain.Reseau.MessageReseau.Lire(NotificationReseau("vote", "Vote ouvert pour 72 heures.")).Code);
+    }
+
     // ---- Reste du lot S7.3 : message du titulaire à distance affiché sur les postes ----
     private static string Message(string texte, DateTime fin) =>
         System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>

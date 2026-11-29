@@ -56,10 +56,13 @@ public static class TypesOrdre
     /// <summary>Lot RS3d (script local 183, central 051) : référentiels géographiques (région, wilaya, daïra, commune) proposés par le
     /// titulaire depuis le central quand un écart est vu ; ajouts et corrections, retrait d'une ligne inutilisée seulement ; toujours confirmé.</summary>
     public const string Referentiel = "referentiel";
+    /// <summary>Lot RS3c (script central 053) : notification du réseau d'officines (rappel à l'ordre, suspension, vote, exclusion, plainte,
+    /// dossier), écrite par le central ; revérifiée, appliquée tout de suite (alerte au titulaire), rien d'autre ne change.</summary>
+    public const string ReseauMessage = Pharma.Domain.Reseau.MessageReseau.TypeOrdre;
     public static readonly IReadOnlySet<string> Connus = new HashSet<string>(StringComparer.Ordinal)
     {
         Essai, EmployeCreer, EmployeModifier, EmployeBloquer, EmployeDebloquer, DroitsRole, PrixProduit, Nomenclature, Commande, ClasseSuivie, Organismes,
-        Prestations, Indications, Dci, Sauvegarde, VerificationIntegrite, Reglages, Message, ActivationOffre, Referentiel
+        Prestations, Indications, Dci, Sauvegarde, VerificationIntegrite, Reglages, Message, ActivationOffre, Referentiel, ReseauMessage
     };
 
     /// <summary>Confirmation du titulaire exigée avant application (décision S5-D3) ; le blocage et l'essai s'appliquent tout de suite.</summary>
@@ -92,6 +95,7 @@ public static class TypesOrdre
         Message => "Message du titulaire à distance",
         ActivationOffre => "Activation de l’offre (éditeur)",
         Referentiel => "Référentiels géographiques",
+        ReseauMessage => "Réseau d’officines (serveur central)",
         _ => type
     };
 }
@@ -252,6 +256,13 @@ public sealed class ExecuterOrdreCentral(IUtilisateursAdmin admin, CreerUtilisat
         // Reste du lot S7.3 : message à afficher sur les postes, revérifié ici (texte simple, sans lien, fin 1 à 7 jours après l'envoi,
         // pas déjà échue) ; « appliqué » = affiché dans la barre d'état de tous les postes jusqu'à sa fin
         if (o.Type == TypesOrdre.Message) return VerifierMessage(o);
+        // Lot RS3c : notification du réseau d'officines, revérifiée ici ; « appliqué » = reçue (alerte au titulaire par le passage automatique)
+        if (o.Type == TypesOrdre.ReseauMessage)
+        {
+            var (sujet, _, refus) = Pharma.Domain.Reseau.MessageReseau.Lire(o.DonneesJson);
+            if (refus is not null) throw new OrdreInapplicableException($"Notification du réseau illisible ({refus}).");
+            return $"notification reçue : {Pharma.Domain.Reseau.MessageReseau.Sujets[sujet!]}";
+        }
         // Offre (script 172) : le code signé est contrôlé ici comme une saisie au poste ; refusé (autre pharmacie, NIF, signature, échu) : refus définitif
         if (o.Type == TypesOrdre.ActivationOffre)
         {
@@ -559,6 +570,7 @@ public sealed class AppliquerOrdresCentraux(IOrdresCentrauxDepot depot, Executer
                 var resultat = await executer.ExecuterAsync(o, null, null, ct);
                 await depot.NoterAsync(o.Id, StatutsOrdre.Applique, resultat, null, ct);
                 if (o.Type is TypesOrdre.EmployeBloquer or TypesOrdre.Commande) await PrevenirAsync(o, StatutsOrdre.Applique, null, ct);
+                if (o.Type == TypesOrdre.ReseauMessage) await PrevenirReseauAsync(o, ct);
             }
             catch (Exception e) when (e is OrdreInapplicableException or RegleMetierException or JsonException or KeyNotFoundException)
             {
@@ -573,6 +585,16 @@ public sealed class AppliquerOrdresCentraux(IOrdresCentrauxDepot depot, Executer
     {
         await depot.NoterAsync(o.Id, statut, motif, null, ct);
         await PrevenirAsync(o, statut, motif, ct);
+    }
+
+    /// <summary>Lot RS3c : notification du réseau d'officines remise au titulaire par le canal des alertes (texte déjà contrôlé).</summary>
+    private Task PrevenirReseauAsync(OrdreRecu o, CancellationToken ct)
+    {
+        var (sujet, texte, _) = Pharma.Domain.Reseau.MessageReseau.Lire(o.DonneesJson);
+        var objet = $"Réseau d’officines : {Pharma.Domain.Reseau.MessageReseau.Sujets[sujet!]}";
+        var detail = texte + "\n\nÀ voir : Administration › Synchronisation › Ordres du central, et les écrans du serveur central (Réseaux d’entraide).";
+        return AlerteNonEnvoyeeSignalee.SansBlocageAsync(() => alertes.SynchronisationAsync(objet, detail, $"{objet}.", ct),
+            "notification du réseau d'officines", trace);
     }
 
     private Task PrevenirAsync(OrdreRecu o, string statut, string? motif, CancellationToken ct)
@@ -741,6 +763,9 @@ public static class ResumeOrdre
                 TypesOrdre.ActivationOffre => "Activation de l’offre signée par l’éditeur : contrôlée dans l’officine (signature, code de l’officine, NIF), "
                                               + "appliquée tout de suite ; un code refusé ne change rien.",
                 TypesOrdre.Referentiel => ResumeReferentiel(d),
+                TypesOrdre.ReseauMessage => Pharma.Domain.Reseau.MessageReseau.Lire(o.DonneesJson) is { Code: null } r
+                    ? $"{Pharma.Domain.Reseau.MessageReseau.Sujets[r.Sujet!]} : {r.Texte}"
+                    : "Notification du réseau illisible (refusée).",
                 TypesOrdre.EmployeCreer => $"Nouveau compte « {T(d, "nom")} », identifiant {T(d, "identifiant")}, rôle {NomRole(T(d, "role"))}.",
                 TypesOrdre.EmployeModifier => $"{Employe()} : "
                     + string.Join(", ", new[]

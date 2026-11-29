@@ -140,6 +140,39 @@ public static class Messages
         ["entraide_invitation"] = "Code d'invitation inconnu, déjà utilisé ou expiré (7 jours) : demandez-en un nouveau à un membre.",
         ["entraide_demande"] = "Demande introuvable, déjà close, ou d'un réseau dont l'officine n'est pas membre.",
         ["entraide_deja_repondu"] = "Cette officine a déjà répondu à cette demande.",
+        // Script central 053 (RS3c) : exclusion de 6 mois, votes, plaintes, dossiers de l'éditeur
+        ["entraide_exclu"] = "Officine exclue de ce réseau d'entraide il y a moins de 6 mois : nouvelle demande impossible pour l'instant.",
+        ["reseau_exclu"] = "Officine exclue de ce réseau par défaut il y a moins de 6 mois (décision de l'éditeur) : nouvelle adhésion impossible pour l'instant.",
+        ["vote_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « ordres » non accordé depuis le poste de l'officine.",
+        ["vote_reseau"] = "Réseau introuvable, dissous, ou dont l'officine n'est pas membre : rien n'est changé.",
+        ["vote_petit"] = "Pas de vote dans un réseau de deux membres : chacun peut le quitter (ce qui le dissout).",
+        ["vote_objet"] = "Choisissez l'objet du vote : expulsion, intitulé ou visibilité.",
+        ["vote_vise"] = "Membre visé invalide : choisissez un autre membre de ce réseau (jamais votre propre officine).",
+        ["vote_raison"] = "Motif de l'expulsion invalide : choisissez un motif ; « autre » demande un texte (300 caractères au plus, texte simple).",
+        ["vote_deja_ce_mois"] = "Une seule demande d'expulsion par membre et par mois contre la même pharmacie.",
+        ["vote_deja_ouvert"] = "Un vote sur le même objet est déjà ouvert dans ce réseau : attendez son résultat (72 heures).",
+        ["vote_intitule"] = "Intitulé invalide : de 3 à 60 caractères, lettres ou chiffres, sans balise (< >).",
+        ["vote_nom_refuse"] = "Intitulé refusé : il contient un nom réservé (marque, laboratoire, grossiste) ou un mot interdit.",
+        ["vote_nom_officine"] = "Intitulé refusé : il reprend le nom d'une officine qui n'est pas membre.",
+        ["vote_nom_pris"] = "Cet intitulé est déjà pris par un autre réseau d'entraide.",
+        ["vote_visibilite"] = "Visibilité invalide : public ou privé.",
+        ["vote_meme"] = "Valeur inchangée : le réseau a déjà cet intitulé ou cette visibilité.",
+        ["vote_vote"] = "Vote introuvable, déjà clos, ou d'un réseau dont l'officine n'est pas membre.",
+        ["vote_choix"] = "Choisissez pour, contre ou abstention.",
+        ["vote_deja_vote"] = "Cette officine a déjà voté : un seul bulletin, secret.",
+        ["vote_pas_vise"] = "Seul le membre visé par une expulsion peut y répondre.",
+        ["vote_deja_repondu"] = "Réponse déjà donnée à ce vote.",
+        ["vote_texte"] = "Réponse invalide : de 1 à 1 000 caractères, texte simple sans balise.",
+        ["plainte_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « ordres » non accordé depuis le poste de l'officine.",
+        ["plainte_reseau"] = "Réseau introuvable, dissous, ou dont l'officine n'est pas membre.",
+        ["plainte_vise"] = "Pharmacie visée invalide : choisissez un autre membre de ce réseau.",
+        ["plainte_suspendu"] = "Plaintes suspendues 30 jours : 3 plaintes infirmées en 90 jours.",
+        ["plainte_faits"] = "Faits invalides : cochez seulement les faits proposés.",
+        ["plainte_texte"] = "Texte invalide : 500 caractères au plus, texte simple sans balise.",
+        ["plainte_deja"] = "Une plainte par jour contre la même pharmacie dans ce réseau.",
+        ["dossierreseau_dossier"] = "Dossier introuvable ou déjà décidé.",
+        ["dossierreseau_decision"] = "Choisissez la décision : exclusion de 6 mois ou classement.",
+        ["dossierreseau_texte"] = "Motif invalide : de 5 à 300 caractères, texte simple (il est notifié à l'officine).",
         // Script central 051 (RS3d) : référentiels proposés par le central
         ["referentiel_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « ordres » non accordé depuis le poste de l'officine.",
         ["referentiel_partie"] = "Cette officine est partie : aucune proposition.",
@@ -214,7 +247,15 @@ public static class Messages
         ["nomrefuse_ajoute"] = "Nom ajouté : tout nouvel intitulé de réseau d'entraide qui le contient est refusé. Les réseaux existants ne changent pas.",
         ["nomrefuse_retire"] = "Nom retiré de la liste.",
         ["reference_publiee"] = "Nouvelle version de la référence publiée : les écarts des officines sont recomparés à leur prochain envoi ; les refus mémorisés tombent.",
-        ["referentiel_propose"] ="Mise à jour proposée : l'officine la relève à son prochain passage ; son titulaire voit les changements et l'accepte ou la refuse sur le poste (24 heures).",
+        ["referentiel_propose"] = "Mise à jour proposée : l'officine la relève à son prochain passage ; son titulaire voit les changements et l'accepte ou la refuse sur le poste (24 heures).",
+        // Script central 053
+        ["vote_propose"] = "Vote ouvert pour 72 heures : chaque membre vote pour son officine ; seul le résultat sera publié.",
+        ["vote_depose"] = "Bulletin enregistré (secret) : le résultat sera publié à la clôture du vote.",
+        ["vote_reponse"] = "Réponse enregistrée : elle est lue par tous les membres avant de voter.",
+        ["plainte_confirmee"] = "Plainte confirmée par les journaux du central : elle compte comme un signalement de la pharmacie visée.",
+        ["plainte_infirmee"] = "Plainte infirmée : aucun des faits cités n'apparaît dans les journaux du central (30 derniers jours).",
+        ["plainte_non_verifiable"] = "Plainte non vérifiable : aucun fait vérifiable n'a été cité.",
+        ["dossierreseau_decide"] = "Décision enregistrée et notifiée à l'officine.",
     };
 
     public static string? Erreur(string? cle) => cle is not null && Erreurs.TryGetValue(cle, out var m) ? m : null;
@@ -547,6 +588,55 @@ public static class ActionsEcrans
                 : $"/mes-officines/{officine}/referentiels?erreur={cle}");
         }).RequireRateLimiting("code");
 
+        // Script central 053 (RS3c) : votes (proposer, voter, répondre si visé), plaintes, dossiers de l'éditeur. Droit « ordres » (titulaire),
+        // code de confirmation ; contrôles par la base avant le code ; jamais un texte saisi renvoyé dans l'adresse.
+        g.MapPost("/mes-officines/{officine:guid}/vote-proposer", async (Guid officine, [FromForm] string? reseau, [FromForm] string? objet,
+            [FromForm] string? vise, [FromForm] string? valeur, [FromForm] string? categorie, [FromForm] string? texte, [FromForm] string? code,
+            HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            var page = $"/mes-officines/{officine}/entraide-votes?onglet=proposer";
+            if (!Guid.TryParseExact(reseau, "D", out var r)) return Results.Redirect($"{page}&erreur=vote_reseau");
+            Guid? v = Guid.TryParseExact(vise, "D", out var g2) ? g2 : null;
+            var statut = await depot.ReseauProposerVoteAsync(ctx.EmpreinteJeton()!, officine, r, objet, v, valeur?.Trim(), categorie, texte?.Trim(),
+                codes.Empreinte("action", code), ctx.RequestAborted);
+            return Results.Redirect(statut == "ok" ? $"/mes-officines/{officine}/entraide-votes?ok=vote_propose" : $"{page}&erreur={CleVote(statut)}");
+        }).RequireRateLimiting("code");
+
+        foreach (var (route, reponse) in new[] { ("vote-voter", false), ("vote-repondre", true) })
+        {
+            g.MapPost($"/mes-officines/{{officine:guid}}/{route}", async (Guid officine, [FromForm] string? vote, [FromForm] string? valeur, [FromForm] string? code,
+                HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+            {
+                var page = $"/mes-officines/{officine}/entraide-votes";
+                if (!long.TryParse(vote, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v))
+                    return Results.Redirect($"{page}?erreur=vote_vote");
+                var statut = await depot.ReseauVoteAsync(reponse, ctx.EmpreinteJeton()!, officine, v, valeur?.Trim(), codes.Empreinte("action", code), ctx.RequestAborted);
+                return Results.Redirect(statut == "ok" ? $"{page}?ok={(reponse ? "vote_reponse" : "vote_depose")}" : $"{page}?erreur={CleVote(statut)}");
+            }).RequireRateLimiting("code");
+        }
+
+        g.MapPost("/mes-officines/{officine:guid}/plainte-porter", async (Guid officine, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            var formulaire = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
+            var page = $"/mes-officines/{officine}/entraide-votes?onglet=plaintes";
+            if (!Guid.TryParseExact(formulaire["reseau"].ToString(), "D", out var r)) return Results.Redirect($"{page}&erreur=plainte_reseau");
+            if (!Guid.TryParseExact(formulaire["vise"].ToString(), "D", out var v)) return Results.Redirect($"{page}&erreur=plainte_vise");
+            var faits = formulaire["faits"].Where(f => f is "limites" or "essais_quantites" or "sans_reciprocite").Select(f => f!).Distinct().ToList();
+            if (formulaire["faits"].Count != faits.Count) return Results.Redirect($"{page}&erreur=plainte_faits");
+            var (statut, resultat) = await depot.ReseauPorterPlainteAsync(ctx.EmpreinteJeton()!, officine, r, v, faits, formulaire["texte"].ToString().Trim(),
+                codes.Empreinte("action", formulaire["code"].ToString()), ctx.RequestAborted);
+            return Results.Redirect(statut == "ok" ? $"{page}&ok=plainte_{resultat}" : $"{page}&erreur={ClePlainte(statut)}");
+        }).RequireRateLimiting("code");
+
+        // Éditeur : décision sur un dossier de récidive d'un réseau par défaut (a + c)
+        g.MapPost("/dossiers-reseau/{dossier:long}/decision", async (long dossier, [FromForm] string? decision, [FromForm] string? texte, [FromForm] string? code,
+            HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            var statut = await depot.EditeurDeciderDossierAsync(ctx.EmpreinteJeton()!, dossier, decision, texte?.Trim(), codes.Empreinte("action", code), ctx.RequestAborted);
+            var cle = Messages.Erreurs.ContainsKey("dossierreseau_" + statut) ? "dossierreseau_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "dossierreseau_dossier";
+            return Results.Redirect(statut == "ok" ? "/dossiers-reseau?ok=dossierreseau_decide" : $"/dossiers-reseau?erreur={cle}");
+        }).RequireRateLimiting("code");
+
         // Code de confirmation d'une action (second facteur à chaque action sensible)
         g.MapPost("/code-action", async ([FromForm] string? retour, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes, ChoixEnvoiCodes envoi,
             ILoggerFactory journaux) =>
@@ -634,6 +724,13 @@ public static class ActionsEcrans
     private static string Cle(string? statut) => statut is not null && Messages.Erreurs.ContainsKey(statut) ? statut : "officine";
 
     /// <summary>Script central 049 : statut d'une décision sur les réseaux d'entraide → clé du message (code de confirmation compris).</summary>
+    /// <summary>Script central 053 : statut d'un vote ou d'une plainte → clé du message (code de confirmation compris).</summary>
+    private static string CleVote(string? statut) =>
+        Messages.Erreurs.ContainsKey("vote_" + statut) ? "vote_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "vote_refuse";
+
+    private static string ClePlainte(string? statut) =>
+        Messages.Erreurs.ContainsKey("plainte_" + statut) ? "plainte_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "plainte_refuse";
+
     private static string CleEntraide(string? statut) =>
         Messages.Erreurs.ContainsKey("entraide_" + statut) ? "entraide_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "entraide_refuse";
 

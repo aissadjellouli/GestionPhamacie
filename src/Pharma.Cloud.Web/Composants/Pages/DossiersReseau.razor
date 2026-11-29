@@ -1,0 +1,124 @@
+@page "/dossiers-reseau"
+@inject DepotEcrans Depot
+
+<PageTitle>Dossiers réseau · écrans du central</PageTitle>
+
+@* Script central 053 (réseau RS3c, sanction « a + c » du titulaire) : récidive dans un réseau par défaut (3 signalements ou plus en
+   30 jours, après rappel à l'ordre et suspension) soumise à la décision de l'éditeur : exclusion du réseau par défaut pour 6 mois, ou
+   classement ; motif notifié à l'officine. Code de confirmation. Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Dossiers réseau</h1>
+            <p class="sous-titre">Récidives dans les réseaux par défaut : décision de l'éditeur, motif notifié à l'officine.</p>
+        </div>
+        <div class="actions">
+            <DemandeCode Retour="/dossiers-reseau" />
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Ok" />
+    <div class="tableau-cadre">
+        <table class="tableau tableau-serre tableau-central">
+            <thead>
+                <tr>
+                    <th scope="col">N°</th><th scope="col">Pharmacie</th><th scope="col">Wilaya</th><th scope="col">Réseau</th><th scope="col">Ouvert le</th>
+                    <th scope="col" class="nombre">Signalements</th><th scope="col">Faits</th><th scope="col">État</th><th scope="col">Décision</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var l in Table.Lignes)
+                {
+                    <tr>
+                        <td class="nombre">@Table.Valeur(l, "dossier_id")</td>
+                        <td>@Table.Valeur(l, "pharmacie")</td>
+                        <td>@Table.Valeur(l, "wilaya")</td>
+                        <td>@Niveau(Table.Valeur(l, "niveau") as string)</td>
+                        <td>@Rubriques.Afficher("ouvert_le", Table.Valeur(l, "ouvert_le"))</td>
+                        <td class="nombre">@Table.Valeur(l, "signalements")</td>
+                        <td>@Table.Valeur(l, "faits")</td>
+                        <td>@(Table.Valeur(l, "statut") switch { "ouvert" => "À décider", "exclusion" => "Exclusion (6 mois)", "classe" => "Classé", var s => s })</td>
+                        <td>@Table.Valeur(l, "decision_texte")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Table.Lignes.Count == 0)
+    {
+        <p class="vide">Aucun dossier de récidive.</p>
+    }
+    <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="dossiers-reseau" />
+    <section class="panneau" aria-labelledby="t-decider">
+        <h2 id="t-decider">Décider</h2>
+        @if (Ouverts.Count == 0)
+        {
+            <p class="vide">Aucun dossier à décider.</p>
+        }
+        else
+        {
+            <form method="post" action="@($"actions/dossiers-reseau/{DossierChoisi}/decision")" class="formulaire-action">
+                <AntiforgeryToken />
+                <div class="champ">
+                    <label for="dossier-choisi">Dossier</label>
+                    <select id="dossier-choisi" disabled>
+                        <option>@Ouverts[0].Libelle</option>
+                    </select>
+                </div>
+                <div class="champ">
+                    <label for="decision" class="requis">Décision</label>
+                    <select id="decision" name="decision" required>
+                        <option value="classe">Classer (aucune sanction)</option>
+                        <option value="exclusion">Exclure du réseau par défaut (6 mois)</option>
+                    </select>
+                </div>
+                <div class="champ champ-large">
+                    <label for="texte" class="requis">Motif notifié à l'officine (5 à 300 caractères)</label>
+                    <input id="texte" name="texte" type="text" minlength="5" maxlength="300" autocomplete="off" required />
+                </div>
+                <div class="champ">
+                    <label for="code" class="requis">Code de confirmation reçu</label>
+                    <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
+                </div>
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Enregistrer la décision</button>
+                </div>
+            </form>
+            <p class="detail">Les dossiers sont décidés du plus ancien au plus récent.</p>
+        }
+    </section>
+</div>
+
+@code {
+    private const int Taille = 20;
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 100_000);
+
+    // Dossiers ouverts de la page, du plus ancien au plus récent (la base les rend en tête, du plus récent au plus ancien)
+    private List<(long Dossier, string Libelle)> Ouverts => Table.Lignes.Where(l => Table.Valeur(l, "statut") is "ouvert")
+        .Select(l => ((long)Table.Valeur(l, "dossier_id")!, $"n° {Table.Valeur(l, "dossier_id")} · {Table.Valeur(l, "pharmacie")} · {Niveau(Table.Valeur(l, "niveau") as string)}"))
+        .Reverse().ToList();
+
+    private long DossierChoisi => Ouverts.Count > 0 ? Ouverts[0].Dossier : 0;
+
+    private static string Niveau(string? niveau) => niveau switch
+    {
+        "national" => "National",
+        "region" => "Région",
+        "wilaya" => "Wilaya",
+        "daira" => "Daïra",
+        "commune" => "Commune",
+        _ => niveau ?? "",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Table = await Depot.EditeurDossiersReseauAsync(jeton, PageCourante, Taille, Contexte.RequestAborted);
+    }
+}

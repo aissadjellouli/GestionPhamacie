@@ -132,7 +132,8 @@ public class ComptesDistantsConsoleTests
                      "042_deconnexion_motif_inactivite_tests.sql", "043_regles_rattachement_ordres_central_tests.sql",
                      "044_ordre_activation_offre_tests.sql", "045_reseau_disponibilite_tests.sql", "046_reseau_groupe_tests.sql",
                      "047_reseau_charte_reseaux_defaut_tests.sql", "048_reseau_sans_gps_tests.sql", "049_reseau_entraide_tests.sql", "050_ref_commune_position_tests.sql",
-                     "051_referentiels_ecarts_tests.sql", "052_ecrans_editeur_reseau_tests.sql" })
+                     "051_referentiels_ecarts_tests.sql", "052_ecrans_editeur_reseau_tests.sql",
+                     "053_reseau_votes_plaintes_sanctions_tests.sql", "054_ref_wilayas_orthographe_jo_tests.sql" })
             base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "tests", t));
     }
 

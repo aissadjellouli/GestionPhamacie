@@ -45,6 +45,7 @@
     <File Path="docs/fonctionnalites-a-reprendre.md" />
     <File Path="README.md" />
     <File Path="docs/demo-cloud.md" />
+    <File Path="docs/demo-cloud-exploitation.md" />
     <File Path="docs/installation-docker.md" />
     <File Path="docs/nouveau-poste-developpeur.md" />
   </Folder>
@@ -299,6 +300,7 @@
     <File Path="database/migration/181_reseau_adresse_sans_gps.sql" />
     <File Path="database/migration/182_commune_position.sql" />
     <File Path="database/migration/183_referentiels_empreintes.sql" />
+    <File Path="database/migration/184_wilayas_orthographe_jo.sql" />
     <File Path="database/migration/retour/165_presence_postes_retour.sql" />
     <File Path="database/migration/retour/166_bascule_retrait_decision_retour.sql" />
     <File Path="database/migration/retour/167_postes_autorises_retour.sql" />
@@ -318,6 +320,7 @@
     <File Path="database/migration/retour/181_reseau_adresse_sans_gps_retour.sql" />
     <File Path="database/migration/retour/182_commune_position_retour.sql" />
     <File Path="database/migration/retour/183_referentiels_empreintes_retour.sql" />
+    <File Path="database/migration/retour/184_wilayas_orthographe_jo_retour.sql" />
   </Folder>
   <Folder Name="/database/tests/">
     <File Path="database/tests/111_integrite_hachage_tests.sql" />
@@ -381,6 +384,7 @@
     <File Path="database/tests/181_reseau_adresse_sans_gps_tests.sql" />
     <File Path="database/tests/182_commune_position_tests.sql" />
     <File Path="database/tests/183_referentiels_empreintes_tests.sql" />
+    <File Path="database/tests/184_wilayas_orthographe_jo_tests.sql" />
     <File Path="database/tests/117_registre_renforce_tests.sql" />
     <File Path="database/tests/101b_suppression_num_facture_chifa_tests.sql" />
     <File Path="database/tests/rejeu_complet.ps1" />
@@ -475,6 +479,8 @@
     <File Path="database/cloud/050_ref_commune_position.sql" />
     <File Path="database/cloud/051_referentiels_ecarts.sql" />
     <File Path="database/cloud/052_ecrans_editeur_reseau.sql" />
+    <File Path="database/cloud/053_reseau_votes_plaintes_sanctions.sql" />
+    <File Path="database/cloud/054_ref_wilayas_orthographe_jo.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -488,6 +494,8 @@
     <File Path="database/cloud/tests/050_ref_commune_position_tests.sql" />
     <File Path="database/cloud/tests/051_referentiels_ecarts_tests.sql" />
     <File Path="database/cloud/tests/052_ecrans_editeur_reseau_tests.sql" />
+    <File Path="database/cloud/tests/053_reseau_votes_plaintes_sanctions_tests.sql" />
+    <File Path="database/cloud/tests/054_ref_wilayas_orthographe_jo_tests.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />

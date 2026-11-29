@@ -1,0 +1,456 @@
+@page "/mes-officines/{Id:guid}/entraide-votes"
+@inject DepotEcrans Depot
+
+<PageTitle>Votes et plaintes · écrans du central</PageTitle>
+
+@* Script central 053 (réseau RS3c, décisions E1 à E9 et V1 à V5 du titulaire) : votes des réseaux d'entraide (expulsion, intitulé,
+   visibilité ; 72 heures ; vote secret, seul le résultat est publié ; droit de réponse du membre visé), signalements et rappels à
+   l'ordre (sans détail de stock), indicateurs de confiance des membres, plaintes vérifiées dans les journaux du central. Quatre onglets
+   (rendu statique, aucun défilement de page). Droit « ordres », code de confirmation pour chaque décision. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Votes, signalements et plaintes</h1>
+            <p class="sous-titre">Réseaux d'entraide de l'officine : décisions des membres, vote secret, plaintes vérifiées par le serveur central.</p>
+        </div>
+        <div class="actions">
+            @if (!Refuse)
+            {
+                <DemandeCode Retour="@($"/mes-officines/{Id}/entraide-votes?onglet={Onglet}")" />
+            }
+            <a class="btn btn-contour" href="@($"mes-officines/{Id}/entraide")">Réseaux d'entraide</a>
+            <a class="btn btn-contour" href="mes-officines">Mes officines</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Ok" />
+    @if (Refuse)
+    {
+        <Message Erreur="vote_refuse" />
+    }
+    else
+    {
+        <nav class="actions" aria-label="Onglets">
+            <a class="btn @(Onglet == "votes" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide-votes")">Votes (@VotesOuverts ouverts)</a>
+            <a class="btn @(Onglet == "proposer" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide-votes?onglet=proposer")">Proposer un vote</a>
+            <a class="btn @(Onglet == "signalements" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide-votes?onglet=signalements")">Signalements et membres</a>
+            <a class="btn @(Onglet == "plaintes" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide-votes?onglet=plaintes")">Plaintes</a>
+        </nav>
+        @switch (Onglet)
+        {
+            case "proposer":
+                <section class="panneau" aria-labelledby="t-proposer">
+                    <h2 id="t-proposer">Proposer un vote aux membres</h2>
+                    @if (Reseaux.Lignes.Count == 0)
+                    {
+                        <p class="vide">L'officine n'est membre d'aucun réseau d'entraide.</p>
+                    }
+                    else
+                    {
+                        <form method="post" action="@($"actions/mes-officines/{Id}/vote-proposer")" class="formulaire-action">
+                            <AntiforgeryToken />
+                            <div class="champ">
+                                <label for="reseau-vote" class="requis">Réseau</label>
+                                <select id="reseau-vote" name="reseau" required>
+                                    @foreach (var l in Reseaux.Lignes)
+                                    {
+                                        <option value="@Reseaux.Valeur(l, "reseau_id")">@Reseaux.Valeur(l, "intitule")</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="objet" class="requis">Objet</label>
+                                <select id="objet" name="objet" required>
+                                    <option value="expulsion">Expulsion d'un membre</option>
+                                    <option value="intitule">Nouvel intitulé</option>
+                                    <option value="visibilite">Nouvelle visibilité</option>
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="vise">Membre visé (expulsion)</label>
+                                <select id="vise" name="vise">
+                                    <option value="">—</option>
+                                    @foreach (var (officine, libelle) in AutresMembres)
+                                    {
+                                        <option value="@officine">@libelle</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="valeur">Nouvelle valeur (intitulé, ou « public » / « prive »)</label>
+                                <input id="valeur" name="valeur" type="text" maxlength="60" autocomplete="off" />
+                            </div>
+                            <div class="champ">
+                                <label for="categorie">Motif (expulsion)</label>
+                                <select id="categorie" name="categorie">
+                                    <option value="">—</option>
+                                    <option value="comportement_signale">Comportement signalé</option>
+                                    <option value="accord_non_respecte">Accord non respecté</option>
+                                    <option value="autre">Autre (texte obligatoire)</option>
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="texte-vote">Précision du motif</label>
+                                <input id="texte-vote" name="texte" type="text" maxlength="300" autocomplete="off" />
+                            </div>
+                            <div class="champ">
+                                <label for="code-proposer" class="requis">Code de confirmation reçu</label>
+                                <input id="code-proposer" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
+                            </div>
+                            <div class="actions">
+                                <button type="submit" class="btn btn-principal">Ouvrir le vote</button>
+                            </div>
+                        </form>
+                        <details class="detail explication-repliee">
+                            <summary>Règles des votes</summary>
+                            72 heures ; vote secret (seuls pour, contre et abstentions sont publiés) ; décision à la majorité des membres, sans compter le
+                            membre visé, qui peut répondre avant le vote ; sans majorité à l'échéance, la demande est rejetée. Pas de vote dans un réseau
+                            de deux membres. Une demande d'expulsion par membre et par mois contre la même pharmacie. Exclusion : immédiate, nouvelle
+                            demande d'entrée dans ce réseau impossible pendant 6 mois, rien ne change dans les autres réseaux.
+                        </details>
+                    }
+                </section>
+                break;
+            case "signalements":
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central">
+                        <thead>
+                            <tr>
+                                <th scope="col">Réseau</th><th scope="col">Pharmacie</th><th scope="col">Règle</th><th scope="col">Faits</th>
+                                <th scope="col">Jour</th><th scope="col">Suite donnée</th><th scope="col">Suspendue jusqu'au</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Signalements.Lignes)
+                            {
+                                <tr>
+                                    <td>@Signalements.Valeur(l, "reseau_libelle")</td>
+                                    <td>@(Signalements.Valeur(l, "moi") is true ? "Votre officine" : Signalements.Valeur(l, "pharmacie"))</td>
+                                    <td>@Regle(Signalements.Valeur(l, "regle") as string)</td>
+                                    <td>@Signalements.Valeur(l, "faits")</td>
+                                    <td>@Rubriques.Afficher("jour", Signalements.Valeur(l, "jour"))</td>
+                                    <td>@Palier(Signalements.Valeur(l, "palier") as string)</td>
+                                    <td>@Rubriques.Afficher("suspendu_jusqu_au", Signalements.Valeur(l, "suspendu_jusqu_au"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (Signalements.Lignes.Count == 0)
+                {
+                    <p class="vide">Aucun signalement depuis 90 jours dans vos réseaux.</p>
+                }
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central">
+                        <thead>
+                            <tr>
+                                <th scope="col">Réseau</th><th scope="col">Membre</th><th scope="col">Wilaya</th><th scope="col">Membre depuis</th>
+                                <th scope="col" class="nombre">Signalements (90 j)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var (intitule, t, l) in Membres)
+                            {
+                                <tr>
+                                    <td>@intitule</td>
+                                    <td>@(t.Valeur(l, "moi") is true ? "Votre officine" : t.Valeur(l, "pharmacie"))</td>
+                                    <td>@t.Valeur(l, "wilaya")</td>
+                                    <td>@Rubriques.Afficher("entre_le", t.Valeur(l, "entre_le"))</td>
+                                    <td class="nombre">@t.Valeur(l, "signalements_90j")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                break;
+            case "plaintes":
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central">
+                        <thead>
+                            <tr>
+                                <th scope="col">N°</th><th scope="col">Réseau</th><th scope="col">Sens</th><th scope="col">Pharmacie</th><th scope="col">Faits cités</th>
+                                <th scope="col">Déposée le</th><th scope="col">Résultat</th><th scope="col">Constats du central</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Plaintes.Lignes)
+                            {
+                                <tr>
+                                    <td class="nombre">@Plaintes.Valeur(l, "plainte_id")</td>
+                                    <td>@Plaintes.Valeur(l, "intitule")</td>
+                                    <td>@(Plaintes.Valeur(l, "sens") is "deposee" ? "Déposée" : "Reçue (confirmée)")</td>
+                                    <td>@Plaintes.Valeur(l, "autre_pharmacie")</td>
+                                    <td>@Plaintes.Valeur(l, "faits_cites")</td>
+                                    <td>@Rubriques.Afficher("deposee_le", Plaintes.Valeur(l, "deposee_le"))</td>
+                                    <td>@Resultat(Plaintes.Valeur(l, "resultat") as string)</td>
+                                    <td>@Plaintes.Valeur(l, "constats")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (Plaintes.Lignes.Count == 0)
+                {
+                    <p class="vide">Aucune plainte déposée ni confirmée contre votre officine.</p>
+                }
+                <section class="panneau" aria-labelledby="t-plainte">
+                    <h2 id="t-plainte">Porter plainte contre un membre</h2>
+                    @if (SuspenduJusquAu is { } fin)
+                    {
+                        <p class="texte-urgent">Plaintes suspendues jusqu'au @Rubriques.Afficher("fin", fin) : 3 plaintes infirmées en 90 jours.</p>
+                    }
+                    else if (AutresMembres.Count == 0)
+                    {
+                        <p class="vide">Aucun autre membre dans vos réseaux d'entraide.</p>
+                    }
+                    else
+                    {
+                        <form method="post" action="@($"actions/mes-officines/{Id}/plainte-porter")" class="formulaire-action">
+                            <AntiforgeryToken />
+                            <div class="champ">
+                                <label for="reseau-plainte" class="requis">Réseau</label>
+                                <select id="reseau-plainte" name="reseau" required>
+                                    @foreach (var l in Reseaux.Lignes)
+                                    {
+                                        <option value="@Reseaux.Valeur(l, "reseau_id")">@Reseaux.Valeur(l, "intitule")</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="vise-plainte" class="requis">Pharmacie visée</label>
+                                <select id="vise-plainte" name="vise" required>
+                                    @foreach (var (officine, libelle) in AutresMembres)
+                                    {
+                                        <option value="@officine">@libelle</option>
+                                    }
+                                </select>
+                            </div>
+                            <fieldset class="champ champ-large">
+                                <legend>Faits constatés (seuls ces faits sont vérifiables dans les journaux du central)</legend>
+                                <label class="case"><input type="checkbox" name="faits" value="limites" /> <span>Limites de recherches dépassées</span></label>
+                                <label class="case"><input type="checkbox" name="faits" value="essais_quantites" /> <span>Essais de quantités successifs</span></label>
+                                <label class="case"><input type="checkbox" name="faits" value="sans_reciprocite" /> <span>Recherches sans être consultable</span></label>
+                            </fieldset>
+                            <div class="champ">
+                                <label for="texte-plainte">Précisions (facultatif)</label>
+                                <input id="texte-plainte" name="texte" type="text" maxlength="500" autocomplete="off" />
+                            </div>
+                            <div class="champ">
+                                <label for="code-plainte" class="requis">Code de confirmation reçu</label>
+                                <input id="code-plainte" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
+                            </div>
+                            <div class="actions">
+                                <button type="submit" class="btn btn-principal">Porter plainte</button>
+                            </div>
+                        </form>
+                    }
+                </section>
+                break;
+            default:
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central">
+                        <thead>
+                            <tr>
+                                <th scope="col">Réseau</th><th scope="col">Objet</th><th scope="col">Motif</th><th scope="col">Réponse du membre visé</th>
+                                <th scope="col">Échéance</th><th scope="col">État</th><th scope="col">Vous</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Votes.Lignes)
+                            {
+                                <tr>
+                                    <td>@Votes.Valeur(l, "intitule")</td>
+                                    <td>@Objet(l)</td>
+                                    <td>@Motif(l)</td>
+                                    <td>@(Votes.Valeur(l, "reponse") ?? "—")</td>
+                                    <td>@Rubriques.Afficher("echeance", Votes.Valeur(l, "echeance"))</td>
+                                    <td>@EtatVote(l)</td>
+                                    <td>@(Votes.Valeur(l, "vise_moi") is true ? "Visé" : Votes.Valeur(l, "a_vote") is true ? "A voté" : Votes.Valeur(l, "peut_voter") is true ? "À voter" : "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (Votes.Lignes.Count == 0)
+                {
+                    <p class="vide">Aucun vote ouvert ni clos depuis 30 jours.</p>
+                }
+                <div class="ordres-titulaire">
+                    <section class="panneau" aria-labelledby="t-voter">
+                        <h2 id="t-voter">Voter (bulletin secret)</h2>
+                        @if (AVoter.Count == 0)
+                        {
+                            <p class="vide">Aucun vote en attente de votre bulletin.</p>
+                        }
+                        else
+                        {
+                            <form method="post" action="@($"actions/mes-officines/{Id}/vote-voter")" class="formulaire-action">
+                                <AntiforgeryToken />
+                                <div class="champ">
+                                    <label for="vote" class="requis">Vote</label>
+                                    <select id="vote" name="vote" required>
+                                        @foreach (var (vote, libelle) in AVoter)
+                                        {
+                                            <option value="@vote">@libelle</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="champ">
+                                    <label for="choix" class="requis">Bulletin</label>
+                                    <select id="choix" name="valeur" required>
+                                        <option value="pour">Pour</option>
+                                        <option value="contre">Contre</option>
+                                        <option value="abstention">Abstention</option>
+                                    </select>
+                                </div>
+                                <div class="champ">
+                                    <label for="code-voter" class="requis">Code de confirmation reçu</label>
+                                    <input id="code-voter" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
+                                </div>
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Voter</button>
+                                </div>
+                            </form>
+                        }
+                    </section>
+                    <section class="panneau" aria-labelledby="t-repondre-vote">
+                        <h2 id="t-repondre-vote">Répondre à un vote qui vous vise</h2>
+                        @if (ARepondre.Count == 0)
+                        {
+                            <p class="vide">Aucun vote ouvert ne vise votre officine.</p>
+                        }
+                        else
+                        {
+                            <form method="post" action="@($"actions/mes-officines/{Id}/vote-repondre")" class="formulaire-action">
+                                <AntiforgeryToken />
+                                <div class="champ">
+                                    <label for="vote-vise" class="requis">Vote</label>
+                                    <select id="vote-vise" name="vote" required>
+                                        @foreach (var (vote, libelle) in ARepondre)
+                                        {
+                                            <option value="@vote">@libelle</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="champ champ-large">
+                                    <label for="reponse" class="requis">Votre réponse (lue par tous avant de voter)</label>
+                                    <input id="reponse" name="valeur" type="text" maxlength="1000" autocomplete="off" required />
+                                </div>
+                                <div class="champ">
+                                    <label for="code-repondre" class="requis">Code de confirmation reçu</label>
+                                    <input id="code-repondre" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
+                                </div>
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Répondre</button>
+                                </div>
+                            </form>
+                        }
+                    </section>
+                </div>
+                break;
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "onglet")] private string? OngletDemande { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+
+    private TableEcran Charte { get; set; } = TableEcran.Vide;
+    private TableEcran Reseaux { get; set; } = TableEcran.Vide;
+    private TableEcran Votes { get; set; } = TableEcran.Vide;
+    private TableEcran Signalements { get; set; } = TableEcran.Vide;
+    private TableEcran Plaintes { get; set; } = TableEcran.Vide;
+    private List<(string Intitule, TableEcran Table, object?[] Ligne)> Membres { get; } = [];
+
+    private string Onglet => OngletDemande is "proposer" or "signalements" or "plaintes" ? OngletDemande : "votes";
+    // La base ne rend aucune ligne si l'ouverture est refusée (rattachement retiré, droit « ordres » absent : noté au journal)
+    private bool Refuse => Charte.Lignes.Count == 0;
+    private int VotesOuverts => Votes.Lignes.Count(l => Votes.Valeur(l, "statut") is "ouvert");
+
+    private List<(long Vote, string Libelle)> AVoter => Votes.Lignes.Where(l => Votes.Valeur(l, "peut_voter") is true)
+        .Select(l => ((long)Votes.Valeur(l, "vote_id")!, $"{Votes.Valeur(l, "intitule")} · {Objet(l)}")).ToList();
+
+    private List<(long Vote, string Libelle)> ARepondre => Votes.Lignes
+        .Where(l => Votes.Valeur(l, "vise_moi") is true && Votes.Valeur(l, "statut") is "ouvert" && Votes.Valeur(l, "reponse") is null)
+        .Select(l => ((long)Votes.Valeur(l, "vote_id")!, $"{Votes.Valeur(l, "intitule")} · échéance {Rubriques.Afficher("echeance", Votes.Valeur(l, "echeance"))}")).ToList();
+
+    private List<(Guid Officine, string Libelle)> AutresMembres => Membres.Where(m => m.Table.Valeur(m.Ligne, "moi") is false)
+        .Select(m => ((Guid)m.Table.Valeur(m.Ligne, "officine_id")!, $"{m.Table.Valeur(m.Ligne, "pharmacie")} ({m.Intitule})")).ToList();
+
+    private object? SuspenduJusquAu => Plaintes.Lignes.Count > 0 ? Plaintes.Valeur(Plaintes.Lignes[0], "plaintes_suspendues_jusqu_au") : null;
+
+    private string Objet(object?[] l) => Votes.Valeur(l, "objet") switch
+    {
+        "expulsion" => $"Expulsion de {(Votes.Valeur(l, "vise_moi") is true ? "votre officine" : Votes.Valeur(l, "vise"))}",
+        "intitule" => $"Intitulé → « {Votes.Valeur(l, "valeur")} »",
+        "visibilite" => $"Visibilité → {(Votes.Valeur(l, "valeur") is "prive" ? "privé" : "public")}",
+        var o => o as string ?? "",
+    };
+
+    private string Motif(object?[] l) =>
+        (Votes.Valeur(l, "raison_categorie") switch
+        {
+            "comportement_signale" => "Comportement signalé",
+            "accord_non_respecte" => "Accord non respecté",
+            "autre" => "Autre",
+            _ => "",
+        }) + (Votes.Valeur(l, "raison_texte") is string t ? $" : {t}" : "");
+
+    private string EtatVote(object?[] l) => Votes.Valeur(l, "statut") switch
+    {
+        "ouvert" => "Ouvert (résultat à l'échéance)",
+        "adopte" => $"Adopté : {Votes.Valeur(l, "pour")} pour, {Votes.Valeur(l, "contre")} contre, {Votes.Valeur(l, "abstentions")} abst. / {Votes.Valeur(l, "votants_possibles")}",
+        "rejete" => $"Rejeté : {Votes.Valeur(l, "pour")} pour, {Votes.Valeur(l, "contre")} contre, {Votes.Valeur(l, "abstentions")} abst. / {Votes.Valeur(l, "votants_possibles")}",
+        "annule" => "Annulé",
+        var s => s as string ?? "",
+    };
+
+    private static string Regle(string? regle) => regle switch
+    {
+        "limites" => "Limites dépassées",
+        "essais_quantites" => "Essais de quantités",
+        "sans_reciprocite" => "Sans réciprocité",
+        "plainte" => "Plainte confirmée",
+        _ => regle ?? "",
+    };
+
+    private static string Palier(string? palier) => palier switch
+    {
+        "rappel" => "Rappel à l'ordre",
+        "suspension" => "Recherches suspendues 7 jours",
+        "vote" => "Vote d'expulsion",
+        "dossier" => "Dossier soumis à l'éditeur",
+        _ => palier ?? "",
+    };
+
+    private static string Resultat(string? resultat) => resultat switch
+    {
+        "confirmee" => "Confirmée",
+        "infirmee" => "Infirmée",
+        "non_verifiable" => "Non vérifiable",
+        _ => resultat ?? "",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Charte = await Depot.TitulaireCharteAsync(jeton, Id, ct);
+        if (Refuse) return;
+        Reseaux = await Depot.EntraideReseauxAsync(jeton, Id, ct);
+        Votes = await Depot.ReseauVotesAsync(jeton, Id, ct);
+        if (Onglet is "proposer" or "signalements" or "plaintes")
+        {
+            foreach (var r in Reseaux.Lignes)
+            {
+                var t = await Depot.ReseauMembresAsync(jeton, Id, (Guid)Reseaux.Valeur(r, "reseau_id")!, ct);
+                Membres.AddRange(t.Lignes.Select(l => ((string)Reseaux.Valeur(r, "intitule")!, t, l)));
+            }
+        }
+        if (Onglet == "signalements") Signalements = await Depot.ReseauSignalementsAsync(jeton, Id, ct);
+        if (Onglet == "plaintes") Plaintes = await Depot.ReseauPlaintesAsync(jeton, Id, ct);
+    }
+}

@@ -41,6 +41,8 @@ DO $$ BEGIN
             AND p.proname NOT LIKE 'cloud\_ecran\_inactivite\_%'
             -- Noms refusés et référence des référentiels (script 052) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_nomrefuse\_%' AND p.proname NOT LIKE 'cloud\_ecran\_reference\_%'
+            -- Dossiers des réseaux par défaut décidés par l'éditeur (script 053) : comptés par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_editeur\_reseau\_%'
             -- Déconnexion avec motif (script 042, seconde signature) : comptée par son propre test
             AND p.oid IS DISTINCT FROM to_regprocedure('public.cloud_ecran_deconnexion(text,text)')) = 27, 'fonctions des écrans : 8 (030) + 19 (031)';
 END $$;

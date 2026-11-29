@@ -17,7 +17,7 @@ recherche de `pg_dump.exe`, `pg_restore.exe` et `psql.exe`. Seule nouveauté vis
 | 1 | Dockerfile de l'API + docker-compose local (API + PostgreSQL + volume des données) | **Fichiers écrits le 2026-11-20** (tests de contenu) ; **jamais construit ni démarré** (Docker absent du poste) : voir [Étape 1](#étape-1--image-de-lapi-et-docker-compose-local) |
 | 2 | Mode démo (données de démonstration, comptes d'essai, remise à zéro) | **Code et fichiers écrits le 2026-11-21** (tests `ModeDemoTests`) ; **jamais démarré** (Docker absent) : voir [Étape 2](#étape-2--mode-démo) |
 | 3 | Tests (démarrage du conteneur, santé, PDF, sauvegarde/restauration dans le conteneur) | À faire |
-| 4 | Documentation d'exploitation de la démo | À faire |
+| 4 | Documentation d'exploitation de la démo | **Écrite le 2026-11-29** : [demo-cloud-exploitation.md](demo-cloud-exploitation.md) ; **non essayée en réel** (Docker absent) |
 
 ## Réglages ajoutés
 

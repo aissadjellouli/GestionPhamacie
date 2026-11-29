@@ -460,6 +460,84 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         return (r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1));
     }
 
+    // ------------------------------------------------------------------ votes, signalements, plaintes et sanctions RS3c (script central 053)
+    // L'officine est ouverte PAR LA BASE (rattachement et droit « ordres ») : aucune ligne si refusé. Bulletins jamais rendus un par un.
+    public Task<TableEcran> ReseauVotesAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_reseau_votes($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    public Task<TableEcran> ReseauMembresAsync(string empreinteJeton, Guid officine, Guid entraide, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_reseau_membres($1, $2, $3)", [Texte(empreinteJeton), Uuid(officine), Uuid(entraide)], ct);
+
+    public Task<TableEcran> ReseauSignalementsAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_reseau_signalements($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    public Task<TableEcran> ReseauPlaintesAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_reseau_plaintes($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    /// <summary>Proposition d'un vote (expulsion, intitulé, visibilité) ; rend le statut.</summary>
+    public async Task<string> ReseauProposerVoteAsync(string empreinteJeton, Guid officine, Guid entraide, string? objet, Guid? vise, string? valeur,
+        string? categorie, string? texte, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_titulaire_reseau_proposer_vote($1, $2, $3, $4, $5, $6, $7, $8, $9)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(Uuid(entraide));
+        cmd.Parameters.Add(Texte(objet is "expulsion" or "intitule" or "visibilite" ? objet : null));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = vise is { } v ? v : DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+        cmd.Parameters.Add(Texte(valeur is { Length: <= 200 } ? valeur : null));
+        cmd.Parameters.Add(Texte(categorie is { Length: <= 40 } ? categorie : null));
+        cmd.Parameters.Add(Texte(texte is { Length: <= 1000 } ? texte : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Bulletin (pour, contre, abstention) ou réponse du membre visé (texte) à un vote ; rend le statut.</summary>
+    public async Task<string> ReseauVoteAsync(bool reponse, string empreinteJeton, Guid officine, long vote, string? valeur, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand(reponse
+            ? "SELECT statut FROM cloud_ecran_titulaire_reseau_repondre_vote($1, $2, $3, $4, $5)"
+            : "SELECT statut FROM cloud_ecran_titulaire_reseau_voter($1, $2, $3, $4, $5)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = vote, NpgsqlDbType = NpgsqlDbType.Bigint });
+        cmd.Parameters.Add(Texte(valeur is { Length: <= 2000 } ? valeur : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Plainte contre un membre d'un réseau d'entraide commun, vérifiée tout de suite par la base ; rend le statut et le résultat.</summary>
+    public async Task<(string Statut, string? Resultat)> ReseauPorterPlainteAsync(string empreinteJeton, Guid officine, Guid entraide, Guid vise,
+        IReadOnlyList<string> faits, string? texte, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, resultat FROM cloud_ecran_titulaire_reseau_porter_plainte($1, $2, $3, $4, $5, $6, $7)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(Uuid(entraide));
+        cmd.Parameters.Add(Uuid(vise));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = faits.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
+        cmd.Parameters.Add(Texte(texte is { Length: <= 1000 } ? texte : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1));
+    }
+
+    /// <summary>Éditeur : dossiers de récidive des réseaux par défaut (a + c).</summary>
+    public Task<TableEcran> EditeurDossiersReseauAsync(string empreinteJeton, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_editeur_reseau_dossiers($1, $2, $3)", [Texte(empreinteJeton), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Éditeur : décision sur un dossier (exclusion de 6 mois ou classement, motif notifié) ; rend le statut.</summary>
+    public async Task<string> EditeurDeciderDossierAsync(string empreinteJeton, long dossier, string? decision, string? texte, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_editeur_reseau_decider($1, $2, $3, $4, $5)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = dossier, NpgsqlDbType = NpgsqlDbType.Bigint });
+        cmd.Parameters.Add(Texte(decision is "exclusion" or "classe" ? decision : null));
+        cmd.Parameters.Add(Texte(texte is { Length: <= 1000 } ? texte : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
     // ------------------------------------------------------------------ référentiels proposés par le central, RS3d (script central 051)
     /// <summary>Écarts des référentiels de l'officine (une ligne par référentiel) ; aucune ligne si l'ouverture est refusée (droit « ordres »).</summary>
     public Task<TableEcran> TitulaireReferentielsAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>

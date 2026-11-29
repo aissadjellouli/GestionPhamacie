@@ -6,6 +6,45 @@ Conception du 2026-11-17, rattachée au lot 9 (chiffrement) et à la synchronisa
 > **aucun script, aucun code** tant que le titulaire n'a pas donné « go chiffrement ». Décisions DC1 à DC7 **acceptées** le 2026-11-17 (§ 10).
 > Les éléments **[À VÉRIFIER]** ne sont pas établis ; les éléments **[DÉCISION]** attendent le titulaire.
 
+## 0. Prérequis du lot 9 (rassemblés le 2026-11-29, à la demande du titulaire)
+
+**Qui chiffre, et pourquoi pas le central.** C'est **le serveur de l'officine** qui chiffre, avant tout envoi : le central reçoit des
+blocs déjà chiffrés et les garde **sans jamais pouvoir les ouvrir** (il n'a aucune clé, § 4 et § 9). Si le central chiffrait, il
+recevrait d'abord les données en clair : l'hébergeur, un administrateur ou un attaquant du central pourrait les lire, et la garantie
+« personne ne lit seul » (titulaire **et** éditeur, § 1) disparaîtrait. C'est donc la machine de l'officine qui doit savoir faire
+l'algorithme hybride, pas le central. Le central n'a besoin du post-quantique que pour l'échange de clé de **son HTTPS** (point 3).
+
+**Windows 11 ou Windows Server 2025 ?** Dans l'officine, **Windows 11 Pro 24H2 ou plus suffit** : il apporte ML-KEM et ML-DSA comme
+Windows Server 2025 (même mise à jour de novembre 2025, build 26100.7171 ou plus). Windows Server 2025 n'est utile que pour une officine
+qui en a déjà un ; il n'apporte rien de nécessaire ici et coûte bien plus cher (mise-en-production.md, « Coût de la licence »). Seuls le
+PC serveur et le 2e serveur sont concernés, **jamais les postes de comptoir**. Sous Windows 10, l'officine fonctionne en **classique**
+(§ 3 ter), avec alerte au titulaire, et bascule seule en hybride à son passage en Windows 11 24H2 : Windows 11 n'est **pas** un
+préalable au démarrage du lot.
+
+| N° | Prérequis | État au 2026-11-29 | Bloque |
+|---|---|---|---|
+| 1 | Lot 8 (registre renforcé), synchronisation S1 à S6 (dont restauration et bascule) | **faits** | — |
+| 2 | Conception option C, décisions DC1 à DC7, stratégie hybride (§ 3 bis) | **validées** (2026-11-17) | — |
+| 3 | « go chiffrement » du titulaire | attendu | tout le lot |
+| 4 | Poste **dédié hors ligne de l'éditeur** (jamais relié au central ni à Internet), Windows 11 Pro 24H2 ou plus, et procédure de garde de la clé de recouvrement (support, coffre, double) | à prévoir | C1 |
+| 5 | Hybride obligatoire pour la part de l'éditeur (proposition du 2026-11-29) | **[DÉCISION]** | C1 |
+| 6 | Coffre du titulaire pour son code de recouvrement (imprimé une seule fois) ; suppléant facultatif (DC5) | à prévoir par chaque titulaire | C2 |
+| 7 | Signature des lots : **seulement prévue, pas codée** (vérifié, § 3 bis) ; à coder en C3 (classique) puis C6 (hybride) | à faire dans le lot | C3 |
+| 8 | Emplacement du chiffrement dans le code : `ConstitutionLotsSync.ConstituerAsync` (vérifié, § 4) ; le dépôt devra rendre à part les colonnes retirées | à faire dans le lot | C3 |
+| 9 | Contrat d'échange : `sync-v1` aujourd'hui, `sync-v2` à créer (vérifié, § 4) | à faire dans le lot | C3 |
+| 10 | Volume ajouté par le chiffrement, mesuré sur une vraie base | **[À VÉRIFIER]** | C3 (dimensionnement) |
+| 11 | Durées légales de conservation (6 ans fiscaux, registre) avant l'effacement cryptographique au départ | **[À VÉRIFIER : juriste]** | C5 |
+| 12 | Procédure légale si le titulaire est indisponible (décès, incapacité) | **[À VÉRIFIER : juriste]** | C4 (cas particulier) |
+| 13 | DC8 : réponse à une autorité sans le titulaire (loi 18-07, procédure pénale, secret professionnel) ; décide seulement si l'option A durcie (HSM) est nécessaire | **[À VÉRIFIER : juriste]** | option A seulement ; l'option C démarre sans |
+| 14 | Windows des PC serveurs des officines : **la plupart sous Windows 10** (indication du titulaire) ; inventaire précis (version, processeur, TPM 2.0) à faire | **[À VÉRIFIER : inventaire]** | C6 (hybride dans l'officine) |
+| 15 | Windows 11 Pro 24H2 sur chaque PC serveur : gratuit si le PC a une licence Windows 10/11 et passe le plancher matériel (processeur Intel 8e génération ou AMD Ryzen 2000 et plus, TPM 2.0, Secure Boot) ; sinon licence (≈ 200 à 259 €, prix public **[À VÉRIFIER]**) ou PC neuf | à financer par officine | C6 |
+| 16 | HTTPS hybride : Windows 11 24H2/25H2 avec KB5089573 (ou Server 2025 avec KB5099536), activé sur chaque serveur ; central sous Linux avec OpenSSL 3.5 ou plus | **[À VÉRIFIER : hébergeur]** | C6 (transport) |
+| 17 | Hébergeur du central agréé ARPCE (et boîtier HSM seulement si option A) | démarche du titulaire | mise en service réelle, pas le code |
+| 18 | Déclaration à l'ANPDP | démarche du titulaire | mise en service réelle, pas le code |
+
+Ordre des sous-lots et dépendances : § 11. Matériel, versions de Windows et coûts : [mise-en-production.md](mise-en-production.md),
+« Matériel et Windows du PC serveur ».
+
 ## 1. But
 
 Aujourd'hui (décision 1), le serveur central ne reçoit que des codes (`P-…`, `R-…`) ; la correspondance code ↔ personne est dans
@@ -91,7 +130,7 @@ autour** du chiffrement (nonce réutilisé, clé au journal, faille de l'API, ha
 | Priorité | Élément | Risque quantique | Réponse |
 |---|---|---|---|
 | 1 | Part éditeur S1 (§ 3) | Copiée aujourd'hui, ouverte plus tard | Hybride **ML-KEM-768 + ECDH P-256**, lot C1 |
-| 2 | Signature des lots et ancrage du journal fiscal ([conception-synchronisation.md](conception-synchronisation.md) § 6.1, point 6) | Une signature falsifiable demain ne prouve plus rien | Hybride **ML-DSA-65 + ECDSA P-256**, une signature par lot (pas par ligne), environ 3 Ko par lot **[À VÉRIFIER : signature des lots déjà codée ou seulement prévue]** |
+| 2 | Signature des lots et ancrage du journal fiscal ([conception-synchronisation.md](conception-synchronisation.md) § 6.1, point 6) | Une signature falsifiable demain ne prouve plus rien | Hybride **ML-DSA-65 + ECDSA P-256**, une signature par lot (pas par ligne), environ 3 Ko par lot. **Vérifié le 2026-11-29 : seulement prévue** : les lots portent une empreinte SHA-256 (`LotFormule.Empreinte`) et passent par la connexion à certificat d'officine (ECDSA P-256, `CertificatSyncFichier`), aucune signature de lot n'est codée ; à faire en C3 (classique) puis C6 (hybride) |
 | 3 | Transport HTTPS officine ↔ central | Trafic enregistré aujourd'hui, déchiffré plus tard | Échange de clé TLS 1.3 hybride (X25519 + ML-KEM-768) **[À VÉRIFIER : prise en charge par Windows (Schannel), Kestrel et le proxy de l'hébergeur]** ; en attendant, les données nominatives sont de toute façon chiffrées (option C) et les autres sont sous code |
 | 4 | Autorité du central (ECDSA P-256, 10 ans) et certificats d'officine (3 ans) | Faux certificats possibles le jour venu | Passage à ML-DSA quand la chaîne TLS de Windows l'acceptera **[À VÉRIFIER]** ; le renouvellement des certificats tous les 3 ans permet une migration progressive |
 | — | AES-256-GCM, SHA-256 (empreintes des journaux), sceaux HMAC-SHA256, PBKDF2 sur un code aléatoire de 128 bits, JWT de 10 min | Résistent (au plus moitié de la marge pour les clés symétriques, soit 128 bits) ou durent trop peu | Aucun changement |
@@ -100,7 +139,7 @@ autour** du chiffrement (nonce réutilisé, clé au journal, faille de l'API, ha
 24H2** ou **Windows Server 2025**, à jour ; l'échange hybride en HTTPS est désactivé par défaut et s'active sur chaque serveur. Détail
 (mises à jour, builds, activation), plancher matériel, configuration conseillée et coût des licences :
 [mise-en-production.md](mise-en-production.md), « Matériel et Windows du PC serveur ». Les versions de Windows réellement installées
-dans les officines sont **inconnues [À VÉRIFIER]**.
+dans les officines : **la plupart sous Windows 10** (indication du titulaire, 2026-11-29 ; à compter précisément avant le lot C6). Sous Windows 10, l'officine reste en **classique** (règle du § 3 ter) : pas de blocage, alerte au titulaire, bascule à son passage en Windows 11 24H2.
 
 **Au lot C2** : au démarrage, l'API locale vérifie `MLKem.IsSupported` et `MLDsa.IsSupported` ; elle choisit l'hybride si la machine le
 gère, le classique sinon (§ 3 ter), avec alerte au titulaire tant qu'elle reste en classique. Un paquet externe reste exclu par la règle
@@ -161,12 +200,12 @@ permet, classique sinon**, officine par officine ; aucune exigence de Windows 11
 ## 4. Chiffrement à l'envoi
 
 - **Où** : à la **constitution des lots** dans l'API locale, à l'endroit où les colonnes sont aujourd'hui retirées (`colonnes_retirees`)
-  **[À VÉRIFIER au lot C3 : point exact dans le code]**. Jamais dans un déclencheur PostgreSQL : la clé n'entre jamais dans la base.
+  **Vérifié le 2026-11-29** : `ConstitutionLotsSync.ConstituerAsync` (src/Pharma.Application/Synchronisation/ConstitutionLots.cs), entre la lecture des lignes en attente (`ISortieSyncDepot.LignesEnAttenteAsync`, qui retire aujourd'hui les colonnes interdites **en SQL**) et la mise en forme (`IFormatLotSync.Formuler`) ; au lot C3, le dépôt devra rendre à part les colonnes retirées pour qu'elles soient chiffrées en mémoire avant d'être enlevées. Jamais dans un déclencheur PostgreSQL : la clé n'entre jamais dans la base.
 - **Format** : par ligne, un seul bloc chiffré contenant les colonnes retirées de la ligne (objet JSON `{colonne: valeur}`), et non une
   valeur par colonne : moins de place, un seul nonce, un ensemble cohérent.
 - **Données associées authentifiées** (AAD) : `officine_id`, nom de la table, clé de la ligne (code), version de clé, version de format.
   Un bloc copié vers une autre ligne, une autre table ou une autre officine est **refusé** au déchiffrement.
-- **Contrat** : champ facultatif `chiffre` sur chaque ligne du lot ; nouvelle version du contrat (`sync-v2`) **[À VÉRIFIER : numérotation actuelle]**.
+- **Contrat** : champ facultatif `chiffre` sur chaque ligne du lot ; nouvelle version du contrat (`sync-v2`) ; **vérifié le 2026-11-29** : version actuelle `sync-v1` (`ContratSync.VersionV1`, adaptateur `FormatLotSyncV1`), une officine refuse de constituer un lot si sa version de contrat diffère de celle de son API.
   Une officine en retard d'une version ([conception-synchronisation.md](conception-synchronisation.md) § 0) envoie sans bloc chiffré : accepté, la ligne reste seulement sous code.
 - **Lignes déjà au central** : elles reçoivent leur bloc par un **chargement complet** (lot S6, « Recharger toutes les données »), sans
   nouveau mécanisme.

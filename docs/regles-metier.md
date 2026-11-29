@@ -3203,3 +3203,40 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
 — `database/migration/183_referentiels_empreintes.sql`, `database/cloud/051_referentiels_ecarts.sql`,
 `src/Pharma.Application/Synchronisation/ReferentielsCentraux.cs`, `src/Pharma.Api/Taches/EmpreintesReferentiels.cs`,
 `src/Pharma.Cloud.Web/Composants/Pages/ReferentielsOfficine.razor`
+
+### Votes, signalements, plaintes et sanctions des réseaux (lot RS3c, 2026-11-29, script central 053)
+
+- **Décisions du titulaire** : E1 à E9 (« E ok »), V1 à V5 (« V ok »), sanction « a + c » dans les réseaux par défaut, **jamais
+  d'exclusion sans rappel à l'ordre préalable**. Groupe du titulaire : jamais sanctionné.
+- **Signalements automatiques (E1)**, à partir des seuls faits journalisés au central, dès qu'une recherche est enregistrée :
+  **limites** (limite de recherches atteinte 3 jours ou plus sur 30 ; un signalement par semaine au plus), **essais de quantités** (4
+  quantités différentes ou plus d'un même produit chez une même officine le même jour), **sans réciprocité** (recherche alors que
+  l'officine n'est pas elle-même consultable dans ce cercle). Un signalement par réseau, officine, règle et jour ; jamais de détail de
+  stock. Dépannages et offres non honorés : avec le lot RS6. Les recherches dans les réseaux d'entraide et par défaut (lot RS4)
+  alimentent ces signalements.
+- **Paliers (E2)**, par officine et par réseau sur 30 jours : 1er signalement = **rappel à l'ordre** (règle, faits, date ; la
+  récidive peut mener à l'exclusion et au signalement aux membres) ; 2e = **recherches suspendues 7 jours** dans ce réseau ;
+  ensuite : réseau d'entraide de 3 membres ou plus → **vote d'expulsion** ouvert d'office (à deux membres : nouvelle suspension) ;
+  réseau par défaut → **dossier soumis à l'éditeur**.
+- **Votes (E3 à E6, N3)** : expulsion (motif : comportement signalé, accord non respecté, autre avec texte ; une demande par membre et
+  par mois contre la même pharmacie), changement d'intitulé (règles N1 revérifiées, aussi à l'adoption) ou de visibilité ; un seul
+  vote ouvert par objet ; **72 heures** ; **vote secret** (seuls pour, contre et abstentions sont publiés, à la clôture) ; **droit de
+  réponse** du membre visé, lu par tous ; décision à la **majorité des membres sans compter le membre visé** ; sans majorité à
+  l'échéance : rejet ; pas de vote dans un réseau de deux membres ; un membre ne vote pas sur sa propre expulsion.
+- **Exclusion (E7)** : immédiate ; nouvelle demande d'entrée dans ce réseau (ou nouvelle adhésion à ce réseau par défaut) impossible
+  **6 mois** ; demandes ouvertes et votes qui le visaient annulés ; réseau resté à un seul membre dissous ; rien ne change ailleurs.
+- **Plaintes (V1 à V5)**, d'un membre contre un autre membre d'un réseau d'entraide commun : faits vérifiables seulement (ceux de
+  E1, à cocher) ; vérifiées tout de suite dans les journaux du central (30 derniers jours, ce réseau) → **confirmée** (elle compte
+  comme un signalement : paliers E2), **infirmée**, ou **non vérifiable** (aucun fait cité) ; résultat notifié au plaignant, au mis en
+  cause seulement si elle est confirmée ; **3 plaintes infirmées en 90 jours** → rappel au plaignant et **plaintes suspendues 30 jours** ;
+  une plainte par jour contre la même pharmacie dans un réseau ; tout est journalisé.
+- **Réseaux par défaut (a + c)** : suspension automatique, puis, en cas de récidive, **décision de l'éditeur** (exclusion de 6 mois ou
+  classement), motif notifié à l'officine.
+- **Indicateurs de confiance (E9)**, visibles des membres : ancienneté et signalements des 90 derniers jours (dépannages et offres
+  honorés : RS6) ; les membres d'un réseau d'entraide voient le nom et la wilaya des autres membres.
+- **Notifications** : chaque rappel, suspension, vote ouvert contre l'officine, résultat de vote, exclusion, résultat de plainte et
+  dossier arrive sur le poste par un ordre « reseau_message » (texte simple, sans lien) appliqué tout de suite : alerte au titulaire et
+  texte dans « Ordres du central ».
+— `database/cloud/053_reseau_votes_plaintes_sanctions.sql`, `src/Pharma.Domain/Reseau/MessageReseau.cs`,
+`src/Pharma.Application/Synchronisation/OrdresCentraux.cs`, `src/Pharma.Cloud.Web/Composants/Pages/EntraideVotes.razor`,
+`src/Pharma.Cloud.Web/Composants/Pages/DossiersReseau.razor`

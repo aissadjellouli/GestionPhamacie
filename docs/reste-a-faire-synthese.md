@@ -10,10 +10,12 @@
 | Écrans de l'éditeur : noms refusés des réseaux d'entraide, publication de la référence | fait, fusionné, non commité (052 sur le central, écrans 0 px) ; 5 décisions validées le 2026-11-29 | agent puis session principale | central 052 |
 | Mode `-AvecTests` de `creer_base_centrale.ps1` (tests SQL au texte attendu) | fait, fusionné, non commité (50 tests sur base neuve ; 040 valable sur base neuve seulement) | agent puis session principale | aucun |
 | « Deux serveurs » (outillage de développement) | écarté par le titulaire le 2026-11-29 (« pas les 2 serveurs ») | — | aucun |
-| RS3c votes, plaintes, sanctions | en cours (« go RS3c ») | agent, copie isolée | central 053 |
+| RS3c votes, plaintes, sanctions | fait, fusionné, non commité (053 sur le central ; écrans 0 px, vus à vide faute de réseau d'entraide de démo ; en-tête du tableau des plaintes affiché sans ligne) ; 9 décisions validées le 2026-11-29 ; signalements effectifs seulement avec RS4 | agent puis session principale | central 053 |
 | RS4 recherche dans les réseaux, orientation des patients | conditions R1 à R6 (avis CNOP…) avant de commencer | — | — |
 | RSG pharmacies de garde | bloqué : questions Q11 à Q15 | — | — |
 | Essais réels (paquet, bascule PC de secours, lecteur, heure Windows), signal « dispo » d'une vraie réception, nettoyage des bases jetables | attendent le titulaire (présence ou accord) | — | — |
+
+**Tests instables (enquête du 2026-11-29, aucune modification)** : `JournalFichierTests`, `DepartOfficineTests`, `TicketRouleauTests` jamais reproduits en 10 suites sous charge ; piste `PolicesPdfForceesTests` écartée (collection non parallèle, exécutée seule). **Cause prouvée d'une autre instabilité** : `RegistreChaineTests` et `IntegriteJournauxTests` échouent par interblocage PostgreSQL (40P01) quand deux suites Architecture écrivent en même temps dans `pharmacie_test` (agents et session principale en parallèle) ; correction possible sur « go » (base jetable ou verrou `pg_advisory_lock`). 48 bases jetables `pharmacie_cloud_jetable_…` restées dans PostgreSQL : suppression sur accord.
 
 Au plus deux agents en parallèle en plus de la session principale (fichiers communs à fusionner : actions et messages du central,
 documentation, solutions). Chaque lot d'agent est relu, fusionné, passé sur les bases et commité par la session principale.
@@ -566,7 +568,9 @@ Comptes de la recette du 2026-11-22, **désactivés** : `editeur.recette`, `rece
       du poste ; liste « À vérifier au premier démarrage » de [demo-cloud.md](demo-cloud.md), étape 2) et validation par le
       titulaire des décisions listées dans [demo-cloud.md](demo-cloud.md) (droit de redistribuer la nomenclature si démo publique) ;
     - [ ] étape 3 : tests (démarrage du conteneur, PDF, sauvegarde et restauration dans le conteneur) ;
-    - [ ] étape 4 : documentation d'exploitation de la démo ;
+    - [x] étape 4 : documentation d'exploitation de la démo — **documentation écrite le 2026-11-29, non essayée en réel**
+      ([demo-cloud-exploitation.md](demo-cloud-exploitation.md) ; écart relevé : commentaires « 5080 = port de l'API de
+      développement » dépassés depuis le passage à 5081, signalés sans correction) ;
   - majorations Chifa : **« Garde » seule** pour l'instant ;
   - [x] **fait le 2026-11-20 (script 153 et seed de l'init : les six règles semées pour une base neuve ; commité le 2026-11-20 ; captures
     faites le 2026-11-20 : Administration › Psychotropes 0 px à 1536 × 890 et 1366 × 768, clair et sombre ; Caisse avec
@@ -649,7 +653,7 @@ Comptes de la recette du 2026-11-22, **désactivés** : `editeur.recette`, `rece
 - [ ] Lettre à la CNAS (format du QR Chifa, export, volets ; procédure pour une vente déjà déposée et retour d'un médicament remboursé : questions dans [chifa.md](chifa.md)).
 - [ ] Marque Tracodex : recherche d'antériorité à l'INAPI (classes 9, 42 et 5) ; avis sur le croissant du logo (emblème
       national, ordonnance 03-06) avant le dépôt ([branding/logo.md](branding/logo.md)).
-- [ ] Wilayas 59 à 69 à vérifier au Journal officiel.
+- [ ] Wilayas 59 à 69 à vérifier au Journal officiel. **Vérifié le 2026-11-29 sur le JO n° 25 du 5 avril 2026 (loi 26-06, art. 52 bis 10 à 52 bis 20)** : la loi ne donne ni nom, ni numéro, ni chef-lieu ; la 1re commune de chaque article correspond, dans l'ordre, aux wilayas 59 à 69 ; deux orthographes diffèrent du JO : 65 « Aïn Oussera » (JO : « Aïn Ouessara », comme la commune du script 180) et 68 « Bou Saâda » (JO : « Bou Saada ») ; numéros 59 à 69 non vérifiables sur ce texte. Alignement sur le JO : décision du titulaire attendue.
 - [ ] Exports de l'ancien logiciel, catalogues des grossistes, tableaux d'amortissement des banques, modèle de feuille CVM/MDN.
 - [ ] Questions au comptable : TVA des pertes et dons, don partiel, intérêts et marge des prêts (mourabaha) ; n° de tickets sautés après une restauration (S6.5-D6) ; journal fiscal d'un retour en tiers payant au TTC complet (part organisme négative, script 155).
 - [ ] Questions à un juriste (loi 18-07 et loi 25-11, avant la mise en service du central) : autorisation ou déclaration ANPDP, consentement ou information des patients, secret professionnel et hébergement chez l'éditeur, hébergement en Algérie obligatoire ou non, réponse à une autorité sans le titulaire et tiers de confiance (décision DC8) : [chiffrement-data.md](chiffrement-data.md) § 12.3 ; durée de conservation au central après le départ d'une officine (6 ans par défaut) ; obligations de conservation des ordonnances.

@@ -51,6 +51,8 @@
             <a class="btn @(Onglet == "reseaux" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide")">Mes réseaux (@Reseaux.Lignes.Count)</a>
             <a class="btn @(Onglet == "demandes" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide?onglet=demandes")">Demandes (@RecuesOuvertes.Count à traiter)</a>
             <a class="btn @(Onglet == "nouveau" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide?onglet=nouveau")">Nouveau réseau ou code reçu</a>
+            @* Script central 053 (RS3c) : votes, signalements et plaintes, sur leur propre page *@
+            <a class="btn btn-contour" href="@($"mes-officines/{Id}/entraide-votes")">Votes, signalements et plaintes</a>
         </nav>
         @switch (Onglet)
         {
