@@ -8,6 +8,7 @@
 @inject IdentitePoste IdentiteDuPoste
 @inject ImprimanteTickets Tickets
 @inject IJSRuntime JS
+@inject EcouteCaisse Ecoute
 
 @* Barre d'état en bas de la fenêtre (charte graphique, « Barre d'état », maquette validée le 2026-11-21). Fixes, toujours affichés : liaison
    au serveur, poste et vendeur connecté, date et heure (version dans l'infobulle). Ponctuelles, au centre, seulement s'il y a une
@@ -277,8 +278,29 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
         Bascule.Change += SurBascule;
         // Poste renommé par le titulaire : « poste · vendeur » reprend le nouveau nom tout de suite
         IdentiteDuPoste.Changee += SurIdentite;
+        // Flux du serveur (2026-11-29) : tout signal (vente en attente, produit redevenu disponible, compteur) relit les compteurs aussitôt
+        Ecoute.Signal += SurSignal;
         await ActualiserAsync(complet: true);
         _ = BouclerAsync();
+    }
+
+    private int signalEnCours;
+
+    // Plusieurs signaux d'un coup (un collègue qui enchaîne) : une seule relecture, 300 ms après le premier
+    private void SurSignal(string sorte)
+    {
+        if (Interlocked.Exchange(ref signalEnCours, 1) == 1) return;
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                await Task.Delay(300);
+                Volatile.Write(ref signalEnCours, 0);
+                await ActualiserAsync(complet: true);
+                StateHasChanged();
+            }
+            catch (ObjectDisposedException) { }
+        });
     }
 
     public void Dispose()
@@ -289,18 +311,25 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
         Tickets.EtatChange -= SurImprimante;
         Bascule.Change -= SurBascule;
         IdentiteDuPoste.Changee -= SurIdentite;
+        Ecoute.Signal -= SurSignal;
         minuterie?.Dispose();
     }
 
+    /// <summary>
+    /// Tour complet (caisse, sauvegarde, liaisons, compteurs) : tous les 4 tours de 15 s (1 min), tous les 8 (2 min) quand le flux du
+    /// serveur est ouvert (les signaux relisent déjà aussitôt ; décision du titulaire du 2026-11-29, Q2).
+    /// </summary>
+    internal static bool TourComplet(int tour, bool fluxActif) => tour % (fluxActif ? 8 : 4) == 0;
+
     // Serveur, heure et déconnexion automatique toutes les 15 secondes ; caisse, sauvegarde, liaisons et compteurs toutes les minutes
-    // (et à chaque changement d'écran)
+    // (2 min avec le flux du serveur ; et à chaque changement d'écran ou signal du serveur)
     private async Task BouclerAsync()
     {
         minuterie = new PeriodicTimer(TimeSpan.FromSeconds(15));
         try
         {
             while (await minuterie.WaitForNextTickAsync())
-                await InvokeAsync(async () => { await ActualiserAsync(complet: ++tours % 4 == 0); StateHasChanged(); });
+                await InvokeAsync(async () => { await ActualiserAsync(complet: TourComplet(++tours, Ecoute.Actif)); StateHasChanged(); });
         }
         catch (ObjectDisposedException) { }
     }

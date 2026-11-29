@@ -1,5 +1,29 @@
 # Reste à faire : synthèse
 
+**Point du 2026-11-29 — ventes en attente en temps réel entre postes (« go temps réel » du titulaire)**. Commit précédent : `c301cd5`
+(écran de vente lisible, ventes en attente communes à tous les postes, script 176), à pousser par l'utilisateur. Étude et décisions
+(Q1 à Q8) : `docs/taches/2026-11-29-temps-reel-attentes/etude.md`. RAF mis à jour à la fin de chaque lot.
+- [x] **L3 Vente en cours** (fait, commité le 2026-11-29) : script 177 `reprise_depuis` (passé deux fois sur `pharmacie_dev` et `pharmacie_test`,
+  sauvegardes `*-avant-177-20261129-084752.dump`, tests 177 au vert, init à jour) ; vente reprise grisée en bas de la liste
+  « ⏵ En cours sur <poste> depuis hh:mm », sans Reprendre ni × ; hors du compteur ; « Libérer » (titulaire ; refusé si le poste a donné
+  signe de vie depuis moins de 2 min ou a son flux ouvert ; journalisé « Vente en attente libérée »). Liste « En attente » bornée à la
+  fenêtre et défilante (défaut constaté : au-delà d'environ 8 ventes, les dernières sortaient de l'écran).
+- [x] **L1 Serveur** (fait, commité le 2026-11-29) : flux `GET api/caisse/evenements` (signaux sans donnée : attentes, dispo, compteurs), guetteur
+  toutes les 30 s (seulement s'il y a un abonné), signal à la réception de livraison, fermeture à l'expiration du jeton et toutes les
+  10 min, jamais relayé en veille. Écart avec l'étude : pas de signal à chaque encaissement (le guetteur couvre ses compteurs).
+- [x] **L2 Poste** (fait, commité le 2026-11-29) : `EcouteCaisse` (ouverte dès qu'un employé du comptoir est connecté, rouverte au changement
+  d'employé et après une bascule), hors délai de 30 s et hors barre de chargement, reprises 1-2-5-10-30 s ; relectures de secours
+  60 s (liste) et 2 min (barre) quand le flux marche.
+- [ ] **L4 Essai à 2 postes et docs** : docs faites (règles métier, fonctionnalités, base de données, mise en production, navigation).
+  Essai du 2026-11-29 (API d'essai 5083 sur `pharmacie_test`, « post aissa test » et « CAISSE 2 ») : reprise vue grisée sur l'autre
+  poste en ≈ 1 s, compteur 10 → 9 ; sortie de la Caisse : vente revenue libre en ≈ 0,5 s (heure d'origine gardée) ; « Libérer » refusé
+  1 min après l'arrêt brutal de CAISSE 2 (message clair), accepté après 2 min, inscrit au journal ; API arrêtée puis relancée : flux
+  rouvert seul, signal de nouveau en ≈ 1 s ; réservation de 15 min expirée (CAISSE 2 fermée sans rendre la vente) : vente revenue
+  libre sur l'autre poste en ≈ 2 s après l'expiration (30 s au plus par le guetteur) ; captures clair et sombre (contraste ≈ 9:1). Tests au dernier passage : application 2 259, architecture 767, SQL 88. Reste :
+  signal « dispo » d'une vraie réception (non essayé : il créerait du stock
+  dans `pharmacie_test`).
+- En attente du titulaire : essai du plantage du poste après chargement d'une ordonnance (build d'isolement de `c301cd5`).
+
 **Point du 2026-11-28 (fin de nuit)** — **revue de code du 2026-11-28 entièrement traitée** : 15 constats importants (`fac1411`), 26 constats secondaires (`b3d158c`, `5c433b1`, `6a5614b`, `2f64054` ; constat 26 : erreurs métier en `ErreurDto` gardées, écart accepté par le titulaire). Aussi : port de développement 5081 et création du compte super admin à la MEP (`db9e0ac`), récupération du super admin d'essai (`43ececd`), pack H renommé « Comptoir assisté » et packs toujours affichés avec leur nom (`2f64054`). **Commits à pousser par l'utilisateur** : `43ececd`, `db9e0ac`, `2f64054`. Tests au dernier passage : domaine 736, application 2 241, architecture 750, central 163, écrans du central 54, SQL 83. Script 175 passé sur `pharmacie_dev` et `pharmacie_test`. Détail de chaque correctif et décision : regles-metier.md (2026-11-28).
 - **Décisions du titulaire du 2026-11-28** : « 3 * » devant une boîte identifiée : message ; alertes « codes faux répétés » toujours envoyées ; ancien code d'offre version 1 ignoré derrière un code version 2 ; certificat de synchronisation renouvelé sans le pack G ; Administration seulement déconnectée après 15 minutes ; menus repliés par employé ; jetons sans poste limités à la page mobile ; port de l'API en développement 5081.
 - **Essais réels faits** : horloge reculée (par une date plancher en avance : 94 s d'arrêt comptées) ; paquet d'essai fabriqué, poste autorisé, connexion, caisse ouverte ; livraison fabriquée dans un dossier provisoire (échec provoqué : précédente intacte) ; jetons sans poste refusés hors page mobile ; compte super admin d'essai (connexion acceptée quand l'API lit son fichier).

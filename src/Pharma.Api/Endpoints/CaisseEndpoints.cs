@@ -13,6 +13,8 @@ internal static class CaisseEndpoints
     public static void MapCaisse(this RouteGroupBuilder api)
     {
         var caisse = api.MapGroup("/caisse");
+        // Flux d'événements des postes (2026-11-29) : signaux sans donnée, voir FluxPostes
+        caisse.MapFluxPostes();
 
         // Boîte scannée : lot exact servi, et avertissement si un lot proche de la péremption doit partir avant
         caisse.MapPost("/boite", async (CodeRequete req, ControlerBoiteCaisse controler, ClaimsPrincipal user, CancellationToken ct) =>
@@ -191,9 +193,18 @@ internal static class CaisseEndpoints
                 return Results.Ok((await gerer.ListerAsync(poste, ct))
                     .Select(v => new VenteEnAttenteDto(v.Id, v.Libelle, v.Lignes, v.Total, v.Employe, v.CreeLe, v.Motif,
                         v.ProduitsDus?.Select(d => new ProduitDuDto(d.ProduitId, d.Nom, d.Quantite)).ToList(),
-                        v.Poste, !string.Equals(v.Poste?.Trim(), poste?.Trim(), StringComparison.OrdinalIgnoreCase))));
+                        v.Poste, !string.Equals(v.Poste?.Trim(), poste?.Trim(), StringComparison.OrdinalIgnoreCase), v.RepriseSur, v.RepriseDepuis)));
             })
            .ExigerPermission(Permissions.CaisseVendre);
+
+        // « Libérer » (titulaire, 2026-11-29) : vente en cours sur un poste éteint ou planté (aucun signe depuis 2 minutes), libre de nouveau
+        caisse.MapPost("/attente/{id:long}/liberer", async (long id, GererVentesEnAttente gerer, HttpRequest requete, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await gerer.LibererAsync(id, requete.Poste(), user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.CaisseVendre)
+           .ExigerTitulaire();
 
         caisse.MapPost("/attente", async (MiseEnAttenteRequete req, GererVentesEnAttente gerer, ClaimsPrincipal user, HttpRequest requete, CancellationToken ct) =>
                 Results.Ok(new IdentifiantDto(await gerer.MettreEnAttenteAsync(requete.Poste(), user.UtilisateurId(), req.Libelle, req.Lignes, req.Total, req.Contenu, ct,

@@ -37,5 +37,7 @@
     <Compile Include="..\..\src\Pharma.Desktop\Services\PanierBascule.cs" Link="Poste\PanierBascule.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\VigiePoste.cs" Link="Poste\VigiePoste.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\CreationCleAdministrateur.cs" Link="Poste\CreationCleAdministrateur.cs" />
+    <!-- Écoute du flux d'événements du serveur (2026-11-29) : lecture des lignes, reprises, ouverture selon la session -->
+    <Compile Include="..\..\src\Pharma.Desktop\Services\LectureFlux.cs" Link="Poste\LectureFlux.cs" />
   </ItemGroup>
 </Project>

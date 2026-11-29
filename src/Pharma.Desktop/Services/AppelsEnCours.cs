@@ -35,6 +35,8 @@ public sealed class SuiviAppels(AppelsEnCours appels) : DelegatingHandler(new Ht
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage requete, CancellationToken ct)
     {
+        // Flux d'événements (EcouteCaisse) : réponse sans fin, ni délai d'abandon ni barre de chargement ; il se surveille lui-même
+        if (DelaisAppels.EstFlux(requete.RequestUri?.AbsolutePath ?? "")) return await base.SendAsync(requete, ct);
         appels.Debut();
         using var delai = CancellationTokenSource.CreateLinkedTokenSource(ct);
         delai.CancelAfter(DelaisAppels.Pour(requete.RequestUri?.AbsolutePath ?? ""));
@@ -64,8 +66,12 @@ public static class DelaisAppels
 
     private static readonly string[] Documents = ["/pdf", "/export", "/etiquettes", "/rapport"];
 
+    /// <summary>Flux d'événements des postes (2026-11-29) : sans délai d'abandon (surveillé par EcouteCaisse, 45 s sans ligne) ni barre de chargement.</summary>
+    public static bool EstFlux(string chemin) => chemin.Equals("/" + EcouteCaisse.Route, StringComparison.OrdinalIgnoreCase);
+
     public static TimeSpan Pour(string chemin) =>
-        Lourds.Any(l => chemin.StartsWith(l, StringComparison.OrdinalIgnoreCase)) ? Lourd
+        EstFlux(chemin) ? Timeout.InfiniteTimeSpan
+        : Lourds.Any(l => chemin.StartsWith(l, StringComparison.OrdinalIgnoreCase)) ? Lourd
         : Documents.Any(d => chemin.Contains(d, StringComparison.OrdinalIgnoreCase)) ? Document
         : Normal;
 }

@@ -59,7 +59,9 @@
   bandeau « Le serveur met du temps à répondre… » ; au-delà de 20 s, bandeau rouge (vérifier le réseau et le PC serveur ; une sauvegarde
   ou un export peut être long). Chaque appel est abandonné à son délai : 30 s en général, 2 min pour un document (PDF, export,
   étiquettes, rapport), 10 min pour une opération lourde (sauvegarde, restauration, reprise, import de nomenclature ou de scans, GED) ;
-  l'écran affiche alors « Le serveur met trop de temps à répondre… ». Écran de connexion : il attend l'état du poste (3 s au plus)
+  l'écran affiche alors « Le serveur met trop de temps à répondre… ». Seule exception : le flux d'événements du serveur
+  (`api/caisse/evenements`, 2026-11-29), sans délai d'abandon et hors de la barre de chargement ; il se surveille lui-même
+  (45 s sans ligne : rouvert). Écran de connexion : il attend l'état du poste (3 s au plus)
   avant d'afficher le bon mode.
 - **En-tête toujours sur une ligne**, menu des domaines toujours entier : selon la largeur utile (fenêtre ÷ zoom du poste, classes
   `largeur-*` posées par `poste.js`), d'abord les lettres de raccourci disparaissent (≤ 1 850 px), puis « Rechercher… » devient la loupe

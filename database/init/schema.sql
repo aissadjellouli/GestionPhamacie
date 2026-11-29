@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 176 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 177 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 176 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 177 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -9425,6 +9425,7 @@ CREATE TABLE public.panier_attente (
     produits_dus jsonb,
     reprise_poste text,
     reprise_jusqua timestamp with time zone,
+    reprise_depuis timestamp with time zone,
     CONSTRAINT panier_attente_lignes_check CHECK ((lignes > 0))
 );
 
@@ -9462,6 +9463,13 @@ COMMENT ON COLUMN public.panier_attente.reprise_poste IS 'Poste qui a repris la 
 --
 
 COMMENT ON COLUMN public.panier_attente.reprise_jusqua IS 'Fin de la réservation de la reprise (script 176), prolongée par le poste ; passée, la vente revient dans la liste de tous les postes.';
+
+
+--
+-- Name: COLUMN panier_attente.reprise_depuis; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.panier_attente.reprise_depuis IS 'Heure de la reprise (script 177), affichée sur les autres postes ; NULL : pas reprise.';
 
 
 --

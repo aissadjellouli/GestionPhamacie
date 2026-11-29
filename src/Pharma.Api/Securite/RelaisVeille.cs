@@ -67,6 +67,8 @@ public sealed class RelaisVeille(IHttpClientFactory fabrique, SignatureInterServ
         if (signature is null || @base is null) return false;   // un seul serveur (ou clé absente) : relais inactif
         var req = ctx.Request;
         if (!req.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) || BarrageServeurVeille.Permise(req.Path)) return false;
+        // Flux d'événements des postes (2026-11-29) : réponse sans fin, jamais relayée (délai borné du relais) ; le poste reste sur la relecture
+        if (req.Path.StartsWithSegments(Pharma.Api.Endpoints.FluxPostes.Route, StringComparison.OrdinalIgnoreCase)) return false;
         if (string.IsNullOrWhiteSpace(req.Method) || HttpMethods.IsConnect(req.Method) || HttpMethods.IsTrace(req.Method)) return false;
         // En-tête X-Pharma-Poste : nom encodé URL par le poste, décodé ici en forme canonique (NomPoste) ; signé sous sa forme ASCII encodée
         if (!req.Headers.TryGetValue(PresencePostesMiddleware.EnTete, out var valeur) || valeur.Count != 1

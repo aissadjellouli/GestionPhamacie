@@ -83,11 +83,14 @@ public sealed class VentesEnAttenteSqlTests(CopieSql copie, ITestOutputHelper so
         var id = await sql.EnregistrerAsync(posteA, utilisateur, "Panier d'essai", 1, 10m, "{\"x\":1}", null);
 
         Assert.Equal(posteA, (await sql.ListerToutesAsync()).Single(v => v.Id == id).Poste);
-        // Script 176 : reprise = réservation (masquée partout, ni reprise ni abandon pendant ce temps)
+        Assert.Null((await sql.ListerToutesAsync()).Single(v => v.Id == id).RepriseSur);
+        // Scripts 176 et 177 : reprise = réservation (en cours sur B, avec l'heure de la reprise ; ni reprise ni abandon pendant ce temps)
         var posteB = $"POSTE-ESSAI-B{Donnees.Suivant()}";
         Assert.Equal("{\"x\": 1}", await sql.ReprendreAsync(id, posteB, TimeSpan.FromMinutes(15)));
         Assert.Null(await sql.ReprendreAsync(id, posteA, TimeSpan.FromMinutes(15)));
-        Assert.DoesNotContain(await sql.ListerToutesAsync(), v => v.Id == id);
+        var enCours = (await sql.ListerToutesAsync()).Single(v => v.Id == id);
+        Assert.Equal(posteB, enCours.RepriseSur);
+        Assert.NotNull(enCours.RepriseDepuis);
         Assert.Null(await sql.SupprimerAsync(id, posteA));
         Assert.True(await sql.ProlongerAsync(id, posteB, TimeSpan.FromMinutes(15)));
         Assert.False(await sql.ProlongerAsync(id, posteA, TimeSpan.FromMinutes(15)));
@@ -124,7 +127,28 @@ public sealed class VentesEnAttenteSqlTests(CopieSql copie, ITestOutputHelper so
         var id = await sql.EnregistrerAsync(posteA, utilisateur, "Patient d'essai", 1, 10m, "{\"x\":1}", null);
         // Réservation déjà passée (durée négative) : la vente est de nouveau visible et se reprend ailleurs, contenu d'origine
         await sql.ReprendreAsync(id, "POSTE-ESSAI-PLANTE", TimeSpan.FromMinutes(-1));
-        Assert.Contains(await sql.ListerToutesAsync(), v => v.Id == id);
+        Assert.Null((await sql.ListerToutesAsync()).Single(v => v.Id == id).RepriseSur);
+        Assert.Equal("{\"x\": 1}", await sql.ReprendreAsync(id, posteA, TimeSpan.FromMinutes(15)));
+        Assert.NotNull(await sql.TerminerAsync(id, posteA));
+    }
+
+    [FactSql]
+    public async Task Liberer_seulement_une_reservation_en_cours_du_poste_tenant_puis_libre_partout()
+    {
+        // « Libérer » (titulaire, 2026-11-29) : la réservation levée, la vente se reprend ailleurs ; heure de reprise effacée
+        var posteA = $"POSTE-ESSAI-A{Donnees.Suivant()}";
+        var posteB = $"POSTE-ESSAI-B{Donnees.Suivant()}";
+        var utilisateur = await copie.Donnees.UtilisateurAsync();
+        var sql = new VentesEnAttenteSql(copie.Source);
+        var id = await sql.EnregistrerAsync(posteA, utilisateur, "Patient d'essai", 1, 10m, "{\"x\":1}", null);
+        Assert.Null(await sql.LibererAsync(id, posteB));                 // pas reprise : rien à libérer
+        await sql.ReprendreAsync(id, posteB, TimeSpan.FromMinutes(15));
+        Assert.Null(await sql.LibererAsync(id, posteA));                 // un autre poste que celui qui la tient : refus
+        Assert.Equal(10m, await sql.LibererAsync(id, posteB));
+        var libre = (await sql.ListerToutesAsync()).Single(v => v.Id == id);
+        Assert.Equal((null, (DateTime?)null), (libre.RepriseSur, libre.RepriseDepuis));
+        // Le poste B (planté) ne la tient plus : sa remise en attente crée une nouvelle vente, rien n'est perdu
+        Assert.False(await sql.ProlongerAsync(id, posteB, TimeSpan.FromMinutes(15)));
         Assert.Equal("{\"x\": 1}", await sql.ReprendreAsync(id, posteA, TimeSpan.FromMinutes(15)));
         Assert.NotNull(await sql.TerminerAsync(id, posteA));
     }

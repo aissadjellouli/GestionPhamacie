@@ -292,6 +292,7 @@
     <File Path="database/migration/174_postes_preuve_exigee.sql" />
     <File Path="database/migration/175_remise_medicament_au_controle.sql" />
     <File Path="database/migration/176_ventes_attente_reprise_reservee.sql" />
+    <File Path="database/migration/177_ventes_attente_reprise_depuis.sql" />
     <File Path="database/migration/retour/165_presence_postes_retour.sql" />
     <File Path="database/migration/retour/166_bascule_retrait_decision_retour.sql" />
     <File Path="database/migration/retour/167_postes_autorises_retour.sql" />
@@ -304,6 +305,7 @@
     <File Path="database/migration/retour/174_postes_preuve_exigee_retour.sql" />
     <File Path="database/migration/retour/175_remise_medicament_au_controle_retour.sql" />
     <File Path="database/migration/retour/176_ventes_attente_reprise_reservee_retour.sql" />
+    <File Path="database/migration/retour/177_ventes_attente_reprise_depuis_retour.sql" />
   </Folder>
   <Folder Name="/database/tests/">
     <File Path="database/tests/111_integrite_hachage_tests.sql" />
@@ -360,6 +362,7 @@
     <File Path="database/tests/174_postes_preuve_exigee_tests.sql" />
     <File Path="database/tests/175_remise_medicament_au_controle_tests.sql" />
     <File Path="database/tests/176_ventes_attente_reprise_reservee_tests.sql" />
+    <File Path="database/tests/177_ventes_attente_reprise_depuis_tests.sql" />
     <File Path="database/tests/117_registre_renforce_tests.sql" />
     <File Path="database/tests/101b_suppression_num_facture_chifa_tests.sql" />
     <File Path="database/tests/rejeu_complet.ps1" />

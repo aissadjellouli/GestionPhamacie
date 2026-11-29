@@ -21,13 +21,21 @@ public sealed class PresencePostesMiddleware(RequestDelegate suite)
     {
         // Liste des postes autorisés (modes « transition » et « exige ») : seul compte un poste PROUVÉ par sa signature (même sans employé connecté),
         // sous son nom de la table ; un poste non prouvé n'est jamais vu (contrat des postes autorisés § 8). Mode « inactif » : règle d'avant (jeton).
+        var activite = ctx.RequestServices.GetService<Pharma.Application.Caisse.ActivitePostes>();
         if (PreuvePosteMiddleware.Mode(ctx) != Pharma.Shared.PreuvePoste.ModeInactif)
         {
             if (ctx.PosteProuve() is { } prouve)
+            {
                 ctx.RequestServices.GetRequiredService<PresencePostes>().Noter(prouve.Nom, prouve.Id);
+                activite?.Noter(prouve.Nom);
+            }
         }
         else if (PosteAuthentifie(ctx) is { } poste)
+        {
             ctx.RequestServices.GetRequiredService<PresencePostes>().Noter(poste);
+            // Poste en marche (garde-fou de « Libérer » une vente en attente) : noté qu'il y ait un 2e serveur ou non
+            activite?.Noter(poste);
+        }
         return suite(ctx);
     }
 }

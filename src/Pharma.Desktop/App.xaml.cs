@@ -67,6 +67,8 @@ public partial class App : Application
         services.AddSingleton<ImprimanteTickets>();
         services.AddSingleton<AfficheurClient>();
         services.AddSingleton<ApiClient>();
+        // Flux d'événements du serveur (2026-11-29) : listes et compteurs mis à jour en une à deux secondes entre postes
+        services.AddSingleton<EcouteCaisse>();
         services.AddSingleton<OffrePoste>();
         services.AddSingleton<FichesContact>();
         // Compteurs du travail en attente (menu du haut et menu de gauche)
@@ -98,6 +100,7 @@ public partial class App : Application
         fournisseur = services.BuildServiceProvider();
         // Vigie du poste : rapport au 2e serveur toutes les 15 s (rien du tout sans adresse de secours : un seul serveur)
         vigie.Demarrer();
+        fournisseur.GetRequiredService<EcouteCaisse>().Demarrer();
         Resources.Add("services", fournisseur);
         base.OnStartup(e);
     }

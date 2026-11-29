@@ -402,6 +402,13 @@ un téléphone fictif, non vérifié).
 | `PHARMA_POSTE_REGLAGES` | Essai seulement : dossier du `poste.json` (adresse de secours, bascule) ; un poste d'essai sans toucher au `poste.json` du PC | `C:\ProgramData\PharmaOfficine` |
 | `WEBVIEW2_USER_DATA_FOLDER` | Essai seulement (variable de WebView2) : dossier propre du moteur web ; sans elle, deux postes lancés sur le même PC partagent le même moteur (et le port de débogage du second est ignoré) | `%LOCALAPPDATA%\Pharma.Desktop.WebView2` |
 
+**Deux postes depuis Visual Studio** (2026-11-29, `src/Pharma.Desktop/Properties/launchSettings.json`) : profil « Poste 1 » (le poste
+habituel du PC, API 5081) et profil « Poste 2 » (« POSTE 2 », réglages, identité et moteur web à part dans `C:\MesAtlassian\postes-vs\poste2\`).
+Lancer l'API, puis Pharma.Desktop avec « Poste 1 » (F5) ; choisir « Poste 2 » dans la liste des profils, puis clic droit sur Pharma.Desktop ›
+Déboguer › Démarrer une nouvelle instance. Première fois : le poste 2 a sa propre clé, il demande donc à être autorisé (code généré dans
+Administration › Postes par le titulaire, saisi sur le poste 2). Visual Studio ne lance pas deux fois le même projet par « projets de
+démarrage multiples » : passer par « Démarrer une nouvelle instance ».
+
 Côté API, `Sauvegardes:PgDump` (dans `appsettings.json`) indique le chemin de `pg_dump.exe` si PostgreSQL n'est pas installé dans `C:\Program Files\PostgreSQL` ; les notifications et les sauvegardes se règlent ensuite dans l'Administration (voir [notifications.md](notifications.md)).
 
 Côté API, le dossier des images d'ordonnances scannées se règle dans `appsettings.json` (`Ordonnances:Dossier`, par défaut `C:\ProgramData\PharmaOfficine\Ordonnances`) ; les PDF produits par le poste (bons de commande, bons de retour, étiquettes, rapports de clôture) sont enregistrés dans `Documents\Pharma Officine`.

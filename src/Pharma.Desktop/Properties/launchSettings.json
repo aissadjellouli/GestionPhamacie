@@ -1,0 +1,20 @@
+{
+  "profiles": {
+    "Poste 1": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "PHARMA_API": "http://localhost:5081/"
+      }
+    },
+    "Poste 2": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "PHARMA_API": "http://localhost:5081/",
+        "PHARMA_POSTE": "POSTE 2",
+        "PHARMA_POSTE_REGLAGES": "C:\\MesAtlassian\\postes-vs\\poste2\\reglages",
+        "PHARMA_POSTE_IDENTITE": "C:\\MesAtlassian\\postes-vs\\poste2\\identite",
+        "WEBVIEW2_USER_DATA_FOLDER": "C:\\MesAtlassian\\postes-vs\\poste2\\webview"
+      }
+    }
+  }
+}

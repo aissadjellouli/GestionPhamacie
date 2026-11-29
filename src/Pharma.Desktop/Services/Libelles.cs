@@ -339,6 +339,7 @@ public static class Libelles
         "comptage_recompte" => "Livraison recomptée",
         "reception_attente_abandonnee" => "Réception en attente abandonnée",
         "vente_attente_annulee" => "Vente en attente annulée",
+        "vente_attente_liberee" => "Vente en attente libérée",
         "tiroir_ouvert" => "Tiroir ouvert sans vente",
         "correction_tiroir" => "Correction d’une sortie du tiroir (écriture inverse)",
         "motif_reglable" => "Motif ou catégorie modifié",
@@ -515,6 +516,7 @@ public static class Libelles
                 // Annulation d'une vente en attente (2026-11-29) : par le × de la liste, ou par le retrait du dernier produit après reprise
                 "vente_attente_annulee" => (T("facon") == "dernier_produit_retire" ? "Reprise puis annulée (dernier produit retiré)" : "Annulée depuis la liste")
                                       + $" · poste {T("poste")} · {Dinars(N("montant"), 2)}",
+                "vente_attente_liberee" => $"En cours sur {T("poste_tenant")} (éteint ou planté), libérée depuis le poste {T("poste")} · {Dinars(N("montant"), 2)}",
                 "volet_chifa_rattache" => $"Ticket {T("ticket")} · volet n° {T("volet")}"
                                       + (B("concorde") ? " · concorde avec la vente" : $" · différences : {T("ecarts")}" + (T("motif") is "—" ? "" : $" · motif : {T("motif")}"))
                                       + (N("ecart_part_organisme") != 0 ? $" · écart de part organisme {Dinars(N("ecart_part_organisme"), 2)}" : ""),

@@ -15,7 +15,9 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
                CASE WHEN a.motif_code IS NULL THEN NULL
                     WHEN a.motif_code = 'autre' AND a.motif_texte IS NOT NULL THEN 'Autre : ' || a.motif_texte
                     ELSE COALESCE(m.libelle, a.motif_code) END,
-               a.produits_dus::text, a.poste
+               a.produits_dus::text, a.poste,
+               CASE WHEN a.reprise_jusqua >= now() THEN a.reprise_poste END,
+               CASE WHEN a.reprise_jusqua >= now() THEN a.reprise_depuis END
         FROM panier_attente a JOIN utilisateur u ON u.id = a.utilisateur_id
         LEFT JOIN motif_reglable m ON m.liste = 'attente' AND m.code = a.motif_code
         """;
@@ -32,8 +34,9 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
 
     public async Task<IReadOnlyList<VenteEnAttente>> ListerToutesAsync(CancellationToken ct = default)
     {
-        // Vente reprise (script 176) : masquée tant que sa réservation court ; réservation passée (poste fermé ou planté) : de nouveau visible
-        await using var cmd = db.CreateCommand(Selection + " WHERE " + Visible + " ORDER BY a.cree_le");
+        // Vente reprise (scripts 176 et 177) : rendue avec le poste qui la tient et l'heure de la reprise tant que sa réservation court
+        // (affichée grisée sur les autres postes) ; réservation passée (poste fermé ou planté) : de nouveau libre
+        await using var cmd = db.CreateCommand(Selection + " ORDER BY a.cree_le");
         return await LireAsync(cmd, ct);
     }
 
@@ -45,7 +48,9 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
             liste.Add(new VenteEnAttente(r.GetInt64(0), r.GetString(1), r.GetInt32(2), r.GetDecimal(3), r.GetString(4), r.GetDateTime(5),
                 r.IsDBNull(6) ? null : r.GetString(6),
                 r.IsDBNull(7) ? null : JsonSerializer.Deserialize<List<ProduitDu>>(r.GetString(7)),
-                r.GetString(8)));
+                r.GetString(8),
+                r.IsDBNull(9) ? null : r.GetString(9),
+                r.IsDBNull(10) ? null : r.GetDateTime(10)));
         return liste;
     }
 
@@ -77,7 +82,7 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
                        motif_code = CASE WHEN $6::text IS NULL THEN motif_code ELSE $6 END,
                        motif_texte = CASE WHEN $6::text IS NULL THEN motif_texte ELSE $7 END,
                        produits_dus = CASE WHEN $6::text IS NULL THEN produits_dus ELSE $8 END,
-                       reprise_poste = NULL, reprise_jusqua = NULL
+                       reprise_poste = NULL, reprise_jusqua = NULL, reprise_depuis = NULL
                 WHERE id = $1 AND reprise_poste = $2 RETURNING id
                 """, cx, tx);
             maj.Parameters.AddWithValue(reprise);
@@ -124,7 +129,7 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
         // Réservée en une seule requête (script 176) : deux employés (de n'importe quel poste) ne peuvent pas reprendre le même panier ;
         // une réservation passée (poste fermé ou planté) se reprend. Fin de réservation comptée par l'horloge de la base.
         await using var cmd = db.CreateCommand("""
-            UPDATE panier_attente a SET reprise_poste = $2, reprise_jusqua = now() + $3
+            UPDATE panier_attente a SET reprise_poste = $2, reprise_jusqua = now() + $3, reprise_depuis = now()
             WHERE a.id = $1 AND (a.reprise_jusqua IS NULL OR a.reprise_jusqua < now()) RETURNING a.contenu::text
             """);
         cmd.Parameters.AddWithValue(id);
@@ -147,6 +152,18 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
         await using var cmd = db.CreateCommand("DELETE FROM panier_attente WHERE id = $1 AND reprise_poste = $2 RETURNING COALESCE(total, 0)");
         cmd.Parameters.AddWithValue(id);
         cmd.Parameters.AddWithValue(poste);
+        return await cmd.ExecuteScalarAsync(ct) as decimal?;
+    }
+
+    public async Task<decimal?> LibererAsync(long id, string posteTenant, CancellationToken ct = default)
+    {
+        // Seulement si la réservation court encore ET est toujours celle de ce poste (un autre poste n'a pas pu la prendre entre-temps)
+        await using var cmd = db.CreateCommand("""
+            UPDATE panier_attente a SET reprise_poste = NULL, reprise_jusqua = NULL, reprise_depuis = NULL
+            WHERE a.id = $1 AND a.reprise_poste = $2 AND a.reprise_jusqua >= now() RETURNING COALESCE(a.total, 0)
+            """);
+        cmd.Parameters.AddWithValue(id);
+        cmd.Parameters.AddWithValue(posteTenant);
         return await cmd.ExecuteScalarAsync(ct) as decimal?;
     }
 

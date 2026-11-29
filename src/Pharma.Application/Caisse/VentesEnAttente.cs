@@ -12,9 +12,15 @@ public sealed record MotifAttente(string Code, string? Texte, IReadOnlyList<Prod
 /// <summary>
 /// Vente mise en attente sur la caisse d'un poste. Contenu : panier du poste (JSON), recalculé à la reprise.
 /// Motif : texte affiché (null : mise en attente automatique ou antérieure au script 094). Poste : celui de la mise en attente.
+/// RepriseSur / RepriseDepuis (scripts 176 et 177) : poste qui la tient ouverte et heure de la reprise, tant que la réservation court
+/// (null : libre).
 /// </summary>
 public sealed record VenteEnAttente(long Id, string Libelle, int Lignes, decimal Total, string Employe, DateTime CreeLe,
-    string? Motif = null, IReadOnlyList<ProduitDu>? ProduitsDus = null, string? Poste = null);
+    string? Motif = null, IReadOnlyList<ProduitDu>? ProduitsDus = null, string? Poste = null, string? RepriseSur = null, DateTime? RepriseDepuis = null)
+{
+    /// <summary>Reprise sur un poste (réservation en cours) : grisée sur les autres postes, ni reprise ni annulation.</summary>
+    public bool EnCours => RepriseSur is not null;
+}
 
 public interface IVentesEnAttente
 {
@@ -22,9 +28,14 @@ public interface IVentesEnAttente
     Task<IReadOnlyList<VenteEnAttente>> ListerAsync(string poste, CancellationToken ct = default);
     /// <summary>
     /// Ventes en attente de tous les postes (2026-11-29 : reprises depuis n'importe quel poste), poste d'origine renseigné ; une vente
-    /// reprise (réservée, script 176) n'y figure pas tant que sa réservation court.
+    /// reprise (réservée, script 176) y figure avec RepriseSur et RepriseDepuis tant que sa réservation court (script 177).
     /// </summary>
     Task<IReadOnlyList<VenteEnAttente>> ListerToutesAsync(CancellationToken ct = default);
+    /// <summary>
+    /// « Libérer » (titulaire, 2026-11-29) : réservation levée, la vente redevient libre partout ; seulement si la réservation court et
+    /// est toujours celle de posteTenant. Total du panier, ou null sinon.
+    /// </summary>
+    Task<decimal?> LibererAsync(long id, string posteTenant, CancellationToken ct = default);
     /// <summary>
     /// Mise en attente. maxParPoste : borne garantie par le serveur de données (verrou par poste : deux envois simultanés ne dépassent jamais
     /// la borne) ; refus si le poste en a déjà autant. repriseDe (script 176) : vente reprise par ce poste, remise en attente sur la même
@@ -59,22 +70,29 @@ public interface IVentesEnAttente
 /// Annulation (× de la liste, avec confirmation) : depuis n'importe quel poste, jamais pendant une reprise. La borne de 20 reste par poste.
 /// </summary>
 public sealed class GererVentesEnAttente(IVentesEnAttente attente, Surveillance.ISurveillance? surveillance = null, Surveillance.Surveiller? surveiller = null,
-    Referentiels.MotifsActifs? motifs = null, Commun.IJournal? journal = null)
+    Referentiels.MotifsActifs? motifs = null, Commun.IJournal? journal = null, ISignauxCaisse? signaux = null, PostesEnMarche? enMarche = null)
 {
     public const int MaxParPoste = 20;
     /// <summary>Journal des actions sensibles (Administration › Caisse, filtrable par employé) : vente en attente annulée (2026-11-29).</summary>
     public const string ActionAnnulee = "vente_attente_annulee";
+    /// <summary>Journal des actions sensibles : vente en cours sur un poste éteint ou planté, libérée par le titulaire (2026-11-29).</summary>
+    public const string ActionLiberee = "vente_attente_liberee";
     /// <summary>Réservation d'une vente reprise (décision du titulaire du 2026-11-29 : 15 minutes), prolongée par le poste tant qu'elle est ouverte.</summary>
     public static readonly TimeSpan DureeReservation = TimeSpan.FromMinutes(15);
     public static readonly string MessageTropDAttente = $"Déjà {MaxParPoste} ventes en attente sur ce poste : reprenez-en ou supprimez-en une.";
     public const int TailleMax = 200_000;
     public const int MaxProduitsDus = 50;
 
-    /// <summary>Ventes en attente de tous les postes (le poste qui demande doit être connu).</summary>
-    public Task<IReadOnlyList<VenteEnAttente>> ListerAsync(string? poste, CancellationToken ct = default)
+    /// <summary>
+    /// Ventes en attente de tous les postes (le poste qui demande doit être connu). Une vente en cours sur un AUTRE poste y figure
+    /// (grisée à l'écran, « En cours sur … depuis … », décision du titulaire du 2026-11-29) ; celle que ce poste tient ouverte n'y figure pas
+    /// (elle est dans son panier).
+    /// </summary>
+    public async Task<IReadOnlyList<VenteEnAttente>> ListerAsync(string? poste, CancellationToken ct = default)
     {
-        PosteCaisse.Exiger(poste);
-        return attente.ListerToutesAsync(ct);
+        var p = PosteCaisse.Exiger(poste);
+        return (await attente.ListerToutesAsync(ct))
+            .Where(v => !string.Equals(v.RepriseSur?.Trim(), p, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     /// <summary>
@@ -93,8 +111,13 @@ public sealed class GererVentesEnAttente(IVentesEnAttente attente, Surveillance.
         // données, sous verrou du poste (EnregistrerAsync)
         if ((await attente.ListerAsync(p, ct)).Count(v => v.Id != repriseDe) >= MaxParPoste) throw new RegleMetierException(MessageTropDAttente);
         var nom = string.IsNullOrWhiteSpace(libelle) ? "Vente en attente" : libelle.Trim();
-        return await attente.EnregistrerAsync(p, utilisateurId, nom.Length > 80 ? nom[..80] : nom, lignes, total, contenu, motif, ct, MaxParPoste, repriseDe);
+        var id = await attente.EnregistrerAsync(p, utilisateurId, nom.Length > 80 ? nom[..80] : nom, lignes, total, contenu, motif, ct, MaxParPoste, repriseDe);
+        Signaler();
+        return id;
     }
+
+    // Flux des postes : la liste a changé (aucune donnée envoyée) ; une erreur d'envoi ne fait jamais échouer l'action
+    private void Signaler(string sorte = SortesSignal.Attentes) => signaux?.Signaler(sorte);
 
     private async Task<MotifAttente?> MotifAsync(string? code, string? texte, IReadOnlyList<ProduitDu>? dus, CancellationToken ct)
     {
@@ -113,9 +136,13 @@ public sealed class GererVentesEnAttente(IVentesEnAttente attente, Surveillance.
     /// Reprise depuis n'importe quel poste (2026-11-29) : la vente est réservée à ce poste (script 176) ; réservation atomique : deux
     /// postes ne reprennent jamais la même vente.
     /// </summary>
-    public async Task<string> ReprendreAsync(long id, string? poste, CancellationToken ct = default) =>
-        await attente.ReprendreAsync(id, PosteCaisse.Exiger(poste), DureeReservation, ct)
-        ?? throw new RegleMetierException("Cette vente en attente n’existe plus (déjà reprise par un collègue ?).");
+    public async Task<string> ReprendreAsync(long id, string? poste, CancellationToken ct = default)
+    {
+        var contenu = await attente.ReprendreAsync(id, PosteCaisse.Exiger(poste), DureeReservation, ct)
+            ?? throw new RegleMetierException("Cette vente en attente n’existe plus (déjà reprise par un collègue ?).");
+        Signaler();
+        return contenu;
+    }
 
     /// <summary>Réservation prolongée par le poste qui tient la vente ouverte ; false si ce poste ne la tient plus.</summary>
     public Task<bool> ProlongerAsync(long id, string? poste, CancellationToken ct = default) =>
@@ -131,6 +158,7 @@ public sealed class GererVentesEnAttente(IVentesEnAttente attente, Surveillance.
         var p = PosteCaisse.Exiger(poste);
         if (annulee && utilisateurId <= 0) throw new RegleMetierException("Annulation d’une vente en attente : employé inconnu.");
         if (await attente.TerminerAsync(id, p, ct) is not { } total) return false;
+        Signaler();
         if (annulee) await InscrireAnnulationAsync(utilisateurId, p, id, total, "dernier_produit_retire",
             $"vente en attente n° {id} reprise puis annulée (dernier produit retiré)", ct);
         return true;
@@ -158,6 +186,44 @@ public sealed class GererVentesEnAttente(IVentesEnAttente attente, Surveillance.
         if (utilisateurId <= 0) throw new RegleMetierException("Abandon d’une vente en attente : employé inconnu.");
         var p = PosteCaisse.Exiger(poste);
         var total = await attente.SupprimerAsync(id, p, ct) ?? throw new RegleMetierException("Cette vente en attente n’existe plus ou vient d’être reprise sur un poste.");
+        Signaler();
         await InscrireAnnulationAsync(utilisateurId, p, id, total, "liste", $"vente en attente n° {id} annulée depuis la liste", ct);
     }
+
+    /// <summary>Sans aucun signe du poste depuis ce délai (ni requête, ni flux ouvert), il est tenu pour éteint ou planté.</summary>
+    public static readonly TimeSpan AbsenceAvantLiberation = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// « Libérer » (titulaire seulement, contrôlé par la route ; décision du 2026-11-29) : une vente en cours sur un poste éteint ou planté
+    /// redevient libre partout tout de suite, sans attendre la fin de la réservation. Refusé si ce poste est en marche (requête ou flux
+    /// d'événements depuis moins de <see cref="AbsenceAvantLiberation"/>) : il pourrait être en train de l'encaisser, et une vente libérée
+    /// puis reprise ailleurs serait encaissée deux fois. Inscrit au journal des actions sensibles.
+    /// </summary>
+    public async Task LibererAsync(long id, string? poste, long utilisateurId, CancellationToken ct = default)
+    {
+        if (utilisateurId <= 0) throw new RegleMetierException("Libération d’une vente en attente : employé inconnu.");
+        var p = PosteCaisse.Exiger(poste);
+        var vente = (await attente.ListerToutesAsync(ct)).FirstOrDefault(v => v.Id == id)
+            ?? throw new RegleMetierException("Cette vente en attente n’existe plus.");
+        if (vente.RepriseSur is not { } tenant)
+            throw new RegleMetierException("Cette vente n’est plus en cours sur un poste : elle se reprend normalement.");
+        if (enMarche is null || enMarche.EnMarche(tenant, AbsenceAvantLiberation))
+            throw new RegleMetierException($"Le poste {tenant} est en marche : la vente y est peut-être en cours d’encaissement. "
+                + "Libérez-la seulement si ce poste est éteint ou planté (aucun signe depuis 2 minutes), ou remettez-la en attente depuis ce poste.");
+        var total = await attente.LibererAsync(id, tenant, ct)
+            ?? throw new RegleMetierException("Cette vente vient de changer sur un autre poste : la liste est relue.");
+        Signaler();
+        if (journal is not null)
+            await journal.EcrireAsync(utilisateurId, ActionLiberee, "panier_attente", id,
+                new Dictionary<string, object?> { ["poste"] = p, ["poste_tenant"] = tenant, ["montant"] = total }, null, ct);
+    }
+}
+
+/// <summary>
+/// Poste en marche, vu par CE serveur : une requête depuis moins de la fenêtre (<see cref="ActivitePostes"/>, la barre d'état appelle toutes
+/// les 15 s), ou un flux d'événements ouvert (<see cref="DiffuseurCaisse"/>). Garde-fou de « Libérer ».
+/// </summary>
+public sealed class PostesEnMarche(ActivitePostes activite, DiffuseurCaisse diffuseur)
+{
+    public bool EnMarche(string poste, TimeSpan fenetre) => diffuseur.EstAbonne(poste) || activite.VuDepuis(poste, fenetre);
 }

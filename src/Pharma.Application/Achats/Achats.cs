@@ -396,7 +396,7 @@ public sealed record SaisieReception(
 /// Le SHP de chaque ligne, s'il n'est pas saisi, suit la liste du produit (RegleShp).
 /// </summary>
 public sealed class Receptionner(IAchats achats, IPermissionService droits, IHorloge horloge, IJournal journal, VerificationCodeComptoir? codesComptoir = null,
-    ModeReception? mode = null)
+    ModeReception? mode = null, Caisse.ISignauxCaisse? signaux = null)
 {
     public async Task<ReceptionEnregistree> ExecuterAsync(SaisieReception s, long utilisateurId, CancellationToken ct = default)
     {
@@ -492,6 +492,8 @@ public sealed class Receptionner(IAchats achats, IPermissionService droits, IHor
         var r = await achats.ReceptionnerAsync(new NouvelleReception(
             s.FournisseurId, s.CommandeId, s.NumeroBl!.Trim(), string.IsNullOrWhiteSpace(s.NumeroFacture) ? null : s.NumeroFacture.Trim(),
             lignes, tva, ttc, utilisateurId, totaux, comptageId, manquants, s.DateFacture), ct);
+        // Flux des postes (2026-11-29) : livraison entrée en stock, l'alerte « produit redevenu disponible » est relue tout de suite
+        signaux?.Signaler(Caisse.SortesSignal.Dispo);
         await journal.EcrireAsync(utilisateurId, "reception", "reception", r.ReceptionId,
             new Dictionary<string, object?>
             {

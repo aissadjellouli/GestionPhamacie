@@ -159,8 +159,9 @@ public class CaisseOrdonnanceRepliableTests
         // Liste : ventes signalées en tête et mises en avant, produit nommé
         Assert.Contains("@{ var dusDispo = VentesSignalees(attentes, alertesDispo); }", caisse);
         Assert.Contains("@foreach (var v in OrdreAttentes(attentes, dusDispo.Keys))", caisse);
-        Assert.Contains("<div class=\"vente-attente @(dusDispo.ContainsKey(v.Id) ? \"signalee\" : null)\">", caisse);
-        Assert.Contains("return attentes.OrderByDescending(v => s.Contains(v.Id));", caisse);
+        Assert.Contains("<div class=\"vente-attente @(dusDispo.ContainsKey(v.Id) ? \"signalee\" : null) @(v.EnCours ? \"en-cours\" : null)\">", caisse);
+        // Vente en cours sur un autre poste (2026-11-29) : en bas, après les ventes signalées
+        Assert.Contains("return attentes.OrderBy(v => v.EnCours).ThenByDescending(v => s.Contains(v.Id));", caisse);
         // Pastille « ventes en attente » de la barre : ouvre la liste
         Assert.Contains("\"caisse?attentes=1\"", Lire("Pharma.Desktop", "Services", "PastillesBarre.cs"));
         Assert.Contains("if (Attentes == 1) (attentesOuvertes, nettoyerAdresseAttentes) = (true, true);", caisse);

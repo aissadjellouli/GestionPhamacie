@@ -168,6 +168,12 @@ public static class DependencyInjection
         services.AddScoped<Securite.ChoisirAffichage>();
         services.AddScoped<Securite.LireAffichage>();
         services.AddScoped<Caisse.GererVentesEnAttente>();
+        // Flux d'événements des postes (2026-11-29) : signaux sans donnée, activité des postes (garde-fou de « Libérer »)
+        services.AddSingleton<Caisse.DiffuseurCaisse>();
+        services.AddSingleton<Caisse.ISignauxCaisse>(sp => sp.GetRequiredService<Caisse.DiffuseurCaisse>());
+        services.AddSingleton<Caisse.ActivitePostes>();
+        services.AddSingleton<Caisse.PostesEnMarche>();
+        services.AddSingleton<Caisse.GuetteurSignaux>();
         services.AddScoped<Caisse.GererEtatIntermediaire>();
         services.AddScoped<Achats.GererReceptionsEnAttente>();
         services.AddScoped<Securite.VerificationCodeComptoir>();

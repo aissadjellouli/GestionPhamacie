@@ -795,7 +795,12 @@ public sealed record AffichageDto(string Affichage);
 /// <summary>Motif : texte du motif de mise en attente (null : automatique ou ancienne) ; ProduitsDus : motif « produit manquant ».</summary>
 /// <summary>Vente en attente ; Poste : poste de la mise en attente ; AutrePoste : mise en attente sur un autre poste que celui qui lit (2026-11-29).</summary>
 public sealed record VenteEnAttenteDto(long Id, string Libelle, int Lignes, decimal Total, string Employe, DateTime CreeLe,
-    string? Motif = null, IReadOnlyList<ProduitDuDto>? ProduitsDus = null, string? Poste = null, bool AutrePoste = false);
+    string? Motif = null, IReadOnlyList<ProduitDuDto>? ProduitsDus = null, string? Poste = null, bool AutrePoste = false,
+    string? RepriseSur = null, DateTime? RepriseDepuis = null)
+{
+    /// <summary>En cours sur un autre poste (scripts 176 et 177) : grisée, « En cours sur … depuis … », ni reprise ni annulation.</summary>
+    public bool EnCours => RepriseSur is not null;
+}
 
 /// <summary>
 /// Contenu : panier du poste en JSON (PanierAttenteDto), rendu tel quel à la reprise. Motif (script 094) : obligatoire au bouton « Attente »,

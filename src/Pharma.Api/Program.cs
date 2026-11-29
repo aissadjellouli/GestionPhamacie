@@ -185,6 +185,8 @@ if (!veille)
     builder.Services.AddHostedService<ScellementMensuelRegistre>();
     builder.Services.AddHostedService<ClotureFiscaleMensuelle>();
     builder.Services.AddHostedService<SerialisationHorsLigne>();
+    // Flux des postes (2026-11-29) : guetteur des signaux, lecture seule (gardé sur un serveur écarté, absent en veille : flux refusé)
+    builder.Services.AddHostedService<Pharma.Api.Taches.GuetteurSignauxTache>();
 }
 // Serveur écarté (lecture seule) : les tâches de fond qui écrivent sont arrêtées, relancées à la levée ; sauvegardes et surveillance du 2e serveur restent en marche
 TacheSuspendueSiEcarte.Envelopper(builder.Services, typeof(Pharma.Api.Taches.EnvoiSynchronisation), typeof(Pharma.Api.Taches.SurveillanceSynchronisation),

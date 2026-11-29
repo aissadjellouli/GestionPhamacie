@@ -528,6 +528,10 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public async Task<string?> SupprimerVenteEnAttenteAsync(long id) =>
         (await EnvoyerCorpsAsync<object?, object>(HttpMethod.Delete, $"api/caisse/attente/{id}", null)).Item2;
 
+    /// <summary>« Libérer » une vente en cours sur un poste éteint ou planté (titulaire, 2026-11-29) ; message du refus, sinon null.</summary>
+    public async Task<string?> LibererVenteEnAttenteAsync(long id) =>
+        (await EnvoyerCorpsAsync<object?, object>(HttpMethod.Post, $"api/caisse/attente/{id}/liberer", null)).Item2;
+
     public Task<(TicketDto?, string?)> TicketAsync(long venteId) => GetAsync<TicketDto?>($"api/caisse/ventes/{venteId}/ticket", null);
 
     // ---- Registre des psychotropes ---------------------------------------------

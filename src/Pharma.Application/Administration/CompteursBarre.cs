@@ -75,6 +75,16 @@ public sealed class MemoireCompteursBarre(IHorloge horloge)
         return false;
     }
 
+    /// <summary>Tout oublier : un signal du flux des postes (vente en attente, réception…) rend les compteurs gardés faux.</summary>
+    public void Vider()
+    {
+        lock (verrou)
+        {
+            officine = null;
+            postes.Clear();
+        }
+    }
+
     public void GarderPoste(string poste, int nombre)
     {
         lock (verrou)
@@ -101,6 +111,29 @@ public sealed class ConsulterCompteursBarre(IVentesEnAttente ventesEnAttente, ID
             && !liste.Contains(Permissions.AchatsRegler))
             return CompteursBarre.Rien;
 
+        var officine = await LireOfficineAsync(ct);
+
+        var enAttente = 0;
+        if (!string.IsNullOrWhiteSpace(poste) && liste.Contains(Permissions.CaisseVendre))
+        {
+            var p = poste.Trim();
+            if (!memoire.LirePoste(p, out enAttente))
+            {
+                // Tous les postes (2026-11-29) : une vente en attente se reprend depuis n'importe quel poste ; une vente en cours sur un
+                // poste (reprise, script 177) ne compte pas (décision du titulaire du 2026-11-29, Q7)
+                enAttente = await LireAsync("ventes en attente", async () => (await ventesEnAttente.ListerToutesAsync(ct)).Count(v => !v.EnCours));
+                memoire.GarderPoste(p, enAttente);
+            }
+        }
+        return RegleCompteursBarre.Filtrer(officine with { VentesEnAttente = enAttente }, liste, titulaire);
+    }
+
+    /// <summary>
+    /// Compteurs de l'officine, identiques pour tous les postes, sans filtre de droits (ventes en attente à 0) : gardés 30 s ; lus aussi
+    /// par le guetteur des signaux (toutes les 30 s), qui ne prévient les postes que s'ils ont changé.
+    /// </summary>
+    public async Task<CompteursBarre> LireOfficineAsync(CancellationToken ct = default)
+    {
         if (!memoire.LireOfficine(out var officine))
         {
             officine = new CompteursBarre(0,
@@ -115,19 +148,7 @@ public sealed class ConsulterCompteursBarre(IVentesEnAttente ventesEnAttente, ID
                     (await integrite.DernieresVerificationsAsync(ct)).Any(v => v.Statut != VerifierIntegrite.Ok) ? 1 : 0) > 0);
             memoire.GarderOfficine(officine);
         }
-
-        var enAttente = 0;
-        if (!string.IsNullOrWhiteSpace(poste) && liste.Contains(Permissions.CaisseVendre))
-        {
-            var p = poste.Trim();
-            if (!memoire.LirePoste(p, out enAttente))
-            {
-                // Tous les postes (2026-11-29) : une vente en attente se reprend depuis n'importe quel poste
-                enAttente = await LireAsync("ventes en attente", async () => (await ventesEnAttente.ListerToutesAsync(ct)).Count);
-                memoire.GarderPoste(p, enAttente);
-            }
-        }
-        return RegleCompteursBarre.Filtrer(officine with { VentesEnAttente = enAttente }, liste, titulaire);
+        return officine;
     }
 
     private async Task<int> LireAsync(string quoi, Func<Task<int>> lire)

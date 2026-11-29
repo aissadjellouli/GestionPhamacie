@@ -12,6 +12,7 @@
 @inject RemboursementsTiroir Remboursements
 @inject VigiePoste Bascule
 @inject PanierBascule Panier
+@inject EcouteCaisse Ecoute
 
 @* Écran fixe (docs/charte-graphique.md) : colonne d'actions de caisse à gauche (NavCaisse), une partie à la fois dans l'adresse :
    la vente (caisse), l'annulation ou le retour (caisse?rubrique=annulation), le règlement d'un crédit (caisse?rubrique=credit).
@@ -381,7 +382,7 @@
                         @if (attentes.Count > 0)
                         {
                             <button type="button" class="btn bouton-attentes" aria-expanded="@(attentesOuvertes ? "true" : "false")" @onclick="BasculerAttentesAsync">
-                                En attente (@attentes.Count)
+                                En attente (@NombreLibres(attentes))
                                 @if (alertesDispo is { VentesEnAttente.Count: > 0 } adp)
                                 {
                                     @* Pastille (2026-11-28) : produits dus redevenus disponibles, même bandeau masqué *@
@@ -399,8 +400,13 @@
                                 @foreach (var v in OrdreAttentes(attentes, dusDispo.Keys))
                                 {
                                     @* Vente dont un produit dû est redevenu disponible (2026-11-29) : en tête, mise en avant, produit nommé *@
-                                    <div class="vente-attente @(dusDispo.ContainsKey(v.Id) ? "signalee" : null)">
+                                    <div class="vente-attente @(dusDispo.ContainsKey(v.Id) ? "signalee" : null) @(v.EnCours ? "en-cours" : null)">
                                         <span>
+                                            @if (v.EnCours)
+                                            {
+                                                @* Reprise sur un autre poste (scripts 176 et 177, décision du 2026-11-29) : grisée, ni reprise ni annulation *@
+                                                <span class="en-cours-sur" role="status">⏵ @TexteEnCours(v, DateTime.Today)</span><br />
+                                            }
                                             @if (dusDispo.TryGetValue(v.Id, out var dispos))
                                             {
                                                 <span class="dispo-signale" role="status">● @string.Join(", ", dispos) @(dispos.Count > 1 ? "redevenus disponibles" : "redevenu disponible")</span><br />
@@ -417,7 +423,22 @@
                                                 </ul>
                                             }
                                         </span>
-                                        @if (aAbandonner == v.Id)
+                                        @if (v.EnCours)
+                                        {
+                                            @if (Session.A("role.titulaire") && aLiberer == v.Id)
+                                            {
+                                                <span class="detail">@($"Libérer ? Seulement si {v.RepriseSur} est éteint ou planté.")</span>
+                                                <button type="button" class="lien-bouton danger" disabled="@enCours" @onclick="() => LibererAsync(v)">Oui, libérer</button>
+                                                <button type="button" class="lien-bouton" @onclick="() => aLiberer = null">Non</button>
+                                            }
+                                            else if (Session.A("role.titulaire"))
+                                            {
+                                                @* « Libérer » (titulaire) : poste éteint ou planté, la vente redevient libre partout sans attendre 15 minutes *@
+                                                <button type="button" class="btn" disabled="@enCours" title="@($"Le poste {v.RepriseSur} est éteint ou planté : rendre la vente libre tout de suite")"
+                                                        @onclick="() => aLiberer = v.Id">Libérer</button>
+                                            }
+                                        }
+                                        else if (aAbandonner == v.Id)
                                         {
                                             @* Confirmation de l'annulation (2026-11-29) : la vente disparaît de tous les postes *@
                                             <span class="detail">Annuler cette vente ?</span>
@@ -1855,6 +1876,8 @@
         if (Session.A("caisse.vendre")) (alertesDispo, _) = await Api.AlertesDisponibiliteAsync();
         _ = ActualiserAlertesDispoAsync();
         _ = ActualiserAttentesAsync();
+        // Flux du serveur (2026-11-29) : liste et alerte relues dès qu'un poste change une vente en attente ou qu'une livraison entre
+        Ecoute.Signal += SurSignalServeur;
         _ = ProlongerRepriseAsync();
         if (Session.A("caisse.vendre")) _ = SuivreAttenteEncaissementAsync();
         if (aReprendre is { } id) await ReprendreAuRetourAsync(id);
@@ -1932,7 +1955,8 @@
         var resultat = new Dictionary<long, List<string>>();
         if (ad is null || ad.VentesEnAttente.Count == 0) return resultat;
         var produitsDispo = ad.VentesEnAttente.Select(x => x.ProduitId).ToHashSet();
-        foreach (var v in attentes)
+        // Vente en cours sur un autre poste : jamais signalée (l'alerte l'exclut aussi, script 176)
+        foreach (var v in attentes.Where(v => !v.EnCours))
         {
             IReadOnlyList<ProduitDuDto> dus = v.ProduitsDus ?? [];
             var noms = dus.Where(d => produitsDispo.Contains(d.ProduitId)).Select(d => $"{d.Nom} × {d.Quantite}")
@@ -1943,11 +1967,25 @@
         return resultat;
     }
 
-    /// <summary>Liste « En attente » : ventes signalées (produit dû redevenu disponible) en tête, ordre d'origine gardé sinon.</summary>
+    /// <summary>
+    /// Liste « En attente » : ventes signalées (produit dû redevenu disponible) en tête, ventes en cours sur un autre poste en bas
+    /// (2026-11-29), ordre d'origine gardé sinon.
+    /// </summary>
     internal static IEnumerable<VenteEnAttenteDto> OrdreAttentes(IEnumerable<VenteEnAttenteDto> attentes, IEnumerable<long> signalees)
     {
         var s = signalees.ToHashSet();
-        return attentes.OrderByDescending(v => s.Contains(v.Id));
+        return attentes.OrderBy(v => v.EnCours).ThenByDescending(v => s.Contains(v.Id));
+    }
+
+    /// <summary>Ventes libres (compteur « En attente (n) ») : celles en cours sur un autre poste ne comptent pas (décision du 2026-11-29, Q7).</summary>
+    internal static int NombreLibres(IEnumerable<VenteEnAttenteDto> attentes) => attentes.Count(v => !v.EnCours);
+
+    /// <summary>« En cours sur CAISSE 2 depuis 14:05 » (heure locale du poste ; « le 28/11 à 14:05 » si ce n'est pas aujourd'hui).</summary>
+    internal static string TexteEnCours(VenteEnAttenteDto v, DateTime aujourdhui)
+    {
+        if (v.RepriseDepuis is not { } depuis) return $"En cours sur {v.RepriseSur}";
+        var l = depuis.Kind == DateTimeKind.Local ? depuis : depuis.ToLocalTime();
+        return $"En cours sur {v.RepriseSur} depuis {(l.Date == aujourdhui.Date ? l.ToString("HH:mm") : l.ToString("'le' dd/MM 'à' HH:mm"))}";
     }
 
     /// <summary>Texte du bandeau masqué par ✕ (2026-11-28) : il reparaît dès que ce texte change (autre produit, autre vente, patients).</summary>
@@ -3782,26 +3820,69 @@
         await OuvrirAttentesAsync();
     }
 
-    /// <summary>Liste « En attente » relue toutes les 30 secondes tant que la Caisse est ouverte (compteur à jour d'un poste à l'autre).</summary>
+    /// <summary>
+    /// Liste « En attente » relue toutes les 30 secondes tant que la Caisse est ouverte (compteur à jour d'un poste à l'autre) ; toutes les
+    /// 60 secondes quand le flux du serveur est ouvert : ses signaux la relisent déjà aussitôt (décision du titulaire du 2026-11-29, Q2).
+    /// </summary>
     public static readonly TimeSpan IntervalleAttentes = TimeSpan.FromSeconds(30);
+
+    /// <summary>Relecture de secours due à ce tour de 30 s : chaque tour sans le flux, un tour sur deux avec.</summary>
+    internal static bool RelectureAttentesDue(int tour, bool fluxActif) => !fluxActif || tour % 2 == 0;
 
     private async Task ActualiserAttentesAsync()
     {
         using var minuterie = new PeriodicTimer(IntervalleAttentes);
+        var tour = 0;
         try
         {
             while (await minuterie.WaitForNextTickAsync(arretAlertesDispo.Token))
             {
-                if (enCours || !Session.A("caisse.vendre")) continue;
-                try
-                {
-                    var (liste, e) = await Api.VentesEnAttenteAsync();
-                    if (e is null && !arretAlertesDispo.IsCancellationRequested) await InvokeAsync(() => { attentes = liste; StateHasChanged(); });
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException) { }
+                if (enCours || !Session.A("caisse.vendre") || !RelectureAttentesDue(++tour, Ecoute.Actif)) continue;
+                await RelireAttentesSansErreurAsync(alerte: false);
             }
         }
         catch (OperationCanceledException) { }
+    }
+
+    /// <summary>Relecture discrète (relecture de secours, signal du serveur) : une erreur de lecture garde la liste et le message affichés.</summary>
+    private async Task RelireAttentesSansErreurAsync(bool alerte)
+    {
+        try
+        {
+            var (liste, e) = await Api.VentesEnAttenteAsync();
+            if (e is not null || arretAlertesDispo.IsCancellationRequested) return;
+            var a = alerte && await Api.AlertesDisponibiliteAsync() is (var lue, null) ? lue : null;
+            await InvokeAsync(() =>
+            {
+                attentes = liste;
+                if (a is not null) alertesDispo = a;
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException) { }
+    }
+
+    private int signalServeurEnCours;
+
+    /// <summary>
+    /// Signal du flux du serveur (2026-11-29) : « attentes » ou « dispo » relisent la liste et l'alerte « produit redevenu disponible » ;
+    /// plusieurs signaux d'un coup ne donnent qu'une relecture, 300 ms après le premier ; rien pendant un encaissement (la relecture de
+    /// secours rattrape).
+    /// </summary>
+    private void SurSignalServeur(string sorte)
+    {
+        if (sorte is not ("attentes" or "dispo") || !Session.A("caisse.vendre")) return;
+        if (Interlocked.Exchange(ref signalServeurEnCours, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(300, arretAlertesDispo.Token);
+                Volatile.Write(ref signalServeurEnCours, 0);
+                if (!enCours) await RelireAttentesSansErreurAsync(alerte: true);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException) { }
+        });
     }
 
     private async Task ChargerAttentesAsync()
@@ -3997,8 +4078,25 @@
     private async Task AbandonnerAsync(VenteEnAttenteDto v)
     {
         aAbandonner = null;
-        erreurAttente = await Api.SupprimerVenteEnAttenteAsync(v.Id);
+        var e = await Api.SupprimerVenteEnAttenteAsync(v.Id);
+        // Liste relue, puis message du refus gardé (le rechargement ne l'efface pas)
         await ChargerAttentesAsync();
+        if (e is not null) erreurAttente = e;
+    }
+
+    /// <summary>Vente en cours sur un autre poste dont « Libérer » est demandé (confirmation affichée).</summary>
+    private long? aLiberer;
+
+    /// <summary>
+    /// « Libérer » (titulaire, 2026-11-29) : la vente en cours sur un poste éteint ou planté redevient libre partout ; le serveur refuse si
+    /// ce poste est en marche (message affiché). Inscrit au journal des actions sensibles par le serveur.
+    /// </summary>
+    private async Task LibererAsync(VenteEnAttenteDto v)
+    {
+        aLiberer = null;
+        var e = await Api.LibererVenteEnAttenteAsync(v.Id);
+        await ChargerAttentesAsync();
+        if (e is not null) erreurAttente = e;
     }
 
     /// <summary>
@@ -4088,6 +4186,7 @@
         Bascule.Change -= SurBascule;
         Panier.Desabonner(MettreDeCoteBasculeAsync);
         Session.OublierAvantChangement(LaisserAuSuivantAsync);
+        Ecoute.Signal -= SurSignalServeur;
         // Actualisation du bandeau « produit redevenu disponible » arrêtée (2026-11-16)
         arretAlertesDispo.Cancel();
         arretAlertesDispo.Dispose();
