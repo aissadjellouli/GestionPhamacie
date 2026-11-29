@@ -502,6 +502,16 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
         var note = section.AddParagraph("Merci de votre visite.");
         note.Format.SpaceBefore = Unit.FromPoint(6);
         note.Format.Alignment = ParagraphAlignment.Center;
+        // Pharmacie de garde du jour (lot RSG) : mêmes lignes que le ticket imprimé ; la première est le titre
+        var premiere = true;
+        foreach (var ligne in t.Garde ?? [])
+        {
+            var g = section.AddParagraph(ligne);
+            g.Format.Alignment = ParagraphAlignment.Center;
+            g.Format.SpaceBefore = Unit.FromPoint(premiere ? 8 : 0);
+            g.Format.Font.Bold = premiere;
+            premiere = false;
+        }
         return doc;
     }
 

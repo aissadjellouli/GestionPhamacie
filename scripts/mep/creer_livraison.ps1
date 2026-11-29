@@ -152,7 +152,6 @@ $scriptsLivres = @(
     "mep\migrer-secrets-serveur.ps1"
     "mep\passer-api-compte-service.ps1"
     "mep\mettre_a_jour_base_officine.ps1"
-    "mep\outils_mep.ps1"
     "second-serveur\autoriser-lecture-copie-ged.ps1"
     "second-serveur\basculer-second-serveur.ps1"
     "second-serveur\commun.ps1"

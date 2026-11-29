@@ -48,7 +48,7 @@
     aucune phrase de passe, et affiche ce qui serait fait.
 
 .PARAMETER DossierApi
-    Dossier d'installation de l'API (là où se trouve Pharma.Api.exe). Modes PRINCIPAL et -Importer.
+    Dossier d'installation de l'API (là où se trouve Tracodex.Api.exe). Modes PRINCIPAL et -Importer.
 
 .PARAMETER DossierExport
     Dossier où écrire autorite-pharmacie.crt (public) et l'empreinte, par exemple la clé USB des postes (E:\). Créé s'il
@@ -86,19 +86,19 @@
     Mode : importer l'autorité depuis le PFX du coffre (-FichierSauvegardeAutorite).
 
 .EXAMPLE
-    .\certificat_https.ps1 -DossierApi "C:\Program Files\PharmaOfficine\Api" -DossierExport E:\ -FichierSauvegardeAutorite F:\autorite-pharmacie.pfx -PareFeu
+    .\certificat_https.ps1 -DossierApi "C:\Program Files\Tracodex\Api" -DossierExport E:\ -FichierSauvegardeAutorite F:\autorite-pharmacie.pfx -PareFeu
 
 .EXAMPLE
     .\certificat_https.ps1 -CertificatPourAutrePc -NomsAutrePc SECOURS -AdressesAutrePc 192.168.1.30 -FichierCertificat E:\certificat-secours.pfx
 
 .EXAMPLE
-    .\certificat_https.ps1 -Importer -FichierCertificat E:\certificat-secours.pfx -DossierApi "C:\Program Files\PharmaOfficine\Api" -PareFeu
+    .\certificat_https.ps1 -Importer -FichierCertificat E:\certificat-secours.pfx -DossierApi "C:\Program Files\Tracodex\Api" -PareFeu
 
 .EXAMPLE
     .\certificat_https.ps1 -RestaurerAutorite -FichierSauvegardeAutorite F:\autorite-pharmacie.pfx
 
 .EXAMPLE
-    .\certificat_https.ps1 -DossierApi "C:\Program Files\PharmaOfficine\Api" -DossierExport E:\ -PareFeu -WhatIf
+    .\certificat_https.ps1 -DossierApi "C:\Program Files\Tracodex\Api" -DossierExport E:\ -PareFeu -WhatIf
 #>
 [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = "Principal")]
 param(
@@ -146,6 +146,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $simulation = [bool]$WhatIfPreference
+# NOMS DE CERTIFICATS : ne pas renommer en Tracodex (décision du 2026-11-29). Les certificats déjà créés portent ces sujets, lus par Kestrel et retrouvés dans les magasins Windows ;
+# les renommer ferait perdre l'autorité installée sur les postes. Seul le nom visible du produit change (règle de pare-feu, service, dossiers).
 $sujetAutorite = "CN=PharmaOfficine Autorite pharmacie"
 $sujetAutoriteAncienne = "CN=PharmaOfficine Autorite locale"   # version « une autorité par PC » : détectée, jamais supprimée
 $sujetServeur = "CN=PharmaOfficine Mobile"                      # le sujet lu par Kestrel (appsettings.Https.json)
@@ -338,8 +340,8 @@ function Write-ConfigurationApi {
 
 function Set-ReglePareFeu {
     if ($PareFeu) {
-        $nom = "PharmaOfficine API (https $PortHttps)"
-        $anciennes = @(Get-NetFirewallRule -DisplayName $nom, "PharmaOfficine scanner mobile (https $PortHttps)" -ErrorAction SilentlyContinue)
+        $nom = "Tracodex API (https $PortHttps)"
+        $anciennes = @(Get-NetFirewallRule -DisplayName $nom, "PharmaOfficine API (https $PortHttps)", "PharmaOfficine scanner mobile (https $PortHttps)" -ErrorAction SilentlyContinue)
         if ($simulation) {
             Write-Host "${etiquette}Pare-feu : $($anciennes.Count) règle(s) « $nom » remplacée(s) par une règle unique (port $PortHttps, profil Privé)."
         }
@@ -475,7 +477,7 @@ if ($PSCmdlet.ParameterSetName -eq "Importer") {
     Write-ConfigurationApi
     Set-ReglePareFeu
     Write-Host ""
-    Write-Host "Redémarrez le service « PharmaOfficine API » s'il tourne (sur le 2e serveur et le PC de secours il est arrêté tant qu'il n'y a pas de bascule), puis, après une bascule, ouvrez : https://<nom ou adresse du certificat>:$PortHttps/api/healthcheck"
+    Write-Host "Redémarrez le service « Tracodex API » s'il tourne (sur le 2e serveur et le PC de secours il est arrêté tant qu'il n'y a pas de bascule), puis, après une bascule, ouvrez : https://<nom ou adresse du certificat>:$PortHttps/api/healthcheck"
     Write-Host "Aucune autorité n'a été créée sur ce PC : les postes lui font confiance par l'autorité de la pharmacie déjà installée."
     return
 }
@@ -604,7 +606,7 @@ $adresseEssai = ($noms | Where-Object { $_ -ne "localhost" -and $_ -ne "127.0.0.
 Write-Host ""
 if ($simulation) { Write-Host "Simulation terminée : rien n'a été modifié." }
 else {
-    Write-Host "Redémarrez le service « PharmaOfficine API », puis ouvrez : https://${adresseEssai}:$PortHttps/mobile/"
+    Write-Host "Redémarrez le service « Tracodex API », puis ouvrez : https://${adresseEssai}:$PortHttps/mobile/"
     Write-Host "Copiez le contenu de $DossierExport sur clé USB (jamais par le réseau) et installez le certificat sur chaque poste et téléphone."
     Write-Host "Le PFX de l'autorité ($FichierSauvegardeAutorite, si créé à l'instant) va au coffre, avec sa phrase de passe rangée à part."
 }

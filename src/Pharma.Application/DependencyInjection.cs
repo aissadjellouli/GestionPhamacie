@@ -261,6 +261,8 @@ public static class DependencyInjection
         services.AddScoped<Reprise.DeciderProduitReprise>();
         services.AddScoped<Reprise.ChargerReprise>();
         services.AddScoped<Reprise.AnnulerReprise>();
+        services.AddScoped<Reprise.GenererRapportReprise>();
+        services.AddScoped<Reprise.ConsulterRapportsReprise>();
         services.AddScoped<Reprise.ListerDoublonsImport>();
         services.AddScoped<Reprise.DeciderDoublonImport>();
         services.AddScoped<Reprise.ListerProfilsReprise>();
@@ -338,6 +340,15 @@ public static class DependencyInjection
         // « Mes réseaux » sur le poste (script central 061) : lecture seule, dernière réponse gardée 5 minutes au plus
         services.AddSingleton<Reseau.MemoireMesReseaux>();
         services.AddScoped<Reseau.ConsulterMesReseaux>();
+        // Lot RS4 (script central 062), désactivé par l'interrupteur de l'éditeur : état, recherche dans les réseaux par défaut et d'entraide
+        services.AddSingleton<Reseau.MemoireEtatZone>();
+        services.AddScoped<Reseau.ConsulterEtatZone>();
+        services.AddScoped<Reseau.ChercherZone>();
+        // Pharmacies de garde (lot RSG, script central 063) : lecture au central gardée en mémoire (ticket, afficheur client, écran du poste), rappel de la veille
+        services.AddSingleton<Gardes.MemoireGardes>();
+        services.AddScoped<Gardes.ActualiserGardes>();
+        services.AddScoped<Gardes.ConsulterGardes>();
+        services.AddScoped<Gardes.RappelsGarde>();
         // Synchronisation, lot S6 : chargement complet (activation, demande, réactivation, lots manquants)
         services.AddSingleton<Synchronisation.SuiviChargementSync>();
         services.AddScoped<Synchronisation.ChargementCompletSync>();
@@ -439,6 +450,7 @@ public static class DependencyInjection
         services.AddSingleton<SecondServeur.LimiteAlertesHoraire>();
         services.AddScoped<SecondServeur.RecevoirAlerteInterServeurs>();
         services.AddScoped<SecondServeur.EnregistrerDecisionsBascule>();
+        services.AddScoped<SecondServeur.ConsulterRapportsBascule>();
         services.AddScoped<SecondServeur.ModifierServeurOfficine>();
         services.AddScoped<SecondServeur.ModifierSeuilsReplication>();
         services.AddScoped<SecondServeur.ModifierCopieGed>();

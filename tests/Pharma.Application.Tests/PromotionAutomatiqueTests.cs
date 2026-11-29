@@ -739,4 +739,76 @@ public class PromotionAutomatiqueTests
         Assert.Empty(depot.Lignes);
         Assert.Empty(fichiers.Enregistres);
     }
+
+    // ---- Rapport de bascule (2026-11-29, script 189) ----
+    private sealed class DepotRapports : IRapportsBasculeDepot
+    {
+        public List<(DateTime Decidee, string Cas, int Connus, int Signalants, int Authentifies)> Appels { get; } = [];
+        public bool Echec { get; set; }
+        public Task<RapportDeBascule?> CreerAsync(DateTime decideLeUtc, string cas, int connus, int signalants, int authentifies, CancellationToken ct = default)
+        {
+            if (Echec) throw new InvalidOperationException("base");
+            if (Appels.Any(a => a.Decidee == decideLeUtc && a.Cas == cas)) return Task.FromResult<RapportDeBascule?>(null);
+            Appels.Add((decideLeUtc, cas, connus, signalants, authentifies));
+            return Task.FromResult<RapportDeBascule?>(new RapportDeBascule(1, cas, T.AddMinutes(-2), decideLeUtc, 1, 2, connus, signalants, authentifies, T.AddSeconds(-4), 4, "T-000120", T.AddMinutes(-3),
+                [new SautRapport("ticket", "T-", 121, 100120)], ["Ne pas redémarrer l'ancien serveur 1"], T));
+        }
+        public Task<Pharma.Application.Commun.Page<RapportDeBascule>> PageAsync(DateOnly? du, DateOnly? au, Pharma.Application.Commun.DemandePage page, CancellationToken ct = default) =>
+            Task.FromResult(new Pharma.Application.Commun.Page<RapportDeBascule>([], 0, 1, page.Taille));
+        public Task<RapportDeBascule?> LireAsync(long id, CancellationToken ct = default) => Task.FromResult<RapportDeBascule?>(null);
+    }
+
+    [Fact]
+    public async Task Rapport_de_bascule_cree_une_fois_apres_la_decision_et_envoye_au_titulaire()
+    {
+        var fichiers = new Fichiers();
+        fichiers.Attendus.Add(new FichierDecision("bascule-1.json", Decision(CasBascule.Promotion)));
+        var depot = new DepotDecisions();
+        var rapports = new DepotRapports();
+        var titulaire = new AlertesTitulaire();
+        var enregistrer = new EnregistrerDecisionsBascule(fichiers, depot, new Releves { Local = new ReleveServeur(false, 2, Lignee) }, new AuditMemoire(), titulaire, null, rapports);
+
+        await enregistrer.ExecuterAsync();
+
+        var appel = Assert.Single(rapports.Appels);
+        Assert.Equal((4, 3, 3), (appel.Connus, appel.Signalants, appel.Authentifies));
+        Assert.Equal(2, titulaire.Objets.Count);   // l'alerte de promotion, puis le rapport
+        Assert.Contains("Rapport de bascule", titulaire.Objets[1]);
+        Assert.Equal(["bascule-1.json"], fichiers.Enregistres);
+    }
+
+    [Fact]
+    public async Task Rapport_impossible_a_ecrire_laisse_le_fichier_en_place_pour_un_nouvel_essai_sans_double_alerte_de_promotion()
+    {
+        var fichiers = new Fichiers();
+        fichiers.Attendus.Add(new FichierDecision("bascule-1.json", Decision(CasBascule.Promotion)));
+        var depot = new DepotDecisions();
+        var rapports = new DepotRapports { Echec = true };
+        var titulaire = new AlertesTitulaire();
+        var enregistrer = new EnregistrerDecisionsBascule(fichiers, depot, new Releves { Local = new ReleveServeur(false, 2, Lignee) }, new AuditMemoire(), titulaire, null, rapports);
+
+        await enregistrer.ExecuterAsync();
+        Assert.Empty(fichiers.Enregistres);
+        Assert.Single(titulaire.Objets);
+
+        rapports.Echec = false;
+        await enregistrer.ExecuterAsync();
+        Assert.Single(rapports.Appels);
+        Assert.Equal(["bascule-1.json"], fichiers.Enregistres);
+        Assert.Equal(2, titulaire.Objets.Count);   // promotion (une fois) + rapport
+    }
+
+    [Fact]
+    public void Rapport_de_bascule_texte_donne_les_numeros_sautes_et_ne_contient_aucune_donnee_de_patient()
+    {
+        var r = new RapportDeBascule(1, CasBascule.Promotion, T.AddMinutes(-2), T, 1, 2, 4, 3, 3, T.AddSeconds(-4), 4, "T-000120", T.AddMinutes(-3),
+            [new SautRapport("ticket", "T-", 121, 100120), new SautRapport("facture", "2026", 8, 1007), new SautRapport("reglement", "RG-", 8, 1007)], ["Vérifier la caisse du jour"], T);
+        var corps = RapportBasculeTexte.Corps(r);
+        Assert.Contains("T-000121 au T-100120", corps);
+        Assert.Contains("F-2026-0008 au F-2026-1007", corps);
+        Assert.Contains("RG-000008 au RG-001007", corps);
+        Assert.Contains("3 sur 4 connus", corps);
+        Assert.Contains("Vérifier la caisse du jour", corps);
+        Assert.Equal("24/11/2026 13:00:00", RapportBasculeTexte.Heure(T));
+    }
 }

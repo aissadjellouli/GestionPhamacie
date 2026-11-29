@@ -25,7 +25,7 @@ public class PacksOffreRoutesTests
         ["SecondServeurEndpoints.cs"] = ("Continuite", 1),
         ["SynchronisationEndpoints.cs"] = ("MultiOfficines", 9),    // statut et ordres déjà reçus restent (décision 3) ; réglages : désactiver permis sans G (2026-11-27), activer refusé dans la route
         ["OrdonnancesEndpoints.cs"] = ("Comptoir", 2),
-        ["ReseauEndpoints.cs"] = ("MultiOfficines", 8),             // réseau d'officines (RS1, 2026-11-29) : le partage passe par le serveur central ; 8 = + lecture et confirmation du groupe (script central 060) et « Mes réseaux » (script central 061)
+        ["ReseauEndpoints.cs"] = ("MultiOfficines", 10),            // réseau d'officines (RS1, 2026-11-29) : le partage passe par le serveur central ; 10 = + lecture et confirmation du groupe (script central 060), « Mes réseaux » (061), état et recherche dans les réseaux (RS4, 062, désactivée par l'interrupteur de l'éditeur)
     };
 
     [Fact]

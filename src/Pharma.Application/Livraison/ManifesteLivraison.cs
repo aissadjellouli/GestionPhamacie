@@ -13,7 +13,7 @@ public sealed record FichierLivre(
 /// <summary>
 /// Manifeste de livraison (lot S2 de la protection du code, décision du titulaire du 2026-11-29) : empreinte de chaque fichier livré (API,
 /// poste, scripts), signé par une clé de l'éditeur DISTINCTE de celle des codes d'offre. Le fichier JSON est signé tel quel (octets),
-/// la signature ECDSA P-256 / SHA-256 est rangée à côté (<see cref="NomSignature"/>, base64). Écrit par « Pharma.Editeur signer-livraison » ;
+/// la signature ECDSA P-256 / SHA-256 est rangée à côté (<see cref="NomSignature"/>, base64). Écrit par « Tracodex.Editeur signer-livraison » ;
 /// vérifié au démarrage de l'API et par scripts\garde_script.ps1 (mêmes règles, mêmes octets).
 /// </summary>
 public sealed record ManifesteLivraison(
@@ -66,7 +66,7 @@ public sealed class LivraisonInvalideException(string message) : Exception(messa
 
 /// <summary>
 /// Clés publiques des LIVRAISONS (paire dédiée, distincte de <see cref="Offre.CleEditeur"/> : la fuite de l'une n'atteint pas l'autre).
-/// Générées par « Pharma.Editeur generer-cle --dossier … » ; les clés privées ne sont jamais dans le dépôt. Vide tant que le titulaire n'a pas
+/// Générées par « Tracodex.Editeur generer-cle --dossier … » ; les clés privées ne sont jamais dans le dépôt. Vide tant que le titulaire n'a pas
 /// généré sa paire : aucune livraison ne peut alors être fabriquée. Aucune clé d'essai n'est écrite ici (clé de test : option d'essai de
 /// scripts\mep\creer_livraison.ps1, jamais livrée).
 /// </summary>

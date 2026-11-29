@@ -7,6 +7,7 @@ namespace Pharma.Api.Securite;
 /// <summary>
 /// À chaque appel authentifié, l'état du compte est relu en base : compte désactivé, mot de passe changé ou réinitialisé,
 /// code comptoir effacé ou base restaurée depuis l'ouverture de la connexion → refus (401), l'employé se reconnecte.
+/// Un jeton révoqué par la déconnexion est refusé (liste en base locale, script 186, avec un cache mémoire court : RevocationJetons).
 /// Le super admin n'est pas en base (fichier du PC serveur, jeton d'une heure) : non concerné.
 /// </summary>
 public static class ValidationJeton
@@ -21,7 +22,8 @@ public static class ValidationJeton
             return;
         }
         // Déconnexion explicite (jeton sans poste de la page mobile) : le jeton révoqué est refusé jusqu'à son expiration
-        if (ctx.HttpContext.RequestServices.GetService<RevocationJetons>()?.EstRevoque(ctx.SecurityToken.Id) == true)
+        var revocation = ctx.HttpContext.RequestServices.GetService<RevocationJetons>();
+        if (revocation is not null && await revocation.EstRevoqueAsync(ctx.SecurityToken.Id, ctx.HttpContext.RequestAborted))
         {
             ctx.Fail("Jeton révoqué par la déconnexion.");
             return;

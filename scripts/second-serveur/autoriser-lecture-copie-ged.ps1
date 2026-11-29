@@ -39,7 +39,7 @@
     .\autoriser-lecture-copie-ged.ps1
 #>
 param(
-    [string]$Base      = "pharmacie",
+    [string]$Base      = "tracodex",
     [string]$Role      = "pharma_ged_lecture",
     [string]$SuperUser = "postgres",
     [string]$CompteWindows = "PharmaGedCopie",   # compte local de la tâche de copie (copier-ged.ps1 -Compte)

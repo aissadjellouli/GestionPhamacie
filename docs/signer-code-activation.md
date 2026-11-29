@@ -22,8 +22,8 @@ le temps de choisir l'offre définitive. Les deux se signent avec la même comma
    - le **code de l'officine** (forme `1ea51897-2885-4e89-bc0c-89765d819402`) ;
    - le **NIF** (affiché tel qu'il est saisi ; il est comparé sans espaces, points ni tirets) ;
    - l'**empreinte de ce serveur** (8 groupes de 4 caractères, forme `1A2B-3C4D-5E6F-…`). « clé absente » : la clé du serveur n'a pas été
-     créée ; sur le serveur, dans une invite de commandes **en administrateur** : `Pharma.Api.exe --creer-cle-serveur`.
-4. **2e serveur et PC de secours** : sur chacun, `Pharma.Api.exe --empreinte-serveur` (après `--creer-cle-serveur`) donne son empreinte.
+     créée ; sur le serveur, dans une invite de commandes **en administrateur** : `Tracodex.Api.exe --creer-cle-serveur`.
+4. **2e serveur et PC de secours** : sur chacun, `Tracodex.Api.exe --empreinte-serveur` (après `--creer-cle-serveur`) donne son empreinte.
    Les déclarer **dès le premier code** (3 serveurs au plus), sinon une bascule ferait passer l'offre en délai de grâce.
 5. Transmettre le tout à l'éditeur (rien n'est secret).
 
@@ -127,7 +127,7 @@ dans l'officine au prochain échange.
 | « Code plus ancien que l'activation en place » | Un code plus récent est déjà saisi : signer un nouveau code |
 | « Ce serveur n'est pas déclaré dans le code de l'offre : demandez un nouveau code à l'éditeur avec l'empreinte … » | Le code ne liste pas l'empreinte de ce serveur : re-signer avec l'empreinte affichée |
 | « Clé de ce serveur présente mais illisible par le compte de l'API … » | L'API tourne sans droits d'administrateur (ex. Visual Studio) : la lancer en service ou en administrateur. **Ne pas recréer la clé** (l'empreinte changerait) |
-| « Clé de ce serveur absente : créez-la … » | Créer la clé du serveur (`Pharma.Api.exe --creer-cle-serveur`, en administrateur), puis re-signer avec son empreinte |
+| « Clé de ce serveur absente : créez-la … » | Créer la clé du serveur (`Tracodex.Api.exe --creer-cle-serveur`, en administrateur), puis re-signer avec son empreinte |
 | « Code échu depuis le … » | Date de fin et grâce passées (comptées au jour effectif : reculer l'horloge n'y change rien) : signer un nouveau code |
 | « Ce code est déjà enregistré. » | Rien à faire : il est déjà en place |
 

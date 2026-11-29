@@ -9,7 +9,7 @@
       Assert-DossierHorsDepot  refuse un dossier situé dans un dépôt de sources (dossier .git ou fichier PharmaOfficine.slnx dans ce dossier
                                ou l'un de ses parents), ou qui contient le dépôt de ces scripts.
       Assert-DossierLivraison  avant de vider un dossier existant : refuse tout dossier non vide qui n'est pas une livraison déjà fabriquée
-                               (on y reconnaît Api\Pharma.Api.dll).
+                               (on y reconnaît Api\Tracodex.Api.dll).
 #>
 
 function Get-CheminPlein([string]$Chemin) {
@@ -37,7 +37,7 @@ function Assert-DossierHorsDepot([string]$Chemin, [string]$RacineDepot) {
 function Assert-DossierLivraison([string]$Chemin) {
     if (-not (Test-Path -LiteralPath $Chemin -PathType Container)) { return }
     if (@(Get-ChildItem -LiteralPath $Chemin -Force).Count -eq 0) { return }
-    if (-not (Test-Path -LiteralPath (Join-Path $Chemin "Api\Pharma.Api.dll") -PathType Leaf)) {
-        throw "Le dossier $Chemin existe, n'est pas vide et n'est pas une livraison déjà fabriquée (Api\Pharma.Api.dll absent) : il n'est pas vidé. Choisissez un autre dossier, ou supprimez-le vous-même."
+    if (-not (Test-Path -LiteralPath (Join-Path $Chemin "Api\Tracodex.Api.dll") -PathType Leaf)) {
+        throw "Le dossier $Chemin existe, n'est pas vide et n'est pas une livraison déjà fabriquée (Api\Tracodex.Api.dll absent) : il n'est pas vidé. Choisissez un autre dossier, ou supprimez-le vous-même."
     }
 }

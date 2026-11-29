@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.IO.Ports;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Pharma.Shared;
 
 namespace Pharma.Desktop.Services;
 
@@ -16,7 +18,7 @@ namespace Pharma.Desktop.Services;
 /// 40 caractères) ou le jeu « cd5220 » (ESC Q A / ESC Q B) ; à vérifier sur l'appareil réel.
 /// Une panne d'afficheur ne bloque jamais la caisse : les erreurs sont gardées dans DerniereErreur.
 /// </summary>
-public sealed class AfficheurClient(ReglagesPoste reglages, ConfigurationPoste poste, SessionPoste session, OffrePoste? offre = null) : IDisposable
+public sealed class AfficheurClient(ReglagesPoste reglages, ConfigurationPoste poste, SessionPoste session, OffrePoste? offre = null, GardesDuPoste? gardes = null) : IDisposable
 {
     private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
     private readonly object verrou = new();
@@ -33,19 +35,79 @@ public sealed class AfficheurClient(ReglagesPoste reglages, ConfigurationPoste p
     private bool AvecEcran => Mode is "ecran" or "les_deux";
     private bool AvecVfd => Mode is "vfd" or "les_deux";
 
-    /// <summary>Message d'accueil : nom de la pharmacie.</summary>
+    /// <summary>Pharmacies de garde montrées sur l'écran d'accueil : trois au plus (l'écran ne défile pas).</summary>
+    public const int GardesMax = 3;
+
+    private bool surAccueil;
+    private CancellationTokenSource? rotationGarde;
+
+    /// <summary>
+    /// Message d'accueil : nom de la pharmacie et, lot RSG (2026-11-29), la ou les pharmacies de garde du jour de la zone, lues au serveur
+    /// de l'officine (mémoire des gardes lues au central : jamais d'attente du central ici). Rien lu aujourd'hui : accueil habituel.
+    /// Afficheur 2 lignes : alterne l'accueil et les pharmacies de garde toutes les 8 secondes.
+    /// </summary>
     public void Accueil()
     {
         AnnulerRetour();
+        surAccueil = true;
         var nom = NomPharmacie;
-        Ecran(f => f.Accueil(nom));
+        var garde = gardes?.EnCours().Take(GardesMax).ToList() ?? [];
+        Ecran(f => f.Accueil(nom, garde));
         Vfd("Bienvenue", nom);
+        LancerRotationGarde(nom, garde);
+        DemanderGardes();
+    }
+
+    /// <summary>Relit les gardes si elles datent de plus de 2 minutes ; si elles ont changé et que l'accueil est encore affiché, il est redessiné.</summary>
+    private void DemanderGardes()
+    {
+        if (gardes is null || !PackComptoir) return;
+        _ = DemanderGardesAsync(gardes);
+    }
+
+    private async Task DemanderGardesAsync(GardesDuPoste source)
+    {
+        try
+        {
+            if (await source.ChargerAsync())
+                Application.Current?.Dispatcher.InvokeAsync(() => { if (surAccueil) Accueil(); });
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            // Une panne de lecture ne bloque jamais la caisse : l'accueil habituel reste affiché
+            DerniereErreur = $"Écran client : pharmacies de garde illisibles ({e.Message}).";
+        }
+    }
+
+    /// <summary>Afficheur 2 lignes : « Bienvenue / nom » puis, pour chaque pharmacie de garde, « Pharmacie de garde / nom » et « horaire / téléphone ».</summary>
+    private void LancerRotationGarde(string nomPharmacie, IReadOnlyList<GardeJourDto> garde)
+    {
+        if (!AvecVfd || !PackComptoir || garde.Count == 0) return;
+        var images = new List<(string, string)> { ("Bienvenue", nomPharmacie) };
+        foreach (var g in garde)
+        {
+            var (d, f) = (g.Debut.ToLocalTime(), g.Fin.ToLocalTime());
+            images.Add(("Pharmacie de garde", g.Nom));
+            images.Add(($"{d:HH:mm}-{f:HH:mm}", string.IsNullOrWhiteSpace(g.Telephone) ? "" : "Tel " + g.Telephone!.Trim()));
+        }
+        var jeton = (rotationGarde = new CancellationTokenSource()).Token;
+        _ = Task.Run(async () =>
+        {
+            for (var i = 1; !jeton.IsCancellationRequested; i++)
+            {
+                try { await Task.Delay(TimeSpan.FromSeconds(8), jeton); }
+                catch (TaskCanceledException) { return; }
+                var (l1, l2) = images[i % images.Count];
+                Vfd(l1, l2);
+            }
+        }, jeton);
     }
 
     /// <summary>Panier en cours : dernières lignes et total à payer par le patient.</summary>
     public void Panier(IReadOnlyList<(string Nom, int Quantite, decimal Montant)> lignes, decimal aPayer)
     {
         AnnulerRetour();
+        surAccueil = false;
         if (lignes.Count == 0) { Accueil(); return; }
         Ecran(f => f.Panier(lignes, aPayer));
         var d = lignes[^1];
@@ -58,6 +120,7 @@ public sealed class AfficheurClient(ReglagesPoste reglages, ConfigurationPoste p
     /// </summary>
     public void Paiement(decimal aPayer, decimal? recu, decimal rendu, bool credit = false)
     {
+        surAccueil = false;
         if (credit)
         {
             Ecran(f => f.Merci());
@@ -171,7 +234,13 @@ public sealed class AfficheurClient(ReglagesPoste reglages, ConfigurationPoste p
         (port, portOuvert) = (null, null);
     }
 
-    private void AnnulerRetour() { retourAccueil?.Cancel(); retourAccueil = null; }
+    private void AnnulerRetour()
+    {
+        retourAccueil?.Cancel();
+        retourAccueil = null;
+        rotationGarde?.Cancel();
+        rotationGarde = null;
+    }
 
     private static string Montant(decimal m) => m.ToString("N2", Fr).Replace(' ', ' ').Replace(' ', ' ');
 
@@ -277,11 +346,28 @@ public sealed class AfficheurClient(ReglagesPoste reglages, ConfigurationPoste p
                 SetWindowPos(new WindowInteropHelper(this).Handle, IntPtr.Zero, zone.Left, zone.Top, zone.Right - zone.Left, zone.Bottom - zone.Top, 0x0040);
         }
 
-        public void Accueil(string pharmacie)
+        public void Accueil(string pharmacie, IReadOnlyList<GardeJourDto> garde)
         {
             titre.Text = pharmacie;
             lignes.Children.Clear();
-            lignes.Children.Add(new TextBlock { Text = "Bienvenue", FontSize = 56, Foreground = Brushes.White, Margin = new Thickness(0, 80, 0, 0) });
+            // Avec des pharmacies de garde à montrer, l'accueil se resserre pour que tout tienne sans défilement
+            lignes.Children.Add(new TextBlock { Text = "Bienvenue", FontSize = garde.Count > 0 ? 44 : 56, Foreground = Brushes.White, Margin = new Thickness(0, garde.Count > 0 ? 16 : 80, 0, 0) });
+            if (garde.Count > 0)
+            {
+                lignes.Children.Add(new TextBlock
+                {
+                    Text = garde.Count == 1 ? "Pharmacie de garde aujourd’hui" : "Pharmacies de garde aujourd’hui", FontSize = 28, FontWeight = FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0xCC, 0xEE, 0xEA)), Margin = new Thickness(0, 40, 0, 8)
+                });
+                foreach (var g in garde)
+                {
+                    var (d, f) = (g.Debut.ToLocalTime(), g.Fin.ToLocalTime());
+                    lignes.Children.Add(new TextBlock { Text = g.Nom, FontSize = 32, FontWeight = FontWeights.Bold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 8, 0, 0) });
+                    var detail = string.Join(" · ", new[] { g.Adresse, string.IsNullOrWhiteSpace(g.Telephone) ? null : "Tél. " + g.Telephone!.Trim(), $"{d:HH:mm} - {f:HH:mm}" }
+                        .Where(s => !string.IsNullOrWhiteSpace(s)));
+                    lignes.Children.Add(new TextBlock { Text = detail, FontSize = 24, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis });
+                }
+            }
             (sousTotal.Text, total.Text) = ("", "");
         }
 

@@ -9,7 +9,7 @@ namespace Pharma.Application.Offre;
 // Horloge : l'offre se calcule avec la date effective = max(date du serveur, date plancher) ; reculer l'horloge ne prolonge rien.
 
 /// <summary>
-/// Clé de CE serveur (création par « Pharma.Api.exe --creer-cle-serveur », en administrateur ; l'API ne fait que l'ouvrir). Doublure en mémoire
+/// Clé de CE serveur (création par « Tracodex.Api.exe --creer-cle-serveur », en administrateur ; l'API ne fait que l'ouvrir). Doublure en mémoire
 /// dans les tests.
 /// </summary>
 public interface ICleServeur
@@ -97,7 +97,7 @@ public static class PreuveCleServeur
 }
 
 /// <summary>
-/// Plus grande date déjà vue, gardée HORS de la base dans un fichier du serveur (C:\ProgramData\PharmaOfficine\Offre\date-plancher.json,
+/// Plus grande date déjà vue, gardée HORS de la base dans un fichier du serveur (C:\ProgramData\Tracodex\Offre\date-plancher.json,
 /// lisible et modifiable par le système et les administrateurs seulement). Une erreur de lecture rend null ; une erreur d'écriture est ignorée
 /// (journal du serveur) : la caisse n'est jamais bloquée.
 /// </summary>

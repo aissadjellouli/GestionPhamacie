@@ -18,10 +18,10 @@
 
 .EXAMPLE
     .\scripts\creer_paquet_essai.ps1
-    Paquet dans ..\PharmaOfficine-essai (à côté du dépôt).
+    Paquet dans ..\Tracodex-essai (à côté du dépôt).
 
 .EXAMPLE
-    .\scripts\creer_paquet_essai.ps1 -Sortie D:\Paquets\PharmaOfficine-essai -Zip
+    .\scripts\creer_paquet_essai.ps1 -Sortie D:\Paquets\Tracodex-essai -Zip
     Paquet dans le dossier indiqué, plus une archive .zip à envoyer.
 #>
 param(
@@ -51,7 +51,7 @@ else {
     $clePublique = Get-ClePubliqueLivraison $editeur $ClePrivee
     if ($CleEssai) { Write-Warning "Clé de TEST : le paquet est marqué « essai » et ne se remet pas." } else { Assert-ClePubliqueReelle $racine $clePublique }
 }
-if (-not $Sortie) { $Sortie = Join-Path (Split-Path $racine -Parent) "PharmaOfficine-essai" }
+if (-not $Sortie) { $Sortie = Join-Path (Split-Path $racine -Parent) "Tracodex-essai" }
 
 # Lot P2 de la protection du code (2026-11-28) : le paquet remis à un pharmacien est obfusqué comme une livraison. L'outil est cherché avant
 # toute publication ; sans lui (ou s'il n'est pas activé), le paquet est refusé.

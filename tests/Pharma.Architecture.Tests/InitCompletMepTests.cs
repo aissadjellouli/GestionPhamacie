@@ -52,24 +52,24 @@ public class InitCompletMepTests
     [Fact]
     public void Les_outils_de_mise_en_production_prennent_les_scripts_dans_database_init()
     {
-        var creer = Lire("scripts", "mep", "creer_base_officine.ps1");
+        var creer = Lire("src", "Pharma.Outils", "CreerBaseOfficine.cs");
         foreach (var s in new[] { "fuseau_horaire.sql", "111b_roles_integrite.sql", "163b_droit_identifiant_base.sql", "166b_droit_promotion_base.sql" })
-            Assert.Contains($"Join-Path $dossierInit \"{s}\"", creer);
+            Assert.Contains($"Path.Combine(dossierInit, \"{s}\")", creer);
         Assert.DoesNotContain("083_*", creer);
 
-        var majour = Lire("scripts", "mep", "mettre_a_jour_base_officine.ps1");
+        var majour = Lire("src", "Pharma.Outils", "MettreAJourBaseOfficine.cs");
         foreach (var s in new[] { "111b_roles_integrite.sql", "163b_droit_identifiant_base.sql", "166b_droit_promotion_base.sql" })
-        {
-            Assert.Contains($@"Join-Path $DossierMigration ""init\{s}""", majour);
-            Assert.Contains($@"""database\init\{s}""", majour);
-        }
+            Assert.Contains($"\"{s}\")", majour);
+        Assert.Contains("Path.Combine(dossierMigration, \"init\", nomFichier)", majour);
+        Assert.Contains("Path.Combine(depot, \"database\", \"init\", nomFichier)", majour);
 
-        var bascule = Lire("scripts", "basculer-pc-secours.ps1");
+        var bascule = Lire("src", "Pharma.Outils", "BasculerPcSecours.cs");
         foreach (var s in new[] { "111b_roles_integrite.sql", "163b_droit_identifiant_base.sql", "166b_droit_promotion_base.sql" })
         {
-            Assert.Contains($@"""database\init\{s}""", bascule);
+            Assert.Contains($"\"{s}\"", bascule);
             Assert.DoesNotContain($@"database\migration\{s}", bascule);
         }
+        Assert.Contains("Path.Combine(dossierApi, \"database\", \"init\", nomFichier)", bascule);
     }
 
     /// <summary>Corps SQL sans commentaires ni lignes vides (les en-têtes diffèrent : copie de mise en production).</summary>

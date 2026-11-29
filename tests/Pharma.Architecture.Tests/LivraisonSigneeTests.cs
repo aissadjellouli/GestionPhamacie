@@ -130,7 +130,7 @@ public class LivraisonSigneeTests : IDisposable
         File.Copy(Path.Combine(Racine, "scripts", "verifier_livraison.ps1"), Path.Combine(racine, "scripts", "verifier_livraison.ps1"));
         File.WriteAllText(Path.Combine(racine, "scripts", "essai.ps1"), "param([string]$Nom = \"x\")\r\nWrite-Output \"execute $Nom\"\r\n", new System.Text.UTF8Encoding(true));
         File.WriteAllText(Path.Combine(racine, "scripts", "sous", "essai2.ps1"), "$ErrorActionPreference = \"Stop\"\r\nWrite-Output \"execute2\"\r\n", new System.Text.UTF8Encoding(true));
-        File.WriteAllText(Path.Combine(racine, "Api", "Pharma.Api.dll"), "assembly");
+        File.WriteAllText(Path.Combine(racine, "Api", "Tracodex.Api.dll"), "assembly");
         var prep = Path.Combine(_dossier, "prep.ps1");
         File.WriteAllText(prep, $$"""
             . '{{Path.Combine(Racine, "scripts", "mep", "proteger_livraison.ps1")}}'
@@ -168,10 +168,10 @@ public class LivraisonSigneeTests : IDisposable
         Assert.True(c3 == 0 && s3.Contains("[OK]"), s3);
 
         // Un programme livré modifié : la vérification de la livraison est refusée, avec une trace
-        File.AppendAllText(Path.Combine(racine, "Api", "Pharma.Api.dll"), "x");
+        File.AppendAllText(Path.Combine(racine, "Api", "Tracodex.Api.dll"), "x");
         var (c4, s4) = Lancer(Path.Combine(scripts, "verifier_livraison.ps1"), $"-Racine \"{racine}\"", journaux);
         Assert.NotEqual(0, c4);
-        Assert.Contains("Api/Pharma.Api.dll", s4);
+        Assert.Contains("Api/Tracodex.Api.dll", s4);
         Assert.True(File.Exists(Path.Combine(journaux, "controle-livraison.log")));
         Assert.DoesNotContain(Racine, File.ReadAllText(Path.Combine(journaux, "controle-livraison.log")));   // aucun chemin du PC des sources, aucune clé
 

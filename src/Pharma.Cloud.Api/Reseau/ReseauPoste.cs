@@ -44,6 +44,67 @@ public static class ReseauPoste
         return new ReponseReseauGroupeDto(statut, lignes);
     }
 
+    /// <summary>
+    /// Lot RS4 (script central 062) : recherche dans UN réseau de l'officine du certificat. Toutes les règles (interrupteur de l'éditeur,
+    /// adhésion, charte, limites, plafond, catégorie du produit, journal) sont dans la base ; la réponse est oui/non seulement.
+    /// </summary>
+    public static async Task<ReponseReseauZoneDto> RechercherZoneAsync(NpgsqlDataSource db, Guid officine, string certificat,
+        DemandeReseauZoneDto d, CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        var lignes = new List<OfficineZoneDto>();
+        var statut = "ok";
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT statut, nom, telephone, adresse, wilaya_code, commune, zone, distance_km, maj_le
+            FROM cloud_poste_reseau_zone($1, $2, $3, $4, $5)
+            """, cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Borne(d.Reseau) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Borne(d.NumEnregistrement) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Borne(d.CodeBarre) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.AddWithValue(d.Quantite);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                statut = r.GetString(0);
+                if (statut != "ok") break;
+                lignes.Add(new OfficineZoneDto(r.IsDBNull(1) ? "Officine" : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3),
+                    r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6),
+                    r.IsDBNull(7) ? null : r.GetDecimal(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8)));
+            }
+        }
+        await tx.CommitAsync(ct);
+        return new ReponseReseauZoneDto(statut, lignes);
+    }
+
+    /// <summary>Lot RS4 : état de l'interrupteur « RS4 activé » et réseaux dans lesquels l'officine peut chercher (aucun s'il est faux).</summary>
+    public static async Task<EtatReseauZoneDto> EtatZoneAsync(NpgsqlDataSource db, Guid officine, string certificat, CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        var actif = false;
+        var reseaux = new List<ReseauRechercheDto>();
+        var vu = false;
+        await using (var cmd = new NpgsqlCommand("SELECT actif, reseau, libelle, pret FROM cloud_poste_reseau_rs4_etat($1)", cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                vu = true;
+                actif = !r.IsDBNull(0) && r.GetBoolean(0);
+                if (!r.IsDBNull(1)) reseaux.Add(new ReseauRechercheDto(r.GetString(1), r.IsDBNull(2) ? r.GetString(1) : r.GetString(2), !r.IsDBNull(3) && r.GetBoolean(3)));
+            }
+        }
+        await tx.CommitAsync(ct);
+        if (!vu) throw new ReponseCentraleVideException("cloud_poste_reseau_rs4_etat");
+        return new EtatReseauZoneDto(actif, actif ? reseaux : []);
+    }
+
     public static async Task<PageConsultationsReseauDto> ConsultationsAsync(NpgsqlDataSource db, Guid officine, string certificat, int page,
         int taille, CancellationToken ct)
     {

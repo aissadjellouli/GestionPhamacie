@@ -12,9 +12,9 @@ namespace Pharma.Shared.Journalisation;
 /// </summary>
 public sealed class OptionsJournalFichier
 {
-    /// <summary>Dossier des fichiers ; les variables d'environnement sont développées (ex. %LOCALAPPDATA%\PharmaOfficine\Journaux).</summary>
+    /// <summary>Dossier des fichiers ; les variables d'environnement sont développées (ex. %LOCALAPPDATA%\Tracodex\Journaux).</summary>
     public string Dossier { get; set; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PharmaOfficine", "Journaux");
+        NomsProduit.Combiner(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Journaux");
     /// <summary>Début du nom des fichiers (un par application : pharma-api-, central-api-, central-ecrans-).</summary>
     public string Prefixe { get; set; } = JournalFichierProvider.PrefixeApiLocale;
     /// <summary>Taille maximale d'un fichier ; au-delà, un nouveau fichier est ouvert le même jour (_2, _3…).</summary>
@@ -30,7 +30,8 @@ public sealed class OptionsJournalFichier
     public static OptionsJournalFichier Lire(Func<string, string?> valeur, string prefixeParDefaut)
     {
         var o = new OptionsJournalFichier { Prefixe = prefixeParDefaut };
-        if (valeur("Dossier") is { Length: > 0 } d) o.Dossier = d;
+        // Dossier réglé avec le nom Tracodex : l'ancien dossier PharmaOfficine est gardé s'il existe seul (NomsProduit.Resoudre)
+        if (valeur("Dossier") is { Length: > 0 } d) o.Dossier = NomsProduit.Resoudre(d);
         if (valeur("Prefixe") is { Length: > 0 } p) o.Prefixe = p;
         if (double.TryParse(valeur("TailleMaxMo"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var t) && t > 0) o.TailleMaxMo = t;
         if (int.TryParse(valeur("RetentionMois"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var r) && r >= 0) o.RetentionMois = r;

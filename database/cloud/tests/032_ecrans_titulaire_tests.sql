@@ -27,6 +27,8 @@ DO $$ BEGIN
         SELECT 1 FROM pg_proc p, unnest(p.proargnames) WITH ORDINALITY AS a(nom, n)
         WHERE p.pronamespace = 'public'::regnamespace AND has_function_privilege('pharma_cloud_ecrans', p.oid, 'EXECUTE')
           AND (p.proname LIKE 'cloud\_ecran\_titulaire\_%' OR p.proname = 'cloud_ecran_rattacher')
+          -- Script 063 : tableau de garde de la zone : nom, adresse et téléphone des pharmacies de garde, informations publiques destinées aux patients
+          AND p.proname <> 'cloud_ecran_titulaire_garde_tableau'
           AND p.proargmodes IS NOT NULL AND p.proargmodes[a.n] IN ('o', 't')
           AND a.nom IN ('donnees', 'contenu', 'attendu', 'trouve', 'cle_ligne', 'empreinte_code', 'code', 'empreinte', 'motif', 'cible', 'auteur',
                         'telephone', 'email', 'nom', 'identifiant', 'patient_id', 'utilisateur_id', 'nom_complet', 'numero', 'message',

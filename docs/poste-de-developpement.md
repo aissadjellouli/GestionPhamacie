@@ -387,7 +387,7 @@ connexion, puis arrêter cette API.
 À la mise en production, le compte se crée sur le PC serveur : manuel de MEP, A59 (console lancée depuis le dossier de l'API).
 
 Ni le mot de passe du super admin ni ses codes ne se retrouvent par la base : un fichier perdu ou un mot de passe oublié se refait avec
-`Pharma.Api.exe --super-admin` (mot de passe actuel et code envoyé au téléphone ou à l'e-mail vérifié du compte ; le compte d'essai a
+`Tracodex.Api.exe --super-admin` (mot de passe actuel et code envoyé au téléphone ou à l'e-mail vérifié du compte ; le compte d'essai a
 un téléphone fictif, non vérifié).
 
 ### Réglages du poste (facultatifs)
@@ -439,7 +439,7 @@ par le TPM) et les codes d'activation **version 2** ne valent que sur les serveu
 `powershell -ExecutionPolicy Bypass -File C:\MesAtlassian\essai-sync\lancer-essai-final.ps1`. Il ne fait pas partie du logiciel
 (en production, ces étapes sont celles du manuel de MEP) ; il sert seulement aux essais réels de l'offre liée au serveur :
 
-1. **crée la clé de ce PC** (`Pharma.Api.exe --creer-cle-serveur`) ; une clé existante n'est jamais remplacée (relancer le script est sans
+1. **crée la clé de ce PC** (`Tracodex.Api.exe --creer-cle-serveur`) ; une clé existante n'est jamais remplacée (relancer le script est sans
    risque) ;
 2. **lit l'empreinte** (`--empreinte-serveur`) et l'écrit dans `C:\MesAtlassian\essai-sync\empreinte-serveur.txt` (à donner à
    l'outil de l'éditeur : `--serveur <empreinte>`) ;

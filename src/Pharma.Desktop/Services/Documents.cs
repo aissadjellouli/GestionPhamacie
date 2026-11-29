@@ -5,7 +5,7 @@ using System.IO;
 namespace Pharma.Desktop.Services;
 
 /// <summary>
-/// Documents produits au poste (PDF, exports Excel) : rangés dans la GED du serveur (C:\ProgramData\PharmaOfficine\GED\&lt;Type&gt;),
+/// Documents produits au poste (PDF, exports Excel) : rangés dans la GED du serveur (C:\ProgramData\Tracodex\GED\&lt;Type&gt;),
 /// et ouverts depuis une copie temporaire du poste. Serveur injoignable : le document est gardé au poste (dossier « A envoyer »)
 /// et envoyé à la GED à la connexion suivante.
 /// </summary>
@@ -20,9 +20,9 @@ public static class Documents
         public string Emplacement => CheminGed is { } g ? $"GED du serveur, {g}" : CheminLocal;
     }
 
-    private static string DossierTemporaire => Path.Combine(Path.GetTempPath(), "PharmaOfficine");
+    private static string DossierTemporaire => Path.Combine(Path.GetTempPath(), Pharma.Shared.NomsProduit.Actuel);
     private static string DossierAEnvoyer =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PharmaOfficine", "A envoyer");
+        Pharma.Shared.NomsProduit.Combiner(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "A envoyer");
     // Ancien emplacement des documents (avant la GED) : vidé dans la GED à la première connexion
     private static string AncienDossier =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pharma Officine");

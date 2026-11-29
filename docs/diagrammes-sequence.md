@@ -53,7 +53,7 @@ flowchart TB
         direction TB
         subgraph SRV["PC serveur (Windows 11 / Server 2025)"]
             direction TB
-            SAPI["Service « PharmaOfficine API »<br/>Pharma.Api, démarrage automatique<br/>HTTPS 5443 (réseau) · HTTP 5080 (localhost)"]
+            SAPI["Service « Tracodex API »<br/>Pharma.Api, démarrage automatique<br/>HTTPS 5443 (réseau) · HTTP 5080 (localhost)"]
             SPG[("Service postgresql-x64-18<br/>port 5432, localhost seulement")]
             SFIC["C:\ProgramData\PharmaOfficine<br/>GED, clés chiffrées, journaux"]
             SCHIFA["CHIFA-Officine (CNAS)<br/>dossier d'export lu par l'API"]
@@ -67,11 +67,11 @@ flowchart TB
         TEL["Téléphones<br/>scanner mobile (navigateur)"]
         subgraph S2["2e serveur (facultatif, parcours C)"]
             S2PG[("PostgreSQL réplique<br/>lecture seule")]
-            S2API["PharmaOfficine API<br/>démarrage manuel (bascule)"]
+            S2API["Tracodex API<br/>démarrage manuel (bascule)"]
         end
         subgraph SEC["PC de secours (facultatif, parcours D)"]
             SECPG[("PostgreSQL + copie de secours")]
-            SECAPI["PharmaOfficine API<br/>démarrage manuel"]
+            SECAPI["Tracodex API<br/>démarrage manuel"]
         end
         MAT["Imprimantes ticket (Windows) et étiquettes (ZPL, port 9100)<br/>afficheur client, lecteur code-barres"]
         DISQUE["Deux disques externes en rotation<br/>sauvegardes"]
@@ -101,7 +101,7 @@ flowchart TB
 
 | Machine | Composants | Ports ouverts | Démarrage |
 | --- | --- | --- | --- |
-| **PC serveur** | `PharmaOfficine API` (Pharma.Api), PostgreSQL 18, GED et clés (`C:\ProgramData\PharmaOfficine`), CHIFA-Officine | 5443 (HTTPS, postes et téléphones) ; 5080 et 5432 en `localhost` seulement (5432 ouvert au seul 2e serveur) | Automatique |
+| **PC serveur** | `Tracodex API` (Pharma.Api), PostgreSQL 18, GED et clés (`C:\ProgramData\PharmaOfficine`), CHIFA-Officine | 5443 (HTTPS, postes et téléphones) ; 5080 et 5432 en `localhost` seulement (5432 ouvert au seul 2e serveur) | Automatique |
 | **Postes** | Pharma.Desktop (`PHARMA_API` vers le PC serveur), imprimantes, afficheur, lecteur | Aucun | À l'ouverture de session |
 | **Téléphones** | Navigateur (scanner mobile) | Aucun | — |
 | **2e serveur** (facultatif) | PostgreSQL en réplique (lecture seule), API arrêtée | — | API démarrée seulement à la bascule |

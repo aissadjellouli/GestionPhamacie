@@ -23,10 +23,10 @@ using Pharma.Infrastructure.Tracabilite;
 namespace Pharma.Infrastructure;
 
 /// <summary>DossierArchiveChifa : copie des fichiers Chifa lus (GED\Chifa).</summary>
-/// <param name="FichierSuperAdmin">Fichier chiffré du compte super admin (vide : C:\ProgramData\PharmaOfficine\super-admin.dat).</param>
-/// <param name="DossierSynchronisation">Dossier de la clé et du certificat de synchronisation de ce serveur (vide : C:ProgramDataPharmaOfficineSynchronisation).</param>
-/// <param name="FichierCleIntegrite">Fichier chiffré de la clé de scellement des journaux (vide : C:\ProgramData\PharmaOfficine\cle-integrite.dat).</param>
-/// <param name="RacineDonnees">Racine des données (réglage Donnees:Racine ; vide : C:\ProgramData\PharmaOfficine sous Windows, /var/lib/pharmaofficine ailleurs).</param>
+/// <param name="FichierSuperAdmin">Fichier chiffré du compte super admin (vide : C:\ProgramData\Tracodex\super-admin.dat).</param>
+/// <param name="DossierSynchronisation">Dossier de la clé et du certificat de synchronisation de ce serveur (vide : C:\ProgramData\TracodexSynchronisation).</param>
+/// <param name="FichierCleIntegrite">Fichier chiffré de la clé de scellement des journaux (vide : C:\ProgramData\Tracodex\cle-integrite.dat).</param>
+/// <param name="RacineDonnees">Racine des données (réglage Donnees:Racine ; vide : C:\ProgramData\Tracodex sous Windows, /var/lib/pharmaofficine ailleurs).</param>
 /// <param name="Protection">Protection des secrets locaux, choisie par l'hôte (vide : DPAPI machine, comportement d'origine).</param>
 /// <param name="DossierArchivesFiscales">Archives des rapports fiscaux scellés (réglage Fiscal:DossierArchives ; vide : racine\archives-fiscales).</param>
 /// <param name="FichierCopieSecours">Réglages et état de la copie de secours (réglage CopieSecours:Fichier ; vide : racine\copie-secours.json).</param>
@@ -71,8 +71,9 @@ public static class DependencyInjection
         services.AddSingleton<Application.SecondServeur.IEcrituresServeur>(new SecondServeur.EcrituresServeurSql(sourceEcart));
         services.AddSingleton<Application.SecondServeur.IJournalSysteme>(new SecondServeur.JournalSystemeSql(sourceEcart));
         services.AddSingleton<Application.SecondServeur.IDecisionsBasculeDepot>(new SecondServeur.DecisionsBasculeSql(sourceEcart));
+        services.AddSingleton<Application.SecondServeur.IRapportsBasculeDepot>(new SecondServeur.RapportsBasculeSql(sourceEcart));
         services.AddSingleton<Application.SecondServeur.IBasePromotion>(sp => new SecondServeur.BasePromotionSql(sp.GetRequiredService<NpgsqlDataSource>()));
-        // Dossiers du serveur et protection des secrets hors base : inchangés sous Windows sans réglage (C:\ProgramData\PharmaOfficine, DPAPI)
+        // Dossiers du serveur et protection des secrets hors base : inchangés sous Windows sans réglage (C:\ProgramData\Tracodex, DPAPI)
         var racine = DossiersDonnees.Racine(options.RacineDonnees);
         var protection = options.Protection ?? new ProtectionDpapiMachine();
         services.AddSingleton(protection);
@@ -119,6 +120,8 @@ public static class DependencyInjection
         services.AddScoped<Pharma.Application.Mobile.IMobile, MobileSql>();
         services.AddScoped<Pharma.Application.Securite.ICodesComptoir, Securite.CodesComptoirSql>();
         services.AddScoped<Pharma.Application.Securite.IEtatConnexions, Securite.EtatConnexionsSql>();
+        // Jetons révoqués à la déconnexion, en base (script local 186) : lus par le singleton RevocationJetons de l'API
+        services.AddSingleton<Pharma.Application.Securite.IJetonsRevoques, Securite.JetonsRevoquesSql>();
         services.AddScoped<Pharma.Application.Catalogue.INomenclature, Catalogue.NomenclatureSql>();
         services.AddSingleton<Pharma.Application.Catalogue.ILecteurNomenclature, Catalogue.LecteurNomenclatureXlsx>();
         services.AddScoped<Pharma.Application.Administration.ISeuilsStock, Administration.SeuilsStockSql>();
@@ -167,6 +170,8 @@ public static class DependencyInjection
         // Liste des postes autorisés (script 167) : sans état, en singleton (lu par les caches et la vérification des preuves)
         services.AddSingleton<Application.Postes.IPostesAutorisesDepot, Postes.PostesAutorisesSql>();
         services.AddScoped<Application.Offre.IActivationsOffreDepot, Offre.ActivationsOffreSql>();
+        // Pharmacies de garde (lot RSG) : rappels de la veille déjà faits, au journal des actions
+        services.AddScoped<Application.Gardes.IGardesRappelDepot, Gardes.GardesRappelSql>();
         // Point 5 du 2026-11-27 : clé de ce serveur (TPM, sinon logicielle ; créée par --creer-cle-serveur) et date plancher hors base
         services.AddSingleton<Application.Offre.ICleServeur>(_ => Offre.CleServeurLocale.Creer(racine));
         services.AddSingleton<Application.Offre.IDatePlancherFichier>(sp =>
@@ -188,6 +193,7 @@ public static class DependencyInjection
         // Tableau de bord financier (lot 11)
         services.AddScoped<Pharma.Application.Pilotage.IPilotageFinancier, Lecture.PilotageFinancierSql>();
         services.AddSingleton<Pharma.Application.Pilotage.IDocumentsPilotageFinancier, DocumentsPdf>();
+        services.AddSingleton<Pharma.Application.SecondServeur.IDocumentsRapportBascule, DocumentsPdf>();
         services.AddScoped<Pharma.Application.Stock.IRegistrePsychotropes, RegistreSql>();
         services.AddScoped<Pharma.Application.Caisse.ITicketLecture, Caisse.TicketSql>();
         services.AddScoped<Pharma.Application.Caisse.IRecusCredit, Caisse.RecusCreditSql>();
@@ -213,6 +219,9 @@ public static class DependencyInjection
         services.AddScoped<Pharma.Application.Rapports.IRapports, RapportsSql>();
         services.AddSingleton<Pharma.Application.Reprise.ISourceReprise, Reprise.SourceOdbc>();
         services.AddScoped<Pharma.Application.Reprise.IRepriseImport, Reprise.RepriseSql>();
+        services.AddScoped<Pharma.Application.Reprise.IRapportsReprise, Reprise.RapportsRepriseSql>();
+        services.AddSingleton<Pharma.Application.Reprise.IFichiersSourceReprise, Reprise.EmpreintesSourceReprise>();
+        services.AddSingleton<Pharma.Application.Reprise.IDocumentsRapportReprise, DocumentsPdf>();
         services.AddScoped<Pharma.Application.Reprise.IDoublonsImport, Reprise.DoublonsImportSql>();
         services.AddScoped<Pharma.Application.Reprise.IProfilsReprise, Reprise.ProfilsRepriseSql>();
         services.AddScoped<Pharma.Application.Reprise.IHistoriqueChifa, Reprise.HistoriqueChifaSql>();
@@ -287,7 +296,7 @@ public static class DependencyInjection
         services.AddScoped<Application.SuperAdmin.IRestaurationBase>(sp => new Sauvegardes.RestaurationPostgres(
             options.ChaineConnexion, options.CheminPgDump, Path.Combine(AppContext.BaseDirectory, "database"), sp.GetRequiredService<NpgsqlDataSource>()));
         services.AddScoped<Application.Sauvegardes.ISauvegardesDepot, Sauvegardes.SauvegardesSql>();
-        // PC de secours : réglages et état de la seconde copie hors de la base (C:\ProgramData\PharmaOfficine\copie-secours.json)
+        // PC de secours : réglages et état de la seconde copie hors de la base (C:\ProgramData\Tracodex\copie-secours.json)
         services.AddSingleton<Application.Sauvegardes.ICopieSecoursDepot>(new Sauvegardes.CopieSecoursFichier(
             Choisir(options.FichierCopieSecours, Path.Combine(racine, "copie-secours.json"))));
         services.AddSingleton<Application.Sauvegardes.IFichiersCopieSecours, Sauvegardes.FichiersCopieSecours>();

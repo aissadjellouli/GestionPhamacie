@@ -31,6 +31,7 @@ public class CourrielsNatureTests
     [InlineData(TypeNotification.Surveillance)]
     [InlineData(TypeNotification.Synchronisation)]
     [InlineData(TypeNotification.ReglagesCentraux)]
+    [InlineData(TypeNotification.SecondServeur)]
     [InlineData(TypeNotification.RapportQuotidien)]
     public void Les_notifications_de_la_file_sont_des_alertes(TypeNotification type) =>
         Assert.Equal(NatureCourriel.Alerte, TraiterFileAttente.NatureDe(type));

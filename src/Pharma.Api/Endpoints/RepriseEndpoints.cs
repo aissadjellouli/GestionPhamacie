@@ -98,6 +98,36 @@ internal static class RepriseEndpoints
             })
             .ValidationSuperAdmin(ActionsSuperAdmin.RepriseAnnuler);
 
+        // Rapport de reprise (190) : produit à la fin de chaque reprise (chargement ou abandon), gardé en ajout seul ; PDF imprimable et CSV des lignes rejetées
+        reprise.MapGet("/rapports", async (string? q, int? page, int? taille, ConsulterRapportsReprise consulter, CancellationToken ct) =>
+        {
+            var p = await consulter.ListerAsync(q, Pharma.Application.Commun.DemandePage.Lire(page, taille), ct);
+            return Results.Ok(new PageDto<ResumeRapportRepriseDto>(p.Lignes.Select(r => new ResumeRapportRepriseDto(r.Id, r.SessionId, r.Issue, r.Logiciel, r.LancePar,
+                r.Debut, r.TermineLe, r.Lues, r.Importees, r.Rejetees, r.Fusionnees, r.Avertissements)).ToList(), p.Total, p.Numero, p.Taille));
+        });
+
+        reprise.MapGet("/rapports/{id:long}", async (long id, ConsulterRapportsReprise consulter, CancellationToken ct) =>
+            await consulter.LireAsync(id, ct) is { } r ? Results.Ok(VersDto(r)) : Results.NotFound(new ErreurDto("Rapport de reprise introuvable.")));
+
+        reprise.MapGet("/rapports/{id:long}/pdf", async (long id, ConsulterRapportsReprise consulter, CancellationToken ct) =>
+        {
+            var (contenu, nom) = await consulter.PdfAsync(id, ct);
+            return Results.File(contenu, "application/pdf", nom);
+        });
+
+        reprise.MapGet("/rapports/{id:long}/rejets.csv", async (long id, ConsulterRapportsReprise consulter, CancellationToken ct) =>
+        {
+            var (contenu, nom) = await consulter.RejetsCsvAsync(id, ct);
+            return Results.File(contenu, "text/csv", nom);
+        });
+
+        reprise.MapGet("/sessions/{id:long}/rapport", async (long id, ConsulterRapportsReprise consulter, CancellationToken ct) =>
+            Results.Ok(new RapportDeLaSessionDto(await consulter.IdDeLaSessionAsync(id, ct))));
+
+        // Reprise déjà terminée sans rapport (faite avant le script 190, ou inscription échouée) : produit le rapport ; un rapport existant n'est jamais refait
+        reprise.MapPost("/sessions/{id:long}/rapport", async (long id, GenererRapportReprise generer, ITitulaireLecture titulaire, CancellationToken ct) =>
+            Results.Ok(new IdentifiantDto(await generer.ExecuterAsync(id, await Titulaire(titulaire, ct), ct))));
+
         // Historique des ventes Chifa repris (114), en lecture seule : titulaire ou droit « bordereaux Chifa » (revérifié par le cas d'usage)
         // 121 : historique des organismes (Chifa et MDN), filtrable par organisme ; adresse inchangée
         api.MapGet("/reprise/historique-chifa", async (string? q, DateOnly? du, DateOnly? au, string? organisme, int? page, int? taille, ConsulterHistoriqueChifa consulter,
@@ -158,6 +188,14 @@ internal static class RepriseEndpoints
     private static ProfilRepriseDto VersDto(ProfilReprise p) => new(p.Id, p.Logiciel, p.Version, p.Statut, p.Remarque,
         p.Correspondances.Select(c => new CorrespondanceTableDto(Code(c.Cible), c.Table, c.Colonnes)).ToList(),
         ProfilsReprise.CodeSeparateur(p.Transformations.Separateur), p.Transformations.FormatDate, p.Transformations.CodesClasse, p.ModifieLe, p.ModifiePar);
+
+    private static RapportRepriseDto VersDto(RapportReprise r) => new(r.Id, r.SessionId, r.Issue, r.Logiciel, r.LancePar, r.Debut, r.TermineLe, r.TerminePar, r.CreeLe,
+        r.Lues, r.Importees, r.Rejetees, r.Fusionnees, r.RejetsTotal, r.AUnCsv,
+        r.Contenu.Fichiers.Select(f => new FichierRapportRepriseDto(f.Categorie, RapportsReprise.Libelle(f.Categorie), f.TableSource, f.NomFichier, f.Octets, f.Sha256)).ToList(),
+        r.Contenu.Categories.Select(c => new CategorieRapportRepriseDto(c.Code, c.Libelle, c.Lues, c.Importees, c.Rejetees, c.Fusionnees, c.NonChargees)).ToList(),
+        r.Contenu.Totaux.Select(t => new TotalControleRapportRepriseDto(t.Indicateur, t.Source, t.Charge, t.Ecart)).ToList(),
+        r.Contenu.Avertissements,
+        r.Contenu.Rejets.Select(j => new RejetRapportRepriseDto(j.Categorie, RapportsReprise.Libelle(j.Categorie), j.Ligne, j.Raison)).ToList());
 
     private static SessionRepriseDto VersDto(SessionReprise s) => new(s.Id, s.Logiciel, s.Debut, s.Statut, s.LancePar, s.ChargeLe, s.ChargePar);
 

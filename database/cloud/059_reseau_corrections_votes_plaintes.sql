@@ -118,6 +118,12 @@ DO $$ BEGIN PERFORM cloud_reseau_votes_migrer_bulletins(); END $$;
 -- ---- 3. Faits vérifiables (B1, M1) ----
 -- E1 (signalements automatiques) : « limites » = jours à la limite POSTÉRIEURS au dernier signalement (30 derniers jours) ; « essais_quantites »
 -- et « sans_reciprocite » = recherches du jour courant seulement, une fois par jour. Jours à l'heure d'Africa/Algiers.
+-- Garde de rejeu (script 062) : fonction redéfinie par le script 062 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regclass('public.reseau_rs4_reglage') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_faits') THEN
+        RAISE NOTICE 'cloud_reseau_faits : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_faits(p_officine uuid, p_reseau text, OUT jours_limite integer, OUT essais_max integer, OUT sans_reciprocite integer)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_cercle text := CASE WHEN p_reseau LIKE 'entraide:%' THEN 'sous_reseaux' ELSE 'zone' END;
@@ -144,6 +150,9 @@ BEGIN
         WHERE c.officine_cherche = p_officine AND c.reseau = p_reseau AND c.le >= v_debut;
     END IF;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- V1 (plaintes) : faits RÉELS (30 derniers jours, seuils de E1 : 3 jours à la limite, 4 quantités, 1 recherche sans réciprocité) et faits
 -- NEUFS (parmi eux, ceux que ni un signalement ni une plainte n'a déjà retenus : jours postérieurs à la période retenue)
@@ -224,6 +233,12 @@ BEGIN
 END $$;
 
 -- Paliers (E2) : un réseau de moins de 3 membres actifs ne vote pas (nouvelle suspension)
+-- Garde de rejeu (script 062) : fonction redéfinie par le script 062 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regclass('public.reseau_rs4_reglage') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_palier') THEN
+        RAISE NOTICE 'cloud_reseau_palier : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_palier(p_signalement bigint) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE s reseau_signalement; n integer; v_palier text; v_libelle text; v_entraide uuid;
@@ -256,6 +271,9 @@ BEGIN
     PERFORM cloud_journaliser(s.officine_id, NULL, 'reseau_signalement', left(format('signalement (%s, %s) : %s ; palier : %s', v_libelle, s.regle, s.faits, v_palier), 500));
     RETURN v_palier;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Rappel de reprise des signalements déjà faits : leur période est retenue (aucun nouveau signalement pour des faits déjà sanctionnés)
 INSERT INTO reseau_fait_retenu (reseau, officine_id, regle, jusqu_au)

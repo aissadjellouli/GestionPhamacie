@@ -220,7 +220,7 @@
 
     private string Chemin => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/');
 
-    /// <summary>Nom enregistré en base, sinon réglage du poste (PHARMA_PHARMACIE), puis nom du poste.</summary>
+    /// <summary>Nom enregistré en base, sinon réglage du poste (TRACODEX_PHARMACIE), puis nom du poste.</summary>
     private string SousTitre => (Session.NomPharmacie ?? Poste.Pharmacie) is { } nom ? $"{nom} · {Poste.Poste}" : Poste.Poste;
 
     private string? PremiereRubriqueAdmin => Session.AdministrationSeule ? AdministrationSeule.Accueil

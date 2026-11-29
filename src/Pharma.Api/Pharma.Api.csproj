@@ -2,6 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Pharma.Api</RootNamespace>
+    <!-- Nom visible de l'exécutable livré (décision du titulaire du 2026-11-29) : Tracodex.Api.exe ; les espaces de noms Pharma.* ne changent pas -->
+    <AssemblyName>Tracodex.Api</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
@@ -28,5 +30,7 @@
     <ProjectReference Include="..\Pharma.Application\Pharma.Application.csproj" />
     <ProjectReference Include="..\Pharma.Infrastructure\Pharma.Infrastructure.csproj" />
     <ProjectReference Include="..\Pharma.Shared\Pharma.Shared.csproj" />
+    <!-- Outils des scripts livrés (« Tracodex.Api.exe outil <commande> », décision du titulaire du 2026-11-29) -->
+    <ProjectReference Include="..\Pharma.Outils\Pharma.Outils.csproj" />
   </ItemGroup>
 </Project>

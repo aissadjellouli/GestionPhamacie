@@ -127,7 +127,7 @@ $FichierSecrets = Join-Path $DossierEssai "secrets.json"
 $Artefacts = Join-Path $DossierEssai "artefacts"
 $DossierAutorite = Join-Path $DossierEssai "autorite"
 $ExeCentral = Join-Path $Artefacts "bin\Pharma.Cloud.Api\debug\Pharma.Cloud.Api.exe"
-$ExeApi = Join-Path $Artefacts "bin\Pharma.Api\debug\Pharma.Api.exe"
+$ExeApi = Join-Path $Artefacts "bin\Pharma.Api\debug\Tracodex.Api.exe"
 $AdresseLocale = "127.0.0.1"
 
 function Write-Etape2([string]$t) { Write-Host ""; Write-Host "== $t" -ForegroundColor Cyan }
@@ -343,7 +343,7 @@ function Invoke-Demarrer {
     if ($enCours) { $PortCentralUtilise = [int]$etat.PortCentral; $PortApiUtilise = [int]$etat.PortApi }
     else { $PortCentralUtilise = $PortCentral; $PortApiUtilise = $PortApi }
     $centralVivant = [bool](Get-ProcessusEssai ([int]$etat.PidCentral) "Pharma.Cloud.Api")
-    $apiVivante = [bool](Get-ProcessusEssai ([int]$etat.PidApi) "Pharma.Api")
+    $apiVivante = [bool](Get-ProcessusEssai ([int]$etat.PidApi) "Tracodex.Api")
     if (-not $centralVivant -and -not (Test-PortLibre $PortCentralUtilise)) { throw "Le port $PortCentralUtilise est déjà occupé : choisir un autre -PortCentral." }
     if (-not $apiVivante -and -not (Test-PortLibre $PortApiUtilise)) { throw "Le port $PortApiUtilise est déjà occupé : choisir un autre -PortApi." }
     Write-Ok "Ports d'essai : central $PortCentralUtilise (HTTPS), API officine $PortApiUtilise (HTTP), tous deux sur $AdresseLocale."
@@ -380,7 +380,7 @@ function Invoke-Demarrer {
     Enregistrer-Etat $etat
 
     Write-Etape2 "Compilation (dans $Artefacts)"
-    foreach ($p in @(@{ Nom = "Pharma.Cloud.Api"; Exe = $ExeCentral }, @{ Nom = "Pharma.Api"; Exe = $ExeApi })) {
+    foreach ($p in @(@{ Nom = "Pharma.Cloud.Api"; Exe = $ExeCentral }, @{ Nom = "Tracodex.Api"; Exe = $ExeApi })) {
         if ((Test-Path -LiteralPath $p.Exe) -and -not $Recompiler) { Write-Ok "$($p.Nom) déjà compilé (-Recompiler pour refaire)."; continue }
         Write-Info "dotnet build $($p.Nom) ..."
         $ea = $ErrorActionPreference; $ErrorActionPreference = "Continue"
@@ -471,7 +471,7 @@ function Invoke-Demarrer {
 
     Write-Etape2 "API de l'officine d'essai"
     $etat = Lire-Etat
-    if (Get-ProcessusEssai ([int]$etat.PidApi) "Pharma.Api") { Write-Ok "Déjà en marche (PID $($etat.PidApi))." }
+    if (Get-ProcessusEssai ([int]$etat.PidApi) "Tracodex.Api") { Write-Ok "Déjà en marche (PID $($etat.PidApi))." }
     else {
         $racine = Join-Path $DossierEssai "officine"
         $v = @{
@@ -605,7 +605,7 @@ function Invoke-Etat {
     $etat = Lire-Etat
     Write-Etape2 "Processus"
     $c = Get-ProcessusEssai ([int]$etat.PidCentral) "Pharma.Cloud.Api"
-    $a = Get-ProcessusEssai ([int]$etat.PidApi) "Pharma.Api"
+    $a = Get-ProcessusEssai ([int]$etat.PidApi) "Tracodex.Api"
     Write-Info ("Serveur central : {0}   https://127.0.0.1:{1}   {2}" -f $(if ($c) { "EN MARCHE (PID $($c.Id))" } else { "ARRETE" }), $etat.PortCentral, $(if ($c -and (Test-PortOuvert ([int]$etat.PortCentral))) { "port ouvert" } else { "port fermé" }))
     $sante = "sans réponse"
     if ($a) { try { $sante = (Invoke-RestMethod -Uri "http://${AdresseLocale}:$($etat.PortApi)/api/healthcheck" -TimeoutSec 5).statut } catch { $sante = "sans réponse" } }
@@ -638,7 +638,7 @@ function Invoke-Arreter {
     $pids = @()
     if ($etat) {
         if (Get-ProcessusEssai ([int]$etat.PidCentral) "Pharma.Cloud.Api") { $pids += @{ Id = [int]$etat.PidCentral; Nom = "serveur central"; Processus = "Pharma.Cloud.Api" } }
-        if (Get-ProcessusEssai ([int]$etat.PidApi) "Pharma.Api") { $pids += @{ Id = [int]$etat.PidApi; Nom = "API officine"; Processus = "Pharma.Api" } }
+        if (Get-ProcessusEssai ([int]$etat.PidApi) "Tracodex.Api") { $pids += @{ Id = [int]$etat.PidApi; Nom = "API officine"; Processus = "Tracodex.Api" } }
     }
     if ($simul) {
         Write-Etape2 "Plan (simulation, rien n'est supprimé)"

@@ -70,6 +70,28 @@ internal static class ReseauEndpoints
            .ExigerPermission(Permissions.ReseauConsulter)
            .ExigerPack(PacksOffre.MultiOfficines);
 
+        // Lot RS4 (script central 062), DÉSACTIVÉ par l'interrupteur « RS4 activé » de l'éditeur (central) jusqu'à la levée des conditions R1 à R5 :
+        // état (le poste n'affiche rien de RS4 tant qu'il est faux) et recherche oui/non dans un réseau par défaut ou d'entraide de l'officine.
+        g.MapGet("/zone/etat", async (ConsulterEtatZone c, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var r = await c.ExecuterAsync(user.UtilisateurId(), ct);
+                return Results.Ok(new EtatZonePosteDto(r.Indisponible is null, r.Indisponible, r.Actif,
+                    r.Reseaux.Select(x => new ReseauRechercheDto(x.Reseau, x.Libelle, x.Pret)).ToList()));
+            })
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
+        g.MapGet("/zone", async (long produitId, string? reseau, int? quantite, ChercherZone c, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var r = await c.ExecuterAsync(produitId, reseau, quantite ?? 1, user.UtilisateurId(), ct);
+                return Results.Ok(new ZoneReseauDto(r.Produit, r.Quantite, r.Reseau, r.Officines.Select(o => new OfficineZoneDto(o.Nom, o.Telephone, o.Adresse,
+                    o.WilayaCode, o.Commune, o.Zone, o.DistanceKm,
+                    o.MajLeUtc is { } m ? new DateTimeOffset(DateTime.SpecifyKind(m, DateTimeKind.Utc)) : null)).ToList(),
+                    DateTime.SpecifyKind(r.ReponduLeUtc, DateTimeKind.Utc)));
+            })
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
         g.MapGet("/consultations", async (int? page, int? taille, ConsulterConsultationsReseau c, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var p = await c.ExecuterAsync(Pharma.Application.Commun.DemandePage.Lire(page, Math.Clamp(taille ?? 20, 10, 100)), user.UtilisateurId(), ct);

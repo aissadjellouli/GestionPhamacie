@@ -74,13 +74,37 @@ public class RejeuScriptsCentrauxTests
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
-        foreach (var nom in new[] { "046_reseau_groupe.sql", "047_reseau_charte_reseaux_defaut.sql", "049_reseau_entraide.sql", "051_referentiels_ecarts.sql", "031_ecrans_editeur.sql", "052_ecrans_editeur_reseau.sql", "053_reseau_votes_plaintes_sanctions.sql", "057_charte_lecture_obligatoire.sql" })
+        foreach (var nom in new[] { "046_reseau_groupe.sql", "047_reseau_charte_reseaux_defaut.sql", "049_reseau_entraide.sql", "051_referentiels_ecarts.sql", "031_ecrans_editeur.sql", "052_ecrans_editeur_reseau.sql", "053_reseau_votes_plaintes_sanctions.sql", "057_charte_lecture_obligatoire.sql", "058_reseau_corrections_groupe_entraide.sql", "059_reseau_corrections_votes_plaintes.sql" })
         {
             base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
             var apres = await Lire(db, ct);
             var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
             Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
         }
+    }
+
+    [Fact]
+    public async Task Retour_du_062_seul_retire_rs4_puis_le_repassage_redonne_le_meme_etat()
+    {
+        // RS4 : le retour 062 supprime l'interrupteur, les fonctions de recherche et rend les anciennes définitions (053, 058, 059), puis le 062 repasse
+        using var base_ = BaseCentraleJetable.Creer();
+        if (base_ is null) return;
+        await using var db = NpgsqlDataSource.Create(base_.Connexion);
+        var ct = CancellationToken.None;
+        var avant = await Lire(db, ct);
+        var cloud = Path.Combine(Depot.Racine(), "database", "cloud");
+        base_.Rejouer(Path.Combine(cloud, "retour", "062_reseau_rs4_zone_entraide_retour.sql"));
+        await using (var cmd = db.CreateCommand("""
+            SELECT to_regclass('public.reseau_rs4_reglage') IS NULL AND to_regprocedure('public.cloud_poste_reseau_zone(text,text,text,text,integer)') IS NULL
+               AND to_regprocedure('public.cloud_poste_reseau_rs4_etat(text)') IS NULL
+               AND NOT EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosrc LIKE '%reseau_rs4_reglage%')
+               AND pg_get_functiondef('public.cloud_poste_reseau_groupe(text,text,text,integer)'::regprocedure) LIKE '%FOR g IN%'
+            """))
+            Assert.True((bool)(await cmd.ExecuteScalarAsync(ct))!, "après le retour 062 : RS4 retiré, anciennes définitions de retour");
+        base_.Rejouer(Path.Combine(cloud, "062_reseau_rs4_zone_entraide.sql"));
+        var apres = await Lire(db, ct);
+        var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
+        Assert.True(ecarts.Count == 0, "Écarts après retour 062 et repassage : " + string.Join(" | ", ecarts));
     }
 
     [Fact]

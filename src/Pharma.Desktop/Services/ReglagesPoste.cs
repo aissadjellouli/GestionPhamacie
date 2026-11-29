@@ -5,14 +5,14 @@ using Pharma.Shared;
 namespace Pharma.Desktop.Services;
 
 /// <summary>
-/// Réglages propres à ce PC (imprimantes), enregistrés dans C:\ProgramData\PharmaOfficine\poste.json :
+/// Réglages propres à ce PC (imprimantes), enregistrés dans C:\ProgramData\Tracodex\poste.json :
 /// chaque poste a ses propres imprimantes. Les variables d'environnement servent de valeur par défaut.
 /// </summary>
 public sealed class ReglagesPoste : IReglagesVigie
 {
     public sealed class Valeurs
     {
-        /// <summary>Nom de l'imprimante Windows des tickets ; null : PHARMA_IMPRIMANTE_TICKETS, sinon l'imprimante par défaut.</summary>
+        /// <summary>Nom de l'imprimante Windows des tickets ; null : TRACODEX_IMPRIMANTE_TICKETS, sinon l'imprimante par défaut.</summary>
         public string? ImprimanteTickets { get; set; }
         public int? LargeurTicketMm { get; set; }
         public bool TicketAutomatique { get; set; }
@@ -26,7 +26,7 @@ public sealed class ReglagesPoste : IReglagesVigie
         public int? VitesseAfficheur { get; set; }
         /// <summary>epson (par défaut) ou cd5220.</summary>
         public string? ProtocoleAfficheur { get; set; }
-        /// <summary>Adresse de l'API utilisée par ce poste (prise au démarrage) ; null : variable PHARMA_API, sinon http://localhost:5080/.</summary>
+        /// <summary>Adresse de l'API utilisée par ce poste (prise au démarrage) ; null : variable TRACODEX_API, sinon http://localhost:5080/.</summary>
         public string? AdresseApi { get; set; }
         /// <summary>Adresse de l'API du PC de secours (affichée dans le bandeau « Serveur injoignable », proposée pour basculer le poste).</summary>
         public string? AdresseApiSecours { get; set; }
@@ -40,7 +40,7 @@ public sealed class ReglagesPoste : IReglagesVigie
 
     public const int DelaiInjoignableParDefaut = 60;
 
-    /// <summary>Adresse de l'API au démarrage : poste.json (AdresseApi), sinon PHARMA_API, sinon le PC lui-même ; barre finale ajoutée.</summary>
+    /// <summary>Adresse de l'API au démarrage : poste.json (AdresseApi), sinon TRACODEX_API (ou l'ancien PHARMA_API), sinon le PC lui-même ; barre finale ajoutée.</summary>
     public static string AdresseApiDemarrage(Valeurs v, string? variableEnvironnement)
     {
         var api = v.AdresseApi is { Length: > 0 } p ? p.Trim()
@@ -55,13 +55,13 @@ public sealed class ReglagesPoste : IReglagesVigie
     public static string? AvertirAdresse(string? adresse) => AdresseApiPoste.Avertir(adresse);
 
     /// <summary>
-    /// C:\ProgramData\PharmaOfficine\poste.json, sauf variable PHARMA_POSTE_REGLAGES (dossier) : plusieurs postes d'essai sur un même PC, chacun avec
-    /// ses réglages (adresse de secours, bascule), sans toucher au poste.json du PC (même principe que PHARMA_POSTE_IDENTITE).
+    /// C:\ProgramData\Tracodex\poste.json (ou l'ancien C:\ProgramData\PharmaOfficine\poste.json s'il existe seul), sauf variable TRACODEX_POSTE_REGLAGES (ancien nom PHARMA_POSTE_REGLAGES ; dossier) : plusieurs postes d'essai sur un même PC, chacun avec
+    /// ses réglages (adresse de secours, bascule), sans toucher au poste.json du PC (même principe que TRACODEX_POSTE_IDENTITE).
     /// </summary>
     private static readonly string Fichier = Path.Combine(
-        Environment.GetEnvironmentVariable("PHARMA_POSTE_REGLAGES") is { Length: > 0 } dossier
+        NomsProduit.Variable("TRACODEX_POSTE_REGLAGES") is { Length: > 0 } dossier
             ? dossier
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PharmaOfficine"),
+            : NomsProduit.Combiner(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)),
         "poste.json");
 
     public Valeurs Actuelles { get; private set; } = Lire();

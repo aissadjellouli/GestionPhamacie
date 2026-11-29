@@ -345,6 +345,11 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "migration", "migration", "{
 		database\migration\183_referentiels_empreintes.sql = database\migration\183_referentiels_empreintes.sql
 		database\migration\184_wilayas_orthographe_jo.sql = database\migration\184_wilayas_orthographe_jo.sql
 		database\migration\185_reseau_commentaires_localisation.sql = database\migration\185_reseau_commentaires_localisation.sql
+		database\migration\186_jetons_revoques.sql = database\migration\186_jetons_revoques.sql
+		database\migration\187_bascule_saut_sequences.sql = database\migration\187_bascule_saut_sequences.sql
+		database\migration\188_notification_sujet_second_serveur.sql = database\migration\188_notification_sujet_second_serveur.sql
+		database\migration\189_bascule_rapport.sql = database\migration\189_bascule_rapport.sql
+		database\migration\190_rapport_reprise.sql = database\migration\190_rapport_reprise.sql
 		database\migration\retour\165_presence_postes_retour.sql = database\migration\retour\165_presence_postes_retour.sql
 		database\migration\retour\166_bascule_retrait_decision_retour.sql = database\migration\retour\166_bascule_retrait_decision_retour.sql
 		database\migration\retour\167_postes_autorises_retour.sql = database\migration\retour\167_postes_autorises_retour.sql
@@ -366,6 +371,11 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "migration", "migration", "{
 		database\migration\retour\183_referentiels_empreintes_retour.sql = database\migration\retour\183_referentiels_empreintes_retour.sql
 		database\migration\retour\184_wilayas_orthographe_jo_retour.sql = database\migration\retour\184_wilayas_orthographe_jo_retour.sql
 		database\migration\retour\185_reseau_commentaires_localisation_retour.sql = database\migration\retour\185_reseau_commentaires_localisation_retour.sql
+		database\migration\retour\186_jetons_revoques_retour.sql = database\migration\retour\186_jetons_revoques_retour.sql
+		database\migration\retour\187_bascule_saut_sequences_retour.sql = database\migration\retour\187_bascule_saut_sequences_retour.sql
+		database\migration\retour\188_notification_sujet_second_serveur_retour.sql = database\migration\retour\188_notification_sujet_second_serveur_retour.sql
+		database\migration\retour\189_bascule_rapport_retour.sql = database\migration\retour\189_bascule_rapport_retour.sql
+		database\migration\retour\190_rapport_reprise_retour.sql = database\migration\retour\190_rapport_reprise_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{7D3C1E52-9A41-4B8E-A5F2-3C6D11B0E111}"
@@ -433,6 +443,11 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{7D3C1E52
 		database\tests\183_referentiels_empreintes_tests.sql = database\tests\183_referentiels_empreintes_tests.sql
 		database\tests\184_wilayas_orthographe_jo_tests.sql = database\tests\184_wilayas_orthographe_jo_tests.sql
 		database\tests\185_reseau_commentaires_localisation_tests.sql = database\tests\185_reseau_commentaires_localisation_tests.sql
+		database\tests\186_jetons_revoques_tests.sql = database\tests\186_jetons_revoques_tests.sql
+		database\tests\187_bascule_saut_sequences_tests.sql = database\tests\187_bascule_saut_sequences_tests.sql
+		database\tests\188_notification_sujet_second_serveur_tests.sql = database\tests\188_notification_sujet_second_serveur_tests.sql
+		database\tests\189_bascule_rapport_tests.sql = database\tests\189_bascule_rapport_tests.sql
+		database\tests\190_rapport_reprise_tests.sql = database\tests\190_rapport_reprise_tests.sql
 		database\tests\117_registre_renforce_tests.sql = database\tests\117_registre_renforce_tests.sql
 		database\tests\101b_suppression_num_facture_chifa_tests.sql = database\tests\101b_suppression_num_facture_chifa_tests.sql
 		database\tests\rejeu_complet.ps1 = database\tests\rejeu_complet.ps1
@@ -551,6 +566,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{9B1E6C2A
 		database\cloud\059_reseau_corrections_votes_plaintes.sql = database\cloud\059_reseau_corrections_votes_plaintes.sql
 		database\cloud\060_reseau_groupe_confirme_faute_grave.sql = database\cloud\060_reseau_groupe_confirme_faute_grave.sql
 		database\cloud\061_reseau_poste_mes_reseaux.sql = database\cloud\061_reseau_poste_mes_reseaux.sql
+		database\cloud\062_reseau_rs4_zone_entraide.sql = database\cloud\062_reseau_rs4_zone_entraide.sql
+		database\cloud\063_pharmacies_de_garde.sql = database\cloud\063_pharmacies_de_garde.sql
+		database\cloud\064_gardes_import_liste_officielle.sql = database\cloud\064_gardes_import_liste_officielle.sql
+		database\cloud\065_code_autre_action.sql = database\cloud\065_code_autre_action.sql
 		database\cloud\tests\040_import_comptes_duree_provisoire_tests.sql = database\cloud\tests\040_import_comptes_duree_provisoire_tests.sql
 		database\cloud\tests\041_delai_provisoire_comptes_anterieurs_tests.sql = database\cloud\tests\041_delai_provisoire_comptes_anterieurs_tests.sql
 		database\cloud\tests\042_deconnexion_motif_inactivite_tests.sql = database\cloud\tests\042_deconnexion_motif_inactivite_tests.sql
@@ -573,6 +592,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{9B1E6C2A
 		database\cloud\tests\059_reseau_corrections_votes_plaintes_tests.sql = database\cloud\tests\059_reseau_corrections_votes_plaintes_tests.sql
 		database\cloud\tests\060_reseau_groupe_confirme_faute_grave_tests.sql = database\cloud\tests\060_reseau_groupe_confirme_faute_grave_tests.sql
 		database\cloud\tests\061_reseau_poste_mes_reseaux_tests.sql = database\cloud\tests\061_reseau_poste_mes_reseaux_tests.sql
+		database\cloud\tests\062_reseau_rs4_zone_entraide_tests.sql = database\cloud\tests\062_reseau_rs4_zone_entraide_tests.sql
+		database\cloud\tests\063_pharmacies_de_garde_tests.sql = database\cloud\tests\063_pharmacies_de_garde_tests.sql
+		database\cloud\tests\064_gardes_import_liste_officielle_tests.sql = database\cloud\tests\064_gardes_import_liste_officielle_tests.sql
+		database\cloud\tests\065_code_autre_action_tests.sql = database\cloud\tests\065_code_autre_action_tests.sql
 		database\cloud\retour\045_reseau_disponibilite_retour.sql = database\cloud\retour\045_reseau_disponibilite_retour.sql
 		database\cloud\retour\046_reseau_groupe_retour.sql = database\cloud\retour\046_reseau_groupe_retour.sql
 		database\cloud\retour\047_reseau_charte_reseaux_defaut_retour.sql = database\cloud\retour\047_reseau_charte_reseaux_defaut_retour.sql
@@ -590,6 +613,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{9B1E6C2A
 		database\cloud\retour\059_reseau_corrections_votes_plaintes_retour.sql = database\cloud\retour\059_reseau_corrections_votes_plaintes_retour.sql
 		database\cloud\retour\060_reseau_groupe_confirme_faute_grave_retour.sql = database\cloud\retour\060_reseau_groupe_confirme_faute_grave_retour.sql
 		database\cloud\retour\061_reseau_poste_mes_reseaux_retour.sql = database\cloud\retour\061_reseau_poste_mes_reseaux_retour.sql
+		database\cloud\retour\062_reseau_rs4_zone_entraide_retour.sql = database\cloud\retour\062_reseau_rs4_zone_entraide_retour.sql
+		database\cloud\retour\063_pharmacies_de_garde_retour.sql = database\cloud\retour\063_pharmacies_de_garde_retour.sql
+		database\cloud\retour\064_gardes_import_liste_officielle_retour.sql = database\cloud\retour\064_gardes_import_liste_officielle_retour.sql
+		database\cloud\retour\065_code_autre_action_retour.sql = database\cloud\retour\065_code_autre_action_retour.sql
 		database\cloud\001_base_centrale.sql = database\cloud\001_base_centrale.sql
 		database\cloud\002_tables_miroir.sql = database\cloud\002_tables_miroir.sql
 		database\cloud\003_chargement_complet_officine.sql = database\cloud\003_chargement_complet_officine.sql
@@ -688,6 +715,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ordonnances-photos-2", "ord
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pharma.Editeur", "src\Pharma.Editeur\Pharma.Editeur.csproj", "{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pharma.Outils", "src\Pharma.Outils\Pharma.Outils.csproj", "{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -880,17 +909,29 @@ Global
 		{8A1C3E5F-2B4D-4C6E-8F70-91A2B3C4D5E6}.Release|x86.ActiveCfg = Release|Any CPU
 		{8A1C3E5F-2B4D-4C6E-8F70-91A2B3C4D5E6}.Release|x86.Build.0 = Release|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Debug|x64.ActiveCfg = Debug|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Debug|x64.Build.0 = Debug|Any CPU
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Debug|x64.Build.0 = Debug|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Debug|x86.ActiveCfg = Debug|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Debug|x86.Build.0 = Debug|Any CPU
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Debug|x86.Build.0 = Debug|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Release|Any CPU.Build.0 = Release|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Release|x64.ActiveCfg = Release|Any CPU
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Release|x64.ActiveCfg = Release|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Release|x64.Build.0 = Release|Any CPU
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Release|x64.Build.0 = Release|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Release|x86.ActiveCfg = Release|Any CPU
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Release|x86.ActiveCfg = Release|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Release|x86.Build.0 = Release|Any CPU
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -925,6 +966,7 @@ Global
 		{04913C7A-E084-44CF-9B04-22F7F6B1A87E} = {5C34D9A9-5CA5-437D-A8B9-360F0CA99753}
 		{B6EA602A-D238-443C-A74A-37C9712DAC1F} = {5C34D9A9-5CA5-437D-A8B9-360F0CA99753}
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E} = {891AAAF3-F7CF-430C-87DE-15B9E19C57E4}
+		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90} = {891AAAF3-F7CF-430C-87DE-15B9E19C57E4}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {82509D8C-BF89-40EE-96D5-21A0C4CD1E18}

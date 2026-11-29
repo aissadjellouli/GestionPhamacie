@@ -12,6 +12,12 @@
         </div>
         <div class="actions">
             <a class="btn btn-principal" href="officines/nouvelle">Créer une officine</a>
+            @* Scripts centraux 063 et 064 : pharmacies de garde (tableau, listes officielles à contrôler, responsables de zone) ; pas d'onglet de plus : le menu est complet *@
+            <MenuPlus>
+                <a href="gardes?vue=tableau">Pharmacies de garde</a>
+                <a href="gardes?vue=import">Listes de gardes à contrôler</a>
+                <a href="gardes?vue=responsables">Responsables de zone</a>
+            </MenuPlus>
         </div>
     </div>
     <Message Erreur="@Erreur" Ok="@Ok" />

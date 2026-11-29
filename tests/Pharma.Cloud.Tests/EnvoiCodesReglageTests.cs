@@ -159,7 +159,7 @@ public class EnvoiCodesReglageTests
             Assert.Contains("illisible", absent);
             Assert.Contains("--dossier-cles", absent);
             Assert.False(Directory.Exists(dossier + "-autre"));
-            Assert.Contains("PHARMA_CLOUD_DOSSIER", (await ReglageSmtpBase.LireAsync(db, null, CancellationToken.None)).Manque);
+            Assert.Contains("TRACODEX_CENTRAL_DOSSIER", (await ReglageSmtpBase.LireAsync(db, null, CancellationToken.None)).Manque);
             // --dossier-cles : dossier des clés des écrans hors du dossier du central (Ecrans:DossierCles), prioritaire
             var cles = Path.Combine(dossier, ProtectionSmtpCentral.SousDossier);
             Assert.Equal("abcdabcdabcdabcd", (await ReglageSmtpBase.LireAsync(db, dossier + "-autre", CancellationToken.None, cles)).Reglages!.MotDePasse);

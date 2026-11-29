@@ -4,7 +4,7 @@ namespace Pharma.Cloud.Api.Depart;
 
 /// <summary>
 /// Lot S7.6 (script central 037) : compte SMTP du réglage « Envoi des codes » (administration du site), relu par la console du
-/// central (connexion du propriétaire) pour envoyer le mot de passe de l'archive de départ quand les variables PHARMA_CLOUD_SMTP_*
+/// central (connexion du propriétaire) pour envoyer le mot de passe de l'archive de départ quand les variables TRACODEX_CENTRAL_SMTP_*
 /// sont absentes (elles restent prioritaires : rien ne change pour un central qui les a). Mot de passe déchiffré avec les clés du
 /// dossier du central (mêmes clés que les écrans) ; jamais affiché, jamais journalisé.
 /// </summary>
@@ -15,12 +15,12 @@ public static class ReglageSmtpBase
 
     /// <summary>
     /// Dossier des clés retenu par la console (2026-11-22) : --dossier-cles &lt;chemin&gt; (le même que Ecrans:DossierCles des écrans),
-    /// sinon &lt;dossier du central&gt;\cles-protection (--dossier, sinon PHARMA_CLOUD_DOSSIER), sinon null.
+    /// sinon &lt;dossier du central&gt;\cles-protection (--dossier, sinon TRACODEX_CENTRAL_DOSSIER), sinon null.
     /// </summary>
     public static string? DossierCles(string? dossierCles, string? dossierCentral) =>
         dossierCles is { Length: > 0 } ? dossierCles : ProtectionSmtpCentral.DossierDuCentral(dossierCentral);
 
-    /// <param name="dossierCentral">Dossier du central (--dossier ou PHARMA_CLOUD_DOSSIER) : clés dans son sous-dossier cles-protection.</param>
+    /// <param name="dossierCentral">Dossier du central (--dossier ou TRACODEX_CENTRAL_DOSSIER) : clés dans son sous-dossier cles-protection.</param>
     /// <param name="dossierCles">Dossier des clés donné à part (--dossier-cles) : prioritaire sur le dossier du central.</param>
     public static async Task<(ReglagesSmtpCentral? Reglages, string? Manque)> LireAsync(NpgsqlDataSource db, string? dossierCentral, CancellationToken ct,
         string? dossierCles = null)
@@ -37,7 +37,7 @@ public static class ReglageSmtpBase
         var protection = ProtectionSmtpCentral.Depuis(dossier);
         if (protection is null)
             return (null, dossier is null
-                ? "dossier du central absent (PHARMA_CLOUD_DOSSIER, --dossier ou --dossier-cles) : mot de passe du réglage « Envoi des codes » illisible"
+                ? "dossier du central absent (TRACODEX_CENTRAL_DOSSIER, --dossier ou --dossier-cles) : mot de passe du réglage « Envoi des codes » illisible"
                 : "dossier des clés refusé (dans un dépôt de sources) : mot de passe du réglage « Envoi des codes » illisible");
         // Lecture : aucun dossier ni anneau de clés créé ; dossier absent ou vide = message clair
         var (motDePasse, cause) = protection.Lire(r.GetString(5));

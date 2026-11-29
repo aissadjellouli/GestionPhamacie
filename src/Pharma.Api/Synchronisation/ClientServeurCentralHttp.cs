@@ -13,7 +13,7 @@ namespace Pharma.Api.Synchronisation;
 /// personnelle dans les messages d'erreur rendus (codes et motifs du serveur central).
 /// </summary>
 public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogger<ClientServeurCentralHttp> logger) : IClientServeurCentral, IClientChargementCentral,
-    Pharma.Application.Reseau.IClientReseau, IClientReferentiels
+    Pharma.Application.Reseau.IClientReseau, IClientReferentiels, Pharma.Application.Reseau.IClientReseauZone, Pharma.Application.Gardes.IClientGardes
 {
     private static readonly TimeSpan Delai = TimeSpan.FromSeconds(60);
     private readonly SemaphoreSlim verrou = new(1, 1);
@@ -257,6 +257,35 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
             r.DemandesEnAttente, r.VotesEnAttente,
             (r.Defaut ?? []).Select(d => new Pharma.Application.Reseau.ReseauDefautRejoint(d.Niveau, d.Libelle)).ToList(),
             (r.Entraide ?? []).Select(e => new Pharma.Application.Reseau.ReseauEntraideRejoint(e.Intitule, e.Prive, e.Membres, e.DemandesEnAttente, e.VotesEnAttente)).ToList());
+    }
+
+    /// <summary>Lot RS4 (script central 062) : état de l'interrupteur « RS4 activé » et réseaux de recherche (GET /api/v1/reseau/zone/etat).</summary>
+    public async Task<Pharma.Application.Reseau.EtatZoneSync> EtatZoneAsync(string adresse, CancellationToken ct = default)
+    {
+        var r = await LireGetAsync<EtatReseauZoneDto>(adresse, "api/v1/reseau/zone/etat", ct)
+                ?? throw new ServeurCentralException("réponse du serveur central vide (état de la recherche dans les réseaux)");
+        return new Pharma.Application.Reseau.EtatZoneSync(r.Actif, (r.Reseaux ?? []).Select(x => new Pharma.Application.Reseau.ReseauRecherche(x.Reseau, x.Libelle, x.Pret)).ToList());
+    }
+
+    /// <summary>Lot RS4 : recherche dans un réseau par défaut ou d'entraide (POST /api/v1/reseau/zone) ; réponse oui/non, aucun prix.</summary>
+    public async Task<Pharma.Application.Reseau.ReponseZoneSync> RechercherZoneAsync(string adresse, string reseau, string? numEnregistrement, string? codeBarre,
+        int quantite, CancellationToken ct = default)
+    {
+        var r = await PosterAsync<DemandeReseauZoneDto, ReponseReseauZoneDto>(adresse, "api/v1/reseau/zone",
+            new DemandeReseauZoneDto(reseau, numEnregistrement, codeBarre, quantite), ct);
+        return new Pharma.Application.Reseau.ReponseZoneSync(r.Statut, (r.Officines ?? []).Select(o => new Pharma.Application.Reseau.OfficineZone(
+            o.Nom, o.Telephone, o.Adresse, o.WilayaCode, o.Commune, o.Zone, o.DistanceKm, o.MajLe?.UtcDateTime)).ToList());
+    }
+
+    /// <summary>Lot RSG, script central 063 : gardes du jour de la zone et gardes à venir de cette officine, en lecture seule (GET /api/v1/gardes).</summary>
+    public async Task<Pharma.Application.Gardes.EtatGardes> GardesAsync(string adresse, CancellationToken ct = default)
+    {
+        var r = await LireGetAsync<ReponseGardesCentralDto>(adresse, "api/v1/gardes", ct)
+                ?? throw new ServeurCentralException("réponse du serveur central vide (pharmacies de garde)");
+        static DateTime Utc(DateTimeOffset d) => d.UtcDateTime;
+        return new Pharma.Application.Gardes.EtatGardes(
+            (r.Jour ?? []).Select(g => new Pharma.Application.Gardes.GardeJour(g.Nom, g.Adresse, g.Telephone, g.Type, g.ZoneNiveau, Utc(g.Debut), Utc(g.Fin), g.Moi)).ToList(),
+            (r.Mes ?? []).Select(g => new Pharma.Application.Gardes.GardeMienne(g.Type, g.ZoneNiveau, Utc(g.Debut), Utc(g.Fin), g.Confirmee)).ToList());
     }
 
     private static Pharma.Application.Reseau.EtatConfirmationGroupe VersEtat(EtatConfirmationGroupeDto e) =>

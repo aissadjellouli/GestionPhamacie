@@ -1452,3 +1452,25 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
 .case.inactif, .case:has(input:disabled) { cursor: not-allowed; }
 /* Textes indicatifs (« aucun », « stock min. », « 1 à 20 »…) : gris de la charte --texte-2, pas le gris des éléments désactivés */
 ::placeholder { color: var(--texte-2); opacity: 1; }
+
+/* Bon d'orientation (lot RS4, script central 062) : à l'impression, seul le bon sort, sans menu ni boutons ; aucune donnée du patient */
+.bon-orientation { gap: 8px; }
+@media print {
+    body * { visibility: hidden; }
+    .bon-orientation, .bon-orientation * { visibility: visible; }
+    .bon-orientation { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none; border: none; background: #FFFFFF; color: #000000; }
+    .bon-orientation .actions { display: none; }
+}
+
+/* Mesures du 2026-11-29 : Administration › Réseau d'officines sans défilement à 1 366 × 768 et 1 536 × 890 */
+.reseau-localisation h2, .reseau-cercles h2 { margin-bottom: 4px; }
+.reseau-bas { gap: 12px; }
+.reseau-bas > .panneau { padding: 10px 16px; }
+.reseau-confirmation { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.reseau-confirmation > .detail { flex: 1 1 260px; }
+.reseau-cercles .tableau th, .reseau-cercles .tableau td { padding: 4px 8px; }
+.reseau-cercles .tableau input:not([type=checkbox]), .reseau-cercles .tableau select { height: 32px; }
+.actions-titre { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.actions-titre > .filtres { margin: 0; }
+.reseau-localisation { padding-top: 10px; padding-bottom: 10px; }
+.reseau-cercles { padding-top: 12px; padding-bottom: 12px; }

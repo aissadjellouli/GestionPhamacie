@@ -21,21 +21,26 @@ public partial class MarqueurRejeuReglagesTests(BaseJetableM4 jetable) : IClassF
         Assert.Contains("client_min_messages=warning", RestaurationPostgres.OptionsScripts);
         foreach (var fichier in new[]
                  {
-                     Fichier("scripts", "mep", "outils_mep.ps1"),             // mettre_a_jour_base_officine.ps1 passe par Invoke-OutilPg
+                     Fichier("scripts", "mep", "outils_mep.ps1"),             // serveur central (non livré)
                      Fichier("database", "tests", "rejeu_complet.ps1"),
                      Fichier("scripts", "initialiser_base_locale.ps1"),
                      Fichier("scripts", "paquet", "installer.ps1"),
-                     Fichier("scripts", "basculer-pc-secours.ps1")             // PC de secours : suite rejouée après pg_restore
                  })
         {
             var lignes = File.ReadAllLines(fichier).Where(l => AffectationPgOptions().IsMatch(l)).ToList();
             Assert.True(lignes.Count > 0, $"{Path.GetFileName(fichier)} : aucune affectation de PGOPTIONS trouvée (le test ne vérifie plus rien).");
             Assert.Contains(lignes, l => l.Contains(Marqueur));
         }
-        // mettre_a_jour_base_officine.ps1 lance psql par l'outil commun (aucune affectation propre de PGOPTIONS qui écraserait le marqueur)
-        var mise = File.ReadAllLines(Fichier("scripts", "mep", "mettre_a_jour_base_officine.ps1"));
-        Assert.Contains(mise, l => l.Contains("outils_mep.ps1"));
-        Assert.DoesNotContain(mise, l => AffectationPgOptions().IsMatch(l));
+        // Outil compilé des scripts livrés (mise à jour, base neuve) et PC de secours : le marqueur est posé dans l'environnement du processus psql
+        foreach (var source in new[] { "Postgres.cs", "BasculerPcSecours.cs" })
+        {
+            var lignes = File.ReadAllLines(Fichier("src", "Pharma.Outils", source)).Where(l => l.Contains("PGOPTIONS")).ToList();
+            Assert.True(lignes.Count > 0, $"{source} : aucune affectation de PGOPTIONS trouvée.");
+            Assert.Contains(lignes, l => l.Contains(Marqueur) || l.Contains("pharma.reglage_central=on"));
+        }
+        // Les scripts livrés ne posent aucun PGOPTIONS eux-mêmes (ils appellent l'outil)
+        Assert.DoesNotContain(File.ReadAllLines(Fichier("scripts", "mep", "mettre_a_jour_base_officine.ps1")), l => AffectationPgOptions().IsMatch(l));
+        Assert.DoesNotContain(File.ReadAllLines(Fichier("scripts", "basculer-pc-secours.ps1")), l => AffectationPgOptions().IsMatch(l));
     }
 
     [Fact]

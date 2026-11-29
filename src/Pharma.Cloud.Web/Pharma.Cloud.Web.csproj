@@ -9,7 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Npgsql" />
     <PackageReference Include="BCrypt.Net-Next" />
-    <!-- Codes de second facteur par e-mail : compte SMTP du central (mêmes variables PHARMA_CLOUD_SMTP_*) -->
+    <!-- Codes de second facteur par e-mail : compte SMTP du central (mêmes variables TRACODEX_CENTRAL_SMTP_*) -->
     <PackageReference Include="MailKit" />
   </ItemGroup>
   <ItemGroup>

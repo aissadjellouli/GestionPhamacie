@@ -6,8 +6,8 @@
     Lit, sans rien modifier sur ce PC :
       - le rôle de la base (principal, ou 2e serveur en lecture seule) ;
       - la réplication : pg_stat_replication (principal) ou pg_stat_wal_receiver et retard de rejeu (2e serveur) ;
-      - l'API : version de Pharma.Api.exe, service (sur le 2e serveur : en démarrage automatique, l'API tourne en veille : role = veille) ;
-      - la clé de scellement : empreinte (Pharma.Api.exe --empreinte-cle), jamais la clé ;
+      - l'API : version de Tracodex.Api.exe, service (sur le 2e serveur : en démarrage automatique, l'API tourne en veille : role = veille) ;
+      - la clé de scellement : empreinte (Tracodex.Api.exe --empreinte-cle), jamais la clé ;
       - les imprimantes Windows déclarées, les dossiers CHIFA-Officine et MDN (-DossierChifa, -DossierMdn) joignables.
     Sans -Essai et avec -Principal : le relevé est inscrit dans la table serveur_officine du PRINCIPAL (compte de l'API, mot de passe
     demandé), pour que le titulaire le voie à l'écran ; la ligne de ce serveur est créée au premier relevé (rôle « second »).
@@ -18,17 +18,17 @@
 #>
 param(
     [string]$Principal      = "",                    # IPv4 du principal ; vide : pas de relevé inscrit
-    [string]$Base           = "pharmacie",
+    [string]$Base           = "tracodex",
     [string]$AppUser        = "pharma_app",
     [int]   $Port           = 5432,
     [string]$PgBin          = "",
     [string]$SuperUser      = "postgres",
-    [string]$DossierApi     = "C:\Program Files\PharmaOfficine\Api",
-    [string]$ServiceApi     = "PharmaOfficine API",
+    [string]$DossierApi     = "C:\Program Files\Tracodex\Api",
+    [string]$ServiceApi     = "Tracodex API",
     [string]$DossierChifa   = "",
     [string]$DossierMdn     = "",
-    [string]$EmpreinteJetonPrincipal = "",           # facultatif : empreinte du principal (Pharma.Api.exe --empreinte-jeton), pour contrôler la clé des jetons
-    [string]$EmpreinteCleInterServeursPrincipal = "", # facultatif : seconde ligne de « Pharma.Api.exe --empreinte-jeton » sur le principal, pour contrôler la clé entre serveurs
+    [string]$EmpreinteJetonPrincipal = "",           # facultatif : empreinte du principal (Tracodex.Api.exe --empreinte-jeton), pour contrôler la clé des jetons
+    [string]$EmpreinteCleInterServeursPrincipal = "", # facultatif : seconde ligne de « Tracodex.Api.exe --empreinte-jeton » sur le principal, pour contrôler la clé entre serveurs
     [switch]$Essai
 )
 . (Join-Path $PSScriptRoot "commun.ps1")
@@ -55,7 +55,7 @@ if ($second) {
 }
 
 # API, clé, imprimantes, dossiers
-$exeApi = Join-Path $DossierApi "Pharma.Api.exe"
+$exeApi = Join-Path $DossierApi "Tracodex.Api.exe"
 $version = $null; $empreinte = $null
 if (Test-Path $exeApi) {
     $fv = (Get-Item $exeApi).VersionInfo
@@ -81,7 +81,7 @@ if (Test-Path $exeApi) {
     $sortieJetons = & $exeApi --empreinte-jeton 2>$null
     if ($LASTEXITCODE -eq 0 -and "$sortieJetons" -match '([0-9a-f]{16})') { $empJetons = $Matches[1] }
 }
-if (-not $empJetons) { Write-Warning "Clé des jetons absente ou illisible sur ce PC (Pharma.Api.exe --verifier-secrets ; installation ancienne : scripts\mep\migrer-secrets-serveur.ps1)." }
+if (-not $empJetons) { Write-Warning "Clé des jetons absente ou illisible sur ce PC (Tracodex.Api.exe --verifier-secrets ; installation ancienne : scripts\mep\migrer-secrets-serveur.ps1)." }
 else {
     Write-Host "Clé des jetons : empreinte $empJetons (doit être identique sur les deux serveurs)."
     if ($EmpreinteJetonPrincipal -and $EmpreinteJetonPrincipal -ne $empJetons) { Write-Warning "Clé des jetons DIFFÉRENTE de celle du principal ($EmpreinteJetonPrincipal) : bascule sans reconnexion, retrait et relais impossibles." }
@@ -92,7 +92,7 @@ if ($sortieJetons) {
     $ligneInter = @($sortieJetons) | Where-Object { "$_" -match "clé entre serveurs" } | Select-Object -First 1
     if ("$ligneInter" -match ':\s*([0-9a-f]{16})\s*$') { $empInter = $Matches[1] }
 }
-if (-not $empInter) { Write-Warning "Clé entre serveurs (InterServeurs__Cle) absente : la signature entre les deux serveurs reste dérivée de la clé des jetons (transition ; Pharma.Api.exe --definir-secret InterServeurs:Cle sur les deux serveurs)." }
+if (-not $empInter) { Write-Warning "Clé entre serveurs (InterServeurs__Cle) absente : la signature entre les deux serveurs reste dérivée de la clé des jetons (transition ; Tracodex.Api.exe --definir-secret InterServeurs:Cle sur les deux serveurs)." }
 else {
     Write-Host "Clé entre serveurs : empreinte $empInter (doit être identique sur les deux serveurs)."
     if ($EmpreinteCleInterServeursPrincipal -and $EmpreinteCleInterServeursPrincipal -ne $empInter) { Write-Warning "Clé entre serveurs DIFFÉRENTE de celle du principal ($EmpreinteCleInterServeursPrincipal) : les deux serveurs ne se reconnaissent plus (état, retrait, relais, alertes refusés)." }

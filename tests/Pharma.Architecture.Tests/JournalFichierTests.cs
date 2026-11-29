@@ -20,9 +20,11 @@ public sealed class JournalFichierTests : IDisposable
     {
         if (!OperatingSystem.IsWindows()) { Assert.Null(DossiersJournaux.Windows(DossiersJournaux.Api)); return; }
         var lecteur = Path.GetPathRoot(Environment.SystemDirectory)!;
-        Assert.Equal(Path.Combine(lecteur, "Logs", "PharmaOfficine", "Api"), DossiersJournaux.Windows(DossiersJournaux.Api));
-        Assert.Equal(Path.Combine(lecteur, "Logs", "PharmaOfficine", "Central"), DossiersJournaux.Windows(DossiersJournaux.Central));
-        Assert.Equal(Path.Combine(lecteur, "Logs", "PharmaOfficine", "Poste", "CAISSE_1"), DossiersJournaux.Windows(DossiersJournaux.Poste, "CAISSE:1"));
+        // Nouveau nom ; l'ancien dossier n'est gardé que s'il existe seul sur ce PC (PC de développement) : seule la résolution varie
+        Assert.Equal(Pharma.Shared.NomsProduit.Resoudre(Path.Combine(lecteur, "Logs", "Tracodex", "Api")), DossiersJournaux.Windows(DossiersJournaux.Api));
+        Assert.Equal(Pharma.Shared.NomsProduit.Resoudre(Path.Combine(lecteur, "Logs", "Tracodex", "Central")), DossiersJournaux.Windows(DossiersJournaux.Central));
+        Assert.Equal(Pharma.Shared.NomsProduit.Resoudre(Path.Combine(lecteur, "Logs", "Tracodex", "Poste", "CAISSE_1")), DossiersJournaux.Windows(DossiersJournaux.Poste, "CAISSE:1"));
+        Assert.EndsWith(Path.Combine("Poste", "CAISSE_1"), DossiersJournaux.Windows(DossiersJournaux.Poste, "CAISSE:1"));
         Assert.Equal("inconnu", DossiersJournaux.NomSur("  "));
         Assert.Equal("PC", DossiersJournaux.NomSur("PC. "));
     }
@@ -53,7 +55,7 @@ public sealed class JournalFichierTests : IDisposable
         Assert.Contains("DossiersJournaux.Windows(Pharma.Shared.Journalisation.DossiersJournaux.Api)", api);
         Assert.Contains("AjouterVigieSecondServeur(builder.Configuration, dossierDecisions)", api);   // fichiers relus au démarrage : pas dans C:\Logs
         foreach (var central in new[] { "Pharma.Cloud.Api", "Pharma.Cloud.Web" })
-            Assert.Contains(@"""Dossier"": ""C:\\Logs\\PharmaOfficine\\Central""", File.ReadAllText(Path.Combine(src, central, "appsettings.json")));
+            Assert.Contains(@"""Dossier"": ""C:\\Logs\\Tracodex\\Central""", File.ReadAllText(Path.Combine(src, central, "appsettings.json")));
         // Poste : plus aucun journal écrit directement dans %LOCALAPPDATA%
         var poste = Path.Combine(src, "Pharma.Desktop");
         Assert.Contains("JournauxPoste.Dossier", File.ReadAllText(Path.Combine(poste, "Services", "JournalLiaison.cs")));

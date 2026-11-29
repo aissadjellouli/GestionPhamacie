@@ -40,7 +40,7 @@ public sealed class AutoriteCertification
                 throw new InvalidOperationException($"Dossier {dossier} situé dans un dépôt de sources : choisissez un dossier hors dépôt.");
     }
 
-    public static AutoriteCertification Creer(string dossier, string motDePasse, DateTimeOffset maintenant, string nom = "Autorite PharmaOfficine")
+    public static AutoriteCertification Creer(string dossier, string motDePasse, DateTimeOffset maintenant, string nom = "Autorite Tracodex")
     {
         VerifierHorsDepot(dossier);
         VerifierMotDePasse(motDePasse);
@@ -49,7 +49,7 @@ public sealed class AutoriteCertification
         if (File.Exists(crt) || File.Exists(Path.Combine(dossier, FichierCle)))
             throw new InvalidOperationException($"Une autorité existe déjà dans {dossier} : elle n'est jamais remplacée.");
         using var cle = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var req = new CertificateRequest($"CN={nom}, O=PharmaOfficine", cle, HashAlgorithmName.SHA256);
+        var req = new CertificateRequest($"CN={nom}, O=Tracodex", cle, HashAlgorithmName.SHA256);
         req.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
         req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
         req.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(req.PublicKey, false));
@@ -81,7 +81,7 @@ public sealed class AutoriteCertification
         using (var k = demande.PublicKey.GetECDsaPublicKey())
             if (k is null || k.KeySize != 256) throw new DemandeInvalideException("Clé de la demande : ECDSA P-256 attendue.");
         var sujet = new X500DistinguishedNameBuilder();
-        sujet.AddOrganizationName("PharmaOfficine");
+        sujet.AddOrganizationName("Tracodex");
         sujet.AddOrganizationalUnitName(serveur);
         sujet.AddCommonName(officine.ToString("D"));
         var req = new CertificateRequest(sujet.Build(), demande.PublicKey, HashAlgorithmName.SHA256);
@@ -99,7 +99,7 @@ public sealed class AutoriteCertification
     {
         VerifierHorsDepot(dossier);
         using var cle = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var req = new CertificateRequest($"CN={noms[0]}, O=PharmaOfficine", cle, HashAlgorithmName.SHA256);
+        var req = new CertificateRequest($"CN={noms[0]}, O=Tracodex", cle, HashAlgorithmName.SHA256);
         var san = new SubjectAlternativeNameBuilder();
         foreach (var n in noms)
             if (System.Net.IPAddress.TryParse(n, out var ip)) san.AddIpAddress(ip); else san.AddDnsName(n);
@@ -128,7 +128,7 @@ public sealed class AutoriteCertification
     public static void VerifierMotDePasse(string? motDePasse)
     {
         if (string.IsNullOrEmpty(motDePasse) || motDePasse.Length < 16)
-            throw new InvalidOperationException("Mot de passe de l'autorité : 16 caractères au moins (variable d'environnement PHARMA_CLOUD_MOT_DE_PASSE).");
+            throw new InvalidOperationException("Mot de passe de l'autorité : 16 caractères au moins (variable d'environnement TRACODEX_CENTRAL_MOT_DE_PASSE).");
     }
 
     internal static PbeParameters Pbe() => new(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, 600_000);

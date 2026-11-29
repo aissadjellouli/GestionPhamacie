@@ -78,7 +78,7 @@ public class DepotLotsCentralTests
             Assert.DoesNotContain("await r.ReadAsync(ct);", code);
             Assert.Contains("LigneAttendueAsync(r, ", code);
         }
-        Assert.Equal(7, System.Text.RegularExpressions.Regex.Matches(points, @"catch \(ReponseCentraleVideException v\) \{ return AnomalieBase").Count);   // rattachement, liste, droits, retrait, état et confirmation du groupe (script 060), mes réseaux (script 061)
+        Assert.Equal(8, System.Text.RegularExpressions.Regex.Matches(points, @"catch \(ReponseCentraleVideException v\) \{ return AnomalieBase").Count);   // rattachement, liste, droits, retrait, état et confirmation du groupe (script 060), état de la recherche dans les réseaux (RS4, script 062), mes réseaux (script 061)
         Assert.DoesNotContain("flux.ToArray();\n            var c = ControleLot", points.Replace("\r\n", "\n"));
         Assert.Contains("GetRequiredService<TimeProvider>().GetUtcNow()", Source("Program.cs"));
     }

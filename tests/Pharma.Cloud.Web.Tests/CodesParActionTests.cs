@@ -107,8 +107,34 @@ public class CodesParActionTests
     {
         var codes = new CodesSecondFacteur();
         // Création (objet de l'empreinte) et vérification (action du formulaire) passent par la même règle
-        Assert.Equal(codes.Empreinte(ActionsCode.ObjetEmpreinte("vote"), "111111"), codes.EmpreinteAction("vote", "111111"));
+        // Création : empreinte seule ; vérification : empreinte étiquetée de l'action (script central 065)
+        Assert.Equal(codes.Empreinte(ActionsCode.ObjetEmpreinte("vote"), "111111") + ":vote", codes.EmpreinteAction("vote", "111111"));
         Assert.Equal("action:vote", ActionsCode.ObjetEmpreinte("vote"));
+    }
+
+    [Fact]
+    public void L_empreinte_de_verification_porte_l_action_pour_que_la_base_reconnaisse_une_autre_action()
+    {
+        var codes = new CodesSecondFacteur();
+        var seule = codes.Empreinte(ActionsCode.ObjetEmpreinte("plainte"), "123456")!;
+        var etiquetee = codes.EmpreinteAction("plainte", "123 456")!;
+        Assert.Equal(seule + ":plainte", etiquetee);
+        Assert.Matches("^[0-9a-f]{64}:[a-z][a-z0-9_]{0,31}$", etiquetee);   // forme acceptée par la base (script 065)
+        // Le même code saisi pour deux actions : empreintes et étiquettes différentes
+        Assert.NotEqual(codes.EmpreinteAction("vote", "123456"), etiquetee);
+        // Toute action de la liste fermée a une étiquette de la forme que la base accepte
+        Assert.All(ActionsCode.Toutes.Where(a => a.Cle != ActionsCode.Connexion), a => Assert.Matches("^[0-9a-f]{64}:[a-z][a-z0-9_]{0,31}$", codes.EmpreinteAction(a.Cle, "123456")!));
+        // Code mal formé : aucune empreinte (la base répond « faux » et compte l'essai)
+        Assert.Null(codes.EmpreinteAction("plainte", "12ab56"));
+    }
+
+    [Fact]
+    public void Le_statut_autre_action_a_son_message_et_est_reconnu_comme_un_statut_de_code()
+    {
+        Assert.Equal("Ce code a été demandé pour une autre action : demandez-en un nouveau ici.", Pharma.Cloud.Web.Points.Messages.Erreurs["autre_action"]);
+        Assert.All(new[] { "faux", "autre_action", "expire", "epuise", "aucun" }, s => Assert.True(Pharma.Cloud.Web.Points.Messages.EstStatutCode(s)));
+        Assert.False(Pharma.Cloud.Web.Points.Messages.EstStatutCode("ok"));
+        Assert.False(Pharma.Cloud.Web.Points.Messages.EstStatutCode(null));
     }
 
     [Fact]

@@ -2,11 +2,14 @@
 @inject ApiClient Api
 @inject SessionPoste Session
 @inject HistoriqueNavigation Historique
+@inject IJSRuntime JS
 
 @* Réseau d'officines, stock du groupe du titulaire (lot RS2, scripts 179 et central 046 ; décisions du titulaire des 2026-11-28 et
    2026-11-29) : chercher un produit, pour une quantité souhaitée, dans les autres officines du groupe ; voir qui a consulté le stock de
    l'officine. Tout passe par le serveur central (pack G) ; central injoignable : dernière réponse gardée, avec son heure. Droit
-   « reseau.consulter ». Jamais de prix d'achat, fournisseur, vente, patient ni médecin. Écran fixe. *@
+   « reseau.consulter ». Jamais de prix d'achat, fournisseur, vente, patient ni médecin. Écran fixe.
+   Lot RS4 (script central 062) : rubrique « Dans mes réseaux » (réseaux par défaut et d'entraide, réponse oui/non) et bon d'orientation sans
+   donnée du patient ; DÉSACTIVÉE par l'interrupteur « RS4 activé » de l'éditeur (central) : tant qu'il est faux, rien de RS4 n'est affiché. *@
 <div class="page page-serree avec-menu">
     <NavDomaine Libelle="Écrans du stock" />
     <div class="contenu-rubrique">
@@ -18,6 +21,10 @@
             </div>
             <div class="actions" role="group" aria-label="Rubriques">
                 <button type="button" class="btn @(rubrique == "chercher" ? "btn-principal" : null)" @onclick="@(() => rubrique = "chercher")">Chercher un produit</button>
+                @if (ZoneActive)
+                {
+                    <button type="button" class="btn @(rubrique == "zone" ? "btn-principal" : null)" data-champ="rubrique_zone" @onclick="OuvrirZone">Dans mes réseaux</button>
+                }
                 <button type="button" class="btn @(rubrique == "consultations" ? "btn-principal" : null)" @onclick="OuvrirConsultationsAsync">Qui a consulté mon stock</button>
             </div>
         </div>
@@ -26,17 +33,45 @@
         {
             <div class="erreur" role="alert">Le droit « Chercher dans le stock du réseau » est nécessaire pour cet écran.</div>
         }
-        else if (rubrique == "chercher")
+        else if (rubrique == "zone" && bon is not null && zoneResultat is { } zb)
+        {
+            <section class="panneau bon-orientation" aria-labelledby="t-bon">
+                <h2 id="t-bon">Bon d’orientation</h2>
+                <p style="margin: 0">Produit recherché : <strong>@zb.Produit</strong></p>
+                <p style="margin: 0">Officine : <strong>@bon.Nom</strong></p>
+                <p style="margin: 0">Adresse : @(string.IsNullOrWhiteSpace(bon.Adresse) ? "non renseignée" : bon.Adresse)@(string.IsNullOrWhiteSpace(bon.Commune) ? "" : $" · {bon.Commune}")@(bon.WilayaCode is { } bw ? $" · wilaya {bw}" : "")</p>
+                <p style="margin: 0">Téléphone : @(bon.Telephone ?? "non renseigné")</p>
+                <p style="margin: 0">Délivré le @zb.ReponduLe.ToLocalTime().ToString("dd/MM/yyyy à HH:mm")</p>
+                <p class="detail" style="margin: 0">Disponibilité annoncée par le réseau à cette heure : à confirmer par téléphone. Ce bon ne porte aucune donnée du patient.</p>
+                <div class="actions">
+                    <button type="button" class="btn btn-principal" data-champ="imprimer_bon" @onclick="ImprimerBonAsync">Imprimer</button>
+                    <button type="button" class="btn" @onclick="() => bon = null">Retour à la liste</button>
+                </div>
+            </section>
+        }
+        else if (rubrique is "chercher" or "zone")
         {
             <section class="panneau" aria-labelledby="t-chercher">
-                <h2 id="t-chercher">Produit et quantité souhaitée</h2>
+                <h2 id="t-chercher">@(rubrique == "zone" ? "Réseau, produit et quantité souhaitée" : "Produit et quantité souhaitée")</h2>
                 <div class="ligne-champs">
                     <div class="champ" style="flex: 3 1 320px">
                         <label for="r-produit">Produit (nom, DCI ou code-barres, puis Entrée)</label>
                         <input id="r-produit" data-champ="produit" @bind="texte" @onkeyup="ToucheProduitAsync" placeholder="Ex. Amoxypen 1 g" autocomplete="off" />
                     </div>
+                    @if (rubrique == "zone")
+                    {
+                        <div class="champ" style="flex: 2 1 220px">
+                            <label for="r-reseau">Réseau</label>
+                            <select id="r-reseau" data-champ="reseau" @bind="reseauChoisi">
+                                @foreach (var x in etatZone!.Reseaux)
+                                {
+                                    <option value="@x.Reseau" disabled="@(!x.Pret)">@x.Libelle@(x.Pret ? "" : " (cercle à activer ou charte à signer)")</option>
+                                }
+                            </select>
+                        </div>
+                    }
                     <div class="champ" style="flex: 0 1 140px">
-                        <label for="r-quantite">Boîtes souhaitées</label>
+                        <label for="r-quantite">@(rubrique == "zone" ? "Boîtes souhaitées (1 à 20)" : "Boîtes souhaitées")</label>
                         <input id="r-quantite" data-champ="quantite" inputmode="numeric" @bind="quantite" />
                     </div>
                     <div class="champ" style="flex: 0 0 auto; justify-content: flex-end">
@@ -56,6 +91,38 @@
             </section>
 
             @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            @if (rubrique == "zone" && zoneResultat is { } z)
+            {
+                <section class="panneau cadre-unique" aria-labelledby="t-zone">
+                    <h2 id="t-zone">@z.Produit · @z.Quantite boîte(s) souhaitée(s) <span class="detail">· réponse du @z.ReponduLe.ToLocalTime().ToString("HH:mm")</span></h2>
+                    @if (z.Officines.Count == 0)
+                    {
+                        <p class="detail" style="margin: 0">Aucune officine de ce réseau ne peut fournir cette quantité pour l’instant (ou n’a activé son cercle). Seules les officines qui peuvent répondre « oui » sont listées.</p>
+                    }
+                    else
+                    {
+                        <div class="tableau-cadre">
+                            <table class="tableau">
+                                <thead><tr><th scope="col">Officine</th><th scope="col">Proximité</th><th scope="col">Lieu</th><th scope="col">Téléphone</th><th scope="col">Disponibilité</th><th scope="col">Stock à jour du</th><th scope="col"><span class="visuellement-cache">Bon</span></th></tr></thead>
+                                <tbody>
+                                    @foreach (var o in z.Officines)
+                                    {
+                                        <tr>
+                                            <th scope="row">@o.Nom</th>
+                                            <td>@Proximite(o)</td>
+                                            <td>@LieuZone(o)</td>
+                                            <td>@(o.Telephone ?? "—")</td>
+                                            <td>Oui (@z.Quantite boîte(s))</td>
+                                            <td>@(o.MajLe?.ToLocalTime().ToString("dd/MM HH:mm") ?? "—")</td>
+                                            <td><button type="button" class="lien-bouton" data-champ="bon_orientation" @onclick="() => bon = o">Bon d’orientation</button></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </section>
+            }
             @if (resultat is { DeLaMemoire: true } m)
             {
                 <div class="bandeau-attention" role="status">Serveur central injoignable : dernière réponse reçue le @m.ReponduLe.ToLocalTime().ToString("dd/MM à HH:mm").</div>
@@ -106,7 +173,7 @@
                                 <tr>
                                     <td>@c.Le.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
                                     <td>@(c.Officine ?? "Officine non nommée")</td>
-                                    <td>@(c.Cercle == "groupe" ? "Groupe du titulaire" : c.Cercle)</td>
+                                    <td>@(c.Cercle switch { "groupe" => "Groupe du titulaire", "zone" => "Réseau par défaut", "sous_reseaux" => "Réseau d’entraide", _ => c.Cercle })</td>
                                     <td>@c.Cle</td>
                                     <td>@c.QuantiteDemandee</td>
                                     <td>@ReponseDonnee(c.Resultat)</td>
@@ -129,6 +196,17 @@
     private ProduitDto? produit;
     private List<ProduitDto> suggestions = [];
     private StockGroupeDto? resultat;
+    private EtatZonePosteDto? etatZone;
+    private string? reseauChoisi;
+    private ZoneReseauDto? zoneResultat;
+    private OfficineZoneDto? bon;
+
+    [SupplyParameterFromQuery(Name = "produitId")] public long? ProduitIdUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "nom")] public string? NomUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "orientation")] public string? OrientationUrl { get; set; }
+
+    /// <summary>La recherche dans les réseaux est visible seulement si l'éditeur l'a activée au serveur central et qu'un réseau est utilisable.</summary>
+    private bool ZoneActive => etatZone is { Disponible: true, Actif: true } && etatZone.Reseaux.Count > 0;
     private bool enCours;
     private string? erreur;
     private List<ConsultationReseauDto> consultations = [];
@@ -142,6 +220,19 @@
             e.Mettre("rubrique", rubrique); e.Mettre("page", pageConsultations); e.Mettre("taille", tailleConsultations);
         });
         var retour = Historique.Restaurer("reseau");
+        if (Session.A("reseau.consulter"))
+        {
+            // Interrupteur de l'éditeur : faux = rien de RS4 à l'écran ; central injoignable ou synchronisation non activée = rien non plus
+            (etatZone, _) = await Api.EtatZoneAsync();
+            reseauChoisi = etatZone?.Reseaux.FirstOrDefault(x => x.Pret)?.Reseau ?? etatZone?.Reseaux.FirstOrDefault()?.Reseau;
+        }
+        if (ZoneActive && OrientationUrl == "1" && ProduitIdUrl is { } pid && !string.IsNullOrWhiteSpace(NomUrl))
+        {
+            // Lien « Disponible ailleurs » du comptoir : produit en rupture déjà choisi
+            rubrique = "zone";
+            var (liste, _) = await Api.RechercherProduitsAsync(NomUrl.Trim());
+            if (liste.FirstOrDefault(x => x.Id == pid) is { } choisi) Choisir(choisi);
+        }
         if (retour?.Texte("rubrique") == "consultations" && Session.A("reseau.consulter"))
         {
             rubrique = "consultations";
@@ -162,8 +253,25 @@
 
     private void Choisir(ProduitDto p)
     {
-        (produit, texte, suggestions, resultat) = (p, p.NomCommercial, [], null);
+        (produit, texte, suggestions, resultat, zoneResultat, bon) = (p, p.NomCommercial, [], null, null, null);
     }
+
+    private void OuvrirZone()
+    {
+        rubrique = "zone";
+        (erreur, resultat, zoneResultat, bon) = (null, null, null, null);
+    }
+
+    private async Task ImprimerBonAsync() => await JS.InvokeVoidAsync("print");
+
+    private static string Proximite(OfficineZoneDto o) =>
+        (o.DistanceKm is { } d ? $"à {d:0.0} km · " : "") + o.Zone switch
+        {
+            "commune" => "même commune", "daira" => "même daïra", "wilaya" => "même wilaya", "region" => "même région", _ => "ailleurs en Algérie"
+        };
+
+    private static string LieuZone(OfficineZoneDto o) =>
+        string.Join(" · ", new[] { o.Commune, o.WilayaCode is { } w ? $"wilaya {w}" : null }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } l ? l : "—";
 
     private async Task ChercherAsync()
     {
@@ -173,6 +281,13 @@
         enCours = true;
         try
         {
+            if (rubrique == "zone")
+            {
+                if (string.IsNullOrWhiteSpace(reseauChoisi)) { erreur = "Choisissez un réseau."; return; }
+                var (z, ez) = await Api.ZoneReseauAsync(produit.Id, reseauChoisi, q);
+                (zoneResultat, erreur, bon) = (z, ez, null);
+                return;
+            }
             var (r, e) = await Api.StockGroupeAsync(produit.Id, q);
             (resultat, erreur) = (r, e);
         }
@@ -182,6 +297,7 @@
     private async Task OuvrirConsultationsAsync()
     {
         rubrique = "consultations";
+        (zoneResultat, bon) = (null, null);
         erreur = null;
         await ChargerConsultationsAsync(1, tailleConsultations);
     }

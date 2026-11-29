@@ -1,0 +1,173 @@
+using System.Text;
+
+namespace Pharma.Outils;
+
+/// <summary>
+/// Fait tourner le service de l'API sous son compte virtuel « NT SERVICE\&lt;service&gt; » au lieu de LocalSystem, avec les droits strictement utiles
+/// (script livré passer-api-compte-service.ps1) : modification de la racine des données, lecture seule du fichier de la clé de l'offre, droit propre
+/// de la clé (commandes de l'API), droits des journaux. -Annuler remet LocalSystem. Les droits sont posés avant le changement de compte (aucune coupure).
+/// </summary>
+public sealed class PasserApiCompteService : CommandeOutil
+{
+    public override string Nom => "passer-api-compte-service";
+    public override IReadOnlyList<string> Parametres =>
+        ["ServiceApi", "DossierDonnees", "DossiersEnPlus", "Redemarrer", "Annuler", "NomCleOffre", "DossierApi", "DossiersCles", "WhatIf"];
+
+    public override async Task<int> ExecuterAsync(ArgumentsOutil a, ContexteOutil c, CancellationToken ct)
+    {
+        var service = a.Texte("ServiceApi", "Tracodex API");
+        var donnees = a.Texte("DossierDonnees");
+        var enPlus = a.Liste("DossiersEnPlus");
+        var redemarrer = a.Drapeau("Redemarrer");
+        var annuler = a.Drapeau("Annuler");
+        var nomCle = a.Texte("NomCleOffre", "PharmaOfficine-Serveur");
+        var dossierApi = a.Texte("DossierApi", "C:\\Program Files\\Tracodex\\Api");
+        var simulation = a.Drapeau("WhatIf");
+        var dossiersCles = a.Present("DossiersCles")
+            ? a.Liste("DossiersCles")
+            : [Path.Combine(c.Systeme.DossierProgramData, "Microsoft", "Crypto", "Keys"), Path.Combine(c.Systeme.DossierProgramData, "Microsoft", "Crypto", "PCPKSP")];
+
+        if (donnees.Length == 0) donnees = DonneesProgramme.Racine(c.Systeme);
+        c.ExigerAdministrateur(simulation, "À lancer dans une fenêtre PowerShell ouverte en administrateur.");
+        if (await ServicesWindows.EtatAsync(c, service, ct) is null) throw new ExceptionOutil($"Service « {service} » introuvable : le créer d'abord (docs\\mise-en-production.md).");
+        var compte = $"NT SERVICE\\{service}";
+        var exeApi = Path.Combine(dossierApi, "Tracodex.Api.exe");
+
+        void Simule(string action, string cible) =>
+            c.Sortie.EcrireLigne($"Simulation (-WhatIf) : {action} sur {cible}", CouleurSortie.Jaune);
+
+        async Task RedemarrerServiceAsync()
+        {
+            if (!redemarrer) { c.Sortie.EcrireLigne($"Redémarrer le service « {service} » (officine fermée) pour que le changement s'applique.", CouleurSortie.Jaune); return; }
+            await ServicesWindows.RedemarrerAsync(c, service, ct);
+            if (await ServicesWindows.AttendreHealthcheckAsync(c, ct) is { } etat) c.Sortie.EcrireLigne($"API redémarrée : /api/healthcheck répond ({etat}).", CouleurSortie.Vert);
+            else c.Avertissement("L'API ne répond pas : voir son journal (C:\\Logs\\Tracodex\\Api), puis -Annuler si besoin.");
+        }
+
+        // Fichier(s) de la clé de CE serveur pour l'offre : ceux des dossiers de clés de machine qui contiennent le nom de la clé (ASCII ou UTF-16).
+        // Lecture seule des fichiers, rien n'est affiché de leur contenu.
+        IReadOnlyList<string> TrouverFichiersCle()
+        {
+            var motifs = new[] { Encoding.Latin1.GetString(Encoding.ASCII.GetBytes(nomCle)), Encoding.Latin1.GetString(Encoding.Unicode.GetBytes(nomCle)) };
+            var trouves = new List<string>();
+            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 };
+            foreach (var dossier in dossiersCles)
+            {
+                if (!Directory.Exists(dossier)) continue;
+                foreach (var f in Directory.EnumerateFiles(dossier, "*", options))
+                {
+                    try
+                    {
+                        if (new FileInfo(f).Length > 1048576) continue;
+                        var texte = Encoding.Latin1.GetString(File.ReadAllBytes(f));
+                        if (motifs.Any(m => texte.Contains(m, StringComparison.Ordinal))) trouves.Add(f);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                }
+            }
+            return trouves;
+        }
+
+        async Task<ResultatProcessus> CommandeCleApiAsync(params string[] arguments)
+        {
+            if (!File.Exists(exeApi)) throw new ExceptionOutil($"API introuvable ({exeApi}) : indiquer -DossierApi.");
+            return await c.Lanceur.LancerAsync(new DemandeProcessus(exeApi, arguments), ct);
+        }
+
+        async Task DonnerLectureCleOffreAsync()
+        {
+            var fichiers = TrouverFichiersCle();
+            if (fichiers.Count == 0)
+            {
+                c.Avertissement($"Fichier de la clé de l'offre (« {nomCle} ») introuvable dans {string.Join(", ", dossiersCles)} : clé non créée sur ce PC (Tracodex.Api.exe --creer-cle-serveur) ou fichier non identifiable. Aucun droit posé ; contrôler Administration › Mon offre après le changement de compte, et régler le droit à la main si besoin (docs\\mise-en-production.md, « Compte du service »).");
+                return;
+            }
+            foreach (var f in fichiers)
+            {
+                if (simulation) { Simule($"donner le droit de LECTURE seule à {compte}", f); continue; }
+                var r = await c.Lanceur.LancerAsync(new DemandeProcessus("icacls.exe", [f, "/grant", $"{compte}:(R)", "/C", "/Q"]), ct);
+                if (r.Code != 0) throw new ExceptionOutil($"Droit de lecture non posé sur la clé de l'offre (icacls, code {r.Code}) : {string.Join(' ', r.Lignes)}");
+                c.Sortie.EcrireLigne($"   [OK] lecture seule de la clé de l'offre : {f}");
+            }
+        }
+
+        async Task RetirerLectureCleOffreAsync()
+        {
+            var fichiers = TrouverFichiersCle();
+            if (fichiers.Count == 0) { c.Avertissement("Fichier de la clé de l'offre introuvable : aucun droit à retirer (contrôler à la main si le droit avait été posé)."); return; }
+            foreach (var f in fichiers)
+            {
+                if (simulation) { Simule($"retirer le droit de lecture de {compte}", f); continue; }
+                var r = await c.Lanceur.LancerAsync(new DemandeProcessus("icacls.exe", [f, "/remove:g", compte, "/C", "/Q"]), ct);
+                if (r.Code != 0) throw new ExceptionOutil($"Droit de lecture non retiré sur la clé de l'offre (icacls, code {r.Code}) : {string.Join(' ', r.Lignes)}");
+                c.Sortie.EcrireLigne($"   [OK] droit de lecture de la clé de l'offre retiré : {f}");
+            }
+        }
+
+        // Droits PROPRES de la clé (descripteur de sécurité CNG) : commandes de l'API, jamais sur un groupe : seulement le compte virtuel du service
+        async Task DonnerDescripteurCleOffreAsync()
+        {
+            if (simulation) { Simule($"donner à {compte} le droit de lecture et d'usage dans le descripteur de la clé de l'offre", exeApi); return; }
+            if ((await CommandeCleApiAsync("--empreinte-serveur")).Code != 0)
+            {
+                c.Avertissement($"Clé de l'offre absente de ce PC : droit propre non posé. La créer avec : & \"{exeApi}\" --creer-cle-serveur --autoriser-cle-serveur \"{compte}\"");
+                return;
+            }
+            var r = await CommandeCleApiAsync("--autoriser-cle-serveur", compte);
+            if (r.Code != 0) throw new ExceptionOutil($"Droit propre de la clé de l'offre non posé (code {r.Code}) : {string.Join(' ', r.Lignes)}. Le compte du service n'a pas été changé.");
+            c.Sortie.EcrireLigne($"   [OK] lecture et usage de la clé de l'offre donnés à {compte} (descripteur de la clé)");
+        }
+
+        async Task RetirerDescripteurCleOffreAsync()
+        {
+            if (simulation) { Simule($"retirer à {compte} le droit dans le descripteur de la clé de l'offre", exeApi); return; }
+            if (!File.Exists(exeApi)) { c.Avertissement($"API introuvable ({exeApi}) : droit du descripteur de la clé non retiré (retirer avec Tracodex.Api.exe --retirer-cle-serveur \"{compte}\")."); return; }
+            if ((await CommandeCleApiAsync("--empreinte-serveur")).Code != 0) { c.Avertissement("Clé de l'offre absente de ce PC : aucun droit à retirer."); return; }
+            var r = await CommandeCleApiAsync("--retirer-cle-serveur", compte);
+            if (r.Code != 0) throw new ExceptionOutil($"Droit propre de la clé de l'offre non retiré (code {r.Code}) : {string.Join(' ', r.Lignes)}");
+            c.Sortie.EcrireLigne($"   [OK] droit de la clé de l'offre retiré à {compte} (descripteur de la clé)");
+        }
+
+        if (annuler)
+        {
+            if (simulation) { Simule("remettre le compte LocalSystem", service); return 0; }
+            await ServicesWindows.ConfigurerCompteAsync(c, service, "LocalSystem", ct);
+            c.Sortie.EcrireLigne($"Service « {service} » : compte LocalSystem remis.", CouleurSortie.Vert);
+            await RetirerLectureCleOffreAsync();
+            await RetirerDescripteurCleOffreAsync();
+            await RedemarrerServiceAsync();
+            return 0;
+        }
+
+        c.Sortie.EcrireLigne();
+        c.Sortie.EcrireLigne($"== Compte du service : {compte}", CouleurSortie.Cyan);
+
+        async Task DonnerModificationAsync(string dossier)
+        {
+            if (simulation) { Simule($"donner le droit de modification à {compte}", dossier); return; }
+            Directory.CreateDirectory(dossier);
+            // /T : les fichiers déjà présents, dont ceux à droits protégés (secrets), reçoivent aussi le droit ; /C : continue si un fichier est verrouillé
+            var r = await c.Lanceur.LancerAsync(new DemandeProcessus("icacls.exe", [dossier, "/grant", $"{compte}:(OI)(CI)M", "/T", "/C", "/Q"]), ct);
+            if (r.Code != 0) throw new ExceptionOutil($"Droits non réglés sur {dossier} (icacls, code {r.Code}) : {string.Join(' ', r.Lignes)}");
+            c.Sortie.EcrireLigne($"   [OK] {dossier}");
+        }
+
+        // Le compte virtuel est connu de Windows dès que le service existe ; les droits sont posés avant le changement de compte (aucune coupure)
+        await DonnerModificationAsync(donnees);
+        foreach (var d in enPlus) await DonnerModificationAsync(d);
+
+        if (simulation) Simule("droits des journaux pour " + compte, "C:\\Logs\\Tracodex\\Api");
+        else await CreerDossierJournaux.AppliquerAsync(c, ["Api"], "", compte, simulation: false, ct);
+
+        // Clé de CE serveur pour l'offre : lecture seule (décision du 2026-11-29), posée avant le changement de compte (aucune coupure)
+        await DonnerLectureCleOffreAsync();
+        await DonnerDescripteurCleOffreAsync();
+
+        if (simulation) { Simule($"régler le service sur {compte}", service); return 0; }
+        await ServicesWindows.ConfigurerCompteAsync(c, service, compte, ct);
+        c.Sortie.EcrireLigne($"Service « {service} » : compte {compte}.", CouleurSortie.Vert);
+        c.Avertissement("Contrôler Administration › Mon offre (clé de ce serveur), une sauvegarde manuelle et la GED. Retour arrière : -Annuler.");
+        await RedemarrerServiceAsync();
+        return 0;
+    }
+}

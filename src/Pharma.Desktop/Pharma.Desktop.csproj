@@ -5,6 +5,8 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <RootNamespace>Pharma.Desktop</RootNamespace>
+    <!-- Nom visible de l'exécutable du poste (décision du titulaire du 2026-11-29) : Tracodex.exe ; les espaces de noms Pharma.* ne changent pas -->
+    <AssemblyName>Tracodex</AssemblyName>
     <!-- Icône de l'exécutable et de la fenêtre : croix verte avec coupe d'Hygie -->
     <ApplicationIcon>logo.ico</ApplicationIcon>
   </PropertyGroup>

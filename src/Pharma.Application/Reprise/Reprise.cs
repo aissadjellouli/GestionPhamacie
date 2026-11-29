@@ -144,7 +144,7 @@ public sealed class ScannerSourceReprise(ISourceReprise source, SuperAdmin.Super
 
 /// <summary>Copie les tables choisies vers les tables de transit, puis rapproche les produits et contrôle.</summary>
 public sealed class ExtraireReprise(ISourceReprise source, IRepriseImport import, SuperAdmin.SuperAdminCourant superAdmin, IJournal journal,
-    Caisse.ISessionsCaisse? caisse = null)
+    Caisse.ISessionsCaisse? caisse = null, IFichiersSourceReprise? empreintes = null, IRapportsReprise? rapports = null)
 {
     public Task<ResultatExtraction> ExecuterAsync(string? chaineConnexion, string? logiciel, IReadOnlyList<CorrespondanceTable> correspondances,
         long utilisateurId, CancellationToken ct = default) =>
@@ -170,7 +170,13 @@ public sealed class ExtraireReprise(ISourceReprise source, IRepriseImport import
         if (correspondances.GroupBy(c => c.Cible).Any(g => g.Count() > 1))
             throw new RegleMetierException("Une seule table par type de données.");
 
+        // Empreintes SHA-256 des fichiers, avant toute lecture (rapport de reprise) ; conservées une fois la reprise créée
+        var fichiers = empreintes is null
+            ? []
+            : await empreintes.EmpreintesAsync(chaineConnexion, correspondances.OrderBy(c => c.Cible).Select(c => (c.Cible, c.Table)).ToList(), ct);
+
         var session = await import.CreerSessionAsync(logiciel.Trim(), superAdmin.Auteur, ct);
+        if (rapports is not null && fichiers.Count > 0) await rapports.EnregistrerFichiersAsync(session, fichiers, ct);
         var lignes = new Dictionary<CibleReprise, int>();
         var doublons = 0;
         foreach (var c in correspondances.OrderBy(c => c.Cible))
@@ -195,6 +201,7 @@ public sealed class ExtraireReprise(ISourceReprise source, IRepriseImport import
         details["produits_exiges_historique_organismes"] = exigerProduits;
         if (profil is not null) details["profil"] = profil;
         details["bloquants"] = bloquants;
+        if (fichiers.Count > 0) details["fichiers"] = fichiers.Select(f => $"{f.NomFichier ?? f.TableSource} : {f.Sha256 ?? "sans fichier"}").ToList();
         await journal.EcrireAsync(utilisateurId, "reprise_extraction", "import.session", session, details, null, ct);
         return new ResultatExtraction(session, lignes, doublons, bloquants);
     }
@@ -248,7 +255,7 @@ public sealed class DeciderProduitReprise(IRepriseImport import, SuperAdmin.Supe
 }
 
 /// <summary>Chargement définitif en une transaction : refusé tant qu'il reste une anomalie bloquante.</summary>
-public sealed class ChargerReprise(IRepriseImport import, SuperAdmin.SuperAdminCourant superAdmin, IJournal journal)
+public sealed class ChargerReprise(IRepriseImport import, SuperAdmin.SuperAdminCourant superAdmin, IJournal journal, GenererRapportReprise? rapport = null)
 {
     public async Task<EtatReprise> ExecuterAsync(long session, long utilisateurId, CancellationToken ct = default)
     {
@@ -262,11 +269,13 @@ public sealed class ChargerReprise(IRepriseImport import, SuperAdmin.SuperAdminC
         details["logiciel"] = etat.Session.Logiciel;
         details["verification"] = etat.Verification.Select(v => $"{v.Indicateur} : {v.Ancien} / {v.Nouveau}").ToList();
         await journal.EcrireAsync(utilisateurId, "reprise_chargement", "import.session", session, details, null, ct);
+        // Rapport de reprise : inscrit en ajout seul dès la fin du chargement (refait à la demande depuis l'écran s'il échoue ici)
+        if (rapport is not null) await rapport.ExecuterOuSignalerAsync(session, utilisateurId, ct);
         return etat;
     }
 }
 
-public sealed class AnnulerReprise(IRepriseImport import, SuperAdmin.SuperAdminCourant superAdmin, IJournal journal)
+public sealed class AnnulerReprise(IRepriseImport import, SuperAdmin.SuperAdminCourant superAdmin, IJournal journal, GenererRapportReprise? rapport = null)
 {
     public async Task ExecuterAsync(long session, long utilisateurId, CancellationToken ct = default)
     {
@@ -275,5 +284,6 @@ public sealed class AnnulerReprise(IRepriseImport import, SuperAdmin.SuperAdminC
         if (etat.Session.Statut != "en_cours") throw new RegleMetierException("Cette reprise est déjà chargée ou annulée : rien n’a été modifié.");
         await import.AnnulerAsync(session, ct);
         await journal.EcrireAsync(utilisateurId, "reprise_annulation", "import.session", session, superAdmin.Trace(), null, ct);
+        if (rapport is not null) await rapport.ExecuterOuSignalerAsync(session, utilisateurId, ct);
     }
 }

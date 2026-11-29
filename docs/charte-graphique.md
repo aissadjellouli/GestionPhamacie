@@ -242,6 +242,13 @@ Patients en attente déplacés le 2026-11-18 dans le domaine Patients (`/patient
 « Expirés ou bientôt expirés » —, un seul tableau en cadre défilant, 8 colonnes, téléphone sur une ligne, pagination en bas) et
 `/patients/attente` (Patients en attente : même mise en page que l'ancien onglet d'Achats, saisie à gauche, file paginée à droite).
 
+**Ajouté le 2026-11-29 (lot RSG pharmacies de garde, À MESURER sur le poste : non mesuré)** : Patients › Pharmacies de garde
+(`/patients/gardes`) : bandeau de rappel d'une ligne, deux panneaux en cadre défilant (pharmacies de garde du jour de la zone, gardes de
+l'officine), aucun formulaire ; page attendue à 0 px, jamais vérifiée avec un poste lancé. Afficheur client : l'accueil se resserre
+(« Bienvenue » en 44 pt) pour trois pharmacies de garde au plus, sans défilement ; non vérifié sur un écran secondaire. Pastille « De garde
+demain » de la barre d'état : grise, une ligne, non mesurée avec sept pastilles. Écrans du central (`/gardes`, `/mes-officines/{id}/gardes`) : voir
+`docs/ecrans-central.md` (non mesurés).
+
 **Défauts à 1 366 × 768 corrigés et mesurés le 2026-11-18** (poste compilé à part sur `pharmacie_test`, titulaire, thèmes sombre et
 clair, 1 366 × 768 et 1 536 × 890, captures regardées) :
 - `/caisse` en tiers payant, produit et bandeau de lot (avant : 164 px) → 0 px. En-tête du bloc client sur une rangée

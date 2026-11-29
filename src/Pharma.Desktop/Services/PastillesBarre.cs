@@ -16,7 +16,7 @@ public sealed record Pastille(string Cle, string Libelle, string? Niveau, string
 /// </summary>
 public sealed record EtatBarre(bool ServeurJoignable, DateTime Maintenant, Func<string, bool> Droit, EtatPosteDto? Poste = null,
     EtatLiaisonsPosteDto? Liaisons = null, CompteursBarreDto? Compteurs = null, int? SecondesAvantDeconnexion = null, string? ErreurImprimante = null,
-    MessageCentralDto? Message = null);
+    MessageCentralDto? Message = null, RappelGardeDto? Garde = null);
 
 /// <summary>
 /// Pastilles à dessiner. Regroupe : au moins une pastille orange ou rouge est affichée, les pastilles grises passent dans « À traiter (N) »
@@ -74,7 +74,7 @@ public static class PastillesBarre
         return new AffichageBarre(gardees, anomalies.Except(gardees).Concat(grises).ToList());
     }
 
-    /// <summary>Poste et vendeur connecté (« Caisse 1 · Karim ») ; le poste reçu est PHARMA_POSTE, sinon le nom de l'ordinateur (ConfigurationPoste.NomCourt) ; partie vide omise.</summary>
+    /// <summary>Poste et vendeur connecté (« Caisse 1 · Karim ») ; le poste reçu est TRACODEX_POSTE, sinon le nom de l'ordinateur (ConfigurationPoste.NomCourt) ; partie vide omise.</summary>
     public static string Identite(string? posteDeclare, string? vendeur) =>
         string.Join(" · ", new[] { posteDeclare, vendeur }.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!.Trim()));
 
@@ -114,6 +114,13 @@ public static class PastillesBarre
         if (e.Message is { } m && Local(m.JusquAu) > e.Maintenant)
             yield return new("message-central", "Message", null, LienMessage,
                 $"Message du titulaire (à distance), jusqu’au {Local(m.JusquAu):dd/MM à HH:mm} : {m.Texte}");
+
+        // Garde de l'officine (lot RSG, rappel de la veille sur le poste) : grise, pour tout employé qui vend ; « De garde demain » la veille,
+        // « De garde aujourd'hui » le jour même (et pendant la garde) ; un clic ouvre Patients › Pharmacies de garde
+        if (e.Garde is { } garde && e.Droit("caisse.vendre") && garde.Fin.LocalDateTime > e.Maintenant)
+            yield return new("garde", garde.Aujourdhui ? "De garde aujourd’hui" : "De garde demain", null, "patients/gardes",
+                $"Garde {(garde.Type switch { "nuit" => "de nuit", "week_end" => "de week-end", "ferie" => "d’un jour férié", _ => garde.Type })} de {garde.Debut.LocalDateTime:dd/MM HH:mm} à {garde.Fin.LocalDateTime:dd/MM HH:mm}"
+                + (garde.Confirmee ? " (confirmée)" : " (à confirmer par le titulaire, écrans du central)"));
 
         // Caisse du poste : grise, orange si elle a été ouverte un autre jour (clôture oubliée)
         if (e.Droit("caisse.vendre") && e.Poste?.CaisseOuverteLe is { } ouverte)

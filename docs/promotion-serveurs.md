@@ -33,7 +33,7 @@ réseau, **se met lui-même en lecture seule**. Il n'y a ainsi **jamais deux ser
 | 4 | Promotion automatique active | Réglage de l'API du 2e serveur `SecondServeur__Bascule__PromotionAutomatique` (vrai par défaut) | Journal de l'API au démarrage |
 | 5 | Chaque serveur connaît l'autre | `SecondServeur__AutreServeur` (et l'adresse HTTPS de l'autre API) sur les deux serveurs | Écran « 2e serveur » : autre serveur joint |
 | 6 | Postes **autorisés et prouvés** (Administration › Postes autorisés), employés connectés | Postes | Barre d'état « Connecté » |
-| 7 | **2e serveur déclaré dans le code de l'offre** (point 5 du 2026-11-27) : sa clé créée (`Pharma.Api.exe --creer-cle-serveur`, en administrateur) et son empreinte (`--empreinte-serveur`) signée par l'éditeur avec celle du principal (`--serveur` deux fois) | 2e serveur (clé), Mon offre sur le principal (code) | `Pharma.Api.exe --empreinte-serveur` sur le 2e serveur, et `lire` de l'outil de l'éditeur : l'empreinte est dans « Serveurs autorisés » |
+| 7 | **2e serveur déclaré dans le code de l'offre** (point 5 du 2026-11-27) : sa clé créée (`Tracodex.Api.exe --creer-cle-serveur`, en administrateur) et son empreinte (`--empreinte-serveur`) signée par l'éditeur avec celle du principal (`--serveur` deux fois) | 2e serveur (clé), Mon offre sur le principal (code) | `Tracodex.Api.exe --empreinte-serveur` sur le 2e serveur, et `lire` de l'outil de l'éditeur : l'empreinte est dans « Serveurs autorisés » |
 
 Le prérequis 7 ne conditionne pas la promotion elle-même : sans lui, le nouveau principal tourne, mais son offre passe en **délai de grâce de
 15 jours** (Mon offre : « Ce serveur n'est pas déclaré dans le code de l'offre … » avec son empreinte), puis à l'offre de base.
@@ -45,7 +45,7 @@ Le prérequis 7 ne conditionne pas la promotion elle-même : sans lui, le nouvea
     -f C:\MesAtlassian\pharmaofficine\database\init\166b_droit_promotion_base.sql
 ```
 
-Sur le PC serveur d'une officine, le fichier est dans `C:\Program Files\PharmaOfficine\Api\database\init\166b_droit_promotion_base.sql`
+Sur le PC serveur d'une officine, le fichier est dans `C:\Program Files\Tracodex\Api\database\init\166b_droit_promotion_base.sql`
 (le chemin ci-dessus est celui du dépôt de développement).
 
 **Attendu** : la dernière ligne `pharma_app_peut_promouvoir` vaut `t`. À refaire après une restauration sur une base neuve. Contrôle seul :
@@ -107,7 +107,7 @@ alerte le titulaire (« promotion manuelle nécessaire ») :
 7. `pg_promote` : **une seule tentative** par démarrage de l'API. Droit absent : « Le droit de promouvoir la base manque (script 166b) ».
 
 Après la promotion : l'API redémarre en **principal**, la décision est enregistrée en base (table `bascule_decision`), au journal d'audit, et
-le titulaire est alerté. Les numéros de tickets et de factures **sautent** volontairement (aucun doublon possible avec l'ancien principal).
+le titulaire est alerté. Les numéros **sautent** volontairement (aucun doublon possible avec l'ancien principal), une seule fois par promotion : tickets « T- » de 100 000 ; factures, avoirs, bons de commande « C- » **et, depuis le script 187, retours fournisseurs « R- », reçus d'encaissement de dette « RC- », règlements fournisseurs « RG- » et bons de sortie du tiroir « BS- »** de 1 000 chacun (ces quatre-là sont des séquences de la base, écrites par le serveur principal). Le **rapport de bascule** (§ 9 bis) est écrit juste après.
 
 ## 6. Côté serveur 1 : la mise à l'écart
 
@@ -151,6 +151,26 @@ pendant 2 minutes après le démarrage de son API.
 4. Ouvrir **Administration › Mon offre** sur le nouveau principal : aucun message « Ce serveur n'est pas déclaré dans le code de l'offre »
    attendu si le prérequis 7 est fait ; sinon, demander tout de suite un nouveau code à l'éditeur avec l'empreinte affichée (15 jours de grâce).
 
+## 9 bis. Rapport de bascule (script 189, décision du titulaire du 2026-11-29)
+
+À chaque promotion automatique (cas 1 ou 2), le nouveau principal écrit un **rapport de bascule** à son redémarrage, après le saut des compteurs :
+conservé en base (`bascule_rapport`, ajout seul, jamais envoyé au central), envoyé au titulaire sur le sujet de notification « 2e serveur »,
+consultable dans **Administration › 2e serveur › Rapports de bascule** (liste paginée filtrée par période, détail, bouton PDF imprimable).
+
+| Rubrique | Contenu |
+|---|---|
+| Panne et promotion | Heure de la panne (constat le plus ancien des postes et des sondes), heure de la promotion (heure d'Alger), cas déclencheur |
+| Postes | Postes ayant signalé la panne sur les postes connus, dont signalements authentifiés |
+| Données reçues | Dernière donnée reçue du serveur 1, écart avec la panne (inconnu si le serveur 1 ne répondait plus), dernière vente reçue |
+| Numéros sautés | Du premier au dernier numéro sauté, pour chaque compteur (tickets, factures, avoirs, bons de commande, R-, RC-, RG-, BS-) |
+| À faire | Isoler l'ancien serveur, retour F4, caisse du jour, reprise de ce que le serveur 1 a pu écrire, étapes F3 restantes, réplication synchrone, synchronisation, offre |
+
+Limites : le cas 3 (relais) n'est pas une promotion, donc sans rapport ; une bascule manuelle (F3) n'en produit pas ; les ventes interrompues
+renvoyées par les postes partent après la promotion et le serveur ne les distingue pas des autres ventes : le rapport demande de les vérifier à la caisse.
+
+**Levée d'une fausse alerte** : `Pharma.Api.exe --lever-ecart` (compte titulaire, motif d'au moins 10 caractères, journalisée) est **refusée si
+l'autre serveur est encore principal avec une timeline plus grande** ; seule l'option `--forcer` (notée au journal) passe outre.
+
 ## 10. Diagnostic rapide
 
 | Question | Où regarder |
@@ -160,6 +180,7 @@ pendant 2 minutes après le démarrage de son API.
 | Le droit 166b est-il là ? | Requête de contrôle du § 3 (`t` attendu) |
 | La copie est-elle en lecture seule ? | `SELECT pg_is_in_recovery();` sur le 2e serveur : `t` avant promotion, `f` après |
 | Décisions passées | Table `bascule_decision`, fichiers `Journaux\bascule-*.json` du 2e serveur |
+| Rapports de bascule | Administration › 2e serveur › Rapports de bascule ; table `bascule_rapport` |
 
 ## 11. Essais réels faits
 

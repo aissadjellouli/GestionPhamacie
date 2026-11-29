@@ -1,0 +1,102 @@
+@page "/recherche-reseaux"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Recherche dans les réseaux · écrans du central</PageTitle>
+
+@* Script central 062 (éditeur, lot RS4) : interrupteur « RS4 activé » de la recherche dans les réseaux par défaut et d'entraide, FAUX par
+   défaut jusqu'à la levée des conditions R1 à R5 (décision du titulaire du 2026-11-29). Changement avec un code de confirmation. Tant
+   qu'il est faux : toute recherche hors groupe du titulaire est refusée par le central et les postes n'affichent rien de RS4. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Recherche dans les réseaux</h1>
+            <p class="sous-titre">Réseaux par défaut et réseaux d'entraide (RS4) · réponse « oui » ou « non » seulement, jamais une quantité · groupe du titulaire non concerné.</p>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <section class="panneau" aria-labelledby="t-etat">
+        <h2 id="t-etat">État : @(Actif ? "activée" : "désactivée")</h2>
+        @* Mesures du 2026-11-29 : état et dernier changement en une phrase, formulaire sur une ligne (aucun défilement à 1 366 × 768) *@
+        <p class="detail">@(Actif ? "Les postes dont l'officine a signé la charte et activé le cercle peuvent chercher dans leurs réseaux." : "Le serveur central refuse toute recherche hors groupe (statut « indisponible_rs4 ») ; aucune donnée n'est lue ni échangée et les postes n'affichent rien.")
+            Dernier changement : @Rubriques.Afficher("modifie_le", Valeur("modifie_le")) par @Valeur("par").</p>
+        <form method="post" action="actions/recherche-reseaux/regler" class="formulaire-action rs4-etat">
+            <AntiforgeryToken />
+            <SoumissionParDefaut />
+            <input type="hidden" name="active" value="@(Actif ? "non" : "oui")" />
+            @if (!Actif)
+            {
+                <label class="case">
+                    <input type="checkbox" name="conditions" value="oui" required checked="@Saisie.Choisi("recherche-reseaux-regler", "conditions", "oui")" />
+                    Les conditions R1 à R5 sont levées
+                </label>
+            }
+            <ChampCode Action="editeur" Id="code" Formulaire="recherche-reseaux-regler" Libelle="Code reçu" Retour="@ActionsReseauEditeur.PageRecherche" Saisie="@Saisie" />
+            <div class="actions">
+                <button type="submit" class="@(Actif ? "btn btn-contour" : "btn btn-principal")">@(Actif ? "Désactiver" : "Activer")</button>
+            </div>
+            <details class="detail explication-repliee">
+                <summary>Conditions à lever avant d'activer</summary>
+                R1 avis du CNOP (orientation des patients, partage de disponibilités) · R2 cadre légal de la cession de médicaments entre officines ·
+                R3 partage entre indépendants et droit de la concurrence · R4 hébergeur agréé du serveur central · R5 modèle commercial.
+                L'activation exige la case « Les conditions R1 à R5 sont levées » et un code ; la désactivation n'exige que le code.
+            </details>
+        </form>
+    </section>
+    <section class="panneau" aria-labelledby="t-limites">
+        <h2 id="t-limites">Limites par défaut</h2>
+        <form method="post" action="actions/recherche-reseaux/limites" class="formulaire-action recherche-limites rs4-limites">
+            <AntiforgeryToken />
+            <SoumissionParDefaut />
+            <div class="champ">
+                <label for="limite_jour" class="requis">Par jour (1 à 1000)</label>
+                <input id="limite_jour" name="limite_jour" type="text" inputmode="numeric" maxlength="4" autocomplete="off" required value="@Garde("limite_jour")" />
+            </div>
+            <div class="champ">
+                <label for="limite_minute" class="requis">Par minute (1 à 100)</label>
+                <input id="limite_minute" name="limite_minute" type="text" inputmode="numeric" maxlength="3" autocomplete="off" required value="@Garde("limite_minute")" />
+            </div>
+            <div class="champ">
+                <label for="essais_quantites" class="requis">Quantités (1 à 10)</label>
+                <input id="essais_quantites" name="essais_quantites" type="text" inputmode="numeric" maxlength="2" autocomplete="off" required value="@Garde("essais_quantites")" />
+            </div>
+            <div class="champ">
+                <label for="plafond_defaut" class="requis">Plafond (1 à 20)</label>
+                <input id="plafond_defaut" name="plafond_defaut" type="text" inputmode="numeric" maxlength="2" autocomplete="off" required value="@Garde("plafond_defaut")" />
+            </div>
+            <div class="champ">
+                <label for="resultats_max" class="requis">Résultats (5 à 50)</label>
+                <input id="resultats_max" name="resultats_max" type="text" inputmode="numeric" maxlength="2" autocomplete="off" required value="@Garde("resultats_max")" />
+            </div>
+            <ChampCode Action="editeur" Id="code-limites" Formulaire="recherche-reseaux-limites" Libelle="Code reçu" Retour="@ActionsReseauEditeur.PageRecherche" Saisie="@Saisie" />
+            <div class="actions">
+                <button type="submit" class="btn btn-principal">Enregistrer</button>
+            </div>
+        </form>
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    // Saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private bool Actif => Valeur("active") is true;
+
+    // Saisie gardée après un refus : ce qui avait été tapé, sinon la valeur enregistrée
+    private string Garde(string champ) => Saisie.Texte("recherche-reseaux-limites", champ) ?? Valeur(champ)?.ToString() ?? "";
+
+    private object? Valeur(string colonne) => Table.Lignes.Count > 0 ? Table.Valeur(Table.Lignes[0], colonne) : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is { } jeton)
+            Table = await Depot.EtatRs4Async(jeton, Contexte.RequestAborted);
+    }
+}

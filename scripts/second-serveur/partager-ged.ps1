@@ -32,7 +32,7 @@
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = "Medium")]
 param(
     [Parameter(Mandatory)] [string]$AdresseSecond,   # IPv4 du serveur qui copie : seule adresse autorisée à joindre le port 445
-    [string]$DossierGed                = "",         # vide : Ged__Dossier de la machine, sinon C:\ProgramData\PharmaOfficine\GED
+    [string]$DossierGed                = "",         # vide : Ged__Dossier de la machine, sinon C:\ProgramData\Tracodex\GED
     [string]$DossierOrdonnances        = "",         # seulement si Ordonnances__Dossier sort de la GED
     [string]$NomPartage                = 'PharmaGED$',
     [string]$NomPartageOrdonnances     = 'PharmaOrdonnances$',
@@ -44,7 +44,7 @@ param(
 . (Join-Path $PSScriptRoot "commun.ps1")
 if ($Essai) { $WhatIfPreference = $true }
 
-$NomRegle = "PharmaOfficine SMB 445 GED (2e serveur)"   # nom fixe : la règle est retrouvée et remplacée à chaque lancement
+$NomRegle = "Tracodex SMB 445 GED (2e serveur)"   # nom fixe : la règle est retrouvée et remplacée à chaque lancement
 
 # Une seule adresse IPv4, unicast : refuse plage, masque, liste, « Any », 0.0.0.0, boucle locale, diffusion, multicast
 $ip = $null
@@ -63,7 +63,7 @@ foreach ($n in @($NomPartage, $NomPartageOrdonnances)) {
 if (-not $DossierGed) {
     $DossierGed = [Environment]::GetEnvironmentVariable("Ged__Dossier", "Machine")
     if (-not $DossierGed) { $DossierGed = $env:Ged__Dossier }
-    if (-not $DossierGed) { $DossierGed = Join-Path $env:ProgramData "PharmaOfficine\GED" }
+    if (-not $DossierGed) { $DossierGed = Get-DossierProduit $env:ProgramData "GED" }
 }
 $partages = @([pscustomobject]@{ Nom = $NomPartage; Dossier = [IO.Path]::GetFullPath($DossierGed).TrimEnd('\') })
 if ($DossierOrdonnances) { $partages += [pscustomobject]@{ Nom = $NomPartageOrdonnances; Dossier = [IO.Path]::GetFullPath($DossierOrdonnances).TrimEnd('\') } }

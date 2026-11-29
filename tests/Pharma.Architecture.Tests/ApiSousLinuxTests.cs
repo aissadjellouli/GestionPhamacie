@@ -192,13 +192,14 @@ public class ApiSousLinuxTests
     // ---- Chemins par défaut ----
 
     [Fact]
-    public void Chemins_par_defaut_windows_identiques_a_avant()
+    public void Chemins_par_defaut_windows_sous_le_nouveau_nom_avec_repli_sur_l_ancien()
     {
-        var avant = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PharmaOfficine");
+        // Nouveau nom (Tracodex) ; l'ancien dossier PharmaOfficine n'est gardé que s'il existe seul sur ce PC (PC de développement) : NomsProduit
+        var avant = Pharma.Shared.NomsProduit.Resoudre(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Tracodex"));
         Assert.Equal(avant, DossiersDonnees.Racine(null, windows: true));
         Assert.Equal(avant, DossiersDonnees.Racine("  ", windows: true));
         Assert.Equal(Path.Combine(avant, "cle-integrite.dat"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PharmaOfficine", "cle-integrite.dat"));
+            Pharma.Shared.NomsProduit.Resoudre(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Tracodex", "cle-integrite.dat")));
         Assert.Equal(DossiersDonnees.RacineHorsWindows, DossiersDonnees.Racine(null, windows: false));
         Assert.Equal("/donnees", DossiersDonnees.Racine("/donnees", windows: false));
         Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PostgreSQL"),

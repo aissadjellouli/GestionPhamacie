@@ -28,6 +28,7 @@ public static class ActionsCode
     public const string Referentiel = "referentiel";
     public const string Reglages = "reglages";
     public const string Editeur = "editeur";
+    public const string Garde = "garde";
 
     public static readonly IReadOnlyList<ActionCode> Toutes =
     [
@@ -43,6 +44,7 @@ public static class ActionsCode
         new(Referentiel, "Code pour confirmer l'envoi des référentiels à l'officine", "envoi des référentiels à l'officine"),
         new(Reglages, "Code pour confirmer des réglages communs", "envoi de réglages communs aux officines"),
         new(Editeur, "Code pour une action de l'éditeur", "action de l'éditeur"),
+        new(Garde, "Code pour une action sur les pharmacies de garde", "pharmacies de garde (inscription, retrait, confirmation ou décision sur une liste)"),
     ];
 
     /// <summary>L'action de la liste fermée, ou null si la valeur est inconnue (jamais une valeur libre).</summary>

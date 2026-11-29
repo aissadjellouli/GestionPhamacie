@@ -6,8 +6,11 @@ namespace Pharma.Architecture.Tests;
 /// </summary>
 public class FactureChifaColonneUniqueTests
 {
-    /// <summary>Seule exception : la table des conflits du script 101, qui garde l'ancienne valeur (colonne num_facture_chifa de cette table).</summary>
-    private static readonly HashSet<string> Autorises = ["Pharma.Infrastructure/Chifa/ConflitsFactureChifaSql.cs"];
+    /// <summary>
+    /// Exceptions : la table des conflits du script 101, qui garde l'ancienne valeur (colonne num_facture_chifa de cette table), et le contrôle
+    /// en lecture seule des n° de facture Chifa que la mise à jour de la base fait AVANT de rejouer le script 101 (outil des scripts livrés).
+    /// </summary>
+    private static readonly HashSet<string> Autorises = ["Pharma.Infrastructure/Chifa/ConflitsFactureChifaSql.cs", "Pharma.Outils/MettreAJourBaseOfficine.cs"];
 
     [Fact]
     public void Ancienne_colonne_num_facture_chifa_jamais_lue_ni_ecrite_dans_le_code()

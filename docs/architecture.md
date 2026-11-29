@@ -12,7 +12,7 @@ et [mise-en-production.md](mise-en-production.md)) :
 ```mermaid
 flowchart LR
     subgraph OFF["Officine (réseau privé)"]
-        P["Postes<br/>Pharma.Desktop"] -->|HTTPS 5443| S["PC serveur<br/>service PharmaOfficine API<br/>+ PostgreSQL 18 (localhost)"]
+        P["Postes<br/>Pharma.Desktop"] -->|HTTPS 5443| S["PC serveur<br/>service Tracodex API<br/>+ PostgreSQL 18 (localhost)"]
         T["Téléphones<br/>scanner mobile"] -->|HTTPS 5443| S
         S -. réplication .-> R["2e serveur / PC de secours<br/>(facultatifs, API arrêtée)"]
     end

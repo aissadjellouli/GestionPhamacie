@@ -10,7 +10,7 @@ using Pharma.Application.SuperAdmin;
 namespace Pharma.Infrastructure.Securite;
 
 /// <summary>
-/// Compte du super admin dans un fichier du PC serveur (par défaut C:\ProgramData\PharmaOfficine\super-admin.dat), chiffré par
+/// Compte du super admin dans un fichier du PC serveur (par défaut C:\ProgramData\Tracodex\super-admin.dat), chiffré par
 /// DPAPI en portée machine : illisible sur un autre PC, et indépendant de la base (il sert aussi quand elle est détruite).
 /// Le fichier n'est lisible que par le système, les administrateurs et le compte qui l'a créé.
 /// Hors Windows : chiffré par DataProtection (IProtectionDonnees), fichier en lecture et écriture pour le seul compte de l'API.
@@ -35,7 +35,7 @@ public sealed class CompteSuperAdminFichier(string chemin, IProtectionDonnees pr
             }
             catch (CryptographicException)
             {
-                throw new InvalidOperationException($"Compte super admin illisible sur ce PC ({chemin}) : recréez-le avec Pharma.Api.exe --super-admin.");
+                throw new InvalidOperationException($"Compte super admin illisible sur ce PC ({chemin}) : recréez-le avec Tracodex.Api.exe --super-admin.");
             }
         }
     }
@@ -66,7 +66,7 @@ public sealed class CompteSuperAdminFichier(string chemin, IProtectionDonnees pr
                      WindowsIdentity.GetCurrent().User!
                  }.Distinct())
             droits.AddAccessRule(new FileSystemAccessRule(compte, FileSystemRights.FullControl, AccessControlType.Allow));
-        // Compte du service (ex. compte virtuel « NT SERVICE\PharmaOfficine API ») : lecture seule ; un compte inconnu de ce PC est une erreur claire
+        // Compte du service (ex. compte virtuel « NT SERVICE\Tracodex API ») : lecture seule ; un compte inconnu de ce PC est une erreur claire
         foreach (var nom in lecteursSupplementaires ?? [])
         {
             IdentityReference lecteur;

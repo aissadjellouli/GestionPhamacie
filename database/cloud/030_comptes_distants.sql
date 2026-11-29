@@ -348,6 +348,13 @@ END $$;
 
 -- Contrôle d'un code (interne) : le dernier code de la session et de l'objet ; un essai faux est compté (5 au plus) ;
 -- un bon code est consommé (usage unique). Statuts : ok, faux, expire, epuise, aucun.
+-- Garde de rejeu (2026-11-29, script 065) : définition remplacée par le script 065 (statut autre_action) ; rejouer ce script
+-- après 065 ne la ramène pas en arrière (marqueur : colonne code_second_facteur.action_code, posée par 065).
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'code_second_facteur' AND column_name = 'action_code') THEN
+        RAISE NOTICE 'cloud_ecran_controler_code : définition plus récente (script 065) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_controler_code(p_session bigint, p_objet text, p_empreinte_code text) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE k code_second_facteur;
@@ -366,6 +373,9 @@ BEGIN
     UPDATE code_second_facteur SET utilise_le = now() WHERE id = k.id;
     RETURN 'ok';
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Second facteur de la connexion : bon code → la session de l'étape « code » est remplacée par une NOUVELLE session (nouveau
 -- jeton : pas de fixation), à l'étape « mot_de_passe » si le mot de passe est provisoire, sinon « ouverte ».

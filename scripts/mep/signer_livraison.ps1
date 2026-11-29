@@ -5,7 +5,7 @@
 .DESCRIPTION
     À lancer APRÈS le nettoyage et l'obfuscation, AVANT le manifeste signé (le manifeste scelle les octets finaux, signature comprise) ;
     creer_livraison.ps1 l'appelle quand un certificat lui est donné. Signe, avec Set-AuthenticodeSignature et un horodatage :
-      - les .exe et nos .dll (Pharma.*.dll) ;
+      - les .exe et nos .dll (Pharma.*.dll et Tracodex*.dll) ;
       - tous les .ps1 (le bloc de signature est ajouté en fin de fichier).
     Contrôle ensuite chaque fichier avec Get-AuthenticodeSignature : signataire attendu, aucun fichier non signé ; sinon la livraison est refusée.
     Aucun certificat réel n'est encore acheté (décision ouverte du titulaire) : le script s'essaie avec -CertificatEssai, un certificat
@@ -54,7 +54,7 @@ try {
     }
 
     $fichiers = @(Get-ChildItem -LiteralPath $Dossier -Recurse -File | Where-Object {
-            $_.Extension -ieq ".ps1" -or $_.Extension -ieq ".exe" -or ($_.Extension -ieq ".dll" -and $_.Name -like "Pharma.*")
+            $_.Extension -ieq ".ps1" -or $_.Extension -ieq ".exe" -or ($_.Extension -ieq ".dll" -and ($_.Name -like "Pharma.*" -or $_.Name -like "Tracodex*"))
         })
     Write-Host "== Signature Authenticode : $($fichiers.Count) fichier(s)" -ForegroundColor Cyan
     foreach ($f in $fichiers) {

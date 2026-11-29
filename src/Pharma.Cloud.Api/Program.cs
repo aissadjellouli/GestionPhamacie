@@ -21,8 +21,8 @@ var optionsJournalCentral = Pharma.Shared.Journalisation.OptionsJournalFichier.L
 builder.Services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(_ => new Pharma.Shared.Journalisation.JournalFichierProvider(optionsJournalCentral));
 var dossier = ConsoleAdministration.Dossier(args);
 var motDePasse = ConsoleAdministration.MotDePasse();
-var connexion = Environment.GetEnvironmentVariable("PHARMA_CLOUD_CONNEXION") is { Length: > 0 } cx ? cx
-    : throw new InvalidOperationException("Variable PHARMA_CLOUD_CONNEXION absente (rôle pharma_cloud_api).");
+var connexion = Pharma.Shared.NomsProduit.Variable("TRACODEX_CENTRAL_CONNEXION") is { Length: > 0 } cx ? cx
+    : throw new InvalidOperationException("Variable TRACODEX_CENTRAL_CONNEXION absente (rôle pharma_cloud_api).");
 var autorite = AutoriteCertification.Charger(dossier, motDePasse);
 var certificatServeur = X509CertificateLoader.LoadPkcs12FromFile(Path.Combine(dossier, AutoriteCertification.FichierServeur), motDePasse);
 
@@ -106,7 +106,7 @@ app.Logger.LogInformation("Serveur central prêt ; autorité {Empreinte}", autor
 // Page d'état de DÉVELOPPEMENT (serveur séparé, http://127.0.0.1:5092) : seulement en Development avec Cloud:PageEtat=true et
 // PHARMA_CLOUD_ETAT_CONNEXION (rôle pharma_cloud_etat). Sans effet sur ce serveur : refus ou échec journalisés, jamais bloquants.
 var pageEtat = await Pharma.Cloud.Api.Etat.PageEtatCentral.DemarrerSiDemandeeAsync(builder.Environment.IsDevelopment(), builder.Configuration,
-    Environment.GetEnvironmentVariable(Pharma.Cloud.Api.Etat.PageEtatCentral.VariableConnexion), app.Logger);
+    Pharma.Shared.NomsProduit.Variable(Pharma.Cloud.Api.Etat.PageEtatCentral.VariableConnexion), app.Logger);
 await app.RunAsync();
 if (pageEtat is not null)
 {

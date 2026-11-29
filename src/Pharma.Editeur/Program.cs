@@ -40,7 +40,7 @@ public static class Program
     private static int Aide()
     {
         Console.WriteLine("""
-            Pharma.Editeur : activations de l'offre (signées par l'éditeur)
+            Tracodex.Editeur : activations de l'offre (signées par l'éditeur)
 
               generer-cle  --dossier <dossier>
                   Crée la clé de signature : cle-editeur.pem (chiffrée par le mot de passe, à copier aussi sur une clé USB rangée à part)
@@ -52,7 +52,7 @@ public static class Program
                      --serveur <empreinte> [--serveur <empreinte> …] [--packs A,B,…|tous] [--scanners <n>] [--fin AAAA-MM-JJ] [--transition]
                   Signe un code d'activation version 2 (--transition : code « tout compris » de la mise en place, --fin obligatoire).
                   --serveur : empreinte de chaque serveur de l'officine (principal, 2e serveur, PC de secours), 1 à 3, obligatoire ;
-                  lue dans Administration › Mon offre ou par « Pharma.Api.exe --empreinte-serveur » sur le serveur.
+                  lue dans Administration › Mon offre ou par « Tracodex.Api.exe --empreinte-serveur » sur le serveur.
               lire --code <code> [--cle-publique <base64>]
                   Affiche le contenu d'un code ; avec la clé publique, contrôle aussi sa signature.
 
@@ -152,7 +152,7 @@ public static class Program
                       ?? throw new ArgumentException($"Empreinte de serveur invalide : « {valeur} » (attendu : {EmpreinteServeur.Caracteres} caractères 0-9 A-F, par groupes de 4)."));
         }
         if (liste.Count == 0)
-            throw new ArgumentException("Option --serveur <empreinte> obligatoire (1 à 3 fois) : empreinte lue dans Mon offre ou par « Pharma.Api.exe --empreinte-serveur ».");
+            throw new ArgumentException("Option --serveur <empreinte> obligatoire (1 à 3 fois) : empreinte lue dans Mon offre ou par « Tracodex.Api.exe --empreinte-serveur ».");
         if (liste.Count > CodeActivation.ServeursMax) throw new ArgumentException($"{CodeActivation.ServeursMax} serveurs au plus (--serveur).");
         if (liste.Distinct().Count() != liste.Count) throw new ArgumentException("Même empreinte de serveur donnée deux fois.");
         return liste;

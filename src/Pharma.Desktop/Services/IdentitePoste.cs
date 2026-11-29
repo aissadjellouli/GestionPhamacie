@@ -79,7 +79,7 @@ public sealed class CleMachineCng : ICleMachine
 
     /// <summary>
     /// Travail du processus relancé en administrateur (« --creer-cle-poste ») : crée la clé, puis ouvre le dossier standard de l'identité
-    /// (%ProgramData%\PharmaOfficine\Poste, jamais la racine ni le dossier de PHARMA_POSTE_IDENTITE) aux utilisateurs authentifiés : un compte Windows
+    /// (%ProgramData%\Tracodex\Poste, jamais la racine ni le dossier de TRACODEX_POSTE_IDENTITE) aux utilisateurs authentifiés : un compte Windows
     /// standard du PC peut y enregistrer l'identité du poste. Rend le code de sortie.
     /// </summary>
     public static int CreerEnAdministrateur(string nom)
@@ -138,7 +138,7 @@ public sealed class CleMachineCng : ICleMachine
     }
 }
 
-/// <summary>Identité du poste enrôlé, gardée dans %ProgramData%\PharmaOfficine\Poste\poste-identite.json (rien de secret : la clé privée reste dans Windows).</summary>
+/// <summary>Identité du poste enrôlé, gardée dans %ProgramData%\Tracodex\Poste\poste-identite.json (rien de secret : la clé privée reste dans Windows).</summary>
 public sealed record IdentitePosteFichier(long PosteId, string Nom, string Cle, string? Fournisseur);
 
 /// <summary>
@@ -161,17 +161,17 @@ public sealed class IdentitePoste
     }
 
     /// <summary>
-    /// %ProgramData%\PharmaOfficine\Poste, sauf variable PHARMA_POSTE_IDENTITE (dossier) : plusieurs postes d'essai sur un même PC, chacun avec son identité.
+    /// %ProgramData%\Tracodex\Poste (ou l'ancien %ProgramData%\PharmaOfficine\Poste s'il existe seul), sauf variable TRACODEX_POSTE_IDENTITE (ancien nom PHARMA_POSTE_IDENTITE ; dossier) : plusieurs postes d'essai sur un même PC, chacun avec son identité.
     /// </summary>
     public static string DossierParDefaut() =>
-        Environment.GetEnvironmentVariable("PHARMA_POSTE_IDENTITE") is { Length: > 0 } dossier ? dossier : DossierStandard();
+        NomsProduit.Variable("TRACODEX_POSTE_IDENTITE") is { Length: > 0 } dossier ? dossier : DossierStandard();
 
     /// <summary>
-    /// %ProgramData%\PharmaOfficine\Poste : sous-dossier propre au poste. Jamais la racine %ProgramData%\PharmaOfficine, qui est aussi le dossier des
+    /// %ProgramData%\Tracodex\Poste : sous-dossier propre au poste. Jamais la racine %ProgramData%\Tracodex, qui est aussi le dossier des
     /// données de l'API quand le PC serveur sert de poste (GED, journaux, clés) : seul ce sous-dossier est ouvert en modification aux comptes du PC.
     /// </summary>
     public static string DossierStandard() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PharmaOfficine", "Poste");
+        NomsProduit.Combiner(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Poste");
 
     public long? PosteId => Enrole ? identite!.PosteId : null;
     public string? Nom => Enrole ? identite!.Nom : null;
@@ -204,6 +204,7 @@ public sealed class IdentitePoste
     /// <summary>Nouvelle clé pour un enrôlement : rend sa clé publique (SPKI), la clé pour signer la preuve de possession, son nom et son fournisseur.</summary>
     public (byte[] Spki, ECDsa Cle, string Nom, string Fournisseur) PreparerCle()
     {
+        // Nom de clé CNG : NE PAS RENOMMER (les postes déjà enrôlés portent ce nom, le contrôle de CreationCleAdministrateur l'exige) ; seul le nom visible du produit devient Tracodex.
         var nom = "PharmaOfficine-Poste-" + Guid.NewGuid().ToString("N")[..12];
         var (nouvelle, fournisseur) = cles.Creer(nom);
         return (nouvelle.ExportSubjectPublicKeyInfo(), nouvelle, nom, fournisseur);

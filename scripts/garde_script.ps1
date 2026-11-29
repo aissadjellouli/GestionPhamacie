@@ -8,11 +8,12 @@
       1. le manifeste de livraison (manifeste-livraison.json, à la racine de la livraison) : sa signature est vérifiée avec la clé publique
          de livraison de l'éditeur, écrite dans ce fichier à la fabrication ;
       2. l'empreinte SHA-256 du script appelant et de ce fichier : elle doit être celle du manifeste signé.
-    Sinon le script est REFUSÉ (erreur claire, trace dans C:\Logs\PharmaOfficine\Scripts). Aucun réglage local ne le contourne : la sortie de
+    Sinon le script est REFUSÉ (erreur claire, trace dans C:\Logs\Tracodex\Scripts). Aucun réglage local ne le contourne : la sortie de
     secours est un nouveau manifeste signé fourni par l'éditeur (docs\protection-du-code.md § 10.4).
       Assert-ScriptLivre          contrôle le script appelant (et ce fichier).
       Assert-LivraisonIntacte     contrôle tous les fichiers d'un ou plusieurs dossiers de la livraison (programmes, scripts, SQL).
-      Set-LectureSeuleLivraison   droits en lecture seule pour les utilisateurs sur un dossier installé (administrateurs et système : tout).
+      Get-OutilTracodex           chemin de Tracodex.Api.exe, qui porte la logique des scripts livrés (décision du 2026-11-29, « scripts illisibles »).
+      ConvertTo-ArgumentsOutil    paramètres d'un script livré vers la ligne « outil <commande> --Nom valeur » de cet exécutable.
     Limite assumée : un administrateur du PC peut modifier ce contrôle lui-même ; c'est un frein, pas une barrière. La signature
     Authenticode des scripts (lot S3) et la politique d'exécution AllSigned le renforceront.
 #>
@@ -23,7 +24,7 @@ $script:ManifestesVerifies = @{}
 
 function Write-TraceLivraison([string]$Message) {
     try {
-        $dossier = if ($env:PHARMA_LOGS_SCRIPTS) { $env:PHARMA_LOGS_SCRIPTS } else { Join-Path ([System.IO.Path]::GetPathRoot($env:SystemRoot)) "Logs\PharmaOfficine\Scripts" }
+        $dossier = if ($env:PHARMA_LOGS_SCRIPTS) { $env:PHARMA_LOGS_SCRIPTS } else { Join-Path ([System.IO.Path]::GetPathRoot($env:SystemRoot)) "Logs\Tracodex\Scripts" }
         New-Item -ItemType Directory -Force $dossier | Out-Null
         $ligne = "{0:yyyy-MM-dd HH:mm:ss} CRITIQUE controle-livraison {1}" -f (Get-Date), $Message
         Add-Content -LiteralPath (Join-Path $dossier "controle-livraison.log") -Value $ligne -Encoding UTF8
@@ -146,20 +147,29 @@ function Assert-LivraisonIntacte([string]$Racine = "", [string[]]$Dossiers = @("
     return $verifies
 }
 
-function Set-LectureSeuleLivraison([string]$Dossier) {
-    $acl = New-Object System.Security.AccessControl.DirectorySecurity
-    $acl.SetAccessRuleProtection($true, $false)
-    $heritage = [System.Security.AccessControl.InheritanceFlags]"ContainerInherit,ObjectInherit"
-    $aucune = [System.Security.AccessControl.PropagationFlags]::None
-    $regles = @(
-        @([System.Security.Principal.WellKnownSidType]::LocalSystemSid, "FullControl"),
-        @([System.Security.Principal.WellKnownSidType]::BuiltinAdministratorsSid, "FullControl"),
-        @([System.Security.Principal.WellKnownSidType]::BuiltinUsersSid, "ReadAndExecute"),
-        @([System.Security.Principal.WellKnownSidType]::AuthenticatedUserSid, "ReadAndExecute")
-    )
-    foreach ($r in $regles) {
-        $sid = New-Object System.Security.Principal.SecurityIdentifier($r[0], $null)
-        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($sid, $r[1], $heritage, $aucune, "Allow")))
+# Les scripts livrés ne portent plus leur logique : ils appellent Tracodex.Api.exe (compilé, obfusqué, couvert par le manifeste signé).
+# Livraison : <racine>\Api\Tracodex.Api.exe, à côté du dossier scripts. PC de développement (clé de livraison non écrite) : exécutable compilé du dépôt.
+function Get-OutilTracodex {
+    $racine = Split-Path (Split-Path $script:CheminGarde -Parent) -Parent
+    $exe = Join-Path $racine "Api\Tracodex.Api.exe"
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -and $script:ClesPubliquesLivraison -like '__*') {
+        $exe = @(Get-ChildItem -LiteralPath (Join-Path $racine "src\Pharma.Api\bin") -Recurse -Filter "Tracodex.Api.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)[0].FullName
     }
-    Set-Acl -LiteralPath $Dossier -AclObject $acl
+    if (-not $exe -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { Stop-Livraison "Tracodex.Api.exe introuvable (Api\Tracodex.Api.exe à côté du dossier scripts)." }
+    return $exe
+}
+
+# Un paramètre « -Nom valeur » devient « --Nom valeur » ; un interrupteur « -Nom » devient « --Nom ». Aucun mot de passe ne passe ici : l'outil les demande lui-même.
+function ConvertTo-ArgumentsOutil([string]$Commande, [hashtable]$Parametres, [string]$DossierScript) {
+    $arguments = New-Object System.Collections.Generic.List[string]
+    foreach ($a in @('outil', $Commande, '--DossierScript', $DossierScript.TrimEnd('\'))) { $arguments.Add($a) }
+    $communs = @('Verbose', 'Debug', 'ErrorAction', 'WarningAction', 'InformationAction', 'ErrorVariable', 'WarningVariable', 'InformationVariable', 'OutVariable', 'OutBuffer', 'PipelineVariable')
+    foreach ($nom in $Parametres.Keys) {
+        if ($communs -contains $nom) { continue }
+        $arguments.Add("--$nom")
+        $valeur = $Parametres[$nom]
+        if ($valeur -is [System.Management.Automation.SwitchParameter]) { if (-not $valeur.IsPresent) { $arguments.Add('false') } }
+        else { foreach ($v in @($valeur)) { $texte = [string]$v; if ($texte -match '\s' -and $texte.EndsWith('\')) { $texte += '\' }; $arguments.Add($texte) } }
+    }
+    return $arguments.ToArray()
 }

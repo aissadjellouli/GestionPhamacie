@@ -25,7 +25,7 @@
 param(
     [Parameter(Mandatory)] [string]$AdresseSecond,      # IPv4 du 2e serveur (réseau local de l'officine)
     [Parameter(Mandatory)] [string]$AdressePrincipal,   # IPv4 de ce serveur, ajoutée à listen_addresses si besoin
-    [string]$Base            = "pharmacie",
+    [string]$Base            = "tracodex",
     [string]$RoleReplication = "pharma_replication",
     [string]$Slot            = "second_serveur",
     [string]$AppUser         = "pharma_app",

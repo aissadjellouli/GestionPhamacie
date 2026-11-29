@@ -22,6 +22,7 @@
                 <a href="comptes" class="@Actif("comptes")" aria-current="@Courant("comptes")">Comptes</a>
                 <a href="noms-refuses" class="@Actif("noms-refuses")" aria-current="@Courant("noms-refuses")">Noms refusés</a>
                 <a href="reference-referentiels" class="@Actif("reference-referentiels")" aria-current="@Courant("reference-referentiels")">Référentiels</a>
+                <a href="recherche-reseaux" class="@Actif("recherche-reseaux")" aria-current="@Courant("recherche-reseaux")">Recherche réseaux</a>
                 <a href="dossiers-reseau" class="@Actif("dossiers-reseau")" aria-current="@Courant("dossiers-reseau")">Dossiers réseau</a>
                 <a href="mon-journal" class="@Actif("mon-journal")" aria-current="@Courant("mon-journal")">Mon journal des accès</a>
             </nav>
@@ -138,7 +139,7 @@
         : EstActifParChemin(ecran);
 
     // Script central 060 : la page des fautes graves relève de l'onglet « Dossiers réseau » (aucune place pour un huitième onglet)
-    private bool EstActifParChemin(string ecran) => (ecran == "dossiers-reseau" && Chemin == "fautes-reseau") || Chemin == ecran || Chemin.StartsWith(ecran + "/", StringComparison.Ordinal) || (ecran == Accueil && Chemin == "");
+    private bool EstActifParChemin(string ecran) => (ecran == "dossiers-reseau" && Chemin == "fautes-reseau") || (ecran == "officines" && Chemin == "gardes") || Chemin == ecran || Chemin.StartsWith(ecran + "/", StringComparison.Ordinal) || (ecran == Accueil && Chemin == "");
     private string? Actif(string ecran) => EstActif(ecran) ? "active" : null;
     private string? Courant(string ecran) => EstActif(ecran) ? "page" : null;
 }

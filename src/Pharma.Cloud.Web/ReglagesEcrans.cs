@@ -10,14 +10,14 @@ public enum ModeCodes { Fichier, Reglage }
 
 /// <summary>Réglages retenus au démarrage des écrans (jamais de secret ici : la connexion vient d'une variable d'environnement).</summary>
 /// <param name="DossierCles">Lot S7.6 : clés de la protection des données qui chiffrent le mot de passe SMTP (Ecrans:DossierCles, sinon
-/// &lt;PHARMA_CLOUD_DOSSIER&gt;\cles-protection) ; null : aucun mot de passe SMTP ne peut être enregistré ni relu.</param>
+/// &lt;TRACODEX_CENTRAL_DOSSIER&gt;\cles-protection) ; null : aucun mot de passe SMTP ne peut être enregistré ni relu.</param>
 /// <param name="AdressePublique">Script central 040 : adresse https des écrans vue des utilisateurs (Ecrans:AdressePublique, facultative),
 /// écrite dans l'e-mail de l'identifiant d'un compte ; absente : texte générique « communiquée par l'éditeur ».</param>
 public sealed record ReglagesEcrans(IPAddress Adresse, int Port, ModeCodes Mode, string Connexion, string CertificatAutorite, string DossierCodes,
     string? DossierCles = null, string? AdressePublique = null)
 {
-    public const string VariableConnexion = "PHARMA_CLOUD_ECRANS_CONNEXION";
-    public const string VariableDossier = "PHARMA_CLOUD_DOSSIER";
+    public const string VariableConnexion = "TRACODEX_CENTRAL_ECRANS_CONNEXION";
+    public const string VariableDossier = "TRACODEX_CENTRAL_DOSSIER";
     public const int PortParDefaut = 5094;
 
     /// <summary>Dossier des codes en mode fichier (développement seulement) : %LOCALAPPDATA%\PharmaOfficine\central-dev\codes.</summary>
@@ -29,8 +29,10 @@ public sealed record ReglagesEcrans(IPAddress Adresse, int Port, ModeCodes Mode,
     /// développement ; mode « fichier » hors développement ou hors boucle locale ; mode SMS (aucun fournisseur) ; connexion ou
     /// certificat public de l'autorité absents ; port invalide ou égal à celui du serveur central.
     /// </summary>
-    public static (ReglagesEcrans? Reglages, string? Refus) Evaluer(bool developpement, IConfiguration configuration, Func<string, string?> variable)
+    public static (ReglagesEcrans? Reglages, string? Refus) Evaluer(bool developpement, IConfiguration configuration, Func<string, string?> lireVariable)
     {
+        // Nouveau nom (TRACODEX_CENTRAL_*) d'abord, ancien nom (PHARMA_CLOUD_*) en secours
+        string? variable(string nom) => Pharma.Shared.NomsProduit.Variable(nom, lireVariable);
         var texteAdresse = configuration["Ecrans:Adresse"] is { Length: > 0 } a ? a.Trim() : "127.0.0.1";
         if (!IPAddress.TryParse(texteAdresse, out var adresse))
             return (null, $"Écrans refusés : adresse « {texteAdresse} » invalide.");

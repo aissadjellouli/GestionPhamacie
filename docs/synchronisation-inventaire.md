@@ -21,7 +21,7 @@
 - **Sous code** : la valeur (identifiant de patient) est remplacée par un code aléatoire stable `P-` + 24 caractères hexadécimaux ; pour la table `patient`, la clé elle-même devient le code. Les porteurs du registre reçoivent un code `R-…` (colonne ajoutée `porteur_code`) ; leur nom, adresse et pièce sont retirés.
 - La correspondance personne ↔ code est dans `sync_pseudonyme` (classée **jamais**) ; pour un porteur, la clé locale est l'empreinte SHA-256 du nom et de la pièce normalisés (le nom n'y est pas recopié). Aucun chiffrement (lot 9 non lancé).
 
-**Récapitulatif** : 168 tables — 86 montantes, 22 bidirectionnelles, 16 descendantes, 44 jamais envoyées (`region`, `daira` et `commune`, jamais, par le script 180 ; `reseau_adhesion`, montante (clé `cercle`), par le script 178 ; `activation_offre`, jamais, par le script 172 ; `taux_tva` et `taux_tva_categorie`, jamais, par le script 171 ; `remboursement_anticipe_pret`, montante, par le script 170 ; `poste_autorise` et `parametre_postes`, jamais, par le script 167 ; `bascule_decision`, jamais, par le script 166 ; `presence_poste`, jamais, par le script 165 ; `bascule_promotion` et `bascule_saut`, jamais, par le script 164 ; `serveur_ecarte`, jamais, par le script 163 ; `integrite_prise_acte`, montante, `compteur_ticket_saut` et `sync_declaration_epoque`, jamais, par le script 151, lot S6.5.4 ; `chifa_code_produit` et `produit_indication` passées de descendantes à montantes par le script 147 ; `commande_ordre_central`, jamais, par le script 146, lot S5.4 ; `sync_ordre_resultat`, montante, et `sync_ordre_recu`, jamais, par le script 145, lots S5.1 et S5.5 ; `compteur_ticket` passée de jamais à montante par le script 144, lot S4 ; `reglage_mutualise`, montante, par le script 141 ; `sync_journal_descendant` par le script 136 ; `sync_chargement` ajoutée par le script 129, lot S6 ; `sync_famille_colonne` par le script 130 ; `reglage_central`, descendante, par le script 131).
+**Récapitulatif** : 169 tables — 86 montantes, 22 bidirectionnelles, 16 descendantes, 45 jamais envoyées (`jeton_revoque`, jamais, par le script 186 ; `bascule_rapport`, jamais, par le script 189 ; `rapport_reprise`, jamais, par le script 190 ; `region`, `daira` et `commune`, jamais, par le script 180 ; `reseau_adhesion`, montante (clé `cercle`), par le script 178 ; `activation_offre`, jamais, par le script 172 ; `taux_tva` et `taux_tva_categorie`, jamais, par le script 171 ; `remboursement_anticipe_pret`, montante, par le script 170 ; `poste_autorise` et `parametre_postes`, jamais, par le script 167 ; `bascule_decision`, jamais, par le script 166 ; `presence_poste`, jamais, par le script 165 ; `bascule_promotion` et `bascule_saut`, jamais, par le script 164 ; `serveur_ecarte`, jamais, par le script 163 ; `integrite_prise_acte`, montante, `compteur_ticket_saut` et `sync_declaration_epoque`, jamais, par le script 151, lot S6.5.4 ; `chifa_code_produit` et `produit_indication` passées de descendantes à montantes par le script 147 ; `commande_ordre_central`, jamais, par le script 146, lot S5.4 ; `sync_ordre_resultat`, montante, et `sync_ordre_recu`, jamais, par le script 145, lots S5.1 et S5.5 ; `compteur_ticket` passée de jamais à montante par le script 144, lot S4 ; `reglage_mutualise`, montante, par le script 141 ; `sync_journal_descendant` par le script 136 ; `sync_chargement` ajoutée par le script 129, lot S6 ; `sync_famille_colonne` par le script 130 ; `reglage_central`, descendante, par le script 131).
 
 ## Ce que reçoit le serveur central : vue d'ensemble (2026-11-17)
 
@@ -82,6 +82,7 @@ Décision du titulaire (2026-11-16, « ok proposition familles ») : `parametre_
 |---|---|---|---|---|---|
 | `activation_offre` | jamais | id | - | - | Script 172 : activations de l'offre signées par l'éditeur (copiées sur le 2e serveur par la réplication, jamais au central) |
 | `commune` | jamais | id | - | - | Script 180 : référentiel des communes, livré par les scripts (identique dans chaque officine) |
+| `jeton_revoque` | jamais | jti | - | - | Script 186 : jetons de connexion révoqués par la déconnexion (identifiant du jeton et fin de validité seulement ; copiés sur le 2e serveur par la réplication, jamais au central) |
 | `daira` | jamais | id | - | - | Script 180 : référentiel des daïras, livré par les scripts |
 | `region` | jamais | code | - | - | Script 180 : régions du réseau d'officines, livrées par les scripts |
 | `alerte` | montante | id | - | - | |
@@ -212,6 +213,7 @@ Décision du titulaire (2026-11-16, « ok proposition familles ») : `parametre_
 | `reglage_central` | descendante | cle | - | - | Réglages décidés au serveur central (familles nominatives), voie descendante, script 131 |
 | `alerte_non_envoyee` | jamais | id | - | - | Technique, local |
 | `bascule_decision` | jamais | id | - | - | Décisions de promotion automatique du 2e serveur, script 166 |
+| `bascule_rapport` | jamais | id | - | - | Rapports de bascule du 2e serveur (une ligne par promotion), script 189 |
 | `bascule_promotion` | jamais | id | - | - | Promotions notées : saut des compteurs fait une seule fois par timeline, script 164 |
 | `bascule_saut` | jamais | id | - | - | Sauts de compteurs faits à une promotion (ancienne et nouvelle valeur), script 164 |
 | `chaine_integrite` | jamais | journal | - | - | Registre technique local |
@@ -232,6 +234,7 @@ Décision du titulaire (2026-11-16, « ok proposition familles ») : `parametre_
 | `poste_autorise` | jamais | id | - | - | Postes autorisés de l'officine (enrôlement, clés publiques), script 167 |
 | `presence_poste` | jamais | poste | - | - | Présence des postes vue par le serveur principal (règle de majorité du 2e serveur), script 165 |
 | `profil_catalogue_grossiste` | jamais | fournisseur_id | - | - | Réglage d'import local |
+| `rapport_reprise` | jamais | id | - | - | Script 190 : rapport de reprise des données (journal chaîné en ajout seul), propre à la machine qui a fait la reprise ; aucun nom de patient |
 | `reception_attente` | jamais | id | - | - | Transitoire |
 | `scan_reception` | jamais | id | - | - | Transitoire |
 | `serialisation_reponse_factice` | jamais | id | - | - | Essai |

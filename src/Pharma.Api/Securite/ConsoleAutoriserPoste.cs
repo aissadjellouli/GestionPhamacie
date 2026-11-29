@@ -6,7 +6,7 @@ namespace Pharma.Api.Securite;
 
 /// <summary>
 /// Autorisation d'un poste sur le PC serveur, pour le démarrage (aucun titulaire encore connecté depuis un poste enrôlé) :
-/// Pharma.Api.exe --autoriser-poste "CAISSE-1" [--identifiant X] (le serveur ne démarre pas). Réservée à un compte titulaire (identifiant et mot de
+/// Tracodex.Api.exe --autoriser-poste "CAISSE-1" [--identifiant X] (le serveur ne démarre pas). Réservée à un compte titulaire (identifiant et mot de
 /// passe contrôlés). Crée le poste en attente et affiche son code d'enrôlement (valable la durée réglée, 15 min par défaut), à saisir sur le poste.
 /// Inscrit au journal des actions comme depuis l'écran Administration › Postes.
 /// </summary>

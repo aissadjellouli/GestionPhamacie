@@ -347,20 +347,129 @@ public class SecretsEtEnTetesServeurTests : IDisposable
     }
 
     [Fact]
-    public void Un_jeton_revoque_est_refuse_jusqu_a_son_expiration_puis_oublie()
+    public async Task Un_jeton_revoque_est_refuse_jusqu_a_son_expiration_puis_oublie()
     {
         var temps = new Temps(new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero));
-        var revocation = new RevocationJetons(temps);
-        revocation.Revoquer("abc", temps.Maintenant.UtcDateTime.AddHours(2));
-        Assert.True(revocation.EstRevoque("abc"));
-        Assert.False(revocation.EstRevoque("autre"));
-        Assert.False(revocation.EstRevoque(null));
+        var revocation = new RevocationJetons(null, temps);
+        await revocation.RevoquerAsync("abc", temps.Maintenant.UtcDateTime.AddHours(2));
+        Assert.True(await revocation.EstRevoqueAsync("abc"));
+        Assert.False(await revocation.EstRevoqueAsync("autre"));
+        Assert.False(await revocation.EstRevoqueAsync(null));
         temps.Maintenant = temps.Maintenant.AddHours(3);
-        Assert.False(revocation.EstRevoque("abc"));
-        revocation.Revoquer("def", temps.Maintenant.UtcDateTime.AddHours(1));
+        Assert.False(await revocation.EstRevoqueAsync("abc"));
+        await revocation.RevoquerAsync("def", temps.Maintenant.UtcDateTime.AddHours(1));
         Assert.Equal(1, revocation.Nombre);   // « abc » expiré a été purgé
-        revocation.Revoquer("deja-expire", temps.Maintenant.UtcDateTime.AddHours(-1));
-        Assert.False(revocation.EstRevoque("deja-expire"));
+        await revocation.RevoquerAsync("deja-expire", temps.Maintenant.UtcDateTime.AddHours(-1));
+        Assert.False(await revocation.EstRevoqueAsync("deja-expire"));
+    }
+
+    /// <summary>Magasin en mémoire qui simule la table jeton_revoque (script local 186), partagée entre deux « serveurs ».</summary>
+    private sealed class MagasinEnMemoire(TimeProvider temps) : Pharma.Application.Securite.IJetonsRevoques
+    {
+        public Dictionary<string, DateTime> Lignes { get; } = new(StringComparer.Ordinal);
+        public int Lectures { get; private set; }
+        public bool Panne { get; set; }
+
+        public Task RevoquerAsync(string jti, DateTime expireUtc, CancellationToken ct = default)
+        {
+            if (Panne) throw new InvalidOperationException("base en lecture seule");
+            foreach (var cle in Lignes.Where(l => l.Value <= temps.GetUtcNow().UtcDateTime).Select(l => l.Key).ToList()) Lignes.Remove(cle);   // purge des expirés
+            Lignes[jti] = Lignes.TryGetValue(jti, out var avant) && avant > expireUtc ? avant : expireUtc;
+            return Task.CompletedTask;
+        }
+
+        public Task<DateTime?> ExpirationRevoqueAsync(string jti, CancellationToken ct = default)
+        {
+            Lectures++;
+            if (Panne) throw new InvalidOperationException("base illisible");
+            return Task.FromResult<DateTime?>(Lignes.TryGetValue(jti, out var fin) && fin > temps.GetUtcNow().UtcDateTime ? fin : null);
+        }
+    }
+
+    [Fact]
+    public async Task La_revocation_survit_au_redemarrage_et_est_vue_par_l_autre_serveur()
+    {
+        var temps = new Temps(new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero));
+        var table = new MagasinEnMemoire(temps);
+        var serveurA = new RevocationJetons(table, temps);
+        await serveurA.RevoquerAsync("jeton-a-revoquer", temps.Maintenant.UtcDateTime.AddHours(2));
+        Assert.Contains("jeton-a-revoquer", table.Lignes.Keys);
+        // Redémarrage : une nouvelle instance (mémoire vide) lit la base ; 2e serveur : même table (réplication)
+        var apresRedemarrage = new RevocationJetons(table, temps);
+        var serveurB = new RevocationJetons(table, temps);
+        Assert.True(await apresRedemarrage.EstRevoqueAsync("jeton-a-revoquer"));
+        Assert.True(await serveurB.EstRevoqueAsync("jeton-a-revoquer"));
+        Assert.False(await serveurB.EstRevoqueAsync("jeton-valide"));
+        // Une fois connu, un jeton révoqué n'est plus relu en base (il ne redevient jamais valable)
+        var lectures = table.Lectures;
+        Assert.True(await serveurB.EstRevoqueAsync("jeton-a-revoquer"));
+        Assert.Equal(lectures, table.Lectures);
+        // Fin de validité du jeton : plus révoqué (la ligne est purgée à la révocation suivante)
+        temps.Maintenant = temps.Maintenant.AddHours(3);
+        Assert.False(await serveurB.EstRevoqueAsync("jeton-a-revoquer"));
+        Assert.False(await new RevocationJetons(table, temps).EstRevoqueAsync("jeton-a-revoquer"));
+        await serveurA.RevoquerAsync("autre-jeton-1", temps.Maintenant.UtcDateTime.AddHours(1));
+        Assert.DoesNotContain("jeton-a-revoquer", table.Lignes.Keys);
+        Assert.Single(table.Lignes);
+    }
+
+    [Fact]
+    public async Task Le_cache_court_limite_les_lectures_et_une_revocation_de_l_autre_serveur_est_vue_en_cinq_secondes()
+    {
+        var temps = new Temps(new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero));
+        var table = new MagasinEnMemoire(temps);
+        var serveurB = new RevocationJetons(table, temps);
+        Assert.False(await serveurB.EstRevoqueAsync("jeton-b-valide"));
+        Assert.False(await serveurB.EstRevoqueAsync("jeton-b-valide"));
+        Assert.Equal(1, table.Lectures);   // « non révoqué » gardé en mémoire quelques secondes
+        // L'autre serveur révoque ce jeton : vu après la durée du cache, pas avant
+        await new RevocationJetons(table, temps).RevoquerAsync("jeton-b-valide", temps.Maintenant.UtcDateTime.AddHours(1));
+        Assert.False(await serveurB.EstRevoqueAsync("jeton-b-valide"));
+        temps.Maintenant = temps.Maintenant + RevocationJetons.DureeCacheNegatif + TimeSpan.FromSeconds(1);
+        Assert.True(await serveurB.EstRevoqueAsync("jeton-b-valide"));
+        Assert.True(RevocationJetons.DureeCacheNegatif <= TimeSpan.FromSeconds(10), "cache court");
+        // Une révocation locale est vue tout de suite, sans attendre le cache
+        Assert.False(await serveurB.EstRevoqueAsync("jeton-c-valide"));
+        await serveurB.RevoquerAsync("jeton-c-valide", temps.Maintenant.UtcDateTime.AddHours(1));
+        Assert.True(await serveurB.EstRevoqueAsync("jeton-c-valide"));
+    }
+
+    [Fact]
+    public async Task Une_base_indisponible_ne_bloque_pas_la_deconnexion_et_la_memoire_protege_ce_serveur()
+    {
+        var temps = new Temps(new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero));
+        var table = new MagasinEnMemoire(temps) { Panne = true };
+        var revocation = new RevocationJetons(table, temps);
+        await revocation.RevoquerAsync("jeton-sans-base", temps.Maintenant.UtcDateTime.AddHours(1));   // aucune exception
+        Assert.True(await revocation.EstRevoqueAsync("jeton-sans-base"));
+        Assert.False(await revocation.EstRevoqueAsync("autre-jeton-x"));   // lecture en panne : pas d'exception
+        // Annulation de la requête : propagée, jamais avalée
+        var annule = new CancellationTokenSource();
+        await annule.CancelAsync();
+        var table2 = new MagasinQuiAnnule();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => new RevocationJetons(table2, temps).EstRevoqueAsync("jeton-annule", annule.Token));
+    }
+
+    private sealed class MagasinQuiAnnule : Pharma.Application.Securite.IJetonsRevoques
+    {
+        public Task RevoquerAsync(string jti, DateTime expireUtc, CancellationToken ct = default) { ct.ThrowIfCancellationRequested(); return Task.CompletedTask; }
+        public Task<DateTime?> ExpirationRevoqueAsync(string jti, CancellationToken ct = default) { ct.ThrowIfCancellationRequested(); return Task.FromResult<DateTime?>(null); }
+    }
+
+    [Fact]
+    public void La_revocation_est_en_base_locale_avec_son_script_son_retour_et_l_init()
+    {
+        var racine = BaseJetableM4.RacineDepot();
+        var script = File.ReadAllText(Path.Combine(racine, "database", "migration", "186_jetons_revoques.sql"));
+        Assert.Contains("CREATE TABLE IF NOT EXISTS jeton_revoque", script);
+        Assert.DoesNotContain("CREATE UNLOGGED TABLE", script);   // table journalisée : répliquée vers le 2e serveur
+        Assert.Contains("ix_jeton_revoque_expire", script);
+        Assert.True(File.Exists(Path.Combine(racine, "database", "migration", "retour", "186_jetons_revoques_retour.sql")));
+        Assert.True(File.Exists(Path.Combine(racine, "database", "tests", "186_jetons_revoques_tests.sql")));
+        Assert.Contains("CREATE TABLE public.jeton_revoque", File.ReadAllText(Path.Combine(racine, "database", "init", "schema.sql")));
+        Assert.Contains("'jeton_revoque'", File.ReadAllText(Path.Combine(racine, "database", "init", "seed_referentiel.sql")));
+        var sql = File.ReadAllText(Path.Combine(racine, "src", "Pharma.Infrastructure", "Securite", "JetonsRevoquesSql.cs"));
+        Assert.Contains("DELETE FROM jeton_revoque WHERE expire_le <= now()", sql);   // purge des expirés
     }
 
     [Fact]
@@ -369,7 +478,7 @@ public class SecretsEtEnTetesServeurTests : IDisposable
         var racine = BaseJetableM4.RacineDepot();
         var auth = File.ReadAllText(Path.Combine(racine, "src", "Pharma.Api", "Endpoints", "AuthEndpoints.cs"));
         Assert.Contains("\"/api/auth/deconnexion\"", auth);
-        Assert.Contains("revocation.Revoquer(", auth);
+        Assert.Contains("revocation.RevoquerAsync(", auth);
         Assert.True(JetonsSansPoste.RouteAutorisee("POST", "/api/auth/deconnexion"), "route permise à un jeton sans poste");
         var validation = File.ReadAllText(Path.Combine(racine, "src", "Pharma.Api", "Securite", "ValidationJeton.cs"));
         Assert.Contains("RevocationJetons", validation);

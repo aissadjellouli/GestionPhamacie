@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (061 à ce jour) dans l'ordre, contrôles, tests facultatifs.
+    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (065 à ce jour) dans l'ordre, contrôles, tests facultatifs.
 
 .DESCRIPTION
     À utiliser pour le parcours E, étape 2 (serveur central). Ne sert jamais sur la base d'une officine.
@@ -13,7 +13,7 @@
 
     Étapes :
       1. création de la base (propriétaire = -Proprietaire, UTF8) par -CompteAdmin si elle n'existe pas ;
-      2. scripts 001 au dernier (061 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
+      2. scripts 001 au dernier (065 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
          applicatif pharma_cloud_api SANS connexion (non propriétaire des tables : la sécurité au niveau des lignes s'applique) ;
          le script 029 crée le rôle de lecture technique pharma_cloud_etat SANS connexion (aucune connexion créée ici) ; le script 030
          crée le rôle des écrans pharma_cloud_ecrans SANS connexion ni droit sur les tables (fonctions cloud_ecran_* seulement) ; le script 037
@@ -56,11 +56,11 @@
     Dossier bin de PostgreSQL (défaut : version la plus récente de C:\Program Files\PostgreSQL).
 
 .EXAMPLE
-    .\scripts\mep\creer_base_centrale.ps1 -Base pharmacie_central -Proprietaire central_proprietaire
-    Crée la base et passe tous les scripts 001 au dernier (061 à ce jour ; la suite numérotée sans trou).
+    .\scripts\mep\creer_base_centrale.ps1 -Base tracodex_central -Proprietaire central_proprietaire
+    Crée la base et passe tous les scripts 001 au dernier (065 à ce jour ; la suite numérotée sans trou).
 
 .EXAMPLE
-    .\scripts\mep\creer_base_centrale.ps1 -Base pharmacie_central -Proprietaire central_proprietaire -AvecTests -WhatIf
+    .\scripts\mep\creer_base_centrale.ps1 -Base tracodex_central -Proprietaire central_proprietaire -AvecTests -WhatIf
     Montre le plan (avec les tests) sans rien créer.
 
 .NOTES
@@ -230,7 +230,19 @@ Invoke-Principal {
         # Script 061 : « Mes réseaux » du poste (fonction de lecture seule, accordée à l'API des postes seulement)
         $s061 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_mes_reseaux' AND has_function_privilege('pharma_cloud_api', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_mes_reseaux' AND has_function_privilege('pharma_cloud_ecrans', oid, 'EXECUTE'))"
         if ($s061 -ne "1/0") { throw "Script 061 incomplet (« Mes réseaux » du poste : fonction accordée à l'API des postes seulement) : $s061 au lieu de 1/0." }
+        # Script 062 : recherche dans les réseaux (RS4) : interrupteur FAUX par défaut, fonctions du poste accordées à l'API des postes seulement, de l'éditeur aux écrans seulement
+        $s062 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM reseau_rs4_reglage WHERE active) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('cloud_poste_reseau_zone', 'cloud_poste_reseau_rs4_etat') AND has_function_privilege('pharma_cloud_api', oid, 'EXECUTE') AND NOT has_function_privilege('$RoleEcrans', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('cloud_ecran_editeur_reseau_rs4_etat', 'cloud_ecran_editeur_reseau_rs4_regler') AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE') AND NOT has_function_privilege('pharma_cloud_api', oid, 'EXECUTE'))"
+        if ($s062 -ne "0/2/2") { throw "Script 062 incomplet (recherche dans les réseaux : interrupteur faux par défaut / fonctions des postes / fonctions de l'éditeur) : $s062 au lieu de 0/2/2." }
+        Write-Ok "Recherche dans les réseaux (RS4) installée DÉSACTIVÉE : l'éditeur l'active depuis ses écrans (Recherche réseaux), avec un code de confirmation."
+        # Script 065 : codes de second facteur, action notée en clair (statut autre_action) ; fonction accordée aux écrans seulement
+        $s065 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'code_second_facteur' AND column_name = 'action_code') || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_code_avec_action' AND has_function_privilege('pharma_cloud_ecrans', oid, 'EXECUTE') AND NOT has_function_privilege('pharma_cloud_api', oid, 'EXECUTE'))"
+        if ($s065 -ne "1/1") { throw "Script 065 incomplet (action notée sur les codes de second facteur / fonction accordée aux écrans seulement) : $s065 au lieu de 1/1." }
+        Write-Ok "Codes de second facteur : action de la demande notée, code d'une autre action refusé avec un statut distinct (autre_action)."
         Write-Ok "Corrections des réseaux : membres actifs, votes secrets séparés des compteurs, groupe confirmé par chaque officine, faute grave soumise à l'éditeur, « Mes réseaux » du poste."
+        # Scripts 063 et 064 : pharmacies de garde (tableau par zone, responsables, import contrôlé ; lecture du poste accordée à l'API des postes seulement)
+        $s063 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('garde', 'garde_responsable', 'garde_import_lot', 'garde_import_ligne')) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_garde_etat' AND has_function_privilege('pharma_cloud_api', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_garde_etat' AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_garde_import_publier' AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE'))"
+        if ($s063 -ne "4/1/0/1") { throw "Scripts 063 et 064 incomplets (pharmacies de garde : tables / lecture du poste pour l'API des postes / lecture du poste fermée aux écrans / publication pour les écrans) : $s063 au lieu de 4/1/0/1." }
+        Write-Ok "Pharmacies de garde : tableau par zone (responsables de zone, import contrôlé par l'éditeur, confirmation par l'officine), lecture du poste."
         $parts = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT count(*) FROM pg_inherits WHERE inhparent = 'public.lot_recu'::regclass"
         Write-Ok "Partitions de lot_recu : $parts."
 

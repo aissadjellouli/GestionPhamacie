@@ -34,11 +34,17 @@ public sealed class CodesSecondFacteur
     }
 
     /// <summary>
-    /// Empreinte d'un code RÉSERVÉ à une action de la liste fermée (<see cref="ActionsCode"/>) : objet « action:&lt;clé&gt; » ; null si
-    /// l'action est inconnue (le code est alors refusé) ou si le code n'a pas la forme de 6 chiffres. La connexion garde « connexion ».
+    /// Empreinte, À LA VÉRIFICATION, d'un code RÉSERVÉ à une action de la liste fermée (<see cref="ActionsCode"/>) : empreinte de l'objet
+    /// « action:&lt;clé&gt; » suivie de « :&lt;clé&gt; » (empreinte étiquetée du script central 065 : la base y reconnaît un code
+    /// demandé pour une autre action et répond « autre_action » au lieu de « faux », en comptant l'essai). La connexion garde
+    /// l'empreinte seule (objet « connexion »). Null si l'action est inconnue (le code est alors refusé) ou si le code n'a pas la forme
+    /// de 6 chiffres. À la CRÉATION du code, l'empreinte est <see cref="Empreinte"/> seule (jamais d'étiquette en base : l'action y est
+    /// notée à part, en clair).
     /// </summary>
     public string? EmpreinteAction(string? action, string? code) =>
-        ActionsCode.Trouver(action) is { } a ? Empreinte(ActionsCode.ObjetEmpreinte(a.Cle), code) : null;
+        ActionsCode.Trouver(action) is { } a && Empreinte(ActionsCode.ObjetEmpreinte(a.Cle), code) is { } empreinte
+            ? a.Cle == ActionsCode.Connexion ? empreinte : empreinte + ":" + a.Cle
+            : null;
 }
 
 /// <summary>

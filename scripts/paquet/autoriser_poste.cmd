@@ -7,7 +7,7 @@ if not exist "appsettings.Production.json" (
     exit /b 1
 )
 echo Compte du titulaire de demonstration : titulaire, mot de passe : demo
-"%~dp0api\Pharma.Api.exe" --autoriser-poste "Poste essai" --identifiant titulaire
+"%~dp0api\Tracodex.Api.exe" --autoriser-poste "Poste essai" --identifiant titulaire
 echo.
 echo Notez le code ci-dessus, lancez demarrer.cmd, puis tapez ce code dans "Autoriser ce poste".
 pause

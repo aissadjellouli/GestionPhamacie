@@ -448,9 +448,9 @@ public class SuperAdminTests
         var (sms, courriel) = (new SmsEspion(), new EmailTexte());
         var envoi = new EnvoiCodeSuperAdmin(comptes, sms, courriel, new SecretsFactices(), new NotificationsEnMemoire());
 
-        var r = await envoi.EnvoyerAAdresseAsync(comptes.Compte!, "nouveau@pharmacie.dz", "PharmaOfficine : code 654321 pour verifier l'e-mail");
+        var r = await envoi.EnvoyerAAdresseAsync(comptes.Compte!, "nouveau@pharmacie.dz", "Tracodex : code 654321 pour verifier l'e-mail");
 
-        Assert.Equal(("nouveau@pharmacie.dz", "PharmaOfficine : code 654321 pour verifier l'e-mail"), courriel.Envoyes.Single());
+        Assert.Equal(("nouveau@pharmacie.dz", "Tracodex : code 654321 pour verifier l'e-mail"), courriel.Envoyes.Single());
         Assert.Empty(sms.Envoyes);   // ni l'ancienne adresse ni le téléphone ne reçoivent ce code
         Assert.Equal(("e-mail", "n•••@pharmacie.dz"), (r.Canal, r.Destinataire));
     }

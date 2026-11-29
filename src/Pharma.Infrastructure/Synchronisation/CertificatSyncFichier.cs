@@ -7,7 +7,7 @@ namespace Pharma.Infrastructure.Synchronisation;
 
 /// <summary>
 /// Clé privée et certificat client de synchronisation de CE serveur (lot S2), rangés comme la clé de scellement : dossier du PC
-/// serveur (par défaut C:\ProgramData\PharmaOfficine\Synchronisation, réglage Synchronisation:Dossier), clé ECDSA P-256 générée
+/// serveur (par défaut C:\ProgramData\Tracodex\Synchronisation, réglage Synchronisation:Dossier), clé ECDSA P-256 générée
 /// ici, chiffrée par DPAPI en portée machine (illisible sur un autre PC), fichier accessible au système, aux administrateurs et au
 /// compte de l'API seulement. Jamais en base (le 2e serveur, qui reçoit la base par réplication, a son propre certificat),
 /// jamais envoyée : le serveur central ne reçoit que la demande (CSR). Hors Windows : chiffrée par DataProtection (IProtectionDonnees),

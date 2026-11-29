@@ -1,0 +1,128 @@
+@page "/patients/gardes"
+@inject ApiClient Api
+@inject GardesDuPoste GardesPoste
+
+@* Patients › « Pharmacies de garde » (lot RSG, décisions du titulaire du 2026-11-29 ; script central 063) : lecture seule. Le tableau de garde est
+   établi au serveur central (responsable de zone, ou liste officielle contrôlée par l'éditeur) et chaque officine confirme ses gardes dans les
+   écrans du central. Ici : les pharmacies de garde du jour dans la zone de l'officine (commune et wilaya), les gardes de l'officine à venir et
+   le rappel de la veille. Informations publiques seulement (nom, adresse, téléphone, horaires). Ouvert à toute officine inscrite au central.
+   Central injoignable : lecture du jour gardée en mémoire, avec son heure. Écran fixe : seuls les tableaux défilent. *@
+<div class="page page-serree avec-menu">
+    <NavDomaine Libelle="Écrans des patients" />
+    <div class="contenu-rubrique">
+        <div class="titre-page">
+            <div>
+                <h1>Pharmacies de garde<AideEcran Cle="patients/gardes" /></h1>
+                <p class="sous-titre">Tableau du jour dans votre zone et gardes de votre officine, lus au serveur central</p>
+            </div>
+            <div class="actions">
+                <button type="button" class="btn" disabled="@enCours" @onclick="ActualiserAsync">Actualiser</button>
+            </div>
+        </div>
+
+        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+        @if (etat is { Disponible: false } indispo)
+        {
+            <div class="bandeau-attention" role="status">@Indisponible(indispo.Indisponible)</div>
+        }
+        else if (etat is { } e)
+        {
+            @if (e.DeLaMemoire)
+            {
+                <div class="bandeau-attention" role="status">Serveur central injoignable : dernière lecture du @(e.ReponduLe?.ToLocalTime().ToString("dd/MM à HH:mm")).</div>
+            }
+            @if (e.Rappel is { } rappel)
+            {
+                <div class="bandeau-attention" role="status" data-zone="rappel-garde">
+                    @(rappel.Aujourdhui ? "Votre officine est de garde aujourd’hui" : "Votre officine est de garde demain") :
+                    @Libelle(rappel.Type), @Horaire(rappel.Debut, rappel.Fin).
+                    @(rappel.Confirmee ? "Garde confirmée." : "Garde pas encore confirmée : le titulaire la confirme dans les écrans du central (Gardes).")
+                </div>
+            }
+            <section class="panneau cadre-defilant" aria-labelledby="t-jour">
+                <h2 id="t-jour">De garde aujourd’hui dans votre zone <span class="detail">· lu à @(e.ReponduLe?.ToLocalTime().ToString("HH:mm"))</span></h2>
+                <div class="tableau-cadre">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Pharmacie</th><th scope="col">Adresse</th><th scope="col">Téléphone</th><th scope="col">Garde</th><th scope="col">Horaire</th></tr></thead>
+                        <tbody>
+                            @foreach (var g in e.Jour)
+                            {
+                                <tr>
+                                    <th scope="row">@g.Nom@(g.Moi ? " (votre officine)" : "")</th>
+                                    <td>@(g.Adresse ?? "—")</td>
+                                    <td>@(g.Telephone ?? "—")</td>
+                                    <td>@Libelle(g.Type) · @(g.Zone == "wilaya" ? "wilaya" : "commune")</td>
+                                    <td>@Horaire(g.Debut, g.Fin)</td>
+                                </tr>
+                            }
+                            @if (e.Jour.Count == 0) { <tr><td colspan="5" class="detail">Aucune pharmacie de garde inscrite aujourd’hui dans votre zone (le tableau est tenu par le responsable de votre zone).</td></tr> }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="panneau cadre-defilant" aria-labelledby="t-mes">
+                <h2 id="t-mes">Gardes de votre officine <span class="detail">· les 30 prochains jours</span></h2>
+                <div class="tableau-cadre">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Garde</th><th scope="col">Zone</th><th scope="col">Début</th><th scope="col">Fin</th><th scope="col">Confirmation</th></tr></thead>
+                        <tbody>
+                            @foreach (var g in e.Mes)
+                            {
+                                <tr>
+                                    <th scope="row">@Libelle(g.Type)</th>
+                                    <td>@(g.Zone == "wilaya" ? "Wilaya" : "Commune")</td>
+                                    <td>@g.Debut.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td>@g.Fin.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td>@(g.Confirmee ? "Confirmée" : "À confirmer par le titulaire (écrans du central)")</td>
+                                </tr>
+                            }
+                            @if (e.Mes.Count == 0) { <tr><td colspan="5" class="detail">Aucune garde de votre officine dans les 30 prochains jours.</td></tr> }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+        else if (enCours)
+        {
+            <p class="detail" role="status">Lecture au serveur central…</p>
+        }
+    </div>
+</div>
+
+@code {
+    private GardesPosteDto? etat;
+    private string? erreur;
+    private bool enCours;
+
+    protected override async Task OnInitializedAsync() => await ChargerAsync(false);
+
+    private Task ActualiserAsync() => ChargerAsync(true);
+
+    private async Task ChargerAsync(bool actualiser)
+    {
+        enCours = true;
+        erreur = null;
+        try
+        {
+            var (d, e) = await Api.GardesAsync(actualiser);
+            (etat, erreur) = (d ?? etat, e);
+            // Afficheur client et barre d'état : mêmes données, relues sans attendre
+            _ = GardesPoste.ChargerAsync(true);
+        }
+        finally { enCours = false; }
+    }
+
+    private static string Indisponible(string? motif) => motif switch
+    {
+        "non_activee" => "Synchronisation non activée : les pharmacies de garde viennent du serveur central. Activez-la d’abord (Administration › Synchronisation).",
+        _ => "Serveur central injoignable et aucune lecture du jour : réessayez dans un instant."
+    };
+
+    internal static string Libelle(string type) => type switch { "nuit" => "Nuit", "week_end" => "Week-end", "ferie" => "Jour férié", _ => type };
+
+    internal static string Horaire(DateTimeOffset debut, DateTimeOffset fin)
+    {
+        var (d, f) = (debut.ToLocalTime(), fin.ToLocalTime());
+        return d.Date == f.Date ? $"{d:dd/MM} de {d:HH:mm} à {f:HH:mm}" : $"du {d:dd/MM} {d:HH:mm} au {f:dd/MM} {f:HH:mm}";
+    }
+}

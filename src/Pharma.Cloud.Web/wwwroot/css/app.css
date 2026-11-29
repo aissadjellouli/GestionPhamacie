@@ -1237,6 +1237,12 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .ordres-titulaire .noms-refuses-retrait { grid-template-columns: minmax(240px, 330px) auto; }
 .reference-publication { grid-template-columns: minmax(0, 1fr) minmax(240px, 300px) auto; }
 
+/* Mesures du 2026-11-29 : même formulaire sur une ligne hors des grilles .ordres-titulaire (Réseaux d'entraide publics) */
+.formulaire-ligne { grid-template-columns: minmax(140px, 1fr) auto auto; align-items: end; }
+.formulaire-ligne > .actions { grid-column: auto; align-self: end; }
+.formulaire-ligne select { width: 100%; min-width: 0; }
+.formulaire-ligne .champ-code-ligne { flex-wrap: nowrap; }
+.formulaire-ligne .champ-code-ligne > input { flex: 0 0 88px; min-width: 88px; max-width: 88px; }
 /* Démo du 2026-11-29 : réseaux par défaut, formulaires Entrer / Quitter sur une ligne (plus de place pour le tableau des 5 niveaux) */
 .ordres-titulaire .formulaire-ligne { grid-template-columns: minmax(140px, 1fr) auto auto; align-items: end; }
 .ordres-titulaire .formulaire-ligne select { width: 100%; min-width: 0; }
@@ -1248,3 +1254,24 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .invitation-ligne { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .invitation-ligne .code-activation { padding: 6px 12px; font-size: 18px; }
 .invitation-ligne > .detail { flex: 1 1 320px; margin: 0; }
+/* Limites par défaut de la recherche dans les réseaux (script 062) : cinq champs sur une ligne, le code et le bouton dessous */
+.recherche-limites { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.recherche-limites > .actions { grid-column: auto; align-self: end; }
+
+/* Scripts centraux 063 et 064 (pharmacies de garde) : formulaires sur une à deux lignes, tableaux dans leur cadre (seul le cadre défile) */
+.formulaire-action.gardes-ajout { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.formulaire-action.gardes-retrait, .formulaire-action.gardes-decision, .formulaire-action.gardes-confirmation { grid-template-columns: minmax(240px, 330px) auto; justify-content: start; }
+.formulaire-action.gardes-designation { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(240px, 0.9fr) auto; }
+.formulaire-action.gardes-depot { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.gardes-ajout > .actions, .gardes-retrait > .actions, .gardes-decision > .actions, .gardes-confirmation > .actions, .gardes-designation > .actions, .gardes-depot > .actions { grid-column: auto; align-self: end; }
+.gardes-confirmation > .champ-large { grid-column: 1 / -1; }
+.p-compact { margin: 0; }
+
+/* Mesures du 2026-11-29 : Recherche réseaux (éditeur, RS4) sans défilement à 1 366 × 768 */
+.rs4-etat { grid-template-columns: auto auto auto auto; justify-content: start; align-items: end; column-gap: 24px; }
+.rs4-etat > .explication-repliee { align-self: center; margin: 0; }
+.rs4-etat > .actions { grid-column: auto; align-self: end; }
+.rs4-limites { grid-template-columns: repeat(5, minmax(0, 1fr)) auto auto; align-items: end; }
+.rs4-limites > .actions { grid-column: auto; align-self: end; }
+.rs4-limites .champ-code-ligne { flex-wrap: nowrap; }
+.rs4-limites .champ-code-ligne > input { flex: 0 0 88px; min-width: 88px; max-width: 88px; }

@@ -13,6 +13,7 @@ public static class CreationCleAdministrateur
 {
     public const string Argument = "--creer-cle-poste";
     public const int Reussi = 0, Echec = 1, ArgumentsInvalides = 2;
+    // Nom de clé CNG : NE PAS RENOMMER en Tracodex-… (les clés des postes déjà enrôlés portent « PharmaOfficine-Poste-… » ; seul le nom visible du produit change).
     private static readonly Regex NomValide = new("^PharmaOfficine-Poste-[0-9a-f]{12}$", RegexOptions.CultureInvariant);
     private const int AnnuleParUtilisateur = 1223;   // ERROR_CANCELLED : demande d'élévation refusée
 

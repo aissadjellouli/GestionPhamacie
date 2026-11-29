@@ -18,7 +18,7 @@ public sealed class OptionsServeurEcrans
     public X509Certificate2? Certificat { get; init; }
     /// <summary>Envoi imposé (tests) : prioritaire sur le réglage en base.</summary>
     public IEnvoiCodeDistant? Envoi { get; init; }
-    /// <summary>Production : envoi si le réglage en base est incomplet (variables PHARMA_CLOUD_SMTP_*) ; null : refus clair.</summary>
+    /// <summary>Production : envoi si le réglage en base est incomplet (variables TRACODEX_CENTRAL_SMTP_*) ; null : refus clair.</summary>
     public IEnvoiCodeDistant? Repli { get; init; }
     /// <summary>Envoi SMTP pour des réglages (tests : envoi factice, rien ne part).</summary>
     public Func<ReglagesSmtpCentral, IEnvoiCourriel>? FabriqueCourriel { get; init; }
@@ -53,7 +53,7 @@ public static class ServeurEcrans
             return 1;
         }
         // Lot S7.6 : le canal et le SMTP viennent du réglage en base (écran « Envoi des codes »), lus à chaque envoi. Repli si le réglage
-        // est incomplet : fichier en développement ; en production, variables PHARMA_CLOUD_SMTP_* si complètes (amorçage, comme avant)
+        // est incomplet : fichier en développement ; en production, variables TRACODEX_CENTRAL_SMTP_* si complètes (amorçage, comme avant)
         IEnvoiCodeDistant? repli = null;
         if (!builder.Environment.IsDevelopment() && ReglagesSmtpCentral.Lire(Environment.GetEnvironmentVariable).Reglages is { } smtpVariables)
             repli = new EnvoiCodeCourriel(new EnvoiCourrielSmtp(smtpVariables));

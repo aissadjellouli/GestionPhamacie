@@ -15,7 +15,7 @@ public sealed record TacheLaissee(string Type, string Libelle, string LaisseePar
 
 /// <summary>
 /// Fichier du poste qui garde la facture et le retour fournisseur laissés au « Changer d'utilisateur » : ils survivent au
-/// redémarrage du poste. %LOCALAPPDATA%\PharmaOfficine\taches-laissees.dat.
+/// redémarrage du poste. %LOCALAPPDATA%\Tracodex\taches-laissees.dat.
 /// Contenu : JSON chiffré par DPAPI, portée utilisateur Windows (CurrentUser) : la facture peut contenir le nom, le prénom et le
 /// n° d'assuré d'un patient, rien n'est jamais écrit en clair (ni le fichier, ni son fichier temporaire).
 /// Écriture atomique (fichier temporaire puis remplacement). Relu à la première connexion qui suit le démarrage ; tâches de plus de <see cref="DureeDeGarde"/> écartées.
@@ -117,9 +117,9 @@ public sealed class FichierTachesLaissees
         }
     }
 
-    /// <summary>Dossier des fichiers locaux du poste : %LOCALAPPDATA%\PharmaOfficine (les journaux, eux, vont dans <see cref="JournauxPoste"/>).</summary>
+    /// <summary>Dossier des fichiers locaux du poste : %LOCALAPPDATA%\Tracodex (les journaux, eux, vont dans <see cref="JournauxPoste"/>).</summary>
     public static string DossierParDefaut() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PharmaOfficine");
+        Pharma.Shared.NomsProduit.Combiner(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 
     public string Chemin => Path.Combine(dossier, NomFichier);
 

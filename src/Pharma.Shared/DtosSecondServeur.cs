@@ -28,3 +28,13 @@ public sealed record ExportCleDto(string MotDePasse, string Confirmation, string
 
 /// <summary>Fichier d'export de la clé de scellement (chiffré par le mot de passe du titulaire), en base 64.</summary>
 public sealed record FichierCleDto(string NomFichier, string ContenuBase64, string Empreinte);
+
+// ---- Rapport de bascule (2026-11-29, script 189) ----
+
+/// <summary>Numéros sautés d'un compteur à la promotion : du premier au dernier numéro sauté, déjà écrits tels qu'ils s'impriment.</summary>
+public sealed record SautRapportBasculeDto(string Compteur, string Libelle, string Du, string Au);
+
+public sealed record RapportBasculeDto(
+    long Id, string Cas, string CasLibelle, DateTime? PanneLe, DateTime PromuLe, int? TimelineAvant, int? TimelineApres,
+    int PostesConnus, int PostesSignalants, int SignalementsAuthentifies, DateTime? DerniereDonneeRecue, int? EcartSecondes, string Ecart,
+    string? DerniereVenteNumero, DateTime? DerniereVenteLe, IReadOnlyList<SautRapportBasculeDto> Sauts, IReadOnlyList<string> AFaire);

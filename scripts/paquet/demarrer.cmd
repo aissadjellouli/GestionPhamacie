@@ -6,7 +6,7 @@ if not exist "api\appsettings.Production.json" (
     pause
     exit /b 1
 )
-start "Tracodex Officine - serveur (ne pas fermer)" /min /d "%~dp0api" "%~dp0api\Pharma.Api.exe"
+start "Tracodex Officine - serveur (ne pas fermer)" /min /d "%~dp0api" "%~dp0api\Tracodex.Api.exe"
 echo Démarrage du serveur...
 powershell -NoProfile -Command "for ($i = 0; $i -lt 40; $i++) { try { Invoke-WebRequest http://localhost:5080/api/healthcheck -UseBasicParsing -TimeoutSec 2 | Out-Null; exit 0 } catch { Start-Sleep -Seconds 1 } }; exit 1"
 if errorlevel 1 (
@@ -15,4 +15,4 @@ if errorlevel 1 (
     exit /b 1
 )
 set PHARMA_POSTE=Poste essai
-start "" "%~dp0poste\Pharma.Desktop.exe"
+start "" "%~dp0poste\Tracodex.exe"

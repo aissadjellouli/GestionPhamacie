@@ -5,7 +5,7 @@ using Pharma.Application.Sauvegardes;
 namespace Pharma.Infrastructure.Sauvegardes;
 
 /// <summary>
-/// Réglages et état de la copie de secours dans un fichier du PC serveur (par défaut C:\ProgramData\PharmaOfficine\copie-secours.json),
+/// Réglages et état de la copie de secours dans un fichier du PC serveur (par défaut C:\ProgramData\Tracodex\copie-secours.json),
 /// hors de la base : ils restent lisibles si la base est perdue. Aucun secret dedans (chemins, dates, empreintes).
 /// </summary>
 public sealed class CopieSecoursFichier(string chemin) : ICopieSecoursDepot

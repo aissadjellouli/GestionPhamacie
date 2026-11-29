@@ -61,7 +61,7 @@ public static class PosteCaisse
 {
     /// <summary>Le poste identifie le tiroir : sans nom de poste, pas de caisse.</summary>
     public static string Exiger(string? poste) => string.IsNullOrWhiteSpace(poste)
-        ? throw new RegleMetierException("Poste inconnu : le poste doit être nommé (PHARMA_POSTE) pour utiliser la caisse.")
+        ? throw new RegleMetierException("Poste inconnu : le poste doit être nommé (TRACODEX_POSTE) pour utiliser la caisse.")
         : poste.Trim();
 }
 

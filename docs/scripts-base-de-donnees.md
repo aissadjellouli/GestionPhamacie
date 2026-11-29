@@ -62,13 +62,13 @@ Options communes : `-Hote` (défaut `localhost`), `-Port` (défaut 5432), `-PgBi
 | `-Script111b <fichier>` | Chemin de `111b_roles_integrite.sql` (défaut : `database\init` de la livraison, sinon du dépôt) |
 | `-Script163b <fichier>` | Chemin de `163b_droit_identifiant_base.sql` (défaut : `database\init` de la livraison, sinon du dépôt) |
 | `-SansDroitIdentifiantBase` | Ne lance pas `163b` (la détection de lignée de l'API rend alors « inconnu », voir 3.9) |
-| `-NomService <nom>` | Service de l'API (défaut `PharmaOfficine API`) |
+| `-NomService <nom>` | Service de l'API (défaut `Tracodex API`) |
 | `-SansControleService` | Ne contrôle pas le service. **Essais sur une copie seulement** |
 | `-WhatIf` | Simulation |
 
 **Ce que fait le script, dans l'ordre**
 
-1. Contrôles sans connexion : outils, scripts trouvés, **suite numérotée sans trou ni doublon** (hors numéros non attribués 113 et 119, voir [base-de-donnees.md](base-de-donnees.md), « Numérotation » ; même contrôle dans `creer_base_officine.ps1`), **service « PharmaOfficine API » arrêté** (sinon refus).
+1. Contrôles sans connexion : outils, scripts trouvés, **suite numérotée sans trou ni doublon** (hors numéros non attribués 113 et 119, voir [base-de-donnees.md](base-de-donnees.md), « Numérotation » ; même contrôle dans `creer_base_officine.ps1`), **service « Tracodex API » arrêté** (sinon refus).
 2. Détection de l'état des rôles : séparés (`111b` déjà fait : rôle `pharma_proprietaire` présent, propriétaire de la base et des tables) ou non. État partiel : refus.
 3. **Sauvegarde `pg_dump -Fc` obligatoire**, relue par `pg_restore --list`. Sans sauvegarde valide, rien n'est modifié.
 4. Rejeu des scripts numérotés (`NNN_*.sql`, 001 à 999, **jamais les scripts « b »**), un par un, dans l'ordre, chacun avec `ON_ERROR_STOP`. Les scripts sont idempotents : il n'y a pas de table de suivi. Chaque script est lancé seul, **hors transaction** (le `033` contient `CREATE INDEX CONCURRENTLY`, interdit dans une transaction ; c'est le seul script dans ce cas).
@@ -102,7 +102,7 @@ Options communes : `-Hote` (défaut `localhost`), `-Port` (défaut 5432), `-PgBi
 | `-AvecTests` | Passe aussi les tests de `database\cloud\tests` (transaction annulée) : psql doit se terminer sans erreur et la dernière ligne de la sortie annoncer « tous réussis » (format commun des tests : `\echo 'Tests NNN : tous réussis (transaction annulée)'`, vérifié par le test d'architecture `ScriptsMepTests`) |
 | `-WhatIf` | Simulation |
 
-**Ce que fait le script** : contrôle la suite `database\cloud\001` au dernier (`061` à ce jour, sans trou) ; refuse si la base contient déjà des tables centrales ; crée la base si elle n'existe pas ; passe `001` au dernier dans l'ordre avec le compte propriétaire (il n'y a pas de `schema.sql` central : un seul endroit à tenir à jour) ; vérifie les tables, la sécurité au niveau des lignes sur les tables miroir, le rôle `pharma_cloud_api` (créé **sans connexion** par `001`, propriétaire d'aucune table), les rôles `pharma_cloud_etat` (`029`) et `pharma_cloud_ecrans` (`030`, sans connexion ni droit sur les tables) ; avec `-AvecTests`, chaque fichier de test doit finir par « tous réussis ».
+**Ce que fait le script** : contrôle la suite `database\cloud\001` au dernier (`065` à ce jour, sans trou) ; refuse si la base contient déjà des tables centrales ; crée la base si elle n'existe pas ; passe `001` au dernier dans l'ordre avec le compte propriétaire (il n'y a pas de `schema.sql` central : un seul endroit à tenir à jour) ; vérifie les tables, la sécurité au niveau des lignes sur les tables miroir, le rôle `pharma_cloud_api` (créé **sans connexion** par `001`, propriétaire d'aucune table), les rôles `pharma_cloud_etat` (`029`) et `pharma_cloud_ecrans` (`030`, sans connexion ni droit sur les tables) ; avec `-AvecTests`, chaque fichier de test doit finir par « tous réussis ».
 
 **Après le script** : le mot de passe de `pharma_cloud_api` se règle à part, par le superutilisateur (parcours E, étape 2.4) : `ALTER ROLE pharma_cloud_api LOGIN;` puis `\password pharma_cloud_api`. Ne jamais lancer les tests sur la base de production du central (parcours E, étape 2.2, **[À CONFIRMER]**).
 
@@ -116,7 +116,7 @@ Pour une mise à jour qui a échoué ou qu'on abandonne : la sauvegarde `.dump` 
 | --- | --- |
 | `database\init\` | **Tous les scripts de mise en production** (décision du titulaire du 2026-11-24), livrés avec l'API dans `Api\database\init\` (sauf `clean.sql`) : `fuseau_horaire.sql` (copie du 083, identique : test `InitCompletMepTests`) et les scripts d'administrateur `111b`, `163b`, `166b` (3.1, 3.9, 3.10). **Base neuve** d'officine : `schema.sql` (toute la structure) et `seed_referentiel.sql` (référentiel de départ) équivalent aux scripts 001 à NNN. À tenir à jour **à chaque nouveau script** : leur en-tête cite « 001 à NNN » et `creer_base_officine.ps1` refuse de créer une base si NNN n'est pas le dernier script. `clean.sql` remet une base à vierge (jamais en service) |
 | `database\migration\` | **Mise à jour** d'une base existante : scripts `NNN_nom.sql` rejoués dans l'ordre, idempotents. Seul script « b » restant : `101b` (irréversible, jamais automatique, 3.2) |
-| `database\cloud\` | Base **centrale** : scripts `001` au dernier, `061` à ce jour (`030` à `042` : écrans du central, lots S7.1 à S7.6 ; `041` : délai de grâce des mots de passe provisoires ; `042` : motif de la déconnexion après inactivité ; `043` : règles de rattachement des ordres du central ; `044` : ordre `activation_offre`), jamais sur une base d'officine |
+| `database\cloud\` | Base **centrale** : scripts `001` au dernier, `065` à ce jour (`065` : action notée sur les codes de second facteur, statut `autre_action` ; `030` à `042` : écrans du central, lots S7.1 à S7.6 ; `041` : délai de grâce des mots de passe provisoires ; `042` : motif de la déconnexion après inactivité ; `043` : règles de rattachement des ordres du central ; `044` : ordre `activation_offre`), jamais sur une base d'officine |
 | `database\tests\` | Tests SQL des scripts de `migration` (transaction annulée) ; `rejeu_complet.ps1` : rejeu de toute la suite sur une copie jetable (pas un test SQL) |
 | `database\cloud\tests\` | Tests SQL des scripts du central (lancés par `-AvecTests`) |
 | `database\data\` | Données **fictives** de démonstration (`9xx_*.sql`) : développement et recette seulement, **jamais en production** |
@@ -232,7 +232,7 @@ Lance sur le PC de développement une officine d'essai et un serveur central d'e
 | --- | --- |
 | « L'en-tête de schema.sql ne cite pas 001 à NNN » | L'init n'a pas été régénéré après le dernier script : voir le développeur, rien n'a été fait |
 | « La base existe déjà » | Normal : ces scripts ne créent que des bases neuves. Mise à jour : `mettre_a_jour_base_officine.ps1` |
-| « Le service … est Running » | Arrêter l'API : `Stop-Service "PharmaOfficine API"` |
+| « Le service … est Running » | Arrêter l'API : `Stop-Service "Tracodex API"` |
 | « ARRÊT avant le script 101 » | N° de facture Chifa à examiner avec le titulaire (1.2, point 5) |
 | « ne peut pas modifier le nom de la colonne d'une vue » / « ne peut pas supprimer les colonnes d'une vue » | Un script redéfinit une vue dont un script plus récent a changé les colonnes, sans garde : corriger le script (règle des vues, 4). Ne plus utiliser de départ à 101 |
 | « à exécuter par un superutilisateur » | `111b` lancé avec un autre compte que `postgres` |

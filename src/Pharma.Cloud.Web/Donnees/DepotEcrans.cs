@@ -73,9 +73,10 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     }
 
     /// <summary>Nouveau code (script central 037 : canal fichier, email, sms ou les_deux) ; contact rendu pour l'envoi seulement.</summary>
-    public async Task<(string Statut, DestinataireCode? Destinataire)> CreerCodeAsync(string empreinteJeton, string objet, string empreinteCode, string canal, CancellationToken ct)
+    public async Task<(string Statut, DestinataireCode? Destinataire)> CreerCodeAsync(string empreinteJeton, string objet, string empreinteCode, string canal, string? action, CancellationToken ct)
     {
-        await using var cmd = Commande("SELECT statut, identifiant, email, telephone FROM cloud_ecran_facteur_demander_code($1, $2, $3, $4)", empreinteJeton, objet, empreinteCode, canal);
+        // Script central 065 : l'action de la demande est notée en clair avec le code (statut « autre_action » au contrôle) ; null pour la connexion
+        await using var cmd = Commande("SELECT statut, identifiant, email, telephone FROM cloud_ecran_code_avec_action($1, $2, $3, $4, $5)", empreinteJeton, objet, empreinteCode, canal, action);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);
         var statut = r.GetString(0);
@@ -625,6 +626,32 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         return (string)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
+    // ------------------------------------------------------------------ éditeur : interrupteur « RS4 activé » (script central 062)
+    /// <summary>Interrupteur de la recherche dans les réseaux par défaut et d'entraide (faux par défaut) et limites par défaut, en lecture seule.</summary>
+    public Task<TableEcran> EtatRs4Async(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_editeur_reseau_rs4_etat($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Active ou désactive la recherche dans les réseaux (code de confirmation exigé) ; rend le statut de la base.</summary>
+    public async Task<string> ReglerRs4Async(string empreinteJeton, bool? active, bool conditionsLevees, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_editeur_reseau_rs4_regler($1, $2, $3, $4)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = active is { } a ? a : DBNull.Value, NpgsqlDbType = NpgsqlDbType.Boolean });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = conditionsLevees, NpgsqlDbType = NpgsqlDbType.Boolean });
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Limites par défaut de la recherche dans les réseaux (une valeur absente ou illisible part en NULL : la base refuse) ; rend le statut.</summary>
+    public async Task<string> ReglerLimitesRs4Async(string empreinteJeton, int?[] valeurs, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_editeur_reseau_rs4_limites($1, $2, $3, $4, $5, $6, $7)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        foreach (var v in valeurs) cmd.Parameters.Add(new NpgsqlParameter { Value = v is { } n ? n : DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer });
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
     /// <summary>Versions publiées de la référence des référentiels (la plus récente d'abord, la courante marquée).</summary>
     public Task<TableEcran> VersionsReferenceAsync(string empreinteJeton, int page, int taille, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_reference_versions($1, $2, $3)", [Texte(empreinteJeton), Entier(page), Entier(taille)], ct);
@@ -728,6 +755,167 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         return (string)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
+    // ------------------------------------------------------------------ pharmacies de garde (scripts centraux 063 et 064)
+    /// <summary>
+    /// Accès à l'écran des gardes : l'éditeur, ou un compte titulaire désigné responsable de zone (la base refuse tout autre : 42501). Rend aussi les
+    /// zones du responsable (libellés) ; l'éditeur n'en a pas (il couvre tout).
+    /// </summary>
+    public async Task<(bool Autorise, bool Editeur, IReadOnlyList<string> Zones)> GardeAccesAsync(string empreinteJeton, CancellationToken ct)
+    {
+        try
+        {
+            var t = await LireAsync(null, null, "SELECT editeur, zone FROM cloud_ecran_garde_mes_zones($1)", [Texte(empreinteJeton)], ct);
+            var editeur = t.Lignes.Count > 0 && t.Valeur(t.Lignes[0], "editeur") is true;
+            return (true, editeur, t.Lignes.Select(l => t.Valeur(l, "zone") as string).OfType<string>().ToList());
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+        {
+            return (false, false, []);
+        }
+    }
+
+    /// <summary>Zones (wilayas, daïras, communes) proposées à la désignation d'un responsable : éditeur seulement.</summary>
+    public async Task<IReadOnlyList<string>> GardeZonesAsync(string empreinteJeton, CancellationToken ct) =>
+        await Libelles("SELECT libelle FROM cloud_ecran_garde_zones($1)", empreinteJeton, ct);
+
+    /// <summary>Pharmacies que l'acteur peut inscrire (« Nom · Commune », 500 au plus).</summary>
+    public async Task<IReadOnlyList<string>> GardePharmaciesAsync(string empreinteJeton, CancellationToken ct) =>
+        await Libelles("SELECT libelle FROM cloud_ecran_garde_pharmacies($1)", empreinteJeton, ct);
+
+    private async Task<IReadOnlyList<string>> Libelles(string sql, string empreinteJeton, CancellationToken ct)
+    {
+        var t = await LireAsync(null, null, sql, [Texte(empreinteJeton)], ct);
+        return t.Lignes.Select(l => t.Valeur(l, "libelle") as string).OfType<string>().ToList();
+    }
+
+    public Task<TableEcran> GardeResponsablesAsync(string empreinteJeton, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_garde_responsables($1, $2, $3)", [Texte(empreinteJeton), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Désignation d'un responsable de zone (éditeur, code de confirmation) ; rend le statut de la base.</summary>
+    public async Task<string> GardeDesignerAsync(string empreinteJeton, string? identifiant, string? zone, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = Commande("SELECT statut FROM cloud_ecran_garde_responsable_designer($1, $2, $3, $4)", empreinteJeton,
+            identifiant is { Length: <= 100 } ? identifiant : null, zone is { Length: <= 200 } ? zone : null, empreinteCode);
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    public async Task<string> GardeRetirerResponsableAsync(string empreinteJeton, long id, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_garde_responsable_retirer($1, $2, $3)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Bigint(id));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Gardes des zones de l'acteur (toutes pour l'éditeur) du jour « du » au jour « au » inclus ; type facultatif.</summary>
+    public Task<TableEcran> GardeZoneListeAsync(string empreinteJeton, DateOnly? du, DateOnly? au, string? type, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_garde_zone_liste($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Date(du), Date(au), Texte(type is { Length: <= 20 } ? type : null), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Ajout d'une garde (heure d'Algérie, contrôles de la base avant le code) ; rend le statut.</summary>
+    public async Task<string> GardeAjouterAsync(string empreinteJeton, string? pharmacie, string? zone, string? type, DateTime? debut, DateTime? fin,
+        string? empreinteCode, CancellationToken ct)
+    {
+        try
+        {
+            await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_garde_ajouter($1, $2, $3, $4, $5, $6, $7)");
+            cmd.Parameters.Add(Texte(empreinteJeton));
+            cmd.Parameters.Add(Texte(pharmacie is { Length: <= 300 } ? pharmacie : null));
+            cmd.Parameters.Add(Texte(zone is { Length: <= 20 } ? zone : null));
+            cmd.Parameters.Add(Texte(type is { Length: <= 20 } ? type : null));
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)debut ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Timestamp });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)fin ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Timestamp });
+            cmd.Parameters.Add(Texte(empreinteCode));
+            return (string)(await cmd.ExecuteScalarAsync(ct))!;
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+        {
+            return "refuse";   // compte ni éditeur ni responsable de zone : la base refuse, le refus est noté au journal par la base
+        }
+    }
+
+    public async Task<string> GardeRetirerAsync(string empreinteJeton, long garde, string? empreinteCode, CancellationToken ct)
+    {
+        try
+        {
+            await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_garde_retirer($1, $2, $3)");
+            cmd.Parameters.Add(Texte(empreinteJeton));
+            cmd.Parameters.Add(Bigint(garde));
+            cmd.Parameters.Add(Texte(empreinteCode));
+            return (string)(await cmd.ExecuteScalarAsync(ct))!;
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+        {
+            return "refuse";
+        }
+    }
+
+    // Import d'une liste officielle (064) : dépôt par l'éditeur ou un responsable, décision de l'éditeur seul
+    public async Task<(string Statut, long? Lot, int? Lignes, int? Valides)> GardeImportDeposerAsync(string empreinteJeton, string? organisme, string? fichier, string lignesJson,
+        CancellationToken ct)
+    {
+        try
+        {
+            await using var cmd = db.CreateCommand("SELECT statut, lot, lignes, valides FROM cloud_ecran_garde_import_deposer($1, $2, $3, $4)");
+            cmd.Parameters.Add(Texte(empreinteJeton));
+            cmd.Parameters.Add(Texte(organisme is { Length: <= 300 } ? organisme : null));
+            cmd.Parameters.Add(Texte(fichier is { Length: <= 300 } ? fichier : null));
+            cmd.Parameters.Add(Json(lignesJson));
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            await r.ReadAsync(ct);
+            return (r.GetString(0), r.IsDBNull(1) ? null : r.GetInt64(1), r.IsDBNull(2) ? null : r.GetInt32(2), r.IsDBNull(3) ? null : r.GetInt32(3));
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+        {
+            return ("refuse", null, null, null);
+        }
+    }
+
+    public Task<TableEcran> GardeImportLotsAsync(string empreinteJeton, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_garde_import_lots($1, $2, $3)", [Texte(empreinteJeton), Entier(page), Entier(taille)], ct);
+
+    public Task<TableEcran> GardeImportLignesAsync(string empreinteJeton, long lot, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_garde_import_lignes($1, $2, $3, $4)", [Texte(empreinteJeton), Bigint(lot), Entier(page), Entier(taille)], ct);
+
+    public async Task<(string Statut, int? Publiees, int? Ignorees)> GardeImportPublierAsync(string empreinteJeton, long lot, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, publiees, ignorees FROM cloud_ecran_garde_import_publier($1, $2, $3)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Bigint(lot));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetInt32(1), r.IsDBNull(2) ? null : r.GetInt32(2));
+    }
+
+    public async Task<string> GardeImportRejeterAsync(string empreinteJeton, long lot, string? motif, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_garde_import_rejeter($1, $2, $3, $4)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Bigint(lot));
+        cmd.Parameters.Add(Texte(motif is { Length: <= 400 } ? motif : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    // Titulaire (droit « reseaux » sur l'officine) : ses gardes, le tableau de sa zone, confirmation
+    public Task<TableEcran> TitulaireGardesAsync(string empreinteJeton, Guid officine, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_gardes($1, $2, $3, $4)", [Texte(empreinteJeton), Uuid(officine), Entier(page), Entier(taille)], ct);
+
+    public Task<TableEcran> TitulaireGardeTableauAsync(string empreinteJeton, Guid officine, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_garde_tableau($1, $2, $3, $4)", [Texte(empreinteJeton), Uuid(officine), Entier(page), Entier(taille)], ct);
+
+    public async Task<string> TitulaireGardeConfirmerAsync(string empreinteJeton, Guid officine, long garde, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_titulaire_garde_confirmer($1, $2, $3, $4)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(Bigint(garde));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
     // ------------------------------------------------------------------ outils
     private async Task<string?> ActionOuverteAsync(string jeton, Guid officine, string sql, string?[] valeurs, CancellationToken ct)
     {
@@ -791,4 +979,8 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     private static NpgsqlParameter Json(string v) => new() { Value = v, NpgsqlDbType = NpgsqlDbType.Jsonb };
 
     private static NpgsqlParameter Uuid(Guid v) => new() { Value = v, NpgsqlDbType = NpgsqlDbType.Uuid };
+
+    private static NpgsqlParameter Bigint(long v) => new() { Value = v, NpgsqlDbType = NpgsqlDbType.Bigint };
+
+    private static NpgsqlParameter Date(DateOnly? v) => new() { Value = (object?)v ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Date };
 }

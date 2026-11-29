@@ -30,7 +30,7 @@ Les Data Matrix contiennent un séparateur invisible (GS) entre le lot et la sé
    .\scripts\certificat_https.ps1 -DossierApi "<dossier de l'API>" -DossierExport E:\ -FichierSauvegardeAutorite F:utorite-pharmacie.pfx -PareFeu
    ```
    Le script crée l'autorité de certification de la pharmacie (une seule pour tous les PC ; sa clé est sauvegardée une fois dans un PFX protégé par phrase de passe, à ranger au coffre via `-FichierSauvegardeAutorite`, puis non exportable dans le magasin Windows), un certificat pour le PC (noms et adresses ajoutables : `-NomsSupplementaires`, `-AdressesSupplementaires`), le fichier `appsettings.Https.json` (HTTP sur `localhost:5080` seulement, HTTPS sur 5443, aucun secret), exporte le certificat **public** de l'autorité et son empreinte SHA-256 dans le dossier choisi, et ouvre le port 5443 sur le réseau **privé** uniquement. `-WhatIf` simule sans rien écrire. Le détail et les noms/adresses à renseigner (2e serveur, VPN) sont dans `mise-en-production.md`, parcours A, étape 4.6.
-2. Redémarrer le service « PharmaOfficine API ».
+2. Redémarrer le service « Tracodex API ».
 3. Donner une **adresse IP fixe** au PC serveur dans la box ; sinon relancer le script quand elle change.
 
 ## Installation (une fois, sur chaque téléphone)

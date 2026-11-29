@@ -9,7 +9,7 @@ namespace Pharma.Cloud.Api.Integrite;
 ///   --verifier-integrite [--complete] [--officine &lt;code&gt;]   passage incrémental (tâche planifiée, toutes les 15 min) ou complet
 ///                                                         (depuis le rang 1, chaque semaine) ; résultat publié vers chaque officine
 ///   --anomalies-integrite [--officine &lt;code&gt;] [--nombre &lt;n&gt;]   anomalies constatées, les plus récentes d'abord
-/// Connexion du propriétaire (PHARMA_CLOUD_ADMIN_CONNEXION) ; l'officine est posée dans chaque transaction (cloisonnement). Une
+/// Connexion du propriétaire (TRACODEX_CENTRAL_ADMIN_CONNEXION) ; l'officine est posée dans chaque transaction (cloisonnement). Une
 /// officine en erreur n'arrête pas les autres. Aucune donnée de patient n'est affichée (les données reçues sont déjà sous code).
 /// </summary>
 public static class VerificationIntegriteCentrale

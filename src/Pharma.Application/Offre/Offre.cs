@@ -171,7 +171,7 @@ public sealed class OffreCourante(IActivationsOffreDepot depot, IHorloge horloge
 
     /// <summary>Message d'un code version 2 qui ne déclare pas ce serveur (ou clé du serveur absente, ou illisible).</summary>
     public static string MessageServeurNonDeclare(string? empreinte, bool accesRefuse = false) => empreinte is null
-        ? accesRefuse ? MessageCleIllisible : "Clé de ce serveur absente : créez-la (Pharma.Api.exe --creer-cle-serveur, en administrateur), puis demandez un nouveau code à l’éditeur avec son empreinte (Pharma.Api.exe --empreinte-serveur)."
+        ? accesRefuse ? MessageCleIllisible : "Clé de ce serveur absente : créez-la (Tracodex.Api.exe --creer-cle-serveur, en administrateur), puis demandez un nouveau code à l’éditeur avec son empreinte (Tracodex.Api.exe --empreinte-serveur)."
         : $"Ce serveur n’est pas déclaré dans le code de l’offre : demandez un nouveau code à l’éditeur avec l’empreinte {EmpreinteServeur.Afficher(empreinte)}.";
 
     /// <summary>Preuve de détention de la clé de ce serveur pour un code version 2 (null : code version 1, rien à prouver).</summary>

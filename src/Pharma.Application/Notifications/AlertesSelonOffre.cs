@@ -41,4 +41,6 @@ public sealed class AlertesTitulaireSelonOffre(IAlertesTitulaire alertes, IPacks
     public Task ReglagesImposesAsync(IReadOnlyList<Reglages.ReglageImpose> tables, CancellationToken ct = default) => alertes.ReglagesImposesAsync(tables, ct);
     public Task SecondServeurAsync(string objet, string detail, string sms, CancellationToken ct = default) => alertes.SecondServeurAsync(objet, detail, sms, ct);
     public Task<int> OffreAsync(string objet, string detail, string sms, CancellationToken ct = default) => alertes.OffreAsync(objet, detail, sms, ct);
+    // Pharmacies de garde : ouvert à toutes les officines, quel que soit le pack (décision Q14)
+    public Task<int> GardeAsync(string objet, string detail, CancellationToken ct = default) => alertes.GardeAsync(objet, detail, ct);
 }

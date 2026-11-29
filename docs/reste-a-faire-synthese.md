@@ -1,5 +1,26 @@
 # Reste à faire : synthèse
 
+**Point du 2026-11-29 (soir)** — fusionné dans develop, NON commité (après `b391df2`) : RS4 recherche dans les réseaux
+codée **désactivée** (central 062, interrupteur de l'éditeur + case « conditions R1 à R5 levées », limites réglables), pharmacies de
+garde (central 063 et 064 : responsable de zone, import de liste officielle, rappel la veille, ticket et afficheur client), code
+demandé pour une autre action (central 065), jetons révoqués en base (local 186), compteurs R-/RC-/RG-/BS- sautés à la promotion
+(187), sujet de notification « 2e serveur » (188), rapport de bascule (189), rapport de reprise des données (190), renommage
+**Tracodex** pour la mise en production (dossiers, service, exécutables, bases par défaut `tracodex` / `tracodex_central`,
+variables `TRACODEX_*` ; anciens noms relus en secours ; clés CNG et protections de fichiers inchangées). Scripts passés : central
+062 à 065 sur `pharmacie_cloud_dev`, local 186 à 190 sur `pharmacie_dev` et `pharmacie_test` (sauvegardes dans
+`C:\MesAtlassian\sauvegardes-bd`). Suites : Application 2 380, Domain 736, Cloud.Web 257, Cloud 177, Architecture 901, SQL 94.
+
+| Reste | État |
+|---|---|
+| Scripts livrés illisibles (logique dans un outil obfusqué + droits Windows sur `scripts`) | en cours |
+| Guide de livraison et de mise en production pas à pas | après les scripts illisibles |
+| Captures et mesures 0 px des écrans ajoutés le 2026-11-29 (charte, faute grave, votes, accueil titulaire, gardes, recherche réseaux, poste Réseau d'officines et Gardes) | à faire |
+| Exécutables du serveur central renommés en Tracodex | plus tard, avec le premier central chez l'hébergeur |
+| Clés de livraison (principale et secours) à générer par l'éditeur, clé publique à inscrire dans `CleLivraison` | titulaire |
+| Cadrages à décider : autorité racine hors ligne (A ou D, Q1 à Q8), découpage des tables du central (Q1 à Q6), protection du code (Q4 fournisseur du certificat) | titulaire |
+| Lot 9 chiffrement | sur « go chiffrement » |
+| 48 bases jetables à supprimer | sur accord |
+
 **Travaux en parallèle (point du 2026-11-29, après-midi)** — numéros de scripts réservés pour éviter les collisions :
 
 | Lot | État | Qui | Scripts |
@@ -10,6 +31,7 @@
 | Écrans de l'éditeur : noms refusés des réseaux d'entraide, publication de la référence | fait, fusionné, non commité (052 sur le central, écrans 0 px) ; 5 décisions validées le 2026-11-29 | agent puis session principale | central 052 |
 | Mode `-AvecTests` de `creer_base_centrale.ps1` (tests SQL au texte attendu) | fait, fusionné, non commité (50 tests sur base neuve ; 040 valable sur base neuve seulement) | agent puis session principale | aucun |
 | « Deux serveurs » (outillage de développement) | écarté par le titulaire le 2026-11-29 (« pas les 2 serveurs ») | — | aucun |
+| Trois écarts décidés le 2026-11-29 : statut `autre_action` des codes du central ; jetons révoqués à la déconnexion en base (durables, partagés avec le 2e serveur) ; droits propres de la clé de l'offre pour le compte virtuel du service | fait en local, non commité (tests Application, Architecture, Cloud, Cloud.Web) ; **restent à faire : passer 065 sur `pharmacie_cloud_dev`, 186 sur `pharmacie_dev` et `pharmacie_test` (non faits : bases réelles hors périmètre de l'agent), régénérer `schema.sql` par `pg_dump` (édité à la main), essayer `--autoriser-cle-serveur` sur une vraie clé de machine et sur TPM** | agent | central 065, local 186 |
 | RS3c votes, plaintes, sanctions | fait, fusionné, non commité (053 sur le central ; écrans 0 px, vus à vide faute de réseau d'entraide de démo ; en-tête du tableau des plaintes affiché sans ligne) ; 9 décisions validées le 2026-11-29 ; signalements effectifs seulement avec RS4 | agent puis session principale | central 053 |
 | RS4 recherche dans les réseaux, orientation des patients | conditions R1 à R6 (avis CNOP…) avant de commencer | — | — |
 | RSG pharmacies de garde | bloqué : questions Q11 à Q15 | — | — |
@@ -90,21 +112,30 @@ Point d'avancement du 2026-11-26 (soir) : lot 2 (scripts 168 à 171 : réception
     Tests : application 2 274, SQL 90, architecture 767, central 163. Constat : la 1re version du 178 inscrivait les 3 lignes de départ
     avec la clé `id` (corrigé : clé `cercle`) ; sur dev et test, ces 3 lignes déjà en file gardent une clé vide, sans effet au central
     (clé à une colonne lue dans les données). **RS2 fait et commité le 2026-11-29** : script 179 (droit `reseau.consulter`) passé sur dev et test ; central `046` (résumés `reseau_cercle` et `reseau_officine`, journal `reseau_consultation`, recherche dans le groupe et consultations) passé sur `pharmacie_cloud_dev` (sauvegarde `pharmacie_cloud_dev-avant-046-*`), tests SQL au vert ; routes de l'API centrale `/api/v1/reseau/groupe` et `/consultations` ; écran Stock › Réseau d'officines (0 px, clair et sombre). **Non essayé avec un vrai central** (aucun central relié à `pharmacie_test`) : à faire avec l'essai à deux serveurs ou le central de développement. **Référentiel fait et commité le 2026-11-29 (6388c22)** : script 180 (régions et rattachement des 69 wilayas, 548 daïras, 1 541 communes avec leur source) passé sur dev et test, miroir central 002 sur `pharmacie_cloud_dev`, init à jour et comparée à la suite, daïra et commune en autocomplétion (0 px à 1 366 × 768 et 1 536 × 890, clair et sombre). Reste : daïra d'El Aricha et El Gor à confirmer. **RS3a fait le 2026-11-29 (gestion des réseaux au central, « ok central »)** : script central 047 (référentiel géographique de référence, charte version 1 signée officine par officine, réseaux par défaut national, région, wilaya, daïra, commune, adhésion niveau par niveau) passé sur `pharmacie_cloud_dev` ; écrans du titulaire Réseaux et Charte (0 px, clair et sombre). **Coordonnées GPS retirées et adresse complète faites le 2026-11-29 (non commité)** : script local 181 (colonnes supprimées, aucune coordonnée saisie constatée) passé sur dev et test, init à jour et comparée ; central 048 (et 046, 047, 002 sans coordonnées) passé sur `pharmacie_cloud_dev` ; écran Réseau d'officines : adresse complète (rue, numéro, quartier = adresse des factures), 0 px clair et sombre. Suite : position déduite du centre de la commune (GeoNames, accordé), puis RS3b (en cours en parallèle) (réseaux d'entraide), RS3c (votes, plaintes, sanctions), RS3d (référentiels proposés par le central). Ensuite : « go deux serveurs ».
+  - [x] **RS4 codé le 2026-11-29, DÉSACTIVÉ (décision du titulaire : « coder maintenant, mais désactivé » jusqu'à la levée de R1 à R5)** : script central 062 (interrupteur « RS4 activé » faux par défaut, changé par l'éditeur depuis « Recherche réseaux » avec un code ; recherche oui/non dans les réseaux par défaut et d'entraide, limites par défaut 50 par jour / 10 par minute / 3 quantités par produit, journal en une instruction, détection des abus groupe compris, adresse de l'officine), API centrale `POST /api/v1/reseau/zone` et `GET /api/v1/reseau/zone/etat`, API locale `GET /api/reseau/zone` et `/zone/etat`, poste : rubrique « Dans mes réseaux », bon d'orientation imprimable et lien « Disponible ailleurs » au comptoir (cachés tant que l'interrupteur est faux). Aucun script local (186 non utilisé). **À faire pour l'activer** : lever R1 à R5, puis l'éditeur active l'interrupteur. **Non vérifié** : rendu à l'écran (captures clair et sombre, 0 px), impression réelle du bon, essai avec un vrai central et deux officines. Décisions du 2026-11-29 (« RS4 : ok recommandations ») appliquées : message d'information gardé dans le groupe, notification des titulaires en cas de dépassement, limites réglables par l'éditeur à l'écran, adresse complète visible des membres d'un réseau, case « conditions R1 à R5 levées » vérifiée en base pour activer.
   - Q8 : application patient : application mobile (Android, iOS), page web, ou les deux ?
   - Q9 : application patient : réservation incluse ? envoi de la photo d'ordonnance inclus ?
   - Q10 : application patient : gratuite pour le patient ? payante pour l'officine (option) ?
-  - Q11 : pharmacies de garde : tableau saisi par chaque officine, par un responsable de zone, ou import d'une liste officielle ?
-  - Q12 : pharmacies de garde : types de garde (nuit, week-end, jours fériés, autres) et zone (commune, daïra, wilaya) ?
-  - Q13 : pharmacies de garde : rappel avant la garde : combien de temps avant, par quel canal (poste, e-mail, SMS) ?
-  - Q14 : pharmacies de garde : ouvert à toutes les officines inscrites au central, même sans partage de stock ?
+  - Q11 : **répondu le 2026-11-29** : deux sources à la fois : un responsable de zone saisit le tableau (titulaire désigné par l'éditeur, ou l'éditeur) et import d'une liste officielle contrôlée par l'éditeur ; chaque officine confirme ses gardes.
+  - Q12 : **répondu le 2026-11-29** : types nuit, week-end, jours fériés ; zone à la commune et à la wilaya.
+  - Q13 : **répondu le 2026-11-29** : rappel la veille, sur le poste et par e-mail (alerte, `Expires` à 60 jours) ; pas de SMS (aucun fournisseur).
+  - Q14 : **répondu le 2026-11-29** : ouvert à toutes les officines inscrites au central, même sans partage de stock.
   - Q15 : pharmacies de garde : quel organisme fixe aujourd'hui les gardes, sous quelle forme il les publie (affiche, PDF, tableau,
-    site), et peut-on obtenir le fichier ?
+    site), et peut-on obtenir le fichier ? **Sans réponse** : le format CSV de l'import (pharmacie, commune, zone, type, debut, fin) est une proposition.
   - Q16 : application patient : délai d'expiration d'une réservation non retirée ?
   - Q17 : application patient : durée de conservation de la photo d'ordonnance envoyée ?
 - **Pharmacies de garde (lot RSG, ajouté le 2026-11-28)** : horaires d'ouverture de chaque officine ; tableau de garde par zone (nuit,
   week-end, fériés, heures de début et de fin) ; nom, adresse, téléphone, localisation, heures de garde et, si adhésion, disponibilité
   oui/non d'un produit ; écran du poste et lien depuis le comptoir ; affiche de vitrine imprimable ; rappel avant la garde ; journal des
   modifications ; informations publiques (sans compte), reprises par l'application patient. Faisable juste après RS1, avant RS7.
+  **Fait en local le 2026-11-29 (non commité, à fusionner)** : scripts centraux 063 (tableau, responsables de zone, confirmation, lecture du poste) et 064 (import d'une liste officielle
+  contrôlée par l'éditeur), avec retours arrière et tests SQL ; écrans du central (responsable de zone et éditeur : tableau, listes, responsables ; titulaire : gardes et confirmation) ; sur le
+  poste : lecture au central gardée en mémoire, pharmacie de garde du jour sur le ticket de caisse (imprimé et PDF) et sur l'afficheur client, Patients › Pharmacies de garde, rappel de la veille
+  (e-mail, pastille de la barre d'état). Aucun script local (187 non utilisé). **Restent / non vérifié** : essai avec un vrai central et un vrai fichier officiel ; ticket imprimé, afficheur et 0 px à
+  mesurer sur le poste ; affiche de vitrine imprimable, horaires d'ouverture, disponibilité d'un produit, journal des modifications, informations publiques sans compte : non faits.
+  **Questions non tranchées** : (1) une garde non confirmée est-elle affichée aux patients (aujourd'hui oui) ? (2) droit du titulaire pour confirmer (aujourd'hui « Réseaux d'officines ») ? (3) format
+  réel des listes officielles (Q15) ; (4) une officine peut-elle contester une garde (aujourd'hui : confirmer ou ne rien faire) ? (5) durée maximale d'une garde (aujourd'hui 7 jours, borne de bon sens) ?
+  (6) jours fériés : liste officielle des dates ou saisie libre (aujourd'hui saisie libre) ?
 - **Application patient (lot RS7, ajoutée le 2026-11-28)** : le patient cherche un médicament et voit les officines proches qui l'ont
   (oui/non, jamais de quantité), adresse, téléphone, distance, horaires, garde ; option réservation traitée sur le poste ; option envoi
   de l'ordonnance ; reliée au central seulement ; psychotropes exclus par défaut ; officines volontaires (cercle « patients »).
@@ -259,7 +290,7 @@ clé TPM et clé logicielle (texte de Mon offre à 1 366 × 768, clair et sombre
 **Point du 2026-11-23 (fin de nuit), après `d9eb621`, NON COMMITÉ : bascule du 2e serveur, vague 1 faite.**
 - Lots 3 (lecture seule API + base, démarrage en lecture seule, Q10, `--lever-ecart`), 5 (alertes), 6 (script administrateur **163b**, droit `pg_control_system`) et 7 (script **164**, saut des compteurs à la promotion) ; règle « un seul serveur → bascule inactive ». Scripts 163 et 164 passés sur `pharmacie_dev` et `pharmacie_test` (sauvegardes avant). **163b non exécuté** : il exige le compte administrateur PostgreSQL (à lancer par le titulaire).
 - **Décisions du titulaire** (plan `docs/taches/2026-11-23-bascule-2e-serveur/plan.md`) : périmètre « B allégée » ; Q9 rien sur le serveur écarté, vente en cours reprise sur le nouveau ; panier en mémoire seulement ; pas de déconnexion à la bascule (même `Jwt:Cle` sur les deux serveurs, à vérifier à l'installation) ; promotion AUTOMATIQUE : le poste qui perd le serveur 1 s'adresse au serveur 2, qui vérifie le serveur 1 et interroge les autres postes ; serveur 1 vivant mais injoignable par tous → mis hors jeu puis promotion ; quelques postes seulement → relais par le serveur 2, jamais de synchronisation bidirectionnelle.
-- **Mise à jour du 2026-11-29 : le lot 4 et le lot « décision de promotion, mise hors jeu, relais » sont faits depuis la vague 2 (V2-4, V2-5, essais réels des § 15 à 18 de [second-serveur-local.md](second-serveur-local.md)) ; la ligne « Reste » ci-dessous est périmée.** Seules restent les questions ouvertes (Q12, préfixes `R-`/`RC-`/`RG-`/`BS-`, sujet de notification).
+- **Mise à jour du 2026-11-29 : le lot 4 et le lot « décision de promotion, mise hors jeu, relais » sont faits depuis la vague 2 (V2-4, V2-5, essais réels des § 15 à 18 de [second-serveur-local.md](second-serveur-local.md)) ; la ligne « Reste » ci-dessous est périmée.** Questions ouvertes tranchées par le titulaire le 2026-11-29 et faites : Q12 (`--lever-ecart` refusé si l’autre serveur est encore principal avec une timeline plus grande, sauf `--forcer`), numéros `R-`/`RC-`/`RG-`/`BS-` sautés de 1 000 (script 187), sujet de notification « 2e serveur » (script 188) et rapport de bascule (script 189). À essayer en réel : bascule complète avec rapport, écran Rapports de bascule (rendu non vérifié).
 - **Reste (périmé, voir ci-dessus)** : lot 4 (postes : bascule simultanée, panier repris, contrat 503 `serveur_ecarte`) et nouveau lot « décision de promotion, mise hors jeu, relais » côté serveur 2 ; réplication synchrone à essayer ; rapport de reprise ; Q12 (levée d'une fausse alerte) ; sauter aussi `R-`, `RC-`, `RG-`, `BS-` ? ; sujet de notification dédié « 2e serveur » ?
 
 **Point du 2026-11-23 (nuit), après le commit `0648ae1` (revue complète), NON COMMITÉ :**
@@ -449,7 +480,7 @@ correspondants ci-dessous sont faits.
   arrêté (il porte toutes les bases de développement) : les deux bases divergent, sans risque (dossiers séparés, aucun poste
   relié au 5082). Dans la **copie seulement** : envoi au central coupé (`sync_parametre.active = false`), SMTP et modem vidés
   (`parametre_notification`) pour ne rien envoyer en double. **API 5082** lancée hors Visual Studio depuis une copie de la sortie de compilation
-  (`C:\MesAtlassian\pg-second-serveur-api\bin`, pour ne plus bloquer la compilation ; à recopier pour une nouvelle version) (`dotnet Pharma.Api.dll`,
+  (`C:\MesAtlassian\pg-second-serveur-api\bin`, pour ne plus bloquer la compilation ; à recopier pour une nouvelle version) (`dotnet Tracodex.Api.dll`,
   variables d'environnement : base 5433, racine des données, GED, journaux et Chifa dans `C:\MesAtlassian\pg-second-serveur-api`) :
   `/api/healthcheck` 200, « Serveur ADH déclaré principal », aucun avertissement au journal, journal de l'API principale non touché.
   Non essayé : bascule d'un poste par le bandeau « Serveur injoignable » (`AdresseApiSecours`), `remettre-en-second.ps1`.

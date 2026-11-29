@@ -11,6 +11,11 @@
                 <h1>Reprise de données</h1>
                 <p class="sous-titre">Depuis l’ancien logiciel, lu en lecture seule par ODBC : l’ancienne base n’est jamais modifiée. Travaillez de préférence sur une copie.</p>
             </div>
+            @if (Session.SuperAdmin)
+            {
+                @if (etape == 6) { <button type="button" class="btn" disabled="@enCours" @onclick="QuitterRapports">← Retour à la reprise</button> }
+                else { <button type="button" class="btn" disabled="@enCours" @onclick="OuvrirRapportsAsync">Rapports de reprise</button> }
+            }
         </div>
 
         @if (!Session.SuperAdmin)
@@ -19,15 +24,148 @@
         }
         else
         {
-            <ol class="etapes-reprise" aria-label="Étapes">
-                @foreach (var (n, libelle) in Etapes)
-                {
-                    <li class="@(n == etape ? "en-cours" : n < etape ? "faite" : null)" aria-current="@(n == etape ? "step" : null)">@n. @libelle</li>
-                }
-            </ol>
+            @if (etape != 6)
+            {
+                <ol class="etapes-reprise" aria-label="Étapes">
+                    @foreach (var (n, libelle) in Etapes)
+                    {
+                        <li class="@(n == etape ? "en-cours" : n < etape ? "faite" : null)" aria-current="@(n == etape ? "step" : null)">@n. @libelle</li>
+                    }
+                </ol>
+            }
 
             @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
             @if (message is not null) { <div class="succes" role="status">@message</div> }
+
+            @* ---- Rapports de reprise (script 190) : liste à gauche, rapport choisi à droite ; écran fixe, seuls le tableau et le rapport défilent ---- *@
+            @if (etape == 6)
+            {
+                <div class="reprise-source">
+                    <div class="reprise-colonne">
+                        <div class="filtres-liste" role="search" aria-label="Filtrer les rapports de reprise">
+                            <div class="champ" style="flex: 1 1 200px"><label for="rr-texte">Logiciel ou compte</label>
+                                <input id="rr-texte" data-champ="recherche" type="search" autocomplete="off" @bind="fRapport" @bind:event="oninput" @bind:after="() => ChargerRapportsAsync(1, tailleRapports)" /></div>
+                            @if (fRapport != "") { <button type="button" class="btn" @onclick="ToutAfficherRapportsAsync">Tout afficher</button> }
+                        </div>
+                        <section class="tableau-cadre" aria-label="Rapports de reprise" data-hauteur-min="160">
+                            <table class="tableau" style="min-width: 0">
+                                <thead><tr><th scope="col">Reprise</th><th scope="col">Ancien logiciel</th><th scope="col">Terminée</th><th scope="col">Issue</th><th scope="col">Lues</th><th scope="col">Rejetées</th><th scope="col"></th></tr></thead>
+                                <tbody>
+                                    @if (rapports is null)
+                                    {
+                                        <tr><td colspan="7"><Chargement /></td></tr>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var r in rapports.Lignes)
+                                        {
+                                            <tr>
+                                                <td>@r.SessionId</td><td>@r.Logiciel</td>
+                                                <td>@Libelles.DateHeureLocale(r.TermineLe)</td>
+                                                <td><span class="pastille @(r.Issue == "charge" ? "ok" : "info")">@(r.Issue == "charge" ? "Chargée" : "Abandonnée")</span></td>
+                                                <td>@r.Lues.ToString("N0")</td>
+                                                <td>@r.Rejetees.ToString("N0")</td>
+                                                <td><button type="button" class="lien" disabled="@enCours" aria-current="@(rapport?.Id == r.Id ? "true" : null)" @onclick="() => OuvrirRapportAsync(r.Id)">@(rapport?.Id == r.Id ? "Affiché" : "Ouvrir")</button></td>
+                                            </tr>
+                                        }
+                                        @if (rapports.Lignes.Count == 0) { <tr><td colspan="7" class="vide">Aucun rapport pour ce filtre : un rapport est produit à la fin de chaque reprise.</td></tr> }
+                                    }
+                                </tbody>
+                            </table>
+                        </section>
+                        <Pagination Total="@(rapports?.Total ?? 0)" Numero="@(rapports?.Numero ?? 1)" Taille="tailleRapports" Occupe="enCours" Libelle="Pages des rapports de reprise" OnChange="p => ChargerRapportsAsync(p.Numero, p.Taille)" />
+                    </div>
+
+                    <div class="reprise-colonne">
+                    @if (rapport is { } rp)
+                    {
+                        <section class="panneau cadre-defilant" aria-labelledby="t-rapport">
+                            <div class="reprise-entete">
+                                <h2 id="t-rapport">Reprise n° @rp.SessionId · @rp.Logiciel · <span class="pastille @(rp.Issue == "charge" ? "ok" : "info")">@(rp.Issue == "charge" ? "Chargée" : "Abandonnée")</span></h2>
+                                <p class="detail" style="margin: 0">
+                                    Lancée le @Libelles.DateHeureLocale(rp.Debut)@(rp.LancePar is { } lp ? $" par {lp}" : "")
+                                    · @(rp.Issue == "charge" ? "chargée" : "abandonnée") le @Libelles.DateHeureLocale(rp.TermineLe)@(rp.TerminePar is { } tp ? $" par {tp}" : "")
+                                </p>
+                            </div>
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap">
+                                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="ImprimerRapportAsync">Imprimer le PDF</button>
+                                @if (rp.AUnCsv) { <button type="button" class="btn" disabled="@enCours" @onclick="TelechargerRejetsAsync">Lignes rejetées (CSV)</button> }
+                            </div>
+
+                            <h3>Fichiers lus</h3>
+                            @if (rp.Fichiers.Count == 0) { <p class="vide">Aucune empreinte de fichier conservée pour cette reprise.</p> }
+                            else
+                            {
+                                <table class="tableau" style="min-width: 0">
+                                    <thead><tr><th scope="col">Catégorie</th><th scope="col">Fichier ou table</th><th scope="col">Empreinte SHA-256</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var f in rp.Fichiers)
+                                        {
+                                            <tr><td>@f.Libelle</td><td>@(f.NomFichier ?? f.TableSource)@if (f.Octets is { } o) { <span class="detail"> · @TailleFichier(o)</span> }</td>
+                                                <td class="detail" style="word-break: break-all">@(f.Sha256 ?? "aucun fichier (base ODBC)")</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+
+                            <h3>Lignes par catégorie</h3>
+                            <table class="tableau" style="min-width: 0">
+                                <thead><tr><th scope="col">Catégorie</th><th scope="col">Lues</th><th scope="col">Importées</th><th scope="col">Rejetées</th><th scope="col">Fusionnées</th><th scope="col">Non chargées</th></tr></thead>
+                                <tbody>
+                                    @foreach (var c in rp.Categories)
+                                    {
+                                        <tr><td>@c.Libelle</td><td>@c.Lues.ToString("N0")</td><td>@c.Importees.ToString("N0")</td><td>@c.Rejetees.ToString("N0")</td><td>@c.Fusionnees.ToString("N0")</td><td>@c.NonChargees.ToString("N0")</td></tr>
+                                    }
+                                    @if (rp.Categories.Count == 0) { <tr><td colspan="6" class="vide">Aucune ligne lue.</td></tr> }
+                                </tbody>
+                            </table>
+                            <p class="detail" style="margin: 0">Fusionnées : produits rapprochés du catalogue, lignes de stock regroupées dans un lot, clients en doublon de n° d’assuré. Non chargées : lues mais sans effet (quantité nulle, date illisible, reprise abandonnée).</p>
+
+                            <h3>Totaux de contrôle : fichier source / base</h3>
+                            <table class="tableau" style="min-width: 0">
+                                <thead><tr><th scope="col">Indicateur</th><th scope="col">Fichier source</th><th scope="col">Base</th><th scope="col">Écart</th></tr></thead>
+                                <tbody>
+                                    @foreach (var t in rp.Totaux)
+                                    {
+                                        <tr><td>@t.Indicateur</td><td>@t.Source.ToString("N2")</td><td>@(t.Charge?.ToString("N2") ?? "—")</td>
+                                            <td>@if (t.Ecart is { } e) { <span class="pastille @(e == 0 ? "ok" : "urgent")">@(e == 0 ? "identique" : e.ToString("N2"))</span> } else { <text>—</text> }</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+
+                            <h3>Avertissements (@rp.Avertissements.Count)</h3>
+                            <ul style="margin: 0; padding-left: 20px">
+                                @foreach (var a in rp.Avertissements) { <li>@a</li> }
+                            </ul>
+
+                            <h3>Lignes rejetées (@rp.RejetsTotal.ToString("N0"))</h3>
+                            @if (rp.RejetsTotal == 0) { <p class="vide">Aucune ligne rejetée.</p> }
+                            else
+                            {
+                                <table class="tableau" style="min-width: 0">
+                                    <thead><tr><th scope="col">Catégorie</th><th scope="col">N° de ligne</th><th scope="col">Raison</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var j in rp.Rejets.Skip((pageRejets - 1) * tailleRejets).Take(tailleRejets))
+                                        {
+                                            <tr><td>@j.Libelle</td><td>@(j.Ligne?.ToString() ?? "?")</td><td>@j.Raison</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                <Pagination Total="rp.Rejets.Count" Numero="pageRejets" Taille="tailleRejets" Libelle="Pages des lignes rejetées" OnChange="p => (pageRejets, tailleRejets) = (p.Numero, p.Taille)" />
+                                <p class="detail" style="margin: 0">@(rp.RejetsTotal > rp.Rejets.Count ? $"{rp.Rejets.Count:N0} lignes sur {rp.RejetsTotal:N0} affichées ; toute la liste est dans le fichier CSV" : "Le n° de ligne est celui de la ligne de données (la première sous l’en-tête est la 1)") ; ni nom ni valeur de la ligne.</p>
+                            }
+                        </section>
+                    }
+                    else
+                    {
+                        <section class="panneau" aria-labelledby="t-rapport-vide">
+                            <h2 id="t-rapport-vide">Rapport de reprise</h2>
+                            <p class="vide">Choisissez un rapport dans la liste : ancien logiciel, fichiers lus (empreinte SHA-256), lignes lues, importées, rejetées et fusionnées, totaux de contrôle et avertissements.</p>
+                        </section>
+                    }
+                    </div>
+                </div>
+            }
 
             @* ---- 1. Source -------------------------------------------------------- *@
             @if (etape == 1)
@@ -275,7 +413,7 @@
             }
 
             @* ---- 3 à 5. Rapprochement, contrôles, chargement, vérification -------------------- *@
-            @if (etape >= 3 && etat is { } et)
+            @if (etape is >= 3 and < 6 && etat is { } et)
             {
                 var bloquants = et.Anomalies.Count(a => a.Gravite == "bloquant");
                 <section class="panneau" aria-labelledby="t-session">
@@ -441,7 +579,10 @@
                     </section>
                 }
 
-                <div><button type="button" class="btn" @onclick="RetourAsync">Nouvelle reprise ou autre session</button></div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap">
+                    @if (et.Session.Statut != "en_cours") { <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => OuvrirRapportDeSessionAsync(et.Session.Id)">Rapport de reprise</button> }
+                    <button type="button" class="btn" @onclick="RetourAsync">Nouvelle reprise ou autre session</button>
+                </div>
                 </div>
                 </div>
             }
@@ -770,6 +911,106 @@
                 return await ChargerEtatAsync(id);
             }));
     }
+
+    // ---- Rapports de reprise (script 190) ----
+    private PageDto<ResumeRapportRepriseDto>? rapports;
+    private RapportRepriseDto? rapport;
+    private string fRapport = "";
+    private int tailleRapports = Pagination.TailleParDefaut, pageRejets = 1, tailleRejets = Pagination.TailleParDefaut;
+
+    private async Task OuvrirRapportsAsync()
+    {
+        (etape, rapport, erreur, message) = (6, null, null, null);
+        await ChargerRapportsAsync(1, tailleRapports);
+    }
+
+    private async Task ChargerRapportsAsync(int page, int taille)
+    {
+        tailleRapports = taille;
+        await Executer(async () =>
+        {
+            var (p, e) = await Api.RapportsRepriseAsync(fRapport, page, taille);
+            if (e is not null) return e;
+            rapports = p;
+            return null;
+        });
+    }
+
+    private Task ToutAfficherRapportsAsync()
+    {
+        fRapport = "";
+        return ChargerRapportsAsync(1, tailleRapports);
+    }
+
+    private async Task OuvrirRapportAsync(long id)
+    {
+        await Executer(async () =>
+        {
+            var (r, e) = await Api.RapportRepriseAsync(id);
+            if (e is not null) return e;
+            (rapport, pageRejets) = (r, 1);
+            return null;
+        });
+    }
+
+    /// <summary>Rapport de la reprise ouverte ; une reprise terminée sans rapport (faite avant le script 190, ou inscription échouée) en reçoit un maintenant.</summary>
+    private async Task OuvrirRapportDeSessionAsync(long session)
+    {
+        await Executer(async () =>
+        {
+            var (s, e) = await Api.RapportDeLaSessionAsync(session);
+            if (e is not null) return e;
+            var id = s!.RapportId;
+            if (id is null)
+            {
+                var (n, e2) = await Api.ProduireRapportRepriseAsync(session);
+                if (e2 is not null) return e2;
+                id = n!.Id;
+            }
+            var (r, e3) = await Api.RapportRepriseAsync(id.Value);
+            if (e3 is not null) return e3;
+            (rapport, pageRejets, etape) = (r, 1, 6);
+            var (p, e4) = await Api.RapportsRepriseAsync(fRapport, 1, tailleRapports);
+            if (e4 is null) rapports = p;
+            return null;
+        });
+    }
+
+    private void QuitterRapports() => (etape, rapport, erreur, message) = (1, null, null, null);
+
+    private async Task ImprimerRapportAsync()
+    {
+        if (rapport is not { } rp) return;
+        await Executer(async () =>
+        {
+            var (contenu, nom, e) = await Api.RapportReprisePdfAsync(rp.Id);
+            if (e is not null) return e;
+            var doc = await Documents.RangerAsync(Api, "Rapports", nom!, contenu!);
+            message = $"Rapport de reprise rangé : {doc.Emplacement}";
+            Documents.Ouvrir(doc.CheminLocal);
+            return doc.Erreur;
+        });
+    }
+
+    private async Task TelechargerRejetsAsync()
+    {
+        if (rapport is not { } rp) return;
+        await Executer(async () =>
+        {
+            var (contenu, nom, e) = await Api.RapportRepriseRejetsAsync(rp.Id);
+            if (e is not null) return e;
+            Documents.OuvrirSurCePoste("Rapports", nom!, contenu!);
+            message = "Lignes rejetées (n° de ligne et raison) enregistrées sur ce poste, puis ouvertes.";
+            return null;
+        });
+    }
+
+    private static string TailleFichier(long octets) => octets switch
+    {
+        < 1024 => $"{octets} o",
+        < 1024 * 1024 => $"{octets / 1024.0:0.#} Ko",
+        _ => $"{octets / 1024.0 / 1024:0.#} Mo"
+    };
 
     private async Task RetourAsync()
     {

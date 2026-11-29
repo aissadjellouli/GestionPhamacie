@@ -5,7 +5,7 @@ namespace Pharma.Infrastructure.Securite;
 
 /// <summary>
 /// Adaptateur local du scellement : clé secrète de 32 octets aléatoires dans un fichier du PC serveur (par défaut
-/// C:\ProgramData\PharmaOfficine\cle-integrite.dat), chiffrée par DPAPI en portée machine (illisible sur un autre PC) et accessible
+/// C:\ProgramData\Tracodex\cle-integrite.dat), chiffrée par DPAPI en portée machine (illisible sur un autre PC) et accessible
 /// seulement au système, aux administrateurs et au compte de l'API ; hors Windows, chiffrée par DataProtection (IProtectionDonnees). Créée au premier usage si elle n'existe pas. Jamais en base,
 /// jamais dans appsettings, jamais journalisée : seule son empreinte (EmpreinteCle) est montrée.
 /// Si le fichier est perdu, une nouvelle clé est créée : les anciens sceaux sont alors signalés « faits avec une autre clé »

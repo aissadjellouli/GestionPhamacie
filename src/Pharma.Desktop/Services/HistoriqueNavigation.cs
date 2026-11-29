@@ -194,6 +194,7 @@ public sealed class HistoriqueNavigation(NavigationManager nav, FichesContact fi
         "patients" => "Fichier des patients",
         "patients/droits-chifa" => "Droits expirés",
         "patients/attente" => "Patients en attente",
+        "patients/gardes" => "Pharmacies de garde",
         "rapports" => "Rapports",
         "pilotage-financier" => "Tableau de bord financier",
         "factures" => "Factures",

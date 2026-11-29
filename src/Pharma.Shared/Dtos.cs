@@ -704,6 +704,26 @@ public sealed record ExtractionRepriseDto(long SessionId, IReadOnlyDictionary<st
 /// <summary>LancePar : qui a lancé l'extraction ; ChargeLe, ChargePar : chargement définitif (date et auteur).</summary>
 public sealed record SessionRepriseDto(long Id, string Logiciel, DateTime Debut, string Statut, string? LancePar = null, DateTime? ChargeLe = null, string? ChargePar = null);
 
+// ---- Rapport de reprise des données (script 190) : comptes, nombres, n° de ligne et identifiants techniques ; aucun nom de patient ----
+/// <summary>Fichier lu : nom sans dossier, taille et empreinte SHA-256 (null : base ODBC sans fichier).</summary>
+public sealed record FichierRapportRepriseDto(string Categorie, string Libelle, string TableSource, string? NomFichier, long? Octets, string? Sha256);
+/// <summary>Lues = Importées + Rejetées + Fusionnées + NonChargées.</summary>
+public sealed record CategorieRapportRepriseDto(string Code, string Libelle, int Lues, int Importees, int Rejetees, int Fusionnees, int NonChargees);
+/// <summary>Charge et Ecart : null pour une reprise abandonnée (rien n'a été chargé).</summary>
+public sealed record TotalControleRapportRepriseDto(string Indicateur, decimal Source, decimal? Charge, decimal? Ecart);
+/// <summary>Ligne refusée à la lecture : n° de la ligne de données (la première sous l'en-tête est la 1) et raison.</summary>
+public sealed record RejetRapportRepriseDto(string Categorie, string Libelle, int? Ligne, string Raison);
+/// <summary>Rapport de la reprise : null si elle n'en a pas (reprise en cours, faite avant le script 190, ou inscription échouée).</summary>
+public sealed record RapportDeLaSessionDto(long? RapportId);
+/// <summary>Issue : charge ou annule.</summary>
+public sealed record ResumeRapportRepriseDto(long Id, long SessionId, string Issue, string Logiciel, string? LancePar, DateTime Debut, DateTime TermineLe,
+    int Lues, int Importees, int Rejetees, int Fusionnees, int Avertissements);
+/// <summary>Rejets : les premiers seulement ; RejetsTotal : tous (AUnCsv : la liste complète se télécharge en CSV).</summary>
+public sealed record RapportRepriseDto(long Id, long SessionId, string Issue, string Logiciel, string? LancePar, DateTime Debut, DateTime TermineLe, string? TerminePar,
+    DateTime CreeLe, int Lues, int Importees, int Rejetees, int Fusionnees, int RejetsTotal, bool AUnCsv, IReadOnlyList<FichierRapportRepriseDto> Fichiers,
+    IReadOnlyList<CategorieRapportRepriseDto> Categories, IReadOnlyList<TotalControleRapportRepriseDto> Totaux, IReadOnlyList<string> Avertissements,
+    IReadOnlyList<RejetRapportRepriseDto> Rejets);
+
 // ---- Super admin ----
 /// <summary>Avant une action sensible : action prévue et mot de passe ressaisi ; un code part sur le téléphone du super admin.</summary>
 public sealed record ValidationSuperAdminRequete(string Action, string MotDePasse);
@@ -783,7 +803,8 @@ public sealed record TicketDto(
     string? Organisme, decimal? TauxTiersPayant, IReadOnlyList<LigneTicketDto> Lignes,
     decimal MontantBrut, decimal Remise, decimal PartOrganisme, decimal PartPatient, string? Mode,
     string? Pharmacie, string? Adresse, string? Telephone, string? Nif, IReadOnlyList<string>? Retours = null, decimal DonPartiel = 0,
-    decimal EcartChifa = 0, string? Client = null, decimal MajorationChifa = 0, decimal PayeParAvoir = 0);
+    decimal EcartChifa = 0, string? Client = null, decimal MajorationChifa = 0, decimal PayeParAvoir = 0,
+    IReadOnlyList<string>? Garde = null);
 
 // ---- Affichage (clair, sombre, automatique) --------------------------------------
 
@@ -1275,5 +1296,26 @@ public sealed record ConfirmationGroupeDto(bool Confirme, DateTimeOffset? Confir
 public sealed record MesReseauxDto(bool Disponible, string? Indisponible, DateTimeOffset? ReponduLe, bool DeLaMemoire, int? CharteVersion,
     int? CharteSigneeVersion, bool CharteSignee, bool GroupeConfirme, bool GroupeActif, int AutresOfficines, int AutresConfirmees,
     int DemandesEnAttente, int VotesEnAttente, List<ReseauDefautPosteDto> Defaut, List<ReseauEntraidePosteDto> Entraide);
+/// <summary>
+/// Recherche dans les réseaux (lot RS4, script central 062) : état de l'interrupteur de l'éditeur. Actif faux : le poste n'affiche rien
+/// (ou « fonction en préparation »). Disponible faux : Indisponible dit pourquoi (« injoignable », « non_activee »).
+/// </summary>
+public sealed record EtatZonePosteDto(bool Disponible, string? Indisponible, bool Actif, List<ReseauRechercheDto> Reseaux);
+/// <summary>Réponse oui/non du réseau choisi (RS4) : officines qui peuvent fournir la quantité, les plus proches d'abord ; jamais une quantité réelle.</summary>
+public sealed record ZoneReseauDto(string Produit, int Quantite, string Reseau, List<OfficineZoneDto> Officines, DateTime ReponduLe);
 /// <summary>Stock du groupe du titulaire (lot RS2) : réponse du serveur central, ou dernière réponse gardée (DeLaMemoire) avec son heure.</summary>
 public sealed record StockGroupeDto(string Produit, int Quantite, List<DisponibiliteReseauDto> Officines, DateTime ReponduLe, bool DeLaMemoire);
+
+// ---- Pharmacies de garde sur le poste (lot RSG, script central 063) ----
+/// <summary>Pharmacie de garde du jour dans la zone de l'officine (Zone : commune ou wilaya) ; Moi : c'est cette officine.</summary>
+public sealed record GardeJourDto(string Nom, string? Adresse, string? Telephone, string Type, string Zone, DateTimeOffset Debut, DateTimeOffset Fin, bool Moi);
+/// <summary>Garde de cette officine à venir ; Confirmee : confirmée par le titulaire au serveur central.</summary>
+public sealed record GardeMienneDto(string Type, string Zone, DateTimeOffset Debut, DateTimeOffset Fin, bool Confirmee);
+/// <summary>Rappel montré sur le poste : prochaine garde de l'officine, aujourd'hui (« ce soir », « en garde ») ou demain.</summary>
+public sealed record RappelGardeDto(string Type, DateTimeOffset Debut, DateTimeOffset Fin, bool Aujourdhui, bool Confirmee);
+/// <summary>
+/// Gardes sur le poste. Disponible faux : Indisponible dit pourquoi (« injoignable », « non_activee »). DeLaMemoire : lecture du jour gardée,
+/// le central n'a pas répondu ; ReponduLe est toujours donnée pour être affichée.
+/// </summary>
+public sealed record GardesPosteDto(bool Disponible, string? Indisponible, DateTimeOffset? ReponduLe, bool DeLaMemoire, List<GardeJourDto> Jour,
+    List<GardeMienneDto> Mes, RappelGardeDto? Rappel);

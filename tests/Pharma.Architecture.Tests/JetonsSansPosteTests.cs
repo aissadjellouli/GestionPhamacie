@@ -131,9 +131,9 @@ public class JetonsSansPosteTests
     [Fact]
     public void La_bascule_passe_les_valeurs_en_variables_psql_et_controle_les_noms()
     {
-        var texte = File.ReadAllText(Path.Combine(BaseJetableM4.RacineDepot(), "scripts", "basculer-pc-secours.ps1"));
-        Assert.DoesNotMatch(@"'\$(AppUser|RoleProprietaire|Base)'", texte);
-        Assert.Contains("foreach ($nom in @($Base, $AppUser, $RoleProprietaire))", texte);
+        var texte = File.ReadAllText(Path.Combine(BaseJetableM4.RacineDepot(), "src", "Pharma.Outils", "BasculerPcSecours.cs"));
+        Assert.DoesNotMatch(@"'\{(appUser|roleProprietaire|baseNom)\}'", texte);
+        Assert.Contains("foreach (var nom in new[] { baseNom, appUser, roleProprietaire })", texte);
         Assert.Contains("rolname = :'role'", texte);
         Assert.Contains("tableowner = :'proprio'", texte);
     }

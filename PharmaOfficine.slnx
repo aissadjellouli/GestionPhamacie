@@ -1,6 +1,8 @@
 <Solution>
   <Folder Name="/Documents/">
     <File Path="docs/analyse-ecarts.md" />
+    <File Path="docs/autorite-racine-hors-ligne.md" />
+    <File Path="docs/decoupage-tables-central.md" />
     <File Path="docs/conception-synchronisation.md" />
     <File Path="docs/synchronisation-inventaire.md" />
     <File Path="docs/a-faire.md" />
@@ -16,8 +18,6 @@
     <File Path="docs/offre-et-options.md" />
     <File Path="docs/second-serveur-local.md" />
     <File Path="docs/essai-cloud-officine.md" />
-    <File Path="docs/autorite-racine-hors-ligne.md" />
-    <File Path="docs/decoupage-tables-central.md" />
     <File Path="docs/ecrans-central.md" />
     <File Path="docs/ged-protection-a-decider.md" />
     <File Path="docs/reste-a-faire-synthese.md" />
@@ -304,6 +304,11 @@
     <File Path="database/migration/183_referentiels_empreintes.sql" />
     <File Path="database/migration/184_wilayas_orthographe_jo.sql" />
     <File Path="database/migration/185_reseau_commentaires_localisation.sql" />
+    <File Path="database/migration/186_jetons_revoques.sql" />
+    <File Path="database/migration/187_bascule_saut_sequences.sql" />
+    <File Path="database/migration/188_notification_sujet_second_serveur.sql" />
+    <File Path="database/migration/189_bascule_rapport.sql" />
+    <File Path="database/migration/190_rapport_reprise.sql" />
     <File Path="database/migration/retour/165_presence_postes_retour.sql" />
     <File Path="database/migration/retour/166_bascule_retrait_decision_retour.sql" />
     <File Path="database/migration/retour/167_postes_autorises_retour.sql" />
@@ -325,6 +330,11 @@
     <File Path="database/migration/retour/183_referentiels_empreintes_retour.sql" />
     <File Path="database/migration/retour/184_wilayas_orthographe_jo_retour.sql" />
     <File Path="database/migration/retour/185_reseau_commentaires_localisation_retour.sql" />
+    <File Path="database/migration/retour/186_jetons_revoques_retour.sql" />
+    <File Path="database/migration/retour/187_bascule_saut_sequences_retour.sql" />
+    <File Path="database/migration/retour/188_notification_sujet_second_serveur_retour.sql" />
+    <File Path="database/migration/retour/189_bascule_rapport_retour.sql" />
+    <File Path="database/migration/retour/190_rapport_reprise_retour.sql" />
   </Folder>
   <Folder Name="/database/tests/">
     <File Path="database/tests/111_integrite_hachage_tests.sql" />
@@ -390,6 +400,11 @@
     <File Path="database/tests/183_referentiels_empreintes_tests.sql" />
     <File Path="database/tests/184_wilayas_orthographe_jo_tests.sql" />
     <File Path="database/tests/185_reseau_commentaires_localisation_tests.sql" />
+    <File Path="database/tests/186_jetons_revoques_tests.sql" />
+    <File Path="database/tests/187_bascule_saut_sequences_tests.sql" />
+    <File Path="database/tests/188_notification_sujet_second_serveur_tests.sql" />
+    <File Path="database/tests/189_bascule_rapport_tests.sql" />
+    <File Path="database/tests/190_rapport_reprise_tests.sql" />
     <File Path="database/tests/117_registre_renforce_tests.sql" />
     <File Path="database/tests/101b_suppression_num_facture_chifa_tests.sql" />
     <File Path="database/tests/rejeu_complet.ps1" />
@@ -493,6 +508,10 @@
     <File Path="database/cloud/059_reseau_corrections_votes_plaintes.sql" />
     <File Path="database/cloud/060_reseau_groupe_confirme_faute_grave.sql" />
     <File Path="database/cloud/061_reseau_poste_mes_reseaux.sql" />
+    <File Path="database/cloud/062_reseau_rs4_zone_entraide.sql" />
+    <File Path="database/cloud/063_pharmacies_de_garde.sql" />
+    <File Path="database/cloud/064_gardes_import_liste_officielle.sql" />
+    <File Path="database/cloud/065_code_autre_action.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -515,6 +534,10 @@
     <File Path="database/cloud/tests/059_reseau_corrections_votes_plaintes_tests.sql" />
     <File Path="database/cloud/tests/060_reseau_groupe_confirme_faute_grave_tests.sql" />
     <File Path="database/cloud/tests/061_reseau_poste_mes_reseaux_tests.sql" />
+    <File Path="database/cloud/tests/062_reseau_rs4_zone_entraide_tests.sql" />
+    <File Path="database/cloud/tests/063_pharmacies_de_garde_tests.sql" />
+    <File Path="database/cloud/tests/064_gardes_import_liste_officielle_tests.sql" />
+    <File Path="database/cloud/tests/065_code_autre_action_tests.sql" />
     <File Path="database/cloud/retour/045_reseau_disponibilite_retour.sql" />
     <File Path="database/cloud/retour/046_reseau_groupe_retour.sql" />
     <File Path="database/cloud/retour/047_reseau_charte_reseaux_defaut_retour.sql" />
@@ -532,6 +555,10 @@
     <File Path="database/cloud/retour/059_reseau_corrections_votes_plaintes_retour.sql" />
     <File Path="database/cloud/retour/060_reseau_groupe_confirme_faute_grave_retour.sql" />
     <File Path="database/cloud/retour/061_reseau_poste_mes_reseaux_retour.sql" />
+    <File Path="database/cloud/retour/062_reseau_rs4_zone_entraide_retour.sql" />
+    <File Path="database/cloud/retour/063_pharmacies_de_garde_retour.sql" />
+    <File Path="database/cloud/retour/064_gardes_import_liste_officielle_retour.sql" />
+    <File Path="database/cloud/retour/065_code_autre_action_retour.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />
@@ -595,6 +622,7 @@
     <Project Path="src/Pharma.Shared/Pharma.Shared.csproj" />
     <Project Path="src/Pharma.Application/Pharma.Application.csproj" />
     <Project Path="src/Pharma.Editeur/Pharma.Editeur.csproj" />
+    <Project Path="src/Pharma.Outils/Pharma.Outils.csproj" />
     <Project Path="src/Pharma.Infrastructure/Pharma.Infrastructure.csproj" />
     <Project Path="src/Pharma.Api/Pharma.Api.csproj" />
     <Project Path="src/Pharma.Desktop/Pharma.Desktop.csproj" />

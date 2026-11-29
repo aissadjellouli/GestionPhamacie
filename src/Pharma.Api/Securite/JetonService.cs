@@ -48,7 +48,7 @@ public sealed class JetonService(Microsoft.Extensions.Options.IOptions<ReglagesJ
         if (string.IsNullOrWhiteSpace(cle) || cle.StartsWith(PrefixeCleExemple, StringComparison.OrdinalIgnoreCase) || cle.Length < LongueurMinCle)
             throw new InvalidOperationException(
                 $"Jwt:Cle absente, trop courte ou restée à la valeur d'exemple : enregistrez-la dans le fichier protégé des secrets "
-                + $"(Pharma.Api.exe --definir-secret Jwt:Cle, valeur lue sur l'entrée standard) avec une clé aléatoire d'au moins {LongueurMinCle} caractères, "
+                + $"(Tracodex.Api.exe --definir-secret Jwt:Cle, valeur lue sur l'entrée standard) avec une clé aléatoire d'au moins {LongueurMinCle} caractères, "
                 + "propre à la pharmacie (docs/mise-en-production.md, « Secrets du serveur »).");
     }
 

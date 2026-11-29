@@ -93,7 +93,7 @@ Méthode : lecture des projets, comptage dans les sources de l'API (`Pharma.Api`
 `Pharma.Infrastructure`, `Pharma.Shared` : 521 fichiers), lecture de la marque de compatibilité inscrite dans chaque bibliothèque publiée,
 et **essai de publication native** de l'API dans un dossier temporaire (`dotnet publish -p:PublishAot=true`, dépôt non modifié).
 
-**Ce que NativeAOT protégerait.** Le poste ne livre que `Pharma.Desktop.dll` et `Pharma.Shared.dll` ; les règles (`Pharma.Domain`,
+**Ce que NativeAOT protégerait.** Le poste ne livre que `Tracodex.dll` et `Pharma.Shared.dll` ; les règles (`Pharma.Domain`,
 `Pharma.Application`, `Pharma.Infrastructure`, `Pharma.Api` : 9,7 Mo de `.dll` sur 11,4 Mo côté serveur) ne sont livrées **qu'avec l'API**.
 Compilées en code machine, elles ne seraient plus lisibles par un décompilateur C#. Resteraient en `.dll` : le poste et `Pharma.Shared`
 (objets échangés, pas les règles) : c'est le périmètre de l'obfuscation (P2).
@@ -330,13 +330,13 @@ dotNET_Reactor.Console.exe -file "<livraison>\Api\Pharma.Application.dll" -targe
     -mapping_file 1 -necrobit 0 -antitamp 0 -suppressildasm 1 -q
 ```
 
-- Un appel par assembly : `Pharma.Api.dll`, `Pharma.Application.dll`, `Pharma.Domain.dll`, `Pharma.Infrastructure.dll`,
-  `Pharma.Shared.dll` (API) ; `Pharma.Desktop.dll`, `Pharma.Shared.dll` (poste). Jamais les assemblys de .NET ni des bibliothèques.
+- Un appel par assembly : `Tracodex.Api.dll`, `Pharma.Application.dll`, `Pharma.Domain.dll`, `Pharma.Infrastructure.dll`,
+  `Pharma.Shared.dll` (API) ; `Tracodex.dll`, `Pharma.Shared.dll` (poste). Jamais les assemblys de .NET ni des bibliothèques.
 - `-obfuscate_public_types 0` : le public garde son nom (objets échangés en JSON, composants d'écran). `-exclude_properties 1` : aucune
   propriété renommée (sans lui, le JSON d'un type privé casse : § 8, essai P2).
 - En fabrication réelle, ajouter **`-licensed`** : la commande échoue (code 101) si l'outil n'est pas en version complète ; aucun
   fichier « 14 jours » ne peut alors partir par erreur.
-- Pour `Pharma.Api.dll` et `Pharma.Desktop.dll`, l'outil recopie aussi l'`.exe`, le `.deps.json` et le `.runtimeconfig.json` dans le
+- Pour `Tracodex.Api.dll` et `Tracodex.dll`, l'outil recopie aussi l'`.exe`, le `.deps.json` et le `.runtimeconfig.json` dans le
   dossier de sortie ; seul le `.dll` est à reprendre.
 - Non activés à ce stade : NecroBit, anti-modification, virtualisation (coût à l'exécution, à mesurer avant).
 
@@ -352,8 +352,8 @@ dotNET_Reactor.Console.exe -file "<livraison>\Api\Pharma.Application.dll" -targe
 4. Rejouer les mêmes requêtes sur les deux et comparer les réponses (dates masquées). Essai du 2026-11-27 : 115 routes GET sans
    paramètre, connecté en titulaire. Une seule session par employé : une API après l'autre.
 5. Lire le journal de l'API obfusquée : toute exception absente du témoin est un défaut d'obfuscation.
-6. Lancer le poste obfusqué sur l'API obfusquée, avec ses propres dossiers (`PHARMA_API`, `PHARMA_POSTE_REGLAGES`,
-   `PHARMA_POSTE_IDENTITE`, `WEBVIEW2_USER_DATA_FOLDER`), et dérouler les parcours (autorisation du poste, connexion, vente, retour,
+6. Lancer le poste obfusqué sur l'API obfusquée, avec ses propres dossiers (`TRACODEX_API`, `TRACODEX_POSTE_REGLAGES`,
+   `TRACODEX_POSTE_IDENTITE`, `WEBVIEW2_USER_DATA_FOLDER`), et dérouler les parcours (autorisation du poste, connexion, vente, retour,
    PDF, code d'activation).
 7. En fin d'essai : arrêter les instances lancées, supprimer la base jetable et le dossier d'essai.
 
@@ -483,7 +483,7 @@ journal (Q3, sans période « journal seul »), au démarrage de l'API **et** à
 | Contrôle à l'installation | `verifier_livraison.ps1 -Racine <livraison>` (livré) : tous les fichiers de `Api`, `Poste` et `scripts` ; `-Proteger` pose la lecture seule (PowerShell en administrateur) ; `creer_base_officine.ps1` et `mettre_a_jour_base_officine.ps1` contrôlent aussi `Api` (ils lisent ses scripts SQL) | `scripts/verifier_livraison.ps1` |
 
 **Où se trouve le manifeste** : à la racine de la livraison, à côté de `Api`, `Poste` et `scripts` ; sur le PC serveur, dans
-`C:\Program Files\PharmaOfficine` (le dossier parent de `Api`). Au démarrage, l'API contrôle son propre dossier et `scripts` s'il est à côté ;
+`C:\Program Files\Tracodex` (le dossier parent de `Api`). Au démarrage, l'API contrôle son propre dossier et `scripts` s'il est à côté ;
 `Poste` est contrôlé à l'installation par `verifier_livraison.ps1` (le poste n'a pas de contrôle à son démarrage : **non fait**).
 
 **Pas de réglage local** : l'API de développement n'a aucun contrôle ; seule la publication de `creer_livraison.ps1` (`-p:ControleLivraison=true`) pose
@@ -507,14 +507,14 @@ seconde paire (autre dossier, autre mot de passe, rangée ailleurs) va dans `Sec
 2. **Livraison refusée par erreur** : réinstaller la livraison d'origine (clé USB), puis `verifier_livraison.ps1`.
 3. **Clé privée perdue ou volée** : la clé de secours (`SecoursBase64`) signe ; si les deux sont perdues, nouvelle paire, nouvelle version du programme
    et **nouvelle livraison complète** (les clés publiques sont dans le programme).
-Un administrateur du PC qui remplacerait lui-même `Pharma.Api.dll` par une version sans contrôle n'est pas arrêté : **c'est un frein, pas une
+Un administrateur du PC qui remplacerait lui-même `Tracodex.Api.dll` par une version sans contrôle n'est pas arrêté : **c'est un frein, pas une
 barrière** ; la signature Authenticode (S3) et `AllSigned` (§ 10.5) réduisent ce risque.
 
 **Tests** : `tests/Pharma.Application.Tests/LivraisonSigneeTests.cs` (manifeste, DLL ou script modifié, fichier supprimé ou ajouté, manifeste
 refait ou signé par une autre clé, clé publique absente) ; `tests/Pharma.Architecture.Tests/LivraisonSigneeTests.cs` (garde ajoutée aux 22 scripts
 livrés, scripts qui s'exécutent puis refusent, manifeste écrit par C# relu par PowerShell, signature Authenticode d'essai, aucun réglage de contournement,
 aucune clé privée dans le dépôt). **Essai réel** (livraison complète fabriquée sans obfuscation, clé et certificat de test) : 1 067 fichiers au manifeste ;
-`Pharma.Api.exe` démarre intact (« 612 fichier(s) conformes ») puis **refuse** après modification d'un fichier de configuration livré, avec la ligne au
+`Tracodex.Api.exe` démarre intact (« 612 fichier(s) conformes ») puis **refuse** après modification d'un fichier de configuration livré, avec la ligne au
 journal ; un script livré s'exécute avec sa garde. **Non vérifié** : installation réelle sur un PC serveur, service Windows, droits en lecture seule sur
 `C:\Program Files`, mise à jour d'une officine déjà installée, livraison obfusquée (le contrôle porte sur les fichiers finaux ; l'outil d'obfuscation n'a pas été lancé).
 
@@ -551,8 +551,8 @@ lecture seule pour les utilisateurs (`verifier_livraison.ps1 -Proteger`), signat
 | `scripts\verifier_livraison.ps1` | contrôle de la livraison avant et après installation (S2) | Oui | livré, manifeste, garde |
 | `scripts\mep\creer_base_officine.ps1` | base neuve d'officine | Oui (installation) | livré, manifeste, garde, contrôle de `Api` |
 | `scripts\mep\mettre_a_jour_base_officine.ps1` | mise à jour de la base | Oui | livré, manifeste, garde, contrôle de `Api` |
-| `scripts\mep\outils_mep.ps1` | fonctions communes de `mep\` | Oui | livré, manifeste, garde |
-| `scripts\mep\creer_dossier_journaux.ps1` | dossier `C:\Logs\PharmaOfficine` et ses droits | Facultatif pour le fonctionnement, utile à la sécurité des journaux | livré, manifeste, garde |
+| `scripts\mep\outils_mep.ps1` | fonctions communes (serveur central seulement depuis le 2026-11-29) | Non en officine | non livré (la logique officine est dans l'outil compilé, § 10.8) |
+| `scripts\mep\creer_dossier_journaux.ps1` | dossier `C:\Logs\Tracodex` et ses droits | Facultatif pour le fonctionnement, utile à la sécurité des journaux | livré, manifeste, garde |
 | `scripts\mep\passer-api-compte-service.ps1` | API sous un compte de service virtuel | Facultatif (renforce la sécurité) | livré, manifeste, garde |
 | `scripts\mep\migrer-secrets-serveur.ps1` | clés et chaîne de connexion des variables d'environnement vers le fichier protégé | **Inutile sur une installation neuve** (`--definir-secret`) ; utile seulement pour les officines déjà installées : **à retirer** quand plus aucune ne l'est | livré, manifeste, garde |
 | `scripts\second-serveur\*.ps1` (10 : `commun`, `preparer-principal`, `initialiser-second-serveur`, `ouvrir-port-base`, `partager-ged`, `autoriser-lecture-copie-ged`, `copier-ged`, `verifier-second-serveur`, `basculer-second-serveur`, `remettre-en-second`) | installation, surveillance et bascule du 2e serveur | **Seulement si l'officine a un 2e serveur** : à ne livrer qu'à celles-là ? | livrés, manifeste, garde |
@@ -564,7 +564,7 @@ lecture seule pour les utilisateurs (`verifier_livraison.ps1 -Proteger`), signat
 | `scripts\mep\creer_base_centrale.ps1` | base du serveur central | Oui, jamais en officine | non livré |
 
 Constat : le paquet d'essai embarque les 10 scripts du 2e serveur et `basculer-pc-secours.ps1`, inutiles à un pharmacien qui essaie : **à retirer du paquet ?**
-**Nombre de scripts livrés en officine : 22** (20 + `garde_script.ps1` et `verifier_livraison.ps1`).
+**Nombre de scripts livrés en officine : 21** (22 moins `outils_mep.ps1`, devenu inutile, § 10.8).
 
 ### 10.7 Décisions du titulaire du 2026-11-29
 
@@ -578,3 +578,51 @@ Constat : le paquet d'essai embarque les 10 scripts du 2e serveur et `basculer-p
 
 **Constat (2026-11-29)** : `creer_livraison.ps1` et `creer_paquet_essai.ps1` publient déjà l'API et le poste avec `-r win-x64 --self-contained true` ; rien à corriger. Le
 manifeste signé couvre tous les fichiers publiés, **runtime .NET compris** (612 fichiers pour l'API et `scripts` dans l'essai réel). Le test d'architecture vérifie ces deux options.
+
+### 10.8 Scripts illisibles : la logique dans un outil compilé et obfusqué (décision du titulaire du 2026-11-29)
+
+**But** : un employé ou un curieux qui ouvre le dossier `scripts` ne doit pas pouvoir lire la logique d'installation et d'exploitation. Le manifeste signé continue
+d'empêcher toute modification.
+
+**Choix : des commandes dans `Tracodex.Api.exe` (projet `src/Pharma.Outils`, bibliothèque référencée par l'API), pas un second exécutable.** Raisons : l'API est déjà
+publiée autonome, **obfusquée**, couverte par le manifeste signé et contrôlée au démarrage ; un second exécutable autonome aurait doublé le runtime livré (environ 70 Mo),
+ajouté un dossier à installer, à protéger et à signer, et un point de plus à oublier dans la liste d'obfuscation. `Pharma.Outils.dll` est dans `$assemblysObfusques`
+(`Api\Pharma.Outils.dll`, vérifié par `ScriptsLivraisonTests`) et dans le manifeste avec le reste de `Api`. Appel : `Tracodex.Api.exe outil <commande> [--Paramètre valeur…]`,
+traité **avant** le démarrage du serveur web (`Program.cs`).
+
+**Scripts livrés** : le `.ps1` garde son aide (`.SYNOPSIS`…), son bloc `param` (mêmes noms, mêmes valeurs par défaut affichées, mêmes contrôles `ValidateSet`/`Mandatory`)
+et **une seule ligne d'appel** : `. garde_script.ps1; & (Get-OutilTracodex) @(ConvertTo-ArgumentsOutil '<commande>' $PSBoundParameters $PSScriptRoot); exit $LASTEXITCODE`.
+La garde du manifeste est ajoutée avant cette ligne par la fabrication, comme pour les autres scripts. Aucune procédure de mise en production ne change. Hors livraison
+(PC de développement, clé de livraison non écrite), `Get-OutilTracodex` retrouve l'exécutable compilé du dépôt (`src\Pharma.Api\bin`).
+
+| Script livré | Commande de l'outil (`Tracodex.Api.exe outil <commande>`) | Code |
+|---|---|---|
+| `mep\creer_base_officine.ps1` | `creer_base_officine` | `src/Pharma.Outils/CreerBaseOfficine.cs` |
+| `mep\mettre_a_jour_base_officine.ps1` | `mettre_a_jour_base_officine` | `src/Pharma.Outils/MettreAJourBaseOfficine.cs` |
+| `sauvegarde_pharmacie.ps1` | `sauvegarde_pharmacie` | `src/Pharma.Outils/CommandesSauvegarde.cs` |
+| `restaurer_pharmacie.ps1` | `restaurer_pharmacie` | `src/Pharma.Outils/CommandesSauvegarde.cs` |
+| `mep\migrer-secrets-serveur.ps1` | `migrer-secrets-serveur` | `src/Pharma.Outils/CommandesSysteme.cs` |
+| `mep\passer-api-compte-service.ps1` | `passer-api-compte-service` | `src/Pharma.Outils/PasserApiCompteService.cs` |
+| `mep\creer_dossier_journaux.ps1` | `creer_dossier_journaux` | `src/Pharma.Outils/CommandesSysteme.cs` |
+| `basculer-pc-secours.ps1` | `basculer-pc-secours` | `src/Pharma.Outils/BasculerPcSecours.cs` |
+| `verifier_livraison.ps1 -Proteger` (le contrôle du manifeste reste dans la garde) | `droits_livraison` | `src/Pharma.Outils/VerifierLivraison.cs`, `DroitsLivraison.cs` |
+
+Restent en PowerShell lisible (liste fermée, contrôlée par `ScriptsLivraisonTests.RestentEnPowerShell`) : `garde_script.ps1` et le contrôle de `verifier_livraison.ps1`
+(la garde du manifeste doit s'exécuter avant tout et ne peut pas dépendre de l'outil qu'elle protège), `certificat_https.ps1` (magasin de certificats et liaison HTTPS,
+**pas encore converti**) et les dix scripts de `second-serveur\` (**pas encore convertis**). Ils gardent leur protection d'avant (manifeste signé, garde, lecture limitée).
+
+**Appels externes** (`psql`, `pg_dump`, `pg_restore`, `sc.exe`, `icacls`, `robocopy`) : par `System.Diagnostics.Process` avec `ArgumentList`, **jamais une chaîne de commande assemblée**
+(test `ScriptsLivraisonTests`). Un mot de passe PostgreSQL est saisi sans écho, gardé en mémoire et transmis par la variable `PGPASSWORD` du **processus enfant** seulement ;
+jamais sur la ligne de commande, jamais dans la sortie ni le journal. Les requêtes SQL ne reçoivent aucune valeur collée (variables psql). Journal des passages :
+`C:\Logs\Tracodex\Scripts\outils.log` (nom de la commande, début, fin, code ; **aucun paramètre**) ; les refus de livraison vont toujours dans `controle-livraison.log`.
+
+**Droits du dossier `scripts` installé** : **SYSTEM et Administrateurs** (contrôle total : une mise à jour doit pouvoir remplacer les fichiers) et **le compte du service de
+l'API** (lecture et exécution) ; **aucun accès** pour Utilisateurs, Utilisateurs authentifiés ni Tout le monde. Posés par `verifier_livraison.ps1 -Proteger`
+(commande `droits_livraison` ; le compte du service est lu sur le service, ou donné par `-CompteService`) et **par l'API à chaque démarrage** (là où elle posait déjà la
+lecture seule, `ControleLivraisonDemarrage`). `Api` et `Poste` gardent lecture et exécution pour les utilisateurs. Règle testée sans toucher au système :
+`OutilsLivraisonTests` (`DroitsLivraison.Scripts`). **Écart à valider** : l'énoncé disait « lecture et exécution » aussi pour SYSTEM et les Administrateurs ; le contrôle total
+est gardé pour eux (comme pour les autres dossiers livrés), faute de quoi la copie d'une mise à jour échouerait.
+
+**Limites assumées** : un administrateur du PC reste maître de la machine ; l'obfuscation ralentit la lecture, elle ne la rend pas impossible. Les scripts non encore
+convertis (liste ci-dessus) restent lisibles. **Non vérifié en réel** : exécution de chaque commande contre un vrai PostgreSQL, un vrai service Windows et de vrais droits
+(essayée seulement avec des appels simulés et, pour la ligne d'appel PowerShell 5.1, sur `creer_dossier_journaux`, `creer_base_officine` et `migrer-secrets-serveur` en simulation ou en refus).

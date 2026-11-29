@@ -18,6 +18,9 @@ public sealed class SautCompteursBasculeScenarioSqlTests(CopieSql copie) : IClas
 {
     private Donnees D => copie.Donnees;
 
+    private static readonly (string Sequence, string Prefixe)[] Sequences =
+        [("seq_numero_retour", "R-"), ("seq_numero_recu", "RC-"), ("seq_numero_reglement_fournisseur", "RG-"), ("seq_numero_bon_sortie", "BS-")];
+
     private async Task<(int Timeline, bool Saut, int Compteurs)> AppelerAsync(int timeline)
     {
         await using var cmd = copie.Source.CreateCommand("SELECT timeline_notee, saut_fait, compteurs_sautes FROM bascule_saut_promotion($1)");
@@ -55,18 +58,29 @@ public sealed class SautCompteursBasculeScenarioSqlTests(CopieSql copie) : IClas
         Assert.Equal($"AV-{annee}-0001", (await EmettreAsync("avoir", u, patient, jour, facture.Id)).Numero);
         var commandeAvant = await D.LireAsync<string>("SELECT prochain_numero_commande()");
         var rangCommande = long.Parse(commandeAvant[2..]);
+        // Séquences R-, RC-, RG-, BS- (script 187) : prochain n° avant la promotion
+        var rangs = new Dictionary<string, long>();
+        foreach (var (sequence, prefixe) in Sequences)
+            rangs[sequence] = await D.LireAsync<long>($"SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END FROM {sequence}");
 
         // Promotion (timeline 2) : tout saute
         var saut = await AppelerAsync(2);
         Assert.Equal(2, saut.Timeline);
         Assert.True(saut.Saut);
-        Assert.Equal(4, saut.Compteurs);   // tickets, factures, avoirs, bons de commande
+        Assert.Equal(8, saut.Compteurs);   // tickets, factures, avoirs, bons de commande, retours, reçus, règlements, bons de sortie (script 187)
         Assert.Equal(ticketAvant + 100_000, await D.LireAsync<long>("SELECT dernier_numero FROM compteur_ticket WHERE id = 1"));
         Assert.Equal(1, await D.LireAsync<long>("SELECT count(*) FROM compteur_ticket_saut WHERE motif = 'bascule' AND du = @du AND au = @au",
             ("du", ticketAvant + 1), ("au", ticketAvant + 100_000)));
-        Assert.Equal(4, await D.LireAsync<long>("SELECT count(*) FROM bascule_saut"));
+        Assert.Equal(8, await D.LireAsync<long>("SELECT count(*) FROM bascule_saut"));
         Assert.Equal(1, await D.LireAsync<long>("SELECT count(*) FROM journal_vente WHERE evenement = 'saut_compteur'"));
-        Assert.Equal(4, await D.LireAsync<long>("SELECT count(*) FROM journal_audit WHERE action = 'saut_compteur_bascule' AND details ->> 'motif' = 'bascule'"));
+        Assert.Equal(8, await D.LireAsync<long>("SELECT count(*) FROM journal_audit WHERE action = 'saut_compteur_bascule' AND details ->> 'motif' = 'bascule'"));
+
+        // R-, RC-, RG-, BS- : chaque séquence a sauté de 1 000 (script 187), le prochain n° suit la réserve
+        foreach (var (sequence, prefixe) in Sequences)
+        {
+            Assert.Equal(rangs[sequence] + 1_000, await D.LireAsync<long>($"SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END FROM {sequence}"));
+            Assert.Equal($"{prefixe}{rangs[sequence] + 1_001:000000}", await D.LireAsync<string>($"SELECT '{prefixe}' || lpad(nextval('{sequence}')::text, 6, '0')"));
+        }
 
         // Numérotation continue après le saut : la réserve est franchie, puis +1 à la fois
         var apres = await EmettreAsync("facture", u, patient, jour);
@@ -82,14 +96,14 @@ public sealed class SautCompteursBasculeScenarioSqlTests(CopieSql copie) : IClas
         // Relancer (même timeline, plus ancienne) ne resaute pas
         Assert.False((await AppelerAsync(2)).Saut);
         Assert.False((await AppelerAsync(1)).Saut);
-        Assert.Equal(4, await D.LireAsync<long>("SELECT count(*) FROM bascule_saut"));
+        Assert.Equal(8, await D.LireAsync<long>("SELECT count(*) FROM bascule_saut"));
         Assert.Equal(ticketAvant + 100_002, await D.LireAsync<long>("SELECT dernier_numero FROM compteur_ticket WHERE id = 1"));
 
         // Une seconde promotion saute de nouveau, une seule fois
         Assert.True((await AppelerAsync(3)).Saut);
         Assert.False((await AppelerAsync(3)).Saut);
         Assert.Equal(ticketAvant + 200_002, await D.LireAsync<long>("SELECT dernier_numero FROM compteur_ticket WHERE id = 1"));
-        Assert.Equal(8, await D.LireAsync<long>("SELECT count(*) FROM bascule_saut"));
+        Assert.Equal(16, await D.LireAsync<long>("SELECT count(*) FROM bascule_saut"));
 
         // Les deux tables sont en ajout seul (modification, suppression, vidage refusés)
         await using var cx = await copie.Source.OpenConnectionAsync();

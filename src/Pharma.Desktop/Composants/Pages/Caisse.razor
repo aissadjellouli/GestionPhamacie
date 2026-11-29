@@ -354,6 +354,12 @@
                                                 </span>
                                                 <span class="alerte-rupture">Rupture de stock</span>
                                             </div>
+                                            @if (zoneDispo)
+                                            {
+                                                @* Lot RS4 : orientation du patient, seulement si l'éditeur a activé la recherche dans les réseaux *@
+                                                <button type="button" class="lien-bouton" data-champ="disponible_ailleurs" title="Chercher ce produit dans vos réseaux d’officines (réponse oui/non)"
+                                                        @onclick="() => Orienter(p.Id, p.NomCommercial)">Disponible ailleurs</button>
+                                            }
                                             @if (c.Remplacant is { } r)
                                             {
                                                 <button type="button" id="@($"scan-opt-{optAutre}")" role="option" aria-selected="@(optAutre == ActifScan ? "true" : "false")"
@@ -1854,8 +1860,33 @@
         Nav.NavigateTo("caisse");
     }
 
+    // Lot RS4 (script central 062) : lien « Disponible ailleurs » sur un produit en rupture, seulement si l'éditeur a activé la recherche dans
+    // les réseaux (interrupteur central), que l'offre inclut le pack G et que le droit « reseau.consulter » est accordé. Sans réponse : caché.
+    private bool zoneDispo;
+
+    private async Task ChargerZoneAsync()
+    {
+        try
+        {
+            if (!Session.A("reseau.consulter")) return;
+            await Offre.ChargerAsync();
+            if (!Offre.Inclus("G")) return;
+            var (etat, _) = await Api.EtatZoneAsync();
+            zoneDispo = etat is { Disponible: true, Actif: true } && etat.Reseaux.Any(x => x.Pret);
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            zoneDispo = false;   // lien caché : la vente n'est jamais gênée par le réseau
+        }
+    }
+
+    private void Orienter(long produitId, string nom) =>
+        Nav.NavigateTo($"reseau?produitId={produitId}&nom={Uri.EscapeDataString(nom)}&orientation=1");
+
     protected override async Task OnInitializedAsync()
     {
+        _ = ChargerZoneAsync();
         _ = Offre.ChargerAsync();   // lot O6 : packs de l'offre (afficheur client : pack H), sans retarder l'ouverture de la caisse
         Session.AvantFermeture += PanierAbandonne;
         Bascule.Change += SurBascule;

@@ -203,7 +203,7 @@ public sealed class JournalFiscalSql(NpgsqlDataSource db) : IJournalFiscalDepot
 }
 
 /// <summary>
-/// Archivage local des rapports scellés : dossier du PC serveur (par défaut C:\ProgramData\PharmaOfficine\archives-fiscales),
+/// Archivage local des rapports scellés : dossier du PC serveur (par défaut C:\ProgramData\Tracodex\archives-fiscales),
 /// rangé par année et mois ; un fichier existant n'est jamais écrasé (suffixe ajouté). À inclure dans la sauvegarde du PC serveur.
 /// </summary>
 public sealed class ArchivesFiscalesLocales(string racine) : IArchivesFiscales

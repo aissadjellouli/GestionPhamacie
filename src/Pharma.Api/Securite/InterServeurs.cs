@@ -44,7 +44,7 @@ public static class ReglagesInterServeurs
         if (!DeuxServeursDeclares.Est(c["SecondServeur:AutreServeur"]) || CleDediee(c) is not null) return null;
         var raison = MessageCleDediee(c) is { } r ? $"InterServeurs:Cle refusée ({r})" : "InterServeurs:Cle absente";
         return $"{raison} : la signature entre les deux serveurs reste dérivée de Jwt:Cle (transition). Posez la même clé dédiée sur les deux serveurs "
-               + "(Pharma.Api.exe --definir-secret InterServeurs:Cle, scripts\\second-serveur\\initialiser-second-serveur.ps1 ; docs/procedure-deux-serveurs.md).";
+               + "(Tracodex.Api.exe --definir-secret InterServeurs:Cle, scripts\\second-serveur\\initialiser-second-serveur.ps1 ; docs/procedure-deux-serveurs.md).";
     }
 
     public static int Fenetre(IConfiguration c) =>

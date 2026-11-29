@@ -18,6 +18,7 @@ public class ScriptsLivraisonTests
         @"dev\essai_cloud_officine.ps1",
         @"dev\preparer_central_vs.ps1",
         @"mep\creer_base_centrale.ps1",
+        @"mep\outils_mep.ps1",
         @"mep\creer_livraison.ps1",
         @"mep\garde_livraison.ps1",
         @"mep\nettoyer_livraison.ps1",
@@ -115,6 +116,13 @@ public class ScriptsLivraisonTests
         }
     }
 
+    /// <summary>Nom de l'assembly publié : balise AssemblyName du projet (Tracodex.Api, Tracodex, Tracodex.Editeur), sinon le nom du projet.</summary>
+    private static string NomAssembly(string projet)
+    {
+        var csproj = File.ReadAllText(Path.Combine(BaseJetableM4.RacineDepot(), "src", projet, projet + ".csproj"));
+        return Regex.Match(csproj, @"<AssemblyName>(?<n>[^<]+)</AssemblyName>") is { Success: true } m ? m.Groups["n"].Value.Trim() : projet;
+    }
+
     /// <summary>Projet et tous les projets qu'il référence, de proche en proche (noms des assemblys publiés avec lui).</summary>
     private static HashSet<string> Fermeture(string projet)
     {
@@ -152,8 +160,8 @@ public class ScriptsLivraisonTests
         }
         var obfusques = Regex.Matches(liste.Groups["corps"].Value, "\"(?<f>[^\"]+)\"").Select(m => m.Groups["f"].Value).Order(StringComparer.Ordinal).ToList();
 
-        var attendus = Fermeture("Pharma.Api").Select(p => $@"Api\{p}.dll")
-            .Concat(Fermeture("Pharma.Desktop").Select(p => $@"Poste\{p}.dll")).Order(StringComparer.Ordinal).ToList();
+        var attendus = Fermeture("Pharma.Api").Select(p => $@"Api\{NomAssembly(p)}.dll")
+            .Concat(Fermeture("Pharma.Desktop").Select(p => $@"Poste\{NomAssembly(p)}.dll")).Order(StringComparer.Ordinal).ToList();
         Assert.Equal(attendus, obfusques);
 
         Assert.Matches(@"&\s*\$Obfuscateur\s+-licensed\b", texte);
@@ -223,14 +231,151 @@ public class ScriptsLivraisonTests
         }
     }
 
+    // ---- Décision du titulaire du 2026-11-29 : « scripts illisibles » (logique dans l'outil compilé et obfusqué) ----
+
+    /// <summary>
+    /// Scripts livrés qui gardent une logique PowerShell, avec la raison. Liste fermée : tout autre script livré n'est qu'une ligne d'appel de
+    /// l'outil (Tracodex.Api.exe outil &lt;commande&gt;). Un script converti sort de cette liste ; ne jamais y en ajouter un sans décision du titulaire.
+    /// </summary>
+    private static readonly Dictionary<string, string> RestentEnPowerShell = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["garde_script.ps1"] = "garde du manifeste signé : elle doit s'exécuter avant tout et ne peut dépendre de l'outil qu'elle protège",
+        ["verifier_livraison.ps1"] = "contrôle du manifeste par la garde (testé avec la garde) ; seule la pose des droits (-Proteger) passe par l'outil",
+        ["certificat_https.ps1"] = "certificats Windows (magasin de certificats, liaison HTTPS) : pas encore converti",
+        [@"second-serveur\autoriser-lecture-copie-ged.ps1"] = "2e serveur : pas encore converti",
+        [@"second-serveur\basculer-second-serveur.ps1"] = "2e serveur : pas encore converti",
+        [@"second-serveur\commun.ps1"] = "2e serveur : fonctions communes, pas encore converties",
+        [@"second-serveur\copier-ged.ps1"] = "2e serveur : pas encore converti",
+        [@"second-serveur\initialiser-second-serveur.ps1"] = "2e serveur : pas encore converti",
+        [@"second-serveur\ouvrir-port-base.ps1"] = "2e serveur : pas encore converti",
+        [@"second-serveur\partager-ged.ps1"] = "2e serveur : pas encore converti",
+        [@"second-serveur\preparer-principal.ps1"] = "2e serveur : pas encore converti",
+        [@"second-serveur\remettre-en-second.ps1"] = "2e serveur : pas encore converti",
+        [@"second-serveur\verifier-second-serveur.ps1"] = "2e serveur : pas encore converti",
+    };
+
+    private static readonly System.Text.RegularExpressions.Regex LigneAppel = new(
+        @"^\. \(Join-Path \$PSScriptRoot '(?<garde>[^']+)'\); & \(Get-OutilTracodex\) @\(ConvertTo-ArgumentsOutil '(?<commande>[^']+)' \$PSBoundParameters \$PSScriptRoot\); exit \$LASTEXITCODE$");
+
+    /// <summary>Instructions d'un script : tout sauf l'aide en bloc, les commentaires, les lignes vides, [CmdletBinding] et le bloc param(…).</summary>
+    private static List<string> Instructions(string texte)
+    {
+        var sansAide = Regex.Replace(texte, @"<#.*?#>", "", RegexOptions.Singleline);
+        var sansParam = Regex.Replace(sansAide, @"(?s)(\[CmdletBinding[^\]]*\]\s*)?\bparam\s*\(.*?\n\)", "");
+        return sansParam.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim())
+            .Where(l => l.Length > 0 && !l.StartsWith('#')).ToList();
+    }
+
+    private static Dictionary<string, string> CommandesDeLOutil()
+    {
+        var dossier = Path.Combine(BaseJetableM4.RacineDepot(), "src", "Pharma.Outils");
+        var commandes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in Directory.GetFiles(dossier, "*.cs", SearchOption.TopDirectoryOnly))
+        {
+            var texte = File.ReadAllText(f);
+            foreach (var classe in Regex.Matches(texte, @"public sealed class (?<c>\w+)[^\n]*: CommandeOutil.*?(?=\npublic |\ninternal |\z)", RegexOptions.Singleline).Cast<Match>())
+            {
+                var nom = Regex.Match(classe.Value, "override string Nom => \"(?<n>[^\"]+)\"").Groups["n"].Value;
+                var script = Regex.Match(classe.Value, "override string ScriptLivre => \"(?<s>[^\"]+)\"") is { Success: true } m ? m.Groups["s"].Value : nom + ".ps1";
+                commandes[nom] = script;
+            }
+        }
+        return commandes;
+    }
+
+    [Fact]
+    public void Chaque_script_livre_est_une_simple_ligne_d_appel_de_l_outil_sauf_ceux_de_la_liste_fermee()
+    {
+        var ecarts = new List<string>();
+        foreach (var s in Livres())
+        {
+            if (RestentEnPowerShell.ContainsKey(s)) continue;
+            var instructions = Instructions(File.ReadAllText(Path.Combine(DossierScripts, s)));
+            if (instructions.Count != 1 || !LigneAppel.IsMatch(instructions[0])) { ecarts.Add($"{s} : plus qu'une ligne d'appel ({instructions.Count} instruction(s))"); continue; }
+            var m = LigneAppel.Match(instructions[0]);
+            var profondeur = s.Count(c => c == '\\');
+            Assert.Equal(profondeur == 0 ? "garde_script.ps1" : @"..\garde_script.ps1", m.Groups["garde"].Value);
+        }
+        Assert.True(ecarts.Count == 0, "Scripts livrés qui portent encore de la logique (à convertir dans Pharma.Outils, ou à justifier dans RestentEnPowerShell) :\n" + string.Join("\n", ecarts));
+        // La liste fermée ne contient que des scripts livrés (un script retiré de la livraison sort de la liste)
+        Assert.Empty(RestentEnPowerShell.Keys.Except(Livres(), StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Chaque_commande_de_l_outil_a_son_script_livre_et_inversement()
+    {
+        var commandes = CommandesDeLOutil();
+        Assert.NotEmpty(commandes);
+        var livres = Livres().Select(l => l.Replace('/', '\\')).ToList();
+        // Chaque commande est appelée par un script livré existant
+        foreach (var (nom, script) in commandes)
+        {
+            var chemin = livres.FirstOrDefault(l => Path.GetFileName(l).Equals(script, StringComparison.OrdinalIgnoreCase));
+            Assert.True(chemin is not null, $"Commande « {nom} » : script livré {script} introuvable dans $scriptsLivres.");
+            var texte = File.ReadAllText(Path.Combine(DossierScripts, chemin));
+            Assert.True(texte.Contains($"'{nom}'", StringComparison.Ordinal), $"Le script {script} n'appelle pas la commande « {nom} ».");
+        }
+        // Chaque script converti appelle une commande qui existe
+        foreach (var s in livres.Where(l => !RestentEnPowerShell.ContainsKey(l)))
+        {
+            var m = LigneAppel.Match(Instructions(File.ReadAllText(Path.Combine(DossierScripts, s))).FirstOrDefault() ?? "");
+            Assert.True(m.Success && commandes.ContainsKey(m.Groups["commande"].Value), $"{s} : commande de l'outil introuvable.");
+        }
+        // Le registre de l'outil porte toutes les commandes trouvées dans les sources
+        var registre = File.ReadAllText(Path.Combine(BaseJetableM4.RacineDepot(), "src", "Pharma.Outils", "VerifierLivraison.cs"));
+        foreach (var classe in new[] { "CreerBaseOfficine", "MettreAJourBaseOfficine", "SauvegardePharmacie", "RestaurerPharmacie", "MigrerSecretsServeur", "PasserApiCompteService", "CreerDossierJournaux", "BasculerPcSecours", "PoserDroitsLivraison" })
+            Assert.Contains($"new {classe}()", registre);
+        Assert.Equal(commandes.Count, Pharma.Outils.ProgrammeOutil.Commandes.Count);
+    }
+
+    [Fact]
+    public void Les_scripts_convertis_gardent_leur_aide_et_leurs_parametres_et_l_outil_les_connait()
+    {
+        foreach (var commande in Pharma.Outils.ProgrammeOutil.Commandes)
+        {
+            var script = Livres().First(l => Path.GetFileName(l).Equals(commande.ScriptLivre, StringComparison.OrdinalIgnoreCase));
+            var texte = File.ReadAllText(Path.Combine(DossierScripts, script));
+            // Chaque paramètre déclaré par le script est accepté par la commande (sinon l'outil le refuserait à l'appel)
+            var param = Regex.Match(texte, @"(?s)\bparam\s*\((?<corps>.*?)\n\)");
+            foreach (Match p in Regex.Matches(param.Groups["corps"].Value, @"\[(?:string|int|switch|string\[\])\]\s*\$(?<nom>\w+)"))
+                if (commande.Nom != "droits_livraison")
+                    Assert.True(commande.Parametres.Contains(p.Groups["nom"].Value, StringComparer.OrdinalIgnoreCase), $"{script} : paramètre -{p.Groups["nom"].Value} inconnu de la commande {commande.Nom}.");
+            if (commande.Nom is not ("droits_livraison" or "sauvegarde_pharmacie")) Assert.Contains(".SYNOPSIS", texte);   // la sauvegarde de dépannage n'a qu'un en-tête de commentaires
+        }
+    }
+
+    [Fact]
+    public void L_outil_ne_lance_aucun_programme_par_une_chaine_de_commande_et_ne_met_aucun_secret_sur_la_ligne_de_commande()
+    {
+        var dossier = Path.Combine(BaseJetableM4.RacineDepot(), "src", "Pharma.Outils");
+        foreach (var f in Directory.GetFiles(dossier, "*.cs"))
+        {
+            var texte = File.ReadAllText(f);
+            Assert.DoesNotContain("UseShellExecute = true", texte);
+            Assert.DoesNotContain("cmd.exe", texte);
+            Assert.DoesNotContain("powershell.exe", texte, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("-Command", texte);
+            Assert.DoesNotMatch(@"ProcessStartInfo\([^,)]+,\s*[^)]", texte);   // jamais ProcessStartInfo(fichier, chaîne d'arguments)
+            Assert.DoesNotContain(".Arguments =", texte);
+            // Mot de passe : jamais dans une liste d'arguments (-W, --password, -p <mdp>), seulement par l'environnement du processus enfant
+            Assert.DoesNotMatch(@"""--password|""-W""|PGPASSWORD=", texte);
+        }
+        Assert.Contains("info.ArgumentList.Add(a)", File.ReadAllText(Path.Combine(dossier, "Processus.cs")));
+        Assert.Contains("[\"PGPASSWORD\"] = mdp", File.ReadAllText(Path.Combine(dossier, "Postgres.cs")));
+    }
+
     private static bool Signature(byte[] octets) => octets.Length >= 3 && octets[0] == 0xEF && octets[1] == 0xBB && octets[2] == 0xBF;
 
     private static (int Code, string Sortie) Lancer(string powershell, string script, string arguments)
     {
         var info = new ProcessStartInfo(powershell, $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" {arguments}")
         {
-            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-            StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardOutputEncoding = System.Text.Encoding.UTF8,
+            StandardErrorEncoding = System.Text.Encoding.UTF8,
         };
         using var p = Process.Start(info)!;
         var erreur = p.StandardError.ReadToEndAsync();

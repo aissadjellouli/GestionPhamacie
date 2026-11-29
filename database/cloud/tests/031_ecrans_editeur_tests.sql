@@ -16,10 +16,18 @@ DO $$ BEGIN
           AND p.proname NOT IN ('cloud_ecran_debut_connexion', 'cloud_ecran_creer_code', 'cloud_ecran_session',
                                 -- Script 037 : nouveau code (contact du compte lui-même, pour l'envoi) ; comptes vus par l'éditeur (contact MASQUÉ)
                                 'cloud_ecran_facteur_demander_code', 'cloud_ecran_facteur_comptes',
+                                -- Script 065 : nouveau code avec son action (même contact rendu pour l'envoi que le 037)
+                                'cloud_ecran_code_avec_action',
                                 -- Script 040 : comptes vus par l'éditeur avec l'état du mot de passe (contact MASQUÉ)
                                 'cloud_ecran_comptes_liste',
                                 -- Script 040 : contact d'un compte remis à zéro il y a 2 minutes au plus (envoi de l'identifiant)
-                                'cloud_ecran_comptes_destinataire_remise')
+                                'cloud_ecran_comptes_destinataire_remise',
+                                -- Script 063 (pharmacies de garde) : liste des responsables de zone, ÉDITEUR seulement (identifiant et nom du compte titulaire
+                                -- désigné, comme la liste des comptes) ; script 064 : motif de rejet d'une liste, saisi par l'éditeur (3 à 300 caractères, sans balise)
+                                'cloud_ecran_garde_responsables', 'cloud_ecran_garde_import_lots',
+                                -- Script 063 : tableau de garde de la zone vu par le titulaire de l'officine : nom, adresse et téléphone des pharmacies de garde,
+                                -- informations publiques destinées aux patients (jamais un patient, un employé ni un compte)
+                                'cloud_ecran_titulaire_garde_tableau')
           AND p.proargmodes IS NOT NULL AND p.proargmodes[a.n] IN ('o', 't')
           AND a.nom IN ('donnees', 'contenu', 'attendu', 'trouve', 'cle_ligne', 'empreinte_code', 'code', 'empreinte', 'motif_revocation',
                         'motif', 'cible', 'auteur', 'fins_chaine', 'titulaire_id', 'montant_ttc', 'telephone', 'email', 'nom',
@@ -30,6 +38,8 @@ DO $$ BEGIN
             -- Fonctions du titulaire (script 032) et des lignes absentes (script 036) comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_titulaire\_%' AND p.proname <> 'cloud_ecran_rattacher'
             AND p.proname NOT LIKE 'cloud\_ecran\_lignes\_absentes%'
+            -- Nouveau code avec son action (script 065) : compté par son propre test
+            AND p.proname <> 'cloud_ecran_code_avec_action'
             -- Envoi des codes et comptes (script 037) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_facteur\_%'
             -- Remise à zéro d'un mot de passe par l'éditeur (script 038) : comptée par son propre test
@@ -43,6 +53,8 @@ DO $$ BEGIN
             AND p.proname NOT LIKE 'cloud\_ecran\_nomrefuse\_%' AND p.proname NOT LIKE 'cloud\_ecran\_reference\_%'
             -- Dossiers des réseaux par défaut décidés par l'éditeur (script 053) : comptés par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_editeur\_reseau\_%'
+            -- Pharmacies de garde (scripts 063 et 064) : comptées par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_garde\_%'
             -- Déconnexion avec motif (script 042, seconde signature) : comptée par son propre test
             AND p.oid IS DISTINCT FROM to_regprocedure('public.cloud_ecran_deconnexion(text,text)')) = 27, 'fonctions des écrans : 8 (030) + 19 (031)';
 END $$;

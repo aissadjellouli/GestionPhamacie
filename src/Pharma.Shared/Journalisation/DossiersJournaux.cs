@@ -2,9 +2,10 @@ namespace Pharma.Shared.Journalisation;
 
 /// <summary>
 /// Dossier des journaux en fichiers de tout le logiciel (décision du titulaire du 2026-11-28) : sous Windows,
-/// <c>&lt;lecteur du système&gt;\Logs\PharmaOfficine\&lt;application&gt;</c> (C:\Logs\PharmaOfficine\Api, …\Central, …\Poste\&lt;nom du PC&gt;),
+/// <c>&lt;lecteur du système&gt;\Logs\Tracodex\&lt;application&gt;</c> (C:\Logs\Tracodex\Api, …\Central, …\Poste\&lt;nom du PC&gt;),
 /// au lieu d'un dossier par programme. Seuls les journaux y vont : les fichiers que le logiciel relit (décisions de bascule, repères)
 /// restent sous la racine des données. Hors Windows, pas de dossier commun : chaque programme garde son dossier sous sa racine.
+/// Un PC qui a encore l'ancien dossier C:\Logs\Tracodex (et pas le nouveau) le garde : <see cref="NomsProduit.Resoudre"/>.
 /// </summary>
 public static class DossiersJournaux
 {
@@ -17,7 +18,7 @@ public static class DossiersJournaux
     {
         if (!OperatingSystem.IsWindows()) return null;
         var lecteur = Path.GetPathRoot(Environment.SystemDirectory) is { Length: > 0 } r ? r : @"C:\";
-        var chemin = Path.Combine(lecteur, "Logs", "PharmaOfficine", application);
+        var chemin = NomsProduit.Combiner(Path.Combine(lecteur, "Logs"), application);
         foreach (var s in sousDossiers) chemin = Path.Combine(chemin, NomSur(s));
         return chemin;
     }

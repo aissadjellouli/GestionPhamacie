@@ -31,7 +31,8 @@ public static class Messages
         ["serveur"] = "Serveur inconnu : principal ou second.",
         ["partie"] = "Officine partie : aucun nouveau code.",
         ["inconnu"] = "Élément introuvable ou déjà révoqué.",
-        ["faux"] = "Code de confirmation incorrect, ou demandé pour une autre action : demandez-en un nouveau ici.",
+        ["faux"] = "Code de confirmation incorrect : vérifiez-le, ou demandez-en un nouveau ici.",
+        ["autre_action"] = "Ce code a été demandé pour une autre action : demandez-en un nouveau ici.",
         ["action_inconnue"] = "Action inconnue : le code n'a pas été envoyé.",
         ["expire"] = "Code de confirmation expiré : demandez-en un nouveau.",
         ["epuise"] = "Trop d'essais sur ce code : demandez-en un nouveau.",
@@ -75,7 +76,7 @@ public static class Messages
         ["envoi_codes_identifiant"] = "Identifiant invalide (254 caractères au plus, sans espace).",
         ["envoi_codes_expediteur"] = "Adresse d'expéditeur invalide.",
         ["envoi_codes_incomplet"] = "Rien n'est enregistré : l'e-mail exige le serveur, le port, l'identifiant, l'expéditeur et le mot de passe.",
-        ["envoi_codes_cles"] = "Rien n'est enregistré : dossier des clés du central introuvable ou illisible (PHARMA_CLOUD_DOSSIER ou Ecrans:DossierCles, droits du dossier), le mot de passe ne peut pas être chiffré.",
+        ["envoi_codes_cles"] = "Rien n'est enregistré : dossier des clés du central introuvable ou illisible (TRACODEX_CENTRAL_DOSSIER ou Ecrans:DossierCles, droits du dossier), le mot de passe ne peut pas être chiffré.",
         ["envoi_codes_sms"] = "Rien n'est enregistré : « SMS » seul est impossible tant qu'aucun fournisseur SMS n'est retenu (plus aucun code ne partirait). Choisissez « E-mail ».",
         ["essai_mot_de_passe"] = "Serveur, port, sécurité ou identifiant modifiés : ressaisissez le mot de passe d'application pour l'e-mail d'essai (le mot de passe enregistré ne part que vers le serveur enregistré).",
         ["essai_adresse"] ="Adresse de l'e-mail d'essai invalide.",
@@ -199,6 +200,16 @@ public static class Messages
         ["referentiel_refus_memorise"] = "Proposition déjà refusée sur le poste pour cette version de la référence : rien n'est reproposé avant une nouvelle version.",
         ["referentiel_trop_d_ordres"] = "Trop de propositions : 3 par heure au plus.",
         // Script central 052 (éditeur) : noms refusés des réseaux d'entraide, référence des référentiels
+        // Script central 062 (éditeur) : interrupteur « RS4 activé »
+        ["rs4_refuse"] = "Refusé : action réservée à l'éditeur.",
+        ["rs4_format"] = "Choisissez d'activer ou de désactiver la recherche dans les réseaux.",
+        ["rs4_conditions"] = "Activation refusée : cochez « Les conditions R1 à R5 sont levées » (avis du CNOP, cadre légal de la cession, droit de la concurrence, hébergeur agréé, modèle commercial).",
+        ["rs4_limite_jour"] = "Recherches par jour : un nombre entier de 1 à 1000.",
+        ["rs4_limite_minute"] = "Recherches par minute : un nombre entier de 1 à 100.",
+        ["rs4_essais"] = "Quantités différentes par produit : un nombre entier de 1 à 10.",
+        ["rs4_plafond"] = "Plafond de boîtes par recherche : un nombre entier de 1 à 20.",
+        ["rs4_resultats"] = "Nombre de résultats par réponse : un nombre entier de 5 à 50.",
+        ["rs4_inchange"] = "Rien n'est changé : la recherche dans les réseaux est déjà dans cet état.",
         ["nomrefuse_refuse"] = "Refusé : action réservée à l'éditeur.",
         ["nomrefuse_libelle"] = "Nom invalide : de 2 à 60 caractères (au moins 2 lettres ou chiffres), sans balise (< >).",
         ["nomrefuse_categorie"] = "Choisissez la catégorie dans la liste.",
@@ -206,6 +217,40 @@ public static class Messages
         ["nomrefuse_inconnu"] = "Ce nom n'est plus dans la liste : rien n'est changé.",
         ["reference_refuse"] = "Refusé : action réservée à l'éditeur.",
         ["reference_source"] = "Source obligatoire : de 5 à 300 caractères (texte, décret, JO), sans balise (< >).",
+        // Scripts centraux 063 et 064 : pharmacies de garde
+        ["garde_refuse"] = "Refusé : cette action n'est pas permise pour votre compte.",
+        ["garde_pharmacie"] = "Pharmacie inconnue : choisissez-la dans la liste proposée (« Nom · Commune »).",
+        ["garde_ambigue"] = "Plusieurs pharmacies portent ce nom et cette commune : prévenez l'éditeur.",
+        ["garde_zone"] = "Choisissez la zone de la garde (commune ou wilaya de la pharmacie).",
+        ["garde_type"] = "Choisissez le type de garde (nuit, week-end, jour férié).",
+        ["garde_periode"] = "Période invalide : début et fin à renseigner, la fin après le début, 7 jours au plus.",
+        ["garde_passee"] = "Cette garde est déjà terminée : rien n'est inscrit.",
+        ["garde_localisation"] = "Cette pharmacie n'a pas renseigné sa commune (Administration › Réseau d'officines, sur son poste) : elle ne peut pas être inscrite.",
+        ["garde_hors_zone"] = "Cette garde est hors de vos zones de responsable.",
+        ["garde_existe"] = "Cette pharmacie est déjà inscrite pour cette garde (même type, même début).",
+        ["garde_inconnue"] = "Garde introuvable ou déjà retirée : rien n'est changé.",
+        ["garde_terminee"] = "Cette garde est terminée : elle ne se retire plus.",
+        ["gardesresp_refuse"] = "Refusé : action réservée à l'éditeur.",
+        ["gardesresp_compte"] = "Compte inconnu, désactivé ou qui n'est pas un compte titulaire : saisissez l'identifiant exact.",
+        ["gardesresp_zone"] = "Zone inconnue : choisissez-la dans la liste proposée (Wilaya, Daïra ou Commune, avec le code de la wilaya).",
+        ["gardesresp_existe"] = "Ce compte est déjà responsable de cette zone.",
+        ["gardesresp_inconnu"] = "Cette désignation n'existe plus : rien n'est changé.",
+        ["gardeconf_refuse"] = "Refusé : vous n'avez pas le droit « Réseaux d'officines » sur cette officine.",
+        ["gardeconf_inconnue"] = "Cette garde n'est pas (ou plus) une garde de cette officine.",
+        ["gardeconf_terminee"] = "Cette garde est terminée : elle ne se confirme plus.",
+        ["gardeconf_deja"] = "Cette garde est déjà confirmée.",
+        ["gardeimport_refuse"] = "Refusé : action réservée à l'éditeur.",
+        ["gardeimport_organisme"] = "Organisme invalide : de 2 à 200 caractères (DSP, conseil de l'Ordre…), sans balise (< >).",
+        ["gardeimport_format"] = "Fichier illisible : une liste de gardes est attendue.",
+        ["gardeimport_vide"] = "Fichier vide : une ligne d'en-tête, puis une ligne par garde.",
+        ["gardeimport_trop"] = "Trop de lignes : 2 000 au plus par fichier.",
+        ["gardeimport_trop_de_lignes"] = "Trop de lignes : 2 000 au plus par fichier.",
+        ["gardeimport_taille"] = "Fichier trop gros : 512 Ko au plus.",
+        ["gardeimport_encodage"] = "Fichier illisible : enregistrez-le en UTF-8.",
+        ["gardeimport_entete"] = "En-tête invalide : pharmacie ; commune ; zone ; type ; debut ; fin (séparateur « ; » ou « , »).",
+        ["gardeimport_inconnu"] = "Liste introuvable.",
+        ["gardeimport_decide"] = "Cette liste a déjà été publiée ou rejetée.",
+        ["gardeimport_motif"] = "Motif obligatoire : de 3 à 300 caractères, sans balise (< >).",
         // Script central 040 : durée de vie du mot de passe provisoire, import de comptes
         ["session_inactivite"] = "Session fermée après inactivité : reconnectez-vous.",
         ["inactivite_editeur"] = "Durée d'inactivité de l'éditeur invalide : un nombre entier de minutes, de 5 à 60.",
@@ -222,6 +267,12 @@ public static class Messages
         ["import_existe"] = "Rien n'est créé : un identifiant a été pris entre-temps. Déposez le fichier de nouveau pour voir lequel.",
         ["import_erreur"] = "L'import n'a pas abouti : rien n'est créé.",
     };
+
+    /// <summary>
+    /// Statuts d'un code de confirmation refusé par la base (script central 065 : « autre_action » en plus), qui ont leur propre message
+    /// (clé de <see cref="Erreurs"/> du même nom) dans les écrans qui n'ont pas de message propre au statut.
+    /// </summary>
+    public static bool EstStatutCode(string? statut) => statut is "faux" or "autre_action" or "expire" or "epuise" or "aucun";
 
     /// <summary>Script central 040 : statut d'une ligne d'un fichier d'import, affiché dans l'aperçu (et par la console).</summary>
     public static readonly IReadOnlyDictionary<string, string> LignesImport = Pharma.Shared.ImportComptesCsv.LibellesStatuts;
@@ -261,6 +312,9 @@ public static class Messages
         ["entraide_dissous"] = "Départ enregistré : le réseau n'avait plus qu'un membre, il est dissous.",
         // Script central 051
         // Script central 052
+        ["rs4_limites"] = "Limites enregistrées : elles s'appliquent aux prochaines recherches.",
+        ["rs4_active"] = "Recherche dans les réseaux ACTIVÉE : les officines relevées par leur poste peuvent chercher dans leurs réseaux par défaut et d'entraide (limites par défaut ci-dessous).",
+        ["rs4_desactive"] = "Recherche dans les réseaux désactivée : le serveur central refuse de nouveau toute recherche hors groupe du titulaire et les postes n'affichent plus rien.",
         ["nomrefuse_ajoute"] = "Nom ajouté : tout nouvel intitulé de réseau d'entraide qui le contient est refusé. Les réseaux existants ne changent pas.",
         ["nomrefuse_retire"] = "Nom retiré de la liste.",
         ["reference_publiee"] = "Nouvelle version de la référence publiée : les écarts des officines sont recomparés à leur prochain envoi ; les refus mémorisés tombent.",
@@ -276,6 +330,15 @@ public static class Messages
         // Script central 060
         ["faute_ok"] = "Demande transmise à l'éditeur ; le vote ne s'ouvrira que si la faute est prouvée.",
         ["fautediteur_ok"] = "Décision enregistrée.",
+        // Scripts centraux 063 et 064
+        ["garde_ajoutee"] = "Garde inscrite au tableau : le titulaire de la pharmacie la confirme dans ses écrans (Gardes).",
+        ["garde_retiree"] = "Garde retirée du tableau.",
+        ["gardesresp_designe"] = "Responsable de zone désigné : il saisit le tableau de garde de sa zone.",
+        ["gardesresp_retire"] = "Responsable retiré : il ne saisit plus le tableau de cette zone.",
+        ["gardeconf_ok"] = "Garde confirmée : le poste de l'officine l'affiche comme confirmée.",
+        ["gardeimport_depose"] = "Liste déposée : rien n'est publié tant que l'éditeur ne l'a pas contrôlée. Chaque ligne a son jugement ci-dessous.",
+        ["gardeimport_publie"] = "Liste publiée : les lignes valides sont inscrites au tableau (chaque officine les confirme) ; les autres restent au lot avec leur motif.",
+        ["gardeimport_rejete"] = "Liste rejetée : rien n'est inscrit au tableau.",
     };
 
     public static string? Erreur(string? cle) => cle is not null && Erreurs.TryGetValue(cle, out var m) ? m : null;
@@ -606,7 +669,7 @@ public static class ActionsEcrans
         {
             var (statut, _) = await depot.ProposerReferentielAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Referentiel, code), ctx.RequestAborted);
             var cle = Messages.Erreurs.ContainsKey("referentiel_" + statut) ? "referentiel_" + statut
-                : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "referentiel_refuse";
+                : Messages.EstStatutCode(statut) ? statut : "referentiel_refuse";
             return Results.Redirect(statut == "ok"
                 ? $"/mes-officines/{officine}/referentiels?ok=referentiel_propose"
                 : $"/mes-officines/{officine}/referentiels?erreur={cle}");
@@ -669,7 +732,7 @@ public static class ActionsEcrans
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
             var statut = await depot.EditeurDeciderFauteAsync(ctx.EmpreinteJeton()!, faute, decision, texte?.Trim(), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
-            var cle = Messages.Erreurs.ContainsKey("fautediteur_" + statut) ? "fautediteur_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "fautediteur_faute";
+            var cle = Messages.Erreurs.ContainsKey("fautediteur_" + statut) ? "fautediteur_" + statut : Messages.EstStatutCode(statut) ? statut : "fautediteur_faute";
             return Results.Redirect(statut == "ok" ? "/fautes-reseau?ok=fautediteur_ok" : $"/fautes-reseau?erreur={cle}");
         }).RequireRateLimiting("code");
 
@@ -680,7 +743,7 @@ public static class ActionsEcrans
             // Revue I2 : comme les autres actions de l'éditeur, le rôle est revérifié ici (en plus du contrôle d'accès et de la base)
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
             var statut = await depot.EditeurDeciderDossierAsync(ctx.EmpreinteJeton()!, dossier, decision, texte?.Trim(), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
-            var cle = Messages.Erreurs.ContainsKey("dossierreseau_" + statut) ? "dossierreseau_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "dossierreseau_dossier";
+            var cle = Messages.Erreurs.ContainsKey("dossierreseau_" + statut) ? "dossierreseau_" + statut : Messages.EstStatutCode(statut) ? statut : "dossierreseau_dossier";
             return Results.Redirect(statut == "ok" ? "/dossiers-reseau?ok=dossierreseau_decide" : $"/dossiers-reseau?erreur={cle}");
         }).RequireRateLimiting("code");
 
@@ -750,6 +813,8 @@ public static class ActionsEcrans
         ActionsEnvoiCodes.Mapper(g);
         // Script central 052 : noms refusés des réseaux d'entraide, référence des référentiels (éditeur)
         ActionsReseauEditeur.Mapper(g);
+        // Scripts centraux 063 et 064 : pharmacies de garde (responsable de zone ou éditeur ; confirmation par le titulaire de l'officine)
+        ActionsGardes.Mapper(g);
         // Script central 038 : remise à zéro du mot de passe d'un autre compte, éditeur seulement
         ActionsEnvoiCodes.MapperRemise(g);
     }
@@ -818,22 +883,22 @@ public static class ActionsEcrans
 
     /// <summary>Script central 053 : statut d'un vote ou d'une plainte → clé du message (code de confirmation compris).</summary>
     private static string CleVote(string? statut) =>
-        Messages.Erreurs.ContainsKey("vote_" + statut) ? "vote_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "vote_refuse";
+        Messages.Erreurs.ContainsKey("vote_" + statut) ? "vote_" + statut : Messages.EstStatutCode(statut) ? statut : "vote_refuse";
 
     /// <summary>Script central 060 : statut d'une demande pour faute grave (membre) → clé du message (code de confirmation compris).</summary>
     private static string CleFaute(string? statut) =>
-        Messages.Erreurs.ContainsKey("faute_" + statut) ? "faute_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "faute_refuse";
+        Messages.Erreurs.ContainsKey("faute_" + statut) ? "faute_" + statut : Messages.EstStatutCode(statut) ? statut : "faute_refuse";
 
     private static string ClePlainte(string? statut) =>
-        Messages.Erreurs.ContainsKey("plainte_" + statut) ? "plainte_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "plainte_refuse";
+        Messages.Erreurs.ContainsKey("plainte_" + statut) ? "plainte_" + statut : Messages.EstStatutCode(statut) ? statut : "plainte_refuse";
 
     /// <summary>Script central 049 : statut d'une décision sur les réseaux d'entraide → clé du message (code de confirmation compris).</summary>
     private static string CleEntraide(string? statut) =>
-        Messages.Erreurs.ContainsKey("entraide_" + statut) ? "entraide_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "entraide_refuse";
+        Messages.Erreurs.ContainsKey("entraide_" + statut) ? "entraide_" + statut : Messages.EstStatutCode(statut) ? statut : "entraide_refuse";
 
     /// <summary>Script central 047 : statut d'une décision sur les réseaux → clé du message (code de confirmation compris).</summary>
     private static string CleReseau(string? statut) =>
-        Messages.Erreurs.ContainsKey("reseau_" + statut) ? "reseau_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "reseau_refuse";
+        Messages.Erreurs.ContainsKey("reseau_" + statut) ? "reseau_" + statut : Messages.EstStatutCode(statut) ? statut : "reseau_refuse";
 
     /// <summary>
     /// Tire un code, garde son empreinte HMAC en base, l'envoie sur le canal du réglage (lot S7.6) ; rend null ou la clé du message
@@ -859,7 +924,8 @@ public static class ActionsEcrans
             return (refus ?? ChoixEnvoiCodes.RefusIncomplet, null);
         }
         var code = CodesSecondFacteur.Tirer();
-        var (statut, destinataire) = await depot.CreerCodeAsync(empreinteJeton, ActionsCode.ObjetBase(action), codes.Empreinte(ActionsCode.ObjetEmpreinte(action), code)!, envoi.Canal, ct);
+        var (statut, destinataire) = await depot.CreerCodeAsync(empreinteJeton, ActionsCode.ObjetBase(action), codes.Empreinte(ActionsCode.ObjetEmpreinte(action), code)!, envoi.Canal,
+            action == ActionsCode.Connexion ? null : action, ct);
         if (statut is "trop_de_codes" or "sans_contact" or "session") return (CleRefusCode(statut, envoi.Canal), null);
         if (statut != "envoye" || destinataire is null) return ("envoi", null);
         // Code créé : l'envoi et sa trace ne dépendent plus de la requête du navigateur (délai propre de 30 s au plus)

@@ -14,7 +14,7 @@ exact, tenu à jour jusqu'au dernier script (le script de création refuse de d�
 | Script | Utilisé ? | Rôle |
 |---|---|---|
 | `scripts\mep\creer_base_officine.ps1` | **Oui, une fois** | Lance à lui seul, dans l'ordre, les six fichiers ci-dessous, puis vérifie (rôles, comptages, droits des journaux) |
-| `database\init\schema.sql` | Oui (par le script) | Toute la structure, équivaut aux scripts 001 à 175 |
+| `database\init\schema.sql` | Oui (par le script) | Toute la structure, équivaut aux scripts 001 à 189 |
 | `database\init\fuseau_horaire.sql` | Oui (par le script) | Fuseau Africa/Algiers de la base (absent d'un dump de schéma) |
 | `database\init\seed_referentiel.sql` | Oui (par le script) | Référentiel de départ (wilayas et régions, daïras, communes, rôles, taux de TVA…) |
 | `database\init\111b_roles_integrite.sql` | Oui (par le script) | Séparation des rôles, journaux protégés |
@@ -31,12 +31,14 @@ exact, tenu à jour jusqu'au dernier script (le script de création refuse de d�
 ## 1 bis. Scripts copiés en officine : le dossier `scripts` de la livraison (lot P1 bis, 2026-11-27)
 
 En officine, on copie **`<dossier de livraison>\scripts`**, jamais le dossier `scripts` du dépôt. `creer_livraison.ps1` n'y met que
-22 fichiers, sans leurs commentaires :
+21 fichiers, sans leurs commentaires (depuis le 2026-11-29, les scripts d'officine ne portent plus leur logique : ils appellent `Tracodex.Api.exe outil <commande>`, protection-du-code.md § 10.8) :
 
 | Dossier de la livraison | Scripts |
 |---|---|
 | `scripts\` | `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1`, `garde_script.ps1` (garde commune : contrôle le manifeste signé et l'empreinte du script avant exécution, lot S2), `verifier_livraison.ps1` (contrôle de la livraison avant et après installation, `-Proteger` pour la lecture seule) |
-| `scripts\mep\` | `creer_base_officine.ps1`, `mettre_a_jour_base_officine.ps1`, `outils_mep.ps1`, `creer_dossier_journaux.ps1` (dossier commun des journaux `C:\Logs\PharmaOfficine` et ses droits, 2026-11-28), `migrer-secrets-serveur.ps1` (clé des jetons, clé entre serveurs `InterServeurs__Cle` si elle existe en variable, et chaîne de connexion : des variables machine vers le fichier protégé `secrets-serveur.dat`, puis retrait des variables ; 2026-11-29), `passer-api-compte-service.ps1` (service de l'API sous `NT SERVICE\PharmaOfficine API` avec les droits des dossiers de données et de journaux et le droit de lecture seule sur le fichier de la clé de l'offre ; `-Annuler` remet LocalSystem et retire ce droit de lecture ; 2026-11-29) |
+| `scripts\mep\` | `creer_base_officine.ps1`, `mettre_a_jour_base_officine.ps1`, `creer_dossier_journaux.ps1` (dossier commun des journaux `C:\Logs\Tracodex` et ses droits, 2026-11-28), `migrer-secrets-serveur.ps1` (clé des jetons, clé entre serveurs `InterServeurs__Cle` si elle existe en variable, et chaîne de connexion : des variables machine vers le fichier protégé `secrets-serveur.dat`, puis retrait des variables ; 2026-11-29), `passer-api-compte-service.ps1` (service de l'API sous `NT SERVICE\Tracodex API` avec les droits des dossiers de données et de journaux et le droit de lecture seule sur le fichier de la clé de l'offre ; `-Annuler` remet LocalSystem et retire ce droit de lecture ; 2026-11-29) |
+| `scripts\` | `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1` |
+| `scripts\mep\` | `creer_base_officine.ps1`, `mettre_a_jour_base_officine.ps1`, `creer_dossier_journaux.ps1` (dossier commun des journaux `C:\Logs\Tracodex` et ses droits, 2026-11-28), `migrer-secrets-serveur.ps1` (clé des jetons, clé entre serveurs `InterServeurs__Cle` si elle existe en variable, et chaîne de connexion : des variables machine vers le fichier protégé `secrets-serveur.dat`, puis retrait des variables ; 2026-11-29), `passer-api-compte-service.ps1` (service de l'API sous `NT SERVICE\Tracodex API` avec les droits des dossiers de données et de journaux et le droit de lecture seule sur le fichier de la clé de l'offre, plus la lecture et l'usage dans le descripteur de sécurité de la clé par `Tracodex.Api.exe --autoriser-cle-serveur "<compte>"` (paramètre `-DossierApi`) ; `-Annuler` remet LocalSystem et retire ces deux droits (`--retirer-cle-serveur`) ; 2026-11-29) |
 | `scripts\second-serveur\` | les dix scripts du 2e serveur (`commun.ps1` compris) |
 
 **Jamais livrés** : `scripts\dev\*`, `scripts\paquet\*`, `initialiser_base_locale.ps1`, `creer_paquet_essai.ps1`, `creer_livraison.ps1`,
@@ -76,7 +78,7 @@ se lancent avec `-DossierDepot` et `-DossierMigration` pointant sur le dossier p
 | **2e serveur** (parcours C) | `scripts\second-serveur\` : `preparer-principal.ps1`, `ouvrir-port-base.ps1`, `initialiser-second-serveur.ps1`, `partager-ged.ps1`, `autoriser-lecture-copie-ged.ps1`, `copier-ged.ps1`, `verifier-second-serveur.ps1` (`commun.ps1` : fonctions communes) ; `basculer-second-serveur.ps1` seulement pour la bascule **manuelle** (F3) ; `remettre-en-second.ps1` au retour du PC réparé (F4). Voir [procedure-deux-serveurs.md](procedure-deux-serveurs.md) et [promotion-serveurs.md](promotion-serveurs.md) |
 | **PC de secours** (parcours D) | `scripts\basculer-pc-secours.ps1`, seulement en cas de panne (F2) |
 | **Restauration** (F1) | `scripts\restaurer_pharmacie.ps1` |
-| **Serveur central** (parcours E) | `scripts\mep\creer_base_centrale.ps1` et `database\cloud\001` au dernier (061 à ce jour) |
+| **Serveur central** (parcours E) | `scripts\mep\creer_base_centrale.ps1` et `database\cloud\001` au dernier (065 à ce jour) |
 
 ## 5. Inventaire complet des scripts de la branche `develop`
 
@@ -145,6 +147,10 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/cloud/059_reseau_corrections_votes_plaintes.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `058` |
 | `database/cloud/060_reseau_groupe_confirme_faute_grave.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `059` |
 | `database/cloud/061_reseau_poste_mes_reseaux.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `060` ; fonction de lecture seule, aucune table |
+| `database/cloud/062_reseau_rs4_zone_entraide.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `061` ; recherche dans les réseaux par défaut et d'entraide (RS4), **installée DÉSACTIVÉE** (interrupteur « RS4 activé » faux, changé par l'éditeur depuis ses écrans avec un code) ; fonctions des postes accordées à l'API des postes, fonctions de l'éditeur aux écrans |
+| `database/cloud/063_pharmacies_de_garde.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `061` ; tables du tableau de garde, fonctions des écrans et de lecture du poste |
+| `database/cloud/064_gardes_import_liste_officielle.sql` | Serveur central seulement ; après `063` ; import d'une liste officielle de gardes, contrôlée par l'éditeur |
+| `database/cloud/065_code_autre_action.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `065` ; colonne `code_second_facteur.action_code`, statut `autre_action` des codes de confirmation |
 | `database/cloud/045_reseau_disponibilite.sql` | Serveur central seulement (lancé par `creer_base_centrale.ps1`, ou suite rejouée à sa mise à jour) ; après `002` régénéré et `036` repassés |
 | `database/cloud/tests/001_base_centrale_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/003_chargement_complet_officine_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
@@ -206,7 +212,12 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/cloud/tests/059_reseau_corrections_votes_plaintes_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/060_reseau_groupe_confirme_faute_grave_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
 | `database/cloud/tests/061_reseau_poste_mes_reseaux_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
-| `database/cloud/retour/045_…` à `061_…` (`*_retour.sql`) | Jamais lancés par un outil : retours arrière du serveur central, à passer seuls, du dernier au premier, après sauvegarde (voir `database/cloud/README.md`) |
+| `database/cloud/tests/062_reseau_rs4_zone_entraide_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
+| `database/cloud/retour/045_…` à `062_…` (`*_retour.sql`) | Jamais lancés par un outil : retours arrière du serveur central, à passer seuls, du dernier au premier, après sauvegarde (voir `database/cloud/README.md`) |
+| `database/cloud/tests/063_pharmacies_de_garde_tests.sql` et `064_gardes_import_liste_officielle_tests.sql` | Jamais en production : tests du serveur central, sur une base d'essai |
+| `database/cloud/retour/045_…` à `064_…` (`*_retour.sql`) | Jamais lancés par un outil : retours arrière du serveur central, à passer seuls, du dernier au premier, après sauvegarde (voir `database/cloud/README.md`) |
+| `database/cloud/tests/065_code_autre_action_tests.sql` | Jamais en production : test du serveur central, sur une base d'essai |
+| `database/cloud/retour/045_…` à `065_…` (`*_retour.sql`) | Jamais lancés par un outil : retours arrière du serveur central, à passer seuls, du dernier au premier, après sauvegarde (voir `database/cloud/README.md`) |
 | `database/data/900_donnees_demo.sql` | Jamais en production : données fictives de démonstration |
 | `database/data/901_complement_sintrom.sql` | Jamais en production : données fictives de démonstration |
 | `database/data/902_emplacements_demo.sql` | Jamais en production : données fictives de démonstration |
@@ -388,12 +399,16 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/migration/167_postes_autorises.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/168_controle_reception_abandonnee.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/169_contenance_contenant_seul_pilulier.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
+| `database/migration/187_bascule_saut_sequences.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
+| `database/migration/188_notification_sujet_second_serveur.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
+| `database/migration/189_bascule_rapport.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/170_pret_paiement_partiel_remboursement_anticipe.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/171_taux_tva_liste.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/172_activation_offre.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/173_remise_nulle_hors_controle.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/174_postes_preuve_exigee.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
 | `database/migration/175_remise_medicament_au_controle.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) |
+| `database/migration/186_jetons_revoques.sql` | Mise à jour : rejoué par `mettre_a_jour_base_officine.ps1` (pas à l'installation : inclus dans `schema.sql`) ; table `jeton_revoque` (jetons révoqués à la déconnexion, copiée sur le 2e serveur par la réplication) |
 | `database/migration/retour/162_deconnexion_inactivite_defaut_15_minutes_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/163_serveur_ecarte_lecture_seule_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/163b_droit_identifiant_base_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
@@ -404,12 +419,16 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/migration/retour/167_postes_autorises_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/168_controle_reception_abandonnee_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/169_contenance_contenant_seul_pilulier_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
+| `database/migration/retour/187_bascule_saut_sequences_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
+| `database/migration/retour/188_notification_sujet_second_serveur_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
+| `database/migration/retour/189_bascule_rapport_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/170_pret_paiement_partiel_remboursement_anticipe_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/171_taux_tva_liste_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/172_activation_offre_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/173_remise_nulle_hors_controle_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/174_postes_preuve_exigee_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
 | `database/migration/retour/175_remise_medicament_au_controle_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident |
+| `database/migration/retour/186_jetons_revoques_retour.sql` | Jamais en production : retour arrière, seulement sur décision après un incident (remettre d'abord la version précédente de l'API) |
 | `database/tests/101b_suppression_num_facture_chifa_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/111_integrite_hachage_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/117_registre_renforce_tests.sql` | Jamais en production : test, sur une base d'essai |
@@ -459,12 +478,16 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `database/tests/167_postes_autorises_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/168_controle_reception_abandonnee_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/169_contenance_contenant_seul_pilulier_tests.sql` | Jamais en production : test, sur une base d'essai |
+| `database/tests/187_bascule_saut_sequences_tests.sql` | Jamais en production : test, sur une base d'essai |
+| `database/tests/188_notification_sujet_second_serveur_tests.sql` | Jamais en production : test, sur une base d'essai |
+| `database/tests/189_bascule_rapport_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/170_pret_paiement_partiel_remboursement_anticipe_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/171_taux_tva_liste_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/172_activation_offre_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/173_remise_nulle_hors_controle_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/174_postes_preuve_exigee_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/175_remise_medicament_au_controle_tests.sql` | Jamais en production : test, sur une base d'essai |
+| `database/tests/186_jetons_revoques_tests.sql` | Jamais en production : test, sur une base d'essai |
 | `database/tests/rejeu_complet.ps1` | Jamais en production : test, sur une base d'essai |
 | `deploy/demo/docker-compose.yml` | Jamais en production : démonstration cloud (Docker) |
 | `deploy/demo/init/10_base_officine.sh` | Jamais en production : démonstration cloud (Docker) |
@@ -496,3 +519,28 @@ non attribués (voulu : [base-de-donnees.md](base-de-donnees.md)).
 | `scripts/second-serveur/preparer-principal.ps1` | 2e serveur : installation (sur le principal) et retour F4 |
 | `scripts/second-serveur/remettre-en-second.ps1` | 2e serveur : incident F4, retour du PC réparé comme 2e serveur |
 | `scripts/second-serveur/verifier-second-serveur.ps1` | 2e serveur : contrôle après installation et après chaque intervention |
+
+## Scripts livrés : une ligne d'appel de l'outil compilé (décision du titulaire du 2026-11-29)
+
+Le texte des scripts livrés ne montre plus la logique d'installation et d'exploitation : le `.ps1` garde son aide, ses paramètres et une ligne qui appelle
+`Tracodex.Api.exe outil <commande>` (code dans `src/Pharma.Outils`, obfusqué avec l'API). Mêmes paramètres, mêmes sorties, mêmes codes de retour ; **`-WhatIf`** est transmis
+(l'outil affiche « Simulation (-WhatIf) : … » à la place du message de PowerShell). `mep\outils_mep.ps1` n'est plus livré (il reste dans le dépôt pour `creer_base_centrale.ps1`).
+
+| Script livré | Commande de l'outil (`Tracodex.Api.exe outil <commande>`) | Code |
+|---|---|---|
+| `mep\creer_base_officine.ps1` | `creer_base_officine` | `src/Pharma.Outils/CreerBaseOfficine.cs` |
+| `mep\mettre_a_jour_base_officine.ps1` | `mettre_a_jour_base_officine` | `src/Pharma.Outils/MettreAJourBaseOfficine.cs` |
+| `sauvegarde_pharmacie.ps1` | `sauvegarde_pharmacie` | `src/Pharma.Outils/CommandesSauvegarde.cs` |
+| `restaurer_pharmacie.ps1` | `restaurer_pharmacie` | `src/Pharma.Outils/CommandesSauvegarde.cs` |
+| `mep\migrer-secrets-serveur.ps1` | `migrer-secrets-serveur` | `src/Pharma.Outils/CommandesSysteme.cs` |
+| `mep\passer-api-compte-service.ps1` | `passer-api-compte-service` | `src/Pharma.Outils/PasserApiCompteService.cs` |
+| `mep\creer_dossier_journaux.ps1` | `creer_dossier_journaux` | `src/Pharma.Outils/CommandesSysteme.cs` |
+| `basculer-pc-secours.ps1` | `basculer-pc-secours` | `src/Pharma.Outils/BasculerPcSecours.cs` |
+| `verifier_livraison.ps1 -Proteger` (le contrôle du manifeste reste dans la garde) | `droits_livraison` | `src/Pharma.Outils/VerifierLivraison.cs`, `DroitsLivraison.cs` |
+
+Restent en PowerShell lisible (liste fermée, contrôlée par `ScriptsLivraisonTests.RestentEnPowerShell`) : `garde_script.ps1` et le contrôle de `verifier_livraison.ps1`
+(la garde du manifeste doit s'exécuter avant tout et ne peut pas dépendre de l'outil qu'elle protège), `certificat_https.ps1` (magasin de certificats et liaison HTTPS,
+**pas encore converti**) et les dix scripts de `second-serveur\` (**pas encore convertis**). Ils gardent leur protection d'avant (manifeste signé, garde, lecture limitée).
+
+Nouveauté : `verifier_livraison.ps1 -Proteger` pose aussi les droits du dossier `scripts` (SYSTEM, Administrateurs et compte du service seulement) ; paramètres facultatifs
+`-ServiceApi` (défaut « Tracodex API ») et `-CompteService`.

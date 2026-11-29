@@ -30,7 +30,7 @@ public interface ILecteurEtatCentral
 }
 
 /// <summary>
-/// Lecture de la page d'état de développement (connexion PHARMA_CLOUD_ETAT_CONNEXION, rôle pharma_cloud_etat du script 029) : SELECT
+/// Lecture de la page d'état de développement (connexion TRACODEX_CENTRAL_ETAT_CONNEXION, rôle pharma_cloud_etat du script 029) : SELECT
 /// paramétrés seulement, transaction en lecture seule, tables techniques seulement (jamais une table miroir, jamais un contenu de lot,
 /// jamais un code d'activation ni son empreinte). Pour les tables cloisonnées, l'officine courante est posée dans chaque transaction
 /// (set_config('app.officine_id', …, true)), comme DepotCentral : la RLS s'applique, elle n'est jamais contournée. La connexion est

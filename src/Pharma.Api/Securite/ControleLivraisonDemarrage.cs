@@ -51,7 +51,7 @@ public static class ControleLivraisonDemarrage
             Console.WriteLine($"Livraison : {resultat.Resume()}{(resultat.Essai ? " LIVRAISON D'ESSAI (clé de test) : ne se livre pas en officine." : "")}");
             foreach (var d in dossiers)
             {
-                try { FichiersProteges.LectureSeuleDossier(Path.Combine(racine, d)); }
+                try { PoserDroits(Path.Combine(racine, d), d); }
                 catch (Exception e) when (e is UnauthorizedAccessException or IOException)
                 {
                     Console.WriteLine($"Livraison : droits en lecture seule non posés sur {d} (compte sans droit d'administrateur).");
@@ -65,6 +65,13 @@ public static class ControleLivraisonDemarrage
         EcrireJournal(configuration, dossierPharma, message);
         return 1;
     }
+
+    /// <summary>
+    /// Dossier « scripts » : SYSTEM, Administrateurs et compte de l'API seulement (aucun accès pour les utilisateurs, décision du 2026-11-29) ;
+    /// les autres dossiers livrés : lecture et exécution pour les utilisateurs, contrôle total pour SYSTEM et les administrateurs.
+    /// </summary>
+    internal static void PoserDroits(string dossier, string nom) =>
+        Pharma.Outils.DroitsLivraison.Appliquer(dossier, Pharma.Outils.DroitsLivraison.PourDossier(nom, Pharma.Outils.DroitsLivraison.CompteDuProcessus()));
 
     private static void EcrireJournal(IConfiguration configuration, string dossierPharma, string message)
     {

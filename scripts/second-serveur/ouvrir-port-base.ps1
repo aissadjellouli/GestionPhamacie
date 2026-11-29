@@ -35,7 +35,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
-$NomRegle = "PharmaOfficine PostgreSQL 5432 (2e serveur)"   # nom fixe : la règle est retrouvée et remplacée à chaque lancement
+$NomRegle = "Tracodex PostgreSQL 5432 (2e serveur)"   # nom fixe : la règle est retrouvée et remplacée à chaque lancement
 
 # Une seule adresse IPv4, unicast : refuse plage, masque, liste, « Any », 0.0.0.0, boucle locale, diffusion, multicast
 $ip = $null

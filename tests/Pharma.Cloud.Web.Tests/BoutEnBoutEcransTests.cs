@@ -82,14 +82,14 @@ public class BoutEnBoutEcransTests
         var codes = new CodesSecondFacteur();
         var j1 = Jetons.Nouveau();
         Assert.Equal("code_attendu", await depot.FinConnexionAsync(compte, true, Jetons.Empreinte(j1), ct));
-        Assert.Equal("envoye", (await depot.CreerCodeAsync(Jetons.Empreinte(j1), "connexion", codes.Empreinte("connexion", "111111")!, "fichier", ct)).Statut);
+        Assert.Equal("envoye", (await depot.CreerCodeAsync(Jetons.Empreinte(j1), "connexion", codes.Empreinte("connexion", "111111")!, "fichier", null, ct)).Statut);
         var j2 = Jetons.Nouveau();
         Assert.Equal("faux", (await depot.ValiderCodeConnexionAsync(Jetons.Empreinte(j1), codes.Empreinte("connexion", "222222"), Jetons.Empreinte(j2), ct)).Statut);
         Assert.Equal(("ok", "ouverte"), await depot.ValiderCodeConnexionAsync(Jetons.Empreinte(j1), codes.Empreinte("connexion", "111111"), Jetons.Empreinte(j2), ct));
         Assert.Equal("session", (await depot.ValiderCodeConnexionAsync(Jetons.Empreinte(j1), codes.Empreinte("connexion", "111111"), Jetons.Empreinte(Jetons.Nouveau()), ct)).Statut);
         var j3 = Jetons.Nouveau();
         await depot.FinConnexionAsync(compte, true, Jetons.Empreinte(j3), ct);
-        await depot.CreerCodeAsync(Jetons.Empreinte(j3), "connexion", codes.Empreinte("connexion", "333333")!, "fichier", ct);
+        await depot.CreerCodeAsync(Jetons.Empreinte(j3), "connexion", codes.Empreinte("connexion", "333333")!, "fichier", null, ct);
         await b.ExecuterAsync("UPDATE code_second_facteur SET cree_le = now() - interval '10 minutes', expire_le = now() - interval '1 second' WHERE utilise_le IS NULL AND annule_le IS NULL");
         Assert.Equal("expire", (await depot.ValiderCodeConnexionAsync(Jetons.Empreinte(j3), codes.Empreinte("connexion", "333333"), Jetons.Empreinte(Jetons.Nouveau()), ct)).Statut);
 

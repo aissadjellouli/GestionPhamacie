@@ -46,7 +46,7 @@ public class PareFeuBaseSecondServeurTests
     public void Nom_de_regle_fixe_et_remplacement_sans_doublon()
     {
         var script = Script();
-        Assert.Contains("$NomRegle = \"PharmaOfficine PostgreSQL 5432 (2e serveur)\"", script);
+        Assert.Contains("$NomRegle = \"Tracodex PostgreSQL 5432 (2e serveur)\"", script);
         Assert.Contains("Get-NetFirewallRule -DisplayName $NomRegle", script);
         Assert.Contains("Remove-NetFirewallRule", script);
         Assert.True(script.IndexOf("Remove-NetFirewallRule", StringComparison.Ordinal) < script.IndexOf("New-NetFirewallRule", StringComparison.Ordinal),

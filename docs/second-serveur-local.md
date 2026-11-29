@@ -10,8 +10,8 @@ Règles métier correspondantes : [regles-metier.md](regles-metier.md) (« Répl
 | Élément | Principal | 2e serveur (local) |
 |---|---|---|
 | PostgreSQL | instance de développement, port **5432** (service `postgresql-x64-18`) | seconde instance, port **5433**, dossier `C:\MesAtlassian\pg-second-serveur`, démarrée par `pg_ctl` (aucun service Windows) |
-| API | 5080 / 5081 (Visual Studio) | **5082**, lancée par `dotnet Pharma.Api.dll` |
-| Données de l'API (GED, journaux, Chifa) | `C:\ProgramData\PharmaOfficine` | `C:\MesAtlassian\pg-second-serveur-api` |
+| API | 5080 / 5081 (Visual Studio) | **5082**, lancée par `dotnet Tracodex.Api.dll` |
+| Données de l'API (GED, journaux, Chifa) | `C:\ProgramData\Tracodex` | `C:\MesAtlassian\pg-second-serveur-api` |
 | Secret de réplication | — | `C:\MesAtlassian\pg-second-serveur-secret\pgpass.conf` (réservé au compte Windows) |
 
 Les scripts de `scripts/second-serveur/` n'ont pas été utilisés tels quels : ils attendent deux PC (adresses IPv4, services
@@ -183,7 +183,7 @@ $cs = (Get-Content src\Pharma.Api\appsettings.Development.json -Raw | ConvertFro
 $env:ConnectionStrings__Pharmacie = $cs -replace 'Port=5432', 'Port=5433'
 $env:ASPNETCORE_ENVIRONMENT = 'Development'; $env:Urls = 'http://localhost:5082'
 $env:Donnees__Racine = $r; $env:Ged__Dossier = "$r\GED"; $env:Journaux__Dossier = "$r\Journaux"; $env:Chifa__DossierExport = "$r\Chifa"
-Start-Process dotnet -ArgumentList 'Pharma.Api.dll' -WorkingDirectory (Resolve-Path $out) -WindowStyle Hidden `
+Start-Process dotnet -ArgumentList 'Tracodex.Api.dll' -WorkingDirectory (Resolve-Path $out) -WindowStyle Hidden `
     -RedirectStandardOutput "$r\console.log" -RedirectStandardError "$r\console-erreurs.log"
 ```
 
@@ -207,7 +207,7 @@ Constats :
 
 - `GET http://localhost:5082/api/healthcheck` : 200 ;
 - journal : « Serveur ADH déclaré principal (API 2026.11) », « Alertes générées ou mises à jour : 114 », aucun avertissement ni erreur ;
-- journal de l'API principale (`C:\ProgramData\PharmaOfficine\Journaux`) non touché.
+- journal de l'API principale (`C:\ProgramData\Tracodex\Journaux`) non touché.
 
 ## 9. Pas encore essayé
 
@@ -217,7 +217,7 @@ Constats :
 
 ## 10. Retrait complet
 
-1. Arrêter l'API 5082 (processus `dotnet Pharma.Api.dll` lancé depuis `C:\MesAtlassian\pg-second-serveur-api\bin`).
+1. Arrêter l'API 5082 (processus `dotnet Tracodex.Api.dll` lancé depuis `C:\MesAtlassian\pg-second-serveur-api\bin`).
 2. `pg_ctl stop -D C:\MesAtlassian\pg-second-serveur -m fast`.
 3. Vérifier qu'aucun slot ne reste sur le 5432 : `SELECT slot_name FROM pg_replication_slots;` (sinon `pg_drop_replication_slot`).
 4. Supprimer le rôle : `DROP ROLE pharma_replication;` (par `pharma_app` CREATEROLE ou `postgres`).
@@ -287,7 +287,7 @@ Consigner les durées et les constats dans cette section après l'essai. Critèr
 ou une vente perdue au scénario 7. **Joué le 2026-11-25 : résultats au § 17.**
 
 ## 13. Clé des jetons commune et signature entre serveurs (vague 2, lot V2-2)
-- Les deux API doivent avoir la **même** clé des jetons (`Jwt:Cle`, fichier protégé `secrets-serveur.dat` ; en développement, la variable `Jwt__Cle` reste lue). Sur un seul PC (deux instances) la variable est naturellement commune ; sur deux PC, `scripts/second-serveur/initialiser-second-serveur.ps1` exige `-EmpreinteJetonPrincipal` (affichée par `Pharma.Api.exe --empreinte-jeton` sur le principal), saisit la clé masquée, refuse de continuer si l'empreinte diffère, puis l'enregistre dans le fichier protégé (`Pharma.Api.exe --definir-secret Jwt:Cle`).
+- Les deux API doivent avoir la **même** clé des jetons (`Jwt:Cle`, fichier protégé `secrets-serveur.dat` ; en développement, la variable `Jwt__Cle` reste lue). Sur un seul PC (deux instances) la variable est naturellement commune ; sur deux PC, `scripts/second-serveur/initialiser-second-serveur.ps1` exige `-EmpreinteJetonPrincipal` (affichée par `Tracodex.Api.exe --empreinte-jeton` sur le principal), saisit la clé masquée, refuse de continuer si l'empreinte diffère, puis l'enregistre dans le fichier protégé (`Tracodex.Api.exe --definir-secret Jwt:Cle`).
 - Les routes `/api/inter-serveurs/*` n'existent que si `SecondServeur:AutreServeur` est réglé (sinon 404). L'appel doit venir de l'adresse déclarée de l'autre serveur (réseau privé) et être signé (HMAC dérivé de `InterServeurs:Cle`, secret distinct de la clé des jetons depuis le 2026-11-29 ; tant qu'il est absent, dérivé de `Jwt:Cle` avec un avertissement au journal ; même valeur sur les deux serveurs : `initialiser-second-serveur.ps1 -EmpreinteCleInterServeursPrincipal`). L'API de l'autre serveur est jointe en `https://<AutreServeur>:5443` ; réglage `SecondServeur:AutreServeurApi` (URL https) pour une autre adresse ou un autre port.
 - Fenêtre d'horloge : `SecondServeur:Bascule:FenetreSignatureSecondes` (60 par défaut, 30 à 300). Deux PC dont les horloges diffèrent de plus d'une minute ne se reconnaissent pas : synchroniser l'heure Windows.
 - Sur un seul PC, l'essai de la signature se fait en réglant `SecondServeur:AutreServeur` sur `127.0.0.1` (adresse de boucle locale admise) : attention, l'API verrait alors sa propre base comme « l'autre principal » (voir plus haut) ; l'essai complet reste réservé à la vague 2 (lot V2-8).
@@ -308,8 +308,8 @@ slot `second_serveur`, `application_name=second_serveur`) démarrée en 5433 par
 `https://localhost:5445` (base 5432), API 2e serveur en `5082` + `5446` (copie 5433), lancées par `lancer-api.ps1` (relance sur le code de sortie 10,
 comme le service Windows) ; même `Jwt:Cle` tirée au sort ; `SecondServeur:AutreServeur` = `localhost:<port PostgreSQL>` (le « :port » est
 accepté) et `SecondServeur:AutreServeurApi` en https ; `Donnees:Racine` propre à chaque API ; la clé `Urls` d'`appsettings.json` l'emporte sur
-`ASPNETCORE_URLS` : variable `Urls`. Poste d'essai : `PHARMA_API=5083`, `poste.json` (`PHARMA_POSTE_REGLAGES`) avec `AdresseApiSecours=5082`,
-identité dans `PHARMA_POSTE_IDENTITE`, moteur web propre (`WEBVIEW2_USER_DATA_FOLDER`). Droit `166b` donné par le titulaire dans pgAdmin :
+`ASPNETCORE_URLS` : variable `Urls`. Poste d'essai : `TRACODEX_API=5083`, `poste.json` (`TRACODEX_POSTE_REGLAGES`) avec `AdresseApiSecours=5082`,
+identité dans `TRACODEX_POSTE_IDENTITE`, moteur web propre (`WEBVIEW2_USER_DATA_FOLDER`). Droit `166b` donné par le titulaire dans pgAdmin :
 **il est propre à chaque base** (accordé d'abord dans `pharmacie_dev` par erreur d'indication, puis dans `pharmacie_essai_v28`) ; les scripts de
 MEP le passent bien sur la base de la pharmacie (`creer_base_officine.ps1`, `-Base`).
 

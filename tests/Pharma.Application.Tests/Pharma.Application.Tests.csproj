@@ -19,6 +19,8 @@
     <ProjectReference Include="..\..\src\Pharma.Editeur\Pharma.Editeur.csproj" />
     <!-- Logique du poste partagée par le contrat HTTP (choix Chifa d'une vente en attente, détail d'une autorisation) -->
     <ProjectReference Include="..\..\src\Pharma.Shared\Pharma.Shared.csproj" />
+    <!-- Outil des scripts livrés en officine (décision du 2026-11-29) : analyse des paramètres, refus, appels externes simulés, droits des dossiers -->
+    <ProjectReference Include="..\..\src\Pharma.Outils\Pharma.Outils.csproj" />
     <!-- Saisie de la remise au poste (fichiers sans dépendance à l'interface), testée sans référencer le projet du poste -->
     <Compile Include="..\..\src\Pharma.Desktop\Services\SaisieRemise.cs" Link="Poste\SaisieRemise.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\CodeComptoirSaisie.cs" Link="Poste\CodeComptoirSaisie.cs" />

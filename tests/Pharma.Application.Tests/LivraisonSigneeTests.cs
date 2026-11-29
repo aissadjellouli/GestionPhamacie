@@ -15,12 +15,12 @@ public class LivraisonSigneeTests : IDisposable
 
     public LivraisonSigneeTests()
     {
-        Ecrire("Api/Pharma.Api.dll", "assembly");
+        Ecrire("Api/Tracodex.Api.dll", "assembly");
         Ecrire("Api/Pharma.Domain.dll", "domaine");
         Ecrire("Api/appsettings.json", "{}");
         Ecrire("Api/database/001_init.sql", "create table t();");
         Ecrire("scripts/mep/outil.ps1", "Write-Output 1");
-        Ecrire("Poste/Pharma.Desktop.dll", "poste");
+        Ecrire("Poste/Tracodex.dll", "poste");
     }
 
     public void Dispose()
@@ -116,7 +116,7 @@ public class LivraisonSigneeTests : IDisposable
         var chemin = Path.Combine(_racine, ManifesteLivraison.NomManifeste);
         var contenu = File.ReadAllText(chemin);
         // Un pirate recalcule l'empreinte de sa dll et remplace le manifeste : la signature ne correspond plus
-        File.WriteAllText(chemin, contenu.Replace("Pharma.Api.dll", "Pharma.Api.dlx"));
+        File.WriteAllText(chemin, contenu.Replace("Tracodex.Api.dll", "Tracodex.Api.dlx"));
         var modifie = await Controler("Api");
         Assert.False(modifie.Conforme);
         Assert.Contains("signature", modifie.Resume());

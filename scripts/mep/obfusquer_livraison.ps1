@@ -7,7 +7,7 @@
     fichiers qui cessent de fonctionner après 14 jours : code 101, refus). Réglage validé par l'essai du 2026-11-27
     (docs\protection-du-code.md § 9.5 à 9.8) : le public garde son nom (objets échangés en JSON, composants d'écran), aucune propriété
     renommée, flux de contrôle brouillé, textes chiffrés.
-    Refuse le dossier si : un Pharma.*.dll publié n'est pas dans la liste (projet ajouté), un assembly de la liste manque, l'outil échoue,
+    Refuse le dossier si : un Pharma.*.dll ou Tracodex*.dll publié n'est pas dans la liste (projet ajouté), un assembly de la liste manque, l'outil échoue,
     un fichier ne change pas ou sa correspondance manque.
     Les fichiers de correspondance (.nrmap : nom brouillé vers nom réel, pour décoder une trace d'erreur) sont rangés dans un sous-dossier
     daté de -Correspondances, HORS du dossier publié : à archiver avec la version, jamais en officine (ils contiennent tous les noms réels).
@@ -36,15 +36,16 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Nos assemblys, les seuls à obfusquer (jamais ceux de .NET ni des bibliothèques). Tout Pharma.*.dll publié doit figurer ici (contrôlé plus bas
+# Nos assemblys, les seuls à obfusquer (jamais ceux de .NET ni des bibliothèques). Tout Pharma.*.dll et Tracodex*.dll publié (exécutables renommés le 2026-11-29 : Tracodex.Api.dll, Tracodex.dll) doit figurer ici (contrôlé plus bas
 # et par ScriptsLivraisonTests : liste = tous les projets référencés par l'API et par le poste).
 $assemblysObfusques = @(
-    "Api\Pharma.Api.dll"
+    "Api\Tracodex.Api.dll"
     "Api\Pharma.Application.dll"
     "Api\Pharma.Domain.dll"
     "Api\Pharma.Infrastructure.dll"
+    "Api\Pharma.Outils.dll"
     "Api\Pharma.Shared.dll"
-    "Poste\Pharma.Desktop.dll"
+    "Poste\Tracodex.dll"
     "Poste\Pharma.Shared.dll"
 )
 
@@ -63,7 +64,7 @@ if ($ChercherOutil) { return $Obfuscateur }
 if (-not $Dossier -or -not (Test-Path -LiteralPath $Dossier -PathType Container)) { throw "Dossier publié introuvable : $Dossier" }
 $Dossier = (Get-Item -LiteralPath $Dossier).FullName.TrimEnd('\')
 
-$publies = @("Api", "Poste" | ForEach-Object { $sous = $_; Get-ChildItem -LiteralPath (Join-Path $Dossier $sous) -File -Filter "Pharma.*.dll" | ForEach-Object { "$sous\$($_.Name)" } })
+$publies = @("Api", "Poste" | ForEach-Object { $sous = $_; Get-ChildItem -LiteralPath (Join-Path $Dossier $sous) -File -Filter "*.dll" | Where-Object { $_.Name -like "Pharma.*" -or $_.Name -like "Tracodex*" } | ForEach-Object { "$sous\$($_.Name)" } })
 $horsListe = @($publies | Where-Object { $assemblysObfusques -notcontains $_ })
 $absents = @($assemblysObfusques | Where-Object { $publies -notcontains $_ })
 if ($horsListe.Count -gt 0 -or $absents.Count -gt 0) {

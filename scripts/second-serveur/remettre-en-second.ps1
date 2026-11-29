@@ -27,7 +27,7 @@ param(
     [string]$PgBin           = "",
     [string]$ServicePg       = "",
     [string]$DossierDonnees  = "",
-    [string]$ServiceApi      = "PharmaOfficine API",
+    [string]$ServiceApi      = "Tracodex API",
     [switch]$Essai
 )
 . (Join-Path $PSScriptRoot "commun.ps1")

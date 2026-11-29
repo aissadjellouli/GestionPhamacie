@@ -132,7 +132,7 @@ public sealed class ExporterCleScellement(ICleIntegriteStockee cle, IJournal jou
 public sealed record ResultatImportCle(string Empreinte, bool DejaPresente, string Message);
 
 /// <summary>
-/// Import de la clé sur le 2e serveur (Pharma.Api.exe --importer-cle, lancé sur ce serveur ; mot de passe tapé par le titulaire) :
+/// Import de la clé sur le 2e serveur (Tracodex.Api.exe --importer-cle, lancé sur ce serveur ; mot de passe tapé par le titulaire) :
 /// rechiffrée DPAPI machine dans Integrite:FichierCle. Une autre clé déjà présente n'est remplacée que sur demande.
 /// Le message rendu (journal du serveur) ne contient que l'empreinte.
 /// </summary>

@@ -7,6 +7,16 @@ $ErrorActionPreference = "Stop"
 # SQL envoyé à psql par l'entrée standard : en UTF-8 (Windows PowerShell 5.1 envoie de l'ASCII par défaut)
 $OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
+# Dossier du produit sous un dossier parent : « Tracodex » ; l'ancien « PharmaOfficine » est gardé tel quel s'il existe seul (PC de développement :
+# aucun déplacement automatique, pour ne perdre aucune clé protégée, aucun certificat ni fichier chiffré).
+function Get-DossierProduit([string]$Parent, [string]$Sous = "") {
+    $nouveau = Join-Path $Parent "Tracodex"
+    $ancien = Join-Path $Parent "PharmaOfficine"
+    $base = if (-not (Test-Path -LiteralPath $nouveau) -and (Test-Path -LiteralPath $ancien)) { $ancien } else { $nouveau }
+    if ($Sous) { return (Join-Path $base $Sous) }
+    return $base
+}
+
 function Get-PgBin([string]$PgBin) {
     if ($PgBin) { return $PgBin }
     $installation = Get-ChildItem "C:\Program Files\PostgreSQL" -Directory -ErrorAction SilentlyContinue |
@@ -95,7 +105,7 @@ function Get-RoleApi([string]$Url, [int]$DelaiSecondes = 3) {
     } catch { return $null }
 }
 
-# Empreinte de la clé des jetons (Jwt__Cle) : 16 caractères hexadécimaux, identique à celle de l'API (Pharma.Api.exe --empreinte-jeton et
+# Empreinte de la clé des jetons (Jwt__Cle) : 16 caractères hexadécimaux, identique à celle de l'API (Tracodex.Api.exe --empreinte-jeton et
 # écran « 2e serveur »). HKDF-SHA256 écrit à la main (Windows PowerShell 5.1 n'a pas la classe HKDF) : jamais un hachage brut de la clé.
 # Un seul bloc d'expansion (32 octets). Ne jamais afficher ni journaliser la clé.
 function Get-EmpreinteJeton([string]$Cle) {
@@ -108,10 +118,10 @@ function Get-EmpreinteJeton([string]$Cle) {
 }
 
 # Clé de signature entre serveurs (InterServeurs__Cle, décision du 2026-11-29), distincte de la clé des jetons : même contrôle (saisie MASQUÉE,
-# jamais affichée ni écrite, empreinte comparée à celle du principal ; « Pharma.Api.exe --empreinte-jeton » l'affiche sur la seconde ligne).
+# jamais affichée ni écrite, empreinte comparée à celle du principal ; « Tracodex.Api.exe --empreinte-jeton » l'affiche sur la seconde ligne).
 # $CleJetons : la clé des jetons déjà saisie ; la clé entre serveurs doit en être différente. Retourne la clé (en mémoire seulement).
 function Read-CleInterServeursControlee([string]$EmpreintePrincipal, [string]$CleJetons) {
-    if ($EmpreintePrincipal -notmatch '^[0-9a-f]{16}$') { throw "Empreinte de la clé entre serveurs du principal invalide : 16 caractères hexadécimaux en minuscules (Pharma.Api.exe --empreinte-jeton sur le principal, seconde ligne)." }
+    if ($EmpreintePrincipal -notmatch '^[0-9a-f]{16}$') { throw "Empreinte de la clé entre serveurs du principal invalide : 16 caractères hexadécimaux en minuscules (Tracodex.Api.exe --empreinte-jeton sur le principal, seconde ligne)." }
     $cle = Read-MotDePasse "Clé entre serveurs du principal (InterServeurs__Cle, 64 caractères au moins ; la saisie n'est pas affichée)"
     if ($cle.Length -lt 64) { throw "Clé entre serveurs trop courte (64 caractères au moins) : installation arrêtée." }
     if ($cle -ceq $CleJetons) { throw "La clé entre serveurs doit être DIFFÉRENTE de la clé des jetons : installation arrêtée." }
@@ -125,9 +135,9 @@ function Read-CleInterServeursControlee([string]$EmpreintePrincipal, [string]$Cl
 
 # Contrôle d'installation du 2e serveur (docs/second-serveur-local.md) : la clé des jetons est saisie MASQUÉE (jamais affichée, jamais écrite
 # dans un fichier ni dans un journal), son empreinte est comparée à celle du principal ; si elle diffère, l'installation s'arrête (throw).
-# $EmpreintePrincipal : affichée sur le principal par « Pharma.Api.exe --empreinte-jeton ». Retourne la clé (en mémoire seulement).
+# $EmpreintePrincipal : affichée sur le principal par « Tracodex.Api.exe --empreinte-jeton ». Retourne la clé (en mémoire seulement).
 function Read-CleJetonsControlee([string]$EmpreintePrincipal) {
-    if ($EmpreintePrincipal -notmatch '^[0-9a-f]{16}$') { throw "Empreinte du principal invalide : 16 caractères hexadécimaux en minuscules (Pharma.Api.exe --empreinte-jeton sur le principal)." }
+    if ($EmpreintePrincipal -notmatch '^[0-9a-f]{16}$') { throw "Empreinte du principal invalide : 16 caractères hexadécimaux en minuscules (Tracodex.Api.exe --empreinte-jeton sur le principal)." }
     $cle = Read-MotDePasse "Clé des jetons du principal (Jwt__Cle, 64 caractères au moins ; la saisie n'est pas affichée)"
     if ($cle.Length -lt 64) { throw "Clé des jetons trop courte (64 caractères au moins) : installation arrêtée." }
     $locale = Get-EmpreinteJeton $cle

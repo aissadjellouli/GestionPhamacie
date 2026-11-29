@@ -3,7 +3,7 @@ using Pharma.Application.SecondServeur;
 namespace Pharma.Api.Securite;
 
 /// <summary>
-/// Pharma.Api.exe --empreinte-jeton : affiche l'empreinte (16 caractères) de la clé des jetons (Jwt__Cle) de CE PC, puis, sur une seconde ligne,
+/// Tracodex.Api.exe --empreinte-jeton : affiche l'empreinte (16 caractères) de la clé des jetons (Jwt__Cle) de CE PC, puis, sur une seconde ligne,
 /// celle de la clé de signature entre serveurs (InterServeurs__Cle, décision du 2026-11-29) si elle est posée ; à comparer à celles de l'autre
 /// serveur (installation du 2e serveur, docs/second-serveur-local.md). Jamais une clé ni sa dérivée ; le serveur ne démarre pas.
 /// </summary>
@@ -18,7 +18,7 @@ public static class ConsoleEmpreinteJeton
         var cle = config["Jwt:Cle"];
         if (string.IsNullOrWhiteSpace(cle))
         {
-            Console.Error.WriteLine("Clé des jetons (Jwt:Cle) absente sur ce PC : aucune empreinte à afficher (Pharma.Api.exe --verifier-secrets).");
+            Console.Error.WriteLine("Clé des jetons (Jwt:Cle) absente sur ce PC : aucune empreinte à afficher (Tracodex.Api.exe --verifier-secrets).");
             return 1;
         }
         Console.WriteLine($"Empreinte de la clé des jetons : {CleInterServeurs.Empreinte(cle)}");

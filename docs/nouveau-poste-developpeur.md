@@ -278,6 +278,12 @@ Règles qui reviennent tout le temps :
 - **Scripts de sauvegarde, de restauration et du 2e serveur** : leur base par défaut est celle d'une officine en production
   (`tracodex` après le renommage du produit) ; sur un PC de développement, toujours préciser la base, par exemple
   `.\scripts\sauvegarde_pharmacie.ps1 -Base pharmacie_dev`.
+- **Nom du produit (Tracodex, 2026-11-29)** : en production, le logiciel s'installe sous `C:\Program Files\Tracodex`, ses
+  données sous `C:\ProgramData\Tracodex`, ses journaux sous `C:\Logs\Tracodex`, le service s'appelle « Tracodex API », les
+  exécutables `Tracodex.Api.exe` et `Tracodex.exe` (poste), et les variables d'environnement sont `TRACODEX_*` /
+  `TRACODEX_CENTRAL_*`. Sur un PC de développement **rien n'est à changer** : les anciens dossiers `…\PharmaOfficine` sont
+  relus s'ils existent (jamais déplacés), les variables `PHARMA_*` restent lues en secours, les bases restent `pharmacie_dev` et
+  `pharmacie_test`. Les espaces de noms et projets `Pharma.*` ne changent pas.
 - **Livraison signée** : le contrôle du manifeste (refus de démarrer si un fichier livré est modifié) n'existe que dans une
   livraison fabriquée par `scripts\mep\creer_livraison.ps1` ; il ne s'applique jamais à l'API lancée depuis Visual Studio.
 - Fin de chaque tâche : build et tests au vert, docs à jour (règles métier, fonctionnalités, reste à faire), liste des

@@ -63,7 +63,7 @@ public sealed class SecretsServeurFichier(string chemin, IProtectionDonnees prot
     }
 
     /// <summary>Ajoute ou remplace les secrets donnés, garde les autres. Écrit à côté puis remplace : jamais de fichier à moitié écrit.</summary>
-    /// <param name="lecteursSupplementaires">Comptes Windows qui lisent le fichier en plus (compte du service, ex. « NT SERVICE\PharmaOfficine API »).</param>
+    /// <param name="lecteursSupplementaires">Comptes Windows qui lisent le fichier en plus (compte du service, ex. « NT SERVICE\Tracodex API »).</param>
     public void Enregistrer(IReadOnlyDictionary<string, string> nouveaux, IEnumerable<string>? lecteursSupplementaires = null)
     {
         foreach (var cle in nouveaux.Keys)

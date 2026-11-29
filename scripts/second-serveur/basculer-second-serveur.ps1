@@ -30,7 +30,7 @@ param(
     [int]   $PortApi     = 5443,
     [string]$PgBin       = "",
     [string]$SuperUser   = "postgres",
-    [string]$ServiceApi  = "PharmaOfficine API",
+    [string]$ServiceApi  = "Tracodex API",
     [string]$Schema      = "https",                     # https (5443) : seul port de l'API ouvert au réseau ; http (5080) n'écoute que sur le PC lui-même
     [switch]$Essai
 )

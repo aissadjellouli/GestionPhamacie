@@ -22,6 +22,9 @@ public partial class ScriptsMepTests
 
     private static string Mep(string nom) => Lire("scripts", "mep", nom);
 
+    /// <summary>Logique des scripts livrés en officine (décision du 2026-11-29, « scripts illisibles ») : elle vit dans le projet Pharma.Outils, le .ps1 n'est qu'un appel.</summary>
+    private static string Outil(string nom) => Lire("src", "Pharma.Outils", nom);
+
     private static IEnumerable<string> TousLesFichiersMep() => Directory.GetFiles(Path.Combine(RacineDepot(), "scripts", "mep"), "*.ps1");
 
     /// <summary>Code sans l'aide en bloc (&lt;# … #&gt;) ni les lignes de commentaire.</summary>
@@ -147,9 +150,10 @@ public partial class ScriptsMepTests
             Assert.DoesNotMatch(@"\\i\s", code);
         }
         // Un appel psql par script, avec -f, jamais un fichier regroupé dans BEGIN … COMMIT
-        var maj = Code(Mep("mettre_a_jour_base_officine.ps1"));
-        Assert.Contains(@"""-f"", $s.FullName", maj);
+        var maj = Outil("MettreAJourBaseOfficine.cs");
+        Assert.Contains("[\"-f\", s.FullName]", maj);
         Assert.DoesNotMatch(@"(?i)BEGIN;\s*""\s*\+|\bCOMMIT;", maj);
+        Assert.DoesNotContain("--single-transaction", maj);
     }
 
     [Fact]
@@ -159,8 +163,17 @@ public partial class ScriptsMepTests
         {
             var texte = Mep(nom);
             Assert.Matches(@"\[CmdletBinding\([^)]*SupportsShouldProcess\s*=\s*\$true", texte);
-            Assert.Contains("$PSCmdlet.ShouldProcess(", texte);
-            Assert.Contains("-Simulation $WhatIfPreference", texte);
+            if (nom == "creer_base_centrale.ps1")
+            {
+                Assert.Contains("$PSCmdlet.ShouldProcess(", texte);
+                Assert.Contains("-Simulation $WhatIfPreference", texte);
+            }
+        }
+        // Scripts d'officine : le .ps1 transmet -WhatIf, la commande de l'outil s'exécute alors en simulation (rien n'est créé ni joué)
+        foreach (var commande in new[] { "CreerBaseOfficine.cs", "MettreAJourBaseOfficine.cs" })
+        {
+            Assert.Contains("\"WhatIf\"", Outil(commande));
+            Assert.Contains("pg.Initialiser(a.Texte(\"PgBin\"), hote, port, simulation)", Outil(commande));
         }
     }
 
@@ -171,12 +184,13 @@ public partial class ScriptsMepTests
         Assert.Contains("function Test-EnteteInit", outils);
         Assert.Contains(@"""001 \u00e0 """, outils);
 
-        var neuve = Mep("creer_base_officine.ps1");
-        var posControle = neuve.IndexOf("Test-EnteteInit -Fichier $schema", StringComparison.Ordinal);
+        var neuve = Outil("CreerBaseOfficine.cs");
+        var posControle = neuve.IndexOf("ControlerEnteteInit(schema", StringComparison.Ordinal);
         Assert.True(posControle > 0);
-        Assert.Contains("Test-EnteteInit -Fichier $seed", neuve);
-        Assert.True(posControle < neuve.IndexOf("\"-c\", \"CREATE DATABASE", StringComparison.Ordinal), "Le contrôle de l'en-tête doit précéder la création de la base.");
-        Assert.True(posControle < neuve.IndexOf("Request-MotDePasse", StringComparison.Ordinal), "Le contrôle de l'en-tête ne doit demander aucun mot de passe.");
+        Assert.Contains("ControlerEnteteInit(seed", neuve);
+        Assert.True(posControle < neuve.IndexOf("CREATE DATABASE", StringComparison.Ordinal), "Le contrôle de l'en-tête doit précéder la création de la base.");
+        Assert.True(posControle < neuve.IndexOf("DemanderMotDePasse", StringComparison.Ordinal), "Le contrôle de l'en-tête ne doit demander aucun mot de passe.");
+        Assert.Contains("\"001 à \"", Outil("Postgres.cs"));
 
         // Les en-têtes réels du dépôt sont à jour (le test ScriptsInitTests le vérifie aussi côté SQL)
         var dernier = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "migration"), "*.sql")
@@ -188,47 +202,51 @@ public partial class ScriptsMepTests
     [Fact]
     public void Arret_sur_erreur_partout_et_code_de_sortie_non_nul()
     {
-        var outils = Mep("outils_mep.ps1");
+        var outils = Mep("outils_mep.ps1");   // utilisé par le serveur central (non livré)
         Assert.Contains("ON_ERROR_STOP=1", outils);
         Assert.Contains("exit 1", outils);
-        foreach (var nom in Scripts)
+        var central = Mep("creer_base_centrale.ps1");
+        Assert.Contains("$ErrorActionPreference = \"Stop\"", central);
+        Assert.Contains("Invoke-Principal", central);
+        Assert.DoesNotMatch(@"&\s*\$(script:)?Psql\b", Code(central));
+        // Scripts d'officine (outil compilé) : ON_ERROR_STOP partout, code de retour 1 en cas d'échec, aucun psql lancé hors de PsqlAsync
+        var pg = Outil("Postgres.cs");
+        Assert.Contains("ON_ERROR_STOP=1", pg);
+        Assert.Contains("return 1;", pg);
+        foreach (var commande in new[] { "CreerBaseOfficine.cs", "MettreAJourBaseOfficine.cs" })
         {
-            var texte = Mep(nom);
-            Assert.Contains("$ErrorActionPreference = \"Stop\"", texte);
-            Assert.Contains("Invoke-Principal", texte);
+            Assert.Contains("PrincipalAsync", Outil(commande));
+            Assert.DoesNotContain("pg.Psql,", Outil(commande));
         }
-        // Chaque appel d'une commande SQL passe par Invoke-Psql (ON_ERROR_STOP) : aucun psql lancé directement
-        foreach (var nom in Scripts)
-            Assert.DoesNotMatch(@"&\s*\$(script:)?Psql\b", Code(Mep(nom)));
     }
 
     [Fact]
     public void Mise_a_jour_sauvegarde_controle_service_et_conflits_chifa_avant_101()
     {
-        var maj = Mep("mettre_a_jour_base_officine.ps1");
-        Assert.Contains("-Fc", maj);
+        var maj = Outil("MettreAJourBaseOfficine.cs");
+        Assert.Contains("\"-Fc\"", maj);
         Assert.Contains("--list", maj);
-        Assert.Contains("PharmaOfficine API", maj);
+        Assert.Contains("Tracodex API", maj);
         Assert.Contains("ContinuerMalgreConflitsChifa", maj);
         var posDump = maj.IndexOf("\"-Fc\", \"-f\"", StringComparison.Ordinal);
-        Assert.True(posDump > 0 && posDump < maj.IndexOf("Write-Etape \"Rejeu des scripts", StringComparison.Ordinal), "La sauvegarde précède le rejeu.");
-        Assert.True(maj.IndexOf("Get-ConflitsChifa -Base", StringComparison.Ordinal) < maj.IndexOf("$rejeu = Invoke-Psql -Compte $CompteSuperUtilisateur -Base $Base -Role $RoleProprietaire", StringComparison.Ordinal));
-        Assert.Contains("SET ROLE", Mep("outils_mep.ps1"));
+        Assert.True(posDump > 0 && posDump < maj.IndexOf("Rejeu des scripts numérotés", StringComparison.Ordinal), "La sauvegarde précède le rejeu.");
+        Assert.True(maj.IndexOf("LireConflitsChifaAsync(pg, baseNom", StringComparison.Ordinal) < maj.IndexOf("[\"-f\", s.FullName], ct, RoleProprietaire)", StringComparison.Ordinal));
+        Assert.Contains("SET ROLE", Outil("Postgres.cs"));
         Assert.Contains("[À VÉRIFIER]", maj);   // méthode SET ROLE non validée par un essai avec le superutilisateur
     }
 
     [Fact]
     public void Mise_a_jour_rejoue_toujours_depuis_001_sans_depart_automatique()
     {
-        var maj = Mep("mettre_a_jour_base_officine.ps1");
-        var code = Code(maj);
+        var script = Mep("mettre_a_jour_base_officine.ps1");
+        var maj = Outil("MettreAJourBaseOfficine.cs");
         // Départ à 101 supprimé : toute la suite se rejoue sur une base à jour (scripts rejouables, ScriptsRejouablesTests)
-        Assert.DoesNotContain("$depart = 101", code);
-        Assert.DoesNotContain("marqueur101", code);
-        Assert.Contains("$depart = if ($ScriptDepart -gt 0) { $ScriptDepart } else { 1 }", code);
+        Assert.DoesNotContain("depart = 101", maj);
+        Assert.DoesNotContain("marqueur101", maj);
+        Assert.Contains("var depart = scriptDepart > 0 ? scriptDepart : 1;", maj);
         // Le paramètre manuel reste, documenté comme réservé aux incidents
-        Assert.Contains("[int]$ScriptDepart = 0", code);
-        Assert.Contains("n'utiliser qu'en cas d'incident", maj);
+        Assert.Contains("[int]$ScriptDepart = 0", Code(script));
+        Assert.Contains("n'utiliser qu'en cas d'incident", script);
     }
 
     [Fact]

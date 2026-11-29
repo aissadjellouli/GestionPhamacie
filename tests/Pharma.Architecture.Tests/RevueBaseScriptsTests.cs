@@ -13,16 +13,16 @@ public partial class RevueBaseScriptsTests
     [Fact]
     public void La_bascule_sur_le_PC_de_secours_rejoue_la_suite_sous_le_role_et_avec_le_marqueur_des_autres_outils()
     {
-        var bascule = Lire("scripts", "basculer-pc-secours.ps1");
+        var bascule = Lire("src", "Pharma.Outils", "BasculerPcSecours.cs");
         // Marqueur de la mutualisation des réglages (règle 10 de docs/scripts-base-de-donnees.md)
         Assert.Contains("pharma.reglage_central=on", bascule);
         // Jamais le superutilisateur seul : SET ROLE pharma_app, puis pharma_proprietaire après 111b
-        Assert.Contains("SET ROLE $roleScripts", bascule);
+        Assert.Contains("$\"SET ROLE {role}\"", bascule);
         Assert.Contains("111b_roles_integrite.sql", bascule);
-        Assert.Contains("RoleProprietaire", bascule);
-        var rejeu = bascule.Split('\n').Where(l => l.Contains("-f $s.FullName")).ToList();
+        Assert.Contains("roleProprietaire", bascule);
+        var rejeu = bascule.Split('\n').Where(l => l.Contains("ScriptAsync(s.FullName")).ToList();
         Assert.Single(rejeu);
-        Assert.Contains("SET ROLE", rejeu[0]);
+        Assert.Contains("roleScripts", rejeu[0]);   // le rôle courant (pharma_app, puis pharma_proprietaire après 111b) est appliqué par « SET ROLE »
         // Documentation : l'outil figure dans la liste des outils qui posent le marqueur
         var regle10 = Lire("docs", "scripts-base-de-donnees.md").Split('\n').Single(l => l.StartsWith("10. **Écriture dans un réglage mutualisable"));
         Assert.Contains("basculer-pc-secours.ps1", regle10);
@@ -57,8 +57,10 @@ public partial class RevueBaseScriptsTests
     {
         Assert.Equal([113, 119], NumerosNonAttribues());
         Assert.Contains("function Test-SuiteSansTrou", Lire("scripts", "mep", "outils_mep.ps1"));
-        Assert.Contains("Test-SuiteSansTrou", Lire("scripts", "mep", "creer_base_officine.ps1"));
-        Assert.Contains("Test-SuiteSansTrou", Lire("scripts", "mep", "mettre_a_jour_base_officine.ps1"));
+        Assert.Contains("ControlerSuiteSansTrou", Lire("src", "Pharma.Outils", "CreerBaseOfficine.cs"));
+        Assert.Contains("ControlerSuiteSansTrou", Lire("src", "Pharma.Outils", "MettreAJourBaseOfficine.cs"));
+        // Même liste dans l'outil compilé des scripts livrés et dans outils_mep.ps1 (serveur central)
+        Assert.Contains("NumerosNonAttribues = [113, 119]", Lire("src", "Pharma.Outils", "Postgres.cs"));
         Assert.Contains("113", Lire("docs", "base-de-donnees.md").Split("## Numérotation")[1]);
     }
 

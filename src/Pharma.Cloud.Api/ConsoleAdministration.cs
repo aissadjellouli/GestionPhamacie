@@ -8,11 +8,11 @@ namespace Pharma.Cloud.Api;
 
 /// <summary>
 /// Commandes d'administration du serveur central (le serveur ne démarre pas). Secrets jamais en argument ni dans appsettings :
-///   PHARMA_CLOUD_DOSSIER          dossier HORS dépôt de l'autorité, du certificat HTTPS et de la clé des jetons (ou --dossier) ;
+///   TRACODEX_CENTRAL_DOSSIER          dossier HORS dépôt de l'autorité, du certificat HTTPS et de la clé des jetons (ou --dossier) ;
 ///                                 clés du mot de passe SMTP dans son sous-dossier cles-protection, ou --dossier-cles &lt;chemin&gt;
 ///                                 (--envoi-codes, --depart-officine, --creer-comptes ; le même dossier que Ecrans:DossierCles)
-///   PHARMA_CLOUD_MOT_DE_PASSE     mot de passe des clés de ce dossier (16 caractères au moins)
-///   PHARMA_CLOUD_ADMIN_CONNEXION  connexion PostgreSQL du propriétaire de la base centrale (officines, codes, révocations)
+///   TRACODEX_CENTRAL_MOT_DE_PASSE     mot de passe des clés de ce dossier (16 caractères au moins)
+///   TRACODEX_CENTRAL_ADMIN_CONNEXION  connexion PostgreSQL du propriétaire de la base centrale (officines, codes, révocations)
 /// </summary>
 public static class ConsoleAdministration
 {
@@ -254,7 +254,7 @@ public static class ConsoleAdministration
                                 // Lot S7.6 : variables absentes → compte SMTP du réglage « Envoi des codes » (écrans du central), s'il est complet
                                 await using var dbReglage = Admin();
                                 var (smtpBase, manqueBase) = await Depart.ReglageSmtpBase.LireAsync(dbReglage,
-                                    Option(args, "--dossier") ?? Environment.GetEnvironmentVariable("PHARMA_CLOUD_DOSSIER"), CancellationToken.None,
+                                    Option(args, "--dossier") ?? Pharma.Shared.NomsProduit.Variable("TRACODEX_CENTRAL_DOSSIER"), CancellationToken.None,
                                     Option(args, Depart.ReglageSmtpBase.OptionDossierCles));
                                 if (smtpBase is not null)
                                 {
@@ -301,10 +301,10 @@ public static class ConsoleAdministration
                         if (smtp is null) throw new ArgumentException($"Rien n'est enregistré : {manque}.");
                         // 2026-11-22 : --dossier-cles <chemin> = le dossier des clés des écrans (Ecrans:DossierCles) s'il n'est pas sous le dossier du central
                         var protection = Depart.ProtectionSmtpCentral.Depuis(Depart.ReglageSmtpBase.DossierCles(Option(args, Depart.ReglageSmtpBase.OptionDossierCles),
-                            Option(args, "--dossier") ?? Environment.GetEnvironmentVariable("PHARMA_CLOUD_DOSSIER")))
-                            ?? throw new InvalidOperationException("Dossier des clés absent ou refusé (--dossier-cles, --dossier ou PHARMA_CLOUD_DOSSIER ; jamais dans un dépôt de sources) : le mot de passe ne peut pas être chiffré.");
+                            Option(args, "--dossier") ?? Pharma.Shared.NomsProduit.Variable("TRACODEX_CENTRAL_DOSSIER")))
+                            ?? throw new InvalidOperationException("Dossier des clés absent ou refusé (--dossier-cles, --dossier ou TRACODEX_CENTRAL_DOSSIER ; jamais dans un dépôt de sources) : le mot de passe ne peut pas être chiffré.");
                         if (!protection.ClesPresentes())
-                            Console.WriteLine($"Attention : aucune clé dans {protection.DossierCles} : de nouvelles clés y seront créées ; les écrans du central doivent utiliser ce même dossier (Ecrans:DossierCles ou PHARMA_CLOUD_DOSSIER).");
+                            Console.WriteLine($"Attention : aucune clé dans {protection.DossierCles} : de nouvelles clés y seront créées ; les écrans du central doivent utiliser ce même dossier (Ecrans:DossierCles ou TRACODEX_CENTRAL_DOSSIER).");
                         using var arret = AnnulationConsole();
                         if (Option(args, "--essai") is { } essai)
                         {
@@ -484,16 +484,16 @@ public static class ConsoleAdministration
         : null;
 
     private static NpgsqlDataSource Admin() =>
-        NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("PHARMA_CLOUD_ADMIN_CONNEXION") is { Length: > 0 } c ? c
-            : throw new InvalidOperationException("Variable PHARMA_CLOUD_ADMIN_CONNEXION absente."));
+        NpgsqlDataSource.Create(Pharma.Shared.NomsProduit.Variable("TRACODEX_CENTRAL_ADMIN_CONNEXION") is { Length: > 0 } c ? c
+            : throw new InvalidOperationException("Variable TRACODEX_CENTRAL_ADMIN_CONNEXION absente."));
 
     public static string Dossier(string[] args) => Option(args, "--dossier")
-        ?? (Environment.GetEnvironmentVariable("PHARMA_CLOUD_DOSSIER") is { Length: > 0 } d ? d
-            : throw new InvalidOperationException("Dossier du serveur central absent (--dossier ou PHARMA_CLOUD_DOSSIER)."));
+        ?? (Pharma.Shared.NomsProduit.Variable("TRACODEX_CENTRAL_DOSSIER") is { Length: > 0 } d ? d
+            : throw new InvalidOperationException("Dossier du serveur central absent (--dossier ou TRACODEX_CENTRAL_DOSSIER)."));
 
     public static string MotDePasse()
     {
-        var m = Environment.GetEnvironmentVariable("PHARMA_CLOUD_MOT_DE_PASSE");
+        var m = Pharma.Shared.NomsProduit.Variable("TRACODEX_CENTRAL_MOT_DE_PASSE");
         AutoriteCertification.VerifierMotDePasse(m);
         return m!;
     }

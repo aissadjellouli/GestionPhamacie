@@ -231,6 +231,28 @@ public static class PointsEntree
             catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
         }).RequireRateLimiting("officine");
 
+        // Lot RS4 (script 062), DÉSACTIVÉ par l'interrupteur de l'éditeur tant que les conditions R1 à R5 ne sont pas levées : recherche dans un
+        // réseau par défaut ou d'entraide de l'officine du certificat (réponse oui/non) ; état de l'interrupteur et réseaux de recherche.
+        // Interrupteur faux : statut « indisponible_rs4 », aucune donnée lue ni journalisée. Jamais de prix, de fournisseur ni de quantité réelle.
+        v1.MapPost("/reseau/zone", async (DemandeReseauZoneDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Reseau.ReseauPoste.RechercherZoneAsync(db, appelant.Officine, appelant.EmpreinteCertificat, d, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+        }).RequireRateLimiting("officine");
+
+        v1.MapGet("/reseau/zone/etat", async (HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Reseau.ReseauPoste.EtatZoneAsync(db, appelant.Officine, appelant.EmpreinteCertificat, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+            catch (ReponseCentraleVideException v) { return AnomalieBase(lf, appelant.Officine, v); }
+        }).RequireRateLimiting("officine");
+
         // Script central 060 (décision M3) : confirmation, depuis le poste, de l'appartenance au groupe du titulaire. Officine = celle du
         // certificat et du jeton, jamais un champ de la demande ; la base journalise la confirmation (journal de l'officine).
         v1.MapGet("/reseau/groupe/confirmation", async (HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
@@ -252,6 +274,17 @@ public static class PointsEntree
             try { return Results.Ok(await Reseau.ReseauPoste.MesReseauxAsync(db, appelant.Officine, appelant.EmpreinteCertificat, ct)); }
             catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
             catch (ReponseCentraleVideException v) { return AnomalieBase(lf, appelant.Officine, v); }
+        }).RequireRateLimiting("officine");
+
+        // Script central 063 (lot RSG) : pharmacies de garde du jour de la zone de l'officine et gardes à venir de l'officine (lecture seule).
+        // Officine = celle du certificat et du jeton ; informations publiques seulement ; ouvert à toute officine inscrite (décision Q14).
+        v1.MapGet("/gardes", async (HttpContext ctx, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Reseau.GardesPoste.EtatAsync(db, appelant.Officine, appelant.EmpreinteCertificat, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
         }).RequireRateLimiting("officine");
 
         v1.MapPost("/reseau/groupe/confirmation", async (DemandeConfirmationGroupeDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>

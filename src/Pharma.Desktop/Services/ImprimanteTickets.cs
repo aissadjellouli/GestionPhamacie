@@ -9,25 +9,25 @@ using Pharma.Shared;
 namespace Pharma.Desktop.Services;
 
 /// <summary>
-/// Ticket de caisse imprimé par Windows, sur l'imprimante déclarée pour le poste (variable PHARMA_IMPRIMANTE_TICKETS,
+/// Ticket de caisse imprimé par Windows, sur l'imprimante déclarée pour le poste (variable TRACODEX_IMPRIMANTE_TICKETS,
 /// nom tel qu'il apparaît dans Windows) ou, à défaut, l'imprimante par défaut. Largeur du rouleau :
-/// PHARMA_TICKET_LARGEUR_MM (80 par défaut, 58 pour les petits rouleaux).
+/// TRACODEX_TICKET_LARGEUR_MM (80 par défaut, 58 pour les petits rouleaux).
 /// </summary>
 public sealed class ImprimanteTickets(ReglagesPoste reglages)
 {
     private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
 
-    /// <summary>Réglage du poste (Administration, Imprimantes et étiquettes), sinon PHARMA_IMPRIMANTE_TICKETS.</summary>
+    /// <summary>Réglage du poste (Administration, Imprimantes et étiquettes), sinon TRACODEX_IMPRIMANTE_TICKETS.</summary>
     public string? NomDeclare =>
         reglages.Actuelles.ImprimanteTickets is { Length: > 0 } r ? r.Trim()
-        : Environment.GetEnvironmentVariable("PHARMA_IMPRIMANTE_TICKETS") is { Length: > 0 } n ? n.Trim() : null;
+        : NomsProduit.Variable("TRACODEX_IMPRIMANTE_TICKETS") is { Length: > 0 } n ? n.Trim() : null;
 
     /// <summary>Largeurs de rouleau du marché (2026-11-15), mêmes valeurs que FormatTicket côté serveur ; défaut 80 mm.</summary>
     public static readonly IReadOnlyList<int> Largeurs = [57, 58, 76, 80, 112];
 
     public int LargeurMm =>
         reglages.Actuelles.LargeurTicketMm is int r && Largeurs.Contains(r) ? r
-        : int.TryParse(Environment.GetEnvironmentVariable("PHARMA_TICKET_LARGEUR_MM"), out var l) && Largeurs.Contains(l) ? l : 80;
+        : int.TryParse(NomsProduit.Variable("TRACODEX_TICKET_LARGEUR_MM"), out var l) && Largeurs.Contains(l) ? l : 80;
 
     public bool Automatique => reglages.Actuelles.TicketAutomatique;
 
@@ -158,7 +158,7 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
         if (NomDeclare is null)
         {
             var defaut = LocalPrintServer.GetDefaultPrintQueue();
-            if (defaut is null) erreur = "Aucune imprimante par défaut dans Windows : installez l’imprimante de tickets ou déclarez-la (PHARMA_IMPRIMANTE_TICKETS).";
+            if (defaut is null) erreur = "Aucune imprimante par défaut dans Windows : installez l’imprimante de tickets ou déclarez-la (TRACODEX_IMPRIMANTE_TICKETS).";
             // Imprimante par défaut « fichier » (Microsoft Print to PDF…) : pas d'impression, une fenêtre « Enregistrer » bloquerait
             // le comptoir ; l'imprimante choisie exprès dans le réglage, elle, est respectée même si c'est un PDF
             else if (EstFichier(defaut)) { erreur = MessageFichier(defaut.FullName); return null; }
@@ -167,7 +167,7 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
         var file = serveur.GetPrintQueues([EnumeratedPrintQueueTypes.Local, EnumeratedPrintQueueTypes.Connections])
             .FirstOrDefault(q => string.Equals(q.FullName, NomDeclare, StringComparison.OrdinalIgnoreCase)
                               || string.Equals(q.Name, NomDeclare, StringComparison.OrdinalIgnoreCase));
-        if (file is null) erreur = $"Imprimante « {NomDeclare} » introuvable dans Windows (PHARMA_IMPRIMANTE_TICKETS).";
+        if (file is null) erreur = $"Imprimante « {NomDeclare} » introuvable dans Windows (TRACODEX_IMPRIMANTE_TICKETS).";
         return file;
     }
 
@@ -253,6 +253,13 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
         }
         Separateur();
         P("Merci de votre visite.", alignement: TextAlignment.Center);
+        // Pharmacie de garde du jour (lot RSG, 2026-11-29) : lignes préparées par le serveur de l'officine à partir des gardes lues au central
+        // (mémoire, jamais d'attente du central à l'impression) ; la première est le titre. Rien lu aujourd'hui : rien d'imprimé.
+        if (t.Garde is { Count: > 0 } garde)
+        {
+            Separateur();
+            for (var i = 0; i < garde.Count; i++) P(garde[i], gras: i == 0, TextAlignment.Center);
+        }
         return doc;
     }
 

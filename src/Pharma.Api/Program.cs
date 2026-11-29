@@ -10,6 +10,10 @@ using Pharma.Domain.Commun;
 using Pharma.Infrastructure;
 using Pharma.Shared;
 
+// Outils des scripts livrés en officine : Tracodex.Api.exe outil <commande> [--paramètre valeur…] (la logique des scripts est ici, pas dans le texte des .ps1)
+if (Pharma.Outils.ProgrammeOutil.Concerne(args))
+    return await OutilsLivraison.ExecuterAsync(args);
+
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,12 +23,13 @@ if (await ControleLivraisonDemarrage.ControlerAsync(typeof(Program).Assembly, Ap
         Pharma.Infrastructure.Systeme.DossiersDonnees.Racine(builder.Configuration["Donnees:Racine"])) is { } refusLivraison)
     return refusLivraison;
 
-// Clé de ce serveur pour l'offre (point 5 du 2026-11-27) : Pharma.Api.exe --creer-cle-serveur | --empreinte-serveur, avant tout le reste
+// Clé de ce serveur pour l'offre (point 5 du 2026-11-27) : Tracodex.Api.exe --creer-cle-serveur | --empreinte-serveur | --autoriser-cle-serveur <compte>
+// | --retirer-cle-serveur <compte> (droits propres de la clé, 2026-11-29), avant tout le reste
 // (ni base, ni clé des jetons, ni réseau : fonctionne aussi sur un 2e serveur en veille ou un PC de secours ; le serveur ne démarre pas)
 if (ConsoleCleServeur.Concerne(args))
     return ConsoleCleServeur.Executer(args, Pharma.Infrastructure.Systeme.DossiersDonnees.Racine(builder.Configuration["Donnees:Racine"]));
 
-// Racine des données du serveur (Donnees:Racine) : C:\ProgramData\PharmaOfficine sous Windows sans réglage (inchangé),
+// Racine des données du serveur (Donnees:Racine) : C:\ProgramData\Tracodex sous Windows sans réglage (C:\ProgramData\Tracodex s'il existe seul : NomsProduit),
 // /var/lib/pharmaofficine ailleurs. Hors Windows, un chemin Windows réglé (ex. appsettings.json) est ignoré : défaut sous la racine.
 var dossierPharma = Pharma.Infrastructure.Systeme.DossiersDonnees.Racine(builder.Configuration["Donnees:Racine"]);
 
@@ -32,7 +37,7 @@ var dossierPharma = Pharma.Infrastructure.Systeme.DossiersDonnees.Racine(builder
 var protectionDonnees = ProtectionDataProtection.Choisir(builder.Configuration.GetSection("Protection").Get<Pharma.Infrastructure.Securite.ReglagesProtection>()
                                                          ?? new Pharma.Infrastructure.Securite.ReglagesProtection(), dossierPharma, OperatingSystem.IsWindows());
 var secretsServeur = new Pharma.Infrastructure.Securite.SecretsServeurFichier(Pharma.Infrastructure.Securite.SecretsServeurFichier.Chemin(dossierPharma), protectionDonnees);
-// Gestion des secrets du serveur : Pharma.Api.exe --migrer-secrets | --definir-secret | --verifier-secrets, avant tout le reste (le serveur ne démarre pas)
+// Gestion des secrets du serveur : Tracodex.Api.exe --migrer-secrets | --definir-secret | --verifier-secrets, avant tout le reste (le serveur ne démarre pas)
 if (ConsoleSecrets.Concerne(args))
     return ConsoleSecrets.Executer(args, secretsServeur, Console.In, Console.Out, Console.Error);
 // Clé des jetons et chaîne de connexion : fichier protégé (secrets-serveur.dat) ; la variable d'environnement, si elle existe encore, l'emporte avec un avertissement
@@ -49,14 +54,14 @@ if (ReseauSecurise.RefusDemarrage(builder.Configuration, builder.Environment.IsD
     throw new InvalidOperationException(refusHttp);
 
 // Exécution en service Windows sur le PC serveur de l'officine (sans effet hors service Windows, donc hors Windows)
-builder.Host.UseWindowsService(o => o.ServiceName = "PharmaOfficine API");
+builder.Host.UseWindowsService(o => o.ServiceName = "Tracodex API");
 
 static string? Chemin(string? valeur) => Pharma.Infrastructure.Systeme.DossiersDonnees.CheminUtilisable(valeur);
 
 // Journal du serveur en fichiers (un par jour, taille et durée de conservation réglables : section « Journaux »)
 var optionsJournal = builder.Configuration.GetSection("Journaux").Get<Pharma.Shared.Journalisation.OptionsJournalFichier>()
                      ?? new Pharma.Shared.Journalisation.OptionsJournalFichier();
-// Sans réglage : C:\Logs\PharmaOfficine\Api sous Windows (dossier commun des journaux, 2026-11-28), sinon l'ancien dossier sous la racine
+// Sans réglage : C:\Logs\Tracodex\Api sous Windows (dossier commun des journaux, 2026-11-28), sinon l'ancien dossier sous la racine
 // des données, qui sert aussi de repli si le dossier commun ne peut pas être créé ou écrit.
 // Les fichiers de décision de bascule (relus au démarrage) ne suivent pas les journaux : ils restent où ils étaient (dossierDecisions).
 var ancienDossierJournal = Path.Combine(dossierPharma, "Journaux");
@@ -65,7 +70,10 @@ if (builder.Configuration["Journaux:Dossier"] is not { } reglageJournal || (regl
     optionsJournal.Dossier = Pharma.Shared.Journalisation.DossiersJournaux.Choisir(
         Pharma.Shared.Journalisation.DossiersJournaux.Windows(Pharma.Shared.Journalisation.DossiersJournaux.Api), ancienDossierJournal);
 else
+{
+    optionsJournal.Dossier = Pharma.Shared.NomsProduit.Resoudre(optionsJournal.Dossier);   // réglé avec le nom Tracodex : l'ancien dossier PharmaOfficine est gardé s'il existe seul
     dossierDecisions = optionsJournal.Dossier;   // dossier réglé par l'officine : inchangé, décisions de bascule comprises
+}
 // Fourni par le conteneur (et non par AddProvider) : l'hôte l'arrête par DisposeAsync, sans attente bloquante (convention du 2026-11-28)
 builder.Services.AddSingleton<ILoggerProvider>(_ => new Pharma.Shared.Journalisation.JournalFichierProvider(optionsJournal));
 
@@ -169,7 +177,10 @@ builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientServeurC
 builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientChargementCentral>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 // Réseau d'officines (lot RS2) : même client, même certificat que la synchronisation
 builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseau>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseauZone>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientReferentiels>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+// Pharmacies de garde (lot RSG) : même client, même certificat
+builder.Services.AddSingleton<Pharma.Application.Gardes.IClientGardes>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddScoped<Pharma.Application.Synchronisation.ITelechargementReferentiel, Pharma.Api.Synchronisation.TelechargementReferentielHttp>();
 if (veille)
 {
@@ -185,6 +196,8 @@ else if (!demo.Actif)
     builder.Services.AddHostedService<Pharma.Api.Taches.PurgeSynchronisation>();
     // Lot RS3d : empreintes des référentiels géographiques envoyées au central une fois par jour (données publiques seulement)
     builder.Services.AddHostedService<Pharma.Api.Taches.EmpreintesReferentiels>();
+    // Lot RSG : gardes du jour et gardes de l'officine relues au central (mémoire du poste), rappel de la veille par e-mail
+    builder.Services.AddHostedService<Pharma.Api.Taches.ActualisationGardes>();
     builder.Services.AddHostedService<EnvoiNotifications>();
     builder.Services.AddHostedService<SauvegardesAutomatiques>();
     builder.Services.AddHostedService<SurveillanceSecondServeur>();
@@ -240,6 +253,12 @@ builder.Services
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+// Ancien dossier PharmaOfficine gardé faute du nouveau (Tracodex), sans déplacement automatique : avertissement au journal, une fois par dossier et par lancement
+// (deux copies de la résolution : celle du poste/journaux dans Pharma.Shared, celle des données dans Pharma.Infrastructure ; un message identique n'est écrit qu'une fois)
+var avertissementsDossiers = new HashSet<string>();
+void NoterDossierAncien(string message) { if (avertissementsDossiers.Add(message)) app.Logger.LogWarning("{Avertissement}", message); }
+Pharma.Shared.NomsProduit.Vider(NoterDossierAncien);
+Pharma.Infrastructure.Systeme.DossiersDonnees.ViderAvertissements(NoterDossierAncien);
 // Poste de développement : les variables d'utilisateur (ConnectionStrings__Pharmacie…) sont la règle, sans avertissement
 if (!builder.Environment.IsDevelopment())
     foreach (var avertissementSecret in avertissementsSecrets) app.Logger.LogWarning("{Avertissement}", avertissementSecret);
@@ -271,23 +290,23 @@ if (demo.Actif)
     }
 }
 
-// Création ou modification du compte super admin sur le PC serveur : Pharma.Api.exe --super-admin (le serveur ne démarre pas)
+// Création ou modification du compte super admin sur le PC serveur : Tracodex.Api.exe --super-admin (le serveur ne démarre pas)
 if (args.Contains(ConsoleSuperAdmin.Argument))
     return await ConsoleSuperAdmin.ExecuterAsync(app.Services);
 
-// Clé de scellement sur le 2e serveur : Pharma.Api.exe --importer-cle <fichier> | --empreinte-cle (le serveur ne démarre pas)
+// Clé de scellement sur le 2e serveur : Tracodex.Api.exe --importer-cle <fichier> | --empreinte-cle (le serveur ne démarre pas)
 if (ConsoleCleScellement.Concerne(args))
     return ConsoleCleScellement.Executer(app.Services, args);
 
-// Empreinte de la clé des jetons de ce PC (comparée à celle de l'autre serveur) : Pharma.Api.exe --empreinte-jeton (le serveur ne démarre pas)
+// Empreinte de la clé des jetons de ce PC (comparée à celle de l'autre serveur) : Tracodex.Api.exe --empreinte-jeton (le serveur ne démarre pas)
 if (ConsoleEmpreinteJeton.Concerne(args))
     return ConsoleEmpreinteJeton.Executer(app.Configuration);
 
-// Autorisation d'un poste au démarrage (aucun titulaire encore connecté sur un poste enrôlé) : Pharma.Api.exe --autoriser-poste "<nom>" (le serveur ne démarre pas)
+// Autorisation d'un poste au démarrage (aucun titulaire encore connecté sur un poste enrôlé) : Tracodex.Api.exe --autoriser-poste "<nom>" (le serveur ne démarre pas)
 if (ConsoleAutoriserPoste.Concerne(args))
     return await ConsoleAutoriserPoste.ExecuterAsync(app.Services, args);
 
-// Levée d'un faux positif « serveur écarté » : Pharma.Api.exe --lever-ecart [--identifiant X] [--motif "texte"] (compte titulaire ; le serveur ne démarre pas)
+// Levée d'un faux positif « serveur écarté » : Tracodex.Api.exe --lever-ecart [--identifiant X] [--motif "texte"] (compte titulaire ; le serveur ne démarre pas)
 if (ConsoleLeverEcart.Concerne(args))
     return await ConsoleLeverEcart.ExecuterAsync(app.Services, args);
 

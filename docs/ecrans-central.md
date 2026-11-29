@@ -408,6 +408,7 @@ recherche au comptoir, les réglages locaux du partage et les notifications.
 |---|---|---|
 | Noms refusés (menu « Noms refusés ») | `/noms-refuses` (filtre « contient », catégorie, 20 par page) | éditeur |
 | Référence des référentiels (menu « Référentiels ») | `/reference-referentiels` | éditeur |
+| Recherche dans les réseaux (menu « Recherche réseaux », script 062) | `/recherche-reseaux` (interrupteur « RS4 activé », code de confirmation) | éditeur |
 
 - **Noms refusés** (décision N1) : nom, catégorie (marque, laboratoire, grossiste, mot injurieux, autre), date, auteur, nombre de
   réseaux d'entraide existants dont l'intitulé le contient (ils ne changent pas) ; ajout (`/actions/noms-refuses/ajouter`) et retrait
@@ -453,6 +454,7 @@ recherche au comptoir, les réglages locaux du partage et les notifications.
 - **Votes** : sous 4 votants possibles, « Adopté » ou « Rejeté » seulement (colonnes `pour`, `contre`, `abstentions` NULL, jamais lues comme entiers) ; plainte reçue : « Non communiquée » pour la pharmacie plaignante ;
   motif d'un vote d'expulsion « Faute grave » ; suivi des fautes : colonne `motif_faute`. Les lectures d'entiers non nuls de `DepotEcrans` (ordres, retraits, références, import) sont tolérantes au NULL.
 - **Non vérifié sans base** : les rendus (captures clair et sombre, 0 px de défilement à 1366×768 et 1536×890) et les appels réels aux fonctions 058 à 060 sont à faire par la session principale.
+- **Recherche dans les réseaux (éditeur, script 062, lot RS4, 2026-11-29)** : menu « Recherche réseaux » (`/recherche-reseaux`, éditeur seulement) : état de l'interrupteur « RS4 activé » (**désactivée par défaut**), date et auteur du dernier changement, bouton « Activer » (avec la **case obligatoire « Les conditions R1 à R5 sont levées »**, vérifiée en base) ou « Désactiver » (sans case) avec un **code de confirmation** (« Envoyer un code » dans le formulaire), rappel des conditions R1 à R5 à lever avant d'activer (repliable) et des limites par défaut (50 par jour, 10 par minute, 3 quantités par produit, plafond de 5 boîtes, 20 officines au plus), réglables à l'écran dans le cadre « Limites par défaut » (bornes contrôlées par la base, code de confirmation, saisie gardée). Désactivée : le serveur central refuse les recherches hors groupe (`indisponible_rs4`) et les postes n'affichent rien. Écran fixe, sans défilement.
 - **Vocabulaire commun avec le poste (2026-11-29, script 061)** : l'adhésion se fait ici, aux écrans « Réseaux » du titulaire ; le poste (Administration › Réseau d'officines) montre en lecture seule, dans « Mes réseaux »,
   les réseaux par défaut (national, région, wilaya, daïra, commune) et d'entraide dont l'officine est membre, la charte et l'état du groupe, relus ici par la fonction `cloud_poste_reseau_mes_reseaux`. Mêmes mots des deux côtés.
 
@@ -546,7 +548,8 @@ envoyé. », rien ne part). Un test lit toutes les pages et vérifie que chaque 
 | `ordre` | ordre et message envoyés à l'officine | Code pour confirmer un ordre envoyé à l'officine |
 | `referentiel` | envoi des référentiels à l'officine | Code pour confirmer l'envoi des référentiels à l'officine |
 | `reglages` | réglages communs | Code pour confirmer des réglages communs |
-| `editeur` | comptes, codes d'activation, certificats, serveurs, dossiers et fautes graves (décisions), noms refusés, référentiels, envoi des codes | Code pour une action de l'éditeur |
+| `editeur` | comptes, codes d'activation, certificats, serveurs, dossiers et fautes graves (décisions), noms refusés, référentiels, envoi des codes, responsables de zone et décisions sur les listes de gardes | Code pour une action de l'éditeur |
+| `garde` | pharmacies de garde : inscrire ou retirer une garde (responsable de zone ou éditeur), confirmer une garde (titulaire de l'officine) | Code pour une action sur les pharmacies de garde |
 
 - **Texte du mail** : « Envoyé par : le serveur central », puis l'action rappelée, l'officine concernée (nom lu en base dans la liste des
   officines du compte, à partir de l'identifiant d'officine de l'adresse de retour ; jamais pris dans l'adresse e-mail ; ligne absente si
@@ -555,12 +558,48 @@ envoyé. », rien ne part). Un test lit toutes les pages et vérifie que chaque 
   indique aussi l'action et l'officine. Les SMS restent indisponibles (aucun texte SMS).
 - **Code réservé à l'action** : l'empreinte HMAC est calculée sur `action:<clé>|code` à la création (action du formulaire) comme à la
   vérification (action de la route soumise, jamais une valeur libre) ; la base garde l'objet `action`. Un code demandé pour une action est
-  refusé (« faux ») sur une autre : « Code de confirmation incorrect, ou demandé pour une autre action : demandez-en un nouveau ici. »
-  (la base ne distingue pas les deux cas). La connexion garde l'objet `connexion`.
+  refusé sur une autre. Depuis le script central 065 (décision du 2026-11-29), la base note en clair l'action de la demande de code et distingue
+  les deux cas : statut `autre_action` (essai compté, code refusé) : « Ce code a été demandé pour une autre action : demandez-en un nouveau ici. »,
+  et « faux » : « Code de confirmation incorrect : vérifiez-le, ou demandez-en un nouveau ici. ». À la vérification, l'application joint l'action en
+  cours à l'empreinte (« empreinte:action », `CodesSecondFacteur.EmpreinteAction`). La connexion garde l'objet `connexion`.
 - **Expéditeur** : nom affiché « Tracodex Officine — Serveur central » (l'adresse reste celle du compte SMTP réglé).
 - **Expiration** : en-tête `Expires` (RFC 4021, respecté par Outlook) 24 h après l'envoi pour un code ; 60 jours pour une alerte (aucune
   alerte n'est envoyée par le central aujourd'hui) ; aucune pour les autres e-mails (mot de passe provisoire, essai d'envoi, départ
   d'officine). Les e-mails ne sont pas détruits chez le destinataire.
+
+## 3 vicies. Pharmacies de garde, lot RSG (réalisé en local le 2026-11-29, scripts centraux 063 et 064)
+
+Décisions du titulaire du 2026-11-29 : deux sources du tableau (responsable de zone, liste officielle contrôlée par l'éditeur), chaque officine
+confirme ses gardes, types nuit, week-end, jour férié, zone commune ou wilaya, ouvert à toute officine inscrite. Règles : `docs/regles-metier.md`
+(« Pharmacies de garde »). Contrôle d'accès en **listes fermées** (`ControleAcces`), la base revérifie le rôle et la désignation ; codes de confirmation
+par action (« garde », « editeur »).
+
+| Écran | Route | Qui |
+|---|---|---|
+| Tableau de garde de la zone (inscrire, filtrer par période et type, retirer) | `/gardes?vue=tableau` | éditeur (toutes les zones) ; titulaire désigné responsable de zone (ses zones) |
+| Listes officielles : déposer un CSV, lots, jugement de chaque ligne ; **publier ou rejeter** | `/gardes?vue=import[&lot=n]` | dépôt et lecture : éditeur et responsable (ses lots) ; décision : éditeur seulement |
+| Responsables de zone : désigner, retirer | `/gardes?vue=responsables` | éditeur seulement |
+| Gardes d'une officine, tableau de sa zone (30 jours), **confirmation** | `/mes-officines/{officine}/gardes` | titulaire, droit « Réseaux d'officines » sur l'officine |
+
+- **Accès** : pas d'onglet de plus au menu de l'éditeur (sept onglets au maximum) : le lien est dans « Plus » de la page Officines (Pharmacies de garde, Listes de gardes à contrôler, Responsables de zone) ;
+  pour le titulaire, colonne d'actions de « Mes officines » (« Gardes ») et, s'il est responsable de zone, une ligne sous le tableau. Un titulaire non désigné qui ouvre `/gardes` lit
+  « réservé aux responsables de zone et à l'éditeur ». Fil d'Ariane : Mes officines › officine › Pharmacies de garde.
+- **Tableau** : formulaire « Inscrire une garde » (pharmacie à choisir dans la liste « Nom · Commune » des pharmacies de ses zones, zone de la garde, type, début et fin à l'heure d'Algérie, code) ; filtres
+  Du, Au (30 jours par défaut), Type ; tableau paginé (20 par page) : pharmacie, garde, zone, début, fin, source (saisie ou liste officielle), confirmation de l'officine ; « Retirer » (code). Heures affichées
+  à l'heure d'Algérie quelle que soit l'heure du serveur.
+- **Listes officielles** : organisme (DSP, conseil de l'Ordre…), fichier CSV (colonnes pharmacie, commune, zone, type, debut, fin ; UTF-8 ; `;` ou `,` ; 2 000 lignes, 512 Ko) ; **rien n'est publié au dépôt** ;
+  le lot montre chaque ligne avec le jugement de la base (valide, pharmacie inconnue, plusieurs pharmacies, zone, type, période, déjà terminée, sans commune, hors zone, déjà inscrite, ligne illisible), les
+  refusées d'abord ; l'éditeur publie les lignes valides (code « editeur ») ou rejette la liste avec un motif.
+- **Responsables de zone** : compte titulaire (identifiant exact) et zone choisie dans la liste (« Wilaya 16 · Alger », « Daïra 16 · Bab El Oued », « Commune 16 · Bab El Oued »), code « editeur ». Une désignation
+  à la wilaya couvre ses communes ; à la daïra, ses communes ; à la commune, elle seule.
+- **Confirmation** : la page de l'officine liste ses gardes (par date de début) et le tableau de sa commune et de sa wilaya ; « Confirmer » ouvre le formulaire avec le code « garde ».
+- **Saisie gardée** après un refus (formulaires `gardes-ajouter`, `gardes-retirer`, `gardes-responsables-designer`, `gardes-responsables-retirer`, `gardes-import-publier`, `gardes-import-rejeter`,
+  `gardes-confirmer` ; le fichier à déposer et les codes ne sont jamais gardés). Messages : `garde_*`, `gardesresp_*`, `gardeconf_*`, `gardeimport_*`.
+- **Journal des accès** : événements `garde`, `garde_responsable`, `garde_import` (refus et décisions) ; journal de sécurité : `garde_ajoutee`, `garde_retiree`, `garde_confirmee`, `garde_responsable_designe`,
+  `garde_responsable_retire`, `garde_import_depose`, `garde_import_publie`, `garde_import_rejete`.
+- **Non mesuré** : 0 px à 1 366 × 768 et 1 536 × 890, clair et sombre, des écrans ci-dessus ; essai de bout en bout poste ↔ central ; vrai fichier officiel.
+- — `src/Pharma.Cloud.Web/Composants/Pages/Gardes.razor`, `src/Pharma.Cloud.Web/Composants/Pages/GardesOfficine.razor`, `src/Pharma.Cloud.Web/Points/ActionsGardes.cs`, `src/Pharma.Cloud.Web/Donnees/ImportGardesCsv.cs`,
+  `src/Pharma.Cloud.Web/Donnees/HeureAlger.cs`, `database/cloud/063_pharmacies_de_garde.sql`, `database/cloud/064_gardes_import_liste_officielle.sql`
 
 ## 4. Actions de l'éditeur
 
@@ -743,6 +782,9 @@ Passer du mode fichier au Gmail en local : [poste-de-developpement.md](poste-de-
 - **Tuiles navigables** : `TuilesEcransTests` (chaque tuile, pour chaque jeu de droits et chaque cause, mène à une route `@page`
   réelle permise à son rôle et refusée à l'autre par `ControleAcces` ; ordres seulement avec le droit « ordres » ; cause → rubrique ;
   ancre du tableau avec la page gardée ; toutes les `<TuileTableau>` des écrans ont un `Lien` ; rendu HTML lien + infobulle ou bloc).
+- **Pharmacies de garde (scripts 063 et 064)** : `database/cloud/tests/063_pharmacies_de_garde_tests.sql` et `064_gardes_import_liste_officielle_tests.sql` (droits, désignation, zones couvertes,
+  contrôles avant le code, ajout, retrait, confirmation, lecture du poste, import ligne par ligne, publication et rejet) ; `tests/Pharma.Cloud.Web.Tests/GardesEcransTests.cs` (listes fermées d'accès, lecture
+  du CSV, messages de chaque statut, codes par action, formulaires protégés, heure d'Algérie, fil d'Ariane) ; `tests/Pharma.Application.Tests/GardesTests.cs` ; `tests/Pharma.Architecture.Tests/GardesPosteTests.cs`.
 
 ## 8. Reste à faire
 

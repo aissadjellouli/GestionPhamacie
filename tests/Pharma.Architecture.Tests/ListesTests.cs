@@ -37,10 +37,11 @@ public class ListesTests
             + "11 tables de réglages que le serveur central peut mutualiser : liste fermée, bornée par nature (2026-11-16, lot M7) ; "
             + "intégrité au central (lot S4, 2026-11-17) : 20 dernières anomalies au plus (plafond du serveur central) ; "
             + "restaurations constatées (lot S6.5, 2026-11-19) : une ligne par restauration de la base, rare par nature (plus de 2 en 12 mois : « à justifier »)"),
-        ["Pages/ReseauStock.razor"] = (1, "officines du groupe du titulaire qui répondent à une recherche : bornées par nature (officines d'un même titulaire, RS2, 2026-11-29) ; le journal des consultations, lui, est paginé"),
+        ["Pages/Gardes.razor"] = (2, "pharmacies de garde du jour dans la zone de l'officine (200 au plus, plafond du serveur central) et gardes de l'officine des 30 prochains jours (60 au plus) : listes bornées par la base centrale (script 063, lot RSG, 2026-11-29), chacune dans son cadre défilant ; le tableau complet de la zone se lit et se filtre au central"),
+        ["Pages/ReseauStock.razor"] = (2, "officines du groupe du titulaire qui répondent à une recherche : bornées par nature (officines d'un même titulaire, RS2, 2026-11-29) ; officines d'un réseau qui peuvent fournir : 20 au plus par réponse (RS4, script central 062, 2026-11-29) ; le journal des consultations, lui, est paginé"),
         ["Pages/AdminReseau.razor"] = (2, "cercles du réseau d'officines : trois, bornés par la base (script 178, 2026-11-29) ; « Mes réseaux » : 5 réseaux par défaut au plus et 50 réseaux d'entraide au plus, bornés par la base centrale (script 061), dans un cadre en surimpression qui défile seul"),
         ["Pages/AdminPsychotropes.razor"] = (1, "règles d'alerte du registre des psychotropes (quatre, bornées par le script 117, 2026-11-16)"),
-        ["Pages/AdminReprise.razor"] = (2, "champs d'une cible de reprise et vérification après chargement (bornés)"),
+        ["Pages/AdminReprise.razor"] = (5, "champs d'une cible de reprise et vérification après chargement (bornés) ; rapport de reprise (2026-11-29, script 190) : fichiers lus (un par catégorie, six au plus), lignes par catégorie (six au plus) et totaux de contrôle (sept indicateurs) ; la liste des rapports et celle des lignes rejetées sont paginées"),
         ["Pages/AdminProfilsReprise.razor"] = (1, "champs d'une cible dans la fenêtre d'édition d'un profil de reprise (bornés, 2026-11-16)"),
         ["Pages/BordereauxChifa.razor"] = (2, "fiche d'un bordereau (détail d'un document) : ses paiements (quelques virements) et son historique (200 dernières entrées) ; ses factures sont paginées"),
         ["Pages/Dettes.razor"] = (1, "échéancier par ancienneté (synthèse de trois tranches)"),

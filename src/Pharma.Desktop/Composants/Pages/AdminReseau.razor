@@ -21,7 +21,14 @@
                 <OptionNonIncluse Pack="G" />
                 <p class="sous-titre">Partage du stock avec d’autres officines, par le serveur central seulement · chaque modification est inscrite au journal</p>
             </div>
-            <button type="button" class="btn btn-principal" disabled="@(s is null || enCours)" @onclick="EnregistrerAsync">Enregistrer</button>
+            @* Mesures du 2026-11-29 : deux onglets dans la ligne du titre (localisation et cercles / groupe et mes réseaux), aucun ne défile *@
+            <div class="actions-titre">
+                <div class="filtres" role="tablist" aria-label="Réseau d’officines">
+                    <button type="button" role="tab" class="puce" aria-selected="@(onglet == "partage" ? "true" : "false")" @onclick="@(() => onglet = "partage")">Partage du stock</button>
+                    <button type="button" role="tab" class="puce" aria-selected="@(onglet == "groupe" ? "true" : "false")" @onclick="@(() => onglet = "groupe")">Groupe et mes réseaux</button>
+                </div>
+                <button type="button" class="btn btn-principal" disabled="@(s is null || enCours)" @onclick="EnregistrerAsync">Enregistrer</button>
+            </div>
         </div>
 
         @if (!Session.A("reseau.regler"))
@@ -33,9 +40,9 @@
             @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
             @if (message is not null) { <div class="succes" role="status">@message</div> }
 
-            @if (s is not null)
+            @if (s is not null && onglet == "partage")
             {
-                <fieldset class="panneau" aria-labelledby="t-localisation">
+                <fieldset class="panneau reseau-localisation" aria-labelledby="t-localisation">
                     <h2 id="t-localisation" title="Officines proches : même commune, sinon même wilaya (position déduite de la commune, aucune coordonnée à saisir)">Localisation de la pharmacie</h2>
                     <div class="ligne-champs">
                         <div class="champ">
@@ -73,7 +80,7 @@
                 </fieldset>
 
                 <fieldset class="panneau cadre-unique reseau-cercles" aria-labelledby="t-cercles">
-                    <h2 id="t-cercles">Partage du stock <span class="detail">· rien tant qu’un cercle n’est pas activé ; jamais de prix d’achat, fournisseur, vente, patient ni médecin</span></h2>
+                    <h2 id="t-cercles" title="Boîtes max. par recherche ; réserve gardée pour vos patients (vide : stock minimum du produit, sinon 2 boîtes ; 0 : aucune réserve). Réseaux d’entraide : entraide seulement, charte signée.">Partage du stock <span class="detail">· rien tant qu’un cercle n’est pas activé ; jamais de prix d’achat, fournisseur, vente, patient ni médecin · boîtes max. par recherche, réserve gardée pour vos patients</span></h2>
                     <div class="tableau-cadre">
                         <table class="tableau">
                             <thead>
@@ -121,19 +128,18 @@
                             </tbody>
                         </table>
                     </div>
-                    <p class="detail" style="margin: 0" title="Réserve vide : stock minimum du produit, sinon 2 boîtes ; 0 : aucune réserve">Boîtes max. par recherche ; réserve gardée pour vos patients. Réseaux d’entraide : <strong>entraide seulement</strong>, charte signée.</p>
                 </fieldset>
             }
-            else if (erreur is null) { <Chargement /> }
-            @if (s is not null)
+            else if (s is null && erreur is null) { <Chargement /> }
+            @if (s is not null && onglet == "groupe")
             {
                 <div class="reseau-bas">
-                <fieldset class="panneau reseau-confirmation" aria-labelledby="t-confirmation">
-                    <h2 id="t-confirmation">Groupe du titulaire</h2>
+                @* Mesures du 2026-11-29 : encadré sur une ligne (titre dans la case), aucun défilement à 1 366 × 768 *@
+                <fieldset class="panneau reseau-confirmation" aria-label="Groupe du titulaire">
                     <label class="case">
                         <input type="checkbox" data-champ="groupe_confirme" checked="@(confirmation?.Confirme == true)" disabled="@(confirmation is null || confirmationEnCours)"
                                @onchange="ChangerConfirmationAsync" />
-                        <span>Je confirme que cette officine fait partie du groupe du titulaire</span>
+                        <span><strong>Groupe du titulaire</strong> : je confirme que cette officine en fait partie</span>
                     </label>
                     <p class="detail" style="margin: 0" role="status" data-champ="groupe_etat">@EtatGroupe()</p>
                     @if (erreurGroupe is not null) { <div class="erreur" role="alert">@erreurGroupe</div> }
@@ -281,6 +287,7 @@
     }
     private bool enCours;
     private string? erreur, message;
+    private string onglet = "partage";
 
     // Script central 060 : confirmation du groupe du titulaire (lue au serveur central ; jamais gardée sur le poste)
     private ConfirmationGroupeDto? confirmation;

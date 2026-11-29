@@ -39,7 +39,7 @@
 | `src/Pharma.Cloud.Api/Program.cs:37` | Kestrel envoie la racine avec le certificat HTTPS (`ServerCertificateChain = [autorite.Racine]`) : c'est ce qui permet à une officine **pas encore activée** de reconnaître la racine par le début d'empreinte de son code d'activation. |
 | `src/Pharma.Cloud.Api/Program.cs:45`, `:88` | L'objet qui porte la clé racine est un singleton de l'API ; chaque appel valide le certificat client contre la racine (`ValiderClient`). |
 | `src/Pharma.Cloud.Api/Securite/AutoriteCertification.cs:43-60` | `Creer` : clé ECDSA P-256, certificat racine auto-signé **10 ans** ; ligne 53 : `X509BasicConstraintsExtension(true, true, 0, true)`, soit autorité avec **profondeur de chaîne 0** (*pathLen = 0* : la racine ne peut signer que des certificats finaux, **pas** une autorité intermédiaire) ; ligne 54 : usages `KeyCertSign` et `CrlSign`. |
-| `AutoriteCertification.cs:62-71` | `Charger` déchiffre `autorite.cle` (PKCS#8, AES-256, 600 000 itérations) avec le mot de passe de la variable `PHARMA_CLOUD_MOT_DE_PASSE`. |
+| `AutoriteCertification.cs:62-71` | `Charger` déchiffre `autorite.cle` (PKCS#8, AES-256, 600 000 itérations) avec le mot de passe de la variable `TRACODEX_CENTRAL_MOT_DE_PASSE`. |
 | `AutoriteCertification.cs:74-95` | `SignerDemande` : certificat client de 3 ans signé **par la racine** (ligne 94), identifiant d'autorité pris sur la racine (ligne 91), échéance plafonnée à celle de la racine (ligne 93). |
 | `AutoriteCertification.cs:98-114` | `CreerCertificatServeur` : certificat HTTPS de 2 ans signé **par la racine** (ligne 111) ; la clé du certificat HTTPS est générée au même endroit et exportée en PFX. |
 | `AutoriteCertification.cs:117-126` | `ValiderClient` : chaîne construite avec la seule racine comme ancre (`CustomRootTrust`), révocation non lue dans la chaîne (elle est lue en base à chaque appel), dernier maillon = racine exigé. Aucun certificat intermédiaire fourni (`ExtraStore` vide). |
@@ -139,7 +139,7 @@ Racine (hors ligne, 10 ans, PC jamais relié au réseau)
   certificat client garde ses 3 ans pleins (l'échéance d'un certificat client est plafonnée à celle de son émettrice, comme aujourd'hui
   à `AutoriteCertification.cs:93`). Plusieurs intermédiaires peuvent coexister : le central reconnaît la courante et les précédentes non
   échues.
-- **Mot de passe** : l'intermédiaire a le mot de passe du central (variable `PHARMA_CLOUD_MOT_DE_PASSE`, inchangée) ; la racine a un mot
+- **Mot de passe** : l'intermédiaire a le mot de passe du central (variable `TRACODEX_CENTRAL_MOT_DE_PASSE`, inchangée) ; la racine a un mot
   de passe **différent**, jamais saisi sur le central.
 - **Garde au démarrage** : le central refuse de démarrer si une clé racine est présente dans son dossier, sauf réglage explicite de
   développement (`Cloud:RacineEnLigne=true`, refusé hors environnement `Development`). Les scripts de développement

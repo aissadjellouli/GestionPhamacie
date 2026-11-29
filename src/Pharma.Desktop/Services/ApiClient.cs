@@ -1019,6 +1019,11 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(PageDto<ConsultationReseauDto>?, string?)> ConsultationsReseauAsync(int page, int taille) =>
         GetAsync<PageDto<ConsultationReseauDto>?>($"api/reseau/consultations?page={page}&taille={taille}", null);
 
+    // Recherche dans les réseaux par défaut et d'entraide, orientation des patients (lot RS4, désactivée par l'interrupteur de l'éditeur)
+    public Task<(EtatZonePosteDto?, string?)> EtatZoneAsync() => GetAsync<EtatZonePosteDto?>("api/reseau/zone/etat", null);
+    public Task<(ZoneReseauDto?, string?)> ZoneReseauAsync(long produitId, string reseau, int quantite) =>
+        GetAsync<ZoneReseauDto?>($"api/reseau/zone?produitId={produitId}&reseau={Uri.EscapeDataString(reseau)}&quantite={quantite}", null);
+
     // Référentiel des communes (script 180)
     public Task<(List<CommuneDto>, string?)> CommunesAsync(string wilaya) => GetAsync<List<CommuneDto>>($"api/reseau/communes?wilaya={Uri.EscapeDataString(wilaya)}", []);
 
@@ -1030,6 +1035,9 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(ConfirmationGroupeDto?, string?)> ConfirmationGroupeAsync() => GetAsync<ConfirmationGroupeDto?>("api/reseau/groupe/confirmation", null);
     /// <summary>Réseaux de l'officine relus au serveur central (lecture seule, script central 061).</summary>
     public Task<(MesReseauxDto?, string?)> MesReseauxAsync() => GetAsync<MesReseauxDto?>("api/reseau/mes-reseaux", null);
+    /// <summary>Pharmacies de garde (lot RSG, script central 063) : lecture du jour gardée en mémoire (afficheur client, barre d'état) ou, pour l'écran du poste, lue au central.</summary>
+    public Task<(GardesPosteDto?, string?)> GardesJourAsync() => GetAsync<GardesPosteDto?>("api/gardes/jour", null);
+    public Task<(GardesPosteDto?, string?)> GardesAsync(bool actualiser) => GetAsync<GardesPosteDto?>(actualiser ? "api/gardes?actualiser=true" : "api/gardes", null);
     public Task<(ConfirmationGroupeDto?, string?)> ConfirmerGroupeAsync(bool confirme) =>
         EnvoyerCorpsAsync<DemandeConfirmationGroupeDto, ConfirmationGroupeDto>(HttpMethod.Put, "api/reseau/groupe/confirmation", new(confirme));
 
@@ -1078,6 +1086,10 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         (await EnvoyerCorpsAsync<PriseActeRestaurationDto, object>(HttpMethod.Post, "api/admin/synchronisation/integrite/prise-acte",
             new PriseActeRestaurationDto(nouvelleEpoque, cause))).Item2;
     public Task<(SecondServeurDto?, string?)> SecondServeurAsync() => GetAsync<SecondServeurDto?>("api/admin/second-serveur", null);
+    public Task<(PageDto<RapportBasculeDto>?, string?)> RapportsBasculeAsync(DateOnly? du, DateOnly? au, int page, int taille) =>
+        GetAsync<PageDto<RapportBasculeDto>?>("api/admin/second-serveur/rapports?" + Requete(("du", du), ("au", au), ("page", page), ("taille", taille)), null);
+    public Task<(byte[]?, string?, string?)> RapportBasculePdfAsync(long id) =>
+        FichierAsync(HttpMethod.Get, $"api/admin/second-serveur/rapports/{id}/pdf", $"rapport_bascule_{id}.pdf");
     public async Task<string?> ModifierServeurOfficineAsync(ModifierServeurOfficineDto d) =>
         (await EnvoyerCorpsAsync<ModifierServeurOfficineDto, object>(HttpMethod.Put, "api/admin/second-serveur/serveurs", d)).Item2;
     public async Task<string?> ModifierCopieGedAsync(CopieGedDto d) =>
@@ -1625,6 +1637,19 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(EtatRepriseDto?, string?)> ChargerRepriseAsync(long id) => PostAsync<object, EtatRepriseDto>($"api/admin/reprise/sessions/{id}/charger", new());
     public async Task<string?> AnnulerRepriseAsync(long id) => (await PostAsync<object, object>($"api/admin/reprise/sessions/{id}/annuler", new())).Item2;
     // Profils de reprise par logiciel précédent et historique Chifa repris (114)
+    // Rapport de reprise (script 190)
+    public Task<(PageDto<ResumeRapportRepriseDto>?, string?)> RapportsRepriseAsync(string? texte, int page, int taille) =>
+        GetAsync<PageDto<ResumeRapportRepriseDto>?>("api/admin/reprise/rapports?" + Requete(("q", texte?.Trim()), ("page", page), ("taille", taille)), null);
+    public Task<(RapportRepriseDto?, string?)> RapportRepriseAsync(long id) => GetAsync<RapportRepriseDto?>($"api/admin/reprise/rapports/{id}", null);
+    public Task<(RapportDeLaSessionDto?, string?)> RapportDeLaSessionAsync(long session) =>
+        GetAsync<RapportDeLaSessionDto?>($"api/admin/reprise/sessions/{session}/rapport", null);
+    public Task<(IdentifiantDto?, string?)> ProduireRapportRepriseAsync(long session) =>
+        PostAsync<object, IdentifiantDto>($"api/admin/reprise/sessions/{session}/rapport", new());
+    public Task<(byte[]?, string?, string?)> RapportReprisePdfAsync(long id) =>
+        FichierAsync(HttpMethod.Get, $"api/admin/reprise/rapports/{id}/pdf", $"rapport_reprise_{id}.pdf");
+    public Task<(byte[]?, string?, string?)> RapportRepriseRejetsAsync(long id) =>
+        FichierAsync(HttpMethod.Get, $"api/admin/reprise/rapports/{id}/rejets.csv", $"rapport_reprise_{id}_lignes_rejetees.csv");
+
     public Task<(PageDto<ProfilRepriseDto>?, string?)> ProfilsRepriseAsync(string? texte, string? statut, int page, int taille) =>
         GetAsync<PageDto<ProfilRepriseDto>?>("api/admin/reprise/profils?" + Requete(("q", texte), ("statut", statut), ("page", page), ("taille", taille)), null);
     public Task<(ProfilRepriseDto?, string?)> ProfilRepriseAsync(long id) => GetAsync<ProfilRepriseDto?>($"api/admin/reprise/profils/{id}", null);
@@ -1757,7 +1782,7 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
             identite.Abandonner(nouvelle.Nom, nouvelle.Cle);
             App.NoterErreur(ex);
             return ex is UnauthorizedAccessException or IOException
-                ? "Identité du poste non enregistrée (dossier ProgramData › PharmaOfficine › Poste non accessible) : lancez Tracodex Officine une fois en administrateur."
+                ? "Identité du poste non enregistrée (dossier ProgramData › Tracodex › Poste non accessible) : lancez Tracodex Officine une fois en administrateur."
                 : MessageEchec(ex);
         }
     }

@@ -52,6 +52,12 @@ BEGIN
 END $$;
 
 -- ---- 3. Recherche dans le groupe (046) : jour d'Algérie (I3), catégorie du produit (F2) ----
+-- Garde de rejeu (script 062) : fonction redéfinie par le script 062 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regclass('public.reseau_rs4_reglage') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_groupe') THEN
+        RAISE NOTICE 'cloud_poste_reseau_groupe : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_groupe(p_certificat text, p_num_enregistrement text, p_code_barre text, p_quantite int)
 RETURNS TABLE (statut text, officine_id uuid, nom text, telephone text, wilaya_code text, commune text,
                resultat text, quantite integer, peremption_proche date, maj_le timestamptz)
@@ -121,8 +127,17 @@ BEGIN
                             CASE WHEN v_res = 'quantite' THEN d.peremption_proche END, coalesce(d.maj_le, g.maj_le);
     END LOOP;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Qui a consulté mon stock (page bornée : I4 sécurité)
+-- Garde de rejeu (script 062) : fonction redéfinie par le script 062 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regclass('public.reseau_rs4_reglage') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_consultations') THEN
+        RAISE NOTICE 'cloud_poste_reseau_consultations : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_consultations(p_certificat text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, le timestamptz, officine text, cercle text, cle text, quantite_demandee integer, resultat text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -140,6 +155,9 @@ BEGIN
         WHERE c.officine_consultee = v_off
         ORDER BY c.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 4. Réseaux d'entraide (049) : membres actifs, pages bornées, départ ----
 -- Conclusion d'une demande ouverte : un refus d'un membre actuel → refusée ; tous les membres actuels (officine non résiliée) ont accepté → entrée

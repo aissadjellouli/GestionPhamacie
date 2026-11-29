@@ -43,15 +43,31 @@ public sealed class RepriseSql(NpgsqlDataSource db) : IRepriseImport
         var colonnes = string.Join(", ", champs);
         var tableaux = string.Join(", ", champs.Select((_, i) => $"${i + 2}::text[]"));
         var conflit = cible == CibleReprise.Stock ? "" : "ON CONFLICT DO NOTHING";
+        // Identifiant dont le doublon est ignoré (ON CONFLICT) : renvoyé par l'INSERT pour retrouver les lignes ignorées (rapport de reprise)
+        var cleDoublon = cible switch
+        {
+            CibleReprise.Stock => null,
+            CibleReprise.HistoriqueChifa or CibleReprise.HistoriqueMdn => "num_facture",
+            _ => "ref_source"
+        };
+        var idxCle = cleDoublon is null ? -1 : champs.ToList().IndexOf(cleDoublon);
+        var retour = idxCle >= 0 ? $" RETURNING {cleDoublon}" : "";
         // Clients : rang de chaque ligne dans la table source (premier patient d'un n° d'assuré, compte rendu des doublons, 092)
         var avecLigne = cible == CibleReprise.Clients;
-        var sql = avecLigne
+        var sql = (avecLigne
             ? $"INSERT INTO {table} (session_id, ligne, {colonnes}) SELECT $1, * FROM unnest(${champs.Count + 2}::int[], {tableaux}) {conflit}"
-            : $"INSERT INTO {table} (session_id, {colonnes}) SELECT $1, * FROM unnest({tableaux}) {conflit}";
+            : $"INSERT INTO {table} (session_id, {colonnes}) SELECT $1, * FROM unnest({tableaux}) {conflit}") + retour;
 
-        int inserees = 0, lues = 0, rang = 0;
+        // Rapport de reprise : lignes lues, retenues, rejetées (n° de ligne de données et raison, jamais la valeur de la ligne)
+        var rejets = new List<(int Ligne, string Raison)>();
+        int inserees = 0, retenues = 0, rang = 0, rejetees = 0;
         var paquet = new List<string?[]>(Paquet);
         var rangs = new List<int>(Paquet);
+        void Rejeter(int ligne, string raison)
+        {
+            rejetees++;
+            if (rejets.Count < RapportsReprise.RejetsCsvMax) rejets.Add((ligne, raison));
+        }
         async Task Envoyer()
         {
             if (paquet.Count == 0) return;
@@ -60,22 +76,82 @@ public sealed class RepriseSql(NpgsqlDataSource db) : IRepriseImport
             for (var i = 0; i < champs.Count; i++)
                 cmd.Parameters.Add(new NpgsqlParameter { Value = paquet.Select(l => Nettoyer(l[i])).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
             if (avecLigne) cmd.Parameters.Add(new NpgsqlParameter { Value = rangs.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Integer });
-            inserees += await cmd.ExecuteNonQueryAsync(ct);
+            if (idxCle < 0) inserees += await cmd.ExecuteNonQueryAsync(ct);
+            else
+            {
+                // Identifiants réellement insérés ; une ligne dont l'identifiant n'est pas (ou plus) dans cette liste est un doublon ignoré
+                var inseres = new Dictionary<string, int>();
+                await using (var r = await cmd.ExecuteReaderAsync(ct))
+                    while (await r.ReadAsync(ct))
+                    {
+                        var cle = r.GetString(0);
+                        inseres[cle] = inseres.GetValueOrDefault(cle) + 1;
+                        inserees++;
+                    }
+                for (var i = 0; i < paquet.Count; i++)
+                {
+                    var cle = Nettoyer(paquet[i][idxCle]) ?? "";
+                    if (inseres.TryGetValue(cle, out var restant) && restant > 0) inseres[cle] = restant - 1;
+                    else Rejeter(rangs[i], "Identifiant déjà lu à une ligne précédente du fichier (ligne en double ignorée)");
+                }
+            }
             paquet.Clear();
             rangs.Clear();
         }
 
+        var libelles = DetectionReprise.Champs[cible].ToDictionary(c => c.Code, c => c.Libelle);
         await foreach (var l in lignes.WithCancellation(ct))
         {
             rang++;
-            if (idxRequis.Any(i => string.IsNullOrWhiteSpace(l[i]))) continue;   // ligne sans identifiant ou sans nom : ignorée
-            lues++;
+            if (idxRequis.Any(i => string.IsNullOrWhiteSpace(l[i])))   // ligne sans identifiant ou sans nom : ignorée
+            {
+                var vides = requises.Where(r => champs.ToList().IndexOf(r) is var i && i >= 0 && string.IsNullOrWhiteSpace(l[i]))
+                    .Select(r => libelles.GetValueOrDefault(r, r));
+                Rejeter(rang, $"Donnée obligatoire vide : {string.Join(", ", vides)}");
+                continue;
+            }
+            retenues++;
             paquet.Add(l);
             rangs.Add(rang);
             if (paquet.Count == Paquet) await Envoyer();
         }
         await Envoyer();
-        return (inserees, lues - inserees);
+        await EnregistrerLectureAsync(session, RapportsReprise.Code(cible), rang, inserees, rejetees, rejets, ct);
+        return (inserees, retenues - inserees);
+    }
+
+    /// <summary>Relevé de la lecture d'une catégorie, pour le rapport de reprise (script 190) ; remplace celui d'une extraction précédente.</summary>
+    private async Task EnregistrerLectureAsync(long session, string cible, int lues, int inserees, int rejetees, List<(int Ligne, string Raison)> rejets,
+        CancellationToken ct)
+    {
+        await using (var cmd = db.CreateCommand("""
+            INSERT INTO import.session_lecture (session_id, cible, lues, importees, rejetees) VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (session_id, cible) DO UPDATE SET lues = EXCLUDED.lues, importees = EXCLUDED.importees, rejetees = EXCLUDED.rejetees
+            """))
+        {
+            cmd.Parameters.AddWithValue(session);
+            cmd.Parameters.AddWithValue(cible);
+            cmd.Parameters.AddWithValue(lues);
+            cmd.Parameters.AddWithValue(inserees);
+            cmd.Parameters.AddWithValue(rejetees);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        await using (var cmd = db.CreateCommand("DELETE FROM import.ligne_rejetee WHERE session_id = $1 AND cible = $2"))
+        {
+            cmd.Parameters.AddWithValue(session);
+            cmd.Parameters.AddWithValue(cible);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        for (var debut = 0; debut < rejets.Count; debut += Paquet)
+        {
+            var morceau = rejets.Skip(debut).Take(Paquet).ToList();
+            await using var cmd = db.CreateCommand("INSERT INTO import.ligne_rejetee (session_id, cible, ligne, raison) SELECT $1, $2, * FROM unnest($3::int[], $4::text[])");
+            cmd.Parameters.AddWithValue(session);
+            cmd.Parameters.AddWithValue(cible);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = morceau.Select(m => m.Ligne).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Integer });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = morceau.Select(m => m.Raison).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
     }
 
     private static string? Nettoyer(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();

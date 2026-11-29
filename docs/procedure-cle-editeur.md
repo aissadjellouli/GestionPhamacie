@@ -76,8 +76,8 @@ pharmacies. **Tant que ces constantes sont vides, aucun code n'est accepté** : 
 
 1. Relever, dans l'écran **Administration › Mon offre** de la pharmacie (titulaire) : le **code de l'officine**, le **NIF** et
    l'**empreinte de ce serveur** (boutons « Copier »). Le NIF doit être saisi avant (Administration › Langue et pharmacie) : un code est lié
-   aux deux. Empreintes du 2e serveur et du PC de secours : sur chacun, `Pharma.Api.exe --empreinte-serveur` (après
-   `Pharma.Api.exe --creer-cle-serveur`, en administrateur, à l'installation ; voir [mise-en-production.md](mise-en-production.md)).
+   aux deux. Empreintes du 2e serveur et du PC de secours : sur chacun, `Tracodex.Api.exe --empreinte-serveur` (après
+   `Tracodex.Api.exe --creer-cle-serveur`, en administrateur, à l'installation ; voir [mise-en-production.md](mise-en-production.md)).
 2. Signer avec la **clé principale** (le mot de passe est demandé) :
    ```powershell
    cd C:\MesAtlassian\pharmaofficine
@@ -115,7 +115,7 @@ dotnet run --project src\Pharma.Editeur -- signer --cle C:\MesAtlassian\cle-edit
 ```
 
 Les codes version 1 déjà signés pour ces bases restent acceptés (Mon offre : « Code non lié au serveur ») ; pour les remplacer, créer la clé du
-PC de développement (`Pharma.Api.exe --creer-cle-serveur`, en administrateur), lire son empreinte (`--empreinte-serveur`) et signer ci-dessus.
+PC de développement (`Tracodex.Api.exe --creer-cle-serveur`, en administrateur), lire son empreinte (`--empreinte-serveur`) et signer ci-dessus.
 
 ## 4. Faire parvenir le code à la pharmacie
 

@@ -31,7 +31,7 @@ public static class SecretsServeur
             var enVariable = !string.IsNullOrWhiteSpace(variable(nomVariable));
             if (enVariable)
                 avertissements.Add($"{nomVariable} est lue dans une variable d'environnement : lisible par tout compte de ce PC. "
-                                   + "Déplacez-la dans le fichier protégé (Pharma.Api.exe --migrer-secrets, scripts\\mep\\migrer-secrets-serveur.ps1).");
+                                   + "Déplacez-la dans le fichier protégé (Tracodex.Api.exe --migrer-secrets, scripts\\mep\\migrer-secrets-serveur.ps1).");
             else if (lus.TryGetValue(cle, out var valeur)) aAjouter[cle] = valeur;
         }
         if (aAjouter.Count > 0) configuration.AddInMemoryCollection(aAjouter);
@@ -43,7 +43,7 @@ public static class SecretsServeur
 /// Gestion des secrets du serveur en ligne de commande (le serveur ne démarre pas ; ni base ni clé des jetons exigées ; invite de commandes en
 /// administrateur) :
 /// <list type="bullet">
-/// <item>--migrer-secrets [--compte-service "NT SERVICE\PharmaOfficine API"] : copie Jwt__Cle, InterServeurs__Cle et ConnectionStrings__Pharmacie (variables du processus, puis
+/// <item>--migrer-secrets [--compte-service "NT SERVICE\Tracodex API"] : copie Jwt__Cle, InterServeurs__Cle et ConnectionStrings__Pharmacie (variables du processus, puis
 /// variables « machine ») dans le fichier protégé. Ne retire rien : scripts\mep\migrer-secrets-serveur.ps1 contrôle puis retire les variables.</item>
 /// <item>--definir-secret Jwt:Cle | InterServeurs:Cle | ConnectionStrings:Pharmacie [--compte-service X] : la valeur est lue sur l'entrée standard (jamais en argument).</item>
 /// <item>--verifier-secrets : présence, longueur de la clé, base visée par la chaîne ; jamais une valeur ni le mot de passe.</item>

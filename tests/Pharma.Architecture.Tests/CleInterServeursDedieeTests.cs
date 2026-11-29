@@ -200,8 +200,8 @@ public class CleInterServeursDedieeTests : IDisposable
         var commun = Fichier("scripts", "second-serveur", "commun.ps1");
         Assert.Contains("function Read-CleInterServeursControlee", commun);
         Assert.Contains("DIFFÉRENTE de la clé des jetons", commun);
-        var migrer = Fichier("scripts", "mep", "migrer-secrets-serveur.ps1");
-        Assert.Contains("\"Jwt__Cle\", \"InterServeurs__Cle\", \"ConnectionStrings__Pharmacie\"", migrer);
+        var migrer = Fichier("src", "Pharma.Outils", "CommandesSysteme.cs");
+        Assert.Contains("[\"Jwt__Cle\", \"InterServeurs__Cle\", \"ConnectionStrings__Pharmacie\"]", migrer);
         var verifier = Fichier("scripts", "second-serveur", "verifier-second-serveur.ps1");
         Assert.Contains("EmpreinteCleInterServeursPrincipal", verifier);
     }
@@ -209,20 +209,20 @@ public class CleInterServeursDedieeTests : IDisposable
     [Fact]
     public void Le_compte_virtuel_lit_seulement_le_fichier_de_la_cle_de_l_offre_et_le_perd_avec_Annuler()
     {
-        var script = Fichier("scripts", "mep", "passer-api-compte-service.ps1");
+        var script = Fichier("src", "Pharma.Outils", "PasserApiCompteService.cs");
         var nom = Fichier("src", "Pharma.Infrastructure", "Offre", "CleServeur.cs");
         Assert.Contains("public const string Nom = \"PharmaOfficine-Serveur\"", nom);
-        Assert.Contains("[string]$NomCleOffre = \"PharmaOfficine-Serveur\"", script);
-        Assert.Contains("/grant \"${compte}:(R)\"", script);                 // lecture seule
-        Assert.DoesNotContain("${compte}:(M)", script.Replace("(OI)(CI)M", ""));
-        Assert.Contains("/remove:g $compte", script);                        // retiré par -Annuler
-        var annuler = script[script.IndexOf("if ($Annuler)", StringComparison.Ordinal)..];
-        annuler = annuler[..annuler.IndexOf("return", StringComparison.Ordinal)];
-        Assert.Contains("Revoke-LectureCleOffre", annuler);
-        Assert.Contains("Grant-LectureCleOffre", script[script.IndexOf("droits des journaux", StringComparison.Ordinal)..]);
+        Assert.Contains("a.Texte(\"NomCleOffre\", \"PharmaOfficine-Serveur\")", script);
+        Assert.Contains("\"/grant\", $\"{compte}:(R)\"", script);                 // lecture seule
+        Assert.DoesNotContain("{compte}:(M)", script.Replace("(OI)(CI)M", ""));
+        Assert.Contains("\"/remove:g\", compte", script);                        // retiré par -Annuler
+        var annuler = script[script.IndexOf("if (annuler)", StringComparison.Ordinal)..];
+        annuler = annuler[..annuler.IndexOf("== Compte du service", StringComparison.Ordinal)];
+        Assert.Contains("RetirerLectureCleOffreAsync", annuler);
+        Assert.Contains("DonnerLectureCleOffreAsync", script[script.IndexOf("droits des journaux", StringComparison.Ordinal)..]);
         // Le fichier est retrouvé par le nom de la clé dans les dossiers de clés de machine, jamais par un nom de fichier supposé
-        Assert.Contains("Crypto\\Keys", script);
-        Assert.Contains("Crypto\\PCPKSP", script);
+        Assert.Contains("\"Crypto\", \"Keys\"", script);
+        Assert.Contains("\"Crypto\", \"PCPKSP\"", script);
     }
 
     [Fact]

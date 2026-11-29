@@ -182,9 +182,9 @@ Détail : mise-en-production.md, « Ports » ; parcours C, étape 1.
 | Service | Où | Démarrage | Remarque |
 | --- | --- | --- | --- |
 | `postgresql-x64-18` | PC serveur, 2e serveur, PC de secours | Automatique | Ne pas arrêter pendant la journée |
-| `PharmaOfficine API` | PC serveur | Automatique | Créé à l'étape A24 |
-| `PharmaOfficine API` | 2e serveur | **Automatique**, avec relance en cas d'arrêt | Tourne **en veille** ; ne pas démarrer avant d'avoir réglé `SecondServeur:AutreServeur` |
-| `PharmaOfficine API` | PC de secours | **Manuel** (arrêté) | Démarré seulement en cas de bascule |
+| `Tracodex API` | PC serveur | Automatique | Créé à l'étape A24 |
+| `Tracodex API` | 2e serveur | **Automatique**, avec relance en cas d'arrêt | Tourne **en veille** ; ne pas démarrer avant d'avoir réglé `SecondServeur:AutreServeur` |
+| `Tracodex API` | PC de secours | **Manuel** (arrêté) | Démarré seulement en cas de bascule |
 | Serveur central | Hébergement | **[À CONFIRMER : pas de service Windows dans le code, voir parcours E, étapes 3.2 et 5.2]** | |
 
 Détail : mise-en-production.md, « Services Windows ».
@@ -199,7 +199,7 @@ Détail : mise-en-production.md, « Services Windows ».
 | `Jwt:Cle` | oui | 64 caractères minimum, aléatoire | Signature des connexions. Même valeur sur les deux serveurs (chapitre C). **Fichier protégé** (A21) |
 | `Jwt__DureeSansPosteHeures` | non | absent (= 2 h) | Durée du jeton de la page mobile (aucun poste lié) : 2 h par défaut (décision du titulaire du 2026-11-29) ; le jeton d'un poste reste à 12 h |
 | `Chifa__DossierExport` | oui | `<dossier d'export de CHIFA-Officine sur ce PC>` | Par défaut `D:\CHIFA_OFFICINE\CNAS_SIGNED` : **à remplacer** |
-| `Ged__Dossier` | non | `C:\ProgramData\PharmaOfficine\GED` (défaut) | Dossier de tous les documents |
+| `Ged__Dossier` | non | `C:\ProgramData\Tracodex\GED` (défaut) | Dossier de tous les documents |
 | `Ged__RetentionSauvegardesJours` | non | `7` (défaut) | Conservation (en jours) des copies de base dans `GED\Sauvegardes`, si le titulaire n'a pas fixé la sienne (Administration, Sauvegardes). Distinct du nombre de sauvegardes gardées sur le disque externe (14 par défaut) |
 | `Ordonnances__Dossier` | non | défaut : `GED\Ordonnances` | Scans d'ordonnances |
 | `Journaux__Dossier`, `Journaux__Prefixe`, `Journaux__TailleMaxMo` (50), `Journaux__RetentionMois` (3), `Journaux__Niveau` | non | | Journal du serveur |
@@ -208,19 +208,19 @@ Détail : mise-en-production.md, « Services Windows ».
 | `AutoriserHttpReseau` | **non, à ne pas régler** | | Dérogation provisoire : HTTP en clair sur le réseau |
 | `SecondServeur__AutreServeur` | seulement avec un 2e serveur | IP de l'autre serveur | Évite que deux API écrivent |
 | `SecondServeur__Bascule__PromotionAutomatique` | non | vrai par défaut | `false` = bascule toujours manuelle |
-| `SuperAdmin:Fichier` | non | `C:\ProgramData\PharmaOfficine\super-admin.dat` (défaut) | Compte super admin |
-| `Integrite:FichierCle` | non | `C:\ProgramData\PharmaOfficine\cle-integrite.dat` (défaut) | Clé de scellement |
+| `SuperAdmin:Fichier` | non | `C:\ProgramData\Tracodex\super-admin.dat` (défaut) | Compte super admin |
+| `Integrite:FichierCle` | non | `C:\ProgramData\Tracodex\cle-integrite.dat` (défaut) | Clé de scellement |
 
 **Postes** (chaque poste, scope `Machine`) :
 
 | Variable | Valeur |
 | --- | --- |
-| `PHARMA_API` | `https://<serveur>:5443/` (HTTPS, obligatoire sauf sur le PC serveur) |
-| `PHARMA_POSTE` | un nom **différent** par poste, ex. `Caisse 1`, `Caisse 2` (c'est le tiroir de la caisse) |
+| `TRACODEX_API` | `https://<serveur>:5443/` (HTTPS, obligatoire sauf sur le PC serveur) |
+| `TRACODEX_POSTE` | un nom **différent** par poste, ex. `Caisse 1`, `Caisse 2` (c'est le tiroir de la caisse) |
 
-**Serveur central** (session PowerShell de l'outil d'administration) : `PHARMA_CLOUD_DOSSIER`, `PHARMA_CLOUD_MOT_DE_PASSE`,
-`PHARMA_CLOUD_CONNEXION`, `PHARMA_CLOUD_ADMIN_CONNEXION`, et pour l'envoi d'e-mail `PHARMA_CLOUD_SMTP_HOTE`, `PHARMA_CLOUD_SMTP_PORT`,
-`PHARMA_CLOUD_SMTP_UTILISATEUR`, `PHARMA_CLOUD_SMTP_MOT_DE_PASSE`, `PHARMA_CLOUD_SMTP_EXPEDITEUR` (voir E-09).
+**Serveur central** (session PowerShell de l'outil d'administration) : `TRACODEX_CENTRAL_DOSSIER`, `TRACODEX_CENTRAL_MOT_DE_PASSE`,
+`TRACODEX_CENTRAL_CONNEXION`, `TRACODEX_CENTRAL_ADMIN_CONNEXION`, et pour l'envoi d'e-mail `TRACODEX_CENTRAL_SMTP_HOTE`, `TRACODEX_CENTRAL_SMTP_PORT`,
+`TRACODEX_CENTRAL_SMTP_UTILISATEUR`, `TRACODEX_CENTRAL_SMTP_MOT_DE_PASSE`, `TRACODEX_CENTRAL_SMTP_EXPEDITEUR` (voir E-09).
 
 Détail : mise-en-production.md, « Variables d'environnement de l'API », A 4.5, E 3.2 ; procedure-deux-serveurs.md § 7.7.
 
@@ -228,18 +228,18 @@ Détail : mise-en-production.md, « Variables d'environnement de l'API », A 4.5
 
 | Chemin | Où | Contenu | À sauvegarder |
 | --- | --- | --- | --- |
-| `C:\Program Files\PharmaOfficine\Api` | PC serveur | Programme de l'API, `appsettings.Https.json`, `database\` (scripts numérotés) et `database\init\` (tous les scripts de MEP : schéma, référentiel, fuseau, `111b`, `163b`, `166b`) | Non (republié à chaque mise à jour) |
-| `C:\ProgramData\PharmaOfficine\super-admin.dat` | PC serveur | Compte super admin, chiffré pour ce PC | **Oui**, sur le disque externe |
-| `C:\ProgramData\PharmaOfficine\cle-integrite.dat` | PC serveur | Clé de scellement des journaux, chiffrée pour ce PC | **Oui**, sur le disque externe |
-| `C:\ProgramData\PharmaOfficine\archives-fiscales\AAAA\MM` | PC serveur | Rapports scellés, à conserver 6 ans au moins | **Oui** |
-| `C:\ProgramData\PharmaOfficine\GED` | PC serveur | Documents (ordonnances, Chifa, factures, rapports…) | Oui (sous-dossier `GED` du disque externe) |
-| `C:\Logs\PharmaOfficine\Api` | PC serveur | Journal du serveur (`pharma-api-AAAAMMJJ.log`) ; dossier commun des journaux depuis le 2026-11-28 (repli sur `C:\ProgramData\PharmaOfficine\Journaux` si le dossier commun ne peut pas être écrit ; les anciens fichiers y restent) | Non |
-| `C:\ProgramData\PharmaOfficine\Journaux` | PC serveur | Fichiers de décision de bascule du 2e serveur (`bascule-*.json`, relus au démarrage) : **ne sont pas des journaux, ne se déplacent pas** | Non |
-| `C:\Logs\PharmaOfficine\Poste\<nom du PC>` | chaque PC | Journaux du poste (`erreurs.log`, `liaison.log`) ; repli sur `%LOCALAPPDATA%\PharmaOfficine` | Non |
-| `C:\Logs\PharmaOfficine\Central` | serveur central | Journaux `central-api-AAAAMMJJ.log` et `central-ecrans-AAAAMMJJ.log` | Non |
-| `C:\ProgramData\PharmaOfficine\poste.json` | chaque poste | Réglages du poste (imprimantes, adresse de secours) | Non |
-| `C:\ProgramData\PharmaOfficine\copie-secours.json` | PC serveur | Réglages et état de la copie de secours | Non |
-| `C:\ProgramData\PharmaOfficine\Synchronisation` | PC serveur | Clé privée de synchronisation (DPAPI, ce PC seulement) | **Ne jamais copier sur un autre serveur** |
+| `C:\Program Files\Tracodex\Api` | PC serveur | Programme de l'API, `appsettings.Https.json`, `database\` (scripts numérotés) et `database\init\` (tous les scripts de MEP : schéma, référentiel, fuseau, `111b`, `163b`, `166b`) | Non (republié à chaque mise à jour) |
+| `C:\ProgramData\Tracodex\super-admin.dat` | PC serveur | Compte super admin, chiffré pour ce PC | **Oui**, sur le disque externe |
+| `C:\ProgramData\Tracodex\cle-integrite.dat` | PC serveur | Clé de scellement des journaux, chiffrée pour ce PC | **Oui**, sur le disque externe |
+| `C:\ProgramData\Tracodex\archives-fiscales\AAAA\MM` | PC serveur | Rapports scellés, à conserver 6 ans au moins | **Oui** |
+| `C:\ProgramData\Tracodex\GED` | PC serveur | Documents (ordonnances, Chifa, factures, rapports…) | Oui (sous-dossier `GED` du disque externe) |
+| `C:\Logs\Tracodex\Api` | PC serveur | Journal du serveur (`pharma-api-AAAAMMJJ.log`) ; dossier commun des journaux depuis le 2026-11-28 (repli sur `C:\ProgramData\Tracodex\Journaux` si le dossier commun ne peut pas être écrit ; les anciens fichiers y restent) | Non |
+| `C:\ProgramData\Tracodex\Journaux` | PC serveur | Fichiers de décision de bascule du 2e serveur (`bascule-*.json`, relus au démarrage) : **ne sont pas des journaux, ne se déplacent pas** | Non |
+| `C:\Logs\Tracodex\Poste\<nom du PC>` | chaque PC | Journaux du poste (`erreurs.log`, `liaison.log`) ; repli sur `%LOCALAPPDATA%\Tracodex` | Non |
+| `C:\Logs\Tracodex\Central` | serveur central | Journaux `central-api-AAAAMMJJ.log` et `central-ecrans-AAAAMMJJ.log` | Non |
+| `C:\ProgramData\Tracodex\poste.json` | chaque poste | Réglages du poste (imprimantes, adresse de secours) | Non |
+| `C:\ProgramData\Tracodex\copie-secours.json` | PC serveur | Réglages et état de la copie de secours | Non |
+| `C:\ProgramData\Tracodex\Synchronisation` | PC serveur | Clé privée de synchronisation (DPAPI, ce PC seulement) | **Ne jamais copier sur un autre serveur** |
 
 **Contenu de `database\init`** (livré avec l'API, `<dossier de livraison>\Api\database\init`) :
 
@@ -449,9 +449,9 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   `postgres` (création du compte et de la base, `111b`, `163b`, `166b`), puis `pharma_app` (structure). Mots de passe saisis à l'écran,
   jamais dans la commande.
   ```powershell
-  .\scripts\mep\creer_base_officine.ps1 -Base <base> -DossierDepot "C:\Program Files\PharmaOfficine\Api"
+  .\scripts\mep\creer_base_officine.ps1 -Base <base> -DossierDepot "C:\Program Files\Tracodex\Api"
   ```
-  - `<base>` : exemple `pharmacie`. Pour voir le plan sans rien créer : ajouter `-WhatIf`. Depuis le dépôt (PC des sources, essais),
+  - `<base>` : exemple `tracodex` (central : `tracodex_central`). Pour voir le plan sans rien créer : ajouter `-WhatIf`. Depuis le dépôt (PC des sources, essais),
     `-DossierDepot` est inutile.
   - Le script, dans l'ordre : vérifie que l'init est à jour (« 001 à NNN » = dernier script, aujourd'hui `175`) ; vérifie que PostgreSQL
     répond et que la base **n'existe pas** ; crée `pharma_app` s'il manque (`LOGIN CREATEDB`) ; crée la base ; passe `schema.sql`,
@@ -490,7 +490,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   ```
   - **Attendu** : `t`.
   - **Si `f`** : passer `166b` sur la base de la pharmacie (commande de promotion-serveurs.md § 3, recopiée telle quelle ; le chemin y est
-    celui du dépôt ; sur le PC serveur, le fichier est dans `C:\Program Files\PharmaOfficine\Api\database\init`, comme le précise
+    celui du dépôt ; sur le PC serveur, le fichier est dans `C:\Program Files\Tracodex\Api\database\init`, comme le précise
     désormais promotion-serveurs.md § 3, écart n° 11) :
     ```powershell
     & 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -h localhost -p 5432 -U postgres -d <base de la pharmacie> -v ON_ERROR_STOP=1 `
@@ -517,7 +517,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
     refusée**. Les fichiers de correspondance vont dans `<dossier de livraison>-correspondances\<date-heure>\`, à côté de la
     livraison : **les archiver avec la version livrée, ne jamais les copier sur la clé USB ni en officine** (ils contiennent les
     noms réels et servent à décoder une trace d'erreur de cette livraison). `-SansObfuscation` : essai interne seulement.
-  - Il crée aussi `<dossier de livraison>\scripts` (lot P1 bis, 2026-11-27) : **les seuls scripts utiles en officine** (22 fichiers :
+  - Il crée aussi `<dossier de livraison>\scripts` (lot P1 bis, 2026-11-27) : **les seuls scripts utiles en officine** (21 fichiers :
     `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`, `basculer-pc-secours.ps1`, `mep\` pour la base de
     l'officine, `second-serveur\`), **sans commentaires** (l'aide de tête de chaque script est gardée : `Get-Help .\<script>.ps1`).
   - **Manifeste signé** (lot S2, 2026-11-29) : il faut `-ClePrivee <chemin de la clé privée de livraison de l'éditeur>` (hors dépôt, hors clé USB de livraison ;
@@ -527,18 +527,18 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
     Le certificat de signature de code (Authenticode, `-Certificat`) n'est pas encore acheté : la fabrication avertit que rien n'est signé. Détail : protection-du-code.md § 10.4.
   - `--self-contained true` : aucun runtime .NET à installer sur le PC serveur. Contrepartie : les correctifs de sécurité .NET n'arrivent
     qu'avec une nouvelle publication (chapitre B).
-  - Le dossier publié contient `Pharma.Api.exe`, `database\` (scripts numérotés, à plat) et `database\init\` (`schema.sql`, `seed_referentiel.sql`, `fuseau_horaire.sql`,
+  - Le dossier publié contient `Tracodex.Api.exe`, `database\` (scripts numérotés, à plat) et `database\init\` (`schema.sql`, `seed_referentiel.sql`, `fuseau_horaire.sql`,
     `111b`, `163b`, `166b` ; jamais `clean.sql` ni `101b`).
-  - **Attendu** : `Pharma.Api.exe` et `database` présents dans `<dossier de livraison>\Api`.
+  - **Attendu** : `Tracodex.Api.exe` et `database` présents dans `<dossier de livraison>\Api`.
   - **Si échec** : SDK absent (A06) ou version différente de .NET 10.
   - Détail : MEP § A 4.1.
 
 - [ ] **A19 — Copier l'API sur le PC serveur.** **Qui** : technicien. **Où** : PC serveur (depuis la clé USB), administrateur Windows.
   ```powershell
-  New-Item -ItemType Directory -Force "C:\Program Files\PharmaOfficine" | Out-Null
-  Copy-Item -Recurse -Force "E:\<dossier de livraison>\Api" "C:\Program Files\PharmaOfficine\"
-  Copy-Item -Force "E:\<dossier de livraison>\manifeste-livraison.json", "E:\<dossier de livraison>\manifeste-livraison.sig" "C:\Program Files\PharmaOfficine\"
-  Test-Path "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe"
+  New-Item -ItemType Directory -Force "C:\Program Files\Tracodex" | Out-Null
+  Copy-Item -Recurse -Force "E:\<dossier de livraison>\Api" "C:\Program Files\Tracodex\"
+  Copy-Item -Force "E:\<dossier de livraison>\manifeste-livraison.json", "E:\<dossier de livraison>\manifeste-livraison.sig" "C:\Program Files\Tracodex\"
+  Test-Path "C:\Program Files\Tracodex\Api\Tracodex.Api.exe"
   ```
   - **Attendu** : `True`.
   - Détail : MEP § A 4.2.
@@ -548,20 +548,23 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   serveur, administrateur Windows. Il contient `certificat_https.ps1`, `sauvegarde_pharmacie.ps1`, `restaurer_pharmacie.ps1`,
   `basculer-pc-secours.ps1`, `mep\` (création et mise à jour de la base de l'officine, dossier des journaux) et `second-serveur\`. Ces scripts **ne sont pas**
   dans le dossier publié de l'API.
-  **[À CONFIRMER : dossier de destination officiel sur le PC serveur, par exemple `C:\Program Files\PharmaOfficine\scripts`.]**
+  **[À CONFIRMER : dossier de destination officiel sur le PC serveur, par exemple `C:\Program Files\Tracodex\scripts`.]**
   - Détail : MEP § A 4.3.
 
 - [ ] **A20 ter — Vérifier la livraison copiée** (lot S2, 2026-11-29). **Qui** : technicien. **Où** : PC serveur, PowerShell en administrateur, dossier parent de `scripts`
-  (`C:\Program Files\PharmaOfficine`, avec `Api`, `scripts` et les deux fichiers `manifeste-livraison.*`). À faire **avant** et **après** la copie
+  (`C:\Program Files\Tracodex`, avec `Api`, `scripts` et les deux fichiers `manifeste-livraison.*`). À faire **avant** et **après** la copie
   (avant : depuis la clé USB, `-Racine E:\<dossier de livraison>`).
   ```powershell
   .\scripts\verifier_livraison.ps1
-  .\scripts\verifier_livraison.ps1 -Proteger      # après un contrôle réussi : lecture seule pour les utilisateurs
+  .\scripts\verifier_livraison.ps1 -Proteger      # après un contrôle réussi : Api et Poste en lecture seule pour les utilisateurs ; scripts fermé aux utilisateurs
   ```
   - **Attendu** : `[OK] Livraison conforme au manifeste signé : N fichier(s) contrôlés`.
   - **Si refus** (« Exécution refusée : la livraison ne correspond plus au manifeste signé… ») : un fichier est modifié, absent ou ajouté ; le nom est donné.
     **Ne rien contourner** : recopier la livraison d'origine depuis la clé USB ; si le fichier doit vraiment changer, demander à l'éditeur un nouveau manifeste
-    signé (protection-du-code.md § 10.4). Trace : `C:\Logs\PharmaOfficine\Scripts\controle-livraison.log`.
+    signé (protection-du-code.md § 10.4). Trace : `C:\Logs\Tracodex\Scripts\controle-livraison.log`.
+  - **Scripts illisibles** (2026-11-29) : les scripts de `scripts` ne contiennent plus que leur aide, leurs paramètres et un appel à `Api\Tracodex.Api.exe outil <commande>` ; leur
+    dossier n'est lisible que par le système, les administrateurs et le compte du service (droits posés par `-Proteger` et par l'API à chaque démarrage). **Lancer les scripts en
+    administrateur** comme avant ; un compte ordinaire ne peut plus les ouvrir. Procédures inchangées (mêmes paramètres, mêmes sorties). Trace des passages : `C:\Logs\Tracodex\Scripts\outils.log`.
   - **Désormais** : l'API **refuse de démarrer** (message au démarrage, ligne au journal `Pharma.Livraison`) si un fichier livré ne correspond plus au manifeste ;
     chaque script livré refuse de s'exécuter s'il a été modifié. **Non essayé en réel sur un PC serveur** (à faire à la première installation).
 
@@ -571,10 +574,10 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   .\scripts\mep\creer_dossier_journaux.ps1 -WhatIf
   .\scripts\mep\creer_dossier_journaux.ps1
   ```
-  - Crée `C:\Logs\PharmaOfficine\Api` et `...\Poste` et règle leurs droits : `Api` réservé aux administrateurs et au compte système
+  - Crée `C:\Logs\Tracodex\Api` et `...\Poste` et règle leurs droits : `Api` réservé aux administrateurs et au compte système
     (`-CompteService` si le service de l'API tourne sous un autre compte) ; `Poste` : les utilisateurs du PC peuvent y écrire.
   - **Facultatif pour le fonctionnement** : sans ce script, le logiciel crée lui-même le dossier s'il le peut (il est alors lisible par
-    tous les comptes du PC), sinon il écrit à l'ancien emplacement (`C:\ProgramData\PharmaOfficine\Journaux`, `%LOCALAPPDATA%\PharmaOfficine`).
+    tous les comptes du PC), sinon il écrit à l'ancien emplacement (`C:\ProgramData\Tracodex\Journaux`, `%LOCALAPPDATA%\Tracodex`).
   - **Mise à jour d'une officine en service** : les anciens journaux ne sont ni déplacés ni supprimés ; les nouveaux vont dans
     `C:\Logs` au premier démarrage. Un dossier réglé par `Journaux__Dossier` reste prioritaire.
   - **Attendu** : `[OK]` pour chaque dossier. **Non essayé en réel avec les droits réglés** (à faire à la première installation).
@@ -582,7 +585,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
 - [ ] **A21 — Secrets de l'API (fichier protégé) et variable `Chifa__DossierExport`.** **Qui** : technicien. **Où** : PC serveur, **nouvelle**
   fenêtre PowerShell en administrateur. **Aucune session Windows d'employé sur ce PC.** La clé des jetons et la chaîne de connexion (avec le mot
   de passe de la base) ne sont **plus** des variables d'environnement (lisibles par tout compte du PC) : elles vont dans
-  `C:\ProgramData\PharmaOfficine\secrets-serveur.dat` (DPAPI machine, droits limités), par `Pharma.Api.exe --definir-secret` ; la valeur passe
+  `C:\ProgramData\Tracodex\secrets-serveur.dat` (DPAPI machine, droits limités), par `Tracodex.Api.exe --definir-secret` ; la valeur passe
   par l'entrée standard (jamais en argument). Générer la clé de signature (64 caractères minimum, 72 ici) :
   ```powershell
   $alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
@@ -593,7 +596,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   ```
   Remplacer les `<...>` :
   ```powershell
-  $exe = "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe"
+  $exe = "C:\Program Files\Tracodex\Api\Tracodex.Api.exe"
   $cle | & $exe --definir-secret Jwt:Cle
   $mdp = Read-Host "Mot de passe de pharma_app" -AsSecureString
   $clair = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($mdp))
@@ -629,12 +632,12 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
     **Attendu** : `True`.
   - [ ] **A23.1 — Essai à blanc** (rien n'est écrit, aucune phrase demandée) :
     ```powershell
-    .\scripts\certificat_https.ps1 -DossierApi "C:\Program Files\PharmaOfficine\Api" -DossierExport E:\ -FichierSauvegardeAutorite F:\autorite-pharmacie.pfx -PareFeu -WhatIf
+    .\scripts\certificat_https.ps1 -DossierApi "C:\Program Files\Tracodex\Api" -DossierExport E:\ -FichierSauvegardeAutorite F:\autorite-pharmacie.pfx -PareFeu -WhatIf
     ```
     **Attendu** : chaque action annoncée `[SIMULATION]`, fin « rien n'a été modifié ».
   - [ ] **A23.2 — Lancement réel** (clé du coffre `F:\` branchée) :
     ```powershell
-    .\scripts\certificat_https.ps1 -DossierApi "C:\Program Files\PharmaOfficine\Api" -DossierExport E:\ -FichierSauvegardeAutorite F:\autorite-pharmacie.pfx -PareFeu
+    .\scripts\certificat_https.ps1 -DossierApi "C:\Program Files\Tracodex\Api" -DossierExport E:\ -FichierSauvegardeAutorite F:\autorite-pharmacie.pfx -PareFeu
     ```
     - Saisir la **phrase de passe** (12 caractères au moins), deux fois. **La noter sur papier, au coffre, à part de la clé USB.**
     - Le script affiche les noms et adresses du certificat (par défaut : `localhost`, `127.0.0.1`, le nom du PC, ses IPv4 privées) et
@@ -646,9 +649,9 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
     (même phrase), conservée ailleurs. Jamais sur un poste, un téléphone, `E:\`, ni par le réseau ou courriel.
   - [ ] **A23.5 — Vérifier les fichiers créés** :
     ```powershell
-    Get-Content "C:\Program Files\PharmaOfficine\Api\appsettings.Https.json"
+    Get-Content "C:\Program Files\Tracodex\Api\appsettings.Https.json"
     Get-ChildItem E:\, F:\ | Select-Object FullName
-    Get-NetFirewallRule -DisplayName "PharmaOfficine API (https 5443)" | Select-Object DisplayName, Enabled
+    Get-NetFirewallRule -DisplayName "Tracodex API (https 5443)" | Select-Object DisplayName, Enabled
     Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.Subject -like "*PharmaOfficine*" } | Select-Object Subject, NotAfter, HasPrivateKey
     ```
     **Attendu** : `"Url": "http://localhost:5080"` et `"Url": "https://0.0.0.0:5443"` ; `E:\` contient `autorite-pharmacie.crt` et
@@ -666,14 +669,20 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
 
 - [ ] **A24 — Installer l'API comme service Windows** (après A23). **Qui** : technicien. **Où** : PC serveur, administrateur Windows.
   ```powershell
-  New-Service -Name "PharmaOfficine API" -BinaryPathName '"C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe"' -DisplayName "PharmaOfficine API" -StartupType Automatic
-  Start-Service "PharmaOfficine API"
-  Get-Service "PharmaOfficine API"
+  New-Service -Name "Tracodex API" -BinaryPathName '"C:\Program Files\Tracodex\Api\Tracodex.Api.exe"' -DisplayName "Tracodex – API de l'officine" -StartupType Automatic
+  Start-Service "Tracodex API"
+  Get-Service "Tracodex API"
   ```
   - **Attendu** : `Status : Running`. Les guillemets autour du chemin sont **obligatoires**.
-  - **Compte du service** : `New-Service` crée le service sous LocalSystem ; le passer sous le compte virtuel `NT SERVICE\PharmaOfficine API` avant
-    l'ouverture : `.\scripts\mep\passer-api-compte-service.ps1 -Redemarrer` (`-WhatIf` pour voir, `-Annuler` pour revenir). Contrôler ensuite
-    Administration › Mon offre (clé de ce serveur), une sauvegarde manuelle et la GED.
+  - **Compte du service** : `New-Service` crée le service sous LocalSystem ; le passer sous le compte virtuel `NT SERVICE\Tracodex API` avant
+    l'ouverture : `.\scripts\mep\passer-api-compte-service.ps1 -Redemarrer` (`-WhatIf` pour voir, `-Annuler` pour revenir). Le script donne aussi à ce
+    compte, et à lui seul, le droit de lecture et d'usage de la clé de l'offre (descripteur de sécurité de la clé : il appelle
+    `Tracodex.Api.exe --autoriser-cle-serveur "NT SERVICE\Tracodex API"` avant le changement de compte, en administrateur, `-DossierApi` si l'API n'est
+    pas dans `C:\Program Files\Tracodex\Api` ; `-Annuler` le retire par `--retirer-cle-serveur`). Clé pas encore créée à ce stade : la créer
+    avec `Tracodex.Api.exe --creer-cle-serveur --autoriser-cle-serveur "NT SERVICE\Tracodex API"`. Non essayé sur une vraie clé : si Administration › Mon
+    offre ne trouve plus la clé, lancer `-Annuler`. Contrôler ensuite Administration › Mon offre (clé de ce serveur), une sauvegarde manuelle et la GED.
+  - **Jetons révoqués** : la déconnexion de la page mobile est gardée en base (table `jeton_revoque`, script local `186`, passé comme les autres
+    scripts) : elle survit au redémarrage de l'API et le 2e serveur la voit par la réplication ; rien à régler.
   - **Si échec** : le service se ferme aussitôt : lire le journal (annexe A1). « Démarrage refusé : l'API écoute en HTTP (non chiffré) » =
     A23 non faite. Message sur `Jwt:Cle` = A21 (`--verifier-secrets`).
   - Détail : MEP § A 4.7.
@@ -681,8 +690,8 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
 - [ ] **A24 bis — Créer la clé de ce serveur pour l'offre** et relever son **empreinte** (point 5 du 2026-11-27). **Qui** : technicien.
   **Où** : PC serveur, invite de commandes **en administrateur**.
   ```powershell
-  & "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe" --creer-cle-serveur
-  & "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe" --empreinte-serveur
+  & "C:\Program Files\Tracodex\Api\Tracodex.Api.exe" --creer-cle-serveur
+  & "C:\Program Files\Tracodex\Api\Tracodex.Api.exe" --empreinte-serveur
   ```
   - **Attendu** : « Clé de ce serveur créée. » (ou « existe déjà » : jamais remplacée), fournisseur « Microsoft Platform Crypto Provider »
     (TPM), empreinte en 8 groupes de 4 caractères : la **noter** pour l'éditeur (A45). La base n'est pas lue (marche aussi en veille).
@@ -698,7 +707,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   - Détail : MEP § A 4.8.
 
 - [ ] **A26 — Sauvegarder la clé de scellement** créée au premier démarrage. **Qui** : technicien. **Où** : PC serveur, administrateur Windows.
-  - `Test-Path "C:\ProgramData\PharmaOfficine\cle-integrite.dat"` → `True`.
+  - `Test-Path "C:\ProgramData\Tracodex\cle-integrite.dat"` → `True`.
   - Copier `cle-integrite.dat` sur le **disque externe**, dans `E:\Securite\`. Lisible seulement sur **ce** PC ; sans lui, les sceaux déjà
     posés ne peuvent plus être vérifiés.
   - **Attendu** : copie faite, taille identique.
@@ -736,16 +745,16 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
 
 - [ ] **A31 — Installer le programme du poste.** **Qui** : technicien. **Où** : PC des sources, puis chaque poste (administrateur Windows).
   Déjà publié par `creer_livraison.ps1` (A18) dans `<dossier de livraison>\Poste` (nettoyé) : rien à relancer.
-  - Copier le dossier sur chaque poste, par exemple `C:\Program Files\PharmaOfficine\Poste` ; raccourci sur le bureau vers `Pharma.Desktop.exe`.
+  - Copier le dossier sur chaque poste, par exemple `C:\Program Files\Tracodex\Poste` ; raccourci sur le bureau vers `Tracodex.exe`.
   - Aucun runtime .NET à installer. Pas encore d'installateur ni de mise à jour automatique des postes.
   - Détail : MEP § A 5.5.
 
 - [ ] **A32 — Variables du poste.** **Qui** : technicien. **Où** : chaque poste, administrateur Windows.
   ```powershell
-  [Environment]::SetEnvironmentVariable("PHARMA_API", "https://<serveur>:5443/", "Machine")
-  [Environment]::SetEnvironmentVariable("PHARMA_POSTE", "Caisse 1", "Machine")
+  [Environment]::SetEnvironmentVariable("TRACODEX_API", "https://<serveur>:5443/", "Machine")
+  [Environment]::SetEnvironmentVariable("TRACODEX_POSTE", "Caisse 1", "Machine")
   ```
-  - `<serveur>` : nom ou IP **présent dans le certificat** (A23). `PHARMA_POSTE` : **un nom différent par poste** (sinon même caisse).
+  - `<serveur>` : nom ou IP **présent dans le certificat** (A23). `TRACODEX_POSTE` : **un nom différent par poste** (sinon même caisse).
   - Sur le PC serveur lui-même, `http://localhost:5080/` reste permis. **Attendu** : fermer et rouvrir le poste.
   - Détail : MEP § A 5.6.
 
@@ -854,7 +863,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
     montre que « Code du poste » et « Autoriser » (le super admin garde son lien « Connexion super admin »).
   - **Base neuve** : `seed_referentiel.sql` pose la ligne `parametre_postes` avec les défauts du schéma (`INSERT INTO parametre_postes
     DEFAULT VALUES`) : mode `exige` (script 174, plus lu par l'API), code valable 15 minutes ; liste `poste_autorise`
-    **vide** : aucun PC ne se connecte avant le premier poste, autorisé **obligatoirement** par `Pharma.Api.exe --autoriser-poste` (A46.1). Maximum : celui de l'offre ; sans code d'activation, offre de base, **2 postes** (`OffreCourante.PostesBase = 2`) ; la colonne
+    **vide** : aucun PC ne se connecte avant le premier poste, autorisé **obligatoirement** par `Tracodex.Api.exe --autoriser-poste` (A46.1). Maximum : celui de l'offre ; sans code d'activation, offre de base, **2 postes** (`OffreCourante.PostesBase = 2`) ; la colonne
     `parametre_postes.maximum_postes` (20 par défaut) n'est plus lue depuis le script 172. Saisir le code (A45) avant d'autoriser plus de
     2 postes.
   - **Mise à jour d'une officine en service** (version avec le script 174) : dès le redémarrage de l'API, aucun PC non autorisé ne se connecte.
@@ -862,7 +871,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
     l'ouverture.
   - [ ] **A46.1** Premier poste : sur le PC lui-même, « Connexion du titulaire (Administration seulement) » sous la saisie du code (décision du
     2026-11-27 : le titulaire seul, Administration seulement, ni caisse ni vente), Postes autorisés › « Autoriser un poste » affiche le code ;
-    se déconnecter, taper le code (A46.2), se reconnecter. `Pharma.Api.exe --autoriser-poste "CAISSE-1"` sur le PC serveur reste possible.
+    se déconnecter, taper le code (A46.2), se reconnecter. `Tracodex.Api.exe --autoriser-poste "CAISSE-1"` sur le PC serveur reste possible.
     Le code de l'offre (A45) se saisit aussi ainsi, depuis n'importe quel PC.
   - [ ] **A46.2** Sur le poste, avec le compte Windows habituel : écran de connexion, « Autoriser ce poste », taper le code. Sur un compte
     standard, Windows demande **une fois** l'accord d'un administrateur du PC. Refus : « Autorisation annulée », recommencer. **[À VÉRIFIER]**
@@ -912,10 +921,10 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
     voit pas les variables), et **se placer dans le dossier de l'API** : la console lit sa configuration dans le dossier courant ; lancée
     d'ailleurs, elle ne trouve pas `appsettings.json` et s'arrête (« Jwt:Cle absente… ») ou, pire, range le compte ailleurs.
   ```powershell
-  Set-Location "C:\Program Files\PharmaOfficine\Api"
-  & ".\Pharma.Api.exe" --super-admin
+  Set-Location "C:\Program Files\Tracodex\Api"
+  & ".\Tracodex.Api.exe" --super-admin
   ```
-  - **Première ligne affichée** : `Compte super admin : C:\ProgramData\PharmaOfficine\super-admin.dat`. C'est le fichier que le service lira :
+  - **Première ligne affichée** : `Compte super admin : C:\ProgramData\Tracodex\super-admin.dat`. C'est le fichier que le service lira :
     si un autre chemin s'affiche, arrêter (Ctrl+C) et vérifier `SuperAdmin__Fichier` (A22 : ne pas la régler, sauf besoin).
   - Saisir : identifiant, mot de passe (12 caractères au moins), puis un **téléphone mobile** (SMS), une **adresse e-mail**, ou les deux.
     **Au moins un canal vérifié est obligatoire** ; les codes reçus se saisissent dans la console.
@@ -926,7 +935,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   - **Attendu** : « Compte super admin créé : <identifiant>, <canaux> », puis l'invite revient. **Aucun redémarrage du service** : le
     fichier est relu à chaque connexion.
   - **Contrôle** (titulaire présent) : sur un poste, « Connexion super admin », l'identifiant et le mot de passe : l'écran du super admin
-    s'ouvre ; le journal de l'API (`C:\Logs\PharmaOfficine\Api\pharma-api-<date>.log`) montre `Super admin <identifiant> connecté`.
+    s'ouvre ; le journal de l'API (`C:\Logs\Tracodex\Api\pharma-api-<date>.log`) montre `Super admin <identifiant> connecté`.
     Se déconnecter.
   - **Si la connexion est refusée** (journal : `Super admin : connexion refusée`) : mot de passe faux, ou l'API ne lit pas le même fichier
     (`SuperAdmin__Fichier` réglée pour le service mais pas dans la fenêtre de A59, ou l'inverse). Comparer le chemin affiché par la
@@ -962,14 +971,14 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   - Détail : MEP § A 11.2 bis ; [ged-protection-a-decider.md](ged-protection-a-decider.md).
 - [ ] **A66 — (Dépannage seulement) Script planifié** : seulement si l'API est arrêtée durablement ; à retirer du planificateur dès que l'API
   repart. **Qui** : technicien. **Où** : PC serveur, administrateur Windows.
-  1. Fichier `C:\ProgramData\PharmaOfficine\pgpass.conf`, une ligne : `localhost:5432:<base>:pharma_app:<mot de passe>`.
+  1. Fichier `C:\ProgramData\Tracodex\pgpass.conf`, une ligne : `localhost:5432:<base>:pharma_app:<mot de passe>`.
   2. Limiter l'accès :
      ```powershell
-     icacls C:\ProgramData\PharmaOfficine\pgpass.conf /inheritance:r /grant:r "<compte>:R"
+     icacls C:\ProgramData\Tracodex\pgpass.conf /inheritance:r /grant:r "<compte>:R"
      ```
   3. Adapter `$DbName`, `$DossierLocal`, `$DossierExterne`, `$RetentionJours` en tête du script. **[À CONFIRMER : valeurs de `D:\` et `E:\` à remplacer.]**
   4. Planificateur de tâches : chaque soir, programme `powershell.exe`, arguments `-ExecutionPolicy Bypass -File "C:\...\scripts\sauvegarde_pharmacie.ps1"`.
-  - **Attendu** : `C:\ProgramData\PharmaOfficine\sauvegarde.log` créé après la première exécution.
+  - **Attendu** : `C:\ProgramData\Tracodex\sauvegarde.log` créé après la première exécution.
   - Détail : MEP § A 11.3.
 - [ ] **A67 — Tester une restauration dans une base d'essai** (avant la mise en service, puis chaque mois). **Qui** : technicien. **Où** : PC
   serveur, administrateur Windows.
@@ -1040,7 +1049,7 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
 
 - [ ] **C-01 — Matériel, versions, pare-feu.** **Qui** : technicien. **Où** : les deux serveurs, administrateur Windows.
   - 2e serveur : PC de l'officine **allumé en permanence**, même réseau local (sans Internet), **IP fixe**.
-  - **Même version majeure de PostgreSQL** (A10) et **même version de l'API** (A18), dans `C:\Program Files\PharmaOfficine\Api`.
+  - **Même version majeure de PostgreSQL** (A10) et **même version de l'API** (A18), dans `C:\Program Files\Tracodex\Api`.
     **[À CONFIRMER : livraison officielle de l'API sur le 2e serveur.]**
   - Pare-feu du 2e serveur : 5443 ouvert aux postes (par `certificat_https.ps1 -Importer -PareFeu`), 5080 jamais. 5432 jamais, sauf à l'autre
     serveur (`ouvrir-port-base.ps1`). 445 jamais au réseau, seulement à l'IP de l'autre serveur (`partager-ged.ps1`).
@@ -1079,7 +1088,7 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
   cd "<dossier>\scripts\second-serveur"
   .\ouvrir-port-base.ps1 -AdresseSecond <IP du 2e> -WhatIf
   .\ouvrir-port-base.ps1 -AdresseSecond <IP du 2e>
-  Get-NetFirewallRule -DisplayName "PharmaOfficine PostgreSQL 5432 (2e serveur)" | Get-NetFirewallAddressFilter | Select-Object RemoteAddress
+  Get-NetFirewallRule -DisplayName "Tracodex PostgreSQL 5432 (2e serveur)" | Get-NetFirewallAddressFilter | Select-Object RemoteAddress
   ```
   - **Attendu** : « Pare-feu : port 5432 ouvert en entrée, profil Privé, au seul 2e serveur (<IP>). » puis « Contrôle : aucune autre règle
     active n'ouvre le port 5432. » ; `RemoteAddress` = l'IP du 2e serveur (jamais `Any`).
@@ -1092,14 +1101,14 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
 - [ ] **C-07 — Déclarer le 2e serveur à l'API.** **Où** : PC serveur, administrateur Windows.
   ```powershell
   [Environment]::SetEnvironmentVariable("SecondServeur__AutreServeur", "<IP du 2e>", "Machine")
-  Restart-Service "PharmaOfficine API"
+  Restart-Service "Tracodex API"
   ```
   Équivaut à `"SecondServeur": { "AutreServeur": "<IP du 2e>" }` dans la configuration : ne pas écrire la clé à deux endroits. Détail : MEP § C 5.
 
-- [ ] **C-08 — Relever l'empreinte de la clé des jetons** : `Pharma.Api.exe --empreinte-jeton` (16 caractères, jamais la clé). **Où** : PC
+- [ ] **C-08 — Relever l'empreinte de la clé des jetons** : `Tracodex.Api.exe --empreinte-jeton` (16 caractères, jamais la clé). **Où** : PC
   serveur. À noter pour C-13. Détail : procedure-deux-serveurs.md § 2.5 ; MEP § C 7.
   **Clé entre serveurs** (décision du 2026-11-29, `InterServeurs:Cle`, distincte de la clé des jetons) : la commande affiche une seconde ligne
-  (empreinte de cette clé, ou « absente : transition »). Sur le principal : `Pharma.Api.exe --definir-secret InterServeurs:Cle` (64 caractères
+  (empreinte de cette clé, ou « absente : transition »). Sur le principal : `Tracodex.Api.exe --definir-secret InterServeurs:Cle` (64 caractères
   aléatoires au moins, différents de `Jwt:Cle`, valeur sur l'entrée standard, copie au coffre), redémarrer le service, noter l'empreinte pour
   `-EmpreinteCleInterServeursPrincipal` (C-13). La même clé va sur les deux serveurs.
 
@@ -1116,7 +1125,7 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
   - `InterServeurs:Cle` (décision du 2026-11-29) : **la même valeur** que le principal (secret distinct de `Jwt:Cle`, au coffre) ; enregistrée dans
     le fichier protégé par C-13 (`-EmpreinteCleInterServeursPrincipal`). Sans elle sur les deux serveurs, la signature entre serveurs reste
     dérivée de `Jwt:Cle` (avertissement au journal) ; avec elle sur un seul, les deux serveurs ne se reconnaissent plus.
-  - `Chifa__DossierExport` : propre à ce PC. **Ne pas** régler `AutoriserHttpReseau`. Clé ≥ 64 caractères (`Pharma.Api.exe --verifier-secrets`, comme A21).
+  - `Chifa__DossierExport` : propre à ce PC. **Ne pas** régler `AutoriserHttpReseau`. Clé ≥ 64 caractères (`Tracodex.Api.exe --verifier-secrets`, comme A21).
   - Détail : MEP § C 7 ; procedure-deux-serveurs.md § 3.1.
 
 - [ ] **C-11 — Certificat du 2e serveur, sur le PC serveur** (signé par la même autorité : rien à réinstaller sur les postes). **Où** : PC
@@ -1135,11 +1144,11 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
 
 - [ ] **C-12 — Importer le certificat sur le 2e serveur.** **Où** : 2e serveur, administrateur Windows, clé USB.
   ```powershell
-  .\scripts\certificat_https.ps1 -Importer -FichierCertificat E:\certificat-second.pfx -DossierApi "C:\Program Files\PharmaOfficine\Api" -PareFeu -WhatIf
-  .\scripts\certificat_https.ps1 -Importer -FichierCertificat E:\certificat-second.pfx -DossierApi "C:\Program Files\PharmaOfficine\Api" -PareFeu
+  .\scripts\certificat_https.ps1 -Importer -FichierCertificat E:\certificat-second.pfx -DossierApi "C:\Program Files\Tracodex\Api" -PareFeu -WhatIf
+  .\scripts\certificat_https.ps1 -Importer -FichierCertificat E:\certificat-second.pfx -DossierApi "C:\Program Files\Tracodex\Api" -PareFeu
   ```
-  - Vérifier : `Get-Content "C:\Program Files\PharmaOfficine\Api\appsettings.Https.json"` et
-    `Get-NetFirewallRule -DisplayName "PharmaOfficine API (https 5443)" | Select-Object DisplayName, Enabled`.
+  - Vérifier : `Get-Content "C:\Program Files\Tracodex\Api\appsettings.Https.json"` et
+    `Get-NetFirewallRule -DisplayName "Tracodex API (https 5443)" | Select-Object DisplayName, Enabled`.
   - **Attendu** : `Certificat importé dans Cert:\LocalMachine\My …`, configuration identique au PC serveur, règle `Enabled : True`. Service de
     l'API **arrêté** jusqu'à C-14.
   - **Si échec** : « phrase de passe incorrecte » ; « Ce fichier est une autorité » = mauvais fichier (F2 bis). Certificat valable 825 jours (F6).
@@ -1163,8 +1172,8 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
 - [ ] **C-14 — Déclarer le principal, démarrer l'API en veille.** **Où** : 2e serveur, administrateur Windows.
   ```powershell
   [Environment]::SetEnvironmentVariable("SecondServeur__AutreServeur", "<IP du principal>", "Machine")
-  Start-Service "PharmaOfficine API"
-  Get-Service "PharmaOfficine API" | Select-Object Status, StartType
+  Start-Service "Tracodex API"
+  Get-Service "Tracodex API" | Select-Object Status, StartType
   Invoke-RestMethod https://<IP du 2e>:5443/api/healthcheck
   ```
   - **Attendu** : `Running`, `Automatic` ; santé `role = veille`.
@@ -1174,8 +1183,8 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
 - [ ] **C-14 bis — Créer la clé de ce serveur pour l'offre** et relever son **empreinte** (point 5 du 2026-11-27). **Qui** : technicien.
   **Où** : 2e serveur, invite de commandes **en administrateur**.
   ```powershell
-  & "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe" --creer-cle-serveur
-  & "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe" --empreinte-serveur
+  & "C:\Program Files\Tracodex\Api\Tracodex.Api.exe" --creer-cle-serveur
+  & "C:\Program Files\Tracodex\Api\Tracodex.Api.exe" --empreinte-serveur
   ```
   - **Attendu** : « Clé de ce serveur créée. » (ou « existe déjà » : jamais remplacée), fournisseur « Microsoft Platform Crypto Provider »
     (TPM), empreinte en 8 groupes de 4 caractères : la **noter** pour l'éditeur (A45). La base n'est pas lue (marche aussi en veille).
@@ -1206,7 +1215,7 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
   .\partager-ged.ps1 -AdresseSecond <IP du 2e> -Essai
   .\partager-ged.ps1 -AdresseSecond <IP du 2e>
   Get-SmbShareAccess -Name 'PharmaGED$'
-  Get-NetFirewallRule -DisplayName "PharmaOfficine SMB 445 GED (2e serveur)" | Get-NetFirewallAddressFilter | Select-Object RemoteAddress
+  Get-NetFirewallRule -DisplayName "Tracodex SMB 445 GED (2e serveur)" | Get-NetFirewallAddressFilter | Select-Object RemoteAddress
   ```
   - Crée le compte local `PharmaGedCopie` (mot de passe de 14 caractères au moins, **au coffre**, ressaisi à l'identique sur le 2e serveur),
     le droit NTFS de lecture, le partage masqué `PharmaGED$` en lecture seule pour ce compte seul, la règle 445 pour l'IP du 2e seule.
@@ -1245,9 +1254,9 @@ Option facultative, **fortement conseillée**. À faire **après** la partie A. 
   ```powershell
   .\copier-ged.ps1 -Source \\<IP du principal>\PharmaGED$ -Installer -Essai
   .\copier-ged.ps1 -Source \\<IP du principal>\PharmaGED$ -Installer
-  Start-ScheduledTask -TaskName "PharmaOfficine copie de la GED (2e serveur)"
-  Get-ScheduledTaskInfo -TaskName "PharmaOfficine copie de la GED (2e serveur)" | Select-Object LastRunTime, LastTaskResult
-  Get-Content "C:\ProgramData\PharmaOfficine\Journaux\Copie-GED\copie-ged-$(Get-Date -Format yyyyMM).log" -Tail 20
+  Start-ScheduledTask -TaskName "Tracodex copie de la GED (2e serveur)"
+  Get-ScheduledTaskInfo -TaskName "Tracodex copie de la GED (2e serveur)" | Select-Object LastRunTime, LastTaskResult
+  Get-Content "C:\ProgramData\Tracodex\Journaux\Copie-GED\copie-ged-$(Get-Date -Format yyyyMM).log" -Tail 20
   ```
   - Tâche déclenchée chaque minute, copie toutes les N minutes (Administration › 2e serveur › Copie de la GED, 1 à 60, **5 par défaut**).
     Copie immédiate : `.\copier-ged.ps1 -Source \\<IP du principal>\PharmaGED$ -Maintenant`. Première copie longue.
@@ -1355,7 +1364,7 @@ chaque sauvegarde. En cas de panne du PC serveur, la pharmacie repart dessus (F2
   - Compte déjà créé sans `CREATEDB` : `ALTER ROLE pharma_app CREATEDB;`. **Attendu** : `CREATE ROLE`, `\password` demande deux fois.
     **Si échec** : `already exists` : vérifier avec `\du pharma_app`.
   - Détail : MEP § D 3 et § A 2.2.
-- [ ] **D-04 — API à la même version** que le PC serveur, dans `C:\Program Files\PharmaOfficine\Api` (A18, A19). Détail : MEP § D 4.
+- [ ] **D-04 — API à la même version** que le PC serveur, dans `C:\Program Files\Tracodex\Api` (A18, A19). Détail : MEP § D 4.
 - [ ] **D-05 — Secrets et variables de l'API** (A21, fichier protégé) : `ConnectionStrings:Pharmacie` (base `<base>`, même compte, même mot de passe), `Jwt:Cle`
   **[À CONFIRMER : même valeur que le PC serveur ? Sinon, reconnexion obligatoire après bascule.]**, `Chifa__DossierExport` propre à ce PC.
   Détail : MEP § D 5.
@@ -1364,16 +1373,16 @@ chaque sauvegarde. En cas de panne du PC serveur, la pharmacie repart dessus (F2
   L'IP affichée par `basculer-pc-secours.ps1` doit figurer dans le certificat. Détail : MEP § D 6.
 - [ ] **D-07 — Service de l'API en démarrage manuel, arrêté.** **Où** : PC de secours, administrateur Windows.
   ```powershell
-  New-Service -Name "PharmaOfficine API" -BinaryPathName '"C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe"' -DisplayName "PharmaOfficine API" -StartupType Manual
-  .\scripts\mep\passer-api-compte-service.ps1     # compte virtuel NT SERVICE\PharmaOfficine API (sans -Redemarrer : le service reste arrêté)
-  Get-Service "PharmaOfficine API"
+  New-Service -Name "Tracodex API" -BinaryPathName '"C:\Program Files\Tracodex\Api\Tracodex.Api.exe"' -DisplayName "Tracodex – API de l'officine" -StartupType Manual
+  .\scripts\mep\passer-api-compte-service.ps1     # compte virtuel NT SERVICE\Tracodex API (sans -Redemarrer : le service reste arrêté)
+  Get-Service "Tracodex API"
   ```
   **Attendu** : `Stopped`. Détail : MEP § D 7.
 - [ ] **D-08 — Importer la clé de scellement** (exportée à C-09, même procédure côté titulaire). **Où** : PC de secours, administrateur
   Windows ; le titulaire tape le mot de passe du fichier.
   ```powershell
-  & "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe" --importer-cle E:\cle-scellement-<...>.pocle
-  & "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe" --empreinte-cle
+  & "C:\Program Files\Tracodex\Api\Tracodex.Api.exe" --importer-cle E:\cle-scellement-<...>.pocle
+  & "C:\Program Files\Tracodex\Api\Tracodex.Api.exe" --empreinte-cle
   ```
   - **Attendu** : la même empreinte que sur l'écran du titulaire. `--remplacer` seulement si le titulaire le demande. **[À CONFIRMER :
     comportement de `--importer-cle` si une clé existe déjà.]** L'API refuse de démarrer si la clé est illisible.
@@ -1381,8 +1390,8 @@ chaque sauvegarde. En cas de panne du PC serveur, la pharmacie repart dessus (F2
 - [ ] **D-08 bis — Créer la clé de ce serveur pour l'offre** et relever son **empreinte** (point 5 du 2026-11-27). **Qui** : technicien.
   **Où** : PC de secours, invite de commandes **en administrateur**.
   ```powershell
-  & "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe" --creer-cle-serveur
-  & "C:\Program Files\PharmaOfficine\Api\Pharma.Api.exe" --empreinte-serveur
+  & "C:\Program Files\Tracodex\Api\Tracodex.Api.exe" --creer-cle-serveur
+  & "C:\Program Files\Tracodex\Api\Tracodex.Api.exe" --empreinte-serveur
   ```
   - **Attendu** : « Clé de ce serveur créée. » (ou « existe déjà » : jamais remplacée), fournisseur « Microsoft Platform Crypto Provider »
     (TPM), empreinte en 8 groupes de 4 caractères : la **noter** pour l'éditeur (A45). La base n'est pas lue (marche aussi en veille).
@@ -1468,19 +1477,19 @@ officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.*
   Détail : MEP § E 3.1.
 - [ ] **E-09 — Variables** (session PowerShell des commandes d'administration) :
   ```powershell
-  $env:PHARMA_CLOUD_DOSSIER = "D:\PharmaCentral\Autorite"
-  $env:PHARMA_CLOUD_MOT_DE_PASSE = "<mot de passe des clés, 16 caractères au moins>"
-  $env:PHARMA_CLOUD_CONNEXION = "Host=<hôte>;Port=5432;Database=<base centrale>;Username=pharma_cloud_api;Password=<mot de passe>"
-  $env:PHARMA_CLOUD_ADMIN_CONNEXION = "Host=<hôte>;Port=5432;Database=<base centrale>;Username=<propriétaire>;Password=<mot de passe>"
+  $env:TRACODEX_CENTRAL_DOSSIER = "D:\PharmaCentral\Autorite"
+  $env:TRACODEX_CENTRAL_MOT_DE_PASSE = "<mot de passe des clés, 16 caractères au moins>"
+  $env:TRACODEX_CENTRAL_CONNEXION = "Host=<hôte>;Port=5432;Database=<base centrale>;Username=pharma_cloud_api;Password=<mot de passe>"
+  $env:TRACODEX_CENTRAL_ADMIN_CONNEXION = "Host=<hôte>;Port=5432;Database=<base centrale>;Username=<propriétaire>;Password=<mot de passe>"
   ```
-  - `PHARMA_CLOUD_MOT_DE_PASSE` : **sans lui, l'autorité est perdue** (au coffre). `PHARMA_CLOUD_ADMIN_CONNEXION` : outil d'administration seulement.
+  - `TRACODEX_CENTRAL_MOT_DE_PASSE` : **sans lui, l'autorité est perdue** (au coffre). `TRACODEX_CENTRAL_ADMIN_CONNEXION` : outil d'administration seulement.
   - Compte SMTP de l'éditeur (F8), dans la session, juste avant `--depart-officine` ; valeurs **factices** :
     ```powershell
-    $env:PHARMA_CLOUD_SMTP_HOTE = "smtp.exemple.invalid"
-    $env:PHARMA_CLOUD_SMTP_PORT = "587"            # 465 = TLS direct ; tout autre port = STARTTLS exigé ; jamais d'envoi en clair
-    $env:PHARMA_CLOUD_SMTP_UTILISATEUR = "<identifiant du compte d'envoi>"
-    $env:PHARMA_CLOUD_SMTP_MOT_DE_PASSE = "<mot de passe du compte d'envoi>"
-    $env:PHARMA_CLOUD_SMTP_EXPEDITEUR = "<adresse d'expédition>"
+    $env:TRACODEX_CENTRAL_SMTP_HOTE = "smtp.exemple.invalid"
+    $env:TRACODEX_CENTRAL_SMTP_PORT = "587"            # 465 = TLS direct ; tout autre port = STARTTLS exigé ; jamais d'envoi en clair
+    $env:TRACODEX_CENTRAL_SMTP_UTILISATEUR = "<identifiant du compte d'envoi>"
+    $env:TRACODEX_CENTRAL_SMTP_MOT_DE_PASSE = "<mot de passe du compte d'envoi>"
+    $env:TRACODEX_CENTRAL_SMTP_EXPEDITEUR = "<adresse d'expédition>"
     ```
     **[À CONFIRMER : compte SMTP de l'éditeur à créer (fournisseur, adresse d'expédition) ; aucun envoi réel essayé le 2026-11-20.]**
   - Service en continu : variables au niveau machine ou du compte de service. **[À CONFIRMER : le code ne fournit pas de service Windows pour le
@@ -1532,7 +1541,7 @@ officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.*
   exposée. **[À CONFIRMER : point de contrôle de santé (aucune route de santé n'est prévue dans le code).]** Détail : MEP § E 5.2.
 - [ ] **E-16 — Chaque mois** : `Pharma.Cloud.Api.exe --partitions`. Détail : MEP § E 6.1.
 - [ ] **E-17 — Toutes les 15 minutes** : `Pharma.Cloud.Api.exe --verifier-integrite` (anomalies : `--anomalies-integrite`). Compte de service avec
-  `PHARMA_CLOUD_ADMIN_CONNEXION`. Détail : MEP § E 6.3.
+  `TRACODEX_CENTRAL_ADMIN_CONNEXION`. Détail : MEP § E 6.3.
 - [ ] **E-18 — Chaque semaine** : `Pharma.Cloud.Api.exe --verifier-integrite --complete`. Détail : MEP § E 6.4.
 - [ ] **E-19 — Chaque heure** : `Pharma.Cloud.Api.exe --expirer-ordres`. Ordres disponibles : `--ordres`, `--ordre-essai`, `--ordre-employe-creer`,
   `--ordre-employe-modifier`, `--ordre-employe-bloquer`, `--ordre-employe-debloquer`, `--ordre-droits-role`, `--ordre-prix`,
@@ -1575,7 +1584,7 @@ officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.*
 - [ ] **E-31 — Régler la synchronisation dans l'officine.** **Qui** : titulaire (droit `admin.parametres`), PC serveur. Administration,
   Synchronisation, **Réglages** : adresse du central (`https://…`), « Synchronisation activée », Enregistrer. Détail : MEP § E 8.3.
 - [ ] **E-32 — Activer.** Même écran, **Activation** : coller le code, Activer. La clé privée est créée sur le PC serveur
-  (`C:\ProgramData\PharmaOfficine\Synchronisation`, DPAPI) et ne le quitte jamais. Détail : MEP § E 8.4.
+  (`C:\ProgramData\Tracodex\Synchronisation`, DPAPI) et ne le quitte jamais. Détail : MEP § E 8.4.
 - [ ] **E-33 — Vérifier dans État** : « activé (certificat) », dernier envoi et dernier accusé à jour en une à deux minutes. Détail : MEP § E 8.5.
 - [ ] **E-34 — Groupes progressifs** (ex. 10, puis 100, puis le reste) ; attendre la fin du chargement complet de chaque groupe. Détail : MEP § E 8.6.
 
@@ -1601,7 +1610,7 @@ Après F1, F2 ou F3, l'envoi se suspend (« Base revenue en arrière… »), ale
 
 ### E7 — Réglages mutualisés (facultatif)
 
-Prérequis : scripts centraux `010` et `011`, variable `PHARMA_CLOUD_ADMIN_CONNEXION` (jamais `PHARMA_CLOUD_CONNEXION`). Rien n'est publié par
+Prérequis : scripts centraux `010` et `011`, variable `TRACODEX_CENTRAL_ADMIN_CONNEXION` (jamais `TRACODEX_CENTRAL_CONNEXION`). Rien n'est publié par
 défaut. **[À VÉRIFIER]** l'application d'un modèle dans l'officine (lot M4) : **ne pas publier en production avant ce lot.**
 
 - [ ] **E-37 — État des 11 tables** :
@@ -1694,15 +1703,15 @@ Les scripts `database\migration\NNN_*.sql` sont réexécutables sans dégât ; `
   - Publication de l'API et du poste, et nettoyage de la copie livrée (voir A18).
   - Copier `<dossier de livraison>` (scripts numérotés **à plat** dans `Api\database\`, init dans `Api\database\init\` :
     `Pharma.Api.csproj`), dossier `scripts` de la livraison compris, sur la clé USB. `111b`, `163b`, `166b` sont dans `Api\database\init\` : rien à copier à part.
-  - **Attendu** : `Api\Pharma.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`175_remise_medicament_au_controle.sql` à ce jour : le
-    numéro le plus haut de `database\migration` du dépôt), `Api\database\init\111b_roles_integrite.sql` et `Poste\Pharma.Desktop.exe` sur la
+  - **Attendu** : `Api\Tracodex.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`175_remise_medicament_au_controle.sql` à ce jour : le
+    numéro le plus haut de `database\migration` du dépôt), `Api\database\init\111b_roles_integrite.sql` et `Poste\Tracodex.exe` sur la
     clé (écart n° 18 : corrigé).
   - Détail : MEP § B 1.
 - [ ] **B-02 — Officine synchronisée** : **mettre le serveur central à jour d'abord** (E-43 à E-46). Détail : MEP § B 2.
 - [ ] **B-03 — Arrêter le service.** **Où** : PC serveur, administrateur Windows.
   ```powershell
-  Stop-Service "PharmaOfficine API"
-  Get-Service "PharmaOfficine API"
+  Stop-Service "Tracodex API"
+  Get-Service "Tracodex API"
   ```
   **Attendu** : `Status : Stopped` (le script de B-04 refuse si le service tourne). Détail : MEP § B 3.
 - [ ] **B-04 — Mettre la base à jour** (sauvegarde, détection des rôles, contrôle Chifa, rejeu). **Où** : PC serveur. **Compte** : `pharma_app`
@@ -1770,18 +1779,18 @@ Les scripts `database\migration\NNN_*.sql` sont réexécutables sans dégât ; `
   **Attendu** : rôles séparés : toutes les tables à `pharma_proprietaire` ; sinon à `pharma_app` (journaux non protégés). Détail : MEP § B 9.
 - [ ] **B-10 — Retour arrière** (seulement si la base reste inutilisable) : service **arrêté** ; restaurer la sauvegarde `.dump` de B-04 (F1, en
   base neuve puis renommage). Les ventes saisies depuis sont perdues : décider vite. Détail : MEP § B 10.
-- [ ] **B-11 — Remplacer les fichiers de l'API.** **Où** : PC serveur, administrateur Windows. Renommer `C:\Program Files\PharmaOfficine\Api` en
+- [ ] **B-11 — Remplacer les fichiers de l'API.** **Où** : PC serveur, administrateur Windows. Renommer `C:\Program Files\Tracodex\Api` en
   `Api_ancien`, copier le nouveau dossier `Api` (clé USB). `appsettings.Https.json` n'est pas publié : **le recopier** depuis `Api_ancien` si
   absent. Les variables restent. Détail : MEP § B 11.
 - [ ] **B-12 — Démarrer et vérifier.**
   ```powershell
-  Start-Service "PharmaOfficine API"
-  Get-Service "PharmaOfficine API"
+  Start-Service "Tracodex API"
+  Get-Service "Tracodex API"
   (Invoke-WebRequest http://localhost:5080/api/healthcheck -UseBasicParsing).StatusCode
   ```
   **Attendu** : `Running`, `200`. **Si échec** : journal ; revenir en arrière : arrêter, remettre `Api_ancien`, redémarrer. Détail : MEP § B 12.
-- [ ] **B-13 — Mettre à jour les postes.** Fermer Tracodex Officine, remplacer le dossier du poste par `Poste` (clé USB). `PHARMA_API` et
-  `PHARMA_POSTE` ne changent pas. Nomenclature mise à jour : Administration, Nomenclature, « Importer le fichier Excel… ». Détail : MEP § B 13.
+- [ ] **B-13 — Mettre à jour les postes.** Fermer Tracodex Officine, remplacer le dossier du poste par `Poste` (clé USB). `TRACODEX_API` et
+  `TRACODEX_POSTE` ne changent pas. Nomenclature mise à jour : Administration, Nomenclature, « Importer le fichier Excel… ». Détail : MEP § B 13.
 - [ ] **B-14 — Vérifications.** **Qui** : titulaire, sur un poste. Vente test, clôture ; Intégrité des journaux, « Vérifier maintenant » ; avec un
   2e serveur : `verifier-second-serveur.ps1` sur le 2e serveur (C-16), **même version** sur les deux. Détail : MEP § B 14.
 - [ ] **B-15 — Code de transition de l'offre** (à chaque mise en place **ou mise à jour**) : relever code de l'officine et NIF (Administration ›
@@ -1790,7 +1799,7 @@ Les scripts `database\migration\NNN_*.sql` sont réexécutables sans dégât ; `
   définir**, offre-et-options.md Q8). Détail : offre-et-options.md, « Mise en service » (point 3) et « Décisions » ; procedure-cle-editeur.md § 3 et § 4.
 - [ ] **B-16 — Postes autorisés** (script 174, décision du 2026-11-27 : preuve toujours exigée) : après la mise à jour, **aucun PC non
   autorisé ne se connecte**. Le jour même : générer le code de chaque poste et le taper sur chaque PC, comme A46.1 à A46.3 (premier poste par
-  `Pharma.Api.exe --autoriser-poste` si aucun n'est encore autorisé). Détail : MEP, « Postes autorisés ».
+  `Tracodex.Api.exe --autoriser-poste` si aucun n'est encore autorisé). Détail : MEP, « Postes autorisés ».
 
 Puis cocher la [checklist après chaque mise à jour](#checklist-après-chaque-mise-à-jour).
 
@@ -1818,7 +1827,7 @@ de **plus de 30 jours** (`$RetentionJours`).
 
 **Méthode 2 : sans l'application** (API hors service, PC serveur remplacé).
 - [ ] F1-M2.1 PC remplacé : installer PostgreSQL (A10 à A13), recréer `pharma_app` avec `CREATEDB` (D-03). **Ne pas** lancer `schema.sql`.
-- [ ] F1-M2.2 `Stop-Service "PharmaOfficine API"` (s'il existe).
+- [ ] F1-M2.2 `Stop-Service "Tracodex API"` (s'il existe).
 - [ ] F1-M2.3 Restaurer (mot de passe de `postgres` demandé) :
   ```powershell
   .\scripts\restaurer_pharmacie.ps1 -Sauvegardes "E:\Sauvegardes\Pharmacie"
@@ -1827,7 +1836,7 @@ de **plus de 30 jours** (`$RetentionJours`).
   `-Base`, `-DossierGed`, `-PgBin`, `-HostPg`, `-Port`. **Attendu** : nombre de ventes et date de la dernière.
 - [ ] F1-M2.4 Sauvegarde plus ancienne que le logiciel : `scripts\mep\mettre_a_jour_base_officine.ps1` (B-03 à B-10). Repasser `163b` et `166b`
   si la base est neuve (A17).
-- [ ] F1-M2.5 `Start-Service "PharmaOfficine API"`, puis `http://localhost:5080/api/healthcheck`.
+- [ ] F1-M2.5 `Start-Service "Tracodex API"`, puis `http://localhost:5080/api/healthcheck`.
 - [ ] F1-M2.6 Ressaisir les opérations ; nouveau PC : ressaisir le mot de passe des notifications.
 - [ ] F1-M2.6 bis Synchronisation activée : nouvelle époque (E-35).
 - [ ] F1-M2.7 PC serveur changé : refaire A26, **restaurer l'autorité HTTPS** depuis le PFX du coffre (F2 bis). Sans PFX : nouvelle autorité,
@@ -1850,7 +1859,7 @@ Prérequis : chapitre D. Les opérations faites depuis la dernière copie sont p
   **Attendu** : fin sans erreur, adresse du PC de secours affichée (le dernier script rejoué doit être le dernier de la version installée).
 - [ ] F2.4 Chaque poste : bouton du bandeau **« Basculer sur le 2e serveur (<adresse de secours>) sur ce poste »**, ou rubrique Serveur et PC
   de secours ; fermer et rouvrir. Certificat refusé : autorité absente (A30) ou adresse absente du certificat (D-06). Journal du poste :
-  `%LOCALAPPDATA%\PharmaOfficine\liaison.log`.
+  `%LOCALAPPDATA%\Tracodex\liaison.log`.
   - Le poste n'a qu'**une** adresse de secours : bouton et messages disent toujours « 2e serveur », même pour le PC de secours
     (`BarreEtat.razor` l. 37-39, `LiaisonServeur.cs` l. 40-48) ; les lire comme « PC de secours ». « … joignable mais n'est pas encore
     basculé… » renvoie à `basculer-second-serveur.ps1` : ici, c'est F2.3 qui n'est pas terminée. Le message de fin de `basculer-pc-secours.ps1`
@@ -1874,9 +1883,9 @@ Prérequis : clé du coffre (`F:\autorite-pharmacie.pfx`) et sa phrase de passe.
   **Attendu** : `Autorité importée dans Cert:\LocalMachine\My …` ; empreinte **identique** à celle de A23.
 - [ ] F2b.3 Certificat du nouveau PC :
   ```powershell
-  .\scripts\certificat_https.ps1 -DossierApi "C:\Program Files\PharmaOfficine\Api" -DossierExport E:\ -PareFeu
+  .\scripts\certificat_https.ps1 -DossierApi "C:\Program Files\Tracodex\Api" -DossierExport E:\ -PareFeu
   ```
-  `-NomsSupplementaires` / `-AdressesSupplementaires` si nom ou IP changés (mettre à jour `PHARMA_API`, A32). Redémarrer le service.
+  `-NomsSupplementaires` / `-AdressesSupplementaires` si nom ou IP changés (mettre à jour `TRACODEX_API`, A32). Redémarrer le service.
 - [ ] F2b.4 Un poste ouvre `https://<nouveau serveur>:5443/api/healthcheck` : 200 sans avertissement.
 - [ ] F2b.5 PFX ou phrase perdus : nouvelle autorité (A23 avec un nouveau `-FichierSauvegardeAutorite`), réinstallation sur tous les postes et
   téléphones (A29, A30, A34, A35), nouveaux certificats du 2e serveur et du PC de secours (C-11, C-12, D-06).
@@ -1962,7 +1971,7 @@ Dates : `Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.Subject -like "
 Renouveler **au moins 2 mois avant** l'échéance. L'autorité dure 10 ans (son renouvellement = réinstallation sur tous les postes).
 - [ ] F6.1 PC serveur principal :
   ```powershell
-  .\scripts\certificat_https.ps1 -DossierApi "C:\Program Files\PharmaOfficine\Api" -DossierExport E:\ -PareFeu
+  .\scripts\certificat_https.ps1 -DossierApi "C:\Program Files\Tracodex\Api" -DossierExport E:\ -PareFeu
   ```
   Refait seulement à moins d'un mois de l'échéance ou si les noms changent ; plus tôt : retirer `CN=PharmaOfficine Mobile`
   (`Get-ChildItem Cert:\LocalMachine\My | Where-Object Subject -eq 'CN=PharmaOfficine Mobile' | Remove-Item`) et relancer avec la **même liste
@@ -2019,32 +2028,32 @@ Renouveler **au moins 2 mois avant** l'échéance. L'autorité dure 10 ans (son 
 | --- | --- | --- |
 | Le service se ferme aussitôt | `Démarrage refusé : l'API écoute en HTTP (non chiffré) sur le réseau` | A23 non faite, ou `appsettings.Https.json` absent |
 | Le service se ferme : message sur `Jwt:Cle` | Variable absente ou de moins de 64 caractères | A21 |
-| Service `Running`, mais rien ne répond | Pare-feu ou mauvais port | `netstat -ano \| findstr :5443`, puis règle `PharmaOfficine API (https 5443)` |
+| Service `Running`, mais rien ne répond | Pare-feu ou mauvais port | `netstat -ano \| findstr :5443`, puis règle `Tracodex API (https 5443)` |
 | Avertissement de certificat sur un poste | Autorité non installée, ou nom du serveur absent du certificat | A30 ; relancer A23 avec `-NomsSupplementaires` / `-AdressesSupplementaires` ; 2e serveur ou PC de secours : C-11 |
 | « Le certificat du 2e serveur est refusé par ce poste… » | Autorité absente, ou adresse absente du certificat du PC de secours | A30, ou corriger l'adresse ; F2.4 |
 | « Le 2e serveur ne répond pas… » | 2e serveur éteint, service arrêté (sur le 2e serveur, l'API tourne **en veille en permanence** : un service arrêté est une anomalie ; sur un PC de secours, il ne démarre qu'après F2), 5443 fermé, adresse erronée | Vérifier le 2e serveur (service `Running`), le pare-feu, l'adresse (écart n° 12 : corrigé) |
 | « Le 2e serveur est joignable mais n'est pas encore basculé… » | API de veille qui répond, base pas encore promue (promotion automatique pas faite ou impossible) | 2e serveur : bascule manuelle **F3** ; PC de secours : F2.3 (écart n° 12 : corrigé) |
-| « Le certificat du serveur est refusé par ce poste… » (principal) | Autorité absente ou `PHARMA_API` absente du certificat | A30 ; vérifier l'adresse |
+| « Le certificat du serveur est refusé par ce poste… » (principal) | Autorité absente ou `TRACODEX_API` absente du certificat | A30 ; vérifier l'adresse |
 | `Première exécution : … Préciser -FichierSauvegardeAutorite` | Autorité absente sur ce PC | A23 (nouvelle pharmacie) ou F2 bis |
 | Avertissement d'heure au démarrage | Fuseau Windows incorrect | A12 |
-| « Serveur injoignable » sur le poste | API arrêtée, ou `PHARMA_API` erronée | Service, puis variable |
+| « Serveur injoignable » sur le poste | API arrêtée, ou `TRACODEX_API` erronée | Service, puis variable |
 | « base en lecture seule » | Base d'un 2e serveur non basculé | Normal : écrire sur le principal |
 | Règle de pare-feu sur 5080 | Règle héritée | `Disable-NetFirewallRule -DisplayName '<nom>'` |
-| Deux postes partagent la même caisse | Même `PHARMA_POSTE` | Nom unique par poste |
+| Deux postes partagent la même caisse | Même `TRACODEX_POSTE` | Nom unique par poste |
 | Pas de promotion automatique | Voir promotion-serveurs.md § 8 : `droit_pg_promote_absent` (166b), `lignee_illisible` (163b), `promotion_automatique_desactivee`, `Egalite`, `ApiServeur1Muette` (ne pas basculer), `retrait_sans_reponse_fiable`, `pg_promote_echec` | F3, puis corriger la cause |
 
-Journaux : `C:\ProgramData\PharmaOfficine\Journaux\pharma-api-AAAAMMJJ.log` ; central : `C:\ProgramData\PharmaOfficine\Journaux\Central\central-api-AAAAMMJJ.log`
+Journaux : `C:\ProgramData\Tracodex\Journaux\pharma-api-AAAAMMJJ.log` ; central : `C:\ProgramData\Tracodex\Journaux\Central\central-api-AAAAMMJJ.log`
 et `central-ecrans-AAAAMMJJ.log`. Qui est principal : `https://<serveur>:5443/api/healthcheck` (`role` = `principal`, `veille` ou `ecarte`) ;
 copie en lecture seule : `SELECT pg_is_in_recovery();` (`t` avant promotion). Détail : promotion-serveurs.md § 10.
 
 ### A2. Clé de scellement des journaux — MEP § A2
 
 Créée au premier démarrage (`cle-integrite.dat`, chiffrée pour ce PC) ; sauvegardée avec le PC serveur (A26) ; pour un autre PC : export par le
-titulaire (C-09) puis import (`--importer-cle`, D-08 ou C-13) ; contrôle `Pharma.Api.exe --empreinte-cle`. Clé USB au coffre, mot de passe à part.
+titulaire (C-09) puis import (`--importer-cle`, D-08 ou C-13) ; contrôle `Tracodex.Api.exe --empreinte-cle`. Clé USB au coffre, mot de passe à part.
 
 ### A3. Archives fiscales — MEP § A3
 
-`C:\ProgramData\PharmaOfficine\archives-fiscales\AAAA\MM` : sauvegardé avec le PC serveur, conservé **6 ans au moins**
+`C:\ProgramData\Tracodex\archives-fiscales\AAAA\MM` : sauvegardé avec le PC serveur, conservé **6 ans au moins**
 (`parametre_fiscal.conservation_annees`). Ne **jamais** purger le journal ni les sceaux.
 
 ### A4. Synchronisation — MEP § A4
@@ -2053,7 +2062,7 @@ Ne **jamais** copier le dossier `Synchronisation` d'un serveur à l'autre (clé 
 
 ### A5. Réglages du poste (`poste.json`) — MEP § A5
 
-`C:\ProgramData\PharmaOfficine\poste.json` : `AdresseApi` (prioritaire sur `PHARMA_API` quand rempli), `AdresseApiSecours`,
+`C:\ProgramData\Tracodex\poste.json` : `AdresseApi` (prioritaire sur `TRACODEX_API` quand rempli), `AdresseApiSecours`,
 `DelaiServeurInjoignableSecondes` (60, entre 10 et 3 600). Régler dans l'application, pas à la main.
 
 ### A6. Développement (rappel) — MEP § A6
@@ -2085,11 +2094,11 @@ preuve tirée du code ou des scripts, ou « à confirmer » avec la raison.
 | 8 | Rappel d'échéance de l'offre : « 30 puis 7 jours avant, délai de grâce de 15 jours » contre « 30 jours avant, puis 15 jours de grâce » | offre-et-options.md l. 170 contre procedure-cle-editeur.md l. 89 et l. 129 | **Corrigé le 2026-11-26** (offre-et-options.md, procedure-cle-editeur.md, regles-metier.md « Offre de base et options : activation signée par l'éditeur », ici A45) : codé dans `src\Pharma.Application\Offre\Offre.cs`, classe `RappelsOffre` (constantes l. 99 : 30, 7, 15) ; alerte SMS ou e-mail à 30 jours, à 7 jours, puis au début des 15 jours de grâce, une fois chacune par date de fin (journal `offre_rappel`), seule l'étape la plus proche ; Mon offre prévient dès 30 jours. **Étendu le 2026-11-27** (« go rappels ») : 90, 60, 30, 15, 7 et 1 jour(s) avant, Mon offre dès 90 jours |
 | 9 | « Super admin » : l'éditeur du logiciel (fixe le maximum de postes) contre le compte super admin créé sur le PC serveur pour la reprise et la restauration | offre-et-options.md l. 165-166 contre mise-en-production.md l. 560-573 | **Corrigé le 2026-11-26** : « l'éditeur » dans offre-et-options.md (besoin, questions, quotas, étapes, décisions annotées « appelé alors super admin ») ; « super admin » = seulement le compte de reprise et de restauration (rôle `super_admin`), note de vocabulaire ajoutée ; ici, tableau des rôles |
 | 10 | Conservation des sauvegardes : « les 14 dernières par défaut » (F1) contre `Ged__RetentionSauvegardesJours` 7 jours et `$RetentionJours = 30` du script planifié (réglages peut-être distincts) | mise-en-production.md l. 1332 contre l. 151, 578 ; `scripts\sauvegarde_pharmacie.ps1` (configuration) | **Corrigé le 2026-11-26** : trois réglages **distincts**, écrits dans mise-en-production.md (variables, 11.1, F1) et ici (variables, A63, F1). (1) Disque externe : les N dernières, `parametre_sauvegarde.conservation DEFAULT 14` (schema.sql), 1 à 365, `Sauvegardes.cs` l. 125. (2) `GED\Sauvegardes` : jours, `retention_ged_jours` du titulaire sinon `Ged:RetentionSauvegardesJours` (7, `Program.cs` l. 46), `Sauvegardes.cs` l. 167. (3) Script planifié : `.dump` de plus de 30 jours supprimés (`$RetentionJours = 30`, `Purger-Anciennes`) |
-| 11 | Commande `166b` avec le chemin du dépôt de développement `C:\MesAtlassian\pharmaofficine\database\init\…` alors que sur le PC serveur le fichier est dans `C:\Program Files\PharmaOfficine\Api\database\init` | promotion-serveurs.md l. 40-41 contre mise-en-production.md l. 173 | **Vérifié le 2026-11-26** : promotion-serveurs.md § 3 donne bien le chemin sur le PC serveur (`C:\Program Files\PharmaOfficine\Api\database\init\166b_droit_promotion_base.sql`), sous la commande |
+| 11 | Commande `166b` avec le chemin du dépôt de développement `C:\MesAtlassian\pharmaofficine\database\init\…` alors que sur le PC serveur le fichier est dans `C:\Program Files\Tracodex\Api\database\init` | promotion-serveurs.md l. 40-41 contre mise-en-production.md l. 173 | **Vérifié le 2026-11-26** : promotion-serveurs.md § 3 donne bien le chemin sur le PC serveur (`C:\Program Files\Tracodex\Api\database\init\166b_droit_promotion_base.sql`), sous la commande |
 | 12 | Dépannage : 2e serveur « il ne démarre qu'après la bascule » contre API en veille permanente (vague 2) ; « Lancer la bascule … (procédure F2) » alors que la bascule du 2e serveur est F3 | mise-en-production.md l. 1583-1584 contre l. 139 et § C 10 | **Corrigé le 2026-11-26** (mise-en-production.md « Dépannage » ; ici annexe « Dépannage ») : API du 2e serveur en veille permanente (promotion-serveurs.md, rôles) ; renvoi **F3** pour le 2e serveur, F2 étape 3 pour le PC de secours. Le texte du bandeau du poste dit encore « il ne démarre qu'après la bascule » (`src\Pharma.Shared\LiaisonServeur.cs` l. 44) : vrai pour le PC de secours seulement ; **texte du code non modifié**, à revoir par le développeur |
 | 13 | F2 (PC de secours) emploie le bouton et les messages « 2e serveur » | mise-en-production.md l. 1383-1384 | **Corrigé le 2026-11-26** (mise-en-production.md F2 étape 4 ; ici F2.4) : c'est bien ce que voit l'utilisateur. Le poste n'a qu'une adresse de secours ; bouton « Basculer sur le 2e serveur (<adresse>) sur ce poste » (`BarreEtat.razor` l. 39) et messages « 2e serveur » (`LiaisonServeur.cs` l. 40-48), aussi pour le PC de secours. Restent dans le code, **non modifiés** : le 3e message renvoie à `basculer-second-serveur.ps1`, et `basculer-pc-secours.ps1` (l. 209) cite un bouton « Utiliser le PC de secours » qui n'existe pas sur le poste |
 | 14 | Section « Postes autorisés » écrite pour « après la mise à jour », rien sur une base neuve | mise-en-production.md l. 1666-1668 (procedure-deux-serveurs.md § 6.1 la place dans la mise en place) | **Corrigé le 2026-11-26** (mise-en-production.md « Postes autorisés » ; ici A46, marqueur retiré) : `seed_referentiel.sql` l. 54 `INSERT INTO parametre_postes DEFAULT VALUES` ; `schema.sql` `mode DEFAULT 'transition'`, `duree_code_minutes DEFAULT 15` ; aucun poste dans `poste_autorise` ; maximum lu dans l'offre (`PostesAutorises.cs` l. 299-300), offre de base 2 postes (`Offre.cs` l. 98, `PostesBase = 2`) ; `maximum_postes` plus lu (script 172, l. 10) |
-| 15 | Étape 3.1 lancée « depuis le dossier du dépôt » sur le PC serveur, alors que `scripts` n'y est copié qu'à l'étape 4.3 et l'API (avec `database\init`) à l'étape 4.2 | mise-en-production.md l. 293-297 contre l. 333-342 | **Corrigé le 2026-11-26** (mise-en-production.md § 3 et 3.1 ; ici A15) : faire 4.1 à 4.3 (A18 à A20) avant 3.1 (A15), puis `creer_base_officine.ps1 -Base <base> -DossierDepot "C:\Program Files\PharmaOfficine\Api"` : le script lit `<DossierDepot>\database\init` et, sans `database\migration`, les scripts à plat de `<DossierDepot>\database` (l. 91, 99-102). Le dossier de destination de `scripts` sur le PC serveur reste **à confirmer** (4.3 / A20, marqueur de la source) |
+| 15 | Étape 3.1 lancée « depuis le dossier du dépôt » sur le PC serveur, alors que `scripts` n'y est copié qu'à l'étape 4.3 et l'API (avec `database\init`) à l'étape 4.2 | mise-en-production.md l. 293-297 contre l. 333-342 | **Corrigé le 2026-11-26** (mise-en-production.md § 3 et 3.1 ; ici A15) : faire 4.1 à 4.3 (A18 à A20) avant 3.1 (A15), puis `creer_base_officine.ps1 -Base <base> -DossierDepot "C:\Program Files\Tracodex\Api"` : le script lit `<DossierDepot>\database\init` et, sans `database\migration`, les scripts à plat de `<DossierDepot>\database` (l. 91, 99-102). Le dossier de destination de `scripts` sur le PC serveur reste **à confirmer** (4.3 / A20, marqueur de la source) |
 | 16 | Nom du menu : « Administration, Langue et pharmacie » contre « Administration › Pharmacie » | mise-en-production.md l. 544 contre l. 632 et procedure-cle-editeur.md l. 75-76 | **Corrigé le 2026-11-26** : libellé réel « Langue et pharmacie » (`NavAdmin.razor` l. 130, route `admin/pharmacie` ; onglet « Pharmacie et langue », l. 147), partout : mise-en-production.md 9.1 et 13.0, procedure-cle-editeur.md § 3, fonctionnalites.md, ici A43 et A45.1 |
 | 17 | Checklist après mise à jour : « Scripts 112 et suivants lancés avec le rôle propriétaire » contre parcours B : toute la suite depuis `001` rejouée avec `SET ROLE` après `111b` | mise-en-production.md l. 1657 contre l. 679 et l. 692 | **Corrigé le 2026-11-26** (les deux checklists) : toute la suite depuis `001` (`mettre_a_jour_base_officine.ps1`, en-tête l. 8 et 18) |
 | 18 | Fichier attendu sur la clé `148_sauvegarde_alerte_sans_disque_externe.sql` : exemple daté, le dernier script est `175` | mise-en-production.md l. 666 ; en-tête de `schema.sql` | **Corrigé le 2026-11-26** (mise-en-production.md B 1 ; ici B-01) : « le dernier script numéroté, `172_activation_offre.sql` à ce jour », dans `Api\database\` (à plat) |
@@ -2115,13 +2124,13 @@ autres sources (marquées « ajout »).
 - [ ] Onduleur branché, PC serveur allumé en permanence, mise en veille désactivée
 - [ ] PostgreSQL : service démarré automatiquement ; 5432 écouté seulement sur `127.0.0.1` (A13)
 - [ ] Base : `schema.sql`, `083`, `seed_referentiel.sql`, `111b` faits, `objets_encore_a_pharma_app = 0`
-- [ ] Secrets de l'API dans le fichier protégé (`Pharma.Api.exe --verifier-secrets` : clé ≥ 64, base visée ; plus de variable `Jwt__Cle` ni `ConnectionStrings__Pharmacie`), `Chifa__DossierExport` réglée
-- [ ] Service de l'API sous `NT SERVICE\PharmaOfficine API` (`passer-api-compte-service.ps1`) ; aucune session Windows d'employé sur le PC serveur
+- [ ] Secrets de l'API dans le fichier protégé (`Tracodex.Api.exe --verifier-secrets` : clé ≥ 64, base visée ; plus de variable `Jwt__Cle` ni `ConnectionStrings__Pharmacie`), `Chifa__DossierExport` réglée
+- [ ] Service de l'API sous `NT SERVICE\Tracodex API` (`passer-api-compte-service.ps1`) ; aucune session Windows d'employé sur le PC serveur
 - [ ] Certificat HTTPS créé ; `appsettings.Https.json` présent ; règle de pare-feu 5443 active
 - [ ] PFX de l'autorité au coffre (hors ligne, seconde copie ailleurs), phrase de passe notée à part ; empreinte de l'autorité notée
-- [ ] Service `PharmaOfficine API` en démarrage automatique et `Running`
+- [ ] Service `Tracodex API` en démarrage automatique et `Running`
 - [ ] `http://localhost:5080/api/healthcheck` répond ; le réseau ne répond pas sur 5080
-- [ ] Tous les postes : autorité installée (empreinte vérifiée), `PHARMA_API` en HTTPS, `PHARMA_POSTE` unique, écran de connexion sans avertissement
+- [ ] Tous les postes : autorité installée (empreinte vérifiée), `TRACODEX_API` en HTTPS, `TRACODEX_POSTE` unique, écran de connexion sans avertissement
 - [ ] Téléphones : autorité installée (empreinte vérifiée), scanner mobile testé
 - [ ] `cle-integrite.dat` et `super-admin.dat` sauvegardés sur le disque externe, avec le mot de passe de la clé de scellement au coffre
 - [ ] Compte titulaire : mot de passe personnel choisi ; comptes des employés créés ; droits vérifiés

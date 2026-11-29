@@ -5,6 +5,8 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Pharma.Editeur</RootNamespace>
+    <!-- Nom visible de l'outil (décision du titulaire du 2026-11-29) : Tracodex.Editeur ; les espaces de noms Pharma.* ne changent pas -->
+    <AssemblyName>Tracodex.Editeur</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pharma.Application\Pharma.Application.csproj" />

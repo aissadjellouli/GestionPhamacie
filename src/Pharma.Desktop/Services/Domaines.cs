@@ -71,6 +71,8 @@ public static class Domaines
             new("Fichier des patients", "patients", ["patients"], ["caisse.vendre"]),
             new("Droits expirés ou bientôt expirés", "patients/droits-chifa", ["patients/droits-chifa"], ["caisse.vendre"]),
             new("Patients en attente", "patients/attente", ["patients/attente"], ["caisse.vendre"]),
+            // Pharmacies de garde (lot RSG, 2026-11-29) : pharmacies de garde du jour de la zone et gardes de l'officine, lues au serveur central
+            new("Pharmacies de garde", "patients/gardes", ["patients/gardes"], ["caisse.vendre"]),
         ]),
         new("pilotage", "Pilotage", 'P',
         [

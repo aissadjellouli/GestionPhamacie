@@ -10,13 +10,13 @@ namespace Pharma.Cloud.Api.Depart;
 
 /// <summary>
 /// Réglages SMTP du compte d'envoi de l'éditeur, lus dans les variables d'environnement du serveur central (jamais dans appsettings,
-/// un journal ou un fichier) : PHARMA_CLOUD_SMTP_HOTE, _PORT, _UTILISATEUR, _MOT_DE_PASSE, _EXPEDITEUR. TLS obligatoire : port 465 =
+/// un journal ou un fichier) : TRACODEX_CENTRAL_SMTP_HOTE, _PORT, _UTILISATEUR, _MOT_DE_PASSE, _EXPEDITEUR. TLS obligatoire : port 465 =
 /// TLS direct (SSL), tout autre port = STARTTLS exigé ; jamais d'envoi en clair. ToString() ne montre pas le mot de passe.
 /// </summary>
 public sealed class ReglagesSmtpCentral
 {
     public static readonly string[] Variables =
-        ["PHARMA_CLOUD_SMTP_HOTE", "PHARMA_CLOUD_SMTP_PORT", "PHARMA_CLOUD_SMTP_UTILISATEUR", "PHARMA_CLOUD_SMTP_MOT_DE_PASSE", "PHARMA_CLOUD_SMTP_EXPEDITEUR"];
+        ["TRACODEX_CENTRAL_SMTP_HOTE", "TRACODEX_CENTRAL_SMTP_PORT", "TRACODEX_CENTRAL_SMTP_UTILISATEUR", "TRACODEX_CENTRAL_SMTP_MOT_DE_PASSE", "TRACODEX_CENTRAL_SMTP_EXPEDITEUR"];
 
     private ReglagesSmtpCentral(string hote, int port, string utilisateur, string motDePasse, string expediteur, SecureSocketOptions? securite = null)
         => (Hote, Port, Utilisateur, MotDePasse, Expediteur, securiteChoisie) = (hote, port, utilisateur, motDePasse, expediteur, securite);
@@ -58,17 +58,19 @@ public sealed class ReglagesSmtpCentral
     }
 
     /// <summary>Réglages complets, ou null et la raison (noms des variables manquantes ou invalides, jamais leurs valeurs).</summary>
-    public static (ReglagesSmtpCentral? Reglages, string? Manque) Lire(Func<string, string?> variable)
+    public static (ReglagesSmtpCentral? Reglages, string? Manque) Lire(Func<string, string?> lireVariable)
     {
+        // Nouveau nom (TRACODEX_CENTRAL_SMTP_*) d'abord, ancien nom (PHARMA_CLOUD_SMTP_*) en secours
+        string? variable(string nom) => Pharma.Shared.NomsProduit.Variable(nom, lireVariable);
         var valeurs = Variables.ToDictionary(v => v, v => variable(v)?.Trim());
         var absentes = Variables.Where(v => string.IsNullOrEmpty(valeurs[v])).ToList();
         if (absentes.Count > 0) return (null, $"réglages SMTP du central incomplets (variable(s) absente(s) : {string.Join(", ", absentes)})");
-        if (!int.TryParse(valeurs["PHARMA_CLOUD_SMTP_PORT"], out var port) || port is < 1 or > 65535)
-            return (null, "réglages SMTP du central invalides (PHARMA_CLOUD_SMTP_PORT : nombre de 1 à 65535 attendu)");
-        if (!AdresseCourriel.EstValide(valeurs["PHARMA_CLOUD_SMTP_EXPEDITEUR"]))
-            return (null, "réglages SMTP du central invalides (PHARMA_CLOUD_SMTP_EXPEDITEUR : adresse e-mail attendue)");
-        return (new ReglagesSmtpCentral(valeurs["PHARMA_CLOUD_SMTP_HOTE"]!, port, valeurs["PHARMA_CLOUD_SMTP_UTILISATEUR"]!,
-            variable("PHARMA_CLOUD_SMTP_MOT_DE_PASSE")!, valeurs["PHARMA_CLOUD_SMTP_EXPEDITEUR"]!), null);
+        if (!int.TryParse(valeurs["TRACODEX_CENTRAL_SMTP_PORT"], out var port) || port is < 1 or > 65535)
+            return (null, "réglages SMTP du central invalides (TRACODEX_CENTRAL_SMTP_PORT : nombre de 1 à 65535 attendu)");
+        if (!AdresseCourriel.EstValide(valeurs["TRACODEX_CENTRAL_SMTP_EXPEDITEUR"]))
+            return (null, "réglages SMTP du central invalides (TRACODEX_CENTRAL_SMTP_EXPEDITEUR : adresse e-mail attendue)");
+        return (new ReglagesSmtpCentral(valeurs["TRACODEX_CENTRAL_SMTP_HOTE"]!, port, valeurs["TRACODEX_CENTRAL_SMTP_UTILISATEUR"]!,
+            variable("TRACODEX_CENTRAL_SMTP_MOT_DE_PASSE")!, valeurs["TRACODEX_CENTRAL_SMTP_EXPEDITEUR"]!), null);
     }
 
     public override string ToString() => $"{Hote}:{Port} ({Securite}), expéditeur {Expediteur}, mot de passe masqué";
@@ -77,7 +79,7 @@ public sealed class ReglagesSmtpCentral
 /// <summary>
 /// Lot S7.6 (script central 037) : chiffrement du mot de passe SMTP du réglage « Envoi des codes » par la protection des données
 /// d'ASP.NET Core (fournie par le framework, aucun paquet ajouté). La base ne reçoit que le texte chiffré (base64url). Clés dans
-/// &lt;dossier du central (PHARMA_CLOUD_DOSSIER)&gt;\cles-protection, HORS dépôt, comme l'autorité et la clé des jetons ; sous Windows,
+/// &lt;dossier du central (TRACODEX_CENTRAL_DOSSIER)&gt;\cles-protection, HORS dépôt, comme l'autorité et la clé des jetons ; sous Windows,
 /// clés elles-mêmes chiffrées par DPAPI machine (lisibles par les écrans et la console sur la même machine) ; ailleurs, protégées
 /// seulement par les droits du dossier. Seul un processus qui a ce dossier de clés relit le mot de passe. Jamais journalisé.
 /// </summary>
@@ -137,7 +139,7 @@ public sealed class ProtectionSmtpCentral
         return new ProtectionSmtpCentral(dossierCles);
     }
 
-    /// <summary>Dossier des clés sous le dossier du central (PHARMA_CLOUD_DOSSIER), ou null.</summary>
+    /// <summary>Dossier des clés sous le dossier du central (TRACODEX_CENTRAL_DOSSIER), ou null.</summary>
     public static string? DossierDuCentral(string? dossierCentral) =>
         string.IsNullOrWhiteSpace(dossierCentral) ? null : Path.Combine(dossierCentral, SousDossier);
 

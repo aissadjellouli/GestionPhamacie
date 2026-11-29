@@ -1,4 +1,5 @@
 using Pharma.Application.Administration;
+using Pharma.Application.Commun;
 using Pharma.Domain.Commun;
 
 namespace Pharma.Application.Caisse;
@@ -49,7 +50,8 @@ public sealed record TicketVente(
     string? Organisme, decimal? TauxTiersPayant, IReadOnlyList<LigneTicket> Lignes,
     decimal MontantBrut, decimal Remise, decimal PartOrganisme, decimal PartPatient, string? Mode,
     string? Pharmacie, string? Adresse, string? Telephone, string? Nif, IReadOnlyList<string>? Retours = null, decimal DonPartiel = 0,
-    decimal EcartChifa = 0, string? Client = null, decimal MajorationChifa = 0, decimal PayeParAvoir = 0);
+    decimal EcartChifa = 0, string? Client = null, decimal MajorationChifa = 0, decimal PayeParAvoir = 0,
+    IReadOnlyList<string>? Garde = null);
 
 /// <summary>
 /// Ticket en PDF (2026-11-15) : montré à l'écran quand l'imprimante de tickets du poste enregistre un fichier (Microsoft Print to PDF…)
@@ -95,13 +97,19 @@ public interface ITicketLecture
     Task<TicketVente?> LireAsync(long venteId, CancellationToken ct = default);
 }
 
-/// <summary>Ticket d'une vente (impression au comptoir ou réimpression). Aucune donnée du patient n'y figure, sauf « Remis à » / « Pour » (Client : « Karim · remis à Ali », 2026-11-15).</summary>
-public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie)
+/// <summary>
+/// Ticket d'une vente (impression au comptoir ou réimpression). Aucune donnée du patient n'y figure, sauf « Remis à » / « Pour » (Client : « Karim · remis à Ali », 2026-11-15).
+/// Pharmacie de garde du jour (lot RSG, 2026-11-29) : lignes tirées de la mémoire des gardes lues au serveur central, jamais d'un appel au
+/// central au moment du ticket ; rien lu aujourd'hui (central injoignable, synchronisation non activée) : aucune ligne.
+/// </summary>
+public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, Gardes.MemoireGardes? gardes = null, IHorloge? horloge = null)
 {
     public async Task<TicketVente> ExecuterAsync(long venteId, CancellationToken ct = default)
     {
         var t = await tickets.LireAsync(venteId, ct) ?? throw new RegleMetierException("Vente introuvable.");
         var p = await pharmacie.LireAsync(ct);
-        return t with { Pharmacie = p.Nom, Adresse = p.Adresse, Telephone = p.Telephone, Nif = p.Nif };
+        var etat = horloge is null ? null : gardes?.Lire(horloge.Aujourdhui)?.Etat;
+        var garde = horloge is null ? [] : Gardes.TexteGardes.PourTicket(etat, horloge.MaintenantUtc);
+        return t with { Pharmacie = p.Nom, Adresse = p.Adresse, Telephone = p.Telephone, Nif = p.Nif, Garde = garde.Count == 0 ? null : garde };
     }
 }

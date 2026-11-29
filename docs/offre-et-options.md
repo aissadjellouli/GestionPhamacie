@@ -166,7 +166,7 @@ l'alerte a vraiment été mise en file, au moins un message (2026-11-27 : sinon,
    générer une nouvelle clé de secours à la version suivante. **Clé principale volée** : signer avec la clé de secours et retirer la
    principale de la liste à la version suivante (ses codes ne valent plus : nouveaux codes à signer pour les pharmacies concernées).
 3. **À chaque mise en place ou mise à jour d'une pharmacie** : relever son code d'officine, son NIF et l'**empreinte de chaque serveur**
-   (Administration › Mon offre, ou `Pharma.Api.exe --empreinte-serveur` sur chaque serveur), signer un code de transition
+   (Administration › Mon offre, ou `Tracodex.Api.exe --empreinte-serveur` sur chaque serveur), signer un code de transition
    `signer --cle <cle-editeur.pem> --officine <code> --nif <NIF> --postes <n> --serveur <empreinte> [--serveur <empreinte> …] --transition --fin AAAA-MM-JJ` (durée fixée
    à ce moment-là), le saisir dans Mon offre avec le compte du titulaire (par le titulaire, ou par l'éditeur à ses côtés : la saisie est
    réservée au titulaire) ou l'envoyer par le central :
@@ -184,8 +184,8 @@ l'officine, NIF, horloge du serveur). Deux contournements, deux parades :
 | **b** | **Reculer l'horloge du serveur** pour qu'une offre échue paraisse encore valable | L'administrateur Windows du serveur | **Date plancher** : la plus grande de la dernière date du journal fiscal des ventes (chaîné et scellé) et d'une date mémorisée dans un fichier du serveur, hors de la base ; l'offre (échéance, grâce, rappels) se calcule avec la plus grande de la date du serveur et de cette date plancher : reculer l'horloge ne prolonge rien. Horloge en retard de plus d'une heure : alerte au titulaire une fois, journal `offre_horloge_reculee` ; la caisse n'est jamais bloquée. |
 
 **Conséquences en exploitation (matériel)** :
-- À l'installation, l'administrateur crée la clé de chaque serveur (`Pharma.Api.exe --creer-cle-serveur`) et lit son empreinte
-  (`Pharma.Api.exe --empreinte-serveur`, aussi affichée dans Administration › Mon offre) ; il la transmet à l'éditeur avec le code de
+- À l'installation, l'administrateur crée la clé de chaque serveur (`Tracodex.Api.exe --creer-cle-serveur`) et lit son empreinte
+  (`Tracodex.Api.exe --empreinte-serveur`, aussi affichée dans Administration › Mon offre) ; il la transmet à l'éditeur avec le code de
   l'officine et le NIF ; l'éditeur signe avec `--serveur <empreinte>` (répétable, 1 à 3).
 - Tout **remplacement de serveur** (PC neuf, Windows réinstallé, restauration sur un autre PC, nouveau 2e serveur ou PC de secours)
   demande un **nouveau code** ; en attendant, le délai de grâce de 15 jours s'applique. Le 2e serveur et le PC de secours sont à déclarer
@@ -202,11 +202,14 @@ signature du programme par un certificat de code protégerait contre cela.
 - **Clé de chaque serveur** : clé CNG de **machine** nommée `PharmaOfficine-Serveur`, ECDSA P-256, **non exportable**, usage signature ;
   fournisseur TPM « Microsoft Platform Crypto Provider » essayé d'abord, sinon « Microsoft Software Key Storage Provider » (clé logicielle, non
   exportable, **avertissement** affiché par la commande ; rien n'est bloqué). Droits posés à la création : SYSTEM (compte du service
-  « PharmaOfficine API », LocalSystem par défaut) et Administrateurs, personne d'autre. Hors Windows : clé logicielle dans
+  « Tracodex API », LocalSystem par défaut) et Administrateurs, personne d'autre. Hors Windows : clé logicielle dans
   `<racine des données>/Serveur/cle-serveur.pem` (droits 600). Code : `src/Pharma.Infrastructure/Offre/CleServeur.cs`.
 - **Commandes** (le serveur ne démarre pas ; traitées avant la base, la clé des jetons et le réseau : marchent aussi sur un 2e serveur en
-  veille ou un PC de secours) : `Pharma.Api.exe --creer-cle-serveur` (administrateur ; **idempotente** : une clé existante n'est jamais
-  remplacée, son empreinte est réaffichée) et `Pharma.Api.exe --empreinte-serveur`. L'API ne fait qu'ouvrir la clé.
+  veille ou un PC de secours) : `Tracodex.Api.exe --creer-cle-serveur` (administrateur ; **idempotente** : une clé existante n'est jamais
+  remplacée, son empreinte est réaffichée) et `Tracodex.Api.exe --empreinte-serveur`. L'API ne fait qu'ouvrir la clé. Pour une API qui tourne
+  sous le compte virtuel `NT SERVICE\Tracodex API` (décision du 2026-11-29) : `--autoriser-cle-serveur "<compte>"` (seul, ou avec
+  `--creer-cle-serveur`) donne à ce compte, et à lui seul, la lecture et l'usage de la clé dans son descripteur de sécurité ;
+  `--retirer-cle-serveur "<compte>"` le retire (appelées par `scripts\mep\passer-api-compte-service.ps1`).
 - **Empreinte** : 16 premiers octets du SHA-256 de la clé publique (SubjectPublicKeyInfo), en hexadécimal majuscule, affichée par 8 groupes
   de 4 (`1A2B-3C4D-…`) ; comparée sans tirets ni casse (`EmpreinteServeur`).
 - **Code version 2** : même format `PO1.<contenu>.<signature>`, contenu `"v":2` avec `"serveurs":[…]` (1 à 3 empreintes distinctes). Un code
@@ -227,7 +230,7 @@ signature du programme par un certificat de code protégerait contre cela.
 
 **Horloge (b)** :
 - **Date plancher** = la plus grande de : la dernière date du journal fiscal (`max(survenu_le)` et `enregistre_le` de la dernière ligne de
-  `journal_vente`, deux dates posées par la base) et la date du fichier `C:\ProgramData\PharmaOfficine\Offre\date-plancher.json` (racine des
+  `journal_vente`, deux dates posées par la base) et la date du fichier `C:\ProgramData\Tracodex\Offre\date-plancher.json` (racine des
   données `Donnees:Racine`). Le fichier est écrit à côté puis remplacé, **au plus une fois par jour** (seulement quand le jour avance, jamais
   vers le passé), droits restreints à SYSTEM, Administrateurs et au compte de l'API ; illisible ou absent : seule la date du journal compte.
 - **Date effective** = max(date du serveur, date plancher) ; l'échéance, le délai de grâce, les rappels (90 j … 1 j, grâce) et le refus d'un

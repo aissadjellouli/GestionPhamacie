@@ -23,11 +23,12 @@ internal static class AuthEndpoints
         });
 
         // Déconnexion : le jeton présenté est révoqué (refusé jusqu'à son expiration), surtout pour la page mobile dont le jeton ne tient à aucun poste
-        app.MapPost("/api/auth/deconnexion", (HttpRequest requete, RevocationJetons revocation) =>
+        // (révocation gardée en base locale, script 186 : durable au redémarrage et partagée avec le 2e serveur)
+        app.MapPost("/api/auth/deconnexion", async (HttpRequest requete, RevocationJetons revocation, CancellationToken ct) =>
             {
                 var porteur = requete.Headers.Authorization.FirstOrDefault()?.Split(' ', 2) is { Length: 2 } p ? p[1] : null;
                 if (porteur is not null && new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler().ReadJsonWebToken(porteur) is { } jeton)
-                    revocation.Revoquer(jeton.Id, jeton.ValidTo);
+                    await revocation.RevoquerAsync(jeton.Id, jeton.ValidTo, ct);
                 return Results.NoContent();
             })
            .ExigerConnexion(motDePasseProvisoire: true, superAdmin: true);

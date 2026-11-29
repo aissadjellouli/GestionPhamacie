@@ -88,7 +88,7 @@ public partial class DemoCloudConteneurTests
     {
         foreach (var attendu in new[] { "TZ=Africa/Algiers", "ASPNETCORE_URLS=http://+:8080", "Urls=http://+:8080",
                      "Donnees__Racine=/var/lib/pharmaofficine", "Sauvegardes__PgDump=/usr/lib/postgresql/", "EXPOSE 8080", "tzdata",
-                     "postgresql-client-${PG_MAJEURE}", "apt.postgresql.org", "ENTRYPOINT [\"dotnet\", \"Pharma.Api.dll\"]" })
+                     "postgresql-client-${PG_MAJEURE}", "apt.postgresql.org", "ENTRYPOINT [\"dotnet\", \"Tracodex.Api.dll\"]" })
             Assert.Contains(attendu, Dockerfile);
         // Client PostgreSQL de version >= serveur (postgres:18 du compose)
         var pg = Regex.Match(Dockerfile, @"ARG PG_MAJEURE=(\d+)");

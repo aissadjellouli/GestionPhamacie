@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # =====================================================================
-# Image de l'API PharmaOfficine (démo cloud, étape 1) : docs/demo-cloud.md
+# Image de l'API Tracodex (démo cloud, étape 1) : docs/demo-cloud.md
 #
 # Construction depuis la RACINE du dépôt (contexte = racine, filtré par .dockerignore) :
 #   docker build -f src/Pharma.Api/Dockerfile -t pharmaofficine-api:demo-local .
@@ -90,4 +90,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD curl -fsS http://localhost:8080/api/healthcheck || exit 1
 
-ENTRYPOINT ["dotnet", "Pharma.Api.dll"]
+ENTRYPOINT ["dotnet", "Tracodex.Api.dll"]

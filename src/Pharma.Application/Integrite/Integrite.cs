@@ -22,7 +22,7 @@ public static class MotifSceau
 
 /// <summary>
 /// Port du scellement : HMAC calculé avec une clé secrète que la base ne voit jamais. Adaptateur local : fichier de clé protégé par
-/// DPAPI machine (C:\ProgramData\PharmaOfficine) ; version cloud : adaptateur à venir (coffre de clés de l'hébergeur).
+/// DPAPI machine (C:\ProgramData\Tracodex) ; version cloud : adaptateur à venir (coffre de clés de l'hébergeur).
 /// </summary>
 public interface IScelleurIntegrite
 {

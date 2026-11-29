@@ -64,14 +64,19 @@ public static class ControleAcces
     /// d'un ordre (S7.3), le tableau de bord, le journal et les ordres d'une officine ; les réglages communs et leur envoi (S7.4) ;
     /// script central 056 : résumé des réseaux de ses officines (/reseaux, menu « Réseaux »).</summary>
     private static readonly string[] Titulaire = ["/mes-officines", "/mes-officines/ensemble", "/mes-officines/reglages", "/rattacher", "/actions/rattacher",
-        "/actions/code-action", "/actions/mes-officines/reglages", "/reseaux"];
+        "/actions/code-action", "/actions/mes-officines/reglages", "/reseaux",
+        // Scripts centraux 063 et 064 : tableau de garde de sa zone (compte désigné responsable de zone ; la base revérifie la désignation)
+        "/gardes", "/actions/gardes/ajouter", "/actions/gardes/retirer", "/actions/gardes/import/deposer"];
 
     /// <summary>Écrans et actions de l'éditeur (liste fermée, revue I2) : accueil, officines, envoi des codes, comptes, noms refusés, référence des
     /// référentiels, dossiers réseau et leurs actions sans identifiant dans le chemin ; le code de confirmation de ses actions.</summary>
     private static readonly string[] Editeur = ["/", "/officines", "/officines/nouvelle", "/envoi-codes", "/comptes", "/comptes/mot-de-passe-affiche",
-        "/noms-refuses", "/reference-referentiels", "/dossiers-reseau", "/fautes-reseau", "/actions/code-action", "/actions/creer-officine", "/actions/envoi-codes",
+        "/recherche-reseaux", "/noms-refuses", "/reference-referentiels", "/dossiers-reseau", "/fautes-reseau", "/actions/code-action", "/actions/creer-officine", "/actions/envoi-codes",
         "/actions/envoi-codes/duree", "/actions/envoi-codes/essai", "/actions/envoi-codes/inactivite", "/actions/comptes/creer", "/actions/comptes/importer",
-        "/actions/comptes/importer/apercu", "/actions/noms-refuses/ajouter", "/actions/noms-refuses/retirer", "/actions/reference/publier"];
+        "/actions/comptes/importer/apercu", "/actions/recherche-reseaux/regler", "/actions/recherche-reseaux/limites", "/actions/noms-refuses/ajouter", "/actions/noms-refuses/retirer", "/actions/reference/publier",
+        // Scripts centraux 063 et 064 : pharmacies de garde (responsables de zone, tableau, listes officielles)
+        "/gardes", "/actions/gardes/ajouter", "/actions/gardes/retirer", "/actions/gardes/responsables/designer", "/actions/gardes/responsables/retirer",
+        "/actions/gardes/import/deposer", "/actions/gardes/import/publier", "/actions/gardes/import/rejeter"];
 
     /// <summary>Écran d'une officine pour l'éditeur : /officines/{uuid}, …/code-affiche, …/nouveau-code, …/revoquer-certificat, …/revoquer-serveur.</summary>
     public static bool EcranOfficineEditeur(string chemin)
@@ -115,7 +120,9 @@ public static class ControleAcces
                && (morceaux.Length == 2
                    || morceaux[2].ToLowerInvariant() is "journal" or "ordres" or "retirer" or "reseaux" or "charte" or "entraide" or "entraide-liste" or "referentiels"
                        // Script central 053 (RS3c) : votes, signalements et plaintes
-                       or "entraide-votes");
+                       or "entraide-votes"
+                       // Script central 063 (lot RSG) : gardes de l'officine, tableau de sa zone, confirmation
+                       or "gardes");
     }
 
     /// <summary>Lot S7.3 : envoi d'un ordre du titulaire, /actions/mes-officines/{uuid}/ordre (POST) ; script central 038 : retrait du
@@ -134,7 +141,9 @@ public static class ControleAcces
                    // Script central 053 (RS3c) : proposer un vote, voter, répondre (membre visé), porter plainte
                    or "vote-proposer" or "vote-voter" or "vote-repondre" or "plainte-porter"
                    // Script central 060 : demande d'expulsion pour faute grave
-                   or "faute-grave";
+                   or "faute-grave"
+                   // Script central 063 (lot RSG) : confirmation d'une garde de l'officine
+                   or "garde-confirmer";
     }
 
     /// <summary>Adresse de redirection, ou null si la requête peut passer (règle pure, testée).</summary>

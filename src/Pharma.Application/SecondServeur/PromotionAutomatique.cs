@@ -260,7 +260,7 @@ public interface IDecisionsBasculeDepot
 /// une ligne du journal d'audit et une alerte au titulaire, puis le fichier est renommé. Idempotent : un fichier déjà enregistré en base n'alerte pas deux fois.
 /// </summary>
 public sealed class EnregistrerDecisionsBascule(IFichiersDecisionBascule fichiers, IDecisionsBasculeDepot depot, IReleveServeurs releves, IJournalSysteme audit,
-    IAlertesTitulaire alertes, ITraceErreurs? trace = null)
+    IAlertesTitulaire alertes, ITraceErreurs? trace = null, IRapportsBasculeDepot? rapports = null)
 {
     public const string ActionAudit = "bascule_promotion";
 
@@ -282,9 +282,29 @@ public sealed class EnregistrerDecisionsBascule(IFichiersDecisionBascule fichier
                 await AlerteNonEnvoyeeSignalee.SansBlocageAsync(() => alertes.SecondServeurAsync(Objet(d), Detail(d), Sms(d), ct), "promotion du 2e serveur", trace);
                 enregistres++;
             }
+            // Rapport de bascule (2026-11-29) : après le saut des compteurs ; rejoué au prochain démarrage si l'écriture échoue (fichier alors laissé en place)
+            if (rapports is not null && !await CreerRapportAsync(d, ct)) continue;
             await fichiers.MarquerEnregistreAsync(f.Chemin, ct);
         }
         return enregistres;
+    }
+
+    /// <summary>Vrai si le rapport est inscrit (ou l'était déjà) ; faux si l'écriture a échoué (erreur tracée, nouvel essai au prochain démarrage).</summary>
+    private async Task<bool> CreerRapportAsync(DecisionBascule d, CancellationToken ct)
+    {
+        try
+        {
+            var rapport = await rapports!.CreerAsync(d.DecideLeUtc, d.Cas, d.Connus, d.Votes, d.VotesAuthentifies, ct);
+            if (rapport is not null)
+                await AlerteNonEnvoyeeSignalee.SansBlocageAsync(() => alertes.SecondServeurAsync(RapportBasculeTexte.Objet(rapport), RapportBasculeTexte.Corps(rapport),
+                    RapportBasculeTexte.Sms(rapport), ct), "rapport de bascule", trace);
+            return true;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            trace?.Erreur("Rapport de bascule : écriture impossible (script 189 passé ? nouvel essai au prochain démarrage)", e);
+            return false;
+        }
     }
 
     private async Task EcrireAuditAsync(DecisionBascule d, long? apres, CancellationToken ct)

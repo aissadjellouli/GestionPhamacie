@@ -14,6 +14,7 @@ public static class ActionsReseauEditeur
 {
     public const string PageNoms = "/noms-refuses";
     public const string PageReference = "/reference-referentiels";
+    public const string PageRecherche = "/recherche-reseaux";
 
     /// <summary>Catégories d'un nom refusé (liste fermée, identique à la contrainte ck_reseau_nom_refuse_categorie du 052).</summary>
     public static readonly (string Cle, string Libelle)[] Categories =
@@ -37,6 +38,31 @@ public static class ActionsReseauEditeur
             return Results.Redirect(statut == "ok" ? $"{PageNoms}?ok=nomrefuse_retire" : $"{PageNoms}?erreur={Cle("nomrefuse_", statut)}");
         }).RequireRateLimiting("code");
 
+        // Script central 062 : interrupteur « RS4 activé » (recherche dans les réseaux par défaut et d'entraide), code de confirmation
+        g.MapPost("/recherche-reseaux/regler", async ([Microsoft.AspNetCore.Mvc.FromForm] string? active, [Microsoft.AspNetCore.Mvc.FromForm] string? conditions,
+            [Microsoft.AspNetCore.Mvc.FromForm] string? code, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
+            bool? valeur = active == "oui" ? true : active == "non" ? false : null;
+            // La case « Les conditions R1 à R5 sont levées » est revérifiée par la base : l'activation est refusée sans elle
+            var statut = await depot.ReglerRs4Async(ctx.EmpreinteJeton()!, valeur, conditions == "oui", codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
+            return Results.Redirect(statut == "ok" ? $"{PageRecherche}?ok={(valeur == true ? "rs4_active" : "rs4_desactive")}" : $"{PageRecherche}?erreur={Cle("rs4_", statut)}");
+        }).RequireRateLimiting("code");
+
+        // Script central 062 : limites par défaut de la recherche dans les réseaux ; bornes contrôlées par la base AVANT le code
+        g.MapPost("/recherche-reseaux/limites", async ([Microsoft.AspNetCore.Mvc.FromForm] string? limite_jour, [Microsoft.AspNetCore.Mvc.FromForm] string? limite_minute,
+            [Microsoft.AspNetCore.Mvc.FromForm] string? essais_quantites, [Microsoft.AspNetCore.Mvc.FromForm] string? plafond_defaut,
+            [Microsoft.AspNetCore.Mvc.FromForm] string? resultats_max, [Microsoft.AspNetCore.Mvc.FromForm] string? code,
+            HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
+            static int? Nombre(string? s) => int.TryParse(s?.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+            var statut = await depot.ReglerLimitesRs4Async(ctx.EmpreinteJeton()!,
+                [Nombre(limite_jour), Nombre(limite_minute), Nombre(essais_quantites), Nombre(plafond_defaut), Nombre(resultats_max)],
+                codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
+            return Results.Redirect(statut == "ok" ? $"{PageRecherche}?ok=rs4_limites" : $"{PageRecherche}?erreur={Cle("rs4_", statut)}");
+        }).RequireRateLimiting("code");
+
         g.MapPost("/reference/publier", async ([Microsoft.AspNetCore.Mvc.FromForm] string? source, [Microsoft.AspNetCore.Mvc.FromForm] string? code,
             HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
@@ -48,5 +74,5 @@ public static class ActionsReseauEditeur
 
     /// <summary>Statut de la base → clé du message : propre à l'écran, sinon code de confirmation, sinon refus générique.</summary>
     public static string Cle(string prefixe, string? statut) =>
-        Messages.Erreurs.ContainsKey(prefixe + statut) ? prefixe + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : prefixe + "refuse";
+        Messages.Erreurs.ContainsKey(prefixe + statut) ? prefixe + statut : Messages.EstStatutCode(statut) ? statut : prefixe + "refuse";
 }

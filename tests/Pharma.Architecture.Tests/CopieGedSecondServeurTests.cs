@@ -380,7 +380,7 @@ public class CopieGedSecondServeurTests
         Assert.DoesNotContain("-Profile Any", code);
         Assert.DoesNotContain("-Profile Public", code);
         // Nom fixe, ancienne règle retirée avant la création
-        Assert.Contains("$NomRegle = \"PharmaOfficine SMB 445 GED (2e serveur)\"", code);
+        Assert.Contains("$NomRegle = \"Tracodex SMB 445 GED (2e serveur)\"", code);
         Assert.True(code.IndexOf("Remove-NetFirewallRule", StringComparison.Ordinal) < code.IndexOf("New-NetFirewallRule", StringComparison.Ordinal),
             "L'ancienne règle doit être retirée avant la création de la nouvelle.");
         // Avertissement si une autre règle ouvre 445

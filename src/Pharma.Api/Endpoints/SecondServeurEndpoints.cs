@@ -47,6 +47,23 @@ public static class SecondServeurEndpoints
             return Results.NoContent();
         });
 
+        // Rapports de bascule (une ligne par promotion, ajout seul) : liste paginée et filtrée par période (?du=&au=), lecture, PDF imprimable
+        s.MapGet("/rapports", async (int? page, int? taille, DateOnly? du, DateOnly? au, ConsulterRapportsBascule consulter, CancellationToken ct) =>
+        {
+            var p = await consulter.PageAsync(du, au, Pharma.Application.Commun.DemandePage.Lire(page, taille), ct);
+            return Results.Ok(new PageDto<RapportBasculeDto>(p.Lignes.Select(VersDto).ToList(), p.Total, p.Numero, p.Taille));
+        });
+
+        s.MapGet("/rapports/{id:long}", async (long id, ConsulterRapportsBascule consulter, CancellationToken ct) =>
+            await consulter.LireAsync(id, ct) is { } r ? Results.Ok(VersDto(r)) : Results.NotFound(new ErreurDto("Rapport de bascule introuvable.")));
+
+        s.MapGet("/rapports/{id:long}/pdf", async (long id, ConsulterRapportsBascule consulter, IDocumentsRapportBascule documents,
+            Pharma.Application.Administration.IPharmacie pharmacie, CancellationToken ct) =>
+        {
+            if (await consulter.LireAsync(id, ct) is not { } r) return Results.NotFound(new ErreurDto("Rapport de bascule introuvable."));
+            return Results.File(documents.RapportBascule(r, (await pharmacie.LireAsync(ct))?.Nom), "application/pdf", $"rapport_bascule_{r.Id}.pdf");
+        });
+
         // Export de la clé de scellement : fichier chiffré par le mot de passe du titulaire (jamais la clé en clair)
         s.MapPost("/cle/exporter", async (ExportCleDto d, ExporterCleScellement exporter, ClaimsPrincipal user, CancellationToken ct) =>
         {
@@ -54,6 +71,14 @@ public static class SecondServeurEndpoints
             return Results.Ok(new FichierCleDto(f.NomFichier, Convert.ToBase64String(f.Contenu), f.Empreinte));
         });
     }
+
+    private static RapportBasculeDto VersDto(RapportDeBascule r) => new(
+        r.Id, r.Cas, RapportBasculeTexte.CasLibelle(r.Cas), r.PanneLeUtc, r.PromuLeUtc, r.TimelineAvant, r.TimelineApres, r.PostesConnus, r.PostesSignalants,
+        r.SignalementsAuthentifies, r.DerniereDonneeRecueUtc, r.EcartSecondes, RapportBasculeTexte.Ecart(r), r.DerniereVenteNumero, r.DerniereVenteLeUtc,
+        r.Sauts.Select(x => new SautRapportBasculeDto(x.Compteur,
+            RapportBasculeTexte.CompteurLibelle(x.Compteur) + (x.Compteur is "facture" or "avoir" && x.Detail is { } a ? $" {a}" : ""),
+            RapportBasculeTexte.Numero(x.Compteur, x.Detail, x.Du), RapportBasculeTexte.Numero(x.Compteur, x.Detail, x.Au))).ToList(),
+        r.AFaire);
 
     // Ce serveur : dossiers vérifiés en direct (l'autre serveur : relevé du script de vérification)
     private static ServeurOfficineDto VersDto(ServeurOfficine v, CeServeur ce)

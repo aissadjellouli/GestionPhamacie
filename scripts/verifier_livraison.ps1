@@ -8,17 +8,24 @@
       - la signature du manifeste (manifeste-livraison.json, manifeste-livraison.sig) avec la clé publique de livraison de l'éditeur ;
       - l'empreinte SHA-256 et la taille de chaque fichier des dossiers Api, Poste et scripts présents (programmes, scripts, SQL) ;
       - qu'aucun programme ni script n'a été ajouté (.dll, .exe, .ps1, .cmd...) en plus de ceux du manifeste.
-    Un seul écart : la livraison est REFUSÉE (code de sortie 1, message clair, trace dans C:\Logs\PharmaOfficine\Scripts). Aucune option ne
+    Un seul écart : la livraison est REFUSÉE (code de sortie 1, message clair, trace dans C:\Logs\Tracodex\Scripts). Aucune option ne
     contourne ce refus : l'éditeur fournit un nouveau manifeste signé si un fichier doit changer.
-    -Proteger : après un contrôle réussi, pose les droits en lecture seule pour les utilisateurs sur les dossiers contrôlés (administrateurs
-    et système : contrôle total ; PowerShell en administrateur).
+    -Proteger : après un contrôle réussi, pose les droits sur les dossiers contrôlés (PowerShell en administrateur) : Api et Poste en lecture et
+    exécution pour les utilisateurs ; scripts accessible au SEUL système, aux administrateurs et au compte du service de l'API (aucun accès pour
+    Utilisateurs ni Tout le monde : un employé ne lit pas les scripts). Les droits sont posés par « Tracodex.Api.exe outil droits_livraison ».
 
 .PARAMETER Racine
-    Dossier qui contient manifeste-livraison.json (la livraison sur la clé USB, ou « C:\Program Files\PharmaOfficine » après installation).
+    Dossier qui contient manifeste-livraison.json (la livraison sur la clé USB, ou « C:\Program Files\Tracodex » après installation).
     Vide : le dossier parent de scripts.
 
 .PARAMETER Dossiers
     Dossiers à contrôler sous la racine. Vide : Api, Poste et scripts, ceux qui existent.
+
+.PARAMETER ServiceApi
+    Nom du service Windows de l'API (défaut : « Tracodex API »), dont le compte reçoit la lecture du dossier scripts avec -Proteger.
+
+.PARAMETER CompteService
+    Compte du service de l'API s'il est connu (ex. « NT SERVICE\Tracodex API »). Vide : lu sur le service.
 
 .EXAMPLE
     .\scripts\verifier_livraison.ps1 -Racine E:\Livraison
@@ -29,7 +36,9 @@
 param(
     [string]$Racine = "",
     [string[]]$Dossiers = @(),
-    [switch]$Proteger
+    [switch]$Proteger,
+    [string]$ServiceApi = "Tracodex API",
+    [string]$CompteService = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -44,6 +53,6 @@ if ($Dossiers.Count -eq 0) { throw "Aucun dossier à contrôler sous $Racine (Ap
 $verifies = Assert-LivraisonIntacte -Racine $Racine -Dossiers $Dossiers
 Write-Host "[OK] Livraison conforme au manifeste signé : $verifies fichier(s) contrôlés ($($Dossiers -join ', '))." -ForegroundColor Green
 if ($Proteger) {
-    foreach ($d in $Dossiers) { Set-LectureSeuleLivraison (Join-Path $Racine $d) }
-    Write-Host "[OK] Droits en lecture seule posés pour les utilisateurs : $($Dossiers -join ', ')." -ForegroundColor Green
+    & (Get-OutilTracodex) @(ConvertTo-ArgumentsOutil 'droits_livraison' @{ Racine = $Racine; Dossiers = $Dossiers; ServiceApi = $ServiceApi; CompteService = $CompteService } $PSScriptRoot)
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

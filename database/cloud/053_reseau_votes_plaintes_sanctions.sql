@@ -220,6 +220,12 @@ END $$;
 
 -- ---- 3. Règles internes (jamais accordées) ----
 -- Libellé d'un réseau pour les messages et les écrans
+-- Garde de rejeu (script 062) : fonction redéfinie par le script 062 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF (to_regclass('public.reseau_rs4_reglage') IS NOT NULL) AND EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_libelle') THEN
+        RAISE NOTICE 'cloud_reseau_libelle : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_libelle(p_reseau text) RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT CASE WHEN p_reseau LIKE 'entraide:%' THEN
@@ -227,6 +233,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
                 ELSE 'réseau par défaut ' || CASE substr(p_reseau, 8) WHEN 'national' THEN 'national' WHEN 'region' THEN 'de la région'
                     WHEN 'wilaya' THEN 'de la wilaya' WHEN 'daira' THEN 'de la daïra' ELSE 'de la commune' END END
 $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 CREATE OR REPLACE FUNCTION cloud_reseau_regle_libelle(p_regle text) RETURNS text
 LANGUAGE sql IMMUTABLE AS $$

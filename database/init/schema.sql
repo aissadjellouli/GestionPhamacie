@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 185 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 190 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 185 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 190 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -25,7 +25,7 @@ SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gse
 -- PostgreSQL database dump
 --
 
-\restrict bYJAwJgfijFwLe244M93hWc8IXyQJ3Sqz9zg8n98StjZOpakXtshPD3oqhUvNQz
+\restrict EFdO9LkQNdY93TLlzPVp82lV9c76EGeSoCL1C5R8XjSZmbgIQiFSmyHGEsCmzdD
 
 -- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.6
@@ -992,6 +992,78 @@ END $$;
 
 
 --
+-- Name: bascule_rapport_creer(bigint, integer, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.bascule_rapport_creer(p_decision bigint, p_connus integer, p_signalants integer, p_authentifies integer) RETURNS bigint
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    d            bascule_decision%ROWTYPE;
+    v_panne      timestamptz;
+    v_ecart      int;
+    v_vente      record;
+    v_timeline   int;
+    v_sauts      jsonb;
+    v_a_faire    jsonb;
+    v_id         bigint;
+BEGIN
+    IF pg_is_in_recovery() THEN
+        RAISE EXCEPTION 'Rapport de bascule refusé : la base est en lecture seule' USING ERRCODE = 'read_only_sql_transaction';
+    END IF;
+    SELECT * INTO d FROM bascule_decision WHERE id = p_decision;
+    IF NOT FOUND OR EXISTS (SELECT 1 FROM bascule_rapport WHERE decision_id = p_decision) THEN
+        RETURN NULL;
+    END IF;
+
+    -- Heure de la panne : le plus ancien constat parmi les postes (début de la perte du serveur 1) et les sondes (base ou API muette)
+    SELECT min(x.t) INTO v_panne FROM (
+        SELECT NULLIF(r ->> 'perteDepuisUtc', '')::timestamptz AS t FROM jsonb_array_elements(d.rapports) r
+        UNION ALL SELECT NULLIF(d.sondes ->> 'baseMuetteDepuisUtc', '')::timestamptz
+        UNION ALL SELECT NULLIF(d.sondes ->> 'apiMuetteDepuisUtc', '')::timestamptz
+    ) x WHERE x.t IS NOT NULL;
+    IF v_panne IS NOT NULL AND d.derniere_donnee_recue IS NOT NULL THEN
+        v_ecart := GREATEST(0, floor(extract(epoch FROM (v_panne - d.derniere_donnee_recue)))::int);
+    END IF;
+
+    SELECT v.numero, v.date_vente INTO v_vente FROM vente v ORDER BY v.id DESC LIMIT 1;
+
+    -- Sauts de cette promotion (écrits au démarrage par bascule_saut_promotion) : du 1er au dernier n° sauté, par compteur
+    v_timeline := COALESCE(d.timeline_apres, (SELECT max(b.timeline) FROM bascule_promotion b WHERE b.saut));
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('compteur', s.compteur, 'detail', s.detail, 'du', s.ancienne + 1, 'au', s.nouvelle) ORDER BY s.id), '[]'::jsonb)
+      INTO v_sauts
+      FROM bascule_saut s JOIN bascule_promotion p ON p.id = s.promotion_id WHERE p.saut AND p.timeline = v_timeline;
+
+    v_a_faire := jsonb_build_array(
+        'Ne pas redémarrer l''ancien serveur 1 tant que la procédure de retour (F4) n''est pas faite : l''isoler (arrêter ses services ou débrancher son câble).',
+        'Remettre en état l''ancien serveur 1, puis le remettre en 2e serveur (copie) par la procédure de retour F4.',
+        'Vérifier la caisse du jour : ventes enregistrées depuis la promotion, ventes interrompues par la panne et renvoyées par les postes (une seule fois chacune), écart à la clôture.')
+        || CASE WHEN d.cas = 'promotion'
+                THEN jsonb_build_array('Le serveur 1 ne répondait plus : ce qu''il a pu écrire après la dernière donnée reçue n''est pas dans ce serveur, à reprendre (ventes, réceptions, saisies de la période de la panne).')
+                ELSE jsonb_build_array('Le serveur 1 a été mis hors jeu à la demande du 2e serveur : l''écart « retrait » reste gardé ; ne le lever qu''après la procédure F4.') END
+        || jsonb_build_array(
+            'Faire les étapes restantes de la bascule manuelle F3 : dernière copie de la GED si l''ancien serveur est joignable, arrêt de la copie de la GED sur ce serveur, contrôle de l''écran « 2e serveur ».',
+            'Reposer les réglages de réplication synchrone sur ce nouveau principal (ils ne suivent pas la réplication).',
+            'Synchronisation avec le serveur central : vérifier l''état, nouvelle époque si demandée.',
+            'Mon offre : vérifier que ce serveur est déclaré dans le code de l''offre (sinon délai de grâce de 15 jours).');
+
+    INSERT INTO bascule_rapport (decision_id, cas, panne_le, promu_le, timeline_avant, timeline_apres, postes_connus, postes_signalants, signalements_authentifies,
+                                 derniere_donnee_recue, ecart_secondes, derniere_vente_numero, derniere_vente_le, sauts, a_faire)
+    VALUES (d.id, d.cas, v_panne, d.decidee_le, d.timeline_avant, d.timeline_apres, GREATEST(p_connus, 0), GREATEST(p_signalants, 0), GREATEST(p_authentifies, 0),
+            d.derniere_donnee_recue, v_ecart, v_vente.numero, v_vente.date_vente, v_sauts, v_a_faire)
+    RETURNING id INTO v_id;
+    RETURN v_id;
+END $$;
+
+
+--
+-- Name: FUNCTION bascule_rapport_creer(p_decision bigint, p_connus integer, p_signalants integer, p_authentifies integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.bascule_rapport_creer(p_decision bigint, p_connus integer, p_signalants integer, p_authentifies integer) IS 'Construit et inscrit le rapport de bascule d''une décision (un seul par décision), après le saut des compteurs (script 189).';
+
+
+--
 -- Name: bascule_saut_promotion(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1004,6 +1076,7 @@ DECLARE
     c_reserve_factures  constant bigint := 1000;
     c_reserve_avoirs    constant bigint := 1000;
     c_reserve_commandes constant bigint := 1000;
+    c_reserve_sequences constant bigint := 1000;
     v_tl        int;
     v_max       int;
     v_promotion bigint;
@@ -1013,6 +1086,7 @@ DECLARE
     v_nouvelle  bigint;
     v_annee     int := extract(year FROM (now() AT TIME ZONE 'Africa/Algiers'))::int;
     r           record;
+    s           record;
 BEGIN
     IF pg_is_in_recovery() THEN
         RAISE EXCEPTION 'Saut des compteurs refusé : la base est en lecture seule (2e serveur pas encore promu)' USING ERRCODE = 'read_only_sql_transaction';
@@ -1039,8 +1113,8 @@ BEGIN
     END IF;
 
     INSERT INTO bascule_promotion (timeline, saut, motif)
-    VALUES (v_tl, true, format('Promotion : timeline %s après la timeline %s ; compteurs sautés (tickets +%s, factures +%s, avoirs +%s, commandes +%s)',
-                               v_tl, v_max, c_reserve_tickets, c_reserve_factures, c_reserve_avoirs, c_reserve_commandes))
+    VALUES (v_tl, true, format('Promotion : timeline %s après la timeline %s ; compteurs sautés (tickets +%s, factures +%s, avoirs +%s, commandes +%s, retours, reçus, règlements et bons de sortie +%s)',
+                               v_tl, v_max, c_reserve_tickets, c_reserve_factures, c_reserve_avoirs, c_reserve_commandes, c_reserve_sequences))
     RETURNING id INTO v_promotion;
 
     -- Tickets « T- » : plage sautée notée (motif « bascule »), compteur avancé sous la garde du script 151, journal fiscal
@@ -1079,6 +1153,20 @@ BEGIN
         v_n := v_n + 1;
     END IF;
 
+    -- Retours fournisseurs « R- », reçus d'encaissement « RC- », règlements fournisseurs « RG- », bons de sortie du tiroir « BS- » (séquences
+    -- écrites par le serveur principal, décision du titulaire du 2026-11-29, script 187) ; en dernier : un setval ne s'annule pas avec la transaction
+    FOR s IN SELECT * FROM (VALUES ('retour', 'R-', 'seq_numero_retour'), ('recu', 'RC-', 'seq_numero_recu'),
+                                   ('reglement', 'RG-', 'seq_numero_reglement_fournisseur'), ('bon_sortie', 'BS-', 'seq_numero_bon_sortie')) AS t (compteur, prefixe, sequence)
+    LOOP
+        IF to_regclass('public.' || s.sequence) IS NOT NULL THEN
+            EXECUTE format('SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END FROM %I', s.sequence) INTO v_ancienne;
+            v_nouvelle := v_ancienne + c_reserve_sequences;
+            PERFORM bascule_noter_saut(v_promotion, s.compteur, s.prefixe, v_ancienne, v_nouvelle);
+            PERFORM setval(('public.' || s.sequence)::regclass, v_nouvelle, true);
+            v_n := v_n + 1;
+        END IF;
+    END LOOP;
+
     timeline_notee := v_tl; saut_fait := true; compteurs_sautes := v_n;
     RETURN NEXT;
 END $$;
@@ -1088,7 +1176,7 @@ END $$;
 -- Name: FUNCTION bascule_saut_promotion(p_timeline integer); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.bascule_saut_promotion(p_timeline integer) IS 'Saut des compteurs à la promotion du 2e serveur, une seule fois par timeline, avant toute écriture (script 164, décision Q13).';
+COMMENT ON FUNCTION public.bascule_saut_promotion(p_timeline integer) IS 'Saut des compteurs à la promotion du 2e serveur, une seule fois par timeline, avant toute écriture (scripts 164 et 187, décisions Q13 et du 2026-11-29).';
 
 
 --
@@ -2688,54 +2776,6 @@ $$;
 
 
 --
--- Name: refuser_retour_organisme_depose(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.refuser_retour_organisme_depose() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
-    IF NEW.montant_organisme > 0 AND EXISTS (
-        SELECT 1 FROM ligne_vente l
-        JOIN bordereau_vente bv ON bv.vente_id = l.vente_id
-        JOIN bordereau b ON b.id = bv.bordereau_id
-        WHERE l.id = NEW.ligne_vente_id AND b.statut <> 'preparation') THEN
-        RAISE EXCEPTION 'Vente déposée à la CNAS : retour impossible dans le logiciel tant que la procédure de la CNAS n’est pas connue'
-            USING ERRCODE = 'P0001';
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
-
---
--- Name: FUNCTION refuser_retour_organisme_depose(); Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON FUNCTION public.refuser_retour_organisme_depose() IS 'Refuse une part organisme rendue (retour_client_ligne.montant_organisme > 0) sur une vente portée sur un bordereau déposé (script 155)';
-
-
---
--- Name: refuser_retour_prestation(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.refuser_retour_prestation() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM ligne_vente WHERE id = NEW.ligne_vente_id AND type_prestation_id IS NOT NULL) THEN
-        RAISE EXCEPTION 'Une prestation ne se rend pas : annulez la vente ou faites un avoir';
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
-
-SET default_tablespace = '';
-
-SET default_table_access_method = heap;
-
---
 -- Name: referentiel_appliquer(jsonb, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2885,6 +2925,145 @@ BEGIN
     END LOOP;
     RETURN res;
 END $$;
+
+
+--
+-- Name: refuser_retour_organisme_depose(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.refuser_retour_organisme_depose() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.montant_organisme > 0 AND EXISTS (
+        SELECT 1 FROM ligne_vente l
+        JOIN bordereau_vente bv ON bv.vente_id = l.vente_id
+        JOIN bordereau b ON b.id = bv.bordereau_id
+        WHERE l.id = NEW.ligne_vente_id AND b.statut <> 'preparation') THEN
+        RAISE EXCEPTION 'Vente déposée à la CNAS : retour impossible dans le logiciel tant que la procédure de la CNAS n’est pas connue'
+            USING ERRCODE = 'P0001';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: FUNCTION refuser_retour_organisme_depose(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.refuser_retour_organisme_depose() IS 'Refuse une part organisme rendue (retour_client_ligne.montant_organisme > 0) sur une vente portée sur un bordereau déposé (script 155)';
+
+
+--
+-- Name: refuser_retour_prestation(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.refuser_retour_prestation() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM ligne_vente WHERE id = NEW.ligne_vente_id AND type_prestation_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'Une prestation ne se rend pas : annulez la vente ou faites un avoir';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+-- Name: ligne_rejetee; Type: TABLE; Schema: import; Owner: -
+--
+
+CREATE TABLE import.ligne_rejetee (
+    id bigint NOT NULL,
+    session_id bigint NOT NULL,
+    cible text NOT NULL,
+    ligne integer,
+    raison text NOT NULL
+);
+
+
+--
+-- Name: TABLE ligne_rejetee; Type: COMMENT; Schema: import; Owner: -
+--
+
+COMMENT ON TABLE import.ligne_rejetee IS 'Lignes refusées à la lecture : n° de la ligne de données (la première sous l''en-tête est la 1) et raison ; jamais la valeur de la ligne (script 190)';
+
+
+--
+-- Name: ligne_rejetee_id_seq; Type: SEQUENCE; Schema: import; Owner: -
+--
+
+ALTER TABLE import.ligne_rejetee ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME import.ligne_rejetee_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: rapport_reprise; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.rapport_reprise (
+    id bigint NOT NULL,
+    session_id bigint NOT NULL,
+    issue text NOT NULL,
+    logiciel text NOT NULL,
+    lance_par text,
+    debut timestamp with time zone NOT NULL,
+    termine_le timestamp with time zone NOT NULL,
+    termine_par text,
+    lues integer DEFAULT 0 NOT NULL,
+    importees integer DEFAULT 0 NOT NULL,
+    rejetees integer DEFAULT 0 NOT NULL,
+    fusionnees integer DEFAULT 0 NOT NULL,
+    avertissements integer DEFAULT 0 NOT NULL,
+    contenu text NOT NULL,
+    rejets_total integer DEFAULT 0 NOT NULL,
+    rejets_csv text,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    cle_chaine text DEFAULT 'officine'::text NOT NULL,
+    rang bigint,
+    hash bytea,
+    hash_precedent bytea,
+    CONSTRAINT ck_rapport_reprise_issue CHECK ((issue = ANY (ARRAY['charge'::text, 'annule'::text]))),
+    CONSTRAINT ck_rapport_reprise_nombres CHECK (((lues >= 0) AND (importees >= 0) AND (rejetees >= 0) AND (fusionnees >= 0) AND (avertissements >= 0) AND (rejets_total >= 0)))
+);
+
+
+--
+-- Name: TABLE rapport_reprise; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.rapport_reprise IS 'Rapport de reprise des données (script 190), journal chaîné en ajout seul : contenu = rapport complet en JSON, rejets_csv = toutes les lignes rejetées (n° de ligne et raison)';
+
+
+--
+-- Name: COLUMN rapport_reprise.contenu; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.rapport_reprise.contenu IS 'Rapport en JSON (fichiers, catégories, totaux de contrôle, avertissements, premières lignes rejetées) ; aucun nom de patient';
+
+
+--
+-- Name: rapport_reprise_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.rapport_reprise ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.rapport_reprise_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
 
 
 --
@@ -4468,6 +4647,66 @@ COMMENT ON FUNCTION public.sync_message_central_fermer(p_id uuid, p_par bigint) 
 
 
 --
+-- Name: session_fichier; Type: TABLE; Schema: import; Owner: -
+--
+
+CREATE TABLE import.session_fichier (
+    id bigint NOT NULL,
+    session_id bigint NOT NULL,
+    cible text NOT NULL,
+    table_source text NOT NULL,
+    nom_fichier text,
+    octets bigint,
+    sha256 text,
+    CONSTRAINT ck_session_fichier_sha256 CHECK (((sha256 IS NULL) OR (sha256 ~ '^[0-9a-f]{64}$'::text)))
+);
+
+
+--
+-- Name: TABLE session_fichier; Type: COMMENT; Schema: import; Owner: -
+--
+
+COMMENT ON TABLE import.session_fichier IS 'Fichiers lus pendant l''extraction d''une reprise : nom (sans dossier), taille et empreinte SHA-256 (script 190) ; vide de fichier pour une base ODBC sans fichier';
+
+
+--
+-- Name: session_fichier_id_seq; Type: SEQUENCE; Schema: import; Owner: -
+--
+
+ALTER TABLE import.session_fichier ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME import.session_fichier_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: session_lecture; Type: TABLE; Schema: import; Owner: -
+--
+
+CREATE TABLE import.session_lecture (
+    session_id bigint NOT NULL,
+    cible text NOT NULL,
+    lues integer NOT NULL,
+    importees integer NOT NULL,
+    rejetees integer NOT NULL,
+    CONSTRAINT session_lecture_importees_check CHECK ((importees >= 0)),
+    CONSTRAINT session_lecture_lues_check CHECK ((lues >= 0)),
+    CONSTRAINT session_lecture_rejetees_check CHECK ((rejetees >= 0))
+);
+
+
+--
+-- Name: TABLE session_lecture; Type: COMMENT; Schema: import; Owner: -
+--
+
+COMMENT ON TABLE import.session_lecture IS 'Par catégorie, lignes lues, retenues (importées dans la zone de transit) et rejetées à la lecture (script 190)';
+
+
+--
 -- Name: sync_table; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5229,7 +5468,7 @@ CREATE TABLE public.sync_parametre (
     CONSTRAINT sync_parametre_lot_max_octets_check CHECK (((lot_max_octets >= 1024) AND (lot_max_octets <= 16777216))),
     CONSTRAINT sync_parametre_purge_check CHECK (((purge_dernier_lot >= 0) AND (purge_dernier_lot <= dernier_accuse) AND (derniere_purge_lignes >= 0) AND (purge_lignes_total >= 0))),
     CONSTRAINT sync_parametre_retour_arriere_check CHECK ((((retour_arriere_le IS NULL) = (retour_arriere_central IS NULL)) AND ((retour_arriere_central IS NULL) OR (retour_arriere_central >= 1)) AND ((retour_arriere_sequences_le IS NULL) OR (retour_arriere_le IS NOT NULL)))),
-    CONSTRAINT sync_parametre_supervision_check CHECK ((((bandeau_minutes >= 1) AND (bandeau_minutes <= 10080)) AND ((alerte_retard_heures >= 1) AND (alerte_retard_heures <= 720)) AND ((alerte_erreur_minutes >= 1) AND (alerte_erreur_minutes <= 10080)) AND ((purge_jours >= 1) AND (purge_jours <= 365)))),
+    CONSTRAINT sync_parametre_supervision_check CHECK (((bandeau_minutes >= 1) AND (bandeau_minutes <= 10080) AND ((alerte_retard_heures >= 1) AND (alerte_retard_heures <= 720)) AND ((alerte_erreur_minutes >= 1) AND (alerte_erreur_minutes <= 10080)) AND ((purge_jours >= 1) AND (purge_jours <= 365)))),
     CONSTRAINT sync_parametre_textes_libres_check CHECK ((textes_libres = ANY (ARRAY['filtres'::text, 'retires'::text]))),
     CONSTRAINT sync_parametre_version_contrat_check CHECK ((version_contrat ~ '^sync-v[0-9]+$'::text))
 );
@@ -6508,6 +6747,57 @@ ALTER TABLE public.bascule_promotion ALTER COLUMN id ADD GENERATED ALWAYS AS IDE
 
 
 --
+-- Name: bascule_rapport; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.bascule_rapport (
+    id bigint NOT NULL,
+    decision_id bigint NOT NULL,
+    cas character varying(30) NOT NULL,
+    panne_le timestamp with time zone,
+    promu_le timestamp with time zone NOT NULL,
+    timeline_avant integer,
+    timeline_apres integer,
+    postes_connus integer NOT NULL,
+    postes_signalants integer NOT NULL,
+    signalements_authentifies integer NOT NULL,
+    derniere_donnee_recue timestamp with time zone,
+    ecart_secondes integer,
+    derniere_vente_numero character varying(30),
+    derniere_vente_le timestamp with time zone,
+    sauts jsonb DEFAULT '[]'::jsonb NOT NULL,
+    a_faire jsonb DEFAULT '[]'::jsonb NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT bascule_rapport_ecart_secondes_check CHECK (((ecart_secondes IS NULL) OR (ecart_secondes >= 0))),
+    CONSTRAINT bascule_rapport_postes_connus_check CHECK ((postes_connus >= 0)),
+    CONSTRAINT bascule_rapport_postes_signalants_check CHECK ((postes_signalants >= 0)),
+    CONSTRAINT bascule_rapport_signalements_authentifies_check CHECK ((signalements_authentifies >= 0)),
+    CONSTRAINT ck_bascule_rapport_cas CHECK (((cas)::text = ANY (ARRAY['promotion'::text, 'retrait_promotion'::text])))
+);
+
+
+--
+-- Name: TABLE bascule_rapport; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.bascule_rapport IS 'Rapport de bascule : une ligne par promotion du 2e serveur (panne, promotion, cas, postes signalants, dernière donnée et vente reçues, numéros sautés, à faire) ; ajout seul ; jamais envoyée au central (script 189).';
+
+
+--
+-- Name: bascule_rapport_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.bascule_rapport ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.bascule_rapport_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: bascule_saut; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6522,7 +6812,7 @@ CREATE TABLE public.bascule_saut (
     cree_le timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT bascule_saut_ancienne_check CHECK ((ancienne >= 0)),
     CONSTRAINT bascule_saut_reserve_check CHECK ((reserve >= 1)),
-    CONSTRAINT ck_bascule_saut_compteur CHECK ((compteur = ANY (ARRAY['ticket'::text, 'facture'::text, 'avoir'::text, 'commande'::text]))),
+    CONSTRAINT ck_bascule_saut_compteur CHECK ((compteur = ANY (ARRAY['ticket'::text, 'facture'::text, 'avoir'::text, 'commande'::text, 'retour'::text, 'recu'::text, 'reglement'::text, 'bon_sortie'::text]))),
     CONSTRAINT ck_bascule_saut_valeurs CHECK ((nouvelle = (ancienne + reserve)))
 );
 
@@ -7112,6 +7402,54 @@ COMMENT ON TABLE public.commande_ordre_central IS 'Commandes créées en brouill
 
 
 --
+-- Name: commune; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.commune (
+    id integer NOT NULL,
+    wilaya_code text NOT NULL,
+    daira_id integer,
+    nom text NOT NULL,
+    nom_ar text,
+    daira_a_confirmer boolean DEFAULT false NOT NULL,
+    source text NOT NULL,
+    latitude numeric(8,5),
+    longitude numeric(9,5),
+    position_source text,
+    CONSTRAINT ck_commune_daira CHECK (((daira_id IS NOT NULL) OR daira_a_confirmer)),
+    CONSTRAINT ck_commune_position CHECK ((((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) = (position_source IS NULL)) AND ((latitude IS NULL) OR (((latitude >= (18)::numeric) AND (latitude <= (38)::numeric)) AND ((longitude >= ('-9'::integer)::numeric) AND (longitude <= (12)::numeric)))) AND ((position_source IS NULL) OR (position_source = ANY (ARRAY['GeoNames'::text, 'GeoNames (nom proche)'::text, 'daïra (approché)'::text, 'wilaya (approché)'::text])))))
+);
+
+
+--
+-- Name: TABLE commune; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.commune IS 'Communes (script 180, 1 541) : nom du JO quand il le donne ; source : JO 2026, JO 2019 ou fichier internet algeria-cities.';
+
+
+--
+-- Name: COLUMN commune.daira_a_confirmer; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.commune.daira_a_confirmer IS 'Daïra inconnue après la réforme de 2026 (commune passée dans une wilaya créée, daïra restée dans l''ancienne).';
+
+
+--
+-- Name: COLUMN commune.latitude; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.commune.latitude IS 'Centre de la commune (degrés) : GeoNames (CC BY 4.0) ou approché ; voir position_source (script 182).';
+
+
+--
+-- Name: COLUMN commune.position_source; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.commune.position_source IS 'Origine de la position : GeoNames, GeoNames (nom proche), daïra (approché), wilaya (approché).';
+
+
+--
 -- Name: comptage_caisse; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -7637,6 +7975,25 @@ COMMENT ON TABLE public.credit_ouverture IS 'Dette antérieure aux ventes à cr�
 
 
 --
+-- Name: daira; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.daira (
+    id integer NOT NULL,
+    wilaya_code text NOT NULL,
+    nom text NOT NULL,
+    nom_ar text
+);
+
+
+--
+-- Name: TABLE daira; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.daira IS 'Daïras (script 180) ; sources dans le script ; identifiants stables, identiques dans chaque officine.';
+
+
+--
 -- Name: dci; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -7720,7 +8077,7 @@ CREATE TABLE public.destinataire_notification (
     code_verification_essais integer DEFAULT 0 NOT NULL,
     CONSTRAINT destinataire_notification_check CHECK (((NOT canal_email) OR (email IS NOT NULL))),
     CONSTRAINT destinataire_notification_check1 CHECK (((NOT canal_sms) OR (telephone IS NOT NULL))),
-    CONSTRAINT destinataire_notification_types_check CHECK ((types <@ ARRAY['rapport_quotidien'::text, 'ecart_caisse'::text, 'lot_bloque'::text, 'sauvegarde'::text, 'ecart_inventaire'::text, 'lot_delaisse'::text, 'surveillance'::text, 'synchronisation'::text, 'reglages_centraux'::text]))
+    CONSTRAINT destinataire_notification_types_check CHECK ((types <@ ARRAY['rapport_quotidien'::text, 'ecart_caisse'::text, 'lot_bloque'::text, 'sauvegarde'::text, 'ecart_inventaire'::text, 'lot_delaisse'::text, 'surveillance'::text, 'synchronisation'::text, 'reglages_centraux'::text, 'second_serveur'::text]))
 );
 
 
@@ -8427,6 +8784,39 @@ ALTER TABLE public.inventaire ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 
 --
+-- Name: jeton_revoque; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.jeton_revoque (
+    jti text NOT NULL,
+    expire_le timestamp with time zone NOT NULL,
+    revoque_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_jeton_revoque_jti CHECK ((jti ~ '^[A-Za-z0-9_-]{8,64}$'::text))
+);
+
+
+--
+-- Name: TABLE jeton_revoque; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.jeton_revoque IS 'Jetons de connexion révoqués par la déconnexion (script 186) : refusés jusqu''à leur fin de validité, puis purgés ; répliquée avec toute la base vers le 2e serveur.';
+
+
+--
+-- Name: COLUMN jeton_revoque.jti; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.jeton_revoque.jti IS 'Identifiant aléatoire du jeton (revendication jti) ; jamais le jeton lui-même.';
+
+
+--
+-- Name: COLUMN jeton_revoque.expire_le; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.jeton_revoque.expire_le IS 'Fin de validité du jeton : au-delà, la ligne ne sert plus et est purgée.';
+
+
+--
 -- Name: journal_audit; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8978,7 +9368,7 @@ CREATE TABLE public.message_sortant (
     signale_le timestamp with time zone,
     CONSTRAINT message_sortant_canal_check CHECK ((canal = ANY (ARRAY['email'::text, 'sms'::text]))),
     CONSTRAINT message_sortant_statut_check CHECK ((statut = ANY (ARRAY['en_attente'::text, 'envoye'::text, 'echec'::text]))),
-    CONSTRAINT message_sortant_type_check CHECK ((type = ANY (ARRAY['rapport_quotidien'::text, 'ecart_caisse'::text, 'lot_bloque'::text, 'sauvegarde'::text, 'ecart_inventaire'::text, 'lot_delaisse'::text, 'surveillance'::text, 'synchronisation'::text, 'reglages_centraux'::text, 'test'::text])))
+    CONSTRAINT message_sortant_type_check CHECK ((type = ANY (ARRAY['rapport_quotidien'::text, 'ecart_caisse'::text, 'lot_bloque'::text, 'sauvegarde'::text, 'ecart_inventaire'::text, 'lot_delaisse'::text, 'surveillance'::text, 'synchronisation'::text, 'reglages_centraux'::text, 'second_serveur'::text, 'test'::text])))
 );
 
 
@@ -10310,13 +10700,6 @@ COMMENT ON COLUMN public.pharmacie.adresse IS 'Adresse de la pharmacie (rue, num
 
 
 --
--- Name: COLUMN pharmacie.commune_id; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.pharmacie.commune_id IS 'Commune de la pharmacie dans le référentiel (script 180) ; pharmacie.commune garde son nom.';
-
-
---
 -- Name: COLUMN pharmacie.wilaya_code; Type: COMMENT; Schema: public; Owner: -
 --
 
@@ -10328,6 +10711,13 @@ COMMENT ON COLUMN public.pharmacie.wilaya_code IS 'Wilaya de la pharmacie (rése
 --
 
 COMMENT ON COLUMN public.pharmacie.commune IS 'Commune de la pharmacie (texte, scripts 178 et 185) : recherche par zone, avec repli sur la wilaya quand elle n''est pas renseignée.';
+
+
+--
+-- Name: COLUMN pharmacie.commune_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.pharmacie.commune_id IS 'Commune de la pharmacie dans le référentiel (script 180) ; pharmacie.commune garde son nom.';
 
 
 --
@@ -10857,6 +11247,24 @@ ALTER SEQUENCE public.reception_ligne_id_seq OWNED BY public.reception_ligne.id;
 
 
 --
+-- Name: region; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.region (
+    code text NOT NULL,
+    nom text NOT NULL,
+    CONSTRAINT ck_region_code CHECK ((code ~ '^[a-z_]{2,20}$'::text))
+);
+
+
+--
+-- Name: TABLE region; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.region IS 'Régions du réseau d''officines (script 180) : Est, Ouest, Centre, Hauts Plateaux, Sud.';
+
+
+--
 -- Name: registre_psychotrope_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -11100,7 +11508,7 @@ CREATE TABLE public.regularisation_part_organisme (
     annulation_rembourse numeric(12,2) DEFAULT 0 NOT NULL,
     annulation_mouvement_tiroir_id bigint,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
-    part_organisme_rendue_avant numeric(12,2) DEFAULT 0 NOT NULL,
+    part_organisme_rendue_avant numeric(12,2) DEFAULT 0 CONSTRAINT regularisation_part_organis_part_organisme_rendue_avan_not_null NOT NULL,
     CONSTRAINT ck_regularisation_annulation_montants CHECK (((annulation_dette_annulee >= (0)::numeric) AND (annulation_trop_paye_impute >= (0)::numeric) AND (annulation_rembourse >= (0)::numeric) AND (((annulation_dette_annulee + annulation_trop_paye_impute) + annulation_rembourse) <= montant_patient))),
     CONSTRAINT ck_regularisation_avoir CHECK (((sort <> 'avoir_patient'::text) OR ((montant_patient > (0)::numeric) AND (montant_patient = (montant_dette_diminuee + montant_a_rendre))))),
     CONSTRAINT ck_regularisation_patient CHECK (((sort <> 'charge_patient'::text) OR ((montant_patient = ecart) AND (credit_mouvement_id IS NOT NULL)))),
@@ -14470,91 +14878,6 @@ ALTER TABLE public.versement_bordereau ALTER COLUMN id ADD GENERATED ALWAYS AS I
 
 
 --
--- Name: commune; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.commune (
-    id integer NOT NULL,
-    wilaya_code text NOT NULL,
-    daira_id integer,
-    nom text NOT NULL,
-    nom_ar text,
-    daira_a_confirmer boolean DEFAULT false NOT NULL,
-    source text NOT NULL,
-    latitude numeric(8,5),
-    longitude numeric(9,5),
-    position_source text,
-    CONSTRAINT ck_commune_daira CHECK (((daira_id IS NOT NULL) OR daira_a_confirmer)),
-    CONSTRAINT ck_commune_position CHECK (((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) = (position_source IS NULL)) AND ((latitude IS NULL) OR ((latitude BETWEEN 18 AND 38) AND (longitude BETWEEN -9 AND 12))) AND ((position_source IS NULL) OR (position_source IN ('GeoNames', 'GeoNames (nom proche)', 'daïra (approché)', 'wilaya (approché)'))))
-);
-
-
---
--- Name: TABLE commune; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.commune IS 'Communes (script 180, 1 541) : nom du JO quand il le donne ; source : JO 2026, JO 2019 ou fichier internet algeria-cities.';
-
-
---
--- Name: COLUMN commune.daira_a_confirmer; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.commune.daira_a_confirmer IS 'Daïra inconnue après la réforme de 2026 (commune passée dans une wilaya créée, daïra restée dans l''ancienne).';
-
-
---
--- Name: COLUMN commune.latitude; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.commune.latitude IS 'Centre de la commune (degrés) : GeoNames (CC BY 4.0) ou approché ; voir position_source (script 182).';
-
-
---
--- Name: COLUMN commune.position_source; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.commune.position_source IS 'Origine de la position : GeoNames, GeoNames (nom proche), daïra (approché), wilaya (approché).';
-
-
---
--- Name: daira; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.daira (
-    id integer NOT NULL,
-    wilaya_code text NOT NULL,
-    nom text NOT NULL,
-    nom_ar text
-);
-
-
---
--- Name: TABLE daira; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.daira IS 'Daïras (script 180) ; sources dans le script ; identifiants stables, identiques dans chaque officine.';
-
-
---
--- Name: region; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.region (
-    code text NOT NULL,
-    nom text NOT NULL,
-    CONSTRAINT ck_region_code CHECK ((code ~ '^[a-z_]{2,20}$'::text))
-);
-
-
---
--- Name: TABLE region; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.region IS 'Régions du réseau d''officines (script 180) : Est, Ouest, Centre, Hauts Plateaux, Sud.';
-
-
---
 -- Name: wilaya; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -14652,6 +14975,14 @@ ALTER TABLE ONLY import.historique_mdn_src
 
 
 --
+-- Name: ligne_rejetee ligne_rejetee_pkey; Type: CONSTRAINT; Schema: import; Owner: -
+--
+
+ALTER TABLE ONLY import.ligne_rejetee
+    ADD CONSTRAINT ligne_rejetee_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: produit_src produit_src_pkey; Type: CONSTRAINT; Schema: import; Owner: -
 --
 
@@ -14668,11 +14999,43 @@ ALTER TABLE ONLY import.profil_reprise
 
 
 --
+-- Name: rapport_reprise rapport_reprise_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rapport_reprise
+    ADD CONSTRAINT rapport_reprise_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: session session_pkey; Type: CONSTRAINT; Schema: import; Owner: -
 --
 
 ALTER TABLE ONLY import.session
     ADD CONSTRAINT session_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: session_fichier session_fichier_pkey; Type: CONSTRAINT; Schema: import; Owner: -
+--
+
+ALTER TABLE ONLY import.session_fichier
+    ADD CONSTRAINT session_fichier_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: session_fichier uq_session_fichier; Type: CONSTRAINT; Schema: import; Owner: -
+--
+
+ALTER TABLE ONLY import.session_fichier
+    ADD CONSTRAINT uq_session_fichier UNIQUE (session_id, cible);
+
+
+--
+-- Name: session_lecture session_lecture_pkey; Type: CONSTRAINT; Schema: import; Owner: -
+--
+
+ALTER TABLE ONLY import.session_lecture
+    ADD CONSTRAINT session_lecture_pkey PRIMARY KEY (session_id, cible);
 
 
 --
@@ -14777,6 +15140,14 @@ ALTER TABLE ONLY public.bascule_decision
 
 ALTER TABLE ONLY public.bascule_promotion
     ADD CONSTRAINT bascule_promotion_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: bascule_rapport bascule_rapport_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bascule_rapport
+    ADD CONSTRAINT bascule_rapport_pkey PRIMARY KEY (id);
 
 
 --
@@ -14964,6 +15335,14 @@ ALTER TABLE ONLY public.commande_ordre_central
 
 
 --
+-- Name: commune commune_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune
+    ADD CONSTRAINT commune_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: comptage_caisse comptage_caisse_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15089,6 +15468,14 @@ ALTER TABLE ONLY public.credit_mouvement
 
 ALTER TABLE ONLY public.credit_ouverture
     ADD CONSTRAINT credit_ouverture_pkey PRIMARY KEY (patient_id);
+
+
+--
+-- Name: daira daira_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daira
+    ADD CONSTRAINT daira_pkey PRIMARY KEY (id);
 
 
 --
@@ -15289,6 +15676,14 @@ ALTER TABLE ONLY public.integrite_prise_acte
 
 ALTER TABLE ONLY public.inventaire
     ADD CONSTRAINT inventaire_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: jeton_revoque jeton_revoque_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.jeton_revoque
+    ADD CONSTRAINT jeton_revoque_pkey PRIMARY KEY (jti);
 
 
 --
@@ -15772,6 +16167,22 @@ ALTER TABLE ONLY public.reception
 
 
 --
+-- Name: region region_nom_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.region
+    ADD CONSTRAINT region_nom_key UNIQUE (nom);
+
+
+--
+-- Name: region region_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.region
+    ADD CONSTRAINT region_pkey PRIMARY KEY (code);
+
+
+--
 -- Name: registre_psychotrope registre_psychotrope_ligne_vente_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15900,19 +16311,19 @@ ALTER TABLE ONLY public.remise_cheques
 
 
 --
--- Name: retour_client_ligne retour_client_ligne_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.retour_client_ligne
-    ADD CONSTRAINT retour_client_ligne_pkey PRIMARY KEY (id);
-
-
---
 -- Name: reseau_adhesion reseau_adhesion_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.reseau_adhesion
     ADD CONSTRAINT reseau_adhesion_pkey PRIMARY KEY (cercle);
+
+
+--
+-- Name: retour_client_ligne retour_client_ligne_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.retour_client_ligne
+    ADD CONSTRAINT retour_client_ligne_pkey PRIMARY KEY (id);
 
 
 --
@@ -16204,6 +16615,14 @@ ALTER TABLE ONLY public.centre_payeur
 
 
 --
+-- Name: daira uq_daira_wilaya_nom; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daira
+    ADD CONSTRAINT uq_daira_wilaya_nom UNIQUE (wilaya_code, nom);
+
+
+--
 -- Name: motif_reglable uq_motif_reglable_code; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16249,6 +16668,14 @@ ALTER TABLE ONLY public.utilisation_financement
 
 ALTER TABLE ONLY public.bascule_promotion
     ADD CONSTRAINT ux_bascule_promotion_timeline UNIQUE (timeline);
+
+
+--
+-- Name: bascule_rapport ux_bascule_rapport_decision; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bascule_rapport
+    ADD CONSTRAINT ux_bascule_rapport_decision UNIQUE (decision_id);
 
 
 --
@@ -16324,46 +16751,6 @@ ALTER TABLE ONLY public.versement_bordereau
 
 
 --
--- Name: commune commune_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.commune
-    ADD CONSTRAINT commune_pkey PRIMARY KEY (id);
-
-
---
--- Name: daira daira_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.daira
-    ADD CONSTRAINT daira_pkey PRIMARY KEY (id);
-
-
---
--- Name: region region_nom_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.region
-    ADD CONSTRAINT region_nom_key UNIQUE (nom);
-
-
---
--- Name: region region_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.region
-    ADD CONSTRAINT region_pkey PRIMARY KEY (code);
-
-
---
--- Name: daira uq_daira_wilaya_nom; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.daira
-    ADD CONSTRAINT uq_daira_wilaya_nom UNIQUE (wilaya_code, nom);
-
-
---
 -- Name: wilaya wilaya_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16377,6 +16764,13 @@ ALTER TABLE ONLY public.wilaya
 
 ALTER TABLE ONLY public.zone_psychotrope_wilaya
     ADD CONSTRAINT zone_psychotrope_wilaya_pkey PRIMARY KEY (wilaya);
+
+
+--
+-- Name: idx_ligne_rejetee_session; Type: INDEX; Schema: import; Owner: -
+--
+
+CREATE INDEX idx_ligne_rejetee_session ON import.ligne_rejetee USING btree (session_id, cible, ligne);
 
 
 --
@@ -17171,6 +17565,13 @@ CREATE INDEX ix_bascule_decision_decidee_le ON public.bascule_decision USING btr
 
 
 --
+-- Name: ix_bascule_rapport_promu_le; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_bascule_rapport_promu_le ON public.bascule_rapport USING btree (promu_le DESC);
+
+
+--
 -- Name: ix_bascule_saut_promotion; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17266,6 +17667,13 @@ CREATE INDEX ix_historique_chifa_date ON public.historique_chifa USING btree (da
 --
 
 CREATE INDEX ix_historique_chifa_organisme ON public.historique_chifa USING btree (organisme, date_facture DESC);
+
+
+--
+-- Name: ix_jeton_revoque_expire; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_jeton_revoque_expire ON public.jeton_revoque USING btree (expire_le);
 
 
 --
@@ -17822,6 +18230,20 @@ CREATE UNIQUE INDEX ux_produit_nom_dosage_forme ON public.produit USING btree (l
 
 
 --
+-- Name: ux_rapport_reprise_chaine; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_rapport_reprise_chaine ON public.rapport_reprise USING btree (cle_chaine, rang);
+
+
+--
+-- Name: ux_rapport_reprise_session; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_rapport_reprise_session ON public.rapport_reprise USING btree (session_id);
+
+
+--
 -- Name: ux_registre_numero_ordre; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18097,6 +18519,20 @@ CREATE TRIGGER trg_bascule_promotion_non_vidable BEFORE TRUNCATE ON public.bascu
 
 
 --
+-- Name: bascule_rapport trg_bascule_rapport_ajout_seul; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_bascule_rapport_ajout_seul BEFORE DELETE OR UPDATE ON public.bascule_rapport FOR EACH ROW EXECUTE FUNCTION public.integrite_ajout_seul_restauration();
+
+
+--
+-- Name: bascule_rapport trg_bascule_rapport_non_vidable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_bascule_rapport_non_vidable BEFORE TRUNCATE ON public.bascule_rapport FOR EACH STATEMENT EXECUTE FUNCTION public.integrite_ajout_seul_restauration();
+
+
+--
 -- Name: bascule_saut trg_bascule_saut_ajout_seul; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -18171,6 +18607,27 @@ CREATE TRIGGER trg_caisse_ouverte BEFORE INSERT ON public.mouvement_tresorerie F
 --
 
 CREATE TRIGGER trg_caisse_ouverte BEFORE INSERT ON public.paiement FOR EACH ROW EXECUTE FUNCTION public.verifier_caisse_ouverte();
+
+
+--
+-- Name: rapport_reprise trg_integrite_immuable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_integrite_immuable BEFORE DELETE OR UPDATE ON public.rapport_reprise FOR EACH ROW EXECUTE FUNCTION public.integrite_interdire_modification();
+
+
+--
+-- Name: rapport_reprise trg_integrite_non_vidable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_integrite_non_vidable BEFORE TRUNCATE ON public.rapport_reprise FOR EACH STATEMENT EXECUTE FUNCTION public.integrite_interdire_modification();
+
+
+--
+-- Name: rapport_reprise zz_integrite_chainer; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER zz_integrite_chainer BEFORE INSERT ON public.rapport_reprise FOR EACH ROW EXECUTE FUNCTION public.integrite_chainer();
 
 
 --
@@ -18934,11 +19391,43 @@ ALTER TABLE ONLY import.historique_mdn_src
 
 
 --
+-- Name: ligne_rejetee ligne_rejetee_session_id_fkey; Type: FK CONSTRAINT; Schema: import; Owner: -
+--
+
+ALTER TABLE ONLY import.ligne_rejetee
+    ADD CONSTRAINT ligne_rejetee_session_id_fkey FOREIGN KEY (session_id) REFERENCES import.session(id);
+
+
+--
 -- Name: produit_src produit_src_session_id_fkey; Type: FK CONSTRAINT; Schema: import; Owner: -
 --
 
 ALTER TABLE ONLY import.produit_src
     ADD CONSTRAINT produit_src_session_id_fkey FOREIGN KEY (session_id) REFERENCES import.session(id);
+
+
+--
+-- Name: rapport_reprise rapport_reprise_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rapport_reprise
+    ADD CONSTRAINT rapport_reprise_session_id_fkey FOREIGN KEY (session_id) REFERENCES import.session(id);
+
+
+--
+-- Name: session_fichier session_fichier_session_id_fkey; Type: FK CONSTRAINT; Schema: import; Owner: -
+--
+
+ALTER TABLE ONLY import.session_fichier
+    ADD CONSTRAINT session_fichier_session_id_fkey FOREIGN KEY (session_id) REFERENCES import.session(id);
+
+
+--
+-- Name: session_lecture session_lecture_session_id_fkey; Type: FK CONSTRAINT; Schema: import; Owner: -
+--
+
+ALTER TABLE ONLY import.session_lecture
+    ADD CONSTRAINT session_lecture_session_id_fkey FOREIGN KEY (session_id) REFERENCES import.session(id);
 
 
 --
@@ -19091,6 +19580,14 @@ ALTER TABLE ONLY public.avoir_mouvement
 
 ALTER TABLE ONLY public.avoir_mouvement
     ADD CONSTRAINT avoir_mouvement_vente_id_fkey FOREIGN KEY (vente_id) REFERENCES public.vente(id);
+
+
+--
+-- Name: bascule_rapport bascule_rapport_decision_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bascule_rapport
+    ADD CONSTRAINT bascule_rapport_decision_id_fkey FOREIGN KEY (decision_id) REFERENCES public.bascule_decision(id);
 
 
 --
@@ -19414,6 +19911,22 @@ ALTER TABLE ONLY public.commande_ordre_central
 
 
 --
+-- Name: commune commune_daira_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune
+    ADD CONSTRAINT commune_daira_id_fkey FOREIGN KEY (daira_id) REFERENCES public.daira(id);
+
+
+--
+-- Name: commune commune_wilaya_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.commune
+    ADD CONSTRAINT commune_wilaya_code_fkey FOREIGN KEY (wilaya_code) REFERENCES public.wilaya(code);
+
+
+--
 -- Name: comptage_caisse comptage_caisse_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19603,6 +20116,14 @@ ALTER TABLE ONLY public.credit_mouvement
 
 ALTER TABLE ONLY public.credit_ouverture
     ADD CONSTRAINT credit_ouverture_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES public.patient(id);
+
+
+--
+-- Name: daira daira_wilaya_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daira
+    ADD CONSTRAINT daira_wilaya_code_fkey FOREIGN KEY (wilaya_code) REFERENCES public.wilaya(code);
 
 
 --
@@ -19822,43 +20343,11 @@ ALTER TABLE ONLY public.patient
 
 
 --
--- Name: commune commune_daira_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.commune
-    ADD CONSTRAINT commune_daira_id_fkey FOREIGN KEY (daira_id) REFERENCES public.daira(id);
-
-
---
--- Name: commune commune_wilaya_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.commune
-    ADD CONSTRAINT commune_wilaya_code_fkey FOREIGN KEY (wilaya_code) REFERENCES public.wilaya(code);
-
-
---
--- Name: daira daira_wilaya_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.daira
-    ADD CONSTRAINT daira_wilaya_code_fkey FOREIGN KEY (wilaya_code) REFERENCES public.wilaya(code);
-
-
---
 -- Name: pharmacie fk_pharmacie_commune; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.pharmacie
     ADD CONSTRAINT fk_pharmacie_commune FOREIGN KEY (commune_id) REFERENCES public.commune(id);
-
-
---
--- Name: wilaya fk_wilaya_region; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.wilaya
-    ADD CONSTRAINT fk_wilaya_region FOREIGN KEY (region_code) REFERENCES public.region(code);
 
 
 --
@@ -19923,6 +20412,14 @@ ALTER TABLE ONLY public.vente
 
 ALTER TABLE ONLY public.wilaya
     ADD CONSTRAINT fk_wilaya_origine FOREIGN KEY (wilaya_origine) REFERENCES public.wilaya(code);
+
+
+--
+-- Name: wilaya fk_wilaya_region; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.wilaya
+    ADD CONSTRAINT fk_wilaya_region FOREIGN KEY (region_code) REFERENCES public.region(code);
 
 
 --
@@ -21569,5 +22066,5 @@ ALTER TABLE ONLY public.zone_psychotrope_wilaya
 -- PostgreSQL database dump complete
 --
 
-\unrestrict bYJAwJgfijFwLe244M93hWc8IXyQJ3Sqz9zg8n98StjZOpakXtshPD3oqhUvNQz
+\unrestrict EFdO9LkQNdY93TLlzPVp82lV9c76EGeSoCL1C5R8XjSZmbgIQiFSmyHGEsCmzdD
 

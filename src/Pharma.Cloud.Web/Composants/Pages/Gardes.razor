@@ -1,0 +1,498 @@
+@page "/gardes"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Pharmacies de garde · écrans du central</PageTitle>
+
+@* Scripts centraux 063 et 064 (lot RSG, décisions du titulaire du 2026-11-29). Le tableau de garde est établi par DEUX sources : (1) le RESPONSABLE
+   DE ZONE (compte titulaire désigné par l'éditeur, ou l'éditeur lui-même) saisit le tableau de sa commune, daïra ou wilaya ; (2) l'import d'une
+   liste officielle (CSV de la DSP ou du conseil de l'Ordre), déposée par l'éditeur ou un responsable, CONTRÔLÉE par l'éditeur avant publication.
+   Chaque officine voit le tableau de sa zone et confirme ses propres gardes (Mes officines › Gardes). Types : nuit, week-end, jour férié ; zone :
+   la commune ou la wilaya de la pharmacie ; heure d'Algérie. Codes de confirmation par action (« garde » ; « editeur » pour la désignation des
+   responsables et la décision sur une liste). Aucune donnée de patient. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Pharmacies de garde</h1>
+            <p class="sous-titre">@SousTitre</p>
+        </div>
+        @if (Acces.Autorise)
+        {
+            <div class="actions" role="group" aria-label="Rubriques">
+                <a class="btn @(VueChoisie == "tableau" ? "btn-principal" : "btn-contour")" href="gardes?vue=tableau">Tableau de garde</a>
+                <a class="btn @(VueChoisie == "import" ? "btn-principal" : "btn-contour")" href="gardes?vue=import">Listes officielles</a>
+                @if (Acces.Editeur)
+                {
+                    <a class="btn @(VueChoisie == "responsables" ? "btn-principal" : "btn-contour")" href="gardes?vue=responsables">Responsables de zone</a>
+                }
+            </div>
+        }
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    @if (!Acces.Autorise)
+    {
+        <p class="detail">Cet écran est réservé aux responsables de zone (comptes titulaires désignés par l'éditeur) et à l'éditeur. Vos gardes se confirment dans « Mes officines », colonne « Gardes ».</p>
+    }
+    else if (VueChoisie == "tableau")
+    {
+        @if (Retrait is { } r)
+        {
+            <section class="panneau" aria-labelledby="t-retirer">
+                <h2 id="t-retirer">Retirer la garde de « @r.Pharmacie » (@r.Debut)</h2>
+                <form method="post" action="actions/gardes/retirer" class="formulaire-action gardes-retrait">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    <input type="hidden" name="garde" value="@r.Id" />
+                    <ChampCode Action="garde" Id="code-retrait" Formulaire="gardes-retirer" Libelle="Code reçu" Retour="@($"/{Base}&retirer={r.Id}")" Saisie="@Saisie" />
+                    <div class="actions">
+                        <button type="submit" class="btn btn-contour">Retirer cette garde</button>
+                        <a class="btn btn-contour" href="@Base">Annuler</a>
+                    </div>
+                </form>
+            </section>
+        }
+        else
+        {
+            <section class="panneau" aria-labelledby="t-ajouter">
+                <h2 id="t-ajouter">Inscrire une garde</h2>
+                <form method="post" action="actions/gardes/ajouter" class="formulaire-action gardes-ajout">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    <div class="champ">
+                        <label for="pharmacie" class="requis">Pharmacie</label>
+                        <input id="pharmacie" name="pharmacie" list="liste-pharmacies" maxlength="300" autocomplete="off" required value="@Saisie.Texte("gardes-ajouter", "pharmacie")" />
+                        <datalist id="liste-pharmacies">
+                            @foreach (var p in Pharmacies)
+                            {
+                                <option value="@p"></option>
+                            }
+                        </datalist>
+                    </div>
+                    <div class="champ">
+                        <label for="zone" class="requis">Zone de la garde</label>
+                        <select id="zone" name="zone" required>
+                            @foreach (var (cle, libelle) in ActionsGardes.Zones)
+                            {
+                                <option value="@cle" selected="@Saisie.Choisi("gardes-ajouter", "zone", cle)">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="type" class="requis">Type</label>
+                        <select id="type" name="type" required>
+                            @foreach (var (cle, libelle) in ActionsGardes.Types)
+                            {
+                                <option value="@cle" selected="@Saisie.Choisi("gardes-ajouter", "type", cle)">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="debut" class="requis">Début (heure d'Algérie)</label>
+                        <input id="debut" name="debut" type="datetime-local" required value="@Saisie.Texte("gardes-ajouter", "debut")" />
+                    </div>
+                    <div class="champ">
+                        <label for="fin" class="requis">Fin (heure d'Algérie)</label>
+                        <input id="fin" name="fin" type="datetime-local" required value="@Saisie.Texte("gardes-ajouter", "fin")" />
+                    </div>
+                    <ChampCode Action="garde" Id="code" Formulaire="gardes-ajouter" Libelle="Code reçu" Retour="@($"/{Base}")" Saisie="@Saisie" />
+                    <div class="actions">
+                        <button type="submit" class="btn btn-principal">Inscrire</button>
+                    </div>
+                </form>
+            </section>
+            <form method="get" action="gardes" class="filtres-liste panneau" role="search">
+                <input type="hidden" name="vue" value="tableau" />
+                <div class="champ">
+                    <label for="du">Du</label>
+                    <input id="du" name="du" type="date" value="@Du.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="champ">
+                    <label for="au">Au</label>
+                    <input id="au" name="au" type="date" value="@Au.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="champ">
+                    <label for="filtre-type">Type</label>
+                    <select id="filtre-type" name="type">
+                        <option value="">Tous</option>
+                        @foreach (var (cle, libelle) in ActionsGardes.Types)
+                        {
+                            <option value="@cle" selected="@(TypeChoisi == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-contour">Filtrer</button>
+            </form>
+        }
+        @if (Table.Lignes.Count == 0)
+        {
+            <p class="detail">Aucune garde inscrite pour ce filtre@(Acces.Editeur ? "" : " dans vos zones (" + string.Join(", ", Acces.Zones) + ")").</p>
+        }
+        else
+        {
+            <div class="tableau-cadre">
+                <table class="tableau tableau-serre tableau-central">
+                    <thead>
+                        <tr>
+                            <th scope="col">Pharmacie</th>
+                            <th scope="col">Garde</th>
+                            <th scope="col">Zone</th>
+                            <th scope="col">Début</th>
+                            <th scope="col">Fin</th>
+                            <th scope="col">Source</th>
+                            <th scope="col">Confirmation de l'officine</th>
+                            <th scope="col"><span class="visuellement-cache">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Table.Lignes)
+                        {
+                            <tr>
+                                <td>@Table.Valeur(l, "pharmacie")</td>
+                                <td>@ActionsGardes.LibelleType(Table.Valeur(l, "type") as string)</td>
+                                <td>@(Table.Valeur(l, "zone_niveau") as string == "wilaya" ? "Wilaya" : "Commune")</td>
+                                <td>@HeureAlger.Texte(Table.Valeur(l, "debut"))</td>
+                                <td>@HeureAlger.Texte(Table.Valeur(l, "fin"))</td>
+                                <td>@(Table.Valeur(l, "source") as string == "import" ? "Liste officielle" : "Saisie")</td>
+                                <td>@(Table.Valeur(l, "confirmee_le") is null ? "À confirmer" : "Confirmée le " + HeureAlger.Texte(Table.Valeur(l, "confirmee_le")))</td>
+                                <td><a class="lien" href="@($"{Base}&retirer={Table.Valeur(l, "id")}")">Retirer</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@Base" />
+    }
+    else if (VueChoisie == "import")
+    {
+        @if (LotOuvert is { } lot)
+        {
+            <section class="panneau" aria-labelledby="t-lot">
+                <h2 id="t-lot">Liste n° @lot.Id · @lot.Organisme <span class="detail">· @lot.Fichier · déposée le @HeureAlger.Texte(lot.DeposeLe) par @lot.Par</span></h2>
+                <p class="detail p-compact">
+                    @LibelleStatutLot(lot.Statut) · @lot.Lignes ligne(s), @lot.Valides valide(s)@(lot.Publiees is { } p ? $", {p} publiée(s)" : "")@(lot.Motif is { Length: > 0 } m ? $" · motif : {m}" : "").
+                    Rien n'est inscrit au tableau avant la décision de l'éditeur ; chaque ligne refusée garde son motif.
+                </p>
+                @if (Acces.Editeur && lot.Statut == "a_controler")
+                {
+                    <div class="ordres-titulaire">
+                        <form method="post" action="actions/gardes/import/publier" class="formulaire-action gardes-decision">
+                            <AntiforgeryToken />
+                            <SoumissionParDefaut />
+                            <input type="hidden" name="lot" value="@lot.Id" />
+                            <ChampCode Action="editeur" Id="code-publier" Formulaire="gardes-import-publier" Libelle="Code reçu" Retour="@($"/gardes?vue=import&lot={lot.Id}")" Saisie="@Saisie" />
+                            <div class="actions"><button type="submit" class="btn btn-principal">Publier les lignes valides</button></div>
+                        </form>
+                        <form method="post" action="actions/gardes/import/rejeter" class="formulaire-action gardes-decision">
+                            <AntiforgeryToken />
+                            <SoumissionParDefaut />
+                            <input type="hidden" name="lot" value="@lot.Id" />
+                            <div class="champ">
+                                <label for="motif" class="requis">Motif du rejet</label>
+                                <input id="motif" name="motif" maxlength="300" autocomplete="off" required value="@Saisie.Texte("gardes-import-rejeter", "motif")" />
+                            </div>
+                            <ChampCode Action="editeur" Id="code-rejeter" Formulaire="gardes-import-rejeter" Libelle="Code reçu" Retour="@($"/gardes?vue=import&lot={lot.Id}")" Saisie="@Saisie" />
+                            <div class="actions"><button type="submit" class="btn btn-contour">Rejeter la liste</button></div>
+                        </form>
+                    </div>
+                }
+            </section>
+            <div class="tableau-cadre">
+                <table class="tableau tableau-serre tableau-central">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="nombre">Ligne</th>
+                            <th scope="col">Pharmacie</th>
+                            <th scope="col">Commune</th>
+                            <th scope="col">Zone</th>
+                            <th scope="col">Garde</th>
+                            <th scope="col">Début</th>
+                            <th scope="col">Fin</th>
+                            <th scope="col">Jugement</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Lignes.Lignes)
+                        {
+                            <tr>
+                                <td class="nombre">@Lignes.Valeur(l, "numero")</td>
+                                <td class="texte-long">@Lignes.Valeur(l, "pharmacie")</td>
+                                <td>@Lignes.Valeur(l, "commune")</td>
+                                <td>@(Lignes.Valeur(l, "zone_niveau") as string == "wilaya" ? "Wilaya" : Lignes.Valeur(l, "zone_niveau") as string == "commune" ? "Commune" : "—")</td>
+                                <td>@(Lignes.Valeur(l, "type") is string t ? ActionsGardes.LibelleType(t) : "—")</td>
+                                <td>@HeureAlger.Texte(Lignes.Valeur(l, "debut"))</td>
+                                <td>@HeureAlger.Texte(Lignes.Valeur(l, "fin"))</td>
+                                <td>@LibelleJugement(Lignes.Valeur(l, "statut") as string)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <PaginationEcran Page="@PageLignes" Taille="@Taille" Total="@Lignes.Total" Base="@($"gardes?vue=import&lot={lot.Id}")" />
+            <p class="pied-page"><a class="lien" href="gardes?vue=import">← Retour aux listes</a></p>
+        }
+        else
+        {
+            <section class="panneau" aria-labelledby="t-deposer">
+                <h2 id="t-deposer">Déposer une liste officielle</h2>
+                <form method="post" action="actions/gardes/import/deposer" enctype="multipart/form-data" class="formulaire-action gardes-depot">
+                    <AntiforgeryToken />
+                    <div class="champ">
+                        <label for="organisme" class="requis">Organisme (DSP, conseil de l'Ordre…)</label>
+                        <input id="organisme" name="organisme" maxlength="200" autocomplete="off" required value="@Saisie.Texte("gardes-import-deposer", "organisme")" />
+                    </div>
+                    <div class="champ">
+                        <label for="fichier" class="requis">Fichier CSV</label>
+                        <input id="fichier" name="fichier" type="file" accept=".csv,text/csv" required />
+                    </div>
+                    <div class="actions"><button type="submit" class="btn btn-principal">Déposer pour contrôle</button></div>
+                </form>
+                <details class="detail explication-repliee">
+                    <summary>Format du fichier</summary>
+                    UTF-8, séparateur « ; » ou « , », une ligne d'en-tête puis une ligne par garde : pharmacie ; commune ; zone (commune ou wilaya) ;
+                    type (nuit, week-end, férié) ; debut ; fin (« 2026-12-04 20:00 » ou « 04/12/2026 20:00 », heure d'Algérie). La pharmacie est reconnue
+                    par son nom et sa commune (majuscules, accents et ponctuation ne comptent pas) ; rien n'est deviné : une ligne non reconnue reste
+                    au lot avec son motif. 2 000 lignes et 512 Ko au plus.
+                </details>
+            </section>
+            @if (Lots.Lignes.Count == 0)
+            {
+                <p class="detail">Aucune liste déposée.</p>
+            }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central">
+                        <thead>
+                            <tr>
+                                <th scope="col" class="nombre">N°</th>
+                                <th scope="col">Organisme</th>
+                                <th scope="col">Fichier</th>
+                                <th scope="col">Déposée le</th>
+                                <th scope="col">Par</th>
+                                <th scope="col">État</th>
+                                <th scope="col" class="nombre">Lignes</th>
+                                <th scope="col" class="nombre">Valides</th>
+                                <th scope="col"><span class="visuellement-cache">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Lots.Lignes)
+                            {
+                                <tr>
+                                    <td class="nombre">@Lots.Valeur(l, "id")</td>
+                                    <td>@Lots.Valeur(l, "organisme")</td>
+                                    <td>@Lots.Valeur(l, "fichier")</td>
+                                    <td>@HeureAlger.Texte(Lots.Valeur(l, "depose_le"))</td>
+                                    <td>@Lots.Valeur(l, "par")</td>
+                                    <td>@LibelleStatutLot(Lots.Valeur(l, "statut") as string)</td>
+                                    <td class="nombre">@Lots.Valeur(l, "lignes")</td>
+                                    <td class="nombre">@Lots.Valeur(l, "valides")</td>
+                                    <td><a class="lien" href="@($"gardes?vue=import&lot={Lots.Valeur(l, "id")}")">@(Acces.Editeur && Lots.Valeur(l, "statut") as string == "a_controler" ? "Contrôler" : "Voir")</a></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Lots.Total" Base="gardes?vue=import" />
+        }
+    }
+    else
+    {
+        @if (RetraitResponsable is { } rr)
+        {
+            <section class="panneau" aria-labelledby="t-retirer-resp">
+                <h2 id="t-retirer-resp">Retirer « @rr.Identifiant » de la zone « @rr.Zone »</h2>
+                <form method="post" action="actions/gardes/responsables/retirer" class="formulaire-action gardes-retrait">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    <input type="hidden" name="responsable" value="@rr.Id" />
+                    <ChampCode Action="editeur" Id="code-retrait-resp" Formulaire="gardes-responsables-retirer" Libelle="Code reçu" Retour="@($"/{Base}&retirer={rr.Id}")" Saisie="@Saisie" />
+                    <div class="actions">
+                        <button type="submit" class="btn btn-contour">Retirer ce responsable</button>
+                        <a class="btn btn-contour" href="@Base">Annuler</a>
+                    </div>
+                </form>
+            </section>
+        }
+        else
+        {
+            <section class="panneau" aria-labelledby="t-designer">
+                <h2 id="t-designer">Désigner un responsable de zone</h2>
+                <form method="post" action="actions/gardes/responsables/designer" class="formulaire-action gardes-designation">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    <div class="champ">
+                        <label for="identifiant" class="requis">Compte titulaire (identifiant)</label>
+                        <input id="identifiant" name="identifiant" maxlength="60" autocomplete="off" required value="@Saisie.Texte("gardes-responsables-designer", "identifiant")" />
+                    </div>
+                    <div class="champ">
+                        <label for="zone-resp" class="requis">Zone (wilaya, daïra ou commune)</label>
+                        <input id="zone-resp" name="zone" list="liste-zones" maxlength="200" autocomplete="off" required value="@Saisie.Texte("gardes-responsables-designer", "zone")" />
+                        <datalist id="liste-zones">
+                            @foreach (var z in Zones)
+                            {
+                                <option value="@z"></option>
+                            }
+                        </datalist>
+                    </div>
+                    <ChampCode Action="editeur" Id="code-designer" Formulaire="gardes-responsables-designer" Libelle="Code reçu" Retour="@($"/{Base}")" Saisie="@Saisie" />
+                    <div class="actions"><button type="submit" class="btn btn-principal">Désigner</button></div>
+                </form>
+            </section>
+        }
+        @if (Table.Lignes.Count == 0)
+        {
+            <p class="detail">Aucun responsable de zone désigné : seul l'éditeur saisit le tableau de garde.</p>
+        }
+        else
+        {
+            <div class="tableau-cadre">
+                <table class="tableau tableau-serre tableau-central">
+                    <thead>
+                        <tr>
+                            <th scope="col">Compte</th>
+                            <th scope="col">Nom</th>
+                            <th scope="col">Zone</th>
+                            <th scope="col">Désigné le</th>
+                            <th scope="col">Par</th>
+                            <th scope="col"><span class="visuellement-cache">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Table.Lignes)
+                        {
+                            <tr>
+                                <td>@Table.Valeur(l, "identifiant")</td>
+                                <td>@Table.Valeur(l, "nom")</td>
+                                <td>@Table.Valeur(l, "zone")</td>
+                                <td>@HeureAlger.Texte(Table.Valeur(l, "designe_le"))</td>
+                                <td>@Table.Valeur(l, "par")</td>
+                                <td><a class="lien" href="@($"{Base}&retirer={Table.Valeur(l, "id")}")">Retirer</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@Base" />
+    }
+</div>
+
+@code {
+    private const int Taille = 20;
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "vue")] private string? Vue { get; set; }
+    [SupplyParameterFromQuery(Name = "du")] private string? DuTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "au")] private string? AuTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "type")] private string? Type { get; set; }
+    [SupplyParameterFromQuery(Name = "retirer")] private long? Retirer { get; set; }
+    [SupplyParameterFromQuery(Name = "lot")] private long? LotNumero { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    // Saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+
+    private (bool Autorise, bool Editeur, IReadOnlyList<string> Zones) Acces { get; set; } = (false, false, []);
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Lots { get; set; } = TableEcran.Vide;
+    private TableEcran Lignes { get; set; } = TableEcran.Vide;
+    private IReadOnlyList<string> Pharmacies { get; set; } = [];
+    private IReadOnlyList<string> Zones { get; set; } = [];
+    private LotImport? LotOuvert { get; set; }
+    private RetraitGarde? Retrait { get; set; }
+    private ResponsableARetirer? RetraitResponsable { get; set; }
+
+    private sealed record LotImport(long Id, string Organisme, string? Fichier, DateTime DeposeLe, string Par, string Statut, int Lignes, int Valides, int? Publiees,
+        string? Motif);
+    private sealed record RetraitGarde(long Id, string Pharmacie, string Debut);
+    private sealed record ResponsableARetirer(long Id, string Identifiant, string Zone);
+
+    private string VueChoisie => ActionsGardes.Vue(Vue, Acces.Editeur);
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 100_000);
+    private int PageLignes => Math.Clamp(Numero ?? 1, 1, 100_000);
+    private string? TypeChoisi => ActionsGardes.Types.Any(t => t.Cle == Type) ? Type : null;
+    private static DateOnly Aujourdhui => HeureAlger.Aujourdhui(DateTimeOffset.UtcNow);
+    private DateOnly Du => Date(DuTexte) ?? Aujourdhui;
+    private DateOnly Au => Date(AuTexte) ?? Du.AddDays(30);
+    private string Base => VueChoisie switch
+    {
+        "tableau" => $"gardes?vue=tableau&du={Du:yyyy-MM-dd}&au={Au:yyyy-MM-dd}&type={TypeChoisi}",
+        "import" => "gardes?vue=import",
+        _ => "gardes?vue=responsables",
+    };
+
+    private string SousTitre => !Acces.Autorise ? "Écran réservé aux responsables de zone et à l'éditeur"
+        : VueChoisie switch
+        {
+            "import" => "Listes officielles déposées : l'éditeur contrôle chaque ligne avant de publier",
+            "responsables" => "Comptes titulaires désignés par l'éditeur pour saisir le tableau de leur zone",
+            _ => Acces.Editeur ? "Tableau de garde de toutes les zones" : "Tableau de garde de vos zones : " + string.Join(", ", Acces.Zones),
+        };
+
+    private static DateOnly? Date(string? texte) =>
+        DateOnly.TryParseExact(texte, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : null;
+
+    private static string LibelleStatutLot(string? statut) => statut switch { "a_controler" => "À contrôler", "publie" => "Publiée", "rejete" => "Rejetée", _ => statut ?? "" };
+
+    private static string LibelleJugement(string? statut) => statut switch
+    {
+        "ok" => "Valide",
+        "pharmacie" => "Pharmacie inconnue",
+        "ambigue" => "Plusieurs pharmacies de ce nom",
+        "zone" => "Zone inconnue (commune ou wilaya)",
+        "type" => "Type inconnu",
+        "periode" => "Début ou fin illisible, ou durée de plus de 7 jours",
+        "passee" => "Déjà terminée",
+        "localisation" => "Pharmacie sans commune renseignée",
+        "hors_zone" => "Hors de vos zones",
+        "existe" => "Déjà inscrite",
+        "format" => "Ligne illisible",
+        _ => statut ?? "",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Acces = await Depot.GardeAccesAsync(jeton, ct);
+        if (!Acces.Autorise) return;
+        switch (VueChoisie)
+        {
+            case "tableau":
+                Table = await Depot.GardeZoneListeAsync(jeton, Du, Au, TypeChoisi, PageCourante, Taille, ct);
+                if (Retirer is { } id && Table.Lignes.FirstOrDefault(l => Table.Valeur(l, "id") is long x && x == id) is { } ligne)
+                    Retrait = new RetraitGarde(id, Table.Valeur(ligne, "pharmacie") as string ?? "", HeureAlger.Texte(Table.Valeur(ligne, "debut")));
+                else Pharmacies = await Depot.GardePharmaciesAsync(jeton, ct);
+                break;
+            case "import":
+                if (LotNumero is { } numero)
+                {
+                    // Le lot est choisi dans la liste que la base rend à cet acteur ; un numéro étranger n'ouvre rien
+                    var lots = await Depot.GardeImportLotsAsync(jeton, 1, 100, ct);
+                    var l = lots.Lignes.FirstOrDefault(x => lots.Valeur(x, "id") is long i && i == numero);
+                    if (l is not null)
+                    {
+                        LotOuvert = new LotImport(numero, lots.Valeur(l, "organisme") as string ?? "", lots.Valeur(l, "fichier") as string, (DateTime)lots.Valeur(l, "depose_le")!,
+                            lots.Valeur(l, "par") as string ?? "", lots.Valeur(l, "statut") as string ?? "", (int)lots.Valeur(l, "lignes")!, (int)lots.Valeur(l, "valides")!,
+                            lots.Valeur(l, "publiees") as int?, lots.Valeur(l, "motif") as string);
+                        Lignes = await Depot.GardeImportLignesAsync(jeton, numero, PageLignes, Taille, ct);
+                    }
+                }
+                if (LotOuvert is null) Lots = await Depot.GardeImportLotsAsync(jeton, PageCourante, 10, ct);
+                break;
+            default:
+                Table = await Depot.GardeResponsablesAsync(jeton, PageCourante, Taille, ct);
+                if (Retirer is { } resp && Table.Lignes.FirstOrDefault(l => Table.Valeur(l, "id") is long x && x == resp) is { } r)
+                    RetraitResponsable = new ResponsableARetirer(resp, Table.Valeur(r, "identifiant") as string ?? "", Table.Valeur(r, "zone") as string ?? "");
+                else Zones = await Depot.GardeZonesAsync(jeton, ct);
+                break;
+        }
+    }
+}

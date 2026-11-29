@@ -1,6 +1,7 @@
 @page "/admin/second-serveur"
 @using System.IO
 @inject ApiClient Api
+@inject HistoriqueNavigation Historique
 
 @* 2e serveur (2026-11-16, script 122) : réplication en continu vers le 2e serveur de l'officine, réglages propres à chaque serveur,
    export de la clé de scellement. Titulaire seul. Écran fixe 1536×890 : une sous-rubrique à la fois, seul le tableau défile. *@
@@ -137,8 +138,73 @@
                     <div class="champ" style="flex: 2 1 300px"><label for="c-dossier" class="requis">Enregistrer dans (sur ce poste)</label><input id="c-dossier" data-champ="dossier_cle" type="text" placeholder="ex. E:\ (clé USB)" @bind="dossierCle" @bind:event="oninput" /></div>
                     <div class="champ" style="flex: 0 0 auto; align-self: flex-end"><button type="button" class="btn btn-principal" disabled="@enCours" @onclick="ExporterCleAsync">Exporter la clé</button></div>
                 </div>
-                <p class="detail" style="margin: 0">Import sur le 2e serveur : <code>Pharma.Api.exe --importer-cle &lt;fichier&gt;</code> (script initialiser-second-serveur.ps1). Export et import sont inscrits au journal, jamais la clé.</p>
+                <p class="detail" style="margin: 0">Import sur le 2e serveur : <code>Tracodex.Api.exe --importer-cle &lt;fichier&gt;</code> (script initialiser-second-serveur.ps1). Export et import sont inscrits au journal, jamais la clé.</p>
             </section>
+        }
+
+        @if (rubrique == "rapports")
+        {
+            <section class="panneau" aria-labelledby="t-rapports">
+                <h2 id="t-rapports">Rapports de bascule</h2>
+                <p class="detail" style="margin: 0">Un rapport est produit automatiquement à chaque promotion du 2e serveur (conservé, jamais modifiable) et envoyé au titulaire. Une bascule manuelle (F3) n’en produit pas.</p>
+                <div class="achats-ligne" style="align-items: flex-end">
+                    <div class="champ" style="flex: 0 0 160px"><label for="rb-du">Du</label><input id="rb-du" type="date" @bind="rapportsDu" @bind:after="() => ChargerRapportsAsync(1)" /></div>
+                    <div class="champ" style="flex: 0 0 160px"><label for="rb-au">Au</label><input id="rb-au" type="date" @bind="rapportsAu" @bind:after="() => ChargerRapportsAsync(1)" /></div>
+                    @if (rapportsDu is not null || rapportsAu is not null) { <button type="button" class="btn" @onclick="EffacerFiltresRapportsAsync">Tout afficher</button> }
+                </div>
+                <div class="tableau-cadre" style="max-height: 188px">
+                    <table class="tableau" style="min-width: 760px">
+                        <thead><tr><th scope="col">Promotion</th><th scope="col">Panne</th><th scope="col">Cas</th><th scope="col">Postes signalants</th><th scope="col">Compteurs sautés</th><th scope="col">Rapport</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in rapports)
+                            {
+                                <tr class="@(r.Id == rapportChoisi?.Id ? "selection" : null)" style="cursor: pointer" @onclick="() => rapportChoisi = r">
+                                    <td style="white-space: nowrap">@Libelles.DateHeureLocale(r.PromuLe)</td>
+                                    <td style="white-space: nowrap">@(r.PanneLe is { } pl ? Libelles.DateHeureLocale(pl) : "inconnue")</td>
+                                    <td>@(r.Cas == "promotion" ? "Cas 1 : serveur 1 injoignable" : "Cas 2 : serveur 1 mis hors jeu")</td>
+                                    <td>@r.PostesSignalants / @r.PostesConnus (@r.SignalementsAuthentifies authentifiés)</td>
+                                    <td>@r.Sauts.Count</td>
+                                    <td style="white-space: nowrap"><button type="button" class="btn" disabled="@enCours" @onclick="() => PdfRapportAsync(r)" @onclick:stopPropagation="true">PDF</button></td>
+                                </tr>
+                            }
+                            @if (rapports.Count == 0) { <tr><td colspan="6" class="vide">Aucun rapport de bascule : le 2e serveur ne s’est pas encore promu.</td></tr> }
+                        </tbody>
+                    </table>
+                </div>
+                <Pagination Total="rapportsTotal" Numero="rapportsPage" Taille="rapportsTaille" Libelle="Pages des rapports de bascule" OnChange="p => ChargerRapportsAsync(p.Numero, p.Taille)" />
+            </section>
+            @if (rapportChoisi is { } rc)
+            {
+                <section class="panneau" aria-labelledby="t-rapport-detail">
+                    <h2 id="t-rapport-detail">Rapport du @Libelles.DateHeureLocale(rc.PromuLe)</h2>
+                    <div style="display: flex; gap: 16px; align-items: flex-start">
+                        <div style="flex: 1 1 33%; display: grid; gap: 6px">
+                            <div class="champ"><span class="etiquette-champ">Panne constatée</span><span>@(rc.PanneLe is { } p1 ? Libelles.DateHeureLocale(p1) : "inconnue")</span></div>
+                            <div class="champ"><span class="etiquette-champ">Cas</span><span>@rc.CasLibelle</span></div>
+                            <div class="champ"><span class="etiquette-champ">Postes signalants</span><span>@rc.PostesSignalants sur @rc.PostesConnus, dont @rc.SignalementsAuthentifies authentifié(s)</span></div>
+                            <div class="champ"><span class="etiquette-champ">Dernière vente reçue</span><span>@(rc.DerniereVenteNumero is { } dv ? $"{dv} ({(rc.DerniereVenteLe is { } dl ? Libelles.DateHeureLocale(dl) : "")})" : "aucune")</span></div>
+                            <div class="champ"><span class="etiquette-champ">Écart avec le serveur 1</span><span class="detail">@rc.Ecart</span></div>
+                        </div>
+                        <div style="flex: 1 1 28%">
+                            <div class="tableau-cadre" style="max-height: 230px; padding: 8px 12px">
+                                <strong>Numéros sautés</strong>
+                                <ul style="margin: 4px 0 0; padding-left: 18px">
+                                    @foreach (var s in rc.Sauts) { <li class="detail">@s.Libelle : @s.Du → @s.Au</li> }
+                                    @if (rc.Sauts.Count == 0) { <li class="detail">Aucun saut noté.</li> }
+                                </ul>
+                            </div>
+                        </div>
+                        <div style="flex: 1 1 39%">
+                            <div class="tableau-cadre" style="max-height: 230px; padding: 8px 12px">
+                                <strong>À faire</strong>
+                                <ul style="margin: 4px 0 0; padding-left: 18px">
+                                    @foreach (var f in rc.AFaire) { <li class="detail">@f</li> }
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            }
         }
     </div>
 </div>
@@ -169,7 +235,58 @@
     private bool enCours;
     private string? erreur, message;
 
-    protected override Task OnInitializedAsync() => ChargerAsync();
+    // Rapports de bascule : liste paginée et filtrée par période, chargée à l'ouverture de la sous-rubrique
+    private List<RapportBasculeDto> rapports = [];
+    private RapportBasculeDto? rapportChoisi;
+    private int rapportsTotal, rapportsPage = 1, rapportsTaille = Pagination.TailleParDefaut;
+    private DateOnly? rapportsDu, rapportsAu;
+    private bool rapportsCharges;
+
+    private int rapportsPageRetour = 1;
+
+    protected override Task OnInitializedAsync()
+    {
+        // « ← Retour » : période et page des rapports de bascule retrouvées telles qu'elles étaient
+        Historique.Suivre("rapports-bascule", e =>
+        {
+            e.Mettre("du", rapportsDu); e.Mettre("au", rapportsAu); e.Mettre("page", rapportsPage); e.Mettre("taille", rapportsTaille);
+        });
+        if (Historique.Restaurer("rapports-bascule") is { } retour)
+            (rapportsDu, rapportsAu, rapportsPageRetour, rapportsTaille) = (retour.Date("du"), retour.Date("au"), retour.Entier("page") ?? 1, retour.Entier("taille") ?? rapportsTaille);
+        return ChargerAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (rubrique == "rapports" && !rapportsCharges) await ChargerRapportsAsync(rapportsPageRetour);
+    }
+
+    private async Task ChargerRapportsAsync(int page, int? taille = null)
+    {
+        rapportsTaille = taille ?? rapportsTaille;
+        var (p, e) = await Api.RapportsBasculeAsync(rapportsDu, rapportsAu, page, rapportsTaille);
+        rapportsCharges = true;
+        if (p is null) { erreur = e; return; }
+        erreur = null;
+        if (p.Lignes.Count == 0 && page > 1) { await ChargerRapportsAsync(1); return; }
+        (rapports, rapportsTotal, rapportsPage) = (p.Lignes.ToList(), p.Total, p.Numero);
+        rapportChoisi = rapportChoisi is { } c ? rapports.FirstOrDefault(r => r.Id == c.Id) ?? rapports.FirstOrDefault() : rapports.FirstOrDefault();
+    }
+
+    private Task EffacerFiltresRapportsAsync()
+    {
+        (rapportsDu, rapportsAu) = (null, null);
+        return ChargerRapportsAsync(1);
+    }
+
+    private Task PdfRapportAsync(RapportBasculeDto r) => Executer(async () =>
+    {
+        var (contenu, nom, e) = await Api.RapportBasculePdfAsync(r.Id);
+        if (e is not null) return e;
+        try { Documents.OuvrirSurCePoste("Rapports", nom!, contenu!); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"PDF non enregistré : {ex.Message}"; }
+        return null;
+    });
 
     private async Task ChargerAsync()
     {

@@ -18,7 +18,7 @@ public static class FilAriane
     private static readonly string[] PagesReseaux = ["reseaux", "charte", "entraide", "entraide-liste", "entraide-votes"];
 
     /// <summary>Pages d'une officine qui portent un fil d'Ariane (liste fermée) ; « retirer » garde son propre bouton « Annuler ».</summary>
-    private static readonly string[] PagesAvecFil = [.. PagesReseaux, "referentiels", "journal", "ordres"];
+    private static readonly string[] PagesAvecFil = [.. PagesReseaux, "referentiels", "journal", "ordres", "gardes"];
 
     /// <summary>Onglet du menu du titulaire à marquer actif : « reseaux », « mes-officines », ou null (autre onglet ou autre page).</summary>
     public static string? Onglet(string? chemin)
@@ -26,6 +26,8 @@ public static class FilAriane
         var morceaux = Morceaux(chemin);
         if (morceaux.Length == 0) return OngletMesOfficines;
         if (Egal(morceaux[0], "reseaux")) return morceaux.Length == 1 ? OngletReseaux : null;
+        // Script central 063 : tableau de garde du responsable de zone, rangé sous « Mes officines »
+        if (Egal(morceaux[0], "gardes")) return morceaux.Length == 1 ? OngletMesOfficines : null;
         if (!Egal(morceaux[0], "mes-officines")) return null;
         return morceaux.Length == 3 && Officine(morceaux) is not null && PagesReseaux.Contains(morceaux[2].ToLowerInvariant(), StringComparer.Ordinal)
             ? OngletReseaux
@@ -61,6 +63,7 @@ public static class FilAriane
             "entraide-votes" => [mes, officine, reseaux, entraide, new("Votes et plaintes", null)],
             "referentiels" => [mes, officine, new("Référentiels", null)],
             "journal" => [mes, officine, new("Journal des accès", null)],
+            "gardes" => [mes, officine, new("Pharmacies de garde", null)],
             _ => [mes, officine, new("Ordres", null)],
         };
     }

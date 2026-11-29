@@ -7,7 +7,7 @@ using Pharma.Domain.Notifications;
 namespace Pharma.Api.Securite;
 
 /// <summary>
-/// Création ou modification du compte super admin, sur le PC serveur seulement : « Pharma.Api.exe --super-admin ».
+/// Création ou modification du compte super admin, sur le PC serveur seulement : « Tracodex.Api.exe --super-admin ».
 /// Au moins un canal vérifié (SMS ou e-mail), sinon refus. Compte existant : mot de passe actuel et code envoyé sur chaque canal
 /// vérifié ; nouveau téléphone : code reçu par SMS sur ce numéro ; nouvelle adresse e-mail : code reçu à cette adresse ; le dernier canal ne se retire pas.
 /// </summary>
@@ -85,7 +85,7 @@ public static class ConsoleSuperAdmin
         var code = ValidationsSuperAdmin.NouveauCode();
         try
         {
-            var resultat = await envoyer($"PharmaOfficine : code {code} pour {libelle}. Ne le donnez a personne.");
+            var resultat = await envoyer($"Tracodex : code {code} pour {libelle}. Ne le donnez a personne.");
             Console.WriteLine($"{resultat.Message}.");
         }
         catch (RegleMetierException e)

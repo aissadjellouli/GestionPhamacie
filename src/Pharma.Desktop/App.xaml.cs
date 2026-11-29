@@ -24,16 +24,16 @@ public partial class App : Application
 #if DEBUG
         services.AddBlazorWebViewDeveloperTools();
 #endif
-        // Adresse de l'API sur le PC serveur de l'officine (variable d'environnement PHARMA_API)
+        // Adresse de l'API sur le PC serveur de l'officine (variable d'environnement TRACODEX_API, ou l'ancienne PHARMA_API)
         // http:// ou https:// (HTTPS conseillé dès que le serveur est sur un autre PC : docs/mise-en-production.md ; le certificat du
         // serveur doit être reconnu par Windows). Barre finale ajoutée : les routes « api/… » sont relatives à cette adresse.
-        // Adresse réglée dans poste.json (AdresseApi : bascule du poste sur le PC de secours) prioritaire sur PHARMA_API
+        // Adresse réglée dans poste.json (AdresseApi : bascule du poste sur le PC de secours) prioritaire sur TRACODEX_API
         var reglages = new ReglagesPoste();
-        var api = ReglagesPoste.AdresseApiDemarrage(reglages.Actuelles, Environment.GetEnvironmentVariable("PHARMA_API"));
+        var api = ReglagesPoste.AdresseApiDemarrage(reglages.Actuelles, NomsProduit.Variable("TRACODEX_API"));
         // http:// hors du PC lui-même refusé (jetons et mots de passe en clair sur le réseau) : message clair, le poste ne démarre pas
         if (AdresseApiPoste.Controler(api) is { } refusAdresse)
         {
-            MessageBox.Show(refusAdresse + "\n\nCorrigez l’adresse du serveur (poste.json, champ AdresseApi, ou variable PHARMA_API) puis relancez le poste.",
+            MessageBox.Show(refusAdresse + "\n\nCorrigez l’adresse du serveur (poste.json, champ AdresseApi, ou variable TRACODEX_API) puis relancez le poste.",
                 "Tracodex Officine", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
             return;
@@ -58,7 +58,7 @@ public partial class App : Application
         vigie = new VigiePoste(reglages, session, adresseCourante, new ReseauVigieHttp(poste.Poste,
             new HttpClient(new SignaturePoste(identite, horlogeServeur, new HttpClientHandler())) { Timeout = TimeSpan.FromSeconds(4) },
             () => session.EstConnecte ? session.Jeton : null), panier, poste.Poste,
-            Environment.GetEnvironmentVariable("PHARMA_API"), version, journal: NoterErreur);
+            NomsProduit.Variable("TRACODEX_API"), version, journal: NoterErreur);
         var chaine = new SurveillanceEcart(vigie, new RelaisAdresse(adresseCourante, new SignaturePoste(identite, horlogeServeur, new SuiviAppels(appels))));
         var client = new HttpClient(chaine) { BaseAddress = new Uri(api), Timeout = Timeout.InfiniteTimeSpan };
         client.DefaultRequestHeaders.Add("X-Pharma-Poste", Uri.EscapeDataString(poste.Poste));
@@ -79,13 +79,15 @@ public partial class App : Application
         // Flux d'événements du serveur (2026-11-29) : listes et compteurs mis à jour en une à deux secondes entre postes
         services.AddSingleton<EcouteCaisse>();
         services.AddSingleton<OffrePoste>();
+        // Pharmacies de garde du jour (lot RSG), relues au serveur de l'officine (mémoire des gardes lues au central) : afficheur client, barre d'état
+        services.AddSingleton<GardesDuPoste>();
         services.AddSingleton<FichesContact>();
         // Compteurs du travail en attente (menu du haut et menu de gauche)
         services.AddSingleton<CompteursAttente>();
         // Rubriques repliées ou dépliées dans les menus de gauche, gardées tant que le poste est ouvert (GroupeMenu)
         services.AddSingleton(new EtatMenus(() => EtatMenus.Employe(session.Jeton is not null, session.SuperAdmin, session.NomComplet)));   // par employé (2026-11-28)
         // Tâches laissées au « Changer d'utilisateur » (facture, retour, réception), reprises par le suivant sur ce poste ;
-        // facture et retour gardés dans %LOCALAPPDATA%\PharmaOfficine\taches-laissees.dat (chiffré DPAPI) : survivent au redémarrage.
+        // facture et retour gardés dans %LOCALAPPDATA%\Tracodex\taches-laissees.dat (chiffré DPAPI) : survivent au redémarrage.
         // Réglage de l'officine (titulaire, script 156) lu à chaque connexion par ApiClient : « Désactivé » = mémoire seule, fichier supprimé ;
         // tant qu'il n'est pas lu (avant la première connexion), le fichier n'est ni lu, ni écrit, ni supprimé
         services.AddSingleton(_ => new TachesLaissees(new FichierTachesLaissees(FichierTachesLaissees.DossierParDefaut())));
@@ -111,6 +113,8 @@ public partial class App : Application
         vigie.Demarrer();
         fournisseur.GetRequiredService<EcouteCaisse>().Demarrer();
         Resources.Add("services", fournisseur);
+        // Ancien dossier PharmaOfficine gardé faute du nouveau (Tracodex) : un avertissement au journal du poste, une fois par lancement
+        NomsProduit.Vider(m => NoterAvertissement(m));
         base.OnStartup(e);
     }
 
@@ -134,6 +138,17 @@ public partial class App : Application
     /// Journal local des erreurs imprévues du poste : erreurs.log du dossier des journaux du poste (Services.JournauxPoste).
     /// Message et pile masqués (téléphones, e-mails, n° d'assuré) : aucune donnée personnelle au journal.
     /// </summary>
+    internal static void NoterAvertissement(string message)
+    {
+        try
+        {
+            var dossier = Pharma.Desktop.Services.JournauxPoste.Dossier;
+            System.IO.Directory.CreateDirectory(dossier);
+            System.IO.File.AppendAllText(System.IO.Path.Combine(dossier, "erreurs.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} Avertissement : {message}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { }
+    }
+
     internal static void NoterErreur(Exception ex)
     {
         try

@@ -407,7 +407,7 @@ public interface IAlertesTitulaire
     Task ReglagesImposesAsync(IReadOnlyList<Reglages.ReglageImpose> tables, CancellationToken ct = default) => Task.CompletedTask;
     /// <summary>
     /// Bascule du 2e serveur (serveur remplacé, ancien principal qui écrit encore, deux bases sans serveur désignable) : texte sans donnée
-    /// de patient ; <paramref name="sms"/> court, sans accents. Mêmes destinataires que les alertes de synchronisation, SMS selon « SMS sauvegarde ».
+    /// de patient ; <paramref name="sms"/> court, sans accents. Sujet « second_serveur » (script 188, décision du 2026-11-29) : destinataires abonnés à ce sujet, SMS selon « SMS sauvegarde ».
     /// </summary>
     Task SecondServeurAsync(string objet, string detail, string sms, CancellationToken ct = default) => Task.CompletedTask;
     /// <summary>
@@ -416,6 +416,12 @@ public interface IAlertesTitulaire
     /// </summary>
     /// <returns>Nombre de messages mis en file (0 : aucun destinataire, ou mise en file impossible) : le rappel n'est noté que s'il est au moins 1.</returns>
     Task<int> OffreAsync(string objet, string detail, string sms, CancellationToken ct = default) => Task.FromResult(0);
+    /// <summary>
+    /// Rappel de la veille d'une garde de l'officine (lot RSG, décision Q13 du 2026-11-29) : e-mail seulement, jamais de SMS (aucun fournisseur) ;
+    /// texte sans donnée de patient. Mêmes destinataires que les alertes techniques.
+    /// </summary>
+    /// <returns>Nombre de messages mis en file (0 : aucun destinataire, ou mise en file impossible) : le rappel n'est noté que s'il est au moins 1.</returns>
+    Task<int> GardeAsync(string objet, string detail, CancellationToken ct = default) => Task.FromResult(0);
 }
 
 /// <summary>
@@ -511,12 +517,12 @@ public sealed class AlertesTitulaire(INotificationsDepot depot, INotificationSer
                 detail, null, r.SmsSauvegarde ? sms : null), ct);
         });
 
-    // Pas de nouveau sujet de notification (il exigerait de modifier les contraintes de la base) : sujet « synchronisation » existant
+    // Sujet dédié « second_serveur » (script 188) : réglable comme les autres sujets (destinataires, canaux)
     public Task SecondServeurAsync(string objet, string detail, string sms, CancellationToken ct = default) =>
-        ProtegerAsync(TypeNotification.Synchronisation, objet, async () =>
+        ProtegerAsync(TypeNotification.SecondServeur, objet, async () =>
         {
             var r = await depot.ReglagesAsync(ct);
-            return await notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.Synchronisation, objet, detail, null,
+            return await notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.SecondServeur, objet, detail, null,
                 r.SmsSauvegarde ? sms : null), ct);
         });
 
@@ -528,6 +534,11 @@ public sealed class AlertesTitulaire(INotificationsDepot depot, INotificationSer
             return await notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.Synchronisation, objet, detail, null,
                 r.SmsSauvegarde ? sms : null), ct);
         });
+
+    // Même sujet existant (aucun nouveau sujet : il exigerait de modifier les contraintes de la base) ; e-mail seulement, pas de SMS
+    public Task<int> GardeAsync(string objet, string detail, CancellationToken ct = default) =>
+        ProtegerAsync(TypeNotification.Synchronisation, objet, () =>
+            notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.Synchronisation, objet, detail, null, null), ct));
 
     public Task ReglagesImposesAsync(IReadOnlyList<Reglages.ReglageImpose> tables, CancellationToken ct = default)
     {

@@ -17,13 +17,13 @@
     Clé des jetons (Jwt__Cle, même valeur que le principal : sans elle, bascule sans reconnexion, retrait et relais impossibles) : saisie
     MASQUÉE avant toute modification, contrôlée par son empreinte (-EmpreinteJetonPrincipal) ; différente : l'installation s'arrête sans rien
     toucher. Identique : enregistrée dans le fichier protégé des secrets du serveur (secrets-serveur.dat, DPAPI machine, droits limités au système,
-    aux administrateurs et au compte du service) par « Pharma.Api.exe --definir-secret Jwt:Cle » (valeur transmise par l'entrée standard) :
+    aux administrateurs et au compte du service) par « Tracodex.Api.exe --definir-secret Jwt:Cle » (valeur transmise par l'entrée standard) :
     jamais en variable d'environnement, jamais en argument, jamais dans un fichier lisible. Ce PC ne doit avoir AUCUNE session Windows d'employé
     (docs/mise-en-production.md, « Secrets du serveur »).
     Clé entre serveurs (InterServeurs__Cle, décision du 2026-11-29 : secret DISTINCT de la clé des jetons, qui signe les échanges entre les deux
     serveurs ; identique sur les deux) : même traitement, juste après la clé des jetons, contrôlée par son empreinte
-    (-EmpreinteCleInterServeursPrincipal, seconde ligne de « Pharma.Api.exe --empreinte-jeton » sur le principal) puis enregistrée par
-    « Pharma.Api.exe --definir-secret InterServeurs:Cle ». Sans ce paramètre (principal qui n'a pas encore la clé : transition), rien n'est
+    (-EmpreinteCleInterServeursPrincipal, seconde ligne de « Tracodex.Api.exe --empreinte-jeton » sur le principal) puis enregistrée par
+    « Tracodex.Api.exe --definir-secret InterServeurs:Cle ». Sans ce paramètre (principal qui n'a pas encore la clé : transition), rien n'est
     posé et la signature reste dérivée de la clé des jetons avec un avertissement au journal ; si le principal a la clé et pas ce PC, les deux
     serveurs ne se reconnaissent plus : poser la clé sur les deux avant de démarrer.
     -Essai : n'arrête rien, n'écrit rien ; contrôle et affiche ce qui serait fait.
@@ -39,12 +39,12 @@ param(
     [string]$PgBin           = "",
     [string]$ServicePg       = "",                     # vide : le service postgresql* de ce PC
     [string]$DossierDonnees  = "",                     # vide : data_directory du PostgreSQL de ce PC (lu dans le registre du service)
-    [string]$DossierApi      = "C:\Program Files\PharmaOfficine\Api",
-    [string]$ServiceApi      = "PharmaOfficine API",
+    [string]$DossierApi      = "C:\Program Files\Tracodex\Api",
+    [string]$ServiceApi      = "Tracodex API",
     [string]$FichierCle      = "",                     # export .pocle de la clé de scellement (clé USB du coffre)
-    [Parameter(Mandatory)] [string]$EmpreinteJetonPrincipal,   # 16 caractères, affichés sur le principal par « Pharma.Api.exe --empreinte-jeton »
-    [string]$EmpreinteCleInterServeursPrincipal = "",  # 16 caractères, seconde ligne de « Pharma.Api.exe --empreinte-jeton » sur le principal ; vide : transition (pas de clé entre serveurs)
-    [string]$CompteService   = "",                     # compte Windows du service de l'API s'il n'est pas LocalSystem (ex. « NT SERVICE\PharmaOfficine API »)
+    [Parameter(Mandatory)] [string]$EmpreinteJetonPrincipal,   # 16 caractères, affichés sur le principal par « Tracodex.Api.exe --empreinte-jeton »
+    [string]$EmpreinteCleInterServeursPrincipal = "",  # 16 caractères, seconde ligne de « Tracodex.Api.exe --empreinte-jeton » sur le principal ; vide : transition (pas de clé entre serveurs)
+    [string]$CompteService   = "",                     # compte Windows du service de l'API s'il n'est pas LocalSystem (ex. « NT SERVICE\Tracodex API »)
     [switch]$Essai
 )
 . (Join-Path $PSScriptRoot "commun.ps1")
@@ -66,7 +66,7 @@ if (-not $DossierDonnees) {
 if (-not $DossierDonnees) { throw "Dossier de données introuvable (préciser -DossierDonnees)." }
 $versionLocale = (& (Join-Path $PgBin "pg_basebackup.exe") --version) -replace '\D+(\d+).*', '$1'
 Write-Host "PostgreSQL local : service $ServicePg, données $DossierDonnees, pg_basebackup $versionLocale (pg_basebackup refuse une version majeure différente)."
-$exeApi = Join-Path $DossierApi "Pharma.Api.exe"
+$exeApi = Join-Path $DossierApi "Tracodex.Api.exe"
 if (-not (Test-Path $exeApi)) { Write-Warning "API introuvable ($exeApi) : installer l'API sur ce PC avec le même installateur que le principal." }
 else { Write-Host ("API de secours : version {0}" -f (Get-Item $exeApi).VersionInfo.FileVersion) }
 if ($FichierCle -and -not (Test-Path $FichierCle)) { throw "Fichier de clé introuvable : $FichierCle" }
@@ -81,8 +81,8 @@ else { Write-Warning "Aucune clé entre serveurs (InterServeurs__Cle) posée : l
 $horodatage = "{0:yyyyMMdd_HHmmss}" -f (Get-Date)
 $ancien = "{0}_avant_second_{1}" -f $DossierDonnees.TrimEnd('\'), $horodatage
 if ($Essai) {
-    Write-Etape $mode "Clé des jetons contrôlée (empreinte identique) puis enregistrée dans le fichier protégé des secrets (Pharma.Api.exe --definir-secret Jwt:Cle)."
-    if ($cleInterServeurs) { Write-Etape $mode "Clé entre serveurs contrôlée (empreinte identique) puis enregistrée dans le même fichier (Pharma.Api.exe --definir-secret InterServeurs:Cle)." }
+    Write-Etape $mode "Clé des jetons contrôlée (empreinte identique) puis enregistrée dans le fichier protégé des secrets (Tracodex.Api.exe --definir-secret Jwt:Cle)."
+    if ($cleInterServeurs) { Write-Etape $mode "Clé entre serveurs contrôlée (empreinte identique) puis enregistrée dans le même fichier (Tracodex.Api.exe --definir-secret InterServeurs:Cle)." }
     Write-Etape $mode "Service « $ServiceApi » arrêté, démarrage automatique et relance sur erreur (démarré à la fin si SecondServeur:AutreServeur est déjà réglé : voir le message final)."
     Write-Etape $mode "Service $ServicePg arrêté ; $DossierDonnees renommé en $ancien (gardé)."
     Write-Etape $mode "pg_basebackup -h $Principal -U $RoleReplication -S $Slot -X stream -R -D $DossierDonnees (mot de passe de $RoleReplication demandé) ; application_name=$Slot ajouté à primary_conninfo (réplication synchrone)."
@@ -101,14 +101,14 @@ if (-not (Test-Path $exeApi)) { throw "API introuvable ($exeApi) : installer l'A
 $argumentsSecret = @("--definir-secret", "Jwt:Cle")
 if ($CompteService) { $argumentsSecret += @("--compte-service", $CompteService) }
 $cleJetons | & $exeApi @argumentsSecret
-if ($LASTEXITCODE -ne 0) { throw "Clé des jetons non enregistrée (Pharma.Api.exe --definir-secret, code $LASTEXITCODE) : rien d'autre n'a été modifié." }
+if ($LASTEXITCODE -ne 0) { throw "Clé des jetons non enregistrée (Tracodex.Api.exe --definir-secret, code $LASTEXITCODE) : rien d'autre n'a été modifié." }
 $cleJetons = $null
 Write-Host "Clé des jetons enregistrée dans le fichier protégé des secrets (empreinte contrôlée)."
 if ($cleInterServeurs) {
     $argumentsInter = @("--definir-secret", "InterServeurs:Cle")
     if ($CompteService) { $argumentsInter += @("--compte-service", $CompteService) }
     $cleInterServeurs | & $exeApi @argumentsInter
-    if ($LASTEXITCODE -ne 0) { throw "Clé entre serveurs non enregistrée (Pharma.Api.exe --definir-secret, code $LASTEXITCODE) : rien d'autre n'a été modifié, sauf la clé des jetons déjà enregistrée." }
+    if ($LASTEXITCODE -ne 0) { throw "Clé entre serveurs non enregistrée (Tracodex.Api.exe --definir-secret, code $LASTEXITCODE) : rien d'autre n'a été modifié, sauf la clé des jetons déjà enregistrée." }
     $cleInterServeurs = $null
     Write-Host "Clé entre serveurs enregistrée dans le fichier protégé des secrets (empreinte contrôlée)."
 }

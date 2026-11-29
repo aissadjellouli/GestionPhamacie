@@ -10,7 +10,7 @@ namespace Pharma.Cloud.Api.Reglages;
 
 /// <summary>
 /// Commandes d'administration des réglages mutualisés (lot M6, docs/conception-synchronisation.md § 16 bis). Tout passe par les fonctions
-/// d'administration du script central 010, avec la connexion du propriétaire (PHARMA_CLOUD_ADMIN_CONNEXION) : jamais par pharma_cloud_api.
+/// d'administration du script central 010, avec la connexion du propriétaire (TRACODEX_CENTRAL_ADMIN_CONNEXION) : jamais par pharma_cloud_api.
 /// Erreurs : exception ArgumentException ou InvalidOperationException (message en français) ; refus de la confirmation : code 1.
 /// </summary>
 public sealed class AdministrationReglages(Func<NpgsqlDataSource> connexion, TextWriter sortie, TextWriter erreur, TextReader entree,

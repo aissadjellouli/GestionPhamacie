@@ -303,7 +303,7 @@ public sealed class EnvoiCodeSuperAdmin(
         string texte, CancellationToken ct, bool canalUnique = false)
     {
         if (!parSms && !parEmail)
-            throw new RegleMetierException("Ce compte n'a aucun canal vérifié : recréez-le avec Pharma.Api.exe --super-admin.");
+            throw new RegleMetierException("Ce compte n'a aucun canal vérifié : recréez-le avec Tracodex.Api.exe --super-admin.");
         var enBase = await ReglagesBaseAsync(ct);
         string? nomOfficine = null;
         if (parEmail && pharmacie is not null)
@@ -452,12 +452,12 @@ public sealed class DemanderValidationSuperAdmin(
         var code = ValidationsSuperAdmin.NouveauCode();
         // Le même code part par SMS et par e-mail ; un seul canal suffit
         var resultat = await envoi.EnvoyerAsync(compte, null,
-            $"PharmaOfficine : code {code} pour {libelle}. Valable 5 min. Ne le donnez a personne.", ct);
+            $"Tracodex : code {code} pour {libelle}. Valable 5 min. Ne le donnez a personne.", ct);
         return etat.Enregistrer(action, code, resultat);
     }
 }
 
-/// <summary>Création du compte sur le PC serveur (commande Pharma.Api.exe --super-admin) : au moins un canal (téléphone ou e-mail), déjà vérifié par l'appelant.</summary>
+/// <summary>Création du compte sur le PC serveur (commande Tracodex.Api.exe --super-admin) : au moins un canal (téléphone ou e-mail), déjà vérifié par l'appelant.</summary>
 public sealed class CreerCompteSuperAdmin(ICompteSuperAdmin comptes, Administration.IHacheurMotDePasse hacheur)
 {
     public const int LongueurMin = 12;

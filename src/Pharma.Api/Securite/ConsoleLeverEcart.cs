@@ -6,8 +6,8 @@ using Pharma.Application.SecondServeur;
 namespace Pharma.Api.Securite;
 
 /// <summary>
-/// Levée d'un faux positif « serveur écarté », sur le PC de ce serveur : Pharma.Api.exe --lever-ecart [--identifiant X] [--motif "texte"]
-/// (le serveur ne démarre pas). Réservée à un compte titulaire (identifiant et mot de passe contrôlés) ; motif obligatoire (10 caractères
+/// Levée d'un faux positif « serveur écarté », sur le PC de ce serveur : Tracodex.Api.exe --lever-ecart [--identifiant X] [--motif "texte"]
+/// (le serveur ne démarre pas). Refusée si l'autre serveur est encore principal avec une timeline plus grande, sauf --forcer (Q12, notée au journal). Réservée à un compte titulaire (identifiant et mot de passe contrôlés) ; motif obligatoire (10 caractères
 /// au moins) ; la levée est écrite dans serveur_ecarte (qui l'a levée, quand, pourquoi) et au journal des actions. L'API déjà en marche
 /// rend la main à son prochain passage de surveillance (30 s). Journal du serveur : numéro de compte seulement, jamais le motif.
 /// </summary>
@@ -28,7 +28,8 @@ public static class ConsoleLeverEcart
         try
         {
             var depot = sp.GetRequiredService<IEcartsDepot>();
-            if (await depot.LireActifAsync() is null)
+            var actif = await depot.LireActifAsync();
+            if (actif is null)
                 return Echec("Aucun écart actif sur ce serveur : rien à lever (un état « deux serveurs à égalité » ne se lève que par un redémarrage de l'API).");
 
             var identifiant = Option(args, "--identifiant") ?? Lire("Identifiant du titulaire : ");
@@ -41,6 +42,13 @@ public static class ConsoleLeverEcart
             if (!await sp.GetRequiredService<Pharma.Infrastructure.Securite.PermissionService>().EstTitulaireAsync(compte.Id))
                 return Echec("Seul un compte titulaire peut lever un serveur écarté : rien n'a été modifié.");
 
+            var forcer = args.Contains(RefusLeveeEcart.OptionForcer);
+            var releves = sp.GetRequiredService<IReleveServeurs>();
+            var constat = RefusLeveeEcart.Evaluer(await releves.LocalAsync(), await releves.AutreAsync(), actif.TimelineLocale);
+            if (RefusLeveeEcart.Refuse(constat, forcer)) return Echec(RefusLeveeEcart.MessageRefus + " Rien n'a été modifié.");
+            if (constat == RefusLeveeEcart.Constat.AutreNonVerifie)
+                Console.WriteLine("Attention : l'état de l'autre serveur n'a pas pu être vérifié (injoignable ou illisible).");
+
             var motif = (Option(args, "--motif") ?? Lire("Motif de la levée (obligatoire, ce que vous avez vérifié) : ")).Trim();
             if (motif.Length < LongueurMotifMin)
                 return Echec($"Motif obligatoire ({LongueurMotifMin} caractères au moins) : rien n'a été modifié.");
@@ -52,7 +60,7 @@ public static class ConsoleLeverEcart
             try
             {
                 await sp.GetRequiredService<IJournal>().EcrireAsync(compte.Id, Action, "serveur_ecarte", null,
-                    new Dictionary<string, object?> { ["motif"] = motif }, null);
+                    new Dictionary<string, object?> { ["motif"] = motif, ["forcee"] = forcer && constat == RefusLeveeEcart.Constat.AutreEncorePrincipal }, null);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

@@ -4,7 +4,7 @@ using Pharma.Domain.Commun;
 namespace Pharma.Application.Ged;
 
 /// <summary>
-/// Gestion électronique des documents : un dossier du serveur (par défaut C:\ProgramData\PharmaOfficine\GED) qui regroupe
+/// Gestion électronique des documents : un dossier du serveur (par défaut C:\ProgramData\Tracodex\GED) qui regroupe
 /// les ordonnances scannées, les fichiers Chifa, une copie des sauvegardes de la base, et les documents produits par les postes
 /// (factures, rapports, clôtures…), rangés par type.
 /// RetentionSauvegardesJours : durée de conservation par défaut de la copie des sauvegardes (réglage Ged:RetentionSauvegardesJours),

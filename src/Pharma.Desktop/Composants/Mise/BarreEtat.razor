@@ -9,6 +9,7 @@
 @inject ImprimanteTickets Tickets
 @inject IJSRuntime JS
 @inject EcouteCaisse Ecoute
+@inject GardesDuPoste GardesPoste
 
 @* Barre d'état en bas de la fenêtre (charte graphique, « Barre d'état », maquette validée le 2026-11-21). Fixes, toujours affichés : liaison
    au serveur, poste et vendeur connecté, date et heure (version dans l'infobulle). Ponctuelles, au centre, seulement s'il y a une
@@ -170,6 +171,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
     private EtatLiaisonsPosteDto? liaisons;
     private CompteursBarreDto? compteurs;
     private int? secondesAvantDeconnexion;
+    private RappelGardeDto? garde;   // lot RSG : garde de l'officine aujourd'hui ou demain (lecture du jour gardée au serveur de l'officine)
 
     // Pastilles recalculées à chaque rendu (état du serveur, du poste, droits de l'employé connecté)
     private AffichageBarre affichage = new([], []);
@@ -188,7 +190,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
         var connecte = Session.EstConnecte;
         affichage = PastillesBarre.Calculer(new EtatBarre(serveurJoignable == true && connecte, maintenant, Session.A,
             connecte ? etat : null, connecte ? liaisons : null, connecte ? compteurs : null, connecte ? secondesAvantDeconnexion : null,
-            Tickets.DerniereErreur, connecte ? message : null));
+            Tickets.DerniereErreur, connecte ? message : null, connecte ? garde : null));
         if (!affichage.Regroupe) listeOuverte = false;
         if (!connecte || message is null) messageOuvert = false;
     }
@@ -360,10 +362,13 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
                 // Message du titulaire à distance : même rythme ; une erreur de lecture garde le message connu (pas de clignotement)
                 var (mc, erreurMessageLu) = await Api.MessageCentralAsync();
                 if (erreurMessageLu is null) message = mc;
+                // Rappel de garde (lot RSG) : lu au serveur de l'officine (mémoire, jamais le central) ; sans lecture, aucune pastille
+                await GardesPoste.ChargerAsync();
+                garde = GardesPoste.Rappel;
             }
         }
         if (!Session.EstConnecte) (etat, attenteSync, liaisons, compteurs) = (null, null, null, null);
-        if (!Session.EstConnecte) message = null;
+        if (!Session.EstConnecte) (message, garde) = (null, null);
         secondesAvantDeconnexion = await SecondesAvantDeconnexionAsync();
     }
 

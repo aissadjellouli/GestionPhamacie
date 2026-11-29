@@ -19,7 +19,7 @@ public sealed record ReglageEnvoiCodes(string Canal, string? Serveur, int? Port,
 ///   - courriel : e-mail à l'adresse du compte ; sms : SMS (aucun fournisseur : refus clair, noté au journal) ; les_deux : e-mail
 ///     ET SMS (le SMS indisponible n'empêche pas l'e-mail).
 ///   - Réglage incomplet ou illisible (mot de passe non déchiffrable, dossier des clés absent) : repli (fichier en développement ;
-///     en production, variables PHARMA_CLOUD_SMTP_* si elles sont complètes, comme avant le lot S7.6), sinon refus clair.
+///     en production, variables TRACODEX_CENTRAL_SMTP_* si elles sont complètes, comme avant le lot S7.6), sinon refus clair.
 /// </summary>
 public sealed class ChoixEnvoiCodes
 {

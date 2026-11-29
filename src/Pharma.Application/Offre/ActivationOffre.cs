@@ -77,7 +77,7 @@ public sealed record ActivationOffre(Guid Officine, string Nif, DateTime EmiseLe
 /// <summary>Code d'activation refusé : signature fausse, format illisible, contenu hors limites.</summary>
 public sealed class ActivationInvalideException(string message) : Exception(message);
 
-/// <summary>Lecture et écriture du code d'activation (format PO1). La signature n'est faite que par l'outil de l'éditeur (Pharma.Editeur).</summary>
+/// <summary>Lecture et écriture du code d'activation (format PO1). La signature n'est faite que par l'outil de l'éditeur (Tracodex.Editeur).</summary>
 public static class CodeActivation
 {
     public const string Prefixe = "PO1";
@@ -202,7 +202,7 @@ public static class CodeActivation
 
 /// <summary>
 /// Clés publiques de l'éditeur (SubjectPublicKeyInfo, base64), intégrées au programme : elles ne se règlent ni dans la base ni dans un
-/// fichier de configuration (sinon une pharmacie pourrait y mettre la sienne). Générées par « Pharma.Editeur generer-cle » ; les clés
+/// fichier de configuration (sinon une pharmacie pourrait y mettre la sienne). Générées par « Tracodex.Editeur generer-cle » ; les clés
 /// privées restent chez l'éditeur (fichiers chiffrés par mot de passe, hors de tout dépôt). Deux clés (« go clé de secours », 2026-11-26) :
 /// la principale signe ; la clé de secours (autre fichier, autre mot de passe, rangée ailleurs) sert si la principale est perdue ou volée,
 /// sans nouvelle version du programme ni retour des pharmacies à l'offre de base. Une clé volée est retirée de la liste à la version

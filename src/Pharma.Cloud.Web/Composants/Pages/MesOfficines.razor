@@ -37,11 +37,20 @@
                 <span aria-hidden="true"> · </span>
                 <a class="lien" href="@($"mes-officines/{Table.Valeur(ligne, "id")}/ordres")">Ordres</a>
             }
+            @if (Table.Valeur(ligne, "droits") is string r && r.Split(',').Contains("reseaux"))
+            {
+                <span aria-hidden="true"> · </span>
+                <a class="lien" href="@($"mes-officines/{Table.Valeur(ligne, "id")}/gardes")">Gardes</a>
+            }
             @* Script central 038 : le titulaire retire lui-même une officine (nom ressaisi, code de confirmation) *@
             <span aria-hidden="true"> · </span>
             <a class="lien" href="@($"mes-officines/{Table.Valeur(ligne, "id")}/retirer")">Retirer</a>
         </Action>
     </TableauEcran>
+    @if (ResponsableDeZone)
+    {
+        <p class="pied-page">Vous êtes responsable de zone : <a class="lien" href="gardes">saisir le tableau des pharmacies de garde de votre zone</a>.</p>
+    }
     <p class="pied-page">« En retard » : officine active sans lot ni certificat reçu depuis 24 heures. Chaque ouverture est notée au journal des accès.
         Les droits (« ordres à distance », « réseaux d'officines »…) ne s'accordent (et ne se retirent) que depuis le poste de l'officine, rubrique Accès à distance ;
         « Retirer » coupe l'accès de votre compte tout de suite.</p>
@@ -53,6 +62,8 @@
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
+    // Script central 063 : compte désigné responsable de zone par l'éditeur (lien vers le tableau de garde de sa zone)
+    private bool ResponsableDeZone { get; set; }
     private IReadOnlyList<ResumeOfficine> Officines { get; set; } = [];
     private IReadOnlyList<ActionAFaire> Actions => AFaire.Calculer(Officines);
 
@@ -60,6 +71,7 @@
     {
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         Table = await Depot.TitulaireOfficinesAsync(jeton, Contexte.RequestAborted);
+        ResponsableDeZone = (await Depot.GardeAccesAsync(jeton, Contexte.RequestAborted)).Autorise;
         // Sans officine rattachée, rien à résumer (l'état vide du tableau dit quoi faire)
         if (Table.Lignes.Count > 0)
             Officines = AFaire.Lire(await Depot.TitulaireReseauxResumeAsync(jeton, Contexte.RequestAborted));

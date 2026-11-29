@@ -55,18 +55,18 @@
 #>
 param(
     [Parameter(Mandatory)] [string]$Source,            # \\<principal>\<partage> de la GED (lecture seule) ; un chemin local sert aux essais
-    [string]$Destination            = "",              # GED locale ; vide : Ged__Dossier de la machine, sinon C:\ProgramData\PharmaOfficine\GED
+    [string]$Destination            = "",              # GED locale ; vide : Ged__Dossier de la machine, sinon C:\ProgramData\Tracodex\GED
     [string]$SourceOrdonnances      = "",              # seulement si Ordonnances__Dossier sort de la GED sur le principal
     [string]$DestinationOrdonnances = "",              # idem, dossier local correspondant
-    [string]$DossierJournaux        = "",              # vide : C:\ProgramData\PharmaOfficine\Journaux\Copie-GED
+    [string]$DossierJournaux        = "",              # vide : C:\ProgramData\Tracodex\Journaux\Copie-GED
     [int]   $Tentatives             = 3,               # nouvelles tentatives par fichier (robocopy /R)
     [int]   $AttenteSecondes        = 10,              # attente entre deux tentatives (robocopy /W)
     [string]$Compte                 = "PharmaGedCopie",
-    [string]$NomTache               = "PharmaOfficine copie de la GED (2e serveur)",
+    [string]$NomTache               = "Tracodex copie de la GED (2e serveur)",
     [int]   $ToutesLesMinutes       = 0,               # 0 : réglage de l'application ; 1 à 60 : impose N (essais seulement)
     [string]$HoteBase               = "localhost",     # base de CE serveur (copie répliquée du principal), lue en lecture seule
     [int]   $PortBase               = 5432,
-    [string]$Base                   = "pharmacie",
+    [string]$Base                   = "tracodex",
     [string]$CompteLecture          = "pharma_ged_lecture",
     [string]$PgBin                  = "",
     [switch]$Maintenant,                               # copie tout de suite, sans regarder la dernière copie ni le réglage
@@ -77,7 +77,7 @@ param(
 . (Join-Path $PSScriptRoot "commun.ps1")
 
 $mode = if ($Essai) { "[ESSAI : rien n'est modifié] " } else { "" }
-if (-not $DossierJournaux) { $DossierJournaux = Join-Path $env:ProgramData "PharmaOfficine\Journaux\Copie-GED" }
+if (-not $DossierJournaux) { $DossierJournaux = Get-DossierProduit $env:ProgramData "Journaux\Copie-GED" }
 $MinutesParDefaut = 5
 $ToleranceSecondes = 20
 $fichierEtat = Join-Path $DossierJournaux "derniere-copie-ged.txt"
@@ -185,7 +185,7 @@ if ([bool]$SourceOrdonnances -ne [bool]$DestinationOrdonnances) { Refuser "-Sour
 if (-not $Destination) {
     $Destination = [Environment]::GetEnvironmentVariable("Ged__Dossier", "Machine")
     if (-not $Destination) { $Destination = $env:Ged__Dossier }
-    if (-not $Destination) { $Destination = Join-Path $env:ProgramData "PharmaOfficine\GED" }
+    if (-not $Destination) { $Destination = Get-DossierProduit $env:ProgramData "GED" }
 }
 $Source = Normaliser $Source "Source"
 $Destination = Normaliser $Destination "Destination"
@@ -311,7 +311,7 @@ foreach ($p in $paires) {
     }
 }
 
-$serviceApi = Get-Service "PharmaOfficine API" -ErrorAction SilentlyContinue
+$serviceApi = Get-Service "Tracodex API" -ErrorAction SilentlyContinue
 if ($serviceApi -and $serviceApi.Status -eq "Running") {
     Write-Warning "Le service de l'API tourne sur ce serveur : ce serveur est-il bien celui qui doit RECEVOIR la GED ? (sans suppression : rien n'est perdu)."
 }

@@ -401,7 +401,31 @@ public sealed record ReseauEntraidePosteDto(string Intitule, bool Prive, int Mem
 public sealed record ReponseMesReseauxDto(int? CharteVersion, int? CharteSigneeVersion, bool GroupeConfirme, int AutresOfficines, int AutresConfirmees,
     int DemandesEnAttente, int VotesEnAttente, List<ReseauDefautPosteDto> Defaut, List<ReseauEntraidePosteDto> Entraide);
 
+// ---- Recherche dans les réseaux par défaut et d'entraide, orientation des patients (lot RS4, script central 062) ----
+/// <summary>API centrale, POST /api/v1/reseau/zone : réseau (« defaut:national|region|wilaya|daira|commune » ou « entraide:&lt;uuid&gt; »), produit
+/// (n° d'enregistrement et code-barres de l'officine qui cherche) et quantité souhaitée (1 à 20). L'officine est celle du certificat client.</summary>
+public sealed record DemandeReseauZoneDto(string Reseau, string? NumEnregistrement, string? CodeBarre, int Quantite);
+/// <summary>Une officine qui PEUT fournir la quantité (réponse oui/non : jamais une quantité réelle, jamais un prix ni un fournisseur).
+/// Zone : niveau commun avec l'officine qui cherche (commune, daira, wilaya, region, national) ; DistanceKm : entre les centres des communes, si connue.</summary>
+public sealed record OfficineZoneDto(string Nom, string? Telephone, string? Adresse, string? WilayaCode, string? Commune, string Zone, decimal? DistanceKm, DateTimeOffset? MajLe);
+/// <summary>Statut : ok (Officines peut être vide : personne ne peut fournir), indisponible_rs4 (interrupteur de l'éditeur faux : rien n'est lu),
+/// reseau_inconnu, non_adherent, charte, suspendu, produit_sans_cle, quantite_invalide, limite, rafale, essais, produit_exclu.</summary>
+public sealed record ReponseReseauZoneDto(string Statut, List<OfficineZoneDto> Officines);
+/// <summary>Réseau dans lequel l'officine peut chercher : clé (« defaut:commune », « entraide:&lt;uuid&gt; »), libellé, Pret (cercle activé et charte signée).</summary>
+public sealed record ReseauRechercheDto(string Reseau, string Libelle, bool Pret);
+/// <summary>API centrale, GET /api/v1/reseau/zone/etat : interrupteur « RS4 activé » ; Reseaux vide quand il est faux.</summary>
+public sealed record EtatReseauZoneDto(bool Actif, List<ReseauRechercheDto> Reseaux);
+
 // ---- Référentiels proposés par le serveur central (lot RS3d, script local 183, central 051) ----
 /// <summary>API centrale, POST /api/v1/referentiels/empreintes : réponse à l'envoi des empreintes des référentiels géographiques (format
 /// empreintes-v1, données publiques seulement). Statut : ok (Ecarts = écarts recalculés), format, trop_tot (une réception par heure).</summary>
 public sealed record ReponseEmpreintesReferentielsDto(string Statut, int Ecarts);
+
+// ---- Pharmacies de garde sur le poste (lot RSG, script central 063) ----
+/// <summary>Pharmacie de garde du jour dans la zone de l'officine (ZoneNiveau : commune ou wilaya) : informations publiques ; Moi : c'est l'officine du certificat.</summary>
+public sealed record GardeJourCentralDto(string ZoneNiveau, string Nom, string? Adresse, string? Telephone, string Type, DateTimeOffset Debut, DateTimeOffset Fin,
+    bool Confirmee, bool Moi);
+/// <summary>Garde à venir de l'officine du certificat ; Confirmee : le titulaire l'a confirmée au central.</summary>
+public sealed record GardeMienneCentralDto(string ZoneNiveau, string Type, DateTimeOffset Debut, DateTimeOffset Fin, bool Confirmee);
+/// <summary>API centrale, GET /api/v1/gardes : gardes du jour de la zone de l'officine du certificat et gardes à venir de l'officine (lecture seule).</summary>
+public sealed record ReponseGardesCentralDto(List<GardeJourCentralDto> Jour, List<GardeMienneCentralDto> Mes);

@@ -15,6 +15,14 @@
   <ItemGroup>
     <ProjectReference Include="..\Pharma.Application\Pharma.Application.csproj" />
   </ItemGroup>
+  <PropertyGroup>
+    <!-- Pharma.Shared est interdit à l'infrastructure (DependancesTests) : NomsProduit.cs y est compilé en copie INTERNE, pour résoudre le dossier
+         de données Tracodex / PharmaOfficine. Les avertissements de cette copie sont versés au journal par DossiersDonnees.ViderAvertissements. -->
+    <DefineConstants>$(DefineConstants);NOMS_PRODUIT_INTERNE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Pharma.Shared\NomsProduit.cs" Link="Systeme\NomsProduit.cs" />
+  </ItemGroup>
   <ItemGroup>
     <!-- Logo imprimé en tête des documents PDF -->
     <EmbeddedResource Include="Impression\Ressources\logo.png" LogicalName="Pharma.Logo.png" />

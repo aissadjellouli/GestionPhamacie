@@ -118,7 +118,7 @@ public class DepartEnvoiMotDePasseTests
 
         var (reglages, manque) = ReglagesSmtpCentral.Lire(v => v == "PHARMA_CLOUD_SMTP_MOT_DE_PASSE" ? null : variables.GetValueOrDefault(v));
         Assert.Null(reglages);
-        Assert.Contains("PHARMA_CLOUD_SMTP_MOT_DE_PASSE", manque);
+        Assert.Contains("TRACODEX_CENTRAL_SMTP_MOT_DE_PASSE", manque);
         Assert.Null(ReglagesSmtpCentral.Lire(v => v == "PHARMA_CLOUD_SMTP_PORT" ? "abc" : variables.GetValueOrDefault(v)).Reglages);
         var (_, motDePasseSeul) = ReglagesSmtpCentral.Lire(v => v == "PHARMA_CLOUD_SMTP_PORT" ? "0" : variables.GetValueOrDefault(v));
         Assert.DoesNotContain("secret-smtp-factice", motDePasseSeul);

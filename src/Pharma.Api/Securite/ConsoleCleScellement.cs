@@ -6,8 +6,8 @@ namespace Pharma.Api.Securite;
 
 /// <summary>
 /// Clé de scellement sur le 2e serveur, en ligne de commande (l'API de secours ne sert pas tant que sa base est en lecture seule) :
-///   Pharma.Api.exe --importer-cle &lt;fichier .pocle&gt; [--remplacer]  : mot de passe tapé par le titulaire, clé rechiffrée DPAPI machine ;
-///   Pharma.Api.exe --empreinte-cle                                 : empreinte publique de la clé de ce PC (à comparer au principal).
+///   Tracodex.Api.exe --importer-cle &lt;fichier .pocle&gt; [--remplacer]  : mot de passe tapé par le titulaire, clé rechiffrée DPAPI machine ;
+///   Tracodex.Api.exe --empreinte-cle                                 : empreinte publique de la clé de ce PC (à comparer au principal).
 /// Journal du serveur : empreinte seulement, jamais la clé ni le mot de passe.
 /// </summary>
 public static class ConsoleCleScellement
@@ -36,7 +36,7 @@ public static class ConsoleCleScellement
             var i = Array.IndexOf(args, ArgumentImport);
             var fichier = i + 1 < args.Length ? args[i + 1] : "";
             if (fichier.Length == 0 || fichier.StartsWith("--", StringComparison.Ordinal) || !File.Exists(fichier))
-                return Echec("Indiquez le fichier d'export de la clé : Pharma.Api.exe --importer-cle E:\\cle-scellement-….pocle");
+                return Echec("Indiquez le fichier d'export de la clé : Tracodex.Api.exe --importer-cle E:\\cle-scellement-….pocle");
             var motDePasse = LireSecret("Mot de passe du fichier de clé (choisi par le titulaire à l'export) : ");
             using var portee = services.CreateScope();
             var r = portee.ServiceProvider.GetRequiredService<ImporterCleScellement>().Executer(File.ReadAllBytes(fichier), motDePasse, args.Contains("--remplacer"));

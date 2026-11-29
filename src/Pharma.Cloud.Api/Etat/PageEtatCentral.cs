@@ -9,13 +9,13 @@ public sealed record ReglagePageEtat(IPAddress Adresse, int Port, string Connexi
 /// <summary>
 /// Page d'état du central, OUTIL DE DÉVELOPPEMENT (pas un écran S7) : second serveur web SÉPARÉ, dans le même processus que le
 /// serveur central, en HTTP sur 127.0.0.1 seulement (Cloud:PortPageEtat, 5092 par défaut). Démarré seulement si l'environnement
-/// est Development ET Cloud:PageEtat vaut true ET PHARMA_CLOUD_ETAT_CONNEXION est posée (rôle pharma_cloud_etat, script 029).
+/// est Development ET Cloud:PageEtat vaut true ET TRACODEX_CENTRAL_ETAT_CONNEXION (ou l'ancienne PHARMA_CLOUD_ETAT_CONNEXION) est posée (rôle pharma_cloud_etat, script 029).
 /// Deux routes en lecture (GET / et GET /etat.json), aucune route /api/v1, aucune écriture. Le serveur principal (5090, mTLS)
 /// n'en dépend pas : un refus ou un échec de la page est journalisé et le central démarre quand même.
 /// </summary>
 public static class PageEtatCentral
 {
-    public const string VariableConnexion = "PHARMA_CLOUD_ETAT_CONNEXION";
+    public const string VariableConnexion = "TRACODEX_CENTRAL_ETAT_CONNEXION";
     public const int PortParDefaut = 5092;
 
     /// <summary>
