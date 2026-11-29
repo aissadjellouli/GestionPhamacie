@@ -27,7 +27,7 @@
 -- Réexécutable : rien n'est dupliqué ni écrasé (ON CONFLICT / NOT EXISTS).
 -- La nomenclature nationale s'importe ensuite dans Administration › Nomenclature
 -- (fichier database/data/NOMENCLATURE NATIONALE - VERSION ….xlsx).
--- Valeurs identiques à celles posées par les scripts 001 à 177 (177 : aucune valeur de référentiel, heure de reprise des ventes en attente ; 176 : aucune valeur de référentiel, colonnes de réservation des ventes en attente reprises ; 175 : aucune valeur de référentiel, la remise sur un médicament compte de nouveau au contrôle interne ; 174 : réglage parametre_postes en mode « exige » (défaut du schéma, posé par INSERT … DEFAULT VALUES), preuve des postes toujours exigée ; 173 : aucune valeur de référentiel, une remise de 0 DA ne compte plus au contrôle interne ; 172 : classement sync_table de activation_offre (jamais), aucune activation : offre de base ; 171 : liste des taux de TVA (0 % « Exonéré », 19 % « Taux normal »), taux par défaut Médicament 0 % et Parapharmacie 19 %, classement sync_table de taux_tva et taux_tva_categorie (jamais) ; 170 : classement sync_table de remboursement_anticipe_pret (montante) ; 169 : aucune valeur de référentiel, contenance des produits remplie depuis la nomenclature (contenant seul, pilulier) ; 168 : aucune valeur de référentiel, réception en attente abandonnée par un autre employé au contrôle interne ; 167 : réglage parametre_postes (une ligne, défauts du schéma) et classement sync_table de poste_autorise et parametre_postes (jamais) ; 166 : classement sync_table de bascule_decision (jamais) ; 165 : classement sync_table de presence_poste (jamais) ; 164 : classement sync_table de bascule_promotion et bascule_saut (jamais) ; 163 : classement sync_table de serveur_ecarte (jamais) ; 162 : déconnexion après inactivité : défaut de colonne 15 minutes, posé par INSERT … DEFAULT VALUES ; 161 : aucune valeur de référentiel, index des clés étrangères ; 160 : aucune valeur de référentiel, message du titulaire à distance affiché sur les postes ; 159 : aucune valeur de référentiel, retour d'une vente régularisée « rendu au patient » ; 158 : aucune valeur de référentiel, retour d'une vente régularisée à la charge du patient et dettes du patient ; 157 : aucune valeur de référentiel, rapprochement d'un volet après un retour ; 156 : aucune valeur de référentiel, réglage des tâches laissées au poste : défaut de colonne « chiffre », posé par INSERT … DEFAULT VALUES ; 155 : aucune valeur de référentiel, retour partiel en tiers payant ; 154 : catégorie « parapharmacie » « Parapharmacie (à préciser) » ; 153 : règle d'alerte « traitement_en_cours » ; valeurs de départ
+-- Valeurs identiques à celles posées par les scripts 001 à 178 (178 : droit reseau.regler, classement sync_table de reseau_adhesion (montante, clé cercle) et ses trois cercles inactifs ; 177 : aucune valeur de référentiel, heure de reprise des ventes en attente ; 176 : aucune valeur de référentiel, colonnes de réservation des ventes en attente reprises ; 175 : aucune valeur de référentiel, la remise sur un médicament compte de nouveau au contrôle interne ; 174 : réglage parametre_postes en mode « exige » (défaut du schéma, posé par INSERT … DEFAULT VALUES), preuve des postes toujours exigée ; 173 : aucune valeur de référentiel, une remise de 0 DA ne compte plus au contrôle interne ; 172 : classement sync_table de activation_offre (jamais), aucune activation : offre de base ; 171 : liste des taux de TVA (0 % « Exonéré », 19 % « Taux normal »), taux par défaut Médicament 0 % et Parapharmacie 19 %, classement sync_table de taux_tva et taux_tva_categorie (jamais) ; 170 : classement sync_table de remboursement_anticipe_pret (montante) ; 169 : aucune valeur de référentiel, contenance des produits remplie depuis la nomenclature (contenant seul, pilulier) ; 168 : aucune valeur de référentiel, réception en attente abandonnée par un autre employé au contrôle interne ; 167 : réglage parametre_postes (une ligne, défauts du schéma) et classement sync_table de poste_autorise et parametre_postes (jamais) ; 166 : classement sync_table de bascule_decision (jamais) ; 165 : classement sync_table de presence_poste (jamais) ; 164 : classement sync_table de bascule_promotion et bascule_saut (jamais) ; 163 : classement sync_table de serveur_ecarte (jamais) ; 162 : déconnexion après inactivité : défaut de colonne 15 minutes, posé par INSERT … DEFAULT VALUES ; 161 : aucune valeur de référentiel, index des clés étrangères ; 160 : aucune valeur de référentiel, message du titulaire à distance affiché sur les postes ; 159 : aucune valeur de référentiel, retour d'une vente régularisée « rendu au patient » ; 158 : aucune valeur de référentiel, retour d'une vente régularisée à la charge du patient et dettes du patient ; 157 : aucune valeur de référentiel, rapprochement d'un volet après un retour ; 156 : aucune valeur de référentiel, réglage des tâches laissées au poste : défaut de colonne « chiffre », posé par INSERT … DEFAULT VALUES ; 155 : aucune valeur de référentiel, retour partiel en tiers payant ; 154 : catégorie « parapharmacie » « Parapharmacie (à préciser) » ; 153 : règle d'alerte « traitement_en_cours » ; valeurs de départ
 -- des autres règles changées seulement sur une base où elles existent et n'ont jamais été modifiées, l'init n'en sème pas ;
 -- 152 n'ajoute aucune donnée de référence ; 151 : classement sync_table de integrite_prise_acte (montante), compteur_ticket_saut et sync_declaration_epoque (jamais) ; 095, 098, 099, 132, 134, 137, 138, 139, 142, 143, 148, 149 et 150 n'ajoutent aucune donnée de référence ; 141 : les 11 lignes de reglage_mutualise (mode local, aucun modèle) et le classement sync_table de reglage_mutualise ; 144 : classement sync_table de compteur_ticket (montante) ; 145 : classement de sync_ordre_recu (jamais) et sync_ordre_resultat (montante) ; 146 : classement de commande_ordre_central (jamais) ; 147 : chifa_code_produit et produit_indication passées montantes ; 140 : droit « sync.suivre » (titulaire) ; 096 : motifs du tiroir avec effet
 -- et détail, « Dépôt ou retrait d'espèces » désactivé ; 097 : motifs de la liste
@@ -112,6 +112,7 @@ INSERT INTO permission (code, module, libelle, sensible) VALUES
     ('admin.utilisateurs', 'Administration', 'Gérer les utilisateurs et les droits', true),
     ('reprise.doublons', 'Administration', 'Valider les doublons d''import', true),
     ('sync.suivre', 'Administration', 'Voir le bandeau de synchronisation', false),
+    ('reseau.regler', 'Administration', 'Régler la localisation de la pharmacie et le partage du stock avec le réseau d''officines', true),
     ('caisse.annuler_vente', 'Caisse', 'Annuler une vente validée', true),
     ('caisse.cloturer', 'Caisse', 'Faire la relève et clôturer la caisse', true),
     ('caisse.ouvrir_tiroir', 'Caisse', 'Ouvrir le tiroir sans vente', true),
@@ -163,6 +164,7 @@ SELECT r.id, d.permission FROM (VALUES
     ('titulaire', 'admin.utilisateurs'),
     ('titulaire', 'reprise.doublons'),
     ('titulaire', 'sync.suivre'),
+    ('titulaire', 'reseau.regler'),
     ('titulaire', 'caisse.annuler_vente'),
     ('titulaire', 'caisse.cloturer'),
     ('titulaire', 'caisse.ouvrir_tiroir'),
@@ -513,6 +515,7 @@ INSERT INTO sync_table (nom_table, sens, cle_colonnes, colonnes_exclues, colonne
     ('remise_automatique', 'bidirectionnelle', '{id}', '{}', '{}', '{motif}', false, NULL),
     ('remise_cheque_paiement', 'montante', '{remise_id,paiement_id}', '{}', '{}', '{}', false, NULL),
     ('remise_cheques', 'montante', '{id}', '{}', '{}', '{}', false, NULL),
+    ('reseau_adhesion', 'montante', '{cercle}', '{}', '{}', '{}', false, 'Adhésion au réseau d''officines et restrictions du partage du stock, script 178'),
     ('retour_client', 'montante', '{id}', '{}', '{}', '{motif,motif_texte}', false, NULL),
     ('retour_client_ligne', 'montante', '{id}', '{}', '{}', '{}', false, NULL),
     ('retour_fournisseur', 'montante', '{id}', '{}', '{}', '{motif}', false, NULL),
@@ -629,6 +632,13 @@ INSERT INTO surveillance_replication (id) VALUES (1) ON CONFLICT (id) DO NOTHING
 
 -- 120 : sérialisation (connecteur factice) et identifiants d'application GS1 reconnus
 INSERT INTO parametre_serialisation DEFAULT VALUES ON CONFLICT (id) DO NOTHING;
+-- 178 : réseau d'officines, trois cercles inactifs (groupe du titulaire sans restriction ; réseaux d'entraide et zone en oui/non contrôlé)
+INSERT INTO reseau_adhesion (cercle, actif, niveau, exclure_psychotropes, exclure_sensibles, plafond_boites, reserve_boites, recherches_jour) VALUES
+    ('groupe', false, 'quantite', false, false, NULL, 0, NULL),
+    ('sous_reseaux', false, 'oui_non', true, true, 5, NULL, 50),
+    ('zone', false, 'oui_non', true, true, 5, NULL, 50)
+ON CONFLICT (cercle) DO NOTHING;
+
 INSERT INTO parametre_gs1_ai (code, champ, longueur_fixe, longueur_max, libelle) VALUES
     ('01', 'gtin',       14,   NULL, 'GTIN'),
     ('17', 'peremption', 6,    NULL, 'Date de péremption (AAMMJJ)'),

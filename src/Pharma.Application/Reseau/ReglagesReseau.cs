@@ -1,0 +1,165 @@
+using System.Globalization;
+using Pharma.Application.Commun;
+using Pharma.Application.Psychotropes;
+using Pharma.Application.Securite;
+using Pharma.Domain.Commun;
+using Pharma.Domain.Securite;
+
+namespace Pharma.Application.Reseau;
+
+// ---- Réseau d'officines, socle (lot RS1, décisions du titulaire des 2026-11-28 et 2026-11-29 ; docs/regles-metier.md) ----
+// Le partage du stock passe uniquement par le serveur central (pack G). Ce lot règle, sur le poste, la localisation de la pharmacie
+// et l'adhésion à chaque cercle avec ses restrictions ; les tables partent au central par la synchronisation (script 178), où le
+// résumé du stock est tenu à jour (script central 045). Les recherches entre officines viendront au lot RS2.
+
+/// <summary>Cercles du réseau : groupe du titulaire, réseaux d'entraide, zone géographique.</summary>
+public static class CerclesReseau
+{
+    public const string Groupe = "groupe", SousReseaux = "sous_reseaux", Zone = "zone";
+    public static readonly IReadOnlyList<string> Tous = [Groupe, SousReseaux, Zone];
+}
+
+/// <summary>Niveau de détail montré aux autres officines du cercle.</summary>
+public static class NiveauxReseau
+{
+    /// <summary>Quantité exacte : groupe du titulaire seulement.</summary>
+    public const string Quantite = "quantite";
+    /// <summary>« Disponible oui/non » pour la quantité demandée, jamais la quantité.</summary>
+    public const string OuiNon = "oui_non";
+}
+
+/// <summary>
+/// Adhésion à un cercle. PlafondBoites : quantité demandable au plus par recherche (vide : sans plafond, groupe seulement) ;
+/// ReserveBoites : boîtes jamais annoncées (vide : stock minimum du produit, sinon 2 ; 0 : aucune) ; RecherchesJour : recherches au plus
+/// par jour et par officine qui cherche (vide : sans limite, groupe seulement).
+/// </summary>
+public sealed record AdhesionReseau(string Cercle, bool Actif, string Niveau, bool ExclurePsychotropes, bool ExclureSensibles,
+    int? PlafondBoites, int? ReserveBoites, int? RecherchesJour);
+
+/// <summary>Localisation de la pharmacie (recherche par zone : rayon en km, sinon commune, sinon wilaya).</summary>
+public sealed record LocalisationPharmacie(string? WilayaCode, string? Commune, decimal? Latitude, decimal? Longitude);
+
+public sealed record ReglagesReseau(LocalisationPharmacie Localisation, IReadOnlyList<AdhesionReseau> Adhesions);
+
+public interface IReseauDepot
+{
+    Task<ReglagesReseau> LireAsync(CancellationToken ct = default);
+    /// <summary>Localisation et adhésions enregistrées ensemble (tout ou rien), auteur et date posés sur chaque cercle.</summary>
+    Task EnregistrerAsync(ReglagesReseau reglages, long utilisateurId, CancellationToken ct = default);
+    Task<bool> WilayaConnueAsync(string code, CancellationToken ct = default);
+}
+
+/// <summary>Règles des réglages du réseau, testées sans base (les contraintes du script 178 les reprennent).</summary>
+public static class RegleReseau
+{
+    public const int PlafondMax = 20, ReserveMax = 999, RecherchesMax = 500, CommuneMax = 80;
+    /// <summary>Valeurs de départ hors groupe du titulaire (décisions P1 et P4 du 2026-11-29).</summary>
+    public const int PlafondDefaut = 5, RecherchesDefaut = 50;
+
+    /// <summary>Contrôle et met en forme ; refus clair, sur le champ en cause.</summary>
+    public static ReglagesReseau Verifier(ReglagesReseau r)
+    {
+        var loc = VerifierLocalisation(r.Localisation);
+        var cercles = r.Adhesions.Select(a => a.Cercle).ToList();
+        if (cercles.Count != CerclesReseau.Tous.Count || CerclesReseau.Tous.Any(c => cercles.Count(x => x == c) != 1))
+            throw new RegleMetierException("Réseau : les trois cercles (groupe, réseaux d'entraide, zone) doivent être réglés, chacun une fois.");
+        var adhesions = r.Adhesions.Select(VerifierAdhesion).OrderBy(a => CerclesReseau.Tous.ToList().IndexOf(a.Cercle)).ToList();
+        // Localisation obligatoire pour entrer dans un réseau, quel qu'il soit (décision du titulaire du 2026-11-29) : la wilaya au moins
+        // (commune et coordonnées affinent la recherche par zone ; sans elles, repli sur la wilaya)
+        if (adhesions.Any(a => a.Actif) && loc.WilayaCode is null)
+            throw new RegleMetierException("Réseau d'officines : renseignez au moins la wilaya de la pharmacie pour activer un cercle.", "wilaya");
+        return new ReglagesReseau(loc, adhesions);
+    }
+
+    public static LocalisationPharmacie VerifierLocalisation(LocalisationPharmacie l)
+    {
+        var wilaya = RegleWilaya.Normaliser(l.WilayaCode);
+        var commune = string.IsNullOrWhiteSpace(l.Commune) ? null : l.Commune.Trim();
+        if (commune is { Length: > CommuneMax }) throw new RegleMetierException($"Commune : {CommuneMax} caractères au plus.", "commune");
+        if (l.Latitude.HasValue != l.Longitude.HasValue)
+            throw new RegleMetierException("Coordonnées : saisissez la latitude et la longitude, ou aucune des deux.", l.Latitude.HasValue ? "longitude" : "latitude");
+        if (l.Latitude is { } lat && (lat < -90 || lat > 90)) throw new RegleMetierException("Latitude : de -90 à 90 degrés.", "latitude");
+        if (l.Longitude is { } lon && (lon < -180 || lon > 180)) throw new RegleMetierException("Longitude : de -180 à 180 degrés.", "longitude");
+        return new LocalisationPharmacie(wilaya, commune,
+            l.Latitude is { } la ? Math.Round(la, 6) : null, l.Longitude is { } lo ? Math.Round(lo, 6) : null);
+    }
+
+    public static AdhesionReseau VerifierAdhesion(AdhesionReseau a)
+    {
+        if (!CerclesReseau.Tous.Contains(a.Cercle)) throw new RegleMetierException($"Réseau : cercle inconnu ({a.Cercle}).");
+        var nom = Nom(a.Cercle);
+        if (a.Niveau is not (NiveauxReseau.Quantite or NiveauxReseau.OuiNon)) throw new RegleMetierException($"{nom} : niveau de détail inconnu.", Champ(a, "niveau"));
+        var groupe = a.Cercle == CerclesReseau.Groupe;
+        // Hors groupe du titulaire : jamais la quantité, toujours un plafond et une limite de recherches (contre l'espionnage du stock)
+        if (!groupe && a.Niveau != NiveauxReseau.OuiNon)
+            throw new RegleMetierException($"{nom} : seule la réponse « disponible oui/non » est permise, jamais la quantité.", Champ(a, "niveau"));
+        if (a.PlafondBoites is { } p && (p < 1 || p > PlafondMax))
+            throw new RegleMetierException($"{nom} : quantité demandable de 1 à {PlafondMax} boîtes.", Champ(a, "plafond"));
+        if (!groupe && a.PlafondBoites is null)
+            throw new RegleMetierException($"{nom} : la quantité demandable au plus est obligatoire (1 à {PlafondMax} boîtes).", Champ(a, "plafond"));
+        if (a.ReserveBoites is { } r && (r < 0 || r > ReserveMax))
+            throw new RegleMetierException($"{nom} : réserve de 0 à {ReserveMax} boîtes.", Champ(a, "reserve"));
+        if (a.RecherchesJour is { } n && (n < 1 || n > RecherchesMax))
+            throw new RegleMetierException($"{nom} : de 1 à {RecherchesMax} recherches par jour.", Champ(a, "recherches"));
+        if (!groupe && a.RecherchesJour is null)
+            throw new RegleMetierException($"{nom} : le nombre de recherches par jour est obligatoire (1 à {RecherchesMax}).", Champ(a, "recherches"));
+        return a;
+    }
+
+    public static string Nom(string cercle) => cercle switch
+    {
+        CerclesReseau.Groupe => "Groupe du titulaire",
+        CerclesReseau.SousReseaux => "Réseaux d'entraide",
+        CerclesReseau.Zone => "Zone géographique",
+        _ => cercle
+    };
+
+    private static string Champ(AdhesionReseau a, string champ) => $"{a.Cercle}_{champ}";
+
+    /// <summary>Texte d'une coordonnée pour le journal (point décimal, 6 décimales).</summary>
+    public static string? Texte(decimal? d) => d?.ToString("0.000000", CultureInfo.InvariantCulture);
+}
+
+/// <summary>Lecture des réglages du réseau (droit « reseau.regler »).</summary>
+public sealed class ConsulterReseau(IReseauDepot depot, IPermissionService droits)
+{
+    public async Task<ReglagesReseau> ExecuterAsync(long utilisateurId, CancellationToken ct = default)
+    {
+        await droits.ExigerAsync(utilisateurId, Permissions.ReseauRegler, "voir les réglages du réseau d'officines", ct);
+        return await depot.LireAsync(ct);
+    }
+}
+
+/// <summary>
+/// Réglage du réseau (droit « reseau.regler », titulaire par défaut ; pack G contrôlé par la route) : localisation et adhésions
+/// enregistrées ensemble ; inscrit au journal des actions sensibles avec la valeur avant et après (action « reseau_regle »).
+/// </summary>
+public sealed class ModifierReseau(IReseauDepot depot, IPermissionService droits, IJournal journal)
+{
+    public const string Action = "reseau_regle";
+
+    public async Task ExecuterAsync(ReglagesReseau saisie, long utilisateurId, CancellationToken ct = default)
+    {
+        await droits.ExigerAsync(utilisateurId, Permissions.ReseauRegler, "régler le réseau d'officines", ct);
+        var r = RegleReseau.Verifier(saisie);
+        if (r.Localisation.WilayaCode is { } w && !await depot.WilayaConnueAsync(w, ct))
+            throw new RegleMetierException($"Wilaya {w} : absente du référentiel des wilayas.", "wilaya");
+        var avant = await depot.LireAsync(ct);
+        await depot.EnregistrerAsync(r, utilisateurId, ct);
+        await journal.EcrireAsync(utilisateurId, Action, "reseau_adhesion", null, new Dictionary<string, object?>
+        {
+            ["avant"] = Valeur(avant), ["apres"] = Valeur(r)
+        }, Permissions.ReseauRegler, ct);
+    }
+
+    private static object Valeur(ReglagesReseau r) => new
+    {
+        wilaya = r.Localisation.WilayaCode, commune = r.Localisation.Commune,
+        latitude = RegleReseau.Texte(r.Localisation.Latitude), longitude = RegleReseau.Texte(r.Localisation.Longitude),
+        cercles = r.Adhesions.Select(a => new
+        {
+            cercle = a.Cercle, actif = a.Actif, niveau = a.Niveau, exclure_psychotropes = a.ExclurePsychotropes, exclure_sensibles = a.ExclureSensibles,
+            plafond = a.PlafondBoites, reserve = a.ReserveBoites, recherches_jour = a.RecherchesJour
+        }).ToList()
+    };
+}

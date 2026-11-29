@@ -1013,6 +1013,11 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         (await EnvoyerCorpsAsync<TauxTvaDefautRequete, object>(HttpMethod.Put, $"api/fiscal/taux-tva/categories/{Uri.EscapeDataString(code)}", new(taux))).Item2;
     public async Task<string?> EnregistrerParametreFiscalAsync(ParametreFiscalDto d) =>
         (await EnvoyerCorpsAsync<ParametreFiscalDto, object>(HttpMethod.Put, "api/fiscal/parametres", d)).Item2;
+    // Réseau d'officines, socle (lot RS1, script 178)
+    public Task<(ReglagesReseauDto?, string?)> ReglagesReseauAsync() => GetAsync<ReglagesReseauDto?>("api/reseau/reglages", null);
+    public async Task<string?> EnregistrerReglagesReseauAsync(ReglagesReseauDto d) =>
+        (await EnvoyerCorpsAsync<ReglagesReseauDto, object>(HttpMethod.Put, "api/reseau/reglages", d)).Item2;
+
     public Task<(ParametreTracabiliteDto?, string?)> ParametreTracabiliteAsync() => GetAsync<ParametreTracabiliteDto?>("api/tracabilite/parametres", null);
     public async Task<string?> EnregistrerParametreTracabiliteAsync(ParametreTracabiliteDto d) =>
         (await EnvoyerCorpsAsync<ParametreTracabiliteDto, object>(HttpMethod.Put, "api/tracabilite/parametres", d)).Item2;

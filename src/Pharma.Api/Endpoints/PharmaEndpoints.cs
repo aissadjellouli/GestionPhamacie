@@ -73,5 +73,6 @@ public static class PharmaEndpoints
         api.MapSecondServeur();
         api.MapSynchronisation();
         api.MapReglagesMutualises();
+        api.MapReseau();
     }
 }

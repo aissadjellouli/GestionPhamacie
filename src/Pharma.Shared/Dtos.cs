@@ -1255,3 +1255,11 @@ public sealed record AvoirMouvementDto(long Id, string Type, decimal Montant, de
 public sealed record AvoirPatientDto(decimal Solde, PageDto<AvoirMouvementDto> Mouvements);
 /// <summary>Remboursement d'un avoir par le tiroir (sortie « Remboursement d'un client », même droit et même seuil que les sorties).</summary>
 public sealed record RemboursementAvoirRequete(decimal Montant, string? Motif);
+
+// ---- Réseau d'officines, socle (lot RS1, script 178) ----
+/// <summary>Adhésion à un cercle (groupe, sous_reseaux, zone) et restrictions du partage du stock ; vide = sans plafond, réserve = stock minimum, sans limite.</summary>
+public sealed record AdhesionReseauDto(string Cercle, bool Actif, string Niveau, bool ExclurePsychotropes, bool ExclureSensibles,
+    int? PlafondBoites, int? ReserveBoites, int? RecherchesJour);
+/// <summary>Localisation de la pharmacie pour la recherche par zone (rayon en km, sinon commune, sinon wilaya).</summary>
+public sealed record LocalisationPharmacieDto(string? WilayaCode, string? Commune, decimal? Latitude, decimal? Longitude);
+public sealed record ReglagesReseauDto(LocalisationPharmacieDto Localisation, List<AdhesionReseauDto> Adhesions);

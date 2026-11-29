@@ -1,0 +1,160 @@
+using Pharma.Application.Reseau;
+using Pharma.Domain.Commun;
+using Pharma.Domain.Securite;
+
+namespace Pharma.Application.Tests;
+
+/// <summary>
+/// Réseau d'officines, socle (lot RS1, décisions du titulaire des 2026-11-28 et 2026-11-29) : groupe du titulaire sans restriction par
+/// défaut ; réseaux d'entraide et zone en « disponible oui/non » avec plafond et limite de recherches toujours présents ; localisation contrôlée ;
+/// droit « reseau.regler » ; journal avant et après.
+/// </summary>
+public class ReseauReglagesTests
+{
+    private sealed class DepotEnMemoire : IReseauDepot
+    {
+        public ReglagesReseau Etat { get; set; } = new(new LocalisationPharmacie(null, null, null, null), Defaut());
+        public long? Auteur { get; private set; }
+        public Task<ReglagesReseau> LireAsync(CancellationToken ct = default) => Task.FromResult(Etat);
+        public Task EnregistrerAsync(ReglagesReseau r, long utilisateurId, CancellationToken ct = default)
+        {
+            (Etat, Auteur) = (r, utilisateurId);
+            return Task.CompletedTask;
+        }
+        public Task<bool> WilayaConnueAsync(string code, CancellationToken ct = default) => Task.FromResult(code is "16" or "31");
+    }
+
+    private sealed class Journal : Commun.IJournal
+    {
+        public List<(string Action, IReadOnlyDictionary<string, object?> Details, string? Droit)> Entrees { get; } = [];
+        public Task EcrireAsync(long u, string action, string? table, long? id, IReadOnlyDictionary<string, object?> details, string? droit, CancellationToken ct = default)
+        {
+            Entrees.Add((action, details, droit));
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Réglages de départ du script 178.</summary>
+    private static List<AdhesionReseau> Defaut() =>
+    [
+        new(CerclesReseau.Groupe, false, NiveauxReseau.Quantite, false, false, null, 0, null),
+        new(CerclesReseau.SousReseaux, false, NiveauxReseau.OuiNon, true, true, 5, null, 50),
+        new(CerclesReseau.Zone, false, NiveauxReseau.OuiNon, true, true, 5, null, 50)
+    ];
+
+    private static ReglagesReseau Avec(Func<AdhesionReseau, AdhesionReseau> changer, LocalisationPharmacie? loc = null) =>
+        new(loc ?? new LocalisationPharmacie("16", null, null, null), Defaut().Select(changer).ToList());
+
+    [Fact]
+    public void Groupe_du_titulaire_sans_restriction_par_defaut_accepte()
+    {
+        var r = RegleReseau.Verifier(Avec(a => a with { Actif = true }));
+        var groupe = r.Adhesions.Single(a => a.Cercle == CerclesReseau.Groupe);
+        Assert.Equal((NiveauxReseau.Quantite, (int?)null, (int?)null), (groupe.Niveau, groupe.PlafondBoites, groupe.RecherchesJour));
+        Assert.Equal(CerclesReseau.Tous, r.Adhesions.Select(a => a.Cercle));
+    }
+
+    [Theory]
+    [InlineData(CerclesReseau.SousReseaux)]
+    [InlineData(CerclesReseau.Zone)]
+    public void Hors_groupe_jamais_la_quantite_et_toujours_plafond_et_limite(string cercle)
+    {
+        var quantite = Assert.Throws<RegleMetierException>(() => RegleReseau.Verifier(Avec(a => a.Cercle == cercle ? a with { Niveau = NiveauxReseau.Quantite } : a)));
+        Assert.Contains("jamais la quantité", quantite.Message);
+        Assert.Equal($"{cercle}_niveau", quantite.Champ);
+        Assert.Equal($"{cercle}_plafond", Assert.Throws<RegleMetierException>(() =>
+            RegleReseau.Verifier(Avec(a => a.Cercle == cercle ? a with { PlafondBoites = null } : a))).Champ);
+        Assert.Equal($"{cercle}_recherches", Assert.Throws<RegleMetierException>(() =>
+            RegleReseau.Verifier(Avec(a => a.Cercle == cercle ? a with { RecherchesJour = null } : a))).Champ);
+    }
+
+    [Theory]
+    [InlineData(0, null, null, "plafond")]
+    [InlineData(21, null, null, "plafond")]
+    [InlineData(null, -1, null, "reserve")]
+    [InlineData(null, 1000, null, "reserve")]
+    [InlineData(null, null, 0, "recherches")]
+    [InlineData(null, null, 501, "recherches")]
+    public void Bornes_des_restrictions_du_groupe(int? plafond, int? reserve, int? recherches, string champ)
+    {
+        var e = Assert.Throws<RegleMetierException>(() => RegleReseau.Verifier(Avec(a => a.Cercle == CerclesReseau.Groupe
+            ? a with { PlafondBoites = plafond, ReserveBoites = reserve, RecherchesJour = recherches } : a)));
+        Assert.Equal($"groupe_{champ}", e.Champ);
+    }
+
+    [Fact]
+    public void Le_titulaire_peut_restreindre_son_groupe()
+    {
+        var r = RegleReseau.Verifier(Avec(a => a.Cercle == CerclesReseau.Groupe
+            ? a with { Niveau = NiveauxReseau.OuiNon, PlafondBoites = 3, ReserveBoites = 2, RecherchesJour = 20, ExclurePsychotropes = true } : a));
+        Assert.Equal(NiveauxReseau.OuiNon, r.Adhesions[0].Niveau);
+    }
+
+    [Fact]
+    public void Trois_cercles_chacun_une_fois()
+    {
+        var sansZone = new ReglagesReseau(new LocalisationPharmacie(null, null, null, null), Defaut().Take(2).ToList());
+        Assert.Throws<RegleMetierException>(() => RegleReseau.Verifier(sansZone));
+        var double_ = new ReglagesReseau(new LocalisationPharmacie(null, null, null, null), [.. Defaut().Take(2), Defaut()[0]]);
+        Assert.Throws<RegleMetierException>(() => RegleReseau.Verifier(double_));
+    }
+
+    [Fact]
+    public void Localisation_mise_en_forme_et_controlee()
+    {
+        var l = RegleReseau.VerifierLocalisation(new LocalisationPharmacie("9", "  Blida  ", 36.4702871m, 2.8277389m));
+        Assert.Equal(("09", "Blida", 36.470287m, 2.827739m), (l.WilayaCode, l.Commune, l.Latitude, l.Longitude));
+        Assert.Equal("longitude", Assert.Throws<RegleMetierException>(() =>
+            RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, null, 36m, null))).Champ);
+        Assert.Equal("latitude", Assert.Throws<RegleMetierException>(() =>
+            RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, null, 91m, 3m))).Champ);
+        Assert.Equal("longitude", Assert.Throws<RegleMetierException>(() =>
+            RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, null, 36m, 181m))).Champ);
+        Assert.Equal("commune", Assert.Throws<RegleMetierException>(() =>
+            RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, new string('x', 81), null, null))).Champ);
+        Assert.Equal("wilaya", Assert.Throws<RegleMetierException>(() =>
+            RegleReseau.VerifierLocalisation(new LocalisationPharmacie("70", null, null, null))).Champ);
+    }
+
+    [Theory]
+    [InlineData(CerclesReseau.Groupe)]
+    [InlineData(CerclesReseau.SousReseaux)]
+    [InlineData(CerclesReseau.Zone)]
+    public void Tout_cercle_active_exige_la_wilaya(string cercle)
+    {
+        // Décision du titulaire du 2026-11-29 : localisation obligatoire pour entrer dans un réseau, quel qu'il soit
+        var e = Assert.Throws<RegleMetierException>(() => RegleReseau.Verifier(Avec(a => a.Cercle == cercle ? a with { Actif = true } : a,
+            new LocalisationPharmacie(null, "Blida", 36.47m, 2.83m))));
+        Assert.Equal("wilaya", e.Champ);
+        // Tous les cercles inactifs : la localisation peut rester vide
+        Assert.Null(RegleReseau.Verifier(Avec(a => a, new LocalisationPharmacie(null, null, null, null))).Localisation.WilayaCode);
+    }
+
+    [Fact]
+    public async Task Enregistrement_exige_le_droit_puis_journalise_avant_et_apres()
+    {
+        var depot = new DepotEnMemoire();
+        var journal = new Journal();
+        var saisie = Avec(a => a.Cercle == CerclesReseau.Groupe ? a with { Actif = true } : a, new LocalisationPharmacie("16", "Alger-Centre", 36.752887m, 3.042048m));
+
+        await Assert.ThrowsAsync<Commun.DroitRefuseException>(() => new ModifierReseau(depot, new DroitsFactices(), journal).ExecuterAsync(saisie, 7));
+        await Assert.ThrowsAsync<Commun.DroitRefuseException>(() => new ConsulterReseau(depot, new DroitsFactices()).ExecuterAsync(7));
+        Assert.Empty(journal.Entrees);
+
+        await new ModifierReseau(depot, new DroitsFactices(Permissions.ReseauRegler), journal).ExecuterAsync(saisie, 7);
+        Assert.Equal(7, depot.Auteur);
+        Assert.True(depot.Etat.Adhesions[0].Actif);
+        var (action, details, droit) = Assert.Single(journal.Entrees);
+        Assert.Equal((ModifierReseau.Action, Permissions.ReseauRegler), (action, droit));
+        Assert.True(details.ContainsKey("avant") && details.ContainsKey("apres"));
+        Assert.Contains("36.752887", System.Text.Json.JsonSerializer.Serialize(details["apres"]));
+    }
+
+    [Fact]
+    public async Task Wilaya_absente_du_referentiel_refusee()
+    {
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => new ModifierReseau(new DepotEnMemoire(), new DroitsFactices(Permissions.ReseauRegler), new Journal())
+            .ExecuterAsync(Avec(a => a, new LocalisationPharmacie("42", null, null, null)), 7));
+        Assert.Equal("wilaya", e.Champ);
+    }
+}

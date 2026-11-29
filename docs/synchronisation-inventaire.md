@@ -21,7 +21,7 @@
 - **Sous code** : la valeur (identifiant de patient) est remplacée par un code aléatoire stable `P-` + 24 caractères hexadécimaux ; pour la table `patient`, la clé elle-même devient le code. Les porteurs du registre reçoivent un code `R-…` (colonne ajoutée `porteur_code`) ; leur nom, adresse et pièce sont retirés.
 - La correspondance personne ↔ code est dans `sync_pseudonyme` (classée **jamais**) ; pour un porteur, la clé locale est l'empreinte SHA-256 du nom et de la pièce normalisés (le nom n'y est pas recopié). Aucun chiffrement (lot 9 non lancé).
 
-**Récapitulatif** : 164 tables — 85 montantes, 22 bidirectionnelles, 16 descendantes, 41 jamais envoyées (`activation_offre`, jamais, par le script 172 ; `taux_tva` et `taux_tva_categorie`, jamais, par le script 171 ; `remboursement_anticipe_pret`, montante, par le script 170 ; `poste_autorise` et `parametre_postes`, jamais, par le script 167 ; `bascule_decision`, jamais, par le script 166 ; `presence_poste`, jamais, par le script 165 ; `bascule_promotion` et `bascule_saut`, jamais, par le script 164 ; `serveur_ecarte`, jamais, par le script 163 ; `integrite_prise_acte`, montante, `compteur_ticket_saut` et `sync_declaration_epoque`, jamais, par le script 151, lot S6.5.4 ; `chifa_code_produit` et `produit_indication` passées de descendantes à montantes par le script 147 ; `commande_ordre_central`, jamais, par le script 146, lot S5.4 ; `sync_ordre_resultat`, montante, et `sync_ordre_recu`, jamais, par le script 145, lots S5.1 et S5.5 ; `compteur_ticket` passée de jamais à montante par le script 144, lot S4 ; `reglage_mutualise`, montante, par le script 141 ; `sync_journal_descendant` par le script 136 ; `sync_chargement` ajoutée par le script 129, lot S6 ; `sync_famille_colonne` par le script 130 ; `reglage_central`, descendante, par le script 131).
+**Récapitulatif** : 165 tables — 86 montantes, 22 bidirectionnelles, 16 descendantes, 41 jamais envoyées (`reseau_adhesion`, montante (clé `cercle`), par le script 178 ; `activation_offre`, jamais, par le script 172 ; `taux_tva` et `taux_tva_categorie`, jamais, par le script 171 ; `remboursement_anticipe_pret`, montante, par le script 170 ; `poste_autorise` et `parametre_postes`, jamais, par le script 167 ; `bascule_decision`, jamais, par le script 166 ; `presence_poste`, jamais, par le script 165 ; `bascule_promotion` et `bascule_saut`, jamais, par le script 164 ; `serveur_ecarte`, jamais, par le script 163 ; `integrite_prise_acte`, montante, `compteur_ticket_saut` et `sync_declaration_epoque`, jamais, par le script 151, lot S6.5.4 ; `chifa_code_produit` et `produit_indication` passées de descendantes à montantes par le script 147 ; `commande_ordre_central`, jamais, par le script 146, lot S5.4 ; `sync_ordre_resultat`, montante, et `sync_ordre_recu`, jamais, par le script 145, lots S5.1 et S5.5 ; `compteur_ticket` passée de jamais à montante par le script 144, lot S4 ; `reglage_mutualise`, montante, par le script 141 ; `sync_journal_descendant` par le script 136 ; `sync_chargement` ajoutée par le script 129, lot S6 ; `sync_famille_colonne` par le script 130 ; `reglage_central`, descendante, par le script 131).
 
 ## Ce que reçoit le serveur central : vue d'ensemble (2026-11-17)
 
@@ -62,7 +62,7 @@ Réglées **au serveur central** (case à cocher globale + surcharge par officin
 | Famille | Colonnes | Défaut (titulaire) | Ce qui part si décochée |
 |---|---|---|---|
 | `employes` | `utilisateur.nom_complet`, `utilisateur.identifiant` | **Non** | Le code (`utilisateur.id`, identifiant local opaque, déjà la clé de la ligne au central), le rôle (`role_id`) et les autres colonnes non nominatives. Les autres tables ne désignent le personnel que par cet id (`utilisateur_id`, `traitee_par`…). |
-| `pharmacie` | `pharmacie.titulaire`, `.adresse`, `.telephone`, `parametre_notification.smtp_expediteur` ; **script 133** : `pharmacie.nom`, `.nif`, `.nis`, `.rc`, `.article_imposition` | Oui | N° Chifa (`chifa_officine`), langue. |
+| `pharmacie` | `pharmacie.titulaire`, `.adresse`, `.telephone`, `parametre_notification.smtp_expediteur` ; **script 133** : `pharmacie.nom`, `.nif`, `.nis`, `.rc`, `.article_imposition` | Oui | N° Chifa (`chifa_officine`), langue ; **script 178** : localisation pour le réseau d'officines (`wilaya_code`, `commune`, `latitude`, `longitude` : lieu de l'officine, aucune donnée de personne). |
 | `fournisseurs` | `fournisseur.telephone`, `fournisseur.email`, `fournisseur.adresse` | Oui | Raison sociale, `nif`, `rc`, soldes et délais. |
 | `courriel_commandes` | `commande_fournisseur.envoyee_email_a` | Oui | La date d'envoi (`envoyee_email_le`). |
 | `banque` (scripts 133 et 135) | `compte_tresorerie.numero_compte`, `.banque`, `pret_bancaire.preteur`, `.reference`, `reglement_fournisseur.banque`, `.reference`, `paiement_effet.reference`, `remise_cheques.reference` | **Non** | Nom du compte, montants, dates. |
@@ -136,7 +136,7 @@ Décision du titulaire (2026-11-16, « ok proposition familles ») : `parametre_
 | `paiement_echeance_pret` | montante | id | - | - | |
 | `paiement_effet` | montante | id | - | - | |
 | `patient` | montante | id | nom, prenom, date_naissance, telephone, num_assure, email | id, assure_principal_id | Pseudonyme : le code remplace l'identifiant |
-| `pharmacie` | montante | id | - | - | |
+| `pharmacie` | montante | id | - | - | colonnes `wilaya_code`, `commune`, `latitude`, `longitude` ajoutées par le script 178 (miroir `002` à repasser) |
 | `pret_bancaire` | montante | id | - | - | |
 | `reception` | montante | id | - | - | |
 | `reception_ligne` | montante | id | - | - | |
@@ -149,6 +149,7 @@ Décision du titulaire (2026-11-16, « ok proposition familles ») : `parametre_
 | `remboursement_titulaire` | montante | id | - | - | |
 | `remise_cheque_paiement` | montante | remise_id, paiement_id | - | - | |
 | `remise_cheques` | montante | id | - | - | |
+| `reseau_adhesion` | montante | cercle | - | - | Script 178 : réseau d'officines, adhésion à chaque cercle et restrictions du partage du stock (le central les applique avant de répondre à une autre officine) |
 | `retour_client` | montante | id | - | - | colonnes `chifa_corrige_le`, `chifa_corrige_par` ajoutées par le script 155 (miroir `002` à repasser) |
 | `retour_client_ligne` | montante | id | - | - | colonne `montant_organisme` ajoutée par le script 155 (miroir `002` à repasser) |
 | `retour_fournisseur` | montante | id | - | - | |

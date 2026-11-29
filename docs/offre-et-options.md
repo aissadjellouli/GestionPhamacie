@@ -87,7 +87,7 @@ Faite à partir des 275 fonctionnalités de [fonctionnalites.md](fonctionnalites
 | **D. Gestion financière** | Trésorerie (coffre, banques, dépenses), dettes et créances avec échéancier, financements et prêts, tableau de bord financier, marge par produit ou laboratoire, factures aux entreprises et organismes | Titulaire qui gère sa comptabilité dans le logiciel |
 | **E. Pilotage et notifications** | Pilotage mobile du titulaire, rapport quotidien par e-mail, SMS d'urgence (modem GSM) | Titulaire souvent absent du comptoir |
 | **F. Continuité de service** | 2e serveur, réplication synchrone, bascule automatique, relais, copie de la GED, PC de secours | Pharmacie qui ne peut pas s'arrêter (garde, gros débit) |
-| **G. Multi-officines et accès à distance** | Synchronisation avec le central, accès à distance, vue d'ensemble de plusieurs officines, réglages communs, ordres et messages à distance, sauvegarde chiffrée hors de l'officine (lot 9) | Titulaire de plusieurs officines, ou qui veut voir sa pharmacie de chez lui |
+| **G. Multi-officines et accès à distance** | Synchronisation avec le central, accès à distance, vue d'ensemble de plusieurs officines, réglages communs, ordres et messages à distance, sauvegarde chiffrée hors de l'officine (lot 9), **réseau d'officines** (partage du stock entre officines, décision du titulaire du 2026-11-29, Q7 = b : pas de pack à part) | Titulaire de plusieurs officines, ou qui veut voir sa pharmacie de chez lui |
 | **H. Comptoir assisté** | Afficheur client, lecture d'ordonnance par OCR, lecture assistée des ordonnances manuscrites | Comptoir à fort passage |
 
 ### Quotas et services
@@ -131,7 +131,7 @@ Faite à partir des 275 fonctionnalités de [fonctionnalites.md](fonctionnalites
 | D | `/tresorerie`, `/suivi-dettes`, `/financements`, `/pilotage/financier` ; facture à une entreprise ou un organisme | facture à un patient, rapports |
 | E | `/pilotage`, rapport quotidien envoyé tout de suite | alertes de sécurité |
 | F | réglages `/admin/second-serveur` (consultation permise) | vigie et bascule de la paire déjà installée |
-| G | activation, envoi, rechargement, réglages (sauf désactiver), supervision, accès à distance, nouvelle époque de `/admin/synchronisation` | statut, ordres reçus et leurs résultats, désactivation de la synchronisation (2026-11-27) |
+| G | activation, envoi, rechargement, réglages (sauf désactiver), supervision, accès à distance, nouvelle époque de `/admin/synchronisation` ; réglages du réseau d'officines `/api/reseau/reglages` (2026-11-29) | statut, ordres reçus et leurs résultats, désactivation de la synchronisation (2026-11-27) |
 | H | `/ordonnances/analyser`, `/ordonnances/scans` (OCR) | lecture manuelle de l'ordonnance |
 
 **Limites connues** : le quota de **scanners mobiles** n'est pas compté (aucun registre des téléphones : seul le pack B ouvre `/mobile`) ;

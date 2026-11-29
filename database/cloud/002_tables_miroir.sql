@@ -2043,6 +2043,10 @@ ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "langue_defaut" text;
 ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "rc" text;
 ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "nis" text;
 ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "article_imposition" text;
+ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "wilaya_code" text;
+ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "commune" text;
+ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "latitude" numeric(8,6);
+ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS "longitude" numeric(9,6);
 ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."pharmacie" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
 ALTER TABLE public."pharmacie" ENABLE ROW LEVEL SECURITY;
@@ -2050,7 +2054,7 @@ ALTER TABLE public."pharmacie" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."pharmacie";
 CREATE POLICY cloisonnement ON public."pharmacie" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."pharmacie" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('pharmacie', '{id}', '{id,nom,titulaire,adresse,telephone,nif,chifa_officine,langue_defaut,rc,nis,article_imposition,officine_id}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('pharmacie', '{id}', '{id,nom,titulaire,adresse,telephone,nif,chifa_officine,langue_defaut,rc,nis,article_imposition,officine_id,wilaya_code,commune,latitude,longitude}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."pret_bancaire" (
@@ -2554,6 +2558,33 @@ DROP POLICY IF EXISTS cloisonnement ON public."remise_cheques";
 CREATE POLICY cloisonnement ON public."remise_cheques" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."remise_cheques" TO pharma_cloud_api;
 INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('remise_cheques', '{id}', '{id,compte_id,date_remise,reference,utilisateur_id,cree_le,officine_id}')
+    ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
+
+CREATE TABLE IF NOT EXISTS public."reseau_adhesion" (
+    officine_id uuid NOT NULL,
+    "cercle" text NOT NULL,
+    sync_epoque integer NOT NULL,
+    sync_numero bigint NOT NULL,
+    sync_recu_le timestamp with time zone DEFAULT now() NOT NULL,
+    PRIMARY KEY (officine_id, "cercle")
+);
+ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "actif" boolean;
+ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "niveau" text;
+ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "exclure_psychotropes" boolean;
+ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "exclure_sensibles" boolean;
+ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "plafond_boites" integer;
+ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "reserve_boites" integer;
+ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "recherches_jour" integer;
+ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "modifie_le" timestamp with time zone;
+ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS "modifie_par" bigint;
+ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS sync_chargement integer;
+ALTER TABLE public."reseau_adhesion" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
+ALTER TABLE public."reseau_adhesion" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."reseau_adhesion" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cloisonnement ON public."reseau_adhesion";
+CREATE POLICY cloisonnement ON public."reseau_adhesion" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public."reseau_adhesion" TO pharma_cloud_api;
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('reseau_adhesion', '{cercle}', '{cercle,actif,niveau,exclure_psychotropes,exclure_sensibles,plafond_boites,reserve_boites,recherches_jour,modifie_le,modifie_par,officine_id}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."retour_client" (

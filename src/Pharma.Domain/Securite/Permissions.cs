@@ -53,4 +53,6 @@ public static class Permissions
     public const string RepriseDoublons = "reprise.doublons";
     /// <summary>Voir le bandeau « Synchronisation en attente » sur son poste (titulaire et rôles choisis dans la matrice des droits).</summary>
     public const string SynchronisationSuivre = "sync.suivre";
+    /// <summary>Régler la localisation de la pharmacie et le partage du stock avec le réseau d'officines (script 178, titulaire par défaut).</summary>
+    public const string ReseauRegler = "reseau.regler";
 }

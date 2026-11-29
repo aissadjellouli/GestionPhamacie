@@ -260,6 +260,7 @@ public static class DependencyInjection
         services.AddScoped<Application.Reglages.IReglagesMutualisesDepot, Reglages.ReglagesMutualisesSql>();
         services.AddScoped<Application.Reglages.ILectureValeurReglage>(sp => (Reglages.ReglagesMutualisesSql)sp.GetRequiredService<Application.Reglages.IReglagesMutualisesDepot>());
         services.AddScoped<Application.Reglages.IParametresFiscalTracabilite, Reglages.ParametresFiscalTracabiliteSql>();
+        services.AddScoped<Application.Reseau.IReseauDepot, Reseau.ReseauSql>();
         // Synchronisation, lot S6 : chargement complet (script 129)
         services.AddScoped<Application.Synchronisation.IChargementSyncDepot, Synchronisation.ChargementSyncSql>();
         // Synchronisation, lot S3 : supervision (bandeau, alertes) et purge de la file (script 140)

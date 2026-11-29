@@ -97,7 +97,8 @@
         ("admin/serialisation", "role.titulaire"),
         ("admin/psychotropes", "role.titulaire"),
         ("admin/reglage-fiscal", "role.titulaire"),
-        ("admin/reglage-tracabilite", "role.titulaire")
+        ("admin/reglage-tracabilite", "role.titulaire"),
+        ("admin/reseau", "reseau.regler")
     ];
 
     /// <summary>Thèmes du menu (revue d'ergonomie du 2026-11-27, n° 8), dans l'ordre d'affichage ; chaque écran dans un seul thème.</summary>
@@ -136,6 +137,7 @@
         ("Pharmacie et offre", [
             new("Langue et pharmacie", "admin/pharmacie", "admin.parametres"),
             new("Postes autorisés", "admin/postes", "role.titulaire"),
+            new("Réseau d’officines", "admin/reseau", "reseau.regler"),
             new("Mon offre", "admin/offre", "role.titulaire")]),
         ("Reprise de données", [
             new("Reprise de données", "admin/reprise", "role.super_admin"),

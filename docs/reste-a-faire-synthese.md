@@ -49,6 +49,26 @@ Point d'avancement du 2026-11-26 (soir) : lot 2 (scripts 168 à 171 : réception
   - Q5 : durée de vie d'une demande de dépannage ?
   - Q6 : bourse aux produits proches de la péremption : prix libre, plafonné au prix public, ou échange seulement ?
   - Q7 : formule réduite : nouvelle option d'abonnement ou option existante ?
+  - **Réponses du 2026-11-29** (détail et propositions « P » dans `besoin.md` § 7) : Q1 oui/non pour la quantité souhaitée, jamais la
+    quantité, contrôle anti-espionnage réglable (P1.1 à P1.5 à valider) ; Q2 réglable ; Q3 rayon, commune, wilaya avec repli ;
+    Q4 coupure + message + notification aux deux titulaires (seuils P4 à valider) ; Q5 proposition P5 à valider ; Q6 au choix du
+    titulaire qui propose ; Q7 reformulée (a, b ou c), sans réponse.
+  - **Décisions du 2026-11-29 (soir)** : Q7 = b (pack G) ; P1, P4, P5 validées ; groupe du titulaire sans restriction par défaut
+    (restrictions ajoutées par son titulaire) ; réseaux d'entraide multiples, entrée à l'unanimité ; expulsion par vote à la majorité,
+    exclu notifié par le central (E1 à E9 validés « E ok ») ; réseaux d'entraide **pour l'entraide seulement** (charte acceptée à la
+    création et à l'entrée, usages contraires cités et signalables ; texte proposé `charte-entraide.md`, à valider) ; réseau d'entraide ouvert à
+    toutes les wilayas ; types de réseaux proposés (groupe d'officines, national, région, wilaya, daïra, commune, personnalisé : questions
+    sur les régions et les référentiels daïras/communes dans `besoin.md`) ; nom retenu « réseau d'entraide », nommé par ses membres,
+    public ou privé (propositions N1 à N4 à valider) ; réseaux par défaut (national, région, wilaya, daïra, commune) visibles et proposés
+    à tous, entrée après signature de la charte (sanction d'un membre de ces réseaux à décider) ; localisation obligatoire pour entrer dans un réseau (wilaya au moins, fait).
+  - [x] **RS1 socle fait le 2026-11-29 (non commité)** : script 178 (localisation de la pharmacie, `reseau_adhesion` montante clé
+    `cercle`, droit `reseau.regler`) passé sur dev et test (sauvegardes `*-avant-178-*`), init et seed à jour ; central : `002` régénéré,
+    `036` et `045` (résumé `reseau_disponibilite`, aucun droit direct, recalcul par déclencheurs) passés sur `pharmacie_cloud_dev`
+    (sauvegarde `pharmacie_cloud_dev-avant-045-*`, 332 lignes calculées) ; écran Administration › Réseau d'officines (pack G), mesuré
+    0 px en 1 366 × 768 et 1 536 × 890, clair et sombre ; enregistrement et refus essayés sur le poste (état de `pharmacie_test` remis).
+    Tests : application 2 274, SQL 90, architecture 767, central 163. Constat : la 1re version du 178 inscrivait les 3 lignes de départ
+    avec la clé `id` (corrigé : clé `cercle`) ; sur dev et test, ces 3 lignes déjà en file gardent une clé vide, sans effet au central
+    (clé à une colonne lue dans les données). **Suivant : RS2 (stock du groupe) sur « go RS2 ».**
   - Q8 : application patient : application mobile (Android, iOS), page web, ou les deux ?
   - Q9 : application patient : réservation incluse ? envoi de la photo d'ordonnance inclus ?
   - Q10 : application patient : gratuite pour le patient ? payante pour l'officine (option) ?

@@ -25,6 +25,7 @@ public class PacksOffreRoutesTests
         ["SecondServeurEndpoints.cs"] = ("Continuite", 1),
         ["SynchronisationEndpoints.cs"] = ("MultiOfficines", 9),    // statut et ordres déjà reçus restent (décision 3) ; réglages : désactiver permis sans G (2026-11-27), activer refusé dans la route
         ["OrdonnancesEndpoints.cs"] = ("Comptoir", 2),
+        ["ReseauEndpoints.cs"] = ("MultiOfficines", 2),             // réseau d'officines (RS1, 2026-11-29) : le partage passe par le serveur central
     };
 
     [Fact]

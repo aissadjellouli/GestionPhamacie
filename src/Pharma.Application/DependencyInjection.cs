@@ -325,6 +325,9 @@ public static class DependencyInjection
         services.AddScoped<Reglages.ModifierParametreFiscal>();
         services.AddScoped<Reglages.ConsulterParametreTracabilite>();
         services.AddScoped<Reglages.ModifierParametreTracabilite>();
+        // Réseau d'officines, socle (lot RS1, script 178)
+        services.AddScoped<Reseau.ConsulterReseau>();
+        services.AddScoped<Reseau.ModifierReseau>();
         // Synchronisation, lot S6 : chargement complet (activation, demande, réactivation, lots manquants)
         services.AddSingleton<Synchronisation.SuiviChargementSync>();
         services.AddScoped<Synchronisation.ChargementCompletSync>();

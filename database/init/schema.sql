@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 177 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 178 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 177 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 178 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -10141,9 +10141,43 @@ CREATE TABLE public.pharmacie (
     nis text,
     article_imposition text,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    wilaya_code text,
+    commune text,
+    latitude numeric(8,6),
+    longitude numeric(9,6),
+    CONSTRAINT ck_pharmacie_commune CHECK (((commune IS NULL) OR ((char_length(commune) >= 1) AND (char_length(commune) <= 80)))),
+    CONSTRAINT ck_pharmacie_coordonnees CHECK ((((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) OR ((latitude >= ('-90'::integer)::numeric) AND (latitude <= (90)::numeric))) AND ((longitude IS NULL) OR ((longitude >= ('-180'::integer)::numeric) AND (longitude <= (180)::numeric))))),
     CONSTRAINT pharmacie_id_check CHECK ((id = 1)),
     CONSTRAINT pharmacie_langue_defaut_check CHECK ((langue_defaut = ANY (ARRAY['ar'::text, 'fr'::text, 'en'::text])))
 );
+
+
+--
+-- Name: COLUMN pharmacie.wilaya_code; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.pharmacie.wilaya_code IS 'Wilaya de la pharmacie (réseau d''officines, script 178) : recherche par zone, repli quand ni coordonnées ni commune.';
+
+
+--
+-- Name: COLUMN pharmacie.commune; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.pharmacie.commune IS 'Commune de la pharmacie (texte, script 178) : recherche par zone, repli quand pas de coordonnées.';
+
+
+--
+-- Name: COLUMN pharmacie.latitude; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.pharmacie.latitude IS 'Latitude de la pharmacie en degrés (script 178) : recherche par rayon en km ; avec longitude, ou les deux vides.';
+
+
+--
+-- Name: COLUMN pharmacie.longitude; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.pharmacie.longitude IS 'Longitude de la pharmacie en degrés (script 178) : recherche par rayon en km ; avec latitude, ou les deux vides.';
 
 
 --
@@ -11194,6 +11228,66 @@ ALTER TABLE public.remise_cheques ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTI
     NO MAXVALUE
     CACHE 1
 );
+
+
+--
+-- Name: reseau_adhesion; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reseau_adhesion (
+    cercle text NOT NULL,
+    actif boolean DEFAULT false NOT NULL,
+    niveau text NOT NULL,
+    exclure_psychotropes boolean NOT NULL,
+    exclure_sensibles boolean NOT NULL,
+    plafond_boites integer,
+    reserve_boites integer,
+    recherches_jour integer,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    modifie_par bigint,
+    officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    CONSTRAINT ck_reseau_adhesion_cercle CHECK ((cercle = ANY (ARRAY['groupe'::text, 'sous_reseaux'::text, 'zone'::text]))),
+    CONSTRAINT ck_reseau_adhesion_hors_groupe CHECK (((cercle = 'groupe'::text) OR ((plafond_boites IS NOT NULL) AND (recherches_jour IS NOT NULL)))),
+    CONSTRAINT ck_reseau_adhesion_niveau CHECK (((niveau = ANY (ARRAY['quantite'::text, 'oui_non'::text])) AND ((cercle = 'groupe'::text) OR (niveau = 'oui_non'::text)))),
+    CONSTRAINT ck_reseau_adhesion_plafond CHECK (((plafond_boites IS NULL) OR ((plafond_boites >= 1) AND (plafond_boites <= 20)))),
+    CONSTRAINT ck_reseau_adhesion_recherches CHECK (((recherches_jour IS NULL) OR ((recherches_jour >= 1) AND (recherches_jour <= 500)))),
+    CONSTRAINT ck_reseau_adhesion_reserve CHECK (((reserve_boites IS NULL) OR ((reserve_boites >= 0) AND (reserve_boites <= 999))))
+);
+
+
+--
+-- Name: TABLE reseau_adhesion; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.reseau_adhesion IS 'Réseau d''officines (script 178) : adhésion volontaire à chaque cercle et restrictions du partage du stock, réglées par le titulaire ; copiée au serveur central.';
+
+
+--
+-- Name: COLUMN reseau_adhesion.niveau; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.reseau_adhesion.niveau IS 'quantite : quantité exacte (groupe du titulaire seulement) ; oui_non : « disponible oui/non » pour la quantité demandée.';
+
+
+--
+-- Name: COLUMN reseau_adhesion.plafond_boites; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.reseau_adhesion.plafond_boites IS 'Quantité demandable au plus par recherche (1 à 20) ; vide : sans plafond (groupe du titulaire seulement).';
+
+
+--
+-- Name: COLUMN reseau_adhesion.reserve_boites; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.reseau_adhesion.reserve_boites IS 'Boîtes jamais annoncées (gardées pour les patients de l''officine) ; vide : stock minimum du produit, sinon 2 ; 0 : aucune réserve.';
+
+
+--
+-- Name: COLUMN reseau_adhesion.recherches_jour; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.reseau_adhesion.recherches_jour IS 'Recherches au plus par jour et par officine qui cherche (1 à 500) ; vide : sans limite (groupe du titulaire seulement).';
 
 
 --
@@ -15571,6 +15665,14 @@ ALTER TABLE ONLY public.retour_client_ligne
 
 
 --
+-- Name: reseau_adhesion reseau_adhesion_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reseau_adhesion
+    ADD CONSTRAINT reseau_adhesion_pkey PRIMARY KEY (cercle);
+
+
+--
 -- Name: retour_client retour_client_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19423,6 +19525,14 @@ ALTER TABLE ONLY public.patient
 
 
 --
+-- Name: pharmacie fk_pharmacie_wilaya; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pharmacie
+    ADD CONSTRAINT fk_pharmacie_wilaya FOREIGN KEY (wilaya_code) REFERENCES public.wilaya(code);
+
+
+--
 -- Name: presence_poste fk_presence_poste_poste_autorise; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20668,6 +20778,14 @@ ALTER TABLE ONLY public.remise_cheques
 
 ALTER TABLE ONLY public.remise_cheques
     ADD CONSTRAINT remise_cheques_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: reseau_adhesion reseau_adhesion_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reseau_adhesion
+    ADD CONSTRAINT reseau_adhesion_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
 
 
 --

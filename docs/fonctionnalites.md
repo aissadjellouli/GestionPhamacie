@@ -420,6 +420,8 @@ Recompté le 2026-11-24 à partir des lignes ci-dessous (275 lignes ; « Fait en
 | Effacement automatique au central | En attente (durées réglementaires à vérifier) | a-faire.md « Plus tard » |
 | Serveur central réel (hébergeur agréé ARPCE, nom de domaine, tâches planifiées) | Bloqué (démarches du titulaire) | reste-a-faire-synthese.md § 5 |
 | Essai de bout en bout par l’échange HTTPS réel | Bloqué (serveur central réel) | a-faire.md « Plus tard » |
+| Réseau d’officines RS1 (socle, 2026-11-29) : localisation de la pharmacie (wilaya, commune, coordonnées) ; adhésion aux cercles groupe du titulaire (sans restriction par défaut), réseaux d’entraide et zone (oui/non, plafond, réserve, limite) ; droit `reseau.regler` ; pack G ; résumé du stock partageable tenu au central (`reseau_disponibilite`, aucun droit direct) | Fait (tests ; non essayé avec un vrai central) | Administration › Réseau d’officines ; regles-metier.md « Réseau d’officines » |
+| Réseau d’officines RS2 et suivants : stock du groupe, recherche oui/non, réseaux d'entraide (charte d’entraide signée, entrée à l’unanimité, expulsion par vote), zone et orientation, bourse péremption et dépannage, pharmacies de garde, application patient | En attente (« go » par lot ; RS4 à RS7 après avis CNOP et cadre légal) | docs/taches/2026-11-28-reseau-stock (hors dépôt) |
 
 ## Mutualisation des réglages
 

@@ -37,6 +37,7 @@ public class ListesTests
             + "11 tables de réglages que le serveur central peut mutualiser : liste fermée, bornée par nature (2026-11-16, lot M7) ; "
             + "intégrité au central (lot S4, 2026-11-17) : 20 dernières anomalies au plus (plafond du serveur central) ; "
             + "restaurations constatées (lot S6.5, 2026-11-19) : une ligne par restauration de la base, rare par nature (plus de 2 en 12 mois : « à justifier »)"),
+        ["Pages/AdminReseau.razor"] = (1, "cercles du réseau d'officines : trois, bornés par la base (script 178, 2026-11-29)"),
         ["Pages/AdminPsychotropes.razor"] = (1, "règles d'alerte du registre des psychotropes (quatre, bornées par le script 117, 2026-11-16)"),
         ["Pages/AdminReprise.razor"] = (2, "champs d'une cible de reprise et vérification après chargement (bornés)"),
         ["Pages/AdminProfilsReprise.razor"] = (1, "champs d'une cible dans la fenêtre d'édition d'un profil de reprise (bornés, 2026-11-16)"),

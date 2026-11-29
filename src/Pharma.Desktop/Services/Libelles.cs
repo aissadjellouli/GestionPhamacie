@@ -245,6 +245,7 @@ public static class Libelles
         "facture_rejet_leve" => "Rejet de facture levé",
         "seuils_alerte" => "Seuils d’alerte",
         "pharmacie_modifiee" => "Identité de la pharmacie",
+        "reseau_regle" => "Réseau d’officines : localisation et partage du stock",
         "commande_emise" => "Commande émise",
         "commande_annulee" => "Commande annulée",
         "reception" => "Réception",
@@ -461,7 +462,7 @@ public static class Libelles
                                          + (B("mot_de_passe_change") ? ", mot de passe changé" : "")
                                          + (d.TryGetProperty("role_avant", out var ra) && ra.GetString() is { } rav && rav != T("role") ? $" (avant : {rav})" : "")
                                          + (d.TryGetProperty("actif_avant", out var aa) && aa.ValueKind != System.Text.Json.JsonValueKind.Undefined && (aa.ValueKind == System.Text.Json.JsonValueKind.True) != B("actif") ? (B("actif") ? " (réactivé)" : " (désactivé)") : ""),
-                "seuils_alerte" or "pharmacie_modifiee" or "reglages_surveillance" or "produit_modifie" or "patient_modifie" => Differences(d),
+                "seuils_alerte" or "pharmacie_modifiee" or "reseau_regle" or "reglages_surveillance" or "produit_modifie" or "patient_modifie" => Differences(d),
                 "prix_modifie" => $"{T("produit")} : {Dinars(N("avant"), 2)} → {Dinars(N("apres"), 2)}" + (T("source") is "—" ? "" : $" ({T("source")})"),
                 "ordre_central_applique" or "ordre_central_a_confirmer" or "ordre_central_refuse" or "ordre_central_expire" or "ordre_central_annule" =>
                     TypeOrdreCentral(T("type")) + (T("cible") is "—" ? "" : $" · cible {T("cible")}") + $" · envoyé par {T("auteur_central")}"

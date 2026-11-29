@@ -1,0 +1,233 @@
+@page "/admin/reseau"
+@inject ApiClient Api
+@inject SessionPoste Session
+
+@* Réseau d'officines, socle (lot RS1, script 178 ; décisions du titulaire des 2026-11-28 et 2026-11-29) : localisation de la pharmacie et
+   adhésion à chaque cercle (groupe du titulaire, réseaux d'entraide, zone), avec ses restrictions. Le partage passe uniquement par le
+   serveur central (pack G). Droit « reseau.regler » ; chaque modification est inscrite au journal (valeur avant et après). Écran fixe. *@
+<div class="page admin">
+    <NavAdmin Actif="admin/reseau" />
+
+    <div class="admin-contenu">
+        <div class="titre-page">
+            <div>
+                <h1>Réseau d’officines</h1>
+                <OptionNonIncluse Pack="G" />
+                <p class="sous-titre">Partage du stock avec d’autres officines, par le serveur central seulement · chaque modification est inscrite au journal</p>
+            </div>
+            <button type="button" class="btn btn-principal" disabled="@(s is null || enCours)" @onclick="EnregistrerAsync">Enregistrer</button>
+        </div>
+
+        @if (!Session.A("reseau.regler"))
+        {
+            <div class="erreur" role="alert">Le droit « Régler le réseau d’officines » est nécessaire pour cet écran.</div>
+        }
+        else
+        {
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            @if (message is not null) { <div class="succes" role="status">@message</div> }
+
+            @if (s is not null)
+            {
+                <fieldset class="panneau" aria-labelledby="t-localisation">
+                    <h2 id="t-localisation" title="Officines proches : rayon en km si coordonnées, sinon même commune, sinon même wilaya">Localisation de la pharmacie</h2>
+                    <div class="ligne-champs">
+                        <div class="champ">
+                            <label for="r-wilaya">Wilaya</label>
+                            <select id="r-wilaya" data-champ="wilaya" @bind="s.Wilaya">
+                                <option value="">— Non renseignée —</option>
+                                @foreach (var w in wilayas) { <option value="@w.Code">@w.Code · @w.Nom</option> }
+                            </select>
+                        </div>
+                        <div class="champ">
+                            <label for="r-commune">Commune</label>
+                            <input id="r-commune" data-champ="commune" maxlength="80" @bind="s.Commune" />
+                        </div>
+                        <div class="champ">
+                            <label for="r-latitude">Latitude (degrés)</label>
+                            <input id="r-latitude" data-champ="latitude" inputmode="decimal" placeholder="ex. 36.752887" @bind="s.Latitude" />
+                        </div>
+                        <div class="champ">
+                            <label for="r-longitude">Longitude (degrés)</label>
+                            <input id="r-longitude" data-champ="longitude" inputmode="decimal" placeholder="ex. 3.042048" @bind="s.Longitude" />
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="panneau cadre-unique reseau-cercles" aria-labelledby="t-cercles">
+                    <h2 id="t-cercles">Partage du stock <span class="detail">· rien tant qu’un cercle n’est pas activé ; jamais de prix d’achat, fournisseur, vente, patient ni médecin</span></h2>
+                    <div class="tableau-cadre">
+                        <table class="tableau">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Cercle</th>
+                                    <th scope="col">Activé</th>
+                                    <th scope="col">Réponse</th>
+                                    <th scope="col">Sans psycho­tropes</th>
+                                    <th scope="col">Sans sensibles</th>
+                                    <th scope="col">Boîtes max.</th>
+                                    <th scope="col">Réserve</th>
+                                    <th scope="col">Recherches / jour</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var c in s.Cercles)
+                                {
+                                    var groupe = c.Cercle == "groupe";
+                                    <tr>
+                                        <th scope="row" style="white-space: nowrap" title="@DetailCercle(c.Cercle)">@NomCercle(c.Cercle)</th>
+                                        <td><input type="checkbox" aria-label="@($"Activer : {NomCercle(c.Cercle)}")" @bind="c.Actif" /></td>
+                                        <td>
+                                            @if (groupe)
+                                            {
+                                                <select aria-label="Réponse aux officines du groupe" data-champ="groupe_niveau" @bind="c.Niveau">
+                                                    <option value="quantite">Quantité exacte</option>
+                                                    <option value="oui_non">Disponible oui/non</option>
+                                                </select>
+                                            }
+                                            else { <span data-champ="@($"{c.Cercle}_niveau")">Disponible oui/non</span> }
+                                        </td>
+                                        <td><input type="checkbox" aria-label="@($"Exclure les psychotropes : {NomCercle(c.Cercle)}")" @bind="c.ExclurePsychotropes" /></td>
+                                        <td><input type="checkbox" aria-label="@($"Exclure les produits sensibles : {NomCercle(c.Cercle)}")" @bind="c.ExclureSensibles" /></td>
+                                        <td><input class="nombre-court" data-champ="@($"{c.Cercle}_plafond")" inputmode="numeric" placeholder="@(groupe ? "aucun" : "1 à 20")"
+                                                   aria-label="@($"Boîtes au plus par recherche : {NomCercle(c.Cercle)}")" @bind="c.Plafond" /></td>
+                                        <td><input class="nombre-court" data-champ="@($"{c.Cercle}_reserve")" inputmode="numeric" placeholder="stock min."
+                                                   aria-label="@($"Réserve gardée : {NomCercle(c.Cercle)}")" @bind="c.Reserve" /></td>
+                                        <td><input class="nombre-court" data-champ="@($"{c.Cercle}_recherches")" inputmode="numeric" placeholder="@(groupe ? "aucune" : "1 à 500")"
+                                                   aria-label="@($"Recherches par jour : {NomCercle(c.Cercle)}")" @bind="c.Recherches" /></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="detail" style="margin: 0" title="Réserve vide : stock minimum du produit, sinon 2 boîtes ; 0 : aucune réserve">Boîtes max. par recherche ; réserve gardée pour vos patients. Réseaux d’entraide : <strong>entraide seulement</strong>, charte signée.</p>
+                </fieldset>
+            }
+            else if (erreur is null) { <Chargement /> }
+        }
+    </div>
+</div>
+
+@code {
+    private sealed class LigneCercle
+    {
+        public string Cercle { get; init; } = "";
+        public bool Actif { get; set; }
+        public string Niveau { get; set; } = "oui_non";
+        public bool ExclurePsychotropes { get; set; }
+        public bool ExclureSensibles { get; set; }
+        public string? Plafond { get; set; }
+        public string? Reserve { get; set; }
+        public string? Recherches { get; set; }
+    }
+
+    private sealed class Saisie
+    {
+        public string Wilaya { get; set; } = "";
+        public string? Commune { get; set; }
+        public string? Latitude { get; set; }
+        public string? Longitude { get; set; }
+        public List<LigneCercle> Cercles { get; } = [];
+    }
+
+    private Saisie? s;
+    private List<WilayaDto> wilayas = [];
+    private bool enCours;
+    private string? erreur, message;
+
+    private static string NomCercle(string c) => c switch
+    {
+        "groupe" => "Groupe du titulaire",
+        "sous_reseaux" => "Réseaux d’entraide",
+        "zone" => "Zone géographique",
+        _ => c
+    };
+
+    private static string DetailCercle(string c) => c switch
+    {
+        "groupe" => "vos officines : sans restriction par défaut",
+        "sous_reseaux" => "confrères choisis, entrée à l’unanimité",
+        "zone" => "officines proches inscrites",
+        _ => ""
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.A("reseau.regler")) return;
+        (wilayas, _) = await Api.WilayasAsync();
+        await ChargerAsync();
+    }
+
+    private async Task ChargerAsync()
+    {
+        var (d, e) = await Api.ReglagesReseauAsync();
+        erreur = e;
+        if (d is null) return;
+        var n = new Saisie
+        {
+            Wilaya = d.Localisation.WilayaCode ?? "", Commune = d.Localisation.Commune,
+            Latitude = Texte(d.Localisation.Latitude), Longitude = Texte(d.Localisation.Longitude)
+        };
+        foreach (var a in d.Adhesions)
+            n.Cercles.Add(new LigneCercle
+            {
+                Cercle = a.Cercle, Actif = a.Actif, Niveau = a.Niveau, ExclurePsychotropes = a.ExclurePsychotropes, ExclureSensibles = a.ExclureSensibles,
+                Plafond = a.PlafondBoites?.ToString(), Reserve = a.ReserveBoites?.ToString(), Recherches = a.RecherchesJour?.ToString()
+            });
+        s = n;
+    }
+
+    private static string? Texte(decimal? d) => d?.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+
+    private async Task EnregistrerAsync()
+    {
+        if (s is null) return;
+        (erreur, message) = (null, null);
+        // Saisie gardée en cas de refus (règle du poste) : seuls les nombres illisibles sont signalés ici, le serveur contrôle le reste
+        if (!Decimal(s.Latitude, "Latitude", out var lat) || !Decimal(s.Longitude, "Longitude", out var lon)) return;
+        var adhesions = new List<AdhesionReseauDto>();
+        foreach (var c in s.Cercles)
+        {
+            if (!Entier(c.Plafond, $"{NomCercle(c.Cercle)} : boîtes au plus par recherche", out var p)
+                || !Entier(c.Reserve, $"{NomCercle(c.Cercle)} : réserve", out var r)
+                || !Entier(c.Recherches, $"{NomCercle(c.Cercle)} : recherches par jour", out var q)) return;
+            adhesions.Add(new AdhesionReseauDto(c.Cercle, c.Actif, c.Cercle == "groupe" ? c.Niveau : "oui_non", c.ExclurePsychotropes, c.ExclureSensibles, p, r, q));
+        }
+        enCours = true;
+        try
+        {
+            erreur = await Api.EnregistrerReglagesReseauAsync(new ReglagesReseauDto(
+                new LocalisationPharmacieDto(string.IsNullOrEmpty(s.Wilaya) ? null : s.Wilaya, s.Commune, lat, lon), adhesions));
+            if (erreur is not null) return;
+            message = "Réglages du réseau d’officines enregistrés.";
+            await ChargerAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    private bool Decimal(string? texte, string nom, out decimal? valeur)
+    {
+        valeur = null;
+        if (string.IsNullOrWhiteSpace(texte)) return true;
+        if (decimal.TryParse(texte.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v))
+        {
+            valeur = v;
+            return true;
+        }
+        erreur = $"{nom} : nombre de degrés attendu (ex. 36.752887).";
+        return false;
+    }
+
+    private bool Entier(string? texte, string nom, out int? valeur)
+    {
+        valeur = null;
+        if (string.IsNullOrWhiteSpace(texte)) return true;
+        if (int.TryParse(texte.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v))
+        {
+            valeur = v;
+            return true;
+        }
+        erreur = $"{nom} : nombre entier attendu.";
+        return false;
+    }
+}

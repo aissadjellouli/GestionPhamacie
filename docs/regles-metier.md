@@ -40,6 +40,7 @@ Inventaire des règles métier **telles que le logiciel les applique aujourd'hui
 - [Suivi des dettes et créances](#suivi-des-dettes-et-créances)
 - [Points relevés à l'inventaire](#points-relevés-à-linventaire)
 - [Corrections de la revue complète (2026-11-23)](#corrections-de-la-revue-complète-2026-11-23)
+- [Réseau d'officines (lot RS1 « socle », 2026-11-29, scripts 178 et central 045)](#réseau-dofficines-lot-rs1--socle--2026-11-29-scripts-178-et-central-045)
 
 ## Points relevés à l'inventaire
 
@@ -1377,6 +1378,7 @@ Valeurs posées à la première installation ; le titulaire peut ensuite les cha
 | `admin.sauvegardes` | Gérer les sauvegardes | ✔ | – | – | – |
 | `reprise.doublons` | Valider les doublons d'import (2026-11-15, script 093) | ✔ | ✔ | – | – |
 | `sync.suivre` | Voir le bandeau de synchronisation (2026-11-16, script 140) ; à donner aux rôles choisis | ✔ | – | – | – |
+| `reseau.regler` | Régler la localisation de la pharmacie et le partage du stock avec le réseau d'officines (2026-11-29, script 178) ; sensible | ✔ | – | – | – |
 
 Sources : `database/init/seed_referentiel.sql`, `src/Pharma.Domain/Securite/Permissions.cs`. 36 permissions depuis le script 093 (35 depuis le script 085, 34 depuis le script 071), dont 3 réglées par personne (`caisse.remise`, `stock.donner`, `caisse.remises_auto`) ; `docs/securite-et-droits.md` est à jour (2026-11-14).
 
@@ -3050,3 +3052,40 @@ Revue complète de la branche `develop` (caisse, stock, factures, sécurité, se
   `PHARMA_POSTE` du PC, sinon « Poste » + nom de l'ordinateur. Vérifié en réel (renommage depuis le poste : en-tête et barre aussitôt ;
   autre poste : au prochain écran de connexion ; nom gardé après redémarrage). — `src/Pharma.Desktop/Services/NomPosteServeur.cs`,
   `IdentitePoste.Renommer`, `src/Pharma.Desktop/Services/ApiClient.cs` (`EtatAutorisationPosteAsync`)
+
+## Réseau d'officines (lot RS1 « socle », 2026-11-29, scripts 178 et central 045)
+
+Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/taches/2026-11-28-reseau-stock/`, hors dépôt).
+
+- **Tout passe par le serveur central**, même entre les officines d'un même titulaire ; jamais de liaison directe ni de VPN entre officines.
+  Le poste parle à son API locale, qui parle au central. Option comprise dans le **pack G** (« Multi-officines et accès à distance ») :
+  sans lui, l'écran affiche « Option non incluse » et le serveur refuse (routes `/api/reseau/*`).
+- **Adhésion volontaire, cercle par cercle** (Administration › Réseau d'officines, droit `reseau.regler`, titulaire par défaut) :
+  rien n'est partagé tant qu'un cercle n'est pas activé (trois cercles inactifs à l'installation).
+  - **Groupe du titulaire** (ses propres officines) : **aucune restriction par défaut** (quantité exacte, sans plafond, sans réserve, sans
+    limite de recherches, psychotropes et produits sensibles compris) ; le titulaire peut en ajouter (réponse oui/non, plafond, réserve,
+    limite, exclusions).
+  - **Réseaux d'entraide** et **zone géographique** : réponse **« disponible oui/non » pour la quantité demandée, jamais la
+    quantité** ; contrôles toujours présents, réglables dans des bornes : **5 boîtes au plus par recherche** (1 à 20), **réserve gardée
+    pour les patients de l'officine** (vide : stock minimum du produit, sinon 2 boîtes ; 0 : aucune ; 0 à 999), **50 recherches par jour**
+    et par officine qui cherche (1 à 500) ; psychotropes et produits sensibles **exclus par défaut**, réglable.
+  - Contraintes de la base (`reseau_adhesion`) : quantité exacte refusée hors groupe, plafond et limite obligatoires hors groupe.
+- **Localisation de la pharmacie** (même écran) : wilaya (référentiel ; reprise de la wilaya déjà réglée pour les psychotropes),
+  commune (80 caractères), latitude et longitude (les deux ou aucune). Recherche par zone : rayon en km si les deux officines ont des
+  coordonnées, sinon même commune, sinon même wilaya (« repli sur l'information disponible »). **Localisation obligatoire pour entrer dans un réseau** (décision du titulaire du 2026-11-29) : la wilaya au moins, pour activer un cercle quel qu'il soit (groupe, réseaux d'entraide, zone) ; toujours envoyée au central.
+  Un **réseau d'entraide est ouvert à toutes les wilayas** (aucune restriction géographique).
+- Chaque modification est inscrite au **journal des actions sensibles** (« Réseau d'officines : localisation et partage du stock »,
+  valeur avant et après) ; un cercle inchangé n'est pas réécrit (rien ne part au central pour lui).
+- **Ce qui part au central** : la table `reseau_adhesion` (montante, clé `cercle`) et la localisation (colonnes de `pharmacie`, toujours
+  envoyées : lieu de l'officine, aucune donnée de personne). Le central tient à jour, pour chaque officine, un **résumé du stock
+  partageable** (`reseau_disponibilite`) : par **clé produit commune** (n° d'enregistrement, lettres et chiffres seuls, en majuscules ;
+  sinon code-barres ; un produit sans l'un ni l'autre n'est jamais partagé), quantité des lots utilisables (ni bloqués, ni périmés, ni
+  vides, encore présents dans l'officine ; produit actif et vendable), péremption la plus proche, stock minimum, psychotrope, sensible.
+  Recalcul de la clé touchée à chaque lot et produit reçus. **Jamais** de prix d'achat, fournisseur, vente, patient ni médecin ; **aucun
+  droit direct** sur ce résumé (ni l'API du central, ni les écrans) : il ne sera lu que par des fonctions qui appliquent cercles,
+  niveau, plafond, réserve et limites (lot RS2).
+- **Réseaux d'entraide** (lot à venir) : but unique d'**entraide** (améliorer et faciliter le service, aider pharmaciens, patients et médecins) ;
+  **charte d'entraide signée** par chaque membre ; entrée à l'**unanimité** des membres ; expulsion par **vote à la majorité** après
+  comportement signalé (paliers : avertissement, suspension 7 jours, vote de 72 h secret, droit de réponse), exclu notifié par le central.
+— `database/migration/178_reseau_officines_socle.sql`, `database/cloud/045_reseau_disponibilite.sql`, `src/Pharma.Application/Reseau/ReglagesReseau.cs`,
+`src/Pharma.Api/Endpoints/ReseauEndpoints.cs`, `src/Pharma.Desktop/Composants/Pages/AdminReseau.razor`
