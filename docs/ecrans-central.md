@@ -352,6 +352,25 @@ d'inactivité est notée au journal des accès comme une expiration par inactivi
 5. **Gardes de rejeu** dans `030` : rejouer `030` après `040` ne ramène pas les anciennes définitions.
 6. Limites de codes inchangées (5 codes par compte et par quart d'heure ; 20 actions « code » par adresse et par 5 minutes).
 
+## 3 undecies. Réseau d'officines RS3a : charte et réseaux par défaut (réalisé en local le 2026-11-29, script central 047)
+
+Décision du titulaire (« ok central », 2026-11-29) : la gestion des réseaux se fait sur les écrans du central ; le poste garde la
+recherche au comptoir, les réglages locaux du partage et les notifications.
+
+| Écran | Route | Rôle |
+|---|---|---|
+| Réseaux d'officines (lien depuis le tableau de bord) | `/mes-officines/{officine}/reseaux` | titulaire, droit « ordres » |
+| Charte des réseaux | `/mes-officines/{officine}/charte` | titulaire, droit « ordres » |
+
+- **Charte** : version courante (la plus haute de `reseau_charte`), texte affiché dans le seul cadre qui défile ; signée officine par
+  officine, case « J'ai lu la charte et je m'engage à la respecter » cochée et code de confirmation (`/actions/mes-officines/{officine}/charte`) ;
+  version lue renvoyée avec le formulaire : une version publiée entre-temps est refusée (« relisez »).
+- **Réseaux par défaut** : une ligne par niveau (national, région, wilaya, daïra, commune), réseau déduit de la localisation saisie
+  sur le poste ; « Indisponible » si la wilaya (ou la commune du référentiel, pour la daïra et la commune) manque. Entrée
+  (`…/adhesion`) et départ (`…/depart`) réseau par réseau, code de confirmation ; entrée refusée tant que la charte n'est pas signée.
+  Une adhésion qui ne correspond plus à la localisation est retirée par le central (journal de l'officine).
+- Refus et décisions au journal des accès (`reseau_charte`, `reseau_adhesion`, `reseau_depart`) et au journal de l'officine.
+
 ## 4. Actions de l'éditeur
 
 Chaque action : **nouveau code de second facteur** (« Recevoir un code de confirmation », objet `action`, usage unique), **motif obligatoire**

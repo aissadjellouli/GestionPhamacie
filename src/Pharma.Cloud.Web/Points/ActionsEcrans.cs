@@ -113,6 +113,17 @@ public static class Messages
         ["message_partie"] = "Cette officine est partie : aucun message.",
         ["message_deja_en_cours"] = "Un message attend déjà d'être relevé par l'officine : attendez son résultat (ou son expiration, 24 heures).",
         ["message_trop_d_ordres"] = "Trop d'ordres envoyés : 10 par heure au plus (messages compris).",
+        // Script central 047 (réseau RS3a) : charte et réseaux par défaut
+        ["reseau_refuse"] = "Refusé : officine non rattachée, accès retiré ou droit « ordres » non accordé depuis le poste de l'officine.",
+        ["reseau_partie"] = "Cette officine est partie : aucun réseau.",
+        ["reseau_version"] = "La charte a changé depuis l'ouverture de la page : relisez la version affichée, puis signez-la.",
+        ["reseau_non_cochee"] = "Cochez « J'ai lu la charte et je m'engage à la respecter » pour signer.",
+        ["reseau_deja_signee"] = "Cette version de la charte est déjà signée pour cette officine.",
+        ["reseau_niveau"] = "Réseau inconnu : choisissez un réseau de la liste.",
+        ["reseau_charte"] = "Signez d'abord la charte des réseaux pour cette officine.",
+        ["reseau_localisation"] = "Localisation insuffisante pour ce réseau : renseignez la wilaya (et la commune pour la daïra et la commune) sur le poste, Administration › Réseau d'officines.",
+        ["reseau_deja"] = "L'officine est déjà membre de ce réseau.",
+        ["reseau_non_adherent"] = "L'officine n'est pas membre de ce réseau : rien n'est changé.",
         // Script central 040 : durée de vie du mot de passe provisoire, import de comptes
         ["session_inactivite"] = "Session fermée après inactivité : reconnectez-vous.",
         ["inactivite_editeur"] = "Durée d'inactivité de l'éditeur invalide : un nombre entier de minutes, de 5 à 60.",
@@ -153,6 +164,10 @@ public static class Messages
         ["inactivite_enregistree"] = "Déconnexion après inactivité enregistrée : appliquée dès la prochaine requête de chaque session.",
         ["duree_enregistree"] = "Durée de vie des mots de passe provisoires enregistrée : appliquée dès la prochaine connexion.",
         ["message_envoye"] = "Message envoyé : l'officine le relève à son prochain passage et l'affiche sur ses postes jusqu'à la date choisie (statut « Appliqué » = affiché).",
+        // Script central 047
+        ["charte_signee"] = "Charte signée pour cette officine : elle peut maintenant entrer dans les réseaux par défaut de son choix.",
+        ["reseau_rejoint"] = "Adhésion enregistrée : l'officine est membre de ce réseau.",
+        ["reseau_quitte"] = "Départ enregistré : l'officine n'est plus membre de ce réseau.",
     };
 
     public static string? Erreur(string? cle) => cle is not null && Erreurs.TryGetValue(cle, out var m) ? m : null;
@@ -389,6 +404,32 @@ public static class ActionsEcrans
                 : $"{page}?erreur={(Messages.Erreurs.ContainsKey("message_" + statut) ? "message_" + statut : Cle(statut))}");
         }).RequireRateLimiting("code");
 
+        // Script central 047 (réseau RS3a) : signature de la charte (version lue, case cochée), adhésion et départ d'un réseau par défaut
+        // (niveau dans une liste fermée) ; droit « ordres », code de confirmation ; contrôles par la base avant le code.
+        g.MapPost("/mes-officines/{officine:guid}/charte", async (Guid officine, [FromForm] string? version, [FromForm] string? lu, [FromForm] string? code,
+            HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            int? v = int.TryParse(version, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+            var statut = await depot.SignerCharteAsync(ctx.EmpreinteJeton()!, officine, v, lu == "oui", codes.Empreinte("action", code), ctx.RequestAborted);
+            return Results.Redirect(statut == "ok"
+                ? $"/mes-officines/{officine}/reseaux?ok=charte_signee"
+                : $"/mes-officines/{officine}/charte?erreur={CleReseau(statut)}");
+        }).RequireRateLimiting("code");
+
+        foreach (var (route, adherer) in new[] { ("adhesion", true), ("depart", false) })
+        {
+            g.MapPost($"/mes-officines/{{officine:guid}}/{route}", async (Guid officine, [FromForm] string? niveau, [FromForm] string? code, HttpContext ctx,
+                DepotEcrans depot, CodesSecondFacteur codes) =>
+            {
+                var n = niveau is "national" or "region" or "wilaya" or "daira" or "commune" ? niveau : null;
+                var statut = n is null ? "niveau"
+                    : await depot.ReseauDefautAsync(ctx.EmpreinteJeton()!, officine, adherer, n, codes.Empreinte("action", code), ctx.RequestAborted);
+                return Results.Redirect(statut == "ok"
+                    ? $"/mes-officines/{officine}/reseaux?ok={(adherer ? "reseau_rejoint" : "reseau_quitte")}"
+                    : $"/mes-officines/{officine}/reseaux?erreur={CleReseau(statut)}");
+            }).RequireRateLimiting("code");
+        }
+
         // Code de confirmation d'une action (second facteur à chaque action sensible)
         g.MapPost("/code-action", async ([FromForm] string? retour, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes, ChoixEnvoiCodes envoi,
             ILoggerFactory journaux) =>
@@ -472,6 +513,10 @@ public static class ActionsEcrans
     }
 
     private static string Cle(string? statut) => statut is not null && Messages.Erreurs.ContainsKey(statut) ? statut : "officine";
+
+    /// <summary>Script central 047 : statut d'une décision sur les réseaux → clé du message (code de confirmation compris).</summary>
+    private static string CleReseau(string? statut) =>
+        Messages.Erreurs.ContainsKey("reseau_" + statut) ? "reseau_" + statut : statut is "faux" or "expire" or "epuise" or "aucun" ? statut : "reseau_refuse";
 
     /// <summary>
     /// Tire un code, garde son empreinte HMAC en base, l'envoie sur le canal du réglage (lot S7.6) ; rend null ou la clé du message

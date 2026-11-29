@@ -71,23 +71,25 @@ public static class ControleAcces
     public static bool Statique(PathString chemin) => Statiques.Any(s => chemin.Value?.StartsWith(s, StringComparison.OrdinalIgnoreCase) == true);
 
     /// <summary>Tableau de bord, journal, ordres ou retrait (script central 038) d'une officine du titulaire : /mes-officines/{uuid},
-    /// …/journal, …/ordres, …/retirer.</summary>
+    /// …/journal, …/ordres, …/retirer ; script central 047 : réseaux par défaut (…/reseaux) et charte (…/charte).</summary>
     public static bool EcranOfficineTitulaire(string chemin)
     {
         var morceaux = chemin.Split('/', StringSplitOptions.RemoveEmptyEntries);
         return morceaux.Length is 2 or 3 && string.Equals(morceaux[0], "mes-officines", StringComparison.OrdinalIgnoreCase)
                && Guid.TryParseExact(morceaux[1], "D", out _)
-               && (morceaux.Length == 2 || morceaux[2].ToLowerInvariant() is "journal" or "ordres" or "retirer");
+               && (morceaux.Length == 2 || morceaux[2].ToLowerInvariant() is "journal" or "ordres" or "retirer" or "reseaux" or "charte");
     }
 
     /// <summary>Lot S7.3 : envoi d'un ordre du titulaire, /actions/mes-officines/{uuid}/ordre (POST) ; script central 038 : retrait du
-    /// rattachement (…/retrait) et message à afficher sur les postes (…/message).</summary>
+    /// rattachement (…/retrait) et message à afficher sur les postes (…/message) ; script central 047 (réseau RS3a) : signature de la
+    /// charte (…/charte), adhésion à un réseau par défaut (…/adhesion) et départ (…/depart).</summary>
     public static bool ActionOfficineTitulaire(string chemin)
     {
         var morceaux = chemin.Split('/', StringSplitOptions.RemoveEmptyEntries);
         return morceaux.Length == 4 && string.Equals(morceaux[0], "actions", StringComparison.OrdinalIgnoreCase)
                && string.Equals(morceaux[1], "mes-officines", StringComparison.OrdinalIgnoreCase)
-               && Guid.TryParseExact(morceaux[2], "D", out _) && morceaux[3].ToLowerInvariant() is "ordre" or "retrait" or "message";
+               && Guid.TryParseExact(morceaux[2], "D", out _)
+               && morceaux[3].ToLowerInvariant() is "ordre" or "retrait" or "message" or "charte" or "adhesion" or "depart";
     }
 
     /// <summary>Adresse de redirection, ou null si la requête peut passer (règle pure, testée).</summary>

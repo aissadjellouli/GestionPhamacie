@@ -1143,6 +1143,9 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .ordres-titulaire > .panneau { padding: 14px 18px; gap: 10px; }
 .titre-page .actions .formulaire-ligne .detail { display: none; } /* « Valable 5 minutes » : dit dans l'infobulle du bouton */
 .explication-repliee { margin-top: 10px; }
+/* Script central 047 : texte de la charte des réseaux, seul cadre qui défile (le formulaire de signature reste visible) */
+.charte-texte { overflow-y: auto; }
+.charte-texte > p { margin: 0 0 8px; }
 .explication-repliee > summary { cursor: pointer; color: var(--accent-texte); font-weight: 500; width: fit-content; }
 .explication-repliee[open] > summary { margin-bottom: 6px; }
 @media (max-width: 1100px) { .ordres-titulaire { grid-template-columns: 1fr; } }

@@ -351,6 +351,41 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         return (string)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
+    // ------------------------------------------------------------------ réseau d'officines RS3a (script central 047)
+    // L'officine est ouverte PAR LA BASE (rattachement et droit « ordres ») : aucune ligne si refusé.
+    /// <summary>Réseaux par défaut de l'officine (un par niveau), adhésion, charte courante et sa signature.</summary>
+    public Task<TableEcran> TitulaireReseauxAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_reseaux($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    /// <summary>Charte courante (texte) et sa signature pour l'officine.</summary>
+    public Task<TableEcran> TitulaireCharteAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_charte($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    /// <summary>Signature de la charte (version lue à l'écran, case cochée) ; seule l'empreinte du code part vers la base.</summary>
+    public async Task<string> SignerCharteAsync(string empreinteJeton, Guid officine, int? version, bool coche, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_titulaire_signer_charte($1, $2, $3, $4, $5)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)version ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = coche, NpgsqlDbType = NpgsqlDbType.Boolean });
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Adhésion (adherer = true) ou départ d'un réseau par défaut, désigné par son niveau ; rend le statut.</summary>
+    public async Task<string> ReseauDefautAsync(string empreinteJeton, Guid officine, bool adherer, string? niveau, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand(adherer
+            ? "SELECT statut FROM cloud_ecran_titulaire_adherer_reseau($1, $2, $3, $4)"
+            : "SELECT statut FROM cloud_ecran_titulaire_quitter_reseau($1, $2, $3, $4)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(Texte(niveau is { Length: <= 20 } ? niveau : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
     // ------------------------------------------------------------------ import de comptes et durée du provisoire (script central 040)
     /// <summary>Aperçu d'un import (aucun code) : statut de chaque ligne (n° de ligne du fichier → statut de la base).</summary>
     public async Task<Dictionary<int, string>> ApercuImportAsync(string empreinteJeton, string lignesJson, CancellationToken ct)

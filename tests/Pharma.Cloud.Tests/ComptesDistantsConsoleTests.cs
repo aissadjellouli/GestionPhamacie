@@ -130,7 +130,8 @@ public class ComptesDistantsConsoleTests
                      "038_remise_mot_de_passe_retrait_message_tests.sql", "039_creation_compte_ecran_tests.sql",
                      "040_import_comptes_duree_provisoire_tests.sql", "041_delai_provisoire_comptes_anterieurs_tests.sql",
                      "042_deconnexion_motif_inactivite_tests.sql", "043_regles_rattachement_ordres_central_tests.sql",
-                     "044_ordre_activation_offre_tests.sql", "045_reseau_disponibilite_tests.sql", "046_reseau_groupe_tests.sql" })
+                     "044_ordre_activation_offre_tests.sql", "045_reseau_disponibilite_tests.sql", "046_reseau_groupe_tests.sql",
+                     "047_reseau_charte_reseaux_defaut_tests.sql" })
             base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "tests", t));
     }
 

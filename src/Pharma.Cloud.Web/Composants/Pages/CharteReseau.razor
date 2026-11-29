@@ -1,0 +1,79 @@
+@page "/mes-officines/{Id:guid}/charte"
+@inject DepotEcrans Depot
+
+<PageTitle>Charte des réseaux · écrans du central</PageTitle>
+
+@* Script central 047 (réseau RS3a) : charte des réseaux d'officines, version courante ; signée officine par officine (case cochée,
+   code de confirmation, droit « ordres ») ; le texte signé reste consultable. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Charte des réseaux</h1>
+            <p class="sous-titre">@(Ligne is null ? "Aucun accès à cette officine." : SousTitre)</p>
+        </div>
+        <div class="actions">
+            @if (Ligne is not null && Signee is null)
+            {
+                <DemandeCode Retour="@($"/mes-officines/{Id}/charte")" />
+            }
+            <a class="btn btn-contour" href="@($"mes-officines/{Id}/reseaux")">Réseaux</a>
+            <a class="btn btn-contour" href="mes-officines">Mes officines</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Ok" />
+    @if (Ligne is null)
+    {
+        <Message Erreur="reseau_refuse" />
+    }
+    else
+    {
+        @* tableau-cadre : hauteur restante posée par ecrans.js, seul le texte défile (formulaire de signature toujours visible) *@
+        <section class="panneau tableau-cadre charte-texte" aria-label="Texte de la charte">
+            @foreach (var paragraphe in Paragraphes)
+            {
+                <p>@paragraphe</p>
+            }
+        </section>
+        @if (Signee is null)
+        {
+            <form method="post" action="@($"actions/mes-officines/{Id}/charte")" class="formulaire-action">
+                <AntiforgeryToken />
+                <input type="hidden" name="version" value="@Version" />
+                <label class="case champ-large">
+                    <input type="checkbox" name="lu" value="oui" required />
+                    <span>J'ai lu la charte et je m'engage à la respecter</span>
+                </label>
+                <div class="champ">
+                    <label for="code" class="requis">Code de confirmation reçu</label>
+                    <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
+                </div>
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Signer pour cette officine</button>
+                </div>
+            </form>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private object?[]? Ligne => Table.Lignes.Count > 0 ? Table.Lignes[0] : null;
+    private object? Version => Ligne is { } l ? Table.Valeur(l, "version") : null;
+    private object? Signee => Ligne is { } l ? Table.Valeur(l, "signee_le") : null;
+    private string SousTitre => Signee is { } le
+        ? $"Version {Version} : signée pour cette officine le {Rubriques.Afficher("signee_le", le)}."
+        : $"Version {Version} : à lire, puis à signer pour cette officine avant d'entrer dans un réseau.";
+    private IEnumerable<string> Paragraphes => (Ligne is { } l ? Table.Valeur(l, "texte") as string ?? "" : "")
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Table = await Depot.TitulaireCharteAsync(jeton, Id, Contexte.RequestAborted);
+    }
+}

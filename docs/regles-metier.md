@@ -3131,3 +3131,21 @@ Décisions du titulaire des 2026-11-28 et 2026-11-29 (besoin et plan : `docs/tac
   toutes les règles (fonctions `cloud_poste_reseau_groupe` et `cloud_poste_reseau_consultations`, certificat de l'officine revérifié).
 — `database/migration/179_reseau_officines_consulter.sql`, `database/cloud/046_reseau_groupe.sql`, `src/Pharma.Application/Reseau/StockGroupe.cs`,
 `src/Pharma.Cloud.Api/Reseau/ReseauPoste.cs`, `src/Pharma.Desktop/Composants/Pages/ReseauStock.razor`
+
+### Charte et réseaux par défaut (lot RS3a, 2026-11-29, script central 047)
+
+- **Gestion au serveur central** (décision du titulaire, « ok central ») : signature de la charte, entrée et départ des réseaux se
+  font sur les écrans du central (titulaire rattaché avec le droit « ordres », code de confirmation) ; le poste garde la recherche
+  au comptoir, les réglages locaux du partage (réponse, plafond, réserve, exclusions, localisation) et les notifications.
+- **Charte** : signée **officine par officine**, pour la version courante, en cochant « J'ai lu la charte et je m'engage à la
+  respecter » ; signature gardée au central (pharmacie, titulaire signataire, date, version), jamais modifiée ni effacée. Aucune
+  adhésion sans la signature de la version courante. Version 1 = texte proposé le 2026-11-29 (une version corrigée sera la version 2).
+- **Réseaux par défaut, niveau par niveau** (décision du 2026-11-29) : national, région, wilaya, daïra, commune ; le réseau de chaque
+  niveau est déduit de la localisation de l'officine (wilaya obligatoire ; commune du référentiel pour la daïra et la commune ; daïra
+  « à confirmer » : réseau de daïra indisponible). Adhésion facultative, jamais automatique ; départ à tout moment.
+- **Changement de localisation** : une adhésion qui ne correspond plus (autre wilaya, autre commune…) est retirée par le central et
+  notée au journal de l'officine.
+- Référentiel géographique de référence au central : même contenu que le script local 180 (base des propositions de mise à jour
+  des référentiels, lot RS3d).
+— `database/cloud/047_reseau_charte_reseaux_defaut.sql`, `src/Pharma.Cloud.Web/Composants/Pages/ReseauxOfficine.razor`,
+`src/Pharma.Cloud.Web/Composants/Pages/CharteReseau.razor`, `src/Pharma.Cloud.Web/Points/ActionsEcrans.cs`
