@@ -1,0 +1,25 @@
+@* Zone de texte libre des écrans du central (décision du titulaire du 2026-11-30, « zones de saisie ») : le texte se relit en entier
+   au lieu de défiler dans un champ d'une ligne. Zone de 4 lignes (rows) ; avec le script (ecrans.js, partie 6) elle grandit pendant
+   la frappe jusqu'à 8 lignes puis défile, la touche Entrée n'insère aucun saut de ligne (le texte reste en un seul paragraphe, un
+   texte collé sur plusieurs lignes est remis sur une ligne) et le compteur « 123 / 500 » s'affiche dessous, en couleur d'attention
+   dès 90 % de la limite. Sans script : zone de 4 lignes redimensionnable, compteur masqué ; le serveur web remet les retours à la
+   ligne en espaces avant l'envoi à la base (TexteSaisi.UnParagraphe). Mêmes limites qu'avant (minlength, maxlength) ; la valeur
+   relue après un refus (Saisie.Texte, ecrans.js) revient dans la zone. Le libellé (label for=Id) reste dans la page. *@
+<textarea id="@Id" name="@Nom" class="zone-texte" rows="4" minlength="@Min" maxlength="@Max" required="@Requis" autocomplete="off"
+          aria-describedby="@($"{Id}-compteur")" data-zone-texte>@Valeur</textarea>
+<span id="@($"{Id}-compteur")" class="detail compteur-saisie" data-compteur-de="@Id" hidden>@((Valeur ?? "").Length) / @Max</span>
+
+@code {
+    /// <summary>Identifiant de la zone (unique dans la page), cible du libellé ; le compteur prend « Id-compteur ».</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    /// <summary>Nom du champ envoyé au serveur (inchangé : texte, faits, valeur, source, motif).</summary>
+    [Parameter, EditorRequired] public string Nom { get; set; } = "";
+    /// <summary>Nombre maximal de caractères (maxlength), affiché par le compteur.</summary>
+    [Parameter, EditorRequired] public int Max { get; set; }
+    /// <summary>Nombre minimal de caractères (minlength) ; aucun si null.</summary>
+    [Parameter] public int? Min { get; set; }
+    /// <summary>Champ obligatoire (attribut required).</summary>
+    [Parameter] public bool Requis { get; set; }
+    /// <summary>Texte remis dans la zone (saisie gardée après un refus, motif prérempli) ; null : zone vide.</summary>
+    [Parameter] public string? Valeur { get; set; }
+}

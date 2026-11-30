@@ -231,7 +231,7 @@
                         <input type="hidden" name="page" value="@PageCourante" />
                         <div class="champ champ-large">
                             <label for="motif" class="requis">Motif (5 à 300 caractères)</label>
-                            <input id="motif" name="motif" minlength="5" maxlength="300" autocomplete="off" value="@MotifPrerempli" required />
+                            <ZoneTexte Id="motif" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@MotifPrerempli" />
                         </div>
                         <div class="champ">
                             <label for="confirmation" class="requis">Identifiant du compte, ressaisi</label>

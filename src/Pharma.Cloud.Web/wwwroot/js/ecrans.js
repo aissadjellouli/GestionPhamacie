@@ -7,6 +7,8 @@
 // 5. Déconnexion après inactivité (script central 040) : bandeau « Rester connecté » une minute avant l'échéance, puis déconnexion
 //    d'elle-même (les données quittent l'écran). Un utilisateur actif n'est jamais déconnecté : clic, touche, défilement dans la page
 //    retardent le bandeau et préviennent le serveur une fois par minute au plus ; aucune requête sans action de l'utilisateur.
+// 6. Zones de texte libre (ZoneTexte, 2026-11-30) : grandissent avec le texte de 4 à 8 lignes puis défilent, un seul paragraphe
+//    (Entrée n'insère rien, retour à la ligne collé remplacé par une espace), compteur « 123 / 500 » en attention dès 90 %.
 (function () {
   "use strict";
   var MARGE = 16, MINIMUM = 140;
@@ -127,6 +129,56 @@
     });
   }
 
+  // 6. Zones de texte libre (textarea[data-zone-texte], composant ZoneTexte) : sans script, zone de 4 lignes redimensionnable et
+  //    compteur masqué ; avec le script, la zone suit son texte (hauteur bornée par app.css : 4 à 8 lignes, puis défilement dans la
+  //    zone), le texte reste en un seul paragraphe comme le champ d'une ligne d'avant et le compteur s'affiche. Le serveur web remet
+  //    aussi les retours à la ligne en espaces (TexteSaisi.UnParagraphe) : une saisie sans script n'est jamais refusée pour ça.
+  var ATTENTION = 0.9;
+  function compter(z) {
+    var c = document.querySelector('[data-compteur-de="' + z.id + '"]');
+    if (!c) return;
+    var max = parseInt(z.getAttribute("maxlength"), 10), n = z.value.length;
+    c.textContent = n + " / " + (max > 0 ? max : "");
+    c.classList.toggle("texte-attention", max > 0 && n >= Math.ceil(max * ATTENTION));
+    c.hidden = false;
+  }
+  function suivreHauteur(z) {
+    if (!z.offsetParent) return;   // zone masquée : rien à mesurer (hauteur minimale de 4 lignes par app.css)
+    var d = document.scrollingElement, avant = z.offsetHeight;
+    var permis = Math.max(0, Math.ceil(d.scrollHeight - d.clientHeight));   // défilement déjà là (formulaire ouvert à la demande)
+    z.style.height = "auto";
+    var bord = z.offsetHeight - z.clientHeight;
+    z.style.height = (z.scrollHeight + bord) + "px";
+    if (z.offsetHeight === avant) return;
+    ajuster();   // la page reste fixe : les tableaux reprennent la place
+    // Plus de place sous la zone : elle cesse de grandir (jamais sous 4 lignes) et son texte défile dedans, la page ne défile pas
+    var deborde = Math.ceil(d.scrollHeight - d.clientHeight) - permis;
+    if (deborde > 0) {
+      var h = Math.max(parseFloat(getComputedStyle(z).minHeight) || 0, z.offsetHeight - deborde);
+      if (h < z.offsetHeight) { z.style.height = h + "px"; ajuster(); }
+    }
+  }
+  function unParagraphe(z) {
+    if (!/[\r\n]/.test(z.value)) return;
+    // Même longueur (le navigateur rend chaque retour à la ligne en un caractère) : le curseur reste à sa place
+    var debut = z.selectionStart, fin = z.selectionEnd;
+    z.value = z.value.replace(/\r\n|[\r\n]/g, " ");
+    try { z.setSelectionRange(debut, fin); } catch (x) { /* zone sans sélection */ }
+  }
+  function zoneTexte(e) { var z = e.target; return z && z.matches && z.matches("textarea[data-zone-texte]") ? z : null; }
+  function zonesTexte() {
+    Array.prototype.forEach.call(document.querySelectorAll("textarea[data-zone-texte]"), function (z) {
+      unParagraphe(z); compter(z); suivreHauteur(z);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.isComposing && zoneTexte(e)) e.preventDefault();
+    });
+    document.addEventListener("input", function (e) {
+      var z = zoneTexte(e);
+      if (z) { unParagraphe(z); compter(z); suivreHauteur(z); }
+    });
+  }
+
   // 5. Déconnexion après inactivité
   var UNE_MINUTE = 60000;
   function inactivite() {
@@ -191,6 +243,7 @@
   function demarrer() {
     remettreSaisie();
     document.addEventListener("submit", garderSaisie, true);
+    zonesTexte();
     ajuster();
     window.addEventListener("resize", ajuster);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(ajuster);

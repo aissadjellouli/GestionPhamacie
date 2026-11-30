@@ -193,13 +193,15 @@ public class RejeuScriptsCentrauxTests
     [FactBaseCentrale]
     public async Task Rejouer_seul_047_055_056_ou_057_apres_le_078_garde_la_charte_version_2_sans_nouvelle_signature()
     {
-        // Script 078 (2026-11-30) : redéfinit des fonctions du 047/055, du 056 et du 057 ; gardes de rejeu (marqueur « Script 078 ») dans 056 et 057
+        // Script 078 (2026-11-30) : redéfinit des fonctions du 047/055, du 056 et du 057 ; gardes de rejeu (marqueur « Script 078 ») dans 056 et 057.
+        // Script 079 (2026-11-30) : articles 5 et 9 de la version 2 corrigés ; rejouer le 078 ou le 079 ne change pas le texte
         using var base_ = BaseCentraleJetable.Creer();
         Assert.NotNull(base_);
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
-        foreach (var nom in new[] { "047_reseau_charte_reseaux_defaut.sql", "055_droit_reseaux.sql", "056_resume_reseaux_titulaire.sql", "057_charte_lecture_obligatoire.sql" })
+        foreach (var nom in new[] { "047_reseau_charte_reseaux_defaut.sql", "055_droit_reseaux.sql", "056_resume_reseaux_titulaire.sql", "057_charte_lecture_obligatoire.sql",
+                                    "078_charte_v2_sans_reciprocite.sql", "079_charte_v2_articles_5_et_9.sql" })
         {
             base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
             var apres = await Lire(db, ct);
@@ -211,6 +213,8 @@ public class RejeuScriptsCentrauxTests
                AND pg_get_functiondef('cloud_ecran_titulaire_charte_lire(text, uuid, integer, integer)'::regprocedure) LIKE '%cloud_charte_signature_affichee%'
                AND pg_get_functiondef('cloud_ecran_titulaire_reseaux_resume(text)'::regprocedure) LIKE '%charte_version_signee%'
                AND (SELECT count(*) FROM reseau_charte) = 2
+               AND (SELECT strpos(texte, 'réciprocité') = 0 AND strpos(texte, 'si elle ne fait qu''en retirer, aucune nouvelle signature n''est exigée.') > 0
+                    FROM reseau_charte WHERE version = 2)
             """);
         Assert.Equal(true, await cmd.ExecuteScalarAsync(ct));
     }

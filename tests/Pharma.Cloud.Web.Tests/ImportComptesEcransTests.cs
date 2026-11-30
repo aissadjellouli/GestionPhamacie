@@ -215,7 +215,7 @@ public class ImportComptesEcransTests
             await ConnecterAsync(ed2, "editeur.imp", MotDePasse, codes, "/officines");
             var regen = $"/comptes?compte={un}&page=1&action=mot-de-passe&motif=provisoire_expire";
             html = await Texte(ed2, regen);
-            Assert.Contains("value=\"Mot de passe provisoire expiré\"", html);                     // motif prérempli, modifiable
+            Assert.Contains(">Mot de passe provisoire expiré</textarea>", html);    // motif prérempli, modifiable (zone de texte, 2026-11-30)
             Assert.Contains("name=\"envoyer_identifiant\" value=\"1\" checked", html);
             await Poster(ed2, regen, "/actions/code-action", new() { ["retour"] = regen, ["action"] = "editeur" });
             courriel.Envoyes.Clear();

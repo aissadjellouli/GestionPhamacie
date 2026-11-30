@@ -64,6 +64,9 @@ public class ReseauRefusRetourTests
         // Décision du 2026-11-30 : on rejoint un réseau depuis l'espace titulaire du serveur central (pas depuis Stock › Réseau d'officines)
         Assert.Equal("Rejoignez un réseau depuis votre espace titulaire du serveur central.", RefusReseaux.NonMembre);
         Assert.Equal(RefusReseaux.NonMembre, new ResultatEtatZone(true, [], null, false).Blocage?.Message);
+        // Décision du 2026-11-30 (« ok recommandations charte ») : le groupe du titulaire se confirme au poste, pas en rejoignant un réseau
+        Assert.Equal("Groupe du titulaire non actif : confirmez-le dans Administration › Réseau d’officines.", RefusReseaux.NonMembreGroupe);
+        Assert.DoesNotContain("rejoignez un réseau", RefusReseaux.NonMembreGroupe, StringComparison.OrdinalIgnoreCase);
     }
 
     public static TheoryData<int?, NatureRefusReseau, string> CodesHttp => new()

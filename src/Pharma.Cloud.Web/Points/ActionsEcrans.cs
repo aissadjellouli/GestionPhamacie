@@ -685,7 +685,7 @@ public static class ActionsEcrans
             var page = $"/mes-officines/{officine}/entraide-votes?onglet=proposer";
             if (!Guid.TryParseExact(reseau, "D", out var r)) return Results.Redirect($"{page}&erreur=vote_reseau");
             Guid? v = Guid.TryParseExact(vise, "D", out var g2) ? g2 : null;
-            var statut = await depot.ReseauProposerVoteAsync(ctx.EmpreinteJeton()!, officine, r, objet, v, valeur?.Trim(), categorie, texte?.Trim(),
+            var statut = await depot.ReseauProposerVoteAsync(ctx.EmpreinteJeton()!, officine, r, objet, v, valeur?.Trim(), categorie, TexteSaisi.UnParagraphe(texte),
                 codes.EmpreinteAction(ActionsCode.Vote, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"/mes-officines/{officine}/entraide-votes?ok=vote_propose" : $"{page}&erreur={CleVote(statut)}");
         }).RequireRateLimiting("code");
@@ -698,7 +698,7 @@ public static class ActionsEcrans
                 var page = $"/mes-officines/{officine}/entraide-votes";
                 if (!long.TryParse(vote, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v))
                     return Results.Redirect($"{page}?erreur=vote_vote");
-                var statut = await depot.ReseauVoteAsync(reponse, ctx.EmpreinteJeton()!, officine, v, valeur?.Trim(), codes.EmpreinteAction(ActionsCode.Vote, code), ctx.RequestAborted);
+                var statut = await depot.ReseauVoteAsync(reponse, ctx.EmpreinteJeton()!, officine, v, TexteSaisi.UnParagraphe(valeur), codes.EmpreinteAction(ActionsCode.Vote, code), ctx.RequestAborted);
                 return Results.Redirect(statut == "ok" ? $"{page}?ok={(reponse ? "vote_reponse" : "vote_depose")}" : $"{page}?erreur={CleVote(statut)}");
             }).RequireRateLimiting("code");
         }
@@ -712,7 +712,7 @@ public static class ActionsEcrans
             // Script central 077 : « sans_reciprocite » n'est plus un fait reprochable (refusé comme un fait inconnu)
             var faits = formulaire["faits"].Where(f => f is "limites" or "essais_quantites").Select(f => f!).Distinct().ToList();
             if (formulaire["faits"].Count != faits.Count) return Results.Redirect($"{page}&erreur=plainte_faits");
-            var (statut, resultat) = await depot.ReseauPorterPlainteAsync(ctx.EmpreinteJeton()!, officine, r, v, faits, formulaire["texte"].ToString().Trim(),
+            var (statut, resultat) = await depot.ReseauPorterPlainteAsync(ctx.EmpreinteJeton()!, officine, r, v, faits, TexteSaisi.UnParagraphe(formulaire["texte"].ToString()),
                 codes.EmpreinteAction(ActionsCode.Plainte, formulaire["code"].ToString()), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"{page}&ok=plainte_{resultat}" : $"{page}&erreur={ClePlainte(statut)}");
         }).RequireRateLimiting("code");
@@ -724,7 +724,7 @@ public static class ActionsEcrans
             var page = $"/mes-officines/{officine}/entraide-votes?onglet=fautes";
             if (!Guid.TryParseExact(reseau, "D", out var r)) return Results.Redirect($"{page}&erreur=faute_reseau");
             Guid? v = Guid.TryParseExact(vise, "D", out var g2) ? g2 : null;
-            var statut = await depot.ReseauFauteGraveAsync(ctx.EmpreinteJeton()!, officine, r, v, motif, faits?.Trim(), codes.EmpreinteAction(ActionsCode.FauteGrave, code), ctx.RequestAborted);
+            var statut = await depot.ReseauFauteGraveAsync(ctx.EmpreinteJeton()!, officine, r, v, motif, TexteSaisi.UnParagraphe(faits), codes.EmpreinteAction(ActionsCode.FauteGrave, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"{page}&ok=faute_ok" : $"{page}&erreur={CleFaute(statut)}");
         }).RequireRateLimiting("code");
 
@@ -733,7 +733,7 @@ public static class ActionsEcrans
             HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
-            var statut = await depot.EditeurDeciderFauteAsync(ctx.EmpreinteJeton()!, faute, decision, texte?.Trim(), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
+            var statut = await depot.EditeurDeciderFauteAsync(ctx.EmpreinteJeton()!, faute, decision, TexteSaisi.UnParagraphe(texte), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
             var cle = Messages.Erreurs.ContainsKey("fautediteur_" + statut) ? "fautediteur_" + statut : Messages.EstStatutCode(statut) ? statut : "fautediteur_faute";
             return Results.Redirect(statut == "ok" ? "/fautes-reseau?ok=fautediteur_ok" : $"/fautes-reseau?erreur={cle}");
         }).RequireRateLimiting("code");
@@ -744,7 +744,7 @@ public static class ActionsEcrans
         {
             // Revue I2 : comme les autres actions de l'éditeur, le rôle est revérifié ici (en plus du contrôle d'accès et de la base)
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
-            var statut = await depot.EditeurDeciderDossierAsync(ctx.EmpreinteJeton()!, dossier, decision, texte?.Trim(), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
+            var statut = await depot.EditeurDeciderDossierAsync(ctx.EmpreinteJeton()!, dossier, decision, TexteSaisi.UnParagraphe(texte), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
             var cle = Messages.Erreurs.ContainsKey("dossierreseau_" + statut) ? "dossierreseau_" + statut : Messages.EstStatutCode(statut) ? statut : "dossierreseau_dossier";
             return Results.Redirect(statut == "ok" ? "/dossiers-reseau?ok=dossierreseau_decide" : $"/dossiers-reseau?erreur={cle}");
         }).RequireRateLimiting("code");
@@ -770,7 +770,7 @@ public static class ActionsEcrans
             if (autorite.Empreinte() is not { } epinglage) return Results.Redirect("/officines/nouvelle?erreur=autorite");
             var (activation, empreinte) = CodeActivation(epinglage);
             var srv = serveur ?? "principal";
-            var (statut, officine) = await depot.CreerOfficineAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Editeur, code), motif, libelle, confirmation, srv,
+            var (statut, officine) = await depot.CreerOfficineAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Editeur, code), TexteSaisi.UnParagraphe(motif), libelle, confirmation, srv,
                 empreinte, ctx.RequestAborted);
             if (statut != "ok" || officine is null) return Results.Redirect($"/officines/nouvelle?erreur={Cle(statut)}");
             var reference = affiches.Garder(ctx.Session()!.Id, officine.Value, srv, activation);
@@ -786,7 +786,7 @@ public static class ActionsEcrans
             if (autorite.Empreinte() is not { } epinglage) return Results.Redirect($"{page}?erreur=autorite");
             var (activation, empreinte) = CodeActivation(epinglage);
             var srv = serveur ?? "principal";
-            var statut = await depot.NouveauCodeActivationAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Editeur, code), motif, confirmation, srv,
+            var statut = await depot.NouveauCodeActivationAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Editeur, code), TexteSaisi.UnParagraphe(motif), confirmation, srv,
                 empreinte, ctx.RequestAborted);
             if (statut != "ok") return Results.Redirect($"{page}?serveur={srv}&erreur={Cle(statut)}");
             var reference = affiches.Garder(ctx.Session()!.Id, officine, srv, activation);
@@ -797,7 +797,7 @@ public static class ActionsEcrans
             [FromForm] string? empreinte, [FromForm] string? confirmation, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");   // revue n° 108
-            var statut = await depot.RevoquerCertificatAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Editeur, code), motif, empreinte, confirmation,
+            var statut = await depot.RevoquerCertificatAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Editeur, code), TexteSaisi.UnParagraphe(motif), empreinte, confirmation,
                 ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"/officines/{officine}?rubrique=certificats&ok=certificat_revoque"
@@ -809,7 +809,7 @@ public static class ActionsEcrans
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");   // revue n° 108
             var srv = serveur is "second" ? "second" : "principal";
-            var statut = await depot.RevoquerServeurAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Editeur, code), motif, srv, confirmation,
+            var statut = await depot.RevoquerServeurAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Editeur, code), TexteSaisi.UnParagraphe(motif), srv, confirmation,
                 ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"/officines/{officine}?rubrique=certificats&ok=serveur_revoque"

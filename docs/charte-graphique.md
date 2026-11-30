@@ -473,6 +473,7 @@ client sur fond « encre » #102A33 (texte #CCEEEA). Fonds neutres du thème cla
 | Action dans une ligne ou une phrase | `.lien-bouton`, `.lien` | texte seul |
 | Champ, liste déroulante, date | sans classe, dans `.champ` | 44 px, coins 8 px, texte 15 px |
 | Champ dans une cellule de tableau | sans classe | 36 px, coins 6 px |
+| Texte libre du central (motif, faits, réponse ; 2026-11-30) | composant `ZoneTexte` (`textarea.zone-texte`), dans `.champ` | 4 lignes (110 px) à 8 lignes (198 px), texte 15 px, coins 8 px ; compteur `.detail .compteur-saisie` dessous, `.texte-attention` dès 90 % |
 | Pied de liste | composant `Pagination` | boutons et liste de 36 px |
 
 Seule exception de taille : « Encaisser » à la caisse (`.btn-large`, 52 px).

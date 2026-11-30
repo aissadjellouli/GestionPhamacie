@@ -152,7 +152,7 @@ public static class ActionsEnvoiCodes
             // Son propre compte : refusé avant tout (la base le refuse aussi)
             if (compte == session.Compte) return Results.Redirect($"{retour}&erreur=remise_soi_meme");
             var provisoire = Pharma.Shared.ComptesDistants.MotDePasseProvisoire();
-            var statut = await depot.RemettreMotDePasseAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Editeur, f["code"].ToString()), compte, f["motif"].ToString(),
+            var statut = await depot.RemettreMotDePasseAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Editeur, f["code"].ToString()), compte, TexteSaisi.UnParagraphe(f["motif"].ToString()),
                 f["confirmation"].ToString(), BCrypt.Net.BCrypt.HashPassword(provisoire, Pharma.Shared.ComptesDistants.CoutBcrypt), ctx.RequestAborted);
             if (statut != "ok") return Results.Redirect($"{retour}&erreur={Cle("remise_", statut)}");
             // Contact du compte tout juste remis à zéro (la base ne le rend que dans les 2 minutes qui suivent la remise)

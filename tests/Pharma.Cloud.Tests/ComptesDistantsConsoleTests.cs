@@ -123,7 +123,7 @@ public class ComptesDistantsConsoleTests
         Assert.Contains("n'est pas un compte titulaire", sortie.ToString());
         Assert.Equal(1, await ComptesDistantsAdministration.ExecuterAsync(db, ["--code-rattachement", "titulaire.console", Guid.NewGuid().ToString(), "--auteur", "A"], new StringWriter()));
 
-        // Tests SQL des écrans (transaction annulée) sur la même base : 030 à 069, 074 à 078
+        // Tests SQL des écrans (transaction annulée) sur la même base : 030 à 069, 074 à 079
         foreach (var t in new[] { "030_comptes_distants_tests.sql", "031_ecrans_editeur_tests.sql", "032_ecrans_titulaire_tests.sql", "033_code_rattachement_poste_tests.sql",
                      "034_titulaire_multi_officines_ordres_tests.sql", "035_reglages_communs_titulaire_tests.sql",
                      "036_lignes_absentes_ecrans_tests.sql", "037_envoi_codes_reglage_tests.sql",
@@ -141,7 +141,8 @@ public class ComptesDistantsConsoleTests
                      "063_pharmacies_de_garde_tests.sql", "064_gardes_import_liste_officielle_tests.sql", "065_code_autre_action_tests.sql", "066_reseau_exceptions_poste_tests.sql",
                      "067_reseau_recherche_cascade_tests.sql", "068_reseau_recherche_detenteurs_tests.sql",
                      "069_reseau_journal_consultations_tests.sql", "074_reseau_votes_objet_demandeur_tests.sql", "075_reseau_adresse_regle_unique_tests.sql",
-                     "076_reseau_appartenance_seule_tests.sql", "077_reseau_sans_reciprocite_retiree_tests.sql", "078_charte_v2_sans_reciprocite_tests.sql" })
+                     "076_reseau_appartenance_seule_tests.sql", "077_reseau_sans_reciprocite_retiree_tests.sql", "078_charte_v2_sans_reciprocite_tests.sql",
+                     "079_charte_v2_articles_5_et_9_tests.sql" })
             base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "tests", t));
     }
 

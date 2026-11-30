@@ -23,7 +23,7 @@
             <SoumissionParDefaut />
             <div class="champ">
                 <label for="source" class="requis">Source (texte, décret, JO ; 5 à 300 caractères)</label>
-                <input id="source" name="source" type="text" minlength="5" maxlength="300" autocomplete="off" required value="@Saisie.Texte("reference-publier", "source")" />
+                <ZoneTexte Id="source" Nom="source" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte("reference-publier", "source")" />
             </div>
             <ChampCode Action="editeur" Id="code" Formulaire="reference-publier" Libelle="Code reçu" Retour="@ActionsReseauEditeur.PageReference" Saisie="@Saisie" />
             <div class="actions">

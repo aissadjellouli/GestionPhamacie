@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Tests du script 078 (charte des réseaux, version 2 sans l'engagement de réciprocité), en transaction ANNULÉE :
 --   psql -U <propriétaire> -d <base centrale de test> -v ON_ERROR_STOP=1 -f database/cloud/tests/078_charte_v2_sans_reciprocite_tests.sql
--- Texte de la version 2 (engagement 7 retiré, le reste inchangé) ; signature de la version 1 toujours valable (entraide, adhésion,
+-- Texte de la version 2 (engagement 7 retiré, articles 5 et 9 corrigés, le reste inchangé) ; signature de la version 1 toujours valable (entraide, adhésion,
 -- écrans du titulaire, lecture sans enregistrement, poste) ; nouveaux signataires sur la version 2 ; une version future qui ajoute une
 -- obligation exige une nouvelle signature ; relecture des signatures antérieures ; droits ; rejeu du 078, du 056 et du 057.
 -- =====================================================================
@@ -37,9 +37,16 @@ BEGIN
     ASSERT (SELECT signatures_anterieures_valables FROM reseau_charte WHERE version = 2), 'version 2 : signatures antérieures valables';
     ASSERT NOT (SELECT signatures_anterieures_valables FROM reseau_charte WHERE version = 1), 'version 1 : signature exigée';
     -- Fins de ligne de la version 1 gardées telles quelles (Windows ou Unix, selon le fichier 047 qui l'a insérée)
-    ASSERT v2 = replace(replace(replace(v1, E'\r\n7) Respecter la réciprocité : celui qui consulte accepte d''être consultable.', ''),
+    -- Articles 5 et 9 corrigés (script 079, « ok recommandations charte » du 2026-11-30 ; le 078 écrit directement ce texte)
+    ASSERT v2 = replace(replace(replace(replace(replace(v1, E'\r\n7) Respecter la réciprocité : celui qui consulte accepte d''être consultable.', ''),
                                 E'\n7) Respecter la réciprocité : celui qui consulte accepte d''être consultable.', ''),
-                        'officines — version 1', 'officines — version 2'), 'version 2 = version 1 sans l''engagement 7, le reste inchangé';
+                        'officines — version 1', 'officines — version 2'),
+                        ', consultation sans réciprocité. Ces signalements', '. Ces signalements'),
+                        'Une nouvelle version est proposée à tous ; tant qu''elle n''est pas signée, aucune nouvelle recherche ni adhésion.',
+                        'Une nouvelle version est proposée à tous ; si elle ajoute une obligation, aucune nouvelle recherche ni adhésion tant qu''elle '
+                        'n''est pas signée ; si elle ne fait qu''en retirer, aucune nouvelle signature n''est exigée.'),
+        'version 2 = version 1 sans l''engagement 7, articles 5 et 9 corrigés, le reste inchangé';
+    ASSERT strpos(v2, 'réciprocité') = 0, 'version 2 : plus aucune mention de la réciprocité';
     ASSERT strpos(v2, 'accepte d''être consultable') = 0 AND strpos(v2, 'réciprocité :') = 0 AND strpos(v2, '— version 2') > 0, 'engagement retiré, titre « version 2 »';
     ASSERT replace(v2, E'\r', '') LIKE E'%6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\n\n3. Usages interdits%',
         'l''engagement 6 précède directement l''article 3';

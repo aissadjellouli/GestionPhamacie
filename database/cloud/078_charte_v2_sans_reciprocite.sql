@@ -1,8 +1,9 @@
 -- =====================================================================
 -- 078 -- Charte des réseaux, version 2 : article 7 de l'article 2 retiré (« Respecter la réciprocité : celui qui consulte accepte d'être
 --   consultable ») (décision du titulaire du 2026-11-30, « ok recommandations », suite des scripts 076 et 077 ; avis juridique à confirmer)
---   * Version 2 = texte de la version 1 sans cet engagement, le reste inchangé (titre « — version 2 »). Elle est tirée du texte de la
---     version 1 en base : si ce texte n'est pas celui attendu (engagement 7 introuvable), le script s'arrête sans rien modifier.
+--   * Version 2 = texte de la version 1 sans cet engagement, articles 5 et 9 corrigés (voir plus bas), le reste inchangé (titre
+--     « — version 2 »). Elle est tirée du texte de la version 1 en base (fins de ligne gardées) : si ce texte n'est pas celui attendu
+--     (engagement 7, titre, phrase de l'article 5 ou de l'article 9 introuvable), le script s'arrête sans rien modifier.
 --   * La version 2 RETIRE une obligation sans en ajouter : les signatures des versions antérieures RESTENT VALABLES, aucune nouvelle
 --     signature n'est exigée (reseau_charte.signatures_anterieures_valables = vrai pour la version 2 ; faux pour la version 1 et, par
 --     défaut, pour toute version future : une version qui ajoute une obligation exige une nouvelle signature). Les nouveaux signataires
@@ -18,8 +19,11 @@
 --     signée valablement se relit sans enregistrement ni attente).
 --   * cloud_poste_reseau_charte_valable(certificat) : la charte de l'officine du certificat est-elle valablement signée ? (« Mes réseaux »
 --     du poste). Accordée à pharma_cloud_api seulement.
---   * Non modifiés (à décider) : l'article 5 cite encore « consultation sans réciprocité » parmi les contrôles automatiques (retirés par
---     le 077) et l'article 9 dit qu'une nouvelle version doit être signée avant toute nouvelle recherche ou adhésion.
+--   * Articles 5 et 9 (décision du titulaire du 2026-11-30, « ok recommandations charte » ; mis à jour avec le script 079) : l'article 5
+--     ne cite plus « consultation sans réciprocité » parmi les contrôles automatiques (retirés par le 077) ; l'article 9 dit qu'une
+--     nouvelle version qui ajoute une obligation doit être signée avant toute nouvelle recherche ou adhésion, et qu'une version qui ne
+--     fait qu'en retirer n'exige aucune nouvelle signature. Une base passée par la première écriture du 078 (version 2 sans ces deux
+--     corrections) est corrigée en place par le script 079.
 --   Gardes de rejeu ajoutées aux scripts 056 et 057. Retour : retour/078_charte_v2_sans_reciprocite_retour.sql. Prérequis : 077.
 --   Idempotent.
 -- =====================================================================
@@ -36,10 +40,15 @@ END $prerequis$;
 ALTER TABLE reseau_charte ADD COLUMN IF NOT EXISTS signatures_anterieures_valables boolean NOT NULL DEFAULT false;
 COMMENT ON COLUMN reseau_charte.signatures_anterieures_valables IS 'Script 078 : vrai si la version ne fait que retirer des obligations (les signatures des versions antérieures restent valables) ; faux : nouvelle signature exigée.';
 
--- ---- 2. Version 2 : engagement 7 de l'article 2 retiré, le reste inchangé ----
+-- ---- 2. Version 2 : engagement 7 de l'article 2 retiré, articles 5 et 9 corrigés (texte identique à celui du script 079), le reste inchangé ----
 DO $charte$
 DECLARE v1 text; v2 text;
         v_engagement constant text := E'\\r?\\n7\\) Respecter la réciprocité : celui qui consulte accepte d''être consultable\\.';
+        v_art5 constant text := 'dépannages ou offres non honorés, consultation sans réciprocité. Ces signalements';
+        v_art5_v2 constant text := 'dépannages ou offres non honorés. Ces signalements';
+        v_art9 constant text := 'Une nouvelle version est proposée à tous ; tant qu''elle n''est pas signée, aucune nouvelle recherche ni adhésion.';
+        v_art9_v2 constant text := 'Une nouvelle version est proposée à tous ; si elle ajoute une obligation, aucune nouvelle recherche ni adhésion tant '
+                                   'qu''elle n''est pas signée ; si elle ne fait qu''en retirer, aucune nouvelle signature n''est exigée.';
 BEGIN
     IF EXISTS (SELECT 1 FROM reseau_charte WHERE version = 2) THEN
         IF NOT (SELECT signatures_anterieures_valables FROM reseau_charte WHERE version = 2)
@@ -52,10 +61,11 @@ BEGIN
         RAISE EXCEPTION 'Charte : version courante attendue 1 avant le script 078. Rien n''a été modifié.';
     END IF;
     SELECT texte INTO v1 FROM reseau_charte WHERE version = 1;
-    IF v1 IS NULL OR v1 !~ v_engagement OR strpos(v1, 'officines — version 1') = 0 THEN
-        RAISE EXCEPTION 'Charte version 1 : texte inattendu (engagement 7 ou titre introuvable). Rien n''a été modifié.';
+    IF v1 IS NULL OR v1 !~ v_engagement OR strpos(v1, 'officines — version 1') = 0 OR strpos(v1, v_art5) = 0 OR strpos(v1, v_art9) = 0 THEN
+        RAISE EXCEPTION 'Charte version 1 : texte inattendu (engagement 7, titre, article 5 ou article 9 introuvable). Rien n''a été modifié.';
     END IF;
-    v2 := replace(regexp_replace(v1, v_engagement, ''), 'officines — version 1', 'officines — version 2');
+    v2 := replace(replace(replace(regexp_replace(v1, v_engagement, ''), 'officines — version 1', 'officines — version 2'),
+                          v_art5, v_art5_v2), v_art9, v_art9_v2);
     INSERT INTO reseau_charte (version, texte, signatures_anterieures_valables) VALUES (2, v2, true);
     RAISE NOTICE 'Charte version 2 publiée (engagement de réciprocité retiré) ; signatures de la version 1 gardées : %',
         (SELECT count(*) FROM reseau_signature WHERE version = 1);

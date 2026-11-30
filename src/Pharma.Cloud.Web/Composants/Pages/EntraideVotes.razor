@@ -93,7 +93,7 @@
                             </div>
                             <div class="champ">
                                 <label for="texte-vote">Précision du motif</label>
-                                <input id="texte-vote" name="texte" type="text" maxlength="300" autocomplete="off" value="@Saisie.Texte("vote-proposer", "texte")" />
+                                <ZoneTexte Id="texte-vote" Nom="texte" Max="300" Valeur="@Saisie.Texte("vote-proposer", "texte")" />
                             </div>
                             <ChampCode Action="vote" Id="code-proposer" Formulaire="vote-proposer" Retour="@RetourPage" Saisie="@Saisie" />
                             <div class="actions">
@@ -247,7 +247,7 @@
                             </fieldset>
                             <div class="champ">
                                 <label for="texte-plainte">Précisions (facultatif)</label>
-                                <input id="texte-plainte" name="texte" type="text" maxlength="500" autocomplete="off" value="@Saisie.Texte("plainte-porter", "texte")" />
+                                <ZoneTexte Id="texte-plainte" Nom="texte" Max="500" Valeur="@Saisie.Texte("plainte-porter", "texte")" />
                             </div>
                             <ChampCode Action="plainte" Id="code-plainte" Formulaire="plainte-porter" Retour="@RetourPage" Saisie="@Saisie" />
                             <div class="actions">
@@ -329,7 +329,7 @@
                             </div>
                             <div class="champ champ-large">
                                 <label for="faits-faute" class="requis">Faits (10 à 500 caractères, texte simple)</label>
-                                <input id="faits-faute" name="faits" type="text" minlength="10" maxlength="500" autocomplete="off" required value="@Saisie.Texte("faute-grave", "faits")" />
+                                <ZoneTexte Id="faits-faute" Nom="faits" Min="10" Max="500" Requis="true" Valeur="@Saisie.Texte("faute-grave", "faits")" />
                             </div>
                             <ChampCode Action="faute_grave" Id="code-faute" Formulaire="faute-grave" Retour="@RetourPage" Saisie="@Saisie" />
                             <div class="actions">
@@ -431,7 +431,7 @@
                                 </div>
                                 <div class="champ champ-large">
                                     <label for="reponse" class="requis">Votre réponse (lue par tous avant de voter)</label>
-                                    <input id="reponse" name="valeur" type="text" maxlength="1000" autocomplete="off" required value="@Saisie.Texte("vote-repondre", "valeur")" />
+                                    <ZoneTexte Id="reponse" Nom="valeur" Max="1000" Requis="true" Valeur="@Saisie.Texte("vote-repondre", "valeur")" />
                                 </div>
                                 <ChampCode Action="vote" Id="code-repondre" Formulaire="vote-repondre" Retour="@RetourPage" Saisie="@Saisie" />
                                 <div class="actions">

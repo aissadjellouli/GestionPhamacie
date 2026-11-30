@@ -34,7 +34,10 @@ public static class RefusReseaux
     /// <summary>Décision du titulaire du 2026-11-30 : on rejoint un réseau depuis les écrans du titulaire au serveur central (charte, réseaux
     /// par défaut, réseaux d'entraide) ; le poste ne fait que confirmer le groupe du titulaire.</summary>
     public const string NonMembre = "Rejoignez un réseau depuis votre espace titulaire du serveur central.";
-    public const string NonMembreGroupe = "Votre officine n’est dans aucun groupe du titulaire : rejoignez un réseau pour chercher ailleurs.";
+    /// <summary>Recherche dans le groupe du titulaire refusée (non_membre) : le groupe n'est actif pour cette officine que si elle l'a confirmé
+    /// et qu'une autre officine du même titulaire aussi (script central 060) ; la case est au poste, Administration › Réseau d'officines
+    /// (rejoindre un réseau au central n'y change rien). Aligné le 2026-11-30 (« ok recommandations charte »).</summary>
+    public const string NonMembreGroupe = "Groupe du titulaire non actif : confirmez-le dans Administration › Réseau d’officines.";
     public const string NonMembreReseau = "Votre officine n’est pas membre de ce réseau : choisissez-en un dans la liste.";
     public const string Desactivee = "Recherche dans les réseaux désactivée par l’éditeur.";
     public const string CertificatRefuse = "Réseaux indisponibles : certificat refusé par le central (Administration › Synchronisation).";

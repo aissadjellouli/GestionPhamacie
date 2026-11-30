@@ -634,6 +634,12 @@ label.requis::after, .etiquette-champ.requis::after { content: " *"; color: var(
 .liste-reprise .choix-conflit { display: flex; gap: 8px; flex-wrap: wrap; }
 td.exemples { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 textarea { font: inherit; font-size: 15px; padding: 10px 12px; border: 1px solid var(--bordure-champ); border-radius: 8px; resize: vertical; background: var(--surface); color: var(--texte); }
+/* Zone de texte libre (ZoneTexte, décision du titulaire du 2026-11-30) : 4 lignes de 22 px (110 px), grandit pendant la frappe jusqu'à
+   8 lignes (198 px, ecrans.js) puis défile ; sans script : 4 lignes, redimensionnable jusqu'à 8. Compteur « 123 / 500 » dessous, à droite,
+   en .detail (13 px gris), .texte-attention dès 90 % de la limite. */
+textarea.zone-texte { width: 100%; box-sizing: border-box; line-height: 22px; min-height: 110px; max-height: 198px; overflow-y: auto; }
+.compteur-saisie { align-self: flex-end; font-variant-numeric: tabular-nums; }
+.formulaire-action:has(> .champ > textarea.zone-texte) { align-items: start; }   /* champs voisins alignés en haut, pas sous le compteur */
 details.avance summary { cursor: pointer; color: var(--texte-2); font-size: 14px; }
 details.avance[open] summary { margin-bottom: 8px; }
 

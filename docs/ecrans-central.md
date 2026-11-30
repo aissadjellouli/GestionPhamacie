@@ -509,6 +509,17 @@ Rendu statique, aucun JavaScript nouveau.
   1 100 caractères au plus. Jamais de texte dans l'adresse. Jamais gardés : mots de passe, code de confirmation, code d'invitation,
   ressaisies de confirmation, jeton anti-falsification. Un formulaire se désigne par un champ caché `formulaire` ; une réussite oublie sa saisie.
   Le script du navigateur (`ecrans.js`) exclut aussi `invitation` de sa propre copie.
+- **Zones de saisie des textes libres (2026-11-30, « go zones de saisie »)** : les textes libres ne sont plus des champs d'une ligne mais
+  des zones `ZoneTexte` (`textarea`, 4 lignes) : précision d'une proposition de vote (300), précisions d'une plainte (500), faits d'une faute
+  grave (10 à 500), réponse du membre visé (1 000), décision d'un dossier et d'une faute grave par l'éditeur (5 à 300), source de la référence
+  des référentiels (5 à 300), motif d'une remise de mot de passe (5 à 300), motif du rejet d'une liste de garde (300) et motif des actions
+  sensibles de l'éditeur (`FormulaireAction` : créer une officine, nouveau code, révoquer un certificat ou un serveur, 5 à 300). Limites
+  inchangées (`minlength`, `maxlength`). Avec `ecrans.js` (partie 6) : la zone grandit avec le texte jusqu'à 8 lignes puis défile, et cesse
+  de grandir plus tôt si la page devait défiler ; compteur « 123 / 500 » sous la zone, à droite (`.detail`, `.texte-attention` dès 90 %) ;
+  la touche Entrée n'insère rien, un texte collé sur plusieurs lignes est remis sur une ligne. Sans script : zone de 4 lignes
+  redimensionnable jusqu'à 8, compteur masqué. Le serveur web remplace chaque retour à la ligne par une espace avant la base
+  (`TexteSaisi.UnParagraphe`). Dans un formulaire en grille (`.formulaire-action`), les champs voisins s'alignent en haut. Mesures :
+  0 px de défilement à 1 536 × 890, clair et sombre, sur les 10 écrans concernés (base jetable, 2026-11-30).
 
 - **Accueil du titulaire (`/mes-officines`)** : carte « À faire » au-dessus du tableau (chartes à signer, demandes d'entrée, votes
   ouverts de toutes ses officines, trois tuiles qui mènent chacune à son écran : l'officine concernée si elle est seule, sinon la page

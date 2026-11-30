@@ -556,6 +556,10 @@
     <File Path="database/cloud/073_conservation_paiements_remises_ruptures_registre.sql" />
     <File Path="database/cloud/074_reseau_votes_objet_demandeur.sql" />
     <File Path="database/cloud/075_reseau_adresse_regle_unique.sql" />
+    <File Path="database/cloud/076_reseau_appartenance_seule.sql" />
+    <File Path="database/cloud/077_reseau_sans_reciprocite_retiree.sql" />
+    <File Path="database/cloud/078_charte_v2_sans_reciprocite.sql" />
+    <File Path="database/cloud/079_charte_v2_articles_5_et_9.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -592,6 +596,10 @@
     <File Path="database/cloud/tests/073_conservation_paiements_remises_ruptures_registre_tests.sql" />
     <File Path="database/cloud/tests/074_reseau_votes_objet_demandeur_tests.sql" />
     <File Path="database/cloud/tests/075_reseau_adresse_regle_unique_tests.sql" />
+    <File Path="database/cloud/tests/076_reseau_appartenance_seule_tests.sql" />
+    <File Path="database/cloud/tests/077_reseau_sans_reciprocite_retiree_tests.sql" />
+    <File Path="database/cloud/tests/078_charte_v2_sans_reciprocite_tests.sql" />
+    <File Path="database/cloud/tests/079_charte_v2_articles_5_et_9_tests.sql" />
     <File Path="database/cloud/retour/045_reseau_disponibilite_retour.sql" />
     <File Path="database/cloud/retour/046_reseau_groupe_retour.sql" />
     <File Path="database/cloud/retour/047_reseau_charte_reseaux_defaut_retour.sql" />
@@ -623,6 +631,10 @@
     <File Path="database/cloud/retour/073_conservation_paiements_remises_ruptures_registre_retour.sql" />
     <File Path="database/cloud/retour/074_reseau_votes_objet_demandeur_retour.sql" />
     <File Path="database/cloud/retour/075_reseau_adresse_regle_unique_retour.sql" />
+    <File Path="database/cloud/retour/076_reseau_appartenance_seule_retour.sql" />
+    <File Path="database/cloud/retour/077_reseau_sans_reciprocite_retiree_retour.sql" />
+    <File Path="database/cloud/retour/078_charte_v2_sans_reciprocite_retour.sql" />
+    <File Path="database/cloud/retour/079_charte_v2_articles_5_et_9_retour.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />

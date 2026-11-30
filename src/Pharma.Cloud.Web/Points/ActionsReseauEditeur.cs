@@ -70,7 +70,7 @@ public static class ActionsReseauEditeur
             HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
-            var (statut, _) = await depot.PublierReferenceAsync(ctx.EmpreinteJeton()!, source, codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
+            var (statut, _) = await depot.PublierReferenceAsync(ctx.EmpreinteJeton()!, TexteSaisi.UnParagraphe(source), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"{PageReference}?ok=reference_publiee" : $"{PageReference}?erreur={Cle("reference_", statut)}");
         }).RequireRateLimiting("code");
     }

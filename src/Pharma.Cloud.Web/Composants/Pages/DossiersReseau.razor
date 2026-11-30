@@ -77,7 +77,7 @@
                 </div>
                 <div class="champ champ-large">
                     <label for="texte" class="requis">Motif notifié à l'officine (5 à 300 caractères)</label>
-                    <input id="texte" name="texte" type="text" minlength="5" maxlength="300" autocomplete="off" required value="@Saisie.Texte("dossier-decision", "texte")" />
+                    <ZoneTexte Id="texte" Nom="texte" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte("dossier-decision", "texte")" />
                 </div>
                 <ChampCode Action="editeur" Id="code" Formulaire="dossier-decision" Retour="/dossiers-reseau" Saisie="@Saisie" />
                 <div class="actions">

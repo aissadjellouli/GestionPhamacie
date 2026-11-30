@@ -116,7 +116,7 @@ public static class ActionsGardes
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
             if (!long.TryParse(lot, NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return Results.Redirect($"{Page}?vue=import&erreur=gardeimport_inconnu");
-            var statut = await depot.GardeImportRejeterAsync(ctx.EmpreinteJeton()!, id, motif?.Trim(), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
+            var statut = await depot.GardeImportRejeterAsync(ctx.EmpreinteJeton()!, id, TexteSaisi.UnParagraphe(motif), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"{Page}?vue=import&lot={id}&ok=gardeimport_rejete"
                 : $"{Page}?vue=import&lot={id}&erreur={ActionsReseauEditeur.Cle("gardeimport_", statut)}");
         }).RequireRateLimiting("code");
