@@ -6,6 +6,31 @@ namespace Pharma.Outils;
 /// </summary>
 public sealed class BasculerSecondServeur : CommandeOutil
 {
+    /// <summary>Dernier message du principal reçu il y a moins de ce délai : il réplique encore (revue n° 46).</summary>
+    public const int ReceptionRecenteSecondes = 60;
+
+    /// <summary>
+    /// Revue n° 46 : refus (message) si le récepteur WAL de ce PC est encore en réception (« streaming ») ou a reçu un message il y a moins de
+    /// <see cref="ReceptionRecenteSecondes"/> s, ou si l'adresse du principal qu'il connaît (sender_host, sinon host de primary_conninfo, adresses
+    /// IPv4 seulement) n'est pas -AncienPrincipal. Champs : statut | sender_host | secondes depuis le dernier message | primary_conninfo.
+    /// </summary>
+    public static string? RefusRecepteur(string ancienPrincipal, IReadOnlyList<string> champs)
+    {
+        string Champ(int i) => i < champs.Count ? champs[i].Trim() : "";
+        if (Champ(0) == "streaming")
+            return $"Ce PC reçoit encore les données du principal ({(Champ(1).Length > 0 ? Champ(1) : "adresse inconnue")}) : il est en marche. Bascule refusée : deux serveurs "
+                + "principaux rendraient les données incohérentes. Arrêtez d'abord l'API et PostgreSQL du principal (ou débranchez son câble réseau).";
+        if (int.TryParse(Champ(2), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var s) && s >= 0 && s < ReceptionRecenteSecondes)
+            return $"Ce PC a reçu des données du principal il y a {s} s : il est sans doute encore en marche. Attendez au moins {ReceptionRecenteSecondes} s après son arrêt, puis relancez.";
+        var hote = Ipv4(Champ(1)) ?? Ipv4(System.Text.RegularExpressions.Regex.Match(Champ(3), @"(?:^|\s)host\s*=\s*'?([^\s']+)").Groups[1].Value);
+        if (hote is not null && hote != ancienPrincipal)
+            return $"-AncienPrincipal {ancienPrincipal} n'est pas l'adresse du principal connue de ce PC ({hote}). Vérifiez l'adresse : la sonde ne vaut que pour l'adresse tapée.";
+        return null;
+    }
+
+    private static string? Ipv4(string? texte) =>
+        System.Net.IPAddress.TryParse(texte?.Trim(), out var ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? ip.ToString() : null;
+
     public override string Nom => "basculer-second-serveur";
     public override IReadOnlyList<string> Parametres => ["AncienPrincipal", "Port", "PortApi", "PgBin", "SuperUser", "ServiceApi", "Schema", "Essai"];
 
@@ -40,6 +65,13 @@ public sealed class BasculerSecondServeur : CommandeOutil
                 "incohérentes. Sur l'ancien principal, arrêtez le service de l'API et PostgreSQL (ou débranchez son câble réseau), puis relancez.");
         }
         c.Sortie.EcrireLigne($"Ancien principal {ancienPrincipal} : ne répond plus (PostgreSQL et API).");
+
+        // Revue n° 46 : la sonde des ports ne vaut que pour l'adresse tapée ; le récepteur WAL de CE PC dit si le vrai principal réplique encore
+        // et quelle est son adresse (pg_stat_wal_receiver, sinon primary_conninfo)
+        var recepteur = (await Local("SELECT COALESCE((SELECT status FROM pg_stat_wal_receiver), '') || '|' || COALESCE((SELECT sender_host FROM pg_stat_wal_receiver), '') "
+            + "|| '|' || COALESCE((SELECT round(EXTRACT(EPOCH FROM now() - last_msg_receipt_time))::text FROM pg_stat_wal_receiver), '') "
+            + "|| '|' || COALESCE(current_setting('primary_conninfo', true), '')")).Split('|');
+        if (RefusRecepteur(ancienPrincipal, recepteur) is { } refusRecepteur) throw new ExceptionOutil(refusRecepteur);
 
         // 2. Dernière transaction reçue
         var derniere = await Local("SELECT COALESCE(to_char(pg_last_xact_replay_timestamp() AT TIME ZONE 'Africa/Algiers', 'DD/MM/YYYY HH24:MI:SS'), 'inconnue')");

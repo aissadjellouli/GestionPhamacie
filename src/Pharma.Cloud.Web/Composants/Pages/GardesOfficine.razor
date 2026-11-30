@@ -32,10 +32,10 @@
                         <SoumissionParDefaut />
                         <input type="hidden" name="garde" value="@c.Id" />
                         <p class="detail champ-large p-compact">Confirmer la garde de @c.Type du @c.Debut au @c.Fin : vous attestez que cette officine l'assurera.</p>
-                        <ChampCode Action="garde" Id="code-confirmer" Formulaire="gardes-confirmer" Libelle="Code reçu" Retour="@($"/mes-officines/{Id}/gardes?confirmer={c.Id}")" Saisie="@Saisie" />
+                        <ChampCode Action="garde" Id="code-confirmer" Formulaire="gardes-confirmer" Libelle="Code reçu" Retour="@($"/mes-officines/{Id}/gardes?page={PageCourante}&confirmer={c.Id}")" Saisie="@Saisie" />
                         <div class="actions">
                             <button type="submit" class="btn btn-principal">Confirmer cette garde</button>
-                            <a class="btn btn-contour" href="@($"mes-officines/{Id}/gardes")">Annuler</a>
+                            <a class="btn btn-contour" href="@($"mes-officines/{Id}/gardes?page={PageCourante}")">Annuler</a>
                         </div>
                     </form>
                 }
@@ -69,7 +69,7 @@
                                         <td>
                                             @if (Gardes.Valeur(l, "confirmee_le") is null && Gardes.Valeur(l, "fin") is DateTime fin && fin > DateTime.UtcNow)
                                             {
-                                                <a class="lien" href="@($"mes-officines/{Id}/gardes?confirmer={Gardes.Valeur(l, "id")}")">Confirmer</a>
+                                                <a class="lien" href="@($"mes-officines/{Id}/gardes?page={PageCourante}&confirmer={Gardes.Valeur(l, "id")}")">Confirmer</a>
                                             }
                                         </td>
                                     </tr>

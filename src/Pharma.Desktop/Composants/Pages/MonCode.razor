@@ -19,6 +19,11 @@
     {
         <form class="carte" style="display: flex; flex-direction: column; gap: 12px" @onsubmit="EnregistrerAsync">
             <div class="champ">
+                <label for="mdp-actuel" class="requis">Mot de passe actuel</label>
+                <input id="mdp-actuel" data-champ="mot_de_passe_actuel" type="password" autocomplete="current-password"
+                       @bind="motDePasse" @bind:event="oninput" class="@Obligatoire.Classe(MotDePasseManque)" aria-invalid="@Obligatoire.Aria(MotDePasseManque)" />
+            </div>
+            <div class="champ">
                 <label for="nouveau-code" class="requis">Nouveau code (4 à 6 chiffres)</label>
                 <input id="nouveau-code" data-champ="code_comptoir" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password"
                        onbeforeinput="@CodeComptoirSaisie.FiltreChiffres"
@@ -42,24 +47,28 @@
 </div>
 
 @code {
-    private string code = "", confirmation = "";
+    private string code = "", confirmation = "", motDePasse = "";
     private string? erreur, message;
     private bool enCours, controle;
     private bool CodeManque => Obligatoire.Manque(controle, code);
     private bool ConfirmationManque => Obligatoire.Manque(controle, confirmation);
+    private bool MotDePasseManque => Obligatoire.Manque(controle, motDePasse);
 
     private async Task EnregistrerAsync()
     {
         (controle, erreur, message) = (true, null, null);
+        if (MotDePasseManque) { erreur = Api.SignalerChamp("mot_de_passe_actuel", "Saisissez votre mot de passe actuel."); return; }
         if (CodeManque || ConfirmationManque) { erreur = "Saisissez le code deux fois."; return; }
         if (CodeComptoirSaisie.Erreur(code, nouveauCode: true) is { } invalide) { erreur = invalide; return; }
         if (code != confirmation) { erreur = Api.SignalerChamp("confirmation_code", "Les deux codes sont différents."); return; }
         enCours = true;
-        erreur = await Api.DefinirCodeComptoirAsync(code);
+        erreur = await Api.DefinirCodeComptoirAsync(code, motDePasse);
         enCours = false;
+        // Refus : seul le mot de passe est à ressaisir (le code et sa confirmation restent)
+        if (erreur is not null) motDePasse = "";
         if (erreur is null)
         {
-            (code, confirmation, controle) = ("", "", false);
+            (code, confirmation, motDePasse, controle) = ("", "", "", false);
             Nav.NavigateTo("caisse");
         }
     }

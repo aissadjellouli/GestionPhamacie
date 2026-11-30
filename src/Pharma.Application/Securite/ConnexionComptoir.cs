@@ -31,17 +31,39 @@ public interface ICodesComptoir
     Task<IReadOnlyList<CompteComptoir>> AvecCodeAsync(CancellationToken ct = default);
 }
 
-/// <summary>L'employé choisit son propre code ; refusé depuis une connexion par code (il faut le mot de passe).</summary>
-public sealed class DefinirCodeComptoir(ICodesComptoir codes, Administration.IHacheurMotDePasse hacheur, IJournal journal)
+/// <summary>
+/// L'employé choisit son propre code ; refusé depuis une connexion par code (il faut le mot de passe). Revue n° 56 (validé par le titulaire
+/// le 2026-11-30) : le mot de passe actuel est ressaisi (même vérification que « Changer mon mot de passe » : essais comptés, blocage,
+/// refus journalisés) ; le code d'un titulaire changé : le titulaire est prévenu (alerte de sécurité, toujours envoyée).
+/// </summary>
+public sealed class DefinirCodeComptoir(ICodesComptoir codes, Administration.IHacheurMotDePasse hacheur, IJournal journal,
+    VerificationMotDePasseActuel? motDePasse = null, IPermissionService? droits = null, Notifications.IAlertesTitulaire? alertes = null,
+    ITraceErreurs? trace = null)
 {
-    public async Task ExecuterAsync(long utilisateurId, bool connexionParCode, string? code, CancellationToken ct = default)
+    public const string ChampMotDePasse = "mot_de_passe_actuel";
+
+    public async Task ExecuterAsync(long utilisateurId, bool connexionParCode, string? code, CancellationToken ct = default, string? motDePasseActuel = null)
     {
         if (connexionParCode)
             throw new RegleMetierException("Reconnectez-vous avec votre mot de passe pour changer votre code comptoir.");
         CodeComptoir.VerifierFormat(code);
+        if (motDePasse is not null)
+        {
+            if (string.IsNullOrEmpty(motDePasseActuel))
+                throw new RegleMetierException("Saisissez votre mot de passe actuel pour changer votre code comptoir.", ChampMotDePasse);
+            await motDePasse.VerifierAsync(utilisateurId, motDePasseActuel, "code_comptoir", ChampMotDePasse, ct);
+        }
         await codes.DefinirAsync(utilisateurId, hacheur.Hacher(code!), ct);
         await journal.EcrireAsync(utilisateurId, "code_comptoir", "utilisateur", utilisateurId,
             new Dictionary<string, object?> { ["action"] = "defini" }, null, ct);
+        // Code d'un titulaire changé : le titulaire est prévenu (jamais bloquant, le code est enregistré)
+        if (droits is not null && alertes is not null && await droits.EstTitulaireAsync(utilisateurId, ct))
+        {
+            var nom = (await codes.ParIdAsync(utilisateurId, ct))?.NomComplet ?? "du titulaire";
+            await Notifications.AlerteNonEnvoyeeSignalee.SansBlocageAsync(() => alertes.SecuriteAsync(
+                $"Le code comptoir de {nom} (titulaire) vient d’être changé. Si ce n’est pas vous, changez votre mot de passe et votre code comptoir.",
+                true, CancellationToken.None), "code comptoir du titulaire changé", trace);
+        }
     }
 }
 

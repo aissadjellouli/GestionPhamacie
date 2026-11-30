@@ -20,8 +20,20 @@ public sealed class AdministrationReglages(Func<NpgsqlDataSource> connexion, Tex
 
     /// <summary>Fabrique pour la console : compte Windows et poste de l'administrateur inscrits au journal central (D10).</summary>
     public static AdministrationReglages PourConsole(Func<NpgsqlDataSource> connexion) =>
-        new(connexion, Console.Out, Console.Error, Console.In, () => DateOnly.FromDateTime(DateTime.Now), () => DateTime.UtcNow,
+        new(connexion, Console.Out, Console.Error, Console.In, () => JourAlger(DateTime.UtcNow), () => DateTime.UtcNow,
             Tronquer($"{Environment.UserDomainName}\\{Environment.UserName}"), Tronquer(Environment.MachineName));
+
+    /// <summary>Revue n° 105 : jour d'Algérie (Africa/Algiers, UTC+1 toute l'année), quel que soit le fuseau du serveur central.</summary>
+    public static DateOnly JourAlger(DateTime maintenantUtc)
+    {
+        TimeZoneInfo zone;
+        try { zone = TimeZoneInfo.FindSystemTimeZoneById("Africa/Algiers"); }
+        catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            zone = TimeZoneInfo.CreateCustomTimeZone("Africa/Algiers", TimeSpan.FromHours(1), "Algérie", "Algérie");
+        }
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(maintenantUtc, DateTimeKind.Utc), zone));
+    }
 
     private static string Tronquer(string s) => s.Length <= 200 ? s : s[..200];
 

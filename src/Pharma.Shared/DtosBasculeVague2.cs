@@ -10,6 +10,10 @@ public static class RoleServeur
     public const string Principal = "principal";
     public const string Veille = "veille";
     public const string Ecarte = "ecarte";
+
+    /// <summary>Revue n° 47 : valeur de « detail » du healthcheck quand le détail (rôle) est refusé à l'appelant (ni authentifié, ni poste
+    /// prouvé, ni appel local) : le poste ne déduit jamais « principal » d'un rôle absent.</summary>
+    public const string DetailRefuse = "refuse";
 }
 
 /// <summary>Consigne donnée à un poste par le 2e serveur en réponse à son rapport.</summary>

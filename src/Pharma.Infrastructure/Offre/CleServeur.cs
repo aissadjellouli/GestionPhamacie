@@ -311,7 +311,13 @@ public sealed class DatePlancherFichier(string fichier, ILogger<DatePlancherFich
 
     // Relu depuis un fichier JSON : noms gardés à l'obfuscation (docs/protection-du-code.md § 9.7)
     [System.Reflection.Obfuscation(Exclude = true, ApplyToMembers = true)]
-    private sealed record Contenu(DateTime? Utc, DateTime? Centrale = null, DateTime? Vue = null);
+    // Revue n° 49 : Constatations (empreinte du code → première constatation « serveur non déclaré ») et SignatureMax (plus grande date de
+    // signature vue) ; un fichier plus ancien (sans ces champs) se relit tel quel
+    private sealed record Contenu(DateTime? Utc, DateTime? Centrale = null, DateTime? Vue = null,
+        Dictionary<string, DateTime>? Constatations = null, DateTime? SignatureMax = null);
+
+    /// <summary>Constatations gardées au plus (les plus anciennes au-delà sont oubliées : un code ne se refuse que sur un serveur non déclaré).</summary>
+    public const int ConstatationsMax = 50;
 
     public static string CheminParDefaut(string racineDonnees) => Path.Combine(racineDonnees, "Offre", FichierNom);
 
@@ -361,13 +367,60 @@ public sealed class DatePlancherFichier(string fichier, ILogger<DatePlancherFich
         lock (verrou) EcrireContenu((LireContenu() ?? new Contenu(null)) with { Vue = DateTime.SpecifyKind(utc, DateTimeKind.Utc) });
     }
 
+    public DateTime? LireConstatation(string empreinteCode)
+    {
+        lock (verrou) return LireContenu()?.Constatations?.TryGetValue(empreinteCode, out var d) == true ? Utc(d) : null;
+    }
+
+    public void NoterConstatation(string empreinteCode, DateTime utc)
+    {
+        lock (verrou)
+        {
+            var c = LireContenu() ?? new Contenu(null);
+            var dates = new Dictionary<string, DateTime>(c.Constatations ?? [], StringComparer.Ordinal);
+            if (dates.ContainsKey(empreinteCode)) return;   // une date déjà notée n'est jamais avancée
+            dates[empreinteCode] = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+            if (dates.Count > ConstatationsMax)
+                dates = dates.OrderByDescending(x => x.Value).Take(ConstatationsMax).ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
+            EcrireContenu(c with { Constatations = dates });
+        }
+    }
+
+    public void OublierConstatation(string empreinteCode)
+    {
+        lock (verrou)
+        {
+            var c = LireContenu();
+            if (c?.Constatations is not { } dates || !dates.ContainsKey(empreinteCode)) return;
+            var reste = new Dictionary<string, DateTime>(dates, StringComparer.Ordinal);
+            reste.Remove(empreinteCode);
+            EcrireContenu(c with { Constatations = reste });
+        }
+    }
+
+    public DateTime? LireSignatureMax()
+    {
+        lock (verrou) return Utc(LireContenu()?.SignatureMax);
+    }
+
+    public void NoterSignatureMax(DateTime utc)
+    {
+        lock (verrou)
+        {
+            var c = LireContenu() ?? new Contenu(null);
+            var u = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+            if (c.SignatureMax is { } d && Utc(d) >= u) return;   // jamais reculée
+            EcrireContenu(c with { SignatureMax = u });
+        }
+    }
+
     private void EcrireContenu(Contenu c)
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(fichier)!);
             var temporaire = fichier + ".partiel";
-            File.WriteAllText(temporaire, JsonSerializer.Serialize(c with { Utc = Utc(c.Utc), Centrale = Utc(c.Centrale), Vue = Utc(c.Vue) }));
+            File.WriteAllText(temporaire, JsonSerializer.Serialize(c with { Utc = Utc(c.Utc), Centrale = Utc(c.Centrale), Vue = Utc(c.Vue), SignatureMax = Utc(c.SignatureMax) }));
             FichiersProteges.Restreindre(temporaire);
             File.Move(temporaire, fichier, overwrite: true);
         }

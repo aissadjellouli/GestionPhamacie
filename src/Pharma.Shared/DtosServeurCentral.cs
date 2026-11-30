@@ -426,6 +426,20 @@ public sealed record ReseauRechercheDto(string Reseau, string Libelle, bool Pret
 /// <summary>API centrale, GET /api/v1/reseau/zone/etat : interrupteur « RS4 activé » ; Reseaux vide quand il est faux.</summary>
 public sealed record EtatReseauZoneDto(bool Actif, List<ReseauRechercheDto> Reseaux);
 
+// ---- Recherche en cascade dans tous les réseaux (« go cascade », script central 067) ----
+/// <summary>API centrale, POST /api/v1/reseau/cascade : produit (n° d'enregistrement et code-barres de l'officine qui cherche), quantité (1 à 999 ;
+/// au-delà de 20, groupe seulement), lieu préféré facultatif (LieuType commune|daira|wilaya et Lieu : identifiant ou code), Precedente : identifiant
+/// de la recherche précédente pour « Élargir ». L'officine est celle du certificat client.</summary>
+public sealed record DemandeReseauCascadeDto(string? NumEnregistrement, string? CodeBarre, int Quantite, string? LieuType, string? Lieu, Guid? Precedente);
+/// <summary>Officine trouvée : Niveau (groupe, entraide, commune, daira, wilaya, region, national), Resultat « quantite » (groupe : Quantite et
+/// PeremptionProche) ou « disponible » (ailleurs : jamais la quantité).</summary>
+public sealed record OfficineCascadeDto(string Niveau, string? Reseau, string? Libelle, string Nom, string? Telephone, string? Adresse, string? WilayaCode,
+    string? Commune, decimal? DistanceKm, string Resultat, int? Quantite, DateOnly? PeremptionProche, DateTimeOffset? MajLe);
+/// <summary>Niveau non interrogé et sa raison (non_membre, non_adherent, suspendu, charte, indisponible_rs4, quantite, limite, rafale, essais).</summary>
+public sealed record NiveauSauteDto(string Niveau, string? Reseau, string? Libelle, string Raison);
+/// <summary>Statut : ok, produit_sans_cle, quantite_invalide, lieu_invalide, precedente_inconnue. RechercheId : à renvoyer pour « Élargir ».</summary>
+public sealed record ReponseReseauCascadeDto(string Statut, Guid? RechercheId, List<OfficineCascadeDto> Officines, List<NiveauSauteDto> Sautes);
+
 // ---- Référentiels proposés par le serveur central (lot RS3d, script local 183, central 051) ----
 /// <summary>API centrale, POST /api/v1/referentiels/empreintes : réponse à l'envoi des empreintes des référentiels géographiques (format
 /// empreintes-v1, données publiques seulement). Statut : ok (Ecarts = écarts recalculés), format, trop_tot (une réception par heure).</summary>

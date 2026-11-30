@@ -54,10 +54,19 @@ public sealed record RetourAEcrire(long VenteId, string Numero, string Motif, lo
     long? SessionCaisseId, string Poste, IReadOnlyList<LigneRetourAEcrire> Lignes, decimal ReductionDette = 0, long? PatientDetteId = null,
     bool AccordClient = false, string? MotifCode = null, string? MotifTexte = null, decimal AvoirRecredite = 0, long? PatientAvoirId = null,
     decimal ReductionRegularisation = 0, decimal ImputationDettes = 0, decimal DetteAvoirRetenu = 0, LectureDette? Lecture = null,
-    IReadOnlyList<JournalAEcrire>? Journaux = null)
+    IReadOnlyList<JournalAEcrire>? Journaux = null, decimal? ARendre = null)
 {
-    /// <summary>Argent rendu par le tiroir (ou la carte, le chèque) : le reste, une fois l'avoir et les dettes servis.</summary>
-    public decimal Rendu => Montant - ReductionDette - ReductionRegularisation - ImputationDettes - AvoirRecredite;
+    /// <summary>Reste du montant une fois l'avoir et les dettes servis.</summary>
+    public decimal Reste => Montant - ReductionDette - ReductionRegularisation - ImputationDettes - AvoirRecredite;
+
+    /// <summary>
+    /// Argent réellement rendu par le tiroir (ou la carte, le chèque) : ARendre calculé par le retour, jamais plus que le reste. Vente à
+    /// crédit dont la dette est plus basse que l'impayé : la différence n'est ni rendue ni retirée de la dette (écriture « credit » sans argent).
+    /// </summary>
+    public decimal Rendu => ARendre is { } a ? Math.Min(a, Reste) : Reste;
+
+    /// <summary>Part du montant ni rendue ni retirée de la dette (écrite « credit », sans sortie du tiroir).</summary>
+    public decimal NonRendu => Math.Max(Reste - Rendu, 0);
 }
 
 public interface IRetoursClient
@@ -231,11 +240,14 @@ public sealed class EnregistrerRetourClient(IRetoursClient retours, ISessionsCai
 
         // Retenue de la régularisation « rendu au patient » (script 159), AVANT la règle des dettes : sur l'argent payé que le retour rendrait,
         // puis sur l'avoir recrédité ; le reste non couvert devient une dette du patient (alerte au vendeur, confirmation exigée)
-        var retenue = RegleRetour.Retenir(avoirRetenu, renduPartPatient, avoirRecredite, v.PatientId is not null, detteRetenue);
-        (renduPartPatient, avoirRecredite) = (renduPartPatient - retenue.SurArgent, avoirRecredite - retenue.SurAvoir);
+        // Vente à crédit (revue n° 2, validé le 2026-11-30) : d'abord sur la part de dette que le retour diminuerait, qui baisse d'autant
+        var retenue = RegleRetour.Retenir(avoirRetenu, renduPartPatient, avoirRecredite, v.PatientId is not null, detteRetenue,
+            v.Mode == "credit" ? reductionDette : 0);
+        (reductionDette, renduPartPatient, avoirRecredite) =
+            (reductionDette - retenue.SurDette, renduPartPatient - retenue.SurArgent, avoirRecredite - retenue.SurAvoir);
         // Tout ce que le retour rend au patient : sa part des boîtes rendues et la part de la régularisation à sa charge (script 158), moins la
         // retenue couverte (script 159)
-        var montant = montantPatient + partRegularisation - retenue.SurArgent - retenue.SurAvoir;
+        var montant = montantPatient + partRegularisation - retenue.Couverte;
 
         // Patient de la vente qui doit encore de l'argent (décision du titulaire du 2026-11-21, script 158) : l'argent qu'il a payé et que le
         // retour lui rend n'est rendu qu'après le choix du vendeur : « déduire de ses dettes » (recommandé ; imputé comme un encaissement de
@@ -294,7 +306,8 @@ public sealed class EnregistrerRetourClient(IRetoursClient retours, ISessionsCai
                     ["impute_sur_dettes"] = rem.ImputeSurDettes > 0 ? rem.ImputeSurDettes : null,
                     // Script 159 : part de la régularisation « rendu au patient » retenue, dont la part ajoutée à sa dette
                     ["avoir_retenu"] = avoirRetenu > 0 ? avoirRetenu : null,
-                    ["avoir_retenu_sur_remboursement"] = avoirRetenu > 0 ? retenue.SurArgent + retenue.SurAvoir : null,
+                    ["avoir_retenu_sur_remboursement"] = avoirRetenu > 0 ? retenue.Couverte : null,
+                    ["avoir_retenu_sur_dette"] = retenue.SurDette > 0 ? retenue.SurDette : null,
                     ["dette_avoir_retenu"] = retenue.Dette > 0 ? retenue.Dette : null,
                     ["remis_en_stock"] = lignes.Where(l => l.Destination == DestinationRetour.Stock).Sum(l => l.Quantite),
                     ["a_detruire"] = lignes.Where(l => l.Destination == DestinationRetour.Destruction).Sum(l => l.Quantite),
@@ -318,7 +331,7 @@ public sealed class EnregistrerRetourClient(IRetoursClient retours, ISessionsCai
 
         await retours.EnregistrerAsync(new RetourAEcrire(v.Id, v.Numero, texte, utilisateurId, validePar, v.Mode, montant, session?.Id, nomPoste, lignes,
             rem.DetteVenteDiminuee, rem.DetteVenteDiminuee > 0 ? patientDette : null, deduitAuChoix || rem.ImputeSurDettes > 0, code, precision, avoirRecredite,
-            avoirRecredite > 0 ? v.PatientId : null, rem.RegularisationDiminuee, rem.ImputeSurDettes, retenue.Dette, lecture, journaux), ct);
+            avoirRecredite > 0 ? v.PatientId : null, rem.RegularisationDiminuee, rem.ImputeSurDettes, retenue.Dette, lecture, journaux, aRendre), ct);
         return new ResultatRetour(v.Numero, aRendre, aRendre > 0 ? modeRendu : v.Mode,
             lignes.Where(l => l.Destination == DestinationRetour.Stock).Sum(l => l.Quantite),
             lignes.Where(l => l.Destination == DestinationRetour.Destruction).Sum(l => l.Quantite), nomValidateur, detteDiminuee, avoirRecredite,

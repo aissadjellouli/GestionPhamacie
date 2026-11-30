@@ -22,7 +22,7 @@ function Initialize-OutilsMep {
     if (-not $PgBin) {
         $installation = Get-ChildItem "C:\Program Files\PostgreSQL" -Directory -ErrorAction SilentlyContinue |
             Where-Object { Test-Path (Join-Path $_.FullName "bin\psql.exe") } |
-            Sort-Object { [int]($_.Name -replace '\D', '0') } -Descending | Select-Object -First 1
+            Sort-Object { $p = $_.Name -split '\.'; [int]($p[0] -replace '\D', '') * 1000 + $(if ($p.Count -gt 1) { [int]($p[1] -replace '\D', '') } else { 0 }) } -Descending | Select-Object -First 1
         if ($installation) { $PgBin = Join-Path $installation.FullName "bin" }
         else {
             $cmd = Get-Command psql.exe -ErrorAction SilentlyContinue

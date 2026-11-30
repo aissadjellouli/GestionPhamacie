@@ -185,7 +185,7 @@ public class CaisseOrdonnanceRepliableTests
         Assert.Contains("repriseAttenteId = v.Id;", caisse);
         Assert.Contains("RepriseDe: repriseAttenteId);", caisse);                       // remise en attente : même vente
         Assert.Contains("RepriseDe: v.Id));", caisse);                                  // contenu illisible : même vente, rien de perdu
-        Assert.Contains("_ = TerminerRepriseAsync(repriseEncaissee);", caisse);         // encaissée : supprimée
+        Assert.Contains("RepriseAttenteId: repriseAttenteId);", caisse);                // encaissée : supprimée par le serveur dans la transaction de la vente (revue)
         Assert.Contains("await TerminerRepriseAsync(id, annulee: true);", caisse);      // annulée (dernier produit) : supprimée, journalisée
         Assert.Contains("_ = ProlongerRepriseAsync();", caisse);
         Assert.Contains("public static readonly TimeSpan IntervalleProlongationReprise = TimeSpan.FromMinutes(5);", caisse);

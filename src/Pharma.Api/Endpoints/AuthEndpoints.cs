@@ -65,7 +65,7 @@ internal static class AuthEndpoints
         // L'employé choisit son code comptoir (connexion par mot de passe exigée)
         app.MapPut("/api/auth/code-comptoir", async (CodeComptoirRequete req, DefinirCodeComptoir definir, ClaimsPrincipal user, CancellationToken ct) =>
             {
-                await definir.ExecuterAsync(user.UtilisateurId(), user.ParCodeComptoir(), req.Code, ct);
+                await definir.ExecuterAsync(user.UtilisateurId(), user.ParCodeComptoir(), req.Code, ct, req.MotDePasseActuel);
                 return Results.NoContent();
             })
            .ExigerConnexion();

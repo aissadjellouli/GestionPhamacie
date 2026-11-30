@@ -122,7 +122,8 @@ public interface IFinancements
     /// <summary>Refuse une référence déjà prise pour la même banque (ou le même prêteur hors trésorerie).</summary>
     Task<long> CreerPretAsync(PretAEcrire p, CancellationToken ct = default);
     /// <summary>Nom d'un prêteur hors trésorerie corrigé : ses colonnes d'import retenues sont reportées sur le nouveau nom.</summary>
-    Task ModifierPretAsync(long id, PretAEcrire p, CancellationToken ct = default);
+    /// <param name="exigerNonPaye">Banque, montant ou date changés : refus sous le verrou du prêt si un paiement (même partiel) ou un remboursement anticipé existe.</param>
+    Task ModifierPretAsync(long id, PretAEcrire p, CancellationToken ct = default, bool exigerNonPaye = false);
     Task JoindreDocumentAsync(long id, string chemin, CancellationToken ct = default);
     /// <summary>
     /// Remplace les échéances sans aucun paiement (celles payées, même en partie, restent en tête telles quelles) par les lignes qui
@@ -227,19 +228,24 @@ public sealed class EnregistrerPret(IFinancements financements, IPermissionServi
     /// payée ou qu'une part du prêt est employée ; le nom d'un prêteur hors trésorerie se corrige à tout moment (faute de frappe), l'ancien
     /// et le nouveau nom inscrits au journal, et ses colonnes d'import retenues suivent le nouveau nom.
     /// </summary>
+    public const string MessagePretGele = "Une échéance est payée (même en partie), un remboursement anticipé est fait ou une part du prêt est employée : "
+        + "la banque, le type de prêteur, le montant et la date ne changent plus (le nom d’un prêteur hors trésorerie, le taux et la durée se corrigent).";
+
     public async Task ModifierAsync(long id, long? compteId, string? preteur, string? reference, string? objet, decimal montant, DateOnly? date,
         long utilisateurId, CancellationToken ct = default, decimal? taux = null, int? dureeMois = null)
     {
         await droits.ExigerTitulaireAsync(utilisateurId, "modifier un prêt", ct);
-        var avant = (await financements.PretAsync(id, ct) ?? throw new RegleMetierException("Prêt introuvable.")).Pret;
+        var detail = await financements.PretAsync(id, ct) ?? throw new RegleMetierException("Prêt introuvable.");
+        var avant = detail.Pret;
         var p = await VerifierAsync(compteId, preteur, reference, objet, montant, date, utilisateurId, ct, avant.CompteId) with { Taux = taux, DureeMois = dureeMois };
         RegleConditionsPret.Verifier(taux, dureeMois);
-        // Autre banque, ou passage banque suivie ↔ prêteur hors trésorerie : CompteId différent (null pour un prêteur hors trésorerie)
-        if ((avant.EcheancesPayees > 0 || avant.Utilise > 0) && (p.CompteId != avant.CompteId || p.Montant != avant.Montant || p.DatePret != avant.DatePret))
-            throw new RegleMetierException("Une échéance est payée ou une part du prêt est employée : la banque, le type de prêteur, le montant "
-                + "et la date ne changent plus (le nom d’un prêteur hors trésorerie, le taux et la durée se corrigent).", "montant");
+        // Autre banque, ou passage banque suivie ↔ prêteur hors trésorerie : CompteId différent (null pour un prêteur hors trésorerie).
+        // Gel dès le premier paiement, même partiel, ou un remboursement anticipé (revue) ; revérifié sous verrou à l'écriture
+        var gele = avant.EcheancesPayees > 0 || avant.Utilise > 0 || avant.CapitalAnticipe > 0 || detail.Echeances.Any(e => e.MontantPaye > 0);
+        var champsGeles = p.CompteId != avant.CompteId || p.Montant != avant.Montant || p.DatePret != avant.DatePret;
+        if (gele && champsGeles) throw new RegleMetierException(MessagePretGele, "montant");
         var renomme = avant.CompteId is null && p.CompteId is null && p.Preteur != avant.Banque ? avant.Banque : null;
-        await financements.ModifierPretAsync(id, p, ct);
+        await financements.ModifierPretAsync(id, p, ct, exigerNonPaye: champsGeles);
         var details = Details(p);
         if (renomme is not null) details["preteur_avant"] = renomme;
         await journal.EcrireAsync(utilisateurId, "pret_modifie", "pret_bancaire", id, details, null, ct);
@@ -343,9 +349,11 @@ public sealed class EnregistrerEcheancier(IFinancements financements, IPermissio
     {
         await droits.ExigerTitulaireAsync(utilisateurId, "importer un échéancier", ct);
         var detail = await financements.PretAsync(pretId, ct) ?? throw new RegleMetierException("Prêt introuvable.");
-        var lu = LectureEcheancier.Appliquer(tableau.Take(LignesMax).ToList(), correspondance, detail.Pret.Montant);
+        // Après un remboursement anticipé (script 170) : encours et contrôles sur le capital restant, comme ControlerAsync et ExecuterAsync (revue)
+        var lu = LectureEcheancier.Appliquer(tableau.Take(LignesMax).ToList(), correspondance, detail.Pret.Montant - detail.Pret.CapitalAnticipe);
         return new ApercuEcheancier(lu.Lignes, lu.Origines, lu.Ecartees,
-            [.. lu.Illisibles, .. ControlePayees(detail, lu.Lignes), .. RegleEcheancier.Controler(detail.Pret.Montant, detail.Pret.DatePret, lu.Lignes)]);
+            [.. lu.Illisibles, .. ControlePayees(detail, lu.Lignes),
+             .. RegleEcheancier.Controler(detail.Pret.Montant, detail.Pret.DatePret, lu.Lignes, detail.Pret.CapitalAnticipe)]);
     }
 
     /// <summary>

@@ -50,6 +50,13 @@ ALTER TABLE cloud_integrite_etat ADD COLUMN IF NOT EXISTS epoque_branche int;
 COMMENT ON COLUMN cloud_integrite_etat.epoque_branche IS 'Époque de la suite vivante quand la chaîne a bifurqué après une restauration (script 023).';
 
 -- ---- 2. Vérification d'origine, par rang (copie exacte de la définition du script 012, sous un autre nom) ----
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 070 (reprise à l'ancre de conservation) ; rejouer ce script
+-- après 070 ne la ramène pas en arrière (marqueur : table cloud_journal_ancre, posée par 070).
+DO $rejeu$ BEGIN
+    IF to_regclass('public.cloud_journal_ancre') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_integrite_verifier_chaine_lineaire : définition plus récente (script 070) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_integrite_verifier_chaine_lineaire(p_journal text, p_cle text, p_complete boolean, p_delai interval) RETURNS text
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -130,6 +137,9 @@ BEGIN
         verification_complete_le = coalesce(EXCLUDED.verification_complete_le, x.verification_complete_le);
     RETURN v_statut;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 3. Nœuds d'une chaîne : lignes de la table miroir et versions divergentes (script 022), dans une table temporaire ----
 -- Une ligne par version reçue : source, n°, rang, empreintes, époque, réception (horloge du central), absente du dernier
@@ -383,6 +393,13 @@ RETURNS boolean LANGUAGE sql STABLE AS $$
                      AND p_epoque < b.nouvelle_epoque AND b.nouvelle_epoque <= coalesce(p_epoque_vivante, 0))
 $$;
 
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 070 (reprise à l'ancre de conservation) ; rejouer ce script
+-- après 070 ne la ramène pas en arrière (marqueur : table cloud_journal_ancre, posée par 070).
+DO $rejeu$ BEGIN
+    IF to_regclass('public.cloud_journal_ancre') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_integrite_verifier_branches : définition plus récente (script 070) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_integrite_verifier_branches(p_journal text, p_cle text, p_delai interval) RETURNS text
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -475,6 +492,9 @@ BEGIN
         verification_complete_le = EXCLUDED.verification_complete_le, epoque_branche = EXCLUDED.epoque_branche;
     RETURN v_statut;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 6. Aiguillage : sans changement d'époque déclaré ni deux versions d'un même rang, vérification d'origine (script 012) ----
 CREATE OR REPLACE FUNCTION cloud_integrite_verifier_chaine(p_journal text, p_cle text, p_complete boolean, p_delai interval) RETURNS text
@@ -525,6 +545,13 @@ BEGIN
 END $$;
 
 -- ---- 8. Ancrages des sceaux (remplace la version de 012) : ligne cherchée par (rang, n°, empreinte) dans les deux suites ----
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 070 (reprise à l'ancre de conservation) ; rejouer ce script
+-- après 070 ne la ramène pas en arrière (marqueur : table cloud_journal_ancre, posée par 070).
+DO $rejeu$ BEGIN
+    IF to_regclass('public.cloud_journal_ancre') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_integrite_verifier_sceaux : définition plus récente (script 070) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_integrite_verifier_sceaux(p_complete boolean, p_delai interval) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -565,8 +592,18 @@ BEGIN
         v_vivant := NULL;
     END LOOP;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 9. Vérification croisée (remplace la version de 012) : lignes cherchées dans la suite vivante ----
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 070 (reprise à l'ancre de conservation) ; rejouer ce script
+-- après 070 ne la ramène pas en arrière (marqueur : table cloud_journal_ancre, posée par 070).
+DO $rejeu$ BEGIN
+    IF to_regclass('public.cloud_journal_ancre') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_integrite_verifier_croisee : définition plus récente (script 070) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_integrite_verifier_croisee(p_complete boolean, p_delai interval) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -622,6 +659,9 @@ BEGIN
     INSERT INTO cloud_integrite_officine AS z (officine_id, derniere_verification_id) VALUES (v_off, v_point)
     ON CONFLICT (officine_id) DO UPDATE SET derniere_verification_id = EXCLUDED.derniere_verification_id;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 10. Prise d'acte du titulaire (S6.5-D4) : table montante de l'officine, présente au central après régénération du 002 ----
 CREATE OR REPLACE FUNCTION cloud_integrite_prise_acte(p_epoque int) RETURNS boolean

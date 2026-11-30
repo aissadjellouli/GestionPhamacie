@@ -122,7 +122,9 @@ public sealed class LancerSauvegarde(ISauvegardesDepot depot, IStockageSauvegard
         {
             var taille = await stockage.ExporterBaseAsync(fichier, ct);
             var supprimes = 0;
-            foreach (var ancien in stockage.Sauvegardes(r.Dossier).Skip(r.Conservation))
+            // Jamais le fichier qui vient d'être écrit (revue : horloge du PC en arrière, son nom le classait parmi les plus anciens)
+            foreach (var ancien in stockage.Sauvegardes(r.Dossier).Where(f => !string.Equals(Path.GetFullPath(f), Path.GetFullPath(fichier),
+                         StringComparison.OrdinalIgnoreCase)).Skip(Math.Max(r.Conservation - 1, 0)))
             {
                 stockage.Supprimer(ancien);
                 supprimes++;

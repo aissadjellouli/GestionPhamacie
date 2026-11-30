@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Pharma.Api.Securite;
 using Pharma.Application.Achats;
+using Pharma.Application.Offre;
 using Pharma.Domain.Achats;
 using Pharma.Domain.Securite;
 using Pharma.Shared;
@@ -17,7 +18,8 @@ internal static class SaisonsEndpoints
 
     public static void MapSaisons(this RouteGroupBuilder achats)
     {
-        var saisons = achats.MapGroup("/saisons");
+        // Pack C « Achats » (offre-et-options.md) : réglages refusés sans le pack, lectures ouvertes (revue)
+        var saisons = achats.MapGroup("/saisons").ExigerPack(PacksOffre.Achats);
 
         // Réglages : paramètres généraux, saisons avec leurs prochaines occurrences (dates calculées et corrigées)
         saisons.MapGet("", async (ConsulterReglagesSaisons consulter, CancellationToken ct) => Results.Ok(VersDto(await consulter.ExecuterAsync(ct))))

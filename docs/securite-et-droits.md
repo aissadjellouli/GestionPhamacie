@@ -203,8 +203,9 @@ Plan : `docs/taches/2026-11-24-postes-autorises/plan.md` ; contrat : `contrat-ap
   titulaire en Administration seulement (ci-dessous).
 - **Jeton d'employé sans poste : page mobile seulement** (décision du titulaire du 2026-11-28, « go all points ») : un client qui ne
   s'annonce pas comme poste n'est pas contrôlé par la liste des postes ; son jeton (sans nom ni identifiant de poste) est limité à la liste
-  fermée `JetonsSansPoste` : `/api/auth`, `/api/mobile`, `/api/inventaires` (toutes méthodes), `/api/emplacements` et `/api/pilotage` (GET),
-  `PUT /api/produits/{id}/emplacement`. Hors liste : 403 `poste_requis` (ProblemDetails), session gardée. Un test vérifie que chaque appel
+  fermée `JetonsSansPoste` : `/api/mobile`, `/api/inventaires` (toutes méthodes), les seules routes `/api/auth/connexion`,
+  `/api/auth/permissions` et `/api/auth/deconnexion`, `/api/emplacements` (GET), `/api/pilotage` exactement (GET : jamais ses sous-routes
+  financier, marges, dormants ni exports, « ni les finances », correctif de revue du 2026-11-30), `PUT /api/produits/{id}/emplacement`. Hors liste : 403 `poste_requis` (ProblemDetails), session gardée. Un test vérifie que chaque appel
   de `wwwroot/mobile/mobile.js` est couvert : **toute route ajoutée à la page mobile doit entrer dans cette liste**. Les outils qui
   appelaient l'API sans poste (`scripts/dev/essai_cloud_officine.ps1`) s'annoncent maintenant par `X-Pharma-Poste` et passent par le jeton
   « Administration seulement » du titulaire. `/api/demo` rejoint les routes ouvertes (preuve lue, jamais exigée).

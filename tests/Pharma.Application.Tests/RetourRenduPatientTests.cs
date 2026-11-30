@@ -121,14 +121,15 @@ public class RetourRenduPatientTests
     }
 
     [Fact]
-    public async Task Achat_a_credit_dette_diminuee_de_la_part_puis_retenue_ajoutee_a_sa_dette()
+    public async Task Achat_a_credit_retenue_imputee_d_abord_sur_la_dette_diminuee()
     {
-        // Vente à crédit (100), rien payé : dette 100. Retour de 2 boîtes : 40 retirés de sa dette ; 16 retenus, rien à prendre : dette
+        // Revue n° 2 (validé par le titulaire le 2026-11-30) : vente à crédit (100), rien payé : dette 100. Retour de 2 boîtes : part de 40 ;
+        // la retenue de 16 s'impute d'abord sur la dette que le retour diminue : dette diminuée de 24, rien ajouté, aucune confirmation exigée
         var (cas, stock, _) = Monter(Vente(dette: 100, mode: "credit"), new SessionsEnMemoire { Ouverte = null });
-        await Assert.ThrowsAsync<RegleMetierException>(() => cas.ExecuterAsync(50, "Erreur", DeuxBoites, 8, "Caisse 1", null, null));
-        var r = await cas.ExecuterAsync(50, "Erreur", DeuxBoites, 8, "Caisse 1", null, null, detteRetenue: true);
-        Assert.Equal((0m, 40m, 16m, 76m), (r.ARendre, r.DetteDiminuee, r.DetteAvoirRetenu, r.DetteRestante));
-        Assert.Equal((40m, 40m, 16m, 0m), (stock.Ecrit!.Montant, stock.Ecrit.ReductionDette, stock.Ecrit.DetteAvoirRetenu, stock.Ecrit.Rendu));
+        var r = await cas.ExecuterAsync(50, "Erreur", DeuxBoites, 8, "Caisse 1", null, null);
+        Assert.Equal((0m, 24m, 0m, 76m), (r.ARendre, r.DetteDiminuee, r.DetteAvoirRetenu, r.DetteRestante));
+        Assert.Equal((24m, 24m, 0m, 0m), (stock.Ecrit!.Montant, stock.Ecrit.ReductionDette, stock.Ecrit.DetteAvoirRetenu, stock.Ecrit.Rendu));
+        Assert.Equal(16m, stock.Ecrit.Lignes.Sum(l => l.MontantAvoirRetenu));   // retenue toujours portée par les lignes (journal fiscal)
     }
 
     [Fact]

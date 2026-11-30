@@ -34,7 +34,7 @@ internal sealed class FinancementsEnMemoire : IFinancements
     public Task<PretDetail?> PretAsync(long id, CancellationToken ct = default) =>
         Task.FromResult(id == Pret.Id ? new PretDetail(Pret, Echeances, []) : null);
     public Task<long> CreerPretAsync(PretAEcrire p, CancellationToken ct = default) { PretsEcrits.Add(p); return Task.FromResult(6L); }
-    public Task ModifierPretAsync(long id, PretAEcrire p, CancellationToken ct = default) { PretsEcrits.Add(p); return Task.CompletedTask; }
+    public Task ModifierPretAsync(long id, PretAEcrire p, CancellationToken ct = default, bool exigerNonPaye = false) { PretsEcrits.Add(p); return Task.CompletedTask; }
     public Task JoindreDocumentAsync(long id, string chemin, CancellationToken ct = default) => Task.CompletedTask;
     public Task RemplacerEcheancierAsync(long pretId, int payees, IReadOnlyList<LigneEcheancier> lignes, CancellationToken ct = default)
     { Remplace = (payees, lignes); return Task.CompletedTask; }
@@ -320,6 +320,25 @@ public class FinancementsTests
         f.Pret = f.Pret with { EcheancesPayees = 0 };
         await cas.ModifierAsync(5, 3, null, "PR-1", null, 300000, f.Pret.DatePret, 1);
         Assert.Equal((long?)3, f.PretsEcrits[^1].CompteId);
+    }
+
+    [Fact]
+    public async Task Paiement_partiel_ou_remboursement_anticipe_fige_montant_et_date()
+    {
+        // Revue : echeances_payees ne compte que les échéances payées en entier ; un paiement partiel ou un remboursement anticipé fige aussi
+        var f = new FinancementsEnMemoire();
+        var tresorerie = new TresorerieEnMemoire();
+        tresorerie.Comptes.Add(new(2, "banque", "Banque fictive", "Banque", null, true, true, 0, new DateOnly(2026, 11, 1), 0));
+        var cas = new EnregistrerPret(f, Titulaire, Horloge, new JournalEspion(), tresorerie);
+        f.Echeances[0] = f.Echeances[0] with { MontantPaye = 50000 };
+        var refus = await Assert.ThrowsAsync<RegleMetierException>(() => cas.ModifierAsync(5, 2, null, "PR-1", null, 250000, f.Pret.DatePret, 1));
+        Assert.Equal(EnregistrerPret.MessagePretGele, refus.Message);
+
+        f.Echeances[0] = f.Echeances[0] with { MontantPaye = 0 };
+        f.Pret = f.Pret with { CapitalAnticipe = 1000 };
+        refus = await Assert.ThrowsAsync<RegleMetierException>(() => cas.ModifierAsync(5, 2, null, "PR-1", null, 250000, f.Pret.DatePret, 1));
+        Assert.Equal(EnregistrerPret.MessagePretGele, refus.Message);
+        Assert.Empty(f.PretsEcrits);
     }
 
     [Fact]

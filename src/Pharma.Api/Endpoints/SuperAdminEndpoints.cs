@@ -17,10 +17,11 @@ public static class SuperAdminEndpoints
 
     public static void MapSuperAdmin(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/super-admin/connexion", (ConnexionRequete req, SeConnecterSuperAdmin connecter, JetonService jetons, ILoggerFactory journaux) =>
+        app.MapPost("/api/super-admin/connexion", (ConnexionRequete req, HttpContext ctx, SeConnecterSuperAdmin connecter, JetonService jetons, ILoggerFactory journaux) =>
         {
             var journal = journaux.CreateLogger("Pharma.SuperAdmin");
-            if (connecter.Executer(req.Identifiant, req.MotDePasse) is not { } compte)
+            // Revue n° 51 : blocage compté par identifiant et adresse du client (plafond global en plus)
+            if (connecter.Executer(req.Identifiant, req.MotDePasse, ctx.Connection.RemoteIpAddress?.ToString()) is not { } compte)
             {
                 journal.LogWarning("Super admin : connexion refusée");   // jamais la saisie brute : un mot de passe tapé dans le champ identifiant finirait au journal
                 return Results.Json(new ErreurDto("Identifiant ou mot de passe incorrect."), statusCode: StatusCodes.Status401Unauthorized);

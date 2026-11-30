@@ -21,7 +21,7 @@ public static class ConsoleAdministration
          "--reglages", "--regler-famille", "--effacer-famille", "--conservation", "--purge-lots", "--purger-lots",
          "--reglages-mutualises", "--publier-reglage", "--mode-reglage", "--modele-depuis-officine", "--liberer-reglages", "--retablir-reglages", "--journal-reglages",
          "--verifier-integrite", "--anomalies-integrite", "--restaurations-integrite", "--conservation-depart", "--depart-officine", "--effacer-officine", "--envoi-codes",
-         .. Ordres.OrdresAdministration.Commandes, .. Comptes.ComptesDistantsAdministration.Commandes];
+         .. Ordres.OrdresAdministration.Commandes, .. Comptes.ComptesDistantsAdministration.Commandes, .. Conservation.ConservationAdministration.Commandes];
 
     public static bool Concerne(string[] args) => args.Length > 0 && Commandes.Contains(args[0]);
 
@@ -40,6 +40,13 @@ public static class ConsoleAdministration
                 // Lot S7.1 : comptes distants des écrans du central (script central 030)
                 await using var db = Admin();
                 return await Comptes.ComptesDistantsAdministration.ExecuterAsync(db, args, Console.Out);
+            }
+            if (Conservation.ConservationAdministration.Concerne(args[0]))
+            {
+                // Conservation au central (scripts centraux 070 et 071 : journaux chaînés, tables miroir) : verrous, simulation, purge à la main
+                using var arret = AnnulationConsole();
+                await using var db = Admin();
+                return await Conservation.ConservationAdministration.ExecuterAsync(db, args, Console.Out, arret.Token);
             }
             if (ArgumentsReglages.Concerne(args[0]))
                 // Réglages mutualisés (lot M6) : fonctions d'administration du script central 010, connexion du propriétaire
@@ -362,33 +369,30 @@ public static class ConsoleAdministration
                         cmd.Parameters.AddWithValue(active);
                         await cmd.ExecuteNonQueryAsync();
                         Console.WriteLine(active
-                            ? "Effacement des lots bruts trop anciens ACTIVÉ : chaque --purger-lots (tâche planifiée) effacera les lots dont la durée de conservation est dépassée."
+                            ? "Effacement des lots bruts trop anciens ACTIVÉ : le service de l'API centrale les efface chaque jour (script 070) ; --purger-lots le fait maintenant."
                             : "Effacement des lots bruts trop anciens désactivé.");
                         return 0;
                     }
                 case "--purger-lots":
                     {
-                        // Tâche planifiée : sans effet tant que l'effacement n'est pas activé ; --simulation : compte seulement
+                        // À la main (le service de l'API centrale le fait chaque jour depuis le script 070) : sans effet tant que l'effacement
+                        // n'est pas activé ; même verrou consultatif que le service (script 071) ; --simulation : compte seulement
                         var simulation = args.Contains("--simulation");
                         await using var db = Admin();
-                        if (!simulation)
+                        var (statut, officines) = await Conservation.ConservationAdministration.PurgerLotsAsync(db, simulation);
+                        if (statut == "ferme")
                         {
-                            await using var etat = db.CreateCommand("SELECT purge_lots_active FROM cloud_parametre WHERE id = 1");
-                            if (await etat.ExecuteScalarAsync() is not true)
-                            {
-                                Console.WriteLine("Effacement des lots bruts désactivé (défaut) : rien n'est effacé. Activation : --purge-lots activer.");
-                                return 0;
-                            }
+                            Console.WriteLine("Effacement des lots bruts désactivé (défaut) : rien n'est effacé. Activation : --purge-lots activer.");
+                            return 0;
                         }
-                        await using var cmd = db.CreateCommand("SELECT officine_id, conservation_ans, lots, recus_du, recus_au FROM cloud_purger_lots($1)");
-                        cmd.Parameters.AddWithValue(simulation);
-                        await using var r = await cmd.ExecuteReaderAsync();
-                        long total = 0;
-                        while (await r.ReadAsync())
+                        if (statut == "deja_en_cours")
                         {
-                            total += r.GetInt64(2);
-                            Console.WriteLine($"{r.GetGuid(0)}  {r.GetInt64(2)} lot(s) reçus du {r.GetDateTime(3):yyyy-MM-dd} au {r.GetDateTime(4):yyyy-MM-dd} (conservation {r.GetInt32(1)} ans)");
+                            Console.WriteLine("Un effacement des lots bruts est déjà en cours (service de l'API centrale ou autre console) : rien de plus ici.");
+                            return 0;
                         }
+                        foreach (var o in officines)
+                            Console.WriteLine($"{o.Officine}  {o.Lots} lot(s) reçus du {o.RecusDu:yyyy-MM-dd} au {o.RecusAu:yyyy-MM-dd} (conservation {o.ConservationAns} ans)");
+                        var total = officines.Sum(o => o.Lots);
                         Console.WriteLine(simulation ? $"SIMULATION : {total} lot(s) seraient effacés." : $"{total} lot(s) effacé(s), journalisé(s) (lots_purges).");
                         return 0;
                     }

@@ -96,7 +96,15 @@ public sealed partial class BasePromotionSql(NpgsqlDataSource source) : IBasePro
                 if (await cmd.ExecuteScalarAsync(ct) is int t) timeline = t;
             }
             catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege) { }
-            return new EtatCopie(enRecovery, identifiant, timeline, derniere);
+            // Droit du script 166b, lu avant toute mise hors jeu du serveur 1 ; illisible : null (la promotion le constatera)
+            bool? droit = null;
+            try
+            {
+                await using var cmd = new NpgsqlCommand("SELECT has_function_privilege(current_user, 'pg_promote(boolean, integer)', 'EXECUTE')", cx);
+                if (await cmd.ExecuteScalarAsync(ct) is bool b) droit = b;
+            }
+            catch (PostgresException) { }
+            return new EtatCopie(enRecovery, identifiant, timeline, derniere, droit);
         }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException or TimeoutException or System.Net.Sockets.SocketException)
         {

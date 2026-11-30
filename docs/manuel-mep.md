@@ -1438,6 +1438,22 @@ officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.*
 ### E1 — Hébergement et base centrale
 
 - [ ] **E-01 — Hébergement agréé.** **[À VÉRIFIER : hébergeur, emplacement, exposition réseau, reverse proxy.]** Détail : MEP § E 1.1.
+- [ ] **E-01 bis — Place disque à réserver** (estimation du 2026-11-30, 13 000 officines, environ 3,8 Ko par ticket au central, index
+  compris). **Qui** : éditeur, avec l'hébergeur. Détail et répartition : MEP § E 1.1 bis.
+
+  | Tickets par jour et par officine | Données année 1 | Données année 2 | Plafond à 6 ans | À réserver (2 ans) | Sauvegardes |
+  |---|---|---|---|---|---|
+  | 150 | ≈ 3 To | ≈ 5,7 To | ≈ 16 To | **≈ 9 To** | ≈ 7 To |
+  | 300 | ≈ 5,6 To | ≈ 11 To | ≈ 33 To | **≈ 17 To** | ≈ 13 To |
+  | 600 | ≈ 11 To | ≈ 22 To | ≈ 66 To | **≈ 33 To** | ≈ 25 To |
+
+  - La colonne « À réserver » comprend 20 % de surcoût PostgreSQL et 30 % de marge.
+  - Prévoir la même place sur la réplique, s'il y en a une.
+  - Le plafond à 6 ans suppose les purges de conservation : scripts centraux **070 et 071 livrés le 2026-11-30** (journaux chaînés et lots
+    bruts ; tables miroir, ≈ 67 % du volume), purges **fermées par défaut** : E-23, E-23 bis et E-23 ter. Hors plafond : fiches et
+    paramètres, lignes tenues par une exception (6 ans après le solde), archives des lignes remplacées **[À DÉCIDER]**.
+  - **[À VÉRIFIER : tickets par jour réels, lignes par ticket, rythme d'arrivée des officines.]**
+  - Alerte à 70 % d'occupation du disque.
 - [ ] **E-02 — PostgreSQL** (même version majeure que les officines, ou plus récente). **Où** : serveur central, administrateur. Détail : MEP § E 1.2.
 - [ ] **E-03 — Compte propriétaire** de la base, distinct du rôle applicatif. **[À CONFIRMER : nom du compte propriétaire et nom de la base de
   production.]** Détail : MEP § E 1.3.
@@ -1548,8 +1564,16 @@ officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.*
   `--ordre-employe-modifier`, `--ordre-employe-bloquer`, `--ordre-employe-debloquer`, `--ordre-droits-role`, `--ordre-prix`,
   `--importer-nomenclature` puis `--publier-nomenclature`, `--ordre-commande`, `--ordre-classe-suivie`, `--ordre-organismes`,
   `--ordre-prestations`, `--ordre-indications`, `--ordre-dci`, `--annuler-ordre` (auteur obligatoire). Détail : MEP § E 6.5.
-- [ ] **E-20 — Chaque jour (facultatif)** : `Pharma.Cloud.Api.exe --purger-lots` (sans effet tant que l'effacement n'est pas activé, E-23).
-  Détail : MEP § E 6.2.
+- [ ] **E-20 — Purge des lots bruts, des journaux et des tables miroir (scripts centraux 070 et 071)** : **aucune tâche planifiée** ;
+  l'API centrale (service `PurgeConservation`) efface chaque jour les lots bruts trop anciens (sans effet tant que l'effacement n'est pas
+  activé, E-23) et, en janvier seulement, les journaux (E-23 bis) puis les tables miroir (E-23 ter) de plus de 6 ans civils (sans effet tant
+  que leur purge n'est pas ouverte) ; après une purge des journaux, elle reconstruit leurs index BRIN sans bloquer la synchro. Vérifier au
+  journal de l'API les lignes « Conservation : … », jamais « impossible » plusieurs jours de suite. `--purger-lots` (même verrou que l'API),
+  `--purger-journaux` et `--purger-miroir` restent possibles à la main. Détail : MEP § E 6.2.
+- [ ] **E-20 bis — Journal des consultations du réseau (script central 069)** : aucune tâche planifiée ; l'API centrale l'entretient elle-même
+  au démarrage puis toutes les 24 h (détail gardé 92 jours, résumés 6 ans civils : un résumé de 2026 jusqu'au 31/12/2032). Vérifier chaque
+  semaine au journal de l'API la ligne « entretien ok ». Place disque prévue : ≈ 117 Go de détail et ≈ 40 Go de résumés pour 13 000 officines
+  à 10 recherches par jour. **[À VÉRIFIER : obligation légale de conservation.]** Détail : MEP § E 6.6.
 
 ### E4 — Réglages du serveur central (`--reglages` affiche tout ; chaque réglage est inscrit au journal de sécurité)
 
@@ -1560,15 +1584,33 @@ officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.*
 - [ ] **E-22 — Conservation des lots bruts** : 6 ans par défaut, **6 ans minimum**. `--conservation <ans>`, `--conservation <ans> --officine <code>`,
   `--conservation global --officine <code>`. Détail : MEP § E 7.2.
 - [ ] **E-23 — Effacement des lots trop anciens** : désactivé par défaut. `--purger-lots --simulation` ; `--purge-lots activer` (ou `desactiver`).
-  **[À VÉRIFIER avant d'activer : durées réglementaires (6 ans fiscaux ; registre des psychotropes : durée à confirmer).]** Détail : MEP § E 7.3.
+  Activé, il n'est plus manuel : l'API centrale efface chaque jour, sous ce verrou (E-20) ; `--purger-lots` à la main prend le même verrou
+  consultatif que l'API (« déjà en cours » si elle efface au même moment).
+  **[À VÉRIFIER avant d'activer : durées réglementaires (6 ans fiscaux ; registre des psychotropes : copie centrale alignée sur 6 ans civils
+  par le 070, durée légale propre à confirmer).]** Détail : MEP § E 7.3.
+- [ ] **E-23 bis — Purge de conservation des journaux chaînés (script central 070)** : fermée par défaut. `--purger-journaux --simulation`
+  (compte, rien n'est supprimé) ; `--purge-journaux activer` (ou `desactiver`) : **suppression de données, validation du titulaire
+  obligatoire** ; ouverte, l'API centrale purge en janvier ce qui a plus de 6 ans civils (ligne du 15/03/2026 gardée jusqu'au 31/12/2032) ;
+  `--purger-journaux` purge tout de suite. **[À VÉRIFIER avant d'ouvrir : durée légale propre au registre des psychotropes.]**
+  Détail : MEP § E 7.3 bis.
+- [ ] **E-23 ter — Purge de conservation des tables miroir (script central 071)** : fermée par défaut, verrou distinct de E-23 bis.
+  `--purger-miroir --simulation` (compte par officine et table les fiches purgeables, leurs lignes liées et les fiches gardées ; rien n'est
+  supprimé) ; `--purge-miroir activer` (ou `desactiver`) : **suppression de données, validation du titulaire obligatoire** ; ouverte, l'API
+  centrale purge en janvier ce qui a plus de 6 ans civils, les lignes liées avec leur fiche ; gardés plus longtemps : crédit non soldé, avoir
+  non consommé, chèque non remis, part organisme, facture ou bordereau non réglés (6 ans après le solde), prêt (6 ans après la dernière
+  échéance), lot et boîte épuisés (6 ans après le dernier mouvement) ; fiches et paramètres jamais. `--purger-miroir` purge tout de suite.
+  **[À VÉRIFIER avant d'ouvrir : registre des psychotropes, patients inactifs, tables « à vérifier ».]** Détail : MEP § E 7.3 ter.
 - [ ] **E-24 — Plafonds** : `quota_octets_jour` 512 Mio par jour par officine (`UPDATE cloud_parametre SET quota_octets_jour = <octets>`) ;
   `quota_chargement_octets` 8 Gio (`UPDATE cloud_parametre SET quota_chargement_octets = <octets>`) ; `chargements_max_24h` et
   `quota_chargements_octets_24h` (script `009`) ; 60 lots par minute, 600 pendant un chargement (`Cloud:LotsParMinute`,
   `Cloud:LotsParMinuteChargement`). Détail : MEP § E 7.4.
 - [ ] **E-25 — Renouvellement des certificats d'officine** : seulement dans les 60 derniers jours, une fois par jour au plus. Détail : MEP § E 7.5.
 - [ ] **E-26 — Révocation** : procédure F5. Détail : MEP § E 7.6.
-- [ ] **E-27 — Proxy inverse** : limites par adresse = adresse du proxy derrière un proxy. **[À VÉRIFIER à l'hébergement.]**
-  `Cloud:LimiteParAdresseMinute` (600). Détail : MEP § E 7.7.
+- [ ] **E-27 — Proxy inverse** : proxy TCP sans déchiffrement (certificat client) ; limite globale **par certificat** pour les officines
+  (`Cloud:LimiteParCertificatMinute`, 1 000), par adresse seulement sans certificat (`Cloud:LimiteParAdresseMinute`, 600).
+  **[À VÉRIFIER à l'hébergement.]** Détail : MEP § E 7.7.
+- [ ] **E-27 bis — Connexions à la base** : `Cloud:ConnexionsMax` (40) sous `max_connections` de PostgreSQL, `Cloud:AttenteConnexionSecondes`
+  (30) ; base saturée = 503 avec `Retry-After`. **[À VÉRIFIER à l'hébergement.]** Détail : MEP § E 7.7 bis.
 - [ ] **E-28 — Conservation des données d'une officine partie** : 6 ans par défaut, **6 ans minimum**, depuis la date de départ.
   `--conservation-depart <ans>`, `--conservation-depart <ans> --officine <code>`, `--conservation-depart global --officine <code>`.
   **[À VÉRIFIER : avis du juriste, loi 18-07 et durée fiscale.]** Détail : MEP § E 7.8.

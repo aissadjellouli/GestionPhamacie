@@ -20,4 +20,13 @@
 # lit ce journal. Un echec d'inscription n'arrete pas la sauvegarde.
 # =====================================================================
 
+# Parametres (revue 44) : base et dossiers adaptables sans modifier ce script
+# (un PC sans lecteur D: ou E:, une base nommee autrement) ; valeurs par defaut d'origine.
+param(
+    [string]$Base = "tracodex",
+    [string]$DossierLocal = "D:\Sauvegardes\Pharmacie",
+    [string]$DossierExterne = "E:\Sauvegardes\Pharmacie",
+    [int]$RetentionJours = 30
+)
+
 . (Join-Path $PSScriptRoot 'garde_script.ps1'); & (Get-OutilTracodex) @(ConvertTo-ArgumentsOutil 'sauvegarde_pharmacie' $PSBoundParameters $PSScriptRoot); exit $LASTEXITCODE

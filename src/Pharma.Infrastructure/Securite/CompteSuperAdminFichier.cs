@@ -48,14 +48,51 @@ public sealed class CompteSuperAdminFichier(string chemin, IProtectionDonnees pr
             Directory.CreateDirectory(Path.GetDirectoryName(chemin)!);
             // Écrit à côté puis remplace : jamais de fichier à moitié écrit
             var temporaire = chemin + ".partiel";
-            File.WriteAllBytes(temporaire, chiffre);
-            FichiersProteges.Restreindre(temporaire);
+            // Revue n° 48 : créé directement avec ses droits restreints (jamais ceux hérités du dossier)
+            FichiersProteges.CreerProtege(temporaire, chiffre);
             File.Move(temporaire, chemin, overwrite: true);
         }
     }
 
+    // Revue n° 51 : déblocage demandé à la console (Tracodex.Api.exe --debloquer-super-admin), à côté du compte, chiffré comme lui et
+    // restreint de même ; relu par l'API à chaque connexion du super admin
+    private const string UsageDeblocage = "PharmaOfficine.SuperAdmin.Deblocage";
+    private string CheminDeblocage => chemin + ".deblocage";
+
+    public DateTime? DeblocageDemandeUtc()
+    {
+        lock (verrou)
+        {
+            if (!File.Exists(CheminDeblocage)) return null;
+            try
+            {
+                var texte = Encoding.UTF8.GetString(protection.Deproteger(File.ReadAllBytes(CheminDeblocage), UsageDeblocage));
+                return DateTime.TryParse(texte, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var d)
+                    ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : null;
+            }
+            catch (Exception e) when (e is CryptographicException or IOException or UnauthorizedAccessException) { return null; }
+        }
+    }
+
+    public void DemanderDeblocage(DateTime utc)
+    {
+        var chiffre = protection.Proteger(Encoding.UTF8.GetBytes(DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToString("o", System.Globalization.CultureInfo.InvariantCulture)), UsageDeblocage);
+        lock (verrou)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(chemin)!);
+            var temporaire = CheminDeblocage + ".partiel";
+            FichiersProteges.CreerProtege(temporaire, chiffre);
+            File.Move(temporaire, CheminDeblocage, overwrite: true);
+        }
+    }
+
     [SupportedOSPlatform("windows")]
-    internal static void Restreindre(string fichier, IEnumerable<string>? lecteursSupplementaires = null)
+    internal static void Restreindre(string fichier, IEnumerable<string>? lecteursSupplementaires = null) =>
+        new FileInfo(fichier).SetAccessControl(DroitsRestreints(lecteursSupplementaires));
+
+    /// <summary>SYSTEM, Administrateurs et ce compte : tout ; lecteurs supplémentaires (compte du service) : lecture ; rien d'hérité.</summary>
+    [SupportedOSPlatform("windows")]
+    internal static FileSecurity DroitsRestreints(IEnumerable<string>? lecteursSupplementaires = null)
     {
         var droits = new FileSecurity();
         droits.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
@@ -74,7 +111,7 @@ public sealed class CompteSuperAdminFichier(string chemin, IProtectionDonnees pr
             catch (IdentityNotMappedException e) { throw new InvalidOperationException($"Compte « {nom} » inconnu sur ce PC : créez d'abord le service (docs/mise-en-production.md).", e); }
             droits.AddAccessRule(new FileSystemAccessRule(lecteur, FileSystemRights.Read | FileSystemRights.Synchronize, AccessControlType.Allow));
         }
-        new FileInfo(fichier).SetAccessControl(droits);
+        return droits;
     }
 }
 

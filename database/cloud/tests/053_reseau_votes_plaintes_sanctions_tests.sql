@@ -7,6 +7,13 @@
 -- =====================================================================
 SET client_encoding = 'UTF8';
 BEGIN;
+-- Détection des abus suspendue ou rétablie sur le journal : table reseau_consultation_detail depuis le script 069 (avant : reseau_consultation)
+CREATE FUNCTION pg_temp.detection(p_active boolean) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    EXECUTE format('ALTER TABLE %I %s TRIGGER trg_reseau_consultation_detecter',
+        CASE WHEN to_regclass('public.reseau_consultation_detail') IS NULL THEN 'reseau_consultation' ELSE 'reseau_consultation_detail' END,
+        CASE WHEN p_active THEN 'ENABLE' ELSE 'DISABLE' END);
+END $$;
 
 DO $$ BEGIN
     ASSERT NOT has_table_privilege('pharma_cloud_ecrans', 'reseau_vote_bulletin', 'SELECT'), 'bulletins : aucun droit direct';
@@ -152,10 +159,10 @@ BEGIN
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_reseau_porter_plainte(j, b, e, c, '{limites}', NULL, pg_temp.code(j))) = 'deja', 'une plainte par jour contre la même pharmacie';
     -- D essaie 4 quantités : signalement automatique (rappel) ; la plainte de C contre D est confirmée (2e signalement : suspension)
     -- Détection automatique suspendue le temps de l'insertion (script 059 : un fait déjà signalé automatiquement ne compte pas deux fois)
-    ALTER TABLE reseau_consultation DISABLE TRIGGER trg_reseau_consultation_detecter;
+    PERFORM pg_temp.detection(false);
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau)
     SELECT d, c, 'sous_reseaux', 'N:W531', q, 'indisponible', 'entraide:' || e FROM generate_series(1, 4) q;
-    ALTER TABLE reseau_consultation ENABLE TRIGGER trg_reseau_consultation_detecter;
+    PERFORM pg_temp.detection(true);
     SELECT * INTO x FROM cloud_ecran_titulaire_reseau_porter_plainte(j, c, e, d, '{essais_quantites}', 'Essais répétés', pg_temp.code(j));
     ASSERT x.resultat = 'confirmee', 'plainte confirmée par les journaux';
     ASSERT (SELECT palier FROM reseau_signalement WHERE officine_id = d AND regle = 'plainte') = 'rappel', 'plainte confirmée = signalement (paliers)';

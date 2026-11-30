@@ -190,6 +190,28 @@ public class ConnexionComptoirTests
     }
 
     [Fact]
+    public async Task Revue56_definir_son_code_exige_le_mot_de_passe_actuel_et_previent_le_titulaire()
+    {
+        var codes = new CodesEnMemoire();
+        codes.Comptes[9] = new CompteComptoir(9, "titulaire", "Dr Titulaire", null, 0, null);
+        var comptes = new ComptesEnMemoire(new Pharma.Domain.Securite.Utilisateur { Id = 9, Identifiant = "titulaire", NomComplet = "Dr Titulaire", MotDePasseHash = "hash:secret" });
+        var alertes = new AlertesTitulaireEspion();
+        var definir = new DefinirCodeComptoir(codes, new HacheurFactice(), new JournalEspion(),
+            new VerificationMotDePasseActuel(comptes, new VerificateurFactice(), new JournalEspion(), new EssaisConnexion()),
+            new DroitsFactices { Titulaire = true }, alertes);
+
+        Assert.Equal(DefinirCodeComptoir.ChampMotDePasse,
+            (await Assert.ThrowsAsync<RegleMetierException>(() => definir.ExecuterAsync(9, false, "2580"))).Champ);
+        await Assert.ThrowsAsync<RegleMetierException>(() => definir.ExecuterAsync(9, false, "2580", motDePasseActuel: "faux"));
+        Assert.Null(codes.Comptes[9].CodeHash);
+        Assert.Empty(alertes.Surveillances);
+
+        await definir.ExecuterAsync(9, false, "2580", motDePasseActuel: "secret");
+        Assert.Equal("hash:2580", codes.Comptes[9].CodeHash);
+        Assert.Contains(alertes.Surveillances, m => m.Message.Contains("Dr Titulaire"));
+    }
+
+    [Fact]
     public async Task Effacer_un_code_exige_l_administration_des_utilisateurs()
     {
         var codes = new CodesEnMemoire();

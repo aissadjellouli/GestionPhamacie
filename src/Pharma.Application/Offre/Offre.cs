@@ -210,6 +210,26 @@ public sealed class OffreCourante(IActivationsOffreDepot depot, IHorloge horloge
         return a;
     }
 
+    /// <summary>
+    /// Revue n° 53 : NIF (normalisé) de l'activation signée la plus récente émise pour cette officine (signature vérifiée, NIF non comparé) ;
+    /// null : aucune activation signée pour elle.
+    /// </summary>
+    public async Task<string?> NifActivationAsync(CancellationToken ct = default)
+    {
+        var identite = await depot.IdentiteAsync(ct);
+        ActivationOffre? retenue = null;
+        foreach (var lu in await depot.ListerAsync(ct))
+        {
+            try
+            {
+                var a = CodeActivation.Lire(lu.Code, cles);
+                if (a.Officine == identite.Officine && (retenue is null || a.EmiseLeUtc > retenue.EmiseLeUtc)) retenue = a;
+            }
+            catch (ActivationInvalideException) { /* signature absente ou fausse : ignorée */ }
+        }
+        return retenue?.Nif;
+    }
+
     /// <summary>Jours restants avant la fin du délai de grâce (négatif : échue depuis plus de 15 jours).</summary>
     public static int JoursAvantFermeture(DateOnly fin, DateOnly aujourdhui) => fin.AddDays(GraceJours).DayNumber - aujourdhui.DayNumber;
 
@@ -265,6 +285,16 @@ public sealed class OffreCourante(IActivationsOffreDepot depot, IHorloge horloge
                 refus ??= $"Activation du {lu.EmiseLeUtc:dd/MM/yyyy} refusée : {x.Message}";
             }
         }
+        // Revue n° 49 (validé le 2026-11-30) : plus grande date de signature vue gardée hors base. Le code le plus récent effacé de la base
+        // (ou devenu illisible) : les codes signés avant lui ne reprennent jamais la main (offre de base jusqu'à la ressaisie du code)
+        var signatureMax = plancher?.LireSignatureMax();
+        var plusRecent = valables.Count == 0 ? (DateTime?)null : valables.Max(v => v.A.EmiseLeUtc);
+        if (plancher is not null && plusRecent is { } pr && (signatureMax is null || pr > signatureMax)) plancher.NoterSignatureMax(pr);
+        else if (signatureMax is { } sm && (plusRecent is null || plusRecent < sm))
+        {
+            refus ??= MessageCodeRecentAbsent(sm);
+            valables.RemoveAll(v => v.A.EmiseLeUtc < sm);
+        }
         foreach (var (e, a) in valables.OrderByDescending(v => v.A.EmiseLeUtc).ThenByDescending(v => v.E.Id))
         {
             if (!a.LieeAuxServeurs && codeLieVu)
@@ -282,7 +312,14 @@ public sealed class OffreCourante(IActivationsOffreDepot depot, IHorloge horloge
                 // première constatation (refusee_le, noté une fois au journal)
                 var motif = MessageServeurNonDeclare(preuve.Empreinte, CleIllisible());
                 await depot.SignalerRefusAsync(e.Id, motif, ct);
-                var depuis = e.RefuseeLeUtc is { } r ? DateOnly.FromDateTime(r.ToLocalTime()) : aujourdhui;
+                // Revue n° 49 : première constatation gardée aussi hors base ; la plus ancienne des deux compte (refusee_le remis à NULL
+                // dans la base ne rouvre pas le délai)
+                var cleCode = EmpreinteCode(e.Code);
+                var horsBase = plancher?.LireConstatation(cleCode);
+                var constatee = new[] { e.RefuseeLeUtc, horsBase }.Where(x => x is not null).Min();
+                if (plancher is not null && horsBase is null)
+                    plancher.NoterConstatation(cleCode, constatee ?? DateTime.SpecifyKind(aujourdhui.ToDateTime(new TimeOnly(12, 0)), DateTimeKind.Local).ToUniversalTime());
+                var depuis = constatee is { } c ? DateOnly.FromDateTime(DateTime.SpecifyKind(c, DateTimeKind.Utc).ToLocalTime()) : aujourdhui;
                 var finGrace = depuis.AddDays(GraceJours);
                 // Première constatation datée dans le futur (horloge avancée au moment de la constatation, ou date modifiée dans la base) :
                 // elle ne prolonge rien, la grâce est terminée (un jour d'écart toléré : horloges de l'API et de la base autour de minuit)
@@ -300,6 +337,7 @@ public sealed class OffreCourante(IActivationsOffreDepot depot, IHorloge horloge
             // Correction du 2026-11-27 (a) : un code rangé qui redevient valable perd sa marque de refus (journal) ; un nouveau refus ouvrira
             // un nouveau délai de grâce, compté depuis cette nouvelle constatation
             if (e.RefuseeLeUtc is not null) await depot.LeverRefusAsync(e.Id, ct);
+            plancher?.OublierConstatation(EmpreinteCode(e.Code));
             if (!a.LieeAuxServeurs) alerteServeur = MessageNonLie;
             if (a.Fin is { } f)
             {
@@ -320,6 +358,15 @@ public sealed class OffreCourante(IActivationsOffreDepot depot, IHorloge horloge
             refus ?? "Aucune activation : offre de base (2 postes). Saisissez le code d’activation fourni par l’éditeur.",
             aujourdhui, empreinte, null, alerteHorloge, alerteCle);
     }
+
+    /// <summary>Revue n° 49 : empreinte d'un code (SHA-256, 32 caractères hexadécimaux) pour le fichier hors base ; jamais le code lui-même.</summary>
+    public static string EmpreinteCode(string code) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(code.Trim())))[..32];
+
+    /// <summary>Revue n° 49 : le code le plus récent vu sur ce serveur n'est plus dans la base.</summary>
+    public static string MessageCodeRecentAbsent(DateTime signeLeUtc) =>
+        $"Le code d’activation le plus récent vu sur ce serveur (signé le {DateTime.SpecifyKind(signeLeUtc, DateTimeKind.Utc).ToLocalTime():dd/MM/yyyy}) "
+        + "n’est plus dans la base : les codes plus anciens ne sont pas repris. Ressaisissez le dernier code reçu de l’éditeur.";
 
     /// <summary>Message de Mon offre quand l'horloge du serveur est en avance de plus de 2 jours sur la date plancher.</summary>
     public static string MessageHorlogeAvance(DateTime plancherUtc, DateTime serveurUtc) =>

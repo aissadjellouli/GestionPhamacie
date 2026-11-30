@@ -128,6 +128,9 @@ internal static class CaisseEndpoints
         caisse.MapPost("/encaisser", async (CommandeVenteDto req, Encaisser encaisser, ClaimsPrincipal user, HttpRequest requete, CancellationToken ct) =>
             {
                 var v = await encaisser.ExecuterAsync(VersCommande(req), user.UtilisateurId(), requete.Poste(), ct);
+                // Vente en attente reprise : supprimée dans la transaction de la vente ; la liste des autres postes est rafraîchie
+                if (req.RepriseAttenteId is not null)
+                    requete.HttpContext.RequestServices.GetService<Pharma.Application.Caisse.ISignauxCaisse>()?.Signaler(Pharma.Application.Caisse.SortesSignal.Attentes);
                 return Results.Ok(new VenteEncaisseeDto(v.VenteId, v.Numero, v.MontantTotal, v.PartOrganisme, v.PartPatient, v.Mode.Code(), v.Rendu,
                     v.EcartChifaPatient, v.CatalogueChifa, v.PayeParAvoir));
             })
@@ -409,6 +412,6 @@ internal static class CaisseEndpoints
             d.VoletChifa, d.RemiseAdditionnee, d.CleEncaissement,
             d.ChoixChifa?.Select(x => new ChoixPrixChifa(x.ProduitId, x.Choix, x.PrixAttendu)).ToList(), d.FactureeParChifa, d.NumeroFactureChifa,
             d.RemisA is { } ra ? new PersonneVente(ra.PatientId, ra.Nom) : null, d.Pour is { } po ? new PersonneVente(po.PatientId, po.Nom) : null,
-            d.MotifSansVoletCode, d.MotifSansVoletTexte, d.MontantAvoir);
+            d.MotifSansVoletCode, d.MotifSansVoletTexte, d.MontantAvoir, d.RepriseAttenteId);
     }
 }

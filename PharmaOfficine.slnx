@@ -523,6 +523,11 @@
     <File Path="database/cloud/064_gardes_import_liste_officielle.sql" />
     <File Path="database/cloud/065_code_autre_action.sql" />
     <File Path="database/cloud/066_reseau_exceptions_poste.sql" />
+    <File Path="database/cloud/067_reseau_recherche_cascade.sql" />
+    <File Path="database/cloud/068_reseau_recherche_detenteurs.sql" />
+    <File Path="database/cloud/069_reseau_journal_consultations.sql" />
+    <File Path="database/cloud/070_conservation_journaux_chaines.sql" />
+    <File Path="database/cloud/071_conservation_tables_miroir.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -550,6 +555,11 @@
     <File Path="database/cloud/tests/064_gardes_import_liste_officielle_tests.sql" />
     <File Path="database/cloud/tests/065_code_autre_action_tests.sql" />
     <File Path="database/cloud/tests/066_reseau_exceptions_poste_tests.sql" />
+    <File Path="database/cloud/tests/067_reseau_recherche_cascade_tests.sql" />
+    <File Path="database/cloud/tests/068_reseau_recherche_detenteurs_tests.sql" />
+    <File Path="database/cloud/tests/069_reseau_journal_consultations_tests.sql" />
+    <File Path="database/cloud/tests/070_conservation_journaux_chaines_tests.sql" />
+    <File Path="database/cloud/tests/071_conservation_tables_miroir_tests.sql" />
     <File Path="database/cloud/retour/045_reseau_disponibilite_retour.sql" />
     <File Path="database/cloud/retour/046_reseau_groupe_retour.sql" />
     <File Path="database/cloud/retour/047_reseau_charte_reseaux_defaut_retour.sql" />
@@ -572,6 +582,11 @@
     <File Path="database/cloud/retour/064_gardes_import_liste_officielle_retour.sql" />
     <File Path="database/cloud/retour/065_code_autre_action_retour.sql" />
     <File Path="database/cloud/retour/066_reseau_exceptions_poste_retour.sql" />
+    <File Path="database/cloud/retour/067_reseau_recherche_cascade_retour.sql" />
+    <File Path="database/cloud/retour/068_reseau_recherche_detenteurs_retour.sql" />
+    <File Path="database/cloud/retour/069_reseau_journal_consultations_retour.sql" />
+    <File Path="database/cloud/retour/070_conservation_journaux_chaines_retour.sql" />
+    <File Path="database/cloud/retour/071_conservation_tables_miroir_retour.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />

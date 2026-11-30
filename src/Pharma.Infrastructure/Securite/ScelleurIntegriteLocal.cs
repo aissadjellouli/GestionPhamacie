@@ -41,8 +41,7 @@ public sealed class ScelleurIntegriteLocal(string chemin, IProtectionDonnees pro
             if (File.Exists(chemin) && !remplacer) throw new InvalidOperationException($"Une clé de scellement existe déjà ({chemin}).");
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(chemin))!);
             var temporaire = chemin + ".partiel";
-            File.WriteAllBytes(temporaire, protection.Proteger(nouvelle, Usage));
-            FichiersProteges.Restreindre(temporaire);
+            FichiersProteges.CreerProtege(temporaire, protection.Proteger(nouvelle, Usage));   // revue n° 48
             if (File.Exists(chemin)) File.Copy(chemin, $"{chemin}.avant-import-{DateTime.Now:yyyyMMdd-HHmmss}", overwrite: false);
             File.Move(temporaire, chemin, overwrite: true);
             if (cle is not null) CryptographicOperations.ZeroMemory(cle);
@@ -73,8 +72,7 @@ public sealed class ScelleurIntegriteLocal(string chemin, IProtectionDonnees pro
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(chemin))!);
             // Écrit à côté puis renomme : jamais de fichier à moitié écrit ; sans écraser une clé créée entre-temps
             var temporaire = chemin + ".partiel";
-            File.WriteAllBytes(temporaire, protection.Proteger(nouvelle, Usage));
-            FichiersProteges.Restreindre(temporaire);
+            FichiersProteges.CreerProtege(temporaire, protection.Proteger(nouvelle, Usage));   // revue n° 48
             File.Move(temporaire, chemin, overwrite: false);
             cle = nouvelle;
             return cle;

@@ -129,6 +129,24 @@ public sealed class CaisseAnnulationSqlTests(CopieSql copie, ITestOutputHelper s
     }
 
     [FactSql]
+    public async Task C7_argent_d_une_vente_payee_deduit_des_dettes_compte_comme_paye_sur_la_vente_a_credit()
+    {
+        // Revue : l'argent à rendre déduit des dettes (accord du client) est un règlement de ses dettes, jamais perdu
+        var (employe, patient, _, venteCredit) = await VenteACreditAsync(100m);
+        var lot = await D.LotAsync(await D.ProduitAsync(), quantite: 5);
+        var payee = await D.VenteValideeAsync(employe, [new LigneEssai(lot, 1, 40m)], patient);
+        var lecture = await LireDetteAsync(payee, avecPaye: false);
+
+        await Sut().AnnulerAsync(new AnnulationAEcrire(payee.Id, "Erreur de saisie d'essai", employe, null, false, null, 0m, null, Poste,
+            ReductionDette: 40m, AccordClient: true, Lecture: lecture, Journaux: [Entree(employe, "annulation_vente")]));
+
+        Assert.Equal(60m, await D.LireAsync<decimal>("SELECT solde_credit FROM patient WHERE id = @p", ("p", patient)));
+        Assert.Equal(40m, (await Sut().TrouverAsync(venteCredit.Id, null))!.PayeSurVente);
+        Assert.Equal(1, await Compter(
+            "SELECT count(*) FROM credit_mouvement WHERE patient_id = @p AND type = 'remboursement' AND vente_id IS NULL", ("p", patient)));
+    }
+
+    [FactSql]
     public async Task C4_annulation_nominale_remet_les_lots_et_ecrit_le_journal_dans_la_meme_transaction()
     {
         var employe = await D.UtilisateurAsync();

@@ -119,6 +119,7 @@ public sealed class FacturesSql(NpgsqlDataSource db) : IFactures
         await using var tx = await cx.BeginTransactionAsync(ct);
         var synchrone = await Pharma.Infrastructure.SecondServeur.ReplicationSynchrone.ActiverAsync(cx, tx, ct);
         await VerrouillerEtControler(cx, tx, f, remplaceId, ct);
+        if (remplaceId is { } aRemplacer) await RefuserRemplacementPayeeAsync(cx, tx, aRemplacer, ct);
         if (f.Type == "avoir" && f.FactureOrigineId is { } factureAvoir)
             await ControlerAvoirSousVerrouAsync(cx, tx, factureAvoir, f.Totaux.Ttc, f.Motif, ct);
 
@@ -171,6 +172,7 @@ public sealed class FacturesSql(NpgsqlDataSource db) : IFactures
             await DiminuerDetteParAvoirAsync(cx, tx, id, numero, origine, f.Totaux.Ttc, f.UtilisateurId, ct);
 
         if (remplaceId is { } ancienne)
+        {
             await using (var cmd = new NpgsqlCommand(
                 "UPDATE facture_client SET statut = 'remplacee', remplacee_par = $2 WHERE id = $1 AND statut = 'rejetee'", cx, tx))
             {
@@ -178,9 +180,32 @@ public sealed class FacturesSql(NpgsqlDataSource db) : IFactures
                 cmd.Parameters.AddWithValue(id);
                 if (await cmd.ExecuteNonQueryAsync(ct) == 0) throw new RegleMetierException("La facture à remplacer n’est plus « rejetée » : rechargez-la.");
             }
+        }
         await Pharma.Infrastructure.SecondServeur.ReplicationSynchrone.ValiderAsync(db, cx, tx, synchrone, ct);
         return (id, numero);
     }
+
+    /// <summary>
+    /// Facture rejetée déjà payée en partie, ou diminuée par un avoir (revue) : la remplacer sortirait cet argent du suivi et relancerait
+    /// l'organisme pour le total. Refus sous le verrou de la facture, avant toute écriture : il faut la corriger.
+    /// </summary>
+    private static async Task RefuserRemplacementPayeeAsync(NpgsqlConnection cx, NpgsqlTransaction tx, long ancienne, CancellationToken ct)
+    {
+        await using (var verrou = new NpgsqlCommand("SELECT 1 FROM facture_client WHERE id = $1 FOR UPDATE", cx, tx))
+        {
+            verrou.Parameters.AddWithValue(ancienne);
+            await verrou.ExecuteScalarAsync(ct);
+        }
+        await using var regle = new NpgsqlCommand("""
+            SELECT EXISTS (SELECT 1 FROM reglement_facture_client r WHERE r.facture_id = $1)
+                OR EXISTS (SELECT 1 FROM facture_client a WHERE a.facture_origine_id = $1 AND a.type = 'avoir')
+            """, cx, tx);
+        regle.Parameters.AddWithValue(ancienne);
+        if ((bool)(await regle.ExecuteScalarAsync(ct))!) throw new RegleMetierException(MessageRemplacementPayee);
+    }
+
+    public const string MessageRemplacementPayee =
+        "Cette facture rejetée a déjà des règlements ou un avoir : elle ne peut pas être remplacée par une nouvelle facture. Corrigez-la (la correction garde règlements et avoirs).";
 
     /// <summary>
     /// Avoir : facture d'origine verrouillée (FOR UPDATE) et contrôle refait dans la transaction (2026-11-15) : deux avoirs émis

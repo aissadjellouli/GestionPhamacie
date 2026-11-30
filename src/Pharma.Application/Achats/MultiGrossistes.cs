@@ -376,7 +376,7 @@ public sealed record BonReparti(long CommandeId, long FournisseurId, string Gros
 /// créé au besoin). Un même produit peut être partagé entre grossistes. Prix : celui du dernier catalogue du grossiste, sinon le
 /// dernier prix d'achat (règle de l'ajout). Tout est contrôlé avant la première écriture.
 /// </summary>
-public sealed class RepartirCommande(IAchats achats, ICatalogueGrossistes catalogue, AjouterACommande ajouter, IPermissionService droits, IJournal journal)
+public sealed class RepartirCommande(IAchats achats, ICatalogueGrossistes catalogue, IPermissionService droits, IJournal journal)
 {
     public const int LignesMax = 500;
 
@@ -413,13 +413,29 @@ public sealed class RepartirCommande(IAchats achats, ICatalogueGrossistes catalo
             throw new RegleMetierException($"Aucun prix connu (ni catalogue ni achat) pour : {string.Join(", ", sansPrix)}. "
                 + "Ajoutez-les depuis « À commander » en saisissant le prix, ou importez le catalogue du grossiste.");
 
-        var bons = new Dictionary<long, (long CommandeId, int Lignes)>();
+        // Revue n° 87 : tout est contrôlé avant la première écriture (blocage à l'achat, prix, règles de la commande) pour TOUTES les
+        // lignes, puis la répartition est écrite en une seule transaction (rien d'écrit si une ligne est refusée : un renvoi ne double rien)
+        var bloques = (await achats.InfosAchatAsync(groupees.Select(l => l.ProduitId).Distinct().ToList(), ct)).Where(i => i.BloqueAchat).ToList();
+        if (bloques.Count > 0)
+        {
+            var noms = new List<string>();
+            foreach (var b in bloques)
+                noms.Add($"{await achats.NomProduitAsync(b.ProduitId, ct) ?? $"produit {b.ProduitId}"}{(b.MotifBlocage is { } m ? $" ({m})" : "")}");
+            throw new RegleMetierException($"Produit bloqué à l’achat : {string.Join(", ", noms)}. Rien n’a été ajouté aux bons ; retirez-le de la répartition "
+                + "ou faites-le débloquer.");
+        }
+        var aEcrire = new List<LigneARepartir>();
         foreach (var l in groupees.OrderBy(l => grossistes[l.FournisseurId].RaisonSociale, StringComparer.CurrentCulture))
         {
-            var id = await ajouter.ExecuterAsync(l.FournisseurId, l.ProduitId, l.Quantite, prix[(l.ProduitId, l.FournisseurId)], utilisateurId, ct);
-            bons[l.FournisseurId] = (id, bons.TryGetValue(l.FournisseurId, out var b) ? b.Lignes + 1 : 1);
+            var nom = await achats.NomProduitAsync(l.ProduitId, ct) ?? throw new RegleMetierException("Produit introuvable.");
+            var p = prix[(l.ProduitId, l.FournisseurId)] ?? (await achats.DernierAchatAsync(l.ProduitId, l.FournisseurId, ct))?.PrixAchatHt
+                ?? throw new RegleMetierException($"{nom} : aucun achat précédent, saisissez le prix d’achat.");
+            Pharma.Domain.Achats.RegleAchats.VerifierCommande([new Pharma.Domain.Achats.LigneCommandeSaisie(l.ProduitId, nom, l.Quantite, p)]);
+            aEcrire.Add(new LigneARepartir(l.FournisseurId, l.ProduitId, l.Quantite, p));
         }
-        var resultat = bons.Select(b => new BonReparti(b.Value.CommandeId, b.Key, grossistes[b.Key].RaisonSociale, b.Value.Lignes))
+        var ecrits = await achats.RepartirAsync(aEcrire, utilisateurId, ct);
+        var resultat = aEcrire.GroupBy(l => l.FournisseurId)
+            .Select(g => new BonReparti(ecrits[g.Key], g.Key, grossistes[g.Key].RaisonSociale, g.Count()))
             .OrderBy(b => b.Grossiste, StringComparer.CurrentCulture).ToList();
         await journal.EcrireAsync(utilisateurId, "commande_repartie", "commande_fournisseur", resultat[0].CommandeId,
             new Dictionary<string, object?> { ["bons"] = resultat.Select(b => b.CommandeId).ToList(), ["lignes"] = groupees.Count },

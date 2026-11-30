@@ -35,8 +35,9 @@ public static class PermissionExtensions
         detail: "Choisissez d’abord votre mot de passe personnel (mot de passe provisoire de la mise en service).", statusCode: StatusCodes.Status403Forbidden);
 
     // Super admin : seulement la restauration et la reprise de données, jamais les écrans des employés
-    private static IResult SuperAdminRefuse() => Results.Json(
-        new Pharma.Shared.ErreurDto("Le compte super admin ne donne accès qu’à la restauration et à la reprise de données."), statusCode: StatusCodes.Status403Forbidden);
+    // Revue n° 109 : refus de sécurité en ProblemDetails
+    private static IResult SuperAdminRefuse() => Results.Problem(title: "Accès refusé au super admin",
+        detail: "Le compte super admin ne donne accès qu’à la restauration et à la reprise de données.", statusCode: StatusCodes.Status403Forbidden);
 
     /// <summary>
     /// Route ouverte à tout employé connecté (pas de droit particulier). Par défaut, le jeton d'un mot de passe provisoire et

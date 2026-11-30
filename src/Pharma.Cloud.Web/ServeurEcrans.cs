@@ -170,6 +170,10 @@ public static class ServeurEcrans
             if (HttpMethods.IsPost(ctx.Request.Method) && ctx.Request.Path.Equals(ActionsImportComptes.RouteApercu, StringComparison.OrdinalIgnoreCase)
                 && ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } taille)
                 taille.MaxRequestBodySize = ActionsImportComptes.TailleRequeteMax;
+            // Dépôt d'une liste officielle de gardes (512 Ko annoncés à l'écran ; revue : refusé au-delà de 16 Ko avant le contrôle de taille)
+            else if (HttpMethods.IsPost(ctx.Request.Method) && ctx.Request.Path.Equals(ActionsGardes.RouteDepotImport, StringComparison.OrdinalIgnoreCase)
+                && ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } tailleGardes)
+                tailleGardes.MaxRequestBodySize = ActionsGardes.TailleRequeteImportMax;
             return suite(ctx);
         });
         app.UseAntiforgery();

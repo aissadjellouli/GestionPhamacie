@@ -10,7 +10,13 @@ public sealed class AlertesNonEnvoyeesSql(NpgsqlDataSource db) : IAlertesNonEnvo
 {
     public async Task NoterAsync(TypeNotification type, string objet, string raison, CancellationToken ct = default)
     {
-        await using var cmd = db.CreateCommand("INSERT INTO alerte_non_envoyee (type, objet, raison) VALUES ($1, left($2, 300), left($3, 500))");
+        // Une seule ligne non vue par alerte identique (même type, objet et raison ; revue : le rappel de garde sans abonné, réessayé
+        // toutes les 30 minutes, remplissait le bandeau d'entrées identiques)
+        await using var cmd = db.CreateCommand("""
+            INSERT INTO alerte_non_envoyee (type, objet, raison)
+            SELECT $1, left($2, 300), left($3, 500)
+            WHERE NOT EXISTS (SELECT 1 FROM alerte_non_envoyee a WHERE a.vue_le IS NULL AND a.type = $1 AND a.objet = left($2, 300) AND a.raison = left($3, 500))
+            """);
         cmd.Parameters.AddWithValue(type.Code());
         cmd.Parameters.AddWithValue(objet);
         cmd.Parameters.AddWithValue(raison);

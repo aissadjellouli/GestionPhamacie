@@ -194,7 +194,7 @@
                         <tbody>
                             @foreach (var l in LignesFiltrees.Skip((pageLignes - 1) * tailleLignes).Take(tailleLignes))
                             {
-                                <tr class="@(l.Compte is not null ? "ligne-comptee" : null)">
+                                <tr @key="l.Id" class="@(l.Compte is not null ? "ligne-comptee" : null)">
                                     <td><span class="nom">@l.Produit</span><br /><span class="detail">lot @l.NumeroLot</span></td>
                                     <td>@if (l.Emplacement is not null) { <span class="code-emplacement">@l.Emplacement</span> }</td>
                                     <td>

@@ -109,8 +109,14 @@ public sealed class EnregistrerReglement(IReglementsFournisseurs reglements, ISe
 
         long? sessionId = null;
         if (partTiroir > 0)
-            sessionId = (await sessions.SessionDuPosteAsync(PosteCaisse.Exiger(poste), ct)
-                        ?? throw new RegleMetierException("Ouvrez la caisse du poste pour prendre un complément dans le tiroir.")).Id;
+        {
+            var session = await sessions.SessionDuPosteAsync(PosteCaisse.Exiger(poste), ct)
+                          ?? throw new RegleMetierException("Ouvrez la caisse du poste pour prendre un complément dans le tiroir.", "tiroir");
+            // Jamais plus que ce que le tiroir contient (revue), comme les traites et les prêts ; revérifié sous verrou à l'écriture
+            var dansTiroir = session.FondCaisse + await sessions.VentesEspecesAsync(session.Id, ct);
+            if (partTiroir > dansTiroir) throw new RegleMetierException($"Le tiroir ne contient en principe que {dansTiroir:N2} DA.", "tiroir");
+            sessionId = session.Id;
+        }
 
         var id = await reglements.EnregistrerAsync(new ReglementAEcrire(fournisseurId, jour, montant, m,
             string.IsNullOrWhiteSpace(reference) ? null : reference.Trim(), string.IsNullOrWhiteSpace(banque) ? null : banque.Trim(),

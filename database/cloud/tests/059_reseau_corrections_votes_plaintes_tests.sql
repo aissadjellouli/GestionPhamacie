@@ -8,6 +8,13 @@
 -- =====================================================================
 SET client_encoding = 'UTF8';
 BEGIN;
+-- Détection des abus suspendue ou rétablie sur le journal : table reseau_consultation_detail depuis le script 069 (avant : reseau_consultation)
+CREATE FUNCTION pg_temp.detection(p_active boolean) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    EXECUTE format('ALTER TABLE %I %s TRIGGER trg_reseau_consultation_detecter',
+        CASE WHEN to_regclass('public.reseau_consultation_detail') IS NULL THEN 'reseau_consultation' ELSE 'reseau_consultation_detail' END,
+        CASE WHEN p_active THEN 'ENABLE' ELSE 'DISABLE' END);
+END $$;
 
 DO $$ BEGIN
     ASSERT NOT has_table_privilege('pharma_cloud_ecrans', 'reseau_vote_votant', 'SELECT'), 'votants : aucun droit direct';
@@ -137,10 +144,10 @@ DECLARE r text := 'entraide:11111111-0000-0000-0000-000000000591'; a uuid := 'aa
         v_jour date := (now() AT TIME ZONE 'Africa/Algiers')::date; f record;
 BEGIN
     -- essais_quantites : quatre quantités d'HIER ne comptent pas aujourd'hui
-    ALTER TABLE reseau_consultation DISABLE TRIGGER trg_reseau_consultation_detecter;
+    PERFORM pg_temp.detection(false);
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau, le)
     SELECT a, b, 'sous_reseaux', 'N:H591', q, 'indisponible', r, v_hier FROM generate_series(1, 4) q;
-    ALTER TABLE reseau_consultation ENABLE TRIGGER trg_reseau_consultation_detecter;
+    PERFORM pg_temp.detection(true);
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau) VALUES (a, b, 'sous_reseaux', 'N:J591', 1, 'indisponible', r);
     ASSERT NOT EXISTS (SELECT 1 FROM reseau_signalement WHERE officine_id = a AND regle = 'essais_quantites'), 'les essais d''hier ne sont pas resignalés aujourd''hui';
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau)
@@ -152,18 +159,18 @@ BEGIN
     ASSERT (SELECT jusqu_au FROM reseau_fait_retenu WHERE reseau = r AND officine_id = a AND regle = 'essais_quantites') = v_jour, 'période retenue mémorisée';
     -- sans_reciprocite : seules les recherches du jour comptent
     UPDATE reseau_cercle SET actif = false WHERE officine_id = c AND cercle = 'sous_reseaux';
-    ALTER TABLE reseau_consultation DISABLE TRIGGER trg_reseau_consultation_detecter;
+    PERFORM pg_temp.detection(false);
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau, le) VALUES (c, b, 'sous_reseaux', 'N:M591', 1, 'indisponible', r, v_hier);
-    ALTER TABLE reseau_consultation ENABLE TRIGGER trg_reseau_consultation_detecter;
+    PERFORM pg_temp.detection(true);
     SELECT * INTO f FROM cloud_reseau_faits(c, r);
     ASSERT f.sans_reciprocite = 0, 'recherche d''hier sans réciprocité : rien aujourd''hui';
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau) VALUES (c, b, 'sous_reseaux', 'N:M591', 1, 'indisponible', r);
     ASSERT (SELECT count(*) FROM reseau_signalement WHERE officine_id = c AND regle = 'sans_reciprocite') = 1, 'recherche du jour : un signalement';
     -- limites : trois jours à la limite signalés une fois ; seuls les jours suivants comptent ensuite
-    ALTER TABLE reseau_consultation DISABLE TRIGGER trg_reseau_consultation_detecter;
+    PERFORM pg_temp.detection(false);
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau, le)
     SELECT d, b, 'sous_reseaux', 'N:P591', 1, 'limite', r, now() - make_interval(days => k) FROM generate_series(8, 10) k;
-    ALTER TABLE reseau_consultation ENABLE TRIGGER trg_reseau_consultation_detecter;
+    PERFORM pg_temp.detection(true);
     PERFORM cloud_reseau_signaler(r, d, 'limites', 'trois jours', 3, v_jour - 8, NULL);   -- signalement d'il y a 8 jours
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau) VALUES (d, b, 'sous_reseaux', 'N:Q591', 1, 'indisponible', r);
     ASSERT (SELECT count(*) FROM reseau_signalement WHERE officine_id = d AND regle = 'limites') = 1, 'mêmes jours à la limite : jamais resignalés';
@@ -180,13 +187,13 @@ DECLARE j text := repeat('59', 32); r text := 'entraide:11111111-0000-0000-0000-
         d uuid := 'dddddddd-0000-0000-0000-000000000591'; e uuid := 'eeeeeeee-0000-0000-0000-000000000591'; en uuid := '11111111-0000-0000-0000-000000000591';
 BEGIN
     -- E : trois jours à la limite chez E (détection suspendue : aucun signalement automatique de ces faits)
-    ALTER TABLE reseau_consultation DISABLE TRIGGER trg_reseau_consultation_detecter;
+    PERFORM pg_temp.detection(false);
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau, le)
     SELECT e, b, 'sous_reseaux', 'N:R591', 1, 'limite', r, now() - make_interval(days => k) FROM generate_series(0, 2) k;
     -- B : seulement deux jours à la limite
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau, le)
     SELECT b, c, 'sous_reseaux', 'N:S591', 1, 'limite', r, now() - make_interval(days => k) FROM generate_series(0, 1) k;
-    ALTER TABLE reseau_consultation ENABLE TRIGGER trg_reseau_consultation_detecter;
+    PERFORM pg_temp.detection(true);
     -- Seuil de 3 jours (comme E1) : deux jours seulement, plainte infirmée
     SELECT * INTO x FROM cloud_ecran_titulaire_reseau_porter_plainte(j, a, en, b, ARRAY['limites'], NULL, pg_temp.code(j));
     ASSERT x.statut = 'ok' AND x.resultat = 'infirmee', 'deux jours à la limite : infirmée (seuil de 3 jours)';
@@ -209,10 +216,10 @@ BEGIN
     ASSERT NOT (SELECT comptee FROM reseau_plainte WHERE plaignant = b AND mis_en_cause = e), 'fait déjà retenu : non recompté';
     ASSERT (SELECT count(*) FROM reseau_signalement WHERE officine_id = e AND regle = 'plainte') = 1, 'un seul signalement';
     -- Autre fait neuf (quatre quantités d'hier... aujourd'hui) mais plafond d'une plainte comptée par cible et par réseau tous les 7 jours
-    ALTER TABLE reseau_consultation DISABLE TRIGGER trg_reseau_consultation_detecter;
+    PERFORM pg_temp.detection(false);
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau)
     SELECT e, b, 'sous_reseaux', 'N:T591', q, 'indisponible', r FROM generate_series(1, 4) q;
-    ALTER TABLE reseau_consultation ENABLE TRIGGER trg_reseau_consultation_detecter;
+    PERFORM pg_temp.detection(true);
     SELECT * INTO x FROM cloud_ecran_titulaire_reseau_porter_plainte(j, c, en, e, ARRAY['essais_quantites'], NULL, pg_temp.code(j));
     ASSERT x.statut = 'ok' AND x.resultat = 'confirmee', 'quatre quantités : confirmée';
     ASSERT NOT (SELECT comptee FROM reseau_plainte WHERE plaignant = c AND mis_en_cause = e), 'plafond : une plainte comptée par cible et par réseau tous les 7 jours';

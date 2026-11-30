@@ -89,7 +89,7 @@ async function api(methode, url, corps) {
   if (r.status === 401 && etat.jeton) { deconnecter("Session expirée : reconnectez-vous."); throw new Error("Session expirée."); }
   if (r.status === 204) return null;
   const donnees = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(donnees?.message || `Erreur ${r.status}`);
+  if (!r.ok) throw new Error(donnees?.message || donnees?.detail || `Erreur ${r.status}`);
   return donnees;
 }
 
@@ -217,33 +217,42 @@ function chargerZxing() {
   });
 }
 
+// Un seul flux et une seule boucle de lecture à la fois (revue : deux appuis sur « Caméra » ouvraient deux flux, le premier restait allumé)
+let demarrageCamera = false, generationCamera = 0;
+
 async function demarrerCamera() {
   const info = $("info-camera");
   if (!window.isSecureContext) { info.hidden = false; info.textContent = "Caméra : ouvrez la page en https:// (voir le guide d’installation). En attendant, utilisez la douchette ou le clavier."; return; }
+  if (flux || demarrageCamera) return;
+  demarrageCamera = true;
+  $("camera").disabled = true;
   try {
     lire ||= await preparerLecteur();
     flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
     const v = $("video");
     v.srcObject = flux; await v.play();
     $("video-cadre").hidden = false; info.hidden = true;
-    boucleCamera();
+    boucleCamera(++generationCamera);
   } catch (err) { info.hidden = false; info.textContent = "Caméra indisponible : " + err.message + ". Utilisez la douchette, le laser ou le clavier."; arreterCamera(); }
+  finally { demarrageCamera = false; }
 }
 
-async function boucleCamera() {
-  if (!flux) return;
+async function boucleCamera(generation) {
+  if (!flux || generation !== generationCamera) return;
   try {
     const code = await lire($("video"));
     // Une lecture toutes les 1,5 s : deux boîtes identiques à la suite restent comptées deux fois
     if (code && Date.now() - dernierScan > 1500) { dernierScan = Date.now(); await traiterCode(code); }
   } catch { }
-  setTimeout(boucleCamera, 200);
+  setTimeout(() => boucleCamera(generation), 200);
 }
 
 function arreterCamera() {
+  generationCamera++;
   flux?.getTracks().forEach(t => t.stop());
   flux = null;
   $("video-cadre").hidden = true;
+  $("camera").disabled = false;
 }
 
 // ---- Contrôle en rayon -------------------------------------------------------------

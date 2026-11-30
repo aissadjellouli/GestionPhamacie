@@ -26,7 +26,8 @@ public interface IAlertesVersServeur1
 }
 
 /// <summary>Ce que la copie locale (base en recovery) dit d'elle-même ; null = illisible. Timeline : null si le droit du script 163b manque.</summary>
-public sealed record EtatCopie(bool EnRecovery, long? IdentifiantSysteme, int? Timeline, DateTime? DerniereTransactionRecueUtc);
+/// <param name="DroitPromotion">Droit d'exécuter pg_promote(boolean, integer) du compte de l'API (script 166b) ; null si illisible.</param>
+public sealed record EtatCopie(bool EnRecovery, long? IdentifiantSysteme, int? Timeline, DateTime? DerniereTransactionRecueUtc, bool? DroitPromotion = null);
 
 public enum ResultatPromotionBase { Promue, NonPromue, DroitAbsent }
 
@@ -137,6 +138,10 @@ public sealed class ExecutantPromotion(
             return await RefuserAsync("lignee_serveur1_inconnue", "Lignée du serveur 1 jamais lue : promotion manuelle à décider.", true, ct);
         if (local != autre)
             return await RefuserAsync("lignee_differente", "Le serveur 1 n'est pas de la même lignée que cette copie : aucune promotion.", true, ct);
+        // Droit de promouvoir vérifié AVANT toute mise hors jeu du serveur 1 (revue) : sans lui, retirer le serveur 1 laisserait l'officine
+        // sans aucun serveur en écriture (droit perdu après une restauration sans privilèges, ou -SansDroitPromotion)
+        if (copie.DroitPromotion == false)
+            return await RefuserAsync("droit_pg_promote_absent", "Le droit de promouvoir la base manque (script 166b) : promotion manuelle nécessaire.", true, ct);
 
         // ---- Cas 2 : retrait du serveur 1 puis 3 preuves ----
         // Le retrait est rejouable : un serveur 1 déjà mis hors jeu par un retrait répond 409 avec son LSN courant. Une réponse 200 perdue ou une

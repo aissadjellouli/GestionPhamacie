@@ -103,7 +103,7 @@
                         <span><strong>@c.Poste</strong> · clôturée le @Libelles.DateHeureLocale(c.FermeeLe)<br /><span class="detail">ouverte par @c.OuvertePar · comptée @Libelles.Dinars(c.Compte, 2)</span></span>
                         <div class="achats-ligne" style="align-items: flex-end">
                             <div class="champ" style="flex: 0 0 150px"><label for="@($"v-{c.SessionId}")">Versé (DA)</label>
-                                <input id="@($"v-{c.SessionId}")" type="number" min="0.01" step="0.01" value="@Versement(c)" @onchange="ev => versements[c.SessionId] = Nombre(ev)" /></div>
+                                <input id="@($"v-{c.SessionId}")" type="number" min="0.01" step="0.01" value="@Versement(c).ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="ev => versements[c.SessionId] = Nombre(ev)" /></div>
                             <button type="button" class="btn" disabled="@enCours" @onclick="() => VerserAsync(c)">Verser au coffre</button>
                         </div>
                     </div>
@@ -211,8 +211,8 @@
                                         <span>@b.Numero@(b.Centre is { } c ? $" · {c}" : "") · déposé @(b.DateDepot?.ToString("dd/MM/yyyy") ?? "—") · reste @Libelles.Dinars(b.Montant, 2)</span></label>
                                     @if (bordereauxChoisis.ContainsKey(b.Id))
                                     {
-                                        <input type="number" min="0.01" step="0.01" max="@b.Montant" style="width: 130px" aria-label="Montant imputé au bordereau @b.Numero"
-                                               value="@bordereauxChoisis[b.Id]" @onchange="e => MontantBordereau(b, e)" />
+                                        <input type="number" min="0.01" step="0.01" max="@b.Montant.ToString(System.Globalization.CultureInfo.InvariantCulture)" style="width: 130px" aria-label="Montant imputé au bordereau @b.Numero"
+                                               value="@bordereauxChoisis[b.Id].ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => MontantBordereau(b, e)" />
                                     }
                                 </div>
                             }

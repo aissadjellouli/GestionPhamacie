@@ -12,7 +12,10 @@ public enum EtapeRenvoi { Attendre, Renvoyer, Expire }
 /// réplication au lieu d'en créer une seconde. Au-delà de <see cref="DelaiMaximal"/>, le renvoi automatique est abandonné : l'employé encaisse de
 /// nouveau, sans rien changer au panier. Un seul serveur : rien de tout cela (comportement inchangé).
 /// </summary>
-public sealed class RenvoiEncaissement(CommandeVenteDto commande, string mode, int generation, DateTime depuis)
+/// <param name="attendreBascule">Revue n° 96 : le renvoi a été refusé par le 2e serveur en veille (poste en relais) : seul le changement de
+/// génération (bascule faite) ou le retour à la voie directe déclenche le nouvel envoi ; tant que le poste est en relais, la santé du serveur courant
+/// (la veille répond toujours) ne compte plus.</param>
+public sealed class RenvoiEncaissement(CommandeVenteDto commande, string mode, int generation, DateTime depuis, bool attendreBascule = false)
 {
     /// <summary>Attente maximale du renvoi automatique (promotion la plus lente constatée à l'essai réel : environ 2 minutes).</summary>
     public static readonly TimeSpan DelaiMaximal = TimeSpan.FromMinutes(5);
@@ -39,6 +42,10 @@ public sealed class RenvoiEncaissement(CommandeVenteDto commande, string mode, i
     /// <summary>Génération de bascule du poste au moment de l'échec.</summary>
     public int Generation { get; } = generation;
     public DateTime Depuis { get; } = depuis;
+    public bool AttendreBascule { get; } = attendreBascule;
+
+    /// <summary>Revue n° 96 : renvoi refusé par la veille : le même encaissement est remis en suspens jusqu'à la bascule (même délai maximal).</summary>
+    public RenvoiEncaissement ApresRefusVeille() => new(Commande, Mode, Generation, Depuis, attendreBascule: true);
 
     /// <summary>
     /// Mise en suspens : seulement sur un poste qui a une adresse de secours, et seulement après une panne (serveur injoignable ou délai
@@ -50,9 +57,11 @@ public sealed class RenvoiEncaissement(CommandeVenteDto commande, string mode, i
     /// Étape suivante. Renvoyer : le poste a basculé (génération changée) ou son serveur répond de nouveau, avec un employé connecté et des
     /// ventes permises (jamais sur un poste isolé). Expire : délai maximal atteint sans pouvoir renvoyer.
     /// </summary>
-    public EtapeRenvoi Etape(DateTime maintenant, int generationActuelle, bool serveurJoint, bool employeConnecte, bool ventesSuspendues)
+    /// <param name="enRelais">Le poste passe par le 2e serveur en veille (relais) : après un refus de la veille, sa santé ne vaut pas reprise.</param>
+    public EtapeRenvoi Etape(DateTime maintenant, int generationActuelle, bool serveurJoint, bool employeConnecte, bool ventesSuspendues, bool enRelais = false)
     {
-        if (employeConnecte && !ventesSuspendues && (generationActuelle != Generation || serveurJoint)) return EtapeRenvoi.Renvoyer;
+        var jointUtile = serveurJoint && !(AttendreBascule && enRelais);
+        if (employeConnecte && !ventesSuspendues && (generationActuelle != Generation || jointUtile)) return EtapeRenvoi.Renvoyer;
         return maintenant - Depuis >= DelaiMaximal ? EtapeRenvoi.Expire : EtapeRenvoi.Attendre;
     }
 }

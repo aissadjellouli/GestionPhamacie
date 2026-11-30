@@ -24,7 +24,8 @@ public sealed class EmpreintesReferentiels(IServiceProvider services, ILogger<Em
                 var r = await scope.ServiceProvider.GetRequiredService<EnvoyerEmpreintesReferentiels>().ExecuterAsync(stoppingToken);
                 if (r is { } x) logger.LogInformation("Référentiels : empreintes envoyées au serveur central ({Statut}, {Ecarts} écart(s))", x.Statut, x.Ecarts);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            // Délai dépassé du central (TaskCanceledException sans arrêt demandé) : un échec comme un autre, nouvel essai dans une heure
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Référentiels : envoi des empreintes au serveur central impossible, nouvel essai dans une heure");
                 attente = NouvelEssai;

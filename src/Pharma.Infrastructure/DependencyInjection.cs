@@ -239,6 +239,10 @@ public static class DependencyInjection
         services.AddScoped<Application.Notifications.IFileMessagesLecture, Notifications.NotificationsSql>();
         services.AddScoped<Application.Notifications.IDonneesRapport, Notifications.DonneesRapportSql>();
         services.AddScoped<Application.Notifications.IAlertesNonEnvoyees, Notifications.AlertesNonEnvoyeesSql>();
+        // Revue n° 8 : alertes du sujet « second_serveur » mises en file, envoyées et signalées sans le verrou de lecture seule (serveur écarté)
+        services.AddSingleton(new Application.Notifications.NotificationsSansVerrou(
+            new Notifications.NotificationsSql(sourceEcart, Domain.Notifications.TypeNotification.SecondServeur),
+            new Notifications.AlertesNonEnvoyeesSql(sourceEcart)));
         services.AddSingleton<Application.Notifications.IProtectionSecret, Notifications.ProtectionSecretSmtp>();
         if (options.ModeDemo)
         {
@@ -298,7 +302,9 @@ public static class DependencyInjection
         // Restauration : scripts database/migration/0xx livrés avec l'API (sous-dossier « database »)
         services.AddScoped<Application.SuperAdmin.IRestaurationBase>(sp => new Sauvegardes.RestaurationPostgres(
             options.ChaineConnexion, options.CheminPgDump, Path.Combine(AppContext.BaseDirectory, "database"), sp.GetRequiredService<NpgsqlDataSource>()));
-        services.AddScoped<Application.Sauvegardes.ISauvegardesDepot, Sauvegardes.SauvegardesSql>();
+        // Source sans verrou de lecture seule (revue) : un serveur écarté ou isolé continue ses sauvegardes et les note au journal ;
+        // les écritures de l'utilisateur restent barrées en amont (barrage du serveur écarté)
+        services.AddScoped<Application.Sauvegardes.ISauvegardesDepot>(_ => new Sauvegardes.SauvegardesSql(sourceEcart));
         // PC de secours : réglages et état de la seconde copie hors de la base (C:\ProgramData\Tracodex\copie-secours.json)
         services.AddSingleton<Application.Sauvegardes.ICopieSecoursDepot>(new Sauvegardes.CopieSecoursFichier(
             Choisir(options.FichierCopieSecours, Path.Combine(racine, "copie-secours.json"))));

@@ -92,11 +92,17 @@
         return ChargerAsync(numero, taille);
     }
 
+    // Revue n° 85 : seule la réponse de la dernière demande s'affiche (recherche à la frappe)
+    private int demandeListe;
+
     private async Task ChargerAsync(int numero, int t)
     {
+        var demande = ++demandeListe;
         enCours = true;
         taille = t;
-        (liste, erreur) = await Api.HistoriqueChifaAsync(fTexte == "" ? null : fTexte, fDu, fAu, numero, t, fOrganisme == "" ? null : fOrganisme);
+        var r = await Api.HistoriqueChifaAsync(fTexte == "" ? null : fTexte, fDu, fAu, numero, t, fOrganisme == "" ? null : fOrganisme);
+        if (demande != demandeListe) return;
+        (liste, erreur) = r;
         enCours = false;
     }
 

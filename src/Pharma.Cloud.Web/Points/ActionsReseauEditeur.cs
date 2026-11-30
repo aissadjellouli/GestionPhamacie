@@ -31,11 +31,14 @@ public static class ActionsReseauEditeur
         }).RequireRateLimiting("code");
 
         g.MapPost("/noms-refuses/retirer", async ([Microsoft.AspNetCore.Mvc.FromForm] string? forme, [Microsoft.AspNetCore.Mvc.FromForm] string? code,
-            HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+            [Microsoft.AspNetCore.Mvc.FromForm] string? retour, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
+            // Revue n° 65 : retour sur la page d'origine (recherche, catégorie, page) ; refus : le retrait reste ouvert
+            var origine = RetourEcran.Origine(retour, PageNoms, $"{PageNoms}?page=1");
             var statut = await depot.RetirerNomRefuseAsync(ctx.EmpreinteJeton()!, forme, codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
-            return Results.Redirect(statut == "ok" ? $"{PageNoms}?ok=nomrefuse_retire" : $"{PageNoms}?erreur={Cle("nomrefuse_", statut)}");
+            return Results.Redirect(statut == "ok" ? $"{origine}&ok=nomrefuse_retire"
+                : $"{origine}&erreur={Cle("nomrefuse_", statut)}&retirer={Uri.EscapeDataString(forme ?? "")}");
         }).RequireRateLimiting("code");
 
         // Script central 062 : interrupteur « RS4 activé » (recherche dans les réseaux par défaut et d'entraide), code de confirmation

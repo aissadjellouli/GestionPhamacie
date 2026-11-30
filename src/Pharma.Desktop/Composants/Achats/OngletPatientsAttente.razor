@@ -166,9 +166,14 @@
         await ChargerAsync(page, taille);
     }
 
+    // Revue n° 85 : seule la réponse de la dernière demande s'affiche (recherche à la frappe)
+    private int demandeListe;
+
     private async Task ChargerAsync(int numero, int nouvelleTaille)
     {
+        var demande = ++demandeListe;
         var (p, e) = await Api.DemandesPatientsAsync(recherche, statut == "toutes" ? null : statut, numero, nouvelleTaille);
+        if (demande != demandeListe) return;
         if (p is null) { erreur ??= e; return; }
         if (p.Lignes.Count == 0 && numero > 1) { await ChargerAsync(1, nouvelleTaille); return; }
         (demandes, total, page, taille) = (p.Lignes.ToList(), p.Total, p.Numero, p.Taille);

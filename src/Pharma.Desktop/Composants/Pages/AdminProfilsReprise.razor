@@ -250,11 +250,17 @@
         await ChargerAsync(numero, taille);
     }
 
+    // Revue n° 85 : seule la réponse de la dernière demande s'affiche (recherche à la frappe)
+    private int demandeListe;
+
     private async Task ChargerAsync(int numero, int t)
     {
+        var demande = ++demandeListe;
         enCours = true;
         taille = t;
-        (liste, erreur) = await Api.ProfilsRepriseAsync(fTexte == "" ? null : fTexte, fStatut == "" ? null : fStatut, numero, t);
+        var r = await Api.ProfilsRepriseAsync(fTexte == "" ? null : fTexte, fStatut == "" ? null : fStatut, numero, t);
+        if (demande != demandeListe) return;
+        (liste, erreur) = r;
         enCours = false;
     }
 

@@ -133,6 +133,38 @@ public sealed class VentesEnAttenteSqlTests(CopieSql copie, ITestOutputHelper so
     }
 
     [FactSql]
+    public async Task Vente_reprise_encaissee_supprimee_dans_la_transaction_et_refusee_si_un_autre_poste_la_tient()
+    {
+        // Revue : la vente reprise ne doit jamais revenir dans la liste après son encaissement (suppression dans la transaction de la vente)
+        var posteA = $"POSTE-ESSAI-A{Donnees.Suivant()}";
+        var posteB = $"POSTE-ESSAI-B{Donnees.Suivant()}";
+        var utilisateur = await copie.Donnees.UtilisateurAsync();
+        var sql = new VentesEnAttenteSql(copie.Source);
+        var id = await sql.EnregistrerAsync(posteA, utilisateur, "Patient d'essai", 1, 10m, "{\"x\":1}", null);
+        // Réservation de A passée, puis reprise par B : A ne peut plus l'encaisser
+        await sql.ReprendreAsync(id, posteA, TimeSpan.FromMinutes(-1));
+        await sql.ReprendreAsync(id, posteB, TimeSpan.FromMinutes(15));
+
+        await using (var cx = await copie.Source.OpenConnectionAsync())
+        await using (var tx = await cx.BeginTransactionAsync())
+        {
+            var refus = await Assert.ThrowsAsync<RegleMetierException>(() => VentesEcritureSql.TerminerRepriseAsync(cx, tx, id, posteA, default));
+            Assert.Equal(VentesEcritureSql.MessageRepriseAilleurs, refus.Message);
+        }
+        await using (var cx = await copie.Source.OpenConnectionAsync())
+        await using (var tx = await cx.BeginTransactionAsync())
+        {
+            await VentesEcritureSql.TerminerRepriseAsync(cx, tx, id, posteB, default);
+            await tx.CommitAsync();
+        }
+        Assert.DoesNotContain(await sql.ListerToutesAsync(), v => v.Id == id);
+        // Déjà supprimée (nouvel essai) : rien à faire, pas d'erreur
+        await using (var cx = await copie.Source.OpenConnectionAsync())
+        await using (var tx = await cx.BeginTransactionAsync())
+            await VentesEcritureSql.TerminerRepriseAsync(cx, tx, id, posteB, default);
+    }
+
+    [FactSql]
     public async Task Liberer_seulement_une_reservation_en_cours_du_poste_tenant_puis_libre_partout()
     {
         // « Libérer » (titulaire, 2026-11-29) : la réservation levée, la vente se reprend ailleurs ; heure de reprise effacée

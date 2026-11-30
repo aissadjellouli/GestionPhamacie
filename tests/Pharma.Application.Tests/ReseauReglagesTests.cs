@@ -108,12 +108,13 @@ public class ReseauReglagesTests
     [Fact]
     public void Localisation_mise_en_forme_et_controlee()
     {
-        // Script 181 : plus de coordonnées ; adresse sur une ligne (espaces et retours réduits), 300 caractères au plus
+        // Script 181 : plus de coordonnées ; adresse sur une ligne (espaces et retours réduits), 1 000 caractères au plus (revue n° 106)
         var l = RegleReseau.VerifierLocalisation(new LocalisationPharmacie("9", "  Blida  ", "  12, rue des Roses \r\n  Ouled Yaïch "));
         Assert.Equal(("09", "Blida", "12, rue des Roses Ouled Yaïch"), (l.WilayaCode, l.Commune, l.Adresse));
         Assert.Null(RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, null, "   ")).Adresse);
         Assert.Equal("adresse", Assert.Throws<RegleMetierException>(() =>
-            RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, null, new string('x', 301)))).Champ);
+            RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, null, new string('x', 1001)))).Champ);
+        Assert.Equal(1000, RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, null, new string('x', 1000))).Adresse!.Length);
         Assert.Equal("commune", Assert.Throws<RegleMetierException>(() =>
             RegleReseau.VerifierLocalisation(new LocalisationPharmacie(null, new string('x', 81), null, null))).Champ);
         Assert.Equal("wilaya", Assert.Throws<RegleMetierException>(() =>

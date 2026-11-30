@@ -7,7 +7,8 @@ using Pharma.Domain.Notifications;
 namespace Pharma.Infrastructure.Notifications;
 
 /// <summary>Réglages, destinataires et file d'attente des messages (PostgreSQL).</summary>
-public sealed class NotificationsSql(NpgsqlDataSource db) : INotificationsDepot, IFileMessagesLecture
+/// <param name="seulType">Revue n° 8 : file des seuls messages de ce sujet à envoyer (envoi du sujet « second_serveur » sur un serveur écarté).</param>
+public sealed class NotificationsSql(NpgsqlDataSource db, TypeNotification? seulType = null) : INotificationsDepot, IFileMessagesLecture
 {
     // ---- Réglages -----------------------------------------------------------
 
@@ -157,12 +158,13 @@ public sealed class NotificationsSql(NpgsqlDataSource db) : INotificationsDepot,
     {
         await using var cmd = db.CreateCommand(SelectMessage + """
 
-            WHERE m.statut = 'en_attente' AND m.prochaine_tentative <= $1
+            WHERE m.statut = 'en_attente' AND m.prochaine_tentative <= $1 AND ($3::text IS NULL OR m.type = $3)
             ORDER BY CASE m.canal WHEN 'sms' THEN 0 ELSE 1 END, m.prochaine_tentative
             LIMIT $2
             """);
         cmd.Parameters.AddWithValue(maintenantUtc);
         cmd.Parameters.AddWithValue(limite);
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)seulType?.Code() ?? DBNull.Value });
         return await LireMessages(cmd, ct);
     }
 

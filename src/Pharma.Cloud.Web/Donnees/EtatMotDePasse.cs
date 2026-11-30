@@ -20,7 +20,7 @@ public static class EtatMotDePasse
     public static string Texte(string? etat, DateTime? echeance) => etat switch
     {
         Provisoire when echeance is { } e => "provisoire (expire le "
-            + (e.Kind == DateTimeKind.Utc ? e.ToLocalTime() : e).ToString("dd/MM/yyyy HH:mm", CultureInfo.GetCultureInfo("fr-FR")) + ")",
+            + HeureAlger.Ecran(e).ToString("dd/MM/yyyy HH:mm", CultureInfo.GetCultureInfo("fr-FR")) + ")",
         Provisoire => "provisoire",
         Expire => "provisoire expiré",
         _ => "",

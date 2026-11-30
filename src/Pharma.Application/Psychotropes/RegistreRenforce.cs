@@ -386,18 +386,28 @@ public sealed class ConcordanceRegistre(IRegistreRenforceDepot depot) : IControl
 /// <summary>
 /// Scellement mensuel du registre : le mois écoulé est scellé (ScellerJournal, motif cloture_mensuelle) dès le premier passage du
 /// mois suivant, s'il ne l'est pas déjà. Le sceau couvre la dernière ligne du journal chaîné au moment du scellement.
+/// Revue n° 92 : rattrapage, comme le journal fiscal : chaque mois non scellé depuis le dernier sceau mensuel jusqu'au mois écoulé est
+/// scellé (serveur éteint tout un mois : ce mois n'est plus laissé « non encore scellé ») ; sans aucun sceau mensuel, le mois écoulé seul.
 /// </summary>
 public sealed class ScellerRegistreMensuel(IIntegriteDepot integrite, ScellerJournal sceller)
 {
+    /// <returns>Le dernier sceau posé à ce passage ; null : rien à sceller.</returns>
     public async Task<SceauEnregistre?> ExecuterAsync(DateOnly aujourdhui, CancellationToken ct = default)
     {
         if (!(await integrite.JournauxAsync(ct)).Any(j => j.Journal == ConcordanceRegistre.Journal)) return null;
-        var du = new DateOnly(aujourdhui.Year, aujourdhui.Month, 1).AddMonths(-1);
-        var au = du.AddMonths(1).AddDays(-1);
-        var sceaux = await integrite.SceauxAsync(ConcordanceRegistre.Journal, ct);
-        if (sceaux.Any(s => s.Motif == MotifSceau.ClotureMensuelle && s.PeriodeDu == du)) return null;
-        return await sceller.ExecuterAsync(ConcordanceRegistre.Journal, du, au, MotifSceau.ClotureMensuelle, null, ct: ct);
+        var dernierMois = new DateOnly(aujourdhui.Year, aujourdhui.Month, 1).AddMonths(-1);
+        var mensuels = (await integrite.SceauxAsync(ConcordanceRegistre.Journal, ct)).Where(s => s.Motif == MotifSceau.ClotureMensuelle).ToList();
+        var debut = mensuels.Count == 0 ? dernierMois : MoisSuivant(mensuels.Max(s => s.PeriodeDu));
+        SceauEnregistre? pose = null;
+        for (var du = debut; du <= dernierMois; du = du.AddMonths(1))
+        {
+            if (mensuels.Any(s => s.PeriodeDu == du)) continue;
+            pose = await sceller.ExecuterAsync(ConcordanceRegistre.Journal, du, du.AddMonths(1).AddDays(-1), MotifSceau.ClotureMensuelle, null, ct: ct);
+        }
+        return pose;
     }
+
+    private static DateOnly MoisSuivant(DateOnly d) => new DateOnly(d.Year, d.Month, 1).AddMonths(1);
 
     /// <summary>Texte du sceau imprimé sur un export d'inspection : sceaux mensuels de la période et état actuel de la chaîne.</summary>
     public static async Task<string?> TexteSceauAsync(IIntegriteDepot integrite, DateOnly du, DateOnly au, CancellationToken ct = default)

@@ -19,8 +19,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Livraison signée (lot S2, 2026-11-29) : fichier livré modifié, absent ou ajouté par rapport au manifeste signé par l'éditeur : refus de
 // démarrer (message et journal). Sans effet hors d'une livraison fabriquée par scripts\mep\creer_livraison.ps1 ; avant toute autre commande.
+var messagesLivraison = new List<ControleLivraisonDemarrage.MessageDemarrage>();   // revue n° 114 : journalisés après la construction de l'hôte
 if (await ControleLivraisonDemarrage.ControlerAsync(typeof(Program).Assembly, AppContext.BaseDirectory, builder.Configuration,
-        Pharma.Infrastructure.Systeme.DossiersDonnees.Racine(builder.Configuration["Donnees:Racine"])) is { } refusLivraison)
+        Pharma.Infrastructure.Systeme.DossiersDonnees.Racine(builder.Configuration["Donnees:Racine"]), messagesLivraison) is { } refusLivraison)
     return refusLivraison;
 
 // Clé de ce serveur pour l'offre (point 5 du 2026-11-27) : Tracodex.Api.exe --creer-cle-serveur | --empreinte-serveur | --autoriser-cle-serveur <compte>
@@ -55,6 +56,8 @@ if (ReseauSecurise.RefusDemarrage(builder.Configuration, builder.Environment.IsD
 
 // Exécution en service Windows sur le PC serveur de l'officine (sans effet hors service Windows, donc hors Windows)
 builder.Host.UseWindowsService(o => o.ServiceName = "Tracodex API");
+// Une tâche de fond en échec n'arrête jamais toute l'API (revue : délai dépassé du serveur central) : l'erreur est journalisée par l'hôte
+builder.Services.Configure<HostOptions>(o => o.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
 
 static string? Chemin(string? valeur) => Pharma.Infrastructure.Systeme.DossiersDonnees.CheminUtilisable(valeur);
 
@@ -74,6 +77,10 @@ else
     optionsJournal.Dossier = Pharma.Shared.NomsProduit.Resoudre(optionsJournal.Dossier);   // réglé avec le nom Tracodex : l'ancien dossier PharmaOfficine est gardé s'il existe seul
     dossierDecisions = optionsJournal.Dossier;   // dossier réglé par l'officine : inchangé, décisions de bascule comprises
 }
+// Revue n° 98 : seul le journal fichier masque les données personnelles ; les fournisseurs par défaut (journal Application de Windows ajouté
+// par le service, console, débogage) sont retirés. La console reste en développement seulement (poste du développeur).
+builder.Logging.ClearProviders();
+if (builder.Environment.IsDevelopment()) builder.Logging.AddConsole();
 // Fourni par le conteneur (et non par AddProvider) : l'hôte l'arrête par DisposeAsync, sans attente bloquante (convention du 2026-11-28)
 builder.Services.AddSingleton<ILoggerProvider>(_ => new Pharma.Shared.Journalisation.JournalFichierProvider(optionsJournal));
 
@@ -104,24 +111,28 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["Jwt:Cle"])
         builder.Configuration["Jwt:Cle"]!, ceServeur.Nom, Pharma.Api.Securite.ReglagesInterServeurs.Fenetre(builder.Configuration),
         cleInterServeurs: Pharma.Api.Securite.ReglagesInterServeurs.CleDediee(builder.Configuration)));
 builder.Services.AddHttpClient(Pharma.Api.Securite.ClientInterServeurs.NomClient);
+// Revue n° 112 : section « SecondServeur » liée une fois, injectée en IOptions (plus de chaîne magique relue au fonctionnement)
+builder.Services.AddOptions<Pharma.Api.Securite.ReglagesSecondServeur>().Bind(builder.Configuration.GetSection(Pharma.Api.Securite.ReglagesSecondServeur.Section)).ValidateOnStart();
 builder.Services.AddSingleton<Pharma.Api.Securite.IClientInterServeurs>(sp => new Pharma.Api.Securite.ClientInterServeurs(
     sp.GetRequiredService<IHttpClientFactory>(), sp.GetService<Pharma.Application.SecondServeur.SignatureInterServeurs>(),
-    sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ILogger<Pharma.Api.Securite.ClientInterServeurs>>()));
+    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Pharma.Api.Securite.ReglagesSecondServeur>>(), sp.GetRequiredService<ILogger<Pharma.Api.Securite.ClientInterServeurs>>()));
 // Détection d'un serveur écarté en cours de marche (bascule du 2e serveur, lot 1) : relevés en lecture seule des deux bases
 builder.Services.AddSingleton<Pharma.Application.SecondServeur.IReleveServeurs>(new Pharma.Infrastructure.SecondServeur.ReleveServeursSql(
     builder.Configuration.GetConnectionString("Pharmacie") ?? "", builder.Configuration["SecondServeur:AutreServeur"]));
+// Avertissements GED d'avant la construction de l'hôte : journalisés ensuite par ILogger (revue : Console n'est captée nulle part en service)
+var avertissementsGed = new List<(string Modele, object?[] Valeurs)>();
 // Chaque dossier à part : un dossier réglé ailleurs et introuvable (ex. Chifa sur un disque absent) n'empêche pas les autres
 foreach (var d in new[] { dossierOrdonnances, ged.Dossier(Pharma.Application.Ged.TypesGed.Chifa), ged.Dossier(Pharma.Application.Ged.TypesGed.Sauvegardes) })
     try { Directory.CreateDirectory(d); }
-    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.WriteLine($"GED : dossier {d} inaccessible ({e.Message})"); }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { avertissementsGed.Add(("GED : dossier {Dossier} inaccessible ({Type})", [d, e.GetType().Name])); }
 try
 {
     var deplaces = Pharma.Infrastructure.Ged.GedFichiers.Deplacer(Path.Combine(dossierPharma, "Ordonnances"), dossierOrdonnances);
-    if (deplaces > 0) Console.WriteLine($"GED : {deplaces} ordonnance(s) déplacée(s) dans {dossierOrdonnances}");
+    if (deplaces > 0) avertissementsGed.Add(("GED : {Nombre} ordonnance(s) déplacée(s) dans {Dossier}", [deplaces, dossierOrdonnances]));
 }
 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
 {
-    Console.WriteLine($"GED : ordonnances non déplacées dans {dossierOrdonnances} ({e.Message})");
+    avertissementsGed.Add(("GED : ordonnances non déplacées dans {Dossier} ({Type})", [dossierOrdonnances, e.GetType().Name]));
 }
 builder.Services.AddSingleton(ged);
 
@@ -164,6 +175,8 @@ builder.Services.AddSingleton<Pharma.Api.Securite.VerificateurPreuvePoste>();
 builder.Services.AddScoped<Pharma.Api.Securite.EnrolerPoste>();
 // Connexion par code comptoir : droits limités au comptoir (enveloppe le service de droits)
 builder.Services.AddHttpContextAccessor();
+// Revue n° 52 : adresse du client pour compter la ressaisie du mot de passe comme la connexion
+builder.Services.AddScoped<Pharma.Application.Securite.IAdresseClient, Pharma.Api.Securite.AdresseClientHttp>();
 builder.Services.AddScoped<Pharma.Infrastructure.Securite.PermissionService>();
 builder.Services.AddScoped<Pharma.Api.Securite.AutorisationParCode>();
 builder.Services.AddScoped<IPermissionService, PermissionsComptoir>();
@@ -178,6 +191,7 @@ builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientChargeme
 // Réseau d'officines (lot RS2) : même client, même certificat que la synchronisation
 builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseau>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseauZone>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseauCascade>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseauPoste>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientReferentiels>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 // Pharmacies de garde (lot RSG) : même client, même certificat
@@ -201,6 +215,8 @@ else if (!demo.Actif)
     builder.Services.AddHostedService<Pharma.Api.Taches.ActualisationGardes>();
     builder.Services.AddHostedService<Pharma.Api.Taches.RappelsSaisonsQuotidiens>();
     builder.Services.AddHostedService<EnvoiNotifications>();
+    // Revue n° 8 : alertes du sujet « second_serveur » envoyées même sur un serveur écarté (source sans verrou ; jamais suspendue)
+    builder.Services.AddHostedService<Pharma.Api.Taches.EnvoiAlertesServeurEcarte>();
     builder.Services.AddHostedService<SauvegardesAutomatiques>();
     builder.Services.AddHostedService<SurveillanceSecondServeur>();
     builder.Services.AddHostedService<Pharma.Api.Securite.SurveillanceInterServeurs>();
@@ -228,7 +244,9 @@ if (!veille)
 // Serveur écarté (lecture seule) : les tâches de fond qui écrivent sont arrêtées, relancées à la levée ; sauvegardes et surveillance du 2e serveur restent en marche
 TacheSuspendueSiEcarte.Envelopper(builder.Services, typeof(Pharma.Api.Taches.EnvoiSynchronisation), typeof(Pharma.Api.Taches.SurveillanceSynchronisation),
     typeof(Pharma.Api.Taches.PurgeSynchronisation), typeof(EnvoiNotifications), typeof(AlertesQuotidiennes), typeof(SurveillancePeriodique),
-    typeof(VerificationIntegriteNocturne), typeof(ScellementMensuelRegistre), typeof(ClotureFiscaleMensuelle), typeof(SerialisationHorsLigne));
+    typeof(VerificationIntegriteNocturne), typeof(ScellementMensuelRegistre), typeof(ClotureFiscaleMensuelle), typeof(SerialisationHorsLigne),
+    // Revue : tâches qui appellent le central ou écrivent, suspendues elles aussi sur un serveur écarté (regles-metier « tâches de fond »)
+    typeof(Pharma.Api.Taches.EmpreintesReferentiels), typeof(Pharma.Api.Taches.ActualisationGardes), typeof(Pharma.Api.Taches.RappelsSaisonsQuotidiens));
 builder.Services.AddProblemDetails();
 // Vigie du 2e serveur (V2-3) : rapports des postes, décision de promotion (verdict seulement). Mode veille = IVeilleServeur (lot V2-1)
 builder.Services.AjouterVigieSecondServeur(builder.Configuration, dossierDecisions);
@@ -264,6 +282,10 @@ Pharma.Infrastructure.Systeme.DossiersDonnees.ViderAvertissements(NoterDossierAn
 // Poste de développement : les variables d'utilisateur (ConnectionStrings__Pharmacie…) sont la règle, sans avertissement
 if (!builder.Environment.IsDevelopment())
     foreach (var avertissementSecret in avertissementsSecrets) app.Logger.LogWarning("{Avertissement}", avertissementSecret);
+#pragma warning disable CA2254 // modèles constants, choisis ci-dessus
+foreach (var (modele, valeurs) in avertissementsGed) app.Logger.LogWarning(modele, valeurs);
+foreach (var m in messagesLivraison) app.Logger.Log(m.Niveau, m.Modele, m.Valeurs);
+#pragma warning restore CA2254
 if (JetonService.AvertissementCleExemple(builder.Configuration, builder.Environment.IsDevelopment()) is { } avertissementCle)
     app.Logger.LogWarning("{Avertissement}", avertissementCle);
 // Transition (2026-11-29) : clé dédiée à la signature entre serveurs absente ou refusée ; l'avertissement ne contient aucune valeur
@@ -285,7 +307,7 @@ if (demo.Actif)
     app.Logger.LogWarning("Mode démonstration actif : données fictives ; SMS, e-mails, synchronisation, sauvegardes, super admin, 2e serveur, "
                           + "reprise ODBC et export Chifa coupés");
     // Le compte super admin ne se crée pas en démonstration (super admin coupé)
-    if (args.Contains(ConsoleSuperAdmin.Argument) || ConsoleCleScellement.Concerne(args) || ConsoleLeverEcart.Concerne(args) || ConsoleAutoriserPoste.Concerne(args))
+    if (args.Contains(ConsoleSuperAdmin.Argument) || ConsoleDebloquerSuperAdmin.Concerne(args) || ConsoleCleScellement.Concerne(args) || ConsoleLeverEcart.Concerne(args) || ConsoleAutoriserPoste.Concerne(args))
     {
         Console.Error.WriteLine(Pharma.Application.Demo.ModeDemo.Indisponible("commandes du super admin et de la clé de scellement"));
         return 3;
@@ -295,6 +317,10 @@ if (demo.Actif)
 // Création ou modification du compte super admin sur le PC serveur : Tracodex.Api.exe --super-admin (le serveur ne démarre pas)
 if (args.Contains(ConsoleSuperAdmin.Argument))
     return await ConsoleSuperAdmin.ExecuterAsync(app.Services);
+
+// Revue n° 51 : déblocage de la connexion du super admin sur le PC serveur : Tracodex.Api.exe --debloquer-super-admin (le serveur ne démarre pas)
+if (ConsoleDebloquerSuperAdmin.Concerne(args))
+    return ConsoleDebloquerSuperAdmin.Executer(app.Services);
 
 // Clé de scellement sur le 2e serveur : Tracodex.Api.exe --importer-cle <fichier> | --empreinte-cle (le serveur ne démarre pas)
 if (ConsoleCleScellement.Concerne(args))

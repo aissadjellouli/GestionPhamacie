@@ -4,6 +4,7 @@
 @inject NavigationManager Nav
 @inject HistoriqueNavigation Historique
 @inject TachesLaissees Taches
+@inject SaisieGardee<MiseEnAttenteReceptionRequete> ReceptionGardee
 @inject ImprimanteEtiquettes Imprimante
 
 @if (erreur is not null)
@@ -821,8 +822,10 @@ else
             (fournisseurId, commandeId) = (c.FournisseurId, c.Id);
             await ChargerCommandeAsync();
         }
+        // Revue n° 81 : réception gardée en mémoire à la fermeture de la session précédente (jeton refusé, mise en attente échouée)
+        if (await RendreReceptionGardeeAsync()) { }
         // « ← Retour » : la réception mise en attente en partant est reprise
-        if (r?.Long("attente") is { } enAttente) await ReprendreAuRetourAsync(enAttente);
+        else if (r?.Long("attente") is { } enAttente) await ReprendreAuRetourAsync(enAttente);
         // Bandeau « tâches laissées » : réception laissée par l'employé précédent, reprise sans rien refaire
         else if (Taches.PrendreChoisie("reception") is { } t && long.TryParse(t.Contenu, out var laissee))
         {
@@ -1172,7 +1175,7 @@ else
         int SansSerie, int? QuantiteSaisie, int? QuantiteMobile, List<long> ScansMobile, bool LotSepare, bool EntrerBloque);
     [System.Reflection.Obfuscation(Exclude = true, ApplyToMembers = true)]
     private sealed record ReceptionMiseDeCote(long FournisseurId, long CommandeId, string? NumeroBl, string? NumeroFacture, decimal Timbre,
-        ComptageAFacturerDto? AFacturer, ComptageAFacturerDto? ARecompter, List<LigneMiseDeCote> Lignes);
+        ComptageAFacturerDto? AFacturer, ComptageAFacturerDto? ARecompter, List<LigneMiseDeCote> Lignes, DateOnly? DateFacture = null);
 
     private List<ReceptionEnAttenteDto> attentes = [];
     // Réceptions en attente : filtres et page (liste courte, traitée sur le poste)
@@ -1201,7 +1204,7 @@ else
     private string? empreinteInitiale;
     private string Empreinte() => System.Text.Json.JsonSerializer.Serialize(new
     {
-        fournisseurId, numeroBl, numeroFacture, timbre, commandeId,
+        fournisseurId, numeroBl, numeroFacture, dateFacture, timbre, commandeId,
         Lignes = lignes.Select(l => new
         {
             l.ProduitId, l.NumeroLot, l.Peremption, l.Quantite, l.Prix, l.RemisePct, l.Ug, l.UgCoutReparti, l.RemplacerPrixCatalogue,
@@ -1227,7 +1230,7 @@ else
         var contenu = new ReceptionMiseDeCote(fournisseurId, commandeId, numeroBl, numeroFacture, timbre, aFacturer, aRecompter,
             lignes.Select(l => new LigneMiseDeCote(l.ProduitId, l.Nom, l.NumeroLot, l.Peremption, l.Quantite, l.Prix, l.RemisePct, l.Ug, l.UgCoutReparti,
                 l.RemplacerPrixCatalogue, l.Ppa, l.Shp, l.Commandee, l.Gtin, l.Series.ToList(), l.SansSerie, l.QuantiteSaisie, l.QuantiteMobile,
-                l.ScansMobile.ToList(), l.LotSepare, l.EntrerBloque)).ToList());
+                l.ScansMobile.ToList(), l.LotSepare, l.EntrerBloque)).ToList(), dateFacture);
         return new MiseEnAttenteReceptionRequete(libelle, ModeSaisie, lignes.Count, System.Text.Json.JsonSerializer.Serialize(contenu),
             lignes.SelectMany(l => l.ScansMobile).Distinct().ToList());
     }
@@ -1274,28 +1277,34 @@ else
             if (SaisieEnCours && await MettreDeCoteAsync() is null) return;
             var (json, e) = await Api.ReprendreReceptionEnAttenteAsync(id);
             if (e is not null) { erreurAttente = e; await ChargerAttentesAsync(); return; }
-            var r = System.Text.Json.JsonSerializer.Deserialize<ReceptionMiseDeCote>(json!)!;
-            ViderSaisie();
-            (fournisseurId, commandeId, numeroBl, numeroFacture, timbre, aFacturer, aRecompter) =
-                (r.FournisseurId, r.CommandeId, r.NumeroBl, r.NumeroFacture, r.Timbre, r.AFacturer, r.ARecompter);
-            foreach (var l in r.Lignes)
-            {
-                // Infos d'achat (TVA, SHP, prix public) rechargées à l'affichage, comme pour une ligne ajoutée
-                var ligne = new Ligne
-                {
-                    ProduitId = l.ProduitId, Nom = l.Nom, NumeroLot = l.NumeroLot, Peremption = l.Peremption, Quantite = l.Quantite, Prix = l.Prix,
-                    RemisePct = l.RemisePct, Ug = l.Ug, UgCoutReparti = l.UgCoutReparti, RemplacerPrixCatalogue = l.RemplacerPrixCatalogue, Ppa = l.Ppa,
-                    Shp = l.Shp, Commandee = l.Commandee, Gtin = l.Gtin, SansSerie = l.SansSerie, QuantiteSaisie = l.QuantiteSaisie,
-                    QuantiteMobile = l.QuantiteMobile, LotSepare = l.LotSepare, EntrerBloque = l.EntrerBloque
-                };
-                ligne.Series.AddRange(l.Series);
-                ligne.ScansMobile.AddRange(l.ScansMobile);
-                lignes.Add(ligne);
-            }
+            Appliquer(System.Text.Json.JsonSerializer.Deserialize<ReceptionMiseDeCote>(json!)!);
             await ChargerAttentesAsync();
             AllerSaisie();
         }
         finally { enCours = false; }
+    }
+
+    /// <summary>Contenu d'une réception mise de côté (en attente sur le serveur, ou gardée en mémoire sur le poste) remis à l'écran.</summary>
+    private void Appliquer(ReceptionMiseDeCote r)
+    {
+        ViderSaisie();
+        (fournisseurId, commandeId, numeroBl, numeroFacture, timbre, aFacturer, aRecompter) =
+            (r.FournisseurId, r.CommandeId, r.NumeroBl, r.NumeroFacture, r.Timbre, r.AFacturer, r.ARecompter);
+        dateFacture = r.DateFacture;   // date de la facture du grossiste gardée avec la réception mise en attente (revue)
+        foreach (var l in r.Lignes)
+        {
+            // Infos d'achat (TVA, SHP, prix public) rechargées à l'affichage, comme pour une ligne ajoutée
+            var ligne = new Ligne
+            {
+                ProduitId = l.ProduitId, Nom = l.Nom, NumeroLot = l.NumeroLot, Peremption = l.Peremption, Quantite = l.Quantite, Prix = l.Prix,
+                RemisePct = l.RemisePct, Ug = l.Ug, UgCoutReparti = l.UgCoutReparti, RemplacerPrixCatalogue = l.RemplacerPrixCatalogue, Ppa = l.Ppa,
+                Shp = l.Shp, Commandee = l.Commandee, Gtin = l.Gtin, SansSerie = l.SansSerie, QuantiteSaisie = l.QuantiteSaisie,
+                QuantiteMobile = l.QuantiteMobile, LotSepare = l.LotSepare, EntrerBloque = l.EntrerBloque
+            };
+            ligne.Series.AddRange(l.Series);
+            ligne.ScansMobile.AddRange(l.ScansMobile);
+            lignes.Add(ligne);
+        }
     }
 
     /// <summary>Abandon d'une réception en attente : ses scans du mobile reviennent en attente d'import (serveur), inscrit au journal.</summary>
@@ -1338,10 +1347,21 @@ else
     private void MettreDeCoteADeconnexion()
     {
         if (!SaisieEnCours) return;
-        // Requête préparée et envoyée tout de suite : le jeton est lu avant que la session ne soit fermée
         var demande = Demande();
+        // Revue n° 81 : jeton refusé (expiré, révoqué, repli de bascule) : rien n'est envoyé avec lui ; la saisie est gardée en mémoire
+        // sur ce poste et rendue à la reconnexion. L'écran est vidé sur le fil de l'interface (fermeture possible depuis un autre fil).
+        if (Session.JetonRefuse)
+        {
+            ReceptionGardee.Garder(demande, null);
+            _ = InvokeAsync(ViderSaisie);
+            return;
+        }
+        // Requête préparée et envoyée tout de suite : le jeton est lu avant que la session ne soit fermée. La saisie reste gardée en
+        // mémoire tant que la réponse n'est pas connue : si la mise en attente échoue (serveur injoignable, 21e réception…), elle est
+        // rendue à la reconnexion au lieu d'être perdue (revue n° 81).
         var envoi = Api.MettreReceptionEnAttenteAsync(demande);
-        ViderSaisie();
+        ReceptionGardee.Garder(demande, envoi);
+        _ = InvokeAsync(ViderSaisie);
         // « Changer d'utilisateur » : le suivant la voit dans le bandeau des tâches laissées et la reprend d'un clic
         if (Session.ChangementUtilisateur) _ = SignalerAuSuivantAsync(envoi, demande, Session.NomComplet ?? "l’employé précédent");
     }
@@ -1352,6 +1372,28 @@ else
         if (id is { } v)
             Taches.Ajouter(new TacheLaissee("reception", demande.Libelle ?? "Réception", quitte, "achats.receptionner",
                 v.ToString(System.Globalization.CultureInfo.InvariantCulture), DateTime.Now, demande.Mode is "comptage" or "recompte"));
+    }
+
+    /// <summary>
+    /// Revue n° 81 : rend à l'écran la réception gardée en mémoire à la fermeture de la session (jeton refusé, ou mise en attente dont la
+    /// réponse a échoué) ; si la mise en attente a finalement réussi, rien n'est rendu (elle est dans « Réceptions en attente »).
+    /// </summary>
+    private async Task<bool> RendreReceptionGardeeAsync()
+    {
+        if (!ReceptionGardee.EnAttente || SaisieEnCours) return false;
+        var (saisie, miseEnAttente) = await ReceptionGardee.ReprendreAsync();
+        if (miseEnAttente is not null)
+        {
+            await ChargerAttentesAsync();
+            messageAttente = "La réception en cours à la fermeture de la session a été mise en attente : reprenez-la dans « Réceptions en attente ».";
+            return true;
+        }
+        if (saisie is null) return false;
+        if (System.Text.Json.JsonSerializer.Deserialize<ReceptionMiseDeCote>(saisie.Contenu) is not { } contenu) return false;
+        Appliquer(contenu);
+        messageAttente = "Réception rendue : elle était en cours de saisie sur ce poste quand la session s’est fermée (elle n’a pas pu être mise en attente).";
+        AllerSaisie();
+        return true;
     }
 
     /// <summary>Retour sur l'onglet : la réception mise en attente en partant est reprise, si personne ne l'a reprise entre-temps.</summary>

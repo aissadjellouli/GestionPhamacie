@@ -42,6 +42,18 @@ public class LectureSeuleTests
     }
 
     [Fact]
+    public async Task Retrait_en_cours_jamais_ecrit_en_base_par_la_synchronisation_du_gardien()
+    {
+        // Revue : pendant l'attente des transactions du retrait, le gardien ne doit pas écrire l'écart « retrait » (seule la route le fait)
+        var f = new Fabrique();
+        f.Gardien.Demarrer();
+        f.Suivi.Restaurer(Ecart() with { Retrait = true });
+        await f.Gardien.Derniere;
+        await f.Gardien.SynchroniserAsync();
+        Assert.Empty(f.Depot.Ecrits);
+    }
+
+    [Fact]
     public async Task Charger_restaure_l_ecart_garde_meme_si_l_autre_serveur_ne_repond_plus()
     {
         var f = new Fabrique();

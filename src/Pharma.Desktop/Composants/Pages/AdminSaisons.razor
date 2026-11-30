@@ -256,17 +256,53 @@
     protected override async Task OnParametersSetAsync()
     {
         // Rubrique « familles » ouverte : les coefficients de la saison choisie sont lus au premier affichage
-        if (reglages is not null && rubrique == "familles" && familles.Count == 0 && saisonFamilles != "") await ChargerFamillesAsync();
+        if (reglages is not null && rubrique == "familles" && familles.Count == 0 && saisonFamilles != "")
+        {
+            // Familles lues en arrivant sur la rubrique : la référence de la saisie les inclut (revue : « Modifications non enregistrées »
+            // affiché à tort et changement de saison bloqué) ; d'autres modifications non enregistrées restent signalées
+            await ChargerFamillesAsync();
+            refFamilles = SignatureFamilles();
+        }
     }
 
-    /// <summary>Saisie telle qu'au dernier chargement : un écart affiche « Modifications non enregistrées ».</summary>
-    private string? saisieChargee;
-    private bool Modifie => saisieChargee is not null && Signature() != saisieChargee;
+    /// <summary>
+    /// Saisie de chaque partie (saisons, règles, coefficients) telle qu'au dernier chargement : un écart affiche « Modifications non
+    /// enregistrées ». Revue n° 83 : une référence par partie, pour qu'enregistrer une rubrique ne fasse pas oublier les autres.
+    /// </summary>
+    private string? refSaisons, refParametres, refFamilles;
+    private bool SaisonsModifiees => refSaisons is not null && SignatureSaisons() != refSaisons;
+    private bool ParametresModifies => refParametres is not null && SignatureParametres() != refParametres;
+    private bool FamillesModifiees => refFamilles is not null && SignatureFamilles() != refFamilles;
+    private bool Modifie => SaisonsModifiees || ParametresModifies || FamillesModifiees;
 
-    private string Signature() => string.Join("|",
-        string.Join(",", saisons.Select(s => $"{s.Code}:{s.Actif}:{s.DebutMois}:{s.DebutJour}:{s.FinMois}:{s.FinJour}:{s.DecalageJours}:{s.DureeJours}:{s.AvanceJours}")),
-        $"{p.CoefficientMin};{p.CoefficientMax};{p.AvanceDefautJours};{p.RuptureFenetreJours};{p.RupturePlafondJours};{p.AnneesHistorique};{p.VentesMinReference};{p.HorizonJours}",
-        string.Join(",", familles.Select(f => $"{f.Type}:{f.Code}:{f.Coefficient}")));
+    private string SignatureSaisons() =>
+        string.Join(",", saisons.Select(s => $"{s.Code}:{s.Actif}:{s.DebutMois}:{s.DebutJour}:{s.FinMois}:{s.FinJour}:{s.DecalageJours}:{s.DureeJours}:{s.AvanceJours}"));
+    private string SignatureParametres() =>
+        $"{p.CoefficientMin};{p.CoefficientMax};{p.AvanceDefautJours};{p.RuptureFenetreJours};{p.RupturePlafondJours};{p.AnneesHistorique};{p.VentesMinReference};{p.HorizonJours}";
+    private string SignatureFamilles() => string.Join(",", familles.Select(f => $"{f.Type}:{f.Code}:{f.Coefficient}"));
+
+    /// <summary>
+    /// Revue n° 83 : relecture après une action réussie, en gardant les modifications non enregistrées des autres parties (saisons,
+    /// règles, coefficients de la saison choisie) ; l'indicateur « Modifications non enregistrées » reste donc vrai pour elles.
+    /// </summary>
+    private async Task RechargerEnGardantAsync()
+    {
+        var saisonsGardees = SaisonsModifiees ? saisons.ToDictionary(s => s.Code) : null;
+        var parametresGardes = ParametresModifies ? p : null;
+        var famillesGardees = FamillesModifiees ? (Saison: saisonFamilles, Lignes: familles) : default;
+        await ChargerAsync();
+        if (saisonsGardees is not null)
+            foreach (var s in saisons)
+                if (saisonsGardees.TryGetValue(s.Code, out var g))
+                    (s.Actif, s.DebutMois, s.DebutJour, s.FinMois, s.FinJour, s.DecalageJours, s.DureeJours, s.AvanceJours) =
+                        (g.Actif, g.DebutMois, g.DebutJour, g.FinMois, g.FinJour, g.DecalageJours, g.DureeJours, g.AvanceJours);
+        if (parametresGardes is not null) p = parametresGardes;
+        if (famillesGardees.Lignes is not null && famillesGardees.Saison == saisonFamilles) familles = famillesGardees.Lignes;
+    }
+
+    /// <summary>Message après un enregistrement : rappelle les autres parties encore modifiées.</summary>
+    private string AvecResteNonEnregistre(string texte) =>
+        Modifie ? texte + " D’autres rubriques ont des modifications non enregistrées : ouvrez-les et enregistrez." : texte;
 
     private async Task ChargerAsync()
     {
@@ -293,7 +329,7 @@
         };
         if (saisonFamilles == "" || saisons.All(s => s.Code != saisonFamilles)) saisonFamilles = saisons.FirstOrDefault(s => s.Actif)?.Code ?? saisons.FirstOrDefault()?.Code ?? "";
         if (rubrique == "familles" && saisonFamilles != "") await ChargerFamillesAsync(); else familles = [];
-        saisieChargee = Signature();
+        (refSaisons, refParametres, refFamilles) = (SignatureSaisons(), SignatureParametres(), SignatureFamilles());
     }
 
     private async Task ChargerFamillesAsync()
@@ -307,11 +343,11 @@
     private async Task ChangerSaisonFamillesAsync(ChangeEventArgs e)
     {
         // Les coefficients modifiés de la saison quittée ne sont pas perdus en silence : l'employé enregistre avant de changer
-        if (familles.Count > 0 && Modifie) { erreur = "Enregistrez les coefficients de cette saison avant d’en choisir une autre."; return; }
+        if (familles.Count > 0 && FamillesModifiees) { erreur = "Enregistrez les coefficients de cette saison avant d’en choisir une autre."; return; }
         saisonFamilles = e.Value?.ToString() ?? "";
         erreur = null;
         await ChargerFamillesAsync();
-        saisieChargee = Signature();
+        refFamilles = SignatureFamilles();
     }
 
     private async Task EnregistrerAsync()
@@ -346,7 +382,8 @@
                     message = "Coefficients enregistrés.";
                     break;
             }
-            await ChargerAsync();
+            await RechargerEnGardantAsync();   // revue n° 83 : les autres rubriques gardent leurs modifications
+            message = AvecResteNonEnregistre(message ?? "");
             await SaisonsPoste.ChargerAsync(forcer: true);   // la pastille de la barre d'état suit aussitôt
         }
         finally { enCours = false; }
@@ -365,7 +402,8 @@
         enCours = false;
         if (erreur is not null) return;
         message = $"{l.Saison.Libelle} : jour annoncé enregistré ({jour:dd/MM/yyyy}).";
-        await ChargerAsync();
+        await RechargerEnGardantAsync();
+        message = AvecResteNonEnregistre(message);
         await SaisonsPoste.ChargerAsync(forcer: true);
     }
 
@@ -377,7 +415,8 @@
         enCours = false;
         if (erreur is not null) return;
         message = $"{l.Saison.Libelle} : retour à la date calculée.";
-        await ChargerAsync();
+        await RechargerEnGardantAsync();
+        message = AvecResteNonEnregistre(message);
         await SaisonsPoste.ChargerAsync(forcer: true);
     }
 }

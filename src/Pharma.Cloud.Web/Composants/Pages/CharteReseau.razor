@@ -116,7 +116,7 @@
     private bool AttendreEncore => Lecture is { } l && LectureTable.Valeur(l, "signature_possible_le") is DateTime d && d.ToUniversalTime() > DateTime.UtcNow;
 
     private static string? Heure(object? valeur) => valeur is DateTime d
-        ? (d.Kind == DateTimeKind.Utc ? d.ToLocalTime() : d).ToString("HH:mm", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))
+        ? Pharma.Cloud.Web.Donnees.HeureAlger.Ecran(d).ToString("HH:mm", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))
         : null;
 
     protected override async Task OnInitializedAsync()

@@ -361,6 +361,9 @@ public static class DependencyInjection
         services.AddSingleton<Reseau.MemoireEtatZone>();
         services.AddScoped<Reseau.ConsulterEtatZone>();
         services.AddScoped<Reseau.ChercherZone>();
+        // Recherche en cascade dans tous les réseaux (« go cascade », script central 067) et lieux du référentiel pour le lieu préféré du patient
+        services.AddScoped<Reseau.ChercherCascade>();
+        services.AddScoped<Reseau.RechercherLieux>();
         // Pharmacies de garde (lot RSG, script central 063) : lecture au central gardée en mémoire (ticket, afficheur client, écran du poste), rappel de la veille
         services.AddSingleton<Gardes.MemoireGardes>();
         services.AddScoped<Gardes.ActualiserGardes>();

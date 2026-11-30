@@ -308,13 +308,33 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
         // 4. Dette diminuée (vente à crédit, ou remboursement retiré de la dette au choix du caissier) ; si elle a bougé entre-temps, on refuse
         if (a.ReductionDette > 0 && (a.PatientDetteId ?? patientId) is { } patient)
         {
-            await ReleveCredit.ContexteAsync(cx, tx, ReleveCredit.Annulation, a.VenteId, a.UtilisateurId, a.Poste,
-                $"{reference} : {a.Motif}{(a.AccordClient ? " (déduit de la dette avec l’accord du client)" : "")}", ct);
-            await using var cmd = new NpgsqlCommand("UPDATE patient SET solde_credit = solde_credit - $2 WHERE id = $1 AND solde_credit >= $2", cx, tx);
-            cmd.Parameters.AddWithValue(patient);
-            cmd.Parameters.AddWithValue(a.ReductionDette);
-            if (await cmd.ExecuteNonQueryAsync(ct) == 0)
-                throw new RegleMetierException("La dette du patient vient de changer : rechargez la vente avant d’annuler.");
+            // Vente payée dont l'argent à rendre est déduit des dettes (accord du client) : c'est un règlement de ses dettes, écrit comme
+            // « Encaisser une dette » (mouvement « remboursement », imputé sur les ventes à crédit les plus anciennes), comme le retour ;
+            // sinon le règlement serait perdu pour « déjà payé » des ventes à crédit (revue). Vente à crédit : dette de la vente annulée.
+            var restes = new List<(long, decimal)>();
+            if (a.AccordClient)
+            {
+                await using var lire = new NpgsqlCommand(
+                    "SELECT vente_id, reste FROM v_vente_credit WHERE patient_id = $1 AND reste > 0 ORDER BY date_vente, vente_id", cx, tx);
+                lire.Parameters.AddWithValue(patient);
+                await using var r = await lire.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct)) restes.Add((r.GetInt64(0), r.GetDecimal(1)));
+            }
+            if (a.AccordClient)
+                await ReleveCredit.ContexteAsync(cx, tx, ReleveCredit.Remboursement, null, a.UtilisateurId, a.Poste,
+                    $"Encaissement de dette ({reference}, sans argent : déduit du remboursement avec l’accord du client)", ct, a.SessionCaisseId);
+            else
+                await ReleveCredit.ContexteAsync(cx, tx, ReleveCredit.Annulation, a.VenteId, a.UtilisateurId, a.Poste, $"{reference} : {a.Motif}", ct);
+            await using (var cmd = new NpgsqlCommand("UPDATE patient SET solde_credit = solde_credit - $2 WHERE id = $1 AND solde_credit >= $2", cx, tx))
+            {
+                cmd.Parameters.AddWithValue(patient);
+                cmd.Parameters.AddWithValue(a.ReductionDette);
+                if (await cmd.ExecuteNonQueryAsync(ct) == 0)
+                    throw new RegleMetierException("La dette du patient vient de changer : rechargez la vente avant d’annuler.");
+            }
+            if (a.AccordClient)
+                foreach (var (vente, montant) in Pharma.Domain.Ventes.RegleReglementCredit.Imputer(a.ReductionDette, restes))
+                    await ReleveCredit.ImputerAsync(cx, tx, vente, montant, ct);
         }
 
         // 4 bis. Régularisation de part organisme (script 098) : jamais supprimée, passée à « annulée » (date, auteur, effet)
@@ -472,14 +492,19 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
             if (await cmd.ExecuteScalarAsync(ct) is not decimal reste || reste < montant)
                 throw new RegleMetierException("Une autre dette du patient vient de changer : rechargez la vente avant d’annuler.");
         }
-        await DiminuerDetteAsync(cx, tx, patient, imputations.Sum(i => i.Montant), a, texte, ct);
+        // Trop-payé déduit des autres dettes : un règlement de ces dettes (mouvement « remboursement », comme le retour), compté dans le
+        // « déjà payé » des ventes à crédit (revue) ; jamais une correction de la vente annulée
+        await DiminuerDetteAsync(cx, tx, patient, imputations.Sum(i => i.Montant), a, texte, ct, ReleveCredit.Remboursement);
         foreach (var (vente, montant) in imputations) await ReleveCredit.ImputerAsync(cx, tx, vente, montant, ct);
     }
 
     private static async Task DiminuerDetteAsync(NpgsqlConnection cx, NpgsqlTransaction tx, long patient, decimal montant, AnnulationAEcrire a, string texte,
-        CancellationToken ct)
+        CancellationToken ct, string type = ReleveCredit.Correction)
     {
-        await ReleveCredit.ContexteAsync(cx, tx, ReleveCredit.Correction, a.VenteId, a.UtilisateurId, a.Poste, texte, ct);
+        if (type == ReleveCredit.Remboursement)
+            await ReleveCredit.ContexteAsync(cx, tx, type, null, a.UtilisateurId, a.Poste, texte, ct, a.SessionCaisseId);
+        else
+            await ReleveCredit.ContexteAsync(cx, tx, type, a.VenteId, a.UtilisateurId, a.Poste, texte, ct);
         await using var cmd = new NpgsqlCommand("UPDATE patient SET solde_credit = solde_credit - $2 WHERE id = $1 AND solde_credit >= $2", cx, tx);
         cmd.Parameters.AddWithValue(patient);
         cmd.Parameters.AddWithValue(montant);

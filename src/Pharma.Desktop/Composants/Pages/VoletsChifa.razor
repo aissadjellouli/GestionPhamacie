@@ -313,14 +313,18 @@
         return ChargerAsync(1, taille);
     }
 
+    // Revue n° 85 : seule la réponse de la dernière demande s'affiche (recherche à la frappe : une réponse plus ancienne peut arriver après)
+    private int demandeListe;
+
     private async Task ChargerAsync(int numero, int t)
     {
+        var demande = ++demandeListe;
         enCours = true;
         taille = t;
         var q = recherche.Trim() == "" ? null : recherche.Trim();
-        if (onglet == "attente") (attente, erreur) = await Api.VentesAttenteVoletAsync(q, numero, t);
-        else if (onglet == "ecart") (ecarts, erreur) = await Api.VoletsAvecEcartAsync(q, numero, t);
-        else if (onglet == "retours") (retours, erreur) = await Api.RetoursACorrigerChifaAsync(q, etatRetours, numero, t);
+        if (onglet == "attente") { var r = await Api.VentesAttenteVoletAsync(q, numero, t); if (demande == demandeListe) (attente, erreur) = r; }
+        else if (onglet == "ecart") { var r = await Api.VoletsAvecEcartAsync(q, numero, t); if (demande == demandeListe) (ecarts, erreur) = r; }
+        else if (onglet == "retours") { var r = await Api.RetoursACorrigerChifaAsync(q, etatRetours, numero, t); if (demande == demandeListe) (retours, erreur) = r; }
         else
         {
             if (centres.Count == 0)
@@ -328,9 +332,10 @@
                 var (c, _) = await Api.CentresPayeursAsync(null, null, null, 1, 200);
                 centres = c?.Lignes.ToList() ?? [];
             }
-            (ventes, erreur) = await Api.VentesChifaAsync(q, centreId, onglet == "exclues" ? "oui" : "non", numero, t);
+            var r = await Api.VentesChifaAsync(q, centreId, onglet == "exclues" ? "oui" : "non", numero, t);
+            if (demande == demandeListe) (ventes, erreur) = r;
         }
-        enCours = false;
+        if (demande == demandeListe) enCours = false;
     }
 
     /// <summary>« Rembourser » : la caisse s'ouvre avec la sortie « Remboursement d'un client » pré-remplie et liée à la régularisation.</summary>

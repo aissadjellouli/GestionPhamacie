@@ -171,8 +171,9 @@ public static class ControlePosteJeton
         {
             if (PorteeConnexion.PosteDiffere(ctx))
             {
-                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-                await ctx.Response.WriteAsJsonAsync(new ErreurDto("Cette connexion a été ouverte sur un autre poste : reconnectez-vous sur ce poste."));
+                // Revue n° 109 : refus de sécurité en ProblemDetails
+                await Results.Problem(title: "Connexion d'un autre poste", detail: "Cette connexion a été ouverte sur un autre poste : reconnectez-vous sur ce poste.",
+                    statusCode: StatusCodes.Status403Forbidden).ExecuteAsync(ctx);
                 return;
             }
             await suite();

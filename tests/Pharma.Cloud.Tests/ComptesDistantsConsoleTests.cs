@@ -123,7 +123,7 @@ public class ComptesDistantsConsoleTests
         Assert.Contains("n'est pas un compte titulaire", sortie.ToString());
         Assert.Equal(1, await ComptesDistantsAdministration.ExecuterAsync(db, ["--code-rattachement", "titulaire.console", Guid.NewGuid().ToString(), "--auteur", "A"], new StringWriter()));
 
-        // Tests SQL des écrans (transaction annulée) sur la même base : 030 à 066
+        // Tests SQL des écrans (transaction annulée) sur la même base : 030 à 069
         foreach (var t in new[] { "030_comptes_distants_tests.sql", "031_ecrans_editeur_tests.sql", "032_ecrans_titulaire_tests.sql", "033_code_rattachement_poste_tests.sql",
                      "034_titulaire_multi_officines_ordres_tests.sql", "035_reglages_communs_titulaire_tests.sql",
                      "036_lignes_absentes_ecrans_tests.sql", "037_envoi_codes_reglage_tests.sql",
@@ -138,7 +138,9 @@ public class ComptesDistantsConsoleTests
                      "058_reseau_corrections_groupe_entraide_tests.sql",
                      "059_reseau_corrections_votes_plaintes_tests.sql", "060_reseau_groupe_confirme_faute_grave_tests.sql",
                      "061_reseau_poste_mes_reseaux_tests.sql", "062_reseau_rs4_zone_entraide_tests.sql",
-                     "063_pharmacies_de_garde_tests.sql", "064_gardes_import_liste_officielle_tests.sql", "065_code_autre_action_tests.sql", "066_reseau_exceptions_poste_tests.sql" })
+                     "063_pharmacies_de_garde_tests.sql", "064_gardes_import_liste_officielle_tests.sql", "065_code_autre_action_tests.sql", "066_reseau_exceptions_poste_tests.sql",
+                     "067_reseau_recherche_cascade_tests.sql", "068_reseau_recherche_detenteurs_tests.sql",
+                     "069_reseau_journal_consultations_tests.sql" })
             base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "tests", t));
     }
 

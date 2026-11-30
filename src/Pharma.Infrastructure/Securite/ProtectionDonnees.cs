@@ -74,6 +74,43 @@ public static class FichiersProteges
 {
     public static void Restreindre(string fichier) => Restreindre(fichier, null);
 
+    /// <summary>
+    /// Revue n° 48 : crée le fichier (temporaire, « .partiel ») DIRECTEMENT avec ses droits restreints et ce processus pour propriétaire, jamais
+    /// avec les droits hérités du dossier ; un fichier de même nom déjà présent (reste d'un essai, ou déposé par un autre compte) est supprimé
+    /// d'abord, jamais réutilisé (suppression refusée : erreur, rien n'est écrit). En cas d'erreur (compte lecteur inconnu…), le fichier
+    /// créé est supprimé : aucun « .partiel » ne reste sur le disque. Hors Windows : créé en lecture et écriture pour le seul compte de l'API.
+    /// </summary>
+    public static void CreerProtege(string fichier, byte[] contenu, IEnumerable<string>? lecteursSupplementaires = null)
+    {
+        if (File.Exists(fichier)) File.Delete(fichier);
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var droits = CompteSuperAdminFichier.DroitsRestreints(lecteursSupplementaires);
+                droits.SetOwner(System.Security.Principal.WindowsIdentity.GetCurrent().User!);
+                using var f = System.IO.FileSystemAclExtensions.Create(new FileInfo(fichier), FileMode.CreateNew,
+                    System.Security.AccessControl.FileSystemRights.FullControl, FileShare.None, 4096, FileOptions.None, droits);
+                f.Write(contenu);
+            }
+            else
+            {
+                using var f = new FileStream(fichier, new FileStreamOptions
+                {
+                    Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None,
+                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+                });
+                f.Write(contenu);
+            }
+        }
+        catch
+        {
+            try { if (File.Exists(fichier)) File.Delete(fichier); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* rien de plus à faire : l'erreur d'origine remonte */ }
+            throw;
+        }
+    }
+
     /// <summary>Droits d'origine, plus la lecture pour les comptes Windows donnés (compte du service de l'API : « NT SERVICE\... »). Sans effet hors Windows.</summary>
     public static void Restreindre(string fichier, IEnumerable<string>? lecteursSupplementaires)
     {

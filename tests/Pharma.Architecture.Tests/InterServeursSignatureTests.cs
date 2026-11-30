@@ -374,11 +374,11 @@ public class InterServeursSignatureTests
             Assert.False(banc.RouteAppelee);
         }
         var client = new ClientInterServeurs(new FabriqueHttp(_ => throw new InvalidOperationException("aucun appel attendu")), null,
-            new ConfigurationBuilder().Build(), NullLogger<ClientInterServeurs>.Instance);
+            ReglagesSecondServeur.Options(new ConfigurationBuilder().Build()), NullLogger<ClientInterServeurs>.Instance);
         Assert.False(client.Disponible);
         Assert.Equal(IssueInterServeurs.NonDeclare, (await client.LireEtatAutreAsync(default)).Issue);
         var services = new ServiceCollection().BuildServiceProvider();
-        var tache = new SurveillanceInterServeurs(services, new ConfigurationBuilder().Build(), new SuiviCleJetons(), NullLogger<SurveillanceInterServeurs>.Instance);
+        var tache = new SurveillanceInterServeurs(services, ReglagesSecondServeur.Options(new ConfigurationBuilder().Build()), new SuiviCleJetons(), NullLogger<SurveillanceInterServeurs>.Instance);
         await tache.StartAsync(default);
         await tache.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(VerdictCleJetons.Inconnu, new SuiviCleJetons().Verdict);
@@ -420,7 +420,7 @@ public class InterServeursSignatureTests
             var etat = $"{{\"serveur\":\"SERVEUR2\",\"role\":\"veille\",\"timeline\":3,\"enRecovery\":true,\"versionApi\":\"1.0\",\"empreinteJeton\":\"{distant.EmpreinteJeton}\"}}";
             return Task.FromResult(repondre is null ? Signee(distant, 200, nonce, etat) : repondre(distant, nonce));
         });
-        return new ClientInterServeurs(fabrique, local, Config(), NullLogger<ClientInterServeurs>.Instance);
+        return new ClientInterServeurs(fabrique, local, ReglagesSecondServeur.Options(Config()), NullLogger<ClientInterServeurs>.Instance);
     }
 
     private static HttpResponseMessage Signee(SignatureInterServeurs s, int statut, string nonce, string corps)
@@ -491,7 +491,7 @@ public class InterServeursSignatureTests
         Assert.Equal(IssueInterServeurs.Refuse, etat.Issue);
         Assert.Equal(VerdictCleJetons.Different, SurveillanceInterServeurs.Verdict(etat, false));
 
-        var injoignable = new ClientInterServeurs(new FabriqueHttp(_ => throw new HttpRequestException("réseau")), new SignatureInterServeurs(Cle, "S1"), Config(),
+        var injoignable = new ClientInterServeurs(new FabriqueHttp(_ => throw new HttpRequestException("réseau")), new SignatureInterServeurs(Cle, "S1"), ReglagesSecondServeur.Options(Config()),
             NullLogger<ClientInterServeurs>.Instance);
         var e2 = await injoignable.LireEtatAutreAsync(default);
         Assert.Equal(IssueInterServeurs.Injoignable, e2.Issue);
@@ -507,7 +507,7 @@ public class InterServeursSignatureTests
         {
             cts.Cancel();
             throw new TaskCanceledException();
-        }), new SignatureInterServeurs(Cle, "S1"), Config(), NullLogger<ClientInterServeurs>.Instance);
+        }), new SignatureInterServeurs(Cle, "S1"), ReglagesSecondServeur.Options(Config()), NullLogger<ClientInterServeurs>.Instance);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => annule.LireEtatAutreAsync(cts.Token));
     }
 

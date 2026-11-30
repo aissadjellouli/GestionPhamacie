@@ -178,6 +178,20 @@ public class RegistreRenforceTests
         Assert.Contains("sceau n° 1 du mois 11/2026", await ScellerRegistreMensuel.TexteSceauAsync(integrite, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)));
     }
 
+    [Fact]
+    public async Task Revue92_un_mois_sans_passage_est_rattrape()
+    {
+        var integrite = new IntegriteFactice();
+        var sceller = new ScellerRegistreMensuel(integrite, new ScellerJournal(integrite, new Scelleur(), new HorlogeFixe(new DateOnly(2027, 3, 1))));
+        Assert.NotNull(await sceller.ExecuterAsync(new DateOnly(2026, 12, 1)));   // novembre scellé
+        // Serveur éteint de fin décembre à début mars : décembre, janvier et février sont scellés au premier passage de mars
+        var s = await sceller.ExecuterAsync(new DateOnly(2027, 3, 1));
+        Assert.Equal(new DateOnly(2027, 2, 1), s!.PeriodeDu);
+        var mois = (await integrite.SceauxAsync(ConcordanceRegistre.Journal)).Select(x => x.PeriodeDu).ToList();
+        Assert.Equal([new DateOnly(2026, 11, 1), new DateOnly(2026, 12, 1), new DateOnly(2027, 1, 1), new DateOnly(2027, 2, 1)], mois.Order());
+        Assert.Null(await sceller.ExecuterAsync(new DateOnly(2027, 3, 2)));
+    }
+
     // ---- Doublures ----
 
     private sealed class RepertoireEnPanne : IRepertoireOrdonnancesConnecteur

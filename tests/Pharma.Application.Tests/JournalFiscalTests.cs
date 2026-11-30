@@ -140,14 +140,32 @@ public class JournalFiscalTests
         var archives = new ArchivesFactices();
         var horloge = new Horloge();
         var cloture = new ScellerClotureCaisse(new ScellerJournal(integrite, new Scelleur(), horloge), fiscal, new SessionsFactices(), pdf, archives,
-            integrite, new PharmacieFactice(), horloge);
+            integrite, new PharmacieFactice());
         return (integrite, fiscal, pdf, archives, cloture);
     }
 
-    private sealed class Horloge : IHorloge
+    private sealed class Horloge(TimeSpan decalage = default) : IHorloge
     {
-        public DateTime MaintenantUtc => Maintenant;
-        public DateOnly Aujourdhui => DateOnly.FromDateTime(Maintenant);
+        public DateTime MaintenantUtc => Maintenant + decalage;
+        public DateOnly Aujourdhui => DateOnly.FromDateTime(Maintenant + decalage);
+    }
+
+    [Fact]
+    public async Task Cloture_scellee_en_rattrapage_couvre_la_periode_jusqu_a_la_fermeture_de_la_caisse()
+    {
+        // Revue : scellée 3 jours plus tard, la clôture ne doit ni couvrir les ventes des jours suivants ni être rangée à la mauvaise date
+        var integrite = new IntegriteFactice();
+        var fiscal = new FiscalFactice();
+        var archives = new ArchivesFactices();
+        var horloge = new Horloge(TimeSpan.FromDays(3));
+        var cloture = new ScellerClotureCaisse(new ScellerJournal(integrite, new Scelleur(), horloge), fiscal, new SessionsFactices(), new PdfFactice(), archives,
+            integrite, new PharmacieFactice());
+
+        await cloture.ExecuterAsync(7, 3);
+
+        var fermee = DateOnly.FromDateTime(Maintenant.ToLocalTime());
+        Assert.Equal(fermee, Assert.Single(fiscal.Clotures).Au);
+        Assert.Contains($"_{fermee:yyyyMMdd}_7.pdf", Assert.Single(archives.Fichiers));
     }
 
     private sealed class Scelleur : IScelleurIntegrite

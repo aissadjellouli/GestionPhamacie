@@ -62,6 +62,21 @@ public class ReglementsTests
     }
 
     [Fact]
+    public async Task Complement_du_tiroir_jamais_plus_que_ce_qu_il_contient()
+    {
+        // Revue : fond de 100 DA + 50 DA de ventes en espèces ; 200 DA pris dans le tiroir : refusé, rien n'est écrit
+        var stock = new ReglementsEnMemoire(Grossiste);
+        var sessions = new SessionsEnMemoire
+        {
+            Especes = 50, Ouverte = new() { Id = 1, UtilisateurId = 5, FondCaisse = 100, Poste = "Caisse 1", OuvertePar = "Vendeur A" }
+        };
+        var refus = await Assert.ThrowsAsync<RegleMetierException>(() =>
+            Cas(stock, sessions: sessions).ExecuterAsync(4, null, 500, "especes", null, null, null, 200, null, [new(10, 500)], 1, "Caisse 1"));
+        Assert.Equal("tiroir", refus.Champ);
+        Assert.Null(stock.Ecrit);
+    }
+
+    [Fact]
     public async Task Complement_du_tiroir_rattache_a_la_caisse_ouverte_du_poste()
     {
         var stock = new ReglementsEnMemoire(Grossiste);

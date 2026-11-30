@@ -25,7 +25,9 @@ public static class SuperAdminSecurite
         {
             var http = ctx.HttpContext;
             if (http.User.IdentifiantSuperAdmin() is not { } identifiant)
-                return Results.Json(new Pharma.Shared.ErreurDto("Réservé au super admin : connectez-vous avec le compte super admin."), statusCode: StatusCodes.Status403Forbidden);
+                // Revue n° 109 : refus de sécurité en ProblemDetails
+                return Results.Problem(title: "Réservé au super admin", detail: "Réservé au super admin : connectez-vous avec le compte super admin.",
+                    statusCode: StatusCodes.Status403Forbidden);
             http.RequestServices.GetRequiredService<SuperAdminCourant>().Identifiant = identifiant;
             return await next(ctx);
         });

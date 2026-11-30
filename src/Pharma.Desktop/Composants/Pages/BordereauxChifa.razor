@@ -338,7 +338,7 @@
                     <div class="champ"><label for="rj-texte" class="requis">Précisez</label><input id="rj-texte" data-champ="motif_texte" maxlength="200" @bind="rejetTexte" @bind:event="oninput" /></div>
                 }
                 <div class="champ" style="max-width: 240px"><label for="rj-montant" class="requis">Montant rejeté (DA)</label>
-                    <input id="rj-montant" data-champ="montant_rejete" type="number" min="0.01" step="0.01" max="@rj.Ligne.PartOrganisme" @bind="rejetMontant" /></div>
+                    <input id="rj-montant" data-champ="montant_rejete" type="number" min="0.01" step="0.01" max="@rj.Ligne.PartOrganisme.ToString(System.Globalization.CultureInfo.InvariantCulture)" @bind="rejetMontant" /></div>
             }
             <fieldset class="champ" style="border: 0; padding: 0; margin: 0">
                 <legend class="etiquette-champ" data-champ="suite">Suite@(rj.Traiter ? "" : " (facultative : à choisir plus tard)")</legend>
@@ -524,10 +524,19 @@
     {
         if (fiche is not { } f) return;
         var q = rechercheAjout.Trim() == "" ? null : rechercheAjout.Trim();
+        // Seule la réponse de la dernière demande s'affiche (revue : une réponse plus ancienne arrivée après montrait une autre liste)
+        var demande = ++demandeAjout;
         // Centre du bordereau : ses ventes et celles sans centre (le centre du bordereau leur est donné au rattachement)
-        (candidats, erreurFenetre) = await Api.VentesADeposerAsync(f.Bordereau.OrganismeId, CentreAjout, q, retardAjout, numero, tailleAjout,
+        var reponse = await Api.VentesADeposerAsync(f.Bordereau.OrganismeId, CentreAjout, q, retardAjout, numero, tailleAjout,
             sansCentre: CentreAjout is not null);
+        if (demande != demandeAjout) return;
+        (candidats, erreurFenetre) = reponse;
+        rechercheAjoutAffichee = q;
     }
+
+    private int demandeAjout;
+    /// <summary>Recherche de la liste affichée : « Ajouter toutes » ajoute exactement ce qui est affiché.</summary>
+    private string? rechercheAjoutAffichee;
 
     private void Cocher(long id, ChangeEventArgs e) { if (e.Value is true) coches.Add(id); else coches.Remove(id); }
 
@@ -540,7 +549,7 @@
     {
         if (fiche is not { } f) return;
         enCours = true;
-        var q = rechercheAjout.Trim() == "" ? null : rechercheAjout.Trim();
+        var q = rechercheAjoutAffichee;
         // « Toutes » : le serveur reprend le filtre (organisme et centre du bordereau, ventes sans centre comprises)
         var (n, e) = await Api.AjouterVentesBordereauAsync(f.Bordereau.Id, toutes
             ? new AjoutVentesBordereauRequete(null, new FiltreVentesADeposerDto(CentreAjout, q, retardAjout))

@@ -187,6 +187,7 @@ public partial class PostesAutorisesTests
         Assert.Equal(
         [
             "/api/auth/connexion", "/api/auth/mot-de-passe", "/api/auth/permissions", "/api/auth/affichage",
+            "/api/auth/deconnexion",   // revue : le jeton « Administration seulement » se révoque par la déconnexion
             "/api/admin/postes", "/api/offre", "/api/admin/pharmacie", "/api/pharmacie", "/api/admin/organismes", "/api/medecins", "/api/wilayas",
             "/api/suggestions/specialite_medecin",
             "/api/admin/utilisateurs", "/api/admin/droits", "/api/admin/notifications", "/api/parametres/formulaire-sms",

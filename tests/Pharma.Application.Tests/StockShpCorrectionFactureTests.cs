@@ -76,6 +76,8 @@ public class StockShpCorrectionFactureTests
     [Theory]
     [InlineData("13/27")]
     [InlineData("00/27")]
+    [InlineData("99999999999/27")]          // revue : débordait (OverflowException) au lieu d'être illisible
+    [InlineData("01/99999999999/2027")]
     [InlineData("31/02/2027")]
     [InlineData("ab/cd")]
     [InlineData("2027")]

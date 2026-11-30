@@ -12,7 +12,8 @@ namespace Pharma.Cloud.Tests;
 public class RejeuScriptsCentrauxTests
 {
     /// <summary>
-    /// Empreinte de l'état : fonctions (md5 de la définition), déclencheurs (table, nom, fonction appelée ; partitions de lot_recu exclues),
+    /// Empreinte de l'état : fonctions (md5 de la définition), déclencheurs (table, nom, fonction appelée ; partitions de lot_recu et, depuis le
+    /// script 069, partitions quotidiennes du journal reseau_consultation_detail exclues : leur liste suit la date du jour),
     /// contraintes (md5 de la définition), droits d'exécution des fonctions (dont ceux des écrans, scripts 030 à 032, rôle pharma_cloud_ecrans)
     /// et droits par colonnes (script 029, rôle pharma_cloud_etat).
     /// </summary>
@@ -20,12 +21,12 @@ public class RejeuScriptsCentrauxTests
         SELECT 'f', p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid)) FROM pg_proc p
           WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p')
         UNION ALL SELECT 't', t.tgrelid::regclass::text || '.' || t.tgname, t.tgfoid::regproc::text FROM pg_trigger t
-          WHERE NOT t.tgisinternal AND t.tgrelid::regclass::text !~ '^lot_recu_'
+          WHERE NOT t.tgisinternal AND t.tgrelid::regclass::text !~ '^(lot_recu_|reseau_consultation_detail_)'
         UNION ALL SELECT 'c', conrelid::regclass::text || '.' || conname, md5(pg_get_constraintdef(oid)) FROM pg_constraint
-          WHERE connamespace = 'public'::regnamespace AND conrelid::regclass::text !~ '^lot_recu_'
+          WHERE connamespace = 'public'::regnamespace AND conrelid::regclass::text !~ '^(lot_recu_|reseau_consultation_detail_)'
         UNION ALL SELECT 'a', p.oid::regprocedure::text, coalesce(p.proacl::text, '') FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
         UNION ALL SELECT 'g', a.attrelid::regclass::text || '.' || a.attname, a.attacl::text FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
-          WHERE c.relnamespace = 'public'::regnamespace AND a.attacl IS NOT NULL AND c.relname !~ '^lot_recu_'
+          WHERE c.relnamespace = 'public'::regnamespace AND a.attacl IS NOT NULL AND c.relname !~ '^(lot_recu_|reseau_consultation_detail_)'
         ORDER BY 1, 2, 3
         """;
 
@@ -83,17 +84,74 @@ public class RejeuScriptsCentrauxTests
         }
     }
 
+    [FactBaseCentrale]
+    public async Task Rejouer_seul_012_022_023_ou_027_apres_le_070_garde_la_reprise_a_l_ancre_de_conservation()
+    {
+        // Script 070 (2026-11-30) : redéfinit des fonctions de 012, 022, 023 et 027 ; leurs gardes de rejeu (marqueur cloud_journal_ancre) les gardent
+        using var base_ = BaseCentraleJetable.Creer();
+        Assert.NotNull(base_);
+        await using var db = NpgsqlDataSource.Create(base_.Connexion);
+        var ct = CancellationToken.None;
+        var avant = await Lire(db, ct);
+        foreach (var nom in new[] { "012_verification_integrite_central.sql", "022_integrite_restauration_tables.sql", "023_integrite_verification_branches.sql",
+                                    "027_depart_effacement_elements_techniques.sql" })
+        {
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            var apres = await Lire(db, ct);
+            var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
+            Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
+        }
+        await using var cmd = db.CreateCommand("""
+            SELECT pg_get_functiondef('cloud_integrite_verifier_chaine_lineaire(text, text, boolean, interval)'::regprocedure) LIKE '%cloud_journal_ancre_de%'
+               AND pg_get_functiondef('cloud_integrite_ajout_seul()'::regprocedure) LIKE '%cloud_journal_purge_permise%'
+               AND pg_get_functiondef('cloud_integrite_verifier_tickets(boolean, interval)'::regprocedure) LIKE '%cloud_journal_ancre%'
+               AND 'cloud_journal_ancre' = ANY (cloud_effacement_tables_techniques())
+            """);
+        Assert.Equal(true, await cmd.ExecuteScalarAsync(ct));
+    }
+
+    [FactBaseCentrale]
+    public async Task Rejouer_seul_020_024_027_ou_070_apres_le_071_garde_les_definitions_de_conservation_des_tables_miroir()
+    {
+        // Script 071 (2026-11-30) : redéfinit des fonctions de 020, 024 et 070 ; leurs gardes de rejeu (marqueur cloud_miroir_ancre) les gardent
+        using var base_ = BaseCentraleJetable.Creer();
+        Assert.NotNull(base_);
+        await using var db = NpgsqlDataSource.Create(base_.Connexion);
+        var ct = CancellationToken.None;
+        var avant = await Lire(db, ct);
+        foreach (var nom in new[] { "020_restauration_officine_archive.sql", "024_dernier_ticket_officine.sql", "027_depart_effacement_elements_techniques.sql",
+                                    "070_conservation_journaux_chaines.sql", "012_verification_integrite_central.sql" })
+        {
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            var apres = await Lire(db, ct);
+            var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
+            Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
+        }
+        await using var cmd = db.CreateCommand("""
+            SELECT pg_get_functiondef('cloud_maximums_officine()'::regprocedure) LIKE '%cloud_miroir_ancre%'
+               AND pg_get_functiondef('cloud_dernier_ticket()'::regprocedure) LIKE '%cloud_miroir_ancre%'
+               AND pg_get_functiondef('cloud_integrite_verifier_tickets(boolean, interval)'::regprocedure) LIKE '%cloud_miroir_ancre%'
+               AND pg_get_functiondef('cloud_journal_purger_audit(uuid, timestamptz, integer)'::regprocedure) ~ 'set_config\(''cloud\.journal_purge''.*DELETE FROM journal_audit'
+               AND 'cloud_miroir_ancre' = ANY (cloud_effacement_tables_techniques())
+            """);
+        Assert.Equal(true, await cmd.ExecuteScalarAsync(ct));
+    }
+
     [Fact]
     public async Task Retour_du_062_seul_retire_rs4_puis_le_repassage_redonne_le_meme_etat()
     {
         // RS4 : le retour 062 supprime l'interrupteur, les fonctions de recherche et rend les anciennes définitions (053, 058, 059), puis le 062 repasse.
         // Les retours se lancent du dernier au premier : le 066 (exceptions par réseau, qui redéfinit des fonctions du 062) est d'abord retiré, puis repassé.
+        // Le 069 (journal découpé par jour) passe en premier : il redonne la table reseau_consultation classique que le retour 062 modifie.
         using var base_ = BaseCentraleJetable.Creer();
         if (base_ is null) return;
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
         var cloud = Path.Combine(Depot.Racine(), "database", "cloud");
+        base_.Rejouer(Path.Combine(cloud, "retour", "069_reseau_journal_consultations_retour.sql"));
+        base_.Rejouer(Path.Combine(cloud, "retour", "068_reseau_recherche_detenteurs_retour.sql"));
+        base_.Rejouer(Path.Combine(cloud, "retour", "067_reseau_recherche_cascade_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "066_reseau_exceptions_poste_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "062_reseau_rs4_zone_entraide_retour.sql"));
         await using (var cmd = db.CreateCommand("""
@@ -105,6 +163,9 @@ public class RejeuScriptsCentrauxTests
             Assert.True((bool)(await cmd.ExecuteScalarAsync(ct))!, "après le retour 062 : RS4 retiré, anciennes définitions de retour");
         base_.Rejouer(Path.Combine(cloud, "062_reseau_rs4_zone_entraide.sql"));
         base_.Rejouer(Path.Combine(cloud, "066_reseau_exceptions_poste.sql"));
+        base_.Rejouer(Path.Combine(cloud, "067_reseau_recherche_cascade.sql"));
+        base_.Rejouer(Path.Combine(cloud, "068_reseau_recherche_detenteurs.sql"));
+        base_.Rejouer(Path.Combine(cloud, "069_reseau_journal_consultations.sql"));
         var apres = await Lire(db, ct);
         var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
         Assert.True(ecarts.Count == 0, "Écarts après retour 062 et repassage : " + string.Join(" | ", ecarts));

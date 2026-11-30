@@ -16,11 +16,15 @@ public sealed record RemboursementRetour(decimal DetteVenteDiminuee, decimal Reg
 
 /// <summary>
 /// Retenue de la régularisation « rendu au patient » des boîtes rendues (script 159) : SurArgent (retenue sur l'argent payé que le retour
-/// rend), SurAvoir (retenue sur l'avoir recrédité), Dette (reste non couvert, ajouté à la dette du patient).
+/// rend), SurAvoir (retenue sur l'avoir recrédité), Dette (reste non couvert, ajouté à la dette du patient), SurDette (vente à crédit,
+/// correctif de la revue n° 2 : retenue imputée d'abord sur la part de dette que le retour diminuerait, qui baisse d'autant).
 /// </summary>
-public sealed record RetenueRetour(decimal SurArgent, decimal SurAvoir, decimal Dette)
+public sealed record RetenueRetour(decimal SurArgent, decimal SurAvoir, decimal Dette, decimal SurDette = 0)
 {
-    public decimal Total => SurArgent + SurAvoir + Dette;
+    public decimal Total => SurDette + SurArgent + SurAvoir + Dette;
+
+    /// <summary>Part de la retenue couverte par le retour lui-même (dette diminuée, argent, avoir), hors dette ajoutée.</summary>
+    public decimal Couverte => SurDette + SurArgent + SurAvoir;
 }
 
 /// <summary>
@@ -176,24 +180,29 @@ public static class RegleRetour
     /// AVANT la règle des dettes (<see cref="Rembourser"/>) : d'abord sur l'argent qu'il a payé et que le retour lui rendrait, puis sur
     /// l'avoir recrédité. Le reste non couvert devient une dette du patient (relevé, journal), seulement après l'alerte au vendeur
     /// (<paramref name="detteConfirmee"/>). Vente sans patient : aucune dette possible, le retour est refusé (jamais de perte non tracée).
+    /// Vente à crédit (correctif de la revue n° 2, validé par le titulaire le 2026-11-30) : la retenue s'impute d'abord sur la part de dette
+    /// que le retour diminuerait (<paramref name="detteDiminuee"/>, qui baisse d'autant), puis sur l'argent, puis sur l'avoir.
     /// </summary>
     /// <param name="argentPaye">Argent réellement payé que le retour rendrait (hors dette diminuée d'une vente à crédit, hors avoir).</param>
     /// <param name="avoirRecredite">Avoir que le retour recréditerait (vente payée en partie par avoir).</param>
-    public static RetenueRetour Retenir(decimal retenue, decimal argentPaye, decimal avoirRecredite, bool patientConnu, bool detteConfirmee)
+    /// <param name="detteDiminuee">Vente à crédit : part de la dette que le retour diminuerait (calculée par RemboursementCredit).</param>
+    public static RetenueRetour Retenir(decimal retenue, decimal argentPaye, decimal avoirRecredite, bool patientConnu, bool detteConfirmee,
+        decimal detteDiminuee = 0)
     {
         var r = Math.Max(retenue, 0);
-        var surArgent = Math.Min(r, Math.Max(argentPaye, 0));
-        var surAvoir = Math.Min(r - surArgent, Math.Max(avoirRecredite, 0));
-        var dette = r - surArgent - surAvoir;
+        var surDette = Math.Min(r, Math.Max(detteDiminuee, 0));
+        var surArgent = Math.Min(r - surDette, Math.Max(argentPaye, 0));
+        var surAvoir = Math.Min(r - surDette - surArgent, Math.Max(avoirRecredite, 0));
+        var dette = r - surDette - surArgent - surAvoir;
         if (dette > 0 && !patientConnu)
             throw new RegleMetierException(
                 $"Vente sans patient : {dette:N2} DA déjà rendus au rattachement du volet Chifa ne sont pas couverts par ce retour et ne peuvent devenir la dette de personne. Retour impossible dans le logiciel : voyez le titulaire.",
                 "dette_retenue");
         if (dette > 0 && !detteConfirmee)
             throw new RegleMetierException(
-                $"Le patient a déjà reçu {r:N2} DA pour ces boîtes au rattachement du volet Chifa : le retour n’en couvre que {surArgent + surAvoir:N2} DA, {dette:N2} DA seront ajoutés à sa dette. Prévenez-le, puis confirmez.",
+                $"Le patient a déjà reçu {r:N2} DA pour ces boîtes au rattachement du volet Chifa : le retour n’en couvre que {surDette + surArgent + surAvoir:N2} DA, {dette:N2} DA seront ajoutés à sa dette. Prévenez-le, puis confirmez.",
                 "dette_retenue");
-        return new RetenueRetour(surArgent, surAvoir, dette);
+        return new RetenueRetour(surArgent, surAvoir, dette, surDette);
     }
 
     public static DestinationRetour Destination(string? code) => code switch

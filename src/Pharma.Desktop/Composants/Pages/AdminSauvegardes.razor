@@ -200,6 +200,9 @@
         await ChargerAsync();
     }
 
+    /// <summary>Dossier enregistré sur le serveur (celui de « Sauvegarder maintenant »).</summary>
+    private string? dossierEnregistre;
+
     private async Task ChargerAsync()
     {
         var (etat, e) = await Api.SauvegardesAsync();
@@ -207,6 +210,7 @@
         r = new Reglages { Actif = etat!.Reglages.Actif, Dossier = etat.Reglages.Dossier, Heure = etat.Reglages.Heure, Conservation = etat.Reglages.Conservation,
             RetentionGedJours = etat.Reglages.RetentionGedJours, NettoyageGedAnnees = etat.Reglages.NettoyageGedAnnees,
             AlerteSansDisqueJours = etat.Reglages.AlerteSansDisqueJours };
+        dossierEnregistre = etat.Reglages.Dossier;
         (derniereReussie, sansDisqueEnRetard, alerteSansDisqueEnregistree) = (etat.DerniereReussie, etat.SansDisqueEnRetard, etat.Reglages.AlerteSansDisqueJours);
         (retentionParDefaut, dossierGed) = (etat.Reglages.RetentionGedParDefaut, etat.Reglages.DossierGed);
         derniere = etat.Reglages.DerniereExecution;
@@ -287,6 +291,12 @@
             try { await champDossier.FocusAsync(); } catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
             return;
         }
+        // Le serveur sauvegarde dans le dossier ENREGISTRÉ (revue) : un dossier tapé mais pas enregistré serait ignoré puis effacé de l'écran
+        if (!string.Equals(r!.Dossier?.Trim(), dossierEnregistre?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            (erreur, message) = ("Enregistrez d’abord le nouveau dossier (bouton « Enregistrer »), puis lancez la sauvegarde.", null);
+            return;
+        }
         controleLancer = false;
         await LancerSauvegardeAsync();
     }
@@ -295,8 +305,11 @@
     {
         var (res, e) = await Api.LancerSauvegardeAsync();
         if (e is not null) return e;
+        // Saisie gardée après un échec (règle de la saisie gardée) : réglages affichés remis tels quels après la relecture du journal
+        var saisie = r;
         await ChargerAsync();
-        if (res!.Statut == "reussie") message = res.Message;
+        if (res!.Statut != "reussie") r = saisie;
+        if (res.Statut == "reussie") message = res.Message;
         else return res.Message + " Le titulaire est prévenu.";
         return null;
     });

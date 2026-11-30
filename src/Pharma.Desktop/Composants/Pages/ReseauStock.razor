@@ -9,7 +9,11 @@
    l'officine. Tout passe par le serveur central (pack G) ; central injoignable : dernière réponse gardée, avec son heure. Droit
    « reseau.consulter ». Jamais de prix d'achat, fournisseur, vente, patient ni médecin. Écran fixe.
    Lot RS4 (script central 062) : rubrique « Dans mes réseaux » (réseaux par défaut et d'entraide, réponse oui/non) et bon d'orientation sans
-   donnée du patient ; DÉSACTIVÉE par l'interrupteur « RS4 activé » de l'éditeur (central) : tant qu'il est faux, rien de RS4 n'est affiché. *@
+   donnée du patient ; DÉSACTIVÉE par l'interrupteur « RS4 activé » de l'éditeur (central) : tant qu'il est faux, rien de RS4 n'est affiché.
+   « Go cascade » (2026-11-30, script central 067) : dans « Dans mes réseaux », « Tous mes réseaux (en cascade) » est présélectionné : une seule
+   recherche, groupe → réseaux privés → commune → daïra → wilaya → région → national, une officine interrogée une seule fois ; lieu souhaité par
+   le patient facultatif (commune, daïra ou wilaya, jamais rattaché au patient) ; « Élargir » au lieu plus large sans réinterroger ; niveaux
+   non interrogés dits en clair. *@
 <div class="page page-serree avec-menu">
     <NavDomaine Libelle="Écrans du stock" />
     <div class="contenu-rubrique">
@@ -33,15 +37,15 @@
         {
             <div class="erreur" role="alert">Le droit « Chercher dans le stock du réseau » est nécessaire pour cet écran.</div>
         }
-        else if (rubrique == "zone" && bon is not null && zoneResultat is { } zb)
+        else if (rubrique == "zone" && bon is not null)
         {
             <section class="panneau bon-orientation" aria-labelledby="t-bon">
                 <h2 id="t-bon">Bon d’orientation</h2>
-                <p style="margin: 0">Produit recherché : <strong>@zb.Produit</strong></p>
+                <p style="margin: 0">Produit recherché : <strong>@bon.Produit</strong></p>
                 <p style="margin: 0">Officine : <strong>@bon.Nom</strong></p>
                 <p style="margin: 0">Adresse : @(string.IsNullOrWhiteSpace(bon.Adresse) ? "non renseignée" : bon.Adresse)@(string.IsNullOrWhiteSpace(bon.Commune) ? "" : $" · {bon.Commune}")@(bon.WilayaCode is { } bw ? $" · wilaya {bw}" : "")</p>
                 <p style="margin: 0">Téléphone : @(bon.Telephone ?? "non renseigné")</p>
-                <p style="margin: 0">Délivré le @zb.ReponduLe.ToLocalTime().ToString("dd/MM/yyyy à HH:mm")</p>
+                <p style="margin: 0">Délivré le @bon.ReponduLe.ToLocalTime().ToString("dd/MM/yyyy à HH:mm")</p>
                 <p class="detail" style="margin: 0">Disponibilité annoncée par le réseau à cette heure : à confirmer par téléphone. Ce bon ne porte aucune donnée du patient.</p>
                 <div class="actions">
                     <button type="button" class="btn btn-principal" data-champ="imprimer_bon" @onclick="ImprimerBonAsync">Imprimer</button>
@@ -54,24 +58,32 @@
             <section class="panneau" aria-labelledby="t-chercher">
                 <h2 id="t-chercher">@(rubrique == "zone" ? "Réseau, produit et quantité souhaitée" : "Produit et quantité souhaitée")</h2>
                 <div class="ligne-champs">
-                    <div class="champ" style="flex: 3 1 320px">
+                    <div class="champ" style="flex: 3 1 260px">
                         <label for="r-produit">Produit (nom, DCI ou code-barres, puis Entrée)</label>
                         <input id="r-produit" data-champ="produit" @bind="texte" @onkeyup="ToucheProduitAsync" placeholder="Ex. Amoxypen 1 g" autocomplete="off" />
                     </div>
                     @if (rubrique == "zone")
                     {
-                        <div class="champ" style="flex: 2 1 220px">
+                        <div class="champ" style="flex: 2 1 280px">
                             <label for="r-reseau">Réseau</label>
                             <select id="r-reseau" data-champ="reseau" @bind="reseauChoisi">
+                                <option value="@Cascade">Tous mes réseaux (en cascade)</option>
                                 @foreach (var x in etatZone!.Reseaux)
                                 {
                                     <option value="@x.Reseau" disabled="@(!x.Pret)">@x.Libelle@(x.Pret ? "" : " (cercle à activer ou charte à signer)")</option>
                                 }
                             </select>
                         </div>
+                        @if (EnCascade)
+                        {
+                            <ChampSuggestions TItem="LieuReferentielDto" Id="r-lieu" Libelle="Lieu souhaité par le patient (facultatif)" Style="flex: 2 1 220px"
+                                              Rechercher="Api.LieuxReseauAsync" TexteDe="l => l.Libelle" DetailDe="l => l.Detail" LibelleAucun="lieu"
+                                              LibelleListe="Communes, daïras et wilayas" Choix="@lieuChoisi?.Libelle" data-champ="lieu"
+                                              placeholder="Commune, daïra ou wilaya" OnChoisi="l => lieuChoisi = l" OnEfface="() => lieuChoisi = null" />
+                        }
                     }
                     <div class="champ" style="flex: 0 1 140px">
-                        <label for="r-quantite">@(rubrique == "zone" ? "Boîtes souhaitées (1 à 20)" : "Boîtes souhaitées")</label>
+                        <label for="r-quantite" title="@(EnCascade ? "Au-delà de 20 boîtes, seul le groupe du titulaire est interrogé" : null)">@(rubrique == "zone" && !EnCascade ? "Boîtes souhaitées (1 à 20)" : "Boîtes souhaitées")</label>
                         <input id="r-quantite" data-champ="quantite" inputmode="numeric" @bind="quantite" />
                     </div>
                     <div class="champ" style="flex: 0 0 auto; justify-content: flex-end">
@@ -91,7 +103,50 @@
             </section>
 
             @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
-            @if (rubrique == "zone" && zoneResultat is { } z)
+            @if (rubrique == "zone" && EnCascade && cascadeResultat is { } c)
+            {
+                <section class="panneau cadre-unique" aria-labelledby="t-cascade">
+                    <h2 id="t-cascade">@c.Produit · @c.Quantite boîte(s) souhaitée(s)@(lieuRecherche is { } lr ? $" · {lr.Libelle}" : "") <span class="detail">· réponse du @c.ReponduLe.ToLocalTime().ToString("HH:mm")</span></h2>
+                    @if (cascadeLignes.Count == 0)
+                    {
+                        <p class="detail" style="margin: 0">@(lieuRecherche is null ? "Aucune officine de vos réseaux ne peut fournir cette quantité pour l’instant." : "Aucune officine de vos réseaux dans ce lieu.")</p>
+                    }
+                    else
+                    {
+                        <div class="tableau-cadre">
+                            <table class="tableau">
+                                <thead><tr><th scope="col">Trouvée dans</th><th scope="col">Officine</th><th scope="col">Distance</th><th scope="col">Lieu</th><th scope="col">Téléphone</th><th scope="col">Réponse</th><th scope="col">Stock à jour du</th><th scope="col"><span class="visuellement-cache">Bon</span></th></tr></thead>
+                                <tbody>
+                                    @foreach (var o in cascadeLignes)
+                                    {
+                                        <tr>
+                                            <td>@TrouveeDans(o)</td>
+                                            <th scope="row">@o.Nom</th>
+                                            <td>@(o.DistanceKm is { } d ? $"{d:0.0} km" : "—")</td>
+                                            <td>@LieuCascade(o)</td>
+                                            <td>@(o.Telephone ?? "—")</td>
+                                            <td>@ReponseCascade(o, c.Quantite)</td>
+                                            <td>@(o.MajLe?.ToLocalTime().ToString("dd/MM HH:mm") ?? "—")</td>
+                                            <td><button type="button" class="lien-bouton" data-champ="bon_orientation" @onclick="() => bon = new(c.Produit, o.Nom, o.Adresse, o.Commune, o.WilayaCode, o.Telephone, c.ReponduLe)">Bon d’orientation</button></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    @if (cascadeSautes.Count > 0)
+                    {
+                        <p class="detail" style="margin: 0" data-champ="niveaux_sautes">Non interrogés : @string.Join(" · ", cascadeSautes.Select(s => $"{s.Libelle} ({s.Raison})"))</p>
+                    }
+                    @if (lieuRecherche is { ParentType: not null } lp)
+                    {
+                        <div class="actions">
+                            <button type="button" class="btn" data-champ="elargir" disabled="@enCours" @onclick="ElargirAsync">Élargir à la @lp.ParentLibelle</button>
+                        </div>
+                    }
+                </section>
+            }
+            @if (rubrique == "zone" && !EnCascade && zoneResultat is { } z)
             {
                 <section class="panneau cadre-unique" aria-labelledby="t-zone">
                     <h2 id="t-zone">@z.Produit · @z.Quantite boîte(s) souhaitée(s) <span class="detail">· réponse du @z.ReponduLe.ToLocalTime().ToString("HH:mm")</span></h2>
@@ -114,7 +169,7 @@
                                             <td>@(o.Telephone ?? "—")</td>
                                             <td>Oui (@z.Quantite boîte(s))</td>
                                             <td>@(o.MajLe?.ToLocalTime().ToString("dd/MM HH:mm") ?? "—")</td>
-                                            <td><button type="button" class="lien-bouton" data-champ="bon_orientation" @onclick="() => bon = o">Bon d’orientation</button></td>
+                                            <td><button type="button" class="lien-bouton" data-champ="bon_orientation" @onclick="() => bon = new(z.Produit, o.Nom, o.Adresse, o.Commune, o.WilayaCode, o.Telephone, z.ReponduLe)">Bon d’orientation</button></td>
                                         </tr>
                                     }
                                 </tbody>
@@ -199,7 +254,19 @@
     private EtatZonePosteDto? etatZone;
     private string? reseauChoisi;
     private ZoneReseauDto? zoneResultat;
-    private OfficineZoneDto? bon;
+    private BonOrientation? bon;
+
+    /// <summary>Bon d'orientation : produit, officine et heure de la réponse ; aucune donnée du patient.</summary>
+    private sealed record BonOrientation(string Produit, string Nom, string? Adresse, string? Commune, string? WilayaCode, string? Telephone, DateTime ReponduLe);
+
+    // « Go cascade » (script central 067) : recherche en cascade, présélectionnée dans « Dans mes réseaux »
+    private const string Cascade = "cascade";
+    private bool EnCascade => reseauChoisi == Cascade;
+    private LieuReferentielDto? lieuChoisi;
+    private LieuReferentielDto? lieuRecherche;
+    private CascadeReseauDto? cascadeResultat;
+    private List<OfficineCascadeDto> cascadeLignes = [];
+    private List<NiveauSautePosteDto> cascadeSautes = [];
 
     [SupplyParameterFromQuery(Name = "produitId")] public long? ProduitIdUrl { get; set; }
     [SupplyParameterFromQuery(Name = "nom")] public string? NomUrl { get; set; }
@@ -224,7 +291,7 @@
         {
             // Interrupteur de l'éditeur : faux = rien de RS4 à l'écran ; central injoignable ou synchronisation non activée = rien non plus
             (etatZone, _) = await Api.EtatZoneAsync();
-            reseauChoisi = etatZone?.Reseaux.FirstOrDefault(x => x.Pret)?.Reseau ?? etatZone?.Reseaux.FirstOrDefault()?.Reseau;
+            reseauChoisi = Cascade;
         }
         if (ZoneActive && OrientationUrl == "1" && ProduitIdUrl is { } pid && !string.IsNullOrWhiteSpace(NomUrl))
         {
@@ -254,12 +321,63 @@
     private void Choisir(ProduitDto p)
     {
         (produit, texte, suggestions, resultat, zoneResultat, bon) = (p, p.NomCommercial, [], null, null, null);
+        ViderCascade();
     }
 
     private void OuvrirZone()
     {
         rubrique = "zone";
         (erreur, resultat, zoneResultat, bon) = (null, null, null, null);
+        ViderCascade();
+    }
+
+    private void ViderCascade() => (cascadeResultat, cascadeLignes, cascadeSautes, lieuRecherche) = (null, [], [], null);
+
+    private static string TrouveeDans(OfficineCascadeDto o) => o.Niveau switch
+    {
+        "groupe" => "Groupe du titulaire",
+        "entraide" => o.Libelle is { Length: > 0 } l ? $"Réseau privé « {l} »" : "Réseau privé",
+        "commune" => "Commune", "daira" => "Daïra", "wilaya" => "Wilaya", "region" => "Région", "national" => "National",
+        _ => o.Niveau
+    };
+
+    private static string LieuCascade(OfficineCascadeDto o) =>
+        string.Join(" · ", new[] { o.Commune, o.WilayaCode is { } w ? $"wilaya {w}" : null }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } l ? l : "—";
+
+    /// <summary>Groupe : la quantité (selon les réglages de l'officine consultée) et la péremption ; ailleurs : « oui » seulement, jamais la quantité.</summary>
+    internal static string ReponseCascade(OfficineCascadeDto o, int demande) => o.Resultat switch
+    {
+        "quantite" => (o.Quantite is > 0 and var n ? $"{n} boîte(s) disponible(s)" : "Aucune boîte disponible")
+                      + (o.PeremptionProche is { } p ? $" · péremption {p:dd/MM/yyyy}" : ""),
+        "disponible" => $"Oui ({demande} boîte(s))",
+        _ => o.Resultat
+    };
+
+    private async Task ChercherCascadeAsync(int q)
+    {
+        var (c, e) = await Api.CascadeReseauAsync(produit!.Id, q, lieuChoisi?.Type, lieuChoisi?.Id, null);
+        (cascadeResultat, erreur, bon) = (c, e, null);
+        (cascadeLignes, cascadeSautes, lieuRecherche) = c is null ? ([], [], null) : (c.Officines, c.Sautes, lieuChoisi);
+    }
+
+    /// <summary>« Élargir » : même produit et même quantité, lieu plus large ; les officines déjà interrogées ne le sont pas de nouveau (central).</summary>
+    private async Task ElargirAsync()
+    {
+        if (produit is null || cascadeResultat is not { } avant || lieuRecherche is not { ParentType: { } type, ParentId: { } id } lieu) return;
+        erreur = null;
+        enCours = true;
+        try
+        {
+            var (c, e) = await Api.CascadeReseauAsync(produit.Id, avant.Quantite, type, id, avant.RechercheId);
+            if (c is null) { erreur = e; return; }
+            // Lieu plus large : son propre parent (daïra → wilaya) est relu au référentiel
+            var parent = type == "wilaya" ? null
+                : (await Api.LieuxReseauAsync(lieu.ParentLibelle!.Replace("daïra de ", ""))).Item1.FirstOrDefault(x => x.Type == type && x.Id == id);
+            (cascadeResultat, cascadeLignes, cascadeSautes) = (c, [.. cascadeLignes, .. c.Officines], c.Sautes);
+            lieuRecherche = parent ?? new LieuReferentielDto(type, id, lieu.ParentLibelle!, null, null, null, null);
+            lieuChoisi = lieuRecherche;
+        }
+        finally { enCours = false; }
     }
 
     private async Task ImprimerBonAsync() => await JS.InvokeVoidAsync("print");
@@ -283,6 +401,7 @@
         {
             if (rubrique == "zone")
             {
+                if (EnCascade) { await ChercherCascadeAsync(q); return; }
                 if (string.IsNullOrWhiteSpace(reseauChoisi)) { erreur = "Choisissez un réseau."; return; }
                 var (z, ez) = await Api.ZoneReseauAsync(produit.Id, reseauChoisi, q);
                 (zoneResultat, erreur, bon) = (z, ez, null);
@@ -298,6 +417,7 @@
     {
         rubrique = "consultations";
         (zoneResultat, bon) = (null, null);
+        ViderCascade();
         erreur = null;
         await ChargerConsultationsAsync(1, tailleConsultations);
     }

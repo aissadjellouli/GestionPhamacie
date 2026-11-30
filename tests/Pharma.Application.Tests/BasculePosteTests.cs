@@ -109,7 +109,7 @@ public class BasculePosteTests
         Assert.Equal(attendu, BasculeSecours.PourConsigne(consigne, automatique));
 
     [Theory]
-    [InlineData(null, true)]
+    [InlineData(null, false)]   // revue n° 47 : un rôle absent n'est plus pris pour « principal »
     [InlineData("principal", true)]
     [InlineData("veille", false)]
     [InlineData("ecarte", false)]

@@ -54,11 +54,9 @@ public sealed class PilotageFinancierSql(NpgsqlDataSource db) : IPilotageFinanci
 
     public async Task<decimal> PartOrganismesHorsBordereauAsync(CancellationToken ct = default)
     {
-        await using var cmd = Commande("""
-            SELECT COALESCE(sum(v.part_organisme), 0) FROM vente v
-            WHERE v.statut = 'validee' AND v.part_organisme > 0 AND v.chifa_exclue_le IS NULL
-              AND NOT EXISTS (SELECT 1 FROM bordereau_vente bv WHERE bv.vente_id = v.id)
-            """);
+        // Même périmètre que la liste « Ventes à déposer » vers laquelle renvoie la tuile (revue) : canaux Chifa et MDN, part retenue
+        // (majoration comprise), ventes rejetées « à redéposer » comprises ; jamais les ventes facturées par facture d'organisme
+        await using var cmd = Commande("SELECT COALESCE(sum(part_organisme), 0) FROM v_vente_chifa_a_deposer");
         return (decimal)(await cmd.ExecuteScalarAsync(ct))!;
     }
 

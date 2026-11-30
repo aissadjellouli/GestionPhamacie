@@ -16,6 +16,13 @@ internal static class BaseModeleSql
 
     private static readonly Lazy<Resultat> Instance = new(Creer);
 
+    /// <summary>
+    /// Une seule création ou suppression de base jetable à la fois dans le processus. Constaté le 2026-11-30 : sans elle, les fixtures des
+    /// classes parallèles lancent environ 25 CREATE DATABASE ... TEMPLATE simultanés (attentes WALInsert/WALWrite, plus de 20 s chacun) ;
+    /// le serveur saturé fait expirer les ouvertures de connexion (5 s), les commandes (30 s) et le relevé du 2e serveur (3 s).
+    /// </summary>
+    internal static readonly SemaphoreSlim CreationsSuppressions = new(1, 1);
+
     internal sealed record Resultat(string Nom, TimeSpan Duree, DateTime SuiteUtc, int Purgees);
 
     public static Resultat Obtenir() => Instance.Value;
@@ -109,6 +116,7 @@ internal static class BaseModeleSql
 
     internal static void Supprimer(string nom)
     {
+        CreationsSuppressions.Wait();
         try
         {
             using var cx = new NpgsqlConnection(OutilsPostgres.ChaineAdministration());
@@ -117,5 +125,6 @@ internal static class BaseModeleSql
             supprimer.ExecuteNonQuery();
         }
         catch (NpgsqlException) { /* restée : reprise par la purge de la prochaine exécution */ }
+        finally { CreationsSuppressions.Release(); }
     }
 }

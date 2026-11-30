@@ -443,9 +443,101 @@ puis de supprimer les partitions **vides** entièrement plus anciennes que 6 ans
 remplace « ajout seul » mais refuse toujours toute modification ou suppression, sauf : suppression d'un lot dont la durée de **son** officine
 est dépassée, effacement activé **et** opération posée par la fonction ; retrait de colonnes nominatives par `cloud_effacer_famille` (le contenu
 nouveau doit être exactement l'ancien moins les colonnes listées). Le rôle applicatif n'a ni UPDATE ni DELETE sur `lot_recu`.
-Effacement lancé par l'outil d'administration (tâche planifiée `--purger-lots`), pas par l'API : moindre privilège.
+Effacement lancé par l'outil d'administration (tâche planifiée `--purger-lots`), pas par l'API : moindre privilège. **Depuis le script 070
+(2026-11-30, décision du titulaire)** : le service `PurgeConservation` de l'API centrale l'appelle chaque jour par `cloud_purger_lots_auto()`
+(SECURITY DEFINER, seule fonction de purge des lots accordée à `pharma_cloud_api`, qui n'a toujours ni UPDATE ni DELETE sur `lot_recu`) :
+verrou `purge_lots_active` fermé → rien n'est lu ni effacé (statut « ferme ») ; un seul effacement à la fois (verrou consultatif) ; verrou de
+ligne attendu 10 s au plus (statut « partiel », reprise le lendemain) ; une erreur n'empêche jamais l'API de démarrer (nouvel essai 1 h après).
 Non couvert par un déclencheur : `DROP`/`TRUNCATE` d'une partition par le propriétaire (droit d'administrateur de la base) **[À VÉRIFIER :
 séparation des comptes à l'hébergement]**.
+
+### 14.2 bis Conservation des journaux chaînés au central (script 070, « go » du titulaire du 2026-11-30)
+
+**Objet** : copies centrales de `journal_vente`, `journal_registre_psychotrope` et `journal_audit` (tables miroir du 002). Les bases des
+officines ne changent pas. Les tables miroir des ventes (vente, ligne_vente…) : script 071 (§ 14.2 ter).
+
+**Durée** : 6 ans comptés jusqu'à la fin de l'année civile (année et minuit d'Algérie) : limite = 1er janvier de (année courante − 6),
+`cloud_journal_conservation_limite()` ; une ligne du 15/03/2026 est gardée jusqu'au 31/12/2032. **Date de référence** : `enregistre_le`
+(ventes), `cree_le` (registre, actions) : posées par la base de l'officine au chaînage (`clock_timestamp()` / `now()`), jamais vides
+localement, croissantes avec le rang, déjà `colonne_date` de `cloud_chaine_reference` (012). Écartées : `survenu_le` (un événement saisi après
+coup est antérieur à des lignes déjà chaînées : la purge couperait la chaîne en son milieu), `inscrit_le` (peut être vide). Ligne reçue sans
+date : jamais purgée.
+
+**Mécanisme** : pas de partition (la synchro générique écrit par `jsonb_populate_record` + `ON CONFLICT (officine_id, id)`, scripts 001 à 026) ;
+suppression par lots, **un lot par appel** de `cloud_purger_journaux_lot(taille)` (50 000 par défaut, une transaction courte ; le service ou la
+console rappellent tant que le statut est « lot ») ; index **BRIN** sur la date de chaque journal. Chaînes : on purge un **début de chaîne
+contigu, déjà vérifié** (`cloud_integrite_etat.dernier_rang`), jamais au-delà d'une restauration (rang commun d'une bifurcation, version
+divergente, deux lignes d'un même rang) ; garde : chaque rang de la fenêtre supprimé une fois, sinon tout le lot est annulé. **Ancre**
+(`cloud_journal_ancre`, une par officine, journal, chaîne) : rang, n°, date et empreinte de la dernière ligne purgée, limite de la purge,
+cumul ; écrite dans la même transaction que la suppression. `journal_audit` (non chaîné) : lignes datées avant la limite, ancre sans rang.
+
+**Vérification d'intégrité** (redéfinitions avec gardes de rejeu dans 012, 022, 023) : la vérification par rang et la vérification par
+branches repartent de l'ancre (rang et empreinte) au lieu du rang 1 ; sceau ou vérification de l'officine visant la dernière ligne purgée :
+comparé à l'ancre ; plus ancien : statut déjà établi gardé (« non_verifiable » sinon) ; vente dont la ligne du journal a pu être purgée
+(datée au plus tard à la date de l'ancre) : plus de « vente_sans_ligne » ni « annulation_sans_ligne ». Prouvé par les tests : chaîne purgée
+puis vérifiée (complète et incrémentale) = OK ; altération d'une ligne gardée et ancre falsifiée = détectées.
+
+**Ajout seul** : `trg_cloud_integrite_ajout_seul` reste actif ; `cloud_integrite_ajout_seul` laisse passer une suppression seulement si le
+réglage local à la transaction `cloud.journal_purge` = « officine|journal|chaîne|rang max » (posé par la purge) correspond à la ligne, que la
+ligne est datée avant la limite et que le verrou est ouvert. **[Constat]** `journal_audit` n'a pas de déclencheur d'ajout seul au central (002
+ne le pose pas ; l'officine ne supprime jamais ses lignes) : la purge d'audit n'a donc que la garde de la fonction **[À DÉCIDER : ajouter
+une garde d'ajout seul sur `journal_audit` au central]**.
+
+**Verrou et commandes** : `cloud_parametre.purge_journaux_active` (faux par défaut) ; `--purge-journaux activer|desactiver`
+(`cloud_regler_purge_journaux`, journal `reglage_purge_journaux`) ; `--purger-journaux --simulation` (`cloud_purger_journaux_simulation()` :
+lignes purgeables et lignes datées avant la limite mais gardées, par officine, journal, chaîne ; rien n'est écrit) ; `--purger-journaux` (à la
+main, à tout moment de l'année). Chaque campagne terminée d'une chaîne : `journal_purge` au journal de sécurité (officine, journal, chaîne,
+nombre, période, ancre).
+
+**Service** `PurgeConservation` (API centrale, au démarrage puis toutes les 24 h, 1 h après un échec) : lots bruts (§ 14.2), puis
+`cloud_purger_journaux_auto(50 000)` lot par lot : rien si le verrou est fermé, rien hors **janvier** ; un seul à la fois
+(`pg_try_advisory_xact_lock`), verrou de ligne attendu 10 s au plus (« partiel ») ; reprise à l'ancre. Seules `cloud_purger_lots_auto()` et
+`cloud_purger_journaux_auto(integer)` sont accordées à `pharma_cloud_api`.
+
+**Renvoi** (synchro ou chargement complet d'une officine) : déclencheur `BEFORE INSERT` sur les trois journaux ; une ligne datée avant la
+limite d'une purge déjà faite (et, pour une chaîne, de rang au plus celui de l'ancre) et **absente** du central est ignorée sans erreur ;
+compte par jour (`cloud_journal_renvoi_ignore`) et trace `journal_renvoi_ignore` (une par jour, officine et journal). Ligne encore présente :
+chemin habituel (ajout seul, anomalie si le contenu diffère). Ligne récente ou officine sans purge : aucune lecture de table. Lignes absentes
+(`sync_absente_le`) : marquées parmi les lignes présentes seulement, donc une ligne purgée n'est jamais « absente » (testé avec un chargement).
+
+**Mesures (2026-11-30, base jetable `pharmacie_jetable_070_*` supprimée ensuite, PostgreSQL 18, PC de développement)** : une officine,
+3 M lignes `journal_vente`, 2 M registre, 3 M audit, datées du 01/01/2016 au 29/11/2026 dans l'ordre d'arrivée. Purge de 2,93 M lignes
+(1 099 485 + 732 990 + 1 099 485) en **≈ 49 s** : lot de 50 000 en **1,1 à 1,5 s** pour une chaîne (déclencheur d'ajout seul ligne par ligne
+compris), **0,1 à 0,25 s** pour l'audit ; appel sans rien à purger ≈ 50 ms. Simulation complète 2,1 s. **BRIN** : 32 à 40 ko par index (table
+de 426 à 837 Mo) ; choix d'un lot d'audit 30 ms avec BRIN contre 66 ms sans (parcours séquentiel), comptes de la simulation 0,6 s et 1,3 s
+avec BRIN contre 2,5 s et 2,6 s sans. Filtre de renvoi à l'écriture : 1 M lignes récentes en 8,1 s avec contre 7,8 s sans (≈ 4 %).
+**[À VÉRIFIER]** sur le serveur de production : volumes réels (13 000 officines), autres officines entrelacées dans les pages (efficacité du
+BRIN), espace rendu après purge (autovacuum : les pages libérées sont réutilisées par des lignes récentes, ce qui élargit les plages du BRIN ;
+un `REINDEX` des index BRIN après la purge annuelle reste à décider).
+
+### 14.2 ter Conservation des tables miroir au central (script 071, « go 071 » du titulaire du 2026-11-30)
+
+**Objet** : tables miroir du central (ventes, stock, caisse, trésorerie, achats…), au central seulement ; même limite que le 070
+(`cloud_journal_conservation_limite()`, 6 ans civils). Conception détaillée : `database/cloud/README.md` (ligne 071) et
+[regles-metier.md](regles-metier.md). La fille part avec sa mère (date de la mère) ; exceptions « 6 ans à partir du solde » par présence
+(crédit, avoir, chèque non remis, part organisme, facture, bordereau, réception) ; lots et boîtes épuisés : 6 ans après le dernier mouvement.
+Purge par lots (`cloud_purger_miroir_lot`, 5 000 fiches mères par appel, filles d'abord), verrou `purge_miroir_active` fermé par défaut,
+service `PurgeConservation` en janvier, renvoi d'une ligne purgée ignoré et compté.
+
+**Mesures (2026-11-30, base jetable `pharmacie_cloud_jetable_m11_071n` créée depuis une base centrale vide au niveau 071, supprimée ensuite,
+PostgreSQL 18, PC de développement)** : une officine, données du 01/01/2016 au 29/11/2026 : 900 000 ventes (2,7 M lignes de vente,
+900 000 paiements, 180 000 rattachements à 2 000 bordereaux soldés, 9 000 chèques remis), 180 000 lots (80 % épuisés), 2,88 M mouvements de
+stock, 90 000 mouvements de crédit, 13 020 sessions de caisse, 80 000 connexions, 40 000 mouvements de trésorerie ; limite 01/01/2020.
+- Purge complète : **2,77 M lignes en ≈ 42 s** (324 appels) : ventes 313 392 fiches et 1 566 960 lignes avec leurs filles en 66 lots de
+  4 750, **0,24 à 0,66 s par lot** ; mouvements de stock 1 049 569 en 210 lots, 0,03 à 0,15 s ; lots épuisés 50 940 en 29 lots,
+  0,08 à 0,54 s ; crédit 16 494, connexions 29 324, trésorerie 14 662, sessions de caisse 4 772 (33 404 lignes), remises de chèques
+  3 296 : 0,05 à 0,3 s par lot. Appel sans rien à purger (passe terminée pour la limite) : **< 1 ms**. Simulation complète :
+  **22 à 27 s** (un parcours de chaque table, rien n'est écrit). 8 lignes `miroir_purge` au journal de sécurité, verrou refermé.
+- Gardées comme prévu par les règles : 16 496 ventes liées à un crédit non soldé, 16 495 mouvements de crédit de patients jamais revenus
+  à 0, 734 bordereaux soldés encore liés à une de ces ventes, 93 060 lots épuisés dont le dernier mouvement est récent (jeu de données
+  construit pour exercer ces exceptions : les proportions ne sont pas celles d'une officine réelle).
+- **Effet des index `ix_conservation_*`** (mêmes lectures, avec puis sans l'index, suppression annulée dans une transaction) : dernier
+  mouvement de stock d'un lot : **8 à 77 ms pour 500 lots** avec l'index (28 Mo) contre **≈ 340 ms par lot** sans (parcours des 2,88 M
+  mouvements, 346 Mo) : sans index, un lot de 5 000 lots épuisés prendrait **≈ 28 min** (constaté : un essai sans index, interrompu, a
+  dépassé 23 min sur un lot) ; filles de 5 000 ventes (lignes de vente, paiements) : **22 à 323 ms** avec index (58 Mo et 35 Mo) contre
+  **1,7 s** sans. Les index sont donc gardés.
+- **[À VÉRIFIER]** sur le serveur de production : volumes réels et nombre d'officines (la passe parcourt chaque officine et chaque table
+  mère), durée de la simulation sur tout le parc (lancée à la main), place libérée après purge (autovacuum).
 
 ### 14.3 Essais (2026-11-16, copie jetable de `pharmacie_test`, supprimée)
 
@@ -460,7 +552,8 @@ tests `EnvoiSynchronisationTests` (réglage jamais lu, ligne déjà en file, lot
 
 ### 14.4 Reste à faire
 
-- Durées réglementaires de conservation (registre des psychotropes) avant d'activer l'effacement **[À VÉRIFIER]**.
+- Durées réglementaires de conservation (registre des psychotropes) avant d'activer l'effacement **[À VÉRIFIER]** (2026-11-30 : la copie
+  centrale du registre est gardée 6 ans civils comme les autres journaux, script 070 ; durée légale propre toujours à vérifier).
 - Écran central de réglage (S7) : aujourd'hui commandes de l'outil d'administration seulement.
 - Données de référence de synchronisation dans `database/init/seed_referentiel.sql` : **corrigé le 2026-11-16** (`sync_table` des scripts 126 à 131,
   ligne `sync_parametre`, `sync_famille_colonne` ; test `Le_seed_contient_le_classement_de_synchronisation_des_scripts`).

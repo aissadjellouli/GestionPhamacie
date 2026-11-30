@@ -18,6 +18,22 @@ public class Gs1DataMatrixTests
     }
 
     [Fact]
+    public void Gs_perdu_lot_trop_long_refuse_au_lieu_d_avaler_la_serie()
+    {
+        // Revue : sans le GS, « 10LOT77121SERIE1234567890 » donnait un lot de 23 caractères et aucune série
+        var brut = "01" + "03400000000017" + "10" + "LOT771" + "21" + "SERIE123456789012";
+        Assert.False(Gs1DataMatrix.TryParse(brut, Gs1Norme.ParDefaut, out _));
+    }
+
+    [Fact]
+    public void Gs_apres_un_champ_de_longueur_fixe_ignore()
+    {
+        var brut = "01" + "03400000000017" + Gs + "17" + "270131" + Gs + "10" + "G7710" + Gs + "21" + "ABC123";
+        Assert.True(Gs1DataMatrix.TryParse(brut, Gs1Norme.ParDefaut, out var dm));
+        Assert.Equal(("G7710", "ABC123"), (dm!.Lot, dm.NumeroSerie));
+    }
+
+    [Fact]
     public void Jour_00_signifie_fin_de_mois()
     {
         Assert.True(Gs1DataMatrix.TryParse("01034000000000171728020010L1", out var dm));

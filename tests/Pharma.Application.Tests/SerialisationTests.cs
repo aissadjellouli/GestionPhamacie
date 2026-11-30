@@ -55,6 +55,18 @@ public class SerialisationTests
     }
 
     [Fact]
+    public async Task Revue93_operation_deja_terminee_par_un_autre_passage_ni_comptee_ni_alertee()
+    {
+        var file = new FileMemoire();
+        file.Ajouter(OperationSerialisation.Decommissionner);
+        file.TermineesAilleurs.Add(file.Lignes[0].Id);
+        var alertes = new AlertesFactices();
+        var bilan = await new TraiterFileSerialisation(file, new ConnecteurFactice { Reponse = StatutSerialisation.Rappelee }, alertes).ExecuterAsync();
+        Assert.Equal(0, bilan.Refusees);
+        Assert.Empty(alertes.Messages);
+    }
+
+    [Fact]
     public async Task Authentique_reussie_sans_alerte()
     {
         var file = new FileMemoire();
@@ -152,12 +164,16 @@ public class SerialisationTests
             Task.FromResult<IReadOnlyList<OperationEnFile>>(Lignes.Where(l => l.Statut == "en_attente").Take(maximum)
                 .Select(l => new OperationEnFile(l.Id, l.Id, l.Operation, Boite, "Doliprane", l.Essais)).ToList());
 
-        public Task TerminerAsync(long id, bool acceptee, StatutSerialisation resultat, string? message, bool alerteTitulaire, CancellationToken ct = default)
+        /// <summary>Opérations terminées entre-temps par un autre passage (revue n° 93).</summary>
+        public HashSet<long> TermineesAilleurs { get; } = [];
+
+        public Task<bool> TerminerAsync(long id, bool acceptee, StatutSerialisation resultat, string? message, bool alerteTitulaire, CancellationToken ct = default)
         {
+            if (TermineesAilleurs.Contains(id)) return Task.FromResult(false);
             var l = Lignes.Single(x => x.Id == id);
             (l.Statut, l.Resultat, l.Alerte) = (acceptee ? "reussie" : "refusee", resultat, alerteTitulaire);
             l.Essais++;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
 
         public Task ReporterAsync(long id, string message, CancellationToken ct = default)

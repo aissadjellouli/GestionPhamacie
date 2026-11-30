@@ -12,6 +12,9 @@ internal sealed class CompteSuperAdminEnMemoire(CompteSuperAdmin? compte = null)
     public string Emplacement => "mémoire";
     public CompteSuperAdmin? Lire() => Compte;
     public void Enregistrer(CompteSuperAdmin c) => Compte = c;
+    public DateTime? Deblocage { get; set; }
+    public DateTime? DeblocageDemandeUtc() => Deblocage;
+    public void DemanderDeblocage(DateTime utc) => Deblocage = utc;
 }
 
 internal sealed class HorlogeReglable(DateTime maintenant) : IHorloge
@@ -210,6 +213,23 @@ public class SuperAdminTests
         Assert.Empty(email.Envoyes);
     }
 
+    private sealed class CompteIllisible : ICompteSuperAdmin
+    {
+        public string Emplacement => "C:\\Chemin\\Prive\\super-admin.dat";
+        public CompteSuperAdmin? Lire() => throw new InvalidOperationException("illisible");
+        public void Enregistrer(CompteSuperAdmin c) { }
+    }
+
+    [Fact]
+    public void Compte_illisible_refus_clair_sans_erreur_interne_ni_chemin()
+    {
+        // Revue : la connexion tombait en erreur 500
+        var connecter = new SeConnecterSuperAdmin(new CompteIllisible(), new VerificateurFactice(), new ValidationsSuperAdmin(), new HorlogeReglable(Maintenant));
+        var refus = Assert.Throws<RegleMetierException>(() => connecter.Executer("admin.pharma", "Secret-Super-2026"));
+        Assert.Contains("--super-admin", refus.Message);
+        Assert.DoesNotContain("Chemin", refus.Message);
+    }
+
     [Fact]
     public void Connexion_refusee_puis_bloquee_apres_5_mots_de_passe_faux()
     {
@@ -219,6 +239,28 @@ public class SuperAdminTests
         for (var i = 1; i < 5; i++) Assert.Null(connecter.Executer("admin.pharma", "faux"));
         Assert.Throws<RegleMetierException>(() => connecter.Executer("admin.pharma", "faux"));
         Assert.Throws<RegleMetierException>(() => connecter.Executer("admin.pharma", "Secret-Super-2026"));
+    }
+
+    [Fact]
+    public void Revue51_blocage_par_adresse_plafond_global_et_deblocage_console()
+    {
+        var comptes = new CompteSuperAdminEnMemoire(Compte());
+        var connecter = new SeConnecterSuperAdmin(comptes, new VerificateurFactice(), new ValidationsSuperAdmin(), new HorlogeReglable(Maintenant));
+        // Un appareil du réseau se trompe 5 fois : bloqué, lui seul ; le PC serveur se connecte
+        for (var i = 1; i < 5; i++) Assert.Null(connecter.Executer("admin.pharma", "faux", "192.168.1.50"));
+        Assert.Throws<RegleMetierException>(() => connecter.Executer("admin.pharma", "faux", "192.168.1.50"));
+        Assert.NotNull(connecter.Executer("admin.pharma", "Secret-Super-2026", "127.0.0.1"));
+
+        // Plafond global : 20 mots de passe faux toutes adresses confondues bloquent aussi la boucle locale
+        for (var i = 0; i < 15; i++)
+            try { connecter.Executer("admin.pharma", "faux", $"192.168.1.{100 + i / 4}"); } catch (RegleMetierException) { }
+        var e = Assert.Throws<RegleMetierException>(() => connecter.Executer("admin.pharma", "Secret-Super-2026", "127.0.0.1"));
+        Assert.Contains(SeConnecterSuperAdmin.ConsoleDeblocage, e.Message);
+
+        // Déblocage demandé à la console sur le PC serveur : tout est oublié
+        comptes.DemanderDeblocage(Maintenant);
+        Assert.NotNull(connecter.Executer("admin.pharma", "Secret-Super-2026", "127.0.0.1"));
+        Assert.Null(connecter.Executer("admin.pharma", "faux", "192.168.1.50"));
     }
 
     [Theory]

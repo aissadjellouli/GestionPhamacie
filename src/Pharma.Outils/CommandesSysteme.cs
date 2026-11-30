@@ -139,7 +139,8 @@ public sealed class MigrerSecretsServeur : CommandeOutil
             if (await ServicesWindows.EtatAsync(c, service, ct) is null) throw new ExceptionOutil($"Service « {service} » introuvable.");
             await ServicesWindows.RedemarrerAsync(c, service, ct);
             var reponse = await ServicesWindows.AttendreHealthcheckAsync(c, ct);
-            if (reponse is { } code) c.Sortie.EcrireLigne($"API redémarrée : /api/healthcheck répond ({code}).", CouleurSortie.Vert);
+            if (ServicesWindows.AvertissementHttps(reponse) is { } https) c.Avertissement(https);
+            else if (reponse is { } code) c.Sortie.EcrireLigne($"API redémarrée : /api/healthcheck répond ({code.Code}, {code.Url}).", CouleurSortie.Vert);
             else c.Avertissement("L'API ne répond pas après le redémarrage : voir son journal (C:\\Logs\\Tracodex\\Api). Retour arrière : remettre les variables machine.");
         }
         else c.Sortie.EcrireLigne($"Redémarrer le service « {service} » quand l'officine est fermée pour que l'API lise le fichier protégé.", CouleurSortie.Jaune);

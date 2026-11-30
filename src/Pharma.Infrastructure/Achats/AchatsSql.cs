@@ -156,6 +156,46 @@ public sealed class AchatsSql(NpgsqlDataSource db) : IAchats
     {
         await using var cnx = await db.OpenConnectionAsync(ct);
         await using var tx = await cnx.BeginTransactionAsync(ct);
+        var id = await BrouillonDansAsync(cnx, tx, fournisseurId, utilisateurId, ct);
+        await tx.CommitAsync(ct);
+        return id;
+    }
+
+    public async Task<IReadOnlyDictionary<long, long>> RepartirAsync(IReadOnlyList<LigneARepartir> lignes, long utilisateurId, CancellationToken ct = default)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        // Produits relus sous verrou partagé : un blocage à l'achat posé sur un autre poste attend la fin de la répartition, ou la refuse
+        var produits = lignes.Select(l => l.ProduitId).Distinct().OrderBy(p => p).ToArray();
+        var bloques = new List<string>();
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT nom_commercial, motif_blocage FROM produit WHERE id = ANY($1) AND bloque_achat ORDER BY nom_commercial FOR SHARE
+            """, cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(produits);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) bloques.Add(r.IsDBNull(1) ? r.GetString(0) : $"{r.GetString(0)} ({r.GetString(1)})");
+        }
+        if (bloques.Count > 0)
+            throw new RegleMetierException($"Produit bloqué à l’achat : {string.Join(", ", bloques)}. Rien n’a été ajouté aux bons ; retirez-le de la répartition "
+                + "ou faites-le débloquer.");
+        // Grossistes dans un ordre fixe (pas d'interblocage entre deux répartitions), brouillon trouvé ou créé, puis verrouillé
+        var bons = new Dictionary<long, long>();
+        foreach (var fid in lignes.Select(l => l.FournisseurId).Distinct().OrderBy(f => f))
+        {
+            var commande = await BrouillonDansAsync(cnx, tx, fid, utilisateurId, ct);
+            await VerrouillerBrouillonAsync(cnx, tx, commande, ct);
+            bons[fid] = commande;
+        }
+        foreach (var l in lignes) await AjouterLigneDansAsync(cnx, tx, bons[l.FournisseurId], l.ProduitId, l.Quantite, l.PrixHt, ct);
+        foreach (var commande in bons.Values.Distinct()) await MettreAJourTotal(cnx, tx, commande, ct);
+        await tx.CommitAsync(ct);
+        return bons;
+    }
+
+    /// <summary>Brouillon du grossiste dans la transaction donnée (grossiste verrouillé), créé s'il n'existe pas.</summary>
+    private static async Task<long> BrouillonDansAsync(NpgsqlConnection cnx, NpgsqlTransaction tx, long fournisseurId, long utilisateurId, CancellationToken ct)
+    {
         // Verrou du grossiste : deux postes ne créent pas deux brouillons en même temps
         await Executer(cnx, tx, "SELECT 1 FROM fournisseur WHERE id = $1 FOR UPDATE", ct, fournisseurId);
         await using (var cherche = new NpgsqlCommand(
@@ -168,11 +208,7 @@ public sealed class AchatsSql(NpgsqlDataSource db) : IAchats
             """, cnx, tx))
         {
             cherche.Parameters.AddWithValue(fournisseurId);
-            if (await cherche.ExecuteScalarAsync(ct) is long existant)
-            {
-                await tx.CommitAsync(ct);
-                return existant;
-            }
+            if (await cherche.ExecuteScalarAsync(ct) is long existant) return existant;
         }
         await using var cree = new NpgsqlCommand("""
             INSERT INTO commande_fournisseur (fournisseur_id, numero, utilisateur_id)
@@ -180,9 +216,7 @@ public sealed class AchatsSql(NpgsqlDataSource db) : IAchats
             """, cnx, tx);
         cree.Parameters.AddWithValue(fournisseurId);
         cree.Parameters.AddWithValue(utilisateurId);
-        var id = (long)(await cree.ExecuteScalarAsync(ct))!;
-        await tx.CommitAsync(ct);
-        return id;
+        return (long)(await cree.ExecuteScalarAsync(ct))!;
     }
 
     public async Task AjouterLigneAsync(long commandeId, long produitId, int quantite, decimal prixHt, CancellationToken ct = default)
@@ -190,22 +224,27 @@ public sealed class AchatsSql(NpgsqlDataSource db) : IAchats
         await using var cnx = await db.OpenConnectionAsync(ct);
         await using var tx = await cnx.BeginTransactionAsync(ct);
         await VerrouillerBrouillonAsync(cnx, tx, commandeId, ct);
-        await using (var maj = new NpgsqlCommand("""
-            UPDATE ligne_commande SET qte_commandee = qte_commandee + $3, prix_achat_ht = $4
-            WHERE commande_id = $1 AND produit_id = $2
-            """, cnx, tx))
-        {
-            maj.Parameters.AddWithValue(commandeId);
-            maj.Parameters.AddWithValue(produitId);
-            maj.Parameters.AddWithValue(quantite);
-            maj.Parameters.AddWithValue(prixHt);
-            if (await maj.ExecuteNonQueryAsync(ct) == 0)
-                await Executer(cnx, tx, """
-                    INSERT INTO ligne_commande (commande_id, produit_id, qte_commandee, prix_achat_ht) VALUES ($1, $2, $3, $4)
-                    """, ct, commandeId, produitId, quantite, prixHt);
-        }
+        await AjouterLigneDansAsync(cnx, tx, commandeId, produitId, quantite, prixHt, ct);
         await MettreAJourTotal(cnx, tx, commandeId, ct);
         await tx.CommitAsync(ct);
+    }
+
+    /// <summary>Quantité ajoutée si le produit est déjà sur le bon, sinon ligne créée (bon déjà verrouillé par l'appelant).</summary>
+    private static async Task AjouterLigneDansAsync(NpgsqlConnection cnx, NpgsqlTransaction tx, long commandeId, long produitId, int quantite, decimal prixHt,
+        CancellationToken ct)
+    {
+        await using var maj = new NpgsqlCommand("""
+            UPDATE ligne_commande SET qte_commandee = qte_commandee + $3, prix_achat_ht = $4
+            WHERE commande_id = $1 AND produit_id = $2
+            """, cnx, tx);
+        maj.Parameters.AddWithValue(commandeId);
+        maj.Parameters.AddWithValue(produitId);
+        maj.Parameters.AddWithValue(quantite);
+        maj.Parameters.AddWithValue(prixHt);
+        if (await maj.ExecuteNonQueryAsync(ct) == 0)
+            await Executer(cnx, tx, """
+                INSERT INTO ligne_commande (commande_id, produit_id, qte_commandee, prix_achat_ht) VALUES ($1, $2, $3, $4)
+                """, ct, commandeId, produitId, quantite, prixHt);
     }
 
     public async Task ModifierLigneAsync(long commandeId, long ligneId, int quantite, decimal prixHt, CancellationToken ct = default)
@@ -388,14 +427,23 @@ public sealed class AchatsSql(NpgsqlDataSource db) : IAchats
                 lotId = (long)(await cmd.ExecuteScalarAsync(ct))!;
             }
             // Entrée en stock : boîtes facturées au coût, unités gratuites à 0 DA (ou toutes au coût réparti)
+            // Deux mouvements (facturées puis UG) : le lot n'est augmenté des UG qu'après le premier, pour que le registre des psychotropes
+            // (déclencheur qui relit le solde du lot) porte le bon solde sur chaque ligne (revue)
+            var deuxMouvements = !(l.UgCoutReparti || l.Ug == 0) && l.Facturees > 0 && l.Ug > 0;
+            if (deuxMouvements)
+                await Executer(cnx, tx, "UPDATE lot SET quantite_disponible = quantite_disponible - $2 WHERE id = $1", ct, lotId, l.Ug);
             foreach (var (qte, cout, libelle) in l.UgCoutReparti || l.Ug == 0
                          ? [(l.Quantite, l.CoutBoite, $"BL {n.NumeroBl}")]
                          : new[] { (l.Facturees, l.PrixNetHt, $"BL {n.NumeroBl}"), (l.Ug, 0m, $"BL {n.NumeroBl} (UG)") })
                 if (qte > 0)
+                {
+                    if (deuxMouvements && cout == 0m && libelle.EndsWith("(UG)", StringComparison.Ordinal))
+                        await Executer(cnx, tx, "UPDATE lot SET quantite_disponible = quantite_disponible + $2 WHERE id = $1", ct, lotId, l.Ug);
                     await Executer(cnx, tx, """
                         INSERT INTO mouvement_stock (lot_id, type, quantite, reference, utilisateur_id, reception_id, prix_achat_ht)
                         VALUES ($1, 'entree', $2, $3, $4, $5, $6)
                         """, ct, lotId, qte, libelle, n.UtilisateurId, receptionId, cout);
+                }
 
             // PPA facturé qui remplace le prix public du catalogue (droit vérifié par le cas d'usage)
             if (l.RemplacerPrixCatalogue && l.Ppa is { } nouveauPrix)

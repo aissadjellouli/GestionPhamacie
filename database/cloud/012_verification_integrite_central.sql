@@ -422,6 +422,13 @@ $def$;
 END $rejeu$;
 
 -- ---- 8. Continuité des tickets « T- » (même contrôle que journal_vente_continuite de l'officine) ----
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 070 (lignes purgées par la conservation) ; rejouer ce script après
+-- 070 ne la ramène pas en arrière (marqueur : table cloud_journal_ancre, posée par 070).
+DO $rejeu$ BEGIN
+    IF to_regclass('public.cloud_journal_ancre') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_integrite_verifier_tickets : définition plus récente (script 070) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_integrite_verifier_tickets(p_complete boolean, p_delai interval) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -482,6 +489,9 @@ BEGIN
     INSERT INTO cloud_integrite_officine AS x (officine_id, tickets_jusqu_a, ventes_controlees_jusqu_au) VALUES (v_off, greatest(v_point, 0), v_limite)
     ON CONFLICT (officine_id) DO UPDATE SET tickets_jusqu_a = EXCLUDED.tickets_jusqu_a, ventes_controlees_jusqu_au = EXCLUDED.ventes_controlees_jusqu_au;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 9. Vérification croisée : la fin de chaîne vue par l'officine (verification_integrite) contre ce que le central a reçu ----
 -- Garde de rejeu (2026-11-18, lot S6.5) : définition remplacée par le script 023 ; rejouer ce script après 023 ne la

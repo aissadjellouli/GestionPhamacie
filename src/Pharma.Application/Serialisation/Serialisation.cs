@@ -54,7 +54,8 @@ public interface IFileSerialisation
     /// <summary>Opérations en attente dont l'heure de rejeu est passée, des plus anciennes aux plus récentes.</summary>
     Task<IReadOnlyList<OperationEnFile>> AFaireAsync(int maximum, CancellationToken ct = default);
     /// <summary>Réponse reçue : réussie (acceptée) ou refusée, résultat et message tracés.</summary>
-    Task TerminerAsync(long id, bool acceptee, StatutSerialisation resultat, string? message, bool alerteTitulaire, CancellationToken ct = default);
+    /// <returns>Vrai si l'opération était encore en attente et vient d'être terminée (revue n° 93 : faux, rien n'est alerté).</returns>
+    Task<bool> TerminerAsync(long id, bool acceptee, StatutSerialisation resultat, string? message, bool alerteTitulaire, CancellationToken ct = default);
     /// <summary>Connecteur injoignable : essai compté, rejeu reporté (délai croissant, au plus 30 minutes).</summary>
     Task ReporterAsync(long id, string message, CancellationToken ct = default);
     Task<EtatFileSerialisation> EtatAsync(CancellationToken ct = default);
@@ -157,7 +158,17 @@ public sealed class TraiterFileSerialisation(IFileSerialisation file, ISerialisa
 {
     public const int ParPassage = 100;
 
+    // Revue n° 93 : « Relancer » (écran) et la tâche de la minute ne traitent jamais la file en même temps (un seul processus d'API)
+    private static readonly SemaphoreSlim Passage = new(1, 1);
+
     public async Task<BilanFileSerialisation> ExecuterAsync(CancellationToken ct = default)
+    {
+        await Passage.WaitAsync(ct);
+        try { return await TraiterAsync(ct); }
+        finally { Passage.Release(); }
+    }
+
+    private async Task<BilanFileSerialisation> TraiterAsync(CancellationToken ct)
     {
         int reussies = 0, refusees = 0, reportees = 0;
         foreach (var op in await file.AFaireAsync(ParPassage, ct))
@@ -186,7 +197,8 @@ public sealed class TraiterFileSerialisation(IFileSerialisation file, ISerialisa
                 reussies++;
                 continue;
             }
-            await file.TerminerAsync(op.Id, false, reponse.Statut, reponse.Message, alertes is not null, ct);
+            // Déjà terminée par un autre passage : ni compte ni alerte en double
+            if (!await file.TerminerAsync(op.Id, false, reponse.Statut, reponse.Message, alertes is not null, ct)) continue;
             refusees++;
             if (alertes is not null)
                 await Notifications.AlerteNonEnvoyeeSignalee.SansBlocageAsync(

@@ -242,6 +242,13 @@ REVOKE EXECUTE ON FUNCTION cloud_changement_epoque_pour(uuid, int) FROM PUBLIC;
 -- Inchangé, sauf : contenu différent reçu d'une époque PLUS RÉCENTE que la ligne en place, ET changement d'époque DÉCLARÉ pour
 -- cette époque → l'original reste (règle S4), la version reçue est gardée dans cloud_ligne_divergente, sans anomalie à ce
 -- moment (la vérification par branches, script 023, classe). Sans déclaration : modification_refusee comme avant.
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 070 (purge de conservation autorisée) ; rejouer ce script après 070
+-- ne la ramène pas en arrière (marqueur : table cloud_journal_ancre, posée par 070).
+DO $rejeu$ BEGIN
+    IF to_regclass('public.cloud_journal_ancre') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_integrite_ajout_seul : définition plus récente (script 070) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_integrite_ajout_seul() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
@@ -288,6 +295,9 @@ BEGIN
         format('suppression de la ligne %s reçue : ligne gardée', v_avant ->> 'id'));
     RETURN NULL;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 9. Effacement d'une officine partie (remplace la version de 021) : nouvelles tables comprises ----
 -- Garde de rejeu (2026-11-20) : définition remplacée par le script 027 ; rejouer ce script après 027 ne la

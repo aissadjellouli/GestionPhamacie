@@ -189,7 +189,8 @@ public sealed class RetoursClientSql(NpgsqlDataSource db) : IRetoursClient
         var modeRendu = a.Mode == "credit" || (a.Mode is null && rendu > 0) ? "especes" : a.Mode;
         var parts = new List<(string? Mode, decimal Montant)>();
         if (a.AvoirRecredite > 0) parts.Add((RegleAvoir.Mode, a.AvoirRecredite));
-        var dette = a.ReductionDette + a.ReductionRegularisation + a.ImputationDettes;
+        // Part ni rendue ni retirée de la dette (vente à crédit dont la dette est déjà plus basse) : écriture « credit », jamais en espèces
+        var dette = a.ReductionDette + a.ReductionRegularisation + a.ImputationDettes + a.NonRendu;
         if (dette > 0) parts.Add(("credit", dette));
         if (rendu > 0 || parts.Count == 0) parts.Add((a.Mode == "credit" && rendu == 0 ? "credit" : modeRendu, rendu));
         // Les lignes rendues sont rattachées à la première écriture

@@ -39,6 +39,12 @@ public class JetonsSansPosteTests
     [InlineData("GET", "/api/admin/utilisateurs")]
     [InlineData("GET", "/api/rapports/ventes")]
     [InlineData("GET", "/api/inventairesx")]
+    [InlineData("GET", "/api/pilotage/financier")]
+    [InlineData("GET", "/api/pilotage/financier/export")]
+    [InlineData("GET", "/api/pilotage/marges")]
+    [InlineData("GET", "/api/pilotage/dormants")]
+    [InlineData("POST", "/api/auth/mot-de-passe")]
+    [InlineData("PUT", "/api/auth/code-comptoir")]
     public void Hors_de_la_page_mobile_un_jeton_sans_poste_est_refuse(string verbe, string route) =>
         Assert.False(JetonsSansPoste.RouteAutorisee(verbe, route));
 

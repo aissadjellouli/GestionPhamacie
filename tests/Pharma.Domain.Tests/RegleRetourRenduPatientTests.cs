@@ -82,4 +82,19 @@ public class RegleRetourRenduPatientTests
         Assert.Throws<RegleMetierException>(() => RegleRetour.Retenir(16, 0, 0, true, false));
         Assert.Equal(16m, RegleRetour.Retenir(16, 0, 0, true, true).Dette);
     }
+
+    [Fact]
+    public void Achat_a_credit_retenue_imputee_d_abord_sur_la_dette_diminuee()
+    {
+        // Revue n° 2 (validé le 2026-11-30) : dette diminuée de 40 ; la retenue de 16 s'impute d'abord dessus : dette diminuée de 24, rien
+        // ajouté à la dette, aucune confirmation exigée
+        var r = RegleRetour.Retenir(16, 0, 0, true, false, detteDiminuee: 40);
+        Assert.Equal((16m, 0m, 0m, 0m, 16m), (r.SurDette, r.SurArgent, r.SurAvoir, r.Dette, r.Couverte));
+        // Vente en partie payée : la dette d'abord, puis l'argent payé
+        var p = RegleRetour.Retenir(30, 20, 0, true, false, detteDiminuee: 20);
+        Assert.Equal((20m, 10m, 0m), (p.SurDette, p.SurArgent, p.Dette));
+        // Retenue plus grande que tout : le reste reste une dette ajoutée, avec confirmation
+        Assert.Throws<RegleMetierException>(() => RegleRetour.Retenir(50, 10, 0, true, false, detteDiminuee: 20));
+        Assert.Equal(20m, RegleRetour.Retenir(50, 10, 0, true, true, detteDiminuee: 20).Dette);
+    }
 }

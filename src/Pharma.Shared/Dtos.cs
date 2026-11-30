@@ -21,7 +21,8 @@ public sealed record VendeurComptoirDto(string Reference, string NomComplet);
 /// </summary>
 public sealed record ValideurDto(string Reference, string NomComplet);
 
-public sealed record CodeComptoirRequete(string Code);
+/// <summary>MotDePasseActuel (revue n° 56) : ressaisie du mot de passe exigée pour définir son code comptoir.</summary>
+public sealed record CodeComptoirRequete(string Code, string? MotDePasseActuel = null);
 
 public sealed record ProduitDto(
     long Id, string NomCommercial, string? Dci, string? Dosage, string? Forme,
@@ -159,7 +160,7 @@ public sealed record CommandeVenteDto(
     ValidationBlocageDto? Blocage = null, string? VoletChifa = null, bool RemiseAdditionnee = false, Guid? CleEncaissement = null,
     IReadOnlyList<ChoixPrixChifaDto>? ChoixChifa = null, bool FactureeParChifa = false, string? NumeroFactureChifa = null,
     PersonneVenteDto? RemisA = null, PersonneVenteDto? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
-    decimal MontantAvoir = 0);
+    decimal MontantAvoir = 0, long? RepriseAttenteId = null);
 
 /// <summary>
 /// « Remis à » (vente avec ordonnance) ou « Pour » (vente sans ordonnance), 2026-11-15 : fiche d'un membre de la famille (PatientId)
@@ -582,9 +583,11 @@ public sealed record FicheProduitModifiableDto(long Id, string NomCommercial, st
     int? Contenance = null, int? ContenanceNomenclature = null, string? ConditionnementNomenclature = null, string? Categorie = null);
 
 /// <summary>Lot en stock proposé à la sortie (périmé ou cassé).</summary>
-public sealed record LotEnStockDto(long LotId, long ProduitId, string Produit, string NumeroLot, DateOnly DatePeremption, int Quantite, bool Bloque, bool SousRegistre);
-/// <summary>Motif : perime ou casse.</summary>
-public sealed record SortieStockRequete(long LotId, int Quantite, string? Motif, string? Commentaire);
+public sealed record LotEnStockDto(long LotId, long ProduitId, string Produit, string NumeroLot, DateOnly DatePeremption, int Quantite, bool Bloque, bool SousRegistre,
+    int BoitesIdentifiees = 0);
+/// <summary>Motif : perime, casse ou echantillon. CodesBoites (revue n° 33) : boîtes identifiées scannées, exigées pour une sortie partielle
+/// d'un lot suivi à la boîte.</summary>
+public sealed record SortieStockRequete(long LotId, int Quantite, string? Motif, string? Commentaire, IReadOnlyList<string>? CodesBoites = null);
 
 /// <summary>Blocage d'un produit à l'achat et/ou à la vente (046).</summary>
 public sealed record BlocageProduitDto(long ProduitId, string Nom, bool BloqueAchat, bool BloqueVente, string? Motif);
@@ -1363,6 +1366,16 @@ public sealed record ReponseQuitterReseauDto(bool Dissous);
 public sealed record EtatZonePosteDto(bool Disponible, string? Indisponible, bool Actif, List<ReseauRechercheDto> Reseaux);
 /// <summary>Réponse oui/non du réseau choisi (RS4) : officines qui peuvent fournir la quantité, les plus proches d'abord ; jamais une quantité réelle.</summary>
 public sealed record ZoneReseauDto(string Produit, int Quantite, string Reseau, List<OfficineZoneDto> Officines, DateTime ReponduLe);
+/// <summary>
+/// Recherche en cascade dans tous les réseaux (« go cascade », script central 067) : officines dans l'ordre des niveaux (groupe, réseau privé,
+/// commune, daïra, wilaya, région, national), la plus proche d'abord ; niveaux sautés avec leur raison en clair ; RechercheId pour « Élargir ».
+/// </summary>
+public sealed record CascadeReseauDto(string Produit, int Quantite, Guid? RechercheId, string? LieuType, string? Lieu, List<OfficineCascadeDto> Officines,
+    List<NiveauSautePosteDto> Sautes, DateTime ReponduLe);
+/// <summary>Niveau non interrogé : libellé du niveau ou du réseau, raison en clair.</summary>
+public sealed record NiveauSautePosteDto(string Niveau, string Libelle, string Raison);
+/// <summary>Lieu du référentiel proposé pendant la frappe (commune, daira, wilaya) ; Parent : lieu plus large pour « Élargir ».</summary>
+public sealed record LieuReferentielDto(string Type, string Id, string Libelle, string? Detail, string? ParentType, string? ParentId, string? ParentLibelle);
 /// <summary>Stock du groupe du titulaire (lot RS2) : réponse du serveur central, ou dernière réponse gardée (DeLaMemoire) avec son heure.</summary>
 public sealed record StockGroupeDto(string Produit, int Quantite, List<DisponibiliteReseauDto> Officines, DateTime ReponduLe, bool DeLaMemoire);
 

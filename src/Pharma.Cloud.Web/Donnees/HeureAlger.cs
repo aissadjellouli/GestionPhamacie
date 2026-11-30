@@ -31,6 +31,18 @@ public static class HeureAlger
     /// <summary>« 04/12/2026 20:00 » à l'heure d'Algérie ; « — » si la valeur manque.</summary>
     public static string Texte(object? valeur) => valeur is DateTime or DateTimeOffset ? Convertir(valeur).ToString("dd/MM/yyyy HH:mm", Fr) : "—";
 
+    /// <summary>
+    /// Revue n° 105 : date d'un écran du central (journaux, échéance d'un mot de passe provisoire, charte) à l'heure d'Algérie, quel que soit
+    /// le fuseau du serveur qui l'affiche. Un instant (UTC ou local) est converti ; une heure sans fuseau (colonne « timestamp » sans fuseau,
+    /// ou jour seul) est rendue telle quelle, comme avant.
+    /// </summary>
+    public static DateTime Ecran(DateTime d) => d.Kind switch
+    {
+        DateTimeKind.Utc => TimeZoneInfo.ConvertTimeFromUtc(d, Zone),
+        DateTimeKind.Local => TimeZoneInfo.ConvertTimeFromUtc(d.ToUniversalTime(), Zone),
+        _ => d,
+    };
+
     /// <summary>Jour d'Algérie à l'instant donné (UTC).</summary>
     public static DateOnly Aujourdhui(DateTimeOffset maintenant) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(maintenant, Zone).DateTime);
 }

@@ -123,6 +123,35 @@ public class SecuriteTests
         Assert.NotNull(essais.BloqueJusqu("vendeur", horloge.MaintenantUtc));
     }
 
+    private sealed class AdresseFixe(string a) : IAdresseClient
+    {
+        public string? Adresse { get; } = a;
+    }
+
+    [Fact]
+    public async Task Revue52_la_ressaisie_est_comptee_avec_la_connexion_de_la_meme_adresse_et_par_identifiant()
+    {
+        var comptes = new ComptesEnMemoire(new Utilisateur { Id = 7, Identifiant = "vendeur", NomComplet = "Vendeur Test", MotDePasseHash = "hash:secret" });
+        var essais = new EssaisConnexion();
+        var horloge = new HorlogeFixe(new DateOnly(2026, 11, 30));
+        var journal = new JournalEspion();
+        var verifier = new VerificationMotDePasseActuel(comptes, new VerificateurFactice(), journal, essais, horloge, new AdresseFixe("192.168.1.20"));
+        var connexion = new SeConnecter(comptes, new VerificateurFactice(), new JetonsFactices(), essais, horloge);
+        // 4 ressaisies fausses puis 1 connexion fausse depuis le même PC : bloqué (même partition « identifiant|adresse »)
+        for (var i = 0; i < 4; i++)
+            await Assert.ThrowsAsync<Pharma.Domain.Commun.RegleMetierException>(() => verifier.VerifierAsync(7, "faux", "essai", "mdp"));
+        await Assert.ThrowsAsync<Pharma.Domain.Commun.RegleMetierException>(() => connexion.ExecuterAsync("vendeur", "faux", adresse: "192.168.1.20"));
+        Assert.NotNull(essais.BloqueJusqu("vendeur|192.168.1.20", horloge.MaintenantUtc));
+
+        // Compteur par identifiant seul : 5 ressaisies fausses venues de 5 adresses bloquent la ressaisie
+        var essais2 = new EssaisConnexion();
+        for (var i = 0; i < 5; i++)
+            await Assert.ThrowsAsync<Pharma.Domain.Commun.RegleMetierException>(() =>
+                new VerificationMotDePasseActuel(comptes, new VerificateurFactice(), journal, essais2, horloge, new AdresseFixe($"10.0.0.{i}"))
+                    .VerifierAsync(7, "faux", "essai", "mdp"));
+        Assert.NotNull(essais2.BloqueJusqu("vendeur", horloge.MaintenantUtc));
+    }
+
     [Fact]
     public async Task Une_connexion_reussie_remet_les_essais_a_zero()
     {

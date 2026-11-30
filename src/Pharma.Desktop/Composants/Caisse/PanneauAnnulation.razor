@@ -179,8 +179,8 @@
                                 {
                                     <label style="display: flex; gap: 8px; align-items: center">
                                         <span style="flex: 1">Solder @d.Numero du @d.Date.ToLocalTime().ToString("dd/MM/yyyy") (reste @Libelles.Dinars(d.Reste, 2))</span>
-                                        <input type="number" min="0" max="@d.Reste" step="0.01" style="width: 110px" aria-label="Montant imputé sur @d.Numero"
-                                               value="@(imputationsTropPaye.GetValueOrDefault(d.Id))" @onchange="e => ImputerTropPaye(d.Id, e.Value)" />
+                                        <input type="number" min="0" max="@d.Reste.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="0.01" style="width: 110px" aria-label="Montant imputé sur @d.Numero"
+                                               value="@(imputationsTropPaye.GetValueOrDefault(d.Id).ToString(System.Globalization.CultureInfo.InvariantCulture))" @onchange="e => ImputerTropPaye(d.Id, e.Value)" />
                                     </label>
                                 }
                                 @if (v.PatientId is not null)
@@ -188,7 +188,7 @@
                                     <label style="display: flex; gap: 8px; align-items: center">
                                         <span style="flex: 1">Laisser en avoir (utilisable à la caisse ou remboursable plus tard)</span>
                                         <input type="number" min="0" step="0.01" style="width: 110px" aria-label="Montant laissé en avoir"
-                                               value="@avoirTropPaye" @onchange="e => ChoisirAvoirTropPaye(e.Value)" />
+                                               value="@avoirTropPaye.ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="e => ChoisirAvoirTropPaye(e.Value)" />
                                     </label>
                                 }
                                 <div>Rembourser le patient par le tiroir : <strong>@Libelles.Dinars(RembourseTropPaye, 2)</strong></div>
@@ -437,9 +437,13 @@
     /// </summary>
     private decimal RetenueEstimee => retour is { Vente.RegularisationSort: "avoir_patient" } r ? PartEcartEstimee(r.Vente.RegularisationRendueRestante) : 0;
     private decimal ArgentAvantRetenue => (ARendre ?? 0) - AvoirRecrediteRetour - EffaceCreditRetour + PartRegularisationEstimee - RegulDiminueeRetour;
-    private decimal RetenueSurArgent => Math.Min(RetenueEstimee, Math.Max(ArgentAvantRetenue, 0));
-    private decimal RetenueSurAvoir => Math.Min(RetenueEstimee - RetenueSurArgent, AvoirRecrediteRetour);
-    private decimal DetteRetenueEstimee => RetenueEstimee - RetenueSurArgent - RetenueSurAvoir;
+    /// <summary>Vente à crédit (revue n° 2) : retenue imputée d'abord sur la part de dette que le retour diminuerait.</summary>
+    private decimal RetenueSurDette => Math.Min(RetenueEstimee, Math.Max(EffaceCreditRetour, 0));
+    private decimal RetenueSurArgent => Math.Min(RetenueEstimee - RetenueSurDette, Math.Max(ArgentAvantRetenue, 0));
+    private decimal RetenueSurAvoir => Math.Min(RetenueEstimee - RetenueSurDette - RetenueSurArgent, AvoirRecrediteRetour);
+    private decimal DetteRetenueEstimee => RetenueEstimee - RetenueSurDette - RetenueSurArgent - RetenueSurAvoir;
+    /// <summary>Dette réellement diminuée par le retour d'une vente à crédit, retenue déduite.</summary>
+    private decimal EffaceCreditNet => EffaceCreditRetour - RetenueSurDette;
 
     /// <summary>Part d'un écart de régularisation (ce qui en reste) pour les boîtes rendues ; dernières boîtes remboursées : tout ce qui reste.</summary>
     private decimal PartEcartEstimee(decimal restante)
@@ -460,11 +464,11 @@
         ? Math.Min(Math.Max(retour.Vente.SoldeCreditPatient, 0), a - AvoirRecrediteRetour) : 0;
     /// <summary>Part impayée de la régularisation des boîtes rendues : retirée de sa dette, jamais rendue.</summary>
     private decimal RegulDiminueeRetour => retour is null ? 0
-        : Math.Min(Math.Min(PartRegularisationEstimee, retour.Vente.RegularisationDue), Math.Max(retour.Vente.SoldeCreditPatient - EffaceCreditRetour, 0));
+        : Math.Min(Math.Min(PartRegularisationEstimee, retour.Vente.RegularisationDue), Math.Max(retour.Vente.SoldeCreditPatient - EffaceCreditNet, 0));
     /// <summary>Argent réellement payé que le retour doit au patient (part payée des boîtes rendues et de la régularisation).</summary>
     private decimal? ArgentDuRetour => ARendre is not null ? ArgentAvantRetenue - RetenueSurArgent : null;
     /// <summary>Ce que le patient doit encore, une fois sa dette diminuée de ce qu'il n'avait pas payé.</summary>
-    private decimal DetteRestanteRetour => Math.Max((retour?.Vente.SoldeCreditPatient ?? 0) - EffaceCreditRetour - RegulDiminueeRetour, 0);
+    private decimal DetteRestanteRetour => Math.Max((retour?.Vente.SoldeCreditPatient ?? 0) - EffaceCreditNet - RegulDiminueeRetour, 0);
 
     /// <summary>Argent rendu au patient, affiché sur le bouton : le surplus si la dette est soldée ; vente à crédit : calcul du serveur.</summary>
     private decimal? ARenduAffiche => RetourPatientConnu

@@ -361,7 +361,7 @@ public sealed class OutilsLivraisonTests : IDisposable
             : new ResultatProcessus(0, [], []);
         ResultatProcessus Demarre() { etat = "RUNNING"; return new ResultatProcessus(0, [], []); }
         Assert.Equal(0, await Lancer(b, "migrer-secrets-serveur", "--DossierApi", api, "--Redemarrer", "--Confirm", "false"));
-        Assert.Contains(b.Sortie.Lignes, l => l.Contains("/api/healthcheck répond (200)"));
+        Assert.Contains(b.Sortie.Lignes, l => l.Contains("/api/healthcheck répond (200, https://localhost:5443/api/healthcheck)"));   // revue n° 42 : adresse dite
         Assert.Contains(b.Lanceur.De("sc.exe"), a => a.Arguments[0] == "start");
     }
 
@@ -410,7 +410,27 @@ public sealed class OutilsLivraisonTests : IDisposable
         Assert.DoesNotContain("tracodex_", inscription.Entree!);                                  // valeurs en variables psql, jamais dans le SQL
         Assert.DoesNotContain("mot-de-passe-du-fichier", string.Join(' ', b.Lanceur.Appels.SelectMany(a => a.Arguments)));
         Assert.Contains("Fin de la sauvegarde", File.ReadAllText(Path.Combine(donnees, "sauvegarde.log")));
-        Assert.Single(Directory.GetFiles(Path.Combine(_tmp, "Local"), "tracodex_2026-11-29_2030.dump"));
+        Assert.Single(Directory.GetFiles(Path.Combine(_tmp, "Local"), "pharmacie_2026-11-29_2030.dump"));
+    }
+
+    [Fact]
+    public async Task Revue44_lecteur_local_absent_rend_5_et_inscrit_l_echec_parametres_pris()
+    {
+        var b = Creer();
+        CreerPostgres();
+        var donnees = Path.Combine(_tmp, "ProgramData", "Tracodex");
+        Directory.CreateDirectory(donnees);
+        File.WriteAllText(Path.Combine(donnees, "pgpass.conf"), "x");
+        var cmd = new SauvegardePharmacie(ConfigSauvegarde(@"Z:\x"));
+        var args = ArgumentsOutil.Analyser(["--DossierLocal", @"B:\Sauvegardes", "--Base", "pharmacie", "--RetentionJours", "15"], cmd.Parametres);
+        Assert.Equal(5, await cmd.ExecuterAsync(args, b.C, CancellationToken.None));
+        Assert.Empty(b.Lanceur.De("pg_dump.exe"));
+        var inscription = b.Lanceur.De("psql.exe").Single();
+        Assert.Contains("echouee", string.Join(' ', inscription.Arguments));
+        Assert.Contains("pharmacie", inscription.Arguments);                         // -Base pris en compte (journal inscrit dans cette base)
+        Assert.Contains("inaccessible", File.ReadAllText(Path.Combine(donnees, "sauvegarde.log")));
+        // Nom de base invalide : refus clair
+        await Assert.ThrowsAsync<ExceptionOutil>(() => cmd.ExecuterAsync(ArgumentsOutil.Analyser(["--Base", "x;DROP"], cmd.Parametres), b.C, CancellationToken.None));
     }
 
     [Fact]
@@ -447,9 +467,13 @@ public sealed class OutilsLivraisonTests : IDisposable
         b = Creer();
         var externe = Path.Combine(_tmp, "Externe");
         Directory.CreateDirectory(externe);
-        var ancien = Path.Combine(externe, "tracodex_2020-01-01_0000.dump");
+        var ancien = Path.Combine(externe, "pharmacie_2020-01-01_0000.dump");
         File.WriteAllText(ancien, "ancien");
         File.SetLastWriteTime(ancien, new DateTime(2026, 1, 1));
+        // Revue : une sauvegarde d'avant mise à jour, rangée au même endroit, n'est jamais purgée par la sauvegarde de dépannage
+        var avantMaj = Path.Combine(externe, "tracodex_avant_maj_2020-01-01.dump");
+        File.WriteAllText(avantMaj, "avant");
+        File.SetLastWriteTime(avantMaj, new DateTime(2026, 1, 1));
         b.Lanceur.Reponse = d =>
         {
             if (Path.GetFileName(d.Executable) == "pg_dump.exe") File.WriteAllText(d.Arguments.Single(x => x.StartsWith("--file=")).Replace("--file=", ""), "x");
@@ -459,7 +483,8 @@ public sealed class OutilsLivraisonTests : IDisposable
         var config = ConfigSauvegarde(Path.Combine(lecteur + "\\", externe[lecteur.Length..].TrimStart('\\')));
         Assert.Equal(0, await new SauvegardePharmacie(config).ExecuterAsync(ArgumentsOutil.Analyser([], []), b.C, CancellationToken.None));
         Assert.False(File.Exists(ancien));
-        Assert.True(File.Exists(Path.Combine(externe, "tracodex_2026-11-29_2030.dump")));
+        Assert.True(File.Exists(avantMaj));
+        Assert.True(File.Exists(Path.Combine(externe, "pharmacie_2026-11-29_2030.dump")));
         Assert.Contains("reussie", string.Join(' ', b.Lanceur.De("psql.exe").Single().Arguments));
     }
 
@@ -473,9 +498,11 @@ public sealed class OutilsLivraisonTests : IDisposable
         var dump = Path.Combine(_tmp, "pharmacie_20261129_200000.dump");
         File.WriteAllText(dump, new string('x', 100));
         b.Saisie.Secrets.Enqueue("mdp-super-tres-secret");
-        b.Lanceur.Reponse = d => Path.GetFileName(d.Executable) == "psql.exe" && string.Join(' ', d.Arguments).Contains("pg_database")
+        // Revue n° 110 : la requête passe par l'entrée standard (variables psql), plus par la ligne de commande
+        b.Lanceur.Reponse = d => Path.GetFileName(d.Executable) == "psql.exe" && (string.Join(' ', d.Arguments) + d.Entree).Contains("pg_database")
             ? new ResultatProcessus(0, ["1"], []) : new ResultatProcessus(0, [], []);
         Assert.Equal(1, await Lancer(b, "restaurer_pharmacie", "--Fichier", dump, "--SansGed"));
+        Assert.Contains(b.Lanceur.De("psql.exe"), a => a.Entree is { } e && e.Contains("datname = :'base'") && !e.Contains("datname = 'tracodex'"));
         Assert.Contains("existe déjà", b.Sortie.Erreurs.Last());
         Assert.DoesNotContain(b.Lanceur.Appels, a => a.Arguments.Any(x => x.Contains("mdp-super")));
         Assert.All(b.Lanceur.De("psql.exe"), a => Assert.Equal("mdp-super-tres-secret", a.Environnement!["PGPASSWORD"]));
@@ -633,6 +660,32 @@ public sealed class OutilsLivraisonTests : IDisposable
     }
 
     [Fact]
+    public async Task Revue41_roles_non_separes_le_mot_de_passe_du_superutilisateur_est_demande_avant_la_sauvegarde()
+    {
+        var b = Creer();
+        var bin = CreerPostgres();
+        var depot = CreerDepotBase(121);
+        b.Lanceur.Reponse = d =>
+        {
+            var sql = d.Arguments.LastOrDefault() ?? "";
+            if (d.Arguments.Count > 0 && d.Arguments[0] == "query") return new ResultatProcessus(0, ["        STATE              : 1  STOPPED"], []);
+            if (sql == "SHOW server_version") return new ResultatProcessus(0, ["17.2"], []);
+            if (sql.Contains("pg_get_userbyid")) return new ResultatProcessus(0, ["pharma_app"], []);
+            if (sql.Contains("tableowner = 'pharma_app'")) return new ResultatProcessus(0, ["10"], []);
+            if (sql.Contains("rolsuper")) return new ResultatProcessus(0, ["true"], []);
+            return new ResultatProcessus(0, ["0"], []);
+        };
+        await Lancer(b, "mettre_a_jour_base_officine", "--Base", "tracodex", "--DossierSauvegarde", Path.Combine(_tmp, "sauv"), "--DossierDepot", depot, "--PgBin", bin,
+            "--SansControleService");
+        var appels = b.Lanceur.Appels.ToList();
+        var super = appels.FindIndex(a => a.Arguments.Any(x => x.Contains("rolsuper")));
+        var dump = appels.FindIndex(a => Path.GetFileName(a.Executable).Equals("pg_dump.exe", StringComparison.OrdinalIgnoreCase));
+        Assert.True(super >= 0, "le superutilisateur doit être contrôlé (163b et 166b)");
+        Assert.True(dump < 0 || super < dump, "le mot de passe du superutilisateur est demandé avant la sauvegarde préalable");
+        Assert.Equal(2, b.Saisie.Demandes);   // pharma_app, puis le superutilisateur
+    }
+
+    [Fact]
     public async Task La_mise_a_jour_en_simulation_liste_toute_la_suite_sans_rien_lancer_et_n_execute_jamais_101b()
     {
         var b = Creer();
@@ -664,8 +717,10 @@ public sealed class OutilsLivraisonTests : IDisposable
         OutilsPostgres.ControlerSuiteSansTrou(scripts, [3]);                                               // trou toléré s'il est déclaré non attribué
         Assert.Contains("non attribués", Assert.Throws<ExceptionOutil>(() => OutilsPostgres.ControlerSuiteSansTrou(scripts, [2, 3])).Message);
         Assert.Throws<ExceptionOutil>(() => OutilsPostgres.ScriptsNumerotes(Path.Combine(_tmp, "vide")));
-        Assert.Equal(17, InstallationPostgres.NumeroVersion("17"));
-        Assert.Equal(1702, InstallationPostgres.NumeroVersion("17.2"));   // le point devient 0, comme le script d'origine
+        Assert.Equal(17_000, InstallationPostgres.NumeroVersion("17"));
+        Assert.Equal(17_002, InstallationPostgres.NumeroVersion("17.2"));
+        // Revue : un ancien 9.6 installé à côté ne passe jamais devant le 18
+        Assert.True(InstallationPostgres.NumeroVersion("18") > InstallationPostgres.NumeroVersion("9.6"));
     }
 
     // ---- PC de secours, compte du service -----------------------------------------------------------------------------

@@ -150,6 +150,13 @@ public sealed class SourceOdbc : ISourceReprise
         return resultat;
     }
 
+    /// <summary>Revue n° 70 : seuls les fichiers CSV rendent les nombres tels que l'ancien logiciel les a écrits (xlsx et ODBC : notation invariante).</summary>
+    public bool NombresEnTexte(string chaineConnexion)
+    {
+        try { return LecteurCsv.EstCsv(chaineConnexion, out _); }
+        catch (RegleMetierException) { return true; }   // chaîne CSV incomplète : la lecture le signalera elle-même
+    }
+
     public async IAsyncEnumerable<string?[]> LireAsync(string chaineConnexion, string table, IReadOnlyList<string> colonnes,
         [EnumeratorCancellation] CancellationToken ct = default)
     {

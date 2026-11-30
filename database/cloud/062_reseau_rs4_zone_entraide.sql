@@ -78,19 +78,27 @@ BEGIN
 END $droits$;
 
 -- ---- 2. Journal des consultations : recherche, refus, réseau « groupe » ----
-ALTER TABLE reseau_consultation ADD COLUMN IF NOT EXISTS recherche_id uuid;
-COMMENT ON COLUMN reseau_consultation.recherche_id IS 'Script 062 : une recherche = une valeur (lignes de la même recherche) ; vide avant le 062.';
-CREATE INDEX IF NOT EXISTS ix_reseau_consultation_marqueur ON reseau_consultation (officine_cherche, le) WHERE resultat = 'recherche';
+-- Garde de rejeu (script 069) : journal devenu reseau_consultation_detail (reseau_consultation : vue) ; rejouer ce script ensuite n'y touche plus.
+DO $journal$ BEGIN
+    IF to_regclass('public.reseau_consultation_detail') IS NOT NULL THEN
+        RAISE NOTICE 'reseau_consultation : journal du script 069 gardé';
+    ELSE
+        ALTER TABLE reseau_consultation ADD COLUMN IF NOT EXISTS recherche_id uuid;
+        COMMENT ON COLUMN reseau_consultation.recherche_id IS 'Script 062 : une recherche = une valeur (lignes de la même recherche) ; vide avant le 062.';
+        CREATE INDEX IF NOT EXISTS ix_reseau_consultation_marqueur ON reseau_consultation (officine_cherche, le) WHERE resultat = 'recherche';
+    END IF;
+END $journal$;
 
 DO $contraintes$
-DECLARE r record;
+DECLARE r record; v_journal boolean := to_regclass('public.reseau_consultation_detail') IS NULL;
 BEGIN
     -- Résultats : « recherche » (ligne de l'officine qui cherche), refus « limite » (jour), « rafale » (minute), « essais » (quantités)
     FOR r IN SELECT c.conname FROM pg_constraint c WHERE c.conrelid = 'reseau_consultation'::regclass AND c.contype = 'c'
                 AND pg_get_constraintdef(c.oid) LIKE '%resultat%' AND pg_get_constraintdef(c.oid) NOT LIKE '%rafale%' LOOP
         EXECUTE format('ALTER TABLE reseau_consultation DROP CONSTRAINT %I', r.conname);
     END LOOP;
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conrelid = 'reseau_consultation'::regclass AND pg_get_constraintdef(c.oid) LIKE '%rafale%') THEN
+    -- (après le script 069, reseau_consultation est une vue : ses contraintes ne sont plus posées)
+    IF v_journal AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conrelid = 'reseau_consultation'::regclass AND pg_get_constraintdef(c.oid) LIKE '%rafale%') THEN
         ALTER TABLE reseau_consultation ADD CONSTRAINT ck_reseau_consultation_resultat
             CHECK (resultat IN ('quantite', 'disponible', 'indisponible', 'limite', 'plafond', 'exclu', 'recherche', 'rafale', 'essais'));
     END IF;
@@ -100,7 +108,7 @@ BEGIN
                AND pg_get_constraintdef(c.oid) LIKE '%entraide:%' AND pg_get_constraintdef(c.oid) NOT LIKE '%groupe%' LOOP
         EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', r.tbl, r.conname);
     END LOOP;
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_reseau_consultation_reseau' AND pg_get_constraintdef(oid) LIKE '%groupe%') THEN
+    IF v_journal AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_reseau_consultation_reseau' AND pg_get_constraintdef(oid) LIKE '%groupe%') THEN
         ALTER TABLE reseau_consultation ADD CONSTRAINT ck_reseau_consultation_reseau
             CHECK (reseau IS NULL OR reseau ~ '^(groupe|entraide:[0-9a-f-]{36}|defaut:(national|region|wilaya|daira|commune))$');
     END IF;
@@ -261,6 +269,12 @@ BEGIN
 END $$;
 
 -- ---- 7. Recherche dans le groupe (058) : une seule instruction de journal, réseau « groupe » ----
+-- Garde de rejeu (script 069) : fonction redéfinie par le script 069 (journal reseau_consultation_detail) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_groupe' AND prosrc LIKE '%Script 069%') THEN
+        RAISE NOTICE 'cloud_poste_reseau_groupe : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_groupe(p_certificat text, p_num_enregistrement text, p_code_barre text, p_quantite int)
 RETURNS TABLE (statut text, officine_id uuid, nom text, telephone text, wilaya_code text, commune text,
                resultat text, quantite integer, peremption_proche date, maj_le timestamptz)
@@ -323,8 +337,17 @@ BEGIN
                         (r.v ->> 'qte')::int, (r.v ->> 'per')::date, (r.v ->> 'maj')::timestamptz
                  FROM jsonb_array_elements(v_rows) WITH ORDINALITY r(v, n) ORDER BY r.n;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Qui a consulté mon stock : les lignes de l'officine qui cherche (recherche, refus) ne sont jamais montrées aux autres
+-- Garde de rejeu (script 069) : fonction redéfinie par le script 069 (journal reseau_consultation_detail) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_consultations' AND prosrc LIKE '%Script 069%') THEN
+        RAISE NOTICE 'cloud_poste_reseau_consultations : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_consultations(p_certificat text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, le timestamptz, officine text, cercle text, cle text, quantite_demandee integer, resultat text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -342,6 +365,9 @@ BEGIN
         WHERE c.officine_consultee = v_off AND c.officine_cherche <> c.officine_consultee
         ORDER BY c.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 8. Recherche dans un réseau par défaut ou d'entraide ----
 -- statut : ok ; indisponible_rs4 (interrupteur faux : rien n'est lu) ; reseau_inconnu (format ou réseau dont l'officine n'est pas membre) ;

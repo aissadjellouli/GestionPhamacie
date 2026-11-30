@@ -25,7 +25,17 @@ public static class ConsoleSuperAdmin
         try
         {
             Console.WriteLine($"Compte super admin : {comptes.Emplacement}");
-            var actuel = comptes.Lire();
+            CompteSuperAdmin? actuel;
+            try { actuel = comptes.Lire(); }
+            catch (InvalidOperationException)
+            {
+                // Compte illisible sur ce PC (autre PC, DPAPI changé) : c'est justement la commande à lancer (revue). L'ancien fichier est
+                // mis de côté, jamais effacé, et un nouveau compte est créé
+                var garde = $"{comptes.Emplacement}.illisible-{DateTime.Now:yyyyMMdd-HHmmss}";
+                File.Move(comptes.Emplacement, garde);
+                Console.WriteLine($"Compte existant illisible sur ce PC : mis de côté ({garde}). Un nouveau compte va être créé.");
+                actuel = null;
+            }
             if (actuel is not null)
             {
                 Console.WriteLine($"Un compte existe ({actuel.Identifiant}, {Canaux(actuel)}). Il sera modifié.");

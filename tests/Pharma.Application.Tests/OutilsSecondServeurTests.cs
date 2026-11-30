@@ -770,6 +770,21 @@ public sealed class OutilsSecondServeurTests : IDisposable
     }
 
     [Fact]
+    public async Task Revue100_connexion_de_replication_impossible_rien_n_est_arrete_ni_deplace()
+    {
+        var b = Creer();
+        var i = PreparerSecond(b);
+        b.Plateforme.Ouverts.Add("192.168.1.21:5432");
+        b.Saisie.Secrets.Enqueue("mot-de-passe-replication-0002");
+        b.Lanceur.CodePsql = 2;
+        Assert.Equal(1, await Lancer(b, "remettre-en-second", "--NouveauPrincipal", "192.168.1.21", "--PgBin", _tmp));
+        Assert.Contains("Rien n'a été arrêté ni déplacé", b.Sortie.Tout);
+        Assert.Empty(b.Lanceur.Sc("stop"));
+        Assert.True(File.Exists(Path.Combine(i.Donnees, "PG_VERSION")));
+        Assert.Contains(b.Lanceur.Requetes, r => r.Contains("IDENTIFY_SYSTEM"));
+    }
+
+    [Fact]
     public async Task Remettre_en_second_essai_et_refus_de_confirmation_ne_touchent_a_rien()
     {
         var b = Creer();

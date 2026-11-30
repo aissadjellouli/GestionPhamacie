@@ -44,21 +44,30 @@ builder.WebHost.ConfigureKestrel(k =>
 
 builder.Services.AddSingleton(autorite);
 builder.Services.AddSingleton(new JetonsCentral(JetonsCentral.ChargerOuCreerCle(dossier, motDePasse)));
-builder.Services.AddSingleton(NpgsqlDataSource.Create(connexion));
+// Pool borné et attente d'une connexion libre (ConnexionsCentrales, « go pool central » du 2026-11-30)
+builder.Services.AddSingleton(NpgsqlDataSource.Create(ConnexionsCentrales.Borner(connexion,
+    builder.Configuration.GetValue("Cloud:ConnexionsMax", ConnexionsCentrales.MaxDefaut),
+    builder.Configuration.GetValue("Cloud:AttenteConnexionSecondes", ConnexionsCentrales.AttenteDefautSecondes))));
 builder.Services.AddSingleton<DepotCentral>();
+// Entretien quotidien du journal des consultations du réseau (script central 069) : au démarrage puis toutes les 24 h, jamais bloquant
+builder.Services.AddHostedService<Pharma.Cloud.Api.Reseau.EntretienJournalReseau>();
+// Purge de conservation (script central 070) : lots bruts chaque jour, journaux chaînés en janvier, sous leurs verrous ; jamais bloquant
+builder.Services.AddHostedService<Pharma.Cloud.Api.Conservation.PurgeConservation>();
 builder.Services.AddSingleton(sp => new SuiviChargementCentral(sp.GetRequiredService<DepotCentral>().ChargementEnCoursAsync, TimeProvider.System));
 var lotsParMinute = builder.Configuration.GetValue("Cloud:LotsParMinute", 60);
 var lotsParMinuteChargement = builder.Configuration.GetValue("Cloud:LotsParMinuteChargement", 600);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddProblemDetails();
-var limiteAdresse = builder.Configuration.GetValue("Cloud:LimiteParAdresseMinute", 600);
+var limiteAdresse = builder.Configuration.GetValue("Cloud:LimiteParAdresseMinute", LimitesCentrales.LimiteAdresseDefaut);
+var limiteCertificat = builder.Configuration.GetValue("Cloud:LimiteParCertificatMinute", LimitesCentrales.LimiteCertificatDefaut);
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    // Clé : certificat SEULEMENT s'il a été vérifié contre l'autorité (Cle), sinon adresse ; plus une limite globale par adresse.
-    // Derrière un proxy inverse, l'adresse vue est celle du proxy (X-Forwarded-For non lu) : [À VÉRIFIER] à l'hébergement.
-    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => RateLimitPartition.GetFixedWindowLimiter(
-        "ip:" + ctx.Connection.RemoteIpAddress, _ => new FixedWindowRateLimiterOptions { PermitLimit = limiteAdresse, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Clé : certificat SEULEMENT s'il a été vérifié contre l'autorité (Cle), sinon adresse. Limite globale (« go limite proxy », 2026-11-30) :
+    // par certificat vérifié, sinon par adresse ; derrière le proxy de l'hébergeur (adresse du proxy pour tous), les officines ne se bloquent
+    // plus entre elles (LimitesCentrales).
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+        LimitesCentrales.Globale(ctx.Items[CertificatVerifie] as X509Certificate2, ctx.Connection.RemoteIpAddress, limiteAdresse, limiteCertificat));
     o.AddPolicy("officine", ctx => RateLimitPartition.GetTokenBucketLimiter(Cle(ctx),
         _ => new TokenBucketRateLimiterOptions { TokenLimit = 30, TokensPerPeriod = 30, ReplenishmentPeriod = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
     // Dépôts : limite relevée pendant un chargement complet annoncé et non terminé (seau distinct, script 006)
@@ -79,6 +88,18 @@ builder.Services.AddRateLimiter(o =>
 var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+// Base saturée (pool épuisé, délai dépassé, connexions refusées par PostgreSQL) : 503 avec Retry-After, jamais 500 (ConnexionsCentrales)
+app.Use(async (ctx, suite) =>
+{
+    try { await suite(); }
+    catch (Exception e) when (ConnexionsCentrales.Sature(e) && !ctx.Response.HasStarted)
+    {
+        app.Logger.LogWarning("Serveur central saturé sur {Chemin} : {Type} {Code}", ctx.Request.Path, e.GetType().Name, (e as PostgresException)?.SqlState);
+        ctx.Response.Clear();
+        ctx.Response.Headers.RetryAfter = ConnexionsCentrales.RetryAfterSecondes.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await Results.Problem(ConnexionsCentrales.MessageSature, statusCode: StatusCodes.Status503ServiceUnavailable).ExecuteAsync(ctx);
+    }
+});
 // Corps limité à quelques Kio hors dépôt de lots ; certificat client vérifié contre l'autorité AVANT la limite de débit
 app.Use(async (ctx, suite) =>
 {

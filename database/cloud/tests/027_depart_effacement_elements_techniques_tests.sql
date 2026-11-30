@@ -37,6 +37,15 @@ INSERT INTO cloud_integrite_etat (officine_id, journal, cle_chaine, statut) VALU
 INSERT INTO cloud_integrite_sceau (officine_id, sceau_id, statut) VALUES ('aaaaaaaa-0000-0000-0000-000000000027', 1, 'ok');
 INSERT INTO cloud_integrite_officine (officine_id) VALUES ('aaaaaaaa-0000-0000-0000-000000000027');
 INSERT INTO cloud_journal_reglage (officine_id, action, auteur) VALUES ('aaaaaaaa-0000-0000-0000-000000000027', 'publication', 'essai');
+-- Script 070 : ancre de conservation et renvois ignorés (écrits sous l'autorisation locale de la purge, pour l'essai)
+SELECT set_config('cloud.journal_purge', 'essai', true) \g /dev/null
+INSERT INTO cloud_journal_ancre (officine_id, journal, cle_chaine, rang, hash, purge_avant) VALUES ('aaaaaaaa-0000-0000-0000-000000000027', 'journal_vente', 'officine', 1, '\x00', now());
+INSERT INTO cloud_journal_renvoi_ignore (officine_id, journal, jour, lignes) VALUES ('aaaaaaaa-0000-0000-0000-000000000027', 'journal_vente', current_date, 1);
+SELECT set_config('cloud.journal_purge', '', true) \g /dev/null
+-- Script 071 : ancre de conservation d'une table miroir (écrite sous l'autorisation locale de la purge, pour l'essai)
+SELECT set_config('cloud.miroir_purge', 'aaaaaaaa-0000-0000-0000-000000000027', true) \g /dev/null
+INSERT INTO cloud_miroir_ancre (officine_id, nom_table, id_max, purge_avant, lignes_purgees) VALUES ('aaaaaaaa-0000-0000-0000-000000000027', 'vente', 1, now(), 1);
+SELECT set_config('cloud.miroir_purge', '', true) \g /dev/null
 SELECT set_config('app.officine_id', 'bbbbbbbb-0000-0000-0000-000000000027', true) \g /dev/null
 SELECT cloud_creer_ordre('bbbbbbbb-0000-0000-0000-000000000027', 'essai', NULL, '{}', 'Administrateur essai') \g /dev/null
 SELECT cloud_publier_descendant('reglage_central', 'essai_027', '{"b":1}') \g /dev/null
@@ -44,6 +53,9 @@ INSERT INTO cloud_anomalie_integrite (officine_id, journal, nature, detail) VALU
 INSERT INTO cloud_integrite_etat (officine_id, journal, cle_chaine, statut) VALUES ('bbbbbbbb-0000-0000-0000-000000000027', 'journal_vente', 'officine', 'ok');
 INSERT INTO cloud_integrite_sceau (officine_id, sceau_id, statut) VALUES ('bbbbbbbb-0000-0000-0000-000000000027', 1, 'ok');
 INSERT INTO cloud_integrite_officine (officine_id) VALUES ('bbbbbbbb-0000-0000-0000-000000000027');
+SELECT set_config('cloud.journal_purge', 'essai', true) \g /dev/null
+INSERT INTO cloud_journal_ancre (officine_id, journal, cle_chaine, rang, hash, purge_avant) VALUES ('bbbbbbbb-0000-0000-0000-000000000027', 'journal_vente', 'officine', 1, '\x00', now());
+SELECT set_config('cloud.journal_purge', '', true) \g /dev/null
 SELECT set_config('app.officine_id', '', true) \g /dev/null
 
 -- Comptes par table pour une officine (propriétaire, officine posée : la sécurité par ligne s'applique)
@@ -53,7 +65,7 @@ BEGIN
     PERFORM set_config('app.officine_id', p_officine::text, true);
     FOREACH t IN ARRAY ARRAY['produit', 'journal_vente', 'ligne_remplacee', 'lot_recu', 'cloud_anomalie_integrite', 'cloud_integrite_sceau',
                              'cloud_integrite_etat', 'cloud_integrite_officine', 'ordre_central', 'descendant', 'officine_descendant', 'chargement',
-                             'officine_volume_jour', 'officine_epoque'] LOOP
+                             'officine_volume_jour', 'cloud_journal_ancre', 'cloud_journal_renvoi_ignore', 'cloud_miroir_ancre', 'officine_epoque'] LOOP
         EXECUTE format('SELECT count(*) FROM public.%I WHERE officine_id = $1', t) INTO n USING p_officine;
         IF n > 0 THEN v := v || jsonb_build_object(t, n); END IF;
     END LOOP;

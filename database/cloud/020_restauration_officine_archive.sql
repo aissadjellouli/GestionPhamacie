@@ -277,6 +277,13 @@ GRANT EXECUTE ON FUNCTION cloud_appliquer_lot(int, bigint, text, text, bytea) TO
 -- ---- 3. Maximums des identifiants (route GET /api/v1/maximums) ----
 -- Tables miroir à clé « id » entière (smallint, integer, bigint) : plus grand id reçu de l'officine courante, lignes présentes
 -- (absentes comprises) et lignes archivées. Une table sans aucune ligne n'est pas renvoyée.
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 071 ; rejouer ce script après 071 ne la ramène pas en arrière
+-- (marqueur : table cloud_miroir_ancre, posée par 071).
+DO $rejeu071$ BEGIN
+    IF to_regclass('public.cloud_miroir_ancre') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_maximums_officine : définition plus récente (script 071) gardée';
+    ELSE
+        EXECUTE $def071$
 CREATE OR REPLACE FUNCTION cloud_maximums_officine()
 RETURNS TABLE (nom_table text, maximum bigint)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -298,6 +305,9 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+$def071$;
+    END IF;
+END $rejeu071$;
 REVOKE EXECUTE ON FUNCTION cloud_maximums_officine() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cloud_maximums_officine() TO pharma_cloud_api;
 

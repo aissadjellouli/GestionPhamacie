@@ -42,7 +42,7 @@ if ($Recreer -and -not $Force) {
 if (-not $PgBin) {
     $installation = Get-ChildItem "C:\Program Files\PostgreSQL" -Directory -ErrorAction SilentlyContinue |
         Where-Object { Test-Path (Join-Path $_.FullName "bin\psql.exe") } |
-        Sort-Object { [int]($_.Name -replace '\D', '') } -Descending | Select-Object -First 1
+        Sort-Object { $p = $_.Name -split '\.'; [int]($p[0] -replace '\D', '') * 1000 + $(if ($p.Count -gt 1) { [int]($p[1] -replace '\D', '') } else { 0 }) } -Descending | Select-Object -First 1
     if (-not $installation) { throw "PostgreSQL est introuvable dans C:\Program Files\PostgreSQL. Installez-le (version 16 ou plus), puis relancez." }
     $PgBin = Join-Path $installation.FullName "bin"
 }

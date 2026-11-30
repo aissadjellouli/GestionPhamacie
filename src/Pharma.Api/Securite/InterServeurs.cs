@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Options;
 using Pharma.Application.Notifications;
 using Pharma.Application.SecondServeur;
 using Pharma.Shared;
@@ -52,12 +53,15 @@ public static class ReglagesInterServeurs
             SignatureInterServeurs.FenetreMin, SignatureInterServeurs.FenetreMax);
 
     /// <summary>SecondServeur:AutreServeurApi si réglé (URL https), sinon https://&lt;AutreServeur&gt;:5443. Null : aucun 2e serveur déclaré ou adresse invalide.</summary>
-    public static Uri? AdresseApiAutre(IConfiguration c)
+    public static Uri? AdresseApiAutre(IConfiguration c) => AdresseApiAutre(ReglagesSecondServeur.Depuis(c));
+
+    /// <summary>Comme <see cref="AdresseApiAutre(IConfiguration)"/>, depuis les réglages liés (revue n° 112).</summary>
+    public static Uri? AdresseApiAutre(ReglagesSecondServeur r)
     {
-        var explicite = c["SecondServeur:AutreServeurApi"];
+        var explicite = r.AutreServeurApi;
         if (!string.IsNullOrWhiteSpace(explicite))
             return Uri.TryCreate(explicite.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps ? u : null;
-        return ControleAppelantInterServeurs.Hote(c["SecondServeur:AutreServeur"]) is { } hote
+        return ControleAppelantInterServeurs.Hote(r.AutreServeur) is { } hote
             && Uri.TryCreate($"https://{(IPAddress.TryParse(hote, out var ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? $"[{hote}]" : hote)}:{PortApiParDefaut}/", UriKind.Absolute, out var d) ? d : null;
     }
 }
@@ -211,6 +215,9 @@ public static class InterServeursEndpoints
                 IssueAlerteRecue.TypeInconnu => Probleme(StatusCodes.Status400BadRequest, "Type d'alerte inconnu", "Type d'alerte inconnu.", "alerte_type_inconnu"),
                 IssueAlerteRecue.PosteManquant => Probleme(StatusCodes.Status400BadRequest, "Alerte invalide", "Le poste est obligatoire pour ce type d'alerte.", "alerte_invalide"),
                 IssueAlerteRecue.MessageInvalide => Probleme(StatusCodes.Status400BadRequest, "Alerte invalide", "Message ou poste trop long.", "alerte_invalide"),
+                // Revue n° 8 : rien n'est parti (aucun destinataire, mise en file impossible) : jamais 202, le 2e serveur ne note pas « transmise »
+                IssueAlerteRecue.NonMiseEnFile => Probleme(StatusCodes.Status503ServiceUnavailable, "Alerte non mise en file",
+                    "Le titulaire n'a pas pu être prévenu par ce serveur (aucun destinataire, ou mise en file impossible).", "alerte_non_mise_en_file"),
                 _ => Results.StatusCode(StatusCodes.Status202Accepted)   // acceptée, ou déjà partie dans l'heure (limite horaire : le 2e serveur n'a rien de plus à savoir)
             };
         });
@@ -267,7 +274,7 @@ public interface IClientInterServeurs
     Task<EtatAutreServeur> LireEtatAutreAsync(CancellationToken ct);
 }
 
-public sealed class ClientInterServeurs(IHttpClientFactory fabrique, SignatureInterServeurs? signature, IConfiguration config, ILogger<ClientInterServeurs> journal)
+public sealed class ClientInterServeurs(IHttpClientFactory fabrique, SignatureInterServeurs? signature, IOptions<ReglagesSecondServeur> reglages, ILogger<ClientInterServeurs> journal)
     : IClientInterServeurs
 {
     public const string NomClient = "inter-serveurs";
@@ -275,11 +282,11 @@ public sealed class ClientInterServeurs(IHttpClientFactory fabrique, SignatureIn
     private const int ReponseMaxOctets = 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public bool Disponible => signature is not null && ReglagesInterServeurs.AdresseApiAutre(config) is not null;
+    public bool Disponible => signature is not null && ReglagesInterServeurs.AdresseApiAutre(reglages.Value) is not null;
 
     public async Task<ReponseInterServeurs> EnvoyerAsync(HttpMethod methode, string cheminEtRequete, byte[]? corps, TimeSpan delai, CancellationToken ct)
     {
-        var @base = ReglagesInterServeurs.AdresseApiAutre(config);
+        var @base = ReglagesInterServeurs.AdresseApiAutre(reglages.Value);
         if (signature is null || @base is null || !cheminEtRequete.StartsWith("/api/", StringComparison.Ordinal))
             return new ReponseInterServeurs(IssueInterServeurs.NonDeclare, null, []);
         var octets = corps ?? [];
@@ -358,7 +365,7 @@ public sealed class ClientInterServeurs(IHttpClientFactory fabrique, SignatureIn
 /// seul le journal est possible, c'est le serveur 1 qui alerte (il voit les refus de signature venant de l'adresse déclarée de l'autre serveur).
 /// Aucun 2e serveur déclaré : rien ne tourne.
 /// </summary>
-public sealed class SurveillanceInterServeurs(IServiceProvider services, IConfiguration config, SuiviCleJetons suivi, ILogger<SurveillanceInterServeurs> journal) : BackgroundService
+public sealed class SurveillanceInterServeurs(IServiceProvider services, IOptions<ReglagesSecondServeur> reglages, SuiviCleJetons suivi, ILogger<SurveillanceInterServeurs> journal) : BackgroundService
 {
     public static readonly TimeSpan Intervalle = TimeSpan.FromMinutes(1);
     public const string Objet = "Clés des jetons différentes entre les deux serveurs";
@@ -369,7 +376,7 @@ public sealed class SurveillanceInterServeurs(IServiceProvider services, IConfig
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!DeuxServeursDeclares.Est(config["SecondServeur:AutreServeur"]) || services.GetService<SignatureInterServeurs>() is null) return;
+        if (!DeuxServeursDeclares.Est(reglages.Value.AutreServeur) || services.GetService<SignatureInterServeurs>() is null) return;
         try { await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken); }
         catch (OperationCanceledException) { return; }
         while (!stoppingToken.IsCancellationRequested)

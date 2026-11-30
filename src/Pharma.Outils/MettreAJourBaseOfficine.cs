@@ -131,9 +131,13 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
         else c.Simul("Pas de mot de passe disponible : état de la base non lu (connexion, rôles).");
 
         var separee = etat is { Etat: EtatRoles.Separee };
-        if (separee || separerRoles)
+        // Revue n° 41 : 163b et 166b passent toujours par le superutilisateur ; son mot de passe est demandé dès qu'ils vont tourner, AVANT la
+        // sauvegarde préalable et le rejeu (après une restauration, rôles non séparés, le rejeu échouait sur 163b sans 166b ni vérifications)
+        var superRequis = separee || separerRoles || !sansDroitIdentifiant || !sansDroitPromotion;
+        if (superRequis)
         {
-            var superOk = pg.DemanderMotDePasse(superCompte, $"Mot de passe PostgreSQL du superutilisateur {superCompte}");
+            var superOk = pg.DemanderMotDePasse(superCompte, $"Mot de passe PostgreSQL du superutilisateur {superCompte}"
+                + (separee || separerRoles ? "" : " (scripts 163b et 166b)"));
             if (superOk)
             {
                 var estSuper = await pg.ScalaireAsync(superCompte, baseNom, "SELECT rolsuper::text FROM pg_roles WHERE rolname = current_user", ct);

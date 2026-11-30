@@ -60,6 +60,9 @@ public sealed record Gs1DataMatrix(string Gtin, DateOnly? Peremption, string? Lo
 {
     private const char Gs = (char)29; // séparateur des champs de longueur variable
 
+    /// <summary>Longueur maximale GS1 d'un n° de lot (AI 10) ou de série (AI 21), appliquée quand le paramétrage ne la donne pas.</summary>
+    public const int LongueurMaxVariableGs1 = 20;
+
     public static bool TryParse(string brut, out Gs1DataMatrix? resultat) => TryParse(brut, Gs1Norme.Courante, out resultat);
 
     public static bool TryParse(string brut, Gs1Norme norme, out Gs1DataMatrix? resultat)
@@ -81,11 +84,16 @@ public sealed record Gs1DataMatrix(string Gtin, DateOnly? Peremption, string? Lo
                 if (i + n > s.Length) return false;
                 valeur = s.Substring(i, n);
                 i += n;
+                // Séparateur GS superflu après un champ de longueur fixe (certaines douchettes) : ignoré (revue)
+                if (i < s.Length && s[i] == Gs) i++;
             }
             else
             {
                 valeur = LireVariable(s, ref i);
-                if (ai.LongueurMax is { } max && valeur.Length > max) return false;
+                // Lot (10) et série (21) : 20 caractères au plus selon GS1, même si le paramétrage ne le précise pas (revue : un GS perdu
+                // faisait avaler la série par le lot, sans erreur)
+                var max = ai.LongueurMax ?? (ai.Champ is ChampGs1.Lot or ChampGs1.Serie ? LongueurMaxVariableGs1 : null);
+                if (max is { } m && valeur.Length > m) return false;
             }
             switch (ai.Champ)
             {

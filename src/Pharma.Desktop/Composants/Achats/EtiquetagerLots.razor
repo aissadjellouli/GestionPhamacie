@@ -62,7 +62,15 @@
     private bool enCours;
     private string? message, erreur;
 
-    private int Restant(LotAEtiqueterDto l) => l.BoitesSansIdentite - imprimees.GetValueOrDefault(l.LotId);
+    private int Restant(LotAEtiqueterDto l) => Math.Max(l.BoitesSansIdentite - imprimees.GetValueOrDefault(l.LotId), 0);
+
+    /// <summary>Liste rechargée : le serveur décompte déjà les étiquettes imprimées, le compteur local repart de zéro (revue).</summary>
+    private List<LotAEtiqueterDto>? lotsVus;
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(lotsVus, Lots)) imprimees.Clear();
+        lotsVus = Lots;
+    }
     private int Nombre(LotAEtiqueterDto l) => nombres.TryGetValue(l.LotId, out var n) ? n : Restant(l);
 
     private async Task ImprimerAsync(LotAEtiqueterDto l)

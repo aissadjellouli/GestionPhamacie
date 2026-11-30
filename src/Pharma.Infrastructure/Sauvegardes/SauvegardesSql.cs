@@ -168,7 +168,9 @@ public sealed class StockagePgDump(string chaineConnexion, string? cheminPgDump)
 
     public IReadOnlyList<string> Sauvegardes(string dossier) =>
         Directory.Exists(dossier)
-            ? new DirectoryInfo(dossier).GetFiles("pharmacie_*.dump").OrderByDescending(f => f.Name).Select(f => f.FullName).ToList()
+            // Plus récentes d'abord par date d'écriture, puis par nom (revue : un nom tiré d'une horloge en arrière ne fait plus foi)
+            ? new DirectoryInfo(dossier).GetFiles("pharmacie_*.dump").OrderByDescending(f => f.LastWriteTimeUtc).ThenByDescending(f => f.Name)
+                .Select(f => f.FullName).ToList()
             : [];
 
     public void Supprimer(string fichier) => File.Delete(fichier);

@@ -31,6 +31,11 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
                 throw new RegleMetierException("La caisse de ce poste vient d’être clôturée : rouvrez-la avant d’encaisser.");
         }
 
+        // Vente en attente reprise par ce poste (script 176) : supprimée dans la même transaction que la vente, jamais encaissée deux fois.
+        // Tenue par un autre poste (réservation passée puis reprise ailleurs) : encaissement refusé ; déjà supprimée : rien à faire.
+        if (a.RepriseAttenteId is { } reprise)
+            await TerminerRepriseAsync(cx, tx, reprise, a.Poste, ct);
+
         var numero = (string)(await Scalaire(cx, tx, "SELECT prochain_numero_vente()", ct))!;
 
         // 1. Ordonnance (obligatoire pour un psychotrope)
@@ -394,4 +399,25 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
 
     private static NpgsqlParameter Valeur(object? valeur, NpgsqlDbType type) =>
         new() { Value = valeur ?? DBNull.Value, NpgsqlDbType = type };
+
+    /// <summary>Message rendu quand la vente en attente reprise est désormais tenue par un autre poste.</summary>
+    public const string MessageRepriseAilleurs =
+        "Cette vente en attente a été reprise par un autre poste : elle n’est pas encaissée ici. Vérifiez la liste des ventes en attente.";
+
+    /// <summary>
+    /// Vente en attente reprise par ce poste, supprimée dans la transaction de la vente (le verrou de la ligne fait attendre une reprise
+    /// simultanée). Tenue par un autre poste : refus ; déjà supprimée : rien.
+    /// </summary>
+    public static async Task TerminerRepriseAsync(NpgsqlConnection cx, NpgsqlTransaction tx, long reprise, string? poste, CancellationToken ct)
+    {
+        await using var lire = new NpgsqlCommand("SELECT reprise_poste FROM panier_attente WHERE id = $1 FOR UPDATE", cx, tx);
+        lire.Parameters.AddWithValue(reprise);
+        var tenant = await lire.ExecuteScalarAsync(ct);
+        if (tenant is null) return;   // déjà supprimée
+        if (tenant is not string p || !string.Equals(p.Trim(), poste?.Trim(), StringComparison.OrdinalIgnoreCase))
+            throw new RegleMetierException(MessageRepriseAilleurs, "reprise_attente");
+        await using var suppr = new NpgsqlCommand("DELETE FROM panier_attente WHERE id = $1", cx, tx);
+        suppr.Parameters.AddWithValue(reprise);
+        await suppr.ExecuteNonQueryAsync(ct);
+    }
 }

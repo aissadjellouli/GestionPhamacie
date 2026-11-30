@@ -139,7 +139,7 @@ internal static class CatalogueEndpoints
                 await sorties.LotAsync(lotId, ct) is { } l ? Results.Ok(VersDto(l)) : Results.NotFound(new ErreurDto("Lot introuvable.")))
            .ExigerPermission(Permissions.StockConsulter, Permissions.StockDonner, Permissions.StockDeclarerPerime);
         api.MapPost("/stock/sorties", async (SortieStockRequete req, Pharma.Application.Stock.DeclarerSortieStock declarer, ClaimsPrincipal user, CancellationToken ct) =>
-                Results.Ok(new NombreDto(await declarer.ExecuterAsync(req.LotId, req.Quantite, req.Motif, req.Commentaire, user.UtilisateurId(), ct))))
+                Results.Ok(new NombreDto(await declarer.ExecuterAsync(req.LotId, req.Quantite, req.Motif, req.Commentaire, user.UtilisateurId(), ct, req.CodesBoites))))
            // Don sans le droit : le cas d'usage refuse, et le poste propose le code d'un employé qui l'a
            .ExigerPermission(Permissions.StockDeclarerPerime, Permissions.StockDonner, Permissions.StockConsulter);
 
@@ -193,7 +193,7 @@ internal static class CatalogueEndpoints
     }
 
     private static LotEnStockDto VersDto(Pharma.Application.Stock.LotEnStock l) =>
-        new(l.LotId, l.ProduitId, l.Produit, l.NumeroLot, l.DatePeremption, l.Quantite, l.Bloque, l.SousRegistre);
+        new(l.LotId, l.ProduitId, l.Produit, l.NumeroLot, l.DatePeremption, l.Quantite, l.Bloque, l.SousRegistre, l.BoitesIdentifiees);
 
     private static Pharma.Application.Caisse.RemiseAutomatiqueSaisie VersSaisie(RemiseAutomatiqueSaisieDto d) =>
         new(d.ProduitId, d.Categorie, d.Pourcentage, d.Debut, d.Fin, d.Motif);

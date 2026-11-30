@@ -7,7 +7,7 @@ namespace Pharma.Infrastructure.Sql.Tests;
 /// <summary>
 /// Commandes saisonnières (script 191) sur une copie jetable : réglages de départ et écritures, coefficients par famille, lecture des produits
 /// (stock vendable, commandes en cours, délai du catalogue, rupture chez un grossiste, produit bloqué à l'achat), historique des ventes par saison,
-/// et le plan complet de bout en bout (coefficient d'après les ventes, famille sans historique, produit sans coefficient).
+/// et rupture chez tous les grossistes. Le plan complet de bout en bout est dans <see cref="SaisonsPlanSqlTests"/> (copie à part).
 /// </summary>
 [Trait("Categorie", "Sql")]
 public sealed class SaisonsSqlTests(CopieSql copie) : IClassFixture<CopieSql>
@@ -85,7 +85,10 @@ public sealed class SaisonsSqlTests(CopieSql copie) : IClassFixture<CopieSql>
         await Depot.RemplacerCoefficientsAsync("ete", []);
     }
 
-    private async Task<long> VenteAsync(long produit, long utilisateur, DateTime quand, int quantite = 1, string statut = "validee")
+    private Task<long> VenteAsync(long produit, long utilisateur, DateTime quand, int quantite = 1, string statut = "validee") =>
+        VenteAsync(copie, produit, utilisateur, quand, quantite, statut);
+
+    internal static async Task<long> VenteAsync(CopieSql copie, long produit, long utilisateur, DateTime quand, int quantite = 1, string statut = "validee")
     {
         var numero = $"V-SAISON-{Donnees.Suivant()}";
         var vente = await copie.Donnees.InsererAsync(
@@ -207,6 +210,19 @@ public sealed class SaisonsSqlTests(CopieSql copie) : IClassFixture<CopieSql>
         Assert.Equal((0, 2), (produits.Single(x => x.ProduitId == un).RuptureLaPlusLongueJours, produits.Single(x => x.ProduitId == un).Grossistes));
         Assert.Equal((15, 2), (produits.Single(x => x.ProduitId == deux).RuptureLaPlusLongueJours, produits.Single(x => x.ProduitId == deux).Grossistes));
     }
+}
+
+/// <summary>
+/// Plan saisonnier complet de bout en bout, sur sa propre copie jetable : le plan compte tous les produits vendus de l'officine
+/// (« sans coefficient », « trop récents »), donc les produits laissés par les autres tests des saisons fausseraient ces comptes.
+/// </summary>
+[Trait("Categorie", "Sql")]
+public sealed class SaisonsPlanSqlTests(CopieSql copie) : IClassFixture<CopieSql>
+{
+    private SaisonsSql Depot => new(copie.Source);
+
+    private Task<long> VenteAsync(long produit, long utilisateur, DateTime quand, int quantite = 1) =>
+        SaisonsSqlTests.VenteAsync(copie, produit, utilisateur, quand, quantite);
 
     [FactSql]
     public async Task Le_plan_de_bout_en_bout_donne_coefficient_famille_et_produits_sans_coefficient()

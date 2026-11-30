@@ -29,6 +29,14 @@ internal sealed class AchatsEnMemoire : IAchats
         LignesAjoutees.Add((commandeId, produitId, quantite, prixHt));
         return Task.CompletedTask;
     }
+    /// <summary>Répartitions écrites (revue n° 87 : une seule écriture par répartition).</summary>
+    public int Repartitions { get; private set; }
+    public Task<IReadOnlyDictionary<long, long>> RepartirAsync(IReadOnlyList<LigneARepartir> lignes, long utilisateurId, CancellationToken ct = default)
+    {
+        Repartitions++;
+        foreach (var l in lignes) LignesAjoutees.Add((10L + l.FournisseurId, l.ProduitId, l.Quantite, l.PrixHt));
+        return Task.FromResult<IReadOnlyDictionary<long, long>>(lignes.Select(l => l.FournisseurId).Distinct().ToDictionary(f => f, f => 10L + f));
+    }
     public Task<CommandeDetail?> CommandeAsync(long id, CancellationToken ct = default) => Task.FromResult(Commande?.Entete.Id == id ? Commande : null);
     /// <summary>Produits bloqués à l'achat.</summary>
     public HashSet<long> BloquesAchat { get; } = [];
@@ -413,5 +421,17 @@ public class SuggestionsCommandePageTests
         Assert.Equal((4, 1), (p.Page.Total, p.Page.Lignes.Count));
         Assert.Equal(["Biopharm", "Hydrapharm"], p.Grossistes.Select(g => g.Nom));   // sans doublon, par nom
         Assert.True(p.SansAchat);
+    }
+}
+
+/// <summary>Revue : un avoir à 0 DA passait le retour « avoir reçu » (définitif) sans baisser la dette du grossiste.</summary>
+public class AvoirRetourTests
+{
+    [Fact]
+    public async Task Avoir_a_zero_refuse_avant_toute_ecriture()
+    {
+        var cas = new SuivreRetour(null!, null!, null!, null!, null!);
+        var refus = await Assert.ThrowsAsync<RegleMetierException>(() => cas.EnregistrerAvoirAsync(3, 0m, 1));
+        Assert.Equal("montant", refus.Champ);
     }
 }

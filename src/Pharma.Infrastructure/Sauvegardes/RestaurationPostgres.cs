@@ -151,7 +151,8 @@ public sealed class RestaurationPostgres(string chaineConnexion, string? cheminP
             NpgsqlConnection.ClearAllPools();
             try
             {
-                await AdministrerAsync($"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{de.Replace("'", "''")}' AND pid <> pg_backend_pid()", ct);
+                // Revue n° 110 : nom de base passé en paramètre, jamais collé dans le texte SQL
+                await AdministrerAsync("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", ct, de);
                 await AdministrerAsync($"ALTER DATABASE {Nom(de)} RENAME TO {Nom(vers)}", ct);
                 return;
             }
@@ -166,11 +167,12 @@ public sealed class RestaurationPostgres(string chaineConnexion, string? cheminP
         }
     }
 
-    private async Task AdministrerAsync(string sql, CancellationToken ct)
+    private async Task AdministrerAsync(string sql, CancellationToken ct, params object[] parametres)
     {
         await using var cx = Administration();
         await cx.OpenAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, cx) { CommandTimeout = 120 };
+        foreach (var p in parametres) cmd.Parameters.AddWithValue(p);
         try { await cmd.ExecuteNonQueryAsync(ct); }
         catch (PostgresException e) when (e.SqlState == "42501")
         {

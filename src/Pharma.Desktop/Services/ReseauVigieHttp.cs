@@ -40,7 +40,8 @@ public sealed class ReseauVigieHttp(string nomPoste, HttpClient? client = null, 
                 var racine = doc.RootElement;
                 var ecarte = racine.TryGetProperty("ecarte", out var e) && e.ValueKind == JsonValueKind.True;
                 var role = racine.TryGetProperty("role", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
-                return new(true, ecarte, role);
+                var refuse = racine.TryGetProperty("detail", out var d) && d.ValueKind == JsonValueKind.String && d.GetString() == RoleServeur.DetailRefuse;
+                return new(true, ecarte, role, refuse);
             }
             catch (JsonException) { return new(true, false, null); }
         }

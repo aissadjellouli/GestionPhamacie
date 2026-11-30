@@ -357,6 +357,15 @@ public class SaisieGardeeEcransTests
     }
 
     [Fact]
+    public void Reglages_communs_entree_dans_le_code_envoie_la_proposition_jamais_une_demande_de_code()
+    {
+        // Revue : le premier bouton d'envoi était « Recevoir un code » ; Entrée redemandait un code et annulait le précédent
+        var page = Pages("ReglagesCommuns");
+        var defaut = page.IndexOf("<SoumissionParDefaut />", StringComparison.Ordinal);
+        Assert.True(defaut >= 0 && defaut < page.IndexOf("formaction=\"actions/code-action\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Formulaires_du_central_gardent_leur_saisie_sans_texte_dans_l_adresse_et_sans_bouton_de_code_en_haut()
     {
         var convertis = new[] { "CharteReseau", "ReseauxOfficine", "EntraideOfficine", "EntraideListe", "EntraideVotes", "ReferentielsOfficine", "NomsRefuses", "ReferenceReferentiels", "DossiersReseau", "FautesReseau" };

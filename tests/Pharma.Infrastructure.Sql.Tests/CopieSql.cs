@@ -29,13 +29,17 @@ public sealed class CopieSql : IAsyncLifetime
         var modele = BaseModeleSql.Obtenir();
         DureeModele = modele.Duree;
         var nom = NomsJetables.Nouveau(modele.SuiteUtc, "copie");
+        // Une seule création ou suppression de base à la fois dans la suite (voir BaseModeleSql.CreationsSuppressions)
+        await BaseModeleSql.CreationsSuppressions.WaitAsync();
         var chrono = Stopwatch.StartNew();
-        await using (var cx = new NpgsqlConnection(OutilsPostgres.ChaineAdministration()))
+        try
         {
+            await using var cx = new NpgsqlConnection(OutilsPostgres.ChaineAdministration());
             await cx.OpenAsync();
             await using var creer = new NpgsqlCommand($"CREATE DATABASE \"{nom}\" ENCODING 'UTF8' TEMPLATE \"{NomsJetables.Verifier(modele.Nom)}\"", cx);
             await creer.ExecuteNonQueryAsync();
         }
+        finally { BaseModeleSql.CreationsSuppressions.Release(); }
         chrono.Stop();
         DureeCopie = chrono.Elapsed;
         Nom = nom;

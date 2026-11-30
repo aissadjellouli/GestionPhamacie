@@ -26,9 +26,9 @@ public class ReseauxPosteExceptionsTests
     {
         var source = Lire("src", "Pharma.Api", "Endpoints", "ReseauEndpoints.cs");
         // Quatorze routes : réglages (2), groupe (2), mes réseaux, exceptions (3), quitter, communes, groupe/zone/consultations (5) ; chacune porte le droit et le pack
-        Assert.Equal(14, Regex.Matches(source, @"g\.Map(Get|Put|Post|Delete)\(").Count);
-        Assert.Equal(14, Regex.Matches(source, @"\.ExigerPack\(PacksOffre\.MultiOfficines\)").Count);
-        Assert.Equal(14, Regex.Matches(source, @"\.ExigerPermission\(Permissions\.Reseau(Regler|Consulter)\)").Count);
+        Assert.Equal(16, Regex.Matches(source, @"g\.Map(Get|Put|Post|Delete)\(").Count); // 16 = + cascade et lieux (script central 067)
+        Assert.Equal(16, Regex.Matches(source, @"\.ExigerPack\(PacksOffre\.MultiOfficines\)").Count);
+        Assert.Equal(16, Regex.Matches(source, @"\.ExigerPermission\(Permissions\.Reseau(Regler|Consulter)\)").Count);
         foreach (var route in new[] { "g.MapGet(\"/exceptions\"", "g.MapPut(\"/exceptions\"", "g.MapDelete(\"/exceptions\"", "g.MapPost(\"/quitter\"" })
         {
             var debut = source.IndexOf(route, StringComparison.Ordinal);

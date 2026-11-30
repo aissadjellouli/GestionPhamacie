@@ -213,6 +213,12 @@ BEGIN
     RETURN v_id;
 END $$;
 
+-- Garde de rejeu (script 069) : fonction redéfinie par le script 069 (journal reseau_consultation_detail) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_detecter' AND prosrc LIKE '%Script 069%') THEN
+        RAISE NOTICE 'cloud_reseau_detecter : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_detecter() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE c record; f record; v_jour date := (now() AT TIME ZONE 'Africa/Algiers')::date;
@@ -240,6 +246,9 @@ BEGIN
     END LOOP;
     RETURN NULL;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Paliers (E2) : un réseau de moins de 3 membres actifs ne vote pas (nouvelle suspension)
 -- Garde de rejeu (script 062) : fonction redéfinie par le script 062 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.

@@ -80,6 +80,62 @@ public static class ReseauPoste
         return new ReponseReseauZoneDto(statut, lignes);
     }
 
+    /// <summary>
+    /// « Go cascade » (script central 067) : recherche en cascade dans tous les réseaux de l'officine du certificat (groupe, réseaux privés,
+    /// commune, daïra, wilaya, région, national ; une officine interrogée une seule fois). Toutes les règles sont dans la base ; lignes « ok »
+    /// (officines), « saute » (niveaux non interrogés), « vide » (aucune officine), ou un refus global.
+    /// </summary>
+    public static async Task<ReponseReseauCascadeDto> RechercherCascadeAsync(NpgsqlDataSource db, Guid officine, string certificat,
+        DemandeReseauCascadeDto d, CancellationToken ct)
+    {
+        await using var cnx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cnx.BeginTransactionAsync(ct);
+        await PoserOfficineAsync(cnx, tx, officine, ct);
+        var officines = new List<OfficineCascadeDto>();
+        var sautes = new List<NiveauSauteDto>();
+        var statut = "ok";
+        Guid? recherche = null;
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT statut, niveau, reseau, libelle, raison, nom, telephone, adresse, wilaya_code, commune, distance_km, resultat, quantite,
+                   peremption_proche, maj_le, recherche_id
+            FROM cloud_poste_reseau_cascade($1, $2, $3, $4, $5, $6, $7)
+            """, cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Borne(d.NumEnregistrement) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Borne(d.CodeBarre) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.AddWithValue(d.Quantite);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Borne(d.LieuType) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Borne(d.Lieu) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)d.Precedente ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                var s = r.GetString(0);
+                recherche ??= r.IsDBNull(15) ? null : r.GetGuid(15);
+                string? Texte(int i) => r.IsDBNull(i) ? null : r.GetString(i);
+                switch (s)
+                {
+                    case "ok":
+                        officines.Add(new OfficineCascadeDto(r.GetString(1), Texte(2), Texte(3), Texte(5) ?? "Officine", Texte(6), Texte(7), Texte(8), Texte(9),
+                            r.IsDBNull(10) ? null : r.GetDecimal(10), r.GetString(11), r.IsDBNull(12) ? null : r.GetInt32(12),
+                            r.IsDBNull(13) ? null : r.GetFieldValue<DateOnly>(13), r.IsDBNull(14) ? null : r.GetFieldValue<DateTimeOffset>(14)));
+                        break;
+                    case "saute":
+                        sautes.Add(new NiveauSauteDto(r.GetString(1), Texte(2), Texte(3), r.GetString(4)));
+                        break;
+                    case "vide":
+                        break;
+                    default:
+                        statut = s;
+                        break;
+                }
+            }
+        }
+        await tx.CommitAsync(ct);
+        return statut == "ok" ? new ReponseReseauCascadeDto("ok", recherche, officines, sautes) : new ReponseReseauCascadeDto(statut, null, [], []);
+    }
+
     /// <summary>Lot RS4 : état de l'interrupteur « RS4 activé » et réseaux dans lesquels l'officine peut chercher (aucun s'il est faux).</summary>
     public static async Task<EtatReseauZoneDto> EtatZoneAsync(NpgsqlDataSource db, Guid officine, string certificat, CancellationToken ct)
     {

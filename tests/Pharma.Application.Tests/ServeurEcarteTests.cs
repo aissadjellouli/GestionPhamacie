@@ -214,6 +214,18 @@ public class ServeurEcarteTests
     }
 
     [Fact]
+    public async Task Ecarte_confirme_l_alerte_part_avant_le_verrou_de_lecture_seule()
+    {
+        // Revue : une fois la base verrouillée, la mise en file de l'alerte échouait (25006) et le titulaire n'était pas prévenu
+        var f = new Fabrique { Local = Ecriture(1), Autre = Ecriture(2) };
+        f.Alertes.Ecarte = () => f.Suivi.Ecart is not null;
+        await f.PasserAsync();
+        await f.PasserAsync();
+        Assert.Equal([false], f.Alertes.EcarteAuMoment);
+        Assert.NotNull(f.Suivi.Ecart);
+    }
+
+    [Fact]
     public async Task Boucle_ecarte_restaure_au_demarrage_alerte_aussi()
     {
         var f = new Fabrique { Local = Ecriture(1), Autre = Ecriture(2) };
@@ -313,8 +325,12 @@ public class ServeurEcarteTests
         public List<string> Messages { get; } = [];
         public Task SauvegardeEnEchecAsync(bool disqueAbsent, string detail, CancellationToken ct = default) => Task.CompletedTask;
         public List<string> Smss { get; } = [];
+        /// <summary>État écarté au moment de chaque alerte (null : non observé).</summary>
+        public Func<bool>? Ecarte { get; set; }
+        public List<bool> EcarteAuMoment { get; } = [];
         public Task SecondServeurAsync(string objet, string detail, string sms, CancellationToken ct = default)
         {
+            if (Ecarte is not null) EcarteAuMoment.Add(Ecarte());
             Messages.Add(objet + " " + detail);
             Smss.Add(sms);
             return Task.CompletedTask;

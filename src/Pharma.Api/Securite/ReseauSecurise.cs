@@ -70,9 +70,10 @@ public static class ReseauSecurise
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            // Revue n° 109 : refus de sécurité en ProblemDetails
             o.OnRejected = async (ctx, ct) =>
-                await ctx.HttpContext.Response.WriteAsJsonAsync(
-                    new Pharma.Shared.ErreurDto("Trop de tentatives de connexion ou de codes depuis ce poste : patientez une minute."), ct);
+                await Results.Problem(title: "Trop de tentatives", detail: "Trop de tentatives de connexion ou de codes depuis ce poste : patientez une minute.",
+                    statusCode: StatusCodes.Status429TooManyRequests).ExecuteAsync(ctx.HttpContext);
             o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
                 // Connexion, ou requête portant une autorisation par code (essai d'un code comptoir, revue 2026-11-15 I2)
                 EstRouteConnexion(ctx.Request.Path) || PorteAutorisationParCode(ctx.Request)

@@ -109,4 +109,23 @@ public sealed class StockEntreesSqlTests(CopieSql copie, ITestOutputHelper sorti
         Assert.Equal(1, await d.LireAsync<long>(
             "SELECT count(*) FROM boite b JOIN lot l ON l.id = b.lot_id WHERE l.produit_id = @p AND b.statut = 'manquante'", ("p", produit)));
     }
+
+    [FactSql]
+    public async Task Reception_psychotrope_avec_unites_gratuites_chaque_ligne_du_registre_porte_son_solde()
+    {
+        // Revue : 3 facturées + 2 UG ; le registre (immuable) doit lire 3 puis 5, jamais 5 et 5
+        var d = copie.Donnees;
+        var utilisateur = await d.UtilisateurAsync();
+        var fournisseur = await d.FournisseurAsync();
+        var produit = await d.ProduitAsync(psychotrope: true);
+        var reception = Donnees.ReceptionEssai(fournisseur, utilisateur, produit, quantite: 5, $"BL-ESSAI-UG-{Donnees.Suivant()}");
+        reception = reception with { Lignes = [reception.Lignes[0] with { Ug = 2 }] };
+
+        await new AchatsSql(copie.Source).ReceptionnerAsync(reception);
+
+        var soldes = await d.LireAsync<int[]>(
+            "SELECT array_agg(r.solde_apres ORDER BY r.id) FROM registre_psychotrope r JOIN lot l ON l.id = r.lot_id WHERE l.produit_id = @p", ("p", produit));
+        Assert.Equal([3, 5], soldes);
+        Assert.Equal(5, await d.LireAsync<int>("SELECT quantite_disponible FROM lot WHERE produit_id = @p", ("p", produit)));
+    }
 }

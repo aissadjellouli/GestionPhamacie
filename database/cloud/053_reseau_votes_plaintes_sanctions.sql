@@ -38,14 +38,19 @@ BEGIN
 END $prerequis$;
 
 -- ---- 1. Tables ----
-ALTER TABLE reseau_consultation ADD COLUMN IF NOT EXISTS reseau text;
+-- Garde de rejeu (script 069) : journal devenu reseau_consultation_detail (reseau_consultation : vue) ; rejouer ce script ensuite n'y touche plus.
 DO $$ BEGIN
+    IF to_regclass('public.reseau_consultation_detail') IS NOT NULL THEN
+        RAISE NOTICE 'reseau_consultation : journal du script 069 gardé';
+        RETURN;
+    END IF;
+    ALTER TABLE reseau_consultation ADD COLUMN IF NOT EXISTS reseau text;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_reseau_consultation_reseau') THEN
         ALTER TABLE reseau_consultation ADD CONSTRAINT ck_reseau_consultation_reseau
             CHECK (reseau IS NULL OR reseau ~ '^(entraide:[0-9a-f-]{36}|defaut:(national|region|wilaya|daira|commune))$');
     END IF;
+    CREATE INDEX IF NOT EXISTS ix_reseau_consultation_reseau ON reseau_consultation (officine_cherche, reseau, le) WHERE reseau IS NOT NULL;
 END $$;
-CREATE INDEX IF NOT EXISTS ix_reseau_consultation_reseau ON reseau_consultation (officine_cherche, reseau, le) WHERE reseau IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS reseau_signalement (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -481,9 +486,16 @@ END $$;
 $def$;
     END IF;
 END $rejeu$;
-DROP TRIGGER IF EXISTS trg_reseau_consultation_detecter ON reseau_consultation;
-CREATE TRIGGER trg_reseau_consultation_detecter AFTER INSERT ON reseau_consultation REFERENCING NEW TABLE AS nouvelles
-    FOR EACH STATEMENT EXECUTE FUNCTION cloud_reseau_detecter();
+-- Garde de rejeu (script 069) : le déclencheur est sur reseau_consultation_detail depuis le 069
+DO $$ BEGIN
+    IF to_regclass('public.reseau_consultation_detail') IS NOT NULL THEN
+        RAISE NOTICE 'trg_reseau_consultation_detecter : déclencheur du script 069 gardé';
+    ELSE
+        DROP TRIGGER IF EXISTS trg_reseau_consultation_detecter ON reseau_consultation;
+        CREATE TRIGGER trg_reseau_consultation_detecter AFTER INSERT ON reseau_consultation REFERENCING NEW TABLE AS nouvelles
+            FOR EACH STATEMENT EXECUTE FUNCTION cloud_reseau_detecter();
+    END IF;
+END $$;
 
 -- Clôture des votes échus (à chaque lecture ou décision) : majorité des membres hors membre visé ; effets ; notifications
 -- Garde de rejeu (scripts 058/059) : fonction redéfinie par le script 059 ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.

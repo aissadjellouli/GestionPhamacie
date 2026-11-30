@@ -20,7 +20,8 @@ public static class PharmaEndpoints
                     serveurRetenu = ecart.Ecart?.ServeurRetenu,
                     role = BarrageServeurVeille.Role(ecart.Ecart is not null, veille.EstVeille)
                 })
-                : Results.Ok(new { statut = "ok", heure = DateTime.Now }));
+                // Revue n° 47 : « détail refusé » dit explicitement (le poste ne prend jamais un rôle absent pour « principal »)
+                : Results.Ok(new { statut = "ok", heure = DateTime.Now, detail = Pharma.Shared.RoleServeur.DetailRefuse }));
         // Vague 2, lot V2-2 : état signé de ce serveur pour l'autre serveur (signature par l'intergiciel InterServeursMiddleware)
         app.MapInterServeurs();
         // Mode démonstration (docs/demo-cloud.md, étape 2) : lu sans connexion par le poste et la page mobile (bandeau permanent)

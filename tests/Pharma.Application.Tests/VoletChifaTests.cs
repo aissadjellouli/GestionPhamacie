@@ -309,6 +309,26 @@ public class VoletChifaTests
         Assert.Equal((480m, 220m, 300m), (v.PartOrganisme, v.PartPatient, v.Lignes[0].BaseRemboursement));
     }
 
+    [Fact]
+    public async Task Meme_produit_sur_deux_lots_garder_notre_prix_n_est_pas_refuse_par_la_ligne_alignee_d_office()
+    {
+        // Revue : lot 20 à 350 (écart de 50, à choisir : gardé), lot 21 à 302 (écart de 2, sous le seuil : aligné d'office à 300)
+        var volets = new VoletsChifaEnMemoire();
+        volets.Codes["07607"] = new ProduitChifa(2, "Amoxicilline", 350);
+        var ventes = new VentesEspion();
+        var catalogue = new CatalogueEnMemoire().AvecLot(new Pharma.Domain.Stock.Lot
+            { Id = 21, ProduitId = 2, NumeroLot = "B1183", QuantiteDisponible = 5, DatePeremption = CatalogueEnMemoire.Aujourdhui.AddDays(200), Ppa = 302 });
+        var cas = new Encaisser(catalogue, new PatientsEnMemoire(), ventes, new SessionsEnMemoire(), new DroitsFactices(["caisse.vendre", "prix.modifier"]),
+            new HorlogeFixe(CatalogueEnMemoire.Aujourdhui), new ScansEnMemoire(), journal: new JournalEspion(), voletsChifa: volets);
+        var commande = new CommandeVente([new LigneCommande(2, 20, 1), new LigneCommande(2, 21, 1)], true, 1, 80, 12, null, 0, ModePaiement.Especes, 100_000m,
+            VoletChifa: VoletAuPrix(300), ChoixChifa: [new ChoixPrixChifa(2, EcartPrixChifa.Garde, 350)]);
+
+        await cas.ExecuterAsync(commande, 5, "Caisse 1");
+
+        var v = ventes.Recu!.Vente;
+        Assert.Equal([350m, 300m], v.Lignes.Select(l => l.PrixUnitaire));
+    }
+
     [Theory]
     [InlineData(EcartPrixChifa.Aligne, 350.0)]   // prix attendu différent du prix applicable (300)
     [InlineData("baisse", null)]               // choix inconnu

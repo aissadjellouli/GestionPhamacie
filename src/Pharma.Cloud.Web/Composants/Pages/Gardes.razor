@@ -43,10 +43,10 @@
                     <AntiforgeryToken />
                     <SoumissionParDefaut />
                     <input type="hidden" name="garde" value="@r.Id" />
-                    <ChampCode Action="garde" Id="code-retrait" Formulaire="gardes-retirer" Libelle="Code reçu" Retour="@($"/{Base}&retirer={r.Id}")" Saisie="@Saisie" />
+                    <ChampCode Action="garde" Id="code-retrait" Formulaire="gardes-retirer" Libelle="Code reçu" Retour="@($"/{BaseAvecPage}&retirer={r.Id}")" Saisie="@Saisie" />
                     <div class="actions">
                         <button type="submit" class="btn btn-contour">Retirer cette garde</button>
-                        <a class="btn btn-contour" href="@Base">Annuler</a>
+                        <a class="btn btn-contour" href="@BaseAvecPage">Annuler</a>
                     </div>
                 </form>
             </section>
@@ -154,7 +154,7 @@
                                 <td>@HeureAlger.Texte(Table.Valeur(l, "fin"))</td>
                                 <td>@(Table.Valeur(l, "source") as string == "import" ? "Liste officielle" : "Saisie")</td>
                                 <td>@(Table.Valeur(l, "confirmee_le") is null ? "À confirmer" : "Confirmée le " + HeureAlger.Texte(Table.Valeur(l, "confirmee_le")))</td>
-                                <td><a class="lien" href="@($"{Base}&retirer={Table.Valeur(l, "id")}")">Retirer</a></td>
+                                <td><a class="lien" href="@($"{BaseAvecPage}&retirer={Table.Valeur(l, "id")}")">Retirer</a></td>
                             </tr>
                         }
                     </tbody>
@@ -176,6 +176,8 @@
                 @if (Acces.Editeur && lot.Statut == "a_controler")
                 {
                     <div class="ordres-titulaire">
+                        @if (lot.Valides > 0)
+                        {
                         <form method="post" action="actions/gardes/import/publier" class="formulaire-action gardes-decision">
                             <AntiforgeryToken />
                             <SoumissionParDefaut />
@@ -183,6 +185,12 @@
                             <ChampCode Action="editeur" Id="code-publier" Formulaire="gardes-import-publier" Libelle="Code reçu" Retour="@($"/gardes?vue=import&lot={lot.Id}")" Saisie="@Saisie" />
                             <div class="actions"><button type="submit" class="btn btn-principal">Publier les lignes valides</button></div>
                         </form>
+                        }
+                        else
+                        {
+                            @* Revue n° 102 : aucune ligne valide, rien à publier : seul le rejet est proposé *@
+                            <p class="detail p-compact">Aucune ligne valide : rien à publier. Rejetez la liste.</p>
+                        }
                         <form method="post" action="actions/gardes/import/rejeter" class="formulaire-action gardes-decision">
                             <AntiforgeryToken />
                             <SoumissionParDefaut />
@@ -308,10 +316,10 @@
                     <AntiforgeryToken />
                     <SoumissionParDefaut />
                     <input type="hidden" name="responsable" value="@rr.Id" />
-                    <ChampCode Action="editeur" Id="code-retrait-resp" Formulaire="gardes-responsables-retirer" Libelle="Code reçu" Retour="@($"/{Base}&retirer={rr.Id}")" Saisie="@Saisie" />
+                    <ChampCode Action="editeur" Id="code-retrait-resp" Formulaire="gardes-responsables-retirer" Libelle="Code reçu" Retour="@($"/{BaseAvecPage}&retirer={rr.Id}")" Saisie="@Saisie" />
                     <div class="actions">
                         <button type="submit" class="btn btn-contour">Retirer ce responsable</button>
-                        <a class="btn btn-contour" href="@Base">Annuler</a>
+                        <a class="btn btn-contour" href="@BaseAvecPage">Annuler</a>
                     </div>
                 </form>
             </section>
@@ -369,7 +377,7 @@
                                 <td>@Table.Valeur(l, "zone")</td>
                                 <td>@HeureAlger.Texte(Table.Valeur(l, "designe_le"))</td>
                                 <td>@Table.Valeur(l, "par")</td>
-                                <td><a class="lien" href="@($"{Base}&retirer={Table.Valeur(l, "id")}")">Retirer</a></td>
+                                <td><a class="lien" href="@($"{BaseAvecPage}&retirer={Table.Valeur(l, "id")}")">Retirer</a></td>
                             </tr>
                         }
                     </tbody>
@@ -426,6 +434,9 @@
         "import" => "gardes?vue=import",
         _ => "gardes?vue=responsables",
     };
+
+    /// <summary>Revue n° 65 : adresse de la page affichée (le retrait choisi sur la page 2 s'y ouvre, et y revient après l'action).</summary>
+    private string BaseAvecPage => $"{Base}&page={PageCourante}";
 
     private string SousTitre => !Acces.Autorise ? "Écran réservé aux responsables de zone et à l'éditeur"
         : VueChoisie switch

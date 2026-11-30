@@ -46,6 +46,8 @@ public static class AccesAdministrationSeule
     [
         // Session : connexion, mot de passe provisoire, droits et affichage de l'employé connecté
         "/api/auth/connexion", "/api/auth/mot-de-passe", "/api/auth/permissions", "/api/auth/affichage",
+        // Déconnexion : le jeton « Administration seulement » (12 h) doit pouvoir être révoqué (revue)
+        "/api/auth/deconnexion",
         // Pharmacie et offre
         "/api/admin/postes", "/api/offre", "/api/admin/pharmacie", "/api/pharmacie", "/api/admin/organismes", "/api/medecins", "/api/wilayas",
         "/api/suggestions/specialite_medecin",

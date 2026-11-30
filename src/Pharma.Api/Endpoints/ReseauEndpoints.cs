@@ -123,6 +123,27 @@ internal static class ReseauEndpoints
            .ExigerPermission(Permissions.ReseauConsulter)
            .ExigerPack(PacksOffre.MultiOfficines);
 
+        // « Go cascade » (script central 067) : recherche en cascade dans tous les réseaux (groupe, réseaux privés, commune, daïra, wilaya, région,
+        // national ; une officine interrogée une seule fois), lieu préféré du patient facultatif, « Élargir » par la recherche précédente
+        g.MapGet("/cascade", async (long produitId, int? quantite, string? lieuType, string? lieu, Guid? precedente, ChercherCascade c, ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var r = await c.ExecuterAsync(produitId, quantite ?? 1, lieuType, lieu, precedente, user.UtilisateurId(), ct);
+                return Results.Ok(new CascadeReseauDto(r.Produit, r.Quantite, r.RechercheId, r.Lieu?.Type, r.Lieu?.Id,
+                    r.Officines.Select(o => new OfficineCascadeDto(o.Niveau, o.Reseau, o.Libelle ?? ChercherCascade.LibelleNiveau(o.Niveau), o.Nom, o.Telephone,
+                        o.Adresse, o.WilayaCode, o.Commune, o.DistanceKm, o.Resultat, o.Quantite, o.PeremptionProche,
+                        o.MajLeUtc is { } m ? new DateTimeOffset(DateTime.SpecifyKind(m, DateTimeKind.Utc)) : null)).ToList(),
+                    r.Sautes.Select(s => new NiveauSautePosteDto(s.Niveau, s.Libelle ?? ChercherCascade.LibelleNiveau(s.Niveau), ChercherCascade.RaisonSaut(s.Raison))).ToList(),
+                    DateTime.SpecifyKind(r.ReponduLeUtc, DateTimeKind.Utc)));
+            })
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
+        g.MapGet("/lieux", async (string? texte, RechercherLieux l, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok((await l.ExecuterAsync(texte, user.UtilisateurId(), ct)).Select(x => new LieuReferentielDto(x.Type, x.Id, x.Libelle, x.Detail, x.ParentType, x.ParentId, x.ParentLibelle)).ToList()))
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
         g.MapGet("/consultations", async (int? page, int? taille, ConsulterConsultationsReseau c, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var p = await c.ExecuterAsync(Pharma.Application.Commun.DemandePage.Lire(page, Math.Clamp(taille ?? 20, 10, 100)), user.UtilisateurId(), ct);

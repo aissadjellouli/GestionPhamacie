@@ -21,15 +21,29 @@ public static class JetonsSansPoste
     public const string Message = "Cette fonction n'est disponible que depuis un poste autorisé de la pharmacie.";
 
     /// <summary>Préfixes permis, toutes méthodes (segments entiers).</summary>
-    public static readonly IReadOnlyList<string> Prefixes = ["/api/auth", "/api/mobile", "/api/inventaires"];
+    public static readonly IReadOnlyList<string> Prefixes = ["/api/mobile", "/api/inventaires"];
+
+    /// <summary>Routes exactes permises, toutes méthodes : connexion, droits et déconnexion de la page mobile (jamais tout /api/auth).</summary>
+    public static readonly IReadOnlyList<string> RoutesExactes = ["/api/auth/connexion", "/api/auth/permissions", "/api/auth/deconnexion"];
 
     /// <summary>Préfixes permis en lecture seulement (GET).</summary>
-    public static readonly IReadOnlyList<string> PrefixesLecture = ["/api/emplacements", "/api/pilotage"];
+    public static readonly IReadOnlyList<string> PrefixesLecture = ["/api/emplacements"];
+
+    /// <summary>
+    /// Routes exactes permises en lecture seulement (GET) : le tableau du titulaire de la page mobile, jamais ses sous-routes (financier,
+    /// marges, dormants, exports : « ni les finances », revue).
+    /// </summary>
+    public static readonly IReadOnlyList<string> RoutesLecture = ["/api/pilotage"];
+
+    private static bool Egal(PathString chemin, string route) =>
+        string.Equals(chemin.Value?.TrimEnd('/'), route, StringComparison.OrdinalIgnoreCase);
 
     public static bool RouteAutorisee(string methode, PathString chemin)
     {
         if (Prefixes.Any(p => chemin.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase))) return true;
+        if (RoutesExactes.Any(r => Egal(chemin, r))) return true;
         if (HttpMethods.IsGet(methode) && PrefixesLecture.Any(p => chemin.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase))) return true;
+        if (HttpMethods.IsGet(methode) && RoutesLecture.Any(r => Egal(chemin, r))) return true;
         // Rangement d'un produit depuis le mobile : PUT /api/produits/{id}/emplacement, rien d'autre de /api/produits
         if (HttpMethods.IsPut(methode) && chemin.Value is { } v)
         {

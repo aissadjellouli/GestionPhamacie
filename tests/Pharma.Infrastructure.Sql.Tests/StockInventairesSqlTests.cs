@@ -102,4 +102,27 @@ public sealed class StockInventairesSqlTests(CopieSql copie, ITestOutputHelper s
         Assert.Equal(4, await copie.Donnees.LireAsync<int>("SELECT compte FROM ligne_inventaire WHERE id = @l", ("l", inv.Lignes[0])));
         Assert.Equal("compte", await copie.Donnees.LireAsync<string>("SELECT statut FROM ligne_inventaire WHERE id = @l", ("l", inv.Lignes[0])));
     }
+
+    [FactSql]
+    public async Task Boite_data_matrix_comptee_sur_son_lot_meme_n_de_lot_chez_deux_grossistes()
+    {
+        // Revue : même n° de lot fabricant reçu de deux grossistes ; la boîte (GTIN + série) est comptée sur SON lot, pas sur le plus garni
+        var d = copie.Donnees;
+        var gtin = $"0{Random.Shared.NextInt64(1_000_000_000_000L, 9_999_999_999_999L)}";
+        var produit = await d.ProduitAsync();
+        await d.ExecuterAsync("UPDATE produit SET code_barre = @c WHERE id = @p", ("c", gtin[1..]), ("p", produit));
+        var gros = await d.LotAsync(produit, 50);
+        var petit = await d.LotAsync(produit, 2);
+        await d.ExecuterAsync("UPDATE lot SET numero_lot = 'LOTDUP', date_peremption = '2027-03-31' WHERE id IN (@a, @b)", ("a", gros), ("b", petit));
+        await d.ExecuterAsync("""
+            INSERT INTO boite (lot_id, gtin, numero_serie, reception_id, prix_achat_ht)
+            SELECT id, @g, 'SERIE1', reception_id, 0 FROM lot WHERE id = @l
+            """, ("g", gtin), ("l", petit));
+        var sut = new InventairesSql(copie.Source);
+        const char gs = (char)29;
+
+        Assert.Equal(petit, await sut.LotParCodeAsync($"01{gtin}17270331" + $"10LOTDUP{gs}21SERIE1"));
+        // Sans série, deux lots possibles : saisie à la main (jamais le lot le plus garni d'office)
+        Assert.Null(await sut.LotParCodeAsync($"01{gtin}1727033110LOTDUP"));
+    }
 }

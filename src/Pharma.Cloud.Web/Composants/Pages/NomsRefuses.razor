@@ -49,10 +49,10 @@
                     <AntiforgeryToken />
                     <SoumissionParDefaut />
                     <input type="hidden" name="forme" value="@r.Forme" />
-                    <ChampCode Action="editeur" Id="code-retrait" Formulaire="noms-refuses-retirer" Libelle="Code reçu" Retour="@($"/{Base}&retirer={Uri.EscapeDataString(r.Forme)}")" Saisie="@Saisie" />
+                    <ChampCode Action="editeur" Id="code-retrait" Formulaire="noms-refuses-retirer" Libelle="Code reçu" Retour="@($"/{Base}&page={PageCourante}&retirer={Uri.EscapeDataString(r.Forme)}")" Saisie="@Saisie" />
                     <div class="actions">
                         <button type="submit" class="btn btn-contour">Retirer</button>
-                        <a class="btn btn-contour" href="@Base">Annuler</a>
+                        <a class="btn btn-contour" href="@($"{Base}&page={PageCourante}")">Annuler</a>
                     </div>
                 </form>
             </section>
@@ -105,7 +105,7 @@
                             <td>@Rubriques.Afficher("ajoute_le", Table.Valeur(l, "ajoute_le"))</td>
                             <td>@Table.Valeur(l, "par")</td>
                             <td class="nombre">@Table.Valeur(l, "reseaux_concernes")</td>
-                            <td><a class="lien" href="@($"{Base}&retirer={Uri.EscapeDataString(Table.Valeur(l, "forme") as string ?? "")}")">Retirer</a></td>
+                            <td><a class="lien" href="@($"{Base}&page={PageCourante}&retirer={Uri.EscapeDataString(Table.Valeur(l, "forme") as string ?? "")}")">Retirer</a></td>
                         </tr>
                     }
                 </tbody>

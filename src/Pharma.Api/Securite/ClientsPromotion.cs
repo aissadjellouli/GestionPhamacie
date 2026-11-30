@@ -16,6 +16,8 @@ public sealed class ClientRetraitServeur1Signe(IClientInterServeurs client) : IC
     {
         var r = await client.EnvoyerAsync(HttpMethod.Post, InterServeursMiddleware.Prefixe + "/retrait", "{}"u8.ToArray(), Delai, ct);
         if (!r.Fiable) return new ReponseRetrait(false, r.Statut, null);
+        // Déjà écarté par un retrait (tour précédent dont la réponse 200 a été perdue) : 409 signé avec l'extension lsnFinal (revue)
+        if (r.Statut == 409) return new ReponseRetrait(true, 409, LsnDuConflit(r.Corps));
         if (r.Statut != 200) return new ReponseRetrait(true, r.Statut, null);
         try
         {
@@ -23,6 +25,19 @@ public sealed class ClientRetraitServeur1Signe(IClientInterServeurs client) : IC
             return new ReponseRetrait(true, 200, dto is { Ecarte: true, LsnFinal.Length: > 0 } ? dto.LsnFinal : null);
         }
         catch (JsonException) { return new ReponseRetrait(false, 200, null); }
+    }
+
+    /// <summary>Extension « lsnFinal » d'un ProblemDetails 409 ; null si absente ou illisible.</summary>
+    public static string? LsnDuConflit(byte[]? corps)
+    {
+        if (corps is not { Length: > 0 }) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(corps);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("lsnFinal", out var l)
+                   && l.ValueKind == JsonValueKind.String && l.GetString() is { Length: > 0 } s ? s : null;
+        }
+        catch (JsonException) { return null; }
     }
 }
 

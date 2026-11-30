@@ -40,21 +40,35 @@ public static class ControleLivraisonDemarrage
         return (racine, dossiers);
     }
 
-    /// <summary>Null : démarrage autorisé. Sinon : code de sortie (1), message écrit et journal alimenté.</summary>
-    public static async Task<int?> ControlerAsync(Assembly assembly, string dossierApi, IConfiguration configuration, string dossierPharma, CancellationToken ct = default)
+    /// <summary>Message différé jusqu'à la construction de l'hôte (revue n° 114) : niveau, modèle structuré et valeurs.</summary>
+    public sealed record MessageDemarrage(LogLevel Niveau, string Modele, object?[] Valeurs);
+
+    /// <summary>
+    /// Null : démarrage autorisé. Sinon : code de sortie (1), message écrit et journal alimenté. Revue n° 114 : les messages d'un démarrage
+    /// autorisé vont dans <paramref name="messages"/>, journalisés par l'hôte une fois construit (ILogger, modèles structurés), et non sur
+    /// la console qu'un service Windows ne garde nulle part.
+    /// </summary>
+    public static async Task<int?> ControlerAsync(Assembly assembly, string dossierApi, IConfiguration configuration, string dossierPharma,
+        ICollection<MessageDemarrage>? messages = null, CancellationToken ct = default)
     {
         if (!Actif(assembly)) return null;
         var (racine, dossiers) = Perimetre(dossierApi);
         var resultat = await ControleLivraison.ControlerAsync(racine, dossiers, Cles(assembly), ct);
         if (resultat.Conforme)
         {
-            Console.WriteLine($"Livraison : {resultat.Resume()}{(resultat.Essai ? " LIVRAISON D'ESSAI (clé de test) : ne se livre pas en officine." : "")}");
+            messages?.Add(resultat.Essai
+                ? new MessageDemarrage(LogLevel.Warning, "Livraison : {Resume} LIVRAISON D'ESSAI (clé de test) : ne se livre pas en officine.", [resultat.Resume()])
+                : new MessageDemarrage(LogLevel.Information, "Livraison : {Resume}", [resultat.Resume()]));
+            // Droits posés par le service seulement (revue) : une commande console lancée par un administrateur donnerait le dossier
+            // des scripts à SON compte et retirerait la lecture au compte du service, qui ne redémarrerait plus
+            if (!Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService()) return null;
             foreach (var d in dossiers)
             {
                 try { PoserDroits(Path.Combine(racine, d), d); }
                 catch (Exception e) when (e is UnauthorizedAccessException or IOException)
                 {
-                    Console.WriteLine($"Livraison : droits en lecture seule non posés sur {d} (compte sans droit d'administrateur).");
+                    messages?.Add(new MessageDemarrage(LogLevel.Warning,
+                        "Livraison : droits en lecture seule non posés sur {Dossier} (compte sans droit d'administrateur, {Type})", [d, e.GetType().Name]));
                 }
             }
             return null;
@@ -62,7 +76,7 @@ public static class ControleLivraisonDemarrage
         var message = "Démarrage refusé : la livraison ne correspond plus au manifeste signé par l'éditeur (fichier modifié, absent ou ajouté). "
                       + "Réinstallez la livraison d'origine, ou demandez à l'éditeur un nouveau manifeste signé. Détail : " + resultat.Resume();
         Console.Error.WriteLine(message);
-        EcrireJournal(configuration, dossierPharma, message);
+        await EcrireJournalAsync(configuration, dossierPharma, message);
         return 1;
     }
 
@@ -73,7 +87,7 @@ public static class ControleLivraisonDemarrage
     internal static void PoserDroits(string dossier, string nom) =>
         Pharma.Outils.DroitsLivraison.Appliquer(dossier, Pharma.Outils.DroitsLivraison.PourDossier(nom, Pharma.Outils.DroitsLivraison.CompteDuProcessus()));
 
-    private static void EcrireJournal(IConfiguration configuration, string dossierPharma, string message)
+    private static async Task EcrireJournalAsync(IConfiguration configuration, string dossierPharma, string message)
     {
         try
         {
@@ -81,7 +95,8 @@ public static class ControleLivraisonDemarrage
             var ancien = Path.Combine(dossierPharma, "Journaux");
             if (configuration["Journaux:Dossier"] is not { } regle || (regle.Length > 0 && Pharma.Infrastructure.Systeme.DossiersDonnees.CheminUtilisable(regle) is null))
                 options.Dossier = DossiersJournaux.Choisir(DossiersJournaux.Windows(DossiersJournaux.Api), ancien);
-            using var fournisseur = new JournalFichierProvider(options);
+            // Fermeture asynchrone (jamais le Dispose bloquant dans un flux async, revue)
+            await using var fournisseur = new JournalFichierProvider(options);
             fournisseur.CreateLogger("Pharma.Livraison").LogCritical("{Message}", message);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

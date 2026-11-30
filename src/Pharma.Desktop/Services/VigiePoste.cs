@@ -24,7 +24,8 @@ public enum SituationBascule
 }
 
 /// <summary>Réponse de GET /api/healthcheck d'un serveur : joint (200), écarté, rôle annoncé (null : serveur plus ancien).</summary>
-public sealed record EtatHealthcheck(bool Joint, bool Ecarte, string? Role);
+/// <summary>DetailRefuse (revue n° 47) : le serveur a répondu sans son rôle parce qu'il refuse le détail à ce poste (preuve refusée).</summary>
+public sealed record EtatHealthcheck(bool Joint, bool Ecarte, string? Role, bool DetailRefuse = false);
 
 /// <summary>Accès réseau de la vigie (doublé dans les tests ; jamais le client HTTP de l'application, qui passe par le relais).</summary>
 public interface IReseauVigie
@@ -230,7 +231,7 @@ public sealed class VigiePoste : IBasculePoste, IEcouteEcart, IDisposable
         if (AdresseApiCourante.Lire(v.AdresseApiSecours) is not { } secours) return (false, null);
         var h = await reseau.SonderAsync(secours, ct);
         if (!h.Joint || h.Ecarte || !BasculeSecours.EstPrincipal(h.Role))
-            return (false, h.Joint ? BasculeSecours.MessageSecoursPasPrincipal : null);
+            return (false, !h.Joint ? null : h.DetailRefuse ? BasculeSecours.MessageSecoursDetailRefuse : BasculeSecours.MessageSecoursPasPrincipal);
         await EffectuerBasculeAsync(v, secours, ct);
         return (true, null);
     }

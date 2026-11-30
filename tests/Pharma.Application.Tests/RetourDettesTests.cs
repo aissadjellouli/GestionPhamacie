@@ -123,6 +123,19 @@ public class RetourDettesTests
     }
 
     [Fact]
+    public async Task Achat_a_credit_dette_plus_basse_que_l_impaye_aucun_argent_ecrit_comme_rendu()
+    {
+        // Revue : dette 20 seulement (le reste réglé ailleurs) ; « Rien à rendre » à l'écran, donc aucune sortie d'espèces écrite
+        var (cas, stock, _) = Monter(Vente(dette: 20, mode: "credit"));
+        var r = await cas.ExecuterAsync(40, "Erreur", DeuxBoites, 8, "Caisse 1", null, null);
+        var e = stock.Ecrit!;
+        // L'argent écrit comme rendu est exactement celui annoncé à l'écran ; le reste n'est ni rendu ni retiré (écriture sans argent)
+        Assert.Equal(r.ARendre, e.Rendu);
+        Assert.True(e.NonRendu > 0);
+        Assert.Equal(e.Montant, e.ReductionDette + e.ReductionRegularisation + e.ImputationDettes + e.AvoirRecredite + e.Rendu + e.NonRendu);
+    }
+
+    [Fact]
     public async Task Dernieres_boites_le_solde_exact_de_la_regularisation()
     {
         // 2 boîtes déjà rendues (16 de l'écart rendus) ; les 3 dernières : tout ce qui reste, 24

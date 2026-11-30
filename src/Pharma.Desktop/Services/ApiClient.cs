@@ -119,14 +119,24 @@ public sealed class SessionPoste : ISessionVigie
     public bool ReleveFaite { get; private set; }
     public void MarquerReleveFaite() => ReleveFaite = true;
 
-    void ISessionVigie.FermerPourRepli(string motif) => Fermer(motif);
+    /// <summary>
+    /// Repli de bascule : le nouveau serveur refuse le jeton ; la fermeture se fait comme pour un jeton refusé (revue n° 81) : les écrans
+    /// gardent leur saisie en mémoire au lieu de l'envoyer avec ce jeton.
+    /// </summary>
+    void ISessionVigie.FermerPourRepli(string motif) => Fermer(motif, jetonRefuse: true);
 
-    public void Fermer(string? motif = null, bool changementUtilisateur = false)
+    /// <summary>
+    /// Fermeture parce que le serveur refuse le jeton (expiré, révoqué) : vrai pendant AvantFermeture. Le panier en cours est alors gardé
+    /// en mémoire et rendu à la reconnexion, comme au repli de bascule (revue), jamais signalé « retiré » avec un jeton refusé.
+    /// </summary>
+    public bool JetonRefuse { get; private set; }
+
+    public void Fermer(string? motif = null, bool changementUtilisateur = false, bool jetonRefuse = false)
     {
         ReleveFaite = false;
-        ChangementUtilisateur = changementUtilisateur;
+        (ChangementUtilisateur, JetonRefuse) = (changementUtilisateur, jetonRefuse);
         try { if (Jeton is not null) AvantFermeture?.Invoke(); }
-        finally { ChangementUtilisateur = false; }
+        finally { (ChangementUtilisateur, JetonRefuse) = (false, false); }
         Affichage = "auto";
         (Jeton, NomComplet, MotifDeconnexion, ParCode, SuperAdmin, AdministrationSeule) = (null, null, motif, false, false, false);
         Permissions = new HashSet<string>();
@@ -151,6 +161,20 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     /// <summary>Délai d'attente dépassé (SuiviAppels) : l'écran peut le reconnaître pour adapter son message (ex. encaissement).</summary>
     public const string MessageDelaiDepasse =
         "Le serveur met trop de temps à répondre : l’opération continue peut-être sur le serveur. Attendez un instant, puis rechargez l’écran avant de recommencer.";
+
+    /// <summary>Code du refus du relais (2e serveur) quand la réponse du serveur 1 est perdue après l'envoi (RelaisVeille.CodeIssueInconnue).</summary>
+    public const string CodeIssueInconnue = "relais_issue_inconnue";
+
+    /// <summary>Issue inconnue d'une requête relayée : l'écran la traite comme une panne (encaissement gardé avec sa clé, renvoyé à l'identique).</summary>
+    public const string MessageIssueInconnue =
+        "La réponse du serveur s’est perdue en chemin : l’opération a peut-être été enregistrée. Vérifiez avant de recommencer.";
+
+    /// <summary>
+    /// Revue n° 96 : refus du 2e serveur en veille (503, code « serveur_en_veille ») : l'opération n'a pas été faite. L'écran peut le
+    /// reconnaître (ex. renvoi automatique d'un encaissement gardé jusqu'à la bascule au lieu d'être consommé).
+    /// </summary>
+    public const string MessageServeurEnVeille =
+        "Ce serveur est le 2e serveur en veille : aucune opération n’y est permise pour l’instant ; le poste doit utiliser le serveur principal.";
 
     private static string MessageEchec(Exception ex) => ex switch
     {
@@ -253,8 +277,8 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         }
     }
 
-    public async Task<string?> DefinirCodeComptoirAsync(string code) =>
-        (await EnvoyerCorpsAsync<CodeComptoirRequete, object>(HttpMethod.Put, "api/auth/code-comptoir", new(code))).Item2;
+    public async Task<string?> DefinirCodeComptoirAsync(string code, string? motDePasseActuel = null) =>
+        (await EnvoyerCorpsAsync<CodeComptoirRequete, object>(HttpMethod.Put, "api/auth/code-comptoir", new(code, motDePasseActuel))).Item2;
 
     public async Task<string?> EffacerCodeComptoirAsync(long utilisateurId) =>
         (await EnvoyerCorpsAsync<object?, object>(HttpMethod.Delete, $"api/admin/utilisateurs/{utilisateurId}/code-comptoir", null)).Item2;
@@ -271,6 +295,24 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     /// <summary>Document du poste rangé dans la GED du serveur ; renvoie son chemin « Type\nom » dans la GED.</summary>
     public async Task<(string?, string?)> DeposerGedAsync(string type, string nomFichier, byte[] contenu)
     {
+        var (chemin, erreur, _) = await DeposerGedSuiviAsync(type, nomFichier, contenu);
+        return (chemin, erreur);
+    }
+
+    /// <summary>Champ « champ » d'une réponse d'erreur (ErreurDto), ou null.</summary>
+    private static async Task<string?> ChampErreurAsync(HttpResponseMessage rep)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(await rep.Content.ReadAsStringAsync());
+            return doc.RootElement.TryGetProperty("champ", out var c) && c.ValueKind == System.Text.Json.JsonValueKind.String ? c.GetString() : null;
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    /// <summary>Comme <see cref="DeposerGedAsync"/>, en disant si le refus est définitif (<see cref="EnvoiDocumentsDiffere.EstRefusDefinitif"/>).</summary>
+    public async Task<(string? Chemin, string? Erreur, bool RefusDefinitif)> DeposerGedSuiviAsync(string type, string nomFichier, byte[] contenu)
+    {
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, $"api/ged/{Uri.EscapeDataString(type)}") { Content = new ByteArrayContent(contenu) };
@@ -278,11 +320,12 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
             req.Headers.Add("X-Nom-Fichier", Uri.EscapeDataString(nomFichier));
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Jeton);
             using var rep = await http.SendAsync(req);
-            if (rep.StatusCode == HttpStatusCode.Unauthorized) return (null, SessionExpiree(rep));
-            if (!rep.IsSuccessStatusCode) return (null, await MessageAsync(rep));
-            return ((await rep.Content.ReadFromJsonAsync<DocumentGedDto>())?.Chemin, null);
+            if (rep.StatusCode == HttpStatusCode.Unauthorized) return (null, SessionExpiree(rep), false);
+            if (!rep.IsSuccessStatusCode)
+                return (null, await MessageAsync(rep), EnvoiDocumentsDiffere.EstRefusDefinitif((int)rep.StatusCode, await ChampErreurAsync(rep)));
+            return ((await rep.Content.ReadFromJsonAsync<DocumentGedDto>())?.Chemin, null, false);
         }
-        catch (Exception ex) when (EstEchecAppel(ex)) { return (null, MessageEchec(ex)); }
+        catch (Exception ex) when (EstEchecAppel(ex)) { return (null, MessageEchec(ex), false); }
     }
 
     public Task<(List<VenteAnnulableDto>, string?)> VentesAnnulablesAsync(string? numero) =>
@@ -705,7 +748,7 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         if (resultat.Item2 is null || bascule is not { Active: true } || !session.EstConnecte) return resultat;
         if (bascule.Generation == generation)
         {
-            if (resultat.Item2 != Injoignable && resultat.Item2 != MessageDelaiDepasse) return resultat;
+            if (resultat.Item2 != Injoignable && resultat.Item2 != MessageDelaiDepasse && resultat.Item2 != MessageIssueInconnue) return resultat;
             await bascule.ApresEchecAsync();
         }
         if (bascule.Generation == generation || !session.EstConnecte) return resultat;
@@ -1023,6 +1066,12 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(EtatZonePosteDto?, string?)> EtatZoneAsync() => GetAsync<EtatZonePosteDto?>("api/reseau/zone/etat", null);
     public Task<(ZoneReseauDto?, string?)> ZoneReseauAsync(long produitId, string reseau, int quantite) =>
         GetAsync<ZoneReseauDto?>($"api/reseau/zone?produitId={produitId}&reseau={Uri.EscapeDataString(reseau)}&quantite={quantite}", null);
+    // « Go cascade » (script central 067) : recherche en cascade dans tous les réseaux, lieu préféré du patient, « Élargir » par la recherche précédente
+    public Task<(CascadeReseauDto?, string?)> CascadeReseauAsync(long produitId, int quantite, string? lieuType, string? lieu, Guid? precedente) =>
+        GetAsync<CascadeReseauDto?>("api/reseau/cascade?" + Requete(("produitId", produitId), ("quantite", quantite), ("lieuType", lieuType), ("lieu", lieu),
+            ("precedente", precedente)), null);
+    public Task<(List<LieuReferentielDto>, string?)> LieuxReseauAsync(string texte) =>
+        GetAsync<List<LieuReferentielDto>>($"api/reseau/lieux?texte={Uri.EscapeDataString(texte)}", []);
 
     // Référentiel des communes (script 180)
     public Task<(List<CommuneDto>, string?)> CommunesAsync(string wilaya) => GetAsync<List<CommuneDto>>($"api/reseau/communes?wilaya={Uri.EscapeDataString(wilaya)}", []);
@@ -1967,7 +2016,7 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         if (session.Jeton is null) return expiree;
         if (session.SuperAdmin && rep.Content.Headers.ContentType?.MediaType == "application/problem+json")
             return "Ce PC n’est pas un poste autorisé : cette information n’est pas disponible ici.";
-        session.Fermer(expiree);
+        session.Fermer(expiree, jetonRefuse: true);
         return expiree;
     }
 
@@ -1990,6 +2039,13 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         {
             // ErreurDto { message, champ } ou ProblemDetails { detail }
             using var doc = System.Text.Json.JsonDocument.Parse(await rep.Content.ReadAsStringAsync());
+            // Relais par le 2e serveur : requête transmise, réponse perdue (revue) ; traitée comme une panne (même clé, jamais de double)
+            if (doc.RootElement.TryGetProperty("code", out var code) && code.ValueKind == System.Text.Json.JsonValueKind.String
+                && code.GetString() == CodeIssueInconnue)
+                return MessageIssueInconnue;
+            if (rep.StatusCode == HttpStatusCode.ServiceUnavailable && doc.RootElement.TryGetProperty("code", out var codeVeille)
+                && codeVeille.ValueKind == System.Text.Json.JsonValueKind.String && codeVeille.GetString() == CodesBasculeVague2.ServeurEnVeille)
+                return MessageServeurEnVeille;
             foreach (var nom in new[] { "message", "detail", "title" })
                 if (doc.RootElement.TryGetProperty(nom, out var v) && v.GetString() is { Length: > 0 } texte)
                 {

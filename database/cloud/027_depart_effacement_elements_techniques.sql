@@ -38,11 +38,21 @@ END $version$;
 
 -- ---- 1. Tables techniques, dans l'ordre d'effacement ----
 -- Ordre : vérification d'intégrité, ordres, éléments descendants, chargements et volumes, époques en dernier.
+-- Garde de rejeu (2026-11-30) : liste remplacée par le script 070 (ancres de conservation, renvois ignorés) ; rejouer ce script après
+-- 070 ne la ramène pas en arrière (marqueur : table cloud_journal_ancre, posée par 070).
+DO $rejeu$ BEGIN
+    IF to_regclass('public.cloud_journal_ancre') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_effacement_tables_techniques : liste plus récente (script 070) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_effacement_tables_techniques() RETURNS text[]
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT ARRAY['cloud_anomalie_integrite', 'cloud_integrite_sceau', 'cloud_integrite_etat', 'cloud_integrite_officine',
                  'ordre_central', 'descendant', 'officine_descendant', 'chargement', 'officine_volume_jour', 'officine_epoque']
 $$;
+$def$;
+    END IF;
+END $rejeu$;
 REVOKE EXECUTE ON FUNCTION cloud_effacement_tables_techniques() FROM PUBLIC;
 
 -- ---- 2. Anomalies : ajout seul, sauf effacement d'une officine partie ----

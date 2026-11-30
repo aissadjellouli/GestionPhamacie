@@ -13,7 +13,8 @@ namespace Pharma.Api.Synchronisation;
 /// personnelle dans les messages d'erreur rendus (codes et motifs du serveur central).
 /// </summary>
 public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogger<ClientServeurCentralHttp> logger) : IClientServeurCentral, IClientChargementCentral,
-    Pharma.Application.Reseau.IClientReseau, IClientReferentiels, Pharma.Application.Reseau.IClientReseauZone, Pharma.Application.Gardes.IClientGardes, Pharma.Application.Reseau.IClientReseauPoste
+    Pharma.Application.Reseau.IClientReseau, IClientReferentiels, Pharma.Application.Reseau.IClientReseauZone, Pharma.Application.Gardes.IClientGardes, Pharma.Application.Reseau.IClientReseauPoste,
+    Pharma.Application.Reseau.IClientReseauCascade
 {
     private static readonly TimeSpan Delai = TimeSpan.FromSeconds(60);
     private readonly SemaphoreSlim verrou = new(1, 1);
@@ -285,6 +286,18 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
             new DemandeReseauZoneDto(reseau, numEnregistrement, codeBarre, quantite), ct);
         return new Pharma.Application.Reseau.ReponseZoneSync(r.Statut, (r.Officines ?? []).Select(o => new Pharma.Application.Reseau.OfficineZone(
             o.Nom, o.Telephone, o.Adresse, o.WilayaCode, o.Commune, o.Zone, o.DistanceKm, o.MajLe?.UtcDateTime)).ToList());
+    }
+
+    /// <summary>« Go cascade » (script central 067) : recherche en cascade dans tous les réseaux (POST /api/v1/reseau/cascade) ; groupe en quantité, ailleurs oui/non.</summary>
+    public async Task<Pharma.Application.Reseau.ReponseCascadeSync> RechercherCascadeAsync(string adresse, string? numEnregistrement, string? codeBarre,
+        int quantite, string? lieuType, string? lieu, Guid? precedente, CancellationToken ct = default)
+    {
+        var r = await PosterAsync<DemandeReseauCascadeDto, ReponseReseauCascadeDto>(adresse, "api/v1/reseau/cascade",
+            new DemandeReseauCascadeDto(numEnregistrement, codeBarre, quantite, lieuType, lieu, precedente), ct);
+        return new Pharma.Application.Reseau.ReponseCascadeSync(r.Statut, r.RechercheId,
+            (r.Officines ?? []).Select(o => new Pharma.Application.Reseau.OfficineCascade(o.Niveau, o.Reseau, o.Libelle, o.Nom, o.Telephone, o.Adresse,
+                o.WilayaCode, o.Commune, o.DistanceKm, o.Resultat, o.Quantite, o.PeremptionProche, o.MajLe?.UtcDateTime)).ToList(),
+            (r.Sautes ?? []).Select(s => new Pharma.Application.Reseau.NiveauSaute(s.Niveau, s.Reseau, s.Libelle, s.Raison)).ToList());
     }
 
     /// <summary>Lot RSG, script central 063 : gardes du jour de la zone et gardes à venir de cette officine, en lecture seule (GET /api/v1/gardes).</summary>

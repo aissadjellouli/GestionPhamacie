@@ -15,6 +15,13 @@
 
 SET client_encoding = 'UTF8';
 
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 071 ; rejouer ce script après 071 ne la ramène pas en arrière
+-- (marqueur : table cloud_miroir_ancre, posée par 071).
+DO $rejeu071$ BEGIN
+    IF to_regclass('public.cloud_miroir_ancre') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_dernier_ticket : définition plus récente (script 071) gardée';
+    ELSE
+        EXECUTE $def071$
 CREATE OR REPLACE FUNCTION cloud_dernier_ticket() RETURNS bigint
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_off uuid := cloud_officine_courante(); v_prefixe text; v bigint;
@@ -31,6 +38,9 @@ BEGIN
         INTO v USING v_off, v_prefixe;
     RETURN v;
 END $$;
+$def071$;
+    END IF;
+END $rejeu071$;
 REVOKE EXECUTE ON FUNCTION cloud_dernier_ticket() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cloud_dernier_ticket() TO pharma_cloud_api;
 COMMENT ON FUNCTION cloud_dernier_ticket() IS 'Plus grand n° de ticket reçu de l''officine courante (route /maximums, entrée « #ticket ») ; script 024, S6.5-D6 a.';

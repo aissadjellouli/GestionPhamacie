@@ -351,9 +351,14 @@
         (marges, pageMarges, tailleMarges) = (p, p.Numero, p.Taille);
     }
 
+    // Revue n° 85 : seule la réponse de la dernière demande s'affiche (recherche à la frappe)
+    private int demandeDormants;
+
     private async Task ChargerDormantsAsync(int numero, int taille)
     {
+        var demande = ++demandeDormants;
         var (p, e) = await Api.DormantsFinancierAsync(seuilDormant, rechercheDormant, numero, taille);
+        if (demande != demandeDormants) return;
         if (p is null) { erreur ??= e; return; }
         (dormants, pageDormants, tailleDormants) = (p, p.Numero, p.Taille);
     }

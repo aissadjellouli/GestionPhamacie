@@ -130,6 +130,10 @@ public interface ICompteSuperAdmin
     string Emplacement { get; }
     CompteSuperAdmin? Lire();
     void Enregistrer(CompteSuperAdmin compte);
+    /// <summary>Revue n° 51 : date du dernier déblocage demandé sur le PC serveur (Tracodex.Api.exe --debloquer-super-admin) ; null : aucun.</summary>
+    DateTime? DeblocageDemandeUtc() => null;
+    /// <summary>Note un déblocage demandé (commande console sur le PC serveur).</summary>
+    void DemanderDeblocage(DateTime utc) => throw new NotSupportedException();
 }
 
 /// <summary>Pharmacien titulaire actif : auteur des données chargées par le super admin (registre des psychotropes compris).</summary>
@@ -218,8 +222,15 @@ public sealed class ValidationsSuperAdmin(IHorloge? horloge = null)
     private int codesFaux;
     private DateTime? bloqueJusqu;
 
-    /// <summary>Mots de passe faux (connexion et validations) : même règle que les employés.</summary>
+    /// <summary>Mots de passe faux (connexion et validations) : même règle que les employés, comptée par identifiant et adresse (revue n° 51).</summary>
     public EssaisConnexion MotsDePasse { get; } = new();
+
+    /// <summary>Revue n° 51 : plafond global des mots de passe faux du super admin, toutes adresses confondues (boucle locale comprise).</summary>
+    public const int PlafondGlobal = 20;
+    public EssaisConnexion MotsDePasseGlobal { get; } = new(PlafondGlobal);
+
+    /// <summary>Dernier déblocage demandé à la console déjà appliqué (les suivants vident les compteurs).</summary>
+    public DateTime? DeblocageApplique { get; set; }
 
     private DateTime Maintenant => horloge?.MaintenantUtc ?? DateTime.UtcNow;
 
@@ -409,27 +420,59 @@ public sealed class EnvoiCodeSuperAdmin(
 // ---- Cas d'usage --------------------------------------------------------------
 
 /// <summary>Connexion du super admin : identifiant et mot de passe du fichier du compte. Null : refus (sans dire pourquoi).</summary>
+/// <remarks>
+/// Revue n° 51 (validé le 2026-11-30) : blocage compté par identifiant et adresse du client, comme les employés (un appareil du réseau ne
+/// bloque plus le super admin sur le PC serveur), avec un plafond global toutes adresses confondues (boucle locale comprise) ; déblocage sur
+/// le PC serveur : Tracodex.Api.exe --debloquer-super-admin.
+/// </remarks>
 public sealed class SeConnecterSuperAdmin(ICompteSuperAdmin comptes, IVerificateurMotDePasse verificateur, ValidationsSuperAdmin etat, IHorloge? horloge = null)
 {
-    public CompteSuperAdmin? Executer(string? identifiant, string? motDePasse)
+    public const string CleGlobale = "super:*";
+    public const string ConsoleDeblocage = "Tracodex.Api.exe --debloquer-super-admin";
+
+    /// <param name="adresse">Adresse du client (jamais écrite au journal) ; null : comptée sous l'identifiant seul (ressaisie avant une action).</param>
+    public CompteSuperAdmin? Executer(string? identifiant, string? motDePasse, string? adresse = null)
     {
         if (string.IsNullOrWhiteSpace(identifiant) || string.IsNullOrEmpty(motDePasse)) return null;
-        var nom = "super:" + identifiant.Trim();
+        var nom = EssaisConnexion.Partition("super:" + identifiant.Trim(), adresse);
         var maintenant = horloge?.MaintenantUtc ?? DateTime.UtcNow;
+        AppliquerDeblocage();
         if (etat.MotsDePasse.BloqueJusqu(nom, maintenant) is { } jusqu)
             throw new RegleMetierException($"Connexion bloquée après {EssaisConnexion.EssaisMax} mots de passe faux : réessayez après {jusqu.ToLocalTime():HH:mm}.");
-        var compte = comptes.Lire();
+        if (etat.MotsDePasseGlobal.BloqueJusqu(CleGlobale, maintenant) is { } global)
+            throw new RegleMetierException(
+                $"Connexion du super admin bloquée : {ValidationsSuperAdmin.PlafondGlobal} mots de passe faux reçus, toutes adresses confondues. Réessayez après {global.ToLocalTime():HH:mm}, ou débloquez sur le PC serveur ({ConsoleDeblocage}).");
+        CompteSuperAdmin? compte;
+        // Compte illisible sur ce PC (revue : erreur 500) : refus clair, la commande console --super-admin le recrée
+        try { compte = comptes.Lire(); }
+        catch (InvalidOperationException) { throw new RegleMetierException("Compte super admin illisible sur ce PC : recréez-le sur le PC serveur (Tracodex.Api.exe --super-admin)."); }
         var inconnu = compte is null || !string.Equals(compte.Identifiant, identifiant.Trim(), StringComparison.OrdinalIgnoreCase);
         // Identifiant inconnu : hachage factice, même durée de réponse
         if (inconnu) verificateur.VerifierFactice(motDePasse);
         if (inconnu || !verificateur.Verifier(motDePasse, compte!.MotDePasseHash))
         {
+            var bloqueGlobal = etat.MotsDePasseGlobal.NoterEchec(CleGlobale, maintenant);
             if (etat.MotsDePasse.NoterEchec(nom, maintenant))
                 throw new RegleMetierException($"Connexion bloquée {EssaisConnexion.Blocage.TotalMinutes:0} minutes après {EssaisConnexion.EssaisMax} mots de passe faux.");
+            if (bloqueGlobal)
+                throw new RegleMetierException(
+                    $"Connexion du super admin bloquée {EssaisConnexion.Blocage.TotalMinutes:0} minutes : {ValidationsSuperAdmin.PlafondGlobal} mots de passe faux reçus, toutes adresses confondues. Déblocage sur le PC serveur : {ConsoleDeblocage}.");
             return null;
         }
         etat.MotsDePasse.NoterSucces(nom);
         return compte;
+    }
+
+    /// <summary>Déblocage demandé à la console depuis le dernier appliqué : compteurs et blocages oubliés (jamais bloquant).</summary>
+    private void AppliquerDeblocage()
+    {
+        DateTime? demande;
+        try { demande = comptes.DeblocageDemandeUtc(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return; }
+        if (demande is not { } d || (etat.DeblocageApplique is { } deja && d <= deja)) return;
+        etat.MotsDePasse.Vider();
+        etat.MotsDePasseGlobal.Vider();
+        etat.DeblocageApplique = d;
     }
 }
 

@@ -75,8 +75,8 @@ public sealed class SecretsServeurFichier(string chemin, IProtectionDonnees prot
             var chiffre = protection.Proteger(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(fusion, Json)), Usage);
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(chemin))!);
             var temporaire = chemin + ".partiel";
-            File.WriteAllBytes(temporaire, chiffre);
-            FichiersProteges.Restreindre(temporaire, lecteursSupplementaires);
+            // Revue n° 48 : créé directement avec ses droits restreints ; compte lecteur inconnu : aucun « .partiel » ne reste
+            FichiersProteges.CreerProtege(temporaire, chiffre, lecteursSupplementaires);
             File.Move(temporaire, chemin, overwrite: true);
         }
     }

@@ -119,15 +119,26 @@ public static class ServicesWindows
         }
     }
 
-    /// <summary>Attend que /api/healthcheck réponde (30 essais, 2 s entre deux) : code HTTP ou null.</summary>
-    public static async Task<int?> AttendreHealthcheckAsync(ContexteOutil c, CancellationToken ct)
+    /// <summary>
+    /// Attend que /api/healthcheck réponde (30 essais, 2 s entre deux) : code HTTP et adresse qui a répondu, ou null. Revue n° 42 : l'adresse
+    /// est rendue, pour qu'un repli sur HTTP (HTTPS des postes en panne) ne passe jamais pour un succès complet.
+    /// </summary>
+    public static async Task<(int Code, string Url)?> AttendreHealthcheckAsync(ContexteOutil c, CancellationToken ct)
     {
         for (var i = 0; i < 30; i++)
         {
             await c.Systeme.AttendreAsync(TimeSpan.FromSeconds(2), ct);
             foreach (var url in AdressesHealthcheck)
-                if (await c.Systeme.CodeHttpAsync(url, TimeSpan.FromSeconds(3), ct) is { } code and >= 200 and < 300) return code;
+                if (await c.Systeme.CodeHttpAsync(url, TimeSpan.FromSeconds(3), ct) is { } code and >= 200 and < 300) return (code, url);
         }
         return null;
     }
+
+    /// <summary>Revue n° 42 : message si seul HTTP (5080) a répondu : le HTTPS des postes (5443) ne fonctionne pas.</summary>
+    public static string? AvertissementHttps((int Code, string Url)? reponse) =>
+        reponse is { Url: var u } && !u.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            ? "Seul HTTP (localhost:5080) répond : le HTTPS des postes (port 5443) ne répond pas. Les postes ne pourront pas se connecter. "
+              + "Cause possible après le passage au compte du service : ce compte ne peut pas lire la clé privée du certificat HTTPS (À VÉRIFIER avec "
+              + "certlm.msc › certificat › Gérer les clés privées). Voir le journal de l'API (C:\\Logs\\Tracodex\\Api), puis -Annuler si besoin."
+            : null;
 }

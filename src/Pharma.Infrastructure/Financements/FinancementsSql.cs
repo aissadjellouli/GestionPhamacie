@@ -119,7 +119,7 @@ public sealed class FinancementsSql(NpgsqlDataSource db) : IFinancements
     /// Nom d'un prêteur hors trésorerie corrigé : ses colonnes d'import retenues (correspondance_echeancier_preteur, nom en clé) sont
     /// reportées sur le nouveau nom s'il n'en a pas déjà, et l'ancienne entrée retirée si plus aucun prêt ne porte l'ancien nom.
     /// </summary>
-    public async Task ModifierPretAsync(long id, PretAEcrire p, CancellationToken ct = default)
+    public async Task ModifierPretAsync(long id, PretAEcrire p, CancellationToken ct = default, bool exigerNonPaye = false)
     {
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
@@ -129,6 +129,19 @@ public sealed class FinancementsSql(NpgsqlDataSource db) : IFinancements
             lecture.Parameters.AddWithValue(id);
             ancien = await lecture.ExecuteScalarAsync(ct) as string;
         }
+        // Sous le verrou du prêt (revue) : un paiement, même partiel, ou un remboursement anticipé fige banque, montant et date
+        if (exigerNonPaye)
+            await using (var paye = new NpgsqlCommand("""
+                SELECT EXISTS (SELECT 1 FROM v_echeance_pret_paye x JOIN v_echeance_pret_complete e ON e.id = x.echeance_id
+                               WHERE e.pret_id = $1 AND x.montant_paye > 0)
+                    OR EXISTS (SELECT 1 FROM remboursement_anticipe_pret ra WHERE ra.pret_id = $1 AND ra.capital > 0)
+                    OR EXISTS (SELECT 1 FROM v_pret_bancaire b WHERE b.id = $1 AND (b.utilise > 0 OR b.echeances_payees > 0))
+                """, cx, tx))
+            {
+                paye.Parameters.AddWithValue(id);
+                if ((bool)(await paye.ExecuteScalarAsync(ct))!)
+                    throw new RegleMetierException(Pharma.Application.Financements.EnregistrerPret.MessagePretGele, "montant");
+            }
         await using (var cmd = new NpgsqlCommand("""
             UPDATE pret_bancaire SET compte_id = $1, reference = $2, objet = $3, montant = $4, date_pret = $5, preteur = $6, taux = $7, duree_mois = $8
             WHERE id = $9

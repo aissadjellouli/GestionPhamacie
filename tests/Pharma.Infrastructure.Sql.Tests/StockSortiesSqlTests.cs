@@ -90,4 +90,28 @@ public sealed class StockSortiesSqlTests(CopieSql copie, ITestOutputHelper sorti
         Assert.Equal(2, await QuantiteAsync(lot));
         Assert.Equal(1, await MouvementsAsync(lot));
     }
+
+    [FactSql]
+    public async Task Revue33_Sortie_partielle_la_boite_scannee_sort_jamais_une_autre_du_lot()
+    {
+        var d = copie.Donnees;
+        var utilisateur = await d.UtilisateurAsync();
+        var lot = await d.LotAsync(await d.ProduitAsync(), 5);
+        await d.ExecuterAsync("""
+            INSERT INTO boite (lot_id, gtin, numero_serie, reception_id, prix_achat_ht)
+            SELECT id, @g, 'S' || n, reception_id, 0 FROM lot, generate_series(1, 5) n WHERE id = @l
+            """, ("g", $"0{Random.Shared.NextInt64(1_000_000_000_000L, 9_999_999_999_999L)}"), ("l", lot));
+        var sut = new SortiesStockSql(copie.Source);
+        var boites = await sut.BoitesEnStockAsync(lot);
+        var quatrieme = boites.Single(b => b.Code == "S4");
+
+        Assert.Equal(5, (await sut.LotAsync(lot))!.BoitesIdentifiees);
+        Assert.Equal(1, await sut.SortirAsync(Sortie(lot, 1, "casse", utilisateur) with { Boites = [quatrieme.Id] }));
+
+        Assert.Equal("detruite", await d.LireAsync<string>("SELECT statut FROM boite WHERE id = @b", ("b", quatrieme.Id)));
+        Assert.Equal(4, await d.LireAsync<long>("SELECT count(*) FROM boite WHERE lot_id = @l AND statut = 'en_stock'", ("l", lot)));
+        // Boîte déjà sortie scannée de nouveau : refus, rien n'est écrit
+        await Assert.ThrowsAsync<RegleMetierException>(() => sut.SortirAsync(Sortie(lot, 1, "casse", utilisateur) with { Boites = [quatrieme.Id] }));
+        Assert.Equal(4, await QuantiteAsync(lot));
+    }
 }

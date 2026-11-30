@@ -37,6 +37,9 @@
     <Compile Include="..\..\src\Pharma.Desktop\Services\NomPosteServeur.cs" Link="Poste\NomPosteServeur.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\EtatMenus.cs" Link="Poste\EtatMenus.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\PanierBascule.cs" Link="Poste\PanierBascule.cs" />
+    <Compile Include="..\..\src\Pharma.Desktop\Services\SaisieGardee.cs" Link="Poste\SaisieGardee.cs" />
+    <Compile Include="..\..\src\Pharma.Desktop\Services\EnvoiDocumentsDiffere.cs" Link="Poste\EnvoiDocumentsDiffere.cs" />
+    <Compile Include="..\..\src\Pharma.Desktop\Services\ExpirationSession.cs" Link="Poste\ExpirationSession.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\VigiePoste.cs" Link="Poste\VigiePoste.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\CreationCleAdministrateur.cs" Link="Poste\CreationCleAdministrateur.cs" />
     <!-- Écoute du flux d'événements du serveur (2026-11-29) : lecture des lignes, reprises, ouverture selon la session -->

@@ -48,15 +48,21 @@ public sealed class DeposerDocumentGed(IGed ged, IJournal journal)
 {
     public const int TailleMax = 30 * 1024 * 1024;
 
+    /// <summary>
+    /// Revue n° 89 : champ des refus propres au document (type, nom, taille, contenu). Le poste met de côté seulement ces refus-là
+    /// (« Refusés par la GED ») ; toute autre règle métier ou tout refus de la base (422) est réessayé plus tard. Même valeur côté poste.
+    /// </summary>
+    public const string ChampDocument = "document";
+
     /// <summary>Extensions acceptées : documents, tableurs, exports texte et images produits ou joints depuis les postes.</summary>
     public static readonly IReadOnlyList<string> ExtensionsAcceptees =
         [".pdf", ".xlsx", ".docx", ".csv", ".txt", ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"];
 
     public async Task<string> ExecuterAsync(long utilisateurId, string? type, string? nomFichier, byte[] contenu, CancellationToken ct = default)
     {
-        var dossier = TypesGed.Normaliser(type) ?? throw new RegleMetierException($"Type de document inconnu : {type}.");
-        if (contenu.Length == 0) throw new RegleMetierException("Document vide.");
-        if (contenu.Length > TailleMax) throw new RegleMetierException($"Document trop volumineux (au plus {TailleMax / 1024 / 1024} Mo).");
+        var dossier = TypesGed.Normaliser(type) ?? throw new RegleMetierException($"Type de document inconnu : {type}.", ChampDocument);
+        if (contenu.Length == 0) throw new RegleMetierException("Document vide.", ChampDocument);
+        if (contenu.Length > TailleMax) throw new RegleMetierException($"Document trop volumineux (au plus {TailleMax / 1024 / 1024} Mo).", ChampDocument);
         var nom = NomSur(nomFichier);
         ControlerTypeReel(nom, contenu);
         var chemin = await ged.DeposerAsync(dossier, nom, contenu, ct);
@@ -73,7 +79,7 @@ public sealed class DeposerDocumentGed(IGed ged, IJournal journal)
     {
         var extension = Path.GetExtension(nom).ToLowerInvariant();
         if (!ExtensionsAcceptees.Contains(extension))
-            throw new RegleMetierException($"Type de fichier non accepté ({(extension.Length == 0 ? "sans extension" : extension)}) : PDF, Excel, Word, CSV, texte ou image.");
+            throw new RegleMetierException($"Type de fichier non accepté ({(extension.Length == 0 ? "sans extension" : extension)}) : PDF, Excel, Word, CSV, texte ou image.", ChampDocument);
         var conforme = extension switch
         {
             ".pdf" => c[..Math.Min(c.Length, 1024)].IndexOf("%PDF-"u8) >= 0,
@@ -84,7 +90,7 @@ public sealed class DeposerDocumentGed(IGed ged, IJournal journal)
             ".tif" or ".tiff" => Commence(c, 0x49, 0x49, 0x2A, 0x00) || Commence(c, 0x4D, 0x4D, 0x00, 0x2A),
             _ => EstTexte(c)
         };
-        if (!conforme) throw new RegleMetierException($"Le contenu du fichier ne correspond pas à son type ({extension}) : document refusé.");
+        if (!conforme) throw new RegleMetierException($"Le contenu du fichier ne correspond pas à son type ({extension}) : document refusé.", ChampDocument);
     }
 
     private static bool Commence(ReadOnlySpan<byte> c, params ReadOnlySpan<byte> signature) => c.StartsWith(signature);
@@ -101,7 +107,7 @@ public sealed class DeposerDocumentGed(IGed ged, IJournal journal)
     public static string NomSur(string? nomFichier)
     {
         var nom = string.Concat(Path.GetFileName(nomFichier ?? "").Split(Path.GetInvalidFileNameChars())).Trim().TrimStart('.');
-        if (nom.Length == 0) throw new RegleMetierException("Nom du document manquant.");
+        if (nom.Length == 0) throw new RegleMetierException("Nom du document manquant.", ChampDocument);
         if (nom.Length <= 150) return nom;
         var extension = Path.GetExtension(nom);
         return nom[..(150 - extension.Length)] + extension;

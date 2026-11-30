@@ -58,6 +58,22 @@
                 </div>
                 <button type="button" class="btn btn-danger" style="align-self: flex-end" disabled="@enCours" @onclick="SortirAsync">Sortir du stock</button>
             </div>
+            @if (AScanner > 0 || codes.Count > 0)
+            {
+                @* Revue n° 33 : sortie partielle d'un lot suivi à la boîte : les boîtes sorties sont scannées, jamais une autre à leur place *@
+                <div class="achats-ligne">
+                    <div class="champ" style="flex: 1 1 320px">
+                        <label for="so-scan" class="requis">Boîtes sorties (scan)</label>
+                        <input id="so-scan" data-champ="boites_sortie" type="text" autocomplete="off" placeholder="Scanner une boîte sortie"
+                               @bind="scan" @onkeydown="ToucheScan" />
+                        <span class="detail @(codes.Count < AScanner ? "texte-attention" : null)">@codes.Count scannée(s)@(AScanner > 0 ? $", au moins {AScanner} requise(s) : boîtes de ce lot suivies une à une" : "")@(codes.Count > 0 ? " · " + string.Join(", ", codes) : "")</span>
+                    </div>
+                    @if (codes.Count > 0)
+                    {
+                        <button type="button" class="btn" style="align-self: flex-end" @onclick="() => codes.Clear()">Effacer les scans</button>
+                    }
+                </div>
+            }
         }
     </section>
 }
@@ -70,6 +86,21 @@
     private LotEnStockDto? lot;
     private long lotId;
     private int quantite = 1;
+    // Revue n° 33 : boîtes identifiées scannées pour une sortie partielle
+    private readonly List<string> codes = [];
+    private string? scan;
+    private long lotScanne;
+    private int AScanner => lots.FirstOrDefault(l => l.LotId == lotId) is { BoitesIdentifiees: > 0 } l && quantite < l.Quantite
+        ? Math.Max(0, quantite - (l.Quantite - l.BoitesIdentifiees)) : 0;
+
+    private void ToucheScan(KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter" || string.IsNullOrWhiteSpace(scan)) return;
+        if (lotScanne != lotId) { codes.Clear(); lotScanne = lotId; }
+        var code = scan.Trim();
+        scan = null;
+        if (!codes.Contains(code)) codes.Add(code);
+    }
     private bool Declarer => Session.A("stock.declarer_perime");
     // Le don est proposé à tous ; sans le droit, il est validé par le code d'un employé qui l'a (autorisation sur place)
     private bool Donner => true;
@@ -107,6 +138,7 @@
         (lots, erreur) = await Api.LotsEnStockAsync(produitId);
         lotId = lots.FirstOrDefault()?.LotId ?? 0;
         quantite = 1;
+        codes.Clear();
     }
 
     private async Task SortirAsync()
@@ -115,7 +147,9 @@
         try
         {
             var choisi = lots.FirstOrDefault(l => l.LotId == lotId);
-            var (n, e) = await Api.SortirDuStockAsync(new SortieStockRequete(lotId, quantite, motif, commentaire));
+            // Scans d'un autre lot que celui choisi : jamais envoyés (le serveur les refuserait)
+            if (lotScanne != lotId) codes.Clear();
+            var (n, e) = await Api.SortirDuStockAsync(new SortieStockRequete(lotId, quantite, motif, commentaire, codes.ToList()));
             if (e is not null) { erreur = e; return; }
             var texte = $"{quantite} boîte(s) du lot {choisi?.NumeroLot} sorties du stock ({motif switch { "perime" => "périmé", "casse" => "cassé", _ => "don" }}).";
             commentaire = null;

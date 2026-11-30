@@ -24,10 +24,12 @@ public sealed class TresorerieSql(NpgsqlDataSource db) : ITresorerie
 
     public async Task<IReadOnlyList<MouvementTresorerie>> MouvementsAsync(long compteId, DateOnly du, DateOnly au, CancellationToken ct = default)
     {
+        // Toute la période (revue) : les totaux d'entrées et de sorties, le nombre de lignes et la pagination portent sur tout le filtre,
+        // jamais sur les 500 derniers mouvements seulement
         await using var cmd = db.CreateCommand("""
             SELECT date, sens, montant, nature, categorie, libelle, reference, employe, origine
             FROM v_mouvement_tresorerie WHERE compte_id = $1 AND date BETWEEN $2 AND $3
-            ORDER BY date DESC, cree_le DESC LIMIT 500
+            ORDER BY date DESC, cree_le DESC
             """);
         cmd.Parameters.AddWithValue(compteId);
         cmd.Parameters.AddWithValue(du);
@@ -376,6 +378,9 @@ public sealed class TresorerieSql(NpgsqlDataSource db) : ITresorerie
             if (pendantSession && !ouverte) throw new RegleMetierException("La caisse vient d’être clôturée : versez son argent depuis la trésorerie.");
             if (!pendantSession && (ouverte || dejaVersee)) throw new RegleMetierException("Cette caisse est déjà versée au coffre (ou pas encore clôturée).");
         }
+        // Argent porté au coffre pendant la journée : relu dans le tiroir sous le verrou de la caisse (revue : le contrôle fait avant
+        // la transaction laissait passer deux versements simultanés)
+        if (pendantSession) await Pharma.Infrastructure.Caisse.TiroirSql.ExigerDansTiroirAsync(cx, tx, sessionId, montant, ct);
         long id;
         await using (var cmd = new NpgsqlCommand("""
             INSERT INTO mouvement_tresorerie (compte_id, date_mouvement, sens, montant, nature, libelle, session_caisse_id, pendant_session, automatique, utilisateur_id)

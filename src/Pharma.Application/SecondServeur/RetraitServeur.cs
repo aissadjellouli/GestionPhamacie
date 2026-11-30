@@ -52,7 +52,15 @@ public sealed class RetraitServeur(IReleveServeurs releves, SuiviServeurEcarte s
         try
         {
             if (suivi.Ecart is { } existant) return await DejaAsync(existant, ct);
-            if (await depot.LireActifAsync(ct) is { } enBase) return await DejaAsync(enBase, ct);
+            if (await depot.LireActifAsync(ct) is { } enBase)
+            {
+                // Écart gardé en base mais pas en mémoire : restauré (verrou des connexions) avant d'annoncer un LSN, sinon ce serveur
+                // annoncerait un LSN de retrait alors qu'il écrit encore (revue) ; LSN seulement une fois ses transactions terminées
+                suivi.Restaurer(enBase);
+                if (enBase.Retrait && !await ecritures.AttendreFinTransactionsApiAsync(DelaiTransactions, ct))
+                    return new(IssueRetrait.DejaEcarte, null, "transactions_non_terminees");
+                return await DejaAsync(enBase, ct);
+            }
 
             var local = await releves.LocalAsync(ct);
             if (local is not { EnRecovery: false, Timeline: { } timeline }) return new(IssueRetrait.Impossible, null, "etat_local_illisible");
@@ -127,6 +135,12 @@ public sealed class LimiteAlertesHoraire(IHorloge horloge)
             return true;
         }
     }
+
+    /// <summary>Oublie la dernière alerte de cette clé (revue n° 8 : alerte qui n'est pas partie, un nouvel essai doit pouvoir passer).</summary>
+    public void Oublier(string cle)
+    {
+        lock (_verrou) _dernieres.Remove(cle);
+    }
 }
 
 /// <summary>Types d'alerte acceptés de l'autre serveur : valeurs de fil de Pharma.Shared.TypeAlerteInterServeurs (test d'égalité côté tests).</summary>
@@ -149,7 +163,8 @@ public static class TypesAlerteInterServeurs
     };
 }
 
-public enum IssueAlerteRecue { Acceptee, TypeInconnu, MessageInvalide, PosteManquant, Limitee }
+/// <summary>NonMiseEnFile (revue n° 8) : aucun message mis en file (aucun destinataire, ou mise en file impossible) ; la route répond non 2xx.</summary>
+public enum IssueAlerteRecue { Acceptee, TypeInconnu, MessageInvalide, PosteManquant, Limitee, NonMiseEnFile }
 
 /// <summary>POST /api/inter-serveurs/alerte (serveur 1) : prévient le titulaire (IAlertesTitulaire), au plus une fois par heure, par type et par poste ; aucune donnée de patient.</summary>
 public sealed class RecevoirAlerteInterServeurs(IAlertesTitulaire alertes, LimiteAlertesHoraire limite, ITraceErreurs? trace = null)
@@ -170,7 +185,12 @@ public sealed class RecevoirAlerteInterServeurs(IAlertesTitulaire alertes, Limit
         var (objet, sms) = TypesAlerteInterServeurs.Textes(type!);
         var detail = string.IsNullOrWhiteSpace(message) ? objet : message.Trim();
         if (type == TypesAlerteInterServeurs.ReseauPoste) detail = $"Poste {poste!.Trim()} : {detail}";
-        await AlerteNonEnvoyeeSignalee.SansBlocageAsync(() => alertes.SecondServeurAsync(objet, detail, sms, ct), "alerte du 2e serveur", trace);
-        return IssueAlerteRecue.Acceptee;
+        // Revue n° 8 : rien de mis en file (aucun destinataire, panne) : la limite horaire est rendue et l'appelant le sait (non 2xx)
+        var misEnFile = 0;
+        await AlerteNonEnvoyeeSignalee.SansBlocageAsync(async () => misEnFile = await alertes.SecondServeurMisEnFileAsync(objet, detail, sms, ct),
+            "alerte du 2e serveur", trace);
+        if (misEnFile > 0) return IssueAlerteRecue.Acceptee;
+        limite.Oublier("recue|" + cle);
+        return IssueAlerteRecue.NonMiseEnFile;
     }
 }

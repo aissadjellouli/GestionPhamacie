@@ -109,7 +109,7 @@ public static class TexteSceau
 /// (sceau imprimé) est archivé et la clôture fiscale enregistrée. Une session déjà scellée n'est pas rescellée.
 /// </summary>
 public sealed class ScellerClotureCaisse(ScellerJournal sceller, IJournalFiscalDepot depot, ISessionsCaisse sessions, IDocumentsPdf pdf,
-    IArchivesFiscales archives, IIntegriteDepot integrite, Administration.IPharmacie pharmacie, IHorloge horloge, ITraceErreurs? trace = null)
+    IArchivesFiscales archives, IIntegriteDepot integrite, Administration.IPharmacie pharmacie, ITraceErreurs? trace = null)
 {
     public async Task<ClotureFiscale?> ExecuterAsync(long sessionId, long? auteurId, CancellationToken ct = default)
     {
@@ -117,7 +117,10 @@ public sealed class ScellerClotureCaisse(ScellerJournal sceller, IJournalFiscalD
         var detail = await sessions.DetailAsync(sessionId, ct) ?? throw new RegleMetierException("Session de caisse introuvable.");
         if (detail.FermeeLe is null) throw new RegleMetierException("La session n’est pas encore clôturée.");
         var du = DateOnly.FromDateTime(detail.OuverteLe.ToLocalTime());
-        var au = horloge.Aujourdhui < du ? du : horloge.Aujourdhui;
+        // Fin de période : le jour de la fermeture de la caisse, jamais le jour du scellement (revue : un rattrapage scellé plus tard
+        // couvrait les ventes des jours suivants et rangeait la clôture, non modifiable, à une mauvaise date)
+        var fermee = DateOnly.FromDateTime(detail.FermeeLe.Value.ToLocalTime());
+        var au = fermee < du ? du : fermee;
         var sceau = await sceller.ExecuterAsync(JournalFiscal.Journal, du, au, MotifSceau.ClotureJournaliere, auteurId, ct: ct);
         var format = (await integrite.ParametresAsync(ct)).FormatExportSceau;
         var texte = TexteSceau.Pour(sceau.Id, sceau.Algorithme, sceau.DernierRang, sceau.EmpreinteCle, sceau.Sceau, format);

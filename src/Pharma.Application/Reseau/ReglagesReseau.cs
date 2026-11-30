@@ -60,12 +60,16 @@ public interface IReseauDepot
     /// <summary>Communes d'une wilaya (référentiel, script 180), par nom.</summary>
     Task<IReadOnlyList<CommuneReferentiel>> CommunesAsync(string wilaya, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CommuneReferentiel>>([]);
     Task<CommuneReferentiel?> CommuneAsync(int id, CancellationToken ct = default) => Task.FromResult<CommuneReferentiel?>(null);
+    /// <summary>Wilayas, daïras et communes (référentiel, script 180) dont le nom contient le texte, sans majuscules ni accents (recherche en cascade, 067).</summary>
+    Task<IReadOnlyList<LieuReferentiel>> LieuxAsync(string texte, int max, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<LieuReferentiel>>([]);
 }
 
 /// <summary>Règles des réglages du réseau, testées sans base (les contraintes du script 178 les reprennent).</summary>
 public static class RegleReseau
 {
-    public const int PlafondMax = 20, ReserveMax = 999, RecherchesMax = 500, CommuneMax = 80, AdresseMax = 300;
+    public const int PlafondMax = 20, ReserveMax = 999, RecherchesMax = 500, CommuneMax = 80;
+    /// <summary>Revue n° 106 : même règle que « Langue et pharmacie » (<see cref="RegleAdressePharmacie"/>).</summary>
+    public const int AdresseMax = RegleAdressePharmacie.LongueurMax;
     /// <summary>Valeurs de départ hors groupe du titulaire (décisions P1 et P4 du 2026-11-29).</summary>
     public const int PlafondDefaut = 5, RecherchesDefaut = 50;
 
@@ -89,9 +93,8 @@ public static class RegleReseau
         var wilaya = RegleWilaya.Normaliser(l.WilayaCode);
         var commune = string.IsNullOrWhiteSpace(l.Commune) ? null : l.Commune.Trim();
         if (commune is { Length: > CommuneMax }) throw new RegleMetierException($"Commune : {CommuneMax} caractères au plus.", "commune");
-        // Adresse sur une ligne (espaces et retours à la ligne réduits), longueur bornée
-        var adresse = string.IsNullOrWhiteSpace(l.Adresse) ? null : string.Join(" ", l.Adresse.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        if (adresse is { Length: > AdresseMax }) throw new RegleMetierException($"Adresse : {AdresseMax} caractères au plus.", "adresse");
+        // Adresse : règle unique de l'adresse de la pharmacie (revue n° 106 : sur une ligne, espaces réduits, 1 000 caractères au plus)
+        var adresse = RegleAdressePharmacie.Normaliser(l.Adresse);
         return new LocalisationPharmacie(wilaya, commune, adresse, l.CommuneId);
     }
 

@@ -211,7 +211,7 @@ public class MultiGrossistesTests
     private static RepartirCommande Repartir(AchatsEnMemoire achats, CatalogueGrossistesEnMemoire catalogue, JournalEspion journal)
     {
         var droits = new DroitsFactices("achats.commander");
-        return new RepartirCommande(achats, catalogue, new AjouterACommande(achats, droits), droits, journal);
+        return new RepartirCommande(achats, catalogue, droits, journal);
     }
 
     [Fact]
@@ -243,6 +243,26 @@ public class MultiGrossistesTests
         Assert.Contains("Produit 5", e.Message);
         Assert.Empty(achats.LignesAjoutees);
         await Assert.ThrowsAsync<RegleMetierException>(() => Repartir(achats, catalogue, new JournalEspion()).ExecuterAsync([], 5));
+    }
+
+    [Fact]
+    public async Task Revue87_produit_bloque_refuse_toute_la_repartition_avant_la_premiere_ecriture_puis_une_seule_ecriture()
+    {
+        var achats = new AchatsEnMemoire { Dernier = new DernierAchat(70m, 2) };
+        achats.BloquesAchat.Add(5);
+        var catalogue = new CatalogueGrossistesEnMemoire();
+        // P4 → G1 serait écrit en premier (ordre des grossistes) : rien ne doit l'être, P5 est bloqué
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() =>
+            Repartir(achats, catalogue, new JournalEspion()).ExecuterAsync([new LigneRepartition(4, 1, 10), new LigneRepartition(5, 2, 5)], 5));
+        Assert.Contains("Produit 5 (litige)", e.Message);
+        Assert.Empty(achats.LignesAjoutees);
+        Assert.Equal(0, achats.Repartitions);
+
+        // Renvoi sans le produit bloqué : une seule écriture, quantité non doublée
+        achats.BloquesAchat.Clear();
+        await Repartir(achats, catalogue, new JournalEspion()).ExecuterAsync([new LigneRepartition(4, 1, 10)], 5);
+        Assert.Equal(1, achats.Repartitions);
+        Assert.Equal([(11L, 4L, 10, 70m)], achats.LignesAjoutees);
     }
 
     // ---- Envoi par e-mail (aucun e-mail réel : envoi factice) ----

@@ -26,8 +26,11 @@ public static class BasculeSecours
     /// <summary>Case « Basculer automatiquement » : cochée par défaut dès qu'une adresse de secours existe.</summary>
     public static bool Automatique(ReglagesPoste.Valeurs v) => SecoursConfigure(v) && (v.BasculeAutomatique ?? true);
 
-    /// <summary>Rôle annoncé par le healthcheck : seul « principal » (ou l'absence de rôle d'un serveur plus ancien) autorise d'y aller.</summary>
-    public static bool EstPrincipal(string? role) => role is null || role == RoleServeur.Principal;
+    public const string MessageSecoursDetailRefuse = "Le 2e serveur répond mais refuse de dire son rôle à ce poste (preuve du poste refusée) : le poste n'y est pas dirigé. Prévenez le titulaire.";
+
+    /// <summary>Rôle annoncé par le healthcheck : seul « principal », annoncé explicitement, autorise d'y aller (revue n° 47 : un rôle
+    /// absent, détail refusé ou serveur ancien, n'est jamais pris pour « principal »).</summary>
+    public static bool EstPrincipal(string? role) => role == RoleServeur.Principal;
 
     /// <summary>Réponse 503 « serveur_ecarte » : bascule (motif « bascule »), indécis (« timelines_egales » ou motif inconnu), isolé (jamais de bascule).</summary>
     public static ActionBascule PourEcart(string? motif, bool automatique) => motif switch

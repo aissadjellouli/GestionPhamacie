@@ -129,7 +129,8 @@
                             else if (r.Statut == "envoye")
                             {
                                 <input type="number" min="0" step="0.01" style="width: 120px" aria-label="Montant de l’avoir du retour @r.Numero"
-                                       value="@(avoirs.TryGetValue(r.Id, out var m) ? m : r.MontantAttendu)" @onchange="e => avoirs[r.Id] = decimal.TryParse(e.Value?.ToString(), out var v) ? v : 0" />
+                                       value="@((avoirs.TryGetValue(r.Id, out var m) ? m : r.MontantAttendu)?.ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                                       @onchange="e => SaisirAvoir(r.Id, e)" />
                                 <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => AvoirAsync(r)">Avoir reçu</button>
                                 <button type="button" class="btn" disabled="@enCours" @onclick="@(() => RefuserAsync(r, "refusé par le grossiste"))">Refusé</button>
                             }
@@ -223,6 +224,24 @@
     private readonly List<Ligne> lignes = [];
     private List<LotRetournableDto> proposes = [];
     private readonly Dictionary<long, decimal> avoirs = [];
+    /// <summary>Retours dont le montant d'avoir tapé est illisible : jamais remplacé par 0, l'enregistrement est refusé avec un message.</summary>
+    private readonly HashSet<long> avoirsIllisibles = [];
+
+    /// <summary>Le champ type=number transmet toujours un point décimal (« 1200.50 ») : lu en culture invariante (revue).</summary>
+    private void SaisirAvoir(long id, ChangeEventArgs e)
+    {
+        var texte = e.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(texte) && decimal.TryParse(texte, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v))
+        {
+            avoirs[id] = v;
+            avoirsIllisibles.Remove(id);
+        }
+        else
+        {
+            avoirs.Remove(id);
+            if (!string.IsNullOrWhiteSpace(texte)) avoirsIllisibles.Add(id); else avoirsIllisibles.Remove(id);
+        }
+    }
     private string motif = "peremption_proche";
     private bool enCours;
     private string? message, erreur;
@@ -359,7 +378,11 @@
 
     private async Task AvoirAsync(RetourDto r) => await Executer(async () =>
     {
-        var montant = avoirs.TryGetValue(r.Id, out var m) ? m : r.MontantAttendu ?? 0;
+        // Revue : jamais un avoir à 0 DA par une saisie illisible ou absente (le montant attendu est inconnu de qui ne voit pas les prix d'achat)
+        if (avoirsIllisibles.Contains(r.Id)) return $"Montant de l’avoir du retour {r.Numero} illisible : saisissez-le en dinars (ex. 1200.50).";
+        if (!avoirs.TryGetValue(r.Id, out var m) && r.MontantAttendu is null) return $"Saisissez le montant de l’avoir du retour {r.Numero}.";
+        var montant = avoirs.ContainsKey(r.Id) ? m : r.MontantAttendu!.Value;
+        if (montant <= 0) return "Avoir à 0 DA : si le grossiste n’accorde rien, utilisez « Refusé ».";
         var e = await Api.EnregistrerAvoirAsync(r.Id, montant);
         if (e is not null) return e;
         message = $"Avoir de {Libelles.Dinars(montant, 2)} enregistré et déduit de la dette de {r.Fournisseur}.";

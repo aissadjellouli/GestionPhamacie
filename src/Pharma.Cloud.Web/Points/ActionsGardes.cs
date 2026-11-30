@@ -19,6 +19,13 @@ public static class ActionsGardes
 {
     public const string Page = "/gardes";
 
+    /// <summary>Revue n° 102 : publication d'une liste dont aucune ligne n'est valide.</summary>
+    public const string CleAucuneLigneValide = "gardeimport_aucune_valide";
+
+    /// <summary>Dépôt d'une liste officielle : seule route des gardes dont le corps peut dépasser la limite générale de 16 Ko (revue).</summary>
+    public const string RouteDepotImport = "/actions/gardes/import/deposer";
+    public const long TailleRequeteImportMax = ImportGardesCsv.OctetsMax + 32 * 1024;
+
     /// <summary>Vues de l'écran des gardes (liste fermée) : tableau de la zone, listes importées, responsables de zone (éditeur).</summary>
     public static readonly string[] Vues = ["tableau", "import", "responsables"];
 
@@ -41,11 +48,14 @@ public static class ActionsGardes
             return Results.Redirect(statut == "ok" ? $"{Page}?ok=garde_ajoutee" : $"{Page}?erreur={Cle("garde_", statut)}");
         }).RequireRateLimiting("code");
 
-        g.MapPost("/gardes/retirer", async ([FromForm] string? garde, [FromForm] string? code, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        // Revue n° 65 : retour sur la page d'origine (vue, dates, type, page) gardée par le champ « retour » du formulaire
+        g.MapPost("/gardes/retirer", async ([FromForm] string? garde, [FromForm] string? code, [FromForm] string? retour, HttpContext ctx, DepotEcrans depot,
+            CodesSecondFacteur codes) =>
         {
-            if (!long.TryParse(garde, NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return Results.Redirect($"{Page}?erreur=garde_inconnue");
+            var origine = RetourEcran.Origine(retour, Page, $"{Page}?vue=tableau");
+            if (!long.TryParse(garde, NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return Results.Redirect($"{origine}&erreur=garde_inconnue");
             var statut = await depot.GardeRetirerAsync(ctx.EmpreinteJeton()!, id, codes.EmpreinteAction(ActionsCode.Garde, code), ctx.RequestAborted);
-            return Results.Redirect(statut == "ok" ? $"{Page}?ok=garde_retiree" : $"{Page}?erreur={Cle("garde_", statut)}&retirer={id}");
+            return Results.Redirect(statut == "ok" ? $"{origine}&ok=garde_retiree" : $"{origine}&erreur={Cle("garde_", statut)}&retirer={id}");
         }).RequireRateLimiting("code");
 
         // Désignation des responsables de zone : éditeur seulement
@@ -57,13 +67,15 @@ public static class ActionsGardes
             return Results.Redirect(statut == "ok" ? $"{Page}?vue=responsables&ok=gardesresp_designe" : $"{Page}?vue=responsables&erreur={ActionsReseauEditeur.Cle("gardesresp_", statut)}");
         }).RequireRateLimiting("code");
 
-        g.MapPost("/gardes/responsables/retirer", async ([FromForm] string? responsable, [FromForm] string? code, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        g.MapPost("/gardes/responsables/retirer", async ([FromForm] string? responsable, [FromForm] string? code, [FromForm] string? retour, HttpContext ctx,
+            DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
-            if (!long.TryParse(responsable, NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return Results.Redirect($"{Page}?vue=responsables&erreur=gardesresp_inconnu");
+            var origine = RetourEcran.Origine(retour, Page, $"{Page}?vue=responsables");
+            if (!long.TryParse(responsable, NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return Results.Redirect($"{origine}&erreur=gardesresp_inconnu");
             var statut = await depot.GardeRetirerResponsableAsync(ctx.EmpreinteJeton()!, id, codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
-            return Results.Redirect(statut == "ok" ? $"{Page}?vue=responsables&ok=gardesresp_retire"
-                : $"{Page}?vue=responsables&erreur={ActionsReseauEditeur.Cle("gardesresp_", statut)}&retirer={id}");
+            return Results.Redirect(statut == "ok" ? $"{origine}&ok=gardesresp_retire"
+                : $"{origine}&erreur={ActionsReseauEditeur.Cle("gardesresp_", statut)}&retirer={id}");
         }).RequireRateLimiting("code");
 
         // Dépôt d'une liste officielle (CSV) : lecture ici (forme, séparateur, BOM, 2 000 lignes), jugement de chaque ligne par la base ; rien
@@ -94,8 +106,9 @@ public static class ActionsGardes
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
             if (!long.TryParse(lot, NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return Results.Redirect($"{Page}?vue=import&erreur=gardeimport_inconnu");
             var (statut, _, _) = await depot.GardeImportPublierAsync(ctx.EmpreinteJeton()!, id, codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
+            // Revue n° 102 : « vide » à la publication = aucune ligne valide (et non un fichier vide, clé du dépôt)
             return Results.Redirect(statut == "ok" ? $"{Page}?vue=import&lot={id}&ok=gardeimport_publie"
-                : $"{Page}?vue=import&lot={id}&erreur={ActionsReseauEditeur.Cle("gardeimport_", statut)}");
+                : $"{Page}?vue=import&lot={id}&erreur={(statut == "vide" ? CleAucuneLigneValide : ActionsReseauEditeur.Cle("gardeimport_", statut))}");
         }).RequireRateLimiting("code");
 
         g.MapPost("/gardes/import/rejeter", async ([FromForm] string? lot, [FromForm] string? motif, [FromForm] string? code, HttpContext ctx, DepotEcrans depot,
@@ -109,13 +122,14 @@ public static class ActionsGardes
         }).RequireRateLimiting("code");
 
         // Confirmation d'une garde par le titulaire de l'officine (droit « reseaux », revérifié par la base)
-        g.MapPost("/mes-officines/{officine:guid}/garde-confirmer", async (Guid officine, [FromForm] string? garde, [FromForm] string? code, HttpContext ctx,
-            DepotEcrans depot, CodesSecondFacteur codes) =>
+        g.MapPost("/mes-officines/{officine:guid}/garde-confirmer", async (Guid officine, [FromForm] string? garde, [FromForm] string? code, [FromForm] string? retour,
+            HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             var page = $"/mes-officines/{officine}/gardes";
-            if (!long.TryParse(garde, NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return Results.Redirect($"{page}?erreur=gardeconf_inconnue");
+            var origine = RetourEcran.Origine(retour, page, $"{page}?page=1");   // revue n° 65 : page d'origine gardée
+            if (!long.TryParse(garde, NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return Results.Redirect($"{origine}&erreur=gardeconf_inconnue");
             var statut = await depot.TitulaireGardeConfirmerAsync(ctx.EmpreinteJeton()!, officine, id, codes.EmpreinteAction(ActionsCode.Garde, code), ctx.RequestAborted);
-            return Results.Redirect(statut == "ok" ? $"{page}?ok=gardeconf_ok" : $"{page}?erreur={ActionsReseauEditeur.Cle("gardeconf_", statut)}&confirmer={id}");
+            return Results.Redirect(statut == "ok" ? $"{origine}&ok=gardeconf_ok" : $"{origine}&erreur={ActionsReseauEditeur.Cle("gardeconf_", statut)}&confirmer={id}");
         }).RequireRateLimiting("code");
     }
 

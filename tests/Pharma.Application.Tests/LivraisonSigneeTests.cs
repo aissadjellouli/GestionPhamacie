@@ -36,7 +36,7 @@ public class LivraisonSigneeTests : IDisposable
         File.WriteAllText(chemin, contenu);
     }
 
-    private void Signer(ECDsa? cle = null, bool essai = false) => Pharma.Editeur.Program.SignerLivraison(_racine, cle ?? _cle, essai, new DateTime(2026, 11, 29, 10, 0, 0, DateTimeKind.Utc));
+    private Task Signer(ECDsa? cle = null, bool essai = false) => Pharma.Editeur.Program.SignerLivraisonAsync(_racine, cle ?? _cle, essai, new DateTime(2026, 11, 29, 10, 0, 0, DateTimeKind.Utc));
 
     private byte[][] Cles => [_cle.ExportSubjectPublicKeyInfo()];
 
@@ -45,7 +45,7 @@ public class LivraisonSigneeTests : IDisposable
     [Fact]
     public async Task Une_livraison_intacte_est_conforme()
     {
-        Signer();
+        await Signer();
         var r = await Controler("Api", "scripts", "Poste");
         Assert.True(r.Conforme, r.Resume());
         Assert.Equal(6, r.FichiersVerifies);
@@ -55,14 +55,14 @@ public class LivraisonSigneeTests : IDisposable
     [Fact]
     public async Task Un_manifeste_d_essai_est_signale()
     {
-        Signer(essai: true);
+        await Signer(essai: true);
         Assert.True((await Controler("Api")).Essai);
     }
 
     [Fact]
     public async Task Une_dll_modifiee_est_refusee_et_nommee()
     {
-        Signer();
+        await Signer();
         File.WriteAllText(Path.Combine(_racine, "Api", "Pharma.Domain.dll"), "domainX");
         var r = await Controler("Api");
         Assert.False(r.Conforme);
@@ -72,7 +72,7 @@ public class LivraisonSigneeTests : IDisposable
     [Fact]
     public async Task Un_script_modifie_est_refuse()
     {
-        Signer();
+        await Signer();
         File.AppendAllText(Path.Combine(_racine, "scripts", "mep", "outil.ps1"), "\nWrite-Output 'x'");
         var r = await Controler("Api", "scripts");
         Assert.False(r.Conforme);
@@ -82,7 +82,7 @@ public class LivraisonSigneeTests : IDisposable
     [Fact]
     public async Task Un_fichier_supprime_est_refuse()
     {
-        Signer();
+        await Signer();
         File.Delete(Path.Combine(_racine, "Api", "database", "001_init.sql"));
         Assert.Contains((await Controler("Api")).Ecarts, e => e == "Api/database/001_init.sql : fichier absent");
     }
@@ -93,7 +93,7 @@ public class LivraisonSigneeTests : IDisposable
     [InlineData("scripts/nouveau.ps1")]
     public async Task Un_programme_ou_script_ajoute_est_refuse(string relatif)
     {
-        Signer();
+        await Signer();
         Ecrire(relatif, "x");
         var r = await Controler("Api", "scripts");
         Assert.False(r.Conforme);
@@ -103,7 +103,7 @@ public class LivraisonSigneeTests : IDisposable
     [Fact]
     public async Task Une_configuration_ecrite_sur_le_pc_n_est_pas_un_ecart()
     {
-        Signer();
+        await Signer();
         Ecrire("Api/appsettings.Https.json", "{\"Urls\":\"https://0.0.0.0:5443\"}");
         Ecrire("Api/appsettings.Production.json", "{}");
         Assert.True((await Controler("Api")).Conforme);
@@ -112,7 +112,7 @@ public class LivraisonSigneeTests : IDisposable
     [Fact]
     public async Task Un_manifeste_modifie_ou_signe_par_une_autre_cle_est_refuse()
     {
-        Signer();
+        await Signer();
         var chemin = Path.Combine(_racine, ManifesteLivraison.NomManifeste);
         var contenu = File.ReadAllText(chemin);
         // Un pirate recalcule l'empreinte de sa dll et remplace le manifeste : la signature ne correspond plus
@@ -121,9 +121,9 @@ public class LivraisonSigneeTests : IDisposable
         Assert.False(modifie.Conforme);
         Assert.Contains("signature", modifie.Resume());
 
-        Signer();
+        await Signer();
         using var autre = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Signer(autre);
+        await Signer(autre);
         Assert.False((await Controler("Api")).Conforme);
     }
 
@@ -134,7 +134,7 @@ public class LivraisonSigneeTests : IDisposable
         Assert.False(absent.Conforme);
         Assert.Contains("manifeste de livraison absent", absent.Resume());
 
-        Signer();
+        await Signer();
         var sansCle = await ControleLivraison.ControlerAsync(_racine, ["Api"], []);
         Assert.False(sansCle.Conforme);
         Assert.Contains("aucune clé publique", sansCle.Resume());
@@ -143,14 +143,14 @@ public class LivraisonSigneeTests : IDisposable
     [Fact]
     public async Task Les_noms_de_dossiers_se_comparent_sans_casse()
     {
-        Signer();
+        await Signer();
         Assert.True((await ControleLivraison.ControlerAsync(_racine, ["api", "SCRIPTS"], Cles)).Conforme);
     }
 
     [Fact]
     public async Task Un_dossier_sans_entree_au_manifeste_est_refuse()
     {
-        Signer();
+        await Signer();
         var r = await Controler("Api_ancien");
         Assert.False(r.Conforme);
     }

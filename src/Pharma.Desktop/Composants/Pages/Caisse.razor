@@ -68,6 +68,11 @@
         {
         @* Script 152 (2026-11-19) : au démarrage du serveur, l'encaissement attend que le serveur central confirme les n° de tickets
            (quelques secondes), au plus le délai réglé dans Synchronisation › Réglages *@
+        @* Revue n° 19 : jeton bientôt expiré pendant une vente : l'employé est prévenu avant l'écran de connexion *@
+        @if (lignes.Count > 0 && ExpirationSession.Proche(Session.ExpireLe, DateTime.UtcNow))
+        {
+            <div class="bandeau-attention" role="status" data-champ="session_bientot_expiree">@ExpirationSession.Message(Session.ExpireLe)</div>
+        }
         @if (attenteEncaissement > 0)
         {
             <div class="bandeau-attention" role="status" data-champ="attente_encaissement">Contrôle de démarrage avec le serveur central : encaissement possible dans @DureeAttente(attenteEncaissement) au plus.</div>
@@ -140,7 +145,7 @@
             </div>
         }
         <div class="colonnes caisse-vente" style="gap: 20px">
-            <section class="colonne-principale" aria-label="Panier, client et ordonnance" inert="@(renvoi is not null)">
+            <section class="colonne-principale" aria-label="Panier, client et ordonnance" inert="@(renvoi is not null || enCours)">
                 @if (cameraOuverte)
                 {
                     <div class="panneau camera">
@@ -1198,7 +1203,7 @@
             </section>
 
             <!-- 3 · Paiement -->
-            <aside class="panneau colonne-laterale reglement" aria-label="Paiement" inert="@(renvoi is not null)" @onkeydown="TouchePaiement">
+            <aside class="panneau colonne-laterale reglement" aria-label="Paiement" inert="@(renvoi is not null || enCours)" @onkeydown="TouchePaiement">
                 <strong>3 · Paiement</strong>
                 @if (tiersPayant)
                 {
@@ -1573,7 +1578,7 @@
         var brut = e.Value?.ToString() ?? "";
         var (valeur, refus) = SaisieRemise.Lire(brut);
         erreurRemise = refus;
-        if (valeur is { } v) remisePct = v;
+        if (valeur is { } v && v != remisePct) (remisePct, remiseNonCalculee) = (v, true);
         // Affichage corrigé si la saisie a été retouchée (Blazor ne réécrit pas un champ dont la valeur rendue n'a pas changé)
         if (brut != RemiseTexte) await JS.InvokeVoidAsync("pharma.fixerValeur", champRemise, RemiseTexte);
     }
@@ -1922,13 +1927,19 @@
     /// <summary>Panier mis de côté EN MÉMOIRE quand le nouveau serveur refuse le jeton (jamais sur disque) : lignes, clé d'encaissement, client, mode.</summary>
     /// <param name="CleEnDoute">Encaissement de ce panier interrompu par la panne : la vente est peut-être déjà enregistrée sous cette clé.</param>
     [System.Reflection.Obfuscation(Exclude = true, ApplyToMembers = true)]
-    private sealed record PanierCapture(List<LignePanier> Lignes, Guid Cle, PatientDto? Patient, string Mode, decimal RemisePct, bool CleEnDoute = false);
+    /// <param name="Contenu">Tout le reste du panier, comme une mise en attente (tiers payant, ordonnance, volet Chifa, remises…) ; revue.</param>
+    /// <param name="RepriseAttenteId">Vente en attente reprise dans ce panier : encaissée ensuite, elle est terminée par le serveur.</param>
+    private sealed record PanierCapture(List<LignePanier> Lignes, Guid Cle, PatientDto? Patient, string Mode, decimal RemisePct, bool CleEnDoute = false,
+        PanierAttenteDto? Contenu = null, long? RepriseAttenteId = null);
+
+    private PanierCapture Capturer(bool enDoute) =>
+        new([.. lignes], cleEncaissement, patient, mode, remisePct, enDoute, PanierActuel(), repriseAttenteId);
 
     private Task MettreDeCoteBasculeAsync() => InvokeAsync(() =>
     {
         if (!lignes.Any(l => l.Quantite > 0)) return;
         ArreterRenvoi();
-        Panier.Garder(new PanierCapture([.. lignes], cleEncaissement, patient, mode, remisePct, cleEnDoute));
+        Panier.Garder(Capturer(cleEnDoute));
         lignes.Clear();   // rien n'est signalé « retiré » : le panier est rendu à la reconnexion
     });
 
@@ -1940,16 +1951,19 @@
     private void GarderPanierEnDoute()
     {
         ArreterRenvoi();
-        Panier.Garder(new PanierCapture([.. lignes], cleEncaissement, patient, mode, remisePct, CleEnDoute: true));
+        Panier.Garder(Capturer(enDoute: true));
         lignes.Clear();
     }
 
     private async Task RendrePanierBasculeAsync(PanierCapture p)
     {
         lignes.AddRange(p.Lignes);
+        // Tiers payant, ordonnance, volet Chifa… rendus aussi : « encaissez-la de nouveau sans rien changer » doit renvoyer la même vente
+        if (p.Contenu is { } contenu) await RestaurerEnteteAsync(contenu);
         (cleEncaissement, patient, mode, remisePct, cleEnDoute) = (p.Cle, p.Patient, p.Mode, p.RemisePct, p.CleEnDoute);
+        repriseAttenteId = p.RepriseAttenteId;
         await RecalculerAsync();
-        messageRetour = p.CleEnDoute ? MessagePanierEnDouteRendu : "Votre vente en cours a été reprise après le passage de ce poste sur le 2e serveur.";
+        messageRetour = p.CleEnDoute ? MessagePanierEnDouteRendu : "Votre vente en cours a été reprise (session refermée ou passage de ce poste sur le 2e serveur).";
     }
 
     private void SurBascule() => _ = InvokeAsync(StateHasChanged);
@@ -3470,7 +3484,7 @@
         AvecOrdonnance ? RemiseEnvoyee : null, AvecOrdonnance ? null : RemiseEnvoyee,
         MotifSansVoletCode: FactureChifaEnAttente ? motifSansVolet : null,
         MotifSansVoletTexte: FactureChifaEnAttente && motifSansVolet == "autre" ? texteSansVolet?.Trim() : null,
-        MontantAvoir: modePaiement == "credit" ? 0 : AvoirUtilise);
+        MontantAvoir: modePaiement == "credit" ? 0 : AvoirUtilise, RepriseAttenteId: repriseAttenteId);
 
     // ---- Vente Chifa sans volet (script 089) : case « facturée par Chifa » et n° de facture Chifa ----
     private bool factureeChifa;
@@ -3516,8 +3530,12 @@
         await RecalculerAsync();
     }
 
+    /// <summary>Remise saisie dont l'aperçu (total, rendu) n'a pas encore été recalculé.</summary>
+    private bool remiseNonCalculee;
+
     private async Task RecalculerAsync()
     {
+        remiseNonCalculee = false;
         var numero = ++requeteCalcul;
         if (!lignes.Any(l => l.Envoyee))
         {
@@ -3658,6 +3676,14 @@
     private async Task EncaisserAsync(string modePaiement)
     {
         if (!PeutEncaisser || Bascule.VentesSuspendues) return;
+        // Remise tapée puis F12 sans quitter le champ : le total affiché repose encore sur l'ancienne remise (revue). Recalcul, puis
+        // l'employé vérifie « À payer » et valide de nouveau ; rien n'est envoyé sur un aperçu périmé
+        if (remiseNonCalculee)
+        {
+            await RecalculerAsync();
+            erreurEncaissement = "Remise modifiée : le total a été recalculé. Vérifiez « À payer » puis encaissez de nouveau.";
+            return;
+        }
         messageTicket = null;
         venteRenvoyee = false;
         enCours = true;
@@ -3681,13 +3707,19 @@
         if (voletBrut is not null && !Session.A("prix.modifier"))
             Api.DetaillerProchaineAutorisation(DetailAutorisationChifa.Construire(apercu?.EcartsChifa, choixChifa, m => Libelles.Dinars(m, 2)));
         var commande = Commande(modePaiement);
+        // Clé « en doute » dès l'envoi (revue) : si la Caisse est quittée ou la session fermée avant la réponse, le panier est gardé en
+        // mémoire avec sa clé (jamais mis en attente sous une nouvelle clé) ; levée si le serveur répond sans panne
+        var dejaEnDoute = cleEnDoute;
+        cleEnDoute = true;
         var (vente, err) = await Api.EncaisserAsync(commande);
         enCours = false;
+        // Caisse détruite pendant l'envoi (déconnexion, repli) : plus rien ici, ni renvoi sous le compte d'un autre employé, ni ticket
+        if (detruit) return;
         // Panne du serveur sur un poste qui a un 2e serveur (Q25) : la commande est gardée et renvoyée une fois, avec la même clé,
         // dès que le poste a basculé (la promotion arrive 1 à 2 minutes après la panne) ou retrouvé son serveur
-        var panne = err == ApiClient.Injoignable || err == ApiClient.MessageDelaiDepasse;
+        var panne = err == ApiClient.Injoignable || err == ApiClient.MessageDelaiDepasse || err == ApiClient.MessageIssueInconnue;
         // Panne pendant l'encaissement (un ou deux serveurs) : la vente est peut-être enregistrée, ce panier ne part plus en attente
-        if (panne) cleEnDoute = true;
+        cleEnDoute = panne || dejaEnDoute;
         if (err is not null && RenvoiEncaissement.APlacer(Bascule.Active, panne))
         {
             MettreEnSuspens(new RenvoiEncaissement(commande, modePaiement, Bascule.Generation, DateTime.UtcNow));
@@ -3747,7 +3779,7 @@
                 var basculee = Bascule.Generation != r.Generation;
                 var joint = !basculee && await Api.ServeurJoignableAsync();
                 if (ct.IsCancellationRequested) return;
-                switch (r.Etape(DateTime.UtcNow, Bascule.Generation, joint, Session.EstConnecte, Bascule.VentesSuspendues))
+                switch (r.Etape(DateTime.UtcNow, Bascule.Generation, joint, Session.EstConnecte, Bascule.VentesSuspendues, Bascule.EnRelais))
                 {
                     case EtapeRenvoi.Renvoyer:
                         await InvokeAsync(() => RenvoyerAsync(r));
@@ -3776,6 +3808,14 @@
         StateHasChanged();
         var (vente, err) = await Api.EncaisserAsync(r.Commande);
         enCours = false;
+        // Revue n° 96 : refus du 2e serveur en veille (poste en relais) : rien n'a été fait ; le renvoi n'est pas consommé, il attend la
+        // bascule (ou le retour à la voie directe), dans le même délai maximal
+        if (err == ApiClient.MessageServeurEnVeille && r.Etape(DateTime.UtcNow, r.Generation, false, true, false) != EtapeRenvoi.Expire)
+        {
+            MettreEnSuspens(r.ApresRefusVeille());
+            StateHasChanged();
+            return;
+        }
         venteRenvoyee = err is null;
         await TerminerEncaissementAsync(vente, err);
         StateHasChanged();
@@ -3795,8 +3835,8 @@
         }
 
         venteFaite = derniereVente = vente;
-        // Vente reprise encaissée : supprimée pour de bon de l'attente, sur tous les postes (script 176)
-        if (repriseAttenteId is { } repriseEncaissee) { repriseAttenteId = null; _ = TerminerRepriseAsync(repriseEncaissee); }
+        // Vente reprise encaissée : supprimée de l'attente par le serveur dans la transaction de la vente (commande RepriseAttenteId)
+        repriseAttenteId = null;
         ProgrammerFermetureBandeauxVente();
         // Vente à crédit : rien n'est payé au comptoir, l'afficheur client remercie sans montant
         Afficheur.Paiement(vente!.PartPatient, vente.Mode == "especes" ? montantRecu : null, vente.Mode == "especes" ? vente.Rendu : 0,
@@ -3975,16 +4015,22 @@
     /// <summary>Panier en requête de mise en attente, calculée sans attendre (utilisable au moment même d'un changement d'utilisateur).</summary>
     private MiseEnAttenteRequete DemandeAttente(string? precision = null)
     {
-        var panier = new PanierAttenteDto(
+        var panier = PanierActuel();
+        var libelle = (patient is { } p ? $"{p.Nom} {p.Prenom}".Trim() : $"Vente de {DateTime.Now:HH:mm}") + precision;
+        var total = apercu?.MontantTotal ?? lignes.Sum(l => l.Prix * l.Quantite);
+        // Vente reprise (script 176) : remise en attente sur la même vente (nom et heure d'origine gardés par le serveur)
+        return new MiseEnAttenteRequete(libelle, lignes.Count, total, System.Text.Json.JsonSerializer.Serialize(panier), RepriseDe: repriseAttenteId);
+    }
+
+    /// <summary>Contenu complet du panier, tel que gardé par une mise en attente (lignes, tiers payant, ordonnance, volet, remises…).</summary>
+    private PanierAttenteDto PanierActuel()
+    {
+        return new PanierAttenteDto(
             lignes.Select(l => new LignePanierAttenteDto(l.ProduitId, l.Nom, l.Prix, l.Lot, l.Quantite, l.BoiteScannee, l.StockProduit,
                 l.Boites.ToList(), l.RaisonLot, l.LotConseilleServi, l.TypePrestationId, l.TauxTva)).ToList(),
             tiersPayant, organismeId, taux, patient, medecin, datePrescription, numeroOrdonnance, remisePct, jetonScan, texteReconnu, voletBrut,
             resteSaisi, porteurAutre, porteurNom, porteurAdresse, porteurPiece, remiseAdditionnee, remiseProcheId, remiseProcheNom, remiseAutre ? remiseNom : null,
             ChoixChifaAttente.Garder(voletBrut, choixChifa), dureeTraitement);
-        var libelle = (patient is { } p ? $"{p.Nom} {p.Prenom}".Trim() : $"Vente de {DateTime.Now:HH:mm}") + precision;
-        var total = apercu?.MontantTotal ?? lignes.Sum(l => l.Prix * l.Quantite);
-        // Vente reprise (script 176) : remise en attente sur la même vente (nom et heure d'origine gardés par le serveur)
-        return new MiseEnAttenteRequete(libelle, lignes.Count, total, System.Text.Json.JsonSerializer.Serialize(panier), RepriseDe: repriseAttenteId);
     }
 
     // ---- Vente en attente reprise (script 176, décisions du titulaire du 2026-11-29) ----
@@ -4090,6 +4136,17 @@
             ligne.Boites.AddRange(l.Boites ?? []);
             lignes.Add(ligne);
         }
+        await RestaurerEnteteAsync(p);
+        await ChargerAttentesAsync();
+        await RecalculerAsync();   // prix et parts recalculés par le serveur
+    }
+
+    /// <summary>
+    /// Tout ce que garde une vente en attente, hors lignes : tiers payant, patient, médecin, ordonnance, remises, porteur, volet Chifa et
+    /// choix de prix Chifa. Sert à la reprise d'une vente en attente et au panier rendu après une panne ou un repli de bascule.
+    /// </summary>
+    private async Task RestaurerEnteteAsync(PanierAttenteDto p)
+    {
         (tiersPayant, organismeId, taux, patient, medecin) = (p.TiersPayant, p.OrganismeId, p.Taux, p.Patient, p.Medecin);
         (datePrescription, numeroOrdonnance, remisePct, jetonScan, texteReconnu) = (p.DatePrescription, p.NumeroOrdonnance, p.RemisePct, p.JetonScan, p.TexteReconnu);
         (resteSaisi, porteurAutre, porteurNom, porteurAdresse, porteurPiece) = (p.ResteSaisi, p.PorteurAutre, p.PorteurNom, p.PorteurAdresse, p.PorteurPiece);
@@ -4102,8 +4159,6 @@
         if (p.VoletChifa is { } brut && (await Api.LireVoletChifaAsync(brut)).Item1 is { } vr) (volet, voletBrut) = (vr, brut);
         // Choix de prix Chifa gardés avec la vente (2026-11-15) : rétablis sans les refaire, revérifiés par le serveur à l'encaissement
         choixChifa = ChoixChifaAttente.Restaurer(p, voletBrut is not null);
-        await ChargerAttentesAsync();
-        await RecalculerAsync();   // prix et parts recalculés par le serveur
     }
 
     private async Task AbandonnerAsync(VenteEnAttenteDto v)
@@ -4171,6 +4226,17 @@
     {
         // Encaissement interrompu par la panne : ni attente ni « retiré » (la vente est peut-être enregistrée) ; gardé en mémoire
         if (cleEnDoute && lignes.Any(l => l.Quantite > 0)) { GarderPanierEnDoute(); return; }
+        // Jeton expiré ou révoqué en pleine vente (revue) : panier gardé en mémoire comme au repli de bascule, rendu à la reconnexion ;
+        // rien n'est envoyé avec le jeton refusé. Fil de l'interface : la relecture peut fermer la session hors de lui.
+        if (Session.JetonRefuse && lignes.Any(l => l.Quantite > 0))
+        {
+            ArreterRenvoi();
+            var capture = Capturer(cleEnDoute);
+            Panier.Garder(capture);
+            // Revue n° 19 : la fermeture peut venir d'un autre fil (relecture lancée par Task.Run) : l'écran est vidé sur le fil de l'interface
+            _ = InvokeAsync(lignes.Clear);
+            return;
+        }
         // « Changer d'utilisateur » : le panier est déjà parti en attente, réponse attendue (LaisserAuSuivantAsync, appelé par
         // l'en-tête avant de fermer la session ; un échec arrête le changement). Filet si un panier est encore là malgré tout :
         // la vente part en attente sans attendre la réponse (rien n'est signalé « retiré »).
@@ -4211,8 +4277,12 @@
         foreach (var l in restantes) SignalerRetrait(l, l.Quantite);
     }
 
+    /// <summary>Composant détruit : une réponse d'encaissement arrivée ensuite n'est plus traitée ici (revue).</summary>
+    private bool detruit;
+
     public async ValueTask DisposeAsync()
     {
+        detruit = true;
         Session.AvantFermeture -= PanierAbandonne;
         Bascule.Change -= SurBascule;
         Panier.Desabonner(MettreDeCoteBasculeAsync);

@@ -66,7 +66,8 @@ public sealed class CreerBaseOfficine : CommandeOutil
             c.Etape("Contrôles du serveur");
             var version = await pg.ScalaireAsync(compteAdmin, "postgres", "SHOW server_version", ct);
             c.Ok($"PostgreSQL joignable ({hote}:{port}), version {version}, compte {compteAdmin}.");
-            var baseExiste = await pg.ScalaireAsync(compteAdmin, "postgres", $"SELECT count(*) FROM pg_database WHERE datname = '{baseNom}'", ct) != "0";
+            var baseExiste = await pg.ScalaireAsync(compteAdmin, "postgres", "SELECT count(*) FROM pg_database WHERE datname = :'base'",
+                new Dictionary<string, string> { ["base"] = baseNom }, ct) != "0";
             if (baseExiste) throw new ExceptionOutil($"La base « {baseNom} » existe déjà. Ce script ne crée que des bases NEUVES et ne supprime jamais rien. Pour une base en service : mettre_a_jour_base_officine.ps1.");
             c.Ok($"La base « {baseNom} » n'existe pas.");
             var admin = (await pg.ScalaireAsync(compteAdmin, "postgres", "SELECT rolsuper::text || '|' || rolcreatedb::text || '|' || rolcreaterole::text FROM pg_roles WHERE rolname = current_user", ct)).Split('|');
@@ -106,9 +107,10 @@ public sealed class CreerBaseOfficine : CommandeOutil
             // 1. rôle
             if (!roleExiste)
             {
-                // Le mot de passe voyage par l'entrée standard de psql (jamais sur la ligne de commande), échappé comme littéral SQL
-                var echappe = (mdpNouveauRole ?? "").Replace("'", "''");
-                await pg.PsqlAsync(compteAdmin, "postgres", [], ct, entree: $"CREATE ROLE {RoleApp} LOGIN CREATEDB PASSWORD '{echappe}';");
+                // Le mot de passe voyage par l'entrée standard de psql (jamais sur la ligne de commande), en variable psql (revue n° 110 : jamais
+                // collé dans le texte SQL)
+                await pg.PsqlAsync(compteAdmin, "postgres", ["-f", "-"], ct, entree: OutilsPostgres.EntreeAvecVariables(
+                    $"CREATE ROLE {RoleApp} LOGIN CREATEDB PASSWORD :'mdp';", new Dictionary<string, string> { ["mdp"] = mdpNouveauRole ?? "" }));
                 c.Ok($"Rôle {RoleApp} créé (LOGIN, CREATEDB).");
             }
             else if (await pg.ScalaireAsync(compteAdmin, "postgres", $"SELECT rolcreatedb::text FROM pg_roles WHERE rolname = '{RoleApp}'", ct) != "true")
@@ -178,7 +180,10 @@ public sealed class CreerBaseOfficine : CommandeOutil
                 if (proprietaireBase != "pharma_proprietaire") throw new ExceptionOutil($"Propriétaire de la base : {proprietaireBase} (pharma_proprietaire attendu).");
                 var peutModifier = await pg.ScalaireAsync(RoleApp, baseNom, $"SELECT has_table_privilege('{RoleApp}', 'journal_audit', 'UPDATE')::text", ct);
                 if (peutModifier != "false") throw new ExceptionOutil($"{RoleApp} peut encore modifier journal_audit : séparation des rôles inefficace.");
-                c.Ok($"objets_encore_a_pharma_app = 0 ; propriétaire = pharma_proprietaire ; {RoleApp} ne peut plus modifier les journaux.");
+                // Revue n° 10 : la reprise de l'ancien logiciel écrit dans le schéma import (111b y accorde les droits)
+                var peutReprendre = await pg.ScalaireAsync(RoleApp, baseNom, $"SELECT (has_schema_privilege('{RoleApp}', 'import', 'USAGE') AND has_table_privilege('{RoleApp}', 'import.session', 'INSERT'))::text", ct);
+                if (peutReprendre != "true") throw new ExceptionOutil($"{RoleApp} n'a pas les droits sur le schéma import : la reprise de l'ancien logiciel échouerait (111b incomplet).");
+                c.Ok($"objets_encore_a_pharma_app = 0 ; propriétaire = pharma_proprietaire ; {RoleApp} ne peut plus modifier les journaux ; schéma import accessible.");
             }
             else c.Attention($"Rôles NON séparés (propriétaire de la base : {proprietaireBase}). Journaux non protégés.");
 

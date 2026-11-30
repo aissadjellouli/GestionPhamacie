@@ -116,6 +116,9 @@ public sealed class GardienServeurEcarte(IServeurEcarteDetecte suivi, IVerrouBas
             suivi.Lever();   // levée faite en base : retour à l'écriture (Change(null) retire le verrou)
             return;
         }
+        // Retrait (cas 2) en cours : seule la route de retrait écrit la ligne, après la fin des transactions de l'API ; l'écrire ici
+        // laisserait en base un écart « retrait » actif si le retrait échoue ensuite (revue)
+        if (ecart.Retrait) return;
         await PersisterAsync(ecart, ct);
     }
 

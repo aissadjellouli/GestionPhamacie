@@ -288,6 +288,19 @@ public class PromotionAutomatiqueTests
     }
 
     [Fact]
+    public async Task Droit_pg_promote_lu_absent_aucun_retrait_du_serveur_1_ni_promotion()
+    {
+        // Revue : sans droit de promouvoir, le serveur 1 ne doit jamais être mis hors jeu (sinon plus aucun serveur n'écrit)
+        var b = new Banc();
+        b.Base.Copie = new EtatCopie(true, Lignee, 1, T.AddSeconds(-3), DroitPromotion: false);
+        var res = await b.Executant.ApresEvaluationAsync(await VerdictCas2Async(b));
+
+        Assert.Equal("droit_pg_promote_absent", res.Raison);
+        Assert.Equal(0, b.Retrait.Appels);
+        Assert.Equal(0, b.Base.Promotions);
+    }
+
+    [Fact]
     public async Task Droit_pg_promote_absent_pas_de_promotion_fichier_annule_et_alerte()
     {
         var b = new Banc();
@@ -584,7 +597,8 @@ public class PromotionAutomatiqueTests
         var b = new BancRetrait();
         b.Depot.Actif = new EcartDetecte(T, "serveur1", 1, 2);
         Assert.Equal(IssueRetrait.DejaEcarte, (await b.Retrait.ExecuterAsync()).Issue);
-        Assert.Null(b.Suivi.Ecart);
+        // Revue : l'écart gardé en base est restauré en mémoire (verrou posé) avant toute réponse, jamais un LSN annoncé en écrivant
+        Assert.Equal(b.Depot.Actif, b.Suivi.Ecart);
     }
 
     [Fact]

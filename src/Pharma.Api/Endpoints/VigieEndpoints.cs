@@ -76,13 +76,14 @@ public static class VigieEndpoints
     public static void MapVigie(this RouteGroupBuilder api)
     {
         // POST /api/vigie/rapport : serveur 2 (veille) seulement ; jeton FACULTATIF (invalide = traité comme absent, jamais 401)
-        api.MapPost("/vigie/rapport", async (RapportPosteDto? d, HttpContext http, IVeilleServeur mode, IServeurEcarteDetecte ecart, IConfiguration config,
+        api.MapPost("/vigie/rapport", async (RapportPosteDto? d, HttpContext http, IVeilleServeur mode, IServeurEcarteDetecte ecart,
+            Microsoft.Extensions.Options.IOptions<Pharma.Api.Securite.ReglagesSecondServeur> reglagesSecond,
             VigieSecondServeur vigie, ILogger<VigieSecondServeur> log, CancellationToken ct) =>
         {
             if (!mode.EstVeille)
             {
                 // Serveur principal (2e serveur promu) : « basculer » au poste qui a perdu son serveur, « rester » sinon ; sans état, sans vote
-                var consignePrincipal = ConsigneDuVerdict.PourPrincipal(DeuxServeursDeclares.Est(config["SecondServeur:AutreServeur"]), ecart.Ecart is not null,
+                var consignePrincipal = ConsigneDuVerdict.PourPrincipal(DeuxServeursDeclares.Est(reglagesSecond.Value.AutreServeur), ecart.Ecart is not null,
                     d?.Serveur1Joint ?? true);
                 if (consignePrincipal is null)
                     return Results.Problem(title: "Introuvable", detail: "Ce serveur n'a pas de vigie.", statusCode: StatusCodes.Status404NotFound,

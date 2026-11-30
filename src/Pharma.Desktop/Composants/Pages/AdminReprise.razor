@@ -924,12 +924,16 @@
         await ChargerRapportsAsync(1, tailleRapports);
     }
 
+    private int demandeRapports;
+
     private async Task ChargerRapportsAsync(int page, int taille)
     {
         tailleRapports = taille;
+        var demande = ++demandeRapports;   // revue n° 85 : seule la réponse de la dernière demande s'affiche (recherche à la frappe)
         await Executer(async () =>
         {
             var (p, e) = await Api.RapportsRepriseAsync(fRapport, page, taille);
+            if (demande != demandeRapports) return null;
             if (e is not null) return e;
             rapports = p;
             return null;

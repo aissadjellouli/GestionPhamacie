@@ -411,6 +411,16 @@ public interface IAlertesTitulaire
     /// </summary>
     Task SecondServeurAsync(string objet, string detail, string sms, CancellationToken ct = default) => Task.CompletedTask;
     /// <summary>
+    /// Comme <see cref="SecondServeurAsync"/>, en rendant le nombre de messages mis en file (revue n° 8 : la route inter-serveurs
+    /// « alerte » répond un code non 2xx quand rien n'est parti). Par défaut : l'alerte est passée, comptée 1.
+    /// </summary>
+    /// <returns>Nombre de messages mis en file (0 : aucun destinataire, ou mise en file impossible).</returns>
+    async Task<int> SecondServeurMisEnFileAsync(string objet, string detail, string sms, CancellationToken ct = default)
+    {
+        await SecondServeurAsync(objet, detail, sms, ct);
+        return 1;
+    }
+    /// <summary>
     /// Offre de l'éditeur bientôt échue ou en délai de grâce (rappels à 30 jours, 7 jours, début de la grâce ; décision Q5 du 2026-11-26) :
     /// texte sans donnée de patient ; <paramref name="sms"/> court, sans accents ; mêmes destinataires que les alertes techniques.
     /// </summary>
@@ -443,8 +453,10 @@ public interface IAlertesTitulaire
 /// titulaire (alerte_non_envoyee) ; une alerte qu'aucun destinataire vérifié ne reçoit l'est si le titulaire l'a demandé (réglage
 /// « signaler les alertes sans destinataire », actif par défaut).
 /// </summary>
+/// <param name="sansVerrou">Revue n° 8 : dépôt et signalement sans le verrou de lecture seule, pour le sujet « second_serveur » (serveur écarté).</param>
 public sealed class AlertesTitulaire(INotificationsDepot depot, INotificationService notifications,
-    IAlertesNonEnvoyees? nonEnvoyees = null, ITraceErreurs? trace = null) : IAlertesTitulaire
+    IAlertesNonEnvoyees? nonEnvoyees = null, ITraceErreurs? trace = null, NotificationsSansVerrou? sansVerrou = null,
+    Administration.IPharmacie? pharmacie = null) : IAlertesTitulaire
 {
     private static readonly System.Globalization.CultureInfo Fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
 
@@ -532,12 +544,20 @@ public sealed class AlertesTitulaire(INotificationsDepot depot, INotificationSer
 
     // Sujet dédié « second_serveur » (script 188) : réglable comme les autres sujets (destinataires, canaux)
     public Task SecondServeurAsync(string objet, string detail, string sms, CancellationToken ct = default) =>
-        ProtegerAsync(TypeNotification.SecondServeur, objet, async () =>
+        SecondServeurMisEnFileAsync(objet, detail, sms, ct);
+
+    // Revue n° 8 : mis en file (et signalé faute de mieux) par la source sans verrou de lecture seule : un serveur écarté prévient encore
+    // le titulaire ; le nombre de messages mis en file est rendu (route inter-serveurs « alerte » : non 2xx si rien n'est parti)
+    public Task<int> SecondServeurMisEnFileAsync(string objet, string detail, string sms, CancellationToken ct = default)
+    {
+        var (d, n) = sansVerrou is { } sv ? (sv.Depot, (INotificationService)new NotificationService(sv.Depot, pharmacie)) : (depot, notifications);
+        return ProtegerAsync(TypeNotification.SecondServeur, objet, async () =>
         {
-            var r = await depot.ReglagesAsync(ct);
-            return await notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.SecondServeur, objet, detail, null,
+            var r = await d.ReglagesAsync(ct);
+            return await n.MettreEnFileAsync(new ContenuNotification(TypeNotification.SecondServeur, objet, detail, null,
                 r.SmsSauvegarde ? sms : null), ct);
-        });
+        }, sansVerrou?.NonEnvoyees);
+    }
 
     // Même sujet existant que les alertes techniques (aucun nouveau sujet : il exigerait de modifier les contraintes de la base)
     public Task<int> OffreAsync(string objet, string detail, string sms, CancellationToken ct = default) =>
@@ -624,8 +644,10 @@ public sealed class AlertesTitulaire(INotificationsDepot depot, INotificationSer
 
     /// <param name="mise">Nombre de messages mis en file (négatif : rien à envoyer, pas un échec).</param>
     /// <returns>Nombre de messages mis en file (0 en cas de panne ou sans destinataire).</returns>
-    private async Task<int> ProtegerAsync(TypeNotification type, string objet, Func<Task<int>> mise)
+    /// <param name="signalement">Alertes non envoyées à utiliser à la place de celles de la portée (source sans verrou, revue n° 8).</param>
+    private async Task<int> ProtegerAsync(TypeNotification type, string objet, Func<Task<int>> mise, IAlertesNonEnvoyees? signalement = null)
     {
+        var signale = signalement ?? nonEnvoyees;
         int misEnFile;
         try
         {
@@ -636,16 +658,22 @@ public sealed class AlertesTitulaire(INotificationsDepot depot, INotificationSer
             // Panne : toujours signalée
             // Au journal : le type seulement (l'objet peut citer un employé ou un patient)
             trace?.Erreur($"Alerte au titulaire non mise en file : {type}", e);
-            await AlerteNonEnvoyeeSignalee.NoterAsync(nonEnvoyees, trace, type, objet, $"Mise en file impossible : {e.Message}");
+            await AlerteNonEnvoyeeSignalee.NoterAsync(signale, trace, type, objet, $"Mise en file impossible : {e.Message}");
             return 0;
         }
         if (misEnFile != 0) return misEnFile;
         // Faute de destinataire : signalée seulement si le titulaire l'a demandé (réglage, actif par défaut ; illisible : signalée)
         if (!await AlerteNonEnvoyeeSignalee.SansDestinataireASignalerAsync(depot, trace)) return 0;
-        await AlerteNonEnvoyeeSignalee.NoterAsync(nonEnvoyees, trace, type, objet, AucunDestinataire);
+        await AlerteNonEnvoyeeSignalee.NoterAsync(signale, trace, type, objet, AucunDestinataire);
         return 0;
     }
 }
+
+/// <summary>
+/// Revue n° 8 : dépôt des notifications (file limitée au sujet « second_serveur ») et alertes non envoyées sur une source sans le verrou
+/// de lecture seule : un serveur écarté met encore en file, envoie et signale les alertes de la bascule.
+/// </summary>
+public sealed record NotificationsSansVerrou(INotificationsDepot Depot, IAlertesNonEnvoyees NonEnvoyees);
 
 // ---- Alertes qui n'ont pas pu partir (bandeau du titulaire) ----------------------
 

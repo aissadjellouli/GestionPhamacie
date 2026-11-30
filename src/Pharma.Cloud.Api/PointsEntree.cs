@@ -243,6 +243,17 @@ public static class PointsEntree
             catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
         }).RequireRateLimiting("officine");
 
+        // « Go cascade » (script 067) : recherche en cascade dans tous les réseaux de l'officine du certificat (groupe toujours ; hors groupe
+        // seulement si l'interrupteur de l'éditeur est vrai). Officine = celle du certificat, jamais un champ de la demande.
+        v1.MapPost("/reseau/cascade", async (DemandeReseauCascadeDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Reseau.ReseauPoste.RechercherCascadeAsync(db, appelant.Officine, appelant.EmpreinteCertificat, d, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+        }).RequireRateLimiting("officine");
+
         v1.MapGet("/reseau/zone/etat", async (HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
         {
             var (appelant, refus) = await AppelantAsync(ctx, ct);

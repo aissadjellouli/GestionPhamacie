@@ -166,8 +166,44 @@ internal static class LecteurCsv
             var premiere = Enregistrements(lecteur, format.Separateur).FirstOrDefault()
                 ?? throw new RegleMetierException($"Fichier « {Path.GetFileName(fichier)} » vide.");
             var entete = NomsDeColonnes(premiere);
+            Verifier(fichier, format, entete.Length);
             return (entete, Lignes(fichier, format, entete.Length));
         }
+    }
+
+    /// <summary>Lignes mal formées citées au plus dans le message de refus (le nombre total est toujours donné).</summary>
+    public const int LignesCiteesMax = 20;
+
+    /// <summary>
+    /// Revue n° 72 (validé par le titulaire le 2026-11-30) : une ligne dont le nombre de champs diffère de l'en-tête, ou un guillemet jamais
+    /// refermé, fait refuser TOUT le fichier avant la première ligne lue, avec la liste des lignes en erreur et leur numéro (ligne du
+    /// fichier, en-tête = ligne 1). Plus aucune ligne tronquée ou complétée en silence.
+    /// </summary>
+    private static void Verifier(string fichier, Format format, int colonnes)
+    {
+        using var lecteur = new StreamReader(fichier, format.Encodage, detectEncodingFromByteOrderMarks: true);
+        var erreurs = ErreursDeForme(lecteur, format.Separateur, colonnes);
+        if (erreurs.Count == 0) return;
+        var citees = string.Join(" ; ", erreurs.Take(LignesCiteesMax));
+        throw new RegleMetierException(
+            $"Fichier « {Path.GetFileName(fichier)} » refusé : {erreurs.Count} ligne(s) mal formée(s), rien n’est repris de ce fichier. "
+            + $"{citees}{(erreurs.Count > LignesCiteesMax ? $" ; … et {erreurs.Count - LignesCiteesMax} autre(s)" : "")}. "
+            + $"Corrigez le fichier (une valeur qui contient le séparateur « {NomSeparateur(format.Separateur)} » doit être entre guillemets), puis relancez.");
+    }
+
+    /// <summary>Erreurs de forme, une par ligne en cause (« ligne N : … ») ; l'en-tête est la ligne 1 et n'est pas contrôlé.</summary>
+    internal static List<string> ErreursDeForme(TextReader lecteur, char separateur, int colonnes)
+    {
+        var erreurs = new List<string>();
+        var premiere = true;
+        foreach (var (ligne, champs, ouvert) in EnregistrementsNumerotes(lecteur, separateur))
+        {
+            if (premiere) { premiere = false; continue; }
+            if (ouvert) { erreurs.Add($"ligne {ligne} : guillemet ouvert jamais refermé (la suite du fichier serait avalée)"); continue; }
+            if (champs.All(string.IsNullOrWhiteSpace)) continue;   // ligne vide
+            if (champs.Count != colonnes) erreurs.Add($"ligne {ligne} : {champs.Count} champ(s) au lieu de {colonnes}");
+        }
+        return erreurs;
     }
 
     private static IEnumerable<string?[]> Lignes(string fichier, Format format, int colonnes)
@@ -198,15 +234,23 @@ internal static class LecteurCsv
     }
 
     /// <summary>Enregistrements CSV (RFC 4180) : champs entre guillemets, guillemets doublés, retours à la ligne dans un champ.</summary>
-    internal static IEnumerable<List<string>> Enregistrements(TextReader lecteur, char separateur)
+    internal static IEnumerable<List<string>> Enregistrements(TextReader lecteur, char separateur) =>
+        EnregistrementsNumerotes(lecteur, separateur).Select(e => e.Champs);
+
+    /// <summary>
+    /// Comme <see cref="Enregistrements"/>, avec le numéro de la ligne du fichier où l'enregistrement commence et, pour le dernier, un
+    /// guillemet ouvert jamais refermé (revue n° 72).
+    /// </summary>
+    internal static IEnumerable<(int Ligne, List<string> Champs, bool GuillemetOuvert)> EnregistrementsNumerotes(TextReader lecteur, char separateur)
     {
         var champs = new List<string>();
         var champ = new StringBuilder();
         bool entreGuillemets = false, contenu = false;
-        int c;
+        int c, ligne = 1, debut = 1;
         while ((c = lecteur.Read()) >= 0)
         {
             var ch = (char)c;
+            if (ch == '\n') ligne++;
             if (entreGuillemets)
             {
                 if (ch == '"')
@@ -223,11 +267,11 @@ internal static class LecteurCsv
             else if (ch == '\n')
             {
                 champs.Add(champ.ToString()); champ.Clear();
-                yield return champs;
-                (champs, contenu) = ([], false);
+                yield return (debut, champs, false);
+                (champs, contenu, debut) = ([], false, ligne);
             }
             else { champ.Append(ch); contenu = true; }
         }
-        if (contenu || champ.Length > 0) { champs.Add(champ.ToString()); yield return champs; }
+        if (contenu || champ.Length > 0) { champs.Add(champ.ToString()); yield return (debut, champs, entreGuillemets); }
     }
 }

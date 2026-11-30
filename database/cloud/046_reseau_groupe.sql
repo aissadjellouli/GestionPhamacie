@@ -49,6 +49,19 @@ CREATE TABLE IF NOT EXISTS reseau_officine (
 );
 COMMENT ON TABLE reseau_officine IS 'Réseau d''officines (script 046) : nom, téléphone et localisation de chaque officine (miroir pharmacie) pour les réponses aux autres officines ; aucun droit direct.';
 
+-- Journal en ajout seul
+CREATE OR REPLACE FUNCTION cloud_reseau_consultation_ajout_seul() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'reseau_consultation : journal en ajout seul';
+END $$;
+
+-- Garde de rejeu (script 069) : le journal est devenu la table reseau_consultation_detail (découpée par jour) et reseau_consultation une vue
+-- de compatibilité ; rejouer ce script ensuite n'y touche plus.
+DO $journal$ BEGIN
+    IF to_regclass('public.reseau_consultation_detail') IS NOT NULL THEN
+        RAISE NOTICE 'reseau_consultation : journal du script 069 gardé';
+    ELSE
+        EXECUTE $def$
 CREATE TABLE IF NOT EXISTS reseau_consultation (
     id                 bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     officine_cherche   uuid NOT NULL REFERENCES officine (id),
@@ -58,24 +71,22 @@ CREATE TABLE IF NOT EXISTS reseau_consultation (
     quantite_demandee  integer NOT NULL,
     resultat           text NOT NULL CHECK (resultat IN ('quantite', 'disponible', 'indisponible', 'limite', 'plafond', 'exclu')),
     le                 timestamptz NOT NULL DEFAULT now()
-);
-COMMENT ON TABLE reseau_consultation IS 'Réseau d''officines (script 046) : journal des consultations (qui a cherché, quelle officine, quel produit, quel résultat) ; ajout seul ; aucun droit direct.';
-CREATE INDEX IF NOT EXISTS ix_reseau_consultation_consultee ON reseau_consultation (officine_consultee, id DESC);
-CREATE INDEX IF NOT EXISTS ix_reseau_consultation_jour ON reseau_consultation (officine_cherche, officine_consultee, cercle, le);
-
--- Journal en ajout seul
-CREATE OR REPLACE FUNCTION cloud_reseau_consultation_ajout_seul() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    RAISE EXCEPTION 'reseau_consultation : journal en ajout seul';
-END $$;
-DROP TRIGGER IF EXISTS trg_reseau_consultation_ajout_seul ON reseau_consultation;
-CREATE TRIGGER trg_reseau_consultation_ajout_seul BEFORE UPDATE OR DELETE ON reseau_consultation
-    FOR EACH ROW EXECUTE FUNCTION cloud_reseau_consultation_ajout_seul();
+)
+$def$;
+        EXECUTE $def$COMMENT ON TABLE reseau_consultation IS 'Réseau d''officines (script 046) : journal des consultations (qui a cherché, quelle officine, quel produit, quel résultat) ; ajout seul ; aucun droit direct.'$def$;
+        CREATE INDEX IF NOT EXISTS ix_reseau_consultation_consultee ON reseau_consultation (officine_consultee, id DESC);
+        CREATE INDEX IF NOT EXISTS ix_reseau_consultation_jour ON reseau_consultation (officine_cherche, officine_consultee, cercle, le);
+        DROP TRIGGER IF EXISTS trg_reseau_consultation_ajout_seul ON reseau_consultation;
+        CREATE TRIGGER trg_reseau_consultation_ajout_seul BEFORE UPDATE OR DELETE ON reseau_consultation
+            FOR EACH ROW EXECUTE FUNCTION cloud_reseau_consultation_ajout_seul();
+    END IF;
+END $journal$;
 
 DO $droits$
 DECLARE r text;
 BEGIN
-    FOREACH r IN ARRAY ARRAY['reseau_cercle', 'reseau_officine', 'reseau_consultation'] LOOP
+    FOREACH r IN ARRAY ARRAY['reseau_cercle', 'reseau_officine']
+                       || CASE WHEN to_regclass('public.reseau_consultation_detail') IS NULL THEN ARRAY['reseau_consultation'] ELSE ARRAY[]::text[] END LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', r);
         EXECUTE format('REVOKE ALL ON %I FROM PUBLIC', r);
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pharma_cloud_api') THEN EXECUTE format('REVOKE ALL ON %I FROM pharma_cloud_api', r); END IF;

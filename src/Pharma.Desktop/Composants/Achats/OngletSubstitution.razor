@@ -64,7 +64,7 @@
                     <tbody>
                         @foreach (var f in fabrication)
                         {
-                            <tr><td>@f.Produit</td><td>@f.Laboratoire</td><td>@(f.Nomenclature switch { true => "Algérie", false => "importé", null => "inconnu" })</td>
+                            <tr @key="f.ProduitId"><td>@f.Produit</td><td>@f.Laboratoire</td><td>@(f.Nomenclature switch { true => "Algérie", false => "importé", null => "inconnu" })</td>
                                 <td><select value="@(f.Saisie switch { true => "oui", false => "non", null => "" })" disabled="@(enCours || !PeutRegler)"
                                             @onchange="e => FabricationAsync(f, e.Value?.ToString())">
                                         <option value="">Selon la nomenclature</option>

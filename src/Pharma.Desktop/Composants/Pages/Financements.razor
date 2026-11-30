@@ -464,9 +464,14 @@
         await CompterAPayerAsync();
     }
 
+    // Revue n° 85 : seule la réponse de la dernière demande s'affiche (recherche à la frappe : une réponse plus ancienne peut arriver après)
+    private int demandePrets;
+
     private async Task ChargerPretsAsync(int page, int taille)
     {
+        var demande = ++demandePrets;
         var (p, e) = await Api.PretsAsync(fpEtat, fpTexte.Trim() == "" ? null : fpTexte.Trim(), fpBanque > 0 ? fpBanque : null, page, taille);
+        if (demande != demandePrets) return;
         if (p is null) { erreur ??= e; return; }
         (prets, pagePrets, taillePrets) = (p, p.Numero, p.Taille);
         await ChargerTitulaireAsync(pageTitulaire, tailleTitulaire);

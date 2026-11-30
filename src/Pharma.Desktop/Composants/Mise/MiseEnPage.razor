@@ -171,6 +171,11 @@
         <ErrorBoundary @ref="garde">
             <ChildContent>
                 @if (messageAcces is not null) { <div class="bandeau-attention" role="alert" style="margin: 16px 24px 0">@messageAcces</div> }
+    @if (messageDocumentsRefuses is not null)
+    {
+        <div class="bandeau-attention" role="alert" style="margin: 16px 24px 0">@messageDocumentsRefuses
+            <button type="button" class="lien-bouton" @onclick="() => messageDocumentsRefuses = null">J’ai compris</button></div>
+    }
                 @if (Session.EstConnecte && !Session.SuperAdmin && !bandeauMasque && Taches.Visibles(Session) is { Count: > 0 } laissees)
                 {
                     @* Tâches longues laissées au « Changer d'utilisateur » : le nouvel employé les reprend sans rien refaire *@
@@ -359,7 +364,7 @@
     {
         if (!Session.EstConnecte) bandeauMasque = false;   // le prochain employé connecté voit les tâches laissées
         // Documents de l'ancien dossier du poste (ou restés au poste, serveur injoignable) : envoyés à la GED du serveur
-        if (Session.EstConnecte && !Session.DoitChangerMotDePasse && !Session.SuperAdmin && !Session.AdministrationSeule) _ = Documents.MigrerAsync(Api);
+        if (Session.EstConnecte && !Session.DoitChangerMotDePasse && !Session.SuperAdmin && !Session.AdministrationSeule) _ = MigrerDocumentsAsync();
         await CompterUrgentesAsync();
         await InvokeAsync(async () => { await AppliquerAffichageAsync(); StateHasChanged(); });
     }
@@ -400,6 +405,18 @@
     {
         zoom = Math.Clamp(zoom + pas, ZoomMin, ZoomMax);
         await JS.InvokeVoidAsync("pharma.zoom.appliquer", zoom);
+    }
+
+    // ---- Revue n° 89 : documents refusés par la GED à l'envoi différé, signalés une fois ----
+    private string? messageDocumentsRefuses;
+
+    private async Task MigrerDocumentsAsync()
+    {
+        await Documents.MigrerAsync(Api);
+        if (Documents.DernierBilan is not { Refuses.Count: > 0 } bilan) return;
+        messageDocumentsRefuses = $"{bilan.Refuses.Count} document(s) gardé(s) sur ce poste ont été refusés par la GED du serveur et ne seront pas envoyés "
+            + $"({string.Join(" ; ", bilan.Refuses.Take(3))}{(bilan.Refuses.Count > 3 ? " ; …" : "")}). Ils sont dans « {Documents.DossierRefuses} ».";
+        await InvokeAsync(StateHasChanged);
     }
 
     // ---- Tâches laissées au « Changer d'utilisateur » (bandeau) ----

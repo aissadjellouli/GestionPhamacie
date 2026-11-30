@@ -15,7 +15,7 @@ public static class Program
     public const string FichierCle = "cle-editeur.pem", FichierPublique = "cle-editeur-publique.txt", VariableMotDePasse = "PHARMA_EDITEUR_MDP";
     public const int MotDePasseMin = 12;
 
-    public static int Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
         try
         {
@@ -25,8 +25,8 @@ public static class Program
                 "cle-publique" => ClePublique(Exiger(args, "--cle")),
                 "signer" => Signer(args),
                 "lire" => Lire(Exiger(args, "--code"), Option(args, "--cle-publique")),
-                "signer-livraison" => SignerLivraison(args),
-                "verifier-livraison" => VerifierLivraison(args),
+                "signer-livraison" => await SignerLivraisonAsync(args),
+                "verifier-livraison" => await VerifierLivraisonAsync(args),
                 _ => Aide()
             };
         }
@@ -158,12 +158,12 @@ public static class Program
         return liste;
     }
 
-    private static int SignerLivraison(string[] args)
+    private static async Task<int> SignerLivraisonAsync(string[] args)
     {
         var dossier = Path.GetFullPath(Exiger(args, "--dossier"));
         if (!Directory.Exists(dossier)) throw new ArgumentException($"Dossier de livraison introuvable : {dossier}");
         using var ecdsa = Charger(Exiger(args, "--cle"), MotDePasse("Mot de passe de la clé de livraison"));
-        SignerLivraison(dossier, ecdsa, args.Contains("--essai"), DateTime.UtcNow);
+        await SignerLivraisonAsync(dossier, ecdsa, args.Contains("--essai"), DateTime.UtcNow);
         var m = ManifesteLivraison.Lire(File.ReadAllBytes(Path.Combine(dossier, ManifesteLivraison.NomManifeste)),
             Convert.FromBase64String(File.ReadAllText(Path.Combine(dossier, ManifesteLivraison.NomSignature)).Trim()), [ecdsa.ExportSubjectPublicKeyInfo()]);
         Console.WriteLine($"Manifeste signé : {m.Fichiers.Count} fichier(s){(m.Essai ? " (ESSAI : ne se livre pas)" : "")}.");
@@ -171,20 +171,20 @@ public static class Program
     }
 
     /// <summary>Écrit le manifeste et sa signature à la racine du dossier (la clé privée n'est jamais écrite ni journalisée).</summary>
-    public static void SignerLivraison(string dossier, ECDsa clePrivee, bool essai, DateTime maintenantUtc)
+    public static async Task SignerLivraisonAsync(string dossier, ECDsa clePrivee, bool essai, DateTime maintenantUtc)
     {
-        var manifeste = ControleLivraison.ConstruireAsync(dossier, essai, maintenantUtc).GetAwaiter().GetResult();
+        var manifeste = await ControleLivraison.ConstruireAsync(dossier, essai, maintenantUtc);   // revue n° 111 : async de bout en bout
         var contenu = ManifesteLivraison.Serialiser(manifeste);
-        File.WriteAllBytes(Path.Combine(dossier, ManifesteLivraison.NomManifeste), contenu);
-        File.WriteAllText(Path.Combine(dossier, ManifesteLivraison.NomSignature), Convert.ToBase64String(ManifesteLivraison.Signer(contenu, clePrivee)));
+        await File.WriteAllBytesAsync(Path.Combine(dossier, ManifesteLivraison.NomManifeste), contenu);
+        await File.WriteAllTextAsync(Path.Combine(dossier, ManifesteLivraison.NomSignature), Convert.ToBase64String(ManifesteLivraison.Signer(contenu, clePrivee)));
     }
 
-    private static int VerifierLivraison(string[] args)
+    private static async Task<int> VerifierLivraisonAsync(string[] args)
     {
         var dossier = Path.GetFullPath(Exiger(args, "--dossier"));
         IReadOnlyList<byte[]> cles = Option(args, "--cle-publique") is { } c ? [Convert.FromBase64String(c)] : CleLivraison.Publiques;
         var sousDossiers = Directory.GetDirectories(dossier).Select(Path.GetFileName).OfType<string>().ToList();
-        var r = ControleLivraison.ControlerAsync(dossier, sousDossiers, cles).GetAwaiter().GetResult();
+        var r = await ControleLivraison.ControlerAsync(dossier, sousDossiers, cles);
         Console.WriteLine(r.Conforme ? $"Conforme : {r.Resume()}" : $"NON CONFORME : {r.Resume(50)}");
         return r.Conforme ? 0 : 1;
     }

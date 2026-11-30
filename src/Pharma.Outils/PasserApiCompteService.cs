@@ -40,7 +40,9 @@ public sealed class PasserApiCompteService : CommandeOutil
         {
             if (!redemarrer) { c.Sortie.EcrireLigne($"Redémarrer le service « {service} » (officine fermée) pour que le changement s'applique.", CouleurSortie.Jaune); return; }
             await ServicesWindows.RedemarrerAsync(c, service, ct);
-            if (await ServicesWindows.AttendreHealthcheckAsync(c, ct) is { } etat) c.Sortie.EcrireLigne($"API redémarrée : /api/healthcheck répond ({etat}).", CouleurSortie.Vert);
+            var reponse = await ServicesWindows.AttendreHealthcheckAsync(c, ct);
+            if (ServicesWindows.AvertissementHttps(reponse) is { } https) c.Avertissement(https);
+            else if (reponse is { } etat) c.Sortie.EcrireLigne($"API redémarrée : /api/healthcheck répond ({etat.Code}, {etat.Url}).", CouleurSortie.Vert);
             else c.Avertissement("L'API ne répond pas : voir son journal (C:\\Logs\\Tracodex\\Api), puis -Annuler si besoin.");
         }
 
@@ -158,6 +160,20 @@ public sealed class PasserApiCompteService : CommandeOutil
 
         if (simulation) Simule("droits des journaux pour " + compte, "C:\\Logs\\Tracodex\\Api");
         else await CreerDossierJournaux.AppliquerAsync(c, ["Api"], "", compte, simulation: false, ct);
+
+        // Dossier des scripts livrés (à côté de l'API) : lecture et exécution pour le compte du service (droits restreints du 2026-11-29),
+        // sinon le contrôle de livraison du démarrage ne peut plus le lire (revue)
+        var scripts = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(dossierApi)) ?? dossierApi, "scripts");
+        if (Directory.Exists(scripts))
+        {
+            if (simulation) Simule($"donner le droit de lecture et d'exécution à {compte}", scripts);
+            else
+            {
+                var r = await c.Lanceur.LancerAsync(new DemandeProcessus("icacls.exe", [scripts, "/grant", $"{compte}:(OI)(CI)RX", "/T", "/C", "/Q"]), ct);
+                if (r.Code != 0) throw new ExceptionOutil($"Droit de lecture non posé sur {scripts} (icacls, code {r.Code}) : {string.Join(' ', r.Lignes)}");
+                c.Sortie.EcrireLigne($"   [OK] lecture des scripts livrés : {scripts}");
+            }
+        }
 
         // Clé de CE serveur pour l'offre : lecture seule (décision du 2026-11-29), posée avant le changement de compte (aucune coupure)
         await DonnerLectureCleOffreAsync();

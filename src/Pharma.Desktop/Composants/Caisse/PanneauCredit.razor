@@ -453,13 +453,27 @@
 
     private async Task EncaisserAsync()
     {
-        if (situation is null) return;
+        if (situation is null || enCours) return;   // double clic : un seul envoi
         if (montant <= 0 || montant > situation.Patient.Solde) { erreur = Api.SignalerChamp("montant", $"Montant entre 0,01 et {Libelles.Dinars(situation.Patient.Solde, 2)}."); return; }
         if (mode == "avoir" && montant > soldeAvoir) { erreur = Api.SignalerChamp("montant", $"Avoir insuffisant (solde : {Libelles.Dinars(soldeAvoir, 2)})."); return; }
         enCours = true;
         var (r, e) = await Api.ReglerCreditAsync(situation.Patient.Id, new ReglementCreditRequete(montant, mode, cochees.ToList()));
         enCours = false;
-        if (e is not null) { erreur = e; return; }
+        if (e is not null)
+        {
+            // Panne ou délai dépassé : le règlement est peut-être enregistré. La dette est relue avant tout nouvel essai (revue : jamais
+            // deux règlements de la même dette) ; le montant saisi est gardé, mais borné par la dette relue
+            if (e == ApiClient.Injoignable || e == ApiClient.MessageDelaiDepasse || e == ApiClient.MessageIssueInconnue)
+            {
+                var saisi = montant;
+                await ChoisirAsync(situation.Patient.Id);
+                montant = Math.Min(saisi, situation?.Patient.Solde ?? 0);
+                erreur = "Le serveur n’a pas confirmé l’encaissement : la dette a été relue. Vérifiez le relevé avant de recommencer.";
+                return;
+            }
+            erreur = e;
+            return;
+        }
         recu = r;
         await OnEncaisse.InvokeAsync();
     }

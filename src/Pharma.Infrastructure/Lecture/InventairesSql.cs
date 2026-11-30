@@ -13,9 +13,12 @@ namespace Pharma.Infrastructure.Lecture;
 /// </summary>
 public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Securite.AutorisationCourante? autorisation = null) : IInventaires
 {
-    /// <summary>Lot déjà dans un inventaire en cours : jamais ajouté à un second (sinon son écart serait ajusté deux fois).</summary>
+    /// <summary>
+    /// Lot déjà dans un inventaire en cours, ou dont un écart attend encore la validation du titulaire (ligne « a_valider » d'un inventaire
+    /// terminé, revue) : jamais ajouté à un autre (sinon son écart serait ajusté deux fois).
+    /// </summary>
     private static string DejaEnCours(string lot) =>
-        $"SELECT 1 FROM ligne_inventaire x JOIN inventaire i ON i.id = x.inventaire_id WHERE x.lot_id = {lot} AND i.statut = 'en_cours'";
+        $"SELECT 1 FROM ligne_inventaire x JOIN inventaire i ON i.id = x.inventaire_id WHERE x.lot_id = {lot} AND (i.statut = 'en_cours' OR x.statut = 'a_valider')";
 
     private const string LotsParRayon = """
         SELECT COALESCE(ev.rayon, er.rayon, '(Sans emplacement)') AS rayon, l.id AS lot_id, l.date_a_verifier
@@ -46,8 +49,10 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
     {
         await using var cmd = db.CreateCommand($"""
             WITH lots AS ({LotsParRayon}),
+                 -- Rayons des emplacements actifs, et de tout lot en stock (revue : un rayon dont les emplacements sont désactivés
+                 -- mais qui porte encore des produits reste comptable, comme dans la campagne d'inventaire)
                  rayons AS (SELECT DISTINCT rayon FROM emplacement WHERE actif
-                            UNION SELECT DISTINCT rayon FROM lots WHERE rayon = '(Sans emplacement)')
+                            UNION SELECT DISTINCT rayon FROM lots)
             SELECT r.rayon,
                    (SELECT max(i.termine_le) FROM inventaire i WHERE i.rayon = r.rayon AND i.statut = 'termine'),
                    (SELECT count(*) FROM lots WHERE lots.rayon = r.rayon)::int,
@@ -124,7 +129,9 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
         long id;
         await using (var cmd = new NpgsqlCommand("""
             INSERT INTO inventaire (rayon, commence_par, produit_id)
-            SELECT 'Produit : ' || nom_commercial, $2, id FROM produit WHERE id = $1
+            -- Libellé unique par produit (revue : deux produits de même nom commercial, dosages différents, se heurtaient à
+            -- l'index ux_inventaire_en_cours avec un message trompeur)
+            SELECT 'Produit : ' || concat_ws(' ', nom_commercial, dosage, forme) || ' (n° ' || id || ')', $2, id FROM produit WHERE id = $1
             RETURNING id
             """, cnx, tx))
         {
@@ -327,17 +334,37 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
             cmd.Parameters.AddWithValue(code);
             if (await cmd.ExecuteScalarAsync(ct) is long lot) return lot;
         }
-        // Data Matrix : GTIN et numéro de lot
-        if (!Gs1DataMatrix.TryParse(code, out var dm) || dm?.Lot is null) return null;
+        if (!Gs1DataMatrix.TryParse(code, out var dm) || dm is null) return null;
+        // Boîte identifiée par son n° de série (GTIN + série, regles-metier « lot de la boîte ») : son lot, jamais celui qui a le plus
+        // de stock (revue : même n° de lot fabricant reçu de deux grossistes)
+        if (dm.NumeroSerie is { } numeroSerie)
+        {
+            await using var boite = db.CreateCommand("SELECT lot_id, statut FROM boite WHERE gtin = $1 AND numero_serie = $2");
+            boite.Parameters.AddWithValue(dm.Gtin);
+            boite.Parameters.AddWithValue(numeroSerie);
+            await using var r = await boite.ExecuteReaderAsync(ct);
+            if (await r.ReadAsync(ct))
+            {
+                if (r.GetString(1) != "en_stock")
+                    throw new RegleMetierException("Cette boîte n’est pas en stock (vendue, rendue ou sortie) : mettez-la de côté et signalez-la.");
+                return r.GetInt64(0);
+            }
+        }
+        // Data Matrix sans boîte connue : GTIN, numéro de lot et péremption lue ; plusieurs lots possibles : saisie à la main
+        if (dm.Lot is null) return null;
         await using var lotDm = db.CreateCommand("""
             SELECT l.id FROM lot l JOIN produit p ON p.id = l.produit_id
             WHERE (p.code_barre = $1 OR (length($1) = 14 AND left($1, 1) = '0' AND p.code_barre = substr($1, 2)))
-              AND upper(l.numero_lot) = upper($2)
-            ORDER BY l.quantite_disponible DESC, l.id LIMIT 1
+              AND upper(l.numero_lot) = upper($2) AND ($3::date IS NULL OR l.date_peremption = $3)
+            ORDER BY l.id LIMIT 2
             """);
         lotDm.Parameters.AddWithValue(dm.Gtin);
         lotDm.Parameters.AddWithValue(dm.Lot);
-        return await lotDm.ExecuteScalarAsync(ct) as long?;
+        lotDm.Parameters.Add(new NpgsqlParameter { Value = (object?)dm.Peremption ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Date });
+        var lots = new List<long>();
+        await using (var r = await lotDm.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct)) lots.Add(r.GetInt64(0));
+        return lots.Count == 1 ? lots[0] : null;
     }
 
     public async Task TerminerAsync(long id, IReadOnlyList<DecisionLigne> decisions, long utilisateurId, JournalDansTransaction? journal = null, CancellationToken ct = default)

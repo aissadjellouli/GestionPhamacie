@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Pharma.Application.Administration;
 using Pharma.Application.Commun;
 using Pharma.Application.Offre;
 using Pharma.Application.Securite;
@@ -525,6 +526,82 @@ public class OffreTests
         var (d1, o1, g1, _) = Banc();
         await g1.SaisirAsync(1, Code(postes: 8));
         Assert.Equal(8, await o1.MaximumPostesAsync());
+    }
+
+    [Fact]
+    public async Task Revue53_NIF_reserve_au_titulaire_et_refuse_s_il_ne_correspond_plus_a_l_activation()
+    {
+        var (d, o, g, _) = Banc();
+        await g.SaisirAsync(1, Code());
+        var pharmacie = new PharmacieEnMemoire();
+        await pharmacie.EnregistrerAsync(new IdentitePharmacie("P", null, null, null, Nif, null, "fr"));
+        IdentitePharmacie Avec(string nif) => new("P", null, null, null, nif, null, "fr");
+
+        // Employé avec admin.parametres, pas titulaire : refus
+        await Assert.ThrowsAsync<DroitRefuseException>(() =>
+            new ModifierPharmacie(pharmacie, new JournalEspion(), new DroitsFactices("admin.parametres"), o).ExecuterAsync(Avec("999999999"), 2));
+        // Titulaire, NIF différent de l'activation signée : refus sur le champ « nif », rien n'est enregistré
+        var titulaire = new ModifierPharmacie(pharmacie, new JournalEspion(), new DroitsFactices { Titulaire = true }, o);
+        Assert.Equal("nif", (await Assert.ThrowsAsync<RegleMetierException>(() => titulaire.ExecuterAsync(Avec("999999999"), 1))).Champ);
+        Assert.Equal(Nif, pharmacie.Identite.Nif);
+        // Même NIF autrement écrit (espaces, tirets) : accepté
+        await titulaire.ExecuterAsync(Avec("0001 1600-1234567"), 1);
+        Assert.Equal("0001 1600-1234567", pharmacie.Identite.Nif);
+    }
+
+    /// <summary>Revue n° 49 : fichier hors base avec constatations et plus grande signature vue.</summary>
+    private sealed class PlancherHorsBase : IDatePlancherFichier
+    {
+        public Dictionary<string, DateTime> Constatations { get; } = [];
+        public DateTime? SignatureMax { get; set; }
+        public DateTime? Lire() => null;
+        public void Ecrire(DateTime utc) { }
+        public DateTime? LireCentrale() => null;
+        public void NoterCentrale(DateTime utc) { }
+        public DateTime? LireConstatation(string empreinteCode) => Constatations.TryGetValue(empreinteCode, out var d) ? d : null;
+        public void NoterConstatation(string empreinteCode, DateTime utc) => Constatations.TryAdd(empreinteCode, utc);
+        public void OublierConstatation(string empreinteCode) => Constatations.Remove(empreinteCode);
+        public DateTime? LireSignatureMax() => SignatureMax;
+        public void NoterSignatureMax(DateTime utc) => SignatureMax = utc;
+    }
+
+    [Fact]
+    public async Task Revue49_refusee_le_remis_a_null_en_base_ne_rouvre_pas_la_grace()
+    {
+        var (d, _, g, _) = Banc();
+        await g.SaisirAsync(1, Code(postes: 5, packs: ["A", "D"], serveurs: [ServeurLocal.Empreinte]));
+        var autrePc = new CleServeurFactice();
+        var h = new HorlogeFixe(Aujourdhui);
+        var fichier = new PlancherHorsBase();
+        // Première constatation il y a 16 jours, gardée hors base ; la base a été remise à NULL
+        fichier.Constatations[OffreCourante.EmpreinteCode(d.Lignes[0].Code)] = Midi(Aujourdhui.AddDays(-16));
+        d.Lignes[0] = d.Lignes[0] with { RefuseeLeUtc = null };
+        var e = await new OffreCourante(d, h, [Publique], cleServeur: autrePc, plancher: fichier).LireAsync();
+        Assert.Equal((EtatsOffre.Base, 2), (e.Etat, e.Postes));
+
+        // Sans rien hors base : la constatation du jour est notée dans le fichier (grâce ouverte, comptée depuis aujourd'hui)
+        var neuf = new PlancherHorsBase();
+        Assert.Equal(EtatsOffre.Grace, (await new OffreCourante(d, h, [Publique], cleServeur: autrePc, plancher: neuf).LireAsync()).Etat);
+        Assert.Single(neuf.Constatations);
+    }
+
+    [Fact]
+    public async Task Revue49_le_code_le_plus_recent_efface_de_la_base_ne_rend_pas_la_main_a_un_plus_ancien()
+    {
+        var (d, _, g, _) = Banc();
+        await g.SaisirAsync(1, Code(postes: 10, packs: ["A", "B", "C", "D"], emise: new DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc), transition: true,
+            fin: Aujourdhui.AddDays(200)));
+        await g.SaisirAsync(1, Code(postes: 5, packs: ["A", "D"], serveurs: [ServeurLocal.Empreinte]));
+        var h = new HorlogeFixe(Aujourdhui);
+        var fichier = new PlancherHorsBase();
+        Assert.Equal(5, (await new OffreCourante(d, h, [Publique], cleServeur: ServeurLocal, plancher: fichier).LireAsync()).Postes);
+        Assert.NotNull(fichier.SignatureMax);
+
+        // DELETE du code le plus récent : l'ancien code (version 1, 10 postes) n'est pas repris
+        d.Lignes.RemoveAt(d.Lignes.FindIndex(l => l.EmiseLeUtc == d.Lignes.Max(x => x.EmiseLeUtc)));
+        var apres = await new OffreCourante(d, h, [Publique], cleServeur: ServeurLocal, plancher: fichier).LireAsync();
+        Assert.Equal((EtatsOffre.Base, 2), (apres.Etat, apres.Postes));
+        Assert.Contains("n’est plus dans la base", apres.Alerte);
     }
 
     private sealed class PlancherFactice : IDatePlancherFichier

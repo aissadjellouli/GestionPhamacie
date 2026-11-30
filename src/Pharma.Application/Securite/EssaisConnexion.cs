@@ -7,7 +7,8 @@ namespace Pharma.Application.Securite;
 /// pharmacie ; un redémarrage de l'API remet les compteurs à zéro). Même règle que le code comptoir : après
 /// <see cref="EssaisMax"/> mots de passe faux, l'identifiant est bloqué quelques minutes.
 /// </summary>
-public sealed class EssaisConnexion
+/// <param name="essaisMax">Essais avant blocage (revue n° 51 : plafond global du super admin, plus haut que la règle par identifiant).</param>
+public sealed class EssaisConnexion(int essaisMax = EssaisConnexion.EssaisMax)
 {
     public const int EssaisMax = 5;
     public static readonly TimeSpan Blocage = TimeSpan.FromMinutes(5);
@@ -50,12 +51,15 @@ public sealed class EssaisConnexion
             {
                 // Blocage terminé ou compteur ancien : on repart de un
                 var essais = e.BloqueJusqu is not null || maintenantUtc - e.DernierEssai > Oubli ? 1 : e.Essais + 1;
-                return new Etat(essais, maintenantUtc, essais >= EssaisMax ? maintenantUtc + Blocage : null);
+                return new Etat(essais, maintenantUtc, essais >= essaisMax ? maintenantUtc + Blocage : null);
             });
         return etat.BloqueJusqu is not null;
     }
 
     public void NoterSucces(string identifiant) => _etats.TryRemove(identifiant, out _);
+
+    /// <summary>Revue n° 51 : déblocage demandé sur le PC serveur (console) : tous les compteurs et blocages sont oubliés.</summary>
+    public void Vider() => _etats.Clear();
 
     /// <summary>Nombre d'identifiants suivis (tests).</summary>
     public int Nombre => _etats.Count;

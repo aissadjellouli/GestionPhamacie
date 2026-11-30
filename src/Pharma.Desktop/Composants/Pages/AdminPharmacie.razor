@@ -49,10 +49,10 @@
                 <div class="tuiles" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px">
                     <div class="champ"><label for="ph-nom">Nom de la pharmacie</label><input id="ph-nom" type="text" @bind="saisie.Nom" /></div>
                     <div class="champ"><label for="ph-tit">Pharmacien titulaire</label><input id="ph-tit" type="text" @bind="saisie.Titulaire" /></div>
-                    <div class="champ"><label for="ph-adr">Adresse</label><input id="ph-adr" type="text" @bind="saisie.Adresse" placeholder="Adresse, commune, wilaya" /></div>
+                    <div class="champ"><label for="ph-adr">Adresse</label><input id="ph-adr" type="text" data-champ="adresse" maxlength="1000" @bind="saisie.Adresse" placeholder="Adresse, commune, wilaya" /></div>
                     <div class="champ"><label for="ph-tel">Téléphone</label><input id="ph-tel" type="tel" @bind="saisie.Telephone" /></div>
                     <div class="champ"><label for="ph-rc">RC (registre du commerce)</label><input id="ph-rc" type="text" @bind="saisie.Rc" /></div>
-                    <div class="champ"><label for="ph-nif">NIF</label><input id="ph-nif" type="text" @bind="saisie.Nif" /></div>
+                    <div class="champ"><label for="ph-nif">NIF</label><input id="ph-nif" type="text" data-champ="nif" title="Lié au code d’activation de l’offre : modifiable par le titulaire seulement" @bind="saisie.Nif" /></div>
                     <div class="champ"><label for="ph-nis">NIS</label><input id="ph-nis" type="text" @bind="saisie.Nis" /></div>
                     <div class="champ"><label for="ph-ai">Article d’imposition (AI)</label><input id="ph-ai" type="text" @bind="saisie.ArticleImposition" /></div>
                     <div class="champ"><label for="ph-chifa">N° officine et centre payeur Chifa</label><input id="ph-chifa" type="text" @bind="saisie.ChifaOfficine" /></div>

@@ -190,7 +190,9 @@ public sealed class SignatureInterServeurs
     /// <summary>Null = annonce authentique et neuve (son nonce est alors retenu). Même ordre que <see cref="VerifierRequete"/> : format, fenêtre, signature, puis cache.</summary>
     public RefusSignature? VerifierRelais(string methode, string cheminEtRequete, EnTetesRelaisRecus e)
     {
-        if (!NomValide(e.Poste) || string.IsNullOrEmpty(e.Origine) || e.Origine.Length > LongueurOrigineMax || e.Origine.Any(char.IsControl)
+        // Revue n° 97 : le poste est signé sous sa forme encodée URL (jusqu'à 900 caractères pour 100 caractères en clair) : contrôlé comme
+        // l'en-tête X-Pharma-Poste (NomPoste.DepuisEnTete), plus avec la borne des noms de serveur (un nom arabe relayé perdait son origine)
+        if (NomPoste.DepuisEnTete(e.Poste) is null || e.Poste!.Any(char.IsControl) || string.IsNullOrEmpty(e.Origine) || e.Origine.Length > LongueurOrigineMax || e.Origine.Any(char.IsControl)
             || !FormatValide(new EnTetesRecus(e.Serveur, e.Horodatage, e.Nonce, e.Signature), out var horodatage)) return RefusSignature.EnTetesInvalides;
         if (!DansLaFenetre(horodatage)) return RefusSignature.HorodatageHorsFenetre;
         var attendu = Signer(ChaineRelais(methode, cheminEtRequete, e.Poste!, e.Origine, e.Horodatage!, e.Nonce!, e.Serveur!));

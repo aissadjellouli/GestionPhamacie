@@ -18,9 +18,16 @@ public static class InstallationPostgres
             .FirstOrDefault();
     }
 
-    /// <summary>« 16 » ou « 17.2 » : tous les caractères non numériques deviennent 0 (comme le script d'origine), puis nombre.</summary>
-    public static long NumeroVersion(string nom) =>
-        long.TryParse(Regex.Replace(nom, @"\D", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
+    /// <summary>
+    /// « 16 », « 17.2 », « 9.6 » : version majeure d'abord, puis mineure (majeure × 1000 + mineure). Revue : « 9.6 » devenait 906 et passait
+    /// devant « 18 », les outils prenaient alors un ancien PostgreSQL installé à côté.
+    /// </summary>
+    public static long NumeroVersion(string nom)
+    {
+        var parties = nom.Split('.');
+        static long Nombre(string s) => long.TryParse(Regex.Replace(s, @"\D", ""), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
+        return Nombre(parties[0]) * 1000 + (parties.Length > 1 ? Math.Min(Nombre(parties[1]), 999) : 0);
+    }
 
     /// <summary>Dossier d'un programme trouvé dans le PATH, ou null.</summary>
     public static string? DansPath(ISysteme systeme, string exe) =>
@@ -117,6 +124,20 @@ public sealed class OutilsPostgres(ContexteOutil contexte)
         var r = await LancerAsync(Psql, compte, a, entree, ct);
         if (r.Code != 0 && !tolerant) throw new ExceptionOutil($"psql a échoué (compte {compte}, base {baseNom}) :\n{r.Texte}");
         return r;
+    }
+
+    /// <summary>
+    /// Revue n° 110 : valeurs passées en variables psql (« \set » sur l'entrée standard, :'nom' dans le SQL), jamais collées dans le texte
+    /// de la requête (même schéma que basculer-pc-secours).
+    /// </summary>
+    public static string EntreeAvecVariables(string sql, IReadOnlyDictionary<string, string> variables) =>
+        string.Join("\n", [.. variables.Select(kv => $"\\set {kv.Key} '" + kv.Value.Replace("\\", "\\\\").Replace("'", "''") + "'"), sql]);
+
+    /// <summary>Valeur unique renvoyée par une requête paramétrée par des variables psql (:'nom'), nettoyée.</summary>
+    public async Task<string> ScalaireAsync(string compte, string baseNom, string sql, IReadOnlyDictionary<string, string> variables, CancellationToken ct)
+    {
+        var r = await PsqlAsync(compte, baseNom, ["-tA", "-f", "-"], ct, entree: EntreeAvecVariables(sql, variables));
+        return string.Join("\n", r.Valeurs.Where(v => v != "")).Trim();
     }
 
     /// <summary>Valeur unique renvoyée par une requête (psql -tA), nettoyée.</summary>

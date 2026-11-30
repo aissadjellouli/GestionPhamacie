@@ -105,7 +105,7 @@ public static class Rubriques
     public static string Afficher(string colonne, object? valeur) => valeur switch
     {
         null => "—",
-        DateTime d => (d.Kind == DateTimeKind.Utc ? d.ToLocalTime() : d).ToString(colonne == "jour" ? "dd/MM/yyyy" : "dd/MM/yyyy HH:mm", CultureInfo.GetCultureInfo("fr-FR")),
+        DateTime d => HeureAlger.Ecran(d).ToString(colonne == "jour" ? "dd/MM/yyyy" : "dd/MM/yyyy HH:mm", CultureInfo.GetCultureInfo("fr-FR")),
         DateOnly j => j.ToString("dd/MM/yyyy", CultureInfo.GetCultureInfo("fr-FR")),
         bool b => b ? "oui" : "non",
         int n when colonne == "chargement" => "n° " + n.ToString(CultureInfo.GetCultureInfo("fr-FR")),

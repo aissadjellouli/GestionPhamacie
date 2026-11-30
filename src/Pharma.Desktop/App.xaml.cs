@@ -69,6 +69,7 @@ public partial class App : Application
         services.AddSingleton(reglages);
         services.AddSingleton(session);
         services.AddSingleton(panier);
+        services.AddSingleton<SaisieGardee<MiseEnAttenteReceptionRequete>>();   // revue n° 81 : réception gardée en mémoire à la fermeture de session
         services.AddSingleton(adresseCourante);
         services.AddSingleton(vigie);
         services.AddSingleton<IBasculePoste>(vigie);

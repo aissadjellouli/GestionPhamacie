@@ -40,7 +40,16 @@ public sealed class AlertesTitulaireSelonOffre(IAlertesTitulaire alertes, IPacks
     public Task SynchronisationAsync(string objet, string detail, string sms, CancellationToken ct = default) => alertes.SynchronisationAsync(objet, detail, sms, ct);
     public Task ReglagesImposesAsync(IReadOnlyList<Reglages.ReglageImpose> tables, CancellationToken ct = default) => alertes.ReglagesImposesAsync(tables, ct);
     public Task SecondServeurAsync(string objet, string detail, string sms, CancellationToken ct = default) => alertes.SecondServeurAsync(objet, detail, sms, ct);
+    public Task<int> SecondServeurMisEnFileAsync(string objet, string detail, string sms, CancellationToken ct = default) =>
+        alertes.SecondServeurMisEnFileAsync(objet, detail, sms, ct);
     public Task<int> OffreAsync(string objet, string detail, string sms, CancellationToken ct = default) => alertes.OffreAsync(objet, detail, sms, ct);
     // Pharmacies de garde : ouvert à toutes les officines, quel que soit le pack (décision Q14)
     public Task<int> GardeAsync(string objet, string detail, CancellationToken ct = default) => alertes.GardeAsync(objet, detail, ct);
+
+    // Revue : ces deux alertes n'étaient pas relayées (implémentation par défaut de l'interface : 0, rien ne partait)
+    // « Avant saison » : commandes saisonnières, pack C (offre-et-options.md)
+    public async Task<int> SaisonAsync(string objet, string detail, CancellationToken ct = default) =>
+        await packs.InclusAsync(PacksOffre.Achats, ct) ? await alertes.SaisonAsync(objet, detail, ct) : 0;
+    // Départ d'un réseau d'officines : toujours
+    public Task<int> ReseauQuitteAsync(string objet, string detail, CancellationToken ct = default) => alertes.ReseauQuitteAsync(objet, detail, ct);
 }

@@ -5,14 +5,17 @@ using Pharma.Domain.Securite;
 
 namespace Pharma.Application.Stock;
 
-/// <summary>Lot en stock, tel qu'on le propose à la sortie (périmé ou cassé).</summary>
+/// <summary>Lot en stock, tel qu'on le propose à la sortie (périmé ou cassé). BoitesIdentifiees : boîtes du lot en stock suivies à la boîte
+/// (étiquette interne ou n° de série Data Matrix).</summary>
 public sealed record LotEnStock(long LotId, long ProduitId, string Produit, string NumeroLot, DateOnly DatePeremption, int Quantite, bool Bloque,
-    bool SousRegistre);
+    bool SousRegistre, int BoitesIdentifiees = 0);
 
 /// <summary>Sortie de stock : boîtes périmées ou cassées retirées de la vente et détruites (registre des psychotropes tenu par la base).</summary>
 /// <param name="Journal">Entrée du journal à écrire dans la transaction, d'après le nombre de boîtes détruites.</param>
+/// <param name="Boites">Revue n° 33 : boîtes identifiées scannées (sortie partielle d'un lot suivi à la boîte) : seules celles-ci sortent ;
+/// null : sortie de tout le lot, ses boîtes identifiées sortent toutes.</param>
 public sealed record SortieStockAEcrire(long LotId, int Quantite, string Motif, string Reference, long UtilisateurId,
-    Func<int, JournalDansTransaction>? Journal = null);
+    Func<int, JournalDansTransaction>? Journal = null, IReadOnlyList<long>? Boites = null);
 
 public interface ISortiesStock
 {
@@ -20,6 +23,9 @@ public interface ISortiesStock
     Task<LotEnStock?> LotAsync(long lotId, CancellationToken ct = default);
     /// <summary>Lot, mouvement de stock, boîtes détruites, en une transaction ; renvoie le nombre de boîtes identifiées détruites.</summary>
     Task<int> SortirAsync(SortieStockAEcrire s, CancellationToken ct = default);
+    /// <summary>Boîtes identifiées du lot encore en stock (code : étiquette interne, sinon n° de série).</summary>
+    Task<IReadOnlyList<Achats.BoiteEnStock>> BoitesEnStockAsync(long lotId, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<Achats.BoiteEnStock>>([]);
 }
 
 public sealed class ListerLotsEnStock(ISortiesStock sorties)
@@ -43,7 +49,40 @@ public sealed class DeclarerSortieStock(ISortiesStock sorties, IPermissionServic
     /// <summary>echantillon : échantillon ou gratuité donné (à qui et pourquoi, obligatoire) ; jamais un produit sous registre.</summary>
     public static readonly string[] Motifs = ["perime", "casse", "echantillon"];
 
-    public async Task<int> ExecuterAsync(long lotId, int quantite, string? motif, string? commentaire, long utilisateurId, CancellationToken ct = default)
+    /// <summary>
+    /// Revue n° 33 (validé par le titulaire le 2026-11-30) : sortie partielle d'un lot suivi à la boîte (casse, don, périmé) : les boîtes
+    /// identifiées sorties sont scannées, comme au retour fournisseur ; au moins autant que de boîtes sorties au-delà des boîtes sans
+    /// identité du lot. Rend les identifiants des boîtes scannées (null : sortie de tout le lot, aucun scan exigé).
+    /// </summary>
+    public static IReadOnlyList<long>? BoitesScannees(LotEnStock lot, int quantite, IReadOnlyList<string>? codes, IReadOnlyList<Achats.BoiteEnStock> enStock)
+    {
+        var lus = (codes ?? []).Select(c => c?.Trim() ?? "").Where(c => c.Length > 0).ToList();
+        if (quantite >= lot.Quantite && lus.Count == 0) return null;
+        if (lus.Distinct().Count() != lus.Count)
+            throw new RegleMetierException($"Lot {lot.NumeroLot} : une même boîte a été scannée deux fois.", "boites_sortie");
+        var ids = new List<long>();
+        foreach (var code in lus)
+        {
+            // Étiquette interne ou n° de série ; un Data Matrix complet est lu pour son n° de série
+            var serie = Gs1DataMatrix.TryParse(code, out var dm) && dm?.NumeroSerie is { Length: > 0 } s ? s : null;
+            var boite = enStock.FirstOrDefault(b => b.Code == code) ?? (serie is null ? null : enStock.FirstOrDefault(b => b.Code == serie))
+                ?? throw new RegleMetierException($"La boîte {code} n’est pas en stock dans le lot {lot.NumeroLot}.", "boites_sortie");
+            if (ids.Contains(boite.Id)) throw new RegleMetierException($"Lot {lot.NumeroLot} : une même boîte a été scannée deux fois.", "boites_sortie");
+            ids.Add(boite.Id);
+        }
+        var sansIdentite = Math.Max(0, lot.Quantite - enStock.Count);
+        var aScanner = Math.Max(0, quantite - sansIdentite);
+        if (ids.Count > quantite)
+            throw new RegleMetierException($"Lot {lot.NumeroLot} : {ids.Count} boîtes scannées pour {quantite} à sortir.", "boites_sortie");
+        if (ids.Count < aScanner)
+            throw new RegleMetierException(
+                $"Lot {lot.NumeroLot} : boîtes suivies une à une, scannez au moins {aScanner} boîte(s) sortie(s) ({ids.Count} scannée(s)) : jamais une autre boîte du lot à sa place.",
+                "boites_sortie");
+        return ids;
+    }
+
+    public async Task<int> ExecuterAsync(long lotId, int quantite, string? motif, string? commentaire, long utilisateurId, CancellationToken ct = default,
+        IReadOnlyList<string>? codesBoites = null)
     {
         var m = motif?.Trim().ToLowerInvariant();
         if (m is null || !Motifs.Contains(m)) throw new RegleMetierException("Choisissez le motif : périmé, cassé, ou échantillon.", "motif_sortie");
@@ -65,6 +104,8 @@ public sealed class DeclarerSortieStock(ISortiesStock sorties, IPermissionServic
         if (m == "echantillon" && RefusDon(lot.Produit, lot.NumeroLot, lot.Bloque, lot.DatePeremption <= (horloge?.Aujourdhui ?? DateOnly.FromDateTime(DateTime.Today))) is { } refus)
             throw new RegleMetierException(refus, "motif_sortie");
 
+        var boitesScannees = BoitesScannees(lot, quantite, codesBoites, await sorties.BoitesEnStockAsync(lotId, ct));
+
         var reference = (m switch { "perime" => "Périmé", "casse" => "Cassé", _ => "Don" }) + (texte is null ? "" : " : " + texte);
         // Journal écrit dans la transaction de la sortie (même connexion), pas après coup
         var detruites = await sorties.SortirAsync(new SortieStockAEcrire(lotId, quantite, m, reference, utilisateurId,
@@ -72,8 +113,8 @@ public sealed class DeclarerSortieStock(ISortiesStock sorties, IPermissionServic
                 new Dictionary<string, object?>
                 {
                     ["produit"] = lot.Produit, ["lot"] = lot.NumeroLot, ["quantite"] = quantite, ["motif"] = m, ["commentaire"] = texte,
-                    ["boites_detruites"] = boites
-                }, permission)), ct);
+                    ["boites_detruites"] = boites, ["boites_scannees"] = boitesScannees?.Count
+                }, permission), boitesScannees), ct);
         // Surveillance : casses et échantillons par employé (anomalies au titulaire)
         if (m != "perime" && surveillance is not null) await surveillance.ExecuterAsync(ct);
         return detruites;

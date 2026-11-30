@@ -42,15 +42,38 @@ public sealed class RemettreEnSecond : CommandeOutil
         var confirmation = c.Saisie.DemanderTexte($"Ce PC redevient 2e serveur : sa base actuelle est mise de côté ({ancien}) et remplacée par la copie de {nouveau}. Taper OUI");
         if (confirmation != "OUI") { c.Sortie.EcrireLigne("Abandon : rien n'a été modifié."); return 0; }
 
+        // Revue n° 100 : contrôles AVANT toute étape destructrice (rien n'est arrêté ni déplacé si l'un échoue) : mot de passe de réplication et
+        // connexion de réplication au nouveau principal (IDENTIFY_SYSTEM)
+        var mdpRepl = c.Saisie.DemanderSecret($"Mot de passe du rôle {roleRepl}");
+        try { await new PsqlSecond(c, pgBin, nouveau, port, roleRepl, "replication=true dbname=postgres", mdpRepl).ValeurAsync("IDENTIFY_SYSTEM", ct, null, mdpRepl); }
+        catch (ExceptionOutil)
+        {
+            throw new ExceptionOutil($"Connexion de réplication à {nouveau} impossible avec le rôle {roleRepl} (mot de passe, pg_hba.conf du nouveau principal : preparer-principal.ps1). "
+                + "Rien n'a été arrêté ni déplacé.");
+        }
+
         if (await ServicesWindows.EtatAsync(c, serviceApi, ct) is not null)
         {
             await ServicesWindows.ArreterSiPresentAsync(c, serviceApi, ct);
             await ServicesWindows.ConfigurerRelanceAsync(c, serviceApi, ct);
         }
         await ServicesWindows.ArreterAsync(c, servicePg, ct);
-        if (Directory.Exists(dossierDonnees)) { Directory.Move(dossierDonnees, ancien); c.Sortie.EcrireLigne($"Ancienne base gardée : {ancien}"); }
+        // Revue n° 100 : l'attente de l'arrêt ne lève rien au bout de 30 s : l'état est contrôlé avant de déplacer le dossier
+        var etatPg = await ServicesWindows.EtatAsync(c, servicePg, ct);
+        if (etatPg is not null && etatPg != "Stopped")
+            throw new ExceptionOutil($"Le service {servicePg} n'est pas arrêté (état : {etatPg}) : dossier de données non déplacé. Arrêtez-le, puis relancez.");
+        if (Directory.Exists(dossierDonnees))
+        {
+            try { Directory.Move(dossierDonnees, ancien); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Dossier intact : PostgreSQL est redémarré sur l'ancienne base, comme avant la commande
+                await ServicesWindows.DemarrerEtAttendreAsync(c, servicePg, ct);
+                throw new ExceptionOutil($"Dossier de données {dossierDonnees} non déplacé ({e.Message}) : rien n'a été remplacé, PostgreSQL redémarré sur la base actuelle.");
+            }
+            c.Sortie.EcrireLigne($"Ancienne base gardée : {ancien}");
+        }
 
-        var mdpRepl = c.Saisie.DemanderSecret($"Mot de passe du rôle {roleRepl}");
         if (await OutilsSecondServeur.BaseBackupAsync(c, pgBin, nouveau, port, roleRepl, dossierDonnees, slot, mdpRepl, ct) != 0)
             throw new ExceptionOutil($"pg_basebackup a échoué (slot {slot} créé sur le nouveau principal ? preparer-principal.ps1). Ancienne base : {ancien}.");
         // Nom de la copie (réplication synchrone des ventes, factures et registre) : pg_basebackup -R ne l'écrit pas

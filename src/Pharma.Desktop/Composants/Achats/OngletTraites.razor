@@ -180,9 +180,14 @@
         }
     }
 
+    // Revue n° 85 : seule la réponse de la dernière demande s'affiche (recherche à la frappe)
+    private int demandeListe;
+
     private async Task ChargerAsync(int numero, int nouvelleTaille)
     {
+        var demande = ++demandeListe;
         var (t, e) = await Api.TraitesAPayerAsync(fEtat, fTexte.Trim() == "" ? null : fTexte.Trim(), numero, nouvelleTaille);
+        if (demande != demandeListe) return;
         if (e is not null) { erreur = e; return; }
         traites = t;
         (page, taille) = (t!.Traites.Numero, t.Traites.Taille);

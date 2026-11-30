@@ -111,11 +111,16 @@
         NumeroOrdre = m.NumeroOrdre, CodeCnas = m.CodeCnas, Wilaya = m.Wilaya
     }, null, null);
 
+    // Revue n° 85 : seule la réponse de la dernière demande s'affiche (recherche à la frappe)
+    private int demandeRecherche;
+
     private async Task ChercherAsync()
     {
-        if (sansWilaya) { (medecins, erreur) = await Api.MedecinsSansWilayaAsync(recherche.Trim()); return; }
-        if (recherche.Trim().Length < 2) { medecins = []; return; }
-        (medecins, erreur) = await Api.RechercherMedecinsAsync(recherche.Trim());
+        var demande = ++demandeRecherche;
+        if (!sansWilaya && recherche.Trim().Length < 2) { medecins = []; return; }
+        var (liste, err) = sansWilaya ? await Api.MedecinsSansWilayaAsync(recherche.Trim()) : await Api.RechercherMedecinsAsync(recherche.Trim());
+        if (demande != demandeRecherche) return;
+        (medecins, erreur) = (liste, err);
     }
 
     private async Task EnregistrerAsync()

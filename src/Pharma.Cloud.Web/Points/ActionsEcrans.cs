@@ -243,6 +243,7 @@ public static class Messages
         ["gardeimport_organisme"] = "Organisme invalide : de 2 à 200 caractères (DSP, conseil de l'Ordre…), sans balise (< >).",
         ["gardeimport_format"] = "Fichier illisible : une liste de gardes est attendue.",
         ["gardeimport_vide"] = "Fichier vide : une ligne d'en-tête, puis une ligne par garde.",
+        ["gardeimport_aucune_valide"] = "Aucune ligne valide à publier : rejetez la liste (chaque ligne refusée garde son motif).",
         ["gardeimport_trop"] = "Trop de lignes : 2 000 au plus par fichier.",
         ["gardeimport_trop_de_lignes"] = "Trop de lignes : 2 000 au plus par fichier.",
         ["gardeimport_taille"] = "Fichier trop gros : 512 Ko au plus.",
@@ -272,7 +273,7 @@ public static class Messages
     /// Statuts d'un code de confirmation refusé par la base (script central 065 : « autre_action » en plus), qui ont leur propre message
     /// (clé de <see cref="Erreurs"/> du même nom) dans les écrans qui n'ont pas de message propre au statut.
     /// </summary>
-    public static bool EstStatutCode(string? statut) => statut is "faux" or "autre_action" or "expire" or "epuise" or "aucun";
+    public static bool EstStatutCode([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? statut) => statut is "faux" or "autre_action" or "expire" or "epuise" or "aucun";
 
     /// <summary>Script central 040 : statut d'une ligne d'un fichier d'import, affiché dans l'aperçu (et par la console).</summary>
     public static readonly IReadOnlyDictionary<string, string> LignesImport = Pharma.Shared.ImportComptesCsv.LibellesStatuts;
@@ -763,6 +764,8 @@ public static class ActionsEcrans
         g.MapPost("/creer-officine", async ([FromForm] string? code, [FromForm] string? motif, [FromForm] string? libelle, [FromForm] string? confirmation,
             [FromForm] string? serveur, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes, EpinglageAutorite autorite, CodesAffiches affiches) =>
         {
+            // Revue n° 108 : comme les autres actions de l'éditeur, le rôle est revérifié ici (en plus du contrôle d'accès et de la base)
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
             if (autorite.Empreinte() is not { } epinglage) return Results.Redirect("/officines/nouvelle?erreur=autorite");
             var (activation, empreinte) = CodeActivation(epinglage);
             var srv = serveur ?? "principal";
@@ -771,12 +774,13 @@ public static class ActionsEcrans
             if (statut != "ok" || officine is null) return Results.Redirect($"/officines/nouvelle?erreur={Cle(statut)}");
             var reference = affiches.Garder(ctx.Session()!.Id, officine.Value, srv, activation);
             return Results.Redirect($"/officines/{officine}/code-affiche?ref={reference}");
-        });
+        }).RequireRateLimiting("code");
 
         g.MapPost("/officines/{officine:guid}/nouveau-code", async (Guid officine, [FromForm] string? code, [FromForm] string? motif,
             [FromForm] string? confirmation, [FromForm] string? serveur, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes,
             EpinglageAutorite autorite, CodesAffiches affiches) =>
         {
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");   // revue n° 108
             var page = $"/officines/{officine}/nouveau-code";
             if (autorite.Empreinte() is not { } epinglage) return Results.Redirect($"{page}?erreur=autorite");
             var (activation, empreinte) = CodeActivation(epinglage);
@@ -786,28 +790,30 @@ public static class ActionsEcrans
             if (statut != "ok") return Results.Redirect($"{page}?serveur={srv}&erreur={Cle(statut)}");
             var reference = affiches.Garder(ctx.Session()!.Id, officine, srv, activation);
             return Results.Redirect($"/officines/{officine}/code-affiche?ref={reference}");
-        });
+        }).RequireRateLimiting("code");
 
         g.MapPost("/officines/{officine:guid}/revoquer-certificat", async (Guid officine, [FromForm] string? code, [FromForm] string? motif,
             [FromForm] string? empreinte, [FromForm] string? confirmation, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");   // revue n° 108
             var statut = await depot.RevoquerCertificatAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Editeur, code), motif, empreinte, confirmation,
                 ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"/officines/{officine}?rubrique=certificats&ok=certificat_revoque"
                 : $"/officines/{officine}/revoquer-certificat?empreinte={Uri.EscapeDataString(empreinte ?? "")}&erreur={Cle(statut)}");
-        });
+        }).RequireRateLimiting("code");
 
         g.MapPost("/officines/{officine:guid}/revoquer-serveur", async (Guid officine, [FromForm] string? code, [FromForm] string? motif,
             [FromForm] string? serveur, [FromForm] string? confirmation, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");   // revue n° 108
             var srv = serveur is "second" ? "second" : "principal";
             var statut = await depot.RevoquerServeurAsync(ctx.EmpreinteJeton()!, officine, codes.EmpreinteAction(ActionsCode.Editeur, code), motif, srv, confirmation,
                 ctx.RequestAborted);
             return Results.Redirect(statut == "ok"
                 ? $"/officines/{officine}?rubrique=certificats&ok=serveur_revoque"
                 : $"/officines/{officine}/revoquer-serveur?serveur={srv}&erreur={Cle(statut)}");
-        });
+        }).RequireRateLimiting("code");
 
         // Lot S7.6 : envoi des codes (réglage, e-mail d'essai) et contact des comptes, éditeur seulement
         ActionsEnvoiCodes.Mapper(g);

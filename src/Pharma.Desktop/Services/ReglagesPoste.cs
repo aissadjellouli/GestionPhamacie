@@ -66,16 +66,20 @@ public sealed class ReglagesPoste : IReglagesVigie
 
     public Valeurs Actuelles { get; private set; } = Lire();
 
+    /// <summary>Copie de l'avant-dernier enregistrement, relue si poste.json est illisible (coupure de courant pendant l'écriture).</summary>
+    private static string Secours => Fichier + ".precedent";
+
     private static Valeurs Lire()
     {
-        try
+        foreach (var f in new[] { Fichier, Secours })
         {
-            return File.Exists(Fichier) ? JsonSerializer.Deserialize<Valeurs>(File.ReadAllText(Fichier)) ?? new() : new();
+            try
+            {
+                if (File.Exists(f) && JsonSerializer.Deserialize<Valeurs>(File.ReadAllText(f)) is { } v) return v;
+            }
+            catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
         }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
-        {
-            return new();   // fichier illisible : réglages par défaut (variables d'environnement)
-        }
+        return new();   // fichiers absents ou illisibles : réglages par défaut (variables d'environnement)
     }
 
     /// <summary>Enregistre ; renvoie un message d'erreur lisible, ou null.</summary>
@@ -84,7 +88,13 @@ public sealed class ReglagesPoste : IReglagesVigie
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Fichier)!);
-            File.WriteAllText(Fichier, JsonSerializer.Serialize(v, new JsonSerializerOptions { WriteIndented = true }));
+            // Écriture atomique (revue) : fichier temporaire écrit jusqu'au disque, l'ancien gardé en secours, puis remplacement
+            var temporaire = Fichier + ".partiel";
+            using (var flux = new FileStream(temporaire, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            using (var ecrivain = new StreamWriter(flux))
+                ecrivain.Write(JsonSerializer.Serialize(v, new JsonSerializerOptions { WriteIndented = true }));
+            if (File.Exists(Fichier)) File.Copy(Fichier, Secours, overwrite: true);
+            File.Move(temporaire, Fichier, overwrite: true);
             Actuelles = v;
             return null;
         }

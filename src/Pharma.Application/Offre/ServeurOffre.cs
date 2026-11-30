@@ -118,6 +118,17 @@ public interface IDatePlancherFichier
     DateTime? LireVue() => null;
     /// <summary>Mémorise l'heure de l'horloge du serveur vue pendant un recul (même fichier, les autres dates ne sont pas touchées).</summary>
     void NoterVue(DateTime utc) { }
+
+    /// <summary>Revue n° 49 : première constatation « serveur non déclaré » gardée hors base, par empreinte du code ; null : jamais notée.</summary>
+    DateTime? LireConstatation(string empreinteCode) => null;
+    /// <summary>Note la première constatation de ce code (une date déjà notée n'est jamais avancée).</summary>
+    void NoterConstatation(string empreinteCode, DateTime utc) { }
+    /// <summary>Le code redevient valable : sa constatation est oubliée (un nouveau refus ouvrira un nouveau délai, correction du 2026-11-27 a).</summary>
+    void OublierConstatation(string empreinteCode) { }
+    /// <summary>Revue n° 49 : plus grande date de signature d'un code valable vue sur ce serveur ; null : jamais notée.</summary>
+    DateTime? LireSignatureMax() => null;
+    /// <summary>Mémorise la plus grande date de signature vue (jamais reculée).</summary>
+    void NoterSignatureMax(DateTime utc) { }
 }
 
 /// <summary>

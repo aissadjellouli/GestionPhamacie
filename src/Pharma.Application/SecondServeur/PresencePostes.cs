@@ -236,9 +236,11 @@ public sealed class SurveillerIsolement(IReleveServeurs releves, ICopieConnectee
         debut ??= maintenant;
         if (maintenant - debut < TimeSpan.FromSeconds(reglages.IsolementSecondes)) return IssueIsolement.EnAttente;
         var vusAu = VusParmi(connus, maintenant);
+        if (suivi.Ecart is not null) return IssueIsolement.Inactif;
+        // Alerte AVANT le verrou (comme Q10) : une fois la base en lecture seule, la mise en file de l'alerte échouerait (revue)
+        await AlerterAsync(alertes, connus.Count, vusAu, ct);
         if (!suivi.Ecarter(new EcartDetecte(maintenant, null, 0, 0, Isole: true))) return IssueIsolement.Inactif;
         debut = null;
-        await AlerterAsync(alertes, connus.Count, vusAu, ct);
         return IssueIsolement.Isole;
     }
 

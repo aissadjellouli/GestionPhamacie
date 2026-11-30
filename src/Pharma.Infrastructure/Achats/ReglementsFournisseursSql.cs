@@ -98,6 +98,9 @@ public sealed class ReglementsFournisseursSql(NpgsqlDataSource db) : IReglements
     {
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
+        // « Compléter avec le tiroir » : la part prise dans le tiroir y est, relue sous le verrou de la caisse (revue)
+        if (g.PartTiroir > 0 && g.SessionCaisseId is { } session)
+            await Pharma.Infrastructure.Caisse.TiroirSql.ExigerDansTiroirAsync(cx, tx, session, g.PartTiroir, ct);
         var id = await EcrireAsync(cx, tx, g, ct);
         await tx.CommitAsync(ct);
         return id;

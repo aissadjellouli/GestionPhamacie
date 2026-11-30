@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Options;
 using Pharma.Application.Ged;
 using Pharma.Application.SecondServeur;
 using Pharma.Application.Catalogue;
@@ -44,10 +45,17 @@ public static class DelaisRelais
 /// Refus (réponse standard 503 « serveur_en_veille », renvoyée par le barrage quand <see cref="TenterAsync"/> rend faux) : poste sans rapport « serveur 1 perdu »
 /// de moins de 45 s, verdict de la vigie autre que Relais, serveur 1 non joint, route non relayable. Aucune nouvelle tentative : une requête n'est envoyée qu'une fois.
 /// </summary>
-public sealed class RelaisVeille(IHttpClientFactory fabrique, SignatureInterServeurs? signature, IConfiguration config, ISituationRelais situation,
+public sealed class RelaisVeille(IHttpClientFactory fabrique, SignatureInterServeurs? signature, IOptions<ReglagesSecondServeur> reglages, ISituationRelais situation,
     AlerteRelaisPoste alerte, LimiteRelais limite, ILogger<RelaisVeille> journal) : IRelaisVeille
 {
     public const string NomClient = "relais";
+
+    /// <summary>Code du 502 : requête transmise au serveur 1, réponse perdue (issue inconnue, à traiter comme une panne par le poste).</summary>
+    public const string CodeIssueInconnue = "relais_issue_inconnue";
+
+    /// <summary>Vrai si la connexion au serveur 1 n'a jamais été établie : la requête n'est certainement pas partie.</summary>
+    public static bool RienParti(Exception e) =>
+        e is HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError };
 
     private static readonly HashSet<string> SautASaut = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -63,7 +71,7 @@ public sealed class RelaisVeille(IHttpClientFactory fabrique, SignatureInterServ
 
     public async Task<bool> TenterAsync(HttpContext ctx, CancellationToken ct)
     {
-        var @base = ReglagesInterServeurs.AdresseApiAutre(config);
+        var @base = ReglagesInterServeurs.AdresseApiAutre(reglages.Value);
         if (signature is null || @base is null) return false;   // un seul serveur (ou clé absente) : relais inactif
         var req = ctx.Request;
         if (!req.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) || BarrageServeurVeille.Permise(req.Path)) return false;
@@ -150,8 +158,17 @@ public sealed class RelaisVeille(IHttpClientFactory fabrique, SignatureInterServ
                 await Probleme(ctx, StatusCodes.Status504GatewayTimeout, "Délai dépassé", "Le serveur principal n'a pas répondu dans le délai prévu.", "relais_delai_depasse");
                 return true;
             }
+            // Connexion jamais établie : la requête n'est pas partie, réponse standard 503 « serveur_en_veille ». Sinon (connexion coupée
+            // après l'envoi) : le serveur 1 a peut-être enregistré l'écriture, le poste doit la traiter comme une panne (revue)
+            if (!RienParti(e))
+            {
+                journal.LogWarning("Relais : réponse du serveur 1 perdue après l'envoi ({Type})", e.GetType().Name);
+                await Probleme(ctx, StatusCodes.Status502BadGateway, "Issue inconnue",
+                    "La requête a été transmise au serveur principal mais sa réponse a été perdue : elle a peut-être été enregistrée.", CodeIssueInconnue);
+                return true;
+            }
             journal.LogWarning("Relais : serveur 1 non joint ({Type})", e.GetType().Name);
-            return false;   // rien n'est parti vers le poste : réponse standard 503 « serveur_en_veille »
+            return false;
         }
 
         using (reponse)
@@ -232,7 +249,7 @@ public static class RelaisServices
             sp.GetService<Pharma.Application.Commun.ITraceErreurs>()));
         services.AddSingleton(sp => new LimiteRelais(sp.GetRequiredService<Pharma.Application.Commun.IHorloge>()));
         services.AddSingleton<IRelaisVeille>(sp => new RelaisVeille(sp.GetRequiredService<IHttpClientFactory>(), sp.GetService<SignatureInterServeurs>(),
-            sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ISituationRelais>(), sp.GetRequiredService<AlerteRelaisPoste>(), sp.GetRequiredService<LimiteRelais>(),
+            sp.GetRequiredService<IOptions<ReglagesSecondServeur>>(), sp.GetRequiredService<ISituationRelais>(), sp.GetRequiredService<AlerteRelaisPoste>(), sp.GetRequiredService<LimiteRelais>(),
             sp.GetRequiredService<ILogger<RelaisVeille>>()));
         return services;
     }

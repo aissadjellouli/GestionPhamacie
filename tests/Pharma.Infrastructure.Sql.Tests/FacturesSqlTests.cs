@@ -58,6 +58,22 @@ public sealed class FacturesSqlTests(CopieSql copie, ITestOutputHelper sortie) :
     }
 
     [FactSql]
+    public async Task F5_remplacement_d_une_facture_rejetee_deja_reglee_en_partie_refuse_sans_rien_ecrire()
+    {
+        // Revue : le remplacement sortirait du suivi l'argent déjà encaissé et relancerait l'organisme pour le total
+        var (id, _, u) = await RejeteeAsync(100m, reglement: 40m);
+        var sql = new FacturesSql(copie.Source);
+        var jour = new DateOnly(2026, 6, 20);
+        var avant = await D.LireAsync<long>("SELECT count(*) FROM facture_client");
+
+        var refus = await Assert.ThrowsAsync<RegleMetierException>(() => sql.EmettreAsync(Correction(100m, u, jour), id, CancellationToken.None));
+
+        Assert.Equal(FacturesSql.MessageRemplacementPayee, refus.Message);
+        Assert.Equal(avant, await D.LireAsync<long>("SELECT count(*) FROM facture_client"));
+        Assert.Equal("rejetee", await D.LireAsync<string>("SELECT statut FROM facture_client WHERE id = @id", ("id", id)));
+    }
+
+    [FactSql]
     public async Task F2_correction_datee_d_une_autre_annee_que_le_numero_refusee()
     {
         var (id, numero, u) = await RejeteeAsync(100m, date: new DateOnly(2026, 6, 15));

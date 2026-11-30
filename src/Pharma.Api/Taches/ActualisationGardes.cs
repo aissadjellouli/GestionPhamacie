@@ -46,7 +46,7 @@ public sealed class ActualisationGardes(IServiceProvider services, ILogger<Actua
                     }
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Pharmacies de garde : lecture ou rappel impossible, nouvel essai plus tard");
             }

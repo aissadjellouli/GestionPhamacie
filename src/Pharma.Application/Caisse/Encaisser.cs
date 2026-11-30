@@ -64,7 +64,7 @@ public sealed record CommandeVente(
     string? VoletChifa = null, bool RemiseAdditionnee = false, Guid? CleEncaissement = null,
     IReadOnlyList<ChoixPrixChifa>? ChoixChifa = null, bool FactureeParChifa = false, string? NumeroFactureChifa = null,
     PersonneVente? RemisA = null, PersonneVente? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
-    decimal MontantAvoir = 0);
+    decimal MontantAvoir = 0, long? RepriseAttenteId = null);
 
 /// <summary>
 /// Volet Chifa, écart de prix d'au moins le seuil : choix du vendeur pour un produit (« aligne » : prix Chifa ; « garde » : notre prix,
@@ -118,7 +118,7 @@ public sealed record VenteAEnregistrer(
     Pharma.Domain.Ventes.QrChifa? VoletChifa = null, Guid? CleEncaissement = null, bool PeutDepasserPlafond = false,
     string CanalOrganisme = Caisse.CanalOrganisme.Logiciel, string? FactureChifa = null,
     PersonneVente? RemisA = null, PersonneVente? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
-    IReadOnlyList<JournalAEcrire>? Journaux = null);
+    IReadOnlyList<JournalAEcrire>? Journaux = null, long? RepriseAttenteId = null, string? Poste = null);
 
 /// <summary>
 /// Plafond de crédit revérifié dans la transaction d'encaissement (patient verrouillé, solde relu) : deux ventes à crédit simultanées
@@ -233,6 +233,7 @@ public sealed class Encaisser(
         // Action dédiée (CodeComptoir.ActionChoixPrixChifa) : accordable par code même sur une connexion par code comptoir
         var aLeDroit = droitPrix ?? (aChoisir && (await droits.APermissionAsync(utilisateurId, Permissions.PrixModifier, ct)
             || await droits.APermissionAsync(utilisateurId, CodeComptoir.ActionChoixPrixChifa, ct)));
+        var controles = new HashSet<long>();
         for (var i = 0; i < vente.Lignes.Count; i++)
         {
             var ligne = vente.Lignes[i];
@@ -251,7 +252,11 @@ public sealed class Encaisser(
             {
                 throw new DroitRefuseException(CodeComptoir.ActionChoixPrixChifa, "choisir le prix d’une ligne du volet Chifa", e.Message);
             }
-            if (exiger && demande?.PrixAttendu is { } attendu && attendu != prix)
+            // Prix attendu : celui que le poste montre, soit la PREMIÈRE ligne « à choisir » du produit (revue : un produit servi sur deux
+            // lots à prix différents, ou une ligne alignée d'office sous le seuil, ne doit pas faire refuser l'encaissement)
+            var premiereAChoisir = EcartPrixChifa.AChoisir(pc, notre, seuil) && !controles.Contains(produitId);
+            if (premiereAChoisir) controles.Add(produitId);
+            if (exiger && premiereAChoisir && demande?.PrixAttendu is { } attendu && attendu != prix)
                 throw new RegleMetierException(
                     $"{nom} : prix {attendu:N2} DA non conforme à la règle des écarts Chifa (prix Chifa {pc:N2} DA, notre prix {notre:N2} DA, prix applicable {prix:N2} DA). Rescannez le volet.",
                     "prix_chifa");
@@ -530,7 +535,8 @@ public sealed class Encaisser(
         {
             (id, numero) = await ventes.EnregistrerAsync(
                 new VenteAEnregistrer(vente, reglement, commande.Ordonnance, sousRegistre, credit, BoitesParLot(commande), volet,
-                    commande.CleEncaissement, peutDepasser, canal, factureChifa, remisA, pour, motifSansVolet?.Code, motifSansVolet?.Texte, journaux), ct);
+                    commande.CleEncaissement, peutDepasser, canal, factureChifa, remisA, pour, motifSansVolet?.Code, motifSansVolet?.Texte, journaux,
+                    commande.RepriseAttenteId, PosteCaisse.Exiger(poste)), ct);
         }
         catch (EncaissementDejaEnregistreException e)
         {

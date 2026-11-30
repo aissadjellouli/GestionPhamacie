@@ -130,6 +130,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 
 -- ---- 3. Recherche dans un réseau (062) : l'exception du réseau concerné s'applique à chaque officine ----
+-- Garde de rejeu (script 068) : cloud_poste_reseau_zone redéfinie par le script 068 (seules les officines qui détiennent le produit) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_zone' AND prosrc LIKE '%Script 068%') THEN
+        RAISE NOTICE 'cloud_poste_reseau_zone : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_zone(p_certificat text, p_reseau text, p_num_enregistrement text, p_code_barre text, p_quantite int)
 RETURNS TABLE (statut text, nom text, telephone text, adresse text, wilaya_code text, commune text, zone text, distance_km numeric,
                resultat text, maj_le timestamptz)
@@ -271,6 +277,9 @@ BEGIN
                           CASE r ->> 'zone' WHEN 'commune' THEN 1 WHEN 'daira' THEN 2 WHEN 'wilaya' THEN 3 WHEN 'region' THEN 4 ELSE 5 END, r ->> 'nom'
                  LIMIT g.resultats_max;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 4. État de RS4 (062) : « prêt » selon le réglage effectif de chaque réseau ----
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_rs4_etat(p_certificat text)
@@ -298,6 +307,12 @@ BEGIN
 END $$;
 
 -- ---- 5. Faits vérifiables (062, 059) : la réciprocité se juge sur le réglage effectif du réseau ----
+-- Garde de rejeu (script 069) : fonction redéfinie par le script 069 (journal reseau_consultation_detail) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_faits' AND prosrc LIKE '%Script 069%') THEN
+        RAISE NOTICE 'cloud_reseau_faits : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_faits(p_officine uuid, p_reseau text, OUT jours_limite integer, OUT essais_max integer, OUT sans_reciprocite integer)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_jour date := (now() AT TIME ZONE 'Africa/Algiers')::date;
@@ -323,8 +338,17 @@ BEGIN
         WHERE c.officine_cherche = p_officine AND c.reseau = p_reseau AND c.le >= v_debut;
     END IF;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- V1 (plaintes) : faits RÉELS et NEUFS (059), réciprocité selon le réglage effectif du réseau
+-- Garde de rejeu (script 069) : fonction redéfinie par le script 069 (journal reseau_consultation_detail) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_faits_plainte' AND prosrc LIKE '%Script 069%') THEN
+        RAISE NOTICE 'cloud_reseau_faits_plainte : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_faits_plainte(p_officine uuid, p_reseau text, OUT reel_limites integer, OUT neuf_limites integer,
     OUT reel_essais integer, OUT neuf_essais integer, OUT reel_sans integer, OUT neuf_sans integer)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -351,6 +375,9 @@ BEGIN
         WHERE c.officine_cherche = p_officine AND c.reseau = p_reseau AND c.le > now() - interval '30 days';
     END IF;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 6. Tous les réseaux de l'officine, pour le tableau du poste ----
 -- genre « defaut » : les cinq réseaux par défaut (reseau « defaut:<niveau> »), rejoint ou non ; indisponible : motif quand l'adhésion est

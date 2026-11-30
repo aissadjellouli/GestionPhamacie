@@ -64,4 +64,18 @@ public class RenvoiEncaissementTests
         Assert.Equal(Guid.Parse("6f1d7c1e-0000-4000-8000-000000000001"), r.Commande.CleEncaissement);
         Assert.Equal("especes", r.Mode);
     }
-}
+
+    [Fact]
+    public void Revue96_refus_de_la_veille_en_relais_le_renvoi_attend_la_bascule_sans_etre_consomme()
+    {
+        var r = Suspens().ApresRefusVeille();
+        Assert.True(r.AttendreBascule);
+        Assert.Equal(Echec, r.Depuis);   // même délai maximal
+        // En relais, la veille répond toujours au test de santé : cela ne vaut plus reprise
+        Assert.Equal(EtapeRenvoi.Attendre, r.Etape(Echec.AddSeconds(10), 3, serveurJoint: true, employeConnecte: true, ventesSuspendues: false, enRelais: true));
+        // Bascule faite (génération changée) : renvoi
+        Assert.Equal(EtapeRenvoi.Renvoyer, r.Etape(Echec.AddSeconds(90), 4, serveurJoint: true, employeConnecte: true, ventesSuspendues: false, enRelais: false));
+        // Retour à la voie directe (plus en relais) et serveur 1 joint : renvoi
+        Assert.Equal(EtapeRenvoi.Renvoyer, r.Etape(Echec.AddSeconds(90), 3, serveurJoint: true, employeConnecte: true, ventesSuspendues: false, enRelais: false));
+        Assert.Equal(EtapeRenvoi.Expire, r.Etape(Echec.AddMinutes(5), 3, serveurJoint: true, employeConnecte: true, ventesSuspendues: false, enRelais: true));
+    }}

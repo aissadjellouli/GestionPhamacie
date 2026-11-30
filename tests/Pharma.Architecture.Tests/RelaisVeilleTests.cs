@@ -184,7 +184,7 @@ public class RelaisVeilleTests
                 return repondre is null ? new HttpResponseMessage(HttpStatusCode.OK) : await repondre(req, ct);
             });
             Limite = new LimiteRelais(Horloge, parMinute);
-            Relais = new RelaisVeille(Fabrique, sansCle ? null : Signature, Config(autre), Situation, Alerte, Limite, NullLogger<RelaisVeille>.Instance);
+            Relais = new RelaisVeille(Fabrique, sansCle ? null : Signature, ReglagesSecondServeur.Options(Config(autre)), Situation, Alerte, Limite, NullLogger<RelaisVeille>.Instance);
         }
 
         public DefaultHttpContext Poste(string methode = "GET", string cible = "/api/caisse/ventes?du=2026-11-01", string poste = "CAISSE-1", string corps = "",
@@ -233,6 +233,20 @@ public class RelaisVeilleTests
         var s = e.SignerRelais("CAISSE-1", AdressePoste, "post", "/api/caisse/ventes?x=1");
         Assert.Null(r.VerifierRelais("POST", "/api/caisse/ventes?x=1", Recus(s)));
         Assert.Equal(RefusSignature.NonceRejoue, r.VerifierRelais("POST", "/api/caisse/ventes?x=1", Recus(s)));
+    }
+
+    [Fact]
+    public void Revue97_poste_au_nom_long_encode_accepte()
+    {
+        // Nom arabe de 23 caractères : 132 caractères une fois encodé URL (au-delà des 100 d'un nom de serveur)
+        var (e, r, _) = Paire();
+        var encode = Uri.EscapeDataString("صندوق الاستقبال الرئيسي");
+        Assert.True(encode.Length > 100);
+        var s = e.SignerRelais(encode, AdressePoste, "GET", "/api/a");
+        Assert.Null(r.VerifierRelais("GET", "/api/a", Recus(s)));
+        // Nom encodé de plus de 100 caractères en clair : refusé
+        var tropLong = e.SignerRelais(Uri.EscapeDataString(new string('é', 101)), AdressePoste, "GET", "/api/a");
+        Assert.Equal(RefusSignature.EnTetesInvalides, r.VerifierRelais("GET", "/api/a", Recus(tropLong)));
     }
 
     [Fact]
@@ -581,7 +595,8 @@ public class RelaisVeilleTests
     [Fact]
     public async Task Serveur_1_injoignable_pendant_l_appel_503_standard_et_une_seule_tentative()
     {
-        var v = new Veille((_, _) => throw new HttpRequestException("connexion refusée"));
+        // Connexion jamais établie (revue : seule une connexion refusée vaut « rien n'est parti »)
+        var v = new Veille((_, _) => throw new HttpRequestException(HttpRequestError.ConnectionError, "connexion refusée"));
         var ctx = v.Poste("POST", "/api/caisse/ventes", corps: "{}");
         Assert.False(await v.Tenter(ctx));
         Assert.Equal(1, v.Fabrique.Appels);   // aucun renvoi automatique
@@ -1069,7 +1084,10 @@ public class RelaisVeilleTests
             "PreuvePosteMiddleware.cs",
             // Détail du healthcheck : local seulement hors relais (ViaRelais refusé) ; connexion : l'adresse (origine authentique, reprise par le relais) ne sert
             // qu'à partitionner le blocage des essais, jamais à un privilège
-            "DetailSante.cs", "AuthEndpoints.cs"
+            "DetailSante.cs", "AuthEndpoints.cs",
+            // Revue n° 51 et n° 52 : l'adresse (origine authentique, reprise par le relais) ne sert qu'à partitionner le blocage des essais du super
+            // admin et de la ressaisie du mot de passe, jamais à un privilège
+            "SuperAdminEndpoints.cs", "AdresseClientHttp.cs"
         };
         var dossier = Path.Combine(Racine(), "src", "Pharma.Api");
         var motif = new Regex(@"RemoteIpAddress|IsLoopback|LocalIpAddress|IPAddress\.Loopback", RegexOptions.Compiled);

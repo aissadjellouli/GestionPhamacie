@@ -93,6 +93,42 @@ public sealed class ReseauSql(NpgsqlDataSource db) : IReseauDepot
         return res;
     }
 
+    /// <summary>
+    /// Lieux du référentiel (recherche en cascade, script central 067) : wilayas, puis daïras, puis communes dont le nom contient le texte,
+    /// sans majuscules ni accents ; un nom qui commence par le texte passe d'abord. Identifiants identiques à ceux du central (script 180).
+    /// </summary>
+    public async Task<IReadOnlyList<LieuReferentiel>> LieuxAsync(string texte, int max, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("""
+            WITH t AS (SELECT lower(sans_accent($1)) AS m)
+            SELECT x.type, x.id, x.libelle, x.detail, x.p_type, x.p_id, x.p_libelle FROM (
+                SELECT 'wilaya' AS type, w.code AS id, w.code || ' · ' || w.nom AS libelle, NULL::text AS detail, 1 AS rang, lower(sans_accent(w.nom)) AS cle,
+                       NULL::text AS p_type, NULL::text AS p_id, NULL::text AS p_libelle
+                FROM wilaya w, t WHERE lower(sans_accent(w.nom)) LIKE '%' || t.m || '%' OR w.code = $1
+                UNION ALL
+                SELECT 'daira', d.id::text, 'Daïra de ' || d.nom, w.code || ' · ' || w.nom, 2, lower(sans_accent(d.nom)),
+                       'wilaya', w.code, 'wilaya ' || w.code || ' · ' || w.nom
+                FROM daira d JOIN wilaya w ON w.code = d.wilaya_code, t WHERE lower(sans_accent(d.nom)) LIKE '%' || t.m || '%'
+                UNION ALL
+                SELECT 'commune', c.id::text, c.nom, coalesce('daïra de ' || d.nom || ', ', '') || w.code || ' · ' || w.nom, 3, lower(sans_accent(c.nom)),
+                       CASE WHEN d.id IS NOT NULL THEN 'daira' ELSE 'wilaya' END, coalesce(d.id::text, w.code),
+                       CASE WHEN d.id IS NOT NULL THEN 'daïra de ' || d.nom ELSE 'wilaya ' || w.code || ' · ' || w.nom END
+                FROM commune c JOIN wilaya w ON w.code = c.wilaya_code LEFT JOIN daira d ON d.id = c.daira_id, t
+                WHERE lower(sans_accent(c.nom)) LIKE '%' || t.m || '%'
+            ) x, t
+            ORDER BY (x.cle LIKE t.m || '%') DESC, x.rang, x.cle, x.id
+            LIMIT $2
+            """);
+        cmd.Parameters.AddWithValue(texte.Replace("%", "").Replace("_", ""));
+        cmd.Parameters.AddWithValue(max);
+        var res = new List<LieuReferentiel>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+            res.Add(new LieuReferentiel(r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3),
+                r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6)));
+        return res;
+    }
+
     public async Task<CommuneReferentiel?> CommuneAsync(int id, CancellationToken ct = default)
     {
         await using var cmd = db.CreateCommand(SelectionCommune + " WHERE c.id = $1");

@@ -81,6 +81,12 @@ public interface ISourceReprise
     Task<IReadOnlyList<TableSource>> ScannerAsync(string chaineConnexion, int exemples, CancellationToken ct = default);
     /// <summary>Lit toutes les lignes des colonnes demandées (vérifiées dans la structure de la table), en lecture seule.</summary>
     IAsyncEnumerable<string?[]> LireAsync(string chaineConnexion, string table, IReadOnlyList<string> colonnes, CancellationToken ct = default);
+
+    /// <summary>
+    /// Revue n° 70 : vrai si la source rend des nombres écrits par l'ancien logiciel (fichiers CSV, lus comme du texte), faux si elle rend
+    /// des nombres déjà en notation invariante (classeur .xlsx, base ODBC) : le séparateur décimal d'un profil ne vaut que pour la première.
+    /// </summary>
+    bool NombresEnTexte(string chaineConnexion) => true;
 }
 
 public interface IRepriseImport
@@ -169,6 +175,10 @@ public sealed class ExtraireReprise(ISourceReprise source, IRepriseImport import
         }
         if (correspondances.GroupBy(c => c.Cible).Any(g => g.Count() > 1))
             throw new RegleMetierException("Une seule table par type de données.");
+        // Revue n° 70 : « virgule » retirerait le point décimal d'un nombre déjà invariant (245.5 → 2455) ; refus avant toute lecture
+        if (transformations.Separateur != SeparateurDecimal.Auto && !source.NombresEnTexte(chaineConnexion))
+            throw new RegleMetierException("Séparateur décimal du profil : il ne vaut que pour des fichiers CSV. Un classeur .xlsx ou une base ODBC "
+                + "rend déjà les nombres avec un point décimal : choisissez « auto » dans le profil (ou un profil sans séparateur) pour cette source.");
 
         // Empreintes SHA-256 des fichiers, avant toute lecture (rapport de reprise) ; conservées une fois la reprise créée
         var fichiers = empreintes is null

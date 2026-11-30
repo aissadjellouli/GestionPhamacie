@@ -39,7 +39,7 @@ public sealed class FileSerialisationSql(NpgsqlDataSource db) : IFileSerialisati
         return liste;
     }
 
-    public async Task TerminerAsync(long id, bool acceptee, StatutSerialisation resultat, string? message, bool alerteTitulaire, CancellationToken ct = default)
+    public async Task<bool> TerminerAsync(long id, bool acceptee, StatutSerialisation resultat, string? message, bool alerteTitulaire, CancellationToken ct = default)
     {
         await using var cmd = db.CreateCommand("""
             UPDATE verification_serialisation
@@ -52,7 +52,7 @@ public sealed class FileSerialisationSql(NpgsqlDataSource db) : IFileSerialisati
         cmd.Parameters.AddWithValue(LibellesSerialisation.Code(resultat));
         cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)message ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
         cmd.Parameters.AddWithValue(alerteTitulaire);
-        await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
     public async Task ReporterAsync(long id, string message, CancellationToken ct = default)

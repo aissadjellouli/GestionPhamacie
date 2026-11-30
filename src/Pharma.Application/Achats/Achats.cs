@@ -159,6 +159,12 @@ public interface IAchats
     /// ligne verrouillent la commande et la refusent si elle n'est plus un brouillon en base (<see cref="RegleCommande.ModifieeEntreTemps"/>).
     /// </summary>
     Task AjouterLigneAsync(long commandeId, long produitId, int quantite, decimal prixHt, CancellationToken ct = default);
+    /// <summary>
+    /// Revue n° 87 : répartition d'une commande sur plusieurs grossistes en UNE transaction : grossistes verrouillés, produits relus
+    /// (refus si l'un est bloqué à l'achat entre-temps), brouillon de chaque grossiste trouvé ou créé puis verrouillé, lignes ajoutées.
+    /// Une erreur n'écrit rien ; un renvoi ne double donc aucune quantité. Rend le bon (commande) de chaque grossiste.
+    /// </summary>
+    Task<IReadOnlyDictionary<long, long>> RepartirAsync(IReadOnlyList<LigneARepartir> lignes, long utilisateurId, CancellationToken ct = default);
     Task ModifierLigneAsync(long commandeId, long ligneId, int quantite, decimal prixHt, CancellationToken ct = default);
     Task SupprimerLigneAsync(long commandeId, long ligneId, CancellationToken ct = default);
     /// <summary>
@@ -271,6 +277,9 @@ public sealed class ListerSuggestionsCommande(IAchats achats, SuggestionsSaisonn
 }
 
 public sealed record GrossisteSuggere(long Id, string Nom);
+
+/// <summary>Ligne d'une répartition multi-grossistes, prix déjà déterminé (revue n° 87).</summary>
+public sealed record LigneARepartir(long FournisseurId, long ProduitId, int Quantite, decimal PrixHt);
 
 /// <summary>Page des produits à commander et grossistes des derniers achats (filtre) ; SansAchat : au moins un produit jamais acheté.</summary>
 public sealed record PageSuggestions(Page<SuggestionCommande> Page, IReadOnlyList<GrossisteSuggere> Grossistes, bool SansAchat,
@@ -678,6 +687,8 @@ public sealed class SuivreRetour(IAchats achats, IPermissionService droits, IDoc
     public async Task EnregistrerAvoirAsync(long retourId, decimal montant, long utilisateurId, CancellationToken ct = default)
     {
         if (montant < 0) throw new RegleMetierException("Le montant de l’avoir ne peut pas être négatif.");
+        // Avoir à 0 DA : statut définitif sans baisse de la dette (revue) ; un grossiste qui n'accorde rien se note « Refusé »
+        if (montant == 0) throw new RegleMetierException("Avoir à 0 DA : si le grossiste n’accorde rien, utilisez « Refusé ».", "montant");
         if (!Arrondi.AuCentime(montant))
             throw new RegleMetierException("Le montant de l’avoir compte au plus deux décimales (centimes) : corrigez la saisie.");
         var r = await Charger(retourId, utilisateurId, StatutRetour.AvoirRecu, ct);

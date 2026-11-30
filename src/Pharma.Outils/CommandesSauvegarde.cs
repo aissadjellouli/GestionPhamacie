@@ -11,17 +11,38 @@ public sealed record ConfigSauvegarde(
 /// Sauvegarde automatique de la base PostgreSQL de l'officine (script livré sauvegarde_pharmacie.ps1), à planifier chaque soir. DÉPANNAGE SEULEMENT
 /// (décision du titulaire du 2026-11-26) : la sauvegarde de l'officine est celle de l'application. Mot de passe : jamais dans la commande, fichier
 /// pgpass.conf du dossier des données. Chaque passage est inscrit au journal des sauvegardes de l'application (table journal_sauvegarde).
-/// Codes de retour : 0 réussie, 1 pg_dump a échoué, 2 fichier illisible, 3 PostgreSQL introuvable, 4 pgpass.conf absent.
+/// Codes de retour : 0 réussie, 1 pg_dump a échoué, 2 fichier illisible, 3 PostgreSQL introuvable, 4 pgpass.conf absent, 5 dossier local inaccessible
+/// (revue n° 44 ; paramètres -Base, -DossierLocal, -DossierExterne, -RetentionJours).
 /// </summary>
 public sealed class SauvegardePharmacie(ConfigSauvegarde? config = null) : CommandeOutil
 {
     private readonly ConfigSauvegarde _cfg = config ?? new ConfigSauvegarde();
 
     public override string Nom => "sauvegarde_pharmacie";
-    public override IReadOnlyList<string> Parametres => [];
+
+    /// <summary>Préfixe des fichiers de sauvegarde, commun à l'API et à la restauration (pharmacie_*.dump).</summary>
+    public const string PrefixeFichier = "pharmacie_";
+    /// <summary>Nom d'une sauvegarde de dépannage : pharmacie_AAAA-MM-JJ_HHMM.dump.</summary>
+    public const string MotifFichierDepannage = @"^pharmacie_\d{4}-\d{2}-\d{2}_\d{4}\.dump$";
+    public override IReadOnlyList<string> Parametres => ["Base", "DossierLocal", "DossierExterne", "RetentionJours"];
+
+    /// <summary>Revue n° 44 : base, dossiers et conservation réglables par paramètres du script livré (valeurs d'origine par défaut).</summary>
+    private ConfigSauvegarde Appliquer(ArgumentsOutil a)
+    {
+        var cfg = _cfg with
+        {
+            Base = a.Texte("Base", _cfg.Base), DossierLocal = a.Texte("DossierLocal", _cfg.DossierLocal),
+            DossierExterne = a.Texte("DossierExterne", _cfg.DossierExterne), RetentionJours = a.Entier("RetentionJours", _cfg.RetentionJours)
+        };
+        OutilsPostgres.ControlerNomBase(cfg.Base);
+        if (cfg.RetentionJours is < 1 or > 3650) throw new ExceptionOutil("-RetentionJours : de 1 à 3650 jours.");
+        if (string.IsNullOrWhiteSpace(cfg.DossierLocal)) throw new ExceptionOutil("-DossierLocal : dossier obligatoire.");
+        return cfg;
+    }
 
     public override async Task<int> ExecuterAsync(ArgumentsOutil a, ContexteOutil c, CancellationToken ct)
     {
+        var cfg = Appliquer(a);
         var donnees = DonneesProgramme.Racine(c.Systeme);
         var journal = Path.Combine(donnees, "sauvegarde.log");
         var pgBin = InstallationPostgres.Chercher(c.Systeme, "pg_dump.exe");
@@ -30,7 +51,7 @@ public sealed class SauvegardePharmacie(ConfigSauvegarde? config = null) : Comma
         var pgpass = Path.Combine(donnees, "pgpass.conf");
         if (!File.Exists(pgpass)) { c.Sortie.EcrireLigne($"ERREUR : {pgpass} absent (voir l'en-tête du script)"); return 4; }
         var env = new Dictionary<string, string?> { ["PGPASSFILE"] = pgpass, ["PGCLIENTENCODING"] = "UTF8" };
-        var port = _cfg.Port.ToString(CultureInfo.InvariantCulture);
+        var port = cfg.Port.ToString(CultureInfo.InvariantCulture);
         var debutUtc = c.Systeme.Maintenant().ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
         void Journaliser(string message)
@@ -43,8 +64,10 @@ public sealed class SauvegardePharmacie(ConfigSauvegarde? config = null) : Comma
         void Purger(string dossier)
         {
             if (!Directory.Exists(dossier)) return;
-            var limite = c.Systeme.Maintenant().AddDays(-_cfg.RetentionJours);
-            foreach (var f in new DirectoryInfo(dossier).GetFiles(_cfg.Base + "*.dump").Where(f => f.LastWriteTime < limite))
+            var limite = c.Systeme.Maintenant().AddDays(-cfg.RetentionJours);
+            // Seulement les sauvegardes de dépannage (pharmacie_AAAA-MM-JJ_HHMM.dump) : jamais les sauvegardes d'avant mise à jour ni celles de l'API (revue)
+            foreach (var f in new DirectoryInfo(dossier).GetFiles(PrefixeFichier + "*.dump")
+                         .Where(f => System.Text.RegularExpressions.Regex.IsMatch(f.Name, MotifFichierDepannage) && f.LastWriteTime < limite))
             {
                 f.Delete();
                 Journaliser($"Supprime (ancien) : {f.Name}");
@@ -61,7 +84,7 @@ public sealed class SauvegardePharmacie(ConfigSauvegarde? config = null) : Comma
                                    "VALUES (:'debut'::timestamptz, now(), :'statut', 'automatique', NULLIF(:'fichier', ''), NULLIF(:'taille', '')::bigint, :'message');";
                 var r = await c.Lanceur.LancerAsync(new DemandeProcessus(Path.Combine(pgBin, "psql.exe"),
                 [
-                    "-h", _cfg.Hote, "-p", port, "-U", _cfg.Compte, "-w", "-d", _cfg.Base, "-q", "-X", "-v", "ON_ERROR_STOP=1",
+                    "-h", cfg.Hote, "-p", port, "-U", cfg.Compte, "-w", "-d", cfg.Base, "-q", "-X", "-v", "ON_ERROR_STOP=1",
                     "-v", $"debut={debutUtc}", "-v", $"statut={statut}", "-v", $"fichier={fichierSauvegarde}", "-v", $"taille={taille}",
                     "-v", $"message={message} (script sauvegarde_pharmacie.ps1)",
                 ])
@@ -75,14 +98,28 @@ public sealed class SauvegardePharmacie(ConfigSauvegarde? config = null) : Comma
         }
 
         // --- 1. Sauvegarde ---
-        Directory.CreateDirectory(_cfg.DossierLocal);
         Directory.CreateDirectory(Path.GetDirectoryName(journal)!);
+        // Revue n° 44 : lecteur du dossier local absent (PC sans D:) ou dossier impossible à créer : échec écrit au journal, jamais une trace .NET
+        var lecteurLocal = Texte.Qualificatif(cfg.DossierLocal);
+        string? erreurLocal = lecteurLocal.Length > 0 && !Directory.Exists(lecteurLocal + "\\") ? $"lecteur {lecteurLocal} absent" : null;
+        if (erreurLocal is null)
+        {
+            try { Directory.CreateDirectory(cfg.DossierLocal); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { erreurLocal = e.Message; }
+        }
+        if (erreurLocal is not null)
+        {
+            Journaliser($"ERREUR : dossier local {cfg.DossierLocal} inaccessible ({erreurLocal}) : regler -DossierLocal");
+            await InscrireAsync("echouee", "", "", $"Dossier local {cfg.DossierLocal} inaccessible ({erreurLocal})");
+            return 5;
+        }
         var horodatage = c.Systeme.Maintenant().ToString("yyyy-MM-dd_HHmm", CultureInfo.InvariantCulture);
-        var fichier = Path.Combine(_cfg.DossierLocal, $"{_cfg.Base}_{horodatage}.dump");
+        // Préfixe pharmacie_ (revue) : celui que la restauration et l'écran du super admin cherchent, quel que soit le nom de la base
+        var fichier = Path.Combine(cfg.DossierLocal, $"{PrefixeFichier}{horodatage}.dump");
         Journaliser($"Debut de la sauvegarde vers {fichier}");
 
         var dump = await c.Lanceur.LancerAsync(new DemandeProcessus(Path.Combine(pgBin, "pg_dump.exe"),
-            ["-h", _cfg.Hote, "-p", port, "-U", _cfg.Compte, "-w", "--format=custom", "--compress=6", $"--file={fichier}", _cfg.Base])
+            ["-h", cfg.Hote, "-p", port, "-U", cfg.Compte, "-w", "--format=custom", "--compress=6", $"--file={fichier}", cfg.Base])
         { Environnement = env, Afficher = true }, ct);
         if (dump.Code != 0 || !File.Exists(fichier))
         {
@@ -106,31 +143,31 @@ public sealed class SauvegardePharmacie(ConfigSauvegarde? config = null) : Comma
         var tailleTexte = tailleOctets.ToString(CultureInfo.InvariantCulture);
 
         // --- 3. Copie sur le disque externe ---
-        var lecteurExterne = Texte.Qualificatif(_cfg.DossierExterne);
+        var lecteurExterne = Texte.Qualificatif(cfg.DossierExterne);
         if (lecteurExterne.Length > 0 && Directory.Exists(lecteurExterne + "\\"))
         {
-            Directory.CreateDirectory(_cfg.DossierExterne);
+            Directory.CreateDirectory(cfg.DossierExterne);
             try
             {
-                File.Copy(fichier, Path.Combine(_cfg.DossierExterne, Path.GetFileName(fichier)), overwrite: true);
+                File.Copy(fichier, Path.Combine(cfg.DossierExterne, Path.GetFileName(fichier)), overwrite: true);
                 Journaliser("Copie sur le disque externe OK");
-                await InscrireAsync("reussie", Path.Combine(_cfg.DossierExterne, Path.GetFileName(fichier)), tailleTexte, $"Sauvegarde de {tailleMo} Mo, copiee sur le disque externe");
+                await InscrireAsync("reussie", Path.Combine(cfg.DossierExterne, Path.GetFileName(fichier)), tailleTexte, $"Sauvegarde de {tailleMo} Mo, copiee sur le disque externe");
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 Journaliser($"ERREUR : copie sur le disque externe impossible : {e.Message}");
                 await InscrireAsync("echouee", fichier, tailleTexte, $"Copie sur le disque externe impossible : {e.Message}");
             }
-            Purger(_cfg.DossierExterne);
+            Purger(cfg.DossierExterne);
         }
         else
         {
             Journaliser("ATTENTION : disque externe absent, copie non faite");
-            await InscrireAsync("disque_absent", fichier, tailleTexte, $"Disque externe absent : sauvegarde gardee seulement sur {_cfg.DossierLocal}");
+            await InscrireAsync("disque_absent", fichier, tailleTexte, $"Disque externe absent : sauvegarde gardee seulement sur {cfg.DossierLocal}");
         }
 
         // --- 4. Rotation ---
-        Purger(_cfg.DossierLocal);
+        Purger(cfg.DossierLocal);
         Journaliser("Fin de la sauvegarde");
         return 0;
     }
@@ -200,15 +237,19 @@ public sealed class RestaurerPharmacie : CommandeOutil
             var motDePasse = c.Saisie.DemanderSecret($"Mot de passe de {superUser}");
             var env = new Dictionary<string, string?> { ["PGCLIENTENCODING"] = "UTF8", ["PGPASSWORD"] = motDePasse };
 
-            async Task<string> SuperAsync(string sql, string db = "postgres")
+            // Revue n° 110 : valeurs en variables psql (:'nom'), jamais collées dans le texte SQL
+            async Task<string> SuperAsync(string sql, string db = "postgres", IReadOnlyDictionary<string, string>? variables = null)
             {
-                var r = await c.Lanceur.LancerAsync(new DemandeProcessus(psql, ["-h", hote, "-p", port, "-U", superUser, "-d", db, "-v", "ON_ERROR_STOP=1", "-qtA", "-c", sql]) { Environnement = env }, ct);
+                var r = variables is { Count: > 0 }
+                    ? await c.Lanceur.LancerAsync(new DemandeProcessus(psql, ["-h", hote, "-p", port, "-U", superUser, "-d", db, "-v", "ON_ERROR_STOP=1", "-qtA", "-f", "-"])
+                        { Environnement = env, Entree = OutilsPostgres.EntreeAvecVariables(sql, variables) }, ct)
+                    : await c.Lanceur.LancerAsync(new DemandeProcessus(psql, ["-h", hote, "-p", port, "-U", superUser, "-d", db, "-v", "ON_ERROR_STOP=1", "-qtA", "-c", sql]) { Environnement = env }, ct);
                 if (r.Code != 0) throw new ExceptionOutil($"Échec psql : {sql}");
                 return string.Join("\n", r.Sortie).Trim();
             }
 
             // 3. Base existante : jamais supprimée, remplacée seulement si demandé, et seulement après une restauration réussie
-            var existe = (await SuperAsync($"SELECT 1 FROM pg_database WHERE datname = '{baseNom}'")).Length > 0;
+            var existe = (await SuperAsync("SELECT 1 FROM pg_database WHERE datname = :'base'", variables: new Dictionary<string, string> { ["base"] = baseNom })).Length > 0;
             if (existe && !remplacer)
                 throw new ExceptionOutil($"La base {baseNom} existe déjà : rien n'a été fait. Relancer avec -Remplacer (elle sera gardée sous un autre nom), ou choisir un autre nom avec -Base.");
             var horodatage = c.Systeme.Maintenant().ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
@@ -231,7 +272,8 @@ public sealed class RestaurerPharmacie : CommandeOutil
             if (existe)
             {
                 var ancienne = $"{baseNom}_avant_restauration_{horodatage}";
-                await SuperAsync($"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{baseNom}' AND pid <> pg_backend_pid()");
+                await SuperAsync("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'base' AND pid <> pg_backend_pid()",
+                    variables: new Dictionary<string, string> { ["base"] = baseNom });
                 await SuperAsync($"ALTER DATABASE {baseNom} RENAME TO {ancienne}");
                 await SuperAsync($"ALTER DATABASE {cible} RENAME TO {baseNom}");
                 c.Sortie.EcrireLigne($"Base précédente gardée sous le nom {ancienne}");
@@ -246,6 +288,9 @@ public sealed class RestaurerPharmacie : CommandeOutil
             var resume = lecture.Code == 0 && v.Length == 4 ? $"Ventes : {v[0]}, dernière le {v[1]} · produits : {v[2]} · employés : {v[3]}" : "(résumé non lu)";
             c.Sortie.EcrireLigne($"Base {baseNom} restaurée. {resume}");
             c.Sortie.EcrireLigne("Les opérations faites après cette sauvegarde sont à ressaisir. Rejouer ensuite toute la suite database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais un script isolé.");
+            // Revue n° 41 : la sauvegarde ne contient ni les rôles ni les droits accordés par le superutilisateur
+            c.Sortie.EcrireLigne($"Attention : la base restaurée appartient à {appUser} ; la séparation des rôles (111b) et les droits des scripts 163b et 166b ne sont pas dans la sauvegarde. "
+                + "La mise à jour de la base demandera le mot de passe du superutilisateur pour les refaire (ajouter -SeparerRoles si la séparation était faite).");
         }
 
         async Task RestaurerGedAsync()

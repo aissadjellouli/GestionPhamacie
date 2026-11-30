@@ -199,8 +199,10 @@ public sealed class SurveillerServeurEcarte(IReleveServeurs releves, SuiviServeu
         {
             case { Verdict: VerdictEcart.Ecarte, Confirme: true }:
                 var ecart = new EcartDetecte(horloge.MaintenantUtc, releves.AutreServeur, decision.TimelineLocale!.Value, decision.TimelineAutre!.Value);
-                if (isole) suivi.RemplacerIsolement(ecart); else suivi.Ecarter(ecart);
-                await AlerterEcarteAsync(ecart.ServeurRetenu, ct);
+                // Alerte AVANT le verrou, comme Q10 (revue) : une fois la base en lecture seule, la mise en file échouerait (25006)
+                // sans que le titulaire soit prévenu. Isolé : la base est déjà verrouillée, l'alerte suit le remplacement comme avant.
+                if (isole) { suivi.RemplacerIsolement(ecart); await AlerterEcarteAsync(ecart.ServeurRetenu, ct); }
+                else { await AlerterEcarteAsync(ecart.ServeurRetenu, ct); suivi.Ecarter(ecart); }
                 break;
             case { Verdict: VerdictEcart.TimelinesEgales, Confirme: true }:
                 // Q10 : l'alerte part AVANT le verrou (la base est encore en écriture), puis ce serveur passe en lecture seule
