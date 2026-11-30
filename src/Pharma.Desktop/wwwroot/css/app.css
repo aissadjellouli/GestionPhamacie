@@ -37,6 +37,7 @@
   --bandeau-fond: #EEF4FF; --bandeau-bord: #C7D7FE; --bandeau-texte: #3538CD;
   --graphique: #0D9488;
   color-scheme: light;
+  --icone-calendrier: url("../img/icone-calendrier-clair.svg");
   font-family: Poppins, Inter, "Segoe UI", system-ui, sans-serif;
   color: var(--texte);
   background: var(--fond);
@@ -343,6 +344,9 @@ input[type=date], input[type=time] { height: 44px; padding: 0 12px; border-radiu
 .suggestions button { width: 100%; display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 10px 12px; border: none; border-radius: 8px; background: none; text-align: left; cursor: pointer; color: var(--texte); }
 .suggestions button:hover, .suggestions button:focus-visible { background: var(--accent-clair); }
 .suggestions .detail { font-size: 13px; color: var(--texte-2); }
+/* Propositions d'une liste de valeurs (data-liste, 2026-11-30) : au moins 320 px de large même sous un champ étroit, une ligne par valeur */
+.suggestions.propositions-liste { right: auto; min-width: max(100%, 320px); max-width: min(560px, 90vw); }
+.suggestions.propositions-liste strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panier { background: var(--surface); border: 1px solid var(--bordure); border-radius: 12px; overflow: hidden; }
 .panier-ligne { padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; border-bottom: 1px solid var(--bordure-2); }
 .panier-ligne:last-child { border-bottom: none; }
@@ -512,6 +516,50 @@ select, .panneau input[type="date"] { height: 44px; padding: 0 10px; border-radi
 .pagination-taille { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
 /* Barre de filtres au-dessus d'un tableau paginé */
 .filtres-liste { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+/* Listes déroulantes et calendriers, partout (2026-11-30, décision du titulaire) : même rendu que les propositions pendant la frappe
+   (.suggestions). Liste ouverte stylée par le moteur (appearance: base-select : WebView2 du poste, Edge et Chrome récents) : fond du
+   thème, bordure et coins arrondis, ligne survolée ou choisie sur --accent-clair, choisie en gras avec liseré ; jamais blanc sur blanc.
+   Navigateur sans base-select : liste du système aux couleurs du thème. Listes à plusieurs choix (multiple, size) : inchangées. */
+select option { background: var(--surface); color: var(--texte); }
+@supports (appearance: base-select) {
+    select:not([multiple]):not([size]), select:not([multiple]):not([size])::picker(select) { appearance: base-select; }
+    /* Champ fermé : texte centré en hauteur, flèche à droite, sur une ligne (comme la liste du système) */
+    select:not([multiple]):not([size]) { display: inline-flex; align-items: center; position: relative; padding-right: 32px; white-space: nowrap; overflow: hidden; }
+    /* Flèche toujours visible, même dans un champ étroit : posée à droite, sur le fond du champ (le texte trop long passe dessous) */
+    select:not([multiple]):not([size])::picker-icon { position: absolute; right: 0; top: 0; bottom: 0; width: 30px; display: grid; place-items: center;
+        background: inherit; border-radius: 0 8px 8px 0; color: var(--texte-2); transition: rotate 0.15s; }
+    select:not([multiple]):not([size]):open::picker-icon { rotate: 180deg; }
+    select::picker(select) { background: var(--surface); color: var(--texte); border: 1px solid var(--bordure); border-radius: 10px;
+        box-shadow: 0 8px 24px rgba(16, 24, 40, 0.12); padding: 4px; margin-block: 4px; max-height: 360px; }
+    select:not([multiple]):not([size]) option { padding: 10px 12px; border-radius: 8px; background: none; color: var(--texte); cursor: pointer; }
+    select:not([multiple]):not([size]) option:is(:hover, :focus-visible) { background: var(--accent-clair); outline: none; }
+    select:not([multiple]):not([size]) option:checked { background: var(--accent-clair); font-weight: 600; outline: 2px solid var(--accent-trait); outline-offset: -2px; }
+    select:not([multiple]):not([size]) option::checkmark { display: none; }
+    select:not([multiple]):not([size]) option:disabled { color: var(--texte-inactif); cursor: not-allowed; }
+}
+/* Calendrier maison (2026-11-30, décision du titulaire) : la fenêtre du calendrier de Windows ne se règle pas ; les champs date et
+   date et heure ouvrent le calendrier de poste.js / ecrans.js (.calendrier-maison, même rendu que .suggestions). L'icône du système est
+   remplacée par celle du thème (--icone-calendrier) ; les champs heure et mois gardent la fenêtre du système, aux couleurs du thème. */
+input:is([type=time], [type=month]) { accent-color: var(--accent); }
+input:is([type=date], [type=datetime-local])::-webkit-calendar-picker-indicator { display: none; }
+html:root input:is([type=date], [type=datetime-local]) { background-image: var(--icone-calendrier); background-repeat: no-repeat;
+    background-position: right 10px center; background-size: 18px; padding-right: 36px; cursor: pointer; }
+html:root input:is([type=date], [type=datetime-local]):disabled { cursor: not-allowed; }
+.suggestions.calendrier-maison { right: auto; width: 296px; padding: 10px; max-height: none; overflow: visible; }
+.calendrier-maison .cal-entete { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.calendrier-maison .cal-titre { font-weight: 600; font-size: 15px; color: var(--texte); }
+.calendrier-maison .cal-titre::first-letter { text-transform: uppercase; }
+.calendrier-maison .cal-grille { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.calendrier-maison .cal-jour-semaine { padding: 4px 0; text-align: center; font-size: 12px; font-weight: 600; color: var(--texte-2); }
+.suggestions.calendrier-maison button { width: auto; height: 36px; padding: 0; justify-content: center; border-radius: 8px; font-size: 14px; }
+.suggestions.calendrier-maison .cal-nav { width: 36px; font-size: 20px; line-height: 1; }
+.calendrier-maison .cal-jour.autre-mois { color: var(--texte-2); }
+.calendrier-maison .cal-jour.aujourdhui { box-shadow: inset 0 0 0 1px var(--accent-trait); }
+.calendrier-maison .cal-jour.actif { background: var(--accent-clair); }
+.calendrier-maison .cal-jour.choisi { background: var(--accent-clair); font-weight: 700; outline: 2px solid var(--accent-trait); outline-offset: -2px; }
+.suggestions.calendrier-maison button:disabled { background: none; color: var(--texte-inactif); cursor: not-allowed; }
+.calendrier-maison .cal-pied { display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--bordure); }
+.suggestions.calendrier-maison .cal-action { padding: 0 10px; color: var(--accent-texte); font-weight: 600; }
 .pagination select { height: 36px; padding: 0 8px; border-radius: 6px; font-size: 14px; }
 .pagination .btn { height: 36px; padding: 0 12px; }
 .tableau td input { height: 36px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--bordure-champ); font-size: 14px; }
@@ -736,6 +784,7 @@ details.avance[open] summary { margin-bottom: 8px; }
     --bandeau-fond: #1B2140; --bandeau-bord: #3B4A8C; --bandeau-texte: #A4BCFD;
     --graphique: #14B8A6;
     color-scheme: dark;
+    --icone-calendrier: url("../img/icone-calendrier-sombre.svg");
   }
 }
 :root[data-theme="sombre"] {
@@ -765,6 +814,7 @@ details.avance[open] summary { margin-bottom: 8px; }
   --bandeau-fond: #1B2140; --bandeau-bord: #3B4A8C; --bandeau-texte: #A4BCFD;
   --graphique: #14B8A6;
   color-scheme: dark;
+  --icone-calendrier: url("../img/icone-calendrier-sombre.svg");
 }
 
 /* ---- Caisse : ventes en attente ---- */

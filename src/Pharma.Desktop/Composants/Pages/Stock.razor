@@ -85,7 +85,7 @@
             <div class="champ" style="flex: 999 1 320px">
                 <label for="rech">Rechercher (nom, DCI, code-barres, lot)</label>
                 @* Aide à la saisie : propositions du stock (noms, DCI, lots, emplacements) dès 2 caractères *@
-                <input id="rech" type="search" list="stock-suggestions" autocomplete="off" placeholder="Ex. amlodipine" data-champ="q"
+                <input id="rech" type="search" data-liste="stock-suggestions" autocomplete="off" placeholder="Ex. amlodipine" data-champ="q"
                        value="@recherche" @oninput="RechercheSaisieAsync" />
                 <datalist id="stock-suggestions">
                     @foreach (var s in etat.Suggestions) { <option value="@s"></option> }

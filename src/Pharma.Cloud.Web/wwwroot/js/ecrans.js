@@ -204,3 +204,297 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer); else demarrer();
 })();
+// Propositions d'une liste de valeurs (2026-11-30, décision du titulaire) : la liste du système d'un champ <input list> est blanche et ne
+// se règle pas ; un champ marqué data-liste="<id de la datalist>" montre à la place la même liste que les propositions pendant la frappe
+// (« .suggestions », couleurs du thème clair ou sombre) : valeurs qui contiennent le texte tapé (sans tenir compte des majuscules ni des
+// accents, partie tapée surlignée), 10 au plus ; flèches haut et bas, Entrée pour choisir, Échap pour fermer ; le texte tapé reste
+// accepté. Choisir remplit le champ et déclenche « input » et « change » (liaison Blazor du poste, formulaire du central).
+(function () {
+  var MAX = 10;
+  var ouvert = null;   // { champ, ul, valeurs, actif }
+  function cle(t) { return (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+  function liste(champ) {
+    var dl = document.getElementById(champ.getAttribute("data-liste"));
+    return dl ? Array.prototype.map.call(dl.querySelectorAll("option"), function (o) { return o.value; }).filter(Boolean) : [];
+  }
+  // Valeurs relues au serveur pendant la frappe (ex. Stock › Produits) : la liste ouverte suit la datalist mise à jour
+  var champSuivi = null;
+  var suivi = new MutationObserver(function () {
+    if (champSuivi && document.activeElement === champSuivi) ouvrir(champSuivi);
+  });
+  function fermer() {
+    suivi.disconnect();
+    champSuivi = null;
+    if (!ouvert) return;
+    if (ouvert.ul.parentNode) ouvert.ul.parentNode.removeChild(ouvert.ul);
+    ouvert.champ.setAttribute("aria-expanded", "false");
+    ouvert.champ.removeAttribute("aria-activedescendant");
+    ouvert = null;
+  }
+  // Partie tapée surlignée (<mark>), comme Surlignage.Surligner côté poste
+  function texteSurligne(valeur, tape, cible) {
+    var i = tape ? cle(valeur).indexOf(cle(tape)) : -1;
+    if (i < 0) { cible.textContent = valeur; return; }
+    cible.appendChild(document.createTextNode(valeur.slice(0, i)));
+    var m = document.createElement("mark");
+    m.textContent = valeur.slice(i, i + tape.length);
+    cible.appendChild(m);
+    cible.appendChild(document.createTextNode(valeur.slice(i + tape.length)));
+  }
+  function marquer(i) {
+    if (!ouvert) return;
+    ouvert.actif = i;
+    Array.prototype.forEach.call(ouvert.ul.querySelectorAll("button"), function (b, j) {
+      b.classList.toggle("actif", j === i);
+      b.parentNode.setAttribute("aria-selected", j === i ? "true" : "false");
+    });
+    if (i >= 0) {
+      var li = ouvert.ul.children[i];
+      ouvert.champ.setAttribute("aria-activedescendant", li.id);
+      li.scrollIntoView({ block: "nearest" });
+    } else ouvert.champ.removeAttribute("aria-activedescendant");
+  }
+  function choisir(valeur) {
+    if (!ouvert) return;
+    var champ = ouvert.champ;
+    fermer();
+    champ.value = valeur;
+    champ.dataset.listeChoisi = "1";
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+    champ.dispatchEvent(new Event("change", { bubbles: true }));
+    delete champ.dataset.listeChoisi;
+  }
+  function ouvrir(champ) {
+    var tape = champ.value.trim();
+    var valeurs = liste(champ).filter(function (v) { return !tape || cle(v).indexOf(cle(tape)) >= 0; });
+    // Valeur déjà choisie telle quelle : rien à proposer
+    if (valeurs.length === 1 && cle(valeurs[0]) === cle(tape)) valeurs = [];
+    valeurs = valeurs.slice(0, MAX);
+    fermer();
+    var dl = document.getElementById(champ.getAttribute("data-liste"));
+    if (dl) { champSuivi = champ; suivi.observe(dl, { childList: true, subtree: true, attributes: true }); }
+    if (!valeurs.length) return;
+    var parent = champ.parentNode;
+    if (getComputedStyle(parent).position === "static") parent.style.position = "relative";
+    var ul = document.createElement("ul");
+    ul.className = "suggestions propositions-liste";
+    ul.id = (champ.id || "champ") + "-propositions";
+    ul.setAttribute("role", "listbox");
+    valeurs.forEach(function (v, i) {
+      var li = document.createElement("li");
+      li.id = ul.id + "-" + i;
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", "false");
+      var b = document.createElement("button");
+      b.type = "button";
+      b.tabIndex = -1;
+      var s = document.createElement("strong");
+      texteSurligne(v, tape, s);
+      b.appendChild(s);
+      b.addEventListener("mousedown", function (e) { e.preventDefault(); choisir(v); });
+      b.addEventListener("mouseenter", function () { marquer(i); });
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    // Juste après le champ : la liste se place sous lui (.suggestions : position absolue dans son conteneur)
+    parent.insertBefore(ul, champ.nextSibling);
+    champ.setAttribute("role", "combobox");
+    champ.setAttribute("aria-autocomplete", "list");
+    champ.setAttribute("aria-controls", ul.id);
+    champ.setAttribute("aria-expanded", "true");
+    ouvert = { champ: champ, ul: ul, valeurs: valeurs, actif: -1 };
+  }
+  function champListe(e) { var c = e.target; return c && c.matches && c.matches("input[data-liste]") ? c : null; }
+  document.addEventListener("input", function (e) {
+    var c = champListe(e);
+    if (c && !c.dataset.listeChoisi) ouvrir(c);
+  }, true);
+  document.addEventListener("focusin", function (e) {
+    var c = champListe(e);
+    if (c && !c.disabled && !c.readOnly) { c.setAttribute("autocomplete", "off"); ouvrir(c); }
+  });
+  document.addEventListener("focusout", function (e) { if (ouvert && e.target === ouvert.champ) fermer(); });
+  document.addEventListener("keydown", function (e) {
+    var c = champListe(e);
+    if (!c) return;
+    if (!ouvert || ouvert.champ !== c) {
+      if (e.key === "ArrowDown") { ouvrir(c); if (ouvert) { e.preventDefault(); marquer(0); } }
+      return;
+    }
+    var n = ouvert.valeurs.length;
+    if (e.key === "ArrowDown") { e.preventDefault(); marquer((ouvert.actif + 1) % n); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); marquer(ouvert.actif <= 0 ? n - 1 : ouvert.actif - 1); }
+    else if (e.key === "Enter" && ouvert.actif >= 0) { e.preventDefault(); e.stopPropagation(); choisir(ouvert.valeurs[ouvert.actif]); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(); }
+  }, true);
+  window.addEventListener("resize", fermer);
+})();
+// Calendrier maison (2026-11-30, décision du titulaire) : la fenêtre du calendrier de Windows ne se règle pas ; tout champ date (et la
+// partie date d'un champ date et heure) ouvre à la place un calendrier au style des propositions pendant la frappe (« .suggestions »,
+// couleurs du thème clair ou sombre). Ouverture : clic dans le champ, Alt + flèche bas ou F4. Mois et année en tête avec flèches, semaine
+// du lundi au dimanche, aujourd'hui entouré, date choisie en gras sur fond vert clair avec liseré, jours hors des bornes (min, max)
+// grisés ; « Aujourd'hui » et « Effacer ». Clavier, calendrier ouvert : flèches (jour, semaine), Page préc. / Page suiv. (mois), Entrée
+// pour choisir, Échap pour fermer. La saisie au clavier dans le champ reste possible (le calendrier la suit). Choisir remplit le champ
+// et déclenche « input » et « change » (liaison Blazor du poste, formulaire du central). Date et heure : l'heure déjà saisie est gardée
+// (00:00 si aucune).
+(function () {
+  var MOIS = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+  var JOUR = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  var SEMAINE = ["lu", "ma", "me", "je", "ve", "sa", "di"];
+  var cal = null;   // { champ, panneau, actif }
+  function estChamp(c) {
+    return !!(c && c.matches && c.matches('input[type="date"], input[type="datetime-local"]') && !c.disabled && !c.readOnly);
+  }
+  function versDate(t) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || "");
+    return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+  }
+  function enTexte(d) { return d.toISOString().slice(0, 10); }
+  function aujourdhui() { var n = new Date(); return new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())); }
+  function plusJours(d, n) { return new Date(d.getTime() + n * 86400000); }
+  function plusMois(d, n) {
+    var r = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
+    var dernier = new Date(Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + 1, 0)).getUTCDate();
+    r.setUTCDate(Math.min(d.getUTCDate(), dernier));
+    return r;
+  }
+  function permis(c, d) { var min = versDate(c.min), max = versDate(c.max); return (!min || d >= min) && (!max || d <= max); }
+  function dansBornes(c, d) {
+    var min = versDate(c.min), max = versDate(c.max);
+    return min && d < min ? min : max && d > max ? max : d;
+  }
+  function memeJour(a, b) { return !!(a && b) && a.getTime() === b.getTime(); }
+  function fermer() {
+    if (!cal) return;
+    if (cal.panneau.parentNode) cal.panneau.parentNode.removeChild(cal.panneau);
+    cal.champ.setAttribute("aria-expanded", "false");
+    cal = null;
+  }
+  function choisir(d) {
+    if (!cal) return;
+    var c = cal.champ;
+    fermer();
+    var v = d ? enTexte(d) : "";
+    if (d && c.type === "datetime-local") v += "T" + ((/T(\d{2}:\d{2})/.exec(c.value) || [])[1] || "00:00");
+    c.value = v;
+    c.dispatchEvent(new Event("input", { bubbles: true }));
+    c.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function bouton(texte, classe, etiquette, action, inactif) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.tabIndex = -1;
+    b.className = classe;
+    b.textContent = texte;
+    if (etiquette) b.setAttribute("aria-label", etiquette);
+    if (inactif) b.disabled = true;
+    else b.addEventListener("click", action);
+    return b;
+  }
+  function dessiner() {
+    var p = cal.panneau, c = cal.champ, a = cal.actif, choisie = versDate(c.value), auj = aujourdhui();
+    p.textContent = "";
+    var entete = document.createElement("div");
+    entete.className = "cal-entete";
+    // Flèches de mois grisées quand tout le mois voisin est hors des bornes du champ (min, max)
+    var min = versDate(c.min), max = versDate(c.max);
+    var avant = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), 0)), apres = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1, 1));
+    entete.appendChild(bouton("‹", "cal-nav", "Mois précédent", function () { cal.actif = dansBornes(c, plusMois(cal.actif, -1)); dessiner(); }, !!(min && avant < min)));
+    var titre = document.createElement("span");
+    titre.className = "cal-titre";
+    titre.setAttribute("aria-live", "polite");
+    titre.textContent = MOIS.format(a);
+    entete.appendChild(titre);
+    entete.appendChild(bouton("›", "cal-nav", "Mois suivant", function () { cal.actif = dansBornes(c, plusMois(cal.actif, 1)); dessiner(); }, !!(max && apres > max)));
+    p.appendChild(entete);
+    var grille = document.createElement("div");
+    grille.className = "cal-grille";
+    grille.setAttribute("role", "grid");
+    SEMAINE.forEach(function (s) {
+      var j = document.createElement("span");
+      j.className = "cal-jour-semaine";
+      j.textContent = s;
+      j.setAttribute("aria-hidden", "true");
+      grille.appendChild(j);
+    });
+    var premier = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), 1));
+    var debut = plusJours(premier, -((premier.getUTCDay() + 6) % 7));
+    for (var i = 0; i < 42; i++) {
+      (function (d) {
+        var classes = "cal-jour" + (d.getUTCMonth() !== a.getUTCMonth() ? " autre-mois" : "") + (memeJour(d, auj) ? " aujourdhui" : "")
+          + (memeJour(d, choisie) ? " choisi" : "") + (memeJour(d, a) ? " actif" : "");
+        var b = bouton(String(d.getUTCDate()), classes, JOUR.format(d), function () { choisir(d); }, !permis(c, d));
+        b.setAttribute("role", "gridcell");
+        b.setAttribute("aria-selected", memeJour(d, choisie) ? "true" : "false");
+        if (memeJour(d, a)) { b.id = p.id + "-actif"; c.setAttribute("aria-activedescendant", b.id); }
+        grille.appendChild(b);
+      })(plusJours(debut, i));
+    }
+    p.appendChild(grille);
+    var pied = document.createElement("div");
+    pied.className = "cal-pied";
+    pied.appendChild(bouton("Aujourd’hui", "cal-action", null, function () { choisir(auj); }, !permis(c, auj)));
+    pied.appendChild(bouton("Effacer", "cal-action", null, function () { choisir(null); }, !c.value));
+    p.appendChild(pied);
+  }
+  function ouvrir(c) {
+    if (cal && cal.champ === c) return;
+    fermer();
+    var p = document.createElement("div");
+    p.className = "suggestions calendrier-maison";
+    p.id = (c.id || "date") + "-calendrier";
+    p.setAttribute("role", "dialog");
+    p.setAttribute("aria-label", "Calendrier");
+    // Le curseur reste dans le champ : un clic dans le calendrier ne lui retire jamais le focus
+    p.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    var parent = c.parentNode;
+    if (getComputedStyle(parent).position === "static") parent.style.position = "relative";
+    parent.insertBefore(p, c.nextSibling);
+    c.setAttribute("aria-haspopup", "dialog");
+    c.setAttribute("aria-expanded", "true");
+    c.setAttribute("aria-controls", p.id);
+    cal = { champ: c, panneau: p, actif: dansBornes(c, versDate(c.value) || aujourdhui()) };
+    dessiner();
+    // Jamais au-delà du bord droit de la fenêtre : aligné sur le bord droit du champ s'il le faut
+    if (p.getBoundingClientRect().right > document.documentElement.clientWidth - 8) { p.style.left = "auto"; p.style.right = "0"; }
+    // Place manquante sous le champ et suffisante au-dessus : le calendrier s'ouvre vers le haut (le poste le recalcule aussi, poste.js)
+    var r = p.getBoundingClientRect(), rc = c.getBoundingClientRect();
+    var ent = document.querySelector(".entete"), plafond = ent ? ent.getBoundingClientRect().bottom : 0;   // jamais sous l'en-tête
+    if (r.bottom > window.innerHeight - 8 && rc.top - plafond - 8 > r.height) { p.style.top = "auto"; p.style.bottom = "calc(100% + 4px)"; }
+  }
+  document.addEventListener("click", function (e) { if (estChamp(e.target)) ouvrir(e.target); });
+  document.addEventListener("input", function (e) {
+    if (cal && e.target === cal.champ) { var d = versDate(cal.champ.value); if (d) { cal.actif = d; dessiner(); } }
+  });
+  document.addEventListener("focusout", function (e) { if (cal && e.target === cal.champ) fermer(); });
+  window.addEventListener("resize", fermer);
+  document.addEventListener("keydown", function (e) {
+    var c = e.target;
+    if (!estChamp(c)) return;
+    if (!cal || cal.champ !== c) {
+      if ((e.altKey && e.key === "ArrowDown") || e.key === "F4") { e.preventDefault(); e.stopImmediatePropagation(); ouvrir(c); }
+      return;
+    }
+    var a = cal.actif, n = null;
+    switch (e.key) {
+      case "ArrowLeft": n = plusJours(a, -1); break;
+      case "ArrowRight": n = plusJours(a, 1); break;
+      case "ArrowUp": if (e.altKey) { fermer(); e.preventDefault(); return; } n = plusJours(a, -7); break;
+      case "ArrowDown": n = plusJours(a, 7); break;
+      case "PageUp": n = plusMois(a, -1); break;
+      case "PageDown": n = plusMois(a, 1); break;
+      case "Enter":
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (permis(c, a)) choisir(a);
+        return;
+      case "Escape": e.preventDefault(); e.stopImmediatePropagation(); fermer(); return;
+      case "Tab": fermer(); return;
+      default: return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    // Le clavier reste dans les dates permises (min, max) : Entrée choisit toujours une date valable
+    cal.actif = dansBornes(c, n);
+    dessiner();
+  }, true);
+})();

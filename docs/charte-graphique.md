@@ -477,6 +477,32 @@ client sur fond « encre » #102A33 (texte #CCEEEA). Fonds neutres du thème cla
 
 Seule exception de taille : « Encaisser » à la caisse (`.btn-large`, 52 px).
 
+**Listes ouvertes : même rendu que les propositions pendant la frappe** (décision du titulaire du 2026-11-30, poste et central, règles
+communes dans les deux `app.css`, aucun écran modifié) :
+- **Liste déroulante** (`select` à un choix) : stylée par le moteur (`appearance: base-select`, WebView2 du poste et Edge ou Chrome
+  récents). Liste ouverte sur `--surface`, bordure `--bordure`, coins 10 px, ombre, comme `.suggestions` ; ligne survolée sur
+  `--accent-clair` ; ligne choisie sur `--accent-clair`, en gras, liseré `--accent-trait` ; jamais de coche ni de blanc sur blanc.
+  Champ fermé : texte centré en hauteur, flèche à droite (`::picker-icon`) toujours visible, même dans un champ étroit (le texte trop
+  long passe dessous). Navigateur sans `base-select` : liste du système aux couleurs du thème. Listes à plusieurs choix (`multiple`,
+  `size`) : inchangées.
+- **Liste de valeurs** (ancienne `datalist`) : le champ porte `data-liste="<id de la datalist>"` au lieu de `list` ; `poste.js` et
+  `ecrans.js` montrent une liste `.suggestions .propositions-liste` (320 px au moins, une ligne par valeur, partie tapée surlignée,
+  10 au plus, flèches, Entrée, Échap) ; le texte tapé reste accepté. Jamais `list=` (la liste du système est blanche et ne se règle pas).
+- **Calendrier maison** (champs date et date et heure, 85 au poste, 4 au central ; le calendrier de Windows ne se règle pas) :
+  `poste.js` et `ecrans.js` ouvrent `.suggestions .calendrier-maison` (296 px) au clic dans le champ, à Alt + flèche bas ou F4 :
+  mois et année en tête avec flèches « ‹ › » (grisées quand le mois voisin est hors des bornes `min`, `max`), semaine du lundi au
+  dimanche (« lu … di »), jours de 36 px ; aujourd'hui entouré (`--accent-trait`), date choisie en gras sur `--accent-clair` avec
+  liseré, jour en avant au clavier sur `--accent-clair`, jours hors des bornes grisés et non cliquables ; pied « Aujourd'hui » et
+  « Effacer ». Clavier : flèches (jour, semaine), Page préc. / Page suiv. (mois), toujours dans les bornes ; Entrée choisit, Échap ferme.
+  La saisie au clavier dans le champ reste possible et le calendrier la suit. Date et heure : l'heure saisie est gardée (00:00 si
+  aucune). Ouverture vers le haut quand la place manque sous le champ (jamais sous l'en-tête). Icône du thème
+  (`img/icone-calendrier-clair.svg`, `-sombre.svg`, variable `--icone-calendrier` ; fichier servi par le site, le central refusant les
+  images « data: »), icône du système masquée. Champs heure : fenêtre du système aux couleurs du thème.
+- Mesures (2026-11-30, 1 366 × 768, clair et sombre) : liste ouverte capturée (Réseau d'officines « État », Gardes du central),
+  propositions de commune, du stock et des pharmacies de garde ; 0 px de défilement sur 13 écrans du poste à 1 366 × 768 et
+  1 536 × 890, clair et sombre, et sur les gardes du central. Calendrier maison : ouvert, clavier et choix vérifiés au poste
+  (Rapports) et au central (gardes, date et date et heure), captures clair et sombre, 0 px de défilement.
+
 **Accessibilité du poste** (revue de design n° 8, 2026-11-29 ; règles communes en fin de `app.css`, aucun style en ligne) :
 - **Focus visible** : contour ambre (`--ambre`) de 3 px, décalé de 2 px, sur tout élément cliquable (boutons, liens, onglets, champs,
   cases), clair et sombre. Exceptions : l'en-tête vert garde un contour blanc (l'ambre y est trop peu contrasté) et le champ de la

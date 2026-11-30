@@ -56,9 +56,9 @@
                             </select>
                         </div>
                         <div class="champ">
-                            @* Référentiel (script 180) : autocomplétion par le menu natif du champ (hors de la page, aucun défilement ajouté) *@
+                            @* Référentiel (script 180) : propositions « .suggestions » de poste.js (data-liste, 2026-11-30 : la liste du système était blanche), gardées dans la fenêtre *@
                             <label for="r-daira">Daïra</label>
-                            <input id="r-daira" type="text" data-champ="daira" list="r-dairas" autocomplete="off" maxlength="80"
+                            <input id="r-daira" type="text" data-champ="daira" data-liste="r-dairas" autocomplete="off" maxlength="80"
                                    placeholder="@(string.IsNullOrEmpty(s.Wilaya) ? "Choisissez la wilaya" : "Toutes")"
                                    disabled="@(string.IsNullOrEmpty(s.Wilaya))" @bind="s.DairaTexte" @bind:event="oninput" @bind:after="ChangerDaira" />
                             <datalist id="r-dairas">
@@ -67,7 +67,7 @@
                         </div>
                         <div class="champ">
                             <label for="r-commune">Commune</label>
-                            <input id="r-commune" type="text" data-champ="commune" list="r-communes" autocomplete="off" maxlength="80"
+                            <input id="r-commune" type="text" data-champ="commune" data-liste="r-communes" autocomplete="off" maxlength="80"
                                    placeholder="@(string.IsNullOrEmpty(s.Wilaya) ? "Choisissez la wilaya" : "Tapez le début du nom")"
                                    disabled="@(string.IsNullOrEmpty(s.Wilaya))" @bind="s.CommuneTexte" @bind:event="oninput" @bind:after="ChangerCommune" />
                             <datalist id="r-communes">
@@ -177,7 +177,7 @@
                     @* Réglages de partage par défaut du poste (script 178) : ce ne sont pas des réseaux, ils restent hors du tableau
                        (décision du titulaire du 2026-11-30 : le tableau ne montre que les réseaux qui existent au central) *@
                     <p class="reseau-lieu" data-champ="categories_resume">
-                        <strong>Réglages par défaut</strong> :
+                        <span><strong>Réglages par défaut</strong> :</span>
                         @foreach (var c in (s.Cercles).OrderBy(c => Array.IndexOf(OrdreCercles, c.Cercle)))
                         {
                             <span class="reseau-categorie" data-cercle="@c.Cercle" title="@ResumeCategorie(c)">

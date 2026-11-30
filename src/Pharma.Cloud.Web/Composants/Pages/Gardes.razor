@@ -60,7 +60,7 @@
                     <SoumissionParDefaut />
                     <div class="champ">
                         <label for="pharmacie" class="requis">Pharmacie</label>
-                        <input id="pharmacie" name="pharmacie" list="liste-pharmacies" maxlength="300" autocomplete="off" required value="@Saisie.Texte("gardes-ajouter", "pharmacie")" />
+                        <input id="pharmacie" name="pharmacie" data-liste="liste-pharmacies" maxlength="300" autocomplete="off" required value="@Saisie.Texte("gardes-ajouter", "pharmacie")" />
                         <datalist id="liste-pharmacies">
                             @foreach (var p in Pharmacies)
                             {
@@ -329,7 +329,7 @@
                     </div>
                     <div class="champ">
                         <label for="zone-resp" class="requis">Zone (wilaya, daïra ou commune)</label>
-                        <input id="zone-resp" name="zone" list="liste-zones" maxlength="200" autocomplete="off" required value="@Saisie.Texte("gardes-responsables-designer", "zone")" />
+                        <input id="zone-resp" name="zone" data-liste="liste-zones" maxlength="200" autocomplete="off" required value="@Saisie.Texte("gardes-responsables-designer", "zone")" />
                         <datalist id="liste-zones">
                             @foreach (var z in Zones)
                             {
