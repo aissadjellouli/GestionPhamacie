@@ -54,6 +54,7 @@ public static class RapportBasculeTexte
         "recu" => "Reçus d'encaissement de dette",
         "reglement" => "Règlements fournisseurs",
         "bon_sortie" => "Bons de sortie du tiroir",
+        "code_interne" => "Codes d'étiquettes internes",
         _ => compteur
     };
 
@@ -64,6 +65,8 @@ public static class RapportBasculeTexte
         "facture" => $"F-{detail}-{n.ToString("0000", Fr)}",
         "avoir" => $"AV-{detail}-{n.ToString("0000", Fr)}",
         "commande" => $"{detail ?? "C-"}{n.ToString("000000", Fr)}",
+        // Revue n° 36 (script 195) : base EAN-13 d'une étiquette interne « 20 » + 10 chiffres (sans la clé de contrôle)
+        "code_interne" => $"{detail ?? "20"}{n.ToString("0000000000", Fr)}",
         _ => $"{detail}{n.ToString("000000", Fr)}"
     };
 

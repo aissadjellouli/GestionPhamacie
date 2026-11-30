@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 193 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 201 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 193 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 201 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -25,7 +25,7 @@ SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gse
 -- PostgreSQL database dump
 --
 
-\restrict EFdO9LkQNdY93TLlzPVp82lV9c76EGeSoCL1C5R8XjSZmbgIQiFSmyHGEsCmzdD
+\restrict XqKcx4BbOPDvDir0u3rnwdqLE4mAiGgmWHUrUIkhDr40iN1UsxZveDiXRqUQrFv
 
 -- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.6
@@ -101,8 +101,15 @@ DECLARE
     v_categorie text;
     v_existant bigint;
     r          record;
+    v_statut   text;
 BEGIN
-    IF (SELECT statut FROM import.session WHERE id = p_session) <> 'en_cours' THEN
+    -- Revue n° 73 : session verrouillée jusqu'à la fin du chargement ; un second chargement simultané attend la fin du premier, puis
+    -- est refusé (jamais deux fois le stock, les dettes, les soldes des grossistes ni le registre des psychotropes)
+    SELECT s.statut INTO v_statut FROM import.session s WHERE s.id = p_session FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Session % introuvable', p_session;
+    END IF;
+    IF v_statut <> 'en_cours' THEN
         RAISE EXCEPTION 'Session % déjà chargée ou annulée', p_session;
     END IF;
     IF import.controler(p_session) > 0 THEN
@@ -242,7 +249,10 @@ BEGIN
         WHERE session_id = p_session AND ref_source = r.ref_source;
     END LOOP;
 
-    UPDATE import.session SET statut = 'charge' WHERE id = p_session;
+    UPDATE import.session SET statut = 'charge' WHERE id = p_session AND statut = 'en_cours';
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Session % déjà chargée ou annulée', p_session;
+    END IF;
 END;
 $$;
 
@@ -534,6 +544,48 @@ BEGIN
                        ELSE '' END)
     FROM import.doublons_clients(p_session) d
     ORDER BY d.ligne NULLS LAST, d.ref_source;
+
+    -- Revue n° 71 : produits à créer dont le code-barres ou le n° d'enregistrement est déjà pris (catalogue ou autre ligne à créer) :
+    -- la base les refuse (clés uniques de produit) ; sans ce contrôle, tout le chargement échouait sur une erreur générique
+    INSERT INTO import.anomalie (session_id, entite, ref_source, gravite, message)
+    SELECT p_session, 'produit', n.ref_source, 'bloquant',
+           format('« %s » à créer : %s « %s » déjà pris (%s). Rapprochez-le de ce produit, ou corrigez ce code dans l''export',
+                  n.nom, n.libelle, n.valeur, CASE WHEN n.memes > 1 THEN 'autre ligne de l''export' ELSE 'catalogue' END)
+    FROM (SELECT x.ref_source, x.nom, x.libelle, x.valeur, count(*) OVER (PARTITION BY x.libelle, x.valeur) AS memes, x.colonne
+          FROM (SELECT s.ref_source, s.nom, 'code-barres' AS libelle, 'code_barre' AS colonne, NULLIF(btrim(s.code_barre), '') AS valeur
+                FROM import.correspondance_produit c
+                JOIN import.produit_src s ON s.session_id = c.session_id AND s.ref_source = c.ref_source
+                WHERE c.session_id = p_session AND c.methode = 'nouveau' AND c.produit_id IS NULL
+                UNION ALL
+                SELECT s.ref_source, s.nom, 'n° d''enregistrement', 'num_enregistrement', NULLIF(btrim(s.num_enregistrement), '')
+                FROM import.correspondance_produit c
+                JOIN import.produit_src s ON s.session_id = c.session_id AND s.ref_source = c.ref_source
+                WHERE c.session_id = p_session AND c.methode = 'nouveau' AND c.produit_id IS NULL) x
+          WHERE x.valeur IS NOT NULL) n
+    WHERE n.memes > 1
+       OR (n.colonne = 'code_barre' AND EXISTS (SELECT 1 FROM produit p WHERE p.code_barre = n.valeur))
+       OR (n.colonne = 'num_enregistrement' AND EXISTS (SELECT 1 FROM produit p WHERE p.num_enregistrement = n.valeur));
+
+    -- Revue n° 71 : prix de vente d'un produit à créer illisible ou négatif (il était créé à 0 DA sans anomalie) ; prix d'achat d'un
+    -- produit illisible ou négatif (repris à 0 DA pour ses lots sans prix d'achat)
+    INSERT INTO import.anomalie (session_id, entite, ref_source, gravite, message)
+    SELECT p_session, 'produit', s.ref_source, 'bloquant',
+           format('« %s » à créer : prix de vente illisible ou négatif « %s »', s.nom, s.prix_vente)
+    FROM import.correspondance_produit c
+    JOIN import.produit_src s ON s.session_id = c.session_id AND s.ref_source = c.ref_source
+    WHERE c.session_id = p_session AND c.methode = 'nouveau' AND c.produit_id IS NULL
+      AND s.prix_vente IS NOT NULL AND btrim(s.prix_vente) <> ''
+      AND NOT import.nombre_ambigu(s.prix_vente)
+      AND (import.nombre(s.prix_vente) IS NULL OR import.nombre(s.prix_vente) < 0);
+
+    INSERT INTO import.anomalie (session_id, entite, ref_source, gravite, message)
+    SELECT p_session, 'produit', s.ref_source, 'bloquant',
+           format('« %s » : prix d''achat illisible ou négatif « %s »', s.nom, s.prix_achat)
+    FROM import.produit_src s
+    WHERE s.session_id = p_session
+      AND s.prix_achat IS NOT NULL AND btrim(s.prix_achat) <> ''
+      AND NOT import.nombre_ambigu(s.prix_achat)
+      AND (import.nombre(s.prix_achat) IS NULL OR import.nombre(s.prix_achat) < 0);
 
     SELECT count(*) INTO nb_bloquants
     FROM import.anomalie WHERE session_id = p_session AND gravite = 'bloquant';
@@ -1004,6 +1056,7 @@ DECLARE
     v_ecart      int;
     v_vente      record;
     v_timeline   int;
+    v_promotion  bigint;
     v_sauts      jsonb;
     v_a_faire    jsonb;
     v_id         bigint;
@@ -1028,11 +1081,13 @@ BEGIN
 
     SELECT v.numero, v.date_vente INTO v_vente FROM vente v ORDER BY v.id DESC LIMIT 1;
 
-    -- Sauts de cette promotion (écrits au démarrage par bascule_saut_promotion) : du 1er au dernier n° sauté, par compteur
-    v_timeline := COALESCE(d.timeline_apres, (SELECT max(b.timeline) FROM bascule_promotion b WHERE b.saut));
+    -- Sauts de cette promotion (écrits au démarrage par bascule_saut_promotion) : du 1er au dernier n° sauté, par compteur ; la plus
+    -- récente promotion notée avec saut pour cette timeline (script 195 : une même timeline peut exister sur deux instances)
+    v_timeline := COALESCE(d.timeline_apres, (SELECT b.timeline FROM bascule_promotion b WHERE b.saut ORDER BY b.id DESC LIMIT 1));
+    SELECT max(b.id) INTO v_promotion FROM bascule_promotion b WHERE b.saut AND b.timeline = v_timeline;
     SELECT COALESCE(jsonb_agg(jsonb_build_object('compteur', s.compteur, 'detail', s.detail, 'du', s.ancienne + 1, 'au', s.nouvelle) ORDER BY s.id), '[]'::jsonb)
       INTO v_sauts
-      FROM bascule_saut s JOIN bascule_promotion p ON p.id = s.promotion_id WHERE p.saut AND p.timeline = v_timeline;
+      FROM bascule_saut s WHERE s.promotion_id = v_promotion;
 
     v_a_faire := jsonb_build_array(
         'Ne pas redémarrer l''ancien serveur 1 tant que la procédure de retour (F4) n''est pas faite : l''isoler (arrêter ses services ou débrancher son câble).',
@@ -1060,14 +1115,14 @@ END $$;
 -- Name: FUNCTION bascule_rapport_creer(p_decision bigint, p_connus integer, p_signalants integer, p_authentifies integer); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.bascule_rapport_creer(p_decision bigint, p_connus integer, p_signalants integer, p_authentifies integer) IS 'Construit et inscrit le rapport de bascule d''une décision (un seul par décision), après le saut des compteurs (script 189).';
+COMMENT ON FUNCTION public.bascule_rapport_creer(p_decision bigint, p_connus integer, p_signalants integer, p_authentifies integer) IS 'Construit et inscrit le rapport de bascule d''une décision (un seul par décision), après le saut des compteurs (scripts 189 et 195).';
 
 
 --
--- Name: bascule_saut_promotion(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: bascule_saut_promotion(integer, bigint); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.bascule_saut_promotion(p_timeline integer DEFAULT NULL::integer) RETURNS TABLE(timeline_notee integer, saut_fait boolean, compteurs_sautes integer)
+CREATE FUNCTION public.bascule_saut_promotion(p_timeline integer DEFAULT NULL::integer, p_systeme bigint DEFAULT NULL::bigint) RETURNS TABLE(timeline_notee integer, saut_fait boolean, compteurs_sautes integer)
     LANGUAGE plpgsql
     AS $$
 #variable_conflict use_column
@@ -1077,7 +1132,9 @@ DECLARE
     c_reserve_avoirs    constant bigint := 1000;
     c_reserve_commandes constant bigint := 1000;
     c_reserve_sequences constant bigint := 1000;
+    c_reserve_codes     constant bigint := 10000;
     v_tl        int;
+    v_sys       bigint;
     v_max       int;
     v_promotion bigint;
     v_n         int := 0;
@@ -1095,13 +1152,17 @@ BEGIN
     IF v_tl IS NULL OR v_tl < 1 THEN
         RAISE EXCEPTION 'Saut des compteurs refusé : timeline invalide (%)', v_tl USING ERRCODE = 'check_violation';
     END IF;
+    v_sys := COALESCE(p_systeme, bascule_systeme_courant());
     -- Deux démarrages en même temps : le second attend la fin du premier, puis ne refait rien
     PERFORM pg_advisory_xact_lock(hashtextextended('bascule_saut_promotion', 0));
-    SELECT max(b.timeline) INTO v_max FROM bascule_promotion b;
+    -- Dernière timeline notée pour CETTE instance (revue n° 37) : une timeline d'une autre instance (base restaurée) ne compte pas
+    SELECT max(b.timeline) INTO v_max FROM bascule_promotion b WHERE b.systeme IS NOT DISTINCT FROM v_sys;
 
     IF v_max IS NULL THEN
-        INSERT INTO bascule_promotion (timeline, saut, motif)
-        VALUES (v_tl, false, 'Première note : timeline courante gardée sans saut (mise en service du suivi des promotions)');
+        INSERT INTO bascule_promotion (timeline, saut, motif, systeme)
+        VALUES (v_tl, false, CASE WHEN EXISTS (SELECT 1 FROM bascule_promotion)
+                                  THEN 'Première note de cette instance PostgreSQL (base restaurée ou instance remplacée) : timeline courante gardée sans saut'
+                                  ELSE 'Première note : timeline courante gardée sans saut (mise en service du suivi des promotions)' END, v_sys);
         timeline_notee := v_tl; saut_fait := false; compteurs_sautes := 0;
         RETURN NEXT;
         RETURN;
@@ -1112,9 +1173,9 @@ BEGIN
         RETURN;
     END IF;
 
-    INSERT INTO bascule_promotion (timeline, saut, motif)
-    VALUES (v_tl, true, format('Promotion : timeline %s après la timeline %s ; compteurs sautés (tickets +%s, factures +%s, avoirs +%s, commandes +%s, retours, reçus, règlements et bons de sortie +%s)',
-                               v_tl, v_max, c_reserve_tickets, c_reserve_factures, c_reserve_avoirs, c_reserve_commandes, c_reserve_sequences))
+    INSERT INTO bascule_promotion (timeline, saut, motif, systeme)
+    VALUES (v_tl, true, format('Promotion : timeline %s après la timeline %s ; compteurs sautés (tickets +%s, factures +%s, avoirs +%s, commandes +%s, retours, reçus, règlements et bons de sortie +%s, codes d''étiquettes internes +%s)',
+                               v_tl, v_max, c_reserve_tickets, c_reserve_factures, c_reserve_avoirs, c_reserve_commandes, c_reserve_sequences, c_reserve_codes), v_sys)
     RETURNING id INTO v_promotion;
 
     -- Tickets « T- » : plage sautée notée (motif « bascule »), compteur avancé sous la garde du script 151, journal fiscal
@@ -1144,23 +1205,18 @@ BEGIN
         v_n := v_n + 1;
     END LOOP;
 
-    -- Bons de commande « C- » (séquence) : en dernier, un setval ne s'annule pas avec la transaction
-    IF to_regclass('public.seq_numero_commande') IS NOT NULL THEN
-        SELECT CASE WHEN s.is_called THEN s.last_value ELSE s.last_value - 1 END INTO v_ancienne FROM seq_numero_commande s;
-        v_nouvelle := v_ancienne + c_reserve_commandes;
-        PERFORM bascule_noter_saut(v_promotion, 'commande', 'C-', v_ancienne, v_nouvelle);
-        PERFORM setval('seq_numero_commande', v_nouvelle, true);
-        v_n := v_n + 1;
-    END IF;
-
-    -- Retours fournisseurs « R- », reçus d'encaissement « RC- », règlements fournisseurs « RG- », bons de sortie du tiroir « BS- » (séquences
-    -- écrites par le serveur principal, décision du titulaire du 2026-11-29, script 187) ; en dernier : un setval ne s'annule pas avec la transaction
-    FOR s IN SELECT * FROM (VALUES ('retour', 'R-', 'seq_numero_retour'), ('recu', 'RC-', 'seq_numero_recu'),
-                                   ('reglement', 'RG-', 'seq_numero_reglement_fournisseur'), ('bon_sortie', 'BS-', 'seq_numero_bon_sortie')) AS t (compteur, prefixe, sequence)
+    -- Séquences (en dernier : un setval ne s'annule pas avec la transaction) : bons de commande « C- » (script 164), retours « R- »,
+    -- reçus « RC- », règlements « RG- », bons de sortie « BS- » (script 187), codes d'étiquettes internes « 20… » (script 195, +10 000)
+    FOR s IN SELECT * FROM (VALUES ('commande', 'C-', 'seq_numero_commande', c_reserve_commandes),
+                                   ('retour', 'R-', 'seq_numero_retour', c_reserve_sequences),
+                                   ('recu', 'RC-', 'seq_numero_recu', c_reserve_sequences),
+                                   ('reglement', 'RG-', 'seq_numero_reglement_fournisseur', c_reserve_sequences),
+                                   ('bon_sortie', 'BS-', 'seq_numero_bon_sortie', c_reserve_sequences),
+                                   ('code_interne', '20', 'seq_code_interne', c_reserve_codes)) AS t (compteur, prefixe, sequence, reserve)
     LOOP
         IF to_regclass('public.' || s.sequence) IS NOT NULL THEN
             EXECUTE format('SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END FROM %I', s.sequence) INTO v_ancienne;
-            v_nouvelle := v_ancienne + c_reserve_sequences;
+            v_nouvelle := v_ancienne + s.reserve;
             PERFORM bascule_noter_saut(v_promotion, s.compteur, s.prefixe, v_ancienne, v_nouvelle);
             PERFORM setval(('public.' || s.sequence)::regclass, v_nouvelle, true);
             v_n := v_n + 1;
@@ -1173,10 +1229,31 @@ END $$;
 
 
 --
--- Name: FUNCTION bascule_saut_promotion(p_timeline integer); Type: COMMENT; Schema: public; Owner: -
+-- Name: FUNCTION bascule_saut_promotion(p_timeline integer, p_systeme bigint); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.bascule_saut_promotion(p_timeline integer) IS 'Saut des compteurs à la promotion du 2e serveur, une seule fois par timeline, avant toute écriture (scripts 164 et 187, décisions Q13 et du 2026-11-29).';
+COMMENT ON FUNCTION public.bascule_saut_promotion(p_timeline integer, p_systeme bigint) IS 'Saut des compteurs à la promotion du 2e serveur, une seule fois par timeline d''une même instance PostgreSQL, avant toute écriture (scripts 164, 187 et 195).';
+
+
+--
+-- Name: bascule_systeme_courant(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.bascule_systeme_courant() RETURNS bigint
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    RETURN (SELECT system_identifier FROM pg_control_system());
+EXCEPTION WHEN insufficient_privilege THEN
+    RETURN NULL;
+END $$;
+
+
+--
+-- Name: FUNCTION bascule_systeme_courant(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.bascule_systeme_courant() IS 'Identifiant de l''instance PostgreSQL (pg_control_system, droit du script 163b) ; NULL s''il est illisible (script 195).';
 
 
 --
@@ -2784,7 +2861,7 @@ CREATE FUNCTION public.referentiel_appliquer(p_donnees jsonb, p_appliquer boolea
     SET search_path TO 'public', 'pg_temp'
     AS $_$
 DECLARE t text; cols text[]; cle text; maj text[]; lignes jsonb; recues text[]; v_set text; v_diff text; k text;
-        a text[]; c text[]; r text[]; g text[]; v_nom text;
+        a text[]; c text[]; r text[]; g text[]; v_nom text; v_pos boolean; v_ins_col text; v_ins_val text;
 BEGIN
     IF p_donnees IS NULL OR p_donnees ->> 'format' IS DISTINCT FROM 'referentiel-v1' OR jsonb_typeof(p_donnees -> 'tables') IS DISTINCT FROM 'object' THEN
         RAISE EXCEPTION 'Ordre de référentiel illisible (format referentiel-v1 attendu).' USING ERRCODE = '22023';
@@ -2805,6 +2882,12 @@ BEGIN
             IF NOT cle = ANY (recues) THEN RAISE EXCEPTION 'Ordre de référentiel sans clé (%).', t USING ERRCODE = '22023'; END IF;
             SELECT array_agg(x.c ORDER BY x.n) INTO maj FROM unnest(cols) WITH ORDINALITY x(c, n) WHERE x.n > 1 AND x.c = ANY (recues);
             maj := coalesce(maj, '{}');
+            -- Revue n° 75 : position d'une commune reçue (latitude, longitude) : origine posée « serveur central » (contrainte
+            -- ck_commune_position : les trois ensemble), gardée si la position ne change pas, vidée avec elle
+            v_pos := t = 'commune' AND maj && ARRAY['latitude', 'longitude']
+                     AND EXISTS (SELECT 1 FROM information_schema.columns k WHERE k.table_schema = 'public' AND k.table_name = 'commune' AND k.column_name = 'position_source');
+            v_ins_col := CASE WHEN v_pos THEN ', position_source' ELSE '' END;
+            v_ins_val := CASE WHEN v_pos THEN ', CASE WHEN r.latitude IS NULL THEN NULL ELSE ''serveur central'' END' ELSE '' END;
             EXECUTE format('SELECT coalesce(array_agg(coalesce(r.nom::text, r.%1$I::text) ORDER BY r.%1$I), ''{}'') FROM jsonb_populate_recordset(NULL::%2$I, $1) r '
                            || 'WHERE NOT EXISTS (SELECT 1 FROM %2$I x WHERE x.%1$I = r.%1$I)', cle, t) INTO a USING lignes;
             IF cardinality(maj) > 0 THEN
@@ -2812,15 +2895,20 @@ BEGIN
                 SELECT string_agg(format('(e ? %1$L AND x.%2$I IS DISTINCT FROM r.%2$I)', m, m), ' OR '),
                        string_agg(format('%1$I = CASE WHEN e ? %2$L THEN r.%1$I ELSE x.%1$I END', m, m), ', ')
                 INTO v_diff, v_set FROM unnest(maj) m;
-                EXECUTE format('SELECT coalesce(array_agg(coalesce(r.nom::text, x.nom::text, r.%1$I::text) ORDER BY r.%1$I), ''{}'') '
+                IF v_pos THEN
+                    v_set := v_set || ', position_source = CASE WHEN (CASE WHEN e ? ''latitude'' THEN r.latitude ELSE x.latitude END) IS NULL THEN NULL '
+                             || 'WHEN (CASE WHEN e ? ''latitude'' THEN r.latitude ELSE x.latitude END) IS NOT DISTINCT FROM x.latitude '
+                             || 'AND (CASE WHEN e ? ''longitude'' THEN r.longitude ELSE x.longitude END) IS NOT DISTINCT FROM x.longitude THEN x.position_source '
+                             || 'ELSE ''serveur central'' END';
+                END IF;                EXECUTE format('SELECT coalesce(array_agg(coalesce(r.nom::text, x.nom::text, r.%1$I::text) ORDER BY r.%1$I), ''{}'') '
                                || 'FROM jsonb_array_elements($1) e CROSS JOIN LATERAL jsonb_populate_record(NULL::%2$I, e) r '
                                || 'JOIN %2$I x ON x.%1$I = r.%1$I WHERE %3$s', cle, t, v_diff) INTO c USING lignes;
             END IF;
             IF p_appliquer THEN
-                EXECUTE format('INSERT INTO %2$I (%1$I%3$s) SELECT r.%1$I%4$s FROM jsonb_populate_recordset(NULL::%2$I, $1) r '
+                EXECUTE format('INSERT INTO %2$I (%1$I%3$s%5$s) SELECT r.%1$I%4$s%6$s FROM jsonb_populate_recordset(NULL::%2$I, $1) r '
                                || 'WHERE NOT EXISTS (SELECT 1 FROM %2$I x WHERE x.%1$I = r.%1$I) ORDER BY r.%1$I', cle, t,
                                (SELECT coalesce(string_agg(', ' || quote_ident(m), ''), '') FROM unnest(maj) m),
-                               (SELECT coalesce(string_agg(', r.' || quote_ident(m), ''), '') FROM unnest(maj) m)) USING lignes;
+                               (SELECT coalesce(string_agg(', r.' || quote_ident(m), ''), '') FROM unnest(maj) m), v_ins_col, v_ins_val) USING lignes;
                 IF cardinality(maj) > 0 THEN
                     EXECUTE format('UPDATE %2$I x SET %3$s FROM jsonb_array_elements($1) e CROSS JOIN LATERAL jsonb_populate_record(NULL::%2$I, e) r '
                                    || 'WHERE x.%1$I = r.%1$I AND (%4$s)', cle, t, v_set, v_diff) USING lignes;
@@ -2855,7 +2943,7 @@ END $_$;
 -- Name: FUNCTION referentiel_appliquer(p_donnees jsonb, p_appliquer boolean); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.referentiel_appliquer(p_donnees jsonb, p_appliquer boolean) IS 'Ordre « referentiel » du serveur central (script 183) : ajouts et corrections, retrait seulement d''une ligne inutilisée.';
+COMMENT ON FUNCTION public.referentiel_appliquer(p_donnees jsonb, p_appliquer boolean) IS 'Ordre « referentiel » du serveur central (scripts 183 et 199) : ajouts et corrections (origine de la position d''une commune posée « serveur central »), retrait seulement d''une ligne inutilisée.';
 
 
 --
@@ -2974,97 +3062,6 @@ $$;
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
--- Name: ligne_rejetee; Type: TABLE; Schema: import; Owner: -
---
-
-CREATE TABLE import.ligne_rejetee (
-    id bigint NOT NULL,
-    session_id bigint NOT NULL,
-    cible text NOT NULL,
-    ligne integer,
-    raison text NOT NULL
-);
-
-
---
--- Name: TABLE ligne_rejetee; Type: COMMENT; Schema: import; Owner: -
---
-
-COMMENT ON TABLE import.ligne_rejetee IS 'Lignes refusées à la lecture : n° de la ligne de données (la première sous l''en-tête est la 1) et raison ; jamais la valeur de la ligne (script 190)';
-
-
---
--- Name: ligne_rejetee_id_seq; Type: SEQUENCE; Schema: import; Owner: -
---
-
-ALTER TABLE import.ligne_rejetee ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME import.ligne_rejetee_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
-
---
--- Name: rapport_reprise; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.rapport_reprise (
-    id bigint NOT NULL,
-    session_id bigint NOT NULL,
-    issue text NOT NULL,
-    logiciel text NOT NULL,
-    lance_par text,
-    debut timestamp with time zone NOT NULL,
-    termine_le timestamp with time zone NOT NULL,
-    termine_par text,
-    lues integer DEFAULT 0 NOT NULL,
-    importees integer DEFAULT 0 NOT NULL,
-    rejetees integer DEFAULT 0 NOT NULL,
-    fusionnees integer DEFAULT 0 NOT NULL,
-    avertissements integer DEFAULT 0 NOT NULL,
-    contenu text NOT NULL,
-    rejets_total integer DEFAULT 0 NOT NULL,
-    rejets_csv text,
-    cree_le timestamp with time zone DEFAULT now() NOT NULL,
-    cle_chaine text DEFAULT 'officine'::text NOT NULL,
-    rang bigint,
-    hash bytea,
-    hash_precedent bytea,
-    CONSTRAINT ck_rapport_reprise_issue CHECK ((issue = ANY (ARRAY['charge'::text, 'annule'::text]))),
-    CONSTRAINT ck_rapport_reprise_nombres CHECK (((lues >= 0) AND (importees >= 0) AND (rejetees >= 0) AND (fusionnees >= 0) AND (avertissements >= 0) AND (rejets_total >= 0)))
-);
-
-
---
--- Name: TABLE rapport_reprise; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.rapport_reprise IS 'Rapport de reprise des données (script 190), journal chaîné en ajout seul : contenu = rapport complet en JSON, rejets_csv = toutes les lignes rejetées (n° de ligne et raison)';
-
-
---
--- Name: COLUMN rapport_reprise.contenu; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.rapport_reprise.contenu IS 'Rapport en JSON (fichiers, catégories, totaux de contrôle, avertissements, premières lignes rejetées) ; aucun nom de patient';
-
-
---
--- Name: rapport_reprise_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-ALTER TABLE public.rapport_reprise ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.rapport_reprise_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
 
 --
 -- Name: registre_psychotrope; Type: TABLE; Schema: public; Owner: -
@@ -4018,6 +4015,84 @@ COMMENT ON FUNCTION public.sync_avancer_compteur_ticket(p_numero bigint, p_epoqu
 
 
 --
+-- Name: sync_avancer_numeros(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.sync_avancer_numeros(p_maximums jsonb) RETURNS TABLE(compteur text, detail text, avant bigint, apres bigint)
+    LANGUAGE plpgsql
+    AS $_$
+#variable_conflict use_column
+DECLARE
+    r          record;
+    m          text[];
+    v_max      bigint;
+    v_actuel   bigint;
+    v_dernier  bigint;
+    v_appele   boolean;
+    v_seq      text;
+    v_table    text;
+BEGIN
+    IF pg_is_in_recovery() THEN
+        RAISE EXCEPTION 'Synchronisation : avance des n° impossible sur une base en lecture seule';
+    END IF;
+    IF p_maximums IS NULL OR jsonb_typeof(p_maximums) <> 'object' THEN
+        RAISE EXCEPTION 'Synchronisation : maximums attendus sous la forme { entrée : n° }';
+    END IF;
+    PERFORM set_config('lock_timeout', '5s', true);
+    FOR r IN SELECT e.key AS k, e.value AS v FROM jsonb_each(p_maximums) e ORDER BY e.key LOOP
+        CONTINUE WHEN jsonb_typeof(r.v) <> 'number' OR (r.v #>> '{}') !~ '^[0-9]{1,18}$';
+        v_max := (r.v #>> '{}')::bigint;
+        CONTINUE WHEN v_max < 1;
+        -- Factures et avoirs : compteur annuel (« #facture-2026 »)
+        m := regexp_match(r.k, '^#(facture|avoir)-([0-9]{4})$');
+        IF m IS NOT NULL THEN
+            CONTINUE WHEN v_max > 2147483647;
+            INSERT INTO facture_compteur (type, annee, dernier) VALUES (m[1], m[2]::int, 0) ON CONFLICT (type, annee) DO NOTHING;
+            SELECT f.dernier INTO v_actuel FROM facture_compteur f WHERE f.type = m[1] AND f.annee = m[2]::int FOR UPDATE;
+            compteur := m[1]; detail := m[2]; avant := v_actuel; apres := greatest(v_actuel, v_max);
+            IF v_max > v_actuel THEN
+                UPDATE facture_compteur f SET dernier = v_max WHERE f.type = m[1] AND f.annee = m[2]::int;
+                INSERT INTO journal_audit (utilisateur_id, action, table_cible, details)
+                VALUES (NULL, 'saut_compteur_restauration', 'facture_compteur',
+                        jsonb_build_object('motif', 'restauration', 'compteur', m[1], 'detail', m[2], 'ancienne_valeur', v_actuel, 'nouvelle_valeur', v_max));
+            END IF;
+            RETURN NEXT;
+            CONTINUE;
+        END IF;
+        -- Séquences des n° C-, R-, RC-, RG-, BS- (table porteuse verrouillée : aucune insertion ne s'intercale entre la lecture et setval)
+        SELECT x.s, x.t INTO v_seq, v_table FROM (VALUES ('#commande', 'seq_numero_commande', 'commande_fournisseur'),
+                                                         ('#retour', 'seq_numero_retour', 'retour_fournisseur'),
+                                                         ('#recu', 'seq_numero_recu', 'paiement'),
+                                                         ('#reglement', 'seq_numero_reglement_fournisseur', 'reglement_fournisseur'),
+                                                         ('#bon_sortie', 'seq_numero_bon_sortie', 'mouvement_tiroir')) AS x (k, s, t)
+        WHERE x.k = r.k;
+        CONTINUE WHEN v_seq IS NULL OR to_regclass('public.' || v_seq) IS NULL;
+        IF to_regclass('public.' || v_table) IS NOT NULL THEN
+            EXECUTE format('LOCK TABLE public.%I IN SHARE ROW EXCLUSIVE MODE', v_table);
+        END IF;
+        EXECUTE format('SELECT last_value, is_called FROM public.%I', v_seq) INTO v_dernier, v_appele;
+        v_actuel := CASE WHEN v_appele THEN v_dernier ELSE v_dernier - 1 END;
+        compteur := substr(r.k, 2); detail := NULL; avant := v_actuel; apres := greatest(v_actuel, v_max);
+        IF v_max > v_actuel THEN
+            PERFORM setval(('public.' || v_seq)::regclass, v_max, true);
+            INSERT INTO journal_audit (utilisateur_id, action, table_cible, details)
+            VALUES (NULL, 'saut_compteur_restauration', v_seq,
+                    jsonb_build_object('motif', 'restauration', 'compteur', substr(r.k, 2), 'ancienne_valeur', v_actuel, 'nouvelle_valeur', v_max));
+        END IF;
+        RETURN NEXT;
+        v_seq := NULL; v_table := NULL;
+    END LOOP;
+END $_$;
+
+
+--
+-- Name: FUNCTION sync_avancer_numeros(p_maximums jsonb); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.sync_avancer_numeros(p_maximums jsonb) IS 'Après un retour en arrière : facture_compteur et séquences des n° C-, R-, RC-, RG-, BS- avancés au plus grand n° reçu par le serveur central (n° suivant = maximum + 1), jamais en arrière, journalisés (script 196, revue n° 38).';
+
+
+--
 -- Name: sync_avancer_sequences(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4644,66 +4719,6 @@ END $$;
 --
 
 COMMENT ON FUNCTION public.sync_message_central_fermer(p_id uuid, p_par bigint) IS 'Ferme un message du titulaire à distance affiché sur les postes (journal des actions), script 160.';
-
-
---
--- Name: session_fichier; Type: TABLE; Schema: import; Owner: -
---
-
-CREATE TABLE import.session_fichier (
-    id bigint NOT NULL,
-    session_id bigint NOT NULL,
-    cible text NOT NULL,
-    table_source text NOT NULL,
-    nom_fichier text,
-    octets bigint,
-    sha256 text,
-    CONSTRAINT ck_session_fichier_sha256 CHECK (((sha256 IS NULL) OR (sha256 ~ '^[0-9a-f]{64}$'::text)))
-);
-
-
---
--- Name: TABLE session_fichier; Type: COMMENT; Schema: import; Owner: -
---
-
-COMMENT ON TABLE import.session_fichier IS 'Fichiers lus pendant l''extraction d''une reprise : nom (sans dossier), taille et empreinte SHA-256 (script 190) ; vide de fichier pour une base ODBC sans fichier';
-
-
---
--- Name: session_fichier_id_seq; Type: SEQUENCE; Schema: import; Owner: -
---
-
-ALTER TABLE import.session_fichier ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME import.session_fichier_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
-
---
--- Name: session_lecture; Type: TABLE; Schema: import; Owner: -
---
-
-CREATE TABLE import.session_lecture (
-    session_id bigint NOT NULL,
-    cible text NOT NULL,
-    lues integer NOT NULL,
-    importees integer NOT NULL,
-    rejetees integer NOT NULL,
-    CONSTRAINT session_lecture_importees_check CHECK ((importees >= 0)),
-    CONSTRAINT session_lecture_lues_check CHECK ((lues >= 0)),
-    CONSTRAINT session_lecture_rejetees_check CHECK ((rejetees >= 0))
-);
-
-
---
--- Name: TABLE session_lecture; Type: COMMENT; Schema: import; Owner: -
---
-
-COMMENT ON TABLE import.session_lecture IS 'Par catégorie, lignes lues, retenues (importées dans la zone de transit) et rejetées à la lecture (script 190)';
 
 
 --
@@ -6233,6 +6248,40 @@ COMMENT ON TABLE import.historique_mdn_src IS 'Transit des factures MDN (convent
 
 
 --
+-- Name: ligne_rejetee; Type: TABLE; Schema: import; Owner: -
+--
+
+CREATE TABLE import.ligne_rejetee (
+    id bigint NOT NULL,
+    session_id bigint NOT NULL,
+    cible text NOT NULL,
+    ligne integer,
+    raison text NOT NULL
+);
+
+
+--
+-- Name: TABLE ligne_rejetee; Type: COMMENT; Schema: import; Owner: -
+--
+
+COMMENT ON TABLE import.ligne_rejetee IS 'Lignes refusées à la lecture : n° de la ligne de données (la première sous l''en-tête est la 1) et raison ; jamais la valeur de la ligne (script 190)';
+
+
+--
+-- Name: ligne_rejetee_id_seq; Type: SEQUENCE; Schema: import; Owner: -
+--
+
+ALTER TABLE import.ligne_rejetee ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME import.ligne_rejetee_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: produit_src; Type: TABLE; Schema: import; Owner: -
 --
 
@@ -6334,6 +6383,43 @@ COMMENT ON COLUMN import.session.charge_par IS 'Qui a lancé le chargement défi
 
 
 --
+-- Name: session_fichier; Type: TABLE; Schema: import; Owner: -
+--
+
+CREATE TABLE import.session_fichier (
+    id bigint NOT NULL,
+    session_id bigint NOT NULL,
+    cible text NOT NULL,
+    table_source text NOT NULL,
+    nom_fichier text,
+    octets bigint,
+    sha256 text,
+    CONSTRAINT ck_session_fichier_sha256 CHECK (((sha256 IS NULL) OR (sha256 ~ '^[0-9a-f]{64}$'::text)))
+);
+
+
+--
+-- Name: TABLE session_fichier; Type: COMMENT; Schema: import; Owner: -
+--
+
+COMMENT ON TABLE import.session_fichier IS 'Fichiers lus pendant l''extraction d''une reprise : nom (sans dossier), taille et empreinte SHA-256 (script 190) ; vide de fichier pour une base ODBC sans fichier';
+
+
+--
+-- Name: session_fichier_id_seq; Type: SEQUENCE; Schema: import; Owner: -
+--
+
+ALTER TABLE import.session_fichier ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME import.session_fichier_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: session_id_seq; Type: SEQUENCE; Schema: import; Owner: -
 --
 
@@ -6345,6 +6431,29 @@ ALTER TABLE import.session ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     NO MAXVALUE
     CACHE 1
 );
+
+
+--
+-- Name: session_lecture; Type: TABLE; Schema: import; Owner: -
+--
+
+CREATE TABLE import.session_lecture (
+    session_id bigint NOT NULL,
+    cible text NOT NULL,
+    lues integer NOT NULL,
+    importees integer NOT NULL,
+    rejetees integer NOT NULL,
+    CONSTRAINT session_lecture_importees_check CHECK ((importees >= 0)),
+    CONSTRAINT session_lecture_lues_check CHECK ((lues >= 0)),
+    CONSTRAINT session_lecture_rejetees_check CHECK ((rejetees >= 0))
+);
+
+
+--
+-- Name: TABLE session_lecture; Type: COMMENT; Schema: import; Owner: -
+--
+
+COMMENT ON TABLE import.session_lecture IS 'Par catégorie, lignes lues, retenues (importées dans la zone de transit) et rejetées à la lecture (script 190)';
 
 
 --
@@ -6721,6 +6830,7 @@ CREATE TABLE public.bascule_promotion (
     saut boolean NOT NULL,
     motif character varying(300) NOT NULL,
     cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    systeme bigint,
     CONSTRAINT bascule_promotion_timeline_check CHECK ((timeline >= 1))
 );
 
@@ -6729,7 +6839,14 @@ CREATE TABLE public.bascule_promotion (
 -- Name: TABLE bascule_promotion; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.bascule_promotion IS 'Une ligne par timeline de la base : saut des compteurs fait à cette promotion (saut) ou première note sans saut ; clé unique = un seul saut par promotion ; ajout seul (script 164).';
+COMMENT ON TABLE public.bascule_promotion IS 'Une ligne par timeline de chaque instance PostgreSQL de la base : saut des compteurs fait à cette promotion (saut) ou première note sans saut ; clé unique (instance, timeline) = un seul saut par promotion ; ajout seul (scripts 164 et 195).';
+
+
+--
+-- Name: COLUMN bascule_promotion.systeme; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bascule_promotion.systeme IS 'Identifiant de l''instance PostgreSQL (pg_control_system().system_identifier) de la timeline notée ; vide : illisible (sans le script 163b) ou noté avant le script 195 (revue n° 37).';
 
 
 --
@@ -6812,7 +6929,7 @@ CREATE TABLE public.bascule_saut (
     cree_le timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT bascule_saut_ancienne_check CHECK ((ancienne >= 0)),
     CONSTRAINT bascule_saut_reserve_check CHECK ((reserve >= 1)),
-    CONSTRAINT ck_bascule_saut_compteur CHECK ((compteur = ANY (ARRAY['ticket'::text, 'facture'::text, 'avoir'::text, 'commande'::text, 'retour'::text, 'recu'::text, 'reglement'::text, 'bon_sortie'::text]))),
+    CONSTRAINT ck_bascule_saut_compteur CHECK ((compteur = ANY (ARRAY['ticket'::text, 'facture'::text, 'avoir'::text, 'commande'::text, 'retour'::text, 'recu'::text, 'reglement'::text, 'bon_sortie'::text, 'code_interne'::text]))),
     CONSTRAINT ck_bascule_saut_valeurs CHECK ((nouvelle = (ancienne + reserve)))
 );
 
@@ -7417,7 +7534,7 @@ CREATE TABLE public.commune (
     longitude numeric(9,5),
     position_source text,
     CONSTRAINT ck_commune_daira CHECK (((daira_id IS NOT NULL) OR daira_a_confirmer)),
-    CONSTRAINT ck_commune_position CHECK ((((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) = (position_source IS NULL)) AND ((latitude IS NULL) OR (((latitude >= (18)::numeric) AND (latitude <= (38)::numeric)) AND ((longitude >= ('-9'::integer)::numeric) AND (longitude <= (12)::numeric)))) AND ((position_source IS NULL) OR (position_source = ANY (ARRAY['GeoNames'::text, 'GeoNames (nom proche)'::text, 'daïra (approché)'::text, 'wilaya (approché)'::text])))))
+    CONSTRAINT ck_commune_position CHECK ((((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) = (position_source IS NULL)) AND ((latitude IS NULL) OR (((latitude >= (18)::numeric) AND (latitude <= (38)::numeric)) AND ((longitude >= ('-9'::integer)::numeric) AND (longitude <= (12)::numeric)))) AND ((position_source IS NULL) OR (position_source = ANY (ARRAY['GeoNames'::text, 'GeoNames (nom proche)'::text, 'daïra (approché)'::text, 'wilaya (approché)'::text, 'serveur central'::text])))))
 );
 
 
@@ -7446,7 +7563,7 @@ COMMENT ON COLUMN public.commune.latitude IS 'Centre de la commune (degrés) : G
 -- Name: COLUMN commune.position_source; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.commune.position_source IS 'Origine de la position : GeoNames, GeoNames (nom proche), daïra (approché), wilaya (approché).';
+COMMENT ON COLUMN public.commune.position_source IS 'Origine de la position : GeoNames, GeoNames (nom proche), daïra (approché), wilaya (approché), serveur central (ordre « référentiel », script 199).';
 
 
 --
@@ -9800,6 +9917,7 @@ CREATE TABLE public.paiement (
     session_caisse_id bigint,
     numero_recu text,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    cle_idempotence uuid,
     CONSTRAINT paiement_check CHECK (((vente_id IS NOT NULL) OR (patient_id IS NOT NULL))),
     CONSTRAINT paiement_mode_check CHECK ((mode = ANY (ARRAY['especes'::text, 'carte'::text, 'cheque'::text, 'credit'::text, 'remboursement_credit'::text, 'avoir'::text]))),
     CONSTRAINT paiement_montant_check CHECK ((montant > (0)::numeric))
@@ -9811,6 +9929,13 @@ CREATE TABLE public.paiement (
 --
 
 COMMENT ON COLUMN public.paiement.numero_recu IS 'Numéro du reçu de règlement de crédit (RC-000001), null pour un paiement de vente';
+
+
+--
+-- Name: COLUMN paiement.cle_idempotence; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.paiement.cle_idempotence IS 'Clé du règlement créée par le poste, gardée pour tout nouvel essai : un même règlement n''est enregistré qu''une fois (script 201, revue n° 17) ; jamais envoyée au serveur central.';
 
 
 --
@@ -9968,6 +10093,7 @@ CREATE TABLE public.panier_attente (
     reprise_poste text,
     reprise_jusqua timestamp with time zone,
     reprise_depuis timestamp with time zone,
+    cle_idempotence uuid,
     CONSTRAINT panier_attente_lignes_check CHECK ((lignes > 0))
 );
 
@@ -10012,6 +10138,13 @@ COMMENT ON COLUMN public.panier_attente.reprise_jusqua IS 'Fin de la réservatio
 --
 
 COMMENT ON COLUMN public.panier_attente.reprise_depuis IS 'Heure de la reprise (script 177), affichée sur les autres postes ; NULL : pas reprise.';
+
+
+--
+-- Name: COLUMN panier_attente.cle_idempotence; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.panier_attente.cle_idempotence IS 'Clé de la mise en attente créée par le poste, gardée pour tout nouvel essai du même panier : une seule vente en attente (script 201, revue n° 17).';
 
 
 --
@@ -10390,6 +10523,93 @@ COMMENT ON COLUMN public.parametre_rapport.tva_reversee_don IS 'TVA d''achat rev
 
 
 --
+-- Name: parametre_saison; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.parametre_saison (
+    id integer DEFAULT 1 NOT NULL,
+    coefficient_min numeric(5,2) DEFAULT 0.50 NOT NULL,
+    coefficient_max numeric(5,2) DEFAULT 3.00 NOT NULL,
+    avance_defaut_jours integer DEFAULT 30 NOT NULL,
+    rupture_fenetre_jours integer DEFAULT 365 NOT NULL,
+    rupture_plafond_jours integer DEFAULT 30 NOT NULL,
+    annees_historique integer DEFAULT 3 NOT NULL,
+    ventes_min_reference integer DEFAULT 6 NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    horizon_jours integer DEFAULT 30 NOT NULL,
+    CONSTRAINT ck_parametre_saison_avance CHECK (((avance_defaut_jours >= 0) AND (avance_defaut_jours <= 120))),
+    CONSTRAINT ck_parametre_saison_coefficients CHECK (((coefficient_min > (0)::numeric) AND (coefficient_min <= (1)::numeric) AND (coefficient_max >= (1)::numeric) AND (coefficient_max <= (20)::numeric))),
+    CONSTRAINT ck_parametre_saison_historique CHECK (((annees_historique >= 1) AND (annees_historique <= 5) AND (ventes_min_reference >= 1))),
+    CONSTRAINT ck_parametre_saison_horizon CHECK (((horizon_jours >= 7) AND (horizon_jours <= 90))),
+    CONSTRAINT ck_parametre_saison_rupture CHECK (((rupture_fenetre_jours >= 1) AND (rupture_fenetre_jours <= 1095) AND (rupture_plafond_jours >= 0) AND (rupture_plafond_jours <= 120))),
+    CONSTRAINT parametre_saison_id_check CHECK ((id = 1))
+);
+
+
+--
+-- Name: TABLE parametre_saison; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.parametre_saison IS 'Réglages des commandes saisonnières (script 191) : bornes des coefficients, avance par défaut, majoration pour rupture chez les grossistes, années d''historique, ventes minimales de référence';
+
+
+--
+-- Name: COLUMN parametre_saison.coefficient_min; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.coefficient_min IS 'Borne basse du coefficient de saison (une vente exceptionnelle ne le fait pas descendre plus bas)';
+
+
+--
+-- Name: COLUMN parametre_saison.coefficient_max; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.coefficient_max IS 'Borne haute du coefficient de saison (une vente exceptionnelle ne le fait pas monter plus haut)';
+
+
+--
+-- Name: COLUMN parametre_saison.avance_defaut_jours; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.avance_defaut_jours IS 'Avance de préparation d''une saison avant son début (30 jours : environ 1 mois), allongée par produit selon les ruptures et le délai du grossiste';
+
+
+--
+-- Name: COLUMN parametre_saison.rupture_fenetre_jours; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.rupture_fenetre_jours IS 'Les ruptures chez les grossistes des N derniers jours allongent l''avance du produit';
+
+
+--
+-- Name: COLUMN parametre_saison.rupture_plafond_jours; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.rupture_plafond_jours IS 'Allongement maximal de l''avance dû à une rupture chez un grossiste';
+
+
+--
+-- Name: COLUMN parametre_saison.annees_historique; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.annees_historique IS 'Nombre de saisons passées (années précédentes) prises en compte pour le coefficient d''un produit';
+
+
+--
+-- Name: COLUMN parametre_saison.ventes_min_reference; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.ventes_min_reference IS 'Boîtes vendues au moins sur les 12 mois de référence d''une année pour que son coefficient compte (sinon : historique insuffisant)';
+
+
+--
+-- Name: COLUMN parametre_saison.horizon_jours; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_saison.horizon_jours IS 'Jours de besoin prévu que la quantité suggérée couvre pour un produit en saison (30 jours par défaut, de 7 à 90) ; la consommation de départ est la moyenne des 365 derniers jours';
+
+
+--
 -- Name: parametre_sauvegarde; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -10686,6 +10906,7 @@ CREATE TABLE public.pharmacie (
     wilaya_code text,
     commune text,
     commune_id integer,
+    CONSTRAINT ck_pharmacie_adresse CHECK (((adresse IS NULL) OR (((char_length(adresse) >= 1) AND (char_length(adresse) <= 1000)) AND (adresse = btrim(regexp_replace(adresse, '\s+'::text, ' '::text, 'g'::text)))))),
     CONSTRAINT ck_pharmacie_commune CHECK (((commune IS NULL) OR ((char_length(commune) >= 1) AND (char_length(commune) <= 80)))),
     CONSTRAINT pharmacie_id_check CHECK ((id = 1)),
     CONSTRAINT pharmacie_langue_defaut_check CHECK ((langue_defaut = ANY (ARRAY['ar'::text, 'fr'::text, 'en'::text])))
@@ -10696,7 +10917,7 @@ CREATE TABLE public.pharmacie (
 -- Name: COLUMN pharmacie.adresse; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.pharmacie.adresse IS 'Adresse de la pharmacie (rue, numéro, quartier), imprimée sur les factures ; saisie aussi dans Réseau d''officines (script 181), avec wilaya, daïra et commune du référentiel.';
+COMMENT ON COLUMN public.pharmacie.adresse IS 'Adresse de la pharmacie (rue, numéro, quartier), imprimée sur les factures ; saisie aussi dans Réseau d''officines (script 181), avec wilaya, daïra et commune du référentiel. Règle unique (script 200) : espaces retirés en début et fin, espaces répétés réduits à un seul, 1 à 1 000 caractères, vide = NULL.';
 
 
 --
@@ -11039,6 +11260,65 @@ CREATE TABLE public.profil_catalogue_grossiste (
     modifie_le timestamp with time zone DEFAULT now() NOT NULL,
     modifie_par bigint,
     valeurs_disponible text
+);
+
+
+--
+-- Name: rapport_reprise; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.rapport_reprise (
+    id bigint NOT NULL,
+    session_id bigint NOT NULL,
+    issue text NOT NULL,
+    logiciel text NOT NULL,
+    lance_par text,
+    debut timestamp with time zone NOT NULL,
+    termine_le timestamp with time zone NOT NULL,
+    termine_par text,
+    lues integer DEFAULT 0 NOT NULL,
+    importees integer DEFAULT 0 NOT NULL,
+    rejetees integer DEFAULT 0 NOT NULL,
+    fusionnees integer DEFAULT 0 NOT NULL,
+    avertissements integer DEFAULT 0 NOT NULL,
+    contenu text NOT NULL,
+    rejets_total integer DEFAULT 0 NOT NULL,
+    rejets_csv text,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    cle_chaine text DEFAULT 'officine'::text NOT NULL,
+    rang bigint,
+    hash bytea,
+    hash_precedent bytea,
+    CONSTRAINT ck_rapport_reprise_issue CHECK ((issue = ANY (ARRAY['charge'::text, 'annule'::text]))),
+    CONSTRAINT ck_rapport_reprise_nombres CHECK (((lues >= 0) AND (importees >= 0) AND (rejetees >= 0) AND (fusionnees >= 0) AND (avertissements >= 0) AND (rejets_total >= 0)))
+);
+
+
+--
+-- Name: TABLE rapport_reprise; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.rapport_reprise IS 'Rapport de reprise des données (script 190), journal chaîné en ajout seul : contenu = rapport complet en JSON, rejets_csv = toutes les lignes rejetées (n° de ligne et raison)';
+
+
+--
+-- Name: COLUMN rapport_reprise.contenu; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.rapport_reprise.contenu IS 'Rapport en JSON (fichiers, catégories, totaux de contrôle, avertissements, premières lignes rejetées) ; aucun nom de patient';
+
+
+--
+-- Name: rapport_reprise_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.rapport_reprise ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.rapport_reprise_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
 );
 
 
@@ -11866,8 +12146,8 @@ CREATE TABLE public.reseau_exception (
     CONSTRAINT ck_reseau_exception_non_vide CHECK ((num_nonnulls(actif, exclure_psychotropes, exclure_sensibles, plafond_boites, reserve_boites, recherches_jour) > 0)),
     CONSTRAINT ck_reseau_exception_plafond CHECK (((plafond_boites IS NULL) OR ((plafond_boites >= 1) AND (plafond_boites <= 20)))),
     CONSTRAINT ck_reseau_exception_recherches CHECK (((recherches_jour IS NULL) OR ((recherches_jour >= 1) AND (recherches_jour <= 500)))),
-    CONSTRAINT ck_reseau_exception_reserve CHECK (((reserve_boites IS NULL) OR ((reserve_boites >= 0) AND (reserve_boites <= 999)))),
-    CONSTRAINT ck_reseau_exception_reseau CHECK ((reseau ~ '^(entraide:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|defaut:(national|region|wilaya|daira|commune))$'::text))
+    CONSTRAINT ck_reseau_exception_reseau CHECK ((reseau ~ '^(entraide:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|defaut:(national|region|wilaya|daira|commune))$'::text)),
+    CONSTRAINT ck_reseau_exception_reserve CHECK (((reserve_boites IS NULL) OR ((reserve_boites >= 0) AND (reserve_boites <= 999))))
 );
 
 
@@ -12130,6 +12410,113 @@ CREATE TABLE public.rupture_grossiste (
 
 ALTER TABLE public.rupture_grossiste ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     SEQUENCE NAME public.rupture_grossiste_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: saison; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.saison (
+    code text NOT NULL,
+    libelle text NOT NULL,
+    description text,
+    actif boolean DEFAULT false NOT NULL,
+    type_dates text NOT NULL,
+    debut_mois smallint,
+    debut_jour smallint,
+    fin_mois smallint,
+    fin_jour smallint,
+    evenement text,
+    decalage_jours integer,
+    duree_jours integer,
+    avance_jours integer,
+    ordre integer DEFAULT 0 NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_saison_avance CHECK (((avance_jours IS NULL) OR ((avance_jours >= 0) AND (avance_jours <= 120)))),
+    CONSTRAINT ck_saison_code CHECK ((code ~ '^[a-z0-9_]{2,40}$'::text)),
+    CONSTRAINT ck_saison_fixe CHECK (((type_dates <> 'fixe'::text) OR COALESCE(((debut_mois >= 1) AND (debut_mois <= 12) AND ((debut_jour >= 1) AND (debut_jour <= 31)) AND ((fin_mois >= 1) AND (fin_mois <= 12)) AND ((fin_jour >= 1) AND (fin_jour <= 31)) AND (evenement IS NULL) AND (decalage_jours IS NULL) AND (duree_jours IS NULL)), false))),
+    CONSTRAINT ck_saison_mobile CHECK (((type_dates <> 'mobile'::text) OR COALESCE(((evenement = ANY (ARRAY['ramadan'::text, 'aid_adha'::text, 'hadj'::text])) AND ((decalage_jours >= '-120'::integer) AND (decalage_jours <= 120)) AND ((duree_jours >= 1) AND (duree_jours <= 120)) AND (debut_mois IS NULL) AND (debut_jour IS NULL) AND (fin_mois IS NULL) AND (fin_jour IS NULL)), false))),
+    CONSTRAINT ck_saison_type CHECK ((type_dates = ANY (ARRAY['fixe'::text, 'mobile'::text])))
+);
+
+
+--
+-- Name: TABLE saison; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.saison IS 'Saisons de vente (script 191) : dates fixes (mois et jour, un jour absent du mois est ramené à son dernier jour) ou mobiles (jour d''un événement hégirien + décalage, durée) ; avance propre à la saison (vide : avance par défaut)';
+
+
+--
+-- Name: COLUMN saison.actif; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.saison.actif IS 'Désactivée par défaut, sauf Ramadan, été et hiver : une saison inactive ne produit ni suggestion ni alerte';
+
+
+--
+-- Name: COLUMN saison.type_dates; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.saison.type_dates IS 'fixe : debut/fin en mois et jour (la fin avant le début passe l''année) ; mobile : evenement (ramadan = 1er jour du mois de Ramadan, aid_adha = 10 Dhou al-Hijja, hadj = 1er Dhou al-Hijja), decalage_jours depuis cet événement, duree_jours';
+
+
+--
+-- Name: saison_correction; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.saison_correction (
+    saison_code text NOT NULL,
+    annee_hegirienne integer NOT NULL,
+    jour_evenement date NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    modifie_par bigint,
+    CONSTRAINT ck_saison_correction_annee CHECK (((annee_hegirienne >= 1300) AND (annee_hegirienne <= 1600)))
+);
+
+
+--
+-- Name: TABLE saison_correction; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.saison_correction IS 'Jour réel de l''événement d''une saison mobile pour une année hégirienne (annonce officielle), à la place du jour calculé (script 191) ; la fenêtre de la saison s''en déduit par son décalage et sa durée';
+
+
+--
+-- Name: saison_famille_coefficient; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.saison_famille_coefficient (
+    id bigint NOT NULL,
+    saison_code text NOT NULL,
+    categorie_code text,
+    classe_code text,
+    coefficient numeric(5,2) NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_saison_famille_coefficient CHECK (((coefficient > (0)::numeric) AND (coefficient <= (20)::numeric))),
+    CONSTRAINT ck_saison_famille_une CHECK (((categorie_code IS NULL) <> (classe_code IS NULL)))
+);
+
+
+--
+-- Name: TABLE saison_famille_coefficient; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.saison_famille_coefficient IS 'Coefficient de saison réglé par le titulaire pour une famille de produits (catégorie de produit ou classe suivie), utilisé seulement quand l''historique de ventes du produit ne suffit pas (script 191) ; aucune valeur de départ';
+
+
+--
+-- Name: saison_famille_coefficient_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.saison_famille_coefficient ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.saison_famille_coefficient_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -14464,7 +14851,15 @@ CREATE VIEW public.v_risque_peremption AS
             COALESCE(vl.prix_unitaire, l.prix_achat_ht) AS prix_achat_ht,
             c.conso_jour,
             (l.date_peremption - CURRENT_DATE) AS jours_restants,
-            (sum(l.quantite_disponible) OVER (PARTITION BY l.produit_id ORDER BY l.date_peremption, l.id) - l.quantite_disponible) AS qte_avant,
+            (sum(
+                CASE
+                    WHEN (l.date_peremption > CURRENT_DATE) THEN l.quantite_disponible
+                    ELSE 0
+                END) OVER (PARTITION BY l.produit_id ORDER BY l.date_peremption, l.id) -
+                CASE
+                    WHEN (l.date_peremption > CURRENT_DATE) THEN l.quantite_disponible
+                    ELSE 0
+                END) AS qte_avant,
             l.fournisseur_id,
             f.raison_sociale AS fournisseur,
             COALESCE(p.jours_orange, f.jours_orange, prm.jours_orange) AS seuil_orange,
@@ -14476,7 +14871,7 @@ CREATE VIEW public.v_risque_peremption AS
              JOIN public.fournisseur f ON ((f.id = l.fournisseur_id)))
              JOIN public.v_consommation c ON ((c.produit_id = l.produit_id)))
              LEFT JOIN public.v_valeur_lot vl ON ((vl.lot_id = l.id)))
-          WHERE (l.quantite_disponible > 0)
+          WHERE ((l.quantite_disponible > 0) AND (NOT l.bloque))
         ), calc AS (
          SELECT lots.lot_id,
             lots.produit_id,
@@ -14518,6 +14913,13 @@ CREATE VIEW public.v_risque_peremption AS
     seuil_orange,
     seuil_rouge
    FROM calc;
+
+
+--
+-- Name: VIEW v_risque_peremption; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON VIEW public.v_risque_peremption IS 'Risque de péremption par lot vendable (lots bloqués exclus) ; écoulement calculé sur les seuls lots vendables qui périment avant (scripts 002 à 062, 198 : revue n° 74).';
 
 
 --
@@ -15057,35 +15459,11 @@ ALTER TABLE ONLY import.profil_reprise
 
 
 --
--- Name: rapport_reprise rapport_reprise_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.rapport_reprise
-    ADD CONSTRAINT rapport_reprise_pkey PRIMARY KEY (id);
-
-
---
--- Name: session session_pkey; Type: CONSTRAINT; Schema: import; Owner: -
---
-
-ALTER TABLE ONLY import.session
-    ADD CONSTRAINT session_pkey PRIMARY KEY (id);
-
-
---
 -- Name: session_fichier session_fichier_pkey; Type: CONSTRAINT; Schema: import; Owner: -
 --
 
 ALTER TABLE ONLY import.session_fichier
     ADD CONSTRAINT session_fichier_pkey PRIMARY KEY (id);
-
-
---
--- Name: session_fichier uq_session_fichier; Type: CONSTRAINT; Schema: import; Owner: -
---
-
-ALTER TABLE ONLY import.session_fichier
-    ADD CONSTRAINT uq_session_fichier UNIQUE (session_id, cible);
 
 
 --
@@ -15097,11 +15475,27 @@ ALTER TABLE ONLY import.session_lecture
 
 
 --
+-- Name: session session_pkey; Type: CONSTRAINT; Schema: import; Owner: -
+--
+
+ALTER TABLE ONLY import.session
+    ADD CONSTRAINT session_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: stock_src stock_src_pkey; Type: CONSTRAINT; Schema: import; Owner: -
 --
 
 ALTER TABLE ONLY import.stock_src
     ADD CONSTRAINT stock_src_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: session_fichier uq_session_fichier; Type: CONSTRAINT; Schema: import; Owner: -
+--
+
+ALTER TABLE ONLY import.session_fichier
+    ADD CONSTRAINT uq_session_fichier UNIQUE (session_id, cible);
 
 
 --
@@ -16065,6 +16459,14 @@ ALTER TABLE ONLY public.parametre_rapport
 
 
 --
+-- Name: parametre_saison parametre_saison_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_saison
+    ADD CONSTRAINT parametre_saison_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: parametre_sauvegarde parametre_sauvegarde_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16198,6 +16600,14 @@ ALTER TABLE ONLY public.produit
 
 ALTER TABLE ONLY public.profil_catalogue_grossiste
     ADD CONSTRAINT profil_catalogue_grossiste_pkey PRIMARY KEY (fournisseur_id);
+
+
+--
+-- Name: rapport_reprise rapport_reprise_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rapport_reprise
+    ADD CONSTRAINT rapport_reprise_pkey PRIMARY KEY (id);
 
 
 --
@@ -16446,6 +16856,30 @@ ALTER TABLE ONLY public.role
 
 ALTER TABLE ONLY public.rupture_grossiste
     ADD CONSTRAINT rupture_grossiste_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: saison_correction saison_correction_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_correction
+    ADD CONSTRAINT saison_correction_pkey PRIMARY KEY (saison_code, annee_hegirienne);
+
+
+--
+-- Name: saison_famille_coefficient saison_famille_coefficient_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_famille_coefficient
+    ADD CONSTRAINT saison_famille_coefficient_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: saison saison_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison
+    ADD CONSTRAINT saison_pkey PRIMARY KEY (code);
 
 
 --
@@ -16729,11 +17163,11 @@ ALTER TABLE ONLY public.utilisation_financement
 
 
 --
--- Name: bascule_promotion ux_bascule_promotion_timeline; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: bascule_promotion ux_bascule_promotion_systeme_timeline; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.bascule_promotion
-    ADD CONSTRAINT ux_bascule_promotion_timeline UNIQUE (timeline);
+    ADD CONSTRAINT ux_bascule_promotion_systeme_timeline UNIQUE NULLS NOT DISTINCT (systeme, timeline);
 
 
 --
@@ -16837,20 +17271,6 @@ ALTER TABLE ONLY public.zone_psychotrope_wilaya
 --
 
 CREATE INDEX idx_ligne_rejetee_session ON import.ligne_rejetee USING btree (session_id, cible, ligne);
-
-
---
--- Name: ix_commune_daira; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_commune_daira ON public.commune USING btree (daira_id);
-
-
---
--- Name: ix_commune_wilaya; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_commune_wilaya ON public.commune USING btree (wilaya_code);
 
 
 --
@@ -17652,6 +18072,20 @@ CREATE INDEX ix_commande_fournisseur_fournisseur ON public.commande_fournisseur 
 
 
 --
+-- Name: ix_commune_daira; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_commune_daira ON public.commune USING btree (daira_id);
+
+
+--
+-- Name: ix_commune_wilaya; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_commune_wilaya ON public.commune USING btree (wilaya_code);
+
+
+--
 -- Name: ix_comptage_reception_ligne; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17950,6 +18384,27 @@ CREATE INDEX ix_remise_auto_categorie ON public.remise_automatique USING btree (
 --
 
 CREATE INDEX ix_remise_auto_produit ON public.remise_automatique USING btree (produit_id) WHERE (produit_id IS NOT NULL);
+
+
+--
+-- Name: ix_saison_correction_modifie_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_saison_correction_modifie_par ON public.saison_correction USING btree (modifie_par);
+
+
+--
+-- Name: ix_saison_famille_categorie; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_saison_famille_categorie ON public.saison_famille_coefficient USING btree (categorie_code);
+
+
+--
+-- Name: ix_saison_famille_classe; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_saison_famille_classe ON public.saison_famille_coefficient USING btree (classe_code);
 
 
 --
@@ -18254,10 +18709,24 @@ CREATE UNIQUE INDEX ux_ordonnance_chemin_scan ON public.ordonnance USING btree (
 
 
 --
+-- Name: ux_paiement_cle_idempotence; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_paiement_cle_idempotence ON public.paiement USING btree (cle_idempotence) WHERE (cle_idempotence IS NOT NULL);
+
+
+--
 -- Name: ux_paiement_numero_recu; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX ux_paiement_numero_recu ON public.paiement USING btree (numero_recu) WHERE (numero_recu IS NOT NULL);
+
+
+--
+-- Name: ux_panier_attente_cle_idempotence; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_panier_attente_cle_idempotence ON public.panier_attente USING btree (cle_idempotence) WHERE (cle_idempotence IS NOT NULL);
 
 
 --
@@ -18321,6 +18790,20 @@ CREATE UNIQUE INDEX ux_registre_numero_ordre ON public.registre_psychotrope USIN
 --
 
 CREATE UNIQUE INDEX ux_reglement_fournisseur_numero ON public.reglement_fournisseur USING btree (numero) WHERE (numero IS NOT NULL);
+
+
+--
+-- Name: ux_saison_famille_categorie; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_saison_famille_categorie ON public.saison_famille_coefficient USING btree (saison_code, categorie_code) WHERE (categorie_code IS NOT NULL);
+
+
+--
+-- Name: ux_saison_famille_classe; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_saison_famille_classe ON public.saison_famille_coefficient USING btree (saison_code, classe_code) WHERE (classe_code IS NOT NULL);
 
 
 --
@@ -18676,27 +19159,6 @@ CREATE TRIGGER trg_caisse_ouverte BEFORE INSERT ON public.paiement FOR EACH ROW 
 
 
 --
--- Name: rapport_reprise trg_integrite_immuable; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER trg_integrite_immuable BEFORE DELETE OR UPDATE ON public.rapport_reprise FOR EACH ROW EXECUTE FUNCTION public.integrite_interdire_modification();
-
-
---
--- Name: rapport_reprise trg_integrite_non_vidable; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER trg_integrite_non_vidable BEFORE TRUNCATE ON public.rapport_reprise FOR EACH STATEMENT EXECUTE FUNCTION public.integrite_interdire_modification();
-
-
---
--- Name: rapport_reprise zz_integrite_chainer; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER zz_integrite_chainer BEFORE INSERT ON public.rapport_reprise FOR EACH ROW EXECUTE FUNCTION public.integrite_chainer();
-
-
---
 -- Name: reglement_fournisseur trg_caisse_ouverte; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -18914,6 +19376,13 @@ CREATE TRIGGER trg_integrite_immuable BEFORE DELETE OR UPDATE ON public.journal_
 
 
 --
+-- Name: rapport_reprise trg_integrite_immuable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_integrite_immuable BEFORE DELETE OR UPDATE ON public.rapport_reprise FOR EACH ROW EXECUTE FUNCTION public.integrite_interdire_modification();
+
+
+--
 -- Name: integrite_essai trg_integrite_non_vidable; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -18932,6 +19401,13 @@ CREATE TRIGGER trg_integrite_non_vidable BEFORE TRUNCATE ON public.journal_regis
 --
 
 CREATE TRIGGER trg_integrite_non_vidable BEFORE TRUNCATE ON public.journal_vente FOR EACH STATEMENT EXECUTE FUNCTION public.integrite_interdire_modification();
+
+
+--
+-- Name: rapport_reprise trg_integrite_non_vidable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_integrite_non_vidable BEFORE TRUNCATE ON public.rapport_reprise FOR EACH STATEMENT EXECUTE FUNCTION public.integrite_interdire_modification();
 
 
 --
@@ -19285,6 +19761,13 @@ CREATE TRIGGER zz_integrite_chainer BEFORE INSERT ON public.journal_vente FOR EA
 
 
 --
+-- Name: rapport_reprise zz_integrite_chainer; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER zz_integrite_chainer BEFORE INSERT ON public.rapport_reprise FOR EACH ROW EXECUTE FUNCTION public.integrite_chainer();
+
+
+--
 -- Name: registre_psychotrope zz_registre_journal_chaine; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -19470,14 +19953,6 @@ ALTER TABLE ONLY import.ligne_rejetee
 
 ALTER TABLE ONLY import.produit_src
     ADD CONSTRAINT produit_src_session_id_fkey FOREIGN KEY (session_id) REFERENCES import.session(id);
-
-
---
--- Name: rapport_reprise rapport_reprise_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.rapport_reprise
-    ADD CONSTRAINT rapport_reprise_session_id_fkey FOREIGN KEY (session_id) REFERENCES import.session(id);
 
 
 --
@@ -21273,6 +21748,14 @@ ALTER TABLE ONLY public.profil_catalogue_grossiste
 
 
 --
+-- Name: rapport_reprise rapport_reprise_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rapport_reprise
+    ADD CONSTRAINT rapport_reprise_session_id_fkey FOREIGN KEY (session_id) REFERENCES import.session(id);
+
+
+--
 -- Name: reception_attente reception_attente_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21809,6 +22292,46 @@ ALTER TABLE ONLY public.rupture_grossiste
 
 
 --
+-- Name: saison_correction saison_correction_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_correction
+    ADD CONSTRAINT saison_correction_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: saison_correction saison_correction_saison_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_correction
+    ADD CONSTRAINT saison_correction_saison_code_fkey FOREIGN KEY (saison_code) REFERENCES public.saison(code) ON DELETE CASCADE;
+
+
+--
+-- Name: saison_famille_coefficient saison_famille_coefficient_categorie_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_famille_coefficient
+    ADD CONSTRAINT saison_famille_coefficient_categorie_code_fkey FOREIGN KEY (categorie_code) REFERENCES public.categorie_produit(code) ON DELETE CASCADE;
+
+
+--
+-- Name: saison_famille_coefficient saison_famille_coefficient_classe_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_famille_coefficient
+    ADD CONSTRAINT saison_famille_coefficient_classe_code_fkey FOREIGN KEY (classe_code) REFERENCES public.classe_suivie(code) ON DELETE CASCADE;
+
+
+--
+-- Name: saison_famille_coefficient saison_famille_coefficient_saison_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.saison_famille_coefficient
+    ADD CONSTRAINT saison_famille_coefficient_saison_code_fkey FOREIGN KEY (saison_code) REFERENCES public.saison(code) ON DELETE CASCADE;
+
+
+--
 -- Name: scan_reception scan_reception_produit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22137,309 +22660,8 @@ ALTER TABLE ONLY public.zone_psychotrope_wilaya
 
 
 --
--- Name: parametre_saison; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.parametre_saison (
-    id integer DEFAULT 1 NOT NULL,
-    coefficient_min numeric(5,2) DEFAULT 0.50 NOT NULL,
-    coefficient_max numeric(5,2) DEFAULT 3.00 NOT NULL,
-    avance_defaut_jours integer DEFAULT 30 NOT NULL,
-    rupture_fenetre_jours integer DEFAULT 365 NOT NULL,
-    rupture_plafond_jours integer DEFAULT 30 NOT NULL,
-    annees_historique integer DEFAULT 3 NOT NULL,
-    ventes_min_reference integer DEFAULT 6 NOT NULL,
-    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
-    horizon_jours integer DEFAULT 30 NOT NULL,
-    CONSTRAINT ck_parametre_saison_avance CHECK (((avance_defaut_jours >= 0) AND (avance_defaut_jours <= 120))),
-    CONSTRAINT ck_parametre_saison_coefficients CHECK (((coefficient_min > (0)::numeric) AND (coefficient_min <= (1)::numeric) AND (coefficient_max >= (1)::numeric) AND (coefficient_max <= (20)::numeric))),
-    CONSTRAINT ck_parametre_saison_historique CHECK (((annees_historique >= 1) AND (annees_historique <= 5) AND (ventes_min_reference >= 1))),
-    CONSTRAINT ck_parametre_saison_horizon CHECK (((horizon_jours >= 7) AND (horizon_jours <= 90))),
-    CONSTRAINT ck_parametre_saison_rupture CHECK (((rupture_fenetre_jours >= 1) AND (rupture_fenetre_jours <= 1095) AND (rupture_plafond_jours >= 0) AND (rupture_plafond_jours <= 120))),
-    CONSTRAINT parametre_saison_id_check CHECK ((id = 1))
-);
-
-
---
--- Name: TABLE parametre_saison; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.parametre_saison IS 'Réglages des commandes saisonnières (script 191) : bornes des coefficients, avance par défaut, majoration pour rupture chez les grossistes, années d''historique, ventes minimales de référence';
-
-
---
--- Name: COLUMN parametre_saison.coefficient_min; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.parametre_saison.coefficient_min IS 'Borne basse du coefficient de saison (une vente exceptionnelle ne le fait pas descendre plus bas)';
-
-
---
--- Name: COLUMN parametre_saison.coefficient_max; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.parametre_saison.coefficient_max IS 'Borne haute du coefficient de saison (une vente exceptionnelle ne le fait pas monter plus haut)';
-
-
---
--- Name: COLUMN parametre_saison.avance_defaut_jours; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.parametre_saison.avance_defaut_jours IS 'Avance de préparation d''une saison avant son début (30 jours : environ 1 mois), allongée par produit selon les ruptures et le délai du grossiste';
-
-
---
--- Name: COLUMN parametre_saison.rupture_fenetre_jours; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.parametre_saison.rupture_fenetre_jours IS 'Les ruptures chez les grossistes des N derniers jours allongent l''avance du produit';
-
-
---
--- Name: COLUMN parametre_saison.rupture_plafond_jours; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.parametre_saison.rupture_plafond_jours IS 'Allongement maximal de l''avance dû à une rupture chez un grossiste';
-
-
---
--- Name: COLUMN parametre_saison.annees_historique; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.parametre_saison.annees_historique IS 'Nombre de saisons passées (années précédentes) prises en compte pour le coefficient d''un produit';
-
-
---
--- Name: COLUMN parametre_saison.ventes_min_reference; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.parametre_saison.ventes_min_reference IS 'Boîtes vendues au moins sur les 12 mois de référence d''une année pour que son coefficient compte (sinon : historique insuffisant)';
-
-
---
--- Name: COLUMN parametre_saison.horizon_jours; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.parametre_saison.horizon_jours IS 'Jours de besoin prévu que la quantité suggérée couvre pour un produit en saison (30 jours par défaut, de 7 à 90) ; la consommation de départ est la moyenne des 365 derniers jours';
-
-
---
--- Name: saison; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.saison (
-    code text NOT NULL,
-    libelle text NOT NULL,
-    description text,
-    actif boolean DEFAULT false NOT NULL,
-    type_dates text NOT NULL,
-    debut_mois smallint,
-    debut_jour smallint,
-    fin_mois smallint,
-    fin_jour smallint,
-    evenement text,
-    decalage_jours integer,
-    duree_jours integer,
-    avance_jours integer,
-    ordre integer DEFAULT 0 NOT NULL,
-    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_saison_avance CHECK (((avance_jours IS NULL) OR ((avance_jours >= 0) AND (avance_jours <= 120)))),
-    CONSTRAINT ck_saison_code CHECK ((code ~ '^[a-z0-9_]{2,40}$'::text)),
-    CONSTRAINT ck_saison_fixe CHECK (((type_dates <> 'fixe'::text) OR COALESCE((((debut_mois >= 1) AND (debut_mois <= 12)) AND ((debut_jour >= 1) AND (debut_jour <= 31)) AND ((fin_mois >= 1) AND (fin_mois <= 12)) AND ((fin_jour >= 1) AND (fin_jour <= 31)) AND (evenement IS NULL) AND (decalage_jours IS NULL) AND (duree_jours IS NULL)), false))),
-    CONSTRAINT ck_saison_mobile CHECK (((type_dates <> 'mobile'::text) OR COALESCE(((evenement = ANY (ARRAY['ramadan'::text, 'aid_adha'::text, 'hadj'::text])) AND ((decalage_jours >= '-120'::integer) AND (decalage_jours <= 120)) AND ((duree_jours >= 1) AND (duree_jours <= 120)) AND (debut_mois IS NULL) AND (debut_jour IS NULL) AND (fin_mois IS NULL) AND (fin_jour IS NULL)), false))),
-    CONSTRAINT ck_saison_type CHECK ((type_dates = ANY (ARRAY['fixe'::text, 'mobile'::text])))
-);
-
-
---
--- Name: TABLE saison; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.saison IS 'Saisons de vente (script 191) : dates fixes (mois et jour, un jour absent du mois est ramené à son dernier jour) ou mobiles (jour d''un événement hégirien + décalage, durée) ; avance propre à la saison (vide : avance par défaut)';
-
-
---
--- Name: COLUMN saison.type_dates; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.saison.type_dates IS 'fixe : debut/fin en mois et jour (la fin avant le début passe l''année) ; mobile : evenement (ramadan = 1er jour du mois de Ramadan, aid_adha = 10 Dhou al-Hijja, hadj = 1er Dhou al-Hijja), decalage_jours depuis cet événement, duree_jours';
-
-
---
--- Name: COLUMN saison.actif; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.saison.actif IS 'Désactivée par défaut, sauf Ramadan, été et hiver : une saison inactive ne produit ni suggestion ni alerte';
-
-
---
--- Name: saison_correction; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.saison_correction (
-    saison_code text NOT NULL,
-    annee_hegirienne integer NOT NULL,
-    jour_evenement date NOT NULL,
-    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
-    modifie_par bigint,
-    CONSTRAINT ck_saison_correction_annee CHECK (((annee_hegirienne >= 1300) AND (annee_hegirienne <= 1600)))
-);
-
-
---
--- Name: TABLE saison_correction; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.saison_correction IS 'Jour réel de l''événement d''une saison mobile pour une année hégirienne (annonce officielle), à la place du jour calculé (script 191) ; la fenêtre de la saison s''en déduit par son décalage et sa durée';
-
-
---
--- Name: saison_famille_coefficient; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.saison_famille_coefficient (
-    id bigint NOT NULL,
-    saison_code text NOT NULL,
-    categorie_code text,
-    classe_code text,
-    coefficient numeric(5,2) NOT NULL,
-    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_saison_famille_coefficient CHECK (((coefficient > (0)::numeric) AND (coefficient <= (20)::numeric))),
-    CONSTRAINT ck_saison_famille_une CHECK (((categorie_code IS NULL) <> (classe_code IS NULL)))
-);
-
-
---
--- Name: TABLE saison_famille_coefficient; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.saison_famille_coefficient IS 'Coefficient de saison réglé par le titulaire pour une famille de produits (catégorie de produit ou classe suivie), utilisé seulement quand l''historique de ventes du produit ne suffit pas (script 191) ; aucune valeur de départ';
-
-
---
--- Name: saison_famille_coefficient_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-ALTER TABLE public.saison_famille_coefficient ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.saison_famille_coefficient_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
-
---
--- Name: parametre_saison parametre_saison_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.parametre_saison
-    ADD CONSTRAINT parametre_saison_pkey PRIMARY KEY (id);
-
-
---
--- Name: saison saison_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.saison
-    ADD CONSTRAINT saison_pkey PRIMARY KEY (code);
-
-
---
--- Name: saison_correction saison_correction_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.saison_correction
-    ADD CONSTRAINT saison_correction_pkey PRIMARY KEY (saison_code, annee_hegirienne);
-
-
---
--- Name: saison_famille_coefficient saison_famille_coefficient_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.saison_famille_coefficient
-    ADD CONSTRAINT saison_famille_coefficient_pkey PRIMARY KEY (id);
-
-
---
--- Name: ix_saison_correction_modifie_par; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_saison_correction_modifie_par ON public.saison_correction USING btree (modifie_par);
-
-
---
--- Name: ix_saison_famille_categorie; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_saison_famille_categorie ON public.saison_famille_coefficient USING btree (categorie_code);
-
-
---
--- Name: ix_saison_famille_classe; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_saison_famille_classe ON public.saison_famille_coefficient USING btree (classe_code);
-
-
---
--- Name: ux_saison_famille_categorie; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX ux_saison_famille_categorie ON public.saison_famille_coefficient USING btree (saison_code, categorie_code) WHERE (categorie_code IS NOT NULL);
-
-
---
--- Name: ux_saison_famille_classe; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX ux_saison_famille_classe ON public.saison_famille_coefficient USING btree (saison_code, classe_code) WHERE (classe_code IS NOT NULL);
-
-
---
--- Name: saison_correction saison_correction_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.saison_correction
-    ADD CONSTRAINT saison_correction_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
-
-
---
--- Name: saison_correction saison_correction_saison_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.saison_correction
-    ADD CONSTRAINT saison_correction_saison_code_fkey FOREIGN KEY (saison_code) REFERENCES public.saison(code) ON DELETE CASCADE;
-
-
---
--- Name: saison_famille_coefficient saison_famille_coefficient_categorie_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.saison_famille_coefficient
-    ADD CONSTRAINT saison_famille_coefficient_categorie_code_fkey FOREIGN KEY (categorie_code) REFERENCES public.categorie_produit(code) ON DELETE CASCADE;
-
-
---
--- Name: saison_famille_coefficient saison_famille_coefficient_classe_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.saison_famille_coefficient
-    ADD CONSTRAINT saison_famille_coefficient_classe_code_fkey FOREIGN KEY (classe_code) REFERENCES public.classe_suivie(code) ON DELETE CASCADE;
-
-
---
--- Name: saison_famille_coefficient saison_famille_coefficient_saison_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.saison_famille_coefficient
-    ADD CONSTRAINT saison_famille_coefficient_saison_code_fkey FOREIGN KEY (saison_code) REFERENCES public.saison(code) ON DELETE CASCADE;
-
-
---
 -- PostgreSQL database dump complete
 --
 
-\unrestrict EFdO9LkQNdY93TLlzPVp82lV9c76EGeSoCL1C5R8XjSZmbgIQiFSmyHGEsCmzdD
+\unrestrict XqKcx4BbOPDvDir0u3rnwdqLE4mAiGgmWHUrUIkhDr40iN1UsxZveDiXRqUQrFv
 

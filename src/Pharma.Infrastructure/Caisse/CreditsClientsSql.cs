@@ -134,11 +134,35 @@ public sealed class CreditsClientsSql(NpgsqlDataSource db) : ICreditsClients
             Pharma.Application.Caisse.RemiseVente.Complement(S(r, 10), S(r, 11))), ct);
     }
 
+    /// <summary>Revue n° 17 (script 201) : règlement déjà enregistré sous cette clé (n° du reçu, patient, montant, mode), ou null.</summary>
+    public async Task<ReglementEnregistre?> ReglementParCleAsync(Guid cle, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT numero_recu, patient_id, montant, mode FROM paiement WHERE cle_idempotence = $1");
+        cmd.Parameters.AddWithValue(cle);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) && !r.IsDBNull(0) && !r.IsDBNull(1)
+            ? new ReglementEnregistre(r.GetString(0), r.GetInt64(1), r.GetDecimal(2), r.GetString(3))
+            : null;
+    }
+
     public async Task<string> EncaisserAsync(long patientId, decimal montant, string mode, long sessionCaisseId, long utilisateurId,
-        IReadOnlyList<long>? ventes = null, CancellationToken ct = default, JournalAEcrire? journal = null)
+        IReadOnlyList<long>? ventes = null, CancellationToken ct = default, JournalAEcrire? journal = null, Guid? cle = null)
     {
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
+        // Revue n° 17 (script 201) : clé du règlement ; deux envois simultanés de la même clé se suivent (verrou consultatif), le second
+        // trouve le règlement du premier et n'écrit rien
+        if (cle is { } k)
+        {
+            await using (var verrou = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 201))", cx, tx))
+            {
+                verrou.Parameters.AddWithValue(k);
+                await verrou.ExecuteNonQueryAsync(ct);
+            }
+            await using var deja = new NpgsqlCommand("SELECT 1 FROM paiement WHERE cle_idempotence = $1", cx, tx);
+            deja.Parameters.AddWithValue(k);
+            if (await deja.ExecuteScalarAsync(ct) is not null) throw new Pharma.Application.Caisse.ReglementCreditDejaEnregistreException(k);
+        }
         // 087 : ventes choisies par le patient, restes relus sous verrou du patient (plus anciennes d'abord)
         var parts = new List<(long VenteId, decimal Montant)>();
         if (ventes is { Count: > 0 })
@@ -176,8 +200,8 @@ public sealed class CreditsClientsSql(NpgsqlDataSource db) : ICreditsClients
         }
         foreach (var (vente, part) in parts) await ReleveCredit.ImputerAsync(cx, tx, vente, part, ct);
         await using (var cmd = new NpgsqlCommand("""
-            INSERT INTO paiement (patient_id, mode, montant, utilisateur_id, session_caisse_id, numero_recu)
-            VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
+            INSERT INTO paiement (patient_id, mode, montant, utilisateur_id, session_caisse_id, numero_recu, cle_idempotence)
+            VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id
             """, cx, tx))
         {
             cmd.Parameters.AddWithValue(patientId);
@@ -186,7 +210,13 @@ public sealed class CreditsClientsSql(NpgsqlDataSource db) : ICreditsClients
             cmd.Parameters.AddWithValue(utilisateurId);
             cmd.Parameters.AddWithValue(sessionCaisseId);
             cmd.Parameters.AddWithValue(id);
-            var paiement = (long)(await cmd.ExecuteScalarAsync(ct))!;
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)cle ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid });
+            long paiement;
+            try { paiement = (long)(await cmd.ExecuteScalarAsync(ct))!; }
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation && e.ConstraintName == "ux_paiement_cle_idempotence" && cle is { } k2)
+            {
+                throw new Pharma.Application.Caisse.ReglementCreditDejaEnregistreException(k2);
+            }
             // Dette payée avec l'avoir du patient (script 106) : débit de l'avoir sous verrou du patient, jamais au-delà du solde
             if (mode == Pharma.Domain.Ventes.RegleAvoir.Mode)
                 await EcritureAvoir.DebiterAsync(cx, tx, patientId, montant, Pharma.Domain.Ventes.RegleAvoir.OriginePaiement, null, paiement, null,

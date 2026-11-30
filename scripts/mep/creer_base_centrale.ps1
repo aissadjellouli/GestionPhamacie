@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (071 à ce jour) dans l'ordre, contrôles, tests facultatifs.
+    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (078 à ce jour) dans l'ordre, contrôles, tests facultatifs.
 
 .DESCRIPTION
     À utiliser pour le parcours E, étape 2 (serveur central). Ne sert jamais sur la base d'une officine.
@@ -13,7 +13,7 @@
 
     Étapes :
       1. création de la base (propriétaire = -Proprietaire, UTF8) par -CompteAdmin si elle n'existe pas ;
-      2. scripts 001 au dernier (071 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
+      2. scripts 001 au dernier (078 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
          applicatif pharma_cloud_api SANS connexion (non propriétaire des tables : la sécurité au niveau des lignes s'applique) ;
          le script 029 crée le rôle de lecture technique pharma_cloud_etat SANS connexion (aucune connexion créée ici) ; le script 030
          crée le rôle des écrans pharma_cloud_ecrans SANS connexion ni droit sur les tables (fonctions cloud_ecran_* seulement) ; le script 037
@@ -57,7 +57,7 @@
 
 .EXAMPLE
     .\scripts\mep\creer_base_centrale.ps1 -Base tracodex_central -Proprietaire central_proprietaire
-    Crée la base et passe tous les scripts 001 au dernier (071 à ce jour ; la suite numérotée sans trou).
+    Crée la base et passe tous les scripts 001 au dernier (078 à ce jour ; la suite numérotée sans trou).
 
 .EXAMPLE
     .\scripts\mep\creer_base_centrale.ps1 -Base tracodex_central -Proprietaire central_proprietaire -AvecTests -WhatIf
@@ -187,10 +187,14 @@ Invoke-Principal {
         if ($s040 -ne "9") { throw "Fonctions du script 040 (import de comptes, durée du mot de passe provisoire, inactivité) absentes ou non accordées à $RoleEcrans." }
         $reglage040 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT duree_provisoire_jours || '/' || inactivite_editeur_minutes || '/' || inactivite_titulaire_minutes FROM parametre_envoi_codes WHERE id = 1"
         Write-Ok "Import de comptes, mot de passe provisoire (jours) et inactivité éditeur / titulaire (minutes) : $reglage040 (réglables dans « Envoi des codes »)."
-        # Script 047 (réseau RS3a) : référentiel géographique de référence, charte version 1, écrans des réseaux par défaut du titulaire
+        # Script 047 (réseau RS3a) : référentiel géographique de référence, charte version 1 (version 2 publiée par le 078), écrans des réseaux par défaut du titulaire
         $s047 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM ref_commune) || '/' || (SELECT count(*) FROM ref_wilaya WHERE region_code IS NOT NULL) || '/' || (SELECT count(*) FROM reseau_charte) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('cloud_ecran_titulaire_reseaux', 'cloud_ecran_titulaire_charte', 'cloud_ecran_titulaire_signer_charte', 'cloud_ecran_titulaire_adherer_reseau', 'cloud_ecran_titulaire_quitter_reseau') AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE'))"
-        if ($s047 -ne "1541/69/1/5") { throw "Script 047 incomplet (communes / wilayas rattachées à une région / versions de la charte / fonctions des écrans) : $s047 au lieu de 1541/69/1/5." }
-        Write-Ok "Réseaux par défaut : 1 541 communes et 69 wilayas de référence, charte version 1, cinq fonctions des écrans du titulaire."
+        if ($s047 -ne "1541/69/2/5") { throw "Scripts 047 et 078 incomplets (communes / wilayas rattachées à une région / versions de la charte / fonctions des écrans) : $s047 au lieu de 1541/69/2/5." }
+        Write-Ok "Réseaux par défaut : 1 541 communes et 69 wilayas de référence, charte versions 1 et 2, cinq fonctions des écrans du titulaire."
+        # Script 078 : charte version 2 (engagement de réciprocité retiré) qui garde les signatures de la version 1 ; fonction du poste accordée à l'API des postes seulement
+        $s078 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM reseau_charte WHERE version = 2 AND signatures_anterieures_valables) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_charte_valable' AND has_function_privilege('pharma_cloud_api', oid, 'EXECUTE') AND NOT has_function_privilege('$RoleEcrans', oid, 'EXECUTE'))"
+        if ($s078 -ne "1/1") { throw "Script 078 incomplet (charte version 2 qui garde les signatures / fonction du poste pour l'API des postes seulement) : $s078 au lieu de 1/1." }
+        Write-Ok "Charte des réseaux version 2 : engagement de réciprocité retiré, signatures de la version 1 toujours valables (aucune nouvelle signature)."
         # Script 049 (réseau RS3b) : réseaux d'entraide, neuf fonctions des écrans du titulaire, aucune table accessible directement
         $s049 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname LIKE 'cloud\_ecran\_titulaire\_entraide\_%' AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE')"
         if ($s049 -ne "9") { throw "Script 049 incomplet : $s049 fonction(s) des réseaux d'entraide accordée(s) à $RoleEcrans au lieu de 9." }

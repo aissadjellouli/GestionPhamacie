@@ -1,0 +1,64 @@
+@implements IDisposable
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject NavigationManager Nav
+@inject EcouteCaisse Ecoute
+
+@* Réseaux d'officines de nouveau disponibles (décision du titulaire du 2026-11-30) : seul le poste ET l'employé dont une recherche a été refusée
+   pour indisponibilité reçoivent le signal « reseau_dispo » (flux des postes, sans donnée) ; ce bandeau, court et non bloquant, propose de
+   relancer LA recherche refusée. Jamais de recherche relancée d'elle-même : « Relancer » ouvre Stock › Réseau d'officines et lance la
+   recherche à la demande du vendeur ; « Plus tard » l'écarte. Une seule reprise affichée à la fois (la plus récente). *@
+@if (reprise is { } r)
+{
+    <div class="info-bandeau compact reprise-reseau" role="status" data-zone="reprise-reseau">
+        <span>Réseaux de nouveau disponibles : relancer la recherche « @r.Produit » ?</span>
+        <button type="button" class="btn btn-principal" data-champ="relancer_reseau" @onclick="RelancerAsync">Relancer</button>
+        <button type="button" class="btn" data-champ="plus_tard_reseau" @onclick="EcarterAsync">Plus tard</button>
+    </div>
+}
+
+@code {
+    private RepriseReseauDto? reprise;
+
+    protected override void OnInitialized() => Ecoute.Signal += SurSignal;
+
+    private void SurSignal(string sorte)
+    {
+        if (sorte != "reseau_dispo") return;
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                if (!Session.A("reseau.consulter")) return;
+                var (liste, _) = await Api.ReprisesReseauAsync();
+                reprise = liste.FirstOrDefault();
+                StateHasChanged();
+            }
+            catch (ObjectDisposedException) { }
+        });
+    }
+
+    private async Task RelancerAsync()
+    {
+        if (reprise is not { } r) return;
+        reprise = null;
+        await Api.FermerRepriseReseauAsync(r.Id);
+        // Déjà sur Stock › Réseau d'officines : l'écran est rouvert (sinon il garderait sa recherche affichée et ne relancerait rien)
+        var dejaSurReseau = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Equals("reseau", StringComparison.OrdinalIgnoreCase);
+        Nav.NavigateTo(Adresse(r), forceLoad: dejaSurReseau);
+    }
+
+    private async Task EcarterAsync()
+    {
+        if (reprise is not { } r) return;
+        reprise = null;
+        await Api.FermerRepriseReseauAsync(r.Id);
+    }
+
+    /// <summary>Stock › Réseau d'officines, produit, quantité et recherche refusée repris ; « relancer=1 » : la recherche part à l'ouverture.</summary>
+    internal static string Adresse(RepriseReseauDto r) =>
+        $"reseau?produitId={r.ProduitId}&nom={Uri.EscapeDataString(r.Produit)}&quantite={r.Quantite}&recherche={Uri.EscapeDataString(r.Recherche)}"
+        + (r.Reseau is { Length: > 0 } x ? $"&reseauChoisi={Uri.EscapeDataString(x)}" : "") + "&relancer=1";
+
+    public void Dispose() => Ecoute.Signal -= SurSignal;
+}

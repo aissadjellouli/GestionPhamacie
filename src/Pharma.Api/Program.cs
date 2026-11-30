@@ -213,6 +213,8 @@ else if (!demo.Actif)
     builder.Services.AddHostedService<Pharma.Api.Taches.EmpreintesReferentiels>();
     // Lot RSG : gardes du jour et gardes de l'officine relues au central (mémoire du poste), rappel de la veille par e-mail
     builder.Services.AddHostedService<Pharma.Api.Taches.ActualisationGardes>();
+    // Réseaux d'officines (2026-11-30) : essai léger du central seulement après une recherche refusée pour indisponibilité, poste prévenu au retour
+    builder.Services.AddHostedService<Pharma.Api.Taches.RetourReseauTache>();
     builder.Services.AddHostedService<Pharma.Api.Taches.RappelsSaisonsQuotidiens>();
     builder.Services.AddHostedService<EnvoiNotifications>();
     // Revue n° 8 : alertes du sujet « second_serveur » envoyées même sur un serveur écarté (source sans verrou ; jamais suspendue)

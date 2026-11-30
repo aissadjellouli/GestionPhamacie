@@ -276,7 +276,9 @@ public sealed class ValidationsSuperAdmin(IHorloge? horloge = null)
             }
             throw new RegleMetierException("Code faux : vérifiez le code reçu.", "code_validation");
         }
-        demandes.TryRemove(id, out _);
+        // Revue n° 73 : consommation atomique ; deux requêtes simultanées avec le même code : une seule passe (l'autre est refusée)
+        if (!demandes.TryRemove(new KeyValuePair<Guid, Demande>(id, d)))
+            throw new RegleMetierException("Code déjà utilisé : demandez un nouveau code.", "code_validation");
         lock (verrou) codesFaux = 0;
         return new ValidationAcceptee(d.Action, d.Envoi.Canal, d.Envoi.Destinataire, d.Envoi.Libelle);
     }

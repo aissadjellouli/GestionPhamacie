@@ -153,6 +153,21 @@ public class RetourArriereSynchronisationTests
             CompteurTicket = Math.Max(CompteurTicket, dernier);
             return Task.FromResult(sautes);
         }
+        // Revue n° 38 (script 196) : n° des documents (facture-2026, commande…) ; EchecNumeros : erreur de la base
+        public readonly Dictionary<string, long> Numeros = new(StringComparer.Ordinal) { ["#facture-2026"] = 10, ["#commande"] = 40 };
+        public bool EchecNumeros;
+        public Task<IReadOnlyList<NumeroAvance>> AvancerNumerosAsync(IReadOnlyDictionary<string, long> numeros, CancellationToken ct = default)
+        {
+            if (EchecNumeros) throw new InvalidOperationException("verrou");
+            var res = new List<NumeroAvance>();
+            foreach (var (cle, max) in numeros.Where(n => Numeros.ContainsKey(n.Key)))
+            {
+                var avant = Numeros[cle];
+                Numeros[cle] = Math.Max(avant, max);
+                res.Add(new NumeroAvance(cle.TrimStart('#'), null, avant, Numeros[cle]));
+            }
+            return Task.FromResult<IReadOnlyList<NumeroAvance>>(res);
+        }
         public Task PrendreActeRestaurationAsync(int nouvelleEpoque, string cause, long titulaireId, IReadOnlyDictionary<string, object?> journal,
             CancellationToken ct = default)
         {
@@ -756,6 +771,37 @@ public class RetourArriereSynchronisationTests
         Assert.Contains("Compteur des tickets avancé au-delà du n° 500", r.Erreur);
         Assert.Contains("(20 n° sauté(s)", r.Erreur);
         Assert.Equal(120, b.Sequences["vente"]);
+        Assert.NotNull(b.P.RetourArriereSequencesLe);
+    }
+
+    [Fact]
+    public async Task Numeros_des_documents_avances_au_plus_grand_numero_du_central()
+    {
+        // Revue n° 38 (décision du titulaire du 2026-11-30) : factures et bons de commande perdus par la restauration jamais réémis
+        var (b, s) = Restauree();
+        s.Maximums = new(StringComparer.Ordinal) { ["vente"] = 120, ["#facture-2026"] = 135, ["#commande"] = 30, ["#inconnu"] = 9 };
+        var r = await Envoi(b, s).ExecuterAsync(Maintenant);
+        Assert.Equal(135, b.Numeros["#facture-2026"]);
+        Assert.Equal(40, b.Numeros["#commande"]);           // jamais en arrière
+        Assert.Contains("N° des documents avancés au-delà de ceux du serveur central (1 compteur(s)", r.Erreur);
+        Assert.Equal(120, b.Sequences["vente"]);             // les entrées réservées ne sont pas des tables
+        Assert.NotNull(b.P.RetourArriereSequencesLe);
+    }
+
+    [Fact]
+    public async Task Echec_de_l_avance_des_numeros_des_documents_rien_n_est_note_fait_tout_est_reessaye()
+    {
+        var (b, s) = Restauree();
+        s.Maximums = new(StringComparer.Ordinal) { ["vente"] = 120, ["#facture-2026"] = 135 };
+        b.EchecNumeros = true;
+        var r = await Envoi(b, s).ExecuterAsync(Maintenant);
+        Assert.Contains(EnvoyerLotsSync.PhraseNumerosNonAvances, r.Erreur);
+        Assert.Null(b.P.RetourArriereSequencesLe);
+        Assert.Equal(40, b.Sequences["vente"]);
+
+        b.EchecNumeros = false;
+        await Envoi(b, s).ExecuterAsync(Maintenant.AddMinutes(1));
+        Assert.Equal((135L, 120L), (b.Numeros["#facture-2026"], b.Sequences["vente"]));
         Assert.NotNull(b.P.RetourArriereSequencesLe);
     }
 

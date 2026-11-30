@@ -18,8 +18,9 @@
 --     la règle stricte passés en « parapharmacie » (nombre affiché). Les
 --     autres produits hors nomenclature restent médicaments et se classent
 --     à la main (Administration › Nomenclature, « Produits à classer »).
--- Idempotent : rejoué, la catégorie existe déjà et aucun produit ne reste à
--- rattraper (NOTICE « 0 produit »). Aucune donnée supprimée.
+-- Idempotent : rejoué, la catégorie existe déjà et le rattrapage n'a pas lieu
+-- (repère de première exécution, revue de code du 2026-11-30 n° 76 : un produit
+-- remis en « médicament » par le titulaire le reste). Aucune donnée supprimée.
 -- Après 045 (categorie_produit), 092 (import.charger) et 153.
 -- =====================================================================
 
@@ -27,6 +28,12 @@
 SET client_encoding = 'UTF8';
 
 -- ---- 1. Catégorie générique « Parapharmacie (à préciser) »
+-- Repère de première exécution (revue de code du 2026-11-30, n° 76) : le rattrapage du § 4 n'a lieu que si la catégorie n'existait pas
+-- encore, c'est-à-dire au premier passage de ce script ; rejoué ensuite (toute mise à jour rejoue la suite depuis 001), il ne reclasse
+-- jamais un produit que le titulaire a remis en « médicament ».
+DO $repere$ BEGIN
+    PERFORM set_config('pharma.rattrapage_154', CASE WHEN EXISTS (SELECT 1 FROM categorie_produit WHERE code = 'parapharmacie') THEN 'non' ELSE 'oui' END, false);
+END $repere$;
 INSERT INTO categorie_produit (code, libelle, medicament, ordre) VALUES
     ('parapharmacie', 'Parapharmacie (à préciser)', false, 90)
 ON CONFLICT (code) DO NOTHING;
@@ -208,14 +215,28 @@ BEGIN
 END;
 $$;
 
--- ---- 4. Rattrapage des produits existants : règle stricte seulement
+-- ---- 4. Rattrapage des produits existants : règle stricte seulement, à la PREMIÈRE exécution seulement (repère du § 1, revue n° 76) ;
+-- chaque produit reclassé est inscrit au journal des actions (ancienne et nouvelle catégorie)
 DO $$
 DECLARE
     n integer;
 BEGIN
-    UPDATE produit p SET categorie = 'parapharmacie'
-    WHERE p.categorie = 'medicament'
-      AND parapharmacie_certaine(p.num_enregistrement, p.dci_id, p.classe, p.remboursable, p.tarif_reference, p.nom_commercial);
+    IF coalesce(current_setting('pharma.rattrapage_154', true), '') <> 'oui' THEN
+        RAISE NOTICE '154 : rattrapage déjà fait au premier passage, aucun produit reclassé (choix du titulaire gardés)';
+        RETURN;
+    END IF;
+    WITH reclasses AS (
+        UPDATE produit p SET categorie = 'parapharmacie'
+        WHERE p.categorie = 'medicament'
+          AND parapharmacie_certaine(p.num_enregistrement, p.dci_id, p.classe, p.remboursable, p.tarif_reference, p.nom_commercial)
+        RETURNING p.id, p.nom_commercial
+    )
+    INSERT INTO journal_audit (utilisateur_id, action, table_cible, enregistrement_id, details)
+    SELECT NULL, 'classement_parapharmacie_script', 'produit', r.id,
+           jsonb_build_object('script', '154', 'produit', r.nom_commercial, 'ancienne_categorie', 'medicament', 'nouvelle_categorie', 'parapharmacie',
+                              'motif', 'règle stricte de la parapharmacie certaine')
+    FROM reclasses r;
     GET DIAGNOSTICS n = ROW_COUNT;
-    RAISE NOTICE '154 : % produit(s) passé(s) de « medicament » à « parapharmacie » (règle stricte)', n;
+    RAISE NOTICE '154 : % produit(s) passé(s) de « medicament » à « parapharmacie » (règle stricte), inscrits au journal des actions', n;
 END $$;
+DO $repere$ BEGIN PERFORM set_config('pharma.rattrapage_154', '', false); END $repere$;

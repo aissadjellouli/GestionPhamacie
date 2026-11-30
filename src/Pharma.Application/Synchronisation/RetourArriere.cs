@@ -12,6 +12,12 @@ namespace Pharma.Application.Synchronisation;
 /// <paramref name="Erreur"/> : avance impossible pour cette table (verrou, valeur hors des bornes de la séquence…), Avant et Apres nuls.</summary>
 public sealed record SequenceAvancee(string Table, long? Avant, long? Apres, string? Erreur = null);
 
+/// <summary>
+/// Revue n° 38 (script 196) : compteur de n° de documents examiné après un retour en arrière (facture et avoir par année, commande,
+/// retour, recu, reglement, bon_sortie) ; Apres &gt; Avant : avancé au plus grand n° reçu par le central (le suivant est Apres + 1).
+/// </summary>
+public sealed record NumeroAvance(string Compteur, string? Detail, long Avant, long Apres);
+
 public sealed record NouvelleEpoqueSync(int Epoque, int AncienneEpoque, int? Chargement);
 
 /// <summary>

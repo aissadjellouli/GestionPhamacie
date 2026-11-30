@@ -90,14 +90,33 @@ internal static class ReseauEndpoints
            .ExigerPack(PacksOffre.MultiOfficines);
 
         // Lot RS2 (scripts 179 et central 046) : stock du groupe du titulaire ; qui a consulté mon stock
-        g.MapGet("/groupe", async (long produitId, int? quantite, ChercherStockGroupe c, ClaimsPrincipal user, CancellationToken ct) =>
+        g.MapGet("/groupe", async (long produitId, int? quantite, ChercherStockGroupe c, ClaimsPrincipal user, HttpRequest req, CancellationToken ct) =>
             {
-                var r = await c.ExecuterAsync(produitId, quantite ?? 1, user.UtilisateurId(), ct);
-                return Results.Ok(new StockGroupeDto(r.Produit, r.Quantite, r.Officines.Select(o => new DisponibiliteReseauDto(o.Officine, o.Nom, o.Telephone,
-                    o.WilayaCode, o.Commune, o.Resultat, o.Quantite, o.PeremptionProche,
-                    o.MajLeUtc is { } m ? new DateTimeOffset(DateTime.SpecifyKind(m, DateTimeKind.Utc)) : null)).ToList(),
-                    DateTime.SpecifyKind(r.ReponduLeUtc, DateTimeKind.Utc), r.DeLaMemoire));
+                var r = await c.ExecuterAsync(produitId, quantite ?? 1, user.UtilisateurId(), ct, req.Poste());
+                return Results.Ok(VersDto(r));
             })
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
+        // Décision du titulaire du 2026-11-30 : central injoignable, dernière réponse gardée pour ce produit et cette quantité (aucun appel au
+        // central, aucune consultation comptée) ; liste vide si aucune
+        g.MapGet("/groupe/gardee", async (long produitId, int? quantite, ChercherStockGroupe c, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(await c.ReponseGardeeAsync(produitId, quantite ?? 1, user.UtilisateurId(), ct) is { } r ? new List<StockGroupeDto> { VersDto(r) } : new List<StockGroupeDto>()))
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
+        // Retour du service (2026-11-30) : recherches de CE poste et de CET employé refusées pour indisponibilité, prêtes à relancer (signal
+        // « reseau_dispo » du flux des postes) ; « fermer » : relancée ou écartée par le vendeur. Jamais de recherche relancée d'elle-même.
+        g.MapGet("/reprises", (DemandesReseauEnAttente d, ClaimsPrincipal user, HttpRequest req) =>
+                Results.Ok(req.Poste() is { Length: > 0 } poste
+                    ? d.Pretes(poste, user.UtilisateurId()).Select(x => new RepriseReseauDto(x.Id, x.ProduitId, x.Produit, x.Quantite, x.Recherche, x.Reseau,
+                        new DateTimeOffset(DateTime.SpecifyKind(x.LeUtc, DateTimeKind.Utc)))).ToList()
+                    : []))
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
+        g.MapPost("/reprises/{id:guid}/fermer", (Guid id, DemandesReseauEnAttente d, ClaimsPrincipal user, HttpRequest req) =>
+                req.Poste() is { Length: > 0 } poste && d.Fermer(id, poste, user.UtilisateurId()) ? Results.NoContent() : Results.NotFound())
            .ExigerPermission(Permissions.ReseauConsulter)
            .ExigerPack(PacksOffre.MultiOfficines);
 
@@ -106,15 +125,16 @@ internal static class ReseauEndpoints
         g.MapGet("/zone/etat", async (ConsulterEtatZone c, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var r = await c.ExecuterAsync(user.UtilisateurId(), ct);
+                var b = r.Blocage;
                 return Results.Ok(new EtatZonePosteDto(r.Indisponible is null, r.Indisponible, r.Actif,
-                    r.Reseaux.Select(x => new ReseauRechercheDto(x.Reseau, x.Libelle, x.Pret)).ToList()));
+                    r.Reseaux.Select(x => new ReseauRechercheDto(x.Reseau, x.Libelle, x.Pret)).ToList(), r.Membre, b?.Code, b?.Message));
             })
            .ExigerPermission(Permissions.ReseauConsulter)
            .ExigerPack(PacksOffre.MultiOfficines);
 
-        g.MapGet("/zone", async (long produitId, string? reseau, int? quantite, ChercherZone c, ClaimsPrincipal user, CancellationToken ct) =>
+        g.MapGet("/zone", async (long produitId, string? reseau, int? quantite, ChercherZone c, ClaimsPrincipal user, HttpRequest req, CancellationToken ct) =>
             {
-                var r = await c.ExecuterAsync(produitId, reseau, quantite ?? 1, user.UtilisateurId(), ct);
+                var r = await c.ExecuterAsync(produitId, reseau, quantite ?? 1, user.UtilisateurId(), ct, req.Poste());
                 return Results.Ok(new ZoneReseauDto(r.Produit, r.Quantite, r.Reseau, r.Officines.Select(o => new OfficineZoneDto(o.Nom, o.Telephone, o.Adresse,
                     o.WilayaCode, o.Commune, o.Zone, o.DistanceKm,
                     o.MajLeUtc is { } m ? new DateTimeOffset(DateTime.SpecifyKind(m, DateTimeKind.Utc)) : null)).ToList(),
@@ -126,9 +146,9 @@ internal static class ReseauEndpoints
         // « Go cascade » (script central 067) : recherche en cascade dans tous les réseaux (groupe, réseaux privés, commune, daïra, wilaya, région,
         // national ; une officine interrogée une seule fois), lieu préféré du patient facultatif, « Élargir » par la recherche précédente
         g.MapGet("/cascade", async (long produitId, int? quantite, string? lieuType, string? lieu, Guid? precedente, ChercherCascade c, ClaimsPrincipal user,
-                CancellationToken ct) =>
+                HttpRequest req, CancellationToken ct) =>
             {
-                var r = await c.ExecuterAsync(produitId, quantite ?? 1, lieuType, lieu, precedente, user.UtilisateurId(), ct);
+                var r = await c.ExecuterAsync(produitId, quantite ?? 1, lieuType, lieu, precedente, user.UtilisateurId(), ct, req.Poste());
                 return Results.Ok(new CascadeReseauDto(r.Produit, r.Quantite, r.RechercheId, r.Lieu?.Type, r.Lieu?.Id,
                     r.Officines.Select(o => new OfficineCascadeDto(o.Niveau, o.Reseau, o.Libelle ?? ChercherCascade.LibelleNiveau(o.Niveau), o.Nom, o.Telephone,
                         o.Adresse, o.WilayaCode, o.Commune, o.DistanceKm, o.Resultat, o.Quantite, o.PeremptionProche,
@@ -167,6 +187,11 @@ internal static class ReseauEndpoints
             e.Reseaux.Select(x => new ReseauPosteDto(x.Reseau, x.Genre, x.Niveau, x.Libelle, x.Prive, x.Rejoint, x.Membres, x.DemandesEnAttente,
                 x.VotesEnAttente, x.Indisponible)).ToList());
     }
+
+    private static StockGroupeDto VersDto(ResultatStockGroupe r) => new(r.Produit, r.Quantite, r.Officines.Select(o => new DisponibiliteReseauDto(o.Officine,
+        o.Nom, o.Telephone, o.WilayaCode, o.Commune, o.Resultat, o.Quantite, o.PeremptionProche,
+        o.MajLeUtc is { } m ? new DateTimeOffset(DateTime.SpecifyKind(m, DateTimeKind.Utc)) : null)).ToList(),
+        DateTime.SpecifyKind(r.ReponduLeUtc, DateTimeKind.Utc), r.DeLaMemoire);
 
     private static ExceptionReseauDto VersDto(ExceptionReseau e) => new(e.Reseau, e.Actif, e.ExclurePsychotropes, e.ExclureSensibles, e.PlafondBoites,
         e.ReserveBoites, e.RecherchesJour);

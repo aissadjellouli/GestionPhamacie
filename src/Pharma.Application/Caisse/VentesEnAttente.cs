@@ -40,10 +40,11 @@ public interface IVentesEnAttente
     /// Mise en attente. maxParPoste : borne garantie par le serveur de données (verrou par poste : deux envois simultanés ne dépassent jamais
     /// la borne) ; refus si le poste en a déjà autant. repriseDe (script 176) : vente reprise par ce poste, remise en attente sur la même
     /// ligne (nom, heure et employé d'origine gardés ; motif gardé sauf nouveau motif) ; si elle n'est plus réservée par ce poste, une
-    /// nouvelle vente en attente est créée (rien n'est perdu).
+    /// nouvelle vente en attente est créée (rien n'est perdu). cle (script 201, revue n° 17) : déjà enregistrée, la vente en attente
+    /// existante est rendue, rien n'est écrit.
     /// </summary>
     Task<long> EnregistrerAsync(string poste, long utilisateurId, string libelle, int lignes, decimal total, string contenu, MotifAttente? motif,
-        CancellationToken ct = default, int maxParPoste = int.MaxValue, long? repriseDe = null);
+        CancellationToken ct = default, int maxParPoste = int.MaxValue, long? repriseDe = null, Guid? cle = null);
     /// <summary>
     /// Reprise (script 176) : la vente est réservée à ce poste pour duree, comptée par l'horloge de la base (masquée de la liste de tous les postes) et son contenu rendu ;
     /// null si elle n'existe plus ou si un autre poste la tient déjà (réservation en cours). Une seule requête : deux postes ne la reprennent
@@ -98,20 +99,24 @@ public sealed class GererVentesEnAttente(IVentesEnAttente attente, Surveillance.
     /// <summary>
     /// Motif (motifCode) : choisi au bouton « Attente » parmi les motifs actifs, « Autre » avec texte ; « produit manquant » : au moins un
     /// produit dû. Sans motif : mise en attente automatique (départ de la caisse, changement d'utilisateur).
+    /// cle (script 201, revue n° 17) : clé du panier envoyée par le poste, la même à chaque nouvel essai ; déjà enregistrée, la vente en
+    /// attente existante est rendue (jamais deux ventes en attente pour un même envoi). Clé vide (Guid.Empty) : refusée.
     /// </summary>
     public async Task<long> MettreEnAttenteAsync(string? poste, long utilisateurId, string? libelle, int lignes, decimal total,
         string? contenu, CancellationToken ct = default, string? motifCode = null, string? motifTexte = null, IReadOnlyList<ProduitDu>? produitsDus = null,
-        long? repriseDe = null)
+        long? repriseDe = null, Guid? cle = null)
     {
         var p = PosteCaisse.Exiger(poste);
+        if (cle == Guid.Empty) throw new RegleMetierException("Clé de la mise en attente invalide : réessayez.");
         if (lignes <= 0 || string.IsNullOrWhiteSpace(contenu)) throw new RegleMetierException("Panier vide : rien à mettre en attente.");
         if (contenu.Length > TailleMax) throw new RegleMetierException("Panier trop volumineux pour être mis en attente.");
         var motif = await MotifAsync(motifCode, motifTexte, produitsDus, ct);
         // Contrôle rapide (la vente reprise remise en attente ne compte pas deux fois) ; la borne est garantie par le serveur de
-        // données, sous verrou du poste (EnregistrerAsync)
-        if ((await attente.ListerAsync(p, ct)).Count(v => v.Id != repriseDe) >= MaxParPoste) throw new RegleMetierException(MessageTropDAttente);
+        // données, sous verrou du poste (EnregistrerAsync). Avec une clé, le serveur de données cherche d'abord la vente déjà enregistrée :
+        // un nouvel essai de la 20e mise en attente rend celle-ci au lieu d'un refus
+        if (cle is null && (await attente.ListerAsync(p, ct)).Count(v => v.Id != repriseDe) >= MaxParPoste) throw new RegleMetierException(MessageTropDAttente);
         var nom = string.IsNullOrWhiteSpace(libelle) ? "Vente en attente" : libelle.Trim();
-        var id = await attente.EnregistrerAsync(p, utilisateurId, nom.Length > 80 ? nom[..80] : nom, lignes, total, contenu, motif, ct, MaxParPoste, repriseDe);
+        var id = await attente.EnregistrerAsync(p, utilisateurId, nom.Length > 80 ? nom[..80] : nom, lignes, total, contenu, motif, ct, MaxParPoste, repriseDe, cle);
         Signaler();
         return id;
     }

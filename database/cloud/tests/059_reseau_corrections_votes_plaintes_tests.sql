@@ -165,7 +165,7 @@ BEGIN
     SELECT * INTO f FROM cloud_reseau_faits(c, r);
     ASSERT f.sans_reciprocite = 0, 'recherche d''hier sans réciprocité : rien aujourd''hui';
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau) VALUES (c, b, 'sous_reseaux', 'N:M591', 1, 'indisponible', r);
-    ASSERT (SELECT count(*) FROM reseau_signalement WHERE officine_id = c AND regle = 'sans_reciprocite') = 1, 'recherche du jour : un signalement';
+    ASSERT (SELECT count(*) FROM reseau_signalement WHERE officine_id = c AND regle = 'sans_reciprocite') = 0, 'recherche du jour : aucun signalement (script 077)';
     -- limites : trois jours à la limite signalés une fois ; seuls les jours suivants comptent ensuite
     PERFORM pg_temp.detection(false);
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau, le)

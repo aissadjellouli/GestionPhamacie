@@ -60,5 +60,13 @@ SELECT (SELECT count(*) FROM commune) = 1541 AS ok \gset
     DO $$ BEGIN RAISE EXCEPTION 'aller après retour : 1 541 communes attendues'; END $$;
 \endif
 
+-- Revue de code du 2026-11-30, n° 77 : une commune retirée (ordre du serveur central, ligne inutilisée) ne revient pas au rejeu
+DELETE FROM commune WHERE id = (SELECT max(c.id) FROM commune c WHERE NOT EXISTS (SELECT 1 FROM pharmacie p WHERE p.commune_id = c.id));
+\ir ../migration/180_referentiel_dairas_communes.sql
+SELECT (SELECT count(*) FROM commune) = 1540 AS ok \gset
+\if :ok
+\else
+    DO $$ BEGIN RAISE EXCEPTION 'commune retirée revenue au rejeu du script 180 (revue n° 77)'; END $$;
+\endif
 \echo 'Tests 180 : OK (transaction annulée)'
 ROLLBACK;

@@ -271,6 +271,24 @@ public class RevueConstatsRestantsTests
         Assert.Equal(Pharma.Application.Ged.DeposerDocumentGed.ChampDocument, Pharma.Desktop.Services.EnvoiDocumentsDiffere.ChampDocument);
     }
 
+    // ---- n° 85 (décision du 2026-11-30) : recherche à la frappe lancée 250 ms après la dernière touche ----
+
+    [Fact]
+    public async Task Revue85_seule_la_derniere_frappe_lance_la_recherche()
+    {
+        var frappe = new Pharma.Desktop.Services.Frappe(TimeSpan.FromMilliseconds(80));
+        var lancees = new List<string>();
+        var a = frappe.Puis(() => { lancees.Add("p"); return Task.CompletedTask; });
+        var b = frappe.Puis(() => { lancees.Add("pa"); return Task.CompletedTask; });
+        var c = frappe.Puis(() => { lancees.Add("par"); return Task.CompletedTask; });
+        await Task.WhenAll(a, b, c);
+        Assert.Equal(["par"], lancees);
+
+        await frappe.Puis(() => { lancees.Add("para"); return Task.CompletedTask; });   // frappe isolée : lancée
+        Assert.Equal(["par", "para"], lancees);
+        Assert.Equal(TimeSpan.FromMilliseconds(250), Pharma.Desktop.Services.Frappe.Attente);
+    }
+
     // ---- n° 19 : avertissement avant l'expiration du jeton ----
 
     [Fact]

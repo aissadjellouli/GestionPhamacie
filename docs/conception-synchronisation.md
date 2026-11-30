@@ -539,6 +539,27 @@ stock, 90 000 mouvements de crédit, 13 020 sessions de caisse, 80 000 connexion
 - **[À VÉRIFIER]** sur le serveur de production : volumes réels et nombre d'officines (la passe parcourt chaque officine et chaque table
   mère), durée de la simulation sur tout le parc (lancée à la main), place libérée après purge (autovacuum).
 
+### 14.2 quater Compléments de conservation au central (script 073, « ok recommandations 071 » du titulaire du 2026-11-30)
+
+**Objet** : règles des tables laissées « à vérifier » par le 071, au central seulement, même limite, verrou et service. Détail :
+`database/cloud/README.md` (ligne 073) et [regles-metier.md](regles-metier.md) « Serveur central, compléments de conservation ».
+- **Paiement sans vente** : passe propre de `paiement` (colonne `cloud_conservation_miroir.ordre_sans_mere` = 35, après avoirs, crédit et
+  ventes, avant la remise de chèques), lignes `vente_id` vide datées (`cree_le`) avant la limite ; gardé par présence : mouvement de crédit
+  du patient daté au plus tard du paiement encore au central, mouvement d'avoir qui le cite, chèque pas sur une remise datée avant la limite.
+  La remise de chèques attend tous ses paiements. Filtre de renvoi : un paiement reçu sans vente est lu comme une mère (ancre de
+  `paiement`, date `cree_le`).
+- **remise_automatique** (fin réelle `LEAST(date_fin, jour d'Algérie de arretee_le)`) et **rupture_grossiste** (`fin`, en cours gardée) :
+  mères ordinaires (ordres 310 et 320). Aucun calcul du central ne lit les ruptures (commandes saisonnières calculées à l'officine,
+  fenêtre de 1 095 jours au plus, `RegleSaisonniere`, scripts officine 191 et 193).
+- **Registre des psychotropes gardé** : `registre_psychotrope`, `annulation_registre`, `forcage_alerte_psychotrope` et
+  `journal_registre_psychotrope` « gardés » au catalogue ; filtres de renvoi retirés (`cloud_conservation_miroir_appliquer()`) ;
+  `cloud_journal_purge_borne` renvoie 0 pour un journal qui n'est pas « journal » au catalogue (aucune ancre écrite, aucun renvoi ignoré).
+- **Index** : aucun. **Mesure (2026-11-30, base jetable `pharmacie_cloud_jetable_m11_t073m`, supprimée ensuite)** : une officine,
+  40 000 patients (400 000 mouvements de crédit), 40 000 paiements sans vente datés de 2018 mêlés à 600 000 paiements de ventes récents,
+  limite 01/01/2020 : 30 857 paiements sans vente purgés en 8 lots, **0,10 à 0,15 s par lot de 5 000** (anti-jointure sur le relevé de
+  crédit, sans index propre) ; simulation des tables crédit et paiements ≈ 0,7 s. Gardés comme prévu : 9 143 (crédit non soldé, chèques
+  non remis).
+
 ### 14.3 Essais (2026-11-16, copie jetable de `pharmacie_test`, supprimée)
 
 De bout en bout (API officine sur 5181, serveur central sur 5090, base centrale recréée ensuite) : avant le premier passage, réglage

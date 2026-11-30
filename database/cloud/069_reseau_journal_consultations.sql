@@ -467,6 +467,12 @@ CREATE TRIGGER trg_reseau_consultation_vue_ajout_seul INSTEAD OF UPDATE OR DELET
 
 -- ---- 9. Détection des abus (059) : une fois par instruction, donc par recherche ----
 -- Garde de rejeu : les scripts 053 et 059 ne recréent plus ce déclencheur ni l'ancienne fonction après le 069.
+-- Garde de rejeu (script 077) : fonction redéfinie par le script 077 (« sans réciprocité » retirée) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_detecter' AND prosrc LIKE '%Script 077%') THEN
+        RAISE NOTICE 'cloud_reseau_detecter : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_detecter() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE c record; f record; v_jour date := (now() AT TIME ZONE 'Africa/Algiers')::date;
@@ -495,11 +501,20 @@ BEGIN
     END LOOP;
     RETURN NULL;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 DROP TRIGGER IF EXISTS trg_reseau_consultation_detecter ON reseau_consultation_detail;
 CREATE TRIGGER trg_reseau_consultation_detecter AFTER INSERT ON reseau_consultation_detail REFERENCING NEW TABLE AS nouvelles
     FOR EACH STATEMENT EXECUTE FUNCTION cloud_reseau_detecter();
 
 -- Faits vérifiables (066) : même règle, lus dans le détail (niveau et réseau d'entraide au lieu du réseau en texte)
+-- Garde de rejeu (script 077) : fonction redéfinie par le script 077 (« sans réciprocité » retirée) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_faits' AND prosrc LIKE '%Script 077%') THEN
+        RAISE NOTICE 'cloud_reseau_faits : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_faits(p_officine uuid, p_reseau text, OUT jours_limite integer, OUT essais_max integer, OUT sans_reciprocite integer)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_jour date := (now() AT TIME ZONE 'Africa/Algiers')::date;
@@ -529,8 +544,17 @@ BEGIN
         WHERE c.officine_cherche = p_officine AND c.niveau = v_niv AND c.entraide IS NOT DISTINCT FROM v_ent AND c.le >= v_debut;
     END IF;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- V1 (plaintes, 066) : faits RÉELS et NEUFS, lus dans le détail
+-- Garde de rejeu (script 077) : fonction redéfinie par le script 077 (« sans réciprocité » retirée) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_faits_plainte' AND prosrc LIKE '%Script 077%') THEN
+        RAISE NOTICE 'cloud_reseau_faits_plainte : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_faits_plainte(p_officine uuid, p_reseau text, OUT reel_limites integer, OUT neuf_limites integer,
     OUT reel_essais integer, OUT neuf_essais integer, OUT reel_sans integer, OUT neuf_sans integer)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -562,6 +586,9 @@ BEGIN
         WHERE c.officine_cherche = p_officine AND c.niveau = v_niv AND c.entraide IS NOT DISTINCT FROM v_ent AND c.le > now() - interval '30 days';
     END IF;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Consultations du jour d'une officine qui cherche, par officine consultée : clé « <officine>|<cercle> » (limite d'une officine sur tout
 -- son cercle) et « <officine>|<réseau> » (limite propre à un réseau) ; lues UNE fois par recherche au lieu d'une requête par officine.
@@ -583,6 +610,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 
 -- ---- 10. Recherche dans le groupe (062) : journal dans le détail, une instruction ----
+-- Garde de rejeu (script 076) : fonction redéfinie par le script 076 (appartenance au réseau seule) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_groupe' AND prosrc LIKE '%Script 076%') THEN
+        RAISE NOTICE 'cloud_poste_reseau_groupe : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_groupe(p_certificat text, p_num_enregistrement text, p_code_barre text, p_quantite int)
 RETURNS TABLE (statut text, officine_id uuid, nom text, telephone text, wilaya_code text, commune text,
                resultat text, quantite integer, peremption_proche date, maj_le timestamptz)
@@ -646,6 +679,9 @@ BEGIN
                         (r.v ->> 'qte')::int, (r.v ->> 'per')::date, (r.v ->> 'maj')::timestamptz
                  FROM jsonb_array_elements(v_rows) WITH ORDINALITY r(v, n) ORDER BY r.n;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Qui a consulté mon stock (062) : trié par date (index officine_consultee, le) ; les lignes de l'officine qui cherche (recherche, refus)
 -- ne sont jamais montrées aux autres ; l'officine qui cherche n'est nommée que dans le groupe du titulaire
@@ -671,6 +707,12 @@ BEGIN
 END $$;
 
 -- ---- 11. Recherche dans UN réseau (068) : journal dans le détail, une instruction ----
+-- Garde de rejeu (script 076) : fonction redéfinie par le script 076 (appartenance au réseau seule) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_zone' AND prosrc LIKE '%Script 076%') THEN
+        RAISE NOTICE 'cloud_poste_reseau_zone : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_zone(p_certificat text, p_reseau text, p_num_enregistrement text, p_code_barre text, p_quantite int)
 RETURNS TABLE (statut text, nom text, telephone text, adresse text, wilaya_code text, commune text, zone text, distance_km numeric,
                resultat text, maj_le timestamptz)
@@ -849,8 +891,17 @@ BEGIN
                           CASE r ->> 'zone' WHEN 'commune' THEN 1 WHEN 'daira' THEN 2 WHEN 'wilaya' THEN 3 WHEN 'region' THEN 4 ELSE 5 END, r ->> 'nom'
                  LIMIT g.resultats_max;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 12. Recherche en cascade (068) : journal dans le détail, une instruction ; « Élargir » sur une recherche de moins de 24 heures ----
+-- Garde de rejeu (script 076) : fonction redéfinie par le script 076 (appartenance au réseau seule) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_cascade' AND prosrc LIKE '%Script 076%') THEN
+        RAISE NOTICE 'cloud_poste_reseau_cascade : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_cascade(p_certificat text, p_num_enregistrement text, p_code_barre text, p_quantite int,
                                                       p_lieu_type text, p_lieu text, p_precedente uuid)
 RETURNS TABLE (statut text, niveau text, reseau text, libelle text, raison text, nom text, telephone text, adresse text, wilaya_code text,
@@ -1129,6 +1180,9 @@ BEGIN
                             NULL::text, NULL::numeric, NULL::text, NULL::int, NULL::date, NULL::timestamptz, v_rech;
     END IF;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 13. Droits : rien pour PUBLIC ; aucune table ni la vue pour personne ; l'API garde ses fonctions et reçoit l'entretien ----
 DO $droits$

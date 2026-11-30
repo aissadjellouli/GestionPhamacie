@@ -21,8 +21,8 @@ public sealed record OfficineCascade(string Niveau, string? Reseau, string? Libe
 /// <summary>Niveau (ou réseau privé) non interrogé, avec sa raison (voir <see cref="ChercherCascade.RaisonSaut"/>).</summary>
 public sealed record NiveauSaute(string Niveau, string? Reseau, string? Libelle, string Raison);
 
-/// <summary>Réponse du central : Statut « ok » (liste éventuellement vide) ou refus global (produit_sans_cle, quantite_invalide, lieu_invalide,
-/// precedente_inconnue).</summary>
+/// <summary>Réponse du central : Statut « ok » (liste éventuellement vide) ou refus global (non_membre depuis le script central 076, produit_sans_cle,
+/// quantite_invalide, lieu_invalide, precedente_inconnue).</summary>
 public sealed record ReponseCascadeSync(string Statut, Guid? RechercheId, IReadOnlyList<OfficineCascade> Officines, IReadOnlyList<NiveauSaute> Sautes);
 
 /// <summary>Lieu préféré du patient (facultatif) : Type commune (Id = identifiant), daira (identifiant) ou wilaya (code à deux chiffres).</summary>
@@ -82,27 +82,19 @@ public sealed class RechercherLieux(IReseauDepot depot, IPermissionService droit
 /// par la recherche précédente (les officines déjà interrogées ne le sont pas de nouveau). Aucune réponse gardée en mémoire.
 /// </summary>
 public sealed class ChercherCascade(IEnvoiSyncDepot depot, ICertificatSync certificat, IPermissionService droits, IClientReseauCascade client,
-    IReseauDepot reseau, IHorloge horloge)
+    IReseauDepot reseau, IHorloge horloge, DemandesReseauEnAttente? attente = null)
 {
     public const int QuantiteMax = 999, QuantiteMaxHorsGroupe = 20;
     public const string ChampQuantite = "quantite", ChampProduit = "produit", ChampLieu = "lieu";
 
-    /// <summary>Message clair pour un refus global du central.</summary>
-    public static string? Refus(string statut) => statut switch
-    {
-        "ok" => null,
-        "produit_sans_cle" => ChercherStockGroupe.RefusSansCle,
-        "quantite_invalide" => $"Quantité souhaitée : de 1 à {QuantiteMax} boîtes.",
-        "lieu_invalide" => "Lieu inconnu : choisissez une commune, une daïra ou une wilaya dans la liste.",
-        "precedente_inconnue" => "La recherche précédente n’est plus connue : relancez la recherche.",
-        _ => "Réponse du serveur central inattendue : réessayez plus tard."
-    };
+    /// <summary>Message court pour un refus global du central (table RefusReseaux).</summary>
+    public static string? Refus(string statut) => RefusReseaux.DuStatut(statut, RechercheReseau.Cascade, QuantiteMax)?.Message;
 
     /// <summary>Raison d'un niveau non interrogé, en clair.</summary>
     public static string RaisonSaut(string raison) => raison switch
     {
         "non_membre" => "vous n’en êtes pas membre",
-        "non_adherent" => "partage non activé chez vous (Administration › Réseau d’officines)",
+        "non_adherent" => "serveur central à mettre à jour (il exige encore le partage de votre stock)",
         "suspendu" => "vos recherches y sont suspendues",
         "charte" => "charte des réseaux non signée",
         "indisponible_rs4" => "recherche hors groupe en préparation",
@@ -126,8 +118,9 @@ public sealed class ChercherCascade(IEnvoiSyncDepot depot, ICertificatSync certi
         _ => niveau
     };
 
+    /// <param name="poste">Poste qui cherche : un refus pour indisponibilité est gardé pour le prévenir au retour du service.</param>
     public async Task<ResultatCascade> ExecuterAsync(long produitId, int quantite, string? lieuType, string? lieu, Guid? precedente, long utilisateurId,
-        CancellationToken ct = default)
+        CancellationToken ct = default, string? poste = null)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.ReseauConsulter, "chercher dans les réseaux", ct);
         if (quantite < 1 || quantite > QuantiteMax) throw new RegleMetierException($"Quantité souhaitée : de 1 à {QuantiteMax} boîtes.", ChampQuantite);
@@ -140,12 +133,16 @@ public sealed class ChercherCascade(IEnvoiSyncDepot depot, ICertificatSync certi
 
         ReponseCascadeSync r;
         try { r = await client.RechercherCascadeAsync(adresse, produit.NumEnregistrement, produit.CodeBarre, quantite, lieuChoisi?.Type, lieuChoisi?.Id, precedente, ct); }
-        catch (Exception e) when (e is ServeurCentralException or HttpRequestException || (e is TaskCanceledException && !ct.IsCancellationRequested))
+        catch (Exception e) when (RefusReseaux.EstTransport(e, ct))
         {
-            throw new RegleMetierException(ChercherZone.RefusInjoignable);
+            var refus = RefusReseaux.DeLErreur(e, ct)!;
+            // « Élargir » (recherche précédente) n'est pas gardé : il dépend d'une recherche qui aura expiré
+            if (refus.Transitoire && poste is not null && precedente is null)
+                attente?.Noter(poste, utilisateurId, produitId, produit.Nom, quantite, "cascade", null);
+            throw new RegleMetierException(refus.Message);
         }
-        if (Refus(r.Statut) is { } message)
-            throw new RegleMetierException(message, r.Statut switch { "quantite_invalide" => ChampQuantite, "produit_sans_cle" => ChampProduit, "lieu_invalide" => ChampLieu, _ => null });
+        if (RefusReseaux.DuStatut(r.Statut, RechercheReseau.Cascade, QuantiteMax) is { } refusCentral)
+            throw new RegleMetierException(refusCentral.Message, refusCentral.Champ);
         return new ResultatCascade(produit.Nom, quantite, r.RechercheId, lieuChoisi, r.Officines, r.Sautes, horloge.MaintenantUtc);
     }
 }

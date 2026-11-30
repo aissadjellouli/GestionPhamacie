@@ -8,7 +8,8 @@ namespace Pharma.Cloud.Api.Reseau;
 /// <summary>
 /// Réseau d'officines, stock du groupe du titulaire (lot RS2, script central 046) : recherche d'un produit dans les autres officines du
 /// groupe et journal des consultations du stock de l'officine. Officine = celle du certificat (posée par l'API puis revérifiée par la
-/// base), jamais un champ de la demande. Toutes les règles (groupe, réciprocité, restrictions, limites, journal) sont dans la base.
+/// base), jamais un champ de la demande. Toutes les règles (groupe, appartenance au réseau seule depuis le script 076, restrictions, limites, journal) sont dans
+/// la base.
 /// </summary>
 public static class ReseauPoste
 {
@@ -156,9 +157,21 @@ public static class ReseauPoste
                 if (!r.IsDBNull(1)) reseaux.Add(new ReseauRechercheDto(r.GetString(1), r.IsDBNull(2) ? r.GetString(1) : r.GetString(2), !r.IsDBNull(3) && r.GetBoolean(3)));
             }
         }
+        // Script 076 : appartenance à au moins un réseau, même interrupteur faux (le poste ne propose rien à une officine membre d'aucun réseau)
+        // Base sans le script 076 (retour arrière, ordre de mise à jour) : appartenance inconnue (null), jamais une erreur
+        bool? membre = null;
+        bool existe;
+        await using (var test = new NpgsqlCommand("SELECT to_regprocedure('public.cloud_poste_reseau_appartenance(text)') IS NOT NULL", cnx, tx))
+            existe = await test.ExecuteScalarAsync(ct) is true;
+        if (existe)
+        {
+            await using var cmd = new NpgsqlCommand("SELECT cloud_poste_reseau_appartenance($1)", cnx, tx);
+            cmd.Parameters.AddWithValue(certificat);
+            membre = await cmd.ExecuteScalarAsync(ct) as bool?;
+        }
         await tx.CommitAsync(ct);
         if (!vu) throw new ReponseCentraleVideException("cloud_poste_reseau_rs4_etat");
-        return new EtatReseauZoneDto(actif, actif ? reseaux : []);
+        return new EtatReseauZoneDto(actif, actif ? reseaux : [], membre);
     }
 
     public static async Task<PageConsultationsReseauDto> ConsultationsAsync(NpgsqlDataSource db, Guid officine, string certificat, int page,
@@ -271,8 +284,15 @@ public static class ReseauPoste
                     !r.IsDBNull(4) && r.GetString(4) == "prive", !r.IsDBNull(5) && r.GetBoolean(5), r.IsDBNull(6) ? 0 : r.GetInt32(6),
                     r.IsDBNull(7) ? 0 : r.GetInt32(7), r.IsDBNull(8) ? 0 : r.GetInt32(8), r.IsDBNull(9) ? null : r.GetString(9)));
         }
+        // Script central 078 : la charte est-elle valablement signée (version courante, ou antérieure encore valable) ?
+        bool charteValable;
+        await using (var cmd = new NpgsqlCommand("SELECT cloud_poste_reseau_charte_valable($1)", cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(certificat);
+            charteValable = await cmd.ExecuteScalarAsync(ct) is true;
+        }
         await tx.CommitAsync(ct);
-        return resume with { Reseaux = reseaux };
+        return resume with { Reseaux = reseaux, CharteValable = charteValable };
     }
 
     /// <summary>

@@ -36,7 +36,8 @@
 --   cloud_integrite_verifier_sceaux, cloud_integrite_verifier_croisee (023), cloud_integrite_verifier_tickets (012),
 --   cloud_effacement_tables_techniques (027 : ancres et comptes des renvois effacés avec une officine partie).
 --   Prérequis : 069. Retour : retour/070_…_retour.sql. Idempotent. Durée légale propre au registre des psychotropes : À VÉRIFIER
---   (docs/regles-metier.md, docs/mise-en-production.md § 7.3).
+--   (docs/regles-metier.md, docs/mise-en-production.md § 7.3) ; depuis le script 073, journal_registre_psychotrope n'est plus purgé
+--   (cloud_journal_purge_borne redéfinie par le 073, garde de rejeu ici).
 -- =====================================================================
 SET client_encoding = 'UTF8';
 
@@ -289,12 +290,22 @@ END $declencheurs$;
 
 -- ---- 7. Purge (un lot par appel ; transaction courte) ----
 -- Borne d'une chaîne : jamais au-delà du point vérifié par le central, ni d'une restauration (rang commun d'une bifurcation, version divergente)
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 073 (journal gardé selon le catalogue) ; rejouer ce script après 073
+-- ne la ramène pas en arrière (marqueur : colonne cloud_conservation_miroir.ordre_sans_mere, posée par 073).
+DO $rejeu073$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.cloud_conservation_miroir') AND attname = 'ordre_sans_mere' AND NOT attisdropped) THEN
+        RAISE NOTICE 'cloud_journal_purge_borne : définition plus récente (script 073) gardée';
+    ELSE
+        EXECUTE $def073$
 CREATE OR REPLACE FUNCTION cloud_journal_purge_borne(p_off uuid, p_journal text, p_cle text, p_verifie bigint) RETURNS bigint
 LANGUAGE sql STABLE AS $$
     SELECT least(coalesce(p_verifie, 0),
                  (SELECT min(b.rang_commun) FROM cloud_integrite_bifurcation b WHERE b.officine_id = p_off AND b.journal = p_journal AND b.cle_chaine = p_cle),
                  (SELECT min(d.rang) - 1 FROM cloud_ligne_divergente d WHERE d.officine_id = p_off AND d.nom_table = p_journal AND d.cle_chaine = p_cle))
 $$;
+$def073$;
+    END IF;
+END $rejeu073$;
 
 -- Fin d'une campagne de purge d'une chaîne (ou de journal_audit) : une ligne au journal de sécurité, cumul remis à zéro
 CREATE OR REPLACE FUNCTION cloud_journal_purge_clore(p_off uuid, p_journal text, p_cle text, p_limite timestamptz) RETURNS void

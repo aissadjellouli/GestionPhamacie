@@ -141,6 +141,13 @@ $$;
 ALTER TABLE reseau_officine ADD COLUMN IF NOT EXISTS adresse text;
 COMMENT ON COLUMN reseau_officine.adresse IS 'Adresse de l''officine (script 062, miroir pharmacie) : rendue aux officines d''un même réseau pour l''orientation des patients.';
 
+-- Garde de rejeu (script 075) : fonction réécrite par le script 075 (règle unique de l'adresse, jamais tronquée) ; rejouer ce script
+-- ensuite la réécrit dans sa forme du 075 (cloud_reseau_adresse_declencheurs), jamais dans l'ancienne.
+DO $rejeu$ BEGIN
+    IF to_regprocedure('public.cloud_reseau_adresse_declencheurs()') IS NOT NULL THEN
+        PERFORM cloud_reseau_adresse_declencheurs();
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_pharmacie_adresse_change() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
@@ -149,6 +156,9 @@ BEGIN
     END IF;
     RETURN NULL;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 DROP TRIGGER IF EXISTS trg_reseau_pharmacie_adresse ON pharmacie;
 CREATE TRIGGER trg_reseau_pharmacie_adresse AFTER INSERT OR UPDATE ON pharmacie FOR EACH ROW EXECUTE FUNCTION cloud_reseau_pharmacie_adresse_change();
 
@@ -157,8 +167,13 @@ DECLARE o uuid;
 BEGIN
     FOR o IN SELECT id FROM officine LOOP
         PERFORM set_config('app.officine_id', o::text, true);
-        UPDATE reseau_officine r SET adresse = left(nullif(btrim(p.adresse), ''), 300)
-        FROM pharmacie p WHERE p.officine_id = o AND r.officine_id = o AND r.adresse IS DISTINCT FROM left(nullif(btrim(p.adresse), ''), 300);
+        -- Garde de rejeu (script 075) : règle unique de l'adresse (jamais tronquée) quand le 075 est passé
+        IF to_regprocedure('public.cloud_reseau_adresse_appliquer(uuid,text)') IS NOT NULL THEN
+            PERFORM cloud_reseau_adresse_appliquer(o, p.adresse) FROM pharmacie p WHERE p.officine_id = o;
+        ELSE
+            UPDATE reseau_officine r SET adresse = left(nullif(btrim(p.adresse), ''), 300)
+            FROM pharmacie p WHERE p.officine_id = o AND r.officine_id = o AND r.adresse IS DISTINCT FROM left(nullif(btrim(p.adresse), ''), 300);
+        END IF;
     END LOOP;
     PERFORM set_config('app.officine_id', '', true);
 END $remplissage$;
@@ -211,6 +226,12 @@ $def$;
 END $rejeu$;
 
 -- ---- 6. Paliers (059) : dans le groupe du titulaire, un signalement reste un rappel d'information (aucune sanction) ----
+-- Garde de rejeu (script 077) : fonction redéfinie par le script 077 (« sans réciprocité » retirée) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_reseau_palier' AND prosrc LIKE '%Script 077%') THEN
+        RAISE NOTICE 'cloud_reseau_palier : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_reseau_palier(p_signalement bigint) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE s reseau_signalement; n integer; v_palier text; v_libelle text; v_entraide uuid;
@@ -247,6 +268,9 @@ BEGIN
     PERFORM cloud_journaliser(s.officine_id, NULL, 'reseau_signalement', left(format('signalement (%s, %s) : %s ; palier : %s', v_libelle, s.regle, s.faits, v_palier), 500));
     RETURN v_palier;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Dépassement d'une limite : prévient le titulaire de chaque officine consultée (sans nommer l'officine qui cherche) et celui de l'officine
 -- qui cherche, au plus une fois par jour et par couple d'officines, par les ordres « reseau_message » existants (interne, jamais accordée)

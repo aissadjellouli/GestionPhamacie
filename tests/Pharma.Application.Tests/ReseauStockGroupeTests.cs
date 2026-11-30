@@ -142,6 +142,46 @@ public class ReseauStockGroupeTests
         await Assert.ThrowsAsync<RegleMetierException>(() => cas.ExecuterAsync(1, 5, 7));
     }
 
+    [Fact]
+    public async Task Reponse_gardee_lue_sans_appel_au_central_pour_le_meme_produit_et_la_meme_quantite()
+    {
+        // Décision du titulaire du 2026-11-30 : central injoignable, le poste montre la dernière réponse gardée sans nouvelle recherche
+        var (cas, central, _) = Creer();
+        Assert.Null(await cas.ReponseGardeeAsync(1, 2, 7));
+        var fraiche = await cas.ExecuterAsync(1, 2, 7);
+        central.Injoignable = true;
+        var appels = central.Appels.Count;
+        var gardee = await cas.ReponseGardeeAsync(1, 2, 7);
+        Assert.NotNull(gardee);
+        Assert.True(gardee.DeLaMemoire);
+        Assert.Equal(fraiche.ReponduLeUtc, gardee.ReponduLeUtc);
+        Assert.Equal(appels, central.Appels.Count);                 // aucune recherche au central, aucune consultation comptée
+        Assert.Null(await cas.ReponseGardeeAsync(1, 5, 7));          // autre quantité
+        Assert.Null(await cas.ReponseGardeeAsync(1, 0, 7));          // quantité hors bornes
+        await Assert.ThrowsAsync<DroitRefuseException>(() => Creer(true, "stock.consulter").Cas.ReponseGardeeAsync(1, 2, 7));
+    }
+
+    [Fact]
+    public void Poste_reponse_gardee_montree_seulement_central_injoignable_avec_son_heure()
+    {
+        EtatZonePosteDto Etat(string? blocage, string? message) => new(blocage is null, null, true, [], true, blocage, message);
+        Assert.True(Pharma.Desktop.Services.RegleReseauAilleurs.MontrerReponseGardee(Etat("injoignable", RefusReseaux.Injoignable)));
+        Assert.False(Pharma.Desktop.Services.RegleReseauAilleurs.MontrerReponseGardee(Etat("synchronisation", RefusReseaux.SynchronisationNonActivee)));
+        Assert.False(Pharma.Desktop.Services.RegleReseauAilleurs.MontrerReponseGardee(Etat("non_membre", RefusReseaux.NonMembre)));
+        Assert.False(Pharma.Desktop.Services.RegleReseauAilleurs.MontrerReponseGardee(Etat(null, null)));
+        Assert.False(Pharma.Desktop.Services.RegleReseauAilleurs.MontrerReponseGardee(null));
+        // La nouvelle recherche reste grisée avec le message court
+        Assert.Equal(RefusReseaux.Injoignable, Pharma.Desktop.Services.RegleReseauAilleurs.Blocage(Etat("injoignable", RefusReseaux.Injoignable)));
+        Assert.Equal("injoignable", ResultatEtatZone.BlocageInjoignable);   // même code que le serveur de l'officine
+        var maintenant = new DateTime(2026, 11, 30, 16, 0, 0);
+        Assert.Equal("Réponse de 14 h 05 — serveur central injoignable",
+            Pharma.Desktop.Services.RegleReseauAilleurs.BandeauReponseGardee(new DateTime(2026, 11, 30, 14, 5, 0), maintenant));
+        Assert.Equal("Réponse de 9 h 07 — serveur central injoignable",
+            Pharma.Desktop.Services.RegleReseauAilleurs.BandeauReponseGardee(new DateTime(2026, 11, 30, 9, 7, 0), maintenant));
+        Assert.Equal("Réponse du 29/11 à 18 h 30 — serveur central injoignable",
+            Pharma.Desktop.Services.RegleReseauAilleurs.BandeauReponseGardee(new DateTime(2026, 11, 29, 18, 30, 0), maintenant));
+    }
+
     // ---- « Mes réseaux » sur le poste (script central 061) : lecture seule ----
 
     private static (ConsulterMesReseaux Cas, Central Central, Horloge Horloge) CreerMesReseaux(bool active = true, params string[] droits)
@@ -216,5 +256,15 @@ public class ReseauStockGroupeTests
         Assert.True(Etat(2, 2, true, 1, 1).CharteSignee);
         Assert.False(Etat(2, null, true, 1, 1).CharteSignee);
         Assert.False(Etat(null, null, true, 1, 1).CharteSignee);
+    }
+
+    [Fact]
+    public void Charte_version_2_signature_de_la_version_1_valable_selon_le_central_078()
+    {
+        // Script central 078 : la version 2 retire l'engagement de réciprocité sans en ajouter ; la signature de la version 1 reste valable
+        Assert.True(new EtatMesReseaux(2, 1, true, 1, 1, 0, 0, [], [], CharteValable: true).CharteSignee);
+        Assert.False(new EtatMesReseaux(2, 2, true, 1, 1, 0, 0, [], [], CharteValable: false).CharteSignee);
+        // Central antérieur au 078 (CharteValable absent) : signature de la version courante exigée, comme avant
+        Assert.False(new EtatMesReseaux(2, 1, true, 1, 1, 0, 0, [], []).CharteSignee);
     }
 }

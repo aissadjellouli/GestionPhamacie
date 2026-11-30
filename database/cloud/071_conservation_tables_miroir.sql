@@ -39,7 +39,9 @@
 --   cloud_maximums_officine (020 : plus grand id purgé compris), cloud_dernier_ticket (024 : plus grand ticket purgé compris),
 --   cloud_integrite_verifier_tickets (070 : n° purgés non signalés manquants), cloud_journal_purger_audit (070),
 --   cloud_effacement_tables_techniques (070 : cloud_miroir_ancre effacée avec une officine partie).
---   Prérequis : 070. Retour : retour/071_…_retour.sql. Idempotent.
+--   Prérequis : 070. Retour : retour/071_…_retour.sql. Idempotent. Script 073 (paiements sans vente, remises automatiques, ruptures,
+--   registre gardé) : gardes de rejeu ici sur cloud_miroir_regle, cloud_purger_miroir_lot, cloud_purger_miroir_simulation,
+--   cloud_miroir_renvoi_filtre et sur les règles du catalogue qu'il remplace.
 -- =====================================================================
 SET client_encoding = 'UTF8';
 
@@ -200,7 +202,12 @@ INSERT INTO cloud_conservation_miroir (nom_table, regle, mere, lien, ordre, colo
     ('remise_automatique',         'a_verifier', NULL, NULL, NULL, NULL, 'remise automatique terminée (date_fin) : ni dans la liste à purger ni dans les fiches'),
     ('rupture_grossiste',          'a_verifier', NULL, NULL, NULL, NULL, 'historique des ruptures (debut, fin) : ni dans la liste à purger ni dans les fiches')
 ON CONFLICT (nom_table) DO UPDATE SET regle = EXCLUDED.regle, mere = EXCLUDED.mere, lien = EXCLUDED.lien, ordre = EXCLUDED.ordre,
-    colonne_date = EXCLUDED.colonne_date, motif = EXCLUDED.motif;
+    colonne_date = EXCLUDED.colonne_date, motif = EXCLUDED.motif
+-- Garde de rejeu (2026-11-30) : règles de ces tables remplacées par le script 073 ; rejouer ce script après 073 ne les ramène pas en
+-- arrière (marqueur : colonne cloud_conservation_miroir.ordre_sans_mere, posée par 073)
+WHERE NOT (cloud_conservation_miroir.nom_table IN ('paiement', 'remise_cheques', 'remise_automatique', 'rupture_grossiste', 'registre_psychotrope',
+                                                   'annulation_registre', 'forcage_alerte_psychotrope', 'journal_registre_psychotrope')
+           AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.cloud_conservation_miroir') AND attname = 'ordre_sans_mere' AND NOT attisdropped));
 
 -- ---- 4. Ancres (par officine et table) : plus grand id purgé, limite, cumul, campagne en cours (aucun droit direct) ----
 CREATE TABLE IF NOT EXISTS cloud_miroir_ancre (
@@ -317,6 +324,13 @@ $$;
 -- ---- 6. Règle de chaque mère ----
 -- mode « curseur » : fenêtre de lignes (id > curseur, filtre rapide), puis condition complète sur la fenêtre ; « patient » (avoirs) ;
 -- « direct » (clé non entière : tout ce qui passe le filtre est purgé). $OFF = officine, $LIM = limite (timestamptz).
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 073 ; rejouer ce script après 073 ne la ramène pas en arrière
+-- (marqueur : colonne cloud_conservation_miroir.ordre_sans_mere, posée par 073). Même garde pour la simulation, le lot et le renvoi.
+DO $rejeu073$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.cloud_conservation_miroir') AND attname = 'ordre_sans_mere' AND NOT attisdropped) THEN
+        RAISE NOTICE 'cloud_miroir_regle : définition plus récente (script 073) gardée';
+    ELSE
+        EXECUTE $def073$
 CREATE OR REPLACE FUNCTION cloud_miroir_regle(p_table text, OUT mode text, OUT prefiltre text, OUT condition text, OUT reference text)
 LANGUAGE plpgsql IMMUTABLE AS $$
 BEGIN
@@ -415,6 +429,9 @@ BEGIN
         RAISE EXCEPTION 'Table mère sans règle de conservation : %', p_table USING ERRCODE = 'P0001';
     END CASE;
 END $$;
+$def073$;
+    END IF;
+END $rejeu073$;
 
 -- ---- 7. Suppression d'un ensemble de lignes et de leurs filles (filles d'abord), ancres de chaque table mises à jour ----
 CREATE OR REPLACE FUNCTION cloud_miroir_supprimer(p_off uuid, p_table text, p_ids bigint[], p_limite timestamptz) RETURNS bigint
@@ -580,6 +597,12 @@ END $$;
 
 -- ---- 9. Un lot, toutes officines : la première table d'une officine dont la passe n'est pas faite pour la limite du jour ----
 -- Statuts : « ferme », « deja_en_cours », « lot » (avancée : rappeler), « termine », « partiel » (verrou de ligne attendu plus de 10 s).
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 073 (marqueur : colonne cloud_conservation_miroir.ordre_sans_mere).
+DO $rejeu073$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.cloud_conservation_miroir') AND attname = 'ordre_sans_mere' AND NOT attisdropped) THEN
+        RAISE NOTICE 'cloud_purger_miroir_lot : définition plus récente (script 073) gardée';
+    ELSE
+        EXECUTE $def073$
 CREATE OR REPLACE FUNCTION cloud_purger_miroir_lot(p_taille integer DEFAULT 5000)
 RETURNS TABLE (statut text, officine_id uuid, nom_table text, meres bigint, lignes bigint, du timestamptz, au timestamptz, termine boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -624,6 +647,9 @@ BEGIN
     PERFORM set_config('app.officine_id', '', true);
     RETURN QUERY SELECT 'termine'::text, NULL::uuid, NULL::text, 0::bigint, 0::bigint, NULL::timestamptz, NULL::timestamptz, true;
 END $$;
+$def073$;
+    END IF;
+END $rejeu073$;
 
 -- Service de fond de l'API centrale : en janvier seulement (heure d'Algérie) ; hors période : « hors_periode », rien n'est lu
 CREATE OR REPLACE FUNCTION cloud_purger_miroir_auto(p_taille integer DEFAULT 5000)
@@ -643,6 +669,12 @@ END $$;
 
 -- Simulation (console) : par officine et table mère, fiches purgeables à l'état présent, lignes liées, période, fiches datées avant la
 -- limite gardées (exception, ou en attente d'une table qui passe avant : bordereau, facture, remise, règlement, lot). Rien n'est écrit.
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 073 (marqueur : colonne cloud_conservation_miroir.ordre_sans_mere).
+DO $rejeu073$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.cloud_conservation_miroir') AND attname = 'ordre_sans_mere' AND NOT attisdropped) THEN
+        RAISE NOTICE 'cloud_purger_miroir_simulation : définition plus récente (script 073) gardée';
+    ELSE
+        EXECUTE $def073$
 CREATE OR REPLACE FUNCTION cloud_purger_miroir_simulation()
 RETURNS TABLE (officine_id uuid, nom_table text, meres bigint, lignes bigint, du timestamptz, au timestamptz, gardees bigint)
 LANGUAGE plpgsql AS $$
@@ -690,6 +722,9 @@ BEGIN
     END LOOP;
     PERFORM set_config('app.officine_id', '', true);
 END $$;
+$def073$;
+    END IF;
+END $rejeu073$;
 
 -- Ouverture / fermeture du verrou (console, propriétaire de la base)
 CREATE OR REPLACE FUNCTION cloud_regler_purge_miroir(p_active boolean) RETURNS void
@@ -721,6 +756,12 @@ BEGIN
 END $$;
 
 -- Arguments : table mère ('' pour une mère), colonne de lien, colonne date propre, type de cette date (d = date, t = horodatage)
+-- Garde de rejeu (2026-11-30) : définition remplacée par le script 073 (marqueur : colonne cloud_conservation_miroir.ordre_sans_mere).
+DO $rejeu073$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.cloud_conservation_miroir') AND attname = 'ordre_sans_mere' AND NOT attisdropped) THEN
+        RAISE NOTICE 'cloud_miroir_renvoi_filtre : définition plus récente (script 073) gardée';
+    ELSE
+        EXECUTE $def073$
 CREATE OR REPLACE FUNCTION cloud_miroir_renvoi_filtre() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_off uuid := NEW.officine_id; an record; v jsonb; k bigint; d timestamptz; v_cle text[]; v_cond text; v_existe boolean; n bigint;
@@ -757,6 +798,9 @@ BEGIN
     PERFORM set_config('cloud.renvoi_ignore_' || TG_TABLE_NAME, (n + 1)::text, true);
     RETURN NULL;
 END $$;
+$def073$;
+    END IF;
+END $rejeu073$;
 
 DO $declencheurs$
 DECLARE c record; v_type text;

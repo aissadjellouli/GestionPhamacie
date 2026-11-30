@@ -12,7 +12,7 @@
     <div style="display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap">
         <div class="champ" style="max-width: 420px">
             <label for="md-recherche">@(sansWilaya ? "Filtrer par nom (facultatif)" : "Rechercher un médecin (2 lettres au moins)")</label>
-            <input id="md-recherche" type="search" autocomplete="off" @bind="recherche" @bind:event="oninput" @bind:after="ChercherAsync" />
+            <input id="md-recherche" type="search" autocomplete="off" @bind="recherche" @bind:event="oninput" @bind:after="() => frappe.Puis(ChercherAsync)" />
         </div>
         @* Filtre « wilaya à renseigner » (2026-11-16) : 50 médecins au plus, par nom *@
         <label class="case" title="Médecins dont la wilaya n’est pas renseignée : le contrôle « hors zone » des psychotropes est impossible pour eux">
@@ -76,6 +76,9 @@
 </section>
 
 @code {
+    // Revue n° 85 : recherche lancée 250 ms après la dernière touche (charte)
+    private readonly Frappe frappe = new();
+
     private sealed class Edition
     {
         public long Id { get; init; }

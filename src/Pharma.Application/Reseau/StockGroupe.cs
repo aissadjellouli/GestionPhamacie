@@ -17,7 +17,8 @@ namespace Pharma.Application.Reseau;
 public sealed record DisponibiliteGroupe(Guid Officine, string Nom, string? Telephone, string? WilayaCode, string? Commune, string Resultat,
     int? Quantite, DateOnly? PeremptionProche, DateTime? MajLeUtc);
 
-/// <summary>Réponse du serveur central. Statut : ok, non_adherent, produit_sans_cle, quantite_invalide.</summary>
+/// <summary>Réponse du serveur central. Statut : ok, non_membre (script central 076), non_adherent (central antérieur), produit_sans_cle,
+/// quantite_invalide.</summary>
 public sealed record ReponseGroupeSync(string Statut, IReadOnlyList<DisponibiliteGroupe> Officines);
 
 /// <summary>Consultation du stock de cette officine par une autre (officine nommée dans le groupe du titulaire).</summary>
@@ -67,16 +68,18 @@ public sealed class MemoireStockGroupe
 /// journal des consultations sont appliqués par le central (script 046). Central injoignable : dernière réponse gardée, avec son heure.
 /// </summary>
 public sealed class ChercherStockGroupe(IEnvoiSyncDepot depot, ICertificatSync certificat, IPermissionService droits, IClientReseau client,
-    IReseauDepot reseau, MemoireStockGroupe memoire, IHorloge horloge)
+    IReseauDepot reseau, MemoireStockGroupe memoire, IHorloge horloge, DemandesReseauEnAttente? attente = null)
 {
     public const int QuantiteMax = 999;
     public const string ChampQuantite = "quantite", ChampProduit = "produit";
-    public const string RefusNonActivee = "Synchronisation non activée : le réseau d’officines passe par le serveur central. Activez-la d’abord (Administration › Synchronisation).";
-    public const string RefusNonAdherent = "Activez d’abord le cercle « Groupe du titulaire » (Administration › Réseau d’officines) : seules les officines qui partagent leur stock voient celui des autres.";
-    public const string RefusSansCle = "Ce produit n’a ni n° d’enregistrement ni code-barres : il ne peut pas être cherché dans le réseau.";
-    public const string RefusInjoignable = "Serveur central injoignable et aucune réponse récente pour ce produit : réessayez dans un instant.";
+    public const string RefusNonActivee = RefusReseaux.SynchronisationNonActivee;
+    /// <summary>Serveur central antérieur au script 076 (il exige encore le partage du stock de l'officine qui cherche).</summary>
+    public const string RefusNonAdherent = "Le serveur central exige encore le partage de votre stock : il doit être mis à jour.";
+    public const string RefusSansCle = RefusReseaux.SansCle;
+    public const string RefusInjoignable = RefusReseaux.Injoignable;
 
-    public async Task<ResultatStockGroupe> ExecuterAsync(long produitId, int quantite, long utilisateurId, CancellationToken ct = default)
+    /// <param name="poste">Poste qui cherche : un refus pour indisponibilité est gardé pour le prévenir au retour du service.</param>
+    public async Task<ResultatStockGroupe> ExecuterAsync(long produitId, int quantite, long utilisateurId, CancellationToken ct = default, string? poste = null)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.ReseauConsulter, "chercher dans le stock du réseau d’officines", ct);
         if (quantite < 1 || quantite > QuantiteMax) throw new RegleMetierException($"Quantité souhaitée : de 1 à {QuantiteMax} boîtes.", ChampQuantite);
@@ -87,20 +90,29 @@ public sealed class ChercherStockGroupe(IEnvoiSyncDepot depot, ICertificatSync c
 
         ReponseGroupeSync r;
         try { r = await client.RechercherGroupeAsync(adresse, produit.NumEnregistrement, produit.CodeBarre, quantite, ct); }
-        catch (Exception e) when (e is ServeurCentralException or HttpRequestException || (e is TaskCanceledException && !ct.IsCancellationRequested))
+        catch (Exception e) when (RefusReseaux.EstTransport(e, ct))
         {
-            return memoire.Lire(produitId, quantite) ?? throw new RegleMetierException(RefusInjoignable);
+            var refus = RefusReseaux.DeLErreur(e, ct)!;
+            // Service momentanément hors d'atteinte : dernière réponse gardée, avec son heure ; sinon refus court (et vendeur prévenu au retour)
+            if (refus.Transitoire && memoire.Lire(produitId, quantite) is { } gardee) return gardee;
+            if (refus.Transitoire && poste is not null) attente?.Noter(poste, utilisateurId, produitId, produit.Nom, quantite, "groupe", null);
+            throw new RegleMetierException(refus.Message);
         }
-        var resultat = r.Statut switch
-        {
-            "ok" => new ResultatStockGroupe(produit.Nom, quantite, r.Officines, horloge.MaintenantUtc, false),
-            "non_adherent" => throw new RegleMetierException(RefusNonAdherent),
-            "produit_sans_cle" => throw new RegleMetierException(RefusSansCle, ChampProduit),
-            "quantite_invalide" => throw new RegleMetierException($"Quantité souhaitée : de 1 à {QuantiteMax} boîtes.", ChampQuantite),
-            _ => throw new RegleMetierException("Réponse du serveur central inattendue : réessayez plus tard.")
-        };
+        if (RefusReseaux.DuStatut(r.Statut, RechercheReseau.Groupe, QuantiteMax) is { } refusCentral)
+            throw new RegleMetierException(refusCentral.Message, refusCentral.Champ);
+        var resultat = new ResultatStockGroupe(produit.Nom, quantite, r.Officines, horloge.MaintenantUtc, false);
         memoire.Garder(produitId, resultat);
         return resultat;
+    }
+
+    /// <summary>
+    /// Dernière réponse gardée pour ce produit et cette quantité, SANS appel au central (décision du titulaire du 2026-11-30) : quand le
+    /// central est injoignable, le poste la montre avec son heure et grise seulement une nouvelle recherche. Null : aucune réponse gardée.
+    /// </summary>
+    public async Task<ResultatStockGroupe?> ReponseGardeeAsync(long produitId, int quantite, long utilisateurId, CancellationToken ct = default)
+    {
+        await droits.ExigerAsync(utilisateurId, Permissions.ReseauConsulter, "chercher dans le stock du réseau d’officines", ct);
+        return quantite is < 1 or > QuantiteMax ? null : memoire.Lire(produitId, quantite);
     }
 
     /// <summary>Adresse du central si la synchronisation est utilisable (activée, adresse réglée, serveur activé, certificat non échu).</summary>

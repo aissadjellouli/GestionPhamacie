@@ -55,7 +55,7 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
     }
 
     public async Task<long> EnregistrerAsync(string poste, long utilisateurId, string libelle, int lignes, decimal total, string contenu,
-        MotifAttente? motif, CancellationToken ct = default, int maxParPoste = int.MaxValue, long? repriseDe = null)
+        MotifAttente? motif, CancellationToken ct = default, int maxParPoste = int.MaxValue, long? repriseDe = null, Guid? cle = null)
     {
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
@@ -64,6 +64,23 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
         {
             verrou.Parameters.AddWithValue(poste);
             await verrou.ExecuteNonQueryAsync(ct);
+        }
+        // Revue n° 17 (script 201) : clé de la mise en attente ; un nouvel essai du même panier (réponse perdue, « Réessayer ») rend la vente
+        // en attente déjà enregistrée, sans en créer une seconde (verrou de la clé : deux envois simultanés se suivent)
+        if (cle is { } k)
+        {
+            await using (var verrouCle = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 201))", cx, tx))
+            {
+                verrouCle.Parameters.AddWithValue(k);
+                await verrouCle.ExecuteNonQueryAsync(ct);
+            }
+            await using var deja = new NpgsqlCommand("SELECT id FROM panier_attente WHERE cle_idempotence = $1", cx, tx);
+            deja.Parameters.AddWithValue(k);
+            if (await deja.ExecuteScalarAsync(ct) is long existante)
+            {
+                await tx.CommitAsync(ct);
+                return existante;
+            }
         }
         // La vente reprise remise en attente ne compte pas deux fois
         await using (var compte = new NpgsqlCommand("SELECT count(*) FROM panier_attente WHERE poste = $1 AND id IS DISTINCT FROM $2", cx, tx))
@@ -82,7 +99,8 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
                        motif_code = CASE WHEN $6::text IS NULL THEN motif_code ELSE $6 END,
                        motif_texte = CASE WHEN $6::text IS NULL THEN motif_texte ELSE $7 END,
                        produits_dus = CASE WHEN $6::text IS NULL THEN produits_dus ELSE $8 END,
-                       reprise_poste = NULL, reprise_jusqua = NULL, reprise_depuis = NULL
+                       reprise_poste = NULL, reprise_jusqua = NULL, reprise_depuis = NULL,
+                       cle_idempotence = COALESCE($9::uuid, cle_idempotence)
                 WHERE id = $1 AND reprise_poste = $2 RETURNING id
                 """, cx, tx);
             maj.Parameters.AddWithValue(reprise);
@@ -91,6 +109,7 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
             maj.Parameters.AddWithValue(total);
             maj.Parameters.Add(new NpgsqlParameter { Value = contenu, NpgsqlDbType = NpgsqlDbType.Jsonb });
             AjouterMotif(maj, motif);
+            maj.Parameters.Add(new NpgsqlParameter { Value = (object?)cle ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
             if (await maj.ExecuteScalarAsync(ct) is long remise)
             {
                 await tx.CommitAsync(ct);
@@ -99,8 +118,8 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
             // Plus réservée par ce poste (réservation passée puis reprise ailleurs, ou supprimée) : nouvelle vente en attente, rien n'est perdu
         }
         await using var cmd = new NpgsqlCommand("""
-            INSERT INTO panier_attente (poste, utilisateur_id, libelle, lignes, total, contenu, motif_code, motif_texte, produits_dus)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id
+            INSERT INTO panier_attente (poste, utilisateur_id, libelle, lignes, total, contenu, motif_code, motif_texte, produits_dus, cle_idempotence)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id
             """, cx, tx);
         cmd.Parameters.AddWithValue(poste);
         cmd.Parameters.AddWithValue(utilisateurId);
@@ -109,6 +128,7 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
         cmd.Parameters.AddWithValue(total);
         cmd.Parameters.Add(new NpgsqlParameter { Value = contenu, NpgsqlDbType = NpgsqlDbType.Jsonb });
         AjouterMotif(cmd, motif);
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)cle ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
         var id = (long)(await cmd.ExecuteScalarAsync(ct))!;
         await tx.CommitAsync(ct);
         return id;

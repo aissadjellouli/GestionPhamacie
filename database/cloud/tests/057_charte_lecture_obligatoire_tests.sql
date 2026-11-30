@@ -186,15 +186,15 @@ FROM reseau_charte;
 DO $$
 DECLARE a uuid := '11111111-0000-0000-0000-000000000571'; t text := repeat('57', 32); v int := (SELECT max(version) FROM reseau_charte);
 BEGIN
-    ASSERT v = 2, 'version 2';
+    ASSERT v >= 2, 'nouvelle version (2, ou 3 après le script 078)';
     ASSERT NOT cloud_entraide_charte_signee(a), 'version 2 non signée : entraide refusée';
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_adherer_reseau(t, a, 'wilaya', pg_temp.code_action(t))) = 'charte', 'adhésion refusée : version 2 non signée';
     ASSERT NOT EXISTS (SELECT 1 FROM cloud_ecran_titulaire_charte_lire(t, a, 1, 1)), 'l''ancienne version ne se lit plus comme courante';
     ASSERT (SELECT statut FROM cloud_ecran_titulaire_signer_charte(t, a, v, true, repeat('c', 64))) = 'charte_non_lue', 'lecture de la version 2 à refaire';
     ASSERT (SELECT parties FROM cloud_ecran_titulaire_charte_lire(t, a, v, 1)) = 2, 'version 2 : deux parties';
     PERFORM pg_temp.lire_tout(t, a);
-    ASSERT (SELECT count(*) FROM reseau_charte_lecture WHERE officine_id = a AND version = 1) = 20, 'lectures de la version 1 gardées';
-    ASSERT (SELECT count(*) FROM reseau_charte_lecture WHERE officine_id = a AND version = 2) = 2, 'lectures de la version 2 : deux parties pour T';
+    ASSERT (SELECT count(*) FROM reseau_charte_lecture WHERE officine_id = a AND version = v - 1) = 20, 'lectures de la version précédente gardées';
+    ASSERT (SELECT count(*) FROM reseau_charte_lecture WHERE officine_id = a AND version = v) = 2, 'lectures de la nouvelle version : deux parties pour T';
 END $$;
 
 -- ---- Temps par partie (15 s) : la partie suivante n'est rendue qu'après 15 s sur la précédente ; 15 s aussi sur la dernière ----

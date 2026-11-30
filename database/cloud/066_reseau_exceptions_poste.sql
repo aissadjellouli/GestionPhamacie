@@ -282,6 +282,12 @@ $def$;
 END $rejeu$;
 
 -- ---- 4. État de RS4 (062) : « prêt » selon le réglage effectif de chaque réseau ----
+-- Garde de rejeu (script 076) : fonction redéfinie par le script 076 (appartenance au réseau seule) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_poste_reseau_rs4_etat' AND prosrc LIKE '%Script 076%') THEN
+        RAISE NOTICE 'cloud_poste_reseau_rs4_etat : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_reseau_rs4_etat(p_certificat text)
 RETURNS TABLE (actif boolean, reseau text, libelle text, pret boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -305,6 +311,9 @@ BEGIN
     FROM reseau_entraide_membre m JOIN reseau_entraide e ON e.id = m.reseau_id AND e.dissous_le IS NULL
     WHERE m.officine_id = v_off;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 5. Faits vérifiables (062, 059) : la réciprocité se juge sur le réglage effectif du réseau ----
 -- Garde de rejeu (script 069) : fonction redéfinie par le script 069 (journal reseau_consultation_detail) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.

@@ -528,6 +528,10 @@ Rendu statique, aucun JavaScript nouveau.
   « Signer » n'apparaissent qu'à la dernière partie ; la base refuse la signature si toutes les parties n'ont pas été affichées par CE
   compte pour CETTE officine (`charte_non_lue`) ou si 2 minutes (réglage) ne se sont pas écoulées depuis le premier affichage ou 15 secondes sur la dernière partie ; la partie suivante n'est affichée qu'après 15 secondes sur la précédente (message « Prenez le temps de lire cette partie »)
   (`charte_lecture_trop_rapide`, « signature possible à partir de HH:MM »).
+- **Charte version 2 (2026-11-30, script central 078)** : une officine qui a signé la version 1 n'a rien à relire ni à signer ; la page
+  Charte le dit en sous-titre (« la signature de la version 1 pour cette officine (le …) reste valable ; aucune nouvelle signature n'est
+  demandée »), sans case ni code, et la charte se relit librement ; le menu « Réseaux » montre « Signée (v1) le … » (colonne
+  `charte_version_signee` du résumé). Les nouveaux signataires lisent et signent la version 2.
 
 ## 3 novodecies. Code réservé à l'action, objet du mail, expéditeur et expiration (réalisé en local le 2026-11-29, aucun changement de SQL)
 

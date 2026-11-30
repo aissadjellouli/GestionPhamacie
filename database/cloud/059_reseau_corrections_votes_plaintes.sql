@@ -395,6 +395,13 @@ END $$;
 
 -- ---- 7. Écrans du titulaire (droit « reseaux ») ----
 -- Votes : voix publiées seulement à la clôture et s'il y avait au moins 4 votants possibles (F4) ; « a voté » lu dans les votants
+-- Garde de rejeu (script 074) : fonction remplacée par le script 074 (objet en une phrase, demandeur masqué pour une expulsion, faits) ;
+-- rejouer ce script ensuite n'en ramène pas l'ancienne définition (type de retour différent).
+DO $rejeu$ BEGIN
+    IF to_regprocedure('public.cloud_reseau_vote_faits(bigint)') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_reseau_votes : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_reseau_votes(p_empreinte_jeton text, p_officine uuid)
 RETURNS TABLE (vote_id bigint, entraide_id uuid, intitule text, objet text, valeur text, vise text, vise_moi boolean, raison_categorie text,
                raison_texte text, reponse text, ouvert_le timestamptz, echeance timestamptz, statut text, pour integer, contre integer,
@@ -420,6 +427,9 @@ BEGIN
         ORDER BY (x.statut = 'ouvert') DESC, x.ouvert_le DESC
         LIMIT 50;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Bulletin (secret) : le votant est noté sans son choix, la voix est ajoutée au compteur sans le votant. Statuts : ok, refuse, vote, vise,
 -- choix, deja_vote, puis ceux du code.

@@ -871,9 +871,11 @@ public sealed record VenteEnAttenteDto(long Id, string Libelle, int Lignes, deci
 /// Contenu : panier du poste en JSON (PanierAttenteDto), rendu tel quel à la reprise. Motif (script 094) : obligatoire au bouton « Attente »,
 /// absent des mises en attente automatiques (départ de la caisse, changement d'utilisateur).
 /// </summary>
-/// <summary>Mise en attente ; RepriseDe (script 176) : vente reprise par ce poste, remise en attente sur la même vente (nom et heure d'origine gardés).</summary>
+/// <summary>Mise en attente ; RepriseDe (script 176) : vente reprise par ce poste, remise en attente sur la même vente (nom et heure d'origine gardés).
+/// CleIdempotence (script 201, revue n° 17) : clé du panier créée par le poste, renvoyée à l'identique à chaque nouvel essai du même panier ;
+/// le serveur ne crée qu'une vente en attente par clé et rend la vente déjà enregistrée.</summary>
 public sealed record MiseEnAttenteRequete(string? Libelle, int Lignes, decimal Total, string Contenu,
-    string? MotifCode = null, string? MotifTexte = null, IReadOnlyList<ProduitDuDto>? ProduitsDus = null, long? RepriseDe = null);
+    string? MotifCode = null, string? MotifTexte = null, IReadOnlyList<ProduitDuDto>? ProduitsDus = null, long? RepriseDe = null, Guid? CleIdempotence = null);
 
 /// <summary>Réception mise en attente. Mode : reception, facture, comptage ou recompte (ces deux-là repris par EmployeId seul).</summary>
 public sealed record ReceptionEnAttenteDto(long Id, string Libelle, string Mode, int Lignes, long EmployeId, string Employe, string Poste, DateTime CreeLe);
@@ -1084,8 +1086,10 @@ public sealed record MouvementCreditDto(DateTime Date, string Type, decimal Mont
 public sealed record SituationCreditDto(PatientEnCreditDto Patient, IReadOnlyList<VenteACreditDto> Ventes, IReadOnlyList<MouvementCreditDto>? Mouvements = null,
     decimal DetteReprise = 0, int MouvementsTotal = 0);
 
-/// <summary>Mode : especes, carte ou cheque. Ventes : ventes à crédit cochées (2026-11-15), le montant leur est imputé ; vide : dette la plus ancienne d'abord.</summary>
-public sealed record ReglementCreditRequete(decimal Montant, string Mode, IReadOnlyList<long>? Ventes = null);
+/// <summary>Mode : especes, carte ou cheque. Ventes : ventes à crédit cochées (2026-11-15), le montant leur est imputé ; vide : dette la plus ancienne d'abord.
+/// CleIdempotence (script 201, revue n° 17) : clé du règlement créée par le poste, renvoyée à l'identique à chaque nouvel essai ; le serveur
+/// n'enregistre le règlement qu'une fois et rend le reçu déjà émis.</summary>
+public sealed record ReglementCreditRequete(decimal Montant, string Mode, IReadOnlyList<long>? Ventes = null, Guid? CleIdempotence = null);
 
 /// <summary>Correction de la dette par le titulaire : nouvelle dette et motif obligatoire.</summary>
 public sealed record CorrectionCreditRequete(decimal NouvelleDette, string? Motif);
@@ -1362,8 +1366,14 @@ public sealed record ReponseQuitterReseauDto(bool Dissous);
 /// <summary>
 /// Recherche dans les réseaux (lot RS4, script central 062) : état de l'interrupteur de l'éditeur. Actif faux : le poste n'affiche rien
 /// (ou « fonction en préparation »). Disponible faux : Indisponible dit pourquoi (« injoignable », « non_activee »).
+/// Membre : l'officine est membre d'au moins un réseau, selon le central (null : inconnu). Blocage (« synchronisation », « injoignable »,
+/// « non_membre ») et Message (court, une ligne) : pourquoi la recherche ailleurs est montrée désactivée ; null : rien ne l'empêche.
 /// </summary>
-public sealed record EtatZonePosteDto(bool Disponible, string? Indisponible, bool Actif, List<ReseauRechercheDto> Reseaux);
+public sealed record EtatZonePosteDto(bool Disponible, string? Indisponible, bool Actif, List<ReseauRechercheDto> Reseaux, bool? Membre = null,
+    string? Blocage = null, string? Message = null);
+/// <summary>Recherche refusée pour indisponibilité, prête à relancer (retour du service, 2026-11-30) : Recherche groupe, cascade ou zone (Reseau : réseau
+/// choisi). Jamais de donnée du patient.</summary>
+public sealed record RepriseReseauDto(Guid Id, long ProduitId, string Produit, int Quantite, string Recherche, string? Reseau, DateTimeOffset Le);
 /// <summary>Réponse oui/non du réseau choisi (RS4) : officines qui peuvent fournir la quantité, les plus proches d'abord ; jamais une quantité réelle.</summary>
 public sealed record ZoneReseauDto(string Produit, int Quantite, string Reseau, List<OfficineZoneDto> Officines, DateTime ReponduLe);
 /// <summary>

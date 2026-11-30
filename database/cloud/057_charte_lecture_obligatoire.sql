@@ -95,12 +95,21 @@ LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
 $$;
 
 -- ---- 3. Conformité d'une signature ----
+-- Garde de rejeu (script 078) : fonction redéfinie par le 078 (signatures antérieures encore valables) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_charte_signature_conforme' AND prosrc LIKE '%Script 078%') THEN
+        RAISE NOTICE 'cloud_charte_signature_conforme : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_charte_signature_conforme(p_officine uuid, p_version integer) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT EXISTS (SELECT 1 FROM reseau_signature s CROSS JOIN reseau_charte_reglage g
                    WHERE s.officine_id = p_officine AND s.version = p_version
                      AND (s.lecture_verifiee OR (s.signe_le < g.exige_depuis AND NOT g.relecture_anterieures)))
 $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Charte de la version courante signée de façon conforme (049 redéfinie : création, demande, invitation, votes, plaintes)
 CREATE OR REPLACE FUNCTION cloud_entraide_charte_signee(p_officine uuid) RETURNS boolean
@@ -112,6 +121,12 @@ $$;
 -- Une ligne : version, partie rendue (bornée à 1..parties), nombre de parties, texte de la partie, date de signature, lecture complète
 -- par CE compte pour CETTE officine, premier affichage, heure à partir de laquelle la signature est possible. Aucune ligne si
 -- l'ouverture est refusée (rattachement retiré, droit « reseaux » absent : refus noté) ou si la version demandée n'est plus la courante.
+-- Garde de rejeu (script 078) : fonction redéfinie par le 078 (signatures antérieures encore valables) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_charte_lire' AND prosrc LIKE '%Script 078%') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_charte_lire : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_charte_lire(p_empreinte_jeton text, p_officine uuid, p_version integer, p_partie integer)
 RETURNS TABLE (version integer, partie integer, parties integer, texte text, signee_le timestamptz, lecture_complete boolean,
                premiere_lecture_le timestamptz, signature_possible_le timestamptz)
@@ -150,6 +165,9 @@ BEGIN
     RETURN QUERY SELECT c.version, p, n, (SELECT q.texte FROM cloud_charte_parties(c.texte) q WHERE q.partie = p), v_sig, v_nb = n, v_prem,
                         greatest(v_prem + make_interval(secs => v_delai), v_der_le + make_interval(secs => v_part));
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 5. Signature de la charte (047 redéfinie) ----
 -- Statuts : ok, refuse, partie, version, non_cochee, deja_signee, charte_non_lue, charte_lecture_trop_rapide, puis ceux du code

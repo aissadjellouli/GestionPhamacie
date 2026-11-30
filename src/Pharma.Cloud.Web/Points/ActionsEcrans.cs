@@ -709,7 +709,8 @@ public static class ActionsEcrans
             var page = $"/mes-officines/{officine}/entraide-votes?onglet=plaintes";
             if (!Guid.TryParseExact(formulaire["reseau"].ToString(), "D", out var r)) return Results.Redirect($"{page}&erreur=plainte_reseau");
             if (!Guid.TryParseExact(formulaire["vise"].ToString(), "D", out var v)) return Results.Redirect($"{page}&erreur=plainte_vise");
-            var faits = formulaire["faits"].Where(f => f is "limites" or "essais_quantites" or "sans_reciprocite").Select(f => f!).Distinct().ToList();
+            // Script central 077 : « sans_reciprocite » n'est plus un fait reprochable (refusé comme un fait inconnu)
+            var faits = formulaire["faits"].Where(f => f is "limites" or "essais_quantites").Select(f => f!).Distinct().ToList();
             if (formulaire["faits"].Count != faits.Count) return Results.Redirect($"{page}&erreur=plainte_faits");
             var (statut, resultat) = await depot.ReseauPorterPlainteAsync(ctx.EmpreinteJeton()!, officine, r, v, faits, formulaire["texte"].ToString().Trim(),
                 codes.EmpreinteAction(ActionsCode.Plainte, formulaire["code"].ToString()), ctx.RequestAborted);

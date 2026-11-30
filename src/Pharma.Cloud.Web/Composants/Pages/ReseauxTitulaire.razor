@@ -81,7 +81,8 @@
     private TableEcran Table { get; set; } = TableEcran.Vide;
 
     private string Charte(object?[] l) => Table.Valeur(l, "charte_signee_le") is { } le
-        ? $"Signée (v{Table.Valeur(l, "charte_version")}) le {Rubriques.Afficher("charte_signee_le", le)}"
+        // Script central 078 : version réellement signée (une version antérieure peut rester valable)
+        ? $"Signée (v{Table.Valeur(l, "charte_version_signee") ?? Table.Valeur(l, "charte_version")}) le {Rubriques.Afficher("charte_signee_le", le)}"
         : $"À signer (v{Table.Valeur(l, "charte_version")})";
 
     protected override async Task OnInitializedAsync()

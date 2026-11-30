@@ -28,16 +28,18 @@ public sealed record ReseauEntraideRejoint(string Intitule, bool Prive, int Memb
 /// <summary>
 /// État des réseaux de l'officine relu au serveur central. CharteVersion : version courante ; CharteSigneeVersion : dernière version
 /// signée par l'officine (vide si jamais signée). Le groupe du titulaire n'est actif que si chaque officine du groupe a confirmé.
+/// CharteValable (script central 078) : la signature de l'officine vaut pour la version courante (signature de cette version, ou d'une
+/// version antérieure encore valable : la version 2 ne fait que retirer l'engagement de réciprocité) ; null : central antérieur au 078.
 /// </summary>
 public sealed record EtatMesReseaux(int? CharteVersion, int? CharteSigneeVersion, bool GroupeConfirme, int AutresOfficines, int AutresConfirmees,
     int DemandesEnAttente, int VotesEnAttente, IReadOnlyList<ReseauDefautRejoint> Defaut, IReadOnlyList<ReseauEntraideRejoint> Entraide,
-    IReadOnlyList<ReseauListe>? Liste = null)
+    IReadOnlyList<ReseauListe>? Liste = null, bool? CharteValable = null)
 {
     /// <summary>Tous les réseaux de l'officine (script central 066) ; vide si le central est d'avant le 066.</summary>
     public IReadOnlyList<ReseauListe> Reseaux => Liste ?? [];
 
-    /// <summary>La charte courante est signée.</summary>
-    public bool CharteSignee => CharteVersion is { } v && CharteSigneeVersion == v;
+    /// <summary>La charte est valablement signée : réponse du central (078), sinon signature de la version courante (central antérieur).</summary>
+    public bool CharteSignee => CharteValable ?? (CharteVersion is { } v && CharteSigneeVersion == v);
 
     /// <summary>Le groupe fonctionne pour cette officine : elle a confirmé, il existe d'autres officines et chacune a confirmé.</summary>
     public bool GroupeActif => GroupeConfirme && AutresOfficines > 0 && AutresConfirmees == AutresOfficines;

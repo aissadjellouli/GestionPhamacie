@@ -698,6 +698,9 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
     (TPM), empreinte en 8 groupes de 4 caractères : la **noter** pour l'éditeur (A45). La base n'est pas lue (marche aussi en veille).
   - « ATTENTION : clé LOGICIELLE » : pas de TPM utilisable, rien n'est bloqué ; vérifier le TPM dans le BIOS/UEFI **avant** de transmettre
     l'empreinte. « Droits d'administrateur nécessaires » : relancer l'invite en administrateur.
+  - Mon offre affiche « Clé de ce serveur présente mais illisible … » au lieu de l'empreinte : l'API tourne sans droits sur la clé (Visual
+    Studio lancé normalement, service pas encore passé par `passer-api-compte-service.ps1`). **Ne pas recréer la clé** ; donner les droits
+    (A24) ou lancer en administrateur. Procédure complète et cas « Code non lié au serveur » : [signer-code-activation.md](signer-code-activation.md).
   - Détail : MEP § A 4.7 bis.
 
 - [ ] **A25 — Vérifier l'API.** **Qui** : technicien. **Où** : PC serveur, administrateur Windows.
@@ -822,7 +825,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
 - [ ] **A44 — Organismes payeurs.** Même page : organismes conventionnés (militaires…) avec adresse et NIF. Détail : MEP § A 9.2.
 
 - [ ] **A45 — Offre et code d'activation.** **Qui** : titulaire (relevé et saisie), **éditeur** (signature, sur **son** PC).
-  - [ ] **A45.1** Titulaire, dans **Administration › Mon offre** : relever le **code de l'officine**, le **NIF** (NIF saisi d'abord, A43,
+  - [ ] **A45.1** Titulaire, dans **Administration (bouton ⚙ Réglages) › Pharmacie et offre › Mon offre** : relever le **code de l'officine**, le **NIF** (NIF saisi d'abord, A43,
     Administration › Langue et pharmacie) et l'**empreinte de ce serveur** (boutons « Copier » ; clé créée à A24 bis), plus les empreintes
     du 2e serveur (C-14 bis) et du PC de secours (D-08 bis) s'il y en a. Les transmettre à l'éditeur.
   - [ ] **A45.2** Éditeur, **sur le PC de l'éditeur** (jamais sur le serveur de l'officine), dans sa propre fenêtre PowerShell, signer un
@@ -1449,7 +1452,7 @@ officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.*
 
   - La colonne « À réserver » comprend 20 % de surcoût PostgreSQL et 30 % de marge.
   - Prévoir la même place sur la réplique, s'il y en a une.
-  - Le plafond à 6 ans suppose les purges de conservation : scripts centraux **070 et 071 livrés le 2026-11-30** (journaux chaînés et lots
+  - Le plafond à 6 ans suppose les purges de conservation : scripts centraux **070, 071 et 073 livrés le 2026-11-30** (journaux chaînés et lots
     bruts ; tables miroir, ≈ 67 % du volume), purges **fermées par défaut** : E-23, E-23 bis et E-23 ter. Hors plafond : fiches et
     paramètres, lignes tenues par une exception (6 ans après le solde), archives des lignes remplacées **[À DÉCIDER]**.
   - **[À VÉRIFIER : tickets par jour réels, lignes par ticket, rythme d'arrivée des officines.]**
@@ -1564,7 +1567,7 @@ officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.*
   `--ordre-employe-modifier`, `--ordre-employe-bloquer`, `--ordre-employe-debloquer`, `--ordre-droits-role`, `--ordre-prix`,
   `--importer-nomenclature` puis `--publier-nomenclature`, `--ordre-commande`, `--ordre-classe-suivie`, `--ordre-organismes`,
   `--ordre-prestations`, `--ordre-indications`, `--ordre-dci`, `--annuler-ordre` (auteur obligatoire). Détail : MEP § E 6.5.
-- [ ] **E-20 — Purge des lots bruts, des journaux et des tables miroir (scripts centraux 070 et 071)** : **aucune tâche planifiée** ;
+- [ ] **E-20 — Purge des lots bruts, des journaux et des tables miroir (scripts centraux 070, 071 et 073)** : **aucune tâche planifiée** ;
   l'API centrale (service `PurgeConservation`) efface chaque jour les lots bruts trop anciens (sans effet tant que l'effacement n'est pas
   activé, E-23) et, en janvier seulement, les journaux (E-23 bis) puis les tables miroir (E-23 ter) de plus de 6 ans civils (sans effet tant
   que leur purge n'est pas ouverte) ; après une purge des journaux, elle reconstruit leurs index BRIN sans bloquer la synchro. Vérifier au
@@ -1586,20 +1589,23 @@ officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.*
 - [ ] **E-23 — Effacement des lots trop anciens** : désactivé par défaut. `--purger-lots --simulation` ; `--purge-lots activer` (ou `desactiver`).
   Activé, il n'est plus manuel : l'API centrale efface chaque jour, sous ce verrou (E-20) ; `--purger-lots` à la main prend le même verrou
   consultatif que l'API (« déjà en cours » si elle efface au même moment).
-  **[À VÉRIFIER avant d'activer : durées réglementaires (6 ans fiscaux ; registre des psychotropes : copie centrale alignée sur 6 ans civils
-  par le 070, durée légale propre à confirmer).]** Détail : MEP § E 7.3.
+  **[À VÉRIFIER avant d'activer : durées réglementaires (6 ans fiscaux ; registre des psychotropes : copie centrale gardée sans
+  limite depuis le 073, durée légale propre à confirmer).]** Détail : MEP § E 7.3.
 - [ ] **E-23 bis — Purge de conservation des journaux chaînés (script central 070)** : fermée par défaut. `--purger-journaux --simulation`
   (compte, rien n'est supprimé) ; `--purge-journaux activer` (ou `desactiver`) : **suppression de données, validation du titulaire
   obligatoire** ; ouverte, l'API centrale purge en janvier ce qui a plus de 6 ans civils (ligne du 15/03/2026 gardée jusqu'au 31/12/2032) ;
-  `--purger-journaux` purge tout de suite. **[À VÉRIFIER avant d'ouvrir : durée légale propre au registre des psychotropes.]**
+  `--purger-journaux` purge tout de suite. Depuis le 073, le journal du registre des psychotropes n'est plus purgé. **[À VÉRIFIER : durée
+  légale propre au registre des psychotropes.]**
   Détail : MEP § E 7.3 bis.
-- [ ] **E-23 ter — Purge de conservation des tables miroir (script central 071)** : fermée par défaut, verrou distinct de E-23 bis.
+- [ ] **E-23 ter — Purge de conservation des tables miroir (scripts centraux 071 et 073)** : fermée par défaut, verrou distinct de E-23 bis.
   `--purger-miroir --simulation` (compte par officine et table les fiches purgeables, leurs lignes liées et les fiches gardées ; rien n'est
   supprimé) ; `--purge-miroir activer` (ou `desactiver`) : **suppression de données, validation du titulaire obligatoire** ; ouverte, l'API
   centrale purge en janvier ce qui a plus de 6 ans civils, les lignes liées avec leur fiche ; gardés plus longtemps : crédit non soldé, avoir
   non consommé, chèque non remis, part organisme, facture ou bordereau non réglés (6 ans après le solde), prêt (6 ans après la dernière
   échéance), lot et boîte épuisés (6 ans après le dernier mouvement) ; fiches et paramètres jamais. `--purger-miroir` purge tout de suite.
-  **[À VÉRIFIER avant d'ouvrir : registre des psychotropes, patients inactifs, tables « à vérifier ».]** Détail : MEP § E 7.3 ter.
+  Script 073 : paiements sans vente (gardés tant que crédit non soldé, avoir ouvert ou chèque non remis), remises automatiques (6 ans
+  après leur fin réelle) et ruptures terminées purgées ; **registre des psychotropes gardé sans limite**.
+  **[À VÉRIFIER avant d'ouvrir : durée légale du registre des psychotropes, patients inactifs.]** Détail : MEP § E 7.3 ter.
 - [ ] **E-24 — Plafonds** : `quota_octets_jour` 512 Mio par jour par officine (`UPDATE cloud_parametre SET quota_octets_jour = <octets>`) ;
   `quota_chargement_octets` 8 Gio (`UPDATE cloud_parametre SET quota_chargement_octets = <octets>`) ; `chargements_max_24h` et
   `quota_chargements_octets_24h` (script `009`) ; 60 lots par minute, 600 pendant un chargement (`Cloud:LotsParMinute`,

@@ -19,13 +19,29 @@ public sealed record ReponseZoneSync(string Statut, IReadOnlyList<OfficineZone> 
 /// <summary>Réseau de recherche de l'officine : clé (« defaut:commune », « entraide:&lt;uuid&gt; »), libellé, prêt (cercle activé et charte signée).</summary>
 public sealed record ReseauRecherche(string Reseau, string Libelle, bool Pret);
 
-/// <summary>État de l'interrupteur « RS4 activé » et réseaux de recherche (aucun quand il est faux).</summary>
-public sealed record EtatZoneSync(bool Actif, IReadOnlyList<ReseauRecherche> Reseaux);
+/// <summary>État de l'interrupteur « RS4 activé » et réseaux de recherche (aucun quand il est faux). Membre (script central 076) : l'officine est
+/// membre d'au moins un réseau, même interrupteur faux ; null : central antérieur (inconnu).</summary>
+public sealed record EtatZoneSync(bool Actif, IReadOnlyList<ReseauRecherche> Reseaux, bool? Membre = null);
 
-/// <summary>Résultat de l'état pour le poste. Indisponible : « injoignable » ou « non_activee » ; Actif faux : le poste n'affiche rien de RS4.</summary>
-public sealed record ResultatEtatZone(bool Actif, IReadOnlyList<ReseauRecherche> Reseaux, string? Indisponible)
+/// <summary>Résultat de l'état pour le poste. Indisponible : « injoignable » ou « non_activee » ; Actif faux : le poste n'affiche rien de RS4.
+/// Membre : selon le central (null : inconnu).</summary>
+public sealed record ResultatEtatZone(bool Actif, IReadOnlyList<ReseauRecherche> Reseaux, string? Indisponible, bool? Membre = null)
 {
     public const string Injoignable = "injoignable", NonActivee = "non_activee";
+    public const string BlocageSynchronisation = "synchronisation", BlocageInjoignable = "injoignable", BlocageNonMembre = "non_membre";
+
+    /// <summary>
+    /// Pourquoi la recherche ailleurs est montrée DÉSACTIVÉE (décision du titulaire du 2026-11-30), avec son message court ; null : rien ne
+    /// l'empêche (ou rien n'est à montrer : interrupteur de l'éditeur faux, pack G absent, géré par l'écran). Ordre : synchronisation non
+    /// activée, central injoignable, membre d'aucun réseau (état du central). Le code d'activation « non lié au serveur » (version 1) ne bloque
+    /// pas la recherche : il n'est pas une cause (OffreCourante : ce code reste accepté, ses packs aussi).
+    /// </summary>
+    public (string Code, string Message)? Blocage => Indisponible switch
+    {
+        NonActivee => (BlocageSynchronisation, RefusReseaux.SynchronisationNonActivee),
+        Injoignable => (BlocageInjoignable, RefusReseaux.Injoignable),
+        _ => Membre == false ? (BlocageNonMembre, RefusReseaux.NonMembre) : null
+    };
 }
 
 /// <summary>Résultat d'une recherche dans un réseau : officines qui peuvent fournir, les plus proches d'abord.</summary>
@@ -71,12 +87,12 @@ public sealed class ConsulterEtatZone(IEnvoiSyncDepot depot, ICertificatSync cer
         {
             var etat = await client.EtatZoneAsync(adresse, ct);
             memoire.Garder(etat, horloge.MaintenantUtc);
-            return new ResultatEtatZone(etat.Actif, etat.Actif ? etat.Reseaux : [], null);
+            return new ResultatEtatZone(etat.Actif, etat.Actif ? etat.Reseaux : [], null, etat.Membre);
         }
         catch (Exception e) when (e is ServeurCentralException or HttpRequestException || (e is TaskCanceledException && !ct.IsCancellationRequested))
         {
             return memoire.Lire(horloge.MaintenantUtc) is { } d
-                ? new ResultatEtatZone(d.Actif, d.Actif ? d.Reseaux : [], null)
+                ? new ResultatEtatZone(d.Actif, d.Actif ? d.Reseaux : [], null, d.Membre)
                 : new ResultatEtatZone(false, [], ResultatEtatZone.Injoignable);
         }
     }
@@ -89,32 +105,19 @@ public sealed class ConsulterEtatZone(IEnvoiSyncDepot depot, ICertificatSync cer
 /// gardée en mémoire : un réseau hors groupe n'est jamais rejoué du cache.
 /// </summary>
 public sealed class ChercherZone(IEnvoiSyncDepot depot, ICertificatSync certificat, IPermissionService droits, IClientReseauZone client,
-    IReseauDepot reseau, IHorloge horloge)
+    IReseauDepot reseau, IHorloge horloge, DemandesReseauEnAttente? attente = null)
 {
     public const int QuantiteMax = 20;
     public const string ChampQuantite = "quantite", ChampProduit = "produit", ChampReseau = "reseau";
-    public const string RefusEnPreparation = "Recherche dans les réseaux : fonction en préparation.";
-    public const string RefusInjoignable = "Serveur central injoignable : la recherche dans les réseaux n’est pas disponible pour l’instant.";
+    public const string RefusEnPreparation = RefusReseaux.Desactivee;
+    public const string RefusInjoignable = RefusReseaux.Injoignable;
 
-    /// <summary>Message clair pour chaque statut de refus du central (aucun détail sur les autres officines).</summary>
-    public static string? Refus(string statut) => statut switch
-    {
-        "ok" => null,
-        "indisponible_rs4" => RefusEnPreparation,
-        "reseau_inconnu" => "Ce réseau n’est pas un des vôtres : choisissez-en un dans la liste.",
-        "non_adherent" => "Activez d’abord le cercle correspondant (Administration › Réseau d’officines) : seules les officines qui partagent leur stock peuvent chercher chez les autres.",
-        "charte" => "La charte des réseaux doit être signée par le titulaire, sur le serveur central, avant toute recherche.",
-        "suspendu" => "Vos recherches sont suspendues dans ce réseau (rappel à l’ordre) : le détail est dans les messages du serveur central.",
-        "produit_sans_cle" => ChercherStockGroupe.RefusSansCle,
-        "quantite_invalide" => $"Quantité souhaitée : de 1 à {QuantiteMax} boîtes.",
-        "limite" => "Limite de recherches atteinte pour aujourd’hui. Reprise demain, ou contactez directement l’officine.",
-        "rafale" => "Trop de recherches en peu de temps : patientez une minute.",
-        "essais" => "Trop de quantités différentes demandées pour ce produit aujourd’hui : reprise demain, ou contactez directement l’officine.",
-        "produit_exclu" => "Ce produit n’est pas partagé dans ce réseau (psychotrope ou produit sensible).",
-        _ => "Réponse du serveur central inattendue : réessayez plus tard."
-    };
+    /// <summary>Message court pour chaque statut de refus du central (table RefusReseaux ; aucun détail sur les autres officines).</summary>
+    public static string? Refus(string statut) => RefusReseaux.DuStatut(statut, RechercheReseau.Zone, QuantiteMax)?.Message;
 
-    public async Task<ResultatZone> ExecuterAsync(long produitId, string? reseauChoisi, int quantite, long utilisateurId, CancellationToken ct = default)
+    /// <param name="poste">Poste qui cherche : un refus pour indisponibilité est gardé pour le prévenir au retour du service.</param>
+    public async Task<ResultatZone> ExecuterAsync(long produitId, string? reseauChoisi, int quantite, long utilisateurId, CancellationToken ct = default,
+        string? poste = null)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.ReseauConsulter, "chercher dans un réseau", ct);
         if (quantite < 1 || quantite > QuantiteMax) throw new RegleMetierException($"Quantité souhaitée : de 1 à {QuantiteMax} boîtes.", ChampQuantite);
@@ -126,12 +129,14 @@ public sealed class ChercherZone(IEnvoiSyncDepot depot, ICertificatSync certific
 
         ReponseZoneSync r;
         try { r = await client.RechercherZoneAsync(adresse, reseauChoisi.Trim(), produit.NumEnregistrement, produit.CodeBarre, quantite, ct); }
-        catch (Exception e) when (e is ServeurCentralException or HttpRequestException || (e is TaskCanceledException && !ct.IsCancellationRequested))
+        catch (Exception e) when (RefusReseaux.EstTransport(e, ct))
         {
-            throw new RegleMetierException(RefusInjoignable);
+            var refus = RefusReseaux.DeLErreur(e, ct)!;
+            if (refus.Transitoire && poste is not null) attente?.Noter(poste, utilisateurId, produitId, produit.Nom, quantite, "zone", reseauChoisi.Trim());
+            throw new RegleMetierException(refus.Message);
         }
-        if (Refus(r.Statut) is { } message)
-            throw new RegleMetierException(message, r.Statut is "quantite_invalide" ? ChampQuantite : r.Statut is "produit_sans_cle" ? ChampProduit : null);
+        if (RefusReseaux.DuStatut(r.Statut, RechercheReseau.Zone, QuantiteMax) is { } refusCentral)
+            throw new RegleMetierException(refusCentral.Message, refusCentral.Champ);
         return new ResultatZone(produit.Nom, quantite, reseauChoisi.Trim(), r.Officines, horloge.MaintenantUtc);
     }
 }

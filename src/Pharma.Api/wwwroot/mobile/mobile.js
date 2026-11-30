@@ -259,7 +259,7 @@ function arreterCamera() {
 
 const NIVEAUX = {
   perime: ["Périmé", "urgent"], rouge: ["Péremption proche", "urgent"], orange: ["À surveiller", "attention"],
-  risque_ecoulement: ["Risque d’invendu", "attention"], ok: ["OK", "ok"]
+  risque_ecoulement: ["Risque d’invendu", "attention"], ok: ["OK", "ok"], bloque: ["Bloqué", "urgent"]
 };
 
 async function controler(code) {

@@ -183,7 +183,7 @@ public class CaisseOrdonnanceRepliableTests
         // Script 176 (décisions du titulaire du 2026-11-29)
         var caisse = Caisse();
         Assert.Contains("repriseAttenteId = v.Id;", caisse);
-        Assert.Contains("RepriseDe: repriseAttenteId);", caisse);                       // remise en attente : même vente
+        Assert.Contains("RepriseDe: repriseAttenteId, CleIdempotence: cleAttente);", caisse);   // remise en attente : même vente (clé du panier : revue n° 17)
         Assert.Contains("RepriseDe: v.Id));", caisse);                                  // contenu illisible : même vente, rien de perdu
         Assert.Contains("RepriseAttenteId: repriseAttenteId);", caisse);                // encaissée : supprimée par le serveur dans la transaction de la vente (revue)
         Assert.Contains("await TerminerRepriseAsync(id, annulee: true);", caisse);      // annulée (dernier produit) : supprimée, journalisée

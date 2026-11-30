@@ -79,12 +79,22 @@ BEGIN
 END $droits$;
 
 -- ---- 2. Adresse des officines (déclencheur propre, après trg_reseau_pharmacie) ----
+-- Garde de rejeu (script 075) : fonction réécrite par le script 075 (règle unique de l'adresse, jamais tronquée) ; rejouer ce script
+-- ensuite la réécrit dans sa forme du 075 (cloud_reseau_adresse_declencheurs), jamais dans l'ancienne.
+DO $rejeu$ BEGIN
+    IF to_regprocedure('public.cloud_reseau_adresse_declencheurs()') IS NOT NULL THEN
+        PERFORM cloud_reseau_adresse_declencheurs();
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_garde_pharmacie_change() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
     UPDATE reseau_officine SET adresse = nullif(btrim(NEW.adresse), '') WHERE officine_id = NEW.officine_id AND adresse IS DISTINCT FROM nullif(btrim(NEW.adresse), '');
     RETURN NULL;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 DROP TRIGGER IF EXISTS trg_reseau_pharmacie_garde ON pharmacie;
 CREATE TRIGGER trg_reseau_pharmacie_garde AFTER INSERT OR UPDATE ON pharmacie FOR EACH ROW EXECUTE FUNCTION cloud_garde_pharmacie_change();
 
@@ -94,8 +104,13 @@ DECLARE o uuid;
 BEGIN
     FOR o IN SELECT id FROM officine LOOP
         PERFORM set_config('app.officine_id', o::text, true);
-        UPDATE reseau_officine r SET adresse = nullif(btrim(p.adresse), '') FROM pharmacie p
-        WHERE r.officine_id = o AND p.officine_id = o AND r.adresse IS DISTINCT FROM nullif(btrim(p.adresse), '');
+        -- Garde de rejeu (script 075) : règle unique de l'adresse (jamais tronquée) quand le 075 est passé
+        IF to_regprocedure('public.cloud_reseau_adresse_appliquer(uuid,text)') IS NOT NULL THEN
+            PERFORM cloud_reseau_adresse_appliquer(o, p.adresse) FROM pharmacie p WHERE p.officine_id = o;
+        ELSE
+            UPDATE reseau_officine r SET adresse = nullif(btrim(p.adresse), '') FROM pharmacie p
+            WHERE r.officine_id = o AND p.officine_id = o AND r.adresse IS DISTINCT FROM nullif(btrim(p.adresse), '');
+        END IF;
     END LOOP;
     PERFORM set_config('app.officine_id', '', true);
 END $remplissage$;

@@ -17,8 +17,11 @@ public static class SortesSignal
     public const string Dispo = "dispo";
     /// <summary>Compteurs de la barre d'état (changement vu par le guetteur, ou encaissement).</summary>
     public const string Compteurs = "compteurs";
+    /// <summary>Réseaux d'officines de nouveau disponibles (2026-11-30) : envoyé SEULEMENT aux postes dont une recherche a été refusée pour
+    /// indisponibilité ; le poste relit ses reprises (GET api/reseau/reprises, celles de son employé seulement).</summary>
+    public const string ReseauDispo = "reseau_dispo";
 
-    public static readonly IReadOnlySet<string> Toutes = new HashSet<string>(StringComparer.Ordinal) { Attentes, Dispo, Compteurs };
+    public static readonly IReadOnlySet<string> Toutes = new HashSet<string>(StringComparer.Ordinal) { Attentes, Dispo, Compteurs, ReseauDispo };
 }
 
 /// <summary>Émission d'un signal vers les postes abonnés (sans donnée). Ne lève jamais, ne bloque jamais.</summary>
@@ -72,6 +75,16 @@ public sealed class DiffuseurCaisse(Administration.MemoireCompteursBarre? memoir
         var s = new SignalCaisse(sorte, Interlocked.Increment(ref version));
         AbonnementCaisse[] copie;
         lock (verrou) copie = [.. abonnements];
+        foreach (var a in copie) a.Ecrire(s);
+    }
+
+    /// <summary>Signal envoyé aux seuls postes nommés (sans donnée) ; les autres ne reçoivent rien.</summary>
+    public void SignalerPostes(string sorte, IReadOnlyCollection<string> postes)
+    {
+        if (!SortesSignal.Toutes.Contains(sorte) || postes.Count == 0) return;
+        var s = new SignalCaisse(sorte, Interlocked.Increment(ref version));
+        AbonnementCaisse[] copie;
+        lock (verrou) copie = [.. abonnements.Where(a => postes.Contains(a.Poste, StringComparer.OrdinalIgnoreCase))];
         foreach (var a in copie) a.Ecrire(s);
     }
 

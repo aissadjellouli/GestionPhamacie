@@ -250,6 +250,18 @@ public sealed class EnvoiSyncSql(NpgsqlDataSource db) : IEnvoiSyncDepot
         return await cmd.ExecuteScalarAsync(ct) is long n ? n : 0;
     }
 
+    /// <summary>Revue n° 38 (script 196) : n° des documents avancés au plus grand n° reçu par le central, jamais en arrière ; une ligne par compteur.</summary>
+    public async Task<IReadOnlyList<NumeroAvance>> AvancerNumerosAsync(IReadOnlyDictionary<string, long> numeros, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT compteur, detail, avant, apres FROM sync_avancer_numeros($1)");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = System.Text.Json.JsonSerializer.Serialize(numeros), NpgsqlDbType = NpgsqlDbType.Jsonb });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var liste = new List<NumeroAvance>();
+        while (await r.ReadAsync(ct))
+            liste.Add(new NumeroAvance(r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.GetInt64(2), r.GetInt64(3)));
+        return liste;
+    }
+
     /// <summary>Prise d'acte (script 151) et entrée du journal des actions dans UNE transaction ; une seule par époque.</summary>
     public async Task PrendreActeRestaurationAsync(int nouvelleEpoque, string cause, long titulaireId, IReadOnlyDictionary<string, object?> journal,
         CancellationToken ct = default)

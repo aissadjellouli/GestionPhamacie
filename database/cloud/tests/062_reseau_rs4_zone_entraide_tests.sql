@@ -176,19 +176,19 @@ BEGIN
 
     -- ---- Contrôles de la demande ----
     ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ca, 'n''importe quoi', 'T62A', NULL, 2)) = 'reseau_inconnu', 'format du réseau';
-    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ca, 'defaut:commune', 'T62A', NULL, 2)) = 'reseau_inconnu', 'réseau dont A n''est pas membre';
-    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ca, 'entraide:22222222-0000-0000-0000-000000000621', 'T62A', NULL, 2)) = 'reseau_inconnu', 'entraide inconnue';
+    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ca, 'defaut:commune', 'T62A', NULL, 2)) = 'non_membre', 'réseau dont A n''est pas membre (076)';
+    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ca, 'entraide:22222222-0000-0000-0000-000000000621', 'T62A', NULL, 2)) = 'non_membre', 'entraide inconnue (076 : non membre)';
     ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ca, 'defaut:national', NULL, NULL, 2)) = 'produit_sans_cle', 'produit sans clé';
     ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ca, 'defaut:national', 'T62A', NULL, 0)) = 'quantite_invalide', 'quantité 0';
     ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ca, 'defaut:national', 'T62A', NULL, 21)) = 'quantite_invalide', 'quantité au-dessus de 20';
     PERFORM set_config('app.officine_id', d::text, true);
-    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(cd, 'defaut:national', 'T62A', NULL, 2)) = 'non_adherent', 'réciprocité : cercle zone de D non activé';
+    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(cd, 'defaut:national', 'T62A', NULL, 2) LIMIT 1) <> 'non_adherent', 'cercle zone de D non activé : D cherche quand même (076)';
     PERFORM set_config('app.officine_id', e::text, true);
-    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ce, 'defaut:national', 'T62A', NULL, 2)) = 'reseau_inconnu', 'E n''est pas membre du réseau national';
+    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ce, 'defaut:national', 'T62A', NULL, 2)) = 'non_membre', 'E n''est pas membre du réseau national (076)';
     PERFORM set_config('app.officine_id', f::text, true);
     ASSERT (SELECT statut FROM cloud_poste_reseau_zone(cf, 'defaut:national', 'T62A', NULL, 2)) = 'charte', 'charte courante non signée par F';
     PERFORM set_config('app.officine_id', a::text, true);
-    ASSERT (SELECT count(*) FROM reseau_consultation WHERE officine_cherche IN (d, e, f)) = 0, 'refus de contrôle : rien journalisé';
+    ASSERT (SELECT count(*) FROM reseau_consultation WHERE officine_cherche IN (e, f)) = 0, 'refus de contrôle : rien journalisé (076 : D, membre, cherche et est journalisée)';
 
     -- ---- Recherche dans le réseau national : oui/non, plus proche d'abord, jamais de quantité ----
     SELECT count(*) INTO n FROM cloud_poste_reseau_zone(ca, 'defaut:national', 'T62A', NULL, 2);
@@ -232,9 +232,9 @@ BEGIN
     PERFORM set_config('app.officine_id', e::text, true);
     ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ce, 'entraide:11111111-0000-0000-0000-000000000621', 'T62A', NULL, 1)) = 'ok', 'E (membre, cercle actif) peut chercher';
     PERFORM set_config('app.officine_id', a::text, true);
-    -- Retrait de la réciprocité : refusé
+    -- Script 076 : partage retiré, A reste membre du réseau d'entraide : recherche permise
     UPDATE reseau_cercle SET actif = false WHERE officine_id = a AND cercle = 'sous_reseaux';
-    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ca, 'entraide:11111111-0000-0000-0000-000000000621', 'T62A', NULL, 1)) = 'non_adherent', 'cercle des réseaux d''entraide non activé : refusé';
+    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ca, 'entraide:11111111-0000-0000-0000-000000000621', 'T62A', NULL, 1) LIMIT 1) = 'ok', 'cercle des réseaux d''entraide non activé : membre, recherche permise (076)';
     UPDATE reseau_cercle SET actif = true WHERE officine_id = a AND cercle = 'sous_reseaux';
 
     -- ---- Suspension ----

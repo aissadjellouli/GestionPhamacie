@@ -9,7 +9,9 @@
    l'ordre (sans détail de stock), indicateurs de confiance des membres, plaintes vérifiées dans les journaux du central. Quatre onglets
    (rendu statique, aucun défilement de page). Droit « ordres », code de confirmation pour chaque décision.
    Script central 060 : cinquième onglet « Faute grave » (demande d'expulsion soumise à l'éditeur : divulgation des données, usurpation
-   d'identité, fraude ou falsification ; le vote ne s'ouvre que si la faute est prouvée) et suivi des demandes. *@
+   d'identité, fraude ou falsification ; le vote ne s'ouvre que si la faute est prouvée) et suivi des demandes.
+   Script central 074 : objet du vote en une phrase (aussi dans la liste « Voter »), colonne « Demandé par » (masqué par la base pour
+   une expulsion : « Un membre du réseau »), motif et faits reprochés ; textes longs coupés, entiers dans l'infobulle. *@
 <div class="page page-serree">
     <div class="titre-page titre-actions-cote">
         <div>
@@ -241,7 +243,7 @@
                                 <legend>Faits constatés (seuls ces faits sont vérifiables dans les journaux du central)</legend>
                                 <label class="case"><input type="checkbox" name="faits" value="limites" checked="@Saisie.Choisi("plainte-porter", "faits", "limites")" /> <span>Limites de recherches dépassées</span></label>
                                 <label class="case"><input type="checkbox" name="faits" value="essais_quantites" checked="@Saisie.Choisi("plainte-porter", "faits", "essais_quantites")" /> <span>Essais de quantités successifs</span></label>
-                                <label class="case"><input type="checkbox" name="faits" value="sans_reciprocite" checked="@Saisie.Choisi("plainte-porter", "faits", "sans_reciprocite")" /> <span>Recherches sans être consultable</span></label>
+                                @* Script central 077 (2026-11-30) : « recherches sans être consultable » n'est plus un fait reprochable (chercher sans partager est permis) *@
                             </fieldset>
                             <div class="champ">
                                 <label for="texte-plainte">Précisions (facultatif)</label>
@@ -346,11 +348,11 @@
                 else
                 {
                 <div class="tableau-cadre">
-                    <table class="tableau tableau-serre tableau-central">
+                    <table class="tableau tableau-serre tableau-central tableau-votes">
                         <thead>
                             <tr>
-                                <th scope="col">Réseau</th><th scope="col">Objet</th><th scope="col">Motif</th><th scope="col">Réponse du membre visé</th>
-                                <th scope="col">Échéance</th><th scope="col">État</th><th scope="col">Vous</th>
+                                <th scope="col">Réseau</th><th scope="col">Objet</th><th scope="col">Demandé par</th><th scope="col">Motif et faits reprochés</th>
+                                <th scope="col">Réponse du membre visé</th><th scope="col">Échéance</th><th scope="col">État</th><th scope="col">Vous</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -358,9 +360,10 @@
                             {
                                 <tr>
                                     <td>@Votes.Valeur(l, "intitule")</td>
-                                    <td>@Objet(l)</td>
-                                    <td>@Motif(l)</td>
-                                    <td>@(Votes.Valeur(l, "reponse") ?? "—")</td>
+                                    <td class="texte-long" title="@Objet(l)">@Tronquer(Objet(l), 70)</td>
+                                    <td class="texte-long" title="@Demandeur(l)">@Tronquer(Demandeur(l), 60)</td>
+                                    <td class="texte-long" title="@Motif(l)">@Tronquer(Motif(l), 75)</td>
+                                    <td class="texte-long" title="@(Votes.Valeur(l, "reponse") as string)">@Tronquer(Votes.Valeur(l, "reponse") as string, 60)</td>
                                     <td>@Rubriques.Afficher("echeance", Votes.Valeur(l, "echeance"))</td>
                                     <td>@EtatVote(l)</td>
                                     <td>@(Votes.Valeur(l, "vise_moi") is true ? "Visé" : Votes.Valeur(l, "a_vote") is true ? "A voté" : Votes.Valeur(l, "peut_voter") is true ? "À voter" : "—")</td>
@@ -382,7 +385,7 @@
                             <form method="post" action="@($"actions/mes-officines/{Id}/vote-voter")" class="formulaire-action">
                                 <AntiforgeryToken />
                                 <SoumissionParDefaut />
-                                <div class="champ">
+                                <div class="champ champ-double">
                                     <label for="vote" class="requis">Vote</label>
                                     <select id="vote" name="vote" required>
                                         @foreach (var (vote, libelle) in AVoter)
@@ -481,23 +484,22 @@
 
     private object? SuspenduJusquAu => Plaintes.Lignes.Count > 0 ? Plaintes.Valeur(Plaintes.Lignes[0], "plaintes_suspendues_jusqu_au") : null;
 
-    private string Objet(object?[] l) => Votes.Valeur(l, "objet") switch
+    // Script central 074 : objet en une phrase, demandeur (masqué par la base pour une expulsion), motif et faits reprochés, écrits par la base
+    private string Objet(object?[] l) => Votes.Valeur(l, "objet_libelle") as string ?? "";
+
+    private string Demandeur(object?[] l) => Votes.Valeur(l, "demandeur") as string ?? "—";
+
+    private string Motif(object?[] l) => (Votes.Valeur(l, "motif_vote") as string, Votes.Valeur(l, "faits") as string) switch
     {
-        "expulsion" => $"Expulsion de {(Votes.Valeur(l, "vise_moi") is true ? "votre officine" : Votes.Valeur(l, "vise"))}",
-        "intitule" => $"Intitulé → « {Votes.Valeur(l, "valeur")} »",
-        "visibilite" => $"Visibilité → {(Votes.Valeur(l, "valeur") is "prive" ? "privé" : "public")}",
-        var o => o as string ?? "",
+        ({ } m, { } f) => $"{m} : {f}",
+        ({ } m, null) => m,
+        (null, { } f) => f,
+        _ => "—",
     };
 
-    private string Motif(object?[] l) =>
-        (Votes.Valeur(l, "raison_categorie") switch
-        {
-            "comportement_signale" => "Comportement signalé",
-            "accord_non_respecte" => "Accord non respecté",
-            "autre" => "Autre",
-            "faute_grave" => "Faute grave",
-            _ => "",
-        }) + (Votes.Valeur(l, "raison_texte") is string t ? $" : {t}" : "");
+    // Texte long : coupé à l'écran (une ou deux lignes), entier dans l'infobulle (title)
+    private static string Tronquer(string? texte, int max = 110) =>
+        string.IsNullOrEmpty(texte) ? "—" : texte.Length <= max ? texte : texte[..(max - 1)].TrimEnd(' ', ':', ';', ',', '.') + "…";
 
     private string EtatVote(object?[] l) => Votes.Valeur(l, "statut") switch
     {

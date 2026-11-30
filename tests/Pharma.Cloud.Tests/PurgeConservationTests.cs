@@ -284,12 +284,13 @@ public class PurgeConservationTests
     }
 
     [FactBaseCentrale]
-    public void Tests_sql_des_scripts_070_et_071_et_du_027_sur_une_base_jetable()
+    public void Tests_sql_des_scripts_070_071_et_073_et_du_027_sur_une_base_jetable()
     {
         // Transaction annulée : chaque fichier finit par « tous réussis » ou psql échoue (ON_ERROR_STOP)
         using var base_ = BaseCentraleJetable.Creer();
         Assert.NotNull(base_);
-        foreach (var t in new[] { "070_conservation_journaux_chaines_tests.sql", "071_conservation_tables_miroir_tests.sql", "027_depart_effacement_elements_techniques_tests.sql",
+        foreach (var t in new[] { "070_conservation_journaux_chaines_tests.sql", "071_conservation_tables_miroir_tests.sql",
+                     "073_conservation_paiements_remises_ruptures_registre_tests.sql", "027_depart_effacement_elements_techniques_tests.sql",
                      "012_verification_integrite_central_tests.sql", "023_integrite_verification_branches_tests.sql" })
             base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "tests", t));
     }

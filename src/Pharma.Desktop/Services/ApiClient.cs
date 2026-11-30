@@ -1059,11 +1059,18 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     // Réseau d'officines, stock du groupe (lot RS2) : recherche et journal des consultations
     public Task<(StockGroupeDto?, string?)> StockGroupeAsync(long produitId, int quantite) =>
         GetAsync<StockGroupeDto?>($"api/reseau/groupe?produitId={produitId}&quantite={quantite}", null);
+    // Central injoignable (2026-11-30) : dernière réponse gardée par le serveur de l'officine, sans appel au central ; null si aucune
+    public async Task<StockGroupeDto?> ReponseGardeeGroupeAsync(long produitId, int quantite) =>
+        (await GetAsync<List<StockGroupeDto>>($"api/reseau/groupe/gardee?produitId={produitId}&quantite={quantite}", [])).Item1?.FirstOrDefault();
     public Task<(PageDto<ConsultationReseauDto>?, string?)> ConsultationsReseauAsync(int page, int taille) =>
         GetAsync<PageDto<ConsultationReseauDto>?>($"api/reseau/consultations?page={page}&taille={taille}", null);
 
     // Recherche dans les réseaux par défaut et d'entraide, orientation des patients (lot RS4, désactivée par l'interrupteur de l'éditeur)
     public Task<(EtatZonePosteDto?, string?)> EtatZoneAsync() => GetAsync<EtatZonePosteDto?>("api/reseau/zone/etat", null);
+    // Retour du service (2026-11-30) : recherches de ce poste et de cet employé refusées pour indisponibilité, prêtes à relancer ; « fermer » l'oublie
+    public Task<(List<RepriseReseauDto>, string?)> ReprisesReseauAsync() => GetAsync<List<RepriseReseauDto>>("api/reseau/reprises", []);
+    public async Task<string?> FermerRepriseReseauAsync(Guid id) =>
+        (await PostAsync<object, object>($"api/reseau/reprises/{id}/fermer", new())).Item2;
     public Task<(ZoneReseauDto?, string?)> ZoneReseauAsync(long produitId, string reseau, int quantite) =>
         GetAsync<ZoneReseauDto?>($"api/reseau/zone?produitId={produitId}&reseau={Uri.EscapeDataString(reseau)}&quantite={quantite}", null);
     // « Go cascade » (script central 067) : recherche en cascade dans tous les réseaux, lieu préféré du patient, « Élargir » par la recherche précédente

@@ -70,7 +70,7 @@
             </div>
             <div class="champ" style="flex: 1 1 220px">
                 <label for="pa-recherche">Patient ou produit</label>
-                <input id="pa-recherche" type="search" @bind="recherche" @bind:event="oninput" @bind:after="() => ChargerAsync(1, taille)" />
+                <input id="pa-recherche" type="search" @bind="recherche" @bind:event="oninput" @bind:after="() => frappe.Puis(() => ChargerAsync(1, taille))" />
             </div>
         </div>
         <section class="tableau-cadre" aria-label="Patients en attente">
@@ -110,6 +110,9 @@
 </div>
 
 @code {
+    // Revue n° 85 : recherche lancée 250 ms après la dernière touche (charte)
+    private readonly Frappe frappe = new();
+
     private PatientDto? patient;
     private List<DemandePatientDto> demandes = [];
     private AlertesDisponibiliteDto? alertes;

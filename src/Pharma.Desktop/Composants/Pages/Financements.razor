@@ -93,7 +93,7 @@
             case "prets":
                 <div class="filtres-liste" role="search" aria-label="Filtrer les prêts">
                     <div class="champ" style="flex: 1 1 240px"><label for="fp-texte">Référence, objet ou banque</label>
-                        <input id="fp-texte" type="search" autocomplete="off" @bind="fpTexte" @bind:event="oninput" @bind:after="() => ChargerPretsAsync(1, taillePrets)" /></div>
+                        <input id="fp-texte" type="search" autocomplete="off" @bind="fpTexte" @bind:event="oninput" @bind:after="() => frappe.Puis(() => ChargerPretsAsync(1, taillePrets))" /></div>
                     <div class="champ" style="flex: 0 0 200px"><label for="fp-etat">État</label>
                         <select id="fp-etat" @bind="fpEtat" @bind:after="() => ChargerPretsAsync(1, taillePrets)">
                             <option value="en_cours">En cours</option><option value="rembourses">Remboursés</option><option value="tous">Tous</option>
@@ -155,7 +155,7 @@
             case "echeances":
                 <div class="filtres-liste" role="search" aria-label="Filtrer les échéances">
                     <div class="champ" style="flex: 1 1 240px"><label for="fe-texte">Prêt ou banque</label>
-                        <input id="fe-texte" type="search" autocomplete="off" @bind="feTexte" @bind:event="oninput" @bind:after="() => ChargerEcheancesAsync(1, tailleEcheances)" /></div>
+                        <input id="fe-texte" type="search" autocomplete="off" @bind="feTexte" @bind:event="oninput" @bind:after="() => frappe.Puis(() => ChargerEcheancesAsync(1, tailleEcheances))" /></div>
                     <div class="champ" style="flex: 0 0 220px"><label for="fe-etat">État</label>
                         <select id="fe-etat" @bind="feEtat" @bind:after="() => ChargerEcheancesAsync(1, tailleEcheances)">
                             @foreach (var (v, l) in EtatsEcheances) { <option value="@v">@l</option> }
@@ -325,6 +325,9 @@
 </div>
 
 @code {
+    // Revue n° 85 : recherche lancée 250 ms après la dernière touche (charte)
+    private readonly Frappe frappe = new();
+
     private const int JoursAvantEcheance = 7;
 
     private sealed record RubriqueFinancement(string Id, string Libelle, string SousTitre);

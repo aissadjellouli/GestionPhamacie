@@ -21,6 +21,12 @@ BEGIN
     END IF;
 END $prerequis$;
 
+-- Garde de rejeu (script 078) : fonction redéfinie par le 078 (signature montrée et sa version) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'cloud_ecran_titulaire_reseaux_resume' AND prosrc LIKE '%Script 078%') THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_reseaux_resume : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_reseaux_resume(p_empreinte_jeton text)
 RETURNS TABLE (id uuid, libelle text, acces boolean, charte_version integer, charte_signee_le timestamptz, defaut_rejoints integer,
                entraide integer, demandes_a_traiter integer, votes_ouverts integer, signalements_30j integer)
@@ -58,7 +64,10 @@ BEGIN
     END LOOP;
     PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'reseaux_resume', 'ok', 'officines:' || n);
 END $$;
+$def$;
+        COMMENT ON FUNCTION cloud_ecran_titulaire_reseaux_resume(text) IS 'Résumé des réseaux de chaque officine du titulaire (script 056) ; accès = droit reseaux (script 055) ; aucune donnée de stock.';
+    END IF;
+END $rejeu$;
 
 REVOKE ALL ON FUNCTION cloud_ecran_titulaire_reseaux_resume(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cloud_ecran_titulaire_reseaux_resume(text) TO pharma_cloud_ecrans;
-COMMENT ON FUNCTION cloud_ecran_titulaire_reseaux_resume(text) IS 'Résumé des réseaux de chaque officine du titulaire (script 056) ; accès = droit reseaux (script 055) ; aucune donnée de stock.';

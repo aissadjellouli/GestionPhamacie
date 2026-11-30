@@ -313,6 +313,14 @@
     <File Path="database/migration/191_commandes_saisonnieres.sql" />
     <File Path="database/migration/192_reseau_exception.sql" />
     <File Path="database/migration/193_saisons_horizon_sujet_commandes_gardes.sql" />
+    <File Path="database/migration/194_reprise_droits_schema_import.sql" />
+    <File Path="database/migration/195_bascule_saut_codes_internes_instance.sql" />
+    <File Path="database/migration/196_retour_arriere_avance_numeros_documents.sql" />
+    <File Path="database/migration/197_reprise_controles_chargement_unique.sql" />
+    <File Path="database/migration/198_risque_peremption_lots_vendables.sql" />
+    <File Path="database/migration/199_referentiel_commune_position_centrale.sql" />
+    <File Path="database/migration/200_pharmacie_adresse_regle_unique.sql" />
+    <File Path="database/migration/201_cles_idempotence_dette_attente.sql" />
     <File Path="database/migration/retour/165_presence_postes_retour.sql" />
     <File Path="database/migration/retour/166_bascule_retrait_decision_retour.sql" />
     <File Path="database/migration/retour/167_postes_autorises_retour.sql" />
@@ -342,6 +350,14 @@
     <File Path="database/migration/retour/191_commandes_saisonnieres_retour.sql" />
     <File Path="database/migration/retour/192_reseau_exception_retour.sql" />
     <File Path="database/migration/retour/193_saisons_horizon_sujet_commandes_gardes_retour.sql" />
+    <File Path="database/migration/retour/194_reprise_droits_schema_import_retour.sql" />
+    <File Path="database/migration/retour/195_bascule_saut_codes_internes_instance_retour.sql" />
+    <File Path="database/migration/retour/196_retour_arriere_avance_numeros_documents_retour.sql" />
+    <File Path="database/migration/retour/197_reprise_controles_chargement_unique_retour.sql" />
+    <File Path="database/migration/retour/198_risque_peremption_lots_vendables_retour.sql" />
+    <File Path="database/migration/retour/199_referentiel_commune_position_centrale_retour.sql" />
+    <File Path="database/migration/retour/200_pharmacie_adresse_regle_unique_retour.sql" />
+    <File Path="database/migration/retour/201_cles_idempotence_dette_attente_retour.sql" />
   </Folder>
   <Folder Name="/database/tests/">
     <File Path="database/tests/111_integrite_hachage_tests.sql" />
@@ -415,6 +431,14 @@
     <File Path="database/tests/191_commandes_saisonnieres_tests.sql" />
     <File Path="database/tests/192_reseau_exception_tests.sql" />
     <File Path="database/tests/193_saisons_horizon_sujet_commandes_gardes_tests.sql" />
+    <File Path="database/tests/194_reprise_droits_schema_import_tests.sql" />
+    <File Path="database/tests/195_bascule_saut_codes_internes_instance_tests.sql" />
+    <File Path="database/tests/196_retour_arriere_avance_numeros_documents_tests.sql" />
+    <File Path="database/tests/197_reprise_controles_chargement_unique_tests.sql" />
+    <File Path="database/tests/198_risque_peremption_lots_vendables_tests.sql" />
+    <File Path="database/tests/199_referentiel_commune_position_centrale_tests.sql" />
+    <File Path="database/tests/200_pharmacie_adresse_regle_unique_tests.sql" />
+    <File Path="database/tests/201_cles_idempotence_dette_attente_tests.sql" />
     <File Path="database/tests/117_registre_renforce_tests.sql" />
     <File Path="database/tests/101b_suppression_num_facture_chifa_tests.sql" />
     <File Path="database/tests/rejeu_complet.ps1" />
@@ -528,6 +552,10 @@
     <File Path="database/cloud/069_reseau_journal_consultations.sql" />
     <File Path="database/cloud/070_conservation_journaux_chaines.sql" />
     <File Path="database/cloud/071_conservation_tables_miroir.sql" />
+    <File Path="database/cloud/072_derniers_numeros_officine.sql" />
+    <File Path="database/cloud/073_conservation_paiements_remises_ruptures_registre.sql" />
+    <File Path="database/cloud/074_reseau_votes_objet_demandeur.sql" />
+    <File Path="database/cloud/075_reseau_adresse_regle_unique.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -560,6 +588,10 @@
     <File Path="database/cloud/tests/069_reseau_journal_consultations_tests.sql" />
     <File Path="database/cloud/tests/070_conservation_journaux_chaines_tests.sql" />
     <File Path="database/cloud/tests/071_conservation_tables_miroir_tests.sql" />
+    <File Path="database/cloud/tests/072_derniers_numeros_officine_tests.sql" />
+    <File Path="database/cloud/tests/073_conservation_paiements_remises_ruptures_registre_tests.sql" />
+    <File Path="database/cloud/tests/074_reseau_votes_objet_demandeur_tests.sql" />
+    <File Path="database/cloud/tests/075_reseau_adresse_regle_unique_tests.sql" />
     <File Path="database/cloud/retour/045_reseau_disponibilite_retour.sql" />
     <File Path="database/cloud/retour/046_reseau_groupe_retour.sql" />
     <File Path="database/cloud/retour/047_reseau_charte_reseaux_defaut_retour.sql" />
@@ -587,6 +619,10 @@
     <File Path="database/cloud/retour/069_reseau_journal_consultations_retour.sql" />
     <File Path="database/cloud/retour/070_conservation_journaux_chaines_retour.sql" />
     <File Path="database/cloud/retour/071_conservation_tables_miroir_retour.sql" />
+    <File Path="database/cloud/retour/072_derniers_numeros_officine_retour.sql" />
+    <File Path="database/cloud/retour/073_conservation_paiements_remises_ruptures_registre_retour.sql" />
+    <File Path="database/cloud/retour/074_reseau_votes_objet_demandeur_retour.sql" />
+    <File Path="database/cloud/retour/075_reseau_adresse_regle_unique_retour.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />

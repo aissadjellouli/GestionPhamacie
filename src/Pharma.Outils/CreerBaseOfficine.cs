@@ -181,7 +181,7 @@ public sealed class CreerBaseOfficine : CommandeOutil
                 var peutModifier = await pg.ScalaireAsync(RoleApp, baseNom, $"SELECT has_table_privilege('{RoleApp}', 'journal_audit', 'UPDATE')::text", ct);
                 if (peutModifier != "false") throw new ExceptionOutil($"{RoleApp} peut encore modifier journal_audit : séparation des rôles inefficace.");
                 // Revue n° 10 : la reprise de l'ancien logiciel écrit dans le schéma import (111b y accorde les droits)
-                var peutReprendre = await pg.ScalaireAsync(RoleApp, baseNom, $"SELECT (has_schema_privilege('{RoleApp}', 'import', 'USAGE') AND has_table_privilege('{RoleApp}', 'import.session', 'INSERT'))::text", ct);
+                var peutReprendre = await pg.ScalaireAsync(RoleApp, baseNom, $"SELECT (has_schema_privilege('{RoleApp}', 'import', 'USAGE') AND coalesce((SELECT has_table_privilege('{RoleApp}', c.oid, 'INSERT') FROM pg_class c WHERE c.relnamespace = 'import'::regnamespace AND c.relname = 'session'), false))::text", ct);
                 if (peutReprendre != "true") throw new ExceptionOutil($"{RoleApp} n'a pas les droits sur le schéma import : la reprise de l'ancien logiciel échouerait (111b incomplet).");
                 c.Ok($"objets_encore_a_pharma_app = 0 ; propriétaire = pharma_proprietaire ; {RoleApp} ne peut plus modifier les journaux ; schéma import accessible.");
             }

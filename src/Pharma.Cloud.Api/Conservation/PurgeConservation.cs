@@ -6,10 +6,12 @@ namespace Pharma.Cloud.Api.Conservation;
 /// Purge automatique de conservation au serveur central (scripts centraux 070 et 071, décisions du titulaire du 2026-11-30) : au démarrage
 /// puis toutes les 24 heures (une heure après un échec).
 ///   1. Lots bruts : cloud_purger_lots_auto(), sous le verrou purge_lots_active du script 004 (fermé : rien n'est lu ni effacé).
-///   2. Journaux chaînés (journal_vente, journal_registre_psychotrope, journal_audit) : cloud_purger_journaux_auto(), rappelée lot par lot
+///   2. Journaux chaînés (journal_vente, journal_audit ; journal_registre_psychotrope gardé depuis le script 073, durée légale à vérifier) :
+///      cloud_purger_journaux_auto(), rappelée lot par lot
 ///      tant qu'un lot a été purgé, sous le verrou purge_journaux_active, en janvier seulement (6 ans comptés jusqu'à la fin de l'année
 ///      civile). Chaque lot est une transaction courte ; l'ancre de chaque chaîne dit où reprendre après un arrêt ou un échec.
-///   3. Tables miroir (vente, mouvement_stock… et leurs filles, script 071) : cloud_purger_miroir_auto(), même principe, sous le verrou
+///   3. Tables miroir (vente, mouvement_stock… et leurs filles, script 071 ; paiements sans vente, remises automatiques et ruptures,
+///      script 073 ; registre des psychotropes gardé) : cloud_purger_miroir_auto(), même principe, sous le verrou
 ///      purge_miroir_active, en janvier seulement ; le curseur de chaque table dit où reprendre.
 ///   4. Après une purge des journaux terminée qui a retiré des lignes : REINDEX CONCURRENTLY des index BRIN des trois journaux (hors
 ///      transaction, la synchro n'est pas bloquée ; droit MAINTAIN accordé par le script 071).

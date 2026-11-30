@@ -18,15 +18,19 @@ internal sealed class ReglementsEnMemoire(SituationGrossiste s) : IReglementsFou
 
 internal sealed class CreditsEnMemoire(decimal solde) : ICreditsClients
 {
-    public (decimal Montant, string Mode, long Session)? Encaisse { get; private set; }
+    public (decimal Montant, string Mode, long Session)? Encaisse { get; set; }
+    /// <summary>Script 201 : règlement déjà enregistré sous une clé (nouvel essai) ; ClesRecues : clés reçues à l'encaissement.</summary>
+    public Dictionary<Guid, ReglementEnregistre> ParCle { get; } = [];
+    public List<Guid?> ClesRecues { get; } = [];
+    public Task<ReglementEnregistre?> ReglementParCleAsync(Guid cle, CancellationToken ct = default) => Task.FromResult(ParCle.GetValueOrDefault(cle));
     public Task<IReadOnlyList<PatientEnCredit>> AvecCreditAsync(string? r, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<PatientEnCredit>>([]);
     public Task<Pharma.Application.Commun.Page<PatientEnCredit>> AvecCreditPageAsync(string? r, Pharma.Application.Commun.DemandePage p, CancellationToken ct = default) =>
         Task.FromResult(new Pharma.Application.Commun.Page<PatientEnCredit>([], 0, p.Page, p.Taille));
     public Task<SituationCredit?> SituationAsync(long id, CancellationToken ct = default) =>
         Task.FromResult<SituationCredit?>(new SituationCredit(new PatientEnCredit(id, "Patient fictif", null, solde, 5000, null), []));
     public JournalAEcrire? JournalEncaissement { get; private set; }
-    public Task<string> EncaisserAsync(long p, decimal m, string mode, long s, long u, IReadOnlyList<long>? ventes = null, CancellationToken ct = default, JournalAEcrire? journal = null)
-    { Encaisse = (m, mode, s); JournalEncaissement = journal; JournalEspion.Rejouer(journal is null ? null : [journal], new ContexteJournal(0, "RC-000007")); return Task.FromResult("RC-000007"); }
+    public Task<string> EncaisserAsync(long p, decimal m, string mode, long s, long u, IReadOnlyList<long>? ventes = null, CancellationToken ct = default, JournalAEcrire? journal = null, Guid? cle = null)
+    { Encaisse = (m, mode, s); JournalEncaissement = journal; ClesRecues.Add(cle); if (cle is { } k) ParCle[k] = new ReglementEnregistre("RC-000007", p, m, mode); JournalEspion.Rejouer(journal is null ? null : [journal], new ContexteJournal(0, "RC-000007")); return Task.FromResult("RC-000007"); }
     public Task<Pharma.Application.Commun.Page<MouvementCredit>> MouvementsAsync(long p, Pharma.Application.Commun.DemandePage page, Pharma.Application.Commun.FiltreReleve? filtre = null, CancellationToken ct = default) =>
         Task.FromResult(new Pharma.Application.Commun.Page<MouvementCredit>([], 0, page.Page, page.Taille));
     public (decimal Avant, decimal Apres, string Motif)? Correction { get; private set; }
@@ -96,6 +100,26 @@ public class ReglementsTests
         Assert.Equal((200m, "especes", 1L), stock.Encaisse);
         await Assert.ThrowsAsync<RegleMetierException>(() =>
             new EncaisserReglementCredit(new CreditsEnMemoire(210), new SessionsEnMemoire { Ouverte = null }).ExecuterAsync(3, 100, "especes", 5, "Caisse 1"));
+    }
+
+    [Fact]
+    public async Task Nouvel_essai_du_meme_reglement_rend_le_recu_deja_emis_sans_regler_deux_fois()
+    {
+        // Revue n° 17 (script 201) : réponse perdue après 30 s, le caissier reclique : un seul règlement, le même reçu
+        var stock = new CreditsEnMemoire(5000);
+        var cas = new EncaisserReglementCredit(stock, new SessionsEnMemoire());
+        var cle = Guid.NewGuid();
+        var premier = await cas.ExecuterAsync(3, 2000, "especes", 5, "Caisse 1", null, default, cle);
+        stock.Encaisse = null;
+        var second = await cas.ExecuterAsync(3, 2000, "especes", 5, "Caisse 1", null, default, cle);
+        Assert.Equal(premier.Numero, second.Numero);
+        Assert.Null(stock.Encaisse);                       // rien n'est écrit au second essai
+        Assert.Equal([cle], stock.ClesRecues);
+        // Même clé pour un autre montant : refus (jamais de reçu détourné)
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => cas.ExecuterAsync(3, 1500, "especes", 5, "Caisse 1", null, default, cle));
+        Assert.Contains("RC-000007", e.Message);
+        // Clé vide : refusée
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.ExecuterAsync(3, 100, "especes", 5, "Caisse 1", null, default, Guid.Empty));
     }
 
     private static EnregistrerReglement AvecTresorerie(ReglementsEnMemoire stock, TresorerieEnMemoire tresorerie) =>

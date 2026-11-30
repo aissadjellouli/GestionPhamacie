@@ -32,7 +32,7 @@
 
         <div class="filtres-liste" role="search" aria-label="Filtrer la liste">
             <div class="champ" style="flex: 1 1 260px"><label for="vc-q">N° de vente, patient ou n° d’assuré@(onglet != "attente" ? ", n° de facture Chifa" : "")</label>
-                <input id="vc-q" data-champ="recherche" type="search" autocomplete="off" @bind="recherche" @bind:event="oninput" @bind:after="() => ChargerAsync(1, taille)" /></div>
+                <input id="vc-q" data-champ="recherche" type="search" autocomplete="off" @bind="recherche" @bind:event="oninput" @bind:after="() => frappe.Puis(() => ChargerAsync(1, taille))" /></div>
             @if (onglet is "ventes" or "exclues")
             {
                 @* Un bordereau par centre payeur (D-2) : filtre par centre *@
@@ -249,6 +249,9 @@
 }
 
 @code {
+    // Revue n° 85 : recherche lancée 250 ms après la dernière touche (charte)
+    private readonly Frappe frappe = new();
+
     private string onglet = "attente", recherche = "";
     private PageDto<VenteAttenteVoletDto>? attente;
     private PageDto<VoletAvecEcartDto>? ecarts;

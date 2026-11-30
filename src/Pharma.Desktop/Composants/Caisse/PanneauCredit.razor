@@ -451,14 +451,25 @@
         }
     }
 
+    /// <summary>Clé du règlement en cours d'envoi (revue n° 17) et ce qu'elle couvre (patient, montant, mode, ventes cochées).</summary>
+    private Guid? cleReglement;
+    private string? empreinteReglement;
+
     private async Task EncaisserAsync()
     {
         if (situation is null || enCours) return;   // double clic : un seul envoi
         if (montant <= 0 || montant > situation.Patient.Solde) { erreur = Api.SignalerChamp("montant", $"Montant entre 0,01 et {Libelles.Dinars(situation.Patient.Solde, 2)}."); return; }
         if (mode == "avoir" && montant > soldeAvoir) { erreur = Api.SignalerChamp("montant", $"Avoir insuffisant (solde : {Libelles.Dinars(soldeAvoir, 2)})."); return; }
         enCours = true;
-        var (r, e) = await Api.ReglerCreditAsync(situation.Patient.Id, new ReglementCreditRequete(montant, mode, cochees.ToList()));
+        // Revue n° 17 (script 201) : une clé par règlement, gardée pour tout nouvel essai du MÊME règlement (patient, montant, mode, ventes) :
+        // après une panne, le serveur rend le reçu déjà émis au lieu de régler la dette une seconde fois
+        var empreinte = $"{situation.Patient.Id}|{montant.ToString(System.Globalization.CultureInfo.InvariantCulture)}|{mode}|{string.Join(",", cochees.Order())}";
+        if (cleReglement is null || empreinte != empreinteReglement) (cleReglement, empreinteReglement) = (Guid.NewGuid(), empreinte);
+        var (r, e) = await Api.ReglerCreditAsync(situation.Patient.Id, new ReglementCreditRequete(montant, mode, cochees.ToList(), cleReglement));
         enCours = false;
+        // Réponse reçue (reçu ou refus clair) : le règlement suivant aura sa propre clé ; panne : la clé est gardée
+        if (e is null || (e != ApiClient.Injoignable && e != ApiClient.MessageDelaiDepasse && e != ApiClient.MessageIssueInconnue))
+            (cleReglement, empreinteReglement) = (null, null);
         if (e is not null)
         {
             // Panne ou délai dépassé : le règlement est peut-être enregistré. La dette est relue avant tout nouvel essai (revue : jamais

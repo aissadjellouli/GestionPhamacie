@@ -41,14 +41,29 @@ public interface ICreditsClients
     /// Ventes : ventes à crédit choisies par le patient (087), le montant leur est imputé ; le surplus solde la dette la plus ancienne.
     /// Journal : entrée obligatoire, écrite dans la transaction (Numero du contexte : le n° du reçu).
     /// </remarks>
+    /// <remarks>
+    /// Cle (script 201, revue n° 17) : clé du règlement créée par le poste ; déjà enregistrée (nouvel essai, ou deux envois simultanés) :
+    /// ReglementCreditDejaEnregistreException, rien n'est écrit.
+    /// </remarks>
     Task<string> EncaisserAsync(long patientId, decimal montant, string mode, long sessionCaisseId, long utilisateurId,
-        IReadOnlyList<long>? ventes = null, CancellationToken ct = default, JournalAEcrire? journal = null);
+        IReadOnlyList<long>? ventes = null, CancellationToken ct = default, JournalAEcrire? journal = null, Guid? cle = null);
+    /// <summary>Revue n° 17 (script 201) : règlement déjà enregistré sous cette clé, ou null.</summary>
+    Task<ReglementEnregistre?> ReglementParCleAsync(Guid cle, CancellationToken ct = default) => Task.FromResult<ReglementEnregistre?>(null);
     /// <summary>Remplace la dette (attendue : celle lue avant, sinon refus) ; le relevé inscrit une « correction » avec son motif.</summary>
     Task CorrigerAsync(long patientId, decimal detteAttendue, decimal nouvelleDette, string motif, long utilisateurId, string? poste, CancellationToken ct = default,
         JournalAEcrire? journal = null);
 }
 
 public sealed record RecuCredit(string Numero, string Patient, decimal Montant, string Mode, decimal ResteDu);
+
+/// <summary>Règlement de dette déjà enregistré sous une clé d'idempotence (script 201) : n° du reçu, patient, montant, mode.</summary>
+public sealed record ReglementEnregistre(string Numero, long PatientId, decimal Montant, string Mode);
+
+/// <summary>Revue n° 17 : la clé du règlement est déjà enregistrée (nouvel essai après une panne, ou deux envois simultanés).</summary>
+public sealed class ReglementCreditDejaEnregistreException(Guid cle) : Exception("Règlement de dette déjà enregistré sous cette clé.")
+{
+    public Guid Cle { get; } = cle;
+}
 
 /// <summary>Crédits clients au comptoir (droit caisse.vendre) : liste, situation, remboursement.</summary>
 public sealed class ConsulterCredits(ICreditsClients credits)
@@ -70,9 +85,16 @@ public sealed class ConsulterCredits(ICreditsClients credits)
 /// <summary>Le patient rembourse tout ou partie de sa dette : l'argent entre dans la caisse ouverte du poste.</summary>
 public sealed class EncaisserReglementCredit(ICreditsClients credits, ISessionsCaisse sessions, IAvoirs? avoirs = null, AutorisationCourante? autorisation = null)
 {
+    /// <summary>
+    /// Cle (script 201, revue n° 17) : clé du règlement envoyée par le poste et renvoyée à l'identique à chaque nouvel essai. Déjà
+    /// enregistrée : le reçu existant est rendu, rien n'est écrit (jamais deux règlements de la même dette) ; enregistrée pour un autre
+    /// patient, un autre montant ou un autre mode : refus. Clé vide (Guid.Empty) : refusée.
+    /// </summary>
     public async Task<RecuCredit> ExecuterAsync(long patientId, decimal montant, string? mode, long utilisateurId, string? poste,
-        IReadOnlyList<long>? ventes = null, CancellationToken ct = default)
+        IReadOnlyList<long>? ventes = null, CancellationToken ct = default, Guid? cle = null)
     {
+        if (cle == Guid.Empty) throw new RegleMetierException("Clé du règlement invalide : rechargez la situation du patient.");
+        if (cle is { } k && await credits.ReglementParCleAsync(k, ct) is { } deja) return await RecuDejaEmisAsync(deja, patientId, montant, mode, ct);
         var session = await sessions.SessionDuPosteAsync(PosteCaisse.Exiger(poste), ct)
                       ?? throw new RegleMetierException("Ouvrez la caisse du poste avant d’encaisser un règlement.");
         var s = await credits.SituationAsync(patientId, ct) ?? throw new RegleMetierException("Patient introuvable.");
@@ -86,8 +108,25 @@ public sealed class EncaisserReglementCredit(ICreditsClients credits, ISessionsC
                 // N° de ticket des ventes choisies : le journal les affiche à la place des identifiants (recette 2026-11-15)
                 ["tickets"] = ventes is { Count: > 0 } ? s.Ventes.Where(v => ventes.Contains(v.Id)).Select(v => v.Numero).ToList() : null }, null,
             autorisation?.AutoriseParId);
-        var numero = await credits.EncaisserAsync(patientId, montant, mode!, session.Id, utilisateurId, ventes, ct, journal);
+        string numero;
+        try { numero = await credits.EncaisserAsync(patientId, montant, mode!, session.Id, utilisateurId, ventes, ct, journal, cle); }
+        catch (ReglementCreditDejaEnregistreException e)
+        {
+            // Envoi simultané de la même clé : l'autre requête l'a enregistré pendant celle-ci
+            var enregistre = await credits.ReglementParCleAsync(e.Cle, ct)
+                             ?? throw new RegleMetierException("Ce règlement vient d'être enregistré : rechargez la situation du patient.");
+            return await RecuDejaEmisAsync(enregistre, patientId, montant, mode, ct);
+        }
         return new RecuCredit(numero, s.Patient.Nom, montant, mode!, s.Patient.Solde - montant);
+    }
+
+    /// <summary>Reçu déjà émis sous la même clé : rendu tel quel (reste dû relu) ; autre patient, montant ou mode : refus.</summary>
+    private async Task<RecuCredit> RecuDejaEmisAsync(ReglementEnregistre deja, long patientId, decimal montant, string? mode, CancellationToken ct)
+    {
+        if (deja.PatientId != patientId || deja.Montant != montant || !string.Equals(deja.Mode, mode, StringComparison.Ordinal))
+            throw new RegleMetierException($"Cette clé de règlement a déjà servi au reçu {deja.Numero} (autre patient, montant ou mode) : rechargez la situation du patient.");
+        var s = await credits.SituationAsync(patientId, ct) ?? throw new RegleMetierException("Patient introuvable.");
+        return new RecuCredit(deja.Numero, s.Patient.Nom, deja.Montant, deja.Mode, s.Patient.Solde);
     }
 }
 

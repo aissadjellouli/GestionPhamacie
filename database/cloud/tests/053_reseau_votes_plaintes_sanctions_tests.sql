@@ -81,11 +81,13 @@ BEGIN
     ASSERT (SELECT palier FROM reseau_signalement WHERE officine_id = a AND regle = 'limites') = 'suspension', '2e signalement en 30 jours : suspension';
     ASSERT cloud_reseau_suspendu(a, r), 'recherches suspendues 7 jours dans ce réseau';
     ASSERT pg_temp.messages(a, 'suspension') = 1, 'suspension notifiée';
-    -- 3e (sans réciprocité) : vote d'expulsion ouvert par les paliers, A prévenu
+    -- 3e (plainte confirmée ; script 077 : la recherche sans réciprocité n'est plus signalée) : vote d'expulsion ouvert par les paliers, A prévenu
     UPDATE reseau_cercle SET actif = false WHERE officine_id = a AND cercle = 'sous_reseaux';
     INSERT INTO reseau_consultation (officine_cherche, officine_consultee, cercle, cle, quantite_demandee, resultat, reseau)
     VALUES (a, b, 'sous_reseaux', 'N:Z531', 1, 'indisponible', r);
-    ASSERT (SELECT palier FROM reseau_signalement WHERE officine_id = a AND regle = 'sans_reciprocite') = 'vote', '3e : vote d''expulsion';
+    ASSERT NOT EXISTS (SELECT 1 FROM reseau_signalement WHERE officine_id = a AND regle = 'sans_reciprocite'), '077 : recherche sans partage jamais signalée';
+    PERFORM cloud_reseau_signaler(r, a, 'plainte', 'plainte confirmée (essai)', 1, current_date, NULL);
+    ASSERT (SELECT palier FROM reseau_signalement WHERE officine_id = a AND regle = 'plainte') = 'vote', '3e : vote d''expulsion';
     ASSERT EXISTS (SELECT 1 FROM reseau_vote WHERE vise_officine = a AND statut = 'ouvert' AND origine = 'paliers'), 'vote ouvert';
     ASSERT pg_temp.messages(a, 'vote') = 1, 'vote notifié au membre visé';
 END $$;
@@ -188,7 +190,7 @@ BEGIN
     SELECT b, 'national', 'dz', (SELECT max(version) FROM reseau_charte), id FROM compte_distant WHERE identifiant = 'titulaire.t531';
     PERFORM cloud_reseau_signaler('defaut:national', b, 'limites', 'essai', 1, current_date - 2, NULL);
     PERFORM cloud_reseau_signaler('defaut:national', b, 'essais_quantites', 'essai', 4, current_date - 1, NULL);
-    PERFORM cloud_reseau_signaler('defaut:national', b, 'sans_reciprocite', 'essai', 1, current_date, NULL);
+    PERFORM cloud_reseau_signaler('defaut:national', b, 'plainte', 'essai', 1, current_date, NULL);   -- 077 : « sans_reciprocite » ne compte plus
     SELECT id INTO dos FROM reseau_dossier WHERE officine_id = b AND niveau = 'national' AND statut = 'ouvert';
     ASSERT dos IS NOT NULL AND pg_temp.messages(b, 'dossier') = 1, 'récidive : dossier soumis à l''éditeur';
     BEGIN PERFORM cloud_ecran_editeur_reseau_dossiers(jt, 1, 20); EXCEPTION WHEN insufficient_privilege THEN refuse := true; END;

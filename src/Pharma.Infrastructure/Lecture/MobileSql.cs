@@ -75,7 +75,7 @@ public sealed class MobileSql(NpgsqlDataSource db) : IMobile
 
         await using var lots = db.CreateCommand("""
             SELECT l.id, l.numero_lot, l.date_peremption, l.date_a_verifier, l.quantite_disponible, l.bloque, l.motif_blocage,
-                   f.raison_sociale, COALESCE(v.niveau, 'ok')
+                   f.raison_sociale, v.niveau
             FROM lot l
             JOIN fournisseur f ON f.id = l.fournisseur_id
             -- Filtre par produit dans la vue : le calcul (fenêtre par produit) se limite aux lots de ce produit
@@ -88,7 +88,8 @@ public sealed class MobileSql(NpgsqlDataSource db) : IMobile
         var liste = new List<LotFiche>();
         while (await rl.ReadAsync(ct))
             liste.Add(new LotFiche(rl.GetInt64(0), rl.GetString(1), rl.GetFieldValue<DateOnly>(2), rl.GetBoolean(3), rl.GetInt32(4),
-                rl.GetBoolean(5), Texte(rl, 6), rl.GetString(7), rl.GetString(8)));
+                // Lot bloqué : exclu de v_risque_peremption depuis le script 198, niveau « bloque » (jamais « ok »)
+                rl.GetBoolean(5), Texte(rl, 6), rl.GetString(7), NiveauLot.Calculer(rl.GetBoolean(5), Texte(rl, 8))));
         return fiche with { Lots = liste };
     }
 

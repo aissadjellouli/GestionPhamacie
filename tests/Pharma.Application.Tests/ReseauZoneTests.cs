@@ -153,11 +153,12 @@ public class ReseauZoneTests
 
     [Theory]
     [InlineData("indisponible_rs4", ChercherZone.RefusEnPreparation)]
-    [InlineData("reseau_inconnu", "Ce réseau n’est pas un des vôtres : choisissez-en un dans la liste.")]
-    [InlineData("charte", "La charte des réseaux doit être signée par le titulaire, sur le serveur central, avant toute recherche.")]
-    [InlineData("limite", "Limite de recherches atteinte pour aujourd’hui. Reprise demain, ou contactez directement l’officine.")]
+    [InlineData("reseau_inconnu", "Réseau inconnu : choisissez-en un dans la liste.")]
+    [InlineData("charte", "Charte des réseaux à signer par le titulaire (serveur central).")]
+    [InlineData("limite", "Limite de recherches du jour atteinte : reprise demain.")]
     [InlineData("rafale", "Trop de recherches en peu de temps : patientez une minute.")]
-    [InlineData("produit_exclu", "Ce produit n’est pas partagé dans ce réseau (psychotrope ou produit sensible).")]
+    [InlineData("produit_exclu", "Produit non partagé dans ce réseau (psychotrope ou produit sensible).")]
+    [InlineData("non_membre", RefusReseaux.NonMembreReseau)]
     public async Task Statuts_du_central_traduits_en_messages_clairs(string statut, string message)
     {
         var (cas, _, central, _) = Creer();
@@ -169,9 +170,9 @@ public class ReseauZoneTests
     public void Chaque_statut_du_central_a_un_message_et_ok_n_en_a_pas()
     {
         Assert.Null(ChercherZone.Refus("ok"));
-        foreach (var s in new[] { "indisponible_rs4", "reseau_inconnu", "non_adherent", "charte", "suspendu", "produit_sans_cle", "quantite_invalide", "limite", "rafale", "essais", "produit_exclu" })
+        foreach (var s in new[] { "indisponible_rs4", "reseau_inconnu", "non_membre", "non_adherent", "charte", "suspendu", "produit_sans_cle", "quantite_invalide", "limite", "rafale", "essais", "produit_exclu" })
             Assert.False(string.IsNullOrWhiteSpace(ChercherZone.Refus(s)), s);
-        Assert.Contains("préparation", ChercherZone.Refus("indisponible_rs4"));
+        Assert.Contains("désactivée", ChercherZone.Refus("indisponible_rs4"));
     }
 
     [Fact]

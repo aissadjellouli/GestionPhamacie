@@ -40,9 +40,12 @@
     <Compile Include="..\..\src\Pharma.Desktop\Services\SaisieGardee.cs" Link="Poste\SaisieGardee.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\EnvoiDocumentsDiffere.cs" Link="Poste\EnvoiDocumentsDiffere.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\ExpirationSession.cs" Link="Poste\ExpirationSession.cs" />
+    <Compile Include="..\..\src\Pharma.Desktop\Services\Frappe.cs" Link="Poste\Frappe.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\VigiePoste.cs" Link="Poste\VigiePoste.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\CreationCleAdministrateur.cs" Link="Poste\CreationCleAdministrateur.cs" />
     <!-- Écoute du flux d'événements du serveur (2026-11-29) : lecture des lignes, reprises, ouverture selon la session -->
     <Compile Include="..\..\src\Pharma.Desktop\Services\LectureFlux.cs" Link="Poste\LectureFlux.cs" />
+    <!-- Recherche ailleurs (2026-11-30) : causes qui la grisent, réponse gardée du groupe quand le central est injoignable -->
+    <Compile Include="..\..\src\Pharma.Desktop\Services\RegleReseauAilleurs.cs" Link="Poste\RegleReseauAilleurs.cs" />
   </ItemGroup>
 </Project>

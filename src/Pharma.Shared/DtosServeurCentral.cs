@@ -69,6 +69,13 @@ public sealed record MaximumsCentralDto(IReadOnlyDictionary<string, long> Tables
 {
     /// <summary>Lot S6.5.4 (S6.5-D6 a) : entrée réservée (jamais un nom de table) portant le plus grand n° de ticket reçu de l'officine.</summary>
     public const string CleTicket = "#ticket";
+
+    /// <summary>
+    /// Revue n° 38 (script central 072) : entrée réservée du plus grand n° de document reçu : « #facture-2026 », « #avoir-2026 » (par
+    /// année), « #commande », « #retour », « #recu », « #reglement », « #bon_sortie ». Lue par sync_avancer_numeros (script 196).
+    /// </summary>
+    public static string CleNumero(string compteur, int? annee) =>
+        annee is { } a ? $"#{compteur}-{a.ToString("0000", System.Globalization.CultureInfo.InvariantCulture)}" : $"#{compteur}";
 }
 
 /// <summary>
@@ -375,7 +382,8 @@ public sealed record DemandeReseauGroupeDto(string? NumEnregistrement, string? C
 /// <summary>Une officine du groupe : résultat quantite (Quantite = boîtes utilisables), disponible, indisponible, plafond, limite ou exclu.</summary>
 public sealed record DisponibiliteReseauDto(Guid Officine, string Nom, string? Telephone, string? WilayaCode, string? Commune, string Resultat,
     int? Quantite, DateOnly? PeremptionProche, DateTimeOffset? MajLe);
-/// <summary>Statut : ok, non_adherent (le groupe n'est pas activé ici : réciprocité), produit_sans_cle, quantite_invalide.</summary>
+/// <summary>Statut : ok, non_membre (script 076 : l'officine n'est dans aucun groupe du titulaire), non_adherent (serveur central antérieur au 076),
+/// produit_sans_cle, quantite_invalide.</summary>
 public sealed record ReponseReseauGroupeDto(string Statut, List<DisponibiliteReseauDto> Officines);
 /// <summary>Consultation du stock de cette officine par une autre (Officine : nommée dans le groupe du titulaire).</summary>
 public sealed record ConsultationReseauDto(DateTimeOffset Le, string? Officine, string Cercle, string Cle, int QuantiteDemandee, string Resultat);
@@ -397,10 +405,12 @@ public sealed record ReseauDefautPosteDto(string Niveau, string Libelle);
 /// <summary>Réseau d'entraide dont l'officine est membre : intitulé, public ou privé, nombre de membres, demandes d'entrée et votes en attente ; jamais de nom de membre.</summary>
 public sealed record ReseauEntraidePosteDto(string Intitule, bool Prive, int Membres, int DemandesEnAttente, int VotesEnAttente);
 /// <summary>API centrale, GET /api/v1/reseau/mes-reseaux : réseaux de l'officine du certificat (lecture seule). CharteVersion : version courante ;
-/// CharteSigneeVersion : dernière version signée par l'officine ; groupe : confirmation de l'officine et des autres officines du titulaire.</summary>
+/// CharteSigneeVersion : dernière version signée par l'officine ; groupe : confirmation de l'officine et des autres officines du titulaire.
+/// CharteValable (script central 078) : la signature vaut pour la version courante (même antérieure, si la version courante ne fait que
+/// retirer des obligations) ; null : central antérieur.</summary>
 public sealed record ReponseMesReseauxDto(int? CharteVersion, int? CharteSigneeVersion, bool GroupeConfirme, int AutresOfficines, int AutresConfirmees,
     int DemandesEnAttente, int VotesEnAttente, List<ReseauDefautPosteDto> Defaut, List<ReseauEntraidePosteDto> Entraide,
-    List<ReseauPosteDto>? Reseaux = null);
+    List<ReseauPosteDto>? Reseaux = null, bool? CharteValable = null);
 
 // ---- Départ d'un réseau depuis le poste (script central 066) ----
 /// <summary>API centrale, POST /api/v1/reseau/quitter : réseau (« defaut:national|region|wilaya|daira|commune » ou « entraide:&lt;uuid&gt; ») et
@@ -419,12 +429,15 @@ public sealed record DemandeReseauZoneDto(string Reseau, string? NumEnregistreme
 /// Zone : niveau commun avec l'officine qui cherche (commune, daira, wilaya, region, national) ; DistanceKm : entre les centres des communes, si connue.</summary>
 public sealed record OfficineZoneDto(string Nom, string? Telephone, string? Adresse, string? WilayaCode, string? Commune, string Zone, decimal? DistanceKm, DateTimeOffset? MajLe);
 /// <summary>Statut : ok (Officines peut être vide : personne ne peut fournir), indisponible_rs4 (interrupteur de l'éditeur faux : rien n'est lu),
-/// reseau_inconnu, non_adherent, charte, suspendu, produit_sans_cle, quantite_invalide, limite, rafale, essais, produit_exclu.</summary>
+/// reseau_inconnu, non_membre (script 076 : l'officine n'est pas membre du réseau), non_adherent (central antérieur au 076), charte, suspendu,
+/// produit_sans_cle, quantite_invalide, limite, rafale, essais, produit_exclu.</summary>
 public sealed record ReponseReseauZoneDto(string Statut, List<OfficineZoneDto> Officines);
-/// <summary>Réseau dans lequel l'officine peut chercher : clé (« defaut:commune », « entraide:&lt;uuid&gt; »), libellé, Pret (cercle activé et charte signée).</summary>
+/// <summary>Réseau dans lequel l'officine peut chercher : clé (« defaut:commune », « entraide:&lt;uuid&gt; »), libellé, Pret (charte signée ; avant le
+/// script central 076 : cercle activé aussi).</summary>
 public sealed record ReseauRechercheDto(string Reseau, string Libelle, bool Pret);
-/// <summary>API centrale, GET /api/v1/reseau/zone/etat : interrupteur « RS4 activé » ; Reseaux vide quand il est faux.</summary>
-public sealed record EtatReseauZoneDto(bool Actif, List<ReseauRechercheDto> Reseaux);
+/// <summary>API centrale, GET /api/v1/reseau/zone/etat : interrupteur « RS4 activé » ; Reseaux vide quand il est faux. Membre (script 076) : l'officine
+/// est membre d'au moins un réseau (groupe du titulaire, réseau par défaut, réseau d'entraide), même interrupteur faux ; null : central antérieur.</summary>
+public sealed record EtatReseauZoneDto(bool Actif, List<ReseauRechercheDto> Reseaux, bool? Membre = null);
 
 // ---- Recherche en cascade dans tous les réseaux (« go cascade », script central 067) ----
 /// <summary>API centrale, POST /api/v1/reseau/cascade : produit (n° d'enregistrement et code-barres de l'officine qui cherche), quantité (1 à 999 ;
@@ -437,7 +450,8 @@ public sealed record OfficineCascadeDto(string Niveau, string? Reseau, string? L
     string? Commune, decimal? DistanceKm, string Resultat, int? Quantite, DateOnly? PeremptionProche, DateTimeOffset? MajLe);
 /// <summary>Niveau non interrogé et sa raison (non_membre, non_adherent, suspendu, charte, indisponible_rs4, quantite, limite, rafale, essais).</summary>
 public sealed record NiveauSauteDto(string Niveau, string? Reseau, string? Libelle, string Raison);
-/// <summary>Statut : ok, produit_sans_cle, quantite_invalide, lieu_invalide, precedente_inconnue. RechercheId : à renvoyer pour « Élargir ».</summary>
+/// <summary>Statut : ok, non_membre (script 076 : membre d'aucun réseau), produit_sans_cle, quantite_invalide, lieu_invalide, precedente_inconnue.
+/// RechercheId : à renvoyer pour « Élargir ».</summary>
 public sealed record ReponseReseauCascadeDto(string Statut, Guid? RechercheId, List<OfficineCascadeDto> Officines, List<NiveauSauteDto> Sautes);
 
 // ---- Référentiels proposés par le serveur central (lot RS3d, script local 183, central 051) ----

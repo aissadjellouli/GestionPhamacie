@@ -154,7 +154,8 @@ BEGIN
     DELETE FROM reseau_defaut_adhesion WHERE officine_id = 'a0000000-0000-0000-0000-000000000671' AND niveau = 'commune';
     UPDATE reseau_cercle SET actif = false WHERE officine_id = 'a0000000-0000-0000-0000-000000000671' AND cercle = 'sous_reseaux';
     SELECT string_agg(x.niveau || '=' || x.raison, ',' ORDER BY x.niveau) INTO sauts FROM cloud_poste_reseau_cascade(c, 'T67', NULL, 2, NULL, NULL, NULL) x WHERE x.statut = 'saute';
-    ASSERT sauts = 'commune=non_membre,entraide=non_adherent', format('sautés : %s', sauts);
+    -- Script 076 : le cercle des réseaux privés désactivé chez A ne fait plus sauter son réseau privé (seule l'appartenance compte)
+    ASSERT sauts = 'commune=non_membre', format('sautés : %s', sauts);
     -- Réseaux sautés : D et E (Kouba) sont alors interrogées au niveau daïra, jamais deux fois
     ASSERT (SELECT count(*) FROM cloud_poste_reseau_cascade(c, 'T67', NULL, 2, NULL, NULL, NULL) x WHERE x.statut = 'ok' AND x.nom = 'Pharmacie E') = 1, 'E une seule fois';
 END $$;

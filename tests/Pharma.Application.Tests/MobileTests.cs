@@ -170,4 +170,15 @@ public class RemettreScansTests
         await Assert.ThrowsAsync<DroitRefuseException>(() =>
             new RemettreScansEnAttente(m, new DroitsFactices("caisse.vendre")).ExecuterAsync([4], 3));
     }
+    [Theory]
+    [InlineData(true, null, "bloque")]
+    [InlineData(true, "perime", "bloque")]
+    [InlineData(false, null, "ok")]
+    [InlineData(false, "", "ok")]
+    [InlineData(false, "orange", "orange")]
+    public void Lot_bloque_affiche_bloque_et_jamais_ok(bool bloque, string? niveauVue, string attendu)
+    {
+        // Décision du titulaire du 2026-11-30 : un lot bloqué est exclu de v_risque_peremption (script 198) ; la page mobile affiche « bloqué »
+        Assert.Equal(attendu, NiveauLot.Calculer(bloque, niveauVue));
+    }
 }

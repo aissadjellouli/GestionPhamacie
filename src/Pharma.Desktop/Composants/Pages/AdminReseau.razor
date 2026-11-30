@@ -652,6 +652,8 @@
 
     private static string EtatCharte(MesReseauxDto m) =>
         m.CharteVersion is not { } v ? "Charte : aucune version publiée"
+        // Script central 078 : une signature d'une version antérieure reste valable quand la version courante ne fait que retirer des obligations
+        : m.CharteSignee && m.CharteSigneeVersion is { } sv && sv != v ? $"Charte version {v} : signée (version {sv}, toujours valable)"
         : m.CharteSignee ? $"Charte version {v} : signée"
         : m.CharteSigneeVersion is { } s ? $"Charte version {v} : non signée (dernière signée : version {s})"
         : $"Charte version {v} : non signée";

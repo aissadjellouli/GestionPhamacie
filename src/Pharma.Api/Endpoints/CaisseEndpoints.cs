@@ -211,7 +211,8 @@ internal static class CaisseEndpoints
 
         caisse.MapPost("/attente", async (MiseEnAttenteRequete req, GererVentesEnAttente gerer, ClaimsPrincipal user, HttpRequest requete, CancellationToken ct) =>
                 Results.Ok(new IdentifiantDto(await gerer.MettreEnAttenteAsync(requete.Poste(), user.UtilisateurId(), req.Libelle, req.Lignes, req.Total, req.Contenu, ct,
-                    req.MotifCode, req.MotifTexte, req.ProduitsDus?.Select(d => new ProduitDu(d.ProduitId, d.Nom, d.Quantite)).ToList(), req.RepriseDe))))
+                    req.MotifCode, req.MotifTexte, req.ProduitsDus?.Select(d => new ProduitDu(d.ProduitId, d.Nom, d.Quantite)).ToList(), req.RepriseDe,
+                    req.CleIdempotence))))
            .ExigerPermission(Permissions.CaisseVendre);
 
         // Reprise (script 176) : la vente est réservée au poste et disparaît de la liste de tous les postes

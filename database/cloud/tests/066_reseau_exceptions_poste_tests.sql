@@ -30,9 +30,8 @@ DO $$ BEGIN
             WHERE p.proname IN ('cloud_poste_reseau_liste', 'cloud_poste_reseau_quitter', 'cloud_reseau_reglage', 'cloud_reseau_actif', 'cloud_reseau_exception_change')), 'search_path fixé';
     -- Les recherches et les faits vérifiables utilisent le réglage effectif (plus jamais la seule catégorie)
     ASSERT pg_get_functiondef('cloud_poste_reseau_zone(text, text, text, text, integer)'::regprocedure) LIKE '%cloud_reseau_reglage%', 'recherche : réglage effectif';
-    ASSERT pg_get_functiondef('cloud_poste_reseau_rs4_etat(text)'::regprocedure) LIKE '%cloud_reseau_actif%', 'état : actif effectif';
-    ASSERT pg_get_functiondef('cloud_reseau_faits(uuid, text)'::regprocedure) LIKE '%cloud_reseau_actif%', 'faits : actif effectif';
-    ASSERT pg_get_functiondef('cloud_reseau_faits_plainte(uuid, text)'::regprocedure) LIKE '%cloud_reseau_actif%', 'faits de plainte : actif effectif';
+    -- Script 076 : « prêt » ne dépend plus du partage de l'officine qui cherche (cloud_poste_reseau_rs4_etat sans cloud_reseau_actif)
+    -- Script 077 : faits sans « sans réciprocité » (cloud_reseau_faits et cloud_reseau_faits_plainte ne lisent plus le réglage effectif)
 END $$;
 
 -- Aides : une exception « arrivée par la synchronisation » (miroir de l'officine, cloisonné), et sa suppression
@@ -187,8 +186,8 @@ BEGIN
     -- L'officine qui cherche : exception « désactivé » = non adhérente à ce réseau, bien que sa catégorie soit active
     PERFORM pg_temp.exc(a, 'defaut:national', false, NULL, NULL, NULL, NULL, NULL);
     PERFORM set_config('app.officine_id', a::text, true);
-    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ca, 'defaut:national', 'T66A', NULL, 2)) = 'non_adherent', 'A : désactivée pour ce réseau';
-    ASSERT (SELECT pret FROM cloud_poste_reseau_rs4_etat(ca) WHERE reseau = 'defaut:national') = false, 'état : A n''est pas prête pour le réseau national';
+    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(ca, 'defaut:national', 'T66A', NULL, 2) LIMIT 1) <> 'non_adherent', 'A : désactivée pour ce réseau, cherche quand même (076)';
+    ASSERT (SELECT pret FROM cloud_poste_reseau_rs4_etat(ca) WHERE reseau = 'defaut:national') = true, 'état : A prête malgré son partage désactivé (076)';
     ASSERT (SELECT pret FROM cloud_poste_reseau_rs4_etat(ca) WHERE reseau = 'defaut:wilaya') = true, 'état : l''exception ne touche que son réseau';
     PERFORM pg_temp.sans_exc(a, 'defaut:national');
     PERFORM set_config('app.officine_id', a::text, true);
@@ -203,9 +202,11 @@ BEGIN
     ASSERT NOT EXISTS (SELECT 1 FROM reseau_signalement WHERE officine_id = d), 'aucun signalement injuste contre D';
     PERFORM pg_temp.sans_exc(d, 'defaut:national');
     PERFORM set_config('app.officine_id', d::text, true);
-    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(cd, 'defaut:national', 'T66A', NULL, 2)) = 'non_adherent', 'D sans exception : non adhérente';
-    ASSERT (SELECT sans_reciprocite FROM cloud_reseau_faits(d, 'defaut:national')) > 0, 'faits : sans exception, ses recherches du jour sont sans réciprocité';
-    ASSERT (SELECT reel_sans FROM cloud_reseau_faits_plainte(d, 'defaut:national')) > 0, 'faits de plainte : sans réciprocité sans l''exception';
+    ASSERT (SELECT statut FROM cloud_poste_reseau_zone(cd, 'defaut:national', 'T66A', NULL, 2) LIMIT 1) <> 'non_adherent', 'D sans exception : ne partage pas, cherche quand même (076)';
+    -- Scripts 076 et 077 : la recherche de D (membre sans partage) est permise et n'est plus signalée « sans réciprocité »
+    ASSERT NOT EXISTS (SELECT 1 FROM reseau_signalement WHERE officine_id = d), 'sans exception : D jamais signalée (077)';
+    ASSERT (SELECT sans_reciprocite FROM cloud_reseau_faits(d, 'defaut:national')) = 0, 'faits : « sans réciprocité » retiré (077)';
+    ASSERT (SELECT reel_sans FROM cloud_reseau_faits_plainte(d, 'defaut:national')) = 0, 'faits de plainte : « sans réciprocité » retiré (077)';
 
     -- Limite de recherches d'une exception : comptée réseau par réseau (B interrogée plusieurs fois dans le réseau national sans effet)
     PERFORM pg_temp.exc(b, 'defaut:wilaya', NULL, NULL, NULL, NULL, NULL, 1);

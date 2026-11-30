@@ -49,7 +49,9 @@ BEGIN
     ASSERT NOT parapharmacie_certaine(NULL, NULL, 'libre', false, NULL, 'zzpsycho154 gouttes'), 'substance surveillée dans le nom : jamais';
 END $$;
 
--- 2. Rattrapage : rejeu du script (deux fois : le second n'a plus rien à faire)
+-- 2. Rattrapage : fait au PREMIER passage du script seulement (revue de code du 2026-11-30, n° 76). La catégorie existe déjà dans cette
+--    base : le rejeu (toute mise à jour rejoue la suite depuis 001) ne reclasse plus aucun produit, même s'il remplit la règle stricte
+--    (un produit remis en « médicament » par le titulaire le reste). La règle elle-même est contrôlée au § 1.
 \ir ../migration/154_parapharmacie_catalogue.sql
 \ir ../migration/154_parapharmacie_catalogue.sql
 
@@ -58,8 +60,11 @@ BEGIN
     ASSERT (SELECT count(*) FROM categorie_produit WHERE code = 'parapharmacie' AND NOT medicament AND actif) = 1,
         'catégorie « parapharmacie » présente une fois, non médicament';
     ASSERT (SELECT libelle FROM categorie_produit WHERE code = 'parapharmacie') = 'Parapharmacie (à préciser)', 'libellé';
-    ASSERT (SELECT categorie FROM produit WHERE nom_commercial = 'ZZ154 Crème certaine') = 'parapharmacie', 'règle remplie : rattrapé';
-    ASSERT (SELECT categorie FROM produit WHERE nom_commercial = 'ZZ154 Gel hors nomenclature') = 'parapharmacie', 'n° absent : rattrapé';
+    ASSERT (SELECT categorie FROM produit WHERE nom_commercial = 'ZZ154 Crème certaine') = 'medicament', 'rejeu : choix du titulaire gardé (revue n° 76)';
+    ASSERT (SELECT categorie FROM produit WHERE nom_commercial = 'ZZ154 Gel hors nomenclature') = 'medicament', 'rejeu : choix du titulaire gardé (revue n° 76)';
+    ASSERT (SELECT bool_and(parapharmacie_certaine(p.num_enregistrement, p.dci_id, p.classe, p.remboursable, p.tarif_reference, p.nom_commercial))
+            FROM produit p WHERE p.nom_commercial IN ('ZZ154 Crème certaine', 'ZZ154 Gel hors nomenclature')), 'ils remplissent pourtant la règle stricte';
+    ASSERT coalesce(current_setting('pharma.rattrapage_154', true), '') = '', 'repère de première exécution effacé en fin de script';
     ASSERT (SELECT count(*) FROM produit WHERE nom_commercial IN ('ZZ154 Produit nomenclature', 'ZZ154 ZZPSYCHO154 sirop', 'ZZ154 Psychotrope',
             'ZZ154 Liste I', 'ZZ154 Remboursable', 'ZZ154 Avec tarif', 'ZZ154 Avec DCI') AND categorie = 'medicament') = 7,
         'nomenclature, substance surveillée, psychotrope, liste I, remboursable, tarif, DCI : restés médicaments';

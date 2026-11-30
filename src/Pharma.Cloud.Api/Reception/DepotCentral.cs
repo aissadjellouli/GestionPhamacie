@@ -136,6 +136,18 @@ public sealed class DepotCentral(NpgsqlDataSource db, Microsoft.Extensions.Loggi
         // (une officine antérieure l'ignore : seuls les noms de table valides sont retenus pour l'avance des séquences)
         await using (var ticket = new NpgsqlCommand("SELECT cloud_dernier_ticket()", cnx, tx) { CommandTimeout = 120 })
             if (await ticket.ExecuteScalarAsync(ct) is long t && t > 0) maximums[MaximumsCentralDto.CleTicket] = t;
+        // Revue n° 38 (script 072) : plus grands n° de documents (factures et avoirs par année, C-, R-, RC-, RG-, BS-), sous des entrées
+        // réservées ; base centrale sans le script 072 : rien (jamais d'erreur sur la route, l'officine n'avance alors que ses id et tickets)
+        bool numeros;
+        await using (var existe = new NpgsqlCommand("SELECT to_regprocedure('public.cloud_derniers_numeros()') IS NOT NULL", cnx, tx))
+            numeros = await existe.ExecuteScalarAsync(ct) is true;
+        if (numeros)
+        {
+            await using var cmd2 = new NpgsqlCommand("SELECT compteur, annee, maximum FROM cloud_derniers_numeros()", cnx, tx) { CommandTimeout = 120 };
+            await using var r = await cmd2.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                if (r.GetInt64(2) > 0) maximums[MaximumsCentralDto.CleNumero(r.GetString(0), r.IsDBNull(1) ? null : r.GetInt32(1))] = r.GetInt64(2);
+        }
         await tx.CommitAsync(ct);
         return maximums;
     }

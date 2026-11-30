@@ -105,8 +105,12 @@
     private int Partie => Lecture is { } l && LectureTable.Valeur(l, "partie") is int p ? p : 1;
     private int Parties => Lecture is { } l && LectureTable.Valeur(l, "parties") is int p ? p : 1;
     private bool LectureComplete => Lecture is { } l && LectureTable.Valeur(l, "lecture_complete") is true;
-    private string SousTitre => Signee is { } le
-        ? $"Version {Version} : signée pour cette officine le {Rubriques.Afficher("signee_le", le)}."
+    // Script central 078 : signature d'une version antérieure encore valable (la version courante ne fait que retirer des obligations)
+    private object? VersionSignee => Ligne is { } l ? Table.Valeur(l, "version_signee") : null;
+    private string SousTitre => Signee is { } le && VersionSignee is int vs && !Equals(vs, Version)
+        ? $"Version {Version} : la signature de la version {vs} pour cette officine (le {Rubriques.Afficher("signee_le", le)}) reste valable ; aucune nouvelle signature n'est demandée."
+        : Signee is { } le2
+        ? $"Version {Version} : signée pour cette officine le {Rubriques.Afficher("signee_le", le2)}."
         : $"Version {Version} : à lire en entier, partie par partie, puis à signer pour cette officine avant d'entrer dans un réseau.";
     private IEnumerable<string> Paragraphes => (Lecture is { } l ? LectureTable.Valeur(l, "texte") as string ?? "" : "")
         .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

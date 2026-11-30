@@ -13,6 +13,15 @@
 SET client_encoding = 'UTF8';
 BEGIN;
 
+-- Depuis le script 073, journal_registre_psychotrope n'est plus purgé (catalogue) : ce test du mécanisme du 070 le remet en purge,
+-- dans sa transaction annulée
+DO $$
+BEGIN
+    IF to_regclass('public.cloud_conservation_miroir') IS NOT NULL THEN
+        UPDATE cloud_conservation_miroir SET regle = 'journal' WHERE nom_table = 'journal_registre_psychotrope';
+    END IF;
+END $$;
+
 -- ---- Outils du test (schéma temporaire, annulés avec la transaction) ----
 -- Lignes d'un lot pour journal_vente : chaîne « officine », rangs 1..n aux dates données, empreintes calculées comme au central (012)
 CREATE FUNCTION pg_temp.t070_vente(p_dates timestamptz[], p_ventes int[], p_premier_n bigint) RETURNS jsonb

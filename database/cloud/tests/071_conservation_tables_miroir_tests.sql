@@ -14,6 +14,21 @@
 SET client_encoding = 'UTF8';
 BEGIN;
 
+-- Depuis le script 073 (paiements sans vente, remises, ruptures purgés ; registre gardé) : ce test du mécanisme du 071 remet les
+-- règles du 071, dans sa transaction annulée (le 073 a ses propres tests)
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.cloud_conservation_miroir') AND attname = 'ordre_sans_mere' AND NOT attisdropped) THEN
+        UPDATE cloud_conservation_miroir SET ordre_sans_mere = NULL, colonne_date = NULL WHERE nom_table = 'paiement';
+        UPDATE cloud_conservation_miroir SET regle = 'a_verifier', ordre = NULL, colonne_date = NULL WHERE nom_table IN ('remise_automatique', 'rupture_grossiste');
+        UPDATE cloud_conservation_miroir SET regle = 'mere', ordre = 230, colonne_date = 'cree_le' WHERE nom_table = 'registre_psychotrope';
+        UPDATE cloud_conservation_miroir SET regle = 'mere', ordre = 240, colonne_date = 'cree_le' WHERE nom_table = 'forcage_alerte_psychotrope';
+        UPDATE cloud_conservation_miroir SET regle = 'fille', mere = 'registre_psychotrope', lien = 'registre_id' WHERE nom_table = 'annulation_registre';
+        UPDATE cloud_conservation_miroir SET regle = 'journal' WHERE nom_table = 'journal_registre_psychotrope';
+        PERFORM cloud_conservation_miroir_appliquer();
+    END IF;
+END $$;
+
 -- ---- Outils du test (schéma temporaire, annulés avec la transaction) ----
 CREATE TEMP SEQUENCE t071_n;
 -- Ligne d'une table miroir écrite par le propriétaire pour l'officine courante

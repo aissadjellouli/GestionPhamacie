@@ -133,4 +133,30 @@ public class ReseauVotesEcransTests
         Assert.DoesNotContain("b.choix", votes);
         Assert.Contains("dossiers-reseau", File.ReadAllText(Path.Combine(racine, "Composants", "Mise", "MiseEnPage.razor")));
     }
+
+    [Fact]
+    public void Votes_lisibles_objet_demandeur_masque_pour_une_expulsion_et_faits()
+    {
+        // Script central 074 (décisions du titulaire du 2026-11-30) : la base écrit l'objet, le demandeur et les faits ; pour une expulsion,
+        // le demandeur n'est jamais transmis à l'écran (filtré dans la fonction, pas seulement à l'affichage)
+        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "074_reseau_votes_objet_demandeur.sql"));
+        var votes = sql[sql.IndexOf("CREATE FUNCTION cloud_ecran_titulaire_reseau_votes", StringComparison.Ordinal)..];
+        votes = votes[..votes.IndexOf("END $$;", StringComparison.Ordinal)];
+        Assert.Contains("WHEN x.objet = 'expulsion' THEN 'Un membre du réseau'", votes);
+        Assert.True(votes.IndexOf("WHEN x.objet = 'expulsion' THEN 'Un membre du réseau'", StringComparison.Ordinal)
+                    < votes.IndexOf("cloud_reseau_officine_nom_wilaya(x.demande_officine)", StringComparison.Ordinal), "masque avant le nom du demandeur");
+        Assert.DoesNotContain("reseau_vote_decompte", votes);
+        foreach (var texte in new[] { "Renommer le réseau « %s » en « %s »", "Rendre le réseau privé", "Rendre le réseau public", "'Exclure '", "'votre officine'",
+                                      "Automatique (paliers de signalements)", "'Votre officine'" })
+            Assert.Contains(texte, votes);
+        var page = File.ReadAllText(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants", "Pages", "EntraideVotes.razor"));
+        Assert.Contains("<th scope=\"col\">Demandé par</th>", page);
+        Assert.Contains("\"objet_libelle\"", page);
+        Assert.Contains("\"demandeur\"", page);
+        Assert.Contains("\"faits\"", page);
+        Assert.Contains("\"motif_vote\"", page);
+        Assert.DoesNotContain("demande_officine", page);
+        // Liste « Voter » : même libellé que le tableau
+        Assert.Contains("$\"{Votes.Valeur(l, \"intitule\")} · {Objet(l)}\"", page);
+    }
 }

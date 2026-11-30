@@ -26,7 +26,7 @@ public class PacksOffreRoutesTests
         ["SecondServeurEndpoints.cs"] = ("Continuite", 1),
         ["SynchronisationEndpoints.cs"] = ("MultiOfficines", 9),    // statut et ordres déjà reçus restent (décision 3) ; réglages : désactiver permis sans G (2026-11-27), activer refusé dans la route
         ["OrdonnancesEndpoints.cs"] = ("Comptoir", 2),
-        ["ReseauEndpoints.cs"] = ("MultiOfficines", 16),            // réseau d'officines (RS1, 2026-11-29) : le partage passe par le serveur central ; 10 = + lecture et confirmation du groupe (script central 060), « Mes réseaux » (061), état et recherche dans les réseaux (RS4, 062, désactivée par l'interrupteur de l'éditeur) ; 14 = + exceptions de réglage par réseau (script 192 : lecture, enregistrement, retour à la catégorie) et départ d'un réseau depuis le poste (script central 066) ; 16 = + recherche en cascade et lieux du référentiel (script central 067)
+        ["ReseauEndpoints.cs"] = ("MultiOfficines", 19),            // réseau d'officines (RS1, 2026-11-29) : le partage passe par le serveur central ; 10 = + lecture et confirmation du groupe (script central 060), « Mes réseaux » (061), état et recherche dans les réseaux (RS4, 062, désactivée par l'interrupteur de l'éditeur) ; 14 = + exceptions de réglage par réseau (script 192 : lecture, enregistrement, retour à la catégorie) et départ d'un réseau depuis le poste (script central 066) ; 16 = + recherche en cascade et lieux du référentiel (script central 067) ; 18 = + reprises de recherches refusées pour indisponibilité et leur fermeture (2026-11-30)
     };
 
     [Fact]

@@ -359,11 +359,19 @@
                                                 </span>
                                                 <span class="alerte-rupture">Rupture de stock</span>
                                             </div>
-                                            @if (zoneDispo)
+                                            @if (zoneDispo && zoneMessage is null)
                                             {
                                                 @* Lot RS4 : orientation du patient, seulement si l'éditeur a activé la recherche dans les réseaux *@
                                                 <button type="button" class="lien-bouton" data-champ="disponible_ailleurs" title="Chercher ce produit dans vos réseaux d’officines (réponse oui/non)"
                                                         @onclick="() => Orienter(p.Id, p.NomCommercial)">Disponible ailleurs</button>
+                                            }
+                                            else if (zoneDispo)
+                                            {
+                                                @* 2026-11-30 : recherche ailleurs impossible (synchronisation, central injoignable, membre d'aucun réseau) : lien grisé et cause en une ligne *@
+                                                <span style="display: inline-flex; gap: 8px; align-items: baseline; flex-wrap: wrap">
+                                                    <button type="button" class="lien-bouton" data-champ="disponible_ailleurs" disabled title="@zoneMessage">Disponible ailleurs</button>
+                                                    <span class="message-reseau" data-champ="message_reseau">@zoneMessage</span>
+                                                </span>
                                             }
                                             @if (c.Remplacant is { } r)
                                             {
@@ -1867,7 +1875,10 @@
 
     // Lot RS4 (script central 062) : lien « Disponible ailleurs » sur un produit en rupture, seulement si l'éditeur a activé la recherche dans
     // les réseaux (interrupteur central), que l'offre inclut le pack G et que le droit « reseau.consulter » est accordé. Sans réponse : caché.
+    // 2026-11-30 : recherche impossible (synchronisation non activée, central injoignable, membre d'aucun réseau selon le central) : lien grisé,
+    // message court à côté (zoneMessage). État lu en arrière-plan : la vente n'attend jamais ; relu au signal « reseau_dispo ».
     private bool zoneDispo;
+    private string? zoneMessage;
 
     private async Task ChargerZoneAsync()
     {
@@ -1877,7 +1888,7 @@
             await Offre.ChargerAsync();
             if (!Offre.Inclus("G")) return;
             var (etat, _) = await Api.EtatZoneAsync();
-            zoneDispo = etat is { Disponible: true, Actif: true } && etat.Reseaux.Any(x => x.Pret);
+            (zoneDispo, zoneMessage) = RegleReseauAilleurs.Lien(etat);
             await InvokeAsync(StateHasChanged);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
@@ -3942,6 +3953,7 @@
     /// </summary>
     private void SurSignalServeur(string sorte)
     {
+        if (sorte == "reseau_dispo") { _ = ChargerZoneAsync(); return; }
         if (sorte is not ("attentes" or "dispo") || !Session.A("caisse.vendre")) return;
         if (Interlocked.Exchange(ref signalServeurEnCours, 1) == 1) return;
         _ = Task.Run(async () =>
@@ -4018,9 +4030,19 @@
         var panier = PanierActuel();
         var libelle = (patient is { } p ? $"{p.Nom} {p.Prenom}".Trim() : $"Vente de {DateTime.Now:HH:mm}") + precision;
         var total = apercu?.MontantTotal ?? lignes.Sum(l => l.Prix * l.Quantite);
+        var contenu = System.Text.Json.JsonSerializer.Serialize(panier);
+        // Revue n° 17 (script 201) : même panier (même contenu, même vente reprise) = même clé, à chaque nouvel essai (réponse perdue,
+        // « Réessayer », changement d'utilisateur) : le serveur rend la vente en attente déjà enregistrée au lieu d'en créer une seconde.
+        // Panier modifié : nouvelle clé (rien de la saisie n'est perdu)
+        var empreinte = $"{repriseAttenteId}|{contenu}";
+        if (cleAttente is null || empreinte != empreinteAttente) (cleAttente, empreinteAttente) = (Guid.NewGuid(), empreinte);
         // Vente reprise (script 176) : remise en attente sur la même vente (nom et heure d'origine gardés par le serveur)
-        return new MiseEnAttenteRequete(libelle, lignes.Count, total, System.Text.Json.JsonSerializer.Serialize(panier), RepriseDe: repriseAttenteId);
+        return new MiseEnAttenteRequete(libelle, lignes.Count, total, contenu, RepriseDe: repriseAttenteId, CleIdempotence: cleAttente);
     }
+
+    /// <summary>Clé de la mise en attente du panier affiché (revue n° 17) et le contenu qu'elle couvre.</summary>
+    private Guid? cleAttente;
+    private string? empreinteAttente;
 
     /// <summary>Contenu complet du panier, tel que gardé par une mise en attente (lignes, tiers payant, ordonnance, volet, remises…).</summary>
     private PanierAttenteDto PanierActuel()
@@ -4196,6 +4218,7 @@
         repriseAttenteId = null;   // panier vidé après un encaissement ou une mise en attente : plus de vente reprise ouverte
         cleEncaissement = Guid.NewGuid();
         cleEnDoute = false;
+        (cleAttente, empreinteAttente) = (null, null);   // revue n° 17 : le panier suivant aura sa propre clé de mise en attente
         focaliserScan = true;   // le curseur ne reste jamais dans « Montant reçu » : le scan du client suivant va dans la recherche
         (apercu, erreur, montantRecu, remisePct, remiseAdditionnee) = (null, null, null, 0, false);
         erreurRemise = null;

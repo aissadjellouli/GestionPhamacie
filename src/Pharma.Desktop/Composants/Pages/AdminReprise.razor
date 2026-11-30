@@ -44,7 +44,7 @@
                     <div class="reprise-colonne">
                         <div class="filtres-liste" role="search" aria-label="Filtrer les rapports de reprise">
                             <div class="champ" style="flex: 1 1 200px"><label for="rr-texte">Logiciel ou compte</label>
-                                <input id="rr-texte" data-champ="recherche" type="search" autocomplete="off" @bind="fRapport" @bind:event="oninput" @bind:after="() => ChargerRapportsAsync(1, tailleRapports)" /></div>
+                                <input id="rr-texte" data-champ="recherche" type="search" autocomplete="off" @bind="fRapport" @bind:event="oninput" @bind:after="() => frappe.Puis(() => ChargerRapportsAsync(1, tailleRapports))" /></div>
                             @if (fRapport != "") { <button type="button" class="btn" @onclick="ToutAfficherRapportsAsync">Tout afficher</button> }
                         </div>
                         <section class="tableau-cadre" aria-label="Rapports de reprise" data-hauteur-min="160">
@@ -593,6 +593,9 @@
 <FenetreValidationSuperAdmin Demande="validation" Fermee="() => validation = null" />
 
 @code {
+    // Revue n° 85 : recherche lancée 250 ms après la dernière touche (charte)
+    private readonly Frappe frappe = new();
+
     // Listes paginées et filtrées à l'écran (règle des listes). Pas de « ← Retour » : l'écran n'est jamais rouvert
     // (HistoriqueNavigation.JamaisRouverts), pages et filtres repartent à zéro à chaque arrivée.
     private int pageSessions = 1, tailleSessions = Pagination.TailleParDefaut, pageAnomalies = 1, tailleAnomalies = Pagination.TailleParDefaut;

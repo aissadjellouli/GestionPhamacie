@@ -364,6 +364,9 @@ public static class DependencyInjection
         // Recherche en cascade dans tous les réseaux (« go cascade », script central 067) et lieux du référentiel pour le lieu préféré du patient
         services.AddScoped<Reseau.ChercherCascade>();
         services.AddScoped<Reseau.RechercherLieux>();
+        // Retour du service (2026-11-30) : recherches refusées pour indisponibilité gardées jusqu'à la fin de la journée, essai léger du central
+        services.AddSingleton<Reseau.DemandesReseauEnAttente>();
+        services.AddScoped<Reseau.SonderRetourReseau>();
         // Pharmacies de garde (lot RSG, script central 063) : lecture au central gardée en mémoire (ticket, afficheur client, écran du poste), rappel de la veille
         services.AddSingleton<Gardes.MemoireGardes>();
         services.AddScoped<Gardes.ActualiserGardes>();

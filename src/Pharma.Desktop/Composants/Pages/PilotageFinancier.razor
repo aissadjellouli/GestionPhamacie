@@ -169,7 +169,7 @@
                     </div>
                     <div class="champ" style="flex: 1 1 260px">
                         <label for="pf-dormant">Produit ou laboratoire</label>
-                        <input id="pf-dormant" type="search" @bind="rechercheDormant" @bind:event="oninput" @bind:after="() => ChargerDormantsAsync(1, tailleDormants)" />
+                        <input id="pf-dormant" type="search" @bind="rechercheDormant" @bind:event="oninput" @bind:after="() => frappe.Puis(() => ChargerDormantsAsync(1, tailleDormants))" />
                     </div>
                 </div>
                 <section class="tableau-cadre" aria-label="Stock dormant">
@@ -203,7 +203,7 @@
                     {
                         <div class="champ" style="flex: 1 1 260px">
                             <label for="pf-marge">Laboratoire</label>
-                            <input id="pf-marge" type="search" @bind="rechercheMarge" @bind:event="oninput" @bind:after="() => ChargerMargesAsync(1, tailleMarges)" />
+                            <input id="pf-marge" type="search" @bind="rechercheMarge" @bind:event="oninput" @bind:after="() => frappe.Puis(() => ChargerMargesAsync(1, tailleMarges))" />
                         </div>
                     }
                 </div>
@@ -284,6 +284,9 @@
 </div>
 
 @code {
+    // Revue n° 85 : recherche lancée 250 ms après la dernière touche (charte)
+    private readonly Frappe frappe = new();
+
     private static readonly (string Id, string Libelle)[] Rubriques =
     [
         ("synthese", "Synthèse"), ("creances", "Créances"), ("stock", "Stock et dormant"), ("marges", "Marges"),

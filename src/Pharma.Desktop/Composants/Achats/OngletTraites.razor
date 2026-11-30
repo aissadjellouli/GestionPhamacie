@@ -8,7 +8,7 @@
    tracée). Une traite remise avec une banque est débitée à l'échéance sans action. Filtres et page retenus par « ← Retour ». *@
 <div class="filtres-liste" role="search" aria-label="Filtrer les traites">
     <div class="champ" style="flex: 1 1 240px"><label for="ft-texte">Grossiste ou n° de traite</label>
-        <input id="ft-texte" type="search" autocomplete="off" @bind="fTexte" @bind:event="oninput" @bind:after="FiltrerAsync" /></div>
+        <input id="ft-texte" type="search" autocomplete="off" @bind="fTexte" @bind:event="oninput" @bind:after="() => frappe.Puis(FiltrerAsync)" /></div>
     <div class="champ" style="flex: 0 0 220px"><label for="ft-etat">État</label>
         <select id="ft-etat" @bind="fEtat" @bind:after="FiltrerAsync">
             @foreach (var (valeur, libelle) in Etats) { <option value="@valeur">@libelle</option> }
@@ -123,6 +123,9 @@
 }
 
 @code {
+    // Revue n° 85 : recherche lancée 250 ms après la dernière touche (charte)
+    private readonly Frappe frappe = new();
+
     private const int JoursAvantEcheance = 7;
     private const string EtatParDefaut = "a_payer";
     private static readonly (string, string)[] Etats =

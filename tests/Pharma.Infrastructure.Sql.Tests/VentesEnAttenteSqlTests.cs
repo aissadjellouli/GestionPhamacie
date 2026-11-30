@@ -43,6 +43,24 @@ public sealed class VentesEnAttenteSqlTests(CopieSql copie, ITestOutputHelper so
     }
 
     [FactSql]
+    public async Task Cle_d_idempotence_une_seule_vente_en_attente_par_envoi_meme_simultane()
+    {
+        // Revue n° 17 (script 201) : réponse perdue puis nouvel essai, ou deux envois simultanés du même panier : une seule vente en attente
+        var poste = $"POSTE-ESSAI-K{Donnees.Suivant()}";
+        var utilisateur = await copie.Donnees.UtilisateurAsync();
+        var sql = new VentesEnAttenteSql(copie.Source);
+        var cle = Guid.NewGuid();
+        var envois = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => Task.Run(() =>
+            sql.EnregistrerAsync(poste, utilisateur, "Panier d'essai", 1, 10m, "{}", null, default, GererVentesEnAttente.MaxParPoste, null, cle))));
+        Assert.Single(envois.Distinct());
+        Assert.Equal(envois[0], await sql.EnregistrerAsync(poste, utilisateur, "Panier d'essai", 1, 10m, "{}", null, default, GererVentesEnAttente.MaxParPoste, null, cle));
+        Assert.Equal(1, await copie.Donnees.NombrePaniersAsync(poste));
+        // Une autre clé : une seconde vente en attente
+        await sql.EnregistrerAsync(poste, utilisateur, "Panier d'essai", 1, 10m, "{}", null, default, GererVentesEnAttente.MaxParPoste, null, Guid.NewGuid());
+        Assert.Equal(2, await copie.Donnees.NombrePaniersAsync(poste));
+    }
+
+    [FactSql]
     public async Task C8_le_verrou_d_un_poste_ne_bloque_pas_un_autre_poste()
     {
         var posteA = $"POSTE-ESSAI-A{Donnees.Suivant()}";

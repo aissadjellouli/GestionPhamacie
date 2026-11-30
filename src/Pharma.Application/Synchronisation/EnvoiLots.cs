@@ -107,6 +107,10 @@ public interface IEnvoiSyncDepot
     /// <summary>Lot S6.5.4 (S6.5-D6 a) : compteur des tickets avancé au-delà du plus grand n° reçu par le central, plage notée
     /// (sync_avancer_compteur_ticket) ; rend le nombre de n° sautés (0 : rien à faire).</summary>
     Task<long> AvancerCompteurTicketAsync(long dernierTicketCentral, int epoque, CancellationToken ct = default) => throw new NotSupportedException();
+    /// <summary>Revue n° 38 (script 196) : facture_compteur et séquences des n° C-, R-, RC-, RG-, BS- avancés au plus grand n° reçu par le
+    /// central (entrées réservées de la réponse des maximums), jamais en arrière, journalisés (sync_avancer_numeros) ; une ligne par compteur.</summary>
+    Task<IReadOnlyList<NumeroAvance>> AvancerNumerosAsync(IReadOnlyDictionary<string, long> numeros, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<NumeroAvance>>([]);
     /// <summary>Lot S6.5.4 (S6.5-D4, script 151) : prise d'acte du titulaire d'une restauration constatée (cause) et entrée du journal des
     /// actions dans UNE transaction ; déjà prise pour cette époque : RegleMetierException.</summary>
     Task PrendreActeRestaurationAsync(int nouvelleEpoque, string cause, long titulaireId, IReadOnlyDictionary<string, object?> journal,
@@ -676,6 +680,11 @@ public sealed class EnvoyerLotsSync(IEnvoiSyncDepot depot, ConstitutionLotsSync 
         // l'empêcher, pour que tout soit réessayé au passage suivant (l'avance du compteur ne recule jamais : sans effet si déjà faite)
         var tickets = await AvancerCompteurTicketAsync(maximums, epoque, ct);
         if (tickets.StartsWith(PhraseTicketNonAvance, StringComparison.Ordinal)) return tickets;
+        // Revue n° 38 : n° des documents (factures, avoirs, C-, R-, RC-, RG-, BS-) avant les séquences, pour la même raison : un échec
+        // empêche « avance faite », tout est réessayé au passage suivant (une avance déjà faite ne bouge plus)
+        var documents = await AvancerNumerosDocumentsAsync(maximums, ct);
+        if (documents.StartsWith(PhraseNumerosNonAvances, StringComparison.Ordinal)) return tickets + documents;
+        tickets += documents;
         IReadOnlyList<SequenceAvancee> faites;
         try { faites = await depot.AvancerSequencesAsync(retenus, ct); }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -710,6 +719,32 @@ public sealed class EnvoyerLotsSync(IEnvoiSyncDepot depot, ConstitutionLotsSync 
     }
 
     private const string PhraseTicketNonAvance = " Compteur des tickets non avancé";
+
+    /// <summary>Gardée en tête du complément quand l'avance des n° de documents a échoué (avance réessayée au passage suivant).</summary>
+    public const string PhraseNumerosNonAvances = " N° des factures, avoirs et bons non avancés";
+
+    /// <summary>
+    /// Revue n° 38 (décision du titulaire du 2026-11-30) : factures et avoirs (par année), bons de commande, retours, reçus, règlements et
+    /// bons de sortie avancés au plus grand n° reçu par le central (le suivant est ce n° + 1) ; complément du message. Central sans le
+    /// script 072 : aucune entrée, rien à faire.
+    /// </summary>
+    private async Task<string> AvancerNumerosDocumentsAsync(IReadOnlyDictionary<string, long> maximums, CancellationToken ct)
+    {
+        // Entrées réservées « #… » (script central 072), sauf le ticket traité à part ; la base ignore toute entrée qu'elle ne connaît pas
+        var numeros = maximums.Where(m => m.Key.Length is >= 2 and <= 40 && m.Key[0] == '#' && m.Key != CleTicketCentral && m.Value >= 1)
+            .ToDictionary(m => m.Key, m => m.Value, StringComparer.Ordinal);
+        if (numeros.Count == 0) return "";
+        try
+        {
+            var faits = await depot.AvancerNumerosAsync(numeros, ct);
+            var avances = faits.Count(n => n.Apres > n.Avant);
+            return avances > 0 ? $" N° des documents avancés au-delà de ceux du serveur central ({avances} compteur(s) : factures, avoirs ou bons)." : "";
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return $"{PhraseNumerosNonAvances} (erreur de la base : {e.GetType().Name}) ; avance réessayée au prochain passage.";
+        }
+    }
 
     private static bool NomTableValide(string nom) =>
         nom.Length is >= 1 and <= 63 && (char.IsAsciiLetterLower(nom[0]) || nom[0] == '_') && nom.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_');

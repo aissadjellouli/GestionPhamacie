@@ -9,7 +9,9 @@ internal sealed class AttenteEnMemoire : IVentesEnAttente
     internal sealed class Panier
     {
         public long Id; public string Poste = ""; public string Contenu = ""; public string Libelle = ""; public string? ReprisePoste; public bool Reservee;
+        public Guid? Cle;
     }
+    public Guid? CleRecue { get; private set; }
     public List<Panier> Paniers { get; } = [];
     public Dictionary<long, MotifAttente?> Motifs { get; } = [];
     public int MaxRecu { get; private set; }
@@ -28,9 +30,13 @@ internal sealed class AttenteEnMemoire : IVentesEnAttente
         return Task.FromResult<decimal?>(1250m);
     }
     public Task<long> EnregistrerAsync(string poste, long u, string l, int n, decimal t, string c, MotifAttente? motif, CancellationToken ct = default,
-        int maxParPoste = int.MaxValue, long? repriseDe = null)
+        int maxParPoste = int.MaxValue, long? repriseDe = null, Guid? cle = null)
     {
         MaxRecu = maxParPoste;
+        CleRecue = cle;
+        // Script 201 : clé déjà enregistrée, la vente en attente existante est rendue (comme VentesEnAttenteSql)
+        if (cle is not null && Paniers.FirstOrDefault(p => p.Cle == cle) is { } deja) return Task.FromResult(deja.Id);
+        if (Paniers.Count(p => p.Poste == poste && p.Id != repriseDe) >= maxParPoste) throw new RegleMetierException(GererVentesEnAttente.MessageTropDAttente);
         if (Paniers.FirstOrDefault(p => p.Id == repriseDe && p.ReprisePoste == poste) is { } remise)
         {
             (remise.Poste, remise.Contenu, remise.ReprisePoste, remise.Reservee) = (poste, c, null, false);
@@ -38,7 +44,7 @@ internal sealed class AttenteEnMemoire : IVentesEnAttente
             return Task.FromResult(remise.Id);
         }
         var id = Paniers.Count == 0 ? 1L : Paniers.Max(p => p.Id) + 1;
-        Paniers.Add(new Panier { Id = id, Poste = poste, Contenu = c, Libelle = l });
+        Paniers.Add(new Panier { Id = id, Poste = poste, Contenu = c, Libelle = l, Cle = cle });
         Motifs[id] = motif;
         return Task.FromResult(id);
     }
@@ -64,6 +70,36 @@ internal sealed class AttenteEnMemoire : IVentesEnAttente
 
 public class VentesEnAttenteTests
 {
+    [Fact]
+    public async Task Nouvel_essai_avec_la_meme_cle_rend_la_vente_en_attente_deja_enregistree()
+    {
+        // Revue n° 17 (script 201) : réponse perdue puis « Réessayer » : une seule vente en attente
+        var stock = new AttenteEnMemoire();
+        var gerer = new GererVentesEnAttente(stock);
+        var cle = Guid.NewGuid();
+        var premier = await gerer.MettreEnAttenteAsync("Caisse 1", 5, "Mme B.", 2, 470, "{\"a\":1}", cle: cle);
+        var second = await gerer.MettreEnAttenteAsync("Caisse 1", 5, "Mme B.", 2, 470, "{\"a\":1}", cle: cle);
+        Assert.Equal(premier, second);
+        Assert.Single(stock.Paniers);
+        Assert.Equal(cle, stock.CleRecue);
+        // Une autre clé (autre panier) crée bien une seconde vente en attente
+        await gerer.MettreEnAttenteAsync("Caisse 1", 5, "M. C.", 1, 100, "{\"b\":2}", cle: Guid.NewGuid());
+        Assert.Equal(2, stock.Paniers.Count);
+    }
+
+    [Fact]
+    public async Task Cle_vide_refusee_et_nouvel_essai_de_la_vingtieme_rend_la_vente_au_lieu_d_un_refus()
+    {
+        var stock = new AttenteEnMemoire();
+        var gerer = new GererVentesEnAttente(stock);
+        await Assert.ThrowsAsync<RegleMetierException>(() => gerer.MettreEnAttenteAsync("Caisse 1", 5, "X", 1, 10, "{}", cle: Guid.Empty));
+        for (var i = 0; i < GererVentesEnAttente.MaxParPoste - 1; i++) await gerer.MettreEnAttenteAsync("Caisse 1", 5, $"V{i}", 1, 10, "{}");
+        var cle = Guid.NewGuid();
+        var vingtieme = await gerer.MettreEnAttenteAsync("Caisse 1", 5, "V20", 1, 10, "{}", cle: cle);
+        Assert.Equal(vingtieme, await gerer.MettreEnAttenteAsync("Caisse 1", 5, "V20", 1, 10, "{}", cle: cle));
+        await Assert.ThrowsAsync<RegleMetierException>(() => gerer.MettreEnAttenteAsync("Caisse 1", 5, "V21", 1, 10, "{}", cle: Guid.NewGuid()));
+    }
+
     [Fact]
     public async Task Mise_en_attente_puis_reprise_une_seule_fois()
     {

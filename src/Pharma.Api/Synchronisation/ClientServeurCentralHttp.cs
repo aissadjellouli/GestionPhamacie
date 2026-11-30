@@ -259,7 +259,7 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
             (r.Defaut ?? []).Select(d => new Pharma.Application.Reseau.ReseauDefautRejoint(d.Niveau, d.Libelle)).ToList(),
             (r.Entraide ?? []).Select(e => new Pharma.Application.Reseau.ReseauEntraideRejoint(e.Intitule, e.Prive, e.Membres, e.DemandesEnAttente, e.VotesEnAttente)).ToList(),
             (r.Reseaux ?? []).Select(x => new Pharma.Application.Reseau.ReseauListe(x.Reseau, x.Genre, x.Niveau, x.Libelle, x.Prive, x.Rejoint, x.Membres,
-                x.DemandesEnAttente, x.VotesEnAttente, x.Indisponible)).ToList());
+                x.DemandesEnAttente, x.VotesEnAttente, x.Indisponible)).ToList(), r.CharteValable);
     }
 
     /// <summary>Script central 066 : l'officine quitte un réseau depuis le poste (POST /api/v1/reseau/quitter) ; auteur : numéro de l'employé, pour le journal du central.</summary>
@@ -275,7 +275,8 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
     {
         var r = await LireGetAsync<EtatReseauZoneDto>(adresse, "api/v1/reseau/zone/etat", ct)
                 ?? throw new ServeurCentralException("réponse du serveur central vide (état de la recherche dans les réseaux)");
-        return new Pharma.Application.Reseau.EtatZoneSync(r.Actif, (r.Reseaux ?? []).Select(x => new Pharma.Application.Reseau.ReseauRecherche(x.Reseau, x.Libelle, x.Pret)).ToList());
+        return new Pharma.Application.Reseau.EtatZoneSync(r.Actif, (r.Reseaux ?? []).Select(x => new Pharma.Application.Reseau.ReseauRecherche(x.Reseau, x.Libelle, x.Pret)).ToList(),
+            r.Membre);
     }
 
     /// <summary>Lot RS4 : recherche dans un réseau par défaut ou d'entraide (POST /api/v1/reseau/zone) ; réponse oui/non, aucun prix.</summary>

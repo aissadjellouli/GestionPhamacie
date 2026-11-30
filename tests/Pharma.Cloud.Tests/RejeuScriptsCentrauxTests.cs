@@ -137,18 +137,99 @@ public class RejeuScriptsCentrauxTests
         Assert.Equal(true, await cmd.ExecuteScalarAsync(ct));
     }
 
+    [FactBaseCentrale]
+    public async Task Rejouer_seul_070_ou_071_apres_le_073_garde_les_regles_de_conservation_du_073()
+    {
+        // Script 073 (2026-11-30) : redéfinit une fonction du 070 et quatre du 071, change des règles du catalogue du 071 (registre gardé,
+        // paiements sans vente, remises, ruptures) ; leurs gardes de rejeu (marqueur cloud_conservation_miroir.ordre_sans_mere) les gardent
+        using var base_ = BaseCentraleJetable.Creer();
+        Assert.NotNull(base_);
+        await using var db = NpgsqlDataSource.Create(base_.Connexion);
+        var ct = CancellationToken.None;
+        var avant = await Lire(db, ct);
+        foreach (var nom in new[] { "070_conservation_journaux_chaines.sql", "071_conservation_tables_miroir.sql" })
+        {
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            var apres = await Lire(db, ct);
+            var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
+            Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
+        }
+        await using var cmd = db.CreateCommand("""
+            SELECT (SELECT string_agg(nom_table || ':' || regle, ',' ORDER BY nom_table) FROM cloud_conservation_miroir
+                    WHERE nom_table IN ('registre_psychotrope', 'journal_registre_psychotrope', 'remise_automatique', 'rupture_grossiste'))
+                   = 'journal_registre_psychotrope:garde,registre_psychotrope:garde,remise_automatique:mere,rupture_grossiste:mere'
+               AND (SELECT ordre_sans_mere FROM cloud_conservation_miroir WHERE nom_table = 'paiement') = 35
+               AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'registre_psychotrope'::regclass AND tgname = 'trg_cloud_miroir_renvoi_filtre')
+               AND pg_get_functiondef('cloud_journal_purge_borne(uuid, text, text, bigint)'::regprocedure) LIKE '%cloud_conservation_miroir%'
+               AND pg_get_functiondef('cloud_miroir_regle(text)'::regprocedure) LIKE '%rupture_grossiste%'
+            """);
+        Assert.Equal(true, await cmd.ExecuteScalarAsync(ct));
+    }
+    [FactBaseCentrale]
+    public async Task Rejouer_seul_053_059_062_ou_063_apres_le_075_garde_les_votes_lisibles_et_la_regle_unique_de_l_adresse()
+    {
+        // Scripts 074 (votes : objet, demandeur masqué, faits) et 075 (adresse jamais tronquée), 2026-11-30 : gardes de rejeu dans 059, 062 et 063
+        using var base_ = BaseCentraleJetable.Creer();
+        Assert.NotNull(base_);
+        await using var db = NpgsqlDataSource.Create(base_.Connexion);
+        var ct = CancellationToken.None;
+        var avant = await Lire(db, ct);
+        foreach (var nom in new[] { "053_reseau_votes_plaintes_sanctions.sql", "059_reseau_corrections_votes_plaintes.sql", "062_reseau_rs4_zone_entraide.sql",
+                                    "063_pharmacies_de_garde.sql" })
+        {
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            var apres = await Lire(db, ct);
+            var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
+            Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
+        }
+        await using var cmd = db.CreateCommand("""
+            SELECT pg_get_functiondef('cloud_ecran_titulaire_reseau_votes(text, uuid)'::regprocedure) LIKE '%cloud_reseau_vote_faits%'
+               AND pg_get_functiondef('cloud_reseau_pharmacie_adresse_change()'::regprocedure) LIKE '%cloud_reseau_adresse_appliquer%'
+               AND pg_get_functiondef('cloud_garde_pharmacie_change()'::regprocedure) LIKE '%cloud_reseau_adresse_appliquer%'
+            """);
+        Assert.Equal(true, await cmd.ExecuteScalarAsync(ct));
+    }
+
+    [FactBaseCentrale]
+    public async Task Rejouer_seul_047_055_056_ou_057_apres_le_078_garde_la_charte_version_2_sans_nouvelle_signature()
+    {
+        // Script 078 (2026-11-30) : redéfinit des fonctions du 047/055, du 056 et du 057 ; gardes de rejeu (marqueur « Script 078 ») dans 056 et 057
+        using var base_ = BaseCentraleJetable.Creer();
+        Assert.NotNull(base_);
+        await using var db = NpgsqlDataSource.Create(base_.Connexion);
+        var ct = CancellationToken.None;
+        var avant = await Lire(db, ct);
+        foreach (var nom in new[] { "047_reseau_charte_reseaux_defaut.sql", "055_droit_reseaux.sql", "056_resume_reseaux_titulaire.sql", "057_charte_lecture_obligatoire.sql" })
+        {
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            var apres = await Lire(db, ct);
+            var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
+            Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
+        }
+        await using var cmd = db.CreateCommand("""
+            SELECT pg_get_functiondef('cloud_charte_signature_conforme(uuid, integer)'::regprocedure) LIKE '%cloud_charte_version_exigee%'
+               AND pg_get_functiondef('cloud_ecran_titulaire_charte_lire(text, uuid, integer, integer)'::regprocedure) LIKE '%cloud_charte_signature_affichee%'
+               AND pg_get_functiondef('cloud_ecran_titulaire_reseaux_resume(text)'::regprocedure) LIKE '%charte_version_signee%'
+               AND (SELECT count(*) FROM reseau_charte) = 2
+            """);
+        Assert.Equal(true, await cmd.ExecuteScalarAsync(ct));
+    }
+
     [Fact]
     public async Task Retour_du_062_seul_retire_rs4_puis_le_repassage_redonne_le_meme_etat()
     {
         // RS4 : le retour 062 supprime l'interrupteur, les fonctions de recherche et rend les anciennes définitions (053, 058, 059), puis le 062 repasse.
         // Les retours se lancent du dernier au premier : le 066 (exceptions par réseau, qui redéfinit des fonctions du 062) est d'abord retiré, puis repassé.
         // Le 069 (journal découpé par jour) passe en premier : il redonne la table reseau_consultation classique que le retour 062 modifie.
+        // Avant lui, le 077 et le 076 (appartenance seule, détection « sans réciprocité » retirée), qui redéfinissent des fonctions du 062 au 069.
         using var base_ = BaseCentraleJetable.Creer();
         if (base_ is null) return;
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
         var cloud = Path.Combine(Depot.Racine(), "database", "cloud");
+        base_.Rejouer(Path.Combine(cloud, "retour", "077_reseau_sans_reciprocite_retiree_retour.sql"));
+        base_.Rejouer(Path.Combine(cloud, "retour", "076_reseau_appartenance_seule_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "069_reseau_journal_consultations_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "068_reseau_recherche_detenteurs_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "067_reseau_recherche_cascade_retour.sql"));
@@ -166,6 +247,8 @@ public class RejeuScriptsCentrauxTests
         base_.Rejouer(Path.Combine(cloud, "067_reseau_recherche_cascade.sql"));
         base_.Rejouer(Path.Combine(cloud, "068_reseau_recherche_detenteurs.sql"));
         base_.Rejouer(Path.Combine(cloud, "069_reseau_journal_consultations.sql"));
+        base_.Rejouer(Path.Combine(cloud, "076_reseau_appartenance_seule.sql"));
+        base_.Rejouer(Path.Combine(cloud, "077_reseau_sans_reciprocite_retiree.sql"));
         var apres = await Lire(db, ct);
         var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
         Assert.True(ecarts.Count == 0, "Écarts après retour 062 et repassage : " + string.Join(" | ", ecarts));

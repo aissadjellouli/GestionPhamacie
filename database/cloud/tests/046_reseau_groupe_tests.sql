@@ -102,10 +102,10 @@ BEGIN
     ASSERT r.resultat = 'limite', '6e recherche : limite de 5 par jour atteinte';
 END $$;
 
--- Réciprocité : A désactive le groupe, ne voit plus rien
+-- Script 076 : A désactive le partage du groupe, reste membre du groupe : elle cherche toujours (réciprocité plus exigée)
 DO $$ BEGIN
     UPDATE reseau_adhesion SET actif = false, sync_numero = 20 WHERE officine_id = '11111111-0000-0000-0000-000000000461';
-    ASSERT (SELECT statut FROM cloud_poste_reseau_groupe(repeat('a', 63) || '6', 'X46', NULL, 1)) = 'non_adherent', 'réciprocité';
+    ASSERT (SELECT statut FROM cloud_poste_reseau_groupe(repeat('a', 63) || '6', 'X46', NULL, 1) LIMIT 1) <> 'non_adherent', 'membre du groupe sans partage : recherche permise (076)';
 END $$;
 
 -- Qui a consulté mon stock : B voit les consultations de A (nommée), jamais celles d'une autre officine ; journal en ajout seul
@@ -114,7 +114,7 @@ DECLARE n int; refuse boolean := false;
 BEGIN
     PERFORM set_config('app.officine_id', '22222222-0000-0000-0000-000000000461', true);
     SELECT count(*) INTO n FROM cloud_poste_reseau_consultations(repeat('b', 63) || '6', 1, 50) c WHERE c.officine = 'Pharmacie A';
-    ASSERT n = 8, 'B voit les 8 consultations de son stock par A (refus compris)';
+    ASSERT n = 9, 'B voit les 9 consultations de son stock par A (refus compris ; 076 : la recherche sans partage compte)';
     PERFORM set_config('app.officine_id', '33333333-0000-0000-0000-000000000461', true);
     ASSERT NOT EXISTS (SELECT 1 FROM cloud_poste_reseau_consultations(repeat('c', 63) || '6', 1, 50)), 'C : aucune consultation';
     BEGIN DELETE FROM reseau_consultation; EXCEPTION WHEN raise_exception THEN refuse := true; END;

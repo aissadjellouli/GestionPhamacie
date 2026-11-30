@@ -18,7 +18,8 @@
 --   part au serveur central avec pharmacie (montante).
 --   * Correction du 171 : clé de synchronisation de taux_tva_categorie = categorie_code (la table n'a pas de colonne id).
 --   Retour arrière : database/migration/retour/180_referentiel_dairas_communes_retour.sql.
--- Idempotent et rejouable sur une base plus récente (lignes existantes jamais modifiées).
+-- Idempotent et rejouable sur une base plus récente (lignes existantes jamais modifiées). Régions, daïras et communes chargées à la
+-- première exécution seulement (revue de code du 2026-11-30, n° 77) : un retrait du serveur central n'est jamais annulé par un rejeu.
 -- A exécuter après 179_reseau_officines_consulter.sql.
 -- =====================================================================
 
@@ -31,7 +32,8 @@ CREATE TABLE IF NOT EXISTS region (
     CONSTRAINT ck_region_code CHECK (code ~ '^[a-z_]{2,20}$')
 );
 COMMENT ON TABLE region IS 'Régions du réseau d''officines (script 180) : Est, Ouest, Centre, Hauts Plateaux, Sud.';
-INSERT INTO region (code, nom) VALUES ('est', 'Est'), ('ouest', 'Ouest'), ('centre', 'Centre'), ('hauts_plateaux', 'Hauts Plateaux'), ('sud', 'Sud')
+INSERT INTO region (code, nom) SELECT v.code, v.nom FROM (VALUES ('est', 'Est'), ('ouest', 'Ouest'), ('centre', 'Centre'), ('hauts_plateaux', 'Hauts Plateaux'), ('sud', 'Sud')) AS v (code, nom)
+WHERE NOT EXISTS (SELECT 1 FROM region)   -- première exécution seulement (revue n° 77)
 ON CONFLICT (code) DO NOTHING;
 
 ALTER TABLE wilaya ADD COLUMN IF NOT EXISTS region_code text;
@@ -103,7 +105,10 @@ UPDATE sync_table SET cle_colonnes = '{code}' WHERE nom_table = 'region' AND cle
 UPDATE sync_table SET cle_colonnes = '{categorie_code}' WHERE nom_table = 'taux_tva_categorie' AND cle_colonnes IS DISTINCT FROM '{categorie_code}';
 
 -- ---- Données (générées depuis les textes officiels et le fichier internet : voir l'en-tête) ----
-INSERT INTO daira (id, wilaya_code, nom, nom_ar) VALUES
+-- Première exécution seulement (revue de code du 2026-11-30, n° 77) : une daïra ou une commune retirée ensuite par un ordre du serveur
+-- central (referentiel_appliquer, script 183) ne revient jamais quand la suite des scripts est rejouée.
+INSERT INTO daira (id, wilaya_code, nom, nom_ar)
+SELECT v.id, v.wilaya_code, v.nom, v.nom_ar FROM (VALUES
     (1, '01', 'Adrar', 'أدرار'),
     (2, '01', 'Aoulef', 'أولف'),
     (3, '01', 'Fenoughil', 'فنوغيل'),
@@ -652,9 +657,12 @@ INSERT INTO daira (id, wilaya_code, nom, nom_ar) VALUES
     (546, '69', 'Boussemghoun', 'بوسمغون'),
     (547, '69', 'Chellala', 'شلالة'),
     (548, '69', 'Labiodh Sidi Cheikh', 'الأبيض سيدي الشيخ')
+) AS v (id, wilaya_code, nom, nom_ar)
+WHERE NOT EXISTS (SELECT 1 FROM daira)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO commune (id, wilaya_code, daira_id, nom, nom_ar, daira_a_confirmer, source) VALUES
+INSERT INTO commune (id, wilaya_code, daira_id, nom, nom_ar, daira_a_confirmer, source)
+SELECT v.id, v.wilaya_code, v.daira_id, v.nom, v.nom_ar, v.daira_a_confirmer, v.source FROM (VALUES
     (1, '01', 1, 'Adrar', 'أدرار', false, 'JO 2019'),
     (2, '01', 2, 'Akabli', 'اقبلي', false, 'JO 2019'),
     (3, '49', 482, 'Aougrout', 'أوقروت', false, 'JO 2019'),
@@ -2196,4 +2204,6 @@ INSERT INTO commune (id, wilaya_code, daira_id, nom, nom_ar, daira_a_confirmer, 
     (1539, '48', 477, 'Souk El Had', 'سوق الحد', false, 'internet (algeria-cities)'),
     (1540, '48', 480, 'Yellel', 'يلل', false, 'internet (algeria-cities)'),
     (1541, '48', 481, 'Zemmoura', 'زمورة', false, 'internet (algeria-cities)')
+) AS v (id, wilaya_code, daira_id, nom, nom_ar, daira_a_confirmer, source)
+WHERE NOT EXISTS (SELECT 1 FROM commune)
 ON CONFLICT (id) DO NOTHING;

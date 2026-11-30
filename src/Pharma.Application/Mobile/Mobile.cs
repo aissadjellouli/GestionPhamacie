@@ -9,10 +9,23 @@ namespace Pharma.Application.Mobile;
 
 // ---- Modèles -------------------------------------------------------------------
 
-/// <summary>Lot en stock d'un produit. Niveau : perime, rouge, orange, risque_ecoulement ou ok (seuils réglés dans l'Administration).</summary>
+/// <summary>Lot en stock d'un produit. Niveau : perime, rouge, orange, risque_ecoulement, ok (seuils réglés dans l'Administration)
+/// ou bloque (lot bloqué, voir <see cref="NiveauLot"/>).</summary>
 public sealed record LotFiche(
     long Id, string NumeroLot, DateOnly DatePeremption, bool DateAVerifier, int Quantite,
     bool Bloque, string? MotifBlocage, string Fournisseur, string Niveau);
+
+/// <summary>
+/// Niveau de risque affiché pour un lot (décision du titulaire du 2026-11-30) : depuis le script local 198 (revue n° 74), un lot bloqué n'est plus
+/// évalué par <c>v_risque_peremption</c> ; il est affiché « bloque » au lieu de « ok ». Un lot non bloqué absent de la vue est « ok ».
+/// </summary>
+public static class NiveauLot
+{
+    public const string Bloque = "bloque";
+    public const string Ok = "ok";
+
+    public static string Calculer(bool bloque, string? niveauVue) => bloque ? Bloque : string.IsNullOrWhiteSpace(niveauVue) ? Ok : niveauVue;
+}
 
 public sealed record FicheProduit(
     long ProduitId, string Nom, string? Dci, string? Dosage, string? Forme, decimal PrixPublic, int Stock,

@@ -1097,6 +1097,9 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .tableau.tableau-central td { white-space: nowrap; }
 /* Texte libre (faits d'une demande pour faute grave, motif d'une décision) : passe à la ligne dans une colonne bornée plutôt que d'élargir le tableau */
 .tableau.tableau-central td.texte-long { white-space: normal; min-width: 18ch; max-width: 40ch; overflow-wrap: anywhere; }
+/* Votes des réseaux (script central 074) : huit colonnes sans défilement horizontal ; textes longs coupés (entiers dans l'infobulle), toutes les cellules passent à la ligne */
+.tableau.tableau-central.tableau-votes td { white-space: normal; }
+.tableau.tableau-central.tableau-votes td.texte-long { min-width: 12ch; max-width: 26ch; }
 /* Mes officines : la liste des droits et les liens d'action passent à la ligne (« Retirer » ajouté, 038) plutôt que de faire défiler le tableau en largeur */
 .page-mes-officines .tableau-central td:nth-child(4), .page-mes-officines .tableau-central td:last-child { white-space: normal; }
 .formulaire-action { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 20px; align-items: end; }
@@ -1191,6 +1194,9 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .ordres-titulaire { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 20px; align-items: start; }
 .ordres-titulaire .formulaire-action { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .ordres-titulaire .champ-large { grid-column: 1 / -1; }
+/* Liste « Voter » des votes des réseaux (script central 074) : toute la largeur du formulaire pour lire l'objet du vote, à partir de 1 440 px
+   (en dessous, la ligne de plus ferait défiler l'écran à 1 366 × 768 : le libellé entier reste dans la liste ouverte) */
+@media (min-width: 1440px) { .ordres-titulaire .champ-double { grid-column: 1 / -1; } }
 .ordres-titulaire .formulaire-action > .actions { grid-column: auto; align-self: end; }   /* bouton sur la ligne du code : panneaux plus courts */
 .ordres-titulaire .champ-large input { width: 100%; box-sizing: border-box; }
 .ordres-titulaire > .panneau { padding: 14px 18px; gap: 10px; }

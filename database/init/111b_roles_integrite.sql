@@ -62,6 +62,21 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO pharma_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE pharma_proprietaire IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO pharma_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE pharma_proprietaire IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO pharma_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE pharma_proprietaire IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO pharma_app;
+-- Schéma « import » (reprise de l'ancien logiciel, revue de code du 2026-11-30 n° 10 ; mêmes droits que le script 194) :
+-- sans ces droits, la reprise, les doublons d'import, les profils et les rapports de reprise échouent (« permission denied for schema import »)
+DO $$
+BEGIN
+    IF to_regnamespace('import') IS NOT NULL THEN
+        GRANT USAGE ON SCHEMA import TO pharma_app;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA import TO pharma_app;
+        GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA import TO pharma_app;
+        GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA import TO pharma_app;
+        ALTER DEFAULT PRIVILEGES FOR ROLE pharma_proprietaire IN SCHEMA import GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO pharma_app;
+        ALTER DEFAULT PRIVILEGES FOR ROLE pharma_proprietaire IN SCHEMA import GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO pharma_app;
+        ALTER DEFAULT PRIVILEGES FOR ROLE pharma_proprietaire IN SCHEMA import GRANT EXECUTE ON FUNCTIONS TO pharma_app;
+    END IF;
+END;
+$$;
 
 -- 3. Journaux inaltérables : ajout et lecture seulement
 DO $$
