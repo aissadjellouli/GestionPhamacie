@@ -19,7 +19,8 @@
    Passer d'une partie à l'autre garde le panier ; le panier défile dans son cadre. *@
 @* Ergonomie (2026-11-27) : le menu de la caisse reste affiché avant l'ouverture ; les rubriques qui exigent une caisse ouverte y sont
    grisées avec la raison (NavCaisse, CaisseOuverte) *@
-<div class="page @(erreurEtat is null && etat is not null ? "avec-menu" : null)" style="padding-top: 24px">
+@* Message de reprise (2026-12-01) : il part seul dès qu'on saisit dans un champ de la caisse ; écouteur posé seulement quand il est affiché *@
+<div class="page @(erreurEtat is null && etat is not null ? "avec-menu" : null)" style="padding-top: 24px" @oninput="FermerRetourALaSaisie">
     @if (erreurEtat is not null)
     {
         <div class="erreur" role="alert">@erreurEtat</div>
@@ -567,7 +568,13 @@
                     </div>
                 }
                 @if (erreurAttente is not null) { <div class="erreur" role="alert">@erreurAttente</div> }
-                @if (messageRetour is not null) { <div class="info-bandeau" role="status">@messageRetour</div> }
+                @if (messageRetour is not null)
+                {
+                    <div class="info-bandeau bandeau-fermable" role="status" data-champ="message_retour">
+                        <span>@messageRetour</span>
+                        <button type="button" class="lien-bouton bandeau-fermer" title="Fermer" aria-label="Fermer le message de reprise" @onclick="() => messageRetour = null">✕</button>
+                    </div>
+                }
                 @* Lot 7 : produit attendu par un patient (ou dû d'une vente en attente) redevenu disponible *@
                 @if (alertesDispo is { } ad && ad.Patients.Count + ad.VentesEnAttente.Count > 0 && TexteDisponibilite(ad) != bandeauDispoMasque)
                 {
@@ -1897,8 +1904,9 @@
         }
     }
 
+    // « panier=1 » : la vente en cours est mise en attente en quittant la Caisse (QuitterAsync) ; l'écran Réseau propose d'y revenir (2026-12-01)
     private void Orienter(long produitId, string nom) =>
-        Nav.NavigateTo($"reseau?produitId={produitId}&nom={Uri.EscapeDataString(nom)}&orientation=1");
+        Nav.NavigateTo($"reseau?produitId={produitId}&nom={Uri.EscapeDataString(nom)}&orientation=1{(lignes.Any(l => l.Quantite > 0) ? "&panier=1" : "")}");
 
     protected override async Task OnInitializedAsync()
     {
@@ -1982,6 +1990,11 @@
     // ---- Retour sur la Caisse : mise en attente automatique en partant, reprise en revenant ----
     private long? derniereMiseEnAttente, venteMiseDeCoteEnPartant;
     private string? messageRetour;
+
+    /// <summary>Saisie dans un champ de la caisse (frappe ou douchette) : le message de reprise part seul ; rien à faire s'il n'est pas affiché.</summary>
+    private EventCallback<ChangeEventArgs> FermerRetourALaSaisie => messageRetour is null
+        ? default
+        : EventCallback.Factory.Create<ChangeEventArgs>(this, () => messageRetour = null);
     /// <summary>Lot 7 : demandes de patients et produits dus redevenus disponibles (lu à l'ouverture de la Caisse, puis toutes les 5 minutes).</summary>
     private AlertesDisponibiliteDto? alertesDispo;
 

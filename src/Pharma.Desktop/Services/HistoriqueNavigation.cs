@@ -89,6 +89,19 @@ public sealed class HistoriqueNavigation(NavigationManager nav, FichesContact fi
         return f;
     }
 
+    /// <summary>
+    /// Revient au dernier passage sur l'écran de ce chemin (ex. « caisse »), avec son état, en oubliant les écrans ouverts depuis
+    /// (onglets changés entre-temps) ; faux si cet écran n'est pas dans l'historique.
+    /// </summary>
+    public bool RevenirA(string chemin)
+    {
+        var i = pile.FindLastIndex(e => Chemin(e.Adresse) == chemin);
+        if (i < 0) return false;
+        pile.RemoveRange(i + 1, pile.Count - i - 1);
+        Retour();
+        return true;
+    }
+
     public void Retour()
     {
         if (pile.Count == 0) return;

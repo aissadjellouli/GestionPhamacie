@@ -1035,6 +1035,7 @@ fieldset.groupe-champs .champ input { max-width: 120px; }
 .suggestions-caisse .suggestion-aucun { display: block; padding: 0 14px 10px 32px; }
 /* Caisse (2026-11-15) : bloc ordonnance compact — encadré d'une ligne, médecin + date + n° sur une ligne */
 .info-bandeau.compact { padding: 6px 10px; font-size: 13px; }
+.info-bandeau.retour-caisse { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 /* Bandeau « produit redevenu disponible » sur une ligne (2026-11-28) : texte coupé (complet en info-bulle), liens et ✕ à droite */
 .bandeau-dispo { display: flex; align-items: center; gap: 12px; }
 .bandeau-dispo-texte { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

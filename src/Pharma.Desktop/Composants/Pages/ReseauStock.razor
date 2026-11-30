@@ -2,6 +2,7 @@
 @inject ApiClient Api
 @inject SessionPoste Session
 @inject HistoriqueNavigation Historique
+@inject NavigationManager Nav
 @inject IJSRuntime JS
 
 @* Réseau d'officines, stock du groupe du titulaire (lot RS2, scripts 179 et central 046 ; décisions du titulaire des 2026-11-28 et
@@ -42,6 +43,15 @@
                 <button type="button" class="btn @(rubrique == "consultations" ? "btn-principal" : null)" @onclick="OuvrirConsultationsAsync">Qui a consulté mon stock</button>
             </div>
         </div>
+
+        @if (OrientationUrl == "1")
+        {
+            @* Venu du lien « Disponible ailleurs » de la Caisse (2026-12-01) : retour visible ; la vente mise en attente en partant est reprise au retour *@
+            <div class="info-bandeau compact retour-caisse" role="status" data-champ="retour_caisse">
+                <span>@(PanierUrl == "1" ? "Vente de la caisse mise de côté : elle est reprise telle quelle au retour." : "Recherche lancée depuis la caisse.")</span>
+                <button type="button" class="btn btn-principal" @onclick="RevenirCaisse">← Revenir à la caisse</button>
+            </div>
+        }
 
         @if (!Session.A("reseau.consulter"))
         {
@@ -274,6 +284,15 @@
     [SupplyParameterFromQuery(Name = "produitId")] public long? ProduitIdUrl { get; set; }
     [SupplyParameterFromQuery(Name = "nom")] public string? NomUrl { get; set; }
     [SupplyParameterFromQuery(Name = "orientation")] public string? OrientationUrl { get; set; }
+    /// <summary>« 1 » : la Caisse avait un panier rempli en partant (vente mise en attente, reprise au retour).</summary>
+    [SupplyParameterFromQuery(Name = "panier")] public string? PanierUrl { get; set; }
+
+    /// <summary>Retour à la Caisse par l'historique (même chemin que « ← Caisse » : la vente mise en attente est reprise) ; sinon ouverture de la Caisse.</summary>
+    private void RevenirCaisse()
+    {
+        // Sinon (historique vidé) : la Caisse s'ouvre, la vente reste dans « En attente » et se reprend de là
+        if (!Historique.RevenirA("caisse")) Nav.NavigateTo("caisse");
+    }
     // « Relancer » (bandeau « Réseaux de nouveau disponibles », 2026-11-30) : quantité, recherche refusée (groupe, cascade, zone) et réseau choisi
     [SupplyParameterFromQuery(Name = "quantite")] public int? QuantiteUrl { get; set; }
     [SupplyParameterFromQuery(Name = "recherche")] public string? RechercheUrl { get; set; }

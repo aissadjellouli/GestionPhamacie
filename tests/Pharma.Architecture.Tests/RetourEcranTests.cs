@@ -43,6 +43,29 @@ public class RetourEcranTests
         }
     }
 
+    /// <summary>
+    /// « Disponible ailleurs » (2026-12-01) : la Caisse dit à l'écran Réseau si un panier était en cours (panier=1) ; l'écran Réseau
+    /// affiche « Revenir à la caisse », qui revient au dernier passage sur la Caisse par l'historique (vente mise en attente reprise).
+    /// </summary>
+    [Fact]
+    public void Disponible_ailleurs_propose_de_revenir_a_la_caisse_avec_la_vente()
+    {
+        var pages = Path.Combine(RacineDepot(), "src", "Pharma.Desktop", "Composants", "Pages");
+        var caisse = File.ReadAllText(Path.Combine(pages, "Caisse.razor"));
+        var reseau = File.ReadAllText(Path.Combine(pages, "ReseauStock.razor"));
+        var historique = File.ReadAllText(Path.Combine(RacineDepot(), "src", "Pharma.Desktop", "Services", "HistoriqueNavigation.cs"));
+        Assert.Contains("&orientation=1{(lignes.Any(l => l.Quantite > 0) ? \"&panier=1\" : \"\")}", caisse);
+        Assert.Contains("Historique.AvantDeQuitter(\"caisse\", QuitterAsync)", caisse);   // la vente part en attente en quittant la Caisse
+        Assert.Contains("[SupplyParameterFromQuery(Name = \"panier\")]", reseau);
+        Assert.Contains("← Revenir à la caisse", reseau);
+        Assert.Contains("Historique.RevenirA(\"caisse\")", reseau);
+        Assert.Contains("public bool RevenirA(string chemin)", historique);
+        // Message « Vente reprise… » : ✕ pour le fermer, et il part seul dès la première saisie dans la caisse (2026-12-01)
+        Assert.Contains("aria-label=\"Fermer le message de reprise\" @onclick=\"() => messageRetour = null\"", caisse);
+        Assert.Contains("@oninput=\"FermerRetourALaSaisie\"", caisse);
+        Assert.Contains("private EventCallback<ChangeEventArgs> FermerRetourALaSaisie => messageRetour is null", caisse);
+    }
+
     private static string RacineDepot()
     {
         if (Environment.GetEnvironmentVariable("PHARMA_RACINE_DEPOT") is { Length: > 0 } racine) return racine;
