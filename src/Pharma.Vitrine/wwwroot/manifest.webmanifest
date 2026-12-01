@@ -1,0 +1,21 @@
+{
+  "name": "Tracodex Qarib",
+  "short_name": "Qarib",
+  "description": "Trouvez une pharmacie ouverte ou de garde, près de vous.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EEE9E1",
+  "theme_color": "#0F766E",
+  "lang": "fr",
+  "dir": "auto",
+  "categories": ["health", "medical"],
+  "icons": [
+    { "src": "/icones/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icones/icone-masquable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icones/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

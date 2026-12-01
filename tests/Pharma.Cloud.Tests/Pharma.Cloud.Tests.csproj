@@ -15,5 +15,7 @@
     <!-- Serveur central (lot S2) : autorité, jetons, contrôle des lots, schéma miroir -->
     <ProjectReference Include="..\..\src\Pharma.Cloud.Api\Pharma.Cloud.Api.csproj" />
     <ProjectReference Include="..\..\src\Pharma.Shared\Pharma.Shared.csproj" />
+    <!-- Tracodex Qarib (lot C1) : le contrôle de contenu de la vitrine valide l'instantané produit par la base centrale -->
+    <ProjectReference Include="..\..\src\Pharma.Vitrine\Pharma.Vitrine.csproj" />
   </ItemGroup>
 </Project>

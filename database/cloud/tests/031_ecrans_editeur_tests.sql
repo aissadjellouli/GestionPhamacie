@@ -27,7 +27,10 @@ DO $$ BEGIN
                                 'cloud_ecran_garde_responsables', 'cloud_ecran_garde_import_lots',
                                 -- Script 063 : tableau de garde de la zone vu par le titulaire de l'officine : nom, adresse et téléphone des pharmacies de garde,
                                 -- informations publiques destinées aux patients (jamais un patient, un employé ni un compte)
-                                'cloud_ecran_titulaire_garde_tableau')
+                                'cloud_ecran_titulaire_garde_tableau',
+                                -- Script 080 (Tracodex Qarib) : liste des officines pour l'ÉDITEUR seulement : nom public ou du résumé réseau, motif de publication (liste
+                                -- fermée : ok, sans_accord, silencieuse…) ; décompte par motif ; aucun patient, employé ni compte
+                                'cloud_ecran_vitrine_officines', 'cloud_ecran_vitrine_motifs')
           AND p.proargmodes IS NOT NULL AND p.proargmodes[a.n] IN ('o', 't')
           AND a.nom IN ('donnees', 'contenu', 'attendu', 'trouve', 'cle_ligne', 'empreinte_code', 'code', 'empreinte', 'motif_revocation',
                         'motif', 'cible', 'auteur', 'fins_chaine', 'titulaire_id', 'montant_ttc', 'telephone', 'email', 'nom',
@@ -55,6 +58,8 @@ DO $$ BEGIN
             AND p.proname NOT LIKE 'cloud\_ecran\_editeur\_reseau\_%'
             -- Pharmacies de garde (scripts 063 et 064) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_garde\_%'
+            -- Tracodex Qarib (script 080) : comptées par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_vitrine\_%'
             -- Déconnexion avec motif (script 042, seconde signature) : comptée par son propre test
             AND p.oid IS DISTINCT FROM to_regprocedure('public.cloud_ecran_deconnexion(text,text)')) = 27, 'fonctions des écrans : 8 (030) + 19 (031)';
 END $$;

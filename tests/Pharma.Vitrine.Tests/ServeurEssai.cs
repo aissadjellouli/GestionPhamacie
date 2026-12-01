@@ -18,7 +18,7 @@ public sealed class ServeurEssai : IAsyncDisposable
     public required X509Certificate2 CertificatServeur { get; init; }
 
     /// <summary>Démarre le service ; l'instantané donné est d'abord déposé sur disque (chargé au démarrage).</summary>
-    public static async Task<ServeurEssai> DemarrerAsync(InstantaneVitrineV1? instantane = null, Action<OptionsVitrine>? regler = null, bool sansInstantane = false)
+    public static async Task<ServeurEssai> DemarrerAsync(InstantaneVitrineV1? instantane = null, Action<OptionsVitrine>? regler = null, bool sansInstantane = false, bool avecWeb = false)
     {
         var c = new ContexteIngestion();
         if (!sansInstantane)
@@ -32,7 +32,12 @@ public sealed class ServeurEssai : IAsyncDisposable
         o.ClesPubliques = c.Cles.Options();
         regler?.Invoke(o);
         var certificat = Cles.Certificat("localhost", serveur: true);
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production", ContentRootPath = AppContext.BaseDirectory });
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = "Production", ContentRootPath = AppContext.BaseDirectory,
+            // Application patient (lot P1) : wwwroot du projet, pour les essais des fichiers statiques seulement
+            WebRootPath = avecWeb ? ApplicationWeb.Racine() : null,
+        });
         builder.Logging.ClearProviders();
         var app = ServeurVitrine.Construire(builder, o, new OptionsConstruction { Horloge = c.Horloge, CertificatIngestion = certificat });
         await app.StartAsync();

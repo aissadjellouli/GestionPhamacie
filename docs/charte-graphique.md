@@ -977,3 +977,15 @@ Pour tenir à 1 366 × 768 (73 px de défilement au premier essai : sixième ong
 synthèse (« N non traitée(s) · … DA dû ») sont écrits sur la ligne des filtres au lieu d'un bandeau, et le cadre du tableau accepte
 140 px (`data-hauteur-min="140"`, comme les autres écrans chargés). Le bloc « Contrôle CHIFA » prend place sur la ligne des vignettes,
 sans hauteur ajoutée ; vert « ✓ conforme » (jetons `--accent`) ou rouge « N écart(s) » (jetons `--urgent`), détail en fenêtre `.voile`.
+
+## Application patient « Tracodex Qarib » (2026-12-01, lot P1)
+
+Application web pour les patients (`src/Pharma.Vitrine/wwwroot`), hors poste : mêmes **jetons de couleur** que le poste, clair et sombre (fond, surface, texte, bordures, `--accent` #0F766E, `--accent-texte`, `--ambre`, `--urgent`, `--attention`, bleu des gardes), repris dans `css/qarib.css`. En-tête vert avec liseré ambre, onglets Pharmacies, Gardes, Réglages, À propos. Poppins pour le latin, **Noto Naskh Arabic** pour l'arabe (embarquées, licence OFL).
+
+- **Téléphone d'abord** : corps 16 px (pas de zoom automatique des champs), boutons et champs de 44 px au moins, cartes pleine largeur ; dès 720 px, deux colonnes. Pas de défilement horizontal (vérifié à 390 × 844 et 1 366 × 768). La règle « écran fixe » du poste ne s'applique pas : la page défile verticalement.
+- **Statut** en pastille avec forme et texte, jamais la couleur seule : ouverte (disque plein, vert), fermée (cercle vide, rouge), de garde (losange, bleu), inconnue (cercle pointillé, gris).
+- **Arabe** : `dir="rtl"` sur la page, propriétés logiques (`margin-inline`, `inset-inline`), noms d'officines et adresses en `dir="auto"`, numéros de téléphone et plages d'heures isolés de gauche à droite, flèches inversées.
+- **Thème** : clair, sombre ou système (par défaut) ; choisi avant l'affichage (pas de flash).
+- **Focus visible** : contour ambre de 3 px ; lien d'évitement « Aller au contenu ».
+- **Icône** (identité Tracodex, sans croix) : épingle blanche sur fond #0F766E avec point ambre #F59E0B ; versions 180, 192, 512 et masquable 512.
+- Mesures et captures : `C:\MesAtlassian\essai-v28-captures\2026-12-01-vitrine-p1\` (hors dépôt).

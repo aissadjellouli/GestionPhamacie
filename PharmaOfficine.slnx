@@ -579,6 +579,7 @@
     <File Path="database/cloud/077_reseau_sans_reciprocite_retiree.sql" />
     <File Path="database/cloud/078_charte_v2_sans_reciprocite.sql" />
     <File Path="database/cloud/079_charte_v2_articles_5_et_9.sql" />
+    <File Path="database/cloud/080_vitrine_publique.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -619,6 +620,7 @@
     <File Path="database/cloud/tests/077_reseau_sans_reciprocite_retiree_tests.sql" />
     <File Path="database/cloud/tests/078_charte_v2_sans_reciprocite_tests.sql" />
     <File Path="database/cloud/tests/079_charte_v2_articles_5_et_9_tests.sql" />
+    <File Path="database/cloud/tests/080_vitrine_publique_tests.sql" />
     <File Path="database/cloud/retour/045_reseau_disponibilite_retour.sql" />
     <File Path="database/cloud/retour/046_reseau_groupe_retour.sql" />
     <File Path="database/cloud/retour/047_reseau_charte_reseaux_defaut_retour.sql" />
@@ -654,6 +656,7 @@
     <File Path="database/cloud/retour/077_reseau_sans_reciprocite_retiree_retour.sql" />
     <File Path="database/cloud/retour/078_charte_v2_sans_reciprocite_retour.sql" />
     <File Path="database/cloud/retour/079_charte_v2_articles_5_et_9_retour.sql" />
+    <File Path="database/cloud/retour/080_vitrine_publique_retour.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />

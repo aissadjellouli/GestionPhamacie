@@ -175,9 +175,34 @@ public static class ServeurVitrine
             var canal = ctx.Features.Get<IConnectionItemsFeature>()?.Items.TryGetValue(CleCanal, out var c) == true ? c as string : null;
             return canal == CanalIngestion ? Ingestion(ctx, app.Services, options) : Public(ctx, suite, app.Services, options);
         });
+        // Fichiers statiques AVANT le routage : sinon la route de repli (404) capte « / » avant que index.html soit servi
+        ServirApplication(app, options);
+        app.UseRouting();
         ApiPublique.Mapper(app);
         app.MapFallback(ctx => Problemes.EcrireAsync(ctx, 404, "introuvable", null, null, options.Public.UrlPublique));
         return app;
+    }
+
+    /// <summary>
+    /// Application patient « Tracodex Qarib » (lot P1) : fichiers statiques de wwwroot, port public seulement (le port d'ingestion ne
+    /// passe jamais ici). Verrou : tant que Vitrine:Ouverte vaut false, rien n'est servi hors /api (503 service_ferme). Les pages, scripts
+    /// et le manifeste se revalident à chaque ouverture (ETag) ; polices et icônes se gardent une semaine.
+    /// </summary>
+    private static void ServirApplication(WebApplication app, OptionsVitrine options)
+    {
+        app.Use((ctx, suite) =>
+            options.Ouverte || ctx.Request.Path.StartsWithSegments(ApiPublique.Racine)
+                ? suite(ctx)
+                : Problemes.EcrireAsync(ctx, 503, "service_ferme", null, null, options.Public.UrlPublique));
+        app.UseDefaultFiles();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = c =>
+            {
+                var statique = c.Context.Request.Path.StartsWithSegments("/polices") || c.Context.Request.Path.StartsWithSegments("/icones");
+                c.Context.Response.Headers.CacheControl = statique ? "public, max-age=604800" : "no-cache";
+            },
+        });
     }
 
     private static string? Court(Microsoft.Extensions.Primitives.StringValues v) => v.Count == 0 ? null : v[0] is { Length: <= 12 } s ? s : "(long)";

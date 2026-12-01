@@ -201,6 +201,13 @@ Un ancien script rejoué seul peut ramener une **fonction ou une vue à une anci
 - **Retour arrière** (`retour\207_vitrine_publique_retour.sql`) : tables, fonctions et classement retirés ; le droit est retiré des rôles et supprimé (gardé, attribué à personne, s'il est cité au journal). PERDUS : fiche, horaires, exceptions et accord. Rejouable.
 - Test : `database\tests\207_vitrine_publique_tests.sql` ; il se termine par « Tests 207 : OK (transaction annulée) ».
 
+### 3.14 `080` (central) : Tracodex Qarib, base centrale de la vitrine publique
+
+`database\cloud\080_vitrine_publique.sql` (2026-12-01, lot C1, « go C1 » du titulaire) : passé sur **`pharmacie_cloud_dev`** (seule base centrale locale ; aucune base centrale « test » n'existe : les tests utilisent des bases jetables), après sauvegarde `pg_dump -Fc --enable-row-security` et `002_tables_miroir.sql` repassé (régénéré par `--generer-miroir`, inchangé : déjà à jour après le 207).
+- **Contenu** : 8 tables sans droit direct, fonctions de publication, `cloud_vitrine_instantane()` (jsonb `vitrine-v1`), fonctions du poste (`cloud_poste_vitrine_etat`, `_charte`) et des écrans de l'éditeur (`cloud_ecran_vitrine_*`) ; classement « garde » des 3 miroirs ; index `ix_abs_` repassés. Détail dans `database\cloud\README.md`.
+- **Retour arrière** (`database\cloud\retour\080_vitrine_publique_retour.sql`) : fonctions et tables du 080 retirées ; les 3 miroirs, leur classement et leurs index restent ; refus sans `-v accord_perte=1` si des données propres au 080 ont été saisies.
+- **Test** : `database\cloud\tests\080_vitrine_publique_tests.sql` (transaction annulée, se termine par « Tests 080 : tous réussis »).
+
 ## 4. Règles pour écrire un nouveau script
 
 1. **Nom parlant** : `NNN_ce_que_fait_le_script.sql` (le numéro suivant le dernier ; pas de nom du genre `corrections` ou `complement`).

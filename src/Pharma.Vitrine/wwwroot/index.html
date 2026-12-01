@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr" dir="ltr" data-theme="clair">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tracodex Qarib</title>
+  <meta name="description" content="Tracodex Qarib : trouvez une pharmacie ouverte ou de garde, près de vous.">
+  <meta name="theme-color" content="#0F766E">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Qarib">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icones/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icones/icone-180.png">
+  <link rel="stylesheet" href="/css/qarib.css">
+  <script src="/js/theme-init.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <a class="saut" href="#principal" id="saut">Aller au contenu</a>
+  <header class="entete">
+    <div class="entete-interieur">
+      <a class="marque" href="#/" id="marque">
+        <img class="logo" src="/icones/icone.svg" alt="" width="40" height="40">
+        <span class="marque-nom" id="marque-nom">Tracodex Qarib</span>
+      </a>
+    </div>
+  </header>
+  <nav class="onglets" id="onglets" aria-label="Navigation principale">
+    <a href="#/" data-onglet="accueil" id="onglet-accueil">Pharmacies</a>
+    <a href="#/gardes" data-onglet="gardes" id="onglet-gardes">Gardes</a>
+    <a href="#/reglages" data-onglet="reglages" id="onglet-reglages">Réglages</a>
+    <a href="#/apropos" data-onglet="apropos" id="onglet-apropos">À propos</a>
+  </nav>
+  <main id="principal" tabindex="-1">
+    <p class="chargement" role="status">…</p>
+    <noscript><p class="bandeau-attention">JavaScript est nécessaire · يلزم تفعيل جافاسكريبت · JavaScript is required.</p></noscript>
+  </main>
+  <footer class="pied">
+    <a href="#/mentions" id="pied-mentions">Mentions légales</a>
+    <a href="#/confidentialite" id="pied-confidentialite">Confidentialité</a>
+  </footer>
+</body>
+</html>
