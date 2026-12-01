@@ -597,3 +597,16 @@
     dessiner();
   }, true);
 })();
+// Fenêtre d'un formulaire long (2026-12-01, FenetreFormulaire) : Échap la ferme (lien « Fermer » : l'écran sans la fenêtre), sauf si une
+// liste de propositions ou un calendrier ouverts ont déjà pris la touche ; le curseur va dans le premier champ à l'ouverture.
+(function () {
+  const fenetre = document.querySelector("[data-fenetre-formulaire]");
+  if (!fenetre) return;
+  const premier = fenetre.querySelector("select:not([disabled]), textarea, input:not([type=hidden]):not([disabled])");
+  if (premier && !document.activeElement?.closest?.("[data-fenetre-formulaire]")) premier.focus();
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    const fermer = fenetre.querySelector("[data-fermer-fenetre]");
+    if (fermer) { e.preventDefault(); window.location.assign(fermer.href); }
+  });
+})();

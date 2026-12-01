@@ -13,7 +13,7 @@ public class PetitsChifaCaisseTests
     public void Caisse_vignettes_en_grand_dans_la_colonne_de_paiement_pour_une_vente_Chifa()
     {
         var caisse = Lire("Pharma.Desktop", "Composants", "Pages", "Caisse.razor");
-        var paiement = caisse[caisse.IndexOf("<!-- 3 · Paiement -->", StringComparison.Ordinal)..];
+        var paiement = caisse[caisse.IndexOf("<!-- Paiement : totaux", StringComparison.Ordinal)..];   // maquette A (2026-12-01) : colonne Paiement à droite
         Assert.Contains("@if (OrganismeChifa && apercu is { Vignettes: > 0 } apv)", paiement);
         Assert.Contains("data-champ=\"vignettes_vente\"", paiement);
         Assert.Contains("<span class=\"vignettes-nombre\">@apv.Vignettes</span>", paiement);

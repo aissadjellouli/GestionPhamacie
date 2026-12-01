@@ -550,6 +550,25 @@ Rendu statique, aucun JavaScript nouveau.
   zones à 1 536 × 890 (fautes graves, gardes, votes, faute grave) et, à 1 366 × 768, défilement déjà présent avec un champ d'une ligne
   sur 7 écrans (en-tête du central sur deux lignes à cette largeur), aggravé par les zones (règle « écran sans défilement, formulaire
   ouvert toléré »).
+  **Suite donnée (2026-12-01, après la validation de la maquette A de la caisse)** : la règle « écran sans défilement » est appliquée au
+  central sans tolérance, voir « Écrans sans défilement (2026-12-01) » ci-dessous.
+
+- **Écrans sans défilement (2026-12-01)** : mesure refaite sur une base jetable (copie de la sauvegarde de `pharmacie_cloud_dev`, mêmes
+  données : un dossier, une faute grave, une liste de garde à contrôler, un vote visant l'officine), 1 536 × 890 et 1 366 × 768, clair et
+  sombre identiques : **0 px de défilement de la page et 0 px horizontal sur tous les écrans du tableau ci-dessus, fenêtres fermées et
+  ouvertes** (0 px aussi dans chaque fenêtre). Ce qui change :
+  - **En-tête sur une ligne** (74 px) à toutes les largeurs : le compte devient un menu « Nom ▾ » (`details`, sans script) qui regroupe
+    « Mot de passe », le choix de l'affichage et « Se déconnecter » (le formulaire `form-deconnexion` de la déconnexion après inactivité est
+    gardé) ; sous 1 500 px de large, domaines resserrés et nom du logiciel coupé par « … » s'il manque de la place. — `Composants/Mise/MiseEnPage.razor`
+  - **Formulaires longs en fenêtre** (`Composants/Partages/FenetreFormulaire.razor`, adresse `?fenetre=…`, sans script ; « Fermer » ou Échap
+    reviennent à l'écran sans la fenêtre ; la fenêtre se rouvre d'elle-même quand la saisie revient du serveur après un refus ou
+    « Envoyer un code ») : décision d'un dossier réseau et d'une faute grave (bouton « Décider » sur la ligne à décider, la plus ancienne),
+    rejet d'une liste officielle de gardes (« Rejeter la liste… »), « Voter » et « Répondre » sur la ligne du vote, « Porter plainte contre
+    un membre… » et « Nouvelle demande pour faute grave… » sur leur onglet. Règles inchangées (code de confirmation, motifs, ordre de décision).
+  - **Fautes graves (éditeur)** : motif et faits dans une colonne, faits et décision coupés (texte entier au survol) : plus de tableau coupé à droite.
+  - **Actions sensibles** (`FormulaireAction` : créer une officine, nouveau code, révoquer) : étape « 1. Code de confirmation » sur une ligne.
+  - **Proposer un vote** : bouton « Ouvrir le vote » sur la ligne du code de confirmation.
+  Captures avant et après : `C:\MesAtlassian\essai-v28-captures\2026-12-01-caisse-A\central\` (`avant-…`, `apres-…`).
 
 - **Accueil du titulaire (`/mes-officines`)** : carte « À faire » au-dessus du tableau (chartes à signer, demandes d'entrée, votes
   ouverts de toutes ses officines, trois tuiles qui mènent chacune à son écran : l'officine concernée si elle est seule, sinon la page

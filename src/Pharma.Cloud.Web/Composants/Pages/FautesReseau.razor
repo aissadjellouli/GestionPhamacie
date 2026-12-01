@@ -23,8 +23,10 @@
         <table class="tableau tableau-serre tableau-central">
             <thead>
                 <tr>
-                    <th scope="col">N°</th><th scope="col">Réseau</th><th scope="col">Demandeur</th><th scope="col">Membre visé</th><th scope="col">Motif</th>
-                    <th scope="col">Faits</th><th scope="col">Déposée le</th><th scope="col">État</th><th scope="col">Décision</th>
+                    @* Écran sans défilement (2026-12-01) : motif et faits dans une colonne, textes longs coupés (texte entier au survol) ;
+                       « Décider » sur la ligne de la demande à décider, formulaire en fenêtre *@
+                    <th scope="col">N°</th><th scope="col">Réseau</th><th scope="col">Demandeur</th><th scope="col">Membre visé</th><th scope="col">Motif et faits</th>
+                    <th scope="col">Déposée le</th><th scope="col">État</th><th scope="col">Décision</th>
                 </tr>
             </thead>
             <tbody>
@@ -35,11 +37,16 @@
                         <td>@Table.Valeur(l, "intitule")</td>
                         <td>@Table.Valeur(l, "demandeur")</td>
                         <td>@Table.Valeur(l, "vise")</td>
-                        <td>@Table.Valeur(l, "motif_faute")</td>
-                        <td class="texte-long">@Table.Valeur(l, "faits")</td>
+                        <td class="texte-coupe" title="@Table.Valeur(l, "faits")"><strong>@Table.Valeur(l, "motif_faute")</strong><br />@Table.Valeur(l, "faits")</td>
                         <td>@Rubriques.Afficher("deposee_le", Table.Valeur(l, "deposee_le"))</td>
-                        <td>@(Table.Valeur(l, "statut") switch { "ouverte" => "À décider", "prouvee" => "Prouvée", "non_prouvee" => "Non prouvée", var s => s })</td>
-                        <td class="texte-long">@Table.Valeur(l, "decision_texte")</td>
+                        <td>
+                            @(Table.Valeur(l, "statut") switch { "ouverte" => "À décider", "prouvee" => "Prouvée", "non_prouvee" => "Non prouvée", var s => s })
+                            @if (Table.Valeur(l, "faute_id") is long id && id == FauteChoisie)
+                            {
+                                <a class="btn btn-principal btn-ligne-tableau" href="@AvecFenetre">Décider</a>
+                            }
+                        </td>
+                        <td class="texte-coupe" title="@Table.Valeur(l, "decision_texte")">@Table.Valeur(l, "decision_texte")</td>
                     </tr>
                 }
             </tbody>
@@ -50,14 +57,13 @@
         <p class="vide">Aucune demande pour faute grave.</p>
     }
     <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="fautes-reseau" />
-    <section class="panneau" aria-labelledby="t-decider-faute">
-        <h2 id="t-decider-faute">Décider</h2>
-        @if (Ouvertes.Count == 0)
-        {
-            <p class="vide">Aucune demande à décider.</p>
-        }
-        else
-        {
+    @if (Ouvertes.Count > 0)
+    {
+        <p class="detail">Les demandes sont décidées de la plus ancienne à la plus récente : « Décider » sur la ligne n° @FauteChoisie.</p>
+    }
+    @if (Ouvertes.Count > 0 && FenetreFormulaire.Ouverte(Fenetre, "decider", Saisie, "faute-decision"))
+    {
+        <FenetreFormulaire Id="t-decider-faute" Titre="@($"Décider la demande {Ouvertes[0].Libelle}")" Fermer="@SansFenetre">
             <form method="post" action="@($"actions/fautes-reseau/{FauteChoisie}/decision")" class="formulaire-action">
                 <AntiforgeryToken />
                 <SoumissionParDefaut />
@@ -78,14 +84,13 @@
                     <label for="texte-faute" class="requis">Motif notifié à l'officine (5 à 300 caractères)</label>
                     <ZoneTexte Id="texte-faute" Nom="texte" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte("faute-decision", "texte")" />
                 </div>
-                <ChampCode Action="editeur" Id="code-faute-decision" Formulaire="faute-decision" Retour="/fautes-reseau" Saisie="@Saisie" />
+                <ChampCode Action="editeur" Id="code-faute-decision" Formulaire="faute-decision" Retour="@AvecFenetre" Saisie="@Saisie" />
                 <div class="actions">
                     <button type="submit" class="btn btn-principal">Enregistrer la décision</button>
                 </div>
             </form>
-            <p class="detail">Les demandes sont décidées de la plus ancienne à la plus récente.</p>
-        }
-    </section>
+        </FenetreFormulaire>
+    }
 </div>
 
 @code {
@@ -96,6 +101,10 @@
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
     [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+    /// <summary>Fenêtre ouverte (« decider ») ; la saisie revenue du serveur la rouvre aussi.</summary>
+    [SupplyParameterFromQuery(Name = "fenetre")] private string? Fenetre { get; set; }
+    private string SansFenetre => PageCourante > 1 ? $"/fautes-reseau?page={PageCourante}" : "/fautes-reseau";
+    private string AvecFenetre => $"/fautes-reseau?{(PageCourante > 1 ? $"page={PageCourante}&" : "")}fenetre=decider";
 
     // Revue I7 : saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
     private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;

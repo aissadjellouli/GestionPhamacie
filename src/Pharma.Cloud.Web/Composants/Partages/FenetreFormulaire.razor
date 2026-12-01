@@ -1,0 +1,27 @@
+@* Fenêtre d'un formulaire long des écrans du central (2026-12-01, écrans sans défilement) : le formulaire s'ouvre par-dessus l'écran,
+   depuis un bouton de la ligne ou de l'en-tête (adresse avec « fenetre=… »), ou de lui-même quand sa saisie revient du serveur
+   (refus, « Envoyer un code »). « Fermer » (ou Échap, ecrans.js) revient à l'adresse sans la fenêtre. Sans script : simple lien. *@
+<div class="voile voile-formulaire" role="dialog" aria-modal="true" aria-labelledby="@($"{Id}-titre")" data-fenetre-formulaire>
+    <section class="panneau fenetre-formulaire">
+        <div class="fenetre-formulaire-entete">
+            <h2 id="@($"{Id}-titre")">@Titre</h2>
+            <a class="btn btn-contour" href="@Fermer" data-fermer-fenetre>Fermer</a>
+        </div>
+        @ChildContent
+    </section>
+</div>
+
+@code {
+    /// <summary>Préfixe des identifiants (unique dans la page).</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Titre { get; set; } = "";
+    /// <summary>Adresse de l'écran sans la fenêtre (chemin et requête locaux).</summary>
+    [Parameter, EditorRequired] public string Fermer { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// La fenêtre est ouverte : demandée par l'adresse (« fenetre » égal à <paramref name="nom"/>) ou saisie du formulaire revenue du serveur.
+    /// </summary>
+    public static bool Ouverte(string? demandee, string nom, SaisieLue saisie, string formulaire) =>
+        demandee == nom || saisie.Formulaire == formulaire;
+}

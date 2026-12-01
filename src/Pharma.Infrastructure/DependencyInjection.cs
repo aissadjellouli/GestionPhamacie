@@ -31,10 +31,11 @@ namespace Pharma.Infrastructure;
 /// <param name="DossierArchivesFiscales">Archives des rapports fiscaux scellés (réglage Fiscal:DossierArchives ; vide : racine\archives-fiscales).</param>
 /// <param name="FichierCopieSecours">Réglages et état de la copie de secours (réglage CopieSecours:Fichier ; vide : racine\copie-secours.json).</param>
 /// <param name="ModeDemo">Mode démonstration (réglage Demo:Actif) : e-mails, SMS et export Chifa factices, filigrane des PDF.</param>
+/// <param name="CopieStockChifa">Copie de STOCK.mdb de CHIFA-Officine lue en lecture seule (réglage Chifa:CopieStock ; vide : non réglée, lot B).</param>
 public sealed record InfrastructureOptions(string ChaineConnexion, string DossierExportChifa, string DossierOrdonnances, string? CheminPgDump = null,
     string? DossierArchiveChifa = null, string? FichierSuperAdmin = null, string? FichierCleIntegrite = null, string? DossierSynchronisation = null,
     string? RacineDonnees = null, IProtectionDonnees? Protection = null, string? DossierArchivesFiscales = null, string? FichierCopieSecours = null,
-    bool ModeDemo = false);
+    bool ModeDemo = false, string? CopieStockChifa = null);
 
 public static class DependencyInjection
 {
@@ -148,6 +149,12 @@ public static class DependencyInjection
         services.AddScoped<Application.Chifa.IConflitsFactureChifa, Chifa.ConflitsFactureChifaSql>();
         services.AddScoped<Application.Chifa.ICentresPayeurs, Chifa.CentresPayeursSql>();
         services.AddScoped<Application.Chifa.IBordereaux, Chifa.BordereauxSql>();
+        // Lot B Chifa (script 206) : factures signées lues dans une copie de STOCK.mdb ; contrôle de notre vente avant signature
+        services.AddScoped<Application.Chifa.IFacturesChifaOfficine, Chifa.FacturesChifaOfficineSql>();
+        services.AddScoped<Application.Chifa.IProduitsControleChifa, Chifa.ProduitsControleChifaSql>();
+        // Démonstration : aucune copie lue (lecture coupée, comme la reprise ODBC)
+        services.AddSingleton<Application.Chifa.ILecteurCopieStockChifa>(sp => new Chifa.LecteurCopieStockChifa(
+            options.ModeDemo ? null : options.CopieStockChifa, sp.GetRequiredService<ILogger<Chifa.LecteurCopieStockChifa>>()));
         services.AddScoped<Application.Caisse.ITypesPrestation, Caisse.TypesPrestationSql>();
         services.AddScoped<Application.Catalogue.IIndications, Lecture.IndicationsSql>();
         services.AddSingleton<Application.Commun.ITraceErreurs, Systeme.TraceErreurs>();

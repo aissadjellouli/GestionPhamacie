@@ -165,7 +165,9 @@ builder.Services.AddInfrastructure(new InfrastructureOptions(
     builder.Configuration["Fiscal:DossierArchives"],
     builder.Configuration["CopieSecours:Fichier"],
     // Démonstration : e-mails, SMS et export Chifa factices, filigrane « DÉMONSTRATION » sur les PDF
-    demo.Actif));
+    demo.Actif,
+    // Lot B Chifa : copie de STOCK.mdb (CHIFA-Officine) lue en lecture seule sur demande (vide : non réglée)
+    Chemin(builder.Configuration["Chifa:CopieStock"]) is { Length: > 0 } cs ? cs : null));
 builder.Services.Configure<Pharma.Api.Securite.ReglagesJwt>(builder.Configuration.GetSection("Jwt"));
 builder.Services.AddSingleton<JetonService>();
 builder.Services.AddSingleton<RevocationJetons>();

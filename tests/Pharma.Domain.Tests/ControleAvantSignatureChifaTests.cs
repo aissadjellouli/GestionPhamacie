@@ -1,0 +1,69 @@
+using Pharma.Domain.Ventes;
+
+namespace Pharma.Domain.Tests;
+
+/// <summary>Contrôle de notre vente avant la signature dans CHIFA-Officine (lot B, 2026-12-01) : stock, code CNAS, remboursement, tarif.</summary>
+public class ControleAvantSignatureChifaTests
+{
+    private static ProduitControleChifa P(long id, int stock = 10, bool remboursable = true, decimal? tarif = 100, string? code = "07607", bool enListe = true) =>
+        new(id, $"Produit {id}", remboursable, tarif, code, enListe, code is null ? null : $"CNAS {code}", stock);
+
+    private static ResultatControleChifa Seul(LigneControleChifa ligne, ProduitControleChifa produit) =>
+        Assert.Single(ControleAvantSignatureChifa.Comparer([ligne], new Dictionary<long, ProduitControleChifa> { [produit.ProduitId] = produit }));
+
+    [Fact]
+    public void Produit_conforme_aucune_difference()
+    {
+        var r = Seul(new LigneControleChifa(1, 2, 100), P(1));
+        Assert.Empty(r.Differences);
+        Assert.False(r.Rouge);
+        Assert.Equal("07607", r.CodeCnas);
+    }
+
+    [Fact]
+    public void Stock_insuffisant_en_rouge()
+    {
+        var r = Seul(new LigneControleChifa(1, 3, 100), P(1, stock: 2));
+        var d = Assert.Single(r.Differences);
+        Assert.Equal(ControleAvantSignatureChifa.StockInsuffisant, d.Code);
+        Assert.True(d.Rouge);
+        Assert.Contains("2 boîte(s) vendable(s) pour 3 vendue(s)", d.Texte);
+    }
+
+    [Fact]
+    public void Remboursable_sans_code_cnas_ou_code_retire_en_rouge()
+    {
+        Assert.Equal(ControleAvantSignatureChifa.SansCodeCnas, Assert.Single(Seul(new LigneControleChifa(1, 1, 100), P(1, code: null)).Differences).Code);
+        var hors = Assert.Single(Seul(new LigneControleChifa(1, 1, 100), P(1, enListe: false)).Differences);
+        Assert.Equal(ControleAvantSignatureChifa.CodeHorsListe, hors.Code);
+        Assert.True(hors.Rouge);
+    }
+
+    [Fact]
+    public void Non_remboursable_sans_tarif_ou_au_dessus_du_tarif_en_information()
+    {
+        var nr = Assert.Single(Seul(new LigneControleChifa(1, 1, 100), P(1, remboursable: false, code: null)).Differences);
+        Assert.Equal((ControleAvantSignatureChifa.NonRemboursable, false), (nr.Code, nr.Rouge));
+        var st = Assert.Single(Seul(new LigneControleChifa(1, 1, 100), P(1, tarif: null, code: null)).Differences);
+        Assert.Equal((ControleAvantSignatureChifa.SansTarif, false), (st.Code, st.Rouge));
+        var r = Seul(new LigneControleChifa(1, 1, 120), P(1, tarif: 100));
+        var dt = Assert.Single(r.Differences);
+        Assert.Equal((ControleAvantSignatureChifa.AuDessusTarif, false), (dt.Code, dt.Rouge));
+        Assert.False(r.Rouge);
+    }
+
+    [Fact]
+    public void Lignes_d_un_meme_produit_regroupees_dans_l_ordre_du_panier_produit_inconnu_en_rouge()
+    {
+        var produits = new Dictionary<long, ProduitControleChifa> { [1] = P(1, stock: 4), [2] = P(2) };
+        var r = ControleAvantSignatureChifa.Comparer(
+            [new LigneControleChifa(2, 1, 50), new LigneControleChifa(1, 2, 90), new LigneControleChifa(1, 3, 95), new LigneControleChifa(9, 1, 10),
+             new LigneControleChifa(2, 0, 50)], produits);
+        Assert.Equal([2L, 1L, 9L], r.Select(x => x.ProduitId));
+        Assert.Equal(5, r[1].Quantite);
+        Assert.Equal(95, r[1].Prix);
+        Assert.True(r[1].Rouge);   // 5 vendues pour 4 en stock
+        Assert.Equal(ControleAvantSignatureChifa.ProduitInconnu, Assert.Single(r[2].Differences).Code);
+        Assert.False(r[0].Rouge);
+    }
+}

@@ -903,3 +903,60 @@ navigables**. Non vues : tuiles de l'Inventaire (inventaire complet en cours et 
 - **Compteurs des menus (tranché le 2026-11-27)** : affichés **même à 0**, en `.compteur.neutre` (gris) ; le rouge (`.compteur`) seulement pour
   des alertes réelles. Dans un menu étroit (Dettes et créances), libellé et compteur restent sur une ligne : compteur aligné à droite,
   libellé coupé par « … », texte entier dans l'infobulle.
+
+### Caisse : mise en page A (maquette validée par le titulaire le 2026-12-01)
+
+Disposition de la vente (`Caisse.razor`, `.caisse-a`, fin de `app.css`) : ligne patient en haut (52 px, 48 px sous 800 px de haut), panier
+à gauche (tableau dont seules les lignes défilent), colonne Paiement de 400 px à droite, ligne d'informations en bas (48 px, 44 px). La
+hauteur de `.caisse-a` est posée par `pharma.tableaux` (poste.js) : fenêtre − haut de la caisse − marge basse de la page − barre d'état ;
+l'intérieur est en flex, le panier prend la place qui reste. Menu de la caisse repliable : 64 px, icônes seules (`.nav-replie`).
+
+Écarts à la charte, demandés par la maquette (explicites) :
+- **Montant reçu** en vert : champ de 54 px (46 px sous 800 px de haut), chiffres de 28 px (24) gras, à droite ; variables `--recu-texte`,
+  `--recu-fond`, `--recu-trait` (clair #14532D / #E3F4E8 / #1F7A43 ; sombre #9FF0B8 / #173B26 / #2F7A4A). Rouge (`champ-invalide`) tant
+  qu'il manque ou ne suffit pas.
+- **Rendu** en bronze : bloc d'une ligne, montant de 28 px (24) ; `--rendu-texte`, `--rendu-fond`, `--rendu-trait` (clair #6B3F14 /
+  #F6E6D4 / #A86A32 ; sombre #F0C08A / #3A2615 / #A86A32). Les variables `--bronze*` du rendu rappelé après la vente sont inchangées.
+- **ENCAISSER** : 60 px (52 px sous 800 px de haut), 20 px gras ; raison d'un bouton grisé au-dessus, en rouge quand le médecin exigé manque.
+- Boutons de la ligne patient et de la ligne d'informations à 36 px (`.btn-ligne`) au lieu de 44 px, pour tenir sur une ligne ; étiquettes
+  cliquables en pilule de 34 px (`.etiquette-caisse`), rouge (`.exige`) quand le médecin exigé manque.
+
+### Mesures du 2026-12-01 : Caisse, mise en page A
+
+Instance d'essai (API 5083 sur pharmacie_test, poste piloté par CDP), clair et sombre identiques ; captures dans
+`C:\MesAtlassian\essai-v28-captures\2026-12-01-caisse-A\`. Défilement de la page / horizontal / colonne Paiement ; ENCAISSER visible partout.
+
+| État de la caisse | 1 536 × 890 | 1 366 × 768 |
+| --- | --- | --- |
+| Vente simple, panier vide | 0 / 0 / 0 | 0 / 0 / 0 |
+| Panier de 15 lignes (seul le tableau défile : 1 610 px à 1 536, 1 703 px à 1 366) | 0 / 0 / 0 | 0 / 0 / 0 |
+| Panneau « type de vente » ouvert (tiers payant CNAS) | — | 0 / 0 / 0 |
+| Tiers payant CNAS, médecin exigé manquant (étiquette rouge, raison au-dessus d'ENCAISSER) | 0 / 0 / 0 | 0 / 0 / 0 |
+| Panneau « médecin et ordonnance » ouvert | 0 / 0 / 0 | 0 / 0 / 0 |
+| Facturée par Chifa avec n° : vignettes et « Saisie dans Chifa par » | 0 / 0 / 0 | 0 / 0 / 0 |
+| Montant reçu saisi, rendu en bronze | 0 / 0 / 0 | — |
+| Nouveau patient (fenêtre) | 0 / 0 / 0 | 0 / 0 / 0 |
+| Menu de la caisse replié (icônes) | 0 / 0 / 0 | 0 / 0 / 0 |
+| Volet Chifa scanné (assuré connu) | 0 / 0 / 0 | 0 / 0 / 0 |
+| Panneau du volet ouvert | — | 0 / 0 / 0 |
+| Ordonnance scannée (image fictive, dépliée, 3 médicaments à traiter) | 0 / 0 / 0 | 0 / 0 / 0 |
+
+Non reproduit à l'essai : la consigne « en doute » (elle suit une panne pendant un encaissement ; rien n'est encaissé à l'essai) ; sa
+place (au-dessus du panier, hors de la ligne d'informations) est vérifiée par `CaisseMaquetteATests`.
+
+### Mesures du 2026-12-01 : Finances › Chifa « CHIFA non traitées » et contrôle avant signature (lot B)
+
+Poste compilé à part (`bin\horsvs`), API d'essai sur `pharmacie_test` avec une copie **fabriquée** de STOCK.mdb (25 factures), compte
+video.titulaire ; captures clair et sombre dans `C:\MesAtlassian\essai-v28-captures6-12-01-lot-B\`. Défilement de page (vertical / horizontal) :
+
+| État | 1 536 × 890 | 1 366 × 768 |
+|---|---|---|
+| `/chifa`, onglet « CHIFA non traitées » : avant et après lecture, filtre de mois, états « exclues » et « toutes » | 0 / 0 | 0 / 0 |
+| Fenêtre « Facture CHIFA » (détail des lignes) et fenêtre « Exclure la facture CHIFA … du traitement » | 0 / 0 | 0 / 0 |
+| Caisse en tiers payant CNAS, bloc « Contrôle CHIFA » sur la ligne Chifa du paiement (colonne Paiement : 0 px de débordement) | 0 / 0 | 0 / 0 |
+| Fenêtre « Contrôle avant signature dans CHIFA-Officine » | 0 / 0 | 0 / 0 |
+
+Pour tenir à 1 366 × 768 (73 px de défilement au premier essai : sixième onglet sur deux lignes) : le résultat de la lecture et la
+synthèse (« N non traitée(s) · … DA dû ») sont écrits sur la ligne des filtres au lieu d'un bandeau, et le cadre du tableau accepte
+140 px (`data-hauteur-min="140"`, comme les autres écrans chargés). Le bloc « Contrôle CHIFA » prend place sur la ligne des vignettes,
+sans hauteur ajoutée ; vert « ✓ conforme » (jetons `--accent`) ou rouge « N écart(s) » (jetons `--urgent`), détail en fenêtre `.voile`.

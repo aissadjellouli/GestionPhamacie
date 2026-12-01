@@ -38,9 +38,16 @@
                         <td>@Niveau(Table.Valeur(l, "niveau") as string)</td>
                         <td>@Rubriques.Afficher("ouvert_le", Table.Valeur(l, "ouvert_le"))</td>
                         <td class="nombre">@Table.Valeur(l, "signalements")</td>
-                        <td>@Table.Valeur(l, "faits")</td>
-                        <td>@(Table.Valeur(l, "statut") switch { "ouvert" => "À décider", "exclusion" => "Exclusion (6 mois)", "classe" => "Classé", var s => s })</td>
-                        <td>@Table.Valeur(l, "decision_texte")</td>
+                        <td class="texte-coupe" title="@Table.Valeur(l, "faits")">@Table.Valeur(l, "faits")</td>
+                        <td>
+                            @(Table.Valeur(l, "statut") switch { "ouvert" => "À décider", "exclusion" => "Exclusion (6 mois)", "classe" => "Classé", var s => s })
+                            @* Écran sans défilement (2026-12-01) : « Décider » sur la ligne du dossier à décider, formulaire en fenêtre *@
+                            @if (Table.Valeur(l, "dossier_id") is long id && id == DossierChoisi)
+                            {
+                                <a class="btn btn-principal btn-ligne-tableau" href="@AvecFenetre">Décider</a>
+                            }
+                        </td>
+                        <td class="texte-coupe" title="@Table.Valeur(l, "decision_texte")">@Table.Valeur(l, "decision_texte")</td>
                     </tr>
                 }
             </tbody>
@@ -51,14 +58,13 @@
         <p class="vide">Aucun dossier de récidive.</p>
     }
     <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="dossiers-reseau" />
-    <section class="panneau" aria-labelledby="t-decider">
-        <h2 id="t-decider">Décider</h2>
-        @if (Ouverts.Count == 0)
-        {
-            <p class="vide">Aucun dossier à décider.</p>
-        }
-        else
-        {
+    @if (Ouverts.Count > 0)
+    {
+        <p class="detail">Les dossiers sont décidés du plus ancien au plus récent : « Décider » sur la ligne n° @DossierChoisi.</p>
+    }
+    @if (Ouverts.Count > 0 && FenetreFormulaire.Ouverte(Fenetre, "decider", Saisie, "dossier-decision"))
+    {
+        <FenetreFormulaire Id="t-decider" Titre="@($"Décider le dossier {Ouverts[0].Libelle}")" Fermer="@SansFenetre">
             <form method="post" action="@($"actions/dossiers-reseau/{DossierChoisi}/decision")" class="formulaire-action">
                 <AntiforgeryToken />
                 <SoumissionParDefaut />
@@ -79,14 +85,13 @@
                     <label for="texte" class="requis">Motif notifié à l'officine (5 à 300 caractères)</label>
                     <ZoneTexte Id="texte" Nom="texte" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte("dossier-decision", "texte")" />
                 </div>
-                <ChampCode Action="editeur" Id="code" Formulaire="dossier-decision" Retour="/dossiers-reseau" Saisie="@Saisie" />
+                <ChampCode Action="editeur" Id="code" Formulaire="dossier-decision" Retour="@AvecFenetre" Saisie="@Saisie" />
                 <div class="actions">
                     <button type="submit" class="btn btn-principal">Enregistrer la décision</button>
                 </div>
             </form>
-            <p class="detail">Les dossiers sont décidés du plus ancien au plus récent.</p>
-        }
-    </section>
+        </FenetreFormulaire>
+    }
 </div>
 
 @code {
@@ -97,6 +102,10 @@
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
     [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+    /// <summary>Fenêtre ouverte (« decider ») ; la saisie revenue du serveur la rouvre aussi.</summary>
+    [SupplyParameterFromQuery(Name = "fenetre")] private string? Fenetre { get; set; }
+    private string SansFenetre => PageCourante > 1 ? $"/dossiers-reseau?page={PageCourante}" : "/dossiers-reseau";
+    private string AvecFenetre => $"/dossiers-reseau?{(PageCourante > 1 ? $"page={PageCourante}&" : "")}fenetre=decider";
 
     // Revue I7 : saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
     private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;

@@ -98,3 +98,41 @@ public sealed record DepotBordereauRequete(DateOnly? Date);
 /// <summary>Rejet : motif (liste rejet_chifa, texte pour « Autre »), montant ≤ part organisme ; Suite facultative (redeposer, perte, patient).</summary>
 public sealed record RejetChifaRequete(string MotifCode, string? Texte, decimal Montant, string? Suite);
 public sealed record SuiteRejetRequete(string Suite);
+
+// ---- Lot B Chifa (script 206) : factures signées de CHIFA-Officine lues dans une copie de STOCK.mdb ----
+
+/// <summary>Lecture d'une copie de STOCK.mdb : qui, quand, fichier, date de la copie, nombres (lues, lignes, nouvelles, modifiées, ignorées).</summary>
+public sealed record LectureChifaOfficineDto(long Id, DateTime LuLe, string LuPar, string Fichier, long Octets, DateTime CopieDu, int Factures, int Lignes,
+    int Nouvelles, int Modifiees, int Ignorees);
+
+/// <summary>Copie réglée sur le serveur (Reglee, nom du fichier) et dernière lecture.</summary>
+public sealed record EtatChifaOfficineDto(bool Reglee, string? Fichier, LectureChifaOfficineDto? Derniere);
+
+/// <summary>
+/// Facture signée de CHIFA-Officine : VenteId / VenteNumero (rapprochée d'une vente validée de même n°), exclusion, absente de la dernière
+/// copie lue ; TotalOrganisme = dû par la caisse (part organisme + majoration + FAE).
+/// </summary>
+public sealed record FactureChifaOfficineDto(string Numero, DateOnly DateFacture, DateOnly? DateSoins, string? NumBordereau, string? EtatBordereau,
+    string? Caisse, int Lignes, int Boites, decimal MontantOrdonnance, decimal PartAssure, decimal PartOrganisme, string? MajorationType,
+    decimal MajorationMontant, decimal Fae, decimal TotalOrganisme, long? VenteId, string? VenteNumero, DateTime? ExclueLe, string? ExcluePar,
+    string? Exclusion, bool AbsenteDerniereCopie, DateTime PremiereLecture);
+
+/// <summary>« CHIFA non traitées » : page du filtre et synthèse du mois (factures non traitées, dû par la caisse).</summary>
+public sealed record ListeChifaOfficineDto(PageDto<FactureChifaOfficineDto> Page, int NonTraitees, decimal TotalNonTraitees);
+
+/// <summary>Ligne d'une facture signée : nom CNAS, notre produit (null : code non rapproché) et son stock vendable.</summary>
+public sealed record LigneFactureChifaOfficineDto(int Rang, string CodeCnas, string? NomCnas, long? ProduitId, string? Produit, decimal Prix, int Quantite,
+    int? DureeJours, decimal Montant, decimal PartAssure, decimal PartOrganisme, int? StockVendable);
+
+public sealed record FicheFactureChifaOfficineDto(FactureChifaOfficineDto Facture, IReadOnlyList<LigneFactureChifaOfficineDto> Lignes);
+
+/// <summary>Contrôle avant signature (caisse, tiers payant CNAS ou CASNOS) : lignes du panier (une par lot servi).</summary>
+public sealed record LigneControleChifaDto(long ProduitId, int Quantite, decimal Prix);
+public sealed record ControleChifaRequete(IReadOnlyList<LigneControleChifaDto> Lignes);
+
+/// <summary>Différence relevée : Rouge = à corriger avant de signer dans CHIFA-Officine ; sinon information.</summary>
+public sealed record DifferenceChifaDto(string Code, string Texte, bool Rouge);
+
+/// <summary>Résultat par produit (lignes d'un même produit regroupées) : code CNAS à saisir dans CHIFA-Officine, stock vendable, différences.</summary>
+public sealed record ResultatControleChifaDto(long ProduitId, string Produit, string? CodeCnas, string? NomCnas, int Quantite, int Stock, decimal Prix,
+    decimal? TarifReference, IReadOnlyList<DifferenceChifaDto> Differences, bool Rouge);

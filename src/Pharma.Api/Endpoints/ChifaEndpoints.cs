@@ -143,7 +143,83 @@ internal static class ChifaEndpoints
            .GererErreursMetier();
 
         MapBordereaux(api);
+        MapChifaOfficine(api);
     }
+
+    /// <summary>
+    /// Lot B Chifa (script 206) : copie de STOCK.mdb lue en lecture seule (chifa.importer), « CHIFA non traitées » (droit de vendre),
+    /// exclusion du traitement d'une facture et rétablissement (chifa.exclure), contrôle de notre vente avant signature (droit de vendre).
+    /// </summary>
+    private static void MapChifaOfficine(RouteGroupBuilder api)
+    {
+        api.MapGet("/chifa/officine/etat", async (FacturesChifaOfficineService service, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var (reglee, fichier, derniere) = await service.EtatAsync(user.UtilisateurId(), ct);
+                return Results.Ok(new EtatChifaOfficineDto(reglee, fichier, derniere is null ? null : Dto(derniere)));
+            })
+           .ExigerPermission(Permissions.CaisseVendre)
+           .GererErreursMetier();
+
+        api.MapPost("/chifa/officine/lecture", async (FacturesChifaOfficineService service, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(Dto(await service.LireCopieAsync(user.UtilisateurId(), ct))))
+           .ExigerPermission(Permissions.ChifaImporter)
+           .GererErreursMetier();
+
+        // etat = non_traitees (défaut), rapprochees, exclues, toutes ; mois = aaaa-mm (vide : tous)
+        api.MapGet("/chifa/officine/factures", async (string? q, string? mois, string? etat, int? page, int? taille, FacturesChifaOfficineService service,
+                ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var (p, s) = await service.ListerAsync(new FiltreFacturesChifaOfficine(q, mois, FiltreFacturesChifaOfficine.LireEtat(etat)),
+                    DemandePage.Lire(page, taille), user.UtilisateurId(), ct);
+                return Results.Ok(new ListeChifaOfficineDto(new PageDto<FactureChifaOfficineDto>(p.Lignes.Select(Dto).ToList(), p.Total, p.Numero, p.Taille),
+                    s.NonTraitees, s.TotalNonTraitees));
+            })
+           .ExigerPermission(Permissions.CaisseVendre)
+           .GererErreursMetier();
+
+        api.MapGet("/chifa/officine/factures/{numero}", async (string numero, FacturesChifaOfficineService service, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var (f, lignes) = await service.DetailAsync(numero, user.UtilisateurId(), ct);
+                return Results.Ok(new FicheFactureChifaOfficineDto(Dto(f), lignes.Select(l => new LigneFactureChifaOfficineDto(l.Rang, l.CodeCnas, l.NomCnas,
+                    l.ProduitId, l.Produit, l.Prix, l.Quantite, l.DureeJours, l.Montant, l.PartAssure, l.PartOrganisme, l.StockVendable)).ToList()));
+            })
+           .ExigerPermission(Permissions.CaisseVendre)
+           .GererErreursMetier();
+
+        api.MapPost("/chifa/officine/factures/{numero}/exclusion", async (string numero, ExclusionChifaRequete r, FacturesChifaOfficineService service,
+                ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await service.ExclureAsync(numero, r.MotifCode, r.Texte, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.ChifaExclure)
+           .GererErreursMetier();
+
+        api.MapDelete("/chifa/officine/factures/{numero}/exclusion", async (string numero, FacturesChifaOfficineService service, ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                await service.RetablirAsync(numero, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.ChifaExclure)
+           .GererErreursMetier();
+
+        // Contrôle avant signature : lecture seule, rien n'est écrit
+        api.MapPost("/chifa/controle-vente", async (ControleChifaRequete r, ControlerVenteChifa controler, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok((await controler.ExecuterAsync(r.Lignes?.Select(l => new LigneControleChifa(l.ProduitId, l.Quantite, l.Prix)).ToList(),
+                        user.UtilisateurId(), ct))
+                    .Select(x => new ResultatControleChifaDto(x.ProduitId, x.Produit, x.CodeCnas, x.NomCnas, x.Quantite, x.Stock, x.Prix, x.TarifReference,
+                        x.Differences.Select(d => new DifferenceChifaDto(d.Code, d.Texte, d.Rouge)).ToList(), x.Rouge)).ToList()))
+           .ExigerPermission(Permissions.CaisseVendre)
+           .GererErreursMetier();
+    }
+
+    private static LectureChifaOfficineDto Dto(LectureChifaOfficine l) => new(l.Id, l.LuLe, l.LuPar, l.Fichier, l.Octets, l.CopieDu, l.Factures, l.Lignes,
+        l.Nouvelles, l.Modifiees, l.Ignorees);
+
+    private static FactureChifaOfficineDto Dto(FactureChifaOfficine f) => new(f.Numero, f.DateFacture, f.DateSoins, f.NumBordereau, f.EtatBordereau, f.Caisse,
+        f.Lignes, f.Boites, f.MontantOrdonnance, f.PartAssure, f.PartOrganisme, f.MajorationType, f.MajorationMontant, f.Fae, f.TotalOrganisme, f.VenteId,
+        f.VenteNumero, f.ExclueLe, f.ExcluePar, f.Exclusion, f.AbsenteDerniereCopie, f.PremiereLecture);
 
     /// <summary>Bordereaux Chifa / MDN (script 110) : droit chifa.bordereaux pour tout (consultation, création, dépôt, rejets).</summary>
     private static void MapBordereaux(RouteGroupBuilder api)

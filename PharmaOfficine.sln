@@ -367,6 +367,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "migration", "migration", "{
 		database\migration\203_chifa_majoration_fae_nomenclature_cnas.sql = database\migration\203_chifa_majoration_fae_nomenclature_cnas.sql
 		database\migration\204_nomenclature_cnas_liste_medicaments.sql = database\migration\204_nomenclature_cnas_liste_medicaments.sql
 		database\migration\205_cnas_algerie_absents_factures_a_valider.sql = database\migration\205_cnas_algerie_absents_factures_a_valider.sql
+		database\migration\206_chifa_officine_factures_signees_lues.sql = database\migration\206_chifa_officine_factures_signees_lues.sql
 		database\migration\retour\165_presence_postes_retour.sql = database\migration\retour\165_presence_postes_retour.sql
 		database\migration\retour\166_bascule_retrait_decision_retour.sql = database\migration\retour\166_bascule_retrait_decision_retour.sql
 		database\migration\retour\167_postes_autorises_retour.sql = database\migration\retour\167_postes_autorises_retour.sql
@@ -408,6 +409,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "migration", "migration", "{
 		database\migration\retour\203_chifa_majoration_fae_nomenclature_cnas_retour.sql = database\migration\retour\203_chifa_majoration_fae_nomenclature_cnas_retour.sql
 		database\migration\retour\204_nomenclature_cnas_liste_medicaments_retour.sql = database\migration\retour\204_nomenclature_cnas_liste_medicaments_retour.sql
 		database\migration\retour\205_cnas_algerie_absents_factures_a_valider_retour.sql = database\migration\retour\205_cnas_algerie_absents_factures_a_valider_retour.sql
+		database\migration\retour\206_chifa_officine_factures_signees_lues_retour.sql = database\migration\retour\206_chifa_officine_factures_signees_lues_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{7D3C1E52-9A41-4B8E-A5F2-3C6D11B0E111}"
@@ -494,6 +496,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{7D3C1E52
 		database\tests\202_ailleurs_malgre_equivalent_tests.sql = database\tests\202_ailleurs_malgre_equivalent_tests.sql
 		database\tests\203_chifa_majoration_fae_nomenclature_cnas_tests.sql = database\tests\203_chifa_majoration_fae_nomenclature_cnas_tests.sql
 		database\tests\205_cnas_algerie_absents_factures_a_valider_tests.sql = database\tests\205_cnas_algerie_absents_factures_a_valider_tests.sql
+		database\tests\206_chifa_officine_factures_signees_lues_tests.sql = database\tests\206_chifa_officine_factures_signees_lues_tests.sql
 		database\tests\117_registre_renforce_tests.sql = database\tests\117_registre_renforce_tests.sql
 		database\tests\101b_suppression_num_facture_chifa_tests.sql = database\tests\101b_suppression_num_facture_chifa_tests.sql
 		database\tests\rejeu_complet.ps1 = database\tests\rejeu_complet.ps1

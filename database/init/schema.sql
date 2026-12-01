@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 205 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 206 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 205 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 206 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -7394,6 +7394,166 @@ CREATE TABLE public.chifa_code_produit (
 --
 
 COMMENT ON TABLE public.chifa_code_produit IS 'Code produit du QR des volets Chifa associé à un produit du catalogue (fait une fois par le pharmacien)';
+
+
+--
+-- Name: chifa_officine_facture; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chifa_officine_facture (
+    num_facture text NOT NULL,
+    date_facture date NOT NULL,
+    date_soins date,
+    num_bordereau text,
+    bordereau_etat text,
+    caisse text,
+    montant_ordonnance numeric(12,2) DEFAULT 0 NOT NULL,
+    part_assure numeric(12,2) DEFAULT 0 NOT NULL,
+    part_organisme numeric(12,2) DEFAULT 0 NOT NULL,
+    majoration_type text,
+    majoration_montant numeric(12,2) DEFAULT 0 NOT NULL,
+    fae numeric(12,2) DEFAULT 0 NOT NULL,
+    total_organisme numeric(12,2) DEFAULT 0 NOT NULL,
+    empreinte text NOT NULL,
+    premiere_lecture_id bigint NOT NULL,
+    derniere_lecture_id bigint NOT NULL,
+    modifiee_lecture_id bigint,
+    exclue_le timestamp with time zone,
+    exclue_par bigint,
+    exclusion_motif_code text,
+    exclusion_texte text,
+    CONSTRAINT ck_chifa_officine_facture_empreinte CHECK ((empreinte ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT ck_chifa_officine_facture_exclusion CHECK ((((exclue_le IS NULL) AND (exclue_par IS NULL) AND (exclusion_motif_code IS NULL) AND (exclusion_texte IS NULL)) OR ((exclue_le IS NOT NULL) AND (exclue_par IS NOT NULL) AND (exclusion_motif_code IS NOT NULL)))),
+    CONSTRAINT ck_chifa_officine_facture_exclusion_texte CHECK (((exclusion_texte IS NULL) OR ((char_length(btrim(exclusion_texte)) >= 1) AND (char_length(btrim(exclusion_texte)) <= 200)))),
+    CONSTRAINT ck_chifa_officine_facture_numero CHECK ((num_facture ~ '^[0-9]{8}$'::text))
+);
+
+
+--
+-- Name: TABLE chifa_officine_facture; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.chifa_officine_facture IS 'Factures signées de CHIFA-Officine lues dans une copie de STOCK.mdb (script 206) ; non traitée = aucune vente validée de même n° (vente.chifa_facture) et non exclue';
+
+
+--
+-- Name: COLUMN chifa_officine_facture.bordereau_etat; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.chifa_officine_facture.bordereau_etat IS 'État du bordereau dans STOCK.mdb (E ou O, sens à confirmer), null tant que le bordereau n''est pas clos';
+
+
+--
+-- Name: COLUMN chifa_officine_facture.total_organisme; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.chifa_officine_facture.total_organisme IS 'Dû par la caisse selon CHIFA-Officine : part organisme + majoration + FAE (total_mont_ps)';
+
+
+--
+-- Name: COLUMN chifa_officine_facture.empreinte; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.chifa_officine_facture.empreinte IS 'SHA-256 du contenu lu (en-tête et lignes) : une facture relue identique ne change pas';
+
+
+--
+-- Name: COLUMN chifa_officine_facture.derniere_lecture_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.chifa_officine_facture.derniere_lecture_id IS 'Dernière lecture où la facture figurait dans la copie (absente d''une lecture plus récente : signalée, jamais supprimée)';
+
+
+--
+-- Name: COLUMN chifa_officine_facture.exclue_le; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.chifa_officine_facture.exclue_le IS '« Exclure du traitement » (motif de la liste chifa_exclusion, réversible, journalisé) : la facture sort des « CHIFA non traitées »';
+
+
+--
+-- Name: chifa_officine_lecture; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chifa_officine_lecture (
+    id bigint NOT NULL,
+    lu_le timestamp with time zone DEFAULT now() NOT NULL,
+    lu_par bigint NOT NULL,
+    fichier text NOT NULL,
+    octets bigint NOT NULL,
+    copie_du timestamp with time zone NOT NULL,
+    sha256 text NOT NULL,
+    factures integer DEFAULT 0 NOT NULL,
+    lignes integer DEFAULT 0 NOT NULL,
+    nouvelles integer DEFAULT 0 NOT NULL,
+    modifiees integer DEFAULT 0 NOT NULL,
+    ignorees integer DEFAULT 0 NOT NULL,
+    CONSTRAINT ck_chifa_officine_lecture_fichier CHECK (((char_length(btrim(fichier)) >= 1) AND (char_length(btrim(fichier)) <= 260))),
+    CONSTRAINT ck_chifa_officine_lecture_nombres CHECK (((octets >= 0) AND (factures >= 0) AND (lignes >= 0) AND (nouvelles >= 0) AND (modifiees >= 0) AND (ignorees >= 0))),
+    CONSTRAINT ck_chifa_officine_lecture_sha256 CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))
+);
+
+
+--
+-- Name: TABLE chifa_officine_lecture; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.chifa_officine_lecture IS 'Lectures d''une copie de STOCK.mdb de CHIFA-Officine, en lecture seule (script 206) : qui, quand, fichier, empreinte, nombres lus';
+
+
+--
+-- Name: COLUMN chifa_officine_lecture.copie_du; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.chifa_officine_lecture.copie_du IS 'Date de dernière modification de la copie lue (heure de la copie faite dans l''officine)';
+
+
+--
+-- Name: COLUMN chifa_officine_lecture.ignorees; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.chifa_officine_lecture.ignorees IS 'Factures de la copie non reprises (n° qui n''a pas 8 chiffres, date de facture absente)';
+
+
+--
+-- Name: chifa_officine_lecture_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.chifa_officine_lecture ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.chifa_officine_lecture_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: chifa_officine_ligne; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chifa_officine_ligne (
+    num_facture text NOT NULL,
+    rang integer NOT NULL,
+    code_cnas text NOT NULL,
+    prix numeric(12,2) DEFAULT 0 NOT NULL,
+    quantite integer DEFAULT 0 NOT NULL,
+    duree_jours integer,
+    montant numeric(12,2) DEFAULT 0 NOT NULL,
+    part_assure numeric(12,2) DEFAULT 0 NOT NULL,
+    part_organisme numeric(12,2) DEFAULT 0 NOT NULL,
+    CONSTRAINT ck_chifa_officine_ligne_code CHECK ((code_cnas ~ '^[0-9]{1,10}$'::text)),
+    CONSTRAINT ck_chifa_officine_ligne_quantite CHECK ((quantite >= 0)),
+    CONSTRAINT ck_chifa_officine_ligne_rang CHECK ((rang >= 1))
+);
+
+
+--
+-- Name: TABLE chifa_officine_ligne; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.chifa_officine_ligne IS 'Lignes des factures signées de CHIFA-Officine (script 206) : code CNAS, prix, quantité, durée de traitement, parts ; rang donné à la lecture';
 
 
 --
@@ -15951,6 +16111,30 @@ ALTER TABLE ONLY public.chifa_code_produit
 
 
 --
+-- Name: chifa_officine_facture chifa_officine_facture_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chifa_officine_facture
+    ADD CONSTRAINT chifa_officine_facture_pkey PRIMARY KEY (num_facture);
+
+
+--
+-- Name: chifa_officine_lecture chifa_officine_lecture_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chifa_officine_lecture
+    ADD CONSTRAINT chifa_officine_lecture_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: chifa_officine_ligne chifa_officine_ligne_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chifa_officine_ligne
+    ADD CONSTRAINT chifa_officine_ligne_pkey PRIMARY KEY (num_facture, rang);
+
+
+--
 -- Name: classe_suivie_dci classe_suivie_dci_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18306,6 +18490,55 @@ CREATE INDEX ix_bascule_rapport_promu_le ON public.bascule_rapport USING btree (
 --
 
 CREATE INDEX ix_bascule_saut_promotion ON public.bascule_saut USING btree (promotion_id);
+
+
+--
+-- Name: ix_chifa_officine_facture_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_chifa_officine_facture_date ON public.chifa_officine_facture USING btree (date_facture DESC, num_facture);
+
+
+--
+-- Name: ix_chifa_officine_facture_derniere; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_chifa_officine_facture_derniere ON public.chifa_officine_facture USING btree (derniere_lecture_id);
+
+
+--
+-- Name: ix_chifa_officine_facture_exclue_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_chifa_officine_facture_exclue_par ON public.chifa_officine_facture USING btree (exclue_par) WHERE (exclue_par IS NOT NULL);
+
+
+--
+-- Name: ix_chifa_officine_facture_modifiee; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_chifa_officine_facture_modifiee ON public.chifa_officine_facture USING btree (modifiee_lecture_id) WHERE (modifiee_lecture_id IS NOT NULL);
+
+
+--
+-- Name: ix_chifa_officine_facture_premiere; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_chifa_officine_facture_premiere ON public.chifa_officine_facture USING btree (premiere_lecture_id);
+
+
+--
+-- Name: ix_chifa_officine_lecture_lu_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_chifa_officine_lecture_lu_par ON public.chifa_officine_lecture USING btree (lu_par);
+
+
+--
+-- Name: ix_chifa_officine_ligne_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_chifa_officine_ligne_code ON public.chifa_officine_ligne USING btree (code_cnas);
 
 
 --
@@ -21115,6 +21348,54 @@ ALTER TABLE ONLY public.facture_client_version
 
 ALTER TABLE ONLY public.facture_client_version
     ADD CONSTRAINT facture_client_version_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: chifa_officine_facture fk_chifa_officine_facture_derniere; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chifa_officine_facture
+    ADD CONSTRAINT fk_chifa_officine_facture_derniere FOREIGN KEY (derniere_lecture_id) REFERENCES public.chifa_officine_lecture(id);
+
+
+--
+-- Name: chifa_officine_facture fk_chifa_officine_facture_exclue_par; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chifa_officine_facture
+    ADD CONSTRAINT fk_chifa_officine_facture_exclue_par FOREIGN KEY (exclue_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: chifa_officine_facture fk_chifa_officine_facture_modifiee; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chifa_officine_facture
+    ADD CONSTRAINT fk_chifa_officine_facture_modifiee FOREIGN KEY (modifiee_lecture_id) REFERENCES public.chifa_officine_lecture(id);
+
+
+--
+-- Name: chifa_officine_facture fk_chifa_officine_facture_premiere; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chifa_officine_facture
+    ADD CONSTRAINT fk_chifa_officine_facture_premiere FOREIGN KEY (premiere_lecture_id) REFERENCES public.chifa_officine_lecture(id);
+
+
+--
+-- Name: chifa_officine_lecture fk_chifa_officine_lecture_lu_par; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chifa_officine_lecture
+    ADD CONSTRAINT fk_chifa_officine_lecture_lu_par FOREIGN KEY (lu_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: chifa_officine_ligne fk_chifa_officine_ligne_facture; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chifa_officine_ligne
+    ADD CONSTRAINT fk_chifa_officine_ligne_facture FOREIGN KEY (num_facture) REFERENCES public.chifa_officine_facture(num_facture);
 
 
 --

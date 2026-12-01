@@ -38,8 +38,11 @@
         }
         @if (Session is not null)
         {
-            <div class="utilisateur">
-                <span title="@Session.Identifiant">@Session.Nom</span>
+            @* En-tête sur une ligne à 1 366 px (2026-12-01) : le compte devient un menu (« Nom ▾ ») qui regroupe le mot de passe, l'affichage
+               et la déconnexion ; sans script (details/summary) *@
+            <details class="utilisateur menu-compte">
+                <summary title="@Session.Identifiant"><span class="nom-compte">@Session.Nom</span> <span aria-hidden="true">▾</span></summary>
+                <div class="menu-panneau menu-droite">
                 @if (Ouverte)
                 {
                     <a class="lien-bouton" href="mot-de-passe">Mot de passe</a>
@@ -67,7 +70,8 @@
                         <AntiforgeryToken />
                     </form>
                 }
-            </div>
+                </div>
+            </details>
         }
     </div>
 </header>

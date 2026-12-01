@@ -13,6 +13,7 @@
 @inject VigiePoste Bascule
 @inject PanierBascule Panier
 @inject EcouteCaisse Ecoute
+@inject FichesContact Fiches
 
 @* Écran fixe (docs/charte-graphique.md) : colonne d'actions de caisse à gauche (NavCaisse), une partie à la fois dans l'adresse :
    la vente (caisse), l'annulation ou le retour (caisse?rubrique=annulation), le règlement d'un crédit (caisse?rubrique=credit).
@@ -67,64 +68,12 @@
         }
         else
         {
-        @* Script 152 (2026-11-19) : au démarrage du serveur, l'encaissement attend que le serveur central confirme les n° de tickets
-           (quelques secondes), au plus le délai réglé dans Synchronisation › Réglages *@
-        @* Revue n° 19 : jeton bientôt expiré pendant une vente : l'employé est prévenu avant l'écran de connexion *@
-        @if (lignes.Count > 0 && ExpirationSession.Proche(Session.ExpireLe, DateTime.UtcNow))
-        {
-            <div class="bandeau-attention" role="status" data-champ="session_bientot_expiree">@ExpirationSession.Message(Session.ExpireLe)</div>
-        }
-        @if (attenteEncaissement > 0)
-        {
-            <div class="bandeau-attention" role="status" data-champ="attente_encaissement">Contrôle de démarrage avec le serveur central : encaissement possible dans @DureeAttente(attenteEncaissement) au plus.</div>
-        }
-
-        @if (venteFaite is not null)
-        {
-            <div class="succes" role="status" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px">
-                <strong>Vente @venteFaite.Numero encaissée : @Libelles.Dinars(venteFaite.MontantTotal, 2)</strong>
-                @if (venteRenvoyee) { <span data-champ="vente_renvoyee">@RenvoiEncaissement.MessageRenvoyee</span> }
-                @if (venteFaite.PartOrganisme > 0) { <span>part organisme @Libelles.Dinars(venteFaite.PartOrganisme, 2)</span> }
-                @if (venteFaite.EcartChifaPatient > 0) { <span>Écart Chifa payé par le patient : @Libelles.Dinars(venteFaite.EcartChifaPatient, 2)</span> }
-                @if (venteFaite.Mode == "especes" && venteFaite.Rendu > 0) { <span class="rendu-vente">Rendu : @Libelles.Dinars(venteFaite.Rendu, 2)</span> }
-                @if (venteFaite.Mode == "credit") { <span>mise en crédit</span> }
-                @if (venteFaite.PayeParAvoir > 0) { <span>payé par avoir : @Libelles.Dinars(venteFaite.PayeParAvoir, 2)</span> }
-                <button type="button" class="btn" disabled="@impressionEnCours" @onclick="ImprimerTicketAsync">@(impressionEnCours ? "Impression…" : "Imprimer le ticket")</button>
-                <button type="button" class="lien-bouton" @onclick="() => OuvrirAnnulation(venteFaite.Numero)">Annuler ou retour</button>
-                @* ✕ (2026-11-29) ; disparaît seul au bout de DureeBandeauxVente ou dès la saisie ou le scan du produit suivant *@
-                <button type="button" class="lien-bouton bandeau-fermer" style="margin-left: auto" title="Fermer" aria-label="Fermer le message de la vente" @onclick="FermerBandeauxVente">✕</button>
-            </div>
-            @if (venteFaite.CatalogueChifa is { } majCatalogue) { <div class="info-bandeau" role="status" data-champ="catalogue_chifa">@majCatalogue</div> }
-        }
-        @* Message du ticket hors du bloc de la vente (2026-11-29) : une erreur d'impression reste affichée après la fermeture du bandeau de la vente *@
-        @if (messageTicket is not null)
-        {
-            <div class="@(ticketImprime ? "info-bandeau" : "erreur") bandeau-fermable" role="status">
-                <span>@messageTicket</span>
-                <button type="button" class="lien-bouton bandeau-fermer" title="Fermer" aria-label="Fermer le message du ticket" @onclick="() => messageTicket = null">✕</button>
-            </div>
-        }
-        @if (messageRattachement is not null)
-        {
-            <div class="succes" role="status" data-champ="volet_rattache" style="display: flex; gap: 12px; align-items: center">
-                <span>@messageRattachement</span>
-                @* Trop-payé « à rendre » (recette du 2026-11-15, D4) : sortie du tiroir pré-remplie, liée à la régularisation *@
-                @if (rattacheARendre is { ARendre: > 0, PatientId: { } pid } ar && Session.A("caisse.ouvrir_tiroir"))
-                {
-                    <button type="button" class="btn" @onclick="() => RembourserRattachement(ar, pid)">Rembourser @Libelles.Dinars(ar.ARendre, 2)</button>
-                }
-                <button type="button" class="lien-bouton" @onclick="() => (messageRattachement, catalogueRattachement, rattacheARendre) = (null, null, null)">Fermer</button>
-            </div>
-            @if (catalogueRattachement is { } majCat) { <div class="info-bandeau" role="status" data-champ="catalogue_chifa">@majCat</div> }
-        }
-        @if (assureConflit is { } conflit && patient is { } choisiConflit)
-        {
-            <div class="bandeau" role="alert" data-champ="assure_volet" style="display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center">
-                <strong>Le volet appartient à l’assuré @conflit.Assure, pas à @choisiConflit.Nom@(choisiConflit.NumAssure is { } na ? $" ({na})" : "").</strong>
-                <button type="button" class="btn btn-principal" @onclick="PrendreAssureVoletAsync">Prendre l’assuré du volet</button>
-                <button type="button" class="btn" @onclick="GarderPatientChoisiAsync">Garder @choisiConflit.Nom (journalisé)</button>
-            </div>
-        }
+        @* Mise en page A de la caisse (maquette validée par le titulaire le 2026-12-01) : une ligne patient sous l'en-tête, le panier à
+           gauche (seul à défiler), la colonne Paiement à droite (ENCAISSER toujours visible), une ligne d'informations en bas. Les messages
+           qui exigent une action (renvoi en suspens, volet d'un autre assuré, consigne « en doute », erreurs bloquantes) restent visibles
+           au-dessus du panier ; les autres sont regroupés dans la ligne d'informations (« Ouvrir le détail »). Hauteur de l'ensemble
+           ajustée à la fenêtre par poste.js (pharma.tableaux, .caisse-a). *@
+        <div class="caisse-a" data-champ="caisse_a">
         @if (controlePsy is { } ctrlPsy && delivrancePsy is { } delPsy)
         {
             <FenetreAlertesPsychotropes Controle="ctrlPsy" Delivrance="delPsy" OnAbandon="AbandonnerPsy" OnForce="PsyForceesAsync" />
@@ -135,8 +84,433 @@
                                        OnRattache="VoletRattache" OnFerme="() => (rapprochement, rapprochementTexte, rapprochementVolet) = (null, null, null)" />
         }
 
-        @* Caisse en trois parties (2026-11-15, maquettes validées) : 1 · le panier, 2 · le client et l'ordonnance (sous le panier,
-           réduit à une ligne quand rien n'est exigé), 3 · le paiement seul à droite. Écran fixe : seul le panier défile. *@
+        <!-- Ligne patient : patient, tiers payant, médecin et ordonnance, volet Chifa -->
+        <section class="ligne-patient @(panneauCaisse is not null ? "panneau-ouvert" : null)" aria-label="Patient et tiers payant" data-champ="ligne_patient"
+                 inert="@(renvoi is not null || enCours)">
+            @if (patient is not null)
+            {
+                <button type="button" class="etiquette-caisse etiquette-patient" aria-expanded="@(panneauCaisse == "patient" ? "true" : "false")"
+                        title="Patient de la vente : n° d’assuré, crédit, fin de droits, « Remis à », changer de patient" @onclick="@(() => BasculerPanneau("patient"))">
+                    <strong>@($"{patient.Nom} {patient.Prenom}".Trim())</strong> ▾
+                </button>
+                @* Pastilles du patient (lot A « petits Chifa », 2026-12-01) : « +75 ans » (calculée par le serveur d'après la date
+                   de naissance de la fiche, en rouge) et « MC » (case « Malade chronique » de la fiche) *@
+                @if (patient.PlusDe75Ans) { <span class="pastille urgent pastille-patient" data-champ="pastille_75_ans" title="75 ans ou plus (date de naissance de la fiche)">+75 ans</span> }
+                @if (patient.Chronique) { <span class="pastille info pastille-patient" data-champ="pastille_mc" title="Malade chronique (case de la fiche du patient)">MC</span> }
+            }
+            else if (nouveauPatient)
+            {
+                <span class="detail">Nouveau patient : fiche en cours de création.</span>
+            }
+            else
+            {
+                @* Sans patient : recherche sur la ligne (F6) ; « Nouveau patient » ouvre la fiche en fenêtre *@
+                <ChoixPatient @key="cleSaisieClient" Id="caisse-patient" Cadre="false" data-raccourci="patient"
+                              aria-label="@(PatientObligatoire ? "Rechercher le patient (obligatoire)" : "Rechercher un patient (facultatif)")"
+                              class="@Obligatoire.Classe(PatientManquant)" Invalide="PatientManquant && alerterPatient" OnFocus="() => alerterPatient = false"
+                              TexteInitial="@patientTexte" OnTexte="t => patientTexte = t" OnChoisi="ChoisirPatientAsync" />
+                <button type="button" class="lien-bouton" @onclick="OuvrirNouveauPatient">Nouveau patient</button>
+            }
+            <span class="separateur-ligne" aria-hidden="true">·</span>
+            <button type="button" class="etiquette-caisse" data-champ="type_vente" aria-expanded="@(panneauCaisse == "type" ? "true" : "false")"
+                    title="Vente libre ou tiers payant : organisme, taux, reste à charge, facture Chifa" @onclick="@(() => BasculerPanneau("type"))">
+                @LibelleTypeVente ▾
+            </button>
+            @if (patient is not null && DroitsChifaExpires is { } finDroitLigne)
+            {
+                <button type="button" class="lien-bouton texte-urgent droits-ligne" data-champ="droits_chifa_expires" title="Droits Chifa expirés : vérifiez la carte (vente non bloquée)"
+                        @onclick="@(() => BasculerPanneau("patient"))">Droits expirés depuis le @Libelles.Date(finDroitLigne)</button>
+            }
+            else if (patient is not null && EtatDroitsPatient == EtatDroits.BientotExpires && patient.DateFinDroit is { } bientotLigne)
+            {
+                <span class="texte-attention droits-ligne" data-champ="droits_chifa_bientot" title="@EtatDroitsChifa.MessageBientot(bientotLigne)">Droits jusqu’au <strong>@Libelles.Date(bientotLigne)</strong></span>
+            }
+            else if (patient is not null && EtatDroitsPatient == EtatDroits.Absente)
+            {
+                <button type="button" class="lien-bouton droits-ligne" title="Facultatif : la date lue sur la carte Chifa est enregistrée sur la fiche à l’encaissement"
+                        @onclick="@(() => BasculerPanneau("patient"))">Fin des droits : @(finDroitSaisie is { } fds && finDroitSaisiePatient == patient.Id ? Libelles.Date(fds) : "à renseigner")</button>
+            }
+            else if (patient?.DateFinDroit is { } finLigne && tiersPayant)
+            {
+                <span class="droits-ligne">Droits jusqu’au <strong>@Libelles.Date(finLigne)</strong></span>
+            }
+            @* Médecin et ordonnance : un clic ouvre directement la recherche du médecin (F5). Exigé et absent : étiquette rouge. *@
+            @if (AfficherMedecin)
+            {
+                <button type="button" class="etiquette-caisse etiquette-medecin @(MedecinManquant || DureeManquante || PorteurIncomplet ? "exige" : null)"
+                        data-raccourci="medecin-ouvrir" data-champ="etiquette_medecin" aria-expanded="@(panneauCaisse == "medecin" ? "true" : "false")"
+                        title="@(OrdonnanceObligatoire ? "Psychotrope ou stupéfiant : ordonnance obligatoire (médecin, durée du traitement)" : MedecinParLeTaux ? "Tiers payant : l’organisme paie une partie du médicament, médecin exigé" : "Médecin prescripteur et ordonnance (F5)")"
+                        @onclick="@(() => BasculerPanneau("medecin"))">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v3a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="12" r="2"/></svg>
+                    <span class="etiquette-texte">@LibelleMedecin</span> ▾
+                </button>
+            }
+            else
+            {
+                <button type="button" class="etiquette-caisse" data-raccourci="medecin-ouvrir" aria-expanded="@(panneauCaisse == "medecin" ? "true" : "false")"
+                        title="Scanner l’ordonnance (scanner, caméra ou fichier), médecin prescripteur" @onclick="@(() => BasculerPanneau("medecin"))">
+                    @(lectureEnCours ? "Lecture de l’ordonnance…" : "Ordonnance") ▾
+                </button>
+            }
+            @if (volet is not null)
+            {
+                <button type="button" class="lien-bouton volet-ligne" data-champ="volet_ligne" aria-expanded="@(panneauCaisse == "volet" ? "true" : "false")"
+                        title="Volet Chifa n° @volet.NumeroFacture : détail, organisme, retirer le volet" @onclick="@(() => BasculerPanneau("volet"))">Volet Chifa scanné ▾</button>
+            }
+            @if (patient is not null && RemiseChoixLibelle is { } remisA)
+            {
+                <span class="detail etiquette-texte">@remisA</span>
+            }
+            <span class="espace"></span>
+            @if (patient is not null)
+            {
+                @* « Modifier le patient » : la fiche du patient en fenêtre (fiche contact), la vente reste en place *@
+                <button type="button" class="btn btn-ligne" data-champ="modifier_patient" @onclick="OuvrirFichePatient">Modifier le patient</button>
+            }
+            else if (SansOrdonnanceListe || (TiersSansPart && medecin is null && jetonScan is null))
+            {
+                <span class="indice etiquette-texte" role="note" data-champ="sans_ordonnance"
+                      title="@(Session.A("caisse.vendre_sans_ordonnance") ? "Sans ordonnance, vente permise par votre droit (inscrite au journal)" : "Sans ordonnance, validation du titulaire ou d’un ayant droit (son code) à l’encaissement")">
+                    @(TiersSansPart ? "L’organisme ne paie rien : médecin facultatif" : "Liste I ou II : médecin attendu")
+                </span>
+            }
+
+            @if (panneauCaisse is not null)
+            {
+                @* Panneau ouvert sous la ligne patient : un clic ailleurs ou Échap le referme *@
+                <div class="fond-attentes" aria-hidden="true" @onclick="FermerPanneau"></div>
+                <div class="panneau-ligne panneau-@panneauCaisse" role="group" aria-label="@TitrePanneau" @onkeydown="TouchePanneauAsync">
+                    @switch (panneauCaisse)
+                    {
+                        case "type":
+                            @* Tiers payant (2026-11-15) : organisme, taux et reste à charge ; vente Chifa sans volet (script 089) *@
+                            <div class="filtres" role="group" aria-label="Type de vente">
+                                <button type="button" class="puce" aria-pressed="@(!tiersPayant ? "true" : "false")" @onclick="() => ChoisirTiersPayantAsync(false)">Vente libre</button>
+                                <button type="button" class="puce" aria-pressed="@(tiersPayant ? "true" : "false")" @onclick="() => ChoisirTiersPayantAsync(true)">Tiers payant</button>
+                            </div>
+                            @if (tiersPayant)
+                            {
+                                <div class="tiers-payant-paiement" role="group" aria-label="Tiers payant">
+                                    <div class="champ champ-ligne">
+                                        <label for="org">Organisme</label>
+                                        <select id="org" class="selection" @bind="organismeId" @bind:after="RecalculerAsync">
+                                            @foreach (var o in OrganismesPaiement) { <option value="@o.Id">@o.Code</option> }
+                                        </select>
+                                    </div>
+                                    <div class="champ champ-ligne">
+                                        <span class="etiquette-champ">Taux</span>
+                                        <div class="filtres" role="group" aria-label="Taux de remboursement">
+                                            <button type="button" class="puce" aria-pressed="@(taux == 80 ? "true" : "false")" @onclick="() => ChoisirTauxAsync(80)">80 %</button>
+                                            <button type="button" class="puce" aria-pressed="@(taux == 100 ? "true" : "false")" @onclick="() => ChoisirTauxAsync(100)">100 %</button>
+                                        </div>
+                                    </div>
+                                    <div class="champ champ-ligne">
+                                        <label for="reste-saisi">Reste à charge (DA)</label>
+                                        <input id="reste-saisi" data-champ="reste_a_charge" type="number" min="0" step="0.01" placeholder="Selon le taux"
+                                               title="Laissez vide pour appliquer le taux de prise en charge" @bind="resteSaisi" @bind:after="RecalculerAsync" />
+                                    </div>
+                                    @if (resteSaisi is not null)
+                                    {
+                                        <p class="detail" style="margin: 0">Reste à charge saisi : le taux n’est pas appliqué, la part de l’organisme est la différence. Videz la case pour revenir au taux.</p>
+                                    }
+                                    @* Vente Chifa sans volet (script 089) : part organisme facturée par Chifa, jamais par le logiciel. N° de facture Chifa
+                                       facultatif (circuit « la caisse d'abord », 2026-11-15) : vide, la vente attend son volet, rattaché au scan du QR *@
+                                    @if (volet is null && OrganismeChifa)
+                                    {
+                                        <label class="case" data-champ="facturee_chifa">
+                                            <input type="checkbox" @bind="factureeChifa" @bind:after="FactureeChifaChangeeAsync" /><span>Facturée par Chifa (jamais refacturée par le logiciel)</span>
+                                        </label>
+                                        @if (factureeChifa)
+                                        {
+                                            <div class="champ champ-ligne">
+                                                <label for="facture-chifa">N° de facture Chifa</label>
+                                                <input id="facture-chifa" data-champ="facture_chifa" type="text" inputmode="numeric" maxlength="8" placeholder="8 chiffres · vide : volet à scanner ensuite"
+                                                       class="@Obligatoire.Classe(FactureChifaInvalide)" @onfocus="() => alerterChifa = false"
+                                                       aria-invalid="@Obligatoire.Aria(FactureChifaInvalide && (alerterChifa || numeroFactureChifa!.Any(c => !char.IsAsciiDigit(c))))"
+                                                       @bind="numeroFactureChifa" @bind:event="oninput" />
+                                            </div>
+                                            @if (FactureChifaEnAttente)
+                                            {
+                                                <div class="champ champ-ligne">
+                                                    <label for="motif-sans-volet" class="requis">Motif sans n°</label>
+                                                    <select id="motif-sans-volet" data-champ="motif_sans_volet" @bind="motifSansVolet"
+                                                            class="@Obligatoire.Classe(string.IsNullOrEmpty(motifSansVolet))" @onfocus="() => alerterChifa = false"
+                                                            aria-invalid="@Obligatoire.Aria(string.IsNullOrEmpty(motifSansVolet) && alerterChifa)">
+                                                        <option value="">— Choisir —</option>
+                                                        @foreach (var m in motifsSansVolet) { <option value="@m.Code">@m.Libelle</option> }
+                                                    </select>
+                                                    @if (motifSansVolet == "autre")
+                                                    {
+                                                        <input data-champ="motif_sans_volet_texte" type="text" maxlength="200" placeholder="Préciser" @bind="texteSansVolet" @bind:event="oninput"
+                                                               class="@Obligatoire.Classe(string.IsNullOrWhiteSpace(texteSansVolet))" />
+                                                    }
+                                                </div>
+                                                <p class="detail" role="status" style="margin: 0">Sans n° : la vente attendra son volet Chifa (Finances › Chifa) ; scannez le QR du volet après l’édition de la facture par Chifa.</p>
+                                            }
+                                        }
+                                    }
+                                </div>
+                            }
+                            break;
+                        case "medecin":
+                            @if (AfficherMedecin)
+                            {
+                                <div class="champ recherche">
+                                    <div class="etiquette-ligne">
+                                        <span class="etiquette-champ @(MedecinObligatoire ? "requis" : null)">Médecin@(MedecinObligatoire ? " (obligatoire)" : jetonScan is not null ? " (ordonnance scannée)" : "") <span class="detail">F5</span></span>
+                                        @if (medecin is null)
+                                        {
+                                            <button type="button" class="lien-bouton" title="Fiche du médecin, nom repris de la recherche" @onclick="OuvrirNouveauMedecin">Nouveau médecin</button>
+                                        }
+                                    </div>
+                                    @if (medecin is not null)
+                                    {
+                                        @* Médecin choisi sur une ligne : nom et « Changer » ; la spécialité au survol *@
+                                        <div class="choix medecin-choisi" title="@(string.IsNullOrWhiteSpace(medecin.Specialite) ? medecin.Nom : $"{medecin.Nom} · {medecin.Specialite}")">
+                                            <strong>@medecin.Nom</strong>
+                                            @* Wilaya du médecin (2026-11-22) : proposée d'après sa fiche, à choisir si la fiche n'en a pas, rectifiable ; enregistrée dans
+                                               la fiche dès le choix (contrôle « hors zone » des psychotropes). Invisible tant qu'aucun médecin n'est choisi. *@
+                                            <select @key="versionWilaya" class="wilaya-medecin @(string.IsNullOrEmpty(medecin.Wilaya) ? "manquant" : null)" aria-label="Wilaya d’exercice du médecin" data-champ="wilaya_medecin"
+                                                    title="@(string.IsNullOrEmpty(medecin.Wilaya) ? "Wilaya du médecin à choisir : enregistrée dans sa fiche (contrôle « hors zone »)" : "Wilaya de la fiche du médecin : rectifiable, la fiche est mise à jour")"
+                                                    value="@(medecin.Wilaya ?? "")" @onchange="ChangerWilayaMedecinAsync" disabled="@enregistrementWilaya">
+                                                <option value="">Wilaya ?</option>
+                                                @foreach (var w in wilayas) { <option value="@w.Code">@w.Code - @w.Nom</option> }
+                                            </select>
+                                            <button type="button" class="lien-bouton" @onclick="() => medecin = null">Changer</button>
+                                        </div>
+                                        @if (messageWilaya is not null)
+                                        {
+                                            <span class="detail" role="status">@messageWilaya</span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        @* Propositions pendant la frappe (composant commun ChoixMedecin, 2026-11-18) : attente de frappe, réponses périmées ignorées *@
+                                        <ChoixMedecin @key="cleSaisieClient" Id="caisse-medecin" Cadre="false" data-raccourci="medecin" aria-label="Rechercher le médecin prescripteur"
+                                                      data-champ="nom_medecin" class="@Obligatoire.Classe(MedecinManquant)" Invalide="MedecinManquant && alerterMedecin"
+                                                      OnFocus="() => alerterMedecin = false" TexteInitial="@medecinTexte" OnTexte="t => medecinTexte = t"
+                                                      OnChoisi="ChoisirMedecinAsync" />
+                                    }
+                                </div>
+                                <div class="bloc-client-ordonnance">
+                                    <div class="champ">
+                                        <label for="date-prescription">Date de prescription</label>
+                                        <input id="date-prescription" type="date" @bind="datePrescription" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                                    </div>
+                                    <div class="champ">
+                                        <label for="numero-ordonnance">N° d’ordonnance</label>
+                                        <input id="numero-ordonnance" type="text" @bind="numeroOrdonnance" />
+                                    </div>
+                                </div>
+                            }
+                            <div class="bloc-client-ordonnance">
+                                <span class="detail">Ordonnance :</span>
+                                <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="ScannerOrdonnanceAsync">Scanner</button>
+                                <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="OuvrirCameraAsync">Caméra</button>
+                                <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="ImporterOrdonnanceAsync">Fichier</button>
+                                @if (lectureEnCours) { <span class="sous-titre" role="status">Lecture…</span> }
+                            </div>
+                            @if (apercu?.OrdonnanceRequise == true)
+                            {
+                                <!-- Porteur différent du patient : inscrit au registre (arrêté du 29 juin 2013, art. 7) -->
+                                @* Case cochée : curseur dans le nom ; champs en rouge tout de suite, bulle « À renseigner » seulement à F12 (2026-11-20) *@
+                                <label class="case"><input type="checkbox" @bind="porteurAutre" @bind:after="() => focaliserPorteur = porteurAutre" /><span>Le porteur de l’ordonnance n’est pas le patient</span></label>
+                                @if (porteurAutre)
+                                {
+                                    <input type="text" aria-label="Nom et prénom du porteur" placeholder="Nom et prénom du porteur *" @bind="porteurNom" @bind:event="oninput" @ref="champPorteurNom"
+                                           class="@Obligatoire.Classe(PorteurNomManque)" aria-invalid="@Obligatoire.Aria(PorteurNomManque && alerterPorteur)" @onfocus="() => alerterPorteur = false" />
+                                    <input type="text" aria-label="Adresse du porteur" placeholder="Adresse du porteur *" @bind="porteurAdresse" @bind:event="oninput"
+                                           class="@Obligatoire.Classe(PorteurAdresseManque)" aria-invalid="@Obligatoire.Aria(PorteurAdresseManque && alerterPorteur)" @onfocus="() => alerterPorteur = false" />
+                                    <input type="text" aria-label="Pièce d’identité du porteur" placeholder="Pièce d’identité (type et n°) *" @bind="porteurPiece" @bind:event="oninput"
+                                           class="@Obligatoire.Classe(PorteurPieceManque)" aria-invalid="@Obligatoire.Aria(PorteurPieceManque && alerterPorteur)" @onfocus="() => alerterPorteur = false" />
+                                }
+                                @* Durée du traitement (2026-11-16) : psychotrope ou stupéfiant seulement, OBLIGATOIRE depuis le 2026-11-19 (script 153) ;
+                                   inscrite au registre, comparée à la quantité délivrée (« quantité anormale ») et base de « patient encore sous traitement » *@
+                                <div class="champ champ-ligne champ-ligne-colle" title="@(DureeManquante ? "Durée du traitement prescrite, obligatoire : inscrite au registre, comparée à la quantité délivrée et aux traitements en cours du patient" : "Durée du traitement, inscrite au registre")">
+                                    <label for="duree-traitement" class="etiquette-champ requis">Durée du traitement (jours, obligatoire)</label>
+                                    <input id="duree-traitement" type="number" min="1" max="3650" step="1" style="width: 80px" data-champ="duree_traitement"
+                                           class="@Obligatoire.Classe(DureeManquante)" aria-invalid="@Obligatoire.Aria(DureeManquante && alerterDuree)"
+                                           @onfocus="() => alerterDuree = false" @bind="dureeTraitement" @bind:event="oninput" />
+                                </div>
+                            }
+                            break;
+                        case "patient" when patient is not null:
+                            <div>
+                                <strong><LienContact Type="patient" Id="patient.Id" Nom="@($"{patient.Nom} {patient.Prenom}".Trim())" /></strong>
+                                <br />
+                                <span class="detail">
+                                    @(patient.NumAssure is null ? "sans n° d’assuré" : $"Assuré {patient.NumAssure}")@if (patient.Organisme is { } org) { <text> · </text><LienContact Type="organisme" Id="patient.OrganismeId" Nom="@org" /> }
+                                    · crédit @Libelles.Dinars(patient.SoldeCredit) / plafond @Libelles.Dinars(patient.PlafondCredit)
+                                </span>
+                            </div>
+                            @* Droits Chifa expirés (script 102, D-4) : avertissement seulement, la vente n'est pas bloquée ; contrôle de fin de droits
+                               (2026-11-15) : « Mettre à jour la date » si expirés, date proche en orange, date absente signalée (saisie facultative) *@
+                            @if (DroitsChifaExpires is { } finDroit)
+                            {
+                                <div>
+                                    <span class="detail" role="alert" style="color: var(--danger, #b42318)">Droits Chifa expirés depuis le @Libelles.Date(finDroit) : vérifiez la carte (vente non bloquée).</span>
+                                    @if (majFinDroitPatient != patient.Id)
+                                    {
+                                        <button type="button" class="lien-bouton" style="margin-left: 8px" @onclick="() => { majFinDroitPatient = patient.Id; majFinDroitDate = null; erreurFinDroit = null; }">Mettre à jour la date</button>
+                                    }
+                                </div>
+                            }
+                            else if (EtatDroitsPatient == EtatDroits.BientotExpires && patient.DateFinDroit is { } bientot)
+                            {
+                                <span class="detail texte-attention" role="status" style="color: var(--attention)">@EtatDroitsChifa.MessageBientot(bientot)</span>
+                            }
+                            else if (EtatDroitsPatient == EtatDroits.Absente)
+                            {
+                                <div>
+                                    <label class="detail" for="fin-droit-caisse">Fin de droits (lue sur Chifa)</label>
+                                    <input id="fin-droit-caisse" data-champ="fin_droit_caisse" type="date" style="width: auto; margin-left: 6px"
+                                           @bind="finDroitSaisie" @bind:after="() => finDroitSaisiePatient = patient.Id" />
+                                    @if (finDroitSaisie is null || finDroitSaisiePatient != patient.Id)
+                                    {
+                                        <span class="pastille attention" title="Facultatif : la date lue sur la carte Chifa est enregistrée sur la fiche à l’encaissement">à renseigner</span>
+                                    }
+                                </div>
+                            }
+                            @if (majFinDroitPatient == patient.Id && DroitsChifaExpires is not null)
+                            {
+                                <div>
+                                    <label class="detail" for="maj-fin-droit">Nouvelle date de fin de droits</label>
+                                    <input id="maj-fin-droit" data-champ="maj_fin_droit" type="date" style="width: auto; margin-left: 6px" @bind="majFinDroitDate" />
+                                    <button type="button" class="lien-bouton" style="margin-left: 6px" disabled="@(majFinDroitDate is null)" @onclick="EnregistrerFinDroitAsync">Enregistrer</button>
+                                    <button type="button" class="lien-bouton" style="margin-left: 6px" @onclick="() => majFinDroitPatient = null">Annuler</button>
+                                    @if (erreurFinDroit is not null) { <br /><span class="detail" role="alert" style="color: var(--danger, #b42318)">@erreurFinDroit</span> }
+                                </div>
+                            }
+                            @* « Remis à » (avec ordonnance) / « Pour » (sans ordonnance), 2026-11-15 : la vente reste au nom du patient *@
+                            <div class="champ champ-ligne remise-vente" title="@(AvecOrdonnance ? "Vente au nom du patient de l’ordonnance : personne qui récupère les médicaments" : "Vente au nom de celui qui commande : membre de la famille concerné")">
+                                <label for="remise-vente">@(AvecOrdonnance ? "Remis à" : "Pour")</label>
+                                @if (RemiseParPorteur)
+                                {
+                                    <span class="detail">@porteurNom (porteur de l’ordonnance)</span>
+                                }
+                                else
+                                {
+                                    <select id="remise-vente" class="selection" data-champ="remis_a pour" @bind="RemiseChoix">
+                                        <option value="">@($"{patient?.Nom} {patient?.Prenom}".Trim()) @(AvecOrdonnance ? "(lui-même)" : "(pour lui-même)")</option>
+                                        @foreach (var pr in proches) { <option value="@pr.Id">@pr.Nom@LienLibelle(pr.Lien)</option> }
+                                        <option value="@RemiseAutreValeur">Autre personne…</option>
+                                    </select>
+                                    @if (remiseAutre)
+                                    {
+                                        <input type="text" aria-label="@(AvecOrdonnance ? "Nom de la personne qui récupère" : "Nom de la personne concernée")" placeholder="Nom et prénom" maxlength="200" data-champ="remis_a pour"
+                                               @bind="remiseNom" @bind:event="oninput" />
+                                    }
+                                }
+                            </div>
+                            <div class="actions-panneau">
+                                @* 2026-11-16 : « Prévenir quand disponible » pour le patient de la vente, sans quitter la Caisse *@
+                                <button type="button" class="lien-bouton" data-champ="prevenir_dispo" title="Noter le patient en attente d’un produit en rupture (file des patients en attente)"
+                                        @onclick="() => { panneauCaisse = null; patientsAttenteOuvert = true; }">Prévenir quand disponible</button>
+                                <button type="button" class="lien-bouton" @onclick="ChangerPatientAsync">Changer de patient</button>
+                            </div>
+                            break;
+                        case "volet" when volet is not null:
+                            @* Volet Chifa scanné : vente reprise en tiers payant ; nombre de vignettes du volet (somme des boîtes de ses lignes) *@
+                            <div style="display: flex; gap: 8px; align-items: stretch">
+                                <div class="vignettes-chifa" role="status" aria-label="@($"{VignettesChifa.Nombre(volet)} vignette(s) attendue(s)")"
+                                     title="Vignettes à coller : somme des boîtes des lignes du volet">
+                                    <span class="vignettes-nombre">@VignettesChifa.Nombre(volet)</span><span class="detail">vignette(s)</span>
+                                </div>
+                                <div class="info-bandeau" role="status" style="flex: 1 1 auto">
+                                    <strong>Volet Chifa n° @volet.NumeroFacture du @Libelles.Date(volet.DateFacture)</strong> · assuré @volet.Assure@(RangAssure.Extraire(volet.Assure) is { } rangBv ? $" (rang {rangBv})" : "")
+                                    · @(volet.Patient is { } nomPatient ? $"patient {nomPatient}" : patient is { } pv ? $"patient {pv.Nom}" : "patient inconnu")
+                                    · ordonnance @Libelles.Dinars(volet.MontantOrdonnance, 2)@(volet.DateSecondaire is { } dOrd ? $" du {Libelles.Date(dOrd)}" : "")
+                                </div>
+                            </div>
+                            @* Organisme du volet (2026-11-15) : CNAS ou CASNOS (même carte Chifa, le QR ne le dit pas), changé en un clic *@
+                            <div class="actions-panneau">
+                                <span class="detail">Organisme</span>
+                                @foreach (var o in organismes.Where(o => o.Code is "CNAS" or "CASNOS"))
+                                {
+                                    <button type="button" class="puce" aria-pressed="@(o.Id == organismeId ? "true" : "false")"
+                                            @onclick="() => ChoisirOrganismeVoletAsync(o.Id)">@o.Code</button>
+                                }
+                                <span class="espace"></span>
+                                <button type="button" class="lien-bouton" @onclick="RetirerVoletDuPanneauAsync">Retirer le volet</button>
+                            </div>
+                            break;
+                    }
+                    <div class="actions-panneau fin-panneau">
+                        <span class="detail">Échap ou clic à côté : fermer</span>
+                        <button type="button" class="btn" @onclick="FermerPanneau">Fermer</button>
+                    </div>
+                </div>
+            }
+        </section>
+
+        @* Fiche du nouveau patient en fenêtre (maquette A, 2026-12-01 ; avant : sur toute la largeur de la caisse) *@
+        @if (nouveauPatient && patient is null)
+        {
+            <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-nouveau-patient">
+                <section class="panneau fenetre-caisse" style="max-width: 720px; width: 100%">
+                    <h2 id="t-nouveau-patient">Nouveau patient</h2>
+                    <div class="sous-formulaire fiche-medecin" role="group" aria-label="Nouveau patient">
+                        <input type="text" aria-label="Nom (obligatoire)" data-champ="nom_patient" placeholder="Nom *" @ref="champNomPatient" @bind="np.Nom" @bind:event="oninput" autofocus
+                               class="@Obligatoire.Classe(NomPatientManquant)" aria-invalid="@Obligatoire.Aria(NomPatientManquant)" />
+                        <input type="text" aria-label="Prénom" placeholder="Prénom" @bind="np.Prenom" />
+                        <input type="text" aria-label="Téléphone" data-champ="telephone" placeholder="Téléphone" @bind="np.Telephone" />
+                        <input type="email" aria-label="E-mail (facultatif)" data-champ="email" placeholder="E-mail" maxlength="120" @bind="np.Email" />
+                        <input type="text" aria-label="N° d’assuré" placeholder="N° d’assuré" @bind="np.NumAssure" />
+                        <select class="selection" aria-label="Organisme" @bind="np.OrganismeId">
+                            <option value="0">Sans organisme</option>
+                            @foreach (var o in organismes) { <option value="@o.Id">@o.Code</option> }
+                        </select>
+                        <input type="number" min="0" aria-label="Plafond de crédit (DA)" data-champ="plafond" placeholder="Plafond de crédit (DA)" @bind="np.Plafond" />
+                        @if (NomPatientManquant) { <span class="message-champ" style="grid-column: 1 / -1">Le nom du patient est obligatoire.</span> }
+                        @if (patientExistant is { } existant)
+                        {
+                            <span class="message-champ" style="grid-column: 1 / -1">
+                                Ce n° d’assuré est celui de @($"{existant.Nom} {existant.Prenom}".Trim()).
+                                <button type="button" class="lien-bouton" @onclick="OuvrirPatientExistantAsync">Ouvrir sa fiche</button>
+                            </span>
+                        }
+                        @if (erreurEncaissement is not null) { <div class="erreur" role="alert">@erreurEncaissement</div> }
+                        <div class="actions">
+                            <button type="button" class="btn btn-principal" @onclick="CreerPatientAsync">Créer</button>
+                            <button type="button" class="btn" @onclick="() => (nouveauPatient, controlePatient) = (false, false)">Annuler</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        }
+        @if (nouveauMedecin is { } nm)
+        {
+            @* Fiche du nouveau médecin en fenêtre (2026-12-01) : nom obligatoire ; spécialité, téléphone, e-mail, adresse, n° d'ordre et
+               code CNAS facultatifs *@
+            <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-nouveau-medecin">
+                <section class="panneau fenetre-caisse" style="max-width: 720px; width: 100%">
+                    <h2 id="t-nouveau-medecin">Nouveau médecin</h2>
+                    <div class="sous-formulaire fiche-medecin" role="group" aria-label="Nouveau médecin">
+                        <input type="text" aria-label="Nom du médecin (obligatoire)" data-champ="nom_medecin" placeholder="Nom *" maxlength="120" @bind="nm.Nom" autofocus />
+                        @* Valeurs déjà saisies proposées (spécialités des médecins), texte libre accepté *@
+                        <ValeursSaisies Id="nm-specialite" Champ="specialite_medecin" @bind-Valeur="nm.Specialite" aria-label="Spécialité" data-champ="specialite"
+                                        placeholder="Spécialité" maxlength="120" />
+                        <input type="text" aria-label="Téléphone" data-champ="telephone" placeholder="Téléphone" maxlength="30" @bind="nm.Telephone" />
+                        <input type="email" aria-label="E-mail" data-champ="email" placeholder="E-mail" maxlength="120" @bind="nm.Email" />
+                        <input type="text" aria-label="Adresse" data-champ="adresse_medecin" placeholder="Adresse" maxlength="300" @bind="nm.Adresse" />
+                        <input type="text" aria-label="N° d’inscription à l’Ordre" data-champ="numero_ordre" placeholder="N° d’ordre" maxlength="30" @bind="nm.NumeroOrdre" />
+                        <input type="text" aria-label="Code CNAS (Chifa)" data-champ="code_cnas" placeholder="Code CNAS" maxlength="30" @bind="nm.CodeCnas" />
+                        <select aria-label="Wilaya d’exercice" data-champ="wilaya_medecin" @bind="nm.Wilaya"
+                                title="@(string.IsNullOrEmpty(nm.Wilaya) ? "Wilaya à renseigner : sans elle, pas de contrôle « hors zone » des psychotropes" : null)">
+                            <option value="">Wilaya (à renseigner)</option>
+                            @foreach (var w in wilayas) { <option value="@w.Code">@w.Code - @w.Nom</option> }
+                        </select>
+                        @if (erreurMedecin is not null) { <div class="erreur" role="alert">@erreurMedecin</div> }
+                        <div class="actions">
+                            <button type="button" class="btn btn-principal" disabled="@creationMedecin" @onclick="CreerMedecinAsync">Créer</button>
+                            <button type="button" class="btn" @onclick="() => (nouveauMedecin, erreurMedecin) = (null, null)">Annuler</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        }
+
+        @* Messages qui exigent une action : visibles au-dessus du panier, jamais regroupés dans la ligne d'informations *@
         @if (renvoi is not null)
         {
             @* Encaissement en suspens (Q25) : panier et paiement figés (inert) jusqu'au renvoi automatique, même clé d'encaissement *@
@@ -145,8 +519,29 @@
                 <button type="button" class="btn" @onclick="AnnulerRenvoi">Annuler le renvoi automatique</button>
             </div>
         }
-        <div class="colonnes caisse-vente" style="gap: 20px">
-            <section class="colonne-principale" aria-label="Panier, client et ordonnance" inert="@(renvoi is not null || enCours)">
+        @if (assureConflit is { } conflit && patient is { } choisiConflit)
+        {
+            <div class="bandeau" role="alert" data-champ="assure_volet" style="display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center">
+                <strong>Le volet appartient à l’assuré @conflit.Assure, pas à @choisiConflit.Nom@(choisiConflit.NumAssure is { } na ? $" ({na})" : "").</strong>
+                <button type="button" class="btn btn-principal" @onclick="PrendreAssureVoletAsync">Prendre l’assuré du volet</button>
+                <button type="button" class="btn" @onclick="GarderPatientChoisiAsync">Garder @choisiConflit.Nom (journalisé)</button>
+            </div>
+        }
+        @if (messageRetour is not null && messageRetour == MessagePanierEnDouteRendu)
+        {
+            @* Consigne « en doute » (décision du titulaire du 2026-12-01) : ne se ferme qu'avec ✕, jamais noyée dans la ligne d'informations *@
+            <div class="bandeau-attention bandeau-fermable" role="status" data-champ="message_retour">
+                <span>@messageRetour</span>
+                <button type="button" class="lien-bouton bandeau-fermer" title="Fermer" aria-label="Fermer le message de reprise" @onclick="() => messageRetour = null">✕</button>
+            </div>
+        }
+        @if (PsychotropeInterdit)
+        {
+            <div class="erreur" role="alert">@MessagePsychotrope</div>
+        }
+
+        <div class="colonnes caisse-vente caisse-corps">
+            <section class="colonne-principale caisse-panier" aria-label="Panier" inert="@(renvoi is not null || enCours)">
                 @if (cameraOuverte)
                 {
                     <div class="panneau camera">
@@ -159,7 +554,6 @@
                 }
 
                 @if (erreurScan is not null) { <div class="erreur" role="alert">@erreurScan</div> }
-
                 @if (image is not null)
                 {
                     @* Ordonnance repliable (2026-11-28) : repliée, une ligne (miniature, résumé, actions) ; dépliée, cadre compact à hauteur
@@ -296,11 +690,11 @@
                         </div>
                     }
                 }
-
                 <!-- 1 · Panier : recherche du produit, mise en attente, ventes en attente du poste (gardées sur le serveur) -->
                 <div class="ligne-scan">
                     <div class="champ recherche">
-                        <label for="scan">1 · Panier@(lignes.Count > 0 ? $" · {NombreProduits} produit(s), {lignes.Where(l => !l.EstPrestation).Sum(l => l.Quantite)} boîte(s){(lignes.Any(l => l.EstPrestation) ? $", {lignes.Where(l => l.EstPrestation).Sum(l => l.Quantite)} prestation(s)" : "")}" : "") <span class="touche-caisse">F7</span>
+                        @* Maquette A (2026-12-01) : le nombre de produits et de boîtes passe sous le panier (pied du tableau) *@
+                        <label for="scan">Produit, code-barres ou QR du volet <span class="touche-caisse">F7</span>
                             @* Quantité au clavier (2026-11-27) : « 3 * » tapé avant le scan ou la recherche ; + et − sur la dernière ligne, champ vide *@
                             @if (QuantiteSaisie > 1)
                             {
@@ -312,7 +706,7 @@
                                 <span class="touche-caisse" title="Champ vide : + ou − du pavé numérique change la quantité de la dernière ligne ajoutée">+ −</span>
                             }
                         </label>
-                        <input id="scan" data-champ="volet_chifa" class="grand" type="search" placeholder="Scanner ou rechercher un produit : nom, DCI, code-barres" autofocus autocomplete="off" @ref="champScan"
+                        <input id="scan" data-champ="volet_chifa" class="grand" type="search" placeholder="Scanner ou rechercher : nom, DCI, code-barres, QR du volet Chifa" autofocus autocomplete="off" @ref="champScan"
                                role="combobox" aria-autocomplete="list" aria-expanded="@(suggestions.Count > 0 ? "true" : "false")" aria-controls="scan-liste"
                                aria-activedescendant="@(ActifScan >= 0 ? $"scan-opt-{ActifScan}" : null)"
                                @bind="texte" @bind:event="oninput" @bind:after="RechercherApresSaisieAsync" @onkeydown="ToucheAsync" />
@@ -572,35 +966,6 @@
                         </section>
                     </div>
                 }
-                @if (erreurAttente is not null) { <div class="erreur" role="alert">@erreurAttente</div> }
-                @if (messageRetour is not null)
-                {
-                    <div class="info-bandeau bandeau-fermable" role="status" data-champ="message_retour">
-                        <span>@messageRetour</span>
-                        <button type="button" class="lien-bouton bandeau-fermer" title="Fermer" aria-label="Fermer le message de reprise" @onclick="() => messageRetour = null">✕</button>
-                    </div>
-                }
-                @* Lot 7 : produit attendu par un patient (ou dû d'une vente en attente) redevenu disponible *@
-                @if (alertesDispo is { } ad && ad.Patients.Count + ad.VentesEnAttente.Count > 0 && TexteDisponibilite(ad) != bandeauDispoMasque)
-                {
-                    @* Seules les parties non nulles sont dites (2026-11-18 : « 0 patient à prévenir » laissait croire à un message sur les patients) ;
-                       un seul produit dû : vente et produit nommés ; le lien mène à ce qui est signalé.
-                       2026-11-28 : une seule ligne (texte complet en info-bulle) ; ✕ le masque jusqu'à ce que son contenu change *@
-                    <div class="info-bandeau compact bandeau-dispo" role="status" data-champ="patients_a_prevenir">
-                        <span class="bandeau-dispo-texte" title="Produit redevenu disponible : @TexteDisponibilite(ad)">Produit redevenu disponible : @TexteDisponibilite(ad)</span>
-                        @if (ad.Patients.Count > 0)
-                        {
-                            <button type="button" class="lien-bouton" @onclick="() => patientsAttenteOuvert = true">Patients</button>
-                        }
-                        @* 2026-11-29 : le lien ouvre la liste « En attente » (ventes de tous les postes) avec la ou les ventes concernées en
-                           tête, mises en avant *@
-                        @if (VentesSignalees(attentes, ad) is { Count: > 0 } signalees)
-                        {
-                            <button type="button" class="lien-bouton" @onclick="OuvrirAttentesAsync">@(signalees.Count > 1 ? "Voir les ventes" : "Voir la vente")</button>
-                        }
-                        <button type="button" class="lien-bouton bandeau-fermer" title="Masquer jusqu’au prochain produit redevenu disponible" aria-label="Masquer le bandeau" @onclick="() => bandeauDispoMasque = TexteDisponibilite(ad)">✕</button>
-                    </div>
-                }
                 @if (patientsAttenteOuvert)
                 {
                     @* Patients en attente depuis la Caisse (2026-11-16) : droit caisse.vendre seulement, sans accès aux Achats ; fenêtre
@@ -615,9 +980,6 @@
                         </section>
                     </div>
                 }
-
-                @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
-
                 @if (volet is not null && patientVoletOuvert)
                 {
                     @* Volet prérempli (2026-11-15) : assuré inconnu, le vendeur saisit le nom du patient (ordonnance en main) ;
@@ -674,30 +1036,10 @@
                         </section>
                     </div>
                 }
-
+                @if (erreurAttente is not null) { <div class="erreur" role="alert">@erreurAttente</div> }
+                @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
                 @if (volet is not null)
                 {
-                    @* Volet Chifa scanné : vente reprise en tiers payant ; format du QR à confirmer avec l'éditeur de Chifa *@
-                    @* Nombre de vignettes attendu en grand (2026-11-15) : somme des boîtes du volet, pour contrôler les vignettes collées *@
-                    <div style="display: flex; gap: 8px; align-items: stretch">
-                    <div class="vignettes-chifa" role="status" aria-label="@($"{VignettesChifa.Nombre(volet)} vignette(s) attendue(s)")"
-                         title="Vignettes à coller : somme des boîtes des lignes du volet">
-                        <span class="vignettes-nombre">@VignettesChifa.Nombre(volet)</span><span class="detail">vignette(s)</span>
-                    </div>
-                    <div class="info-bandeau" role="status" style="flex: 1 1 auto">
-                        <strong>Volet Chifa n° @volet.NumeroFacture du @Libelles.Date(volet.DateFacture)</strong> · assuré @volet.Assure@(RangAssure.Extraire(volet.Assure) is { } rangBv ? $" (rang {rangBv})" : "")
-                        · @(volet.Patient is { } nomPatient ? $"patient {nomPatient}" : patient is { } pv ? $"patient {pv.Nom}" : "patient inconnu")
-                        · ordonnance @Libelles.Dinars(volet.MontantOrdonnance, 2)@(volet.DateSecondaire is { } dOrd ? $" du {Libelles.Date(dOrd)}" : "")
-                        @* Organisme du volet (2026-11-15) : CNAS ou CASNOS (même carte Chifa, le QR ne le dit pas), changé en un clic *@
-                        · organisme
-                        @foreach (var o in organismes.Where(o => o.Code is "CNAS" or "CASNOS"))
-                        {
-                            <button type="button" class="puce" aria-pressed="@(o.Id == organismeId ? "true" : "false")"
-                                    @onclick="() => ChoisirOrganismeVoletAsync(o.Id)">@o.Code</button>
-                        }
-                        <button type="button" class="lien-bouton" @onclick="RetirerVoletAsync">Retirer le volet</button>
-                    </div>
-                    </div>
                     @* Prix Chifa différent du nôtre (prix du lot servi) : ligne orange ; sous le seuil, aligné d'office ; au-delà, choix d'un ayant
                        droit prix.modifier, sinon le plus élevé d'office (le code d'un ayant droit permet de choisir, à l'encaissement) *@
                     @if (EcartsChifaAffiches is { Count: > 0 } ecarts)
@@ -737,18 +1079,22 @@
                         <ChoixProduit Id="@($"chifa-{c.Code}")" Libelle="Produit du code Chifa" Style="flex: 1 1 280px" OnChoisi="p => AssocierCodeAsync(c, p)" />
                     </div>
                 }
-
                 @* Lot écarté (périmé, bloqué) : plus de bandeau rouge au-dessus du panier (2026-11-29) ; l'information est sur la ligne
                    du produit (« ⊘ Lot … périmé écarté : à retirer du stock »), voir TexteLotsEcartes *@
 
+                @* Panier en tableau (maquette A, 2026-12-01) : en-tête collé, seules les lignes défilent ; nombre de produits et de boîtes au pied *@
+                <div class="panier panier-a" role="table" aria-label="Panier">
+                    <div class="panier-entete" role="row">
+                        <span role="columnheader">Produit</span><span role="columnheader">Lot · péremption</span><span role="columnheader" class="centre">Qté</span>
+                        <span role="columnheader" class="droite">Prix</span><span role="columnheader" class="droite">Montant</span>
+                    </div>
                 @if (lignes.Count == 0)
                 {
-                    <div class="carte vide">Panier vide : scannez une boîte ou recherchez un produit.</div>
+                    <div class="panier-lignes"><div class="carte vide">Panier vide : scannez une boîte ou recherchez un produit.</div></div>
                 }
                 else
                 {
-                    @* data-hauteur-min (2026-11-28) : environ trois lignes de panier toujours visibles *@
-                    <div class="panier cadre-defilant cadre-prioritaire" data-champ="lignes" data-hauteur-min="190">
+                    <div class="panier-lignes" data-champ="lignes">
                         @foreach (var l in lignes)
                         {
                             @if (l.EstPrestation)
@@ -759,11 +1105,13 @@
                                         <span>@l.Nom</span>
                                         <span class="detail">Prestation · TVA @((l.TauxTva ?? 0).ToString("0.##")) % · sans stock</span>
                                     </div>
+                                    <span class="panier-lot detail">—</span>
                                     <div class="quantite">
                                         <button type="button" class="btn btn-icone" aria-label="Retirer une prestation" @onclick="() => ChangerAsync(l, -1)">−</button>
                                         <span>× @l.Quantite</span>
                                         <button type="button" class="btn btn-icone" aria-label="Ajouter une prestation" disabled="@(l.Quantite >= 99)" @onclick="() => ChangerAsync(l, +1)">+</button>
                                     </div>
+                                    <span class="panier-prix">@Libelles.Dinars(l.Prix, 2)</span>
                                     @if (l.Reduction is { Montant: > 0 } redp)
                                     {
                                         <span class="montant montant-reduit" title="Remise">
@@ -774,7 +1122,7 @@
                                     }
                                     else
                                     {
-                                        <span class="montant">@Libelles.Dinars(l.Prix * l.Quantite, 2)</span>
+                                        <span class="montant" title="@($"Prix unitaire {Libelles.Dinars(l.Prix, 2)}")">@Libelles.Dinars(l.Prix * l.Quantite, 2)</span>
                                     }
                                 </div>
                             }
@@ -783,7 +1131,7 @@
                                 <div class="panier-ligne" data-ligne="@lignes.IndexOf(l)">
                                     <div class="panier-produit">
                                         <span>@l.Nom</span>
-                                        <span>Lot servi @lot.NumeroLot · exp. @Libelles.Date(lot.DatePeremption) ·
+                                        <span>
                                             @if (l.LotConseilleServi) { <span class="fefo">lot conseillé (péremption proche)</span> } else if (l.BoiteScannee) { <span class="fefo">boîte scannée</span> } else if (lignes.FirstOrDefault(x => x.ProduitId == l.ProduitId && x.Lot is not null && !x.BoiteScannee) != l) { <span class="fefo">lot suivant (FEFO), le précédent ne suffit pas</span> } else { <span class="fefo">premier à expirer (FEFO)</span> }
                                             @* Stock sur la même ligne que le lot (2026-11-28) : une ligne de panier tient sur deux lignes de texte *@
                                             · <span class="stock-restant @(StockApresVente(l) == 0 ? "epuise" : null)">stock @l.StockProduit · reste @StockApresVente(l) après cette vente</span>
@@ -794,6 +1142,8 @@
                                             <span class="lot-ecarte" role="status" title="@TexteLotsEcartes(l.Ecartes, true)">⊘ @TexteLotsEcartes(l.Ecartes, false)</span>
                                         }
                                     </div>
+                                    @* Colonne « Lot · péremption » (maquette A) : lot servi et sa date *@
+                                    <span class="panier-lot" title="Lot servi @lot.NumeroLot · péremption @Libelles.Date(lot.DatePeremption)">@lot.NumeroLot · @lot.DatePeremption.ToString("MM/yyyy")</span>
                                     @if (l.AvertissementFefo is not null && l.LotConseille is { } conseille)
                                     {
                                         <div class="avertissement-fefo @l.CouleurFefo" role="alert">
@@ -841,6 +1191,7 @@
                                         <span>× @l.Quantite</span>
                                         <button type="button" class="btn btn-icone" aria-label="Ajouter une boîte" disabled="@(l.Quantite >= lot.Quantite)" @onclick="() => ChangerAsync(l, +1)">+</button>
                                     </div>
+                                    <span class="panier-prix">@Libelles.Dinars(l.Prix, 2)</span>
                                     @if (l.Reduction is { Montant: > 0 } red)
                                     {
                                         @* Remise par produit (2026-11-14) : montant initial barré, pourcentage, net ; « don » sur un médicament *@
@@ -852,7 +1203,7 @@
                                     }
                                     else
                                     {
-                                        <span class="montant">@Libelles.Dinars(l.Prix * l.Quantite, 2)</span>
+                                        <span class="montant" title="@($"Prix unitaire {Libelles.Dinars(l.Prix, 2)}")">@Libelles.Dinars(l.Prix * l.Quantite, 2)</span>
                                     }
                                     @if (l.QuantiteDemandee > l.Quantite)
                                     {
@@ -897,439 +1248,27 @@
                         }
                     </div>
                 }
-
-                <!-- 2 · Client et ordonnance -->
-                @* data-repli-auto : poste.js replie le bloc en une ligne si l'écran déborde encore, panier au minimum (2026-11-18, 1366 × 768) *@
-                <section class="panneau bloc-client" aria-label="Client et ordonnance" data-repli-auto="@(RepliAutoPermis ? "1" : null)">
-                    <div class="bloc-client-entete">
-                        <strong>2 · Client et ordonnance</strong>
-                        @* Titre et boutons sur la première rangée, la consigne (psychotrope, liste I ou II…) sur toute la rangée suivante
-                           (2026-11-18 : à 1366 × 768, titre, consigne et boutons prenaient trois rangées) *@
-                        <div class="bloc-client-actions">
-                            @if (ClientOuvert && !ClientResume && !nouveauPatient && nouveauMedecin is null)
-                            {
-                                <button type="button" class="lien-bouton" title="Résumer le bloc en une ligne ; « Modifier » le rouvre" @onclick="ReduireClient">Réduire ▴</button>
-                            }
-                            <div class="filtres" role="group" aria-label="Type de vente">
-                                <button type="button" class="puce" aria-pressed="@(!tiersPayant ? "true" : "false")" @onclick="() => ChoisirTiersPayantAsync(false)">Vente libre</button>
-                                <button type="button" class="puce" aria-pressed="@(tiersPayant ? "true" : "false")" @onclick="() => ChoisirTiersPayantAsync(true)">Tiers payant</button>
-                            </div>
-                        </div>
-                        @* Bloc réduit : pas d'étiquette (le résumé dit ce qui manque) *@
-                        @if (ClientResume) { }
-                        else if (OrdonnanceObligatoire)
-                        {
-                            <span class="indice requis">psychotrope : ordonnance obligatoire (médecin, patient)</span>
-                        }
-                        else if (TiersSansPart && medecin is null && jetonScan is null)
-                        {
-                            <span class="indice" role="note">
-                                @(Session.A("caisse.vendre_sans_ordonnance")
-                                    ? "L’organisme ne paie rien : médecin facultatif ; sans ordonnance, vente permise par votre droit (inscrite au journal)"
-                                    : "L’organisme ne paie rien : médecin facultatif ; sans ordonnance, validation du titulaire ou d’un ayant droit (son code) à l’encaissement")
-                            </span>
-                        }
-                        else if (SansOrdonnanceListe)
-                        {
-                            <span class="indice" role="note" data-champ="sans_ordonnance">
-                                @(Session.A("caisse.vendre_sans_ordonnance")
-                                    ? "Liste I ou II : médecin attendu ; sans ordonnance, vente permise par votre droit (inscrite au journal)"
-                                    : "Liste I ou II : médecin attendu ; sans ordonnance, validation du titulaire ou d’un ayant droit (son code) à l’encaissement")
-                            </span>
-                        }
-                        else if (!ClientOuvert)
-                        {
-                            <span class="detail">aucun patient, aucune ordonnance exigée</span>
-                        }
-                    </div>
-
-                    @if (!ClientOuvert)
-                    {
-                        <div class="bloc-client-reduit">
-                            <button type="button" class="lien-bouton" data-raccourci="patient" @onclick="() => clientDeplie = true">Ajouter un patient (F6)</button>
-                            <span class="espace"></span>
-                            <span class="detail">Ordonnance :</span>
-                            <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="ScannerOrdonnanceAsync">Scanner</button>
-                            <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="OuvrirCameraAsync">Caméra</button>
-                            <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="ImporterOrdonnanceAsync">Fichier</button>
-                            @if (lectureEnCours) { <span class="sous-titre" role="status">Lecture de l’ordonnance…</span> }
-                        </div>
-                    }
-                    else if (ClientResume)
-                    {
-                        @* Tout ce qu'il faut est saisi (2026-11-15) : une ligne, le panier garde la place ; « Modifier » rouvre le bloc *@
-                        <div class="bloc-client-reduit resume-client">
-                            <span><strong>@(patient is null ? "Aucun patient" : $"{patient.Nom} {patient.Prenom}".Trim())</strong>@(tiersPayant ? $" · {OrganismeCode} {(resteSaisi is { } r ? $"reste {Libelles.Dinars(r, 2)}" : $"{taux} %")}" : "")@(medecin is not null ? $" · {medecin.Nom}" : "")@(medecin is not null || jetonScan is not null ? $" · ordonnance{(string.IsNullOrWhiteSpace(numeroOrdonnance) ? "" : " " + numeroOrdonnance.Trim())} du {datePrescription:dd/MM/yyyy}" : "")</span>
-                            @if (ManqueClient is { } manque) { <span class="texte-attention">à compléter : @manque</span> }
-                            <span class="espace"></span>
-                            @* data-raccourci="client" : F6 et F5 rouvrent le bloc puis placent le curseur sur le patient ou le médecin (poste.js) *@
-                            <button type="button" class="lien-bouton" data-raccourci="client" @onclick="ModifierClient">Modifier ▾</button>
-                        </div>
-                    }
-                    else
-                    {
-
-                        <div class="bloc-client-grille @(AfficherMedecin ? "deux" : null)">
-                            <!-- Patient -->
-                            <div class="champ recherche">
-                                @* « Nouveau patient » à droite du libellé (2026-11-15) : une ligne de moins dans la colonne de paiement *@
-                                <div class="etiquette-ligne">
-                                    <span class="etiquette-champ @(PatientObligatoire ? "requis" : null)">Patient @(PatientObligatoire ? "(obligatoire)" : "(facultatif)") <span class="detail">F6</span></span>
-                                    @if (patient is null && !nouveauPatient)
-                                    {
-                                        <button type="button" class="lien-bouton" @onclick="OuvrirNouveauPatient">Nouveau patient</button>
-                                    }
-                                    else if (patient is not null)
-                                    {
-                                        @* 2026-11-16 : « Prévenir quand disponible » pour le patient de la vente, sans quitter la Caisse *@
-                                        <button type="button" class="lien-bouton" data-champ="prevenir_dispo" title="Noter le patient en attente d’un produit en rupture (file des patients en attente)"
-                                                @onclick="() => patientsAttenteOuvert = true">Prévenir quand disponible</button>
-                                    }
-                                </div>
-                                @if (patient is not null)
-                                {
-                                    <div class="choix">
-                                        <div>
-                                            <strong><LienContact Type="patient" Id="patient.Id" Nom="@($"{patient.Nom} {patient.Prenom}".Trim())" /></strong>
-                                            @* Pastilles du patient (lot A « petits Chifa », 2026-12-01) : « +75 ans » (calculée par le serveur d'après la date
-                                               de naissance de la fiche, en rouge) et « MC » (case « Malade chronique » de la fiche) *@
-                                            @if (patient.PlusDe75Ans) { <span class="pastille urgent pastille-patient" data-champ="pastille_75_ans" title="75 ans ou plus (date de naissance de la fiche)">+75 ans</span> }
-                                            @if (patient.Chronique) { <span class="pastille info pastille-patient" data-champ="pastille_mc" title="Malade chronique (case de la fiche du patient)">MC</span> }
-                                            <br />
-                                            <span class="detail">
-                                                @(patient.NumAssure is null ? "sans n° d’assuré" : $"Assuré {patient.NumAssure}")@if (patient.Organisme is { } org) { <text> · </text><LienContact Type="organisme" Id="patient.OrganismeId" Nom="@org" /> }
-                                                · crédit @Libelles.Dinars(patient.SoldeCredit) / plafond @Libelles.Dinars(patient.PlafondCredit)
-                                            </span>
-                                            @* Droits Chifa expirés (script 102, D-4) : avertissement seulement, la vente n'est pas bloquée ; contrôle de fin de droits
-                                               (2026-11-15) : « Mettre à jour la date » si expirés, date proche en orange, date absente signalée (saisie facultative) *@
-                                            @if (DroitsChifaExpires is { } finDroit)
-                                            {
-                                                <br /><span class="detail" role="alert" data-champ="droits_chifa_expires" style="color: var(--danger, #b42318)">Droits Chifa expirés depuis le @Libelles.Date(finDroit) : vérifiez la carte (vente non bloquée).</span>
-                                                @if (majFinDroitPatient != patient.Id)
-                                                {
-                                                    <button type="button" class="lien-bouton" style="margin-left: 8px" @onclick="() => { majFinDroitPatient = patient.Id; majFinDroitDate = null; erreurFinDroit = null; }">Mettre à jour la date</button>
-                                                }
-                                            }
-                                            else if (EtatDroitsPatient == EtatDroits.BientotExpires && patient.DateFinDroit is { } bientot)
-                                            {
-                                                <br /><span class="detail texte-attention" role="status" data-champ="droits_chifa_bientot" style="color: var(--attention)">@EtatDroitsChifa.MessageBientot(bientot)</span>
-                                            }
-                                            else if (EtatDroitsPatient == EtatDroits.Absente)
-                                            {
-                                                <br /><label class="detail" for="fin-droit-caisse">Fin de droits (lue sur Chifa)</label>
-                                                <input id="fin-droit-caisse" data-champ="fin_droit_caisse" type="date" style="width: auto; margin-left: 6px"
-                                                       @bind="finDroitSaisie" @bind:after="() => finDroitSaisiePatient = patient.Id" />
-                                                @if (finDroitSaisie is null || finDroitSaisiePatient != patient.Id)
-                                                {
-                                                    <span class="pastille attention" title="Facultatif : la date lue sur la carte Chifa est enregistrée sur la fiche à l’encaissement">à renseigner</span>
-                                                }
-                                            }
-                                            @if (majFinDroitPatient == patient.Id && DroitsChifaExpires is not null)
-                                            {
-                                                <br /><label class="detail" for="maj-fin-droit">Nouvelle date de fin de droits</label>
-                                                <input id="maj-fin-droit" data-champ="maj_fin_droit" type="date" style="width: auto; margin-left: 6px" @bind="majFinDroitDate" />
-                                                <button type="button" class="lien-bouton" style="margin-left: 6px" disabled="@(majFinDroitDate is null)" @onclick="EnregistrerFinDroitAsync">Enregistrer</button>
-                                                <button type="button" class="lien-bouton" style="margin-left: 6px" @onclick="() => majFinDroitPatient = null">Annuler</button>
-                                                @if (erreurFinDroit is not null) { <br /><span class="detail" role="alert" style="color: var(--danger, #b42318)">@erreurFinDroit</span> }
-                                            }
-                                        </div>
-                                        <button type="button" class="lien-bouton" @onclick="RetirerPatientAsync">Changer</button>
-                                    </div>
-                                }
-                                else if (!nouveauPatient)
-                                {
-                                    @* Propositions pendant la frappe (composant commun ChoixPatient, 2026-11-18) : ↑ ↓ Entrée Échap, F6 y met le curseur *@
-                                    <ChoixPatient @key="cleSaisieClient" Id="caisse-patient" Cadre="false" data-raccourci="patient" aria-label="Rechercher un patient"
-                                                  class="@Obligatoire.Classe(PatientManquant)" Invalide="PatientManquant && alerterPatient" OnFocus="() => alerterPatient = false"
-                                                  TexteInitial="@patientTexte" OnTexte="t => patientTexte = t" OnChoisi="ChoisirPatientAsync" />
-                                }
-                                else
-                                {
-                                    <span class="detail">Nouveau patient : complétez sa fiche ci-dessous.</span>
-                                }
-                            </div>
-                            @if (AfficherMedecin)
-                            {
-                                <div class="champ recherche">
-                                    @* « Nouveau médecin » à droite du libellé, comme « Nouveau patient » (2026-11-18) : le lien « Créer le médecin « … » » qui
-                                       apparaissait sous le champ dès 2 lettres faisait bouger le bloc pendant la frappe *@
-                                    <div class="etiquette-ligne">
-                                        <span class="etiquette-champ @(MedecinObligatoire ? "requis" : null)" title="@(OrdonnanceObligatoire ? "Psychotrope ou stupéfiant : ordonnance obligatoire" : MedecinParLeTaux ? "Tiers payant : l’organisme paie une partie du médicament" : null)">Médecin@(MedecinObligatoire ? " (obligatoire)" : jetonScan is not null ? " (ordonnance scannée)" : "") <span class="detail">F5</span></span>
-                                        @if (medecin is null && nouveauMedecin is null)
-                                        {
-                                            <button type="button" class="lien-bouton" title="Fiche du médecin, nom repris de la recherche" @onclick="OuvrirNouveauMedecin">Nouveau médecin</button>
-                                        }
-                                    </div>
-                                    @if (medecin is not null)
-                                    {
-                                        @* Médecin choisi sur une ligne : nom et « Changer » ; la spécialité au survol *@
-                                        <div class="choix medecin-choisi" title="@(string.IsNullOrWhiteSpace(medecin.Specialite) ? medecin.Nom : $"{medecin.Nom} · {medecin.Specialite}")">
-                                            <strong>@medecin.Nom</strong>
-                                            @* Wilaya du médecin (2026-11-22) : proposée d'après sa fiche, à choisir si la fiche n'en a pas, rectifiable ; enregistrée dans
-                                               la fiche dès le choix (contrôle « hors zone » des psychotropes). Invisible tant qu'aucun médecin n'est choisi. *@
-                                            <select @key="versionWilaya" class="wilaya-medecin @(string.IsNullOrEmpty(medecin.Wilaya) ? "manquant" : null)" aria-label="Wilaya d’exercice du médecin" data-champ="wilaya_medecin"
-                                                    title="@(string.IsNullOrEmpty(medecin.Wilaya) ? "Wilaya du médecin à choisir : enregistrée dans sa fiche (contrôle « hors zone »)" : "Wilaya de la fiche du médecin : rectifiable, la fiche est mise à jour")"
-                                                    value="@(medecin.Wilaya ?? "")" @onchange="ChangerWilayaMedecinAsync" disabled="@enregistrementWilaya">
-                                                <option value="">Wilaya ?</option>
-                                                @foreach (var w in wilayas) { <option value="@w.Code">@w.Code - @w.Nom</option> }
-                                            </select>
-                                            <button type="button" class="lien-bouton" @onclick="() => medecin = null">Changer</button>
-                                        </div>
-                                        @if (messageWilaya is not null)
-                                        {
-                                            <span class="detail" role="status">@messageWilaya</span>
-                                        }
-                                    }
-                                    else
-                                    {
-                                        @* Propositions pendant la frappe (composant commun ChoixMedecin, 2026-11-18) : attente de frappe, réponses périmées ignorées *@
-                                        <ChoixMedecin @key="cleSaisieClient" Id="caisse-medecin" Cadre="false" data-raccourci="medecin" aria-label="Rechercher le médecin prescripteur"
-                                                      data-champ="nom_medecin" class="@Obligatoire.Classe(MedecinManquant)" Invalide="MedecinManquant && alerterMedecin"
-                                                      OnFocus="() => alerterMedecin = false" TexteInitial="@medecinTexte" OnTexte="t => medecinTexte = t"
-                                                      OnChoisi="ChoisirMedecinAsync" />
-                                        @if (nouveauMedecin is not null)
-                                        {
-                                            <span class="detail">Nouveau médecin : complétez sa fiche ci-dessous.</span>
-                                        }
-                                    }
-                                </div>
-                            }
-                        </div>
-
-                        @* Fiche du nouveau patient sur toute la largeur, quatre champs par ligne (recette 2026-11-15 : écran fixe en tiers payant) *@
-                        @if (nouveauPatient && patient is null)
-                        {
-                        <div class="sous-formulaire fiche-medecin large" role="group" aria-label="Nouveau patient">
-                            <input type="text" aria-label="Nom (obligatoire)" data-champ="nom_patient" placeholder="Nom *" @ref="champNomPatient" @bind="np.Nom" @bind:event="oninput"
-                                   class="@Obligatoire.Classe(NomPatientManquant)" aria-invalid="@Obligatoire.Aria(NomPatientManquant)" />
-                            <input type="text" aria-label="Prénom" placeholder="Prénom" @bind="np.Prenom" />
-                            <input type="text" aria-label="Téléphone" data-champ="telephone" placeholder="Téléphone" @bind="np.Telephone" />
-                            <input type="email" aria-label="E-mail (facultatif)" data-champ="email" placeholder="E-mail" maxlength="120" @bind="np.Email" />
-                            <input type="text" aria-label="N° d’assuré" placeholder="N° d’assuré" @bind="np.NumAssure" />
-                            <select class="selection" aria-label="Organisme" @bind="np.OrganismeId">
-                                <option value="0">Sans organisme</option>
-                                @foreach (var o in organismes) { <option value="@o.Id">@o.Code</option> }
-                            </select>
-                            <input type="number" min="0" aria-label="Plafond de crédit (DA)" data-champ="plafond" placeholder="Plafond de crédit (DA)" @bind="np.Plafond" />
-                            @if (NomPatientManquant) { <span class="message-champ" style="grid-column: 1 / -1">Le nom du patient est obligatoire.</span> }
-                            @if (patientExistant is { } existant)
-                            {
-                                <span class="message-champ" style="grid-column: 1 / -1">
-                                    Ce n° d’assuré est celui de @($"{existant.Nom} {existant.Prenom}".Trim()).
-                                    <button type="button" class="lien-bouton" @onclick="OuvrirPatientExistantAsync">Ouvrir sa fiche</button>
-                                </span>
-                            }
-                            <div class="actions">
-                                <button type="button" class="btn btn-principal" @onclick="CreerPatientAsync">Créer</button>
-                                <button type="button" class="btn" @onclick="() => (nouveauPatient, controlePatient) = (false, false)">Annuler</button>
-                            </div>
-                        </div>
-                        }
-                        @if (nouveauMedecin is { } nm)
-                        {
-                            @* Fiche du nouveau médecin (2026-11-15) : nom obligatoire ; spécialité, téléphone, e-mail, adresse, n° d'ordre et
-                               code CNAS facultatifs *@
-                            <div class="sous-formulaire fiche-medecin large" role="group" aria-label="Nouveau médecin">
-                                <input type="text" aria-label="Nom du médecin (obligatoire)" data-champ="nom_medecin" placeholder="Nom *" maxlength="120" @bind="nm.Nom" />
-                                @* Valeurs déjà saisies proposées (spécialités des médecins), texte libre accepté *@
-                                <ValeursSaisies Id="nm-specialite" Champ="specialite_medecin" @bind-Valeur="nm.Specialite" aria-label="Spécialité" data-champ="specialite"
-                                                placeholder="Spécialité" maxlength="120" />
-                                <input type="text" aria-label="Téléphone" data-champ="telephone" placeholder="Téléphone" maxlength="30" @bind="nm.Telephone" />
-                                <input type="email" aria-label="E-mail" data-champ="email" placeholder="E-mail" maxlength="120" @bind="nm.Email" />
-                                <input type="text" aria-label="Adresse" data-champ="adresse_medecin" placeholder="Adresse" maxlength="300" @bind="nm.Adresse" />
-                                <input type="text" aria-label="N° d’inscription à l’Ordre" data-champ="numero_ordre" placeholder="N° d’ordre" maxlength="30" @bind="nm.NumeroOrdre" />
-                                <input type="text" aria-label="Code CNAS (Chifa)" data-champ="code_cnas" placeholder="Code CNAS" maxlength="30" @bind="nm.CodeCnas" />
-                                <select aria-label="Wilaya d’exercice" data-champ="wilaya_medecin" @bind="nm.Wilaya"
-                                        title="@(string.IsNullOrEmpty(nm.Wilaya) ? "Wilaya à renseigner : sans elle, pas de contrôle « hors zone » des psychotropes" : null)">
-                                    <option value="">Wilaya (à renseigner)</option>
-                                    @foreach (var w in wilayas) { <option value="@w.Code">@w.Code - @w.Nom</option> }
-                                </select>
-                                @if (erreurMedecin is not null) { <div class="erreur" role="alert">@erreurMedecin</div> }
-                                <div class="actions">
-                                    <button type="button" class="btn btn-principal" disabled="@creationMedecin" @onclick="CreerMedecinAsync">Créer</button>
-                                    <button type="button" class="btn" @onclick="() => (nouveauMedecin, erreurMedecin) = (null, null)">Annuler</button>
-                                </div>
-                            </div>
-                        }
-                        @if (PsychotropeInterdit)
-                        {
-                            <div class="erreur" role="alert">@MessagePsychotrope</div>
-                        }
-
-                        <div class="bloc-client-ordonnance">
-                            @if (AfficherMedecin)
-                            {
-                                <div class="champ">
-                                    <label for="date-prescription">Date de prescription</label>
-                                    <input id="date-prescription" type="date" @bind="datePrescription" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                                </div>
-                                <div class="champ">
-                                    <label for="numero-ordonnance">N° d’ordonnance</label>
-                                    <input id="numero-ordonnance" type="text" @bind="numeroOrdonnance" />
-                                </div>
-                            }
-                            <span class="espace"></span>
-                            <span class="detail">Ordonnance :</span>
-                            <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="ScannerOrdonnanceAsync">Scanner</button>
-                            <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="OuvrirCameraAsync">Caméra</button>
-                            <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="ImporterOrdonnanceAsync">Fichier</button>
-                            @if (lectureEnCours) { <span class="sous-titre" role="status">Lecture…</span> }
-                        </div>
-                        <!-- Porteur différent du patient : inscrit au registre (arrêté du 29 juin 2013, art. 7) -->
-                        @if (apercu?.OrdonnanceRequise == true)
-                        {
-                            <!-- Porteur différent du patient : inscrit au registre (arrêté du 29 juin 2013, art. 7) -->
-                            @* Case cochée : curseur dans le nom ; champs en rouge tout de suite, bulle « À renseigner » seulement à F12 (2026-11-20) *@
-                            <label class="case"><input type="checkbox" @bind="porteurAutre" @bind:after="() => focaliserPorteur = porteurAutre" /><span>Le porteur de l’ordonnance n’est pas le patient</span></label>
-                            @if (porteurAutre)
-                            {
-                                <input type="text" aria-label="Nom et prénom du porteur" placeholder="Nom et prénom du porteur *" @bind="porteurNom" @bind:event="oninput" @ref="champPorteurNom"
-                                       class="@Obligatoire.Classe(PorteurNomManque)" aria-invalid="@Obligatoire.Aria(PorteurNomManque && alerterPorteur)" @onfocus="() => alerterPorteur = false" />
-                                <input type="text" aria-label="Adresse du porteur" placeholder="Adresse du porteur *" @bind="porteurAdresse" @bind:event="oninput"
-                                       class="@Obligatoire.Classe(PorteurAdresseManque)" aria-invalid="@Obligatoire.Aria(PorteurAdresseManque && alerterPorteur)" @onfocus="() => alerterPorteur = false" />
-                                <input type="text" aria-label="Pièce d’identité du porteur" placeholder="Pièce d’identité (type et n°) *" @bind="porteurPiece" @bind:event="oninput"
-                                       class="@Obligatoire.Classe(PorteurPieceManque)" aria-invalid="@Obligatoire.Aria(PorteurPieceManque && alerterPorteur)" @onfocus="() => alerterPorteur = false" />
-                            }
-                            @* Durée du traitement (2026-11-16) : psychotrope ou stupéfiant seulement, OBLIGATOIRE depuis le 2026-11-19 (script 153) ;
-                               inscrite au registre, comparée à la quantité délivrée (« quantité anormale ») et base de « patient encore sous traitement » *@
-                            <div class="champ champ-ligne champ-ligne-colle" title="@(DureeManquante ? "Durée du traitement prescrite, obligatoire : inscrite au registre, comparée à la quantité délivrée et aux traitements en cours du patient" : "Durée du traitement, inscrite au registre")">
-                                <label for="duree-traitement" class="etiquette-champ requis">Durée du traitement (jours, obligatoire)</label>
-                                <input id="duree-traitement" type="number" min="1" max="3650" step="1" style="width: 80px" data-champ="duree_traitement"
-                                       class="@Obligatoire.Classe(DureeManquante)" aria-invalid="@Obligatoire.Aria(DureeManquante && alerterDuree)"
-                                       @onfocus="() => alerterDuree = false" @bind="dureeTraitement" @bind:event="oninput" />
-                            </div>
-                        }
-                        @* « Remis à » (avec ordonnance) / « Pour » (sans ordonnance), 2026-11-15 : une ligne, la vente reste au nom du patient *@
-                        @if (patient is not null)
-                        {
-                            <div class="champ champ-ligne remise-vente" title="@(AvecOrdonnance ? "Vente au nom du patient de l’ordonnance : personne qui récupère les médicaments" : "Vente au nom de celui qui commande : membre de la famille concerné")">
-                                <label for="remise-vente">@(AvecOrdonnance ? "Remis à" : "Pour")</label>
-                                @if (RemiseParPorteur)
-                                {
-                                    <span class="detail">@porteurNom (porteur de l’ordonnance)</span>
-                                }
-                                else
-                                {
-                                    <select id="remise-vente" class="selection" data-champ="remis_a pour" @bind="RemiseChoix">
-                                        <option value="">@($"{patient?.Nom} {patient?.Prenom}".Trim()) @(AvecOrdonnance ? "(lui-même)" : "(pour lui-même)")</option>
-                                        @foreach (var pr in proches) { <option value="@pr.Id">@pr.Nom@LienLibelle(pr.Lien)</option> }
-                                        <option value="@RemiseAutreValeur">Autre personne…</option>
-                                    </select>
-                                    @if (remiseAutre)
-                                    {
-                                        <input type="text" aria-label="@(AvecOrdonnance ? "Nom de la personne qui récupère" : "Nom de la personne concernée")" placeholder="Nom et prénom" maxlength="200" data-champ="remis_a pour"
-                                               @bind="remiseNom" @bind:event="oninput" />
-                                    }
-                                }
-                            </div>
-                        }
-                    }
-                </section>
+                    <div class="panier-pied detail" role="status">@(lignes.Count == 0 ? "Aucun produit" : $"{NombreProduits} produit(s) · {lignes.Where(l => !l.EstPrestation).Sum(l => l.Quantite)} boîte(s){(lignes.Any(l => l.EstPrestation) ? $", {lignes.Where(l => l.EstPrestation).Sum(l => l.Quantite)} prestation(s)" : "")}")</div>
+                </div>
             </section>
 
-            <!-- 3 · Paiement -->
+            <!-- Paiement : totaux, À PAYER, vignettes, mode, montant reçu (vert), rendu (bronze), ENCAISSER toujours visible -->
             <aside class="panneau colonne-laterale reglement" aria-label="Paiement" inert="@(renvoi is not null || enCours)" @onkeydown="TouchePaiement">
-                <strong>3 · Paiement</strong>
-                @if (tiersPayant)
-                {
-                    @* Tiers payant (2026-11-15) : organisme, taux et reste à charge dans le paiement, au-dessus de la part de l'organisme *@
-                    <div class="tiers-payant-paiement" role="group" aria-label="Tiers payant">
-                        <div class="champ champ-ligne">
-                            <label for="org">Organisme</label>
-                            <select id="org" class="selection" @bind="organismeId" @bind:after="RecalculerAsync">
-                                @foreach (var o in OrganismesPaiement) { <option value="@o.Id">@o.Code</option> }
-                            </select>
-                        </div>
-                        <div class="champ champ-ligne">
-                            <span class="etiquette-champ">Taux</span>
-                            <div class="filtres" role="group" aria-label="Taux de remboursement">
-                                <button type="button" class="puce" aria-pressed="@(taux == 80 ? "true" : "false")" @onclick="() => ChoisirTauxAsync(80)">80 %</button>
-                                <button type="button" class="puce" aria-pressed="@(taux == 100 ? "true" : "false")" @onclick="() => ChoisirTauxAsync(100)">100 %</button>
-                            </div>
-                        </div>
-                        <div class="champ champ-ligne">
-                            <label for="reste-saisi">Reste à charge (DA)</label>
-                            <input id="reste-saisi" data-champ="reste_a_charge" type="number" min="0" step="0.01" placeholder="Selon le taux"
-                                   title="Laissez vide pour appliquer le taux de prise en charge" @bind="resteSaisi" @bind:after="RecalculerAsync" />
-                        </div>
-                        @if (resteSaisi is not null)
-                        {
-                            <p class="detail" style="margin: 0">Reste à charge saisi : le taux n’est pas appliqué, la part de l’organisme est la différence. Videz la case pour revenir au taux.</p>
-                        }
-                        @* Vente Chifa sans volet (script 089) : part organisme facturée par Chifa, jamais par le logiciel. N° de facture Chifa
-                           facultatif (circuit « la caisse d'abord », 2026-11-15) : vide, la vente attend son volet, rattaché au scan du QR *@
-                        @if (volet is null && OrganismeChifa)
-                        {
-                            <label class="case" data-champ="facturee_chifa">
-                                <input type="checkbox" @bind="factureeChifa" @bind:after="FactureeChifaChangeeAsync" /><span>Facturée par Chifa (jamais refacturée par le logiciel)</span>
-                            </label>
-                            @if (factureeChifa)
-                            {
-                                <div class="champ champ-ligne">
-                                    <label for="facture-chifa">N° de facture Chifa</label>
-                                    <input id="facture-chifa" data-champ="facture_chifa" type="text" inputmode="numeric" maxlength="8" placeholder="8 chiffres · vide : volet à scanner ensuite"
-                                           class="@Obligatoire.Classe(FactureChifaInvalide)" @onfocus="() => alerterChifa = false"
-                                           aria-invalid="@Obligatoire.Aria(FactureChifaInvalide && (alerterChifa || numeroFactureChifa!.Any(c => !char.IsAsciiDigit(c))))"
-                                           @bind="numeroFactureChifa" @bind:event="oninput" />
-                                </div>
-                                @if (FactureChifaEnAttente)
-                                {
-                                    <div class="champ champ-ligne">
-                                        <label for="motif-sans-volet" class="requis">Motif sans n°</label>
-                                        <select id="motif-sans-volet" data-champ="motif_sans_volet" @bind="motifSansVolet"
-                                                class="@Obligatoire.Classe(string.IsNullOrEmpty(motifSansVolet))" @onfocus="() => alerterChifa = false"
-                                                aria-invalid="@Obligatoire.Aria(string.IsNullOrEmpty(motifSansVolet) && alerterChifa)">
-                                            <option value="">— Choisir —</option>
-                                            @foreach (var m in motifsSansVolet) { <option value="@m.Code">@m.Libelle</option> }
-                                        </select>
-                                        @if (motifSansVolet == "autre")
-                                        {
-                                            <input data-champ="motif_sans_volet_texte" type="text" maxlength="200" placeholder="Préciser" @bind="texteSansVolet" @bind:event="oninput"
-                                                   class="@Obligatoire.Classe(string.IsNullOrWhiteSpace(texteSansVolet))" />
-                                        }
-                                    </div>
-                                    <p class="detail" role="status" style="margin: 0">Sans n° : la vente attendra son volet Chifa (Finances › Chifa) ; scannez le QR du volet après l’édition de la facture par Chifa.</p>
-                                }
-                            }
-                        }
-                        @* « Saisie dans Chifa par » (lot A, 2026-12-01) : facture déjà dans Chifa (volet repris ou n° saisi) ; par défaut le vendeur,
-                           modifiable ensuite dans Finances › Chifa ; sans n°, choisi au rattachement du volet *@
-                        @if (SaisieChifaVisible)
-                        {
-                            <div class="champ champ-ligne">
-                                <label for="saisie-chifa-par">Saisie dans Chifa par</label>
-                                <select id="saisie-chifa-par" data-champ="saisie_chifa_par" class="selection" @bind="saisieChifaParId">
-                                    <option value="">@(Session.NomComplet ?? "Le vendeur") (vendeur)</option>
-                                    @foreach (var e in employesChifa.Where(e => e.Nom != Session.NomComplet)) { <option value="@e.Id">@e.Nom</option> }
-                                </select>
-                            </div>
-                        }
-                    </div>
-                    <div class="separateur"></div>
-                }
                 <ValidationProduitBloque Produits="@(apercu?.ProduitsBloques ?? [])" Operation="à la vente" Id="caisse" Accord="accordBlocage" OnChange="StateHasChanged" />
                 @if (erreurCalcul is not null) { <div class="erreur" role="alert">@erreurCalcul</div> }
-                <div class="ligne-total"><span>Total</span><span>@Libelles.Dinars(apercu?.MontantBrut ?? 0, 2)</span></div>
-                @if (apercu is { } ap && ap.MontantBrut - ap.TotalMedicaments > 0)
-                {
-                    <div class="ligne-total detail"><span>Médicaments · autres</span><span style="white-space: nowrap">@Libelles.Dinars(ap.TotalMedicaments, 2) · @Libelles.Dinars(ap.MontantBrut - ap.TotalMedicaments, 2)</span></div>
-                }
-                @if ((apercu?.Shp ?? 0) > 0)
-                {
-                    <div class="ligne-total detail"><span>dont SHP (honoraire du pharmacien)</span><span>@Libelles.Dinars(apercu!.Shp, 2)</span></div>
-                }
+                <div class="totaux-paiement">
+                    <div class="ligne-total"><span>Total</span><span>@Libelles.Dinars(apercu?.MontantBrut ?? 0, 2)</span></div>
+                    @if (apercu is { } ap && ap.MontantBrut - ap.TotalMedicaments > 0)
+                    {
+                        <div class="ligne-total detail"><span>Médicaments · autres</span><span style="white-space: nowrap">@Libelles.Dinars(ap.TotalMedicaments, 2) · @Libelles.Dinars(ap.MontantBrut - ap.TotalMedicaments, 2)</span></div>
+                    }
+                    @if ((apercu?.Shp ?? 0) > 0)
+                    {
+                        <div class="ligne-total detail"><span>dont SHP (honoraire du pharmacien)</span><span>@Libelles.Dinars(apercu!.Shp, 2)</span></div>
+                    }
                 @if (tiersPayant)
                 {
                     <div class="ligne-total"><span>Part @(organismes.FirstOrDefault(o => o.Id == organismeId)?.Code ?? "organisme")</span><span>@Libelles.Dinars(apercu?.PartOrganisme ?? 0, 2)</span></div>
-                    @* Vignettes à coller en grand (lot A, 2026-12-01) : vente CNAS ou CASNOS, boîtes des lignes remboursées (part organisme > 0),
-                       calculées par le serveur ; contrôle visuel des vignettes collées sur la facture *@
-                    @if (OrganismeChifa && apercu is { Vignettes: > 0 } apv)
-                    {
-                        <div class="vignettes-chifa vignettes-paiement" role="status" data-champ="vignettes_vente"
-                             aria-label="@($"{apv.Vignettes} vignette(s) à coller")" title="Vignettes à coller : boîtes des lignes remboursées par l’organisme">
-                            <span class="detail">Vignettes à coller</span><span class="vignettes-nombre">@apv.Vignettes</span>
-                        </div>
-                    }
                     @* Majoration et FAE Chifa (script 203) : calculés par le serveur, payés par l'organisme ; 10 % au choix du vendeur si possible.
                        Une seule ligne (colonne de paiement fixe, sans défilement) *@
                     @if (apercu?.MajorationChifa is { } mc)
@@ -1349,20 +1288,62 @@
                         @if (mc.Message is not null) { <p class="detail" role="status" style="margin: 0">@mc.Message</p> }
                     }
                 }
-                @* Remises et don partiel : une ligne chacun ; la part automatique est rappelée sur la première (colonne fixe, sans défilement) *@
-                @if ((apercu?.MontantRemise ?? 0) > 0)
+                    @* Remises et don partiel : une ligne chacun ; la part automatique est rappelée sur la première (colonne fixe, sans défilement) *@
+                    @if ((apercu?.MontantRemise ?? 0) > 0)
+                    {
+                        <div class="ligne-total"><span>Remises@(apercu!.ReductionsAuto > 0 ? $" (dont auto {Libelles.Dinars(apercu.ReductionsAuto, 2)})" : "")</span><span>− @Libelles.Dinars(apercu.MontantRemise, 2)</span></div>
+                    }
+                    @if ((apercu?.MontantDon ?? 0) > 0)
+                    {
+                        <div class="ligne-total"><span>Don partiel@(apercu!.MontantRemise == 0 && apercu.ReductionsAuto > 0 ? $" (dont auto {Libelles.Dinars(apercu.ReductionsAuto, 2)})" : "")</span><span>− @Libelles.Dinars(apercu.MontantDon, 2)</span></div>
+                    }
+                    @if ((apercu?.EcartChifaPatient ?? 0) > 0)
+                    {
+                        <div class="ligne-total" data-champ="ecart_chifa"><span>Écart Chifa payé par le patient</span><span>@Libelles.Dinars(apercu!.EcartChifaPatient, 2)</span></div>
+                    }
+                </div>
+                <div class="a-payer" data-champ="a_payer" title="@(tiersPayant ? "À payer par le patient" : "À payer")"><span>À payer</span><span>@Libelles.Dinars(apercu?.PartPatient ?? 0, 2)</span></div>
+                @* Vignettes à coller et « Saisie dans Chifa par » sur une ligne, sous « À payer » (maquette A, 2026-12-01) *@
+                @if ((tiersPayant && OrganismeChifa && apercu is { Vignettes: > 0 }) || SaisieChifaVisible || ControleChifaVisible)
                 {
-                    <div class="ligne-total"><span>Remises@(apercu!.ReductionsAuto > 0 ? $" (dont auto {Libelles.Dinars(apercu.ReductionsAuto, 2)})" : "")</span><span>− @Libelles.Dinars(apercu.MontantRemise, 2)</span></div>
+                    <div class="ligne-chifa-paiement">
+                    @* Contrôle de notre vente avant la signature dans CHIFA-Officine (lot B, 2026-12-01) : produits comparés au stock et aux codes
+                       CNAS ; en rouge s'il y a un écart, détail en fenêtre ; signale sans bloquer l'encaissement *@
+                    @if (ControleChifaVisible)
+                    {
+                        <button type="button" class="controle-chifa @(DifferencesChifa > 0 ? "rouge" : null)" data-champ="controle_chifa"
+                                aria-haspopup="dialog" title="Contrôle avant signature dans CHIFA-Officine : produits de la vente comparés au stock et aux codes CNAS"
+                                @onclick="() => controleChifaOuvert = true">
+                            <span class="detail">Contrôle CHIFA</span>
+                            <span class="controle-chifa-nombre">@(DifferencesChifa > 0 ? $"{DifferencesChifa} écart{(DifferencesChifa > 1 ? "s" : "")}" : "✓ conforme")</span>
+                        </button>
+                    }
+                    @if (tiersPayant)
+                    {
+                    @* Vignettes à coller en grand (lot A, 2026-12-01) : vente CNAS ou CASNOS, boîtes des lignes remboursées (part organisme > 0),
+                       calculées par le serveur ; contrôle visuel des vignettes collées sur la facture *@
+                    @if (OrganismeChifa && apercu is { Vignettes: > 0 } apv)
+                    {
+                        <div class="vignettes-chifa vignettes-paiement" role="status" data-champ="vignettes_vente"
+                             aria-label="@($"{apv.Vignettes} vignette(s) à coller")" title="Vignettes à coller : boîtes des lignes remboursées par l’organisme">
+                            <span class="detail">Vignettes à coller</span><span class="vignettes-nombre">@apv.Vignettes</span>
+                        </div>
+                    }
+                    }
+                        @* « Saisie dans Chifa par » (lot A, 2026-12-01) : facture déjà dans Chifa (volet repris ou n° saisi) ; par défaut le vendeur,
+                           modifiable ensuite dans Finances › Chifa ; sans n°, choisi au rattachement du volet *@
+                        @if (SaisieChifaVisible)
+                        {
+                            <div class="champ champ-ligne">
+                                <label for="saisie-chifa-par">Saisie dans Chifa par</label>
+                                <select id="saisie-chifa-par" data-champ="saisie_chifa_par" class="selection" @bind="saisieChifaParId">
+                                    <option value="">@(Session.NomComplet ?? "Le vendeur") (vendeur)</option>
+                                    @foreach (var e in employesChifa.Where(e => e.Nom != Session.NomComplet)) { <option value="@e.Id">@e.Nom</option> }
+                                </select>
+                            </div>
+                        }
+                    </div>
                 }
-                @if ((apercu?.MontantDon ?? 0) > 0)
-                {
-                    <div class="ligne-total"><span>Don partiel@(apercu!.MontantRemise == 0 && apercu.ReductionsAuto > 0 ? $" (dont auto {Libelles.Dinars(apercu.ReductionsAuto, 2)})" : "")</span><span>− @Libelles.Dinars(apercu.MontantDon, 2)</span></div>
-                }
-                @if ((apercu?.EcartChifaPatient ?? 0) > 0)
-                {
-                    <div class="ligne-total" data-champ="ecart_chifa"><span>Écart Chifa payé par le patient</span><span>@Libelles.Dinars(apercu!.EcartChifaPatient, 2)</span></div>
-                }
-                <div class="a-payer"><span>@(tiersPayant ? "À payer par le patient" : "À payer")</span><span>@Libelles.Dinars(apercu?.PartPatient ?? 0, 2)</span></div>
 
                 <div class="filtres modes-paiement" role="group" aria-label="Mode de paiement">
                     @foreach (var (code, libelle) in Modes)
@@ -1425,23 +1406,28 @@
                     @* Rendu mis en avant (2026-11-14), à côté du montant reçu : montant de cette vente seulement (aucun cumul :
                        comptage aveugle de la caisse) *@
                     <div class="paiement-especes">
-                        <div class="champ">
-                            <label for="recu">Montant reçu (DA) <span class="touche-caisse" title="Entrée : encaisser (comme F12)">Entrée</span></label>
+                        @* Montant reçu en grand, en vert (maquette A, 2026-12-01) : champ de 54 px, chiffres de 28 px, alignés à droite *@
+                        <div class="champ champ-recu">
+                            @* Libellé, puis « Il manque » ou « Appoint exact » sur la même ligne (colonne sans défilement) *@
+                            <div class="ligne-etiquette-recu">
+                                <label for="recu">Montant reçu (DA) <span class="touche-caisse" title="Entrée : encaisser (comme F12)">Entrée</span></label>
+                                @* En rouge sans bulle ni déplacement du curseur pendant la frappe (charte « Erreurs de saisie ») *@
+                                @if (RecuCourt)
+                                {
+                                    <span id="recu-manque" class="detail texte-urgent">Il manque @Libelles.Dinars(APayerEspeces - montantRecu!.Value, 2)</span>
+                                }
+                                else if (RecuManquant)
+                                {
+                                    <button type="button" id="recu-manque" class="lien-bouton" title="Remplit le montant reçu avec le montant à payer"
+                                            @onclick="AppointExact">Appoint exact (@Libelles.Dinars(APayerEspeces, 2))</button>
+                                }
+                            </div>
                             <input id="recu" type="number" min="0" step="1" @bind="montantRecu" @bind:event="oninput" placeholder="Obligatoire" data-champ="montant_recu"
                                    @ref="champRecu" @onkeydown="ToucheRecuAsync"
                                    class="@Obligatoire.Classe(RecuInsuffisant)" aria-describedby="@(RecuInsuffisant ? "recu-manque" : null)" />
-                            @* En rouge sans bulle ni déplacement du curseur pendant la frappe (charte « Erreurs de saisie ») *@
-                            @if (RecuCourt)
-                            {
-                                <span id="recu-manque" class="detail texte-urgent">Il manque @Libelles.Dinars(APayerEspeces - montantRecu!.Value, 2)</span>
-                            }
-                            else if (RecuManquant)
-                            {
-                                <button type="button" id="recu-manque" class="lien-bouton" style="align-self: flex-start" title="Remplit le montant reçu avec le montant à payer"
-                                        @onclick="AppointExact">Appoint exact (@Libelles.Dinars(APayerEspeces, 2))</button>
-                            }
                         </div>
-                        <div class="champ">
+                        @* Rendu en bronze (maquette A) : bloc sur une ligne, libellé à gauche, montant à droite *@
+                        <div class="rendu-bloc @(Rendu > 0 ? "a-rendre" : null)" data-champ="rendu">
                             <span class="etiquette-champ">Rendu</span>
                             <strong class="rendu-caisse @(Rendu > 0 ? "a-rendre" : null)" role="status" aria-live="polite">@Libelles.Dinars(Rendu, 2)</strong>
                         </div>
@@ -1479,32 +1465,214 @@
 
                 @if (erreurEncaissement is not null) { <div class="erreur" role="alert">@erreurEncaissement</div> }
                 <span class="espace"></span>
-                <button type="button" class="btn btn-principal btn-large" disabled="@(!PeutEncaisserMode)" title="@RaisonBlocageMode" @onclick="() => EncaisserAsync(mode)"
-                        aria-describedby="@(!PeutEncaisserMode && RaisonBlocageMode is not null ? "raison-encaisser" : null)">
-                    @(mode == "credit" ? "Mettre en crédit (F12)" : "Encaisser (F12)")
-                </button>
-                @* Raison du bouton grisé écrite en clair sous lui (2026-11-27), plus seulement au survol *@
-                @if (!PeutEncaisserMode && RaisonBlocageMode is { } raisonBlocage)
-                {
-                    <p id="raison-encaisser" class="raison-encaisser" role="status">@raisonBlocage</p>
-                }
-                @* Ticket de la dernière vente (2026-11-29) : une fois le bandeau de la vente parti (✕, 10 secondes, saisie), seul moyen
-                   d'imprimer son ticket ; dernière vente encaissée sur ce poste depuis l'ouverture de la Caisse, oubliée si elle est annulée *@
-                @if (venteFaite is null && derniereVente is { } dv)
-                {
-                    <button type="button" class="lien-bouton ticket-derniere-vente" disabled="@impressionEnCours" data-champ="ticket_derniere_vente"
-                            title="Imprimer le ticket de la vente @dv.Numero" @onclick="() => ImprimerTicketAsync(dv)">
-                        @(impressionEnCours ? "Impression…" : $"Ticket de la dernière vente ({dv.Numero} · {Libelles.Dinars(dv.MontantTotal, 2)})")
+                @* Pied de la colonne : raison, ENCAISSER et ticket, toujours visibles (collés en bas si la colonne devait déborder) *@
+                <div class="pied-paiement">
+                    @* Raison du bouton grisé écrite en clair (2026-11-27), au-dessus de lui depuis la maquette A (2026-12-01) ; en rouge quand le
+                       médecin exigé manque *@
+                    @if (!PeutEncaisserMode && RaisonBlocageMode is { } raisonBlocage)
+                    {
+                        <p id="raison-encaisser" class="raison-encaisser @(MedecinManquant ? "texte-urgent" : null)" role="status">@raisonBlocage</p>
+                    }
+                    <button type="button" class="btn btn-principal btn-large bouton-encaisser" disabled="@(!PeutEncaisserMode)" title="@RaisonBlocageMode" @onclick="() => EncaisserAsync(mode)"
+                            aria-describedby="@(!PeutEncaisserMode && RaisonBlocageMode is not null ? "raison-encaisser" : null)">
+                        @(mode == "credit" ? "Mettre en crédit (F12)" : "Encaisser (F12)")
                     </button>
-                }
+                    @* Ticket de la dernière vente (2026-11-29) : une fois le bandeau de la vente parti (✕, 10 secondes, saisie), seul moyen
+                       d'imprimer son ticket ; dernière vente encaissée sur ce poste depuis l'ouverture de la Caisse, oubliée si elle est annulée *@
+                    @if (venteFaite is null && derniereVente is { } dv)
+                    {
+                        <button type="button" class="lien-bouton ticket-derniere-vente" disabled="@impressionEnCours" data-champ="ticket_derniere_vente"
+                                title="Imprimer le ticket de la vente @dv.Numero" @onclick="() => ImprimerTicketAsync(dv)">
+                            @(impressionEnCours ? "Impression…" : $"Ticket de la dernière vente ({dv.Numero} · {Libelles.Dinars(dv.MontantTotal, 2)})")
+                        </button>
+                    }
+                </div>
             </aside>
+        </div>
+
+        @* Ligne d'informations (maquette A, 2026-12-01) : regroupe les bandeaux d'information (vente encaissée, ticket, volet rattaché,
+           produit redevenu disponible, reprise d'une vente, session bientôt expirée…) ; « Ouvrir le détail » montre chacun en entier avec
+           ses boutons. La vente encaissée reste sur la ligne avec son rendu et « Imprimer le ticket ». *@
+        @{ var infos = ResumesInfos(); }
+        <footer class="ligne-infos" aria-label="Informations" data-champ="ligne_infos">
+            @if (venteFaite is not null)
+            {
+                <span class="vente-ligne succes-texte" role="status">
+                    <strong>Vente @venteFaite.Numero encaissée : @Libelles.Dinars(venteFaite.MontantTotal, 2)</strong>
+                    @if (venteFaite.Mode == "especes" && venteFaite.Rendu > 0) { <span class="rendu-vente">Rendu : @Libelles.Dinars(venteFaite.Rendu, 2)</span> }
+                </span>
+                <button type="button" class="btn btn-ligne" disabled="@impressionEnCours" @onclick="ImprimerTicketAsync">@(impressionEnCours ? "Impression…" : "Imprimer le ticket")</button>
+                <button type="button" class="lien-bouton bandeau-fermer" title="Fermer" aria-label="Fermer le message de la vente" @onclick="FermerBandeauxVente">✕</button>
+                @if (infos.Count > 0) { <span class="detail">+ @infos.Count information(s)</span> }
+            }
+            else if (infos.Count == 0)
+            {
+                <span class="detail">Aucune information</span>
+            }
+            else
+            {
+                <strong class="compte-infos">@infos.Count information@(infos.Count > 1 ? "s" : "")</strong>
+                <span class="infos-texte" title="@string.Join(" · ", infos)">@string.Join(" · ", infos)</span>
+            }
+            <span class="espace"></span>
+            @if (venteFaite is not null || infos.Count > 0)
+            {
+                <button type="button" class="btn btn-ligne" data-champ="infos_detail" aria-expanded="@(infosOuvertes ? "true" : "false")" @onclick="() => infosOuvertes = !infosOuvertes">@(infosOuvertes ? "Fermer le détail" : "Ouvrir le détail")</button>
+            }
+            @if (infosOuvertes && (venteFaite is not null || infos.Count > 0))
+            {
+                <div class="fond-attentes" aria-hidden="true" @onclick="() => infosOuvertes = false"></div>
+                <div class="panneau-infos" role="group" aria-label="Détail des informations">
+            @if (lignes.Count > 0 && ExpirationSession.Proche(Session.ExpireLe, DateTime.UtcNow))
+            {
+                <div class="bandeau-attention" role="status" data-champ="session_bientot_expiree">@ExpirationSession.Message(Session.ExpireLe)</div>
+            }
+            @if (attenteEncaissement > 0)
+            {
+                <div class="bandeau-attention" role="status" data-champ="attente_encaissement">Contrôle de démarrage avec le serveur central : encaissement possible dans @DureeAttente(attenteEncaissement) au plus.</div>
+            }
+            @if (venteFaite is not null)
+            {
+                <div class="succes" role="status" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px">
+                    <strong>Vente @venteFaite.Numero encaissée : @Libelles.Dinars(venteFaite.MontantTotal, 2)</strong>
+                    @if (venteRenvoyee) { <span data-champ="vente_renvoyee">@RenvoiEncaissement.MessageRenvoyee</span> }
+                    @if (venteFaite.PartOrganisme > 0) { <span>part organisme @Libelles.Dinars(venteFaite.PartOrganisme, 2)</span> }
+                    @if (venteFaite.EcartChifaPatient > 0) { <span>Écart Chifa payé par le patient : @Libelles.Dinars(venteFaite.EcartChifaPatient, 2)</span> }
+                    @if (venteFaite.Mode == "especes" && venteFaite.Rendu > 0) { <span class="rendu-vente">Rendu : @Libelles.Dinars(venteFaite.Rendu, 2)</span> }
+                    @if (venteFaite.Mode == "credit") { <span>mise en crédit</span> }
+                    @if (venteFaite.PayeParAvoir > 0) { <span>payé par avoir : @Libelles.Dinars(venteFaite.PayeParAvoir, 2)</span> }
+                    <button type="button" class="btn" disabled="@impressionEnCours" @onclick="ImprimerTicketAsync">@(impressionEnCours ? "Impression…" : "Imprimer le ticket")</button>
+                    <button type="button" class="lien-bouton" @onclick="() => OuvrirAnnulation(venteFaite.Numero)">Annuler ou retour</button>
+                    @* ✕ (2026-11-29) ; disparaît seul au bout de DureeBandeauxVente ou dès la saisie ou le scan du produit suivant *@
+                    <button type="button" class="lien-bouton bandeau-fermer" style="margin-left: auto" title="Fermer" aria-label="Fermer le message de la vente" @onclick="FermerBandeauxVente">✕</button>
+                </div>
+                @if (venteFaite.CatalogueChifa is { } majCatalogue) { <div class="info-bandeau" role="status" data-champ="catalogue_chifa">@majCatalogue</div> }
+            }
+            @* Message du ticket hors du bloc de la vente (2026-11-29) : une erreur d'impression reste affichée après la fermeture du bandeau de la vente *@
+            @if (messageTicket is not null)
+            {
+                <div class="@(ticketImprime ? "info-bandeau" : "erreur") bandeau-fermable" role="status">
+                    <span>@messageTicket</span>
+                    <button type="button" class="lien-bouton bandeau-fermer" title="Fermer" aria-label="Fermer le message du ticket" @onclick="() => messageTicket = null">✕</button>
+                </div>
+            }
+            @if (messageRattachement is not null)
+            {
+                <div class="succes" role="status" data-champ="volet_rattache" style="display: flex; gap: 12px; align-items: center">
+                    <span>@messageRattachement</span>
+                    @* Trop-payé « à rendre » (recette du 2026-11-15, D4) : sortie du tiroir pré-remplie, liée à la régularisation *@
+                    @if (rattacheARendre is { ARendre: > 0, PatientId: { } pid } ar && Session.A("caisse.ouvrir_tiroir"))
+                    {
+                        <button type="button" class="btn" @onclick="() => RembourserRattachement(ar, pid)">Rembourser @Libelles.Dinars(ar.ARendre, 2)</button>
+                    }
+                    <button type="button" class="lien-bouton" @onclick="() => (messageRattachement, catalogueRattachement, rattacheARendre) = (null, null, null)">Fermer</button>
+                </div>
+                @if (catalogueRattachement is { } majCat) { <div class="info-bandeau" role="status" data-champ="catalogue_chifa">@majCat</div> }
+            }
+                    @if (messageRetour is not null && messageRetour != MessagePanierEnDouteRendu)
+                    {
+                        <div class="info-bandeau bandeau-fermable" role="status" data-champ="message_retour">
+                            <span>@messageRetour</span>
+                            <button type="button" class="lien-bouton bandeau-fermer" title="Fermer" aria-label="Fermer le message de reprise" @onclick="() => messageRetour = null">✕</button>
+                        </div>
+                    }
+                    @* Lot 7 : produit attendu par un patient (ou dû d'une vente en attente) redevenu disponible *@
+                    @if (alertesDispo is { } ad && ad.Patients.Count + ad.VentesEnAttente.Count > 0 && TexteDisponibilite(ad) != bandeauDispoMasque)
+                    {
+                        @* Seules les parties non nulles sont dites (2026-11-18 : « 0 patient à prévenir » laissait croire à un message sur les patients) ;
+                           un seul produit dû : vente et produit nommés ; le lien mène à ce qui est signalé.
+                           2026-11-28 : une seule ligne (texte complet en info-bulle) ; ✕ le masque jusqu'à ce que son contenu change *@
+                        <div class="info-bandeau compact bandeau-dispo" role="status" data-champ="patients_a_prevenir">
+                            <span class="bandeau-dispo-texte" title="Produit redevenu disponible : @TexteDisponibilite(ad)">Produit redevenu disponible : @TexteDisponibilite(ad)</span>
+                            @if (ad.Patients.Count > 0)
+                            {
+                                <button type="button" class="lien-bouton" @onclick="() => patientsAttenteOuvert = true">Patients</button>
+                            }
+                            @* 2026-11-29 : le lien ouvre la liste « En attente » (ventes de tous les postes) avec la ou les ventes concernées en
+                               tête, mises en avant *@
+                            @if (VentesSignalees(attentes, ad) is { Count: > 0 } signalees)
+                            {
+                                <button type="button" class="lien-bouton" @onclick="OuvrirAttentesAsync">@(signalees.Count > 1 ? "Voir les ventes" : "Voir la vente")</button>
+                            }
+                            <button type="button" class="lien-bouton bandeau-fermer" title="Masquer jusqu’au prochain produit redevenu disponible" aria-label="Masquer le bandeau" @onclick="() => bandeauDispoMasque = TexteDisponibilite(ad)">✕</button>
+                        </div>
+                    }
+                </div>
+            }
+        </footer>
         </div>
         }
         </div>
     }
 </div>
 
+@if (controleChifaOuvert && ControleChifaVisible && controleChifa is { } cc)
+{
+    @* Contrôle avant signature (lot B, 2026-12-01) : une ligne par produit (lots regroupés) ; code CNAS à saisir dans CHIFA-Officine, stock,
+       écarts en rouge, informations en orange. Tableau borné (lignes du panier), qui défile dans son cadre. La facture en cours dans
+       CHIFA-Officine n'est pas lisible : seule notre vente est contrôlée. *@
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-controle-chifa" @onkeydown="@(e => { if (e.Key == "Escape") controleChifaOuvert = false; })">
+        <section class="panneau" style="width: min(1000px, 96vw); max-height: 92vh; display: flex; flex-direction: column; gap: 10px">
+            <h2 id="t-controle-chifa" style="margin: 0">Contrôle avant signature dans CHIFA-Officine</h2>
+            <p class="detail" style="margin: 0">Produits de la vente comparés au stock et aux codes CNAS. Saisissez dans CHIFA-Officine les mêmes produits et quantités, puis signez. La facture en cours dans CHIFA-Officine n’est pas lue par le logiciel.</p>
+            @if (DifferencesChifa > 0)
+            {
+                <div class="erreur" role="alert" data-champ="controle_chifa_ecarts">@DifferencesChifa produit(s) en écart : à corriger avant de signer la facture dans CHIFA-Officine.</div>
+            }
+            <div class="cadre-defilant" style="flex: 1 1 auto; min-height: 120px; overflow: auto">
+                <table class="tableau" style="min-width: 860px">
+                    <thead><tr><th scope="col">Produit</th><th scope="col">Code CNAS</th><th scope="col" class="nombre">Qté vendue</th><th scope="col" class="nombre">Stock vendable</th><th scope="col" class="nombre">Prix</th><th scope="col">Contrôle</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in cc)
+                        {
+                            <tr class="@(r.Rouge ? "ligne-urgente" : null)">
+                                <td>@r.Produit@if (r.NomCnas is { } nc) { <br /><span class="detail">@nc</span> }</td>
+                                <td><strong>@(r.CodeCnas ?? "—")</strong></td>
+                                <td class="nombre">@r.Quantite</td>
+                                <td class="nombre @(r.Stock < r.Quantite ? "texte-urgent" : null)">@r.Stock</td>
+                                <td class="nombre">@r.Prix.ToString("N2")@if (r.TarifReference is { } tr) { <br /><span class="detail">tarif @tr.ToString("N2")</span> }</td>
+                                <td>
+                                    @if (r.Differences.Count == 0) { <span class="pastille ok">conforme</span> }
+                                    @foreach (var d in r.Differences)
+                                    {
+                                        <div class="@(d.Rouge ? "texte-urgent" : "detail")">@(d.Rouge ? "✕ " : "• ")@d.Texte</div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="actions" style="display: flex; justify-content: flex-end">
+                <button type="button" class="btn" @onclick="() => controleChifaOuvert = false">Fermer</button>
+            </div>
+        </section>
+    </div>
+}
+
 @code {
+    // ---- Contrôle de notre vente avant la signature dans CHIFA-Officine (lot B, 2026-12-01) ----
+    private List<ResultatControleChifaDto>? controleChifa;
+    private bool controleChifaOuvert;
+    /// <summary>Contrôle montré en tiers payant CNAS ou CASNOS dès qu'un produit est au panier.</summary>
+    private bool ControleChifaVisible => OrganismeChifa && controleChifa is { Count: > 0 };
+    private int DifferencesChifa => controleChifa?.Count(r => r.Rouge) ?? 0;
+
+    /// <summary>
+    /// Relancé après chaque calcul de la vente : lignes avec lot (quantité servie) et lignes en rupture (quantité voulue) ; prestations exclues.
+    /// Lecture seule côté serveur ; une réponse d'un calcul plus ancien est ignorée.
+    /// </summary>
+    private async Task ControlerChifaAsync(int numero)
+    {
+        var envoi = OrganismeChifa
+            ? lignes.Where(l => !l.EstPrestation).Select(l => new LigneControleChifaDto(l.ProduitId, l.Lot is null ? Math.Max(l.QuantiteDemandee, 1) : l.Quantite, l.Prix)).ToList()
+            : [];
+        if (envoi.Count == 0) { (controleChifa, controleChifaOuvert) = (null, false); return; }
+        var (r, _) = await Api.ControlerVenteChifaAsync(new ControleChifaRequete(envoi));
+        if (numero != requeteCalcul) return;
+        controleChifa = r;
+    }
+
     private sealed class LignePanier
     {
         /// <summary>Réductions calculées par le serveur (remise automatique, remise du vendeur, don partiel sur un médicament).</summary>
@@ -1835,6 +2003,97 @@
         reduitDemande = true;
         return InvokeAsync(StateHasChanged);
     }
+    // ---- Mise en page A (maquette validée le 2026-12-01) : ligne patient et ses panneaux, ligne d'informations ----
+    /// <summary>Panneau ouvert sous la ligne patient : « type » (vente libre ou tiers payant), « medecin » (médecin et ordonnance),
+    /// « patient » (détail du patient), « volet » (volet Chifa) ; null : aucun.</summary>
+    private string? panneauCaisse;
+    /// <summary>Détail de la ligne d'informations ouvert.</summary>
+    private bool infosOuvertes;
+
+    internal static readonly string[] PanneauxCaisse = ["type", "medecin", "patient", "volet"];
+
+    private void BasculerPanneau(string nom) => panneauCaisse = panneauCaisse == nom ? null : nom;
+    private void FermerPanneau() => panneauCaisse = null;
+
+    /// <summary>Échap dans un panneau de la ligne patient : il se ferme (une liste de propositions ouverte se ferme d'abord, poste.js).</summary>
+    private Task TouchePanneauAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && !e.Repeat) panneauCaisse = null;
+        return Task.CompletedTask;
+    }
+
+    private string TitrePanneau => panneauCaisse switch
+    {
+        "type" => "Vente libre ou tiers payant",
+        "medecin" => "Médecin et ordonnance",
+        "patient" => "Patient de la vente",
+        "volet" => "Volet Chifa",
+        _ => ""
+    };
+
+    /// <summary>Étiquette du type de vente : « Vente libre », ou organisme et taux (« CNAS 100 % »), ou reste à charge saisi.</summary>
+    private string LibelleTypeVente => !tiersPayant ? "Vente libre"
+        : $"{OrganismeCode} {(resteSaisi is { } r ? $"reste {Libelles.Dinars(r, 2)}" : $"{taux} %")}{(FactureeChifaEnvoyee ? (FactureChifaEnAttente ? " · Chifa sans n°" : " · facturée Chifa") : "")}";
+
+    /// <summary>
+    /// Étiquette du médecin (maquette A) : « Dr X · spécialité », « Médecin à choisir (exigé) » en rouge quand il est exigé et absent,
+    /// sinon « Médecin (facultatif) » ; durée du traitement ou porteur à compléter (psychotrope) signalés à la suite.
+    /// </summary>
+    private string LibelleMedecin
+    {
+        get
+        {
+            var nom = medecin is null ? (MedecinObligatoire ? "Médecin à choisir (exigé)" : "Médecin (facultatif)")
+                : string.IsNullOrWhiteSpace(medecin.Specialite) ? medecin.Nom : $"{medecin.Nom} · {medecin.Specialite}";
+            var reste = medecin is null ? null : DureeManquante ? "durée du traitement à saisir" : PorteurIncomplet ? "porteur à compléter" : null;
+            return reste is null ? nom : $"{nom} · {reste}";
+        }
+    }
+
+    /// <summary>Personne qui récupère ou pour qui est la vente, quand ce n'est pas le patient lui-même (rappel sur la ligne patient).</summary>
+    private string? RemiseChoixLibelle =>
+        RemiseParPorteur ? $"remis à {porteurNom} (porteur)"
+        : remiseProcheNom is { } pn ? $"{(AvecOrdonnance ? "remis à" : "pour")} {pn}"
+        : remiseAutre && !string.IsNullOrWhiteSpace(remiseNom) ? $"{(AvecOrdonnance ? "remis à" : "pour")} {remiseNom.Trim()}"
+        : null;
+
+    /// <summary>« Retirer le volet » depuis son panneau : le panneau se ferme avec lui.</summary>
+    private async Task RetirerVoletDuPanneauAsync()
+    {
+        panneauCaisse = null;
+        await RetirerVoletAsync();
+    }
+
+    /// <summary>« Changer de patient » du panneau : le patient est retiré, la recherche revient sur la ligne (F6).</summary>
+    private async Task ChangerPatientAsync()
+    {
+        panneauCaisse = null;
+        await RetirerPatientAsync();
+    }
+
+    /// <summary>« Modifier le patient » : fiche du patient en fenêtre (fiche contact), la vente reste en place.</summary>
+    private void OuvrirFichePatient()
+    {
+        if (patient is { } p) Fiches.Ouvrir("patient", p.Id, $"{p.Nom} {p.Prenom}".Trim());
+    }
+
+    /// <summary>Résumés des informations regroupées dans la ligne du bas (hors vente encaissée, montrée à part).</summary>
+    private List<string> ResumesInfos()
+    {
+        var l = new List<string>();
+        if (messageTicket is not null && !ticketImprime) l.Add(messageTicket);   // erreur d'impression en tête
+        if (lignes.Count > 0 && ExpirationSession.Proche(Session.ExpireLe, DateTime.UtcNow)) l.Add(ExpirationSession.Message(Session.ExpireLe));
+        if (attenteEncaissement > 0) l.Add($"Encaissement possible dans {DureeAttente(attenteEncaissement)} au plus (contrôle de démarrage)");
+        if (alertesDispo is { } ad && ad.Patients.Count + ad.VentesEnAttente.Count > 0 && TexteDisponibilite(ad) != bandeauDispoMasque)
+            l.Add($"Produit redevenu disponible : {TexteDisponibilite(ad)}");
+        if (messageRetour is not null && messageRetour != MessagePanierEnDouteRendu) l.Add(messageRetour);
+        if (messageRattachement is not null) l.Add(messageRattachement);
+        if (catalogueRattachement is { } cr) l.Add(cr);
+        if (venteFaite?.CatalogueChifa is { } cc) l.Add(cc);
+        if (messageTicket is not null && ticketImprime) l.Add(messageTicket);
+        return l;
+    }
+
     /// <summary>Ce que le panier exige encore du client (patient, médecin, organisme) ; null : rien.</summary>
     private string? ManqueClient => string.Join(", ", new[]
     {
@@ -2304,6 +2563,9 @@
             if (DureeManquante && !PatientManquant && !MedecinManquant && !PorteurIncomplet) alerterDuree = true;   // puis la durée (script 153)
             // Bloc client replié (écran court, 2026-11-18) : il se rouvre pour que la bulle s'affiche sur le champ à renseigner
             if ((alerterPatient || alerterMedecin || alerterPorteur || alerterDuree || alerterChifa) && ClientResume) ModifierClient();
+            // Maquette A (2026-12-01) : le champ à renseigner est dans un panneau de la ligne patient ; il s'ouvre pour que la bulle s'affiche
+            if (!alerterPatient && (alerterMedecin || alerterPorteur || alerterDuree)) panneauCaisse = "medecin";
+            else if (!alerterPatient && alerterChifa) panneauCaisse = "type";
         }
         StateHasChanged();
     }
@@ -3680,6 +3942,7 @@
         if (!lignes.Any(l => l.Envoyee))
         {
             (apercu, erreurCalcul) = (null, null);
+            await ControlerChifaAsync(numero);
             Afficheur.Accueil();
             if (lignes.Count == 0)
             {
@@ -3711,6 +3974,8 @@
         }
         // Afficheur client : lignes du panier et part à payer par le patient
         Afficheur.Panier(lignes.Where(l => l.Envoyee).Select(l => (l.Nom, l.Quantite, l.Prix * l.Quantite)).ToList(), apercu?.PartPatient ?? 0);
+        // Lot B : contrôle avant signature dans CHIFA-Officine (tiers payant CNAS ou CASNOS)
+        await ControlerChifaAsync(numero);
     }
 
     // Ticket de la dernière vente, imprimé par Windows (imprimante du poste ou imprimante par défaut)

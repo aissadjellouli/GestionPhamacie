@@ -25,13 +25,13 @@ Légende des états :
 
 | État | Nombre de fonctions |
 | --- | --- |
-| Fait | 321 |
+| Fait | 325 |
 | En cours | 1 |
 | En attente | 41 |
-| Bloqué | 9 |
+| Bloqué | 10 |
 | Non proposé | 2 |
 | À vérifier | 0 |
-| **Total** | **374** |
+| **Total** | **379** |
 
 Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux « Fonction | État » : les compteurs précédents, 307 « Fait » sur 359, étaient en retard de plusieurs lignes ; dont la ligne du retour à la caisse et du message de reprise fermable, et celles du lot Chifa et de l'équivalent en stock (script 202) ; une ligne sans état lisible, hors total ; « Fait en local » compté dans « Fait » ; « Non proposé » compte aussi la ligne « Abandonné ») ; « En cours » : démonstration cloud (Docker absent du poste).
 
@@ -43,6 +43,8 @@ Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux
 | Recherche : disponible d’abord, puis rupture avec remplaçant, puis sans remplaçant ; produit moins cher d’un autre laboratoire suggéré ; recherche par indication (« toux », « fièvre ») | Fait | Caisse ; regles-metier.md « Équivalents et recherche » |
 | Panier, encaissement (espèces avec rendu, carte, chèque), tiers payant CNAS/CASNOS (taux 80 ou 100 % choisi au comptoir), crédit avec plafond, remise plafonnée par rôle, ordonnance et registre des psychotropes, raccourci F12 | Fait | Caisse |
 | Caisse en trois parties (panier, client et ordonnance, paiement), raccourcis F5 à F8 et F12, écran sans défilement (à 1 366 × 768 aussi : bloc client résumé de lui-même si l’écran déborde, rouvert par F6, F5 ou « Modifier », 2026-11-18), panier jamais encaissé deux fois (clé d’encaissement) | Fait | Caisse ; regles-metier.md « Encaissement » |
+| Caisse, mise en page A (maquette validée le 2026-12-01) : ligne patient (pastilles, type de vente et organisme, fin des droits, médecin cliquables ; médecin exigé en rouge ; volet Chifa ; fiche du patient en fenêtre), nouveau patient et nouveau médecin en fenêtre, panier en tableau seul à défiler, colonne Paiement (À PAYER, montant reçu en vert, rendu en bronze, ENCAISSER toujours visible), ligne d’informations avec « Ouvrir le détail », menu de la caisse repliable en icônes (retenu par employé) ; 0 px de défilement à 1 536 × 890 et 1 366 × 768 | Fait (non commité) | Caisse ; regles-metier.md « Écran de vente : mise en page A » ; charte-graphique.md |
+| Part de l’organisme et part du patient **par ligne** du panier, notes de ligne « majorable 20 % », « écart au tarif de référence », « exclu de la 10 % » (maquette A) | En attente : le calcul du serveur ne rend que les totaux (ApercuVenteDto) ; à décider | Caisse |
 | Reste à charge saisi en tiers payant, part de l’organisme sur les seules lignes remboursables | Fait | Caisse |
 | Remise du vendeur (0 à 100 %, maximum par employé), don partiel sur un médicament, remise négative refusée avec un message | Fait | Caisse |
 | Remises automatiques par produit ou catégorie sur une période (jamais sur un produit remboursable) | Fait | Stock › Remises automatiques |
@@ -200,6 +202,11 @@ Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux
 | Vignettes à coller en grand à la caisse (vente CNAS ou CASNOS : boîtes des lignes remboursées) et sur le ticket imprimé et PDF (2026-12-01, lot A) | Fait (une vignette par boîte : À VÉRIFIER) | Caisse › colonne Paiement ; regles-metier.md « Tiers payant (Chifa) au comptoir » |
 | « Saisie dans Chifa par » choisi à la caisse quand la facture existe déjà dans Chifa (volet ou n° saisi ; défaut : le vendeur ; sans n° : au rattachement du volet), journalisé s'il diffère du vendeur, modifiable au rattachement et dans Finances › Chifa (2026-12-01, lot A) | Fait | Caisse › colonne Paiement ; Finances › Chifa |
 | Pastilles « +75 ans » (rouge, depuis la date de naissance) et « MC » (malade chronique) à côté du patient de la vente et dans sa fiche (2026-12-01, lot A) | Fait (seuil 75 ans révolus : À VÉRIFIER) | Caisse › Client ; fiche du patient |
+| Lecture d’une copie de STOCK.mdb de CHIFA-Officine (lot B, 2026-12-01, script 206) : copie réglée sur le serveur (`Chifa:CopieStock`), lue sur demande (« Lire la copie de STOCK.mdb », droit chifa.importer) en lecture seule (ACE.OLEDB.16.0, Mode=Read, après une copie privée), factures signées et lignes enregistrées, relues sans doublon, journalisées | Fait (à essayer avec une vraie copie dans l’officine) | Finances › Chifa › CHIFA non traitées |
+| « CHIFA non traitées » : factures signées dans CHIFA-Officine sans vente validée de même n° chez nous, filtre par mois, état (non traitées, rapprochées, exclues, toutes), recherche n° de facture ou de bordereau, total dû par la caisse, détail des lignes avec notre produit et son stock | Fait | Finances › Chifa |
+| « Exclure du traitement » une facture CHIFA (motif de la liste « chifa_exclusion », réversible par « Rétablir », journalisé ; droit chifa.exclure) | Fait | Finances › Chifa › CHIFA non traitées |
+| Contrôle de notre vente avant signature dans CHIFA-Officine (caisse, tiers payant CNAS ou CASNOS) : produits comparés au stock et aux codes CNAS, écarts en rouge, fenêtre de détail avec le code CNAS à saisir ; signale sans bloquer | Fait | Caisse, colonne Paiement « Contrôle CHIFA » |
+| Contrôle de la facture EN COURS dans CHIFA-Officine (avant sa signature) | Bloqué (facture en cours absente de STOCK.mdb) | reste-a-faire-synthese.md |
 | Import des factures signées, bordereaux et rejets depuis les fichiers de Chifa | Bloqué (format inconnu) | chifa.md |
 | Envoi des produits vers CHIFA-Officine et import de son fichier | Bloqué (réponse de la CNAS) | a-faire.md « Plus tard » |
 | ~~Majorations Chifa autres que « Garde »~~ (remplacé le 2026-12-01 par les lignes suivantes) | Fait (tranché le 2026-11-19 : « Garde » seule pour l’instant ; chifa.md) | reste-a-faire-synthese.md § 4 |
@@ -491,6 +498,7 @@ Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux
 | Message « membre d'aucun réseau » (2026-11-30) : « Rejoignez un réseau depuis votre espace titulaire du serveur central. » | Fait | `RefusReseaux.NonMembre` |
 | Charte des réseaux, version 2 : articles 5 et 9 corrigés (2026-11-30, script central 079) : « consultation sans réciprocité » retirée des contrôles automatiques ; nouvelle signature exigée seulement d'une version qui ajoute une obligation ; correction en place, sans version 3 ; version 2 déjà signée, lue ou acceptée à une adhésion, ou version 3 publiée : avertissement sans arrêter le rejeu des scripts, rien n'est modifié (correctifs de la revue du 2026-12-01) | Fait | `database/cloud/079_charte_v2_articles_5_et_9.sql`, `078_charte_v2_sans_reciprocite.sql` |
 | Message « groupe du titulaire non actif » (2026-11-30) : « Groupe du titulaire non actif : confirmez-le dans Administration › Réseau d’officines. » | Fait | `RefusReseaux.NonMembreGroupe` |
+| Écrans du central sans défilement (2026-12-01) : en-tête sur une ligne à 1 366 px (compte en menu « Nom ▾ » : mot de passe, affichage, déconnexion), formulaires longs en fenêtre avec un bouton sur la ligne (décision d’un dossier ou d’une faute grave, rejet d’une liste de gardes, voter, répondre) ou sur l’écran (porter plainte, faute grave), Échap ferme ; étape « Code de confirmation » des actions sensibles sur une ligne ; tableau des fautes graves sans débordement | Fait (non commité) | ecrans-central.md « Écrans sans défilement » |
 
 ## Mutualisation des réglages
 

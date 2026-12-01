@@ -359,6 +359,9 @@ public static class Libelles
         "indicateurs_majoration_chifa_lot" => "Indicateurs de majoration Chifa validés en groupe",
         "vente_chifa_exclue" => "Vente Chifa exclue du traitement",
         "vente_chifa_retablie" => "Vente Chifa rétablie dans le traitement",
+        "chifa_officine_lue" => "Copie de STOCK.mdb (CHIFA-Officine) lue",
+        "facture_chifa_exclue" => "Facture CHIFA exclue du traitement",
+        "facture_chifa_retablie" => "Facture CHIFA rétablie dans le traitement",
         "centre_payeur_cree" => "Centre payeur créé",
         "centre_payeur_modifie" => "Centre payeur modifié",
         "mot_de_passe_actuel_refuse" => "Mot de passe actuel refusé",
@@ -460,6 +463,9 @@ public static class Libelles
                 "indicateurs_majoration_chifa" =>$"Code CNAS {T("code")} · {T("nom")} · majorable 20 % : {(B("majorable_20") ? "oui" : "non")} · exclu de la 10 % : {(B("exclu_10") ? "oui" : "non")}",
                 "vente_chifa_exclue" => $"Ticket {T("ticket")} · motif : {T("motif")}",
                 "vente_chifa_retablie" => $"Ticket {T("ticket")} · exclue pour : {T("motif")}",
+                "chifa_officine_lue" => $"{T("fichier")} · {N("factures"):0} facture(s), {N("nouvelles"):0} nouvelle(s), {N("modifiees"):0} modifiée(s), {N("ignorees"):0} ignorée(s)",
+                "facture_chifa_exclue" => $"Facture CHIFA {T("facture_chifa")} · motif : {T("motif")}",
+                "facture_chifa_retablie" => $"Facture CHIFA {T("facture_chifa")} · exclue pour : {T("motif")}",
                 "centre_payeur_cree" or "centre_payeur_modifie" => $"{T("organisme")} · centre {T("code")} · {T("nom")}" + (B("actif") ? "" : " · désactivé"),
                 "reste_charge_manuel_volet" => $"Ticket {T("ticket")} · volet n° {T("volet")} · part organisme calculée (prix Chifa) {Dinars(N("part_organisme_calculee"), 2)}"
                                                + $", reste calculé {Dinars(N("reste_calcule"), 2)} · reste saisi {Dinars(N("reste_saisi"), 2)} · écart {Dinars(N("ecart"), 2)}"

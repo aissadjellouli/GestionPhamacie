@@ -191,6 +191,12 @@
                             @* Revue n° 102 : aucune ligne valide, rien à publier : seul le rejet est proposé *@
                             <p class="detail p-compact">Aucune ligne valide : rien à publier. Rejetez la liste.</p>
                         }
+                        @* Rejet en fenêtre (2026-12-01, écran sans défilement) : motif et code dans la fenêtre « Rejeter la liste » *@
+                        <div class="actions"><a class="btn btn-contour" href="@($"/gardes?vue=import&lot={lot.Id}&fenetre=rejeter")">Rejeter la liste…</a></div>
+                    </div>
+                    @if (FenetreFormulaire.Ouverte(Fenetre, "rejeter", Saisie, "gardes-import-rejeter"))
+                    {
+                    <FenetreFormulaire Id="t-rejeter-lot" Titre="@($"Rejeter la liste n° {lot.Id}")" Fermer="@($"/gardes?vue=import&lot={lot.Id}")">
                         <form method="post" action="actions/gardes/import/rejeter" class="formulaire-action gardes-decision">
                             <AntiforgeryToken />
                             <SoumissionParDefaut />
@@ -199,10 +205,11 @@
                                 <label for="motif" class="requis">Motif du rejet (3 à 300 caractères)</label>
                                 <ZoneTexte Id="motif" Nom="motif" Min="3" Max="300" Requis="true" Valeur="@Saisie.Texte("gardes-import-rejeter", "motif")" />
                             </div>
-                            <ChampCode Action="editeur" Id="code-rejeter" Formulaire="gardes-import-rejeter" Libelle="Code reçu" Retour="@($"/gardes?vue=import&lot={lot.Id}")" Saisie="@Saisie" />
+                            <ChampCode Action="editeur" Id="code-rejeter" Formulaire="gardes-import-rejeter" Libelle="Code reçu" Retour="@($"/gardes?vue=import&lot={lot.Id}&fenetre=rejeter")" Saisie="@Saisie" />
                             <div class="actions"><button type="submit" class="btn btn-contour">Rejeter la liste</button></div>
                         </form>
-                    </div>
+                    </FenetreFormulaire>
+                    }
                 }
             </section>
             <div class="tableau-cadre">
@@ -402,6 +409,8 @@
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
     [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+    /// <summary>Fenêtre ouverte (« rejeter » : rejet d'une liste officielle) ; la saisie revenue du serveur la rouvre aussi.</summary>
+    [SupplyParameterFromQuery(Name = "fenetre")] private string? Fenetre { get; set; }
 
     // Saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
     private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;

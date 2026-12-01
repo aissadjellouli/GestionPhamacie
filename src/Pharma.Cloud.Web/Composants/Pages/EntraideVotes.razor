@@ -48,7 +48,7 @@
                     }
                     else
                     {
-                        <form method="post" action="@($"actions/mes-officines/{Id}/vote-proposer")" class="formulaire-action">
+                        <form method="post" action="@($"actions/mes-officines/{Id}/vote-proposer")" class="formulaire-action actions-en-ligne">
                             <AntiforgeryToken />
                             <SoumissionParDefaut />
                             <div class="champ">
@@ -206,18 +206,21 @@
                     </table>
                 </div>
                 }
-                <section class="panneau" aria-labelledby="t-plainte">
-                    <h2 id="t-plainte">Porter plainte contre un membre</h2>
-                    @if (SuspenduJusquAu is { } fin)
+                @* Écran sans défilement (2026-12-01) : « Porter plainte » ouvre le formulaire en fenêtre *@
+                @if (SuspenduJusquAu is { } fin)
                     {
                         <p class="texte-urgent">Plaintes suspendues jusqu'au @Rubriques.Afficher("fin", fin) : 3 plaintes infirmées en 90 jours.</p>
                     }
-                    else if (AutresMembres.Count == 0)
+                else if (AutresMembres.Count == 0)
+                {
+                    <EtatVide Contenu="@(Reseaux.Lignes.Count == 0 ? EtatsVides.SansReseauEntraide(Id, CharteSignee, "plaintes") : EtatsVides.AucunAutreMembre(Id))" />
+                }
+                else
+                {
+                    <div class="actions"><a class="btn btn-principal" href="@AvecFenetre("plainte", null)">Porter plainte contre un membre…</a></div>
+                    @if (FenetreFormulaire.Ouverte(Fenetre, "plainte", Saisie, "plainte-porter"))
                     {
-                        <EtatVide Contenu="@(Reseaux.Lignes.Count == 0 ? EtatsVides.SansReseauEntraide(Id, CharteSignee, "plaintes") : EtatsVides.AucunAutreMembre(Id))" />
-                    }
-                    else
-                    {
+                    <FenetreFormulaire Id="t-plainte" Titre="Porter plainte contre un membre" Fermer="@RetourPage">
                         <form method="post" action="@($"actions/mes-officines/{Id}/plainte-porter")" class="formulaire-action">
                             <AntiforgeryToken />
                             <SoumissionParDefaut />
@@ -249,13 +252,14 @@
                                 <label for="texte-plainte">Précisions (facultatif)</label>
                                 <ZoneTexte Id="texte-plainte" Nom="texte" Max="500" Valeur="@Saisie.Texte("plainte-porter", "texte")" />
                             </div>
-                            <ChampCode Action="plainte" Id="code-plainte" Formulaire="plainte-porter" Retour="@RetourPage" Saisie="@Saisie" />
+                            <ChampCode Action="plainte" Id="code-plainte" Formulaire="plainte-porter" Retour="@AvecFenetre("plainte", null)" Saisie="@Saisie" />
                             <div class="actions">
                                 <button type="submit" class="btn btn-principal">Porter plainte</button>
                             </div>
                         </form>
+                    </FenetreFormulaire>
                     }
-                </section>
+                }
                 break;
             case "fautes":
                 @if (Fautes.Lignes.Count == 0)
@@ -268,7 +272,7 @@
                     <table class="tableau tableau-serre tableau-central">
                         <thead>
                             <tr>
-                                <th scope="col">N°</th><th scope="col">Réseau</th><th scope="col">Membre visé</th><th scope="col">Motif</th><th scope="col">Faits</th>
+                                <th scope="col">N°</th><th scope="col">Réseau</th><th scope="col">Membre visé</th><th scope="col">Motif et faits</th>
                                 <th scope="col">Déposée le</th><th scope="col">Suite</th><th scope="col">Décision de l'éditeur</th>
                             </tr>
                         </thead>
@@ -279,25 +283,29 @@
                                     <td class="nombre">@Fautes.Valeur(l, "faute_id")</td>
                                     <td>@Fautes.Valeur(l, "intitule")</td>
                                     <td>@Fautes.Valeur(l, "vise")</td>
-                                    <td>@Fautes.Valeur(l, "motif_faute")</td>
-                                    <td class="texte-long" title="@Fautes.Valeur(l, "faits")">@Fautes.Valeur(l, "faits")</td>
+                                    @* Sans défilement horizontal à 1 366 px (2026-12-01) : motif et faits dans une colonne, texte entier au survol *@
+                                    <td class="texte-coupe" title="@Fautes.Valeur(l, "faits")"><strong>@Fautes.Valeur(l, "motif_faute")</strong><br />@Tronquer(Fautes.Valeur(l, "faits") as string, 90)</td>
                                     <td>@Rubriques.Afficher("deposee_le", Fautes.Valeur(l, "deposee_le"))</td>
                                     <td>@EtatFaute(Fautes.Valeur(l, "statut") as string)</td>
-                                    <td class="texte-long" title="@Fautes.Valeur(l, "decision_texte")">@(Fautes.Valeur(l, "decision_texte") ?? "—")</td>
+                                    <td class="texte-coupe" title="@Fautes.Valeur(l, "decision_texte")">@Tronquer(Fautes.Valeur(l, "decision_texte") as string, 90)</td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
                 }
-                <section class="panneau" aria-labelledby="t-faute">
-                    <h2 id="t-faute">Demande pour faute grave</h2>
-                    @if (AutresMembres.Count == 0)
+                @* Écran sans défilement (2026-12-01) : la demande se remplit dans une fenêtre *@
+                @if (AutresMembres.Count == 0)
+                {
+                    <EtatVide Contenu="@(Reseaux.Lignes.Count == 0 ? EtatsVides.SansReseauEntraide(Id, CharteSignee, "fautes") : EtatsVides.AucunAutreMembre(Id))" />
+                }
+                else
+                {
+                    <div class="actions"><a class="btn btn-principal" href="@AvecFenetre("faute", null)">Nouvelle demande pour faute grave…</a></div>
+                    <p class="detail">L'éditeur examine la demande. Si la faute est prouvée, le vote d'expulsion s'ouvre pour 72 heures, sans rappel à l'ordre préalable ; sinon la demande est refusée. Pas de demande dans un réseau de moins de 3 membres.</p>
+                    @if (FenetreFormulaire.Ouverte(Fenetre, "faute", Saisie, "faute-grave"))
                     {
-                        <EtatVide Contenu="@(Reseaux.Lignes.Count == 0 ? EtatsVides.SansReseauEntraide(Id, CharteSignee, "fautes") : EtatsVides.AucunAutreMembre(Id))" />
-                    }
-                    else
-                    {
+                    <FenetreFormulaire Id="t-faute" Titre="Demande pour faute grave" Fermer="@RetourPage">
                         <form method="post" action="@($"actions/mes-officines/{Id}/faute-grave")" class="formulaire-action">
                             <AntiforgeryToken />
                             <SoumissionParDefaut />
@@ -331,14 +339,14 @@
                                 <label for="faits-faute" class="requis">Faits (10 à 500 caractères, texte simple)</label>
                                 <ZoneTexte Id="faits-faute" Nom="faits" Min="10" Max="500" Requis="true" Valeur="@Saisie.Texte("faute-grave", "faits")" />
                             </div>
-                            <ChampCode Action="faute_grave" Id="code-faute" Formulaire="faute-grave" Retour="@RetourPage" Saisie="@Saisie" />
+                            <ChampCode Action="faute_grave" Id="code-faute" Formulaire="faute-grave" Retour="@AvecFenetre("faute", null)" Saisie="@Saisie" />
                             <div class="actions">
                                 <button type="submit" class="btn btn-principal">Transmettre à l'éditeur</button>
                             </div>
                         </form>
-                        <p class="detail">L'éditeur examine la demande. Si la faute est prouvée, le vote d'expulsion s'ouvre pour 72 heures, sans rappel à l'ordre préalable ; sinon la demande est refusée. Pas de demande dans un réseau de moins de 3 membres.</p>
+                    </FenetreFormulaire>
                     }
-                </section>
+                }
                 break;
             default:
                 @if (Votes.Lignes.Count == 0)
@@ -366,22 +374,34 @@
                                     <td class="texte-long" title="@(Votes.Valeur(l, "reponse") as string)">@Tronquer(Votes.Valeur(l, "reponse") as string, 60)</td>
                                     <td>@Rubriques.Afficher("echeance", Votes.Valeur(l, "echeance"))</td>
                                     <td>@EtatVote(l)</td>
-                                    <td>@(Votes.Valeur(l, "vise_moi") is true ? "Visé" : Votes.Valeur(l, "a_vote") is true ? "A voté" : Votes.Valeur(l, "peut_voter") is true ? "À voter" : "—")</td>
+                                    <td>
+                                        @(Votes.Valeur(l, "vise_moi") is true ? "Visé" : Votes.Valeur(l, "a_vote") is true ? "A voté" : Votes.Valeur(l, "peut_voter") is true ? "À voter" : "—")
+                                        @* Écran sans défilement (2026-12-01) : « Voter » et « Répondre » sur la ligne, formulaire en fenêtre *@
+                                        @if (Votes.Valeur(l, "vote_id") is long idVote)
+                                        {
+                                            @if (AVoter.Any(v => v.Vote == idVote))
+                                            {
+                                                <a class="btn btn-principal btn-ligne-tableau" href="@AvecFenetre("voter", idVote)">Voter</a>
+                                            }
+                                            @if (ARepondre.Any(v => v.Vote == idVote))
+                                            {
+                                                <a class="btn btn-principal btn-ligne-tableau" href="@AvecFenetre("repondre", idVote)">Répondre</a>
+                                            }
+                                        }
+                                    </td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
                 }
-                <div class="ordres-titulaire">
-                    <section class="panneau" aria-labelledby="t-voter">
-                        <h2 id="t-voter">Voter (bulletin secret)</h2>
-                        @if (AVoter.Count == 0)
-                        {
-                            <p class="vide">Aucun vote en attente de votre bulletin.</p>
-                        }
-                        else
-                        {
+                @if (AVoter.Count + ARepondre.Count > 0)
+                {
+                    <p class="detail">@(AVoter.Count > 0 ? $"{AVoter.Count} vote(s) en attente de votre bulletin (secret)" : "Aucun vote en attente de votre bulletin")@(ARepondre.Count > 0 ? $" · {ARepondre.Count} vote(s) visent votre officine : votre réponse est lue par tous avant de voter" : "") (bouton sur la ligne du vote).</p>
+                }
+                @if (AVoter.Count > 0 && FenetreFormulaire.Ouverte(Fenetre, "voter", Saisie, "vote-voter"))
+                {
+                    <FenetreFormulaire Id="t-voter" Titre="Voter (bulletin secret)" Fermer="@RetourPage">
                             <form method="post" action="@($"actions/mes-officines/{Id}/vote-voter")" class="formulaire-action">
                                 <AntiforgeryToken />
                                 <SoumissionParDefaut />
@@ -390,7 +410,7 @@
                                     <select id="vote" name="vote" required>
                                         @foreach (var (vote, libelle) in AVoter)
                                         {
-                                            <option value="@vote" selected="@Saisie.Choisi("vote-voter", "vote", vote.ToString())">@libelle</option>
+                                            <option value="@vote" selected="@(Saisie.Choisi("vote-voter", "vote", vote.ToString()) || (Saisie.Formulaire != "vote-voter" && VoteDemande == vote))">@libelle</option>
                                         }
                                     </select>
                                 </div>
@@ -402,21 +422,16 @@
                                         <option value="abstention" selected="@Saisie.Choisi("vote-voter", "valeur", "abstention")">Abstention</option>
                                     </select>
                                 </div>
-                                <ChampCode Action="vote" Id="code-voter" Formulaire="vote-voter" Retour="@RetourPage" Saisie="@Saisie" />
+                                <ChampCode Action="vote" Id="code-voter" Formulaire="vote-voter" Retour="@AvecFenetre("voter", VoteDemande)" Saisie="@Saisie" />
                                 <div class="actions">
                                     <button type="submit" class="btn btn-principal">Voter</button>
                                 </div>
                             </form>
-                        }
-                    </section>
-                    <section class="panneau" aria-labelledby="t-repondre-vote">
-                        <h2 id="t-repondre-vote">Répondre à un vote qui vous vise</h2>
-                        @if (ARepondre.Count == 0)
-                        {
-                            <p class="vide">Aucun vote ouvert ne vise votre officine.</p>
-                        }
-                        else
-                        {
+                    </FenetreFormulaire>
+                }
+                @if (ARepondre.Count > 0 && FenetreFormulaire.Ouverte(Fenetre, "repondre", Saisie, "vote-repondre"))
+                {
+                    <FenetreFormulaire Id="t-repondre-vote" Titre="Répondre à un vote qui vous vise" Fermer="@RetourPage">
                             <form method="post" action="@($"actions/mes-officines/{Id}/vote-repondre")" class="formulaire-action">
                                 <AntiforgeryToken />
                                 <SoumissionParDefaut />
@@ -425,7 +440,7 @@
                                     <select id="vote-vise" name="vote" required>
                                         @foreach (var (vote, libelle) in ARepondre)
                                         {
-                                            <option value="@vote" selected="@Saisie.Choisi("vote-repondre", "vote", vote.ToString())">@libelle</option>
+                                            <option value="@vote" selected="@(Saisie.Choisi("vote-repondre", "vote", vote.ToString()) || (Saisie.Formulaire != "vote-repondre" && VoteDemande == vote))">@libelle</option>
                                         }
                                     </select>
                                 </div>
@@ -433,14 +448,13 @@
                                     <label for="reponse" class="requis">Votre réponse (lue par tous avant de voter)</label>
                                     <ZoneTexte Id="reponse" Nom="valeur" Max="1000" Requis="true" Valeur="@Saisie.Texte("vote-repondre", "valeur")" />
                                 </div>
-                                <ChampCode Action="vote" Id="code-repondre" Formulaire="vote-repondre" Retour="@RetourPage" Saisie="@Saisie" />
+                                <ChampCode Action="vote" Id="code-repondre" Formulaire="vote-repondre" Retour="@AvecFenetre("repondre", VoteDemande)" Saisie="@Saisie" />
                                 <div class="actions">
                                     <button type="submit" class="btn btn-principal">Répondre</button>
                                 </div>
                             </form>
-                        }
-                    </section>
-                </div>
+                    </FenetreFormulaire>
+                }
                 break;
         }
     }
@@ -457,6 +471,10 @@
     // Revue I7 : saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
     private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
     private string RetourPage => $"/mes-officines/{Id}/entraide-votes?onglet={Onglet}";
+    /// <summary>Fenêtre ouverte (« voter », « repondre », « plainte », « faute ») et vote choisi sur sa ligne ; la saisie revenue du serveur la rouvre aussi.</summary>
+    [SupplyParameterFromQuery(Name = "fenetre")] private string? Fenetre { get; set; }
+    [SupplyParameterFromQuery(Name = "vote")] private long? VoteDemande { get; set; }
+    private string AvecFenetre(string fenetre, long? vote) => $"{RetourPage}&fenetre={fenetre}{(vote is { } v ? $"&vote={v}" : "")}";
 
     private TableEcran Charte { get; set; } = TableEcran.Vide;
     private TableEcran Reseaux { get; set; } = TableEcran.Vide;

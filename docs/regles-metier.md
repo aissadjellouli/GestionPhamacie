@@ -63,6 +63,39 @@ Inventaire des règles métier **telles que le logiciel les applique aujourd'hui
 
 ## Caisse et ventes
 
+### Écran de vente : mise en page A (maquette validée par le titulaire le 2026-12-01)
+Seule la disposition change : les règles de vente, de tiers payant, de médecin exigé, de psychotropes, d'encaissement et les raccourcis
+clavier (F2 à F12, F5 médecin, F6 patient, F7 recherche, F8 tiroir, « 3 * », + et −) sont inchangés. — `src/Pharma.Desktop/Composants/Pages/Caisse.razor`
+- **Une ligne patient** en haut de la vente (remplace la partie « 2 · Client et ordonnance ») : sans patient, la recherche du patient (F6) et
+  « Nouveau patient » ; avec un patient, son nom (un clic : n° d'assuré, crédit, fin de droits, « Remis à » / « Pour », « Prévenir quand
+  disponible », « Changer de patient »), les pastilles « +75 ans » et « MC », l'étiquette du type de vente (« Vente libre » ou
+  « CNAS 100 % », un clic : vente libre ou tiers payant, organisme, taux, reste à charge, « Facturée par Chifa », n° et motif sans n°), la
+  fin des droits (rouge si expirés, orange si proches, « à renseigner » si absente), l'étiquette du médecin (« Dr X · spécialité » ; un
+  clic ou F5 : la recherche du médecin, sa wilaya, la date et le n° d'ordonnance, Scanner / Caméra / Fichier, le porteur et la durée du
+  traitement d'un psychotrope), « Volet Chifa scanné » (un clic : le détail du volet, ses vignettes, CNAS ou CASNOS, « Retirer le volet »)
+  et « Modifier le patient » (sa fiche en fenêtre). Sans médecin attendu, l'étiquette s'appelle « Ordonnance » (scanner, caméra, fichier).
+- **Médecin exigé et absent** (tiers payant au taux, psychotrope : règle inchangée) : étiquette rouge « Médecin à choisir (exigé) », la
+  raison écrite en rouge au-dessus d'ENCAISSER, bouton grisé. Durée du traitement ou porteur manquants : l'étiquette du médecin le dit en
+  rouge. À F12 refusé, le panneau du champ à remplir s'ouvre seul pour montrer la bulle « À renseigner » (patient d'abord, comme avant).
+- **Nouveau patient et nouveau médecin en fenêtre** (avant : fiche sur toute la largeur de la caisse) ; F12 n'encaisse pas tant qu'une
+  fenêtre est ouverte (règle existante).
+- **Panier à gauche, en tableau** : Produit (avec sa note : FEFO, boîte scannée, stock restant, lot écarté), Lot · péremption (mois/année,
+  date complète au survol), Qté (− +), Prix unitaire (masqué à 1 366 px de large, au survol du montant), Montant ; seul ce tableau défile ;
+  nombre de produits et de boîtes au pied. Recherche (produit, code-barres, QR du volet), « + Prestation », « Attente », « En attente (n) »
+  au-dessus. Les cartes d'une ligne (lot plus ancien, FEFO, stock insuffisant, rupture et remplaçants) restent sous la ligne.
+- **Colonne Paiement à droite (400 px)** : totaux, part de l'organisme, majoration et FAE, remises, « À PAYER » en grand ; vignettes à coller
+  et « Saisie dans Chifa par » sur une ligne ; modes de paiement ; **montant reçu en grand, en vert** (rouge tant qu'il manque ou ne suffit
+  pas, « Appoint exact » ou « Il manque … » sur la ligne de son libellé) ; **rendu en bronze** ; « + Remise ou don » ; la raison d'un bouton
+  grisé puis **ENCAISSER, toujours visible en bas** (collé en bas si une saisie rare faisait déborder la colonne).
+- **Ligne d'informations en bas** : la vente encaissée (rendu, « Imprimer le ticket », ✕ : règles de fermeture inchangées) et le nombre
+  d'informations (produit redevenu disponible, vente reprise, volet rattaché, catalogue Chifa, ticket, session bientôt expirée, contrôle de
+  démarrage) ; « Ouvrir le détail » montre chacune en entier avec ses boutons. Restent au-dessus du panier, jamais regroupés : le renvoi
+  d'un encaissement en suspens, le volet d'un autre assuré, la consigne « en doute » (ne se ferme qu'avec ✕), le psychotrope interdit et les
+  erreurs.
+- **Menu de la caisse repliable** : « « Replier le menu » ne garde que les icônes (libellé au survol), « » » le rouvre ; le choix est retenu
+  pour l'employé tant que le poste est ouvert (comme les rubriques repliées, `EtatMenus`), sur la Caisse, l'État de la caisse et la clôture. —
+  `src/Pharma.Desktop/Composants/Caisse/NavCaisse.razor`
+
 ### Poste et caisse (session)
 - **Aucune écriture d'argent sur une caisse clôturée** (vente, paiement, annulation, retour, part du tiroir d'un règlement grossiste, argent porté au coffre pendant la journée) : la base la refuse, même lancée sur un autre poste pendant le comptage (« Cette caisse vient d'être clôturée »). — `database/migration/064_caisse_cloturee.sql`
 - **Sans nom de poste, pas de caisse** : le poste doit être nommé (`TRACODEX_POSTE`) pour ouvrir, encaisser, annuler, rembourser, mettre en attente. — `src/Pharma.Application/Caisse/Sessions.cs`
@@ -1248,6 +1281,15 @@ Inventaire des règles métier **telles que le logiciel les applique aujourd'hui
 - **L'import des factures signées n'est pas encore opérationnel** : le format des fichiers n'est pas connu, la lecture s'arrête avec un message d'erreur. — `src/Pharma.Infrastructure/Chifa/ChifaFichiersConnecteur.cs`
 - **Les fichiers lus (modifiés depuis la date demandée) sont archivés dans la GED (GED\Chifa), sans rien écraser** ; un fichier déjà archivé de même taille n'est pas recopié. — `src/Pharma.Infrastructure/Chifa/ChifaFichiersConnecteur.cs`
 - **Le droit `chifa.importer` existe mais n'est exigé par aucune fonction à ce jour (à confirmer).** `chifa.bordereaux` est exigé par les bordereaux (2026-11-15, script 110 : donné au titulaire et à l'assistant s'il n'était attribué à aucun rôle). — `src/Pharma.Domain/Securite/Permissions.cs`, `database/migration/006_droits_utilisateurs.sql`, `database/migration/110_bordereaux_chifa.sql`
+
+### Factures signées de CHIFA-Officine, « CHIFA non traitées » et contrôle avant signature (lot B, 2026-12-01, script 206)
+- **(2026-12-01) Lecture d’une COPIE de STOCK.mdb, jamais d’écriture dans la base de CHIFA-Officine** : le chemin de la copie est réglé sur le serveur (`Chifa:CopieStock` ; vide : « non réglée », bouton grisé) ; le fichier réglé est d’abord recopié dans un dossier temporaire privé (lecture partagée, aucun verrou posé), la copie privée est ouverte en lecture seule (fournisseur ACE.OLEDB.16.0, `Mode=Read`) puis supprimée. Les colonnes attendues sont vérifiées avant toute lecture : une autre version de CHIFA-Officine est refusée en nommant la colonne manquante, rien n’est lu. — `src/Pharma.Infrastructure/Chifa/LecteurCopieStockChifa.cs`
+- **(2026-12-01) Lecture sur demande, journalisée** : « Lire la copie de STOCK.mdb » (Finances › Chifa › CHIFA non traitées), droit `chifa.importer` ; journal `chifa_officine_lue` (nom du fichier, taille, date de la copie, empreinte SHA-256, factures lues, nouvelles, modifiées, ignorées). Aucune lecture automatique. Mode démonstration : lecture coupée. — `src/Pharma.Application/Chifa/FacturesChifaOfficine.cs`
+- **(2026-12-01) Factures reprises** : n° à 8 chiffres (comme `vente.chifa_facture`) et date de facture présente ; sinon la facture est ignorée et comptée (de même si une de ses lignes a un code CNAS qui n’est pas en chiffres). Lignes rangées par code CNAS, prix et quantité (STOCK.mdb n’a pas de n° de ligne). État du bordereau (E/O) repris de la table `bordereau` (absent tant que le bordereau n’est pas clos). — `LecteurCopieStockChifa.LireFichier`
+- **(2026-12-01) Relecture sans doublon** : clé = n° de facture ; une facture relue identique (empreinte SHA-256 de l’en-tête et des lignes) ne change pas ; une facture changée (bordereau clos, état) est mise à jour et ses lignes réécrites ; une facture absente de la dernière copie est gardée et signalée « absente de la dernière copie », jamais supprimée ; l’exclusion est gardée. Une lecture à la fois. — `src/Pharma.Infrastructure/Chifa/FacturesChifaOfficineSql.cs`
+- **(2026-12-01) « CHIFA non traitées »** : facture signée sans vente **validée** de même n° chez nous (`vente.chifa_facture`) et non exclue ; « rapprochée » dès qu’une vente validée porte ce n° (volet scanné ou n° saisi à l’encaissement). Filtres : mois de la facture, état (non traitées par défaut, rapprochées, exclues, toutes), n° de facture ou de bordereau ; liste paginée par le serveur, non traitées les plus anciennes d’abord ; synthèse : nombre de non traitées du mois et dû par la caisse (part organisme + majoration + FAE selon CHIFA-Officine). Droit de vendre, comme les autres listes Chifa. Détail : lignes avec code et nom CNAS, notre produit (association du volet, sinon correspondance sûre) et son stock vendable, « insuffisant » en rouge. Sortie du stock : par le volet scanné à la caisse ou l’encaissement avec ce n° (aucune sortie automatique). — `src/Pharma.Desktop/Composants/Pages/VoletsChifa.razor`
+- **(2026-12-01) « Exclure du traitement » une facture CHIFA** : droit `chifa.exclure` (comme pour une vente, jamais par code comptoir), motif de la liste réglable « chifa_exclusion » (« Autre » avec un texte de 200 caractères au plus) ; refusée si la facture est déjà exclue ou rapprochée d’une vente validée ; « Rétablir » la remet ; journaux `facture_chifa_exclue` et `facture_chifa_retablie`. Rien n’est changé dans CHIFA-Officine ni dans le stock. — `FacturesChifaOfficineService`
+- **(2026-12-01) Contrôle de NOTRE vente avant la signature dans CHIFA-Officine** (caisse, tiers payant CNAS ou CASNOS, dès qu’un produit est au panier) : la facture en cours dans CHIFA-Officine n’est pas lisible (elle n’entre dans STOCK.mdb qu’à la signature), seule notre vente est contrôlée. Lignes d’un même produit regroupées. **En rouge** : stock vendable (lots ni bloqués ni périmés) inférieur à la quantité, produit inconnu, produit remboursable avec tarif de référence sans code CNAS, code CNAS absent de la dernière liste CNAS. **En information** : non remboursable ou sans tarif de référence (payé par le patient, hors facture CHIFA), prix au-dessus du tarif de référence (écart payé par le patient). Bloc « Contrôle CHIFA » (« ✓ conforme » ou « N écart(s) » en rouge) sur la ligne Chifa du paiement, détail en fenêtre avec le code CNAS à saisir. **Signale sans bloquer l’encaissement** ; lecture seule, rien n’est journalisé. — `src/Pharma.Domain/Ventes/ControleAvantSignatureChifa.cs`, `src/Pharma.Application/Chifa/ControleVenteChifa.cs`
 
 ### Bordereaux
 Décisions du titulaire du 2026-11-15 (« go bordereaux complet », script `110_bordereaux_chifa.sql`) ; écran Finances › Bordereaux Chifa, droit `chifa.bordereaux` pour tout (consultation, création, dépôt, rejets).

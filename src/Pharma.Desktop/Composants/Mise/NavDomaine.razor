@@ -7,7 +7,7 @@
    l'écran affiché déplié avec ses rubriques (ChildContent, fournies par l'écran). Domaine d'un seul écran (Caisse, Achats) :
    les rubriques seules. Hors domaine (Accueil, Guide) : les rubriques seules aussi. Compteur du travail en attente à côté
    d'un écran (CompteursAttente). *@
-<nav class="nav-laterale" aria-label="@Libelle">
+<nav class="nav-laterale @Classe" aria-label="@Libelle">
     @if (domaine is null || ecrans.Count <= 1)
     {
         @ChildContent
@@ -39,6 +39,8 @@
 @code {
     /// <summary>Nom du menu pour les lecteurs d'écran (ex. « Rubriques de l'inventaire »).</summary>
     [Parameter] public string Libelle { get; set; } = "Écrans et rubriques";
+    /// <summary>Classe ajoutée au menu (ex. « nav-replie » : menu de la caisse replié, icônes seules).</summary>
+    [Parameter] public string? Classe { get; set; }
     /// <summary>Rubriques de l'écran affiché ; sans rubriques, l'écran est un simple lien actif de la liste.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 

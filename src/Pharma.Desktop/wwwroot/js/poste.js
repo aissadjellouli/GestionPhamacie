@@ -77,8 +77,9 @@ document.addEventListener('keydown', function (e) {
     if (document.querySelector('.voile, [aria-modal="true"]')) return;
     var nom = e.key === 'F6' ? 'patient' : e.key === 'F5' ? 'medecin' : 'tiroir';
     var cible = document.querySelector('[data-raccourci="' + nom + '"]');
-    // Bloc client résumé en une ligne (2026-11-18) : F6 et F5 le rouvrent (« Modifier ») puis placent le curseur sur le champ
-    if (!cible && nom !== 'tiroir') cible = document.querySelector('[data-raccourci="client"]');
+    // Caisse, maquette A (2026-12-01) : le médecin est dans un panneau de la ligne patient ; F5 ouvre ce panneau (data-raccourci
+    // « medecin-ouvrir ») puis place le curseur dans la recherche du médecin. Bloc client résumé en une ligne (2026-11-18) : « client ».
+    if (!cible && nom !== 'tiroir') cible = document.querySelector('[data-raccourci="' + nom + '-ouvrir"]') || document.querySelector('[data-raccourci="client"]');
     if (!cible) return;
     if (cible.tagName === 'INPUT') { cible.focus(); cible.select(); return; }
     cible.click();
@@ -458,6 +459,16 @@ window.pharma.tableaux = (function () {
   function ajusterCadres() {
     const zoom = parseFloat(document.documentElement.style.zoom) || 1;
     const fenetre = window.innerHeight / zoom;
+    // Caisse, maquette A (2026-12-01) : l'ensemble (ligne patient, panier, paiement, ligne d'informations) prend toute la hauteur
+    // sous l'en-tête, au-dessus de la barre d'état ; seul le panier défile, dans son cadre (règle de hauteur en CSS, flex)
+    const caisse = document.querySelector(".caisse-a");
+    if (caisse) {
+      const page = caisse.closest(".page");
+      // sous la page : sa marge basse, puis la place de la barre d'état réservée dans le corps du document
+      const bas = (page ? parseFloat(getComputedStyle(page).paddingBottom) || 0 : 0) + BARRE_ETAT;
+      const h = Math.max(380, Math.floor(fenetre - hautDansPage(caisse) - bas));
+      if (caisse.style.height !== h + "px") caisse.style.height = h + "px";
+    }
     document.querySelectorAll(".cadre-unique .tableau-cadre, .cadre-unique .cadre-defilant").forEach(function (c) {
       if (c.style.maxHeight) c.style.maxHeight = "";
       if (c.style.height) c.style.height = "";

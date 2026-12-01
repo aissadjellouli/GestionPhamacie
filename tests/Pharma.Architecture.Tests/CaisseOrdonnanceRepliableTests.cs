@@ -42,11 +42,17 @@ public class CaisseOrdonnanceRepliableTests
     [Fact]
     public void Panier_compact_avec_hauteur_minimale()
     {
-        Assert.Contains("class=\"panier cadre-defilant cadre-prioritaire\" data-champ=\"lignes\" data-hauteur-min=\"190\"", Caisse());
+        // Maquette A (2026-12-01) : panier en tableau (en-tête Produit / Lot · péremption / Qté / Prix / Montant), seules ses lignes défilent
+        var caisse = Caisse();
+        Assert.Contains("<div class=\"panier panier-a\" role=\"table\" aria-label=\"Panier\">", caisse);
+        Assert.Contains("<div class=\"panier-lignes\" data-champ=\"lignes\">", caisse);
+        Assert.Contains("<span role=\"columnheader\">Produit</span><span role=\"columnheader\">Lot · péremption</span>", caisse);
         var css = Css();
-        // Quantité et montant toujours sur la rangée du produit ; avertissements en dessous
+        Assert.Contains(".panier-a .panier-lignes { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }", css);
+        Assert.Contains(".caisse-a .caisse-panier > .panier-a { flex: 1 1 auto; min-height: 0; }", css);
+        // Produit, lot, quantité, prix et montant toujours sur la rangée du produit ; avertissements en dessous
         Assert.Contains(".panier-ligne:not(.rupture) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto;", css);
-        Assert.Contains(".panier-ligne:not(.rupture) > :not(.panier-produit):not(.quantite):not(.montant) { grid-column: 1 / -1; order: 1; }", css);
+        Assert.Contains(".panier-ligne:not(.rupture) > :not(.panier-produit):not(.quantite):not(.montant):not(.panier-lot):not(.panier-prix) { grid-column: 1 / -1; order: 1; }", css);
     }
 
     [Fact]

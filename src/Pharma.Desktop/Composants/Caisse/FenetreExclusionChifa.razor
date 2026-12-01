@@ -1,11 +1,21 @@
 @inject ApiClient Api
 
 @* « Exclure du traitement » une vente Chifa (2026-11-15, script 100) : droit « Exclure une vente Chifa » ; motif de la liste réglable
-   « chifa_exclusion », « Autre » avec un texte. La vente sort de « Ventes en attente de volet » ; « Rétablir » la remet. *@
+   « chifa_exclusion », « Autre » avec un texte. La vente sort de « Ventes en attente de volet » ; « Rétablir » la remet.
+   Lot B (script 206) : FactureChifa renseigné, c'est une facture signée de CHIFA-Officine qui sort de « CHIFA non traitées » (même droit,
+   même liste de motifs ; rien n'est changé dans CHIFA-Officine). *@
 <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-exclusion-chifa">
     <section class="panneau" style="width: min(560px, 96vw); display: flex; flex-direction: column; gap: 10px">
-        <h2 id="t-exclusion-chifa" style="margin: 0">Exclure la vente @Numero du traitement Chifa</h2>
-        <p class="detail" style="margin: 0">La vente ne sera plus attendue avec un volet ni mise dans un bordereau. Elle reste encaissée (stock et argent inchangés) et peut être rétablie.</p>
+        @if (FactureChifa is { } fc)
+        {
+            <h2 id="t-exclusion-chifa" style="margin: 0">Exclure la facture CHIFA @fc du traitement</h2>
+            <p class="detail" style="margin: 0">La facture ne sera plus dans « CHIFA non traitées ». Rien n’est changé dans CHIFA-Officine ni dans le stock ; elle peut être rétablie.</p>
+        }
+        else
+        {
+            <h2 id="t-exclusion-chifa" style="margin: 0">Exclure la vente @Numero du traitement Chifa</h2>
+            <p class="detail" style="margin: 0">La vente ne sera plus attendue avec un volet ni mise dans un bordereau. Elle reste encaissée (stock et argent inchangés) et peut être rétablie.</p>
+        }
         <div class="champ">
             <label for="ex-motif" class="requis">Motif</label>
             <select id="ex-motif" data-champ="motif" @bind="code" class="@Obligatoire.Classe(string.IsNullOrEmpty(code))">
@@ -31,7 +41,9 @@
 </div>
 
 @code {
-    [Parameter, EditorRequired] public long VenteId { get; set; }
+    [Parameter] public long VenteId { get; set; }
+    /// <summary>N° de facture signée de CHIFA-Officine (lot B) : exclure cette facture au lieu d'une vente.</summary>
+    [Parameter] public string? FactureChifa { get; set; }
     [Parameter] public string Numero { get; set; } = "";
     [Parameter] public EventCallback OnFerme { get; set; }
     [Parameter] public EventCallback OnExclue { get; set; }
@@ -46,7 +58,10 @@
     {
         if (string.IsNullOrEmpty(code)) return;
         enCours = true;
-        erreur = await Api.ExclureVenteChifaAsync(VenteId, code, code == "autre" ? texte?.Trim() : null);
+        // Saisie gardée après un refus : le motif et le texte restent affichés avec l'erreur
+        erreur = FactureChifa is { } fc
+            ? await Api.ExclureFactureChifaAsync(fc, code, code == "autre" ? texte?.Trim() : null)
+            : await Api.ExclureVenteChifaAsync(VenteId, code, code == "autre" ? texte?.Trim() : null);
         enCours = false;
         if (erreur is null) await OnExclue.InvokeAsync();
     }

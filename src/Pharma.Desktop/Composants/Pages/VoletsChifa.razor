@@ -12,15 +12,26 @@
 <div class="page avec-menu">
     <NavDomaine Libelle="Écrans des finances" />
     <div class="contenu-rubrique">
-        <div class="titre-page">
+        <div class="titre-page titre-actions-cote">
             <div>
                 <h1>Chifa<AideEcran Cle="chifa" /></h1>
                 <p class="sous-titre">Ventes encaissées en attente de leur volet Chifa, volets rattachés avec écart. Pour rattacher un volet : scannez son QR à la caisse, panier vide.</p>
             </div>
+            @* Lot B (script 206) : lecture d'une copie de STOCK.mdb (CHIFA-Officine), en lecture seule, sur demande ; droit chifa.importer *@
+            @if (onglet == "officine" && Session.A("chifa.importer"))
+            {
+                <div class="actions">
+                    <button type="button" class="btn btn-principal" data-champ="copie" disabled="@(enCours || etatOfficine?.Reglee != true)"
+                            title="@(etatOfficine?.Reglee == true ? $"Lire {etatOfficine.Fichier} (lecture seule)" : "Copie de STOCK.mdb non réglée sur le serveur (Chifa:CopieStock)")"
+                            @onclick="LireCopieAsync">@(lectureEnCours ? "Lecture en cours…" : "Lire la copie de STOCK.mdb")</button>
+                </div>
+            }
         </div>
 
         <div class="filtres" role="tablist" aria-label="Listes Chifa">
             <button type="button" role="tab" class="puce" aria-selected="@(onglet == "attente" ? "true" : "false")" @onclick="@(() => ChoisirAsync("attente"))">Ventes en attente de volet</button>
+            @* Lot B (script 206) : factures signées dans CHIFA-Officine (copie de STOCK.mdb) sans vente validée chez nous, non exclues *@
+            <button type="button" role="tab" class="puce" data-champ="onglet_officine" aria-selected="@(onglet == "officine" ? "true" : "false")" @onclick="@(() => ChoisirAsync("officine"))">CHIFA non traitées</button>
             <button type="button" role="tab" class="puce" aria-selected="@(onglet == "ecart" ? "true" : "false")" @onclick="@(() => ChoisirAsync("ecart"))">Volets avec écart</button>
             <button type="button" role="tab" class="puce" aria-selected="@(onglet == "ventes" ? "true" : "false")" @onclick="@(() => ChoisirAsync("ventes"))">Ventes Chifa</button>
             <button type="button" role="tab" class="puce" aria-selected="@(onglet == "exclues" ? "true" : "false")" @onclick="@(() => ChoisirAsync("exclues"))">Ventes exclues</button>
@@ -31,8 +42,29 @@
         @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
 
         <div class="filtres-liste" role="search" aria-label="Filtrer la liste">
-            <div class="champ" style="flex: 1 1 260px"><label for="vc-q">N° de vente, patient ou n° d’assuré@(onglet != "attente" ? ", n° de facture Chifa" : "")</label>
+            <div class="champ" style="flex: 1 1 260px"><label for="vc-q">@(onglet == "officine" ? "N° de facture ou de bordereau CHIFA" : $"N° de vente, patient ou n° d’assuré{(onglet != "attente" ? ", n° de facture Chifa" : "")}")</label>
                 <input id="vc-q" data-champ="recherche" type="search" autocomplete="off" @bind="recherche" @bind:event="oninput" @bind:after="() => frappe.Puis(() => ChargerAsync(1, taille))" /></div>
+            @if (onglet == "officine")
+            {
+                <div class="champ" style="flex: 0 1 170px"><label for="vc-mois">Mois de la facture</label>
+                    <input id="vc-mois" data-champ="mois" type="month" value="@mois" @onchange="ChoisirMoisAsync" /></div>
+                <div class="champ" style="flex: 0 1 210px"><label for="vc-etat-officine">État</label>
+                    <select id="vc-etat-officine" data-champ="etat_officine" @bind="etatOfficineFiltre" @bind:after="() => ChargerAsync(1, taille)">
+                        <option value="non_traitees">Non traitées</option>
+                        <option value="rapprochees">Rapprochées d’une vente</option>
+                        <option value="exclues">Exclues du traitement</option>
+                        <option value="toutes">Toutes</option>
+                    </select></div>
+                @* Dernière lecture et synthèse du filtre, sur la ligne des filtres (écran fixe) *@
+                <p class="detail" data-champ="derniere_lecture" style="flex: 1 1 300px; margin: 0; align-self: center">
+                    @if (etatOfficine is null) { <span>…</span> }
+                    else if (!etatOfficine.Reglee) { <span class="texte-urgent">Copie de STOCK.mdb non réglée sur le serveur (réglage Chifa:CopieStock).</span> }
+                    else if (message is not null) { <span role="status"><strong>@message</strong></span> }
+                    else if (etatOfficine.Derniere is { } d) { <span title="Lue par @d.LuPar · @d.Factures facture(s)">Lue le @Libelles.DateHeureLocale(d.LuLe) · copie du @Libelles.DateHeureLocale(d.CopieDu)</span> }
+                    else { <span>@etatOfficine.Fichier : jamais lue.</span> }
+                    @if (officine is not null) { <br /><strong class="@(officine.NonTraitees > 0 ? "texte-urgent" : null)" data-champ="synthese_non_traitees">@officine.NonTraitees non traitée(s) · @Libelles.Dinars(officine.TotalNonTraitees, 2) dû</strong> }
+                </p>
+            }
             @if (onglet is "ventes" or "exclues")
             {
                 @* Un bordereau par centre payeur (D-2) : filtre par centre *@
@@ -52,9 +84,11 @@
                     </select></div>
             }
         </div>
-        @if (message is not null) { <div class="info-bandeau" role="status">@message</div> }
+        @* CHIFA non traitées : le résultat de la lecture s'affiche sur la ligne des filtres (écran fixe à 1 366 × 768) *@
+        @if (message is not null && onglet != "officine") { <div class="info-bandeau" role="status">@message</div> }
 
-        <div class="tableau-cadre">
+        @* Cadre accepté à 140 px : filtres et synthèse sur la ligne de « CHIFA non traitées » (1 366 × 768) *@
+        <div class="tableau-cadre" data-hauteur-min="140">
             @if (onglet == "attente")
             {
                 <table class="tableau" style="min-width: 900px">
@@ -83,6 +117,45 @@
                                 </tr>
                             }
                             @if (attente.Lignes.Count == 0) { <tr><td colspan="10" class="vide">Aucune vente Chifa en attente de volet.</td></tr> }
+                        }
+                    </tbody>
+                </table>
+            }
+            else if (onglet == "officine")
+            {
+                @* CHIFA non traitées (lot B, script 206) : factures signées lues dans la copie de STOCK.mdb ; détail des lignes avec notre stock *@
+                <table class="tableau" style="min-width: 1000px">
+                    <thead><tr><th scope="col">Facture CHIFA</th><th scope="col">Date des soins</th><th scope="col">Caisse · bordereau</th><th scope="col" class="nombre">Produits</th><th scope="col" class="nombre">Montant ordonnance</th><th scope="col" class="nombre">Dû par la caisse</th><th scope="col">État</th><th scope="col">Actions</th></tr></thead>
+                    <tbody>
+                        @if (officine is null) { <tr><td colspan="8"><Chargement /></td></tr> }
+                        else
+                        {
+                            @foreach (var f in officine.Page.Lignes)
+                            {
+                                <tr>
+                                    <td>@f.Numero<br /><span class="detail">@Libelles.Date(f.DateFacture)</span></td>
+                                    <td>@(f.DateSoins is { } ds ? Libelles.Date(ds) : "—")</td>
+                                    <td>@(f.Caisse ?? "—")<br /><span class="detail">@(f.NumBordereau is { } nb ? $"bordereau {nb}{(f.EtatBordereau is { } eb ? $" · état {eb}" : " · en cours")}" : "sans bordereau")</span></td>
+                                    <td class="nombre">@f.Lignes<br /><span class="detail">@f.Boites boîte(s)</span></td>
+                                    <td class="nombre">@f.MontantOrdonnance.ToString("N2")</td>
+                                    <td class="nombre">@f.TotalOrganisme.ToString("N2")@if (f.MajorationMontant > 0 || f.Fae > 0) { <br /><span class="detail">dont majoration @f.MajorationMontant.ToString("N2") · FAE @f.Fae.ToString("N2")</span> }</td>
+                                    <td>
+                                        @if (f.VenteId is not null) { <span class="pastille ok">rapprochée</span><br /><span class="detail">vente @f.VenteNumero</span> }
+                                        else if (f.ExclueLe is { } le) { <span class="pastille">exclue</span><br /><span class="detail">@Libelles.DateHeureLocale(le) · @f.ExcluePar · @f.Exclusion</span> }
+                                        else { <span class="pastille attention">non traitée</span> }
+                                        @if (f.AbsenteDerniereCopie) { <br /><span class="detail texte-urgent">absente de la dernière copie</span> }
+                                    </td>
+                                    <td>
+                                        <button type="button" class="lien-bouton" @onclick="() => detailFacture = f.Numero">Détail</button>
+                                        @if (Session.A("chifa.exclure"))
+                                        {
+                                            @if (f.ExclueLe is not null) { <button type="button" class="lien-bouton" style="margin-left: 8px" disabled="@enCours" @onclick="() => RetablirFactureAsync(f)">Rétablir</button> }
+                                            else if (f.VenteId is null) { <button type="button" class="lien-bouton" style="margin-left: 8px" @onclick="() => exclusionFacture = f.Numero">Exclure du traitement</button> }
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            @if (officine.Page.Lignes.Count == 0) { <tr><td colspan="8" class="vide">@(etatOfficineFiltre == "non_traitees" ? "Aucune facture CHIFA non traitée." : "Aucune facture CHIFA.")</td></tr> }
                         }
                     </tbody>
                 </table>
@@ -216,7 +289,12 @@
                 </table>
             }
         </div>
-        @if (onglet == "attente")
+        @if (onglet == "officine")
+        {
+            <Pagination Total="@(officine?.Page.Total ?? 0)" Numero="@(officine?.Page.Numero ?? 1)" Taille="taille" Occupe="enCours"
+                        Libelle="Pages des factures CHIFA" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+        }
+        else if (onglet == "attente")
         {
             <Pagination Total="@(attente?.Total ?? 0)" Numero="@(attente?.Numero ?? 1)" Taille="taille" Occupe="enCours"
                         Libelle="Pages des ventes en attente de volet" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
@@ -247,6 +325,14 @@
 {
     <FenetreExclusionChifa VenteId="ex.Id" Numero="@ex.Numero" OnFerme="() => exclusion = null" OnExclue="ApresActionAsync" />
 }
+@if (exclusionFacture is { } exf)
+{
+    <FenetreExclusionChifa FactureChifa="@exf" OnFerme="() => exclusionFacture = null" OnExclue="ApresActionAsync" />
+}
+@if (detailFacture is { } df)
+{
+    <FenetreFactureChifaOfficine Numero="@df" OnFerme="() => detailFacture = null" />
+}
 
 @code {
     // Revue n° 85 : recherche lancée 250 ms après la dernière touche (charte)
@@ -260,6 +346,12 @@
     private PageDto<RetourACorrigerChifaDto>? retours;
     private string etatRetours = "a_corriger";
     private string? message;
+    // CHIFA non traitées (lot B, script 206) : liste, état de la copie, filtres de mois (aaaa-mm) et d'état, fenêtres
+    private ListeChifaOfficineDto? officine;
+    private EtatChifaOfficineDto? etatOfficine;
+    private string mois = "", etatOfficineFiltre = "non_traitees";
+    private string? exclusionFacture, detailFacture;
+    private bool lectureEnCours;
     private List<CentrePayeurDto> centres = [];
     private long? centreId;
     private (long Id, string Numero)? infos, exclusion;
@@ -267,7 +359,42 @@
     private bool enCours;
     private string? erreur;
 
-    private int? NumeroCourant => onglet switch { "attente" => attente?.Numero, "ecart" => ecarts?.Numero, "retours" => retours?.Numero, _ => ventes?.Numero };
+    private int? NumeroCourant => onglet switch { "attente" => attente?.Numero, "ecart" => ecarts?.Numero, "retours" => retours?.Numero, "officine" => officine?.Page.Numero, _ => ventes?.Numero };
+
+    /// <summary>« Lire la copie de STOCK.mdb » : lecture seule par le serveur, factures ajoutées ou mises à jour ; journalisée.</summary>
+    private async Task LireCopieAsync()
+    {
+        (enCours, lectureEnCours, message) = (true, true, null);
+        var (l, e) = await Api.LireCopieStockChifaAsync();
+        (enCours, lectureEnCours, erreur) = (false, false, e);
+        if (l is not null)
+        {
+            message = $"Copie lue : {l.Factures} facture(s), {l.Nouvelles} nouvelle(s), {l.Modifiees} modifiée(s)"
+                      + (l.Ignorees > 0 ? $", {l.Ignorees} ignorée(s) (n° ou date illisible)." : ".");
+            etatOfficine = (await Api.EtatChifaOfficineAsync()).Item1 ?? etatOfficine;
+            await ChargerAsync(1, taille);
+        }
+    }
+
+    /// <summary>Mois choisi (aaaa-mm, vide : tous les mois) : liste rechargée en page 1.</summary>
+    private Task ChoisirMoisAsync(ChangeEventArgs e)
+    {
+        mois = e.Value?.ToString()?.Trim() ?? "";
+        return ChargerAsync(1, taille);
+    }
+
+    /// <summary>« Rétablir » une facture CHIFA exclue : elle revient dans « CHIFA non traitées » ; journalisé.</summary>
+    private async Task RetablirFactureAsync(FactureChifaOfficineDto f)
+    {
+        enCours = true;
+        erreur = await Api.RetablirFactureChifaAsync(f.Numero);
+        enCours = false;
+        if (erreur is null)
+        {
+            message = $"Facture CHIFA {f.Numero} rétablie.";
+            await ChargerAsync(NumeroCourant ?? 1, taille);
+        }
+    }
 
     /// <summary>« Corrigé dans CHIFA-Officine » : la facture signée a été corrigée dans le logiciel de la CNAS ; date et auteur gardés, journalisé.</summary>
     private async Task MarquerCorrigeAsync(RetourACorrigerChifaDto r)
@@ -284,7 +411,7 @@
 
     private async Task ApresActionAsync()
     {
-        (infos, exclusion) = (null, null);
+        (infos, exclusion, exclusionFacture) = (null, null, null);
         await ChargerAsync(NumeroCourant ?? 1, taille);
     }
 
@@ -299,11 +426,13 @@
 
     protected override Task OnInitializedAsync()
     {
-        Historique.Suivre("chifa", e => { e.Mettre("onglet", onglet); e.Mettre("texte", recherche); e.Mettre("page", NumeroCourant ?? 1); e.Mettre("taille", taille); e.Mettre("etat", etatRetours); });
+        Historique.Suivre("chifa", e => { e.Mettre("onglet", onglet); e.Mettre("texte", recherche); e.Mettre("page", NumeroCourant ?? 1); e.Mettre("taille", taille); e.Mettre("etat", etatRetours); e.Mettre("mois", mois); e.Mettre("etat_officine", etatOfficineFiltre); });
         var numero = 1;
         if (Historique.Restaurer("chifa") is { } h)
         {
-            (onglet, recherche, numero, taille) = (h.Texte("onglet") is "ecart" or "ventes" or "exclues" or "retours" ? h.Texte("onglet")! : "attente", h.Texte("texte") ?? "", h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+            (onglet, recherche, numero, taille) = (h.Texte("onglet") is "ecart" or "ventes" or "exclues" or "retours" or "officine" ? h.Texte("onglet")! : "attente", h.Texte("texte") ?? "", h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+            mois = h.Texte("mois") ?? "";
+            etatOfficineFiltre = h.Texte("etat_officine") is "rapprochees" or "exclues" or "toutes" ? h.Texte("etat_officine")! : "non_traitees";
             etatRetours = h.Texte("etat") is "corriges" or "tous" ? h.Texte("etat")! : "a_corriger";
         }
         return ChargerAsync(numero, taille);
@@ -328,6 +457,12 @@
         if (onglet == "attente") { var r = await Api.VentesAttenteVoletAsync(q, numero, t); if (demande == demandeListe) (attente, erreur) = r; }
         else if (onglet == "ecart") { var r = await Api.VoletsAvecEcartAsync(q, numero, t); if (demande == demandeListe) (ecarts, erreur) = r; }
         else if (onglet == "retours") { var r = await Api.RetoursACorrigerChifaAsync(q, etatRetours, numero, t); if (demande == demandeListe) (retours, erreur) = r; }
+        else if (onglet == "officine")
+        {
+            if (etatOfficine is null) etatOfficine = (await Api.EtatChifaOfficineAsync()).Item1;
+            var r = await Api.FacturesChifaOfficineAsync(q, mois == "" ? null : mois, etatOfficineFiltre, numero, t);
+            if (demande == demandeListe) (officine, erreur) = r;
+        }
         else
         {
             if (centres.Count == 0)

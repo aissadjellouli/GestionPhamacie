@@ -42,7 +42,7 @@ public class BasculePosteCablageTests
         Assert.Contains("await Api.EncaisserAsync(r.Commande);", caisse);   // la commande du premier envoi, donc la même clé
         Assert.Contains("r.Etape(DateTime.UtcNow, Bascule.Generation, joint, Session.EstConnecte, Bascule.VentesSuspendues, Bascule.EnRelais)", caisse);   // revue n° 96
         // Panier et paiement figés pendant le suspens et pendant l'envoi (revue) ; Encaisser (bouton et F12) refusé ; renvoi arrêté en quittant la Caisse
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(caisse, @"inert=""@\(renvoi is not null \|\| enCours\)""").Count);
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(caisse, @"inert=""@\(renvoi is not null \|\| enCours\)""").Count);   // ligne patient, panier, paiement (maquette A)
         Assert.Contains("private bool PeutEncaisser => !enCours && renvoi is null", caisse);
         Assert.Contains("ArreterRenvoi();\n        Historique.Oublier(\"caisse\");", caisse.Replace("\r\n", "\n"));
         Assert.Contains("Annuler le renvoi automatique", caisse);

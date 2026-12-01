@@ -26,6 +26,8 @@
   --accent-trait: #99D3CB;
   --ambre: #E08A1E;          /* accent chaud : repères de navigation et soulignés, jamais pour une alerte */
   --bronze: #8A5A24; --bronze-fond: #F5EADB; --bronze-trait: #C99A64;   /* rendu de monnaie à la caisse (2026-11-18) */
+--recu-texte: #14532D; --recu-fond: #E3F4E8; --recu-trait: #1F7A43;   /* caisse, maquette A (2026-12-01) : montant reçu en vert */
+--rendu-texte: #6B3F14; --rendu-fond: #F6E6D4; --rendu-trait: #A86A32;   /* caisse, maquette A (2026-12-01) : bloc « Rendu » en bronze */
   --urgent: #912018;    --urgent-fond: #FEE4E2;   --urgent-vif: #B42318;
   --attention: #7A2E0E; --attention-fond: #FEF0C7;
   --info: #344054;      --info-fond: #EAECF0;
@@ -354,7 +356,7 @@ input[type=date], input[type=time] { height: 44px; padding: 0 12px; border-radiu
 /* Ligne de panier compacte (2026-11-28) : produit à gauche, quantité et montant toujours sur la même rangée à droite ;
    avertissements (lot, manque) en dessous, sur toute la largeur */
 .panier-ligne:not(.rupture) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 16px; padding: 10px 16px; }
-.panier-ligne:not(.rupture) > :not(.panier-produit):not(.quantite):not(.montant) { grid-column: 1 / -1; order: 1; }
+.panier-ligne:not(.rupture) > :not(.panier-produit):not(.quantite):not(.montant):not(.panier-lot):not(.panier-prix) { grid-column: 1 / -1; order: 1; }
 .panier-produit { display: flex; flex-direction: column; gap: 4px; flex: 999 1 280px; min-width: 0; }
 .panier-produit > span:first-child { font-size: 15px; font-weight: 600; }
 .panier-produit > span + span { font-size: 13px; color: var(--texte-2); }
@@ -774,6 +776,8 @@ details.avance[open] summary { margin-bottom: 8px; }
     --accent-texte: #2DD4BF;
     --ambre: #F0A040;
     --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530;
+--recu-texte: #9FF0B8; --recu-fond: #173B26; --recu-trait: #2F7A4A;
+--rendu-texte: #F0C08A; --rendu-fond: #3A2615; --rendu-trait: #A86A32;
     --urgent: #F97066;    --urgent-fond: #3A1A17;   --urgent-vif: #D92D20;
     --attention: #FEC84B; --attention-fond: #3A2A10;
     --info: #D0D5DD;      --info-fond: #21363E;
@@ -804,6 +808,8 @@ details.avance[open] summary { margin-bottom: 8px; }
   --accent-texte: #2DD4BF;
   --ambre: #F0A040;
   --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530;
+--recu-texte: #9FF0B8; --recu-fond: #173B26; --recu-trait: #2F7A4A;
+--rendu-texte: #F0C08A; --rendu-fond: #3A2615; --rendu-trait: #A86A32;
   --urgent: #F97066;    --urgent-fond: #3A1A17;   --urgent-vif: #D92D20;
   --attention: #FEC84B; --attention-fond: #3A2A10;
   --info: #D0D5DD;      --info-fond: #21363E;
@@ -1541,3 +1547,166 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
 .message-reseau { font-size: 12px; color: var(--texte-2); line-height: 1.4; }
 .reprise-reseau { position: fixed; right: 16px; bottom: 44px; z-index: 49; display: flex; align-items: center; gap: 10px; max-width: min(640px, calc(100vw - 32px));
   box-shadow: 0 4px 14px rgba(16, 24, 40, .18); }
+/* ---- Caisse, mise en page A (maquette validée par le titulaire le 2026-12-01) ----
+   Ligne patient en haut, panier à gauche (seul à défiler), colonne Paiement de 400 px à droite (ENCAISSER toujours visible),
+   ligne d'informations en bas. Hauteur de .caisse-a posée par poste.js (pharma.tableaux) : la page ne défile jamais. */
+.caisse-a { display: flex; flex-direction: column; gap: 10px; height: calc(100vh - 160px); min-height: 0; }
+.caisse-a > * { flex-shrink: 0; }
+.caisse-a > .caisse-corps { flex: 1 1 auto; min-height: 0; display: flex; flex-wrap: nowrap; gap: 20px; align-items: stretch; }
+.caisse-a .caisse-panier { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.caisse-a .caisse-panier > * { flex-shrink: 0; }
+.caisse-a .caisse-panier > .panier-a { flex: 1 1 auto; min-height: 0; }
+.caisse-a [inert] { opacity: 0.6; }
+
+/* Ligne patient : une seule rangée ; nom et médecin coupés par « … » si la place manque (texte complet au survol) */
+.ligne-patient { position: relative; display: flex; align-items: center; flex-wrap: nowrap; gap: 10px; min-height: 52px; padding: 6px 14px;
+  box-sizing: border-box; background: var(--surface); border: 1px solid var(--bordure); border-radius: 12px; font-size: 15px; white-space: nowrap; }
+.ligne-patient > * { flex-shrink: 0; }
+.ligne-patient > .espace { flex: 1 1 0; min-width: 0; }
+.ligne-patient > .champ { flex: 0 1 340px; min-width: 200px; margin: 0; }
+.ligne-patient > .champ input { height: 40px; }
+.ligne-patient .separateur-ligne { color: var(--texte-2); }
+.ligne-patient .droits-ligne { font-size: 14px; }
+.ligne-patient .pastille-patient { margin-left: 0; }
+.ligne-patient .volet-ligne { font-weight: 600; color: var(--recu-texte); }
+.ligne-patient > .detail.etiquette-texte, .ligne-patient > .indice { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.etiquette-caisse { display: inline-flex; align-items: center; gap: 6px; height: 34px; max-width: 100%; box-sizing: border-box; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--bordure-champ); background: var(--surface-2); color: var(--texte); font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.etiquette-caisse:hover, .etiquette-caisse[aria-expanded="true"] { border-color: var(--accent-texte); box-shadow: inset 0 0 0 1px var(--accent-texte); }
+.etiquette-caisse.etiquette-patient { flex-shrink: 1; min-width: 110px; font-size: 16px; background: transparent; }
+.etiquette-caisse.etiquette-patient strong { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.etiquette-caisse.etiquette-medecin { flex-shrink: 1; min-width: 150px; }
+.etiquette-caisse .etiquette-texte { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Médecin exigé et absent (règles « médecin exigé » inchangées) : étiquette rouge */
+.etiquette-caisse.exige { border: 2px solid var(--urgent-vif); background: var(--urgent-fond); color: var(--urgent); font-weight: 700; }
+.btn.btn-ligne { height: 36px; padding: 0 14px; font-size: 14px; white-space: nowrap; }
+/* Panneau ouvert sous la ligne patient (type de vente, médecin et ordonnance, patient, volet) : un clic à côté ou Échap le ferme */
+.panneau-ligne { position: absolute; top: calc(100% + 6px); left: 12px; z-index: 30; width: min(600px, calc(100% - 24px)); max-height: calc(100vh - 280px);
+  overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: var(--surface);
+  border: 1px solid var(--bordure-champ); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .18); white-space: normal; font-size: 14px; }
+.panneau-ligne.panneau-medecin, .panneau-ligne.panneau-volet { left: auto; right: 12px; }
+.panneau-ligne .actions-panneau { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.panneau-ligne .actions-panneau .espace { flex-grow: 1; }
+.panneau-ligne .fin-panneau { justify-content: space-between; border-top: 1px solid var(--bordure-2); padding-top: 8px; }
+.panneau-ligne .tiers-payant-paiement .champ-ligne select, .panneau-ligne .tiers-payant-paiement .champ-ligne input { width: 260px; }
+
+/* Panier en tableau : en-tête et pied fixes, seules les lignes défilent */
+.panier-a { display: flex; flex-direction: column; overflow: hidden; }
+.panier-a .panier-entete, .panier-a .panier-lignes .panier-ligne:not(.rupture) { display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px 104px 100px 120px; column-gap: 10px; }
+.panier-a .panier-entete { padding: 10px 16px; font-size: 13px; font-weight: 600; color: var(--texte-2); background: var(--surface-2); border-bottom: 1px solid var(--bordure); }
+.panier-a .panier-entete > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panier-a .centre { text-align: center; }
+.caisse-a .actions-attente > .btn { padding: 0 12px; }
+.panier-a .droite { text-align: right; }
+.panier-a .panier-lignes { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.panier-a .panier-lignes .panier-ligne:not(.rupture) { align-items: center; row-gap: 6px; padding: 10px 16px; }
+.panier-a .panier-lot { font-size: 14px; color: var(--texte-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panier-a .panier-prix { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+.panier-a .quantite { justify-self: center; gap: 4px; }
+.panier-a .quantite .btn-icone { width: 32px; height: 32px; min-width: 32px; padding: 0; }
+.panier-a .montant { justify-self: end; min-width: 0; }
+.panier-a .carte.vide { margin: 16px; }
+/* Largeur moyenne (1 366 px, menu déplié) : la colonne « Prix » (unitaire) laisse sa place au produit ; le prix unitaire reste au survol du montant */
+@media (max-width: 1450px) {
+  .panier-a .panier-entete, .panier-a .panier-lignes .panier-ligne:not(.rupture) { grid-template-columns: minmax(0, 1fr) 112px 100px 112px; }
+  .panier-a .panier-entete > :nth-child(4), .panier-a .panier-prix { display: none; }
+}
+.panier-a .panier-pied { padding: 8px 16px; border-top: 1px solid var(--bordure); background: var(--surface-2); }
+
+/* Colonne Paiement : 400 px, jamais de défilement ; ENCAISSER en bas */
+.caisse-a .colonne-laterale.reglement { flex: 0 0 400px; width: 400px; min-width: 0; box-sizing: border-box; overflow-x: hidden; overflow-y: auto; gap: 7px; padding: 14px 18px; scrollbar-width: thin; }
+/* Pied de la colonne (raison, ENCAISSER, ticket) : en bas, et collé en bas si une saisie rare (avoir, remise, crédit) la faisait déborder */
+.caisse-a .pied-paiement { margin-top: auto; position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: 6px; padding-top: 4px; background: var(--surface); }
+.caisse-a .pied-paiement > .espace { display: none; }
+.ligne-etiquette-recu { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; white-space: nowrap; }
+.ligne-etiquette-recu .lien-bouton, .ligne-etiquette-recu .detail { font-size: 13px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.caisse-a .reglement > * { flex-shrink: 0; }
+.caisse-a .reglement .espace { flex: 1 1 0; min-height: 0; }
+.caisse-a .totaux-paiement { display: flex; flex-direction: column; gap: 0; line-height: 1.35; }
+.caisse-a .totaux-paiement .ligne-total { font-size: 15px; }
+.caisse-a .totaux-paiement .ligne-total.detail { font-size: 13px; }
+.caisse-a .reglement .ligne-total + .ligne-total { margin-top: 0; }
+.caisse-a .reglement .a-payer { padding: 8px 16px; }
+.caisse-a .reglement .a-payer span:last-child { font-size: 32px; }
+.ligne-chifa-paiement { display: flex; gap: 10px; align-items: stretch; }
+.ligne-chifa-paiement .vignettes-chifa.vignettes-paiement { flex: 0 0 auto; flex-direction: column; justify-content: center; gap: 0; padding: 0 12px; }
+.ligne-chifa-paiement .vignettes-chifa.vignettes-paiement .vignettes-nombre { font-size: 24px; line-height: 1.1; }
+.ligne-chifa-paiement .vignettes-chifa.vignettes-paiement .detail { font-size: 12px; }
+.ligne-chifa-paiement .champ-ligne { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+.ligne-chifa-paiement .champ-ligne label { font-size: 12px; color: var(--texte-2); }
+.ligne-chifa-paiement .champ-ligne select { height: 40px; width: 100%; }
+/* Contrôle de notre vente avant la signature dans CHIFA-Officine (lot B, 2026-12-01) : bloc cliquable sur la ligne Chifa du paiement,
+   vert « conforme » ou rouge « N écart(s) » ; le détail s'ouvre en fenêtre (aucune hauteur ajoutée à la colonne) */
+.controle-chifa { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 0; padding: 0 10px;
+  border-radius: 8px; border: 2px solid var(--accent); background: var(--accent-clair); color: var(--accent-fonce); cursor: pointer; font: inherit; }
+.controle-chifa .detail { font-size: 12px; }
+.controle-chifa .controle-chifa-nombre { font-size: 16px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.controle-chifa.rouge { border-color: var(--urgent-vif); background: var(--urgent-fond); color: var(--urgent); }
+.controle-chifa:focus-visible { outline: 3px solid var(--accent-trait); outline-offset: 2px; }
+.caisse-a .paiement-especes { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.champ-recu #recu::placeholder { font-size: 16px; font-weight: 400; }
+/* Montant reçu en grand, en vert (maquette A) ; rouge (champ-invalide) quand il manque ou ne suffit pas */
+.champ-recu label[for="recu"] { font-size: 13px; font-weight: 700; color: var(--recu-texte); text-transform: uppercase; letter-spacing: .04em; }
+.champ-recu #recu { height: 54px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; font-size: 28px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.champ-recu #recu:not(.champ-invalide) { border: 2px solid var(--recu-trait); background: var(--recu-fond); color: var(--recu-texte); }
+/* Rendu en bronze (maquette A) : bloc sur une ligne, montant de 28 px */
+.rendu-bloc { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 16px; border-radius: 12px;
+  border: 2px solid var(--rendu-trait); background: var(--rendu-fond); color: var(--rendu-texte); }
+.rendu-bloc .etiquette-champ { font-size: 15px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: inherit; }
+.paiement-especes .rendu-bloc .rendu-caisse, .paiement-especes .rendu-bloc .rendu-caisse.a-rendre { height: auto; padding: 0; border: 0; background: none;
+  color: inherit; font-size: 28px; font-weight: 800; }
+.caisse-a .bouton-encaisser { height: 60px; font-size: 20px; font-weight: 700; letter-spacing: .06em; }
+.caisse-a .raison-encaisser.texte-urgent { color: var(--urgent); font-weight: 600; }
+
+/* Ligne d'informations : une rangée ; « Ouvrir le détail » montre chaque message en entier, avec ses boutons */
+.ligne-infos { position: relative; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 14px; box-sizing: border-box;
+  background: var(--surface); border: 1px solid var(--bordure); border-radius: 12px; font-size: 14px; white-space: nowrap; }
+.ligne-infos > * { flex-shrink: 0; }
+.ligne-infos > .espace { flex: 1 1 0; }
+.ligne-infos .infos-texte, .ligne-infos .vente-ligne { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ligne-infos .compte-infos { color: var(--attention); }
+.ligne-infos .vente-ligne { display: inline-flex; align-items: baseline; gap: 14px; color: var(--accent-texte); }
+.ligne-infos .rendu-vente { font-size: 20px; }
+.panneau-infos { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; z-index: 30; max-height: calc(100vh - 320px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--surface); border: 1px solid var(--bordure-champ);
+  border-radius: 12px; box-shadow: 0 -12px 32px rgba(0, 0, 0, .18); white-space: normal; }
+
+/* Fenêtre basse (1 366 × 768) : marges et tailles resserrées, rien n'est masqué */
+@media (max-height: 800px) {
+  .caisse-a { gap: 8px; }
+  .ligne-patient { min-height: 48px; padding-top: 4px; padding-bottom: 4px; }
+  .ligne-infos { min-height: 44px; }
+  .caisse-a .caisse-panier { gap: 8px; }
+  .caisse-a .colonne-laterale.reglement { gap: 5px; padding: 8px 14px; }
+  .caisse-a .totaux-paiement { gap: 2px; }
+  .caisse-a .totaux-paiement { line-height: 1.25; }
+  .caisse-a .totaux-paiement .ligne-total { font-size: 14px; }
+  .caisse-a .totaux-paiement .ligne-total.detail { font-size: 12px; }
+  .ligne-chifa-paiement .champ-ligne label { font-size: 11px; }
+  .caisse-a .reglement .a-payer { padding: 4px 14px; }
+  .caisse-a .reglement .a-payer span:last-child { font-size: 24px; }
+  .caisse-a .modes-paiement .puce { height: 38px; }
+  .champ-recu #recu { height: 46px; font-size: 24px; }
+  .paiement-especes .rendu-bloc .rendu-caisse, .paiement-especes .rendu-bloc .rendu-caisse.a-rendre { font-size: 24px; }
+  .rendu-bloc { padding: 2px 14px; }
+  .caisse-a .bouton-encaisser { height: 52px; font-size: 18px; }
+  .ligne-chifa-paiement .champ-ligne select { height: 36px; }
+  .ligne-chifa-paiement .vignettes-chifa.vignettes-paiement .vignettes-nombre { font-size: 22px; }
+}
+
+/* Menu de la caisse replié (maquette A) : seulement les icônes, libellé au survol ; état retenu pour l'employé (EtatMenus) */
+.page.avec-menu:has(> .nav-laterale.nav-replie) { --largeur-menu: 64px; column-gap: 20px; }
+.nav-laterale .icone-nav { display: inline-flex; width: 20px; height: 20px; flex: none; vertical-align: -4px; margin-right: 8px; }
+.nav-laterale .icone-nav svg { width: 20px; height: 20px; }
+.nav-laterale .replier-menu { margin: 10px 12px 0; height: 32px; border-radius: 8px; border: 1px solid var(--bordure-champ); background: transparent;
+  color: var(--texte-3); font: inherit; font-size: 13px; cursor: pointer; }
+.nav-laterale .replier-menu:hover { color: var(--accent-texte); border-color: var(--accent-texte); }
+.nav-laterale.nav-replie { padding: 0 8px; }
+.nav-laterale.nav-replie .groupe-menu-titre, .nav-laterale.nav-replie .nav-resume, .nav-laterale.nav-replie .libelle-nav,
+.nav-laterale.nav-replie .nav-inactif .detail, .nav-laterale.nav-replie a .detail { display: none; }
+.nav-laterale.nav-replie :is(a.sous-rubrique, .nav-inactif) { display: flex; justify-content: center; padding: 8px 0; }
+.nav-laterale.nav-replie .icone-nav { margin-right: 0; }
+.nav-laterale.nav-replie .lien-aide { margin: 10px 0 0; justify-content: center; font-size: 0; }
+.nav-laterale.nav-replie .lien-aide .bouton-aide { font-size: 16px; margin: 0; }
+.nav-laterale.nav-replie .replier-menu { margin: 10px 0 0; }

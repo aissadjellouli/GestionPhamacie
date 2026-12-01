@@ -1633,6 +1633,21 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public async Task<string?> MarquerRetourCorrigeChifaAsync(long retourId) =>
         (await PostAsync<object?, object>($"api/chifa/retours-a-corriger/{retourId}/corrige", null)).Item2;
 
+    // ---- Lot B Chifa (script 206) : copie de STOCK.mdb, « CHIFA non traitées », exclusion d'une facture, contrôle avant signature ----
+    public Task<(EtatChifaOfficineDto?, string?)> EtatChifaOfficineAsync() => GetAsync<EtatChifaOfficineDto?>("api/chifa/officine/etat", null);
+    public Task<(LectureChifaOfficineDto?, string?)> LireCopieStockChifaAsync() =>
+        PostAsync<object?, LectureChifaOfficineDto>("api/chifa/officine/lecture", null);
+    public Task<(ListeChifaOfficineDto?, string?)> FacturesChifaOfficineAsync(string? q, string? mois, string etat, int page, int taille) =>
+        GetAsync<ListeChifaOfficineDto?>($"api/chifa/officine/factures?page={page}&taille={taille}&" + Requete(("q", q), ("mois", mois), ("etat", etat)), null);
+    public Task<(FicheFactureChifaOfficineDto?, string?)> FactureChifaOfficineAsync(string numero) =>
+        GetAsync<FicheFactureChifaOfficineDto?>($"api/chifa/officine/factures/{Uri.EscapeDataString(numero)}", null);
+    public async Task<string?> ExclureFactureChifaAsync(string numero, string motifCode, string? texte) =>
+        (await PostAsync<ExclusionChifaRequete, object>($"api/chifa/officine/factures/{Uri.EscapeDataString(numero)}/exclusion", new(motifCode, texte))).Item2;
+    public async Task<string?> RetablirFactureChifaAsync(string numero) =>
+        (await EnvoyerCorpsAsync<object?, object>(HttpMethod.Delete, $"api/chifa/officine/factures/{Uri.EscapeDataString(numero)}/exclusion", null)).Item2;
+    public Task<(List<ResultatControleChifaDto>?, string?)> ControlerVenteChifaAsync(ControleChifaRequete r) =>
+        PostAsync<ControleChifaRequete, List<ResultatControleChifaDto>>("api/chifa/controle-vente", r);
+
     // ---- Sérialisation DataMatrix : file hors ligne (script 120) ----
     public Task<(EtatSerialisationDto?, string?)> EtatSerialisationAsync() => GetAsync<EtatSerialisationDto?>("api/serialisation/etat", null);
     public Task<(PageDto<OperationSerialisationDto>?, string?)> FileSerialisationAsync(string? statut, int page, int taille) =>
