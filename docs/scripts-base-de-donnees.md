@@ -208,6 +208,12 @@ Un ancien script rejoué seul peut ramener une **fonction ou une vue à une anci
 - **Retour arrière** (`database\cloud\retour\080_vitrine_publique_retour.sql`) : fonctions et tables du 080 retirées ; les 3 miroirs, leur classement et leurs index restent ; refus sans `-v accord_perte=1` si des données propres au 080 ont été saisies.
 - **Test** : `database\cloud\tests\080_vitrine_publique_tests.sql` (transaction annulée, se termine par « Tests 080 : tous réussis »).
 
+### 3.15 `208` (poste) et `081` (central) : nom arabe de la commune 1384
+
+`database\migration\208_referentiel_commune_1384_espace.sql` et `database\cloud\081_referentiel_commune_1384_espace.sql` (2026-12-01, « go commune 1384 » du titulaire) : espace en tête du nom arabe de la commune 1384 (Ain Beida Harriche, wilaya 43) retiré ; écrits pour toute commune à espaces en tête ou en fin (une seule le 2026-12-01). Passés sur **`pharmacie_dev`**, **`pharmacie_test`** et **`pharmacie_cloud_dev`** (sauvegardes `C:\MesAtlassian\sauvegardes-bd\<base>-avant-commune-1384-20261201.dump`). `database\init\seed_referentiel.sql` corrigé (installations neuves) ; `schema.sql` inchangé (données seulement, en-tête « 001 à 208 »).
+- **Retour arrière** : `retour\208_referentiel_commune_1384_espace_retour.sql` et `database\cloud\retour\081_referentiel_commune_1384_espace_retour.sql` remettent l'espace sur la seule commune 1384.
+- **Tests** : `database\tests\208_referentiel_commune_1384_espace_tests.sql` et `database\cloud\tests\081_referentiel_commune_1384_espace_tests.sql` (transaction annulée).
+
 ## 4. Règles pour écrire un nouveau script
 
 1. **Nom parlant** : `NNN_ce_que_fait_le_script.sql` (le numéro suivant le dernier ; pas de nom du genre `corrections` ou `complement`).
