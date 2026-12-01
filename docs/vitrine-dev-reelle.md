@@ -135,6 +135,10 @@ Pour retirer les valeurs fictives de développement : même écran, champs vidé
 
 ## Points à vérifier
 
-- Étapes 2 à 6 : à exécuter après le chantier « Diffusion » (en cours le 2026-12-01 sur l'API centrale et `pharmacie_cloud_dev`) ; les
-  profils de l'étape 5 seront alors ajoutés au dépôt.
+- **Fait le 2026-12-01** sur le poste du titulaire : étapes 1 à 6 (clés et certificats créés par le titulaire dans sa fenêtre
+  PowerShell, avec `TRACODEX_CENTRAL_ADMIN_CONNEXION` posée pour la fenêtre seulement ; profils « Vitrine (dev réelle) » et
+  « Central (publication dev) » et configuration « API + Poste + Central + Vitrine (dev réelle) » ajoutés au dépôt sans aucun mot de
+  passe ; instantané n° 15 signé, vérifié et appliqué, `/api/v1/etat` = `fermee`, interrupteur coupé). Pas à pas complet, pièges
+  compris : [nouveau-poste-developpeur.md](nouveau-poste-developpeur.md) § 6 bis (étapes A à J).
+- Sur un autre poste, la clé publique et les deux empreintes des profils sont à remplacer par celles du poste.
 - Le chemin de la DLL de la console suppose une compilation Debug ; adapter si l'API centrale est compilée ailleurs (`bin\horsvs\…`).

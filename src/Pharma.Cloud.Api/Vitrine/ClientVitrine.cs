@@ -45,9 +45,11 @@ public sealed class ClientVitrine : IClientVitrine, IDisposable
     public static ClientVitrine Creer(OptionsPublicationVitrine o, string? motDePasseCertificat)
     {
         if (string.IsNullOrWhiteSpace(o.Adresse)) throw new InvalidOperationException("Vitrine:Publication:Adresse absente.");
-        if (string.IsNullOrWhiteSpace(o.CertificatClient) || !File.Exists(o.CertificatClient))
+        // Variables d'environnement admises dans le chemin (%PHARMA_CLOUD_DOSSIER%…), comme le dossier et le certificat de la vitrine
+        var fichier = string.IsNullOrWhiteSpace(o.CertificatClient) ? null : Environment.ExpandEnvironmentVariables(o.CertificatClient);
+        if (fichier is null || !File.Exists(fichier))
             throw new InvalidOperationException("Vitrine:Publication:CertificatClient : fichier PFX du certificat client du central introuvable.");
-        var certificat = X509CertificateLoader.LoadPkcs12FromFile(o.CertificatClient, motDePasseCertificat);
+        var certificat = X509CertificateLoader.LoadPkcs12FromFile(fichier, motDePasseCertificat);
         if (!certificat.HasPrivateKey) throw new InvalidOperationException("Vitrine:Publication:CertificatClient : le PFX ne contient pas de clé privée.");
         var epingle = NormaliserEmpreinte(o.EmpreinteServeur);
         var handler = new SocketsHttpHandler

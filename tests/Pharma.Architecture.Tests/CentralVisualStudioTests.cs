@@ -155,7 +155,13 @@ public partial class CentralVisualStudioTests
             Assert.Equal("Development", variables["ASPNETCORE_ENVIRONMENT"]);
             Assert.Equal("true", variables["Cloud__PageEtat"]);
         }
-        Assert.DoesNotMatch(@"(?i)password|mot_de_passe|PHARMA_CLOUD|ConnectionStrings", launch);
+        // Seule exception : le chemin %PHARMA_CLOUD_DOSSIER% du certificat client (profil « Central (publication dev) », 2026-12-01),
+        // un nom de dossier et non un secret
+        Assert.DoesNotMatch(@"(?i)password|mot_de_passe|PHARMA_CLOUD|ConnectionStrings", launch.Replace("%PHARMA_CLOUD_DOSSIER%", "", StringComparison.Ordinal));
+        using (var doc = JsonDocument.Parse(launch))
+            foreach (var p in doc.RootElement.GetProperty("profiles").EnumerateObject())
+                foreach (var v in p.Value.GetProperty("environmentVariables").EnumerateObject())
+                    Assert.DoesNotMatch(@"(?i)mdp|password|secret|connexion", v.Name);
 
         using var sln = JsonDocument.Parse(File.ReadAllText(Path.Combine(racine, "PharmaOfficine.slnLaunch")));
         var profils = sln.RootElement.EnumerateArray().ToDictionary(p => p.GetProperty("Name").GetString()!, p => p.GetProperty("Projects"));

@@ -7,6 +7,17 @@
         "ASPNETCORE_ENVIRONMENT": "Development",
         "Cloud__PageEtat": "true"
       }
+    },
+    "Central (publication dev)": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Cloud__PageEtat": "true",
+        "Vitrine__Publication__Adresse": "https://localhost:5097",
+        "Vitrine__Publication__CertificatClient": "%PHARMA_CLOUD_DOSSIER%\\cles-vitrine\\client-dev.pfx",
+        "Vitrine__Publication__EmpreinteServeur": "58FB60CBFCB6B998B103299B18FCBAB79B2E7C95729B6C6CDC0A0643BDCAC81E"
+      }
     }
   }
 }

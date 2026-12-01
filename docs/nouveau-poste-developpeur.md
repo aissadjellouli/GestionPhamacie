@@ -233,17 +233,116 @@ recopier dans un fichier du dépôt, un ticket ou un message.
 
 - **Image fictive, sans préparation** : profil **« Vitrine (essai) »** (ou « API + Poste + Central + Vitrine (essai) ») de
   `PharmaOfficine.slnLaunch` : application patient sur http://localhost:5196, 35 officines fictives.
-- **Officines réelles du central de développement** : après le § 6 b, poser les deux variables d'utilisateur ci-dessous (Windows
-  PowerShell 5.1, **une ligne à la fois** : un collage de plusieurs lignes peut en inverser l'ordre), redémarrer Visual Studio,
-  puis suivre [vitrine-dev-reelle.md](vitrine-dev-reelle.md) (clés, certificats, profils, envoi d'essai ; interrupteur de
-  l'éditeur coupé tant que le titulaire ne décide pas de l'ouvrir).
+- **Officines réelles du central de développement** (`pharmacie_cloud_dev`) : après le § 6 b, suivre les étapes A à F ci-dessous,
+  dans une fenêtre Windows PowerShell 5.1, **une commande à la fois** (un collage de plusieurs lignes peut en inverser l'ordre).
+  Les secrets sont posés par le développeur lui-même et ne sont jamais affichés ni écrits dans un fichier du dépôt ; clés et
+  certificats restent hors du dépôt. Détail et raisons : [vitrine-dev-reelle.md](vitrine-dev-reelle.md). Fait de bout en bout le
+  2026-12-01 sur le poste du titulaire (envoi n° 15 signé, vérifié et appliqué par la vitrine, état `fermee`).
 
+**A. Variables d'utilisateur (une fois par PC), puis redémarrer Visual Studio**
 ```powershell
 [Environment]::SetEnvironmentVariable('TRACODEX_VITRINE_CLIENT_MDP', [Environment]::GetEnvironmentVariable('PHARMA_CLOUD_MOT_DE_PASSE','User'), 'User')
 ```
 ```powershell
 $b = New-Object byte[] 24; (New-Object System.Security.Cryptography.RNGCryptoServiceProvider).GetBytes($b); [Environment]::SetEnvironmentVariable('TRACODEX_VITRINE_CERTIFICAT_MDP', [Convert]::ToBase64String($b), 'User'); $b = $null
 ```
+Contrôle (affiche `True` deux fois) :
+```powershell
+'TRACODEX_VITRINE_CERTIFICAT_MDP','TRACODEX_VITRINE_CLIENT_MDP' | % { "$_ : " + [bool][Environment]::GetEnvironmentVariable($_,'User') }
+```
+
+**B. Fenêtre de travail** (nouvelle fenêtre PowerShell : elle lit les variables d'utilisateur ; la connexion du propriétaire de la
+base centrale n'est posée que pour cette fenêtre ; `pharma_app` / `pharma_dev` sont les identifiants de développement du § 3)
+```powershell
+cd C:\MesAtlassian\pharmaofficine
+```
+```powershell
+$env:TRACODEX_CENTRAL_ADMIN_CONNEXION = "Host=localhost;Port=5432;Database=pharmacie_cloud_dev;Username=pharma_app;Password=pharma_dev"
+```
+```powershell
+dotnet build src\Pharma.Cloud.Api -v q
+```
+
+**C. Clé de signature du central** : affiche la **clé publique** à noter (si une clé existe déjà, remplacer `generer` par `afficher` ;
+une clé existante n'est jamais remplacée)
+```powershell
+dotnet src\Pharma.Cloud.Api\bin\Debug\net10.0\Pharma.Cloud.Api.dll --vitrine-cle generer
+```
+
+**D. Certificat client du central** : affiche l'**empreinte du client** à noter
+```powershell
+dotnet src\Pharma.Cloud.Api\bin\Debug\net10.0\Pharma.Cloud.Api.dll --vitrine-cle certificat --sortie "$env:PHARMA_CLOUD_DOSSIER\cles-vitrine\client-dev.pfx"
+```
+
+**E. Certificat TLS du port d'entrée de la vitrine (5097)** : la dernière ligne est l'**empreinte du serveur** à noter
+```powershell
+New-Item -ItemType Directory -Force C:\MesAtlassian\demo-tracodex\outils\qarib-dev
+```
+```powershell
+$c = New-SelfSignedCertificate -DnsName localhost -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(2); Export-PfxCertificate -Cert $c -FilePath C:\MesAtlassian\demo-tracodex\outils\qarib-dev\ingestion-localhost.pfx -Password (ConvertTo-SecureString ([Environment]::GetEnvironmentVariable('TRACODEX_VITRINE_CERTIFICAT_MDP','User')) -AsPlainText -Force) | Out-Null; Remove-Item ("Cert:\CurrentUser\My\" + $c.Thumbprint); [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($c.RawData)).Replace('-','')
+```
+
+**F. Profils Visual Studio et lancement**
+- Les profils sont dans le dépôt, **sans aucun mot de passe** :
+  - « Vitrine (dev réelle) » (`src/Pharma.Vitrine/Properties/launchSettings.json`) : ports 5096 (public) et 5097 (entrée), données
+    et journaux dans `C:\MesAtlassian\demo-tracodex\outils\qarib-dev\`, `Vitrine__ClesPubliques__0__Cle` = clé publique (C),
+    `Vitrine__Ingestion__EmpreintesClients__0` = empreinte du client (D), `Vitrine__Ingestion__CertificatServeur` = PFX de E ;
+  - « Central (publication dev) » (`src/Pharma.Cloud.Api/Properties/launchSettings.json`) : `Vitrine__Publication__Adresse` =
+    `https://localhost:5097`, `Vitrine__Publication__CertificatClient` = `%PHARMA_CLOUD_DOSSIER%\cles-vitrine\client-dev.pfx`,
+    `Vitrine__Publication__EmpreinteServeur` = empreinte du serveur (E).
+- **Sur un NOUVEAU poste, les valeurs du dépôt sont celles du poste du titulaire** : chaque PC a ses propres clé et certificats.
+  Remplacer dans ces deux fichiers la clé publique et les deux empreintes par celles notées en C, D et E (ne pas commiter ce
+  changement sans accord du titulaire).
+- Le chemin du certificat client accepte les variables d'environnement (`%PHARMA_CLOUD_DOSSIER%`, `ClientVitrine.Creer`, 2026-12-01) :
+  aucun chemin personnel (`C:\Users\<nom>\…`) n'est écrit dans le dépôt. Le test `CentralVisualStudioTests` vérifie qu'aucun profil
+  ne porte de mot de passe ni de chaîne de connexion.
+
+**G. Lancer dans Visual Studio**
+1. **Fermer puis rouvrir Visual Studio** si une variable d'utilisateur vient d'être posée (étape A) : il ne lit les variables qu'à
+   son démarrage.
+2. Ouvrir `PharmaOfficine.slnx` (ou `.sln`).
+3. Dans la liste déroulante à côté du bouton ▶ (démarrage de plusieurs projets), choisir
+   **« API + Poste + Central + Vitrine (dev réelle) »**. Elle démarre, dans cet ordre : l'API de l'officine (5081), l'API du central
+   avec le profil « Central (publication dev) » (https://127.0.0.1:5090, page d'état http://127.0.0.1:5092), les écrans du central
+   (https://127.0.0.1:5094), le poste, et la vitrine avec le profil « Vitrine (dev réelle) ».
+4. **F5**. Le navigateur s'ouvre sur l'application Tracodex Qarib : http://localhost:5096.
+5. **Contrôles** :
+   - http://localhost:5096/api/v1/etat répond `{"etat":"fermee",…}` : normal, l'interrupteur de l'éditeur est coupé ; l'application
+     affiche « Tracodex Qarib arrive bientôt » ;
+   - fenêtre de sortie de l'API du central : « Vitrine : instantané N applique (0 officine(s), 0 garde(s), … octets) » ;
+   - journaux de la vitrine : `C:\MesAtlassian\demo-tracodex\outils\qarib-dev\journaux\` (« Instantané appliqué : numéro N ») ;
+   - écrans du central › Tracodex Qarib › Envois : l'envoi apparaît, sans alerte.
+6. **Arrêter** : Maj+F5 (arrête tous les projets de la configuration).
+7. Autres configurations : « API + Poste + Central + Vitrine (essai) » ou « Vitrine (essai) » pour l'image fictive (port 5196) ;
+   « API + Poste + Central » sans vitrine.
+
+**H. Voir des officines (sur décision du titulaire)**
+1. Sur le poste, en titulaire : Administration › Tracodex Qarib : fiche publique (nom, adresse, téléphone), horaires, puis Accord :
+   lire la charte jusqu'au bout, cocher, mot de passe. Le bandeau dit « accord enregistré — envoi au serveur central en cours ».
+2. La synchronisation envoie l'accord au central ; le central refait l'image **tout de suite** (envoi immédiat).
+3. **Sur décision du titulaire seulement** : écrans du central (compte éditeur) › Tracodex Qarib › interrupteur : cocher R1, R4,
+   R7, saisir le code reçu. Les officines publiables apparaissent dans l'application en moins d'une minute.
+4. **Refermer après l'essai** : même écran, code seul ; la vitrine se vide à l'envoi suivant.
+
+**I. Vérifier sans Visual Studio** (ce qui a été fait le 2026-12-01 pour valider les étapes A à F)
+- Compiler la vitrine et le central (dans `bin\horsvs\…` si Visual Studio verrouille les DLL), poser dans une fenêtre PowerShell
+  les variables d'utilisateur du central et de la vitrine (lues par `[Environment]::GetEnvironmentVariable(nom,'User')`, jamais
+  affichées) et les mêmes `Vitrine__…` que les profils, lancer la vitrine puis le central, attendre 40 s, lire
+  http://localhost:5096/api/v1/etat (`fermee`), puis arrêter les deux processus par leur numéro (PID). Résultat du 2026-12-01 :
+  instantané n° 15 signé par le central, vérifié et appliqué par la vitrine en 2,2 s (environ 200 Ko, 0 officine).
+- Ou par la console du central (fenêtre de l'étape B) : `--vitrine-etat` (interrupteur, clés, dernier envoi reçu) et
+  `--vitrine-envoyer` (calcule, signe et envoie un instantané tout de suite).
+
+**J. Pièges rencontrés le 2026-12-01**
+- `[Security.Cryptography.RandomNumberGenerator]::Fill` n'existe pas dans Windows PowerShell 5.1 : utiliser la commande de
+  l'étape A (`RNGCryptoServiceProvider`).
+- Un collage de plusieurs lignes peut être exécuté dans le désordre (la valeur était enregistrée avant d'être tirée : « La valeur
+  ne peut pas être null ») : coller **une commande à la fois**.
+- « Variable TRACODEX_CENTRAL_ADMIN_CONNEXION absente » : poser la connexion du propriétaire de l'étape B dans la même fenêtre.
+- `-ExecutionPolicy Bypass -File …` seul n'est pas une commande : écrire `powershell -ExecutionPolicy Bypass -File …`.
+- La console du central ne remplace jamais une clé de signature existante : `afficher` au lieu de `generer`.
+- La sauvegarde par `psql-proprio.ps1 -Dump` (compte `pharma_app`, `--enable-row-security`) peut être incomplète pour les tables
+  du central protégées par la sécurité par ligne : pour une sauvegarde complète, passer par le compte `postgres` (pgAdmin).
 
 Contrôle des variables d'utilisateur du projet (noms seulement, jamais les valeurs) :
 ```powershell
