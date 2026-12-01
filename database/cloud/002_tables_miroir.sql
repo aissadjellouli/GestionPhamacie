@@ -3092,3 +3092,81 @@ CREATE POLICY cloisonnement ON public."versement_bordereau" USING (officine_id =
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."versement_bordereau" TO pharma_cloud_api;
 INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('versement_bordereau', '{id}', '{id,mouvement_id,bordereau_id,montant,officine_id}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
+
+CREATE TABLE IF NOT EXISTS public."vitrine_exception" (
+    officine_id uuid NOT NULL,
+    "id" bigint NOT NULL,
+    sync_epoque integer NOT NULL,
+    sync_numero bigint NOT NULL,
+    sync_recu_le timestamp with time zone DEFAULT now() NOT NULL,
+    PRIMARY KEY (officine_id, "id")
+);
+ALTER TABLE public."vitrine_exception" ADD COLUMN IF NOT EXISTS "du" date;
+ALTER TABLE public."vitrine_exception" ADD COLUMN IF NOT EXISTS "au" date;
+ALTER TABLE public."vitrine_exception" ADD COLUMN IF NOT EXISTS "nature" text;
+ALTER TABLE public."vitrine_exception" ADD COLUMN IF NOT EXISTS "plages" smallint[];
+ALTER TABLE public."vitrine_exception" ADD COLUMN IF NOT EXISTS "cree_le" timestamp with time zone;
+ALTER TABLE public."vitrine_exception" ADD COLUMN IF NOT EXISTS "cree_par" bigint;
+ALTER TABLE public."vitrine_exception" ADD COLUMN IF NOT EXISTS sync_chargement integer;
+ALTER TABLE public."vitrine_exception" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
+ALTER TABLE public."vitrine_exception" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."vitrine_exception" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cloisonnement ON public."vitrine_exception";
+CREATE POLICY cloisonnement ON public."vitrine_exception" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public."vitrine_exception" TO pharma_cloud_api;
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('vitrine_exception', '{id}', '{id,du,au,nature,plages,cree_le,cree_par,officine_id}')
+    ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
+
+CREATE TABLE IF NOT EXISTS public."vitrine_horaire" (
+    officine_id uuid NOT NULL,
+    "jour" smallint NOT NULL,
+    "plage" smallint NOT NULL,
+    sync_epoque integer NOT NULL,
+    sync_numero bigint NOT NULL,
+    sync_recu_le timestamp with time zone DEFAULT now() NOT NULL,
+    PRIMARY KEY (officine_id, "jour", "plage")
+);
+ALTER TABLE public."vitrine_horaire" ADD COLUMN IF NOT EXISTS "debut_min" smallint;
+ALTER TABLE public."vitrine_horaire" ADD COLUMN IF NOT EXISTS "fin_min" smallint;
+ALTER TABLE public."vitrine_horaire" ADD COLUMN IF NOT EXISTS "modifie_le" timestamp with time zone;
+ALTER TABLE public."vitrine_horaire" ADD COLUMN IF NOT EXISTS "modifie_par" bigint;
+ALTER TABLE public."vitrine_horaire" ADD COLUMN IF NOT EXISTS sync_chargement integer;
+ALTER TABLE public."vitrine_horaire" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
+ALTER TABLE public."vitrine_horaire" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."vitrine_horaire" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cloisonnement ON public."vitrine_horaire";
+CREATE POLICY cloisonnement ON public."vitrine_horaire" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public."vitrine_horaire" TO pharma_cloud_api;
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('vitrine_horaire', '{jour,plage}', '{jour,plage,debut_min,fin_min,modifie_le,modifie_par,officine_id}')
+    ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
+
+CREATE TABLE IF NOT EXISTS public."vitrine_publication" (
+    officine_id uuid NOT NULL,
+    "id" integer NOT NULL,
+    sync_epoque integer NOT NULL,
+    sync_numero bigint NOT NULL,
+    sync_recu_le timestamp with time zone DEFAULT now() NOT NULL,
+    PRIMARY KEY (officine_id, "id")
+);
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "nom_public" text;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "adresse_publique" text;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "telephone_1" text;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "telephone_2" text;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "feries" text;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "accord" boolean;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "charte_version" integer;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "charte_empreinte" text;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "accord_le" timestamp with time zone;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "accord_par" bigint;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "retrait_le" timestamp with time zone;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "modifie_le" timestamp with time zone;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS "modifie_par" bigint;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS sync_chargement integer;
+ALTER TABLE public."vitrine_publication" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
+ALTER TABLE public."vitrine_publication" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."vitrine_publication" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cloisonnement ON public."vitrine_publication";
+CREATE POLICY cloisonnement ON public."vitrine_publication" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public."vitrine_publication" TO pharma_cloud_api;
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('vitrine_publication', '{id}', '{id,nom_public,adresse_publique,telephone_1,telephone_2,feries,accord,charte_version,charte_empreinte,accord_le,accord_par,retrait_le,modifie_le,modifie_par,officine_id}')
+    ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;

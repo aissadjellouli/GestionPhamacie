@@ -1,8 +1,11 @@
 namespace Pharma.Domain.Ventes;
 
-/// <summary>Produit de la vente vu par le contrôle : remboursable, tarif de référence, code CNAS (et présence dans la liste CNAS), stock vendable.</summary>
+/// <summary>
+/// Produit de la vente vu par le contrôle : remboursable, tarif de référence, code CNAS (et présence dans la liste CNAS), stock vendable,
+/// SHP par boîte (compris dans le prix de vente, hors tarif de référence).
+/// </summary>
 public sealed record ProduitControleChifa(long ProduitId, string Nom, bool Remboursable, decimal? TarifReference, string? CodeCnas, bool CodeCnasEnListe,
-    string? NomCnas, int StockVendable);
+    string? NomCnas, int StockVendable, decimal Shp = 0);
 
 /// <summary>Ligne du panier envoyée au contrôle (une ligne par lot servi : les lignes d'un même produit sont regroupées).</summary>
 public sealed record LigneControleChifa(long ProduitId, int Quantite, decimal Prix);
@@ -60,7 +63,8 @@ public static class ControleAvantSignatureChifa
                     d.Add(new DifferenceChifa(SansCodeCnas, "Sans code CNAS : introuvable dans CHIFA-Officine (associez son code CNAS)", true));
                 else if (!p.CodeCnasEnListe)
                     d.Add(new DifferenceChifa(CodeHorsListe, $"Code CNAS {p.CodeCnas} absent de la dernière liste CNAS", true));
-                if (prix > p.TarifReference.Value)
+                // SHP hors tarif de référence (décision du titulaire du 2026-12-01) : prix hors SHP comparé au tarif
+                if (prix - p.Shp > p.TarifReference.Value)
                     d.Add(new DifferenceChifa(AuDessusTarif,
                         $"Prix au-dessus du tarif de référence ({p.TarifReference.Value:N2} DA) : écart payé par le patient", false));
             }

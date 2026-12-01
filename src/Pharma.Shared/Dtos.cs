@@ -210,11 +210,12 @@ public sealed record ApercuVenteDto(
 
 /// <summary>
 /// Part d'une ligne en tiers payant (ordre des lignes envoyées, 2026-12-01) : part de l'organisme, part du patient (réductions déduites),
-/// majoration Chifa de la ligne, produit « majorable 20 % » et « exclu de la 10 % », ligne au-dessus du tarif de référence et écart payé
-/// par le patient. Sommes des lignes = PartOrganisme, PartPatient et majoration de l'aperçu ; le FAE reste un forfait de la facture.
+/// majoration Chifa de la ligne, produit « majorable 20 % » et « exclu de la 10 % », ligne remboursée au-dessus du tarif de référence (hors
+/// SHP) et écart payé par le patient ; EcartAuPrixChifa : ligne de volet, écart mesuré au prix Chifa (SHP compris).
+/// Sommes des lignes = PartOrganisme, PartPatient et majoration de l'aperçu ; le FAE reste un forfait de la facture.
 /// </summary>
 public sealed record PartLigneDto(decimal PartOrganisme, decimal PartPatient, decimal Majoration, bool Majorable20, bool Exclu10,
-    bool AuDessusTarif, decimal EcartTarif);
+    bool AuDessusTarif, decimal EcartTarif, bool EcartAuPrixChifa = false);
 
 /// <summary>
 /// Réductions d'une ligne (ordre des lignes envoyées) : remise automatique (%), pourcentage appliqué, montant ; DonPartiel : médicament,

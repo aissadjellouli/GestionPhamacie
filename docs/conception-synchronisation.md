@@ -2329,3 +2329,9 @@ Détail, routes et décisions : [ecrans-central.md](ecrans-central.md) § 3 noni
 - **Retrait par l'éditeur** : non fait ; la conception ne le prévoit pas (§ 32.3 : retrait par le poste ; depuis 038 aussi par le
   titulaire lui-même).
 - **Reste** : SMS (fournisseur), alertes de refus en série, mise en ligne ; mesure des écrans et essai de bout en bout poste ↔ central.
+
+## 33. Tracodex Qarib (vitrine publique), lot V1 : trois tables montantes (2026-12-01, script 207)
+
+- `vitrine_publication` (clé `id`, une ligne : fiche publique, règle des jours fériés, accord du titulaire et dernier retrait), `vitrine_horaire` (clé `jour, plage` : semaine type) et `vitrine_exception` (clé `id` : fermetures et horaires particuliers) sont classées **montantes** ; la colonne `vitrine_exception.note` (motif local) est **exclue** de l'envoi (`colonnes_exclues`). Aucune famille nominative : ces données sont publiées volontairement par l'officine.
+- Miroirs au central : `002_tables_miroir.sql` régénéré (`--generer-miroir`). Le classement de conservation des trois miroirs (`cloud_conservation_miroir`, script 071), les index `ix_abs_…` (036) et tout le reste du central (interrupteur, charte, instantané, routes `GET /api/v1/vitrine/etat` et `/charte`) viennent au script central **080** (lots C1 et C2), qui n'est pas passé : rien n'est publié.
+- Le poste relit l'état de publication et la charte au central avec le certificat de l'officine (même client que la synchronisation) ; tant que le central n'a pas ces routes, l'accord est impossible (réponse 503 « pas encore disponible »). Règles : [regles-metier.md](regles-metier.md), section « Tracodex Qarib : vitrine publique ».

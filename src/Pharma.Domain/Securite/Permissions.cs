@@ -62,4 +62,9 @@ public static class Permissions
     /// dans la pharmacie (script 202, titulaire et pharmacien assistant par défaut) ; sans ce droit, code comptoir d'un ayant droit.
     /// </summary>
     public const string CaisseChercherMalgreEquivalent = "caisse.chercher_malgre_equivalent";
+    /// <summary>
+    /// Tracodex Qarib (vitrine publique, script 207) : horaires publics, exceptions et fiche publique de l'officine (titulaire par défaut,
+    /// délégable). L'accord de publication et son retrait restent au titulaire seul, quel que soit ce droit.
+    /// </summary>
+    public const string VitrineRegler = "vitrine.regler";
 }

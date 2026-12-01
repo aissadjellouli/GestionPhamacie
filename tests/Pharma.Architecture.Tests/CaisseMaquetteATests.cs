@@ -139,6 +139,22 @@ public class CaisseMaquetteATests
         Assert.Contains("window.location.assign(fermer.href);", Lire("Pharma.Cloud.Web", "wwwroot", "js", "ecrans.js"));   // Échap ferme
     }
 
+    [Fact]
+    public void Central_en_tete_sans_debordement_a_1536_px_boutons_de_44_px_et_nom_du_compte_coupe()
+    {
+        // Mesuré le 2026-12-01 : à 1 536 × 890, l'en-tête de l'éditeur (8 domaines) débordait de 65 px (domaines resserrés seulement sous 1 500 px)
+        var css = Lire("Pharma.Cloud.Web", "wwwroot", "css", "app.css");
+        Assert.Contains("@media (max-width: 1700px) {", css);
+        Assert.DoesNotContain("@media (max-width: 1500px) {", css);
+        Assert.Contains(".entete .nav a { min-height: 44px; box-sizing: border-box; }", css);
+        Assert.Contains("min-height: 44px; padding: 7px 14px;", css);   // bouton du compte : 44 px (charte)
+        Assert.Contains(".menu-compte { position: relative; display: block; flex: 0 1 auto; min-width: 110px; margin-left: auto; }", css);
+        Assert.Contains(".menu-compte .nom-compte { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }", css);
+        Assert.Contains(".entete .marque { flex: 0 100 240px; min-width: 150px; }", css);   // la marque se réduit avant le compte
+        var mise = Lire("Pharma.Cloud.Web", "Composants", "Mise", "MiseEnPage.razor");
+        Assert.Contains("<summary title=\"@($\"{Session.Nom} · {Session.Identifiant}\")\">", mise);   // nom complet au survol
+    }
+
     private static string RacineDepot()
     {
         if (Environment.GetEnvironmentVariable("PHARMA_RACINE_DEPOT") is { Length: > 0 } racine) return racine;

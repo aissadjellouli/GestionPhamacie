@@ -58,7 +58,7 @@ internal static class CaisseEndpoints
                     a.Vignettes,
                     // Part de chaque ligne en tiers payant (2026-12-01)
                     a.PartsLignes?.Select(p => new PartLigneDto(p.PartOrganisme, p.PartPatient, p.Majoration, p.Majorable20, p.Exclu10,
-                        p.AuDessusTarif, p.EcartTarif)).ToList()));
+                        p.AuDessusTarif, p.EcartTarif, p.EcartAuPrixChifa)).ToList()));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 

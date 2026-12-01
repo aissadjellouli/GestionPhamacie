@@ -368,6 +368,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "migration", "migration", "{
 		database\migration\204_nomenclature_cnas_liste_medicaments.sql = database\migration\204_nomenclature_cnas_liste_medicaments.sql
 		database\migration\205_cnas_algerie_absents_factures_a_valider.sql = database\migration\205_cnas_algerie_absents_factures_a_valider.sql
 		database\migration\206_chifa_officine_factures_signees_lues.sql = database\migration\206_chifa_officine_factures_signees_lues.sql
+		database\migration\207_vitrine_publique.sql = database\migration\207_vitrine_publique.sql
 		database\migration\retour\165_presence_postes_retour.sql = database\migration\retour\165_presence_postes_retour.sql
 		database\migration\retour\166_bascule_retrait_decision_retour.sql = database\migration\retour\166_bascule_retrait_decision_retour.sql
 		database\migration\retour\167_postes_autorises_retour.sql = database\migration\retour\167_postes_autorises_retour.sql
@@ -410,6 +411,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "migration", "migration", "{
 		database\migration\retour\204_nomenclature_cnas_liste_medicaments_retour.sql = database\migration\retour\204_nomenclature_cnas_liste_medicaments_retour.sql
 		database\migration\retour\205_cnas_algerie_absents_factures_a_valider_retour.sql = database\migration\retour\205_cnas_algerie_absents_factures_a_valider_retour.sql
 		database\migration\retour\206_chifa_officine_factures_signees_lues_retour.sql = database\migration\retour\206_chifa_officine_factures_signees_lues_retour.sql
+		database\migration\retour\207_vitrine_publique_retour.sql = database\migration\retour\207_vitrine_publique_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{7D3C1E52-9A41-4B8E-A5F2-3C6D11B0E111}"
@@ -497,6 +499,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{7D3C1E52
 		database\tests\203_chifa_majoration_fae_nomenclature_cnas_tests.sql = database\tests\203_chifa_majoration_fae_nomenclature_cnas_tests.sql
 		database\tests\205_cnas_algerie_absents_factures_a_valider_tests.sql = database\tests\205_cnas_algerie_absents_factures_a_valider_tests.sql
 		database\tests\206_chifa_officine_factures_signees_lues_tests.sql = database\tests\206_chifa_officine_factures_signees_lues_tests.sql
+		database\tests\207_vitrine_publique_tests.sql = database\tests\207_vitrine_publique_tests.sql
 		database\tests\117_registre_renforce_tests.sql = database\tests\117_registre_renforce_tests.sql
 		database\tests\101b_suppression_num_facture_chifa_tests.sql = database\tests\101b_suppression_num_facture_chifa_tests.sql
 		database\tests\rejeu_complet.ps1 = database\tests\rejeu_complet.ps1
@@ -533,6 +536,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D
 		scripts\dev\essai_cloud_officine.ps1 = scripts\dev\essai_cloud_officine.ps1
 		docs\essai-cloud-officine.md = docs\essai-cloud-officine.md
 		docs\reste-a-faire-synthese.md = docs\reste-a-faire-synthese.md
+		docs\vitrine-exploitation.md = docs\vitrine-exploitation.md
 		docs\ged-protection-a-decider.md = docs\ged-protection-a-decider.md
 		docs\scripts-base-de-donnees.md = docs\scripts-base-de-donnees.md
 		docs\procedure-deux-serveurs.md = docs\procedure-deux-serveurs.md
@@ -568,6 +572,10 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pharma.Cloud.Web", "src\Pharma.Cloud.Web\Pharma.Cloud.Web.csproj", "{4E2B8C61-7A3D-4F19-9B52-C0D1E2F3A4B5}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pharma.Cloud.Web.Tests", "tests\Pharma.Cloud.Web.Tests\Pharma.Cloud.Web.Tests.csproj", "{8A1C3E5F-2B4D-4C6E-8F70-91A2B3C4D5E6}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pharma.Vitrine", "src\Pharma.Vitrine\Pharma.Vitrine.csproj", "{66940F1C-2E6B-40C6-ACFD-748E979280F9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pharma.Vitrine.Tests", "tests\Pharma.Vitrine.Tests\Pharma.Vitrine.Tests.csproj", "{E0589138-FBE6-4902-8F3B-DCD9E6C83441}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{9B1E6C2A-3D4F-4A5B-8C7D-1E2F3A4B5C6D}"
 	ProjectSection(SolutionItems) = preProject
@@ -1022,6 +1030,30 @@ Global
 		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Release|x86.ActiveCfg = Release|Any CPU
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E}.Release|x86.Build.0 = Release|Any CPU
 		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90}.Release|x86.Build.0 = Release|Any CPU
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9}.Debug|x64.Build.0 = Debug|Any CPU
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9}.Debug|x86.Build.0 = Debug|Any CPU
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9}.Release|x64.ActiveCfg = Release|Any CPU
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9}.Release|x64.Build.0 = Release|Any CPU
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9}.Release|x86.ActiveCfg = Release|Any CPU
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9}.Release|x86.Build.0 = Release|Any CPU
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441}.Debug|x64.Build.0 = Debug|Any CPU
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441}.Debug|x86.Build.0 = Debug|Any CPU
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441}.Release|x64.ActiveCfg = Release|Any CPU
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441}.Release|x64.Build.0 = Release|Any CPU
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441}.Release|x86.ActiveCfg = Release|Any CPU
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -1057,6 +1089,8 @@ Global
 		{B6EA602A-D238-443C-A74A-37C9712DAC1F} = {5C34D9A9-5CA5-437D-A8B9-360F0CA99753}
 		{4E2343FE-9D49-43EC-AD6A-DEE6592A4B9E} = {891AAAF3-F7CF-430C-87DE-15B9E19C57E4}
 		{6B0F3E55-5A4C-4D5E-9C1B-2D7A8E4F1C90} = {891AAAF3-F7CF-430C-87DE-15B9E19C57E4}
+		{66940F1C-2E6B-40C6-ACFD-748E979280F9} = {891AAAF3-F7CF-430C-87DE-15B9E19C57E4}
+		{E0589138-FBE6-4902-8F3B-DCD9E6C83441} = {AE6C7AA5-8869-44C5-8489-62A9DAD0AC10}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {82509D8C-BF89-40EE-96D5-21A0C4CD1E18}

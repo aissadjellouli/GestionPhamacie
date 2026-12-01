@@ -194,6 +194,13 @@ Un ancien script rejoué seul peut ramener une **fonction ou une vue à une anci
 - **Retour arrière** (`retour\193_saisons_horizon_sujet_commandes_gardes_retour.sql`) : les messages du sujet repassent sous « synchronisation » (rien n'est supprimé), les abonnements au sujet sont retirés, les contraintes reviennent à la liste d'avant, la colonne `horizon_jours` est supprimée (seul ce réglage est perdu). Rejouable.
 - Test : `database\tests\193_saisons_horizon_sujet_commandes_gardes_tests.sql` (horizon de départ et bornes, sujet admis, abonnement automatique et non reposé au rejeu, `second_serveur` conservé, message conservé au retour, aller après retour) ; il se termine par le message « Tests 193 : OK (transaction annulée) ».
 
+### 3.13 `207` : Tracodex Qarib, vitrine publique (trois tables montantes, miroir central, retour qui perd la saisie)
+
+`database\migration\207_vitrine_publique.sql` (2026-12-01, lot V1, « go » du titulaire) crée `vitrine_publication`, `vitrine_horaire` et `vitrine_exception`, les classe **montantes** (note locale des exceptions jamais envoyée) et crée le droit `vitrine.regler` (titulaire). Aucune ligne n'est créée : rien n'est publié. Les deux contraintes de non-chevauchement sont des contraintes d'exclusion sur des intervalles (`int4range`, `daterange`) qui ne demandent **aucune extension**.
+- **Miroir central** : `database\cloud\002_tables_miroir.sql` régénéré ; le central se met à jour avec le script central 080 (lots C1 et C2, pas encore écrit).
+- **Retour arrière** (`retour\207_vitrine_publique_retour.sql`) : tables, fonctions et classement retirés ; le droit est retiré des rôles et supprimé (gardé, attribué à personne, s'il est cité au journal). PERDUS : fiche, horaires, exceptions et accord. Rejouable.
+- Test : `database\tests\207_vitrine_publique_tests.sql` ; il se termine par « Tests 207 : OK (transaction annulée) ».
+
 ## 4. Règles pour écrire un nouveau script
 
 1. **Nom parlant** : `NNN_ce_que_fait_le_script.sql` (le numéro suivant le dernier ; pas de nom du genre `corrections` ou `complement`).

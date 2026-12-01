@@ -224,18 +224,36 @@ public class Vente
         FaeChifa = RegleFaeChifa.Montant(true, PartOrganisme, fae);
     }
 
+    private void EffacerMajorationChifa()
+    {
+        if (MajorationChifa is null && FaeChifa == 0) return;
+        MajorationChifa = null;
+        FaeChifa = 0;
+        foreach (var l in _lignes) (l.DansMajorationChifa, l.Majorable20Chifa, l.Exclu10Chifa) = (false, false, false);
+    }
+
     /// <summary>
     /// Part de chaque ligne (ordre des lignes) : part de l'organisme, part du patient (réductions déduites), majoration Chifa de la ligne
     /// (<see cref="RegleMajorationChifa.RepartirParLigne"/>), indicateurs et écart au tarif de référence. Les sommes sont exactement les
     /// totaux de la vente : part de l'organisme, part du patient, majoration ; le FAE reste un forfait de la facture, jamais réparti.
+    /// Note d'écart (tarif de référence hors SHP, ou prix Chifa d'un volet) seulement sur une ligne remboursée (part de l'organisme > 0).
+    /// Garde-fou : la somme des majorations des lignes doit être la majoration de la facture, sinon InvalidOperationException (une
+    /// majoration périmée est déjà effacée par RecalculerTotaux).
     /// </summary>
     public IReadOnlyList<PartLigneVente> PartsParLigne()
     {
         var majorations = MajorationChifa is { } m
             ? RegleMajorationChifa.RepartirParLigne(m, _lignes.Select(l => l.MontantOrganisme).ToList())
             : new decimal[_lignes.Count];
-        return _lignes.Select((l, i) => new PartLigneVente(l.MontantOrganisme, l.PrixUnitaire * l.Quantite - l.MontantOrganisme - l.Reduction,
-            majorations[i], l.Majorable20Chifa && l.MontantOrganisme > 0, l.Exclu10Chifa && l.MontantOrganisme > 0, l.AuDessusTarif, l.EcartTarif)).ToList();
+        if (MajorationChifa is { } calcul && majorations.Sum() != calcul.Montant)
+            throw new InvalidOperationException($"Majoration Chifa répartie ({majorations.Sum():N2}) différente de celle de la facture ({calcul.Montant:N2}).");
+        return _lignes.Select((l, i) =>
+        {
+            var rembourse = l.MontantOrganisme > 0;
+            var auDessus = rembourse && l.AuDessusTarif;
+            return new PartLigneVente(l.MontantOrganisme, l.PrixUnitaire * l.Quantite - l.MontantOrganisme - l.Reduction, majorations[i],
+                l.Majorable20Chifa && rembourse, l.Exclu10Chifa && rembourse, auDessus, auDessus ? l.EcartTarif : 0, auDessus && l.EcartAuPrixChifa);
+        }).ToList();
     }
 
     /// <summary>Écart Chifa payé par le patient (notre prix au-dessus du prix Chifa), toutes lignes.</summary>
@@ -302,6 +320,9 @@ public class Vente
 
     public void RecalculerTotaux()
     {
+        // Majoration et FAE Chifa calculés sur les parts de l'organisme d'avant : périmés dès que les totaux changent, effacés
+        // (AppliquerMajorationChifa est à rappeler une fois les parts fixées ; l'encaissement l'applique en dernier)
+        EffacerMajorationChifa();
         var brut = _lignes.Sum(l => l.PrixUnitaire * l.Quantite);
         if (ResteSaisi is { } reste && brut > 0)
         {

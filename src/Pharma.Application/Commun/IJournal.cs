@@ -41,7 +41,9 @@ public static class CategoriesJournal
             "taches_laissees_poste",
             // Revue : réglages qui portent un avant/après et n'apparaissaient que sous « Toutes les actions »
             "reseau_regle", "reseau_exception_regle", "saison_parametres", "saison_reglage", "saison_correction", "saison_correction_retiree",
-            "saison_coefficients", "taux_tva_ajoute", "taux_tva_modifie", "taux_tva_categorie", "parametre_fiscal", "motif_reglable"
+            "saison_coefficients", "taux_tva_ajoute", "taux_tva_modifie", "taux_tva_categorie", "parametre_fiscal", "motif_reglable",
+            // Tracodex Qarib (script 207)
+            "vitrine_horaires_modifies", "vitrine_fiche_modifiee", "vitrine_exception_ajoutee", "vitrine_exception_retiree", "vitrine_accord", "vitrine_retrait"
         ],
         ["autorisations"] = ["autorisation_code", "code_comptoir_bloque", "connexion_bloquee"]
     };

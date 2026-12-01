@@ -1732,19 +1732,33 @@
     private RenderFragment? PartsDeLaLigne(LignePanier l)
     {
         if (!OrganismeChifa || l.Part is not { } p) return null;
-        return @<span class="parts-ligne" data-champ="part_ligne" title="@TextePartLigne(p, OrganismeCode)"><span class="part-organisme">@OrganismeCode @Libelles.Dinars(p.PartOrganisme, 2)</span> · patient @Libelles.Dinars(p.PartPatient, 2)@if (p.Majoration > 0) { <span> · maj. +@Libelles.Dinars(p.Majoration, 2)</span> }@if (p.Majorable20) { <span class="note-chifa"> · majorable 20 %</span> }@if (p.Exclu10) { <span class="note-chifa"> · exclu de la 10 %</span> }@if (p.AuDessusTarif) { <span class="note-chifa ecart-tarif"> · écart au tarif de référence @Libelles.Dinars(p.EcartTarif, 2)</span> }</span>;
+        return @<span class="parts-ligne" data-champ="part_ligne" title="@TextePartLigne(p, OrganismeCode, apercu?.MajorationChifa?.Code)"><span class="part-organisme">@OrganismeCode @Libelles.Dinars(p.PartOrganisme, 2)</span> · patient @Libelles.Dinars(p.PartPatient, 2)@if (p.Majoration > 0) { <span> · maj. +@Libelles.Dinars(p.Majoration, 2)</span> }@if (p.Majorable20) { <span class="note-chifa"> · majorable 20 %</span> }@if (p.Exclu10) { <span class="note-chifa"> · exclu de la 10 %</span> }@if (p.AuDessusTarif) { <span class="note-chifa ecart-tarif"> · @LibelleEcart(p) @Libelles.Dinars(p.EcartTarif, 2)</span> }</span>;
     }
 
-    /// <summary>Texte complet de la part d'une ligne (info-bulle, et repli quand la ligne est coupée par « … »).</summary>
-    internal static string TextePartLigne(PartLigneDto p, string organisme) => string.Join(" · ", new[]
+    /// <summary>Note d'écart : au prix Chifa pour une ligne de volet (SHP compris), sinon au tarif de référence (hors SHP).</summary>
+    internal static string LibelleEcart(PartLigneDto p) => p.EcartAuPrixChifa ? "écart au prix Chifa" : "écart au tarif de référence";
+
+    /// <summary>
+    /// Texte complet de la part d'une ligne (info-bulle, et repli quand la ligne est coupée par « … ») ; la majoration de la ligne dit le
+    /// taux retenu pour la facture (codeMajoration : « dix » ou « local_20 »), en plus de la note « majorable 20 % » du produit.
+    /// </summary>
+    internal static string TextePartLigne(PartLigneDto p, string organisme, string? codeMajoration) => string.Join(" · ", new[]
     {
         $"{organisme} {Libelles.Dinars(p.PartOrganisme, 2)}",
         $"patient {Libelles.Dinars(p.PartPatient, 2)}",
-        p.Majoration > 0 ? $"majoration +{Libelles.Dinars(p.Majoration, 2)}" : null,
+        p.Majoration > 0 ? $"majoration {TauxRetenu(codeMajoration)}+{Libelles.Dinars(p.Majoration, 2)}" : null,
         p.Majorable20 ? "majorable 20 %" : null,
         p.Exclu10 ? "exclu de la 10 %" : null,
-        p.AuDessusTarif ? $"écart au tarif de référence {Libelles.Dinars(p.EcartTarif, 2)} (payé par le patient)" : null
+        p.AuDessusTarif ? $"{LibelleEcart(p)} {Libelles.Dinars(p.EcartTarif, 2)} (payé par le patient)" : null
     }.Where(t => t is not null));
+
+    /// <summary>Taux de la majoration retenue pour la facture, tel qu'écrit dans l'info-bulle ; vide si le code n'est pas connu.</summary>
+    internal static string TauxRetenu(string? codeMajoration) => codeMajoration switch
+    {
+        "dix" => "10 % retenue ",
+        "local_20" => "20 % retenue ",
+        _ => ""
+    };
 
     private sealed class LignePanier
     {
@@ -4130,6 +4144,9 @@
             // Part de chaque ligne en tiers payant (2026-12-01) : même ordre que les lignes envoyées
             for (var i = 0; i < avecLot.Count; i++) avecLot[i].Part = resultat.PartsLignes is { } pl && i < pl.Count ? pl[i] : null;
         }
+        // Recalcul en échec : aucune part ni réduction d'un calcul précédent ne reste affichée (jamais une part périmée)
+        if (resultat is null)
+            foreach (var l in lignes) (l.Part, l.Reduction) = (null, null);
         // Afficheur client : lignes du panier et part à payer par le patient
         Afficheur.Panier(lignes.Where(l => l.Envoyee).Select(l => (l.Nom, l.Quantite, l.Prix * l.Quantite)).ToList(), apercu?.PartPatient ?? 0);
         // Lot B : contrôle avant signature dans CHIFA-Officine (tiers payant CNAS ou CASNOS)

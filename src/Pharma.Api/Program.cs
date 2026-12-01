@@ -198,6 +198,8 @@ builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseauPoste>(sp =
 builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientReferentiels>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 // Pharmacies de garde (lot RSG) : même client, même certificat
 builder.Services.AddSingleton<Pharma.Application.Gardes.IClientGardes>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+// Tracodex Qarib (lot V1, script 207) : état de publication et charte relus au central, même client, même certificat
+builder.Services.AddSingleton<Pharma.Application.Vitrine.IClientVitrine>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddScoped<Pharma.Application.Synchronisation.ITelechargementReferentiel, Pharma.Api.Synchronisation.TelechargementReferentielHttp>();
 if (veille)
 {

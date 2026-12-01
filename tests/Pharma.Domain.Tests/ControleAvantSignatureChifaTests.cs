@@ -53,6 +53,14 @@ public class ControleAvantSignatureChifaTests
     }
 
     [Fact]
+    public void SHP_hors_tarif_de_reference_liste_I_vendue_au_tarif_sans_ecart()
+    {
+        // Liste I au tarif 100 : vendue 102,50 SHP compris, aucune note ; 103 : 0,50 au-dessus du tarif hors SHP
+        Assert.Empty(Seul(new LigneControleChifa(1, 1, 102.50m), P(1) with { Shp = 2.50m }).Differences);
+        Assert.Equal(ControleAvantSignatureChifa.AuDessusTarif, Assert.Single(Seul(new LigneControleChifa(1, 1, 103m), P(1) with { Shp = 2.50m }).Differences).Code);
+    }
+
+    [Fact]
     public void Lignes_d_un_meme_produit_regroupees_dans_l_ordre_du_panier_produit_inconnu_en_rouge()
     {
         var produits = new Dictionary<long, ProduitControleChifa> { [1] = P(1, stock: 4), [2] = P(2) };

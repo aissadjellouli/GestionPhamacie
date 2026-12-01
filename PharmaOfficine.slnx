@@ -21,6 +21,7 @@
     <File Path="docs/ecrans-central.md" />
     <File Path="docs/ged-protection-a-decider.md" />
     <File Path="docs/reste-a-faire-synthese.md" />
+    <File Path="docs/vitrine-exploitation.md" />
     <File Path="docs/charte-graphique.md" />
     <File Path="docs/comparaison-logiciels.md" />
     <File Path="docs/chifa.md" />
@@ -327,6 +328,7 @@
     <File Path="database/migration/204_nomenclature_cnas_liste_medicaments.sql" />
     <File Path="database/migration/205_cnas_algerie_absents_factures_a_valider.sql" />
     <File Path="database/migration/206_chifa_officine_factures_signees_lues.sql" />
+    <File Path="database/migration/207_vitrine_publique.sql" />
     <File Path="database/migration/retour/165_presence_postes_retour.sql" />
     <File Path="database/migration/retour/166_bascule_retrait_decision_retour.sql" />
     <File Path="database/migration/retour/167_postes_autorises_retour.sql" />
@@ -369,6 +371,7 @@
     <File Path="database/migration/retour/204_nomenclature_cnas_liste_medicaments_retour.sql" />
     <File Path="database/migration/retour/205_cnas_algerie_absents_factures_a_valider_retour.sql" />
     <File Path="database/migration/retour/206_chifa_officine_factures_signees_lues_retour.sql" />
+    <File Path="database/migration/retour/207_vitrine_publique_retour.sql" />
   </Folder>
   <Folder Name="/database/tests/">
     <File Path="database/tests/111_integrite_hachage_tests.sql" />
@@ -454,6 +457,7 @@
     <File Path="database/tests/203_chifa_majoration_fae_nomenclature_cnas_tests.sql" />
     <File Path="database/tests/205_cnas_algerie_absents_factures_a_valider_tests.sql" />
     <File Path="database/tests/206_chifa_officine_factures_signees_lues_tests.sql" />
+    <File Path="database/tests/207_vitrine_publique_tests.sql" />
     <File Path="database/tests/117_registre_renforce_tests.sql" />
     <File Path="database/tests/101b_suppression_num_facture_chifa_tests.sql" />
     <File Path="database/tests/rejeu_complet.ps1" />
@@ -718,6 +722,7 @@
     <Project Path="src/Pharma.Desktop/Pharma.Desktop.csproj" />
     <Project Path="src/Pharma.Cloud.Api/Pharma.Cloud.Api.csproj" />
     <Project Path="src/Pharma.Cloud.Web/Pharma.Cloud.Web.csproj" />
+    <Project Path="src/Pharma.Vitrine/Pharma.Vitrine.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Pharma.Domain.Tests/Pharma.Domain.Tests.csproj" />
@@ -727,6 +732,7 @@
     <Project Path="tests/Pharma.Cloud.Tests/Pharma.Cloud.Tests.csproj" />
     <Project Path="tests/Pharma.Cloud.Charge/Pharma.Cloud.Charge.csproj" />
     <Project Path="tests/Pharma.Cloud.Web.Tests/Pharma.Cloud.Web.Tests.csproj" />
+    <Project Path="tests/Pharma.Vitrine.Tests/Pharma.Vitrine.Tests.csproj" />
   </Folder>
   <Folder Name="/Documents/EXEMPLE/">
     <File Path="docs/EXEMPLE/WhatsApp Image 2025-11-27 at 12.41.09.jpeg" />

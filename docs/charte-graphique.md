@@ -34,6 +34,14 @@ long, zoom), seul ce bouton se coupe par « … » (complet en infobulle et pour
 chevauchement. Règle de vérification d'un changement d'en-tête : 1 366 × 768 et 1 536 × 890, clair et sombre, sans défilement, sans
 libellé tronqué, rectangles des éléments sans chevauchement.
 
+**En-tête des écrans du central** (`Pharma.Cloud.Web`, corrigé le 2026-12-01) : une ligne de 73 px (13 px en haut et en bas, liseré
+de 3 px) : logo et nom du logiciel, domaines (8 pour l'éditeur, 4 pour le titulaire), puis le bouton du compte « Nom ▾ ». Liens des
+domaines et bouton du compte de **44 px** de haut. Jusqu'à 1 700 px de large (dont 1 536 × 890 et 1 366 × 768), domaines resserrés
+(13 px, 5 px de marge) et écarts de 12 px. Quand la place manque : le nom du logiciel se coupe d'abord par « … » (150 px au moins), puis le
+nom du compte (bouton de 110 à 250 px) ; nom complet et identifiant au survol (`title`). Pas de menu « Plus » : toutes les entrées restent
+visibles. Mesuré à 1 536 × 890 et 1 366 × 768, clair et sombre, éditeur et titulaire, et avec un nom de compte de 44 caractères : 0 px de
+débordement de l'en-tête et de la page.
+
 - **Premier niveau : les écrans du quotidien** : Caisse, Stock, Achats, Alertes (avec le compteur des alertes urgentes).
 - **Groupes déroulants** : **Finances ▾** (Factures, Trésorerie, Dettes et créances, Chifa « à venir ») et **Pilotage ▾**
   (Rapports, Contrôle interne). Le groupe qui contient l'écran ouvert est souligné en ambre ; dans le menu ouvert, l'écran

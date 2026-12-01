@@ -329,7 +329,8 @@ public sealed class ProduitsControleChifaSql(NpgsqlDataSource db) : IProduitsCon
             SELECT p.id, p.nom_commercial, p.remboursable, p.tarif_reference, pc.code, COALESCE(n.present_liste, false),
                    NULLIF(trim(concat_ws(' ', n.nom_commercial, n.dosage, n.conditionnement)), ''),
                    (SELECT COALESCE(sum(lo.quantite_disponible), 0)::int FROM lot lo
-                    WHERE lo.produit_id = p.id AND NOT lo.bloque AND lo.quantite_disponible > 0 AND lo.date_peremption > $2)
+                    WHERE lo.produit_id = p.id AND NOT lo.bloque AND lo.quantite_disponible > 0 AND lo.date_peremption > $2),
+                   p.classe, p.liste_psychotrope
             FROM produit p
             LEFT JOIN v_produit_code_cnas pc ON pc.produit_id = p.id
             LEFT JOIN nomenclature_cnas n ON n.code = pc.code
@@ -341,7 +342,9 @@ public sealed class ProduitsControleChifaSql(NpgsqlDataSource db) : IProduitsCon
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
             liste.Add(new ProduitControleChifa(r.GetInt64(0), r.GetString(1), r.GetBoolean(2), r.IsDBNull(3) ? null : r.GetDecimal(3),
-                r.IsDBNull(4) ? null : r.GetString(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.GetString(6), r.GetInt32(7)));
+                r.IsDBNull(4) ? null : r.GetString(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.GetString(6), r.GetInt32(7),
+                // SHP par boîte (même règle que Produit.ShpParBoite) : hors tarif de référence (décision du titulaire du 2026-12-01)
+                Pharma.Domain.Achats.RegleShp.ParBoite(r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9))));
         return liste;
     }
 }

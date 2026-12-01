@@ -560,6 +560,11 @@ Rendu statique, aucun JavaScript nouveau.
   - **En-tête sur une ligne** (74 px) à toutes les largeurs : le compte devient un menu « Nom ▾ » (`details`, sans script) qui regroupe
     « Mot de passe », le choix de l'affichage et « Se déconnecter » (le formulaire `form-deconnexion` de la déconnexion après inactivité est
     gardé) ; sous 1 500 px de large, domaines resserrés et nom du logiciel coupé par « … » s'il manque de la place. — `Composants/Mise/MiseEnPage.razor`
+    **Corrigé le 2026-12-01 (soir)** : à 1 536 × 890, l'en-tête de l'éditeur (8 domaines) débordait de 65 px (bouton du compte sorti de
+    53 px à droite), le resserrement ne s'appliquant que sous 1 500 px. Désormais : domaines resserrés jusqu'à 1 700 px, marque
+    réductible à toutes les largeurs, nom du compte coupé par « … » en dernier recours (nom complet et identifiant au survol), liens et
+    bouton du compte de 44 px, en-tête de 73 px (voir docs/charte-graphique.md). Captures et mesures avant et après :
+    `C:\MesAtlassian\essai-v28-captures\2026-12-01-entete-central\`.
   - **Formulaires longs en fenêtre** (`Composants/Partages/FenetreFormulaire.razor`, adresse `?fenetre=…`, sans script ; « Fermer » ou Échap
     reviennent à l'écran sans la fenêtre ; la fenêtre se rouvre d'elle-même quand la saisie revient du serveur après un refus ou
     « Envoyer un code ») : décision d'un dossier réseau et d'une faute grave (bouton « Décider » sur la ligne à décider, la plus ancienne),

@@ -289,6 +289,7 @@ public static class DependencyInjection
         services.AddScoped<Application.Reseau.IReseauDepot, Reseau.ReseauSql>();
         services.AddScoped<Application.Reseau.IReseauExceptionsDepot, Reseau.ReseauExceptionsSql>();
         services.AddScoped<Application.Reseau.IJustificationsEquivalent, Reseau.JustificationsEquivalentSql>();
+        services.AddScoped<Application.Vitrine.IVitrineDepot, Vitrine.VitrineSql>();
         // Synchronisation, lot S6 : chargement complet (script 129)
         services.AddScoped<Application.Synchronisation.IChargementSyncDepot, Synchronisation.ChargementSyncSql>();
         // Synchronisation, lot S3 : supervision (bandeau, alertes) et purge de la file (script 140)

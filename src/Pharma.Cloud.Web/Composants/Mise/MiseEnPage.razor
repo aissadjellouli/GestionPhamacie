@@ -39,9 +39,9 @@
         @if (Session is not null)
         {
             @* En-tête sur une ligne à 1 366 px (2026-12-01) : le compte devient un menu (« Nom ▾ ») qui regroupe le mot de passe, l'affichage
-               et la déconnexion ; sans script (details/summary) *@
+               et la déconnexion ; sans script (details/summary). Nom coupé par « … » s'il manque de la place : complet au survol (2026-12-01) *@
             <details class="utilisateur menu-compte">
-                <summary title="@Session.Identifiant"><span class="nom-compte">@Session.Nom</span> <span aria-hidden="true">▾</span></summary>
+                <summary title="@($"{Session.Nom} · {Session.Identifiant}")"><span class="nom-compte">@Session.Nom</span> <span aria-hidden="true">▾</span></summary>
                 <div class="menu-panneau menu-droite">
                 @if (Ouverte)
                 {

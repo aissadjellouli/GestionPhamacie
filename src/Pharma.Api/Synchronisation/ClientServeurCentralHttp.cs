@@ -14,7 +14,7 @@ namespace Pharma.Api.Synchronisation;
 /// </summary>
 public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogger<ClientServeurCentralHttp> logger) : IClientServeurCentral, IClientChargementCentral,
     Pharma.Application.Reseau.IClientReseau, IClientReferentiels, Pharma.Application.Reseau.IClientReseauZone, Pharma.Application.Gardes.IClientGardes, Pharma.Application.Reseau.IClientReseauPoste,
-    Pharma.Application.Reseau.IClientReseauCascade
+    Pharma.Application.Reseau.IClientReseauCascade, Pharma.Application.Vitrine.IClientVitrine
 {
     private static readonly TimeSpan Delai = TimeSpan.FromSeconds(60);
     private readonly SemaphoreSlim verrou = new(1, 1);
@@ -310,6 +310,23 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
         return new Pharma.Application.Gardes.EtatGardes(
             (r.Jour ?? []).Select(g => new Pharma.Application.Gardes.GardeJour(g.Nom, g.Adresse, g.Telephone, g.Type, g.ZoneNiveau, Utc(g.Debut), Utc(g.Fin), g.Moi)).ToList(),
             (r.Mes ?? []).Select(g => new Pharma.Application.Gardes.GardeMienne(g.Type, g.ZoneNiveau, Utc(g.Debut), Utc(g.Fin), g.Confirmee)).ToList());
+    }
+
+    /// <summary>Tracodex Qarib (lot C2) : charte de publication dans la langue demandée (GET /api/v1/vitrine/charte), version, texte, empreinte.</summary>
+    public async Task<Pharma.Application.Vitrine.CharteVitrine> CharteAsync(string adresse, string langue, CancellationToken ct = default)
+    {
+        var r = await LireGetAsync<CharteVitrineCentralDto>(adresse, "api/v1/vitrine/charte?langue=" + Uri.EscapeDataString(langue), ct)
+                ?? throw new ServeurCentralException("réponse du serveur central vide (charte Tracodex Qarib)");
+        return new Pharma.Application.Vitrine.CharteVitrine(r.Version, langue, r.Texte, r.Empreinte);
+    }
+
+    /// <summary>Tracodex Qarib (lot C2) : état de publication de l'officine du certificat (GET /api/v1/vitrine/etat), en lecture seule.</summary>
+    public async Task<Pharma.Application.Vitrine.EtatVitrineCentral> EtatAsync(string adresse, CancellationToken ct = default)
+    {
+        var r = await LireGetAsync<EtatVitrineCentralDto>(adresse, "api/v1/vitrine/etat", ct)
+                ?? throw new ServeurCentralException("réponse du serveur central vide (état Tracodex Qarib)");
+        return new Pharma.Application.Vitrine.EtatVitrineCentral(r.ServiceOuvert, r.Publiee, r.Motif, r.CharteVersionExigee, r.PublieeDepuis?.UtcDateTime,
+            r.DernierEnvoi?.UtcDateTime);
     }
 
     private static Pharma.Application.Reseau.EtatConfirmationGroupe VersEtat(EtatConfirmationGroupeDto e) =>

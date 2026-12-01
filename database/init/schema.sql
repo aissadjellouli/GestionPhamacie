@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 206 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 207 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 206 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 207 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -6105,6 +6105,63 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+
+--
+-- Name: vitrine_exception_saisie(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.vitrine_exception_saisie() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF TG_OP = 'INSERT' OR NEW.du IS DISTINCT FROM OLD.du OR NEW.au IS DISTINCT FROM OLD.au THEN
+        IF NEW.au < current_date - 1 THEN
+            RAISE EXCEPTION 'Tracodex Qarib : une exception terminée avant hier ne se saisit pas.' USING ERRCODE = 'P0001';
+        END IF;
+    END IF;
+    RETURN NEW;
+END $$;
+
+
+--
+-- Name: vitrine_plages_valides(smallint[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.vitrine_plages_valides(p smallint[]) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$
+    SELECT p IS NOT NULL AND array_ndims(p) = 1 AND cardinality(p) IN (2, 4, 6) AND array_position(p, NULL) IS NULL
+       AND NOT EXISTS (SELECT 1 FROM generate_subscripts(p, 1) AS i
+                       WHERE i % 2 = 1 AND (p[i] < 0 OR p[i] > 1439 OR p[i + 1] > 1440 OR p[i + 1] <= p[i]
+                                            OR (i > 1 AND p[i] < p[i - 1])))
+$$;
+
+
+--
+-- Name: FUNCTION vitrine_plages_valides(p smallint[]); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.vitrine_plages_valides(p smallint[]) IS 'Tracodex Qarib (script 207) : plages d''une exception valides (1 à 3 paires début/fin en minutes, 0 à 1440, croissantes, sans chevauchement)';
+
+
+--
+-- Name: vitrine_publication_accord_titulaire(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.vitrine_publication_accord_titulaire() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    -- Auteur absent : refusé par la contrainte ck_vitrine_publication_accord
+    IF NEW.accord AND NEW.accord_par IS NOT NULL AND (TG_OP = 'INSERT' OR NOT OLD.accord OR NEW.accord_par IS DISTINCT FROM OLD.accord_par
+                       OR NEW.charte_version IS DISTINCT FROM OLD.charte_version OR NEW.accord_le IS DISTINCT FROM OLD.accord_le) THEN
+        IF NOT EXISTS (SELECT 1 FROM utilisateur u JOIN role r ON r.id = u.role_id WHERE u.id = NEW.accord_par AND u.actif AND r.systeme) THEN
+            RAISE EXCEPTION 'Tracodex Qarib : l''accord de publication est donné par le pharmacien titulaire seulement.' USING ERRCODE = 'P0001';
+        END IF;
+    END IF;
+    RETURN NEW;
+END $$;
 
 
 --
@@ -15734,6 +15791,166 @@ ALTER TABLE public.versement_bordereau ALTER COLUMN id ADD GENERATED ALWAYS AS I
 
 
 --
+-- Name: vitrine_exception; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.vitrine_exception (
+    id bigint NOT NULL,
+    du date NOT NULL,
+    au date NOT NULL,
+    nature text NOT NULL,
+    plages smallint[],
+    note text,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    cree_par bigint NOT NULL,
+    officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    CONSTRAINT ck_vitrine_exception_nature CHECK ((((nature = 'fermee'::text) AND (plages IS NULL)) OR ((nature = 'horaires'::text) AND public.vitrine_plages_valides(plages)))),
+    CONSTRAINT ck_vitrine_exception_note CHECK (((note IS NULL) OR ((char_length(btrim(note)) >= 1) AND (char_length(btrim(note)) <= 200)))),
+    CONSTRAINT ck_vitrine_exception_periode CHECK (((au >= du) AND ((au - du) <= 60)))
+);
+
+
+--
+-- Name: TABLE vitrine_exception; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.vitrine_exception IS 'Tracodex Qarib (script 207) : fermetures exceptionnelles et horaires particuliers du … au … (60 jours au plus, sans recouvrement) ; copiée au serveur central SAUF la note locale';
+
+
+--
+-- Name: COLUMN vitrine_exception.plages; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vitrine_exception.plages IS 'Pour « horaires » : paires début/fin en minutes (1 à 3 paires) ; vide pour « fermee »';
+
+
+--
+-- Name: COLUMN vitrine_exception.note; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vitrine_exception.note IS 'Motif local facultatif (1 à 200 caractères), jamais envoyé au serveur central ni publié (sync_table.colonnes_exclues)';
+
+
+--
+-- Name: vitrine_exception_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.vitrine_exception ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.vitrine_exception_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: vitrine_horaire; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.vitrine_horaire (
+    jour smallint NOT NULL,
+    plage smallint NOT NULL,
+    debut_min smallint NOT NULL,
+    fin_min smallint NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    modifie_par bigint,
+    officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    CONSTRAINT ck_vitrine_horaire_jour CHECK (((jour >= 1) AND (jour <= 7))),
+    CONSTRAINT ck_vitrine_horaire_minutes CHECK ((((debut_min >= 0) AND (debut_min <= 1439)) AND ((fin_min >= 1) AND (fin_min <= 1440)) AND (fin_min > debut_min))),
+    CONSTRAINT ck_vitrine_horaire_plage CHECK (((plage >= 1) AND (plage <= 3)))
+);
+
+
+--
+-- Name: TABLE vitrine_horaire; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.vitrine_horaire IS 'Tracodex Qarib (script 207) : horaires publics de la semaine type, 1 à 3 plages par jour (jour ISO 1 = lundi … 7 = dimanche), minutes depuis minuit à l''heure d''Algérie ; jour absent = fermé ; copiée au serveur central';
+
+
+--
+-- Name: COLUMN vitrine_horaire.fin_min; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vitrine_horaire.fin_min IS 'Fin de la plage en minutes (1 à 1440 ; 1440 = minuit) ; une ouverture après minuit se saisit sur le jour suivant';
+
+
+--
+-- Name: vitrine_publication; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.vitrine_publication (
+    id integer DEFAULT 1 NOT NULL,
+    nom_public text,
+    adresse_publique text,
+    telephone_1 text,
+    telephone_2 text,
+    feries text DEFAULT 'ferme'::text NOT NULL,
+    accord boolean DEFAULT false NOT NULL,
+    charte_version integer,
+    charte_empreinte text,
+    accord_le timestamp with time zone,
+    accord_par bigint,
+    retrait_le timestamp with time zone,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    modifie_par bigint,
+    officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    CONSTRAINT ck_vitrine_publication_accord CHECK (((NOT accord) OR ((charte_version IS NOT NULL) AND (charte_empreinte IS NOT NULL) AND (accord_le IS NOT NULL) AND (accord_par IS NOT NULL) AND (telephone_1 IS NOT NULL) AND (nom_public IS NOT NULL) AND (adresse_publique IS NOT NULL)))),
+    CONSTRAINT ck_vitrine_publication_adresse CHECK (((adresse_publique IS NULL) OR (((char_length(adresse_publique) >= 1) AND (char_length(adresse_publique) <= 300)) AND (adresse_publique = btrim(regexp_replace(adresse_publique, '\s+'::text, ' '::text, 'g'::text))) AND (adresse_publique !~ '[<>[:cntrl:]]'::text)))),
+    CONSTRAINT ck_vitrine_publication_charte CHECK ((((charte_version IS NULL) OR (charte_version >= 1)) AND ((charte_empreinte IS NULL) OR (charte_empreinte ~ '^[0-9a-f]{64}$'::text)))),
+    CONSTRAINT ck_vitrine_publication_feries CHECK ((feries = ANY (ARRAY['ferme'::text, 'normal'::text]))),
+    CONSTRAINT ck_vitrine_publication_id CHECK ((id = 1)),
+    CONSTRAINT ck_vitrine_publication_nom CHECK (((nom_public IS NULL) OR (((char_length(nom_public) >= 2) AND (char_length(nom_public) <= 120)) AND (nom_public = btrim(regexp_replace(nom_public, '\s+'::text, ' '::text, 'g'::text))) AND (nom_public !~ '[<>[:cntrl:]]'::text)))),
+    CONSTRAINT ck_vitrine_publication_telephone_1 CHECK (((telephone_1 IS NULL) OR (telephone_1 ~ '^0[0-9]{8,9}$'::text))),
+    CONSTRAINT ck_vitrine_publication_telephone_2 CHECK (((telephone_2 IS NULL) OR (telephone_2 ~ '^0[0-9]{8,9}$'::text)))
+);
+
+
+--
+-- Name: TABLE vitrine_publication; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.vitrine_publication IS 'Tracodex Qarib (script 207) : fiche publique de l''officine, règle des jours fériés, accord du titulaire (charte lue) et dernier retrait ; une ligne, copiée au serveur central';
+
+
+--
+-- Name: COLUMN vitrine_publication.nom_public; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vitrine_publication.nom_public IS 'Nom affiché au public (2 à 120 caractères, une ligne, sans balise) ; proposé depuis l''identité de la pharmacie, modifiable';
+
+
+--
+-- Name: COLUMN vitrine_publication.telephone_1; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vitrine_publication.telephone_1 IS 'Téléphone public obligatoire pour publier : chiffres seuls, 9 ou 10 chiffres commençant par 0';
+
+
+--
+-- Name: COLUMN vitrine_publication.feries; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vitrine_publication.feries IS 'Jours fériés (liste tenue par l''éditeur au central) : ferme = fermée, normal = horaires de la semaine type';
+
+
+--
+-- Name: COLUMN vitrine_publication.charte_empreinte; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vitrine_publication.charte_empreinte IS 'SHA-256 (hexadécimal) du texte de la charte affiché au titulaire au moment de l''accord';
+
+
+--
+-- Name: COLUMN vitrine_publication.accord_par; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vitrine_publication.accord_par IS 'Pharmacien titulaire (rôle système) qui a donné l''accord : contrôlé par l''application et par le déclencheur trg_vitrine_publication_accord';
+
+
+--
 -- Name: wilaya; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -16428,6 +16645,22 @@ ALTER TABLE ONLY public.emplacement
 
 ALTER TABLE ONLY public.evenement_caisse
     ADD CONSTRAINT evenement_caisse_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: vitrine_exception ex_vitrine_exception_recouvrement; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vitrine_exception
+    ADD CONSTRAINT ex_vitrine_exception_recouvrement EXCLUDE USING gist (daterange(du, au, '[]'::text) WITH &&);
+
+
+--
+-- Name: vitrine_horaire ex_vitrine_horaire_chevauchement; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vitrine_horaire
+    ADD CONSTRAINT ex_vitrine_horaire_chevauchement EXCLUDE USING gist (int4range(((jour * 1441) + debut_min), ((jour * 1441) + fin_min)) WITH &&) DEFERRABLE INITIALLY DEFERRED;
 
 
 --
@@ -17676,6 +17909,30 @@ ALTER TABLE ONLY public.verification_serialisation
 
 ALTER TABLE ONLY public.versement_bordereau
     ADD CONSTRAINT versement_bordereau_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: vitrine_exception vitrine_exception_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vitrine_exception
+    ADD CONSTRAINT vitrine_exception_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: vitrine_horaire vitrine_horaire_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vitrine_horaire
+    ADD CONSTRAINT vitrine_horaire_pkey PRIMARY KEY (jour, plage);
+
+
+--
+-- Name: vitrine_publication vitrine_publication_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vitrine_publication
+    ADD CONSTRAINT vitrine_publication_pkey PRIMARY KEY (id);
 
 
 --
@@ -19018,6 +19275,41 @@ CREATE INDEX ix_vente_remis_a_patient ON public.vente USING btree (remis_a_patie
 
 
 --
+-- Name: ix_vitrine_exception_au; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_vitrine_exception_au ON public.vitrine_exception USING btree (au, du);
+
+
+--
+-- Name: ix_vitrine_exception_cree_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_vitrine_exception_cree_par ON public.vitrine_exception USING btree (cree_par);
+
+
+--
+-- Name: ix_vitrine_horaire_modifie_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_vitrine_horaire_modifie_par ON public.vitrine_horaire USING btree (modifie_par) WHERE (modifie_par IS NOT NULL);
+
+
+--
+-- Name: ix_vitrine_publication_accord_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_vitrine_publication_accord_par ON public.vitrine_publication USING btree (accord_par) WHERE (accord_par IS NOT NULL);
+
+
+--
+-- Name: ix_vitrine_publication_modifie_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_vitrine_publication_modifie_par ON public.vitrine_publication USING btree (modifie_par) WHERE (modifie_par IS NOT NULL);
+
+
+--
 -- Name: uq_remise_auto_modele_cle; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20214,6 +20506,20 @@ CREATE TRIGGER trg_verification_integrite_immuable BEFORE DELETE OR UPDATE ON pu
 --
 
 CREATE TRIGGER trg_verification_integrite_non_vidable BEFORE TRUNCATE ON public.verification_integrite FOR EACH STATEMENT EXECUTE FUNCTION public.integrite_interdire_modification_trace();
+
+
+--
+-- Name: vitrine_exception trg_vitrine_exception_saisie; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_vitrine_exception_saisie BEFORE INSERT OR UPDATE ON public.vitrine_exception FOR EACH ROW EXECUTE FUNCTION public.vitrine_exception_saisie();
+
+
+--
+-- Name: vitrine_publication trg_vitrine_publication_accord; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_vitrine_publication_accord BEFORE INSERT OR UPDATE ON public.vitrine_publication FOR EACH ROW EXECUTE FUNCTION public.vitrine_publication_accord_titulaire();
 
 
 --
@@ -21492,6 +21798,38 @@ ALTER TABLE ONLY public.vente
 
 ALTER TABLE ONLY public.vente
     ADD CONSTRAINT fk_vente_remis_a_patient FOREIGN KEY (remis_a_patient_id) REFERENCES public.patient(id) ON DELETE SET NULL;
+
+
+--
+-- Name: vitrine_exception fk_vitrine_exception_cree_par; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vitrine_exception
+    ADD CONSTRAINT fk_vitrine_exception_cree_par FOREIGN KEY (cree_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: vitrine_horaire fk_vitrine_horaire_modifie_par; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vitrine_horaire
+    ADD CONSTRAINT fk_vitrine_horaire_modifie_par FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: vitrine_publication fk_vitrine_publication_accord_par; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vitrine_publication
+    ADD CONSTRAINT fk_vitrine_publication_accord_par FOREIGN KEY (accord_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: vitrine_publication fk_vitrine_publication_modifie_par; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vitrine_publication
+    ADD CONSTRAINT fk_vitrine_publication_modifie_par FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
 
 
 --

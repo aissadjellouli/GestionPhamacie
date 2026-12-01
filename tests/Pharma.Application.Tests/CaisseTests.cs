@@ -66,6 +66,9 @@ internal sealed class CatalogueEnMemoire : IPreparationVente
     /// <summary>Lot de plus pour un essai (ex. même produit servi sur deux lots à prix différents).</summary>
     public CatalogueEnMemoire AvecLot(Lot lot) { lots[lot.Id] = lot; return this; }
 
+    /// <summary>Produit de plus pour un essai (ex. bandelettes exclues de la 10 %, produit vendu au-dessus du tarif).</summary>
+    public CatalogueEnMemoire AvecProduit(Produit produit) { produits[produit.Id] = produit; return this; }
+
     public Task<IReadOnlyDictionary<long, Produit>> ProduitsAsync(IEnumerable<long> ids, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyDictionary<long, Produit>>(produits.Where(p => ids.Contains(p.Key)).ToDictionary());
     public Task<IReadOnlyDictionary<long, Lot>> LotsAsync(IEnumerable<long> ids, CancellationToken ct = default) =>

@@ -52,7 +52,9 @@ public static class RegleMajorationChifa
 
     /// <summary>
     /// La 10 % est possible : au moins une ligne remboursée hors produits exclus, et aucune ligne remboursée au-dessus du tarif de
-    /// référence (condition nécessaire constatée ; le reste du critère CNAS n'est pas connu : choix du vendeur).
+    /// référence (condition nécessaire constatée ; le reste du critère CNAS n'est pas connu : choix du vendeur). « Au-dessus » se lit
+    /// sur <see cref="LigneVente.AuDessusTarif"/> : prix hors SHP comparé au tarif de référence (SHP hors tarif de référence, décision
+    /// du titulaire du 2026-12-01), prix complet comparé au prix Chifa pour une ligne de volet.
     /// </summary>
     public static bool DixPossible(IReadOnlyCollection<LigneMajorationChifa> lignes) =>
         lignes.Any(l => l.PartOrganisme > 0 && !l.Exclu10) && !lignes.Any(l => l.PartOrganisme > 0 && l.AuDessusTarif);
@@ -116,7 +118,10 @@ public static class RegleMajorationChifa
         }
         var centimes = (int)Math.Round((calcul.Montant - montants.Sum()) * 100m);
         var ordre = dansBase.OrderByDescending(i => exacts[i] - montants[i]).ThenBy(i => i).ToList();
-        for (var k = 0; k < centimes && ordre.Count > 0; k++) montants[ordre[k % ordre.Count]] += 0.01m;
+        // Au plus un centime par ligne de la base : un écart hors de ces bornes trahit un calcul incohérent (jamais réparti en silence)
+        if (centimes < 0 || centimes > ordre.Count)
+            throw new InvalidOperationException($"Majoration 10 % : {centimes} centime(s) à répartir sur {ordre.Count} ligne(s), calcul incohérent.");
+        for (var k = 0; k < centimes; k++) montants[ordre[k]] += 0.01m;
         return montants;
     }
 

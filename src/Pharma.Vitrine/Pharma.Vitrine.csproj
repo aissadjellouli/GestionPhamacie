@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Service vitrine « Tracodex Qarib » (plan P0, lot S1) : reçoit l'instantané signé poussé par le central sur un port d'ingestion
+       privé (TLS + certificat client épinglé) et sert l'API publique en lecture seule. Aucune base, aucun secret qui ouvre autre chose
+       qu'elle-même : seulement les clés PUBLIQUES de signature et l'empreinte du certificat client du central. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Pharma.Vitrine</RootNamespace>
+    <AssemblyName>Pharma.Vitrine</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Pharma.Shared\Pharma.Shared.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pharma.Vitrine.Tests" />
+  </ItemGroup>
+</Project>

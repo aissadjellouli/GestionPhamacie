@@ -381,6 +381,18 @@ public static class DependencyInjection
         services.AddScoped<Gardes.ActualiserGardes>();
         services.AddScoped<Gardes.ConsulterGardes>();
         services.AddScoped<Gardes.RappelsGarde>();
+        // Tracodex Qarib (vitrine publique, lot V1, script 207) : horaires, exceptions, fiche, accord ; état et charte relus au central
+        services.AddSingleton<Vitrine.MemoireEtatVitrine>();
+        services.AddScoped<Vitrine.ConsulterVitrine>();
+        services.AddScoped<Vitrine.EnregistrerHorairesVitrine>();
+        services.AddScoped<Vitrine.EnregistrerFicheVitrine>();
+        services.AddScoped<Vitrine.ListerExceptionsVitrine>();
+        services.AddScoped<Vitrine.AjouterExceptionVitrine>();
+        services.AddScoped<Vitrine.RetirerExceptionVitrine>();
+        services.AddScoped<Vitrine.LireCharteVitrine>();
+        services.AddScoped<Vitrine.ConsulterEtatVitrine>();
+        services.AddScoped<Vitrine.DonnerAccordVitrine>();
+        services.AddScoped<Vitrine.RetirerAccordVitrine>();
         // Synchronisation, lot S6 : chargement complet (activation, demande, réactivation, lots manquants)
         services.AddSingleton<Synchronisation.SuiviChargementSync>();
         services.AddScoped<Synchronisation.ChargementCompletSync>();

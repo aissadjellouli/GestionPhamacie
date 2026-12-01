@@ -115,4 +115,90 @@ public class RepartitionParLigneChifaTests
         Assert.Equal(0m, parts[3].PartOrganisme);
         Assert.Equal(405m, parts[3].PartPatient);   // 450 - 10 %
     }
+
+    private static readonly DateOnly Jour = new(2026, 12, 1);
+    private static Lot LotDe(long id, long produit) => new() { Id = id, ProduitId = produit, NumeroLot = $"L{id}", DatePeremption = Jour.AddYears(1), QuantiteDisponible = 10 };
+
+    [Fact]
+    public void SHP_hors_tarif_de_reference_liste_I_vendue_au_tarif_sans_ecart_et_dix_possible()
+    {
+        // Liste I : SHP 2,50 DA par boîte ; PPA 350 = tarif 350, vendu 352,50 SHP compris : pas au-dessus du tarif
+        var listeI = new Produit { Id = 1, NomCommercial = "Liste I fictif", PrixPublic = 350, Remboursable = true, TarifReference = 350, Classe = ClasseReglementaire.ListeI };
+        var v = new Vente { Type = TypeVente.TiersPayant, OrganismeId = 1, TauxTiersPayant = 80, PatientId = 1 };
+        var ligne = v.AjouterProduit(listeI, LotDe(11, 1), 2, Jour);
+        Assert.Equal(352.50m, ligne.PrixUnitaire);
+        Assert.False(ligne.AuDessusTarif);
+        Assert.Equal(0m, ligne.EcartTarif);
+        Assert.Equal(560m, ligne.MontantOrganisme);   // 350 × 2 × 80 %
+        var lignes = new[] { new LigneMajorationChifa(ligne.MontantOrganisme, false, false, ligne.AuDessusTarif) };
+        Assert.True(RegleMajorationChifa.DixPossible(lignes));
+        v.AppliquerMajorationChifa([(false, false)], dixDemandee: true, fae: 5);
+        Assert.Equal((RegleMajorationChifa.CodeDix, 56m), (v.MajorationChifa!.Code, v.MajorationChifa.Montant));
+        var part = Assert.Single(v.PartsParLigne());
+        Assert.False(part.AuDessusTarif);
+        Assert.Equal(0m, part.EcartTarif);
+    }
+
+    [Fact]
+    public void SHP_hors_tarif_ecart_mesure_hors_SHP_et_dix_impossible()
+    {
+        // PPA 360 au-dessus du tarif 350 : écart 10 par boîte (et non 12,50 avec le SHP)
+        var listeI = new Produit { Id = 1, NomCommercial = "Liste I fictif", PrixPublic = 360, Remboursable = true, TarifReference = 350, Classe = ClasseReglementaire.ListeI };
+        var v = new Vente { Type = TypeVente.TiersPayant, OrganismeId = 1, TauxTiersPayant = 80, PatientId = 1 };
+        var ligne = v.AjouterProduit(listeI, LotDe(11, 1), 2, Jour);
+        Assert.True(ligne.AuDessusTarif);
+        Assert.Equal(20m, ligne.EcartTarif);
+        Assert.Throws<Pharma.Domain.Commun.RegleMetierException>(() => v.AppliquerMajorationChifa([(false, false)], dixDemandee: true, fae: 5));
+        var part = Assert.Single(v.PartsParLigne());
+        Assert.Equal((true, 20m, false), (part.AuDessusTarif, part.EcartTarif, part.EcartAuPrixChifa));
+    }
+
+    [Fact]
+    public void Ligne_de_volet_ecart_au_prix_Chifa_SHP_compris()
+    {
+        // Volet : prix Chifa 350 ; notre prix 352,50 gardé (SHP compris) : écart au prix Chifa de 2,50 par boîte
+        var listeI = new Produit { Id = 1, NomCommercial = "Liste I fictif", PrixPublic = 350, Remboursable = true, TarifReference = 350, Classe = ClasseReglementaire.ListeI };
+        var v = new Vente { Type = TypeVente.TiersPayant, OrganismeId = 1, TauxTiersPayant = 80, PatientId = 1 };
+        var ligne = v.AjouterProduit(listeI, LotDe(11, 1), 2, Jour);
+        v.AppliquerVoletChifa(ligne, 350m, 352.50m, EcartPrixChifa.Garde);
+        Assert.True(ligne.AuDessusTarif);
+        Assert.Equal(5m, ligne.EcartTarif);
+        var part = Assert.Single(v.PartsParLigne());
+        Assert.Equal((true, 5m, true), (part.AuDessusTarif, part.EcartTarif, part.EcartAuPrixChifa));
+    }
+
+    [Fact]
+    public void Note_d_ecart_seulement_sur_une_ligne_remboursee()
+    {
+        // Taux 0 : part de l'organisme nulle, aucune note d'écart même au-dessus du tarif
+        var produit = new Produit { Id = 1, NomCommercial = "Produit fictif", PrixPublic = 400, Remboursable = true, TarifReference = 350 };
+        var v = new Vente { Type = TypeVente.TiersPayant, OrganismeId = 1, TauxTiersPayant = 0, PatientId = 1 };
+        Assert.True(v.AjouterProduit(produit, LotDe(11, 1), 1, Jour).AuDessusTarif);
+        var part = Assert.Single(v.PartsParLigne());
+        Assert.Equal((0m, false, 0m), (part.PartOrganisme, part.AuDessusTarif, part.EcartTarif));
+    }
+
+    [Fact]
+    public void Majoration_effacee_des_que_les_totaux_changent()
+    {
+        var produit = new Produit { Id = 1, NomCommercial = "Produit fictif", PrixPublic = 350, Remboursable = true, TarifReference = 350 };
+        var v = new Vente { Type = TypeVente.TiersPayant, OrganismeId = 1, TauxTiersPayant = 80, PatientId = 1 };
+        v.AjouterProduit(produit, LotDe(11, 1), 2, Jour);
+        v.AppliquerMajorationChifa([(true, false)], dixDemandee: false, fae: 5);
+        Assert.Equal(112m, v.MajorationChifa!.Montant);
+        v.SaisirResteACharge(100);   // parts de l'organisme changées : la majoration calculée avant est périmée
+        Assert.Null(v.MajorationChifa);
+        Assert.Equal(0m, v.FaeChifa);
+        Assert.False(v.Lignes[0].DansMajorationChifa || v.Lignes[0].Majorable20Chifa);
+        Assert.Equal(0m, Assert.Single(v.PartsParLigne()).Majoration);
+    }
+
+    [Theory]
+    [InlineData(5)]      // 400 centimes à répartir sur une ligne
+    [InlineData(0.5)]    // centimes négatifs
+    public void Repartition_incoherente_refusee(decimal montant)
+    {
+        var calcul = new MajorationChifaCalculee(RegleMajorationChifa.CodeDix, 10m, false, montant, 0, montant, true, null, [true]);
+        Assert.Throws<InvalidOperationException>(() => RegleMajorationChifa.RepartirParLigne(calcul, [10m]));
+    }
 }
