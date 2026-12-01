@@ -146,7 +146,7 @@ public class RegistreTests
 
     private static CommandeVente Commande(long produit, long lot, PorteurOrdonnance? porteur) =>
         new([new LigneCommande(produit, lot, 1)], false, null, null, PatientId: 3,
-            new OrdonnanceSaisie(1, Jour, "ORD-1", Porteur: porteur, DureeTraitementJours: 30), 0, ModePaiement.Especes, 100_000m);
+            new OrdonnanceSaisie(1, Jour, "ORD-1", "0123456789abcdef0123456789abcdef.jpg", Porteur: porteur, DureeTraitementJours: 30), 0, ModePaiement.Especes, 100_000m);
 
     [Fact]
     public async Task Porteur_complet_transmis_au_registre()

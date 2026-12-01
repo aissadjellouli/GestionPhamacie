@@ -82,12 +82,12 @@ public class ControleFinDroitsTests
     }
 
     [Fact]
-    public async Task Encaissement_a_credit_CNAS_droits_expires_non_bloque_et_journalise()
+    public async Task Encaissement_a_credit_CNAS_droits_expires_valide_par_un_ayant_droit_et_journalise()
     {
         var ventes = new VentesEspion();
         var journal = new JournalEspion();
         var cas = new Encaisser(new CatalogueEnMemoire(), Patient(CatalogueEnMemoire.Aujourdhui.AddDays(-1)), ventes, new SessionsEnMemoire(),
-            new DroitsFactices("caisse.vendre", "credit.accorder", "credit.depasser_plafond"), new HorlogeFixe(CatalogueEnMemoire.Aujourdhui),
+            new DroitsFactices("caisse.vendre", "credit.accorder", "credit.depasser_plafond", "caisse.vendre_sans_ordonnance"), new HorlogeFixe(CatalogueEnMemoire.Aujourdhui),
             new ScansEnMemoire(), journal: journal, voletsChifa: new VoletsChifaEnMemoire());
         await cas.ExecuterAsync(new CommandeVente([new LigneCommande(2, 20, 1)], true, 1, 80, 12,
             new OrdonnanceSaisie(1, CatalogueEnMemoire.Aujourdhui, null), 0, ModePaiement.Credit, null, MotifSansVoletCode: "carte_absente"), 5, "Caisse 1");

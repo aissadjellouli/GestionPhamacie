@@ -117,11 +117,11 @@ public static class FamillePatient
 }
 
 /// <summary>Médecin prescripteur ; coordonnées facultatives (script 082).</summary>
-/// <remarks>Wilaya : code de wilaya d'exercice (01 à 69, scripts 118 et 125), facultatif.</remarks>
+/// <remarks>Wilaya : code de wilaya d'exercice (01 à 69, scripts 118 et 125) ; obligatoire à la création et à la modification (2026-12-01), absente des anciennes fiches.</remarks>
 public sealed record Medecin(long Id, string Nom, string? Specialite, string? Telephone = null, string? Adresse = null, string? Email = null,
     string? NumeroOrdre = null, string? CodeCnas = null, string? Wilaya = null);
 
-/// <summary>Saisie d'un médecin (création ou correction) : le nom seul est obligatoire.</summary>
+/// <summary>Saisie d'un médecin (création ou correction) : le nom et la wilaya d'exercice sont obligatoires (décision du titulaire, 2026-12-01).</summary>
 public sealed record SaisieMedecin(string? Nom, string? Specialite, string? Telephone = null, string? Adresse = null, string? Email = null,
     string? NumeroOrdre = null, string? CodeCnas = null, string? Wilaya = null)
 {
@@ -141,8 +141,9 @@ public sealed record SaisieMedecin(string? Nom, string? Specialite, string? Tele
         if (ordre?.Length > NumeroOrdreMax) throw new RegleMetierException($"N° d’ordre : {NumeroOrdreMax} caractères au plus.", "numero_ordre");
         var cnas = Net(CodeCnas);
         if (cnas?.Length > NumeroOrdreMax) throw new RegleMetierException($"Code CNAS : {NumeroOrdreMax} caractères au plus.", "code_cnas");
-        return new Medecin(id, nom, specialite, Contacts.RegleContact.Telephone(Telephone), adresse, Contacts.RegleContact.Email(Email), ordre, cnas,
-            Psychotropes.RegleWilaya.Normaliser(Wilaya, "wilaya_medecin"));
+        var wilaya = Psychotropes.RegleWilaya.Normaliser(Wilaya, "wilaya_medecin")
+            ?? throw new RegleMetierException("La wilaya d’exercice du médecin est obligatoire.", "wilaya_medecin");
+        return new Medecin(id, nom, specialite, Contacts.RegleContact.Telephone(Telephone), adresse, Contacts.RegleContact.Email(Email), ordre, cnas, wilaya);
     }
 
     private static string? Net(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

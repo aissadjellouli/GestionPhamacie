@@ -174,7 +174,8 @@ public sealed record CommandeVenteDto(
     ValidationBlocageDto? Blocage = null, string? VoletChifa = null, bool RemiseAdditionnee = false, Guid? CleEncaissement = null,
     IReadOnlyList<ChoixPrixChifaDto>? ChoixChifa = null, bool FactureeParChifa = false, string? NumeroFactureChifa = null,
     PersonneVenteDto? RemisA = null, PersonneVenteDto? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
-    decimal MontantAvoir = 0, long? RepriseAttenteId = null, bool Majoration10 = false, long? SaisieChifaParId = null);
+    decimal MontantAvoir = 0, long? RepriseAttenteId = null, bool Majoration10 = false, long? SaisieChifaParId = null,
+    DateOnly? FinDroit = null);
 
 /// <summary>
 /// Majoration et FAE Chifa calculés (script 203) : type retenu (local_20, dix, aucune) et libellé, montant retenu, montants 20 % et 10 %

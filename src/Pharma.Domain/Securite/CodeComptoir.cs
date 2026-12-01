@@ -71,12 +71,26 @@ public static class CodeComptoir
     /// </summary>
     public const string ActionChoixPrixChifa = "prix.modifier:choix_prix_chifa";
 
+    /// <summary>
+    /// Psychotrope ou stupéfiant délivré SANS image d'ordonnance (panne du scanner ou de la caméra, décision du titulaire du 2026-12-01) :
+    /// accordable par le code d'un ayant droit « caisse.vendre_sans_ordonnance » pour cette seule action, journalisée.
+    /// </summary>
+    public const string ActionOrdonnanceSansImage = "caisse.vendre_sans_ordonnance:ordonnance_sans_image";
+
+    /// <summary>
+    /// Tiers payant CNAS ou CASNOS avec des droits expirés (décision du titulaire du 2026-12-01) : validé par le code d'un ayant droit
+    /// « caisse.vendre_sans_ordonnance » pour cette seule action, journalisé. À VÉRIFIER : droit du valideur à confirmer par le titulaire.
+    /// </summary>
+    public const string ActionDroitsChifaExpires = "caisse.vendre_sans_ordonnance:droits_chifa_expires";
+
     /// <summary>Action accordable par code → droit que le valideur doit avoir.</summary>
     public static readonly IReadOnlyDictionary<string, string> ActionsAutorisables = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         [ActionReglementGrossisteTiroir] = Permissions.AchatsRegler,
         [ActionEcartVoletChifa] = Permissions.PrixModifier,
-        [ActionChoixPrixChifa] = Permissions.PrixModifier
+        [ActionChoixPrixChifa] = Permissions.PrixModifier,
+        [ActionOrdonnanceSansImage] = Permissions.CaisseVendreSansOrdonnance,
+        [ActionDroitsChifaExpires] = Permissions.CaisseVendreSansOrdonnance
     };
 
     /// <summary>Droit que le valideur doit détenir : celui de l'action, sinon la permission elle-même.</summary>

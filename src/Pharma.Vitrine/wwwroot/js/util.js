@@ -41,9 +41,20 @@ export function estIos() {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
-/** Itinéraire : lien « geo: » (application de cartes du téléphone) ; iPhone et iPad : lien « maps: » d'Apple. Aucune requête n'est faite par l'application. */
-export function lienItineraire(adresse, commune, wilaya, lienApi) {
-  if (!estIos() && typeof lienApi === 'string' && lienApi.startsWith('geo:')) return lienApi;
+/** Adresse de l'itinéraire Google Maps (seule adresse externe de l'application, décision du titulaire du 2026-12-01, « go itinéraire A »). */
+export const ITINERAIRE_WEB = 'https://www.google.com/maps/dir/?api=1&destination=';
+
+/**
+ * Itinéraire vers l'adresse de l'officine (aucune position exacte n'est connue) : iPhone et iPad, Apple Plans en mode itinéraire
+ * (« maps:?daddr= ») ; ailleurs, itinéraire Google Maps (Android : ouvre l'application en guidage ; ordinateur : nouvel onglet).
+ * L'application ne fait elle-même aucune requête : seule l'adresse de destination part, quand le patient touche le bouton.
+ */
+export function lienItineraire(adresse, commune, wilaya) {
   const q = encodeURIComponent([adresse, commune, wilaya].filter(Boolean).join(', '));
-  return estIos() ? 'maps://?q=' + q : 'geo:0,0?q=' + q;
+  return estIos() ? 'maps://?daddr=' + q : ITINERAIRE_WEB + q;
+}
+
+/** Attributs d'un lien d'itinéraire : un lien web s'ouvre à part, sans dire d'où vient le patient. */
+export function attributsItineraire(href) {
+  return href.startsWith('https:') ? { href, target: '_blank', rel: 'noopener noreferrer' } : { href };
 }

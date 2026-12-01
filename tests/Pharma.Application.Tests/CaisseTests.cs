@@ -100,7 +100,13 @@ internal sealed class PatientsEnMemoire(params Patient[] liste) : IPatients
     public Task<long> CreerAsync(NouveauPatient p, long? creePar, CancellationToken ct = default) => Task.FromResult(99L);
     public FichePatient? Fiche { get; set; }
     public FichePatient? Modifiee { get; private set; }
-    public Task<FichePatient?> FicheAsync(long id, CancellationToken ct = default) => Task.FromResult(Fiche?.Id == id ? Fiche : null);
+    // Fiche non fournie : fiche aux droits Chifa valides (fin de droits obligatoire en tiers payant CNAS ou CASNOS, 2026-12-01)
+    public bool FicheParDefaut { get; init; } = true;
+    public Task<FichePatient?> FicheAsync(long id, CancellationToken ct = default) => Task.FromResult(Fiche?.Id == id ? Fiche
+        : Fiche is null && FicheParDefaut
+            ? new FichePatient(id, liste.FirstOrDefault(p => p.Id == id)?.Nom ?? "Fictif", null, null, null, null, liste.FirstOrDefault(p => p.Id == id)?.NumAssure, null, false, 0,
+                DateFinDroit: new DateOnly(2099, 1, 1))
+            : null);
     public Task<bool> ModifierAsync(FichePatient f, CancellationToken ct = default) { Modifiee = f; return Task.FromResult(Fiche?.Id == f.Id); }
 }
 
@@ -465,7 +471,7 @@ public class CaisseApplicationTests
     public async Task Psychotrope_avec_droit_inscrit_au_registre()
     {
         var ventes = new VentesEspion();
-        var ordonnance = new OrdonnanceSaisie(1, CatalogueEnMemoire.Aujourdhui, "ORD-1", DureeTraitementJours: 30);
+        var ordonnance = new OrdonnanceSaisie(1, CatalogueEnMemoire.Aujourdhui, "ORD-1", "0123456789abcdef0123456789abcdef.jpg", DureeTraitementJours: 30);
         await Cas(new SessionsEnMemoire(), new DroitsFactices("caisse.vendre", "psychotropes.delivrer"), ventes)
             .ExecuterAsync(Commande(7, 70, patientId: 3, ordonnance: ordonnance), 5, "Caisse 1");
         Assert.Contains(7L, ventes.Recu!.ProduitsSousRegistre);

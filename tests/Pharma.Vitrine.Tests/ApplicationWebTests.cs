@@ -116,11 +116,18 @@ public class ApplicationWebTests
     [Fact]
     public void Aucune_ressource_externe_ni_style_ou_script_en_ligne()
     {
+        // Seule exception : l'adresse de l'itinéraire Google Maps (lien ouvert par le patient, aucune requête de l'application ;
+        // « go itinéraire A » du titulaire du 2026-12-01), une seule fois, dans util.js
+        const string itineraire = "https://www.google.com/maps/dir/?api=1&destination=";
+        var util = File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "js", "util.js"));
+        Assert.Equal(1, util.Split(itineraire).Length - 1);
         foreach (var f in ApplicationWeb.Textes())
         {
-            var texte = File.ReadAllText(f);
+            var texte = File.ReadAllText(f).Replace(itineraire, "", StringComparison.Ordinal);
             Assert.False(Regex.IsMatch(texte, @"https?://|(?<![:\w])//cdn|fonts\.googleapis|fonts\.gstatic"), "adresse externe dans " + f);
         }
+        // Le lien d'itinéraire s'ouvre à part et sans référent
+        Assert.Contains("rel: 'noopener noreferrer'", util);
         var html = File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "index.html"));
         Assert.DoesNotContain("<style", html);
         Assert.DoesNotMatch(@"\sstyle\s*=", html);

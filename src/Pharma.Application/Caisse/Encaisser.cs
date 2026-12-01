@@ -64,7 +64,8 @@ public sealed record CommandeVente(
     string? VoletChifa = null, bool RemiseAdditionnee = false, Guid? CleEncaissement = null,
     IReadOnlyList<ChoixPrixChifa>? ChoixChifa = null, bool FactureeParChifa = false, string? NumeroFactureChifa = null,
     PersonneVente? RemisA = null, PersonneVente? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
-    decimal MontantAvoir = 0, long? RepriseAttenteId = null, bool Majoration10 = false, long? SaisieChifaParId = null);
+    decimal MontantAvoir = 0, long? RepriseAttenteId = null, bool Majoration10 = false, long? SaisieChifaParId = null,
+    DateOnly? FinDroit = null);
 
 /// <summary>
 /// Volet Chifa, écart de prix d'au moins le seuil : choix du vendeur pour un produit (« aligne » : prix Chifa ; « garde » : notre prix,
@@ -78,14 +79,40 @@ public sealed record EcartChifaLigne(int Index, long ProduitId, string Produit, 
     string Choix, bool AChoisir);
 
 /// <summary>
-/// Médecin en tiers payant (2026-11-15) : obligatoire quand l'organisme paie une partie (au taux, ou reste à charge saisi inférieur au
-/// total) ; quand il ne paie rien (part 0 : le patient paie tout), facultatif, mais une vente sans ordonnance se fait avec le droit
-/// « vendre sans ordonnance » ou le code du titulaire ou d'un ayant droit. Volet Chifa scanné : facultatif (montants de Chifa).
+/// Médecin en tiers payant (décision du titulaire du 2026-12-01, qui remplace celle du 2026-11-15) : sans volet Chifa, l'ordonnance
+/// (médecin et date de prescription) est exigée avant l'encaissement, quelle que soit la part de l'organisme ; avec un volet Chifa
+/// scanné, l'ordonnance est considérée comme présentée.
 /// </summary>
 public static class RegleMedecinTiersPayant
 {
-    public static bool Exige(bool tiersPayant, decimal partOrganisme, bool voletChifa) => tiersPayant && !voletChifa && partOrganisme > 0;
-    public static bool SansPartOrganisme(bool tiersPayant, decimal partOrganisme, bool voletChifa) => tiersPayant && !voletChifa && partOrganisme <= 0;
+    public static bool Exige(bool tiersPayant, bool voletChifa) => tiersPayant && !voletChifa;
+}
+
+/// <summary>
+/// Obligations de caisse (décisions du titulaire du 2026-12-01) : n° et image d'ordonnance d'un psychotrope ou stupéfiant, wilaya du
+/// médecin, date de fin de droits CNAS ou CASNOS. Règles pures, appliquées par le serveur à l'encaissement et rappelées à l'écran.
+/// </summary>
+public static class ObligationsCaisse
+{
+    public const string ChampNumero = "numero_ordonnance", ChampWilaya = "wilaya_medecin", ChampFinDroit = "fin_droit";
+
+    /// <summary>Psychotrope ou stupéfiant : n° d'ordonnance obligatoire.</summary>
+    public static bool NumeroManquant(bool sousRegistre, string? numero) => sousRegistre && string.IsNullOrWhiteSpace(numero);
+
+    /// <summary>Psychotrope ou stupéfiant : image d'ordonnance (jeton de scan) obligatoire, sauf autorisation d'un ayant droit.</summary>
+    public static bool ImageManquante(bool sousRegistre, string? jetonScan) => sousRegistre && string.IsNullOrWhiteSpace(jetonScan);
+
+    /// <summary>Wilaya du médecin obligatoire quand il est choisi en tiers payant ou pour un psychotrope ou stupéfiant.</summary>
+    public static bool WilayaExigee(bool tiersPayant, bool sousRegistre) => tiersPayant || sousRegistre;
+
+    public const string MessageNumero = "Psychotrope ou stupéfiant : le n° de l’ordonnance est obligatoire.";
+    public const string MessageImage = "Psychotrope ou stupéfiant : l’image de l’ordonnance (scanner, caméra ou fichier) est obligatoire. "
+        + "Scanner ou caméra en panne : faites valider la délivrance sans image par un ayant droit (son code comptoir).";
+    public static string MessageWilaya(string medecin) =>
+        $"Le médecin {medecin} n’a pas de wilaya d’exercice : choisissez-la (elle est enregistrée sur sa fiche) avant d’encaisser.";
+    public const string MessageFinDroitAbsente = "Tiers payant CNAS ou CASNOS : la date de fin de droits est obligatoire (à lire sur la carte Chifa).";
+    public static string MessageDroitsExpires(DateOnly fin) =>
+        $"Tiers payant refusé : droits Chifa expirés depuis le {fin:dd/MM/yyyy}. Faites valider par un ayant droit (son code comptoir), ou vendez en vente libre.";
 }
 
 /// <summary>Réductions d'une ligne (ordre des lignes envoyées) : remise automatique, pourcentage appliqué, montant ; DonPartiel pour un médicament.</summary>
@@ -192,7 +219,8 @@ public sealed class Encaisser(
     Surveillance.Surveiller? surveillance = null, IRemisesAutomatiques? remisesAuto = null, ITraceErreurs? trace = null,
     IVoletsChifa? voletsChifa = null, Securite.AutorisationCourante? autorisation = null,
     Referentiels.IMotifsReglables? motifs = null, IAvoirs? avoirs = null,
-    Psychotropes.ControleAlertesPsychotropes? alertesPsychotropes = null, IIndicateursMajorationChifa? indicateursChifa = null)
+    Psychotropes.ControleAlertesPsychotropes? alertesPsychotropes = null, IIndicateursMajorationChifa? indicateursChifa = null,
+    IMedecins? medecins = null)
 {
     /// <summary>Totaux recalculés par le serveur (mêmes règles que l'encaissement), sans rien enregistrer.</summary>
     public async Task<ApercuVente> CalculerAsync(CommandeVente commande, long utilisateurId, CancellationToken ct = default)
@@ -405,6 +433,13 @@ public sealed class Encaisser(
         return $"Psychotrope ou stupéfiant : délivrance réservée à {noms}. Demandez à l’une de ces personnes de reprendre la vente (« Changer d’utilisateur »).";
     }
 
+    /// <summary>
+    /// Action accordée par le droit « vendre sans ordonnance » de l'employé, sinon par le code comptoir d'un ayant droit
+    /// (CodeComptoir.ActionsAutorisables : l'action nommée, jamais le droit entier).
+    /// </summary>
+    private async Task<bool> AutoriseAsync(long utilisateurId, string action, CancellationToken ct) =>
+        await droits.APermissionAsync(utilisateurId, Permissions.CaisseVendreSansOrdonnance, ct) || await droits.APermissionAsync(utilisateurId, action, ct);
+
     /// <summary>La vente est enregistrée sur la caisse du poste, au nom de l'employé connecté.</summary>
     public async Task<VenteEncaissee> ExecuterAsync(CommandeVente commande, long utilisateurId, string? poste, CancellationToken ct = default)
     {
@@ -477,6 +512,9 @@ public sealed class Encaisser(
                 throw new RegleMetierException("Ordonnance : choisissez le patient à qui elle est prescrite.");
             if (vente.ContientSousRegistre && o.MedecinId is null)
                 throw new RegleMetierException("Psychotrope ou stupéfiant : indiquez le médecin prescripteur.");
+            // N° d'ordonnance obligatoire pour un psychotrope ou stupéfiant (décision du titulaire, 2026-12-01)
+            if (ObligationsCaisse.NumeroManquant(vente.ContientSousRegistre, o.Numero))
+                throw new RegleMetierException(ObligationsCaisse.MessageNumero, ObligationsCaisse.ChampNumero);
             if (o.JetonScan is { } jeton && !scans.Existe(jeton))
                 throw new RegleMetierException("Image de l’ordonnance introuvable sur le serveur : scannez-la de nouveau.");
             if (o.DatePrescription > horloge.Aujourdhui)
@@ -502,25 +540,51 @@ public sealed class Encaisser(
         foreach (var lie in new[] { remisA?.PatientId, pour?.PatientId })
             if (lie is { } lieId && await patients.TrouverAsync(lieId, ct) is null)
                 throw new RegleMetierException("« Remis à » ou « Pour » : patient introuvable.");
-        // Tiers payant : médecin obligatoire quand l'organisme paie une partie (RegleMedecinTiersPayant)
         var voletScanne = !string.IsNullOrWhiteSpace(commande.VoletChifa);
-        if (RegleMedecinTiersPayant.Exige(commande.TiersPayant, vente.PartOrganisme, voletScanne) && commande.Ordonnance?.MedecinId is null)
-            throw new RegleMetierException("Tiers payant : l’organisme paie une partie, indiquez le médecin prescripteur.", "nom_medecin");
+        // Tiers payant SANS volet Chifa (décision du titulaire, 2026-12-01) : ordonnance exigée, médecin et date de prescription (RegleMedecinTiersPayant)
+        if (RegleMedecinTiersPayant.Exige(commande.TiersPayant, voletScanne))
+        {
+            if (commande.Ordonnance?.MedecinId is null)
+                throw new RegleMetierException("Tiers payant sans volet Chifa : l’ordonnance est exigée, indiquez le médecin prescripteur et la date de prescription.", "nom_medecin");
+            if (commande.Ordonnance.DatePrescription == default)
+                throw new RegleMetierException("Tiers payant sans volet Chifa : indiquez la date de prescription.", "date_prescription");
+        }
         vente.VerifierAvantEncaissement(commande.Ordonnance is not null);
+        // Wilaya du médecin (décision du titulaire, 2026-12-01) : obligatoire pour un médecin choisi en tiers payant ou pour un psychotrope ;
+        // lue sur sa fiche (le poste l'y enregistre dès qu'elle est choisie)
+        if (commande.Ordonnance?.MedecinId is { } medecinId && ObligationsCaisse.WilayaExigee(commande.TiersPayant, vente.ContientSousRegistre) && medecins is not null)
+        {
+            var fiche = await medecins.LireAsync(medecinId, ct) ?? throw new RegleMetierException("Médecin introuvable.", "nom_medecin");
+            if (string.IsNullOrWhiteSpace(fiche.Wilaya))
+                throw new RegleMetierException(ObligationsCaisse.MessageWilaya(fiche.Nom), ObligationsCaisse.ChampWilaya);
+        }
+        // Psychotrope ou stupéfiant : image d'ordonnance obligatoire, sauf autorisation d'un ayant droit (code comptoir), journalisée
+        var sansImage = ObligationsCaisse.ImageManquante(vente.ContientSousRegistre, commande.Ordonnance?.JetonScan);
+        if (sansImage && !await AutoriseAsync(utilisateurId, CodeComptoir.ActionOrdonnanceSansImage, ct))
+            throw new DroitRefuseException(CodeComptoir.ActionOrdonnanceSansImage, "délivrer un psychotrope sans image d’ordonnance", ObligationsCaisse.MessageImage);
+        // Fin de droits CNAS ou CASNOS (décision du titulaire, 2026-12-01) : date obligatoire (carte Chifa, fiche ou saisie du poste) ;
+        // droits expirés : tiers payant refusé sauf validation d'un ayant droit (code comptoir), journalisée
+        DateOnly? droitsExpires = null;
+        if (commande.TiersPayant && OrganismeVoletChifa.Accepte(codeOrganisme) && commande.PatientId is { } patientFinDroit)
+        {
+            var fin = commande.FinDroit ?? (await patients.FicheAsync(patientFinDroit, ct))?.DateFinDroit
+                ?? throw new RegleMetierException(ObligationsCaisse.MessageFinDroitAbsente, ObligationsCaisse.ChampFinDroit);
+            if (DroitsChifa.Expires(fin, horloge.Aujourdhui))
+            {
+                if (!await AutoriseAsync(utilisateurId, CodeComptoir.ActionDroitsChifaExpires, ct))
+                    throw new DroitRefuseException(CodeComptoir.ActionDroitsChifaExpires, "valider un tiers payant aux droits Chifa expirés", ObligationsCaisse.MessageDroitsExpires(fin));
+                droitsExpires = fin;
+            }
+        }
         // Liste I ou II sans ordonnance : droit « vendre sans ordonnance », sinon autorisation par le code d'un employé qui l'a.
         // Psychotrope ou stupéfiant : l'ordonnance reste obligatoire pour tous (contrôlé ci-dessus)
         var sansOrdonnance = produits.Values.Where(p => p.EstSurOrdonnance).Select(p => p.NomCommercial).ToList();
-        // Tiers payant sans part de l'organisme : vente sans ordonnance des médicaments remboursables, même validation
-        var tiersSansPart = RegleMedecinTiersPayant.SansPartOrganisme(commande.TiersPayant, vente.PartOrganisme, voletScanne);
-        if (tiersSansPart)
-            sansOrdonnance = sansOrdonnance.Union(produits.Values.Where(p => p.Remboursable).Select(p => p.NomCommercial)).ToList();
         if (commande.Ordonnance is { } ord && (ord.MedecinId is not null || ord.JetonScan is not null)) sansOrdonnance.Clear();
         // Volet Chifa repris (2026-11-15) : ordonnance considérée comme présentée (liste I ou II sans validation « sans ordonnance ») ;
         // psychotrope : ordonnance et médecin toujours exigés (registre, contrôlés plus haut)
         if (voletScanne) sansOrdonnance.Clear();
         if (sansOrdonnance.Count > 0)
-            await droits.ExigerAsync(utilisateurId, Permissions.CaisseVendreSansOrdonnance,
-                tiersSansPart ? "vendre sans ordonnance en tiers payant sans part de l’organisme" : "vendre sans ordonnance un médicament de liste I ou II", ct);
+            await droits.ExigerAsync(utilisateurId, Permissions.CaisseVendreSansOrdonnance, "vendre sans ordonnance un médicament de liste I ou II", ct);
 
         Reglement reglement;
         var credit = false;
@@ -566,6 +630,14 @@ public sealed class Encaisser(
             journaux.Add(new JournalAEcrire(utilisateurId, "vente_produit_bloque", "vente", null,
                 c => new Dictionary<string, object?> { ["ticket"] = c.Numero, ["produits"] = bloques, ["valide_par"] = vp.Id, ["validateur"] = vp.NomComplet },
                 Permissions.ProduitsBloquer, autorisePar));
+        if (sansImage && journal is not null)
+            journaux.Add(new JournalAEcrire(utilisateurId, "vente_ordonnance_sans_image", "vente", null,
+                c => new Dictionary<string, object?> { ["ticket"] = c.Numero, ["numero_ordonnance"] = commande.Ordonnance?.Numero, ["valide_par"] = autorisation?.AutoriseParNom },
+                Permissions.CaisseVendreSansOrdonnance, autorisePar));
+        if (droitsExpires is { } expireLe && journal is not null)
+            journaux.Add(new JournalAEcrire(utilisateurId, "vente_droits_chifa_expires_valides", "vente", null,
+                c => new Dictionary<string, object?> { ["ticket"] = c.Numero, ["patient_id"] = commande.PatientId, ["date_fin_droit"] = expireLe, ["valide_par"] = autorisation?.AutoriseParNom },
+                Permissions.CaisseVendreSansOrdonnance, autorisePar));
         if (sansOrdonnance.Count > 0 && journal is not null)
             journaux.Add(new JournalAEcrire(utilisateurId, "vente_sans_ordonnance", "vente", null,
                 c => new Dictionary<string, object?> { ["ticket"] = c.Numero, ["produits"] = sansOrdonnance }, Permissions.CaisseVendreSansOrdonnance, autorisePar));

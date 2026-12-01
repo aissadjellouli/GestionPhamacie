@@ -1124,6 +1124,7 @@ fieldset.panneau:disabled { opacity: 0.85; }
 /* Wilaya du médecin choisi (2026-11-22) : liste courte sur la ligne du médecin ; en orange tant que la fiche n'en a pas */
 .medecin-choisi .wilaya-medecin { flex: 0 1 170px; min-width: 110px; margin-left: auto; padding-block: 2px; }
 .medecin-choisi .wilaya-medecin.manquant { border-color: var(--attention); background: var(--attention-fond); }
+.medecin-choisi .wilaya-medecin.manquant.champ-invalide { border-color: var(--urgent-vif); background: var(--urgent-fond); box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.15); }   /* wilaya obligatoire (2026-12-01) : rouge */
 .reglement .a-payer { padding: 6px 14px; }
 .reglement .a-payer span:last-child { font-size: 30px; }
 /* Caisse en trois parties (2026-11-15) : 1 panier, 2 client et ordonnance sous le panier, 3 paiement à droite ; seul le panier défile */

@@ -2,7 +2,7 @@
 // Rien n'est calculé ici sur les horaires : le statut (ouverte, fermée, de garde) et son libellé viennent de l'API.
 // Aucune position n'est envoyée ni gardée : la position du navigateur sert seulement à trouver la commune la plus proche, sur le téléphone.
 
-import { h, norm, distanceKm, lienTel, lienItineraire } from './util.js';
+import { h, norm, distanceKm, lienTel, lienItineraire, attributsItineraire } from './util.js';
 import { LANGUES, charger, existe, langue, t, fmtHeure, fmtDateHeure, fmtJourHeure, fmtDate, fmtJour, jourIsoAlger } from './i18n.js';
 import { get, ErreurApi } from './api.js';
 
@@ -83,10 +83,10 @@ const bandeauHorsLigne = (copieLe, repli) =>
 
 const texteDistance = (o) => (o.memeCommune ? t('dist.meme') : o.distanceKm !== null && o.distanceKm !== undefined ? t('dist.km', { n: o.distanceKm }) : '');
 
-function boutonsContact({ nom, telephone, adresse, commune, wilaya, lienApi }) {
+function boutonsContact({ nom, telephone, adresse, commune, wilaya }) {
   return h('div', { class: 'actions' },
     telephone ? h('a', { class: 'btn btn-principal', href: lienTel(telephone), 'aria-label': t('carte.appeler_nom', { nom }) }, t('carte.appeler')) : null,
-    adresse ? h('a', { class: 'btn', href: lienItineraire(adresse, commune, wilaya, lienApi), 'aria-label': t('carte.itineraire_nom', { nom }) }, t('carte.itineraire')) : null);
+    adresse ? h('a', { class: 'btn', ...attributsItineraire(lienItineraire(adresse, commune, wilaya)), 'aria-label': t('carte.itineraire_nom', { nom }) }, t('carte.itineraire')) : null);
 }
 
 // ---------------------------------------------------------------- choix du lieu (position du téléphone ou commune)
@@ -198,7 +198,7 @@ function carteOfficine(o) {
     o.telephone ? h('p', null, h('span', { class: 'tel' }, o.telephone)) : null,
     h('div', { class: 'actions' },
       o.telephone ? h('a', { class: 'btn btn-principal', href: lienTel(o.telephone), 'aria-label': t('carte.appeler_nom', { nom: o.nom }) }, t('carte.appeler')) : null,
-      h('a', { class: 'btn', href: lienItineraire(o.adresse, o.commune.nom, o.wilaya.nom), 'aria-label': t('carte.itineraire_nom', { nom: o.nom }) }, t('carte.itineraire')),
+      h('a', { class: 'btn', ...attributsItineraire(lienItineraire(o.adresse, o.commune.nom, o.wilaya.nom)), 'aria-label': t('carte.itineraire_nom', { nom: o.nom }) }, t('carte.itineraire')),
       h('a', { class: 'btn', href: `#/officine/${o.id}`, 'aria-label': `${t('carte.details')} : ${o.nom}` }, t('carte.details')))));
 }
 
@@ -289,7 +289,7 @@ async function vueFiche(id) {
       h('div', null, h('h3', null, t('fiche.telephone')),
         h('p', null, h('a', { class: 'tel', href: lienTel(f.telephone) }, f.telephone)),
         f.telephone2 ? h('p', null, h('a', { class: 'tel', href: lienTel(f.telephone2) }, f.telephone2)) : null),
-      boutonsContact({ nom: f.nom, telephone: f.telephone, adresse: f.adresse, commune: f.commune.nom, wilaya: f.wilaya.nom, lienApi: f.lienItineraire }),
+      boutonsContact({ nom: f.nom, telephone: f.telephone, adresse: f.adresse, commune: f.commune.nom, wilaya: f.wilaya.nom }),
       partager, message,
       h('p', { class: 'detail' }, t('fiche.position'))),
     h('div', { class: 'infos' },

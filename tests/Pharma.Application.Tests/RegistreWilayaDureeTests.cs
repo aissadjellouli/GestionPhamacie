@@ -96,7 +96,7 @@ public class RegistreWilayaDureeTests
 
     private static CommandeVente Commande(long produit, long lot, int? duree) =>
         new([new LigneCommande(produit, lot, 1)], false, null, null, PatientId: 3,
-            new OrdonnanceSaisie(1, Jour, "ORD-1", DureeTraitementJours: duree), 0, ModePaiement.Especes, 100_000m);
+            new OrdonnanceSaisie(1, Jour, "ORD-1", "0123456789abcdef0123456789abcdef.jpg", DureeTraitementJours: duree), 0, ModePaiement.Especes, 100_000m);
 
     [Fact]
     public async Task Duree_absente_refusee_pour_un_psychotrope_acceptee_hors_psychotrope()
@@ -165,10 +165,10 @@ public class RegistreWilayaDureeTests
     // ---- Wilaya : saisie du médecin et zone ----
 
     [Fact]
-    public void Wilaya_du_medecin_normalisee_facultative_et_bornee()
+    public void Wilaya_du_medecin_normalisee_obligatoire_et_bornee()
     {
         Assert.Equal("09", new SaisieMedecin("Dr Fictif", null, Wilaya: "9").Verifier().Wilaya);
-        Assert.Null(new SaisieMedecin("Dr Fictif", null).Verifier().Wilaya);
+        Assert.Equal("wilaya_medecin", Assert.Throws<RegleMetierException>(() => new SaisieMedecin("Dr Fictif", null).Verifier()).Champ);   // obligatoire depuis le 2026-12-01
         Assert.Equal("58", RegleWilaya.Normaliser("58"));
         Assert.Throws<RegleMetierException>(() => new SaisieMedecin("Dr Fictif", null, Wilaya: "70").Verifier());
         Assert.Throws<RegleMetierException>(() => RegleWilaya.Normaliser("00"));

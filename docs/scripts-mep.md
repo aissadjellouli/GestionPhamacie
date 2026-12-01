@@ -78,6 +78,7 @@ se lancent avec `-DossierDepot` et `-DossierMigration` pointant sur le dossier p
 | **2e serveur** (parcours C) | `scripts\second-serveur\` : `preparer-principal.ps1`, `ouvrir-port-base.ps1`, `initialiser-second-serveur.ps1`, `partager-ged.ps1`, `autoriser-lecture-copie-ged.ps1`, `copier-ged.ps1`, `verifier-second-serveur.ps1` ; `basculer-second-serveur.ps1` seulement pour la bascule **manuelle** (F3) ; `remettre-en-second.ps1` au retour du PC réparé (F4). Voir [procedure-deux-serveurs.md](procedure-deux-serveurs.md) et [promotion-serveurs.md](promotion-serveurs.md) |
 | **PC de secours** (parcours D) | `scripts\basculer-pc-secours.ps1`, seulement en cas de panne (F2) |
 | **Restauration** (F1) | `scripts\restaurer_pharmacie.ps1` |
+| **Vitrine Tracodex Qarib** (parcours E, étape 11 ; lot M, 2026-12-01) | Scripts : officines `207` puis `208` (rejoués avec toute la suite), central `080`, `081`, `082`, `083` (avec la suite 001 au dernier). `scripts\mep\verifier_vitrine.ps1` : contrôle **en lecture seule** de l'état de la vitrine (port public, et port d'ingestion avec le certificat client), PowerShell 7, **non livré en officine** ; il ne démarre, n'arrête et ne modifie rien. **Aucun script d'installation** : le système de l'hébergeur n'est pas connu, et `Pharma.Vitrine` n'est pas un service Windows ([vitrine-exploitation.md](vitrine-exploitation.md) § 10.3). |
 | **Serveur central** (parcours E) | `scripts\mep\creer_base_centrale.ps1` et `database\cloud\001` au dernier (073 à ce jour) |
 
 ## 5. Inventaire complet des scripts de la branche `develop`

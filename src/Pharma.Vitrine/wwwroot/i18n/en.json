@@ -126,7 +126,7 @@
   "mentions.polices": "The Poppins and Noto Naskh Arabic fonts, under the SIL Open Font License 1.1, are supplied with the application.",
   "confidentialite.titre": "Privacy",
   "confidentialite.aucun_t": "No account, no cookie, no tracker",
-  "confidentialite.aucun": "Tracodex Qarib asks for no account, sets no cookie and contains no tracker or advertising. It contacts no site other than its own.",
+  "confidentialite.aucun": "Tracodex Qarib asks for no account, sets no cookie and contains no tracker or advertising. Only the “Directions” button opens another service: your phone's map app, or Google Maps directions. Only the pharmacy's address is passed to it, and only when you tap that button.",
   "confidentialite.position_t": "Your location",
   "confidentialite.position": "If you choose “Near me”, your phone reads your location to find the nearest commune. It is never sent to the service or stored.",
   "confidentialite.stockage_t": "What is kept on your phone",

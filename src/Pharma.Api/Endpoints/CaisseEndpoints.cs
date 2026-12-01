@@ -422,6 +422,6 @@ internal static class CaisseEndpoints
             d.VoletChifa, d.RemiseAdditionnee, d.CleEncaissement,
             d.ChoixChifa?.Select(x => new ChoixPrixChifa(x.ProduitId, x.Choix, x.PrixAttendu)).ToList(), d.FactureeParChifa, d.NumeroFactureChifa,
             d.RemisA is { } ra ? new PersonneVente(ra.PatientId, ra.Nom) : null, d.Pour is { } po ? new PersonneVente(po.PatientId, po.Nom) : null,
-            d.MotifSansVoletCode, d.MotifSansVoletTexte, d.MontantAvoir, d.RepriseAttenteId, d.Majoration10, d.SaisieChifaParId);
+            d.MotifSansVoletCode, d.MotifSansVoletTexte, d.MontantAvoir, d.RepriseAttenteId, d.Majoration10, d.SaisieChifaParId, d.FinDroit);
     }
 }

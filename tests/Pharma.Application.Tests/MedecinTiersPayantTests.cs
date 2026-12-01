@@ -9,15 +9,11 @@ namespace Pharma.Application.Tests;
 public class MedecinTiersPayantTests
 {
     [Theory]
-    [InlineData(true, 178.0, false, true, false)]   // l'organisme paie une partie (taux, ou reste saisi inférieur au total)
-    [InlineData(true, 0.0, false, false, true)]     // part 0 : facultatif, validation de la vente sans ordonnance
-    [InlineData(true, 178.0, true, false, false)]   // volet Chifa scanné
-    [InlineData(false, 0.0, false, false, false)]   // vente libre
-    public void Le_medecin_depend_de_la_part_de_l_organisme(bool tiersPayant, double part, bool volet, bool exige, bool sansPart)
-    {
-        Assert.Equal(exige, RegleMedecinTiersPayant.Exige(tiersPayant, (decimal)part, volet));
-        Assert.Equal(sansPart, RegleMedecinTiersPayant.SansPartOrganisme(tiersPayant, (decimal)part, volet));
-    }
+    [InlineData(true, false, true)]    // tiers payant sans volet : ordonnance exigée, quelle que soit la part de l'organisme (2026-12-01)
+    [InlineData(true, true, false)]    // volet Chifa scanné : ordonnance considérée comme présentée
+    [InlineData(false, false, false)]  // vente libre
+    public void L_ordonnance_est_exigee_en_tiers_payant_sans_volet(bool tiersPayant, bool volet, bool exige) =>
+        Assert.Equal(exige, RegleMedecinTiersPayant.Exige(tiersPayant, volet));
 
     private static Encaisser Cas() =>
         new(new CatalogueEnMemoire(), new PatientsEnMemoire(Assure), new VentesEspion(), new SessionsEnMemoire(), new DroitsFactices("caisse.vendre"),
@@ -44,12 +40,27 @@ public class MedecinTiersPayantTests
     }
 
     [Fact]
-    public async Task Sans_part_de_l_organisme_le_medecin_est_facultatif_mais_la_vente_sans_ordonnance_est_validee()
+    public async Task Sans_part_de_l_organisme_le_medecin_est_aussi_exige_depuis_le_2026_12_01()
     {
-        // Reste à charge = tout le médicament (350 DA) : l'organisme ne paie rien ; sans le droit, la validation est demandée
-        var e = await Record.ExceptionAsync(() => Cas().ExecuterAsync(TiersPayant(reste: 350), 5, "Caisse 1"));
-        Assert.False(e is RegleMetierException { Champ: "nom_medecin" });
-        var refus = Assert.IsType<DroitRefuseException>(e);
-        Assert.Contains("tiers payant sans part", refus.Message);
+        // Reste à charge = tout le médicament (350 DA) : l'organisme ne paie rien, mais l'ordonnance reste exigée en tiers payant sans volet
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => Cas().ExecuterAsync(TiersPayant(reste: 350), 5, "Caisse 1"));
+        Assert.Equal("nom_medecin", e.Champ);
+        Assert.Contains("ordonnance est exigée", e.Message);
+    }
+
+    [Fact]
+    public async Task Sans_date_de_prescription_le_serveur_refuse()
+    {
+        var commande = TiersPayant() with { Ordonnance = new OrdonnanceSaisie(4, default, null) };
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => Cas().ExecuterAsync(commande, 5, "Caisse 1"));
+        Assert.Equal("date_prescription", e.Champ);
+    }
+
+    [Fact]
+    public async Task Avec_medecin_et_date_le_tiers_payant_est_encaisse()
+    {
+        var commande = TiersPayant() with { Ordonnance = new OrdonnanceSaisie(4, CatalogueEnMemoire.Aujourdhui, null), MontantRecu = 100_000m };
+        var v = await Cas().ExecuterAsync(commande, 5, "Caisse 1");
+        Assert.True(v.VenteId > 0);
     }
 }

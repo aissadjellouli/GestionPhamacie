@@ -118,7 +118,7 @@
             </button>
             @if (patient is not null && DroitsChifaExpires is { } finDroitLigne)
             {
-                <button type="button" class="lien-bouton texte-urgent droits-ligne" data-champ="droits_chifa_expires" title="Droits Chifa expirés : vérifiez la carte (vente non bloquée)"
+                <button type="button" class="lien-bouton texte-urgent droits-ligne" data-champ="droits_chifa_expires" title="Droits Chifa expirés : tiers payant refusé sans validation d’un ayant droit (code comptoir) ; la vente libre reste possible"
                         @onclick="@(() => BasculerPanneau("patient"))">Droits expirés depuis le @Libelles.Date(finDroitLigne)</button>
             }
             else if (patient is not null && EtatDroitsPatient == EtatDroits.BientotExpires && patient.DateFinDroit is { } bientotLigne)
@@ -127,7 +127,7 @@
             }
             else if (patient is not null && EtatDroitsPatient == EtatDroits.Absente)
             {
-                <button type="button" class="lien-bouton droits-ligne" title="Facultatif : la date lue sur la carte Chifa est enregistrée sur la fiche à l’encaissement"
+                <button type="button" class="lien-bouton droits-ligne @(FinDroitAbsente ? "texte-urgent" : null)" data-champ="fin_droit_ligne" title="Obligatoire en tiers payant CNAS ou CASNOS : date lue sur la carte Chifa, enregistrée sur la fiche"
                         @onclick="@(() => BasculerPanneau("patient"))">Fin des droits : @(finDroitSaisie is { } fds && finDroitSaisiePatient == patient.Id ? Libelles.Date(fds) : "à renseigner")</button>
             }
             else if (patient?.DateFinDroit is { } finLigne && tiersPayant)
@@ -137,9 +137,9 @@
             @* Médecin et ordonnance : un clic ouvre directement la recherche du médecin (F5). Exigé et absent : étiquette rouge. *@
             @if (AfficherMedecin)
             {
-                <button type="button" class="etiquette-caisse etiquette-medecin @(MedecinManquant || DureeManquante || PorteurIncomplet ? "exige" : null)"
+                <button type="button" class="etiquette-caisse etiquette-medecin @(MedecinManquant || DureeManquante || PorteurIncomplet ? "exige" : null) @(NumeroOrdonnanceManquant || WilayaMedecinManquante ? "exige" : null)"
                         data-raccourci="medecin-ouvrir" data-champ="etiquette_medecin" aria-expanded="@(panneauCaisse == "medecin" ? "true" : "false")"
-                        title="@(OrdonnanceObligatoire ? "Psychotrope ou stupéfiant : ordonnance obligatoire (médecin, durée du traitement)" : MedecinParLeTaux ? "Tiers payant : l’organisme paie une partie du médicament, médecin exigé" : "Médecin prescripteur et ordonnance (F5)")"
+                        title="@(OrdonnanceObligatoire ? "Psychotrope ou stupéfiant : ordonnance obligatoire (médecin et sa wilaya, n°, image, durée du traitement)" : MedecinParLeTaux ? "Tiers payant sans volet Chifa : ordonnance exigée (médecin et sa wilaya, date de prescription)" : "Médecin prescripteur et ordonnance (F5)")"
                         @onclick="@(() => BasculerPanneau("medecin"))">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v3a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="12" r="2"/></svg>
                     <span class="etiquette-texte">@LibelleMedecin</span> ▾
@@ -167,11 +167,11 @@
                 @* « Modifier le patient » : la fiche du patient en fenêtre (fiche contact), la vente reste en place *@
                 <button type="button" class="btn btn-ligne" data-champ="modifier_patient" @onclick="OuvrirFichePatient">Modifier le patient</button>
             }
-            else if (SansOrdonnanceListe || (TiersSansPart && medecin is null && jetonScan is null))
+            else if (SansOrdonnanceListe)
             {
                 <span class="indice etiquette-texte" role="note" data-champ="sans_ordonnance"
                       title="@(Session.A("caisse.vendre_sans_ordonnance") ? "Sans ordonnance, vente permise par votre droit (inscrite au journal)" : "Sans ordonnance, validation du titulaire ou d’un ayant droit (son code) à l’encaissement")">
-                    @(TiersSansPart ? "L’organisme ne paie rien : médecin facultatif" : "Liste I ou II : médecin attendu")
+                    Liste I ou II : médecin attendu
                 </span>
             }
 
@@ -270,8 +270,9 @@
                                             <strong>@medecin.Nom</strong>
                                             @* Wilaya du médecin (2026-11-22) : proposée d'après sa fiche, à choisir si la fiche n'en a pas, rectifiable ; enregistrée dans
                                                la fiche dès le choix (contrôle « hors zone » des psychotropes). Invisible tant qu'aucun médecin n'est choisi. *@
-                                            <select @key="versionWilaya" class="wilaya-medecin @(string.IsNullOrEmpty(medecin.Wilaya) ? "manquant" : null)" aria-label="Wilaya d’exercice du médecin" data-champ="wilaya_medecin"
-                                                    title="@(string.IsNullOrEmpty(medecin.Wilaya) ? "Wilaya du médecin à choisir : enregistrée dans sa fiche (contrôle « hors zone »)" : "Wilaya de la fiche du médecin : rectifiable, la fiche est mise à jour")"
+                                            <select @key="versionWilaya" class="wilaya-medecin @(string.IsNullOrEmpty(medecin.Wilaya) ? "manquant" : null) @Obligatoire.Classe(WilayaMedecinManquante)" aria-label="Wilaya d’exercice du médecin" data-champ="wilaya_medecin"
+                                                    aria-invalid="@Obligatoire.Aria(WilayaMedecinManquante && alerterWilaya)" @onfocus="() => alerterWilaya = false"
+                                                    title="@(string.IsNullOrEmpty(medecin.Wilaya) ? "Wilaya du médecin obligatoire : à choisir, elle est enregistrée dans sa fiche" : "Wilaya de la fiche du médecin : rectifiable, la fiche est mise à jour")"
                                                     value="@(medecin.Wilaya ?? "")" @onchange="ChangerWilayaMedecinAsync" disabled="@enregistrementWilaya">
                                                 <option value="">Wilaya ?</option>
                                                 @foreach (var w in wilayas) { <option value="@w.Code">@w.Code - @w.Nom</option> }
@@ -294,17 +295,20 @@
                                 </div>
                                 <div class="bloc-client-ordonnance">
                                     <div class="champ">
-                                        <label for="date-prescription">Date de prescription</label>
-                                        <input id="date-prescription" type="date" @bind="datePrescription" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                                        <label for="date-prescription" class="@(MedecinParLeTaux ? "etiquette-champ requis" : null)">Date de prescription@(MedecinParLeTaux ? " (obligatoire)" : "")</label>
+                                        <input id="date-prescription" type="date" data-champ="date_prescription" @bind="datePrescription" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
                                     </div>
                                     <div class="champ">
-                                        <label for="numero-ordonnance">N° d’ordonnance</label>
-                                        <input id="numero-ordonnance" type="text" @bind="numeroOrdonnance" />
+                                        <label for="numero-ordonnance" class="@(OrdonnanceObligatoire ? "etiquette-champ requis" : null)">N° d’ordonnance@(OrdonnanceObligatoire ? " (obligatoire)" : "")</label>
+                                        <input id="numero-ordonnance" type="text" data-champ="numero_ordonnance" @bind="numeroOrdonnance" @bind:event="oninput" maxlength="60"
+                                               class="@Obligatoire.Classe(NumeroOrdonnanceManquant)" aria-invalid="@Obligatoire.Aria(NumeroOrdonnanceManquant && alerterNumero)"
+                                               @onfocus="() => alerterNumero = false" />
                                     </div>
                                 </div>
                             }
                             <div class="bloc-client-ordonnance">
-                                <span class="detail">Ordonnance :</span>
+                                <span class="detail @(ImageOrdonnanceManquante ? "texte-urgent" : null)" data-champ="image_ordonnance"
+                                      title="@(ImageOrdonnanceManquante ? "Psychotrope ou stupéfiant : image de l’ordonnance obligatoire. Scanner ou caméra en panne : validation d’un ayant droit (code comptoir) demandée à l’encaissement, journalisée." : null)">Ordonnance@(ImageOrdonnanceManquante ? " (image obligatoire)" : "") :</span>
                                 <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="ScannerOrdonnanceAsync">Scanner</button>
                                 <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="OuvrirCameraAsync">Caméra</button>
                                 <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="ImporterOrdonnanceAsync">Fichier</button>
@@ -348,7 +352,7 @@
                             @if (DroitsChifaExpires is { } finDroit)
                             {
                                 <div>
-                                    <span class="detail" role="alert" style="color: var(--danger, #b42318)">Droits Chifa expirés depuis le @Libelles.Date(finDroit) : vérifiez la carte (vente non bloquée).</span>
+                                    <span class="detail" role="alert" style="color: var(--danger, #b42318)">Droits Chifa expirés depuis le @Libelles.Date(finDroit) : tiers payant refusé sans validation d’un ayant droit (code comptoir) ; la vente libre reste possible.</span>
                                     @if (majFinDroitPatient != patient.Id)
                                     {
                                         <button type="button" class="lien-bouton" style="margin-left: 8px" @onclick="() => { majFinDroitPatient = patient.Id; majFinDroitDate = null; erreurFinDroit = null; }">Mettre à jour la date</button>
@@ -362,12 +366,14 @@
                             else if (EtatDroitsPatient == EtatDroits.Absente)
                             {
                                 <div>
-                                    <label class="detail" for="fin-droit-caisse">Fin de droits (lue sur Chifa)</label>
-                                    <input id="fin-droit-caisse" data-champ="fin_droit_caisse" type="date" style="width: auto; margin-left: 6px"
+                                    <label class="detail etiquette-champ requis" for="fin-droit-caisse">Fin de droits (lue sur Chifa, obligatoire)</label>
+                                    <input id="fin-droit-caisse" data-champ="fin_droit_caisse fin_droit" type="date" style="width: auto; margin-left: 6px"
+                                           class="@Obligatoire.Classe(FinDroitAbsente)" aria-invalid="@Obligatoire.Aria(FinDroitAbsente && alerterFinDroit)"
+                                           @onfocus="() => alerterFinDroit = false"
                                            @bind="finDroitSaisie" @bind:after="() => finDroitSaisiePatient = patient.Id" />
                                     @if (finDroitSaisie is null || finDroitSaisiePatient != patient.Id)
                                     {
-                                        <span class="pastille attention" title="Facultatif : la date lue sur la carte Chifa est enregistrée sur la fiche à l’encaissement">à renseigner</span>
+                                        <span class="pastille attention" title="Obligatoire : la date lue sur la carte Chifa est enregistrée sur la fiche à l’encaissement">à renseigner</span>
                                     }
                                 </div>
                             }
@@ -496,9 +502,10 @@
                         <input type="text" aria-label="Adresse" data-champ="adresse_medecin" placeholder="Adresse" maxlength="300" @bind="nm.Adresse" />
                         <input type="text" aria-label="N° d’inscription à l’Ordre" data-champ="numero_ordre" placeholder="N° d’ordre" maxlength="30" @bind="nm.NumeroOrdre" />
                         <input type="text" aria-label="Code CNAS (Chifa)" data-champ="code_cnas" placeholder="Code CNAS" maxlength="30" @bind="nm.CodeCnas" />
-                        <select aria-label="Wilaya d’exercice" data-champ="wilaya_medecin" @bind="nm.Wilaya"
-                                title="@(string.IsNullOrEmpty(nm.Wilaya) ? "Wilaya à renseigner : sans elle, pas de contrôle « hors zone » des psychotropes" : null)">
-                            <option value="">Wilaya (à renseigner)</option>
+                        <select aria-label="Wilaya d’exercice (obligatoire)" data-champ="wilaya_medecin" @bind="nm.Wilaya"
+                                class="@Obligatoire.Classe(string.IsNullOrEmpty(nm.Wilaya))" aria-invalid="@Obligatoire.Aria(string.IsNullOrEmpty(nm.Wilaya) && controleMedecin)"
+                                title="@(string.IsNullOrEmpty(nm.Wilaya) ? "Wilaya obligatoire : sans elle, ni tiers payant ni psychotrope avec ce médecin" : null)">
+                            <option value="">Wilaya (obligatoire) *</option>
                             @foreach (var w in wilayas) { <option value="@w.Code">@w.Code - @w.Nom</option> }
                         </select>
                         @if (erreurMedecin is not null) { <div class="erreur" role="alert">@erreurMedecin</div> }
@@ -1980,7 +1987,11 @@
         : PsychotropeInterdit ?"Psychotrope : délivrance réservée aux employés qui en ont le droit"
         : PatientObligatoire && patient is null ? "Choisissez le patient"
         : apercu?.OrdonnanceRequise == true && medecin is null ? "Indiquez le médecin prescripteur"
-        : MedecinParLeTaux && medecin is null ? "Tiers payant : l’organisme paie une partie, indiquez le médecin prescripteur"
+        : MedecinParLeTaux && medecin is null ? "Tiers payant sans volet Chifa : l’ordonnance est exigée, indiquez le médecin prescripteur"
+        : MedecinParLeTaux && datePrescription == default ? "Tiers payant sans volet Chifa : indiquez la date de prescription"
+        : WilayaMedecinManquante ? "Médecin sans wilaya : choisissez-la, elle est enregistrée sur sa fiche"
+        : NumeroOrdonnanceManquant ? "Psychotrope ou stupéfiant : indiquez le n° de l’ordonnance"
+        : FinDroitAbsente ? "Tiers payant CNAS ou CASNOS : saisissez la date de fin de droits lue sur la carte Chifa"
         : PorteurIncomplet ? "Porteur de l’ordonnance : nom, adresse et pièce d’identité obligatoires"
         : DureeManquante ? "Psychotrope ou stupéfiant : indiquez la durée du traitement prescrite (1 à 3650 jours)"
         : lignes.FirstOrDefault(l => l.Lot is not null && l.Situation is { Situation: not "aucune" } && l.RaisonLot is null) is { } sansRaison
@@ -2018,6 +2029,22 @@
     private int? dureeTraitement;
     private int? DureeEnvoyee => apercu?.OrdonnanceRequise == true && dureeTraitement is > 0 ? dureeTraitement : null;
     private bool DureeManquante => apercu?.OrdonnanceRequise == true && dureeTraitement is null or < 1 or > 3650;
+
+    // ---- Obligations de caisse (décisions du titulaire, 2026-12-01), mêmes règles que le serveur (ObligationsCaisse) ----
+    /// <summary>Psychotrope ou stupéfiant : n° d'ordonnance obligatoire (rouge tout de suite, bulle « À renseigner » à F12).</summary>
+    private bool NumeroOrdonnanceManquant => OrdonnanceObligatoire && string.IsNullOrWhiteSpace(numeroOrdonnance);
+    /// <summary>
+    /// Psychotrope ou stupéfiant : image d'ordonnance obligatoire. Rappelée en rouge mais jamais bloquante ici : sans image (scanner ou
+    /// caméra en panne), le serveur demande la validation d'un ayant droit par son code comptoir (« Faire autoriser »), journalisée.
+    /// </summary>
+    private bool ImageOrdonnanceManquante => OrdonnanceObligatoire && jetonScan is null;
+    /// <summary>Wilaya du médecin obligatoire, en tiers payant comme pour un psychotrope ; enregistrée sur sa fiche dès qu'elle est choisie.</summary>
+    private bool WilayaMedecinManquante => medecin is { } m && string.IsNullOrEmpty(m.Wilaya) && (OrdonnanceObligatoire || tiersPayant);
+    /// <summary>Tiers payant CNAS ou CASNOS : date de fin de droits obligatoire (fiche du patient ou saisie lue sur la carte).</summary>
+    private bool FinDroitAbsente => EtatDroitsPatient == EtatDroits.Absente && patient is { } pf && !(finDroitSaisie is not null && finDroitSaisiePatient == pf.Id);
+    /// <summary>Date saisie sous la carte du patient, envoyée avec la vente : le serveur la contrôle (expirée : validation d'un ayant droit).</summary>
+    private DateOnly? FinDroitEnvoyee => EtatDroitsPatient == EtatDroits.Absente && patient is { } pe && finDroitSaisiePatient == pe.Id ? finDroitSaisie : null;
+    private bool alerterNumero, alerterWilaya, alerterFinDroit;
     /// <summary>Comme le patient et le médecin : rouge tout de suite, bulle « À renseigner » (et curseur) seulement à F12.</summary>
     private bool alerterDuree;
     private bool PorteurIncomplet => PorteurDemande
@@ -2051,14 +2078,13 @@
     /// <summary>Psychotrope ou stupéfiant au panier : ordonnance obligatoire, sans exception par validation.</summary>
     private bool OrdonnanceObligatoire => apercu?.OrdonnanceRequise == true;
     /// <summary>
-    /// Tiers payant (2026-11-15, même règle que le serveur, RegleMedecinTiersPayant) : l'organisme paie une partie, médecin obligatoire ;
-    /// il ne paie rien (TiersSansPart), médecin facultatif mais vente sans ordonnance validée ; volet Chifa scanné : facultatif.
+    /// Tiers payant sans volet Chifa (décision du titulaire du 2026-12-01, même règle que le serveur, RegleMedecinTiersPayant) : ordonnance
+    /// exigée, médecin et date de prescription, quelle que soit la part de l'organisme ; volet Chifa scanné : facultatif.
     /// </summary>
-    private bool MedecinParLeTaux => tiersPayant && volet is null && (apercu?.PartOrganisme ?? 0) > 0;
-    private bool TiersSansPart => tiersPayant && volet is null && apercu is not null && apercu.PartOrganisme <= 0;
+    private bool MedecinParLeTaux => tiersPayant && volet is null;
     /// <summary>Médecin exigé : psychotrope, ou tiers payant au taux.</summary>
     private bool MedecinObligatoire => OrdonnanceObligatoire || MedecinParLeTaux;
-    private bool AfficherMedecin => MedecinObligatoire || TiersSansPart || apercu?.SurOrdonnance == true || jetonScan is not null;
+    private bool AfficherMedecin => MedecinObligatoire || apercu?.SurOrdonnance == true || jetonScan is not null || (tiersPayant && medecin is not null);
     /// <summary>Le panier exige le bloc client (patient, médecin, organisme) : il ne se réduit pas.</summary>
     private bool ClientExige => tiersPayant || patient is not null || nouveauPatient || PatientObligatoire || AfficherMedecin || PsychotropeInterdit;
     private bool clientDeplie;
@@ -2218,6 +2244,9 @@
         PatientObligatoire && patient is null ? "patient" : null,
         MedecinObligatoire && medecin is null ? "médecin" : AfficherMedecin && medecin is null && jetonScan is null ? "médecin (attendu)" : null,
         tiersPayant && organismeId <= 0 ? "organisme" : null,
+        WilayaMedecinManquante ? "wilaya du médecin" : null,
+        NumeroOrdonnanceManquant ? "n° d’ordonnance" : null,
+        FinDroitAbsente ? "fin de droits" : null,
         DureeManquante ? "durée du traitement" : null   // psychotrope (script 153)
     }.Where(m => m is not null)) is { Length: > 0 } m2 ? m2 : null;
     private string OrganismeCode => organismes.FirstOrDefault(o => o.Id == organismeId)?.Code ?? "organisme";
@@ -2678,12 +2707,17 @@
             if (MedecinManquant && !PatientManquant) alerterMedecin = true;          // une bulle à la fois : le patient d’abord
             if (PorteurIncomplet && !PatientManquant && !MedecinManquant) alerterPorteur = true;   // puis le porteur
             if ((FactureChifaInvalide || MotifSansVoletManquant) && !PatientManquant && !MedecinManquant) alerterChifa = true;   // n° ou motif Chifa
-            if (DureeManquante && !PatientManquant && !MedecinManquant && !PorteurIncomplet) alerterDuree = true;   // puis la durée (script 153)
+            if (WilayaMedecinManquante && !PatientManquant && !MedecinManquant) alerterWilaya = true;   // puis la wilaya du médecin (2026-12-01)
+            if (NumeroOrdonnanceManquant && !PatientManquant && !MedecinManquant && !WilayaMedecinManquante) alerterNumero = true;   // puis le n° d'ordonnance
+            if (FinDroitAbsente && !PatientManquant && !MedecinManquant && !WilayaMedecinManquante && !NumeroOrdonnanceManquant) alerterFinDroit = true;   // puis la fin de droits
+            if (DureeManquante && !PatientManquant && !MedecinManquant && !PorteurIncomplet && !WilayaMedecinManquante && !NumeroOrdonnanceManquant) alerterDuree = true;   // puis la durée (script 153)
             // Bloc client replié (écran court, 2026-11-18) : il se rouvre pour que la bulle s'affiche sur le champ à renseigner
-            if ((alerterPatient || alerterMedecin || alerterPorteur || alerterDuree || alerterChifa) && ClientResume) ModifierClient();
+            if ((alerterPatient || alerterMedecin || alerterPorteur || alerterDuree || alerterChifa || alerterWilaya || alerterNumero || alerterFinDroit) && ClientResume) ModifierClient();
             // Maquette A (2026-12-01) : le champ à renseigner est dans un panneau de la ligne patient ; il s'ouvre pour que la bulle s'affiche
             // F12 refusé : le panneau du champ exigé s'ouvre (jamais basculé, comme F5)
             if (!alerterPatient && (alerterMedecin || alerterPorteur || alerterDuree)) OuvrirPanneau("medecin");
+            else if (!alerterPatient && (alerterWilaya || alerterNumero)) OuvrirPanneau("medecin");
+            else if (!alerterPatient && alerterFinDroit) OuvrirPanneau("patient");
             else if (!alerterPatient && alerterChifa) OuvrirPanneau("type");
         }
         StateHasChanged();
@@ -3914,6 +3948,8 @@
         if (medecin is not { } m || enregistrementWilaya) return;
         var choisie = e.Value?.ToString() is { Length: > 0 } w ? w : null;
         if (choisie == m.Wilaya) return;
+        // Wilaya obligatoire (2026-12-01) : on ne la retire pas de la fiche, la liste revient à la wilaya enregistrée
+        if (choisie is null) { RefuserWilaya(m, "La wilaya du médecin est obligatoire : choisissez-en une."); return; }
         enregistrementWilaya = true;
         try
         {
@@ -3955,13 +3991,21 @@
 
     private async Task OuvrirNouveauMedecin()
     {
-        (nouveauMedecin, erreurMedecin) = (new FicheMedecin { Nom = medecinTexte.Trim() }, null);
+        (nouveauMedecin, erreurMedecin, controleMedecin) = (new FicheMedecin { Nom = medecinTexte.Trim() }, null, false);
         await ChargerWilayasAsync();
     }
+
+    private bool controleMedecin;
 
     private async Task CreerMedecinAsync()
     {
         if (nouveauMedecin is not { } nm || creationMedecin) return;   // double clic : une seule fiche
+        controleMedecin = true;
+        if (string.IsNullOrWhiteSpace(nm.Nom) || string.IsNullOrEmpty(nm.Wilaya))
+        {
+            erreurMedecin = string.IsNullOrWhiteSpace(nm.Nom) ? "Le nom du médecin est obligatoire." : "La wilaya d’exercice du médecin est obligatoire.";
+            return;   // saisie gardée
+        }
         creationMedecin = true;
         try
         {
@@ -3976,7 +4020,7 @@
 
     /// <summary>Vente envoyée avec une ordonnance (même condition que la commande) : « Remis à » ; sinon « Pour ».</summary>
     private bool AvecOrdonnance => jetonScan is not null || (volet is not null && patient is not null)
-        || ((apercu?.OrdonnanceRequise == true || apercu?.SurOrdonnance == true || MedecinParLeTaux || TiersSansPart) && medecin is not null);
+        || ((apercu?.OrdonnanceRequise == true || apercu?.SurOrdonnance == true || MedecinParLeTaux) && medecin is not null);
 
     // ---- « Remis à » / « Pour » (2026-11-15, script 091) : la vente et sa dette restent au nom du patient choisi ----
     // Un seul champ selon l'ordonnance (les deux sont donc exclusifs) ; famille du patient (090) proposée d'abord, sinon nom libre.
@@ -4028,7 +4072,7 @@
         MotifSansVoletCode: FactureChifaEnAttente ? motifSansVolet : null,
         MotifSansVoletTexte: FactureChifaEnAttente && motifSansVolet == "autre" ? texteSansVolet?.Trim() : null,
         MontantAvoir: modePaiement == "credit" ? 0 : AvoirUtilise,
-        Majoration10: tiersPayant && majorationDix && apercu?.MajorationChifa?.Montant10 is not null,
+        Majoration10: tiersPayant && majorationDix && apercu?.MajorationChifa?.Montant10 is not null, FinDroit: FinDroitEnvoyee,
         SaisieChifaParId: SaisieChifaVisible ? saisieChifaParId : null, RepriseAttenteId: repriseAttenteId);
 
     // ---- « Saisie dans Chifa par » (lot A, 2026-12-01) : vide = le vendeur ; liste des employés actifs chargée une fois ----

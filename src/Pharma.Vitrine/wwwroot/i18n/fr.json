@@ -126,7 +126,7 @@
   "mentions.polices": "Les polices Poppins et Noto Naskh Arabic, sous licence SIL Open Font 1.1, sont fournies avec l'application.",
   "confidentialite.titre": "Confidentialité",
   "confidentialite.aucun_t": "Aucun compte, aucun cookie, aucun traceur",
-  "confidentialite.aucun": "Tracodex Qarib ne demande aucun compte, ne dépose aucun cookie et ne contient aucun traceur ni publicité. Il ne contacte aucun autre site que le sien.",
+  "confidentialite.aucun": "Tracodex Qarib ne demande aucun compte, ne dépose aucun cookie et ne contient aucun traceur ni publicité. Seul le bouton « Itinéraire » ouvre un autre service : l'application de cartes du téléphone, ou l'itinéraire Google Maps. Seule l'adresse de la pharmacie lui est transmise, et seulement quand vous touchez ce bouton.",
   "confidentialite.position_t": "Votre position",
   "confidentialite.position": "Si vous choisissez « Autour de moi », la position est lue par votre téléphone pour trouver la commune la plus proche. Elle n'est jamais envoyée au service ni enregistrée.",
   "confidentialite.stockage_t": "Ce qui est gardé sur votre téléphone",

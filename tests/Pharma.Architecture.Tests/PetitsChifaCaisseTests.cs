@@ -37,7 +37,7 @@ public class PetitsChifaCaisseTests
         Assert.Contains("SaisieChifaParId: SaisieChifaVisible ? saisieChifaParId : null, RepriseAttenteId: repriseAttenteId);", caisse);
         Assert.Contains("private bool SaisieChifaVisible => volet is not null || (FactureeChifaEnvoyee && !FactureChifaEnAttente);", caisse);
         Assert.Contains("saisieChifaParId = null;", caisse[caisse.IndexOf("private void ViderPanier()", StringComparison.Ordinal)..]);
-        Assert.Contains("d.Majoration10, d.SaisieChifaParId);", Lire("Pharma.Api", "Endpoints", "CaisseEndpoints.cs"));
+        Assert.Contains("d.Majoration10, d.SaisieChifaParId, d.FinDroit);", Lire("Pharma.Api", "Endpoints", "CaisseEndpoints.cs"));
         var libelles = Lire("Pharma.Desktop", "Services", "Libelles.cs");
         Assert.Contains("\"vente_chifa_saisie_par\" => \"Vente Chifa saisie dans Chifa par un autre employé\"", libelles);
         Assert.Contains("\"vente_chifa_saisie_par\" => $\"Ticket {T(\"ticket\")} · saisie dans Chifa par {T(\"saisi_par\")}\"", libelles);
