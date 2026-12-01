@@ -1,0 +1,182 @@
+@inject ApiClient Api
+@inject HistoriqueNavigation Historique
+
+@* Tracodex Qarib › Exceptions (lot V2) : fermetures et horaires particuliers qui remplacent la semaine type sur une période (60 jours
+   au plus, dates incluses). Liste paginée et filtrée (à venir, passées, toutes) ; l'ajout s'ouvre dans une fenêtre au-dessus de l'écran
+   (la page ne défile jamais). La note est un motif local : jamais publiée ni envoyée au serveur central. Refus (chevauchement, dates,
+   heures) : la fenêtre reste ouverte avec les valeurs saisies. *@
+<div class="titre-page titre-actions-cote">
+    <div>
+        <h1>Tracodex Qarib · Exceptions</h1>
+        <p class="sous-titre">Congés, fermeture exceptionnelle ou horaires particuliers : ils remplacent la semaine type sur la période, 60 jours au plus.</p>
+    </div>
+    <div class="actions">
+        <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="OuvrirAjout">Ajouter une exception</button>
+    </div>
+</div>
+
+@if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+@if (message is not null) { <div class="succes" role="status">@message</div> }
+
+<div class="filtres-liste" role="group" aria-label="Filtrer les exceptions">
+    @foreach (var (cle, nom) in Filtres)
+    {
+        <button type="button" class="puce" aria-pressed="@(filtre == cle ? "true" : "false")" @onclick="() => ChangerFiltreAsync(cle)">@nom</button>
+    }
+</div>
+
+<section class="tableau-cadre" data-hauteur-min="140" aria-label="Exceptions aux horaires" data-champ="exceptions">
+    <table class="tableau" style="min-width: 0">
+        <thead>
+            <tr>
+                <th scope="col">Du</th>
+                <th scope="col">Au</th>
+                <th scope="col">Nature</th>
+                <th scope="col">Horaires</th>
+                <th scope="col">Note locale</th>
+                <th scope="col"><span class="visuellement-cache">Action</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var x in lignes)
+            {
+                <tr>
+                    <td>@Libelles.Date(x.Du)</td>
+                    <td>@Libelles.Date(x.Au)</td>
+                    <td><span class="pastille @(x.Nature == "fermee" ? "urgent" : "info")">@(x.Nature == "fermee" ? "Fermée" : "Horaires particuliers")</span></td>
+                    <td>@(x.Plages.Count == 0 ? "—" : string.Join(" · ", x.Plages.Select(p => $"{HeureVitrine.Format(p.DebutMin)}–{HeureVitrine.Format(p.FinMin)}")))</td>
+                    <td>@(string.IsNullOrWhiteSpace(x.Note) ? "—" : x.Note)</td>
+                    <td><button type="button" class="btn" disabled="@enCours" aria-label="@($"Retirer l’exception du {Libelles.Date(x.Du)} au {Libelles.Date(x.Au)}")" @onclick="() => RetirerAsync(x)">Retirer</button></td>
+                </tr>
+            }
+            @if (lignes.Count == 0 && chargee)
+            {
+                <tr><td colspan="6" class="vide">@(filtre == "avenir" ? "Aucune exception à venir : la semaine type s’applique." : filtre == "passees" ? "Aucune exception passée." : "Aucune exception enregistrée.")</td></tr>
+            }
+        </tbody>
+    </table>
+</section>
+<Pagination Total="total" Numero="page" Taille="taille" Libelle="Pages des exceptions" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+
+@if (ajout)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-vx">
+        <section class="panneau" style="max-width: 640px; width: 100%">
+            <h2 id="t-vx">Ajouter une exception</h2>
+            @if (erreurAjout is not null) { <div class="erreur" role="alert">@erreurAjout</div> }
+            <div class="ligne-champs">
+                <div class="champ" style="flex: 1 1 160px"><label for="vx-du" class="requis">Du</label><input id="vx-du" type="date" data-champ="du" @bind="du" /></div>
+                <div class="champ" style="flex: 1 1 160px"><label for="vx-au" class="requis">Au (inclus)</label><input id="vx-au" type="date" data-champ="au" @bind="au" /></div>
+            </div>
+            <div class="champ" role="radiogroup" aria-label="Nature de l’exception" data-champ="nature">
+                <span class="detail">Nature</span>
+                <div class="filtres">
+                    <button type="button" role="radio" class="puce" aria-checked="@(nature == "fermee" ? "true" : "false")" aria-pressed="@(nature == "fermee" ? "true" : "false")" @onclick="@(() => nature = "fermee")">Fermée</button>
+                    <button type="button" role="radio" class="puce" aria-checked="@(nature == "horaires" ? "true" : "false")" aria-pressed="@(nature == "horaires" ? "true" : "false")" @onclick="@(() => nature = "horaires")">Horaires particuliers</button>
+                </div>
+            </div>
+            @if (nature == "horaires")
+            {
+                <div class="champ" data-champ="plages">
+                    <span class="detail">Plages (3 au plus ; 24:00 = minuit)</span>
+                    @for (var i = 0; i < JourSaisie.Plages; i++)
+                    {
+                        var p = i;
+                        <div class="vitrine-plage">
+                            <input type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="08:00" aria-label="@($"Plage {p + 1}, début")"
+                                   value="@plages.Debut[p]" @onchange="e => plages.Debut[p] = HeureVitrine.Normaliser(e.Value?.ToString())" />
+                            <span aria-hidden="true">–</span>
+                            <input type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="20:00" aria-label="@($"Plage {p + 1}, fin")"
+                                   value="@plages.Fin[p]" @onchange="e => plages.Fin[p] = HeureVitrine.Normaliser(e.Value?.ToString())" />
+                        </div>
+                    }
+                </div>
+            }
+            <div class="champ"><label for="vx-note">Note locale (jamais publiée)</label><input id="vx-note" type="text" data-champ="note" maxlength="200" autocomplete="off" @bind="note" @bind:event="oninput" /></div>
+            <div class="filtres">
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="AjouterAsync">Ajouter</button>
+                <button type="button" class="btn" disabled="@enCours" @onclick="() => ajout = false">Annuler</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private static readonly (string Cle, string Nom)[] Filtres = [("avenir", "À venir"), ("passees", "Passées"), ("toutes", "Toutes")];
+
+    private List<ExceptionVitrineDto> lignes = [];
+    private string filtre = "avenir";
+    private int total, page = 1, taille = Pagination.TailleParDefaut;
+    private bool chargee, enCours, ajout;
+    private string? erreur, message, erreurAjout;
+
+    private DateOnly? du, au;
+    private string nature = "fermee";
+    private readonly JourSaisie plages = new(0);
+    private string note = "";
+
+    // « ← Retour » : filtre, page et taille retenus
+    protected override Task OnInitializedAsync()
+    {
+        Historique.Suivre("vitrine-exceptions", e => { e.Mettre("filtre", filtre); e.Mettre("page", page); e.Mettre("taille", taille); });
+        if (Historique.Restaurer("vitrine-exceptions") is { } h)
+            (filtre, page, taille) = (h.Texte("filtre") is "passees" or "toutes" ? h.Texte("filtre")! : "avenir", h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        return ChargerAsync(page, taille);
+    }
+
+    private bool? AVenir => filtre switch { "avenir" => true, "passees" => false, _ => null };
+
+    private async Task ChargerAsync(int numero, int nouvelleTaille)
+    {
+        var (r, e) = await Api.ExceptionsVitrineAsync(AVenir, numero, nouvelleTaille);
+        chargee = true;
+        if (r is null) { erreur = e; return; }
+        (lignes, total, page, taille) = (r.Lignes.ToList(), r.Total, r.Numero, r.Taille);
+    }
+
+    private Task ChangerFiltreAsync(string cle) { filtre = cle; (erreur, message) = (null, null); return ChargerAsync(1, taille); }
+
+    private void OuvrirAjout()
+    {
+        var aujourdhui = DateOnly.FromDateTime(DateTime.Today);
+        (du, au, nature, note, erreurAjout, ajout) = (aujourdhui, aujourdhui, "fermee", "", null, true);
+        plages.Ferme = false;
+        for (var i = 0; i < JourSaisie.Plages; i++) (plages.Debut[i], plages.Fin[i]) = ("", "");
+    }
+
+    private async Task AjouterAsync()
+    {
+        erreurAjout = null;
+        if (du is null || au is null) { erreurAjout = Api.SignalerChamp(du is null ? "du" : "au", "Saisissez les deux dates (la période est incluse)."); return; }
+        var saisies = new List<PlageHoraireDto>();
+        if (nature == "horaires")
+        {
+            var l = plages.Lire();
+            if (l.Erreur is not null) { erreurAjout = Api.SignalerChamp("plages", l.Erreur); return; }
+            saisies = l.Plages;
+        }
+        enCours = true;
+        try
+        {
+            var (r, e) = await Api.AjouterExceptionVitrineAsync(new ExceptionVitrineRequete(du.Value, au.Value, nature, saisies, string.IsNullOrWhiteSpace(note) ? null : note.Trim()));
+            if (r is null) { erreurAjout = e; return; }   // refus : la fenêtre reste ouverte avec les valeurs saisies
+            ajout = false;
+            (erreur, message) = (null, "Exception ajoutée.");
+            await ChargerAsync(1, taille);
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task RetirerAsync(ExceptionVitrineDto x)
+    {
+        (erreur, message, enCours) = (null, null, true);
+        try
+        {
+            var e = await Api.RetirerExceptionVitrineAsync(x.Id);
+            if (e is not null) { erreur = e; await ChargerAsync(page, taille); return; }
+            message = "Exception retirée.";
+            await ChargerAsync(lignes.Count == 1 && page > 1 ? page - 1 : page, taille);
+        }
+        finally { enCours = false; }
+    }
+}

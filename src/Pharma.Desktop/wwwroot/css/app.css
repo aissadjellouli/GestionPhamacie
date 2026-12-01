@@ -1729,3 +1729,44 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
 .nav-laterale.nav-replie .lien-aide { margin: 10px 0 0; justify-content: center; font-size: 0; }
 .nav-laterale.nav-replie .lien-aide .bouton-aide { font-size: 16px; margin: 0; }
 .nav-laterale.nav-replie .replier-menu { margin: 10px 0 0; }
+
+/* ---- Tracodex Qarib (lot V2, 2026-12-01) : Administration › Tracodex Qarib ---------------------------------------------------
+   Jetons de la charte seulement (clair et sombre). Écran fixe : espacements resserrés (12 px), grille des horaires dans un cadre
+   défilant, charte dans un cadre défilant ; aucune hauteur fixe. */
+.page-vitrine .admin-contenu { gap: 12px; }
+.page-vitrine .titre-page { margin: 0; }
+.vitrine-etat { line-height: 1.4; }
+.vitrine-etat .lien { margin-left: 8px; font-weight: 600; }
+.vitrine-feries { margin-left: auto; flex-direction: row; align-items: center; gap: 10px; }
+.vitrine-horaires th, .vitrine-horaires td { padding: 4px 10px; }
+.vitrine-horaires tbody th[scope="row"] { font-weight: 600; white-space: nowrap; text-align: left; padding-left: 16px; }
+td.vitrine-plage { white-space: nowrap; }
+.vitrine-plage { gap: 6px; align-items: center; }
+div.vitrine-plage { display: flex; }
+.vitrine-plage input[type="text"] { width: 76px; height: 36px; padding: 0 6px; border-radius: 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.vitrine-ligne-erreur { background: var(--alerte-fond); }
+.vitrine-message-ligne td { padding: 4px 16px 8px; font-size: 13px; color: var(--urgent); background: var(--alerte-fond); }
+.vitrine-message-ligne .lien-bouton { margin-left: 8px; color: var(--urgent); text-decoration: underline; }
+.vitrine-colonnes { align-items: stretch; gap: 12px; }
+.vitrine-colonnes > * { flex: 1 1 360px; min-width: 0; }
+.vitrine-apercu-tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.vitrine-apercu-tete h2 { margin: 0; }
+.vitrine-apercu { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border: 1px solid var(--bordure); border-radius: 12px; background: var(--surface-2); }
+.vitrine-apercu p { margin: 0; }
+.vitrine-marque { font-size: 12px; font-weight: 600; color: var(--accent-texte); letter-spacing: 0.02em; }
+.vitrine-nom { margin: 0; font-size: 18px; font-weight: 600; }
+.vitrine-ligne { font-size: 14px; }
+.vitrine-sous-titre { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--texte-3); }
+.vitrine-semaine { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.vitrine-semaine li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 6px; border-radius: 6px; font-size: 14px; }
+.vitrine-semaine li.aujourdhui { background: var(--accent-clair); font-weight: 600; }
+.vitrine-heures { font-variant-numeric: tabular-nums; }
+.vitrine-accord-etat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: 14px; }
+.vitrine-charte { background: var(--surface); border: 1px solid var(--bordure); border-radius: 12px; padding: 12px 18px; }
+.vitrine-charte-titre { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+.vitrine-charte-texte { white-space: pre-wrap; line-height: 1.6; font-size: 15px; }
+.vitrine-accord-pied { align-items: center; gap: 8px 16px; }
+.vitrine-mdp { flex: 0 1 240px; }
+.vitrine-colonnes > .panneau { gap: 8px; padding: 14px 16px; }
+.vitrine-colonnes .vitrine-apercu { padding: 8px 14px; gap: 2px; }
+.vitrine-colonnes .vitrine-semaine li { padding: 1px 6px; }

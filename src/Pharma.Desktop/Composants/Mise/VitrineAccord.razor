@@ -1,0 +1,200 @@
+@implements IDisposable
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject IJSRuntime JS
+
+@* Tracodex Qarib › Accord de publication (lot V2) : le pharmacien titulaire SEUL lit la charte (texte relu au serveur central, dans la
+   langue choisie), la lit jusqu'au bout (cadre défilé jusqu'à sa fin), coche « J'ai lu et j'accepte », ressaisit son mot de passe et
+   publie. Retrait : mot de passe ressaisi aussi ; l'officine disparaît sous environ 6 minutes. L'accord ne publie rien à lui seul :
+   le serveur central décide (interrupteur de l'éditeur). Saisie gardée : un refus ne vide jamais la case ni le choix de langue,
+   seul le mot de passe est à ressaisir. *@
+<div class="titre-page titre-actions-cote">
+    <div>
+        <h1>Tracodex Qarib · Accord de publication</h1>
+        <p class="sous-titre">Votre officine n’est visible des patients qu’avec votre accord, retirable à tout moment.</p>
+    </div>
+    <div class="actions">
+        @if (Donnees.Accord.Accord && titulaire)
+        {
+            <button type="button" class="btn btn-danger" disabled="@enCours" @onclick="OuvrirRetrait">Retirer mon officine</button>
+        }
+    </div>
+</div>
+
+@if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+@if (message is not null) { <div class="succes" role="status">@message</div> }
+
+<p class="vitrine-accord-etat" role="status">
+    @if (Donnees.Accord.Accord)
+    {
+        <span class="pastille ok">Accord donné</span>
+        <span>le @(Donnees.Accord.AccordLe is { } al ? Libelles.DateHeureLocale(al.UtcDateTime) : "—")@(Donnees.Accord.AccordPar is { Length: > 0 } p ? $" par {p}" : "") · charte version @Donnees.Accord.CharteVersion@(Renouveler ? " : une version plus récente est exigée, relisez-la et renouvelez votre accord." : ".")</span>
+    }
+    else
+    {
+        <span class="pastille info">Pas d’accord</span>
+        <span>@(Donnees.Accord.RetraitLe is { } r ? $"Officine retirée le {Libelles.DateHeureLocale(r.UtcDateTime)}." : "Aucun accord donné pour l’instant.")</span>
+    }
+</p>
+
+@if (!titulaire)
+{
+    <div class="bandeau-attention" role="note">Seul le pharmacien titulaire peut donner ou retirer l’accord de publication. Les horaires et la fiche restent réglables avec le droit « Tracodex Qarib ».</div>
+}
+else if (Donnees.Accord.Accord && !Renouveler)
+{
+    <p class="detail">Pour relire la charte, retirez l’accord puis donnez-le de nouveau. La charte reste disponible auprès de l’éditeur.</p>
+}
+else
+{
+    <div class="vitrine-langues filtres" role="radiogroup" aria-label="Langue de la charte">
+        @foreach (var (code, nom) in Langues)
+        {
+            <button type="button" role="radio" class="puce" aria-checked="@(langue == code ? "true" : "false")" aria-pressed="@(langue == code ? "true" : "false")" disabled="@(enCours || chargement)" @onclick="() => ChangerLangueAsync(code)">@nom</button>
+        }
+    </div>
+
+    @if (chargement) { <Chargement Texte="Lecture de la charte au serveur central…" /> }
+    else if (charte is null)
+    {
+        <div class="bandeau-attention" role="note">La charte n’a pas pu être lue@(erreurCharte is null ? "." : " : " + erreurCharte)
+            <button type="button" class="lien-bouton" @onclick="() => ChargerCharteAsync()">Réessayer</button></div>
+    }
+    else
+    {
+        <div @key="@($"{langue}-{charte.Version}-{charte.Empreinte}")" @ref="cadre" class="cadre-defilant vitrine-charte" data-hauteur-min="120" data-champ="charte" tabindex="0" role="region"
+             aria-label="@($"Charte de publication, version {charte.Version}")" lang="@langue" dir="@(langue == "ar" ? "rtl" : "ltr")">
+            <h2 class="vitrine-charte-titre">Charte de publication · version @charte.Version</h2>
+            <div class="vitrine-charte-texte">@charte.Texte</div>
+        </div>
+        <div class="vitrine-accord-pied filtres">
+            <label class="case"><input type="checkbox" @bind="accepte" disabled="@(!lue || enCours)" aria-describedby="vitrine-lecture" />J’ai lu la charte et je l’accepte</label>
+            <span id="vitrine-lecture" class="detail">@(lue ? "Charte lue jusqu’au bout." : "Faites défiler la charte jusqu’à la fin pour pouvoir l’accepter.")</span>
+            <div class="champ vitrine-mdp"><label for="va-mdp" class="visuellement-cache">Votre mot de passe</label>
+                <input id="va-mdp" type="password" data-champ="mot_de_passe" autocomplete="current-password" placeholder="Votre mot de passe" @bind="motDePasse" @bind:event="oninput" /></div>
+            <button type="button" class="btn btn-principal" data-champ="fiche" disabled="@(enCours || !lue || !accepte || string.IsNullOrEmpty(motDePasse))" @onclick="PublierAsync">@(Donnees.Accord.Accord ? "Renouveler mon accord" : "Publier mon officine dans Tracodex Qarib")</button>
+        </div>
+    }
+}
+
+@if (retrait)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-va-retrait">
+        <section class="panneau" style="max-width: 520px; width: 100%">
+            <h2 id="t-va-retrait">Retirer l’officine de Tracodex Qarib</h2>
+            <p class="detail" style="margin: 0">Votre officine disparaît de l’application des patients sous environ 6 minutes. Vous pourrez la publier de nouveau en redonnant votre accord.</p>
+            @if (erreurRetrait is not null) { <div class="erreur" role="alert">@erreurRetrait</div> }
+            <div class="champ"><label for="va-mdp-retrait" class="requis">Votre mot de passe</label>
+                <input id="va-mdp-retrait" type="password" data-champ="mot_de_passe" autocomplete="current-password" @bind="motDePasseRetrait" @bind:event="oninput" /></div>
+            <div class="filtres">
+                <button type="button" class="btn btn-danger" disabled="@(enCours || string.IsNullOrEmpty(motDePasseRetrait))" @onclick="RetirerAsync">Retirer mon officine</button>
+                <button type="button" class="btn" disabled="@enCours" @onclick="() => retrait = false">Annuler</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public VitrineLocaleDto Donnees { get; set; } = null!;
+    /// <summary>État relu au serveur central (version de charte exigée) ; null : inconnu.</summary>
+    [Parameter] public EtatVitrinePosteDto? Etat { get; set; }
+    [Parameter] public EventCallback OnChange { get; set; }
+
+    private static readonly (string Code, string Nom)[] Langues = [("fr", "Français"), ("ar", "العربية"), ("en", "English")];
+
+    private CharteVitrineDto? charte;
+    private string langue = "fr";
+    private string? erreur, message, erreurCharte, erreurRetrait, motDePasse, motDePasseRetrait;
+    private bool enCours, chargement, accepte, lue, retrait, aSurveiller;
+    private ElementReference cadre;
+    private DotNetObjectReference<VitrineAccord>? reference;
+    private bool chargeeUneFois;
+
+    private bool titulaire => Session.A("role.titulaire");
+
+    /// <summary>Accord déjà donné, mais le serveur central exige une version de charte plus récente.</summary>
+    private bool Renouveler => Donnees.Accord.Accord && Etat?.CharteVersionExigee is { } exigee && Donnees.Accord.CharteVersion is { } v && exigee > v;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (chargeeUneFois || !titulaire || (Donnees.Accord.Accord && !Renouveler)) return;
+        chargeeUneFois = true;
+        await ChargerCharteAsync();
+    }
+
+    private async Task ChargerCharteAsync()
+    {
+        (chargement, erreurCharte, lue, accepte) = (true, null, false, false);
+        try
+        {
+            var (c, e) = await Api.CharteVitrineAsync(langue);
+            (charte, erreurCharte) = (c, e);
+            aSurveiller = c is not null;
+        }
+        finally { chargement = false; }
+    }
+
+    private async Task ChangerLangueAsync(string code)
+    {
+        if (code == langue) return;
+        (langue, erreur) = (code, null);
+        await ChargerCharteAsync();   // nouveau texte : à relire jusqu'au bout
+    }
+
+    protected override async Task OnAfterRenderAsync(bool premier)
+    {
+        if (!aSurveiller) return;
+        aSurveiller = false;
+        try
+        {
+            reference ??= DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("pharma.lecture.surveiller", cadre, reference);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    [JSInvokable]
+    public Task LectureTerminee() => InvokeAsync(() => { lue = true; StateHasChanged(); });
+
+    private async Task PublierAsync()
+    {
+        if (charte is null || !lue || !accepte) return;
+        (erreur, message, enCours) = (null, null, true);
+        try
+        {
+            var saisi = motDePasse;
+            var e = await Api.DonnerAccordVitrineAsync(new AccordVitrineRequete(charte.Version, charte.Empreinte, langue, saisi));
+            motDePasse = null;   // seul le mot de passe est à ressaisir ; la case et la langue restent
+            if (e is not null)
+            {
+                erreur = e;
+                if (e.Contains("a changé", StringComparison.Ordinal)) await ChargerCharteAsync();   // charte plus récente : à relire
+                return;
+            }
+            message = "Accord enregistré. Votre officine sera visible dès que le serveur central l’aura publiée (quelques minutes, si l’éditeur a ouvert Tracodex Qarib).";
+            (accepte, charte, chargeeUneFois) = (false, null, false);
+            await OnChange.InvokeAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    private void OuvrirRetrait() => (retrait, motDePasseRetrait, erreurRetrait) = (true, null, null);
+
+    private async Task RetirerAsync()
+    {
+        (erreurRetrait, enCours) = (null, true);
+        try
+        {
+            var e = await Api.RetirerAccordVitrineAsync(motDePasseRetrait ?? "");
+            motDePasseRetrait = null;
+            if (e is not null) { erreurRetrait = e; return; }   // refus : la fenêtre reste ouverte, mot de passe à ressaisir
+            retrait = false;
+            (erreur, message, chargeeUneFois) = (null, "Officine retirée de Tracodex Qarib : elle disparaît de l’application sous environ 6 minutes.", false);
+            await OnChange.InvokeAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    public void Dispose() => reference?.Dispose();
+}

@@ -1115,6 +1115,26 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         (await EnvoyerCorpsAsync<object?, object>(HttpMethod.Delete, $"api/reseau/exceptions?reseau={Uri.EscapeDataString(reseau)}", null)).Item2;
     public Task<(ReponseQuitterReseauDto?, string?)> QuitterReseauAsync(string reseau, string motDePasse) =>
         EnvoyerCorpsAsync<DemandeQuitterReseauDto, ReponseQuitterReseauDto>(HttpMethod.Post, "api/reseau/quitter", new(reseau, motDePasse));
+    // Tracodex Qarib (vitrine publique, lot V1 : routes /api/vitrine, droit « vitrine.regler » ; accord et retrait : titulaire seul)
+    public Task<(VitrineLocaleDto?, string?)> VitrineAsync() => GetAsync<VitrineLocaleDto?>("api/vitrine", null);
+    public Task<(EtatVitrinePosteDto?, string?)> EtatVitrineAsync() => GetAsync<EtatVitrinePosteDto?>("api/vitrine/etat", null);
+    public async Task<string?> EnregistrerHorairesVitrineAsync(HorairesVitrineRequete d) =>
+        (await EnvoyerCorpsAsync<HorairesVitrineRequete, ReponseVitrineDto>(HttpMethod.Put, "api/vitrine/horaires", d)).Item2;
+    public Task<(PageDto<ExceptionVitrineDto>?, string?)> ExceptionsVitrineAsync(bool? aVenir, int page, int taille) =>
+        GetAsync<PageDto<ExceptionVitrineDto>?>($"api/vitrine/exceptions?page={page}&taille={taille}" + (aVenir is { } v ? $"&aVenir={(v ? "true" : "false")}" : ""), null);
+    public Task<(ExceptionVitrineCreeeDto?, string?)> AjouterExceptionVitrineAsync(ExceptionVitrineRequete d) =>
+        EnvoyerCorpsAsync<ExceptionVitrineRequete, ExceptionVitrineCreeeDto>(HttpMethod.Post, "api/vitrine/exceptions", d);
+    public async Task<string?> RetirerExceptionVitrineAsync(long id) =>
+        (await EnvoyerCorpsAsync<object?, object>(HttpMethod.Delete, $"api/vitrine/exceptions/{id}", null)).Item2;
+    public async Task<string?> EnregistrerFicheVitrineAsync(FichePubliqueDto d) =>
+        (await EnvoyerCorpsAsync<FichePubliqueDto, ReponseVitrineDto>(HttpMethod.Put, "api/vitrine/fiche", d)).Item2;
+    public Task<(CharteVitrineDto?, string?)> CharteVitrineAsync(string langue) =>
+        GetAsync<CharteVitrineDto?>($"api/vitrine/charte?langue={Uri.EscapeDataString(langue)}", null);
+    public async Task<string?> DonnerAccordVitrineAsync(AccordVitrineRequete d) =>
+        (await EnvoyerCorpsAsync<AccordVitrineRequete, ReponseVitrineDto>(HttpMethod.Post, "api/vitrine/accord", d)).Item2;
+    public async Task<string?> RetirerAccordVitrineAsync(string motDePasse) =>
+        (await EnvoyerCorpsAsync<RetraitVitrineRequete, ReponseVitrineDto>(HttpMethod.Post, "api/vitrine/retrait", new(motDePasse))).Item2;
+
     /// <summary>Pharmacies de garde (lot RSG, script central 063) : lecture du jour gardée en mémoire (afficheur client, barre d'état) ou, pour l'écran du poste, lue au central.</summary>
     public Task<(GardesPosteDto?, string?)> GardesJourAsync() => GetAsync<GardesPosteDto?>("api/gardes/jour", null);
     public Task<(GardesPosteDto?, string?)> GardesAsync(bool actualiser) => GetAsync<GardesPosteDto?>(actualiser ? "api/gardes?actualiser=true" : "api/gardes", null);

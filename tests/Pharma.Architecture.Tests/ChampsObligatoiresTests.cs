@@ -46,17 +46,7 @@ public partial class ChampsObligatoiresTests
             .SelectMany(f => DataChamp().Matches(File.ReadAllText(f)).SelectMany(m => m.Groups[1].Value.Split(' ')))
             .ToHashSet();
         Assert.True(serveur.Count > 20, "Analyse des refus du serveur : trop peu de champs trouvés.");
-        // Exception documentée, limitée dans le temps : champs de Tracodex Qarib (lot V1, src/**/Vitrine/) dont l'écran arrive au lot V2
-        // (Pharma.Desktop/Composants/Pages/AdminVitrine.razor). Tolérés seulement tant que cet écran n'existe pas ET s'ils ne sont désignés
-        // par aucun autre fichier du serveur ; dès que l'écran existe, chacun doit avoir son data-champ.
-        var vitrineSansEcran = !File.Exists(Path.Combine(racine, "src", "Pharma.Desktop", "Composants", "Pages", "AdminVitrine.razor"));
-        var dossierVitrine = $"{Path.DirectorySeparatorChar}Vitrine{Path.DirectorySeparatorChar}";
-        var horsVitrine = Directory.GetFiles(Path.Combine(racine, "src"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
-                        && !f.Contains(dossierVitrine) && !f.EndsWith("VitrineEndpoints.cs", StringComparison.Ordinal))
-            .SelectMany(f => ChampServeur().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value))
-            .ToHashSet();
-        var orphelins = serveur.Where(c => !poste.Contains(c) && !(vitrineSansEcran && !horsVitrine.Contains(c))).Order().ToList();
+        var orphelins = serveur.Where(c => !poste.Contains(c)).Order().ToList();
         Assert.True(orphelins.Count == 0, "Champs désignés par le serveur sans data-champ sur le poste : " + string.Join(", ", orphelins));
     }
 

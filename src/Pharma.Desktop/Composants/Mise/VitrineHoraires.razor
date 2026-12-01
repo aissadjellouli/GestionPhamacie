@@ -1,0 +1,149 @@
+@inject ApiClient Api
+
+@* Tracodex Qarib › Horaires (lot V2) : semaine type du dimanche au samedi (décision Q20), 3 plages au plus par jour, case « Fermé »,
+   règle des jours fériés. Heure d'Algérie ; 24:00 = minuit ; une ouverture après minuit se saisit sur le jour suivant (« Couper à
+   minuit » le fait). Contrôles repris du serveur (SaisieHorairesVitrine) pour dire l'erreur sur la bonne ligne ; le serveur reste la
+   seule vérité. Saisie gardée : un refus ne vide jamais la grille ; elle n'est relue qu'après un enregistrement réussi. Seul le tableau
+   défile (charte graphique). *@
+<div class="titre-page titre-actions-cote">
+    <div>
+        <h1>Tracodex Qarib · Horaires</h1>
+        <p class="sous-titre">Semaine type publiée, heure d’Algérie. 24:00 = minuit ; une ouverture après minuit se saisit sur le jour suivant.</p>
+    </div>
+    <div class="actions">
+        <button type="button" class="btn btn-principal" data-champ="horaires" disabled="@enCours" @onclick="EnregistrerAsync">Enregistrer les horaires</button>
+    </div>
+</div>
+
+@if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+@if (message is not null) { <div class="succes" role="status">@message</div> }
+
+<div class="filtres-liste" role="group" aria-label="Aides à la saisie des horaires">
+    <button type="button" class="btn" disabled="@enCours" title="Reprend les plages du dimanche sur lundi, mardi, mercredi et jeudi" @onclick="CopierOuvres">Copier le dimanche sur lundi à jeudi</button>
+    <button type="button" class="btn" disabled="@(enCours || Donnees.Suggestions.ControleInterne is null)"
+            title="@(Donnees.Suggestions.ControleInterne is null ? "Aucun horaire de contrôle interne enregistré" : "Remplit les sept jours avec l’horaire du contrôle interne ; rien n’est enregistré avant « Enregistrer »")"
+            @onclick="ReprendreControleInterne">Reprendre les horaires du contrôle interne</button>
+    <div class="champ vitrine-feries" role="radiogroup" aria-label="Jours fériés" data-champ="feries">
+        <span class="detail">Jours fériés (liste tenue par l’éditeur)</span>
+        <div class="filtres">
+            <button type="button" role="radio" class="puce" aria-checked="@(feries == "ferme" ? "true" : "false")" aria-pressed="@(feries == "ferme" ? "true" : "false")" @onclick="@(() => feries = "ferme")">Fermée</button>
+            <button type="button" role="radio" class="puce" aria-checked="@(feries == "normal" ? "true" : "false")" aria-pressed="@(feries == "normal" ? "true" : "false")" @onclick="@(() => feries = "normal")">Horaires normaux</button>
+        </div>
+    </div>
+</div>
+
+<section class="tableau-cadre" data-hauteur-min="150" aria-label="Horaires de la semaine type">
+    <table class="tableau vitrine-horaires" style="min-width: 0">
+        <thead>
+            <tr>
+                <th scope="col">Jour</th>
+                <th scope="col">Fermé</th>
+                <th scope="col">Plage 1</th>
+                <th scope="col">Plage 2</th>
+                <th scope="col">Plage 3</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var j in semaine)
+            {
+                var jour = j;
+                var nom = SemaineVitrine.Nom(jour.Jour);
+                var enErreur = erreurs.TryGetValue(jour.Jour, out var lecture);
+                <tr class="@(enErreur ? "vitrine-ligne-erreur" : null)">
+                    <th scope="row">@nom</th>
+                    <td><input type="checkbox" aria-label="@($"{nom} : fermé")" @bind="jour.Ferme" /></td>
+                    @for (var i = 0; i < JourSaisie.Plages; i++)
+                    {
+                        var p = i;
+                        <td class="vitrine-plage">
+                            <input type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="08:00" aria-label="@($"{nom}, plage {p + 1}, début")"
+                                   aria-invalid="@(enErreur ? "true" : null)" data-champ="@(p == 0 ? $"horaires_{jour.Jour}" : null)" disabled="@jour.Ferme"
+                                   value="@jour.Debut[p]" @onchange="e => jour.Debut[p] = HeureVitrine.Normaliser(e.Value?.ToString())" />
+                            <span aria-hidden="true">–</span>
+                            <input type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="20:00" aria-label="@($"{nom}, plage {p + 1}, fin")"
+                                   aria-invalid="@(enErreur ? "true" : null)" disabled="@jour.Ferme"
+                                   value="@jour.Fin[p]" @onchange="e => jour.Fin[p] = HeureVitrine.Normaliser(e.Value?.ToString())" />
+                        </td>
+                    }
+                </tr>
+                @if (enErreur && lecture is not null)
+                {
+                    <tr class="vitrine-message-ligne">
+                        <td colspan="5" role="alert">
+                            @nom : @lecture.Erreur
+                            @if (lecture.NuitPlage >= 0)
+                            {
+                                <button type="button" class="lien-bouton" @onclick="() => CouperAMinuit(jour.Jour, lecture.NuitPlage)">Couper à minuit</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public VitrineLocaleDto Donnees { get; set; } = null!;
+    /// <summary>Saisie gardée par l'écran (jamais vidée par un refus).</summary>
+    [Parameter, EditorRequired] public SaisieVitrine Saisie { get; set; } = null!;
+    /// <summary>Enregistrement réussi (« horaires ») : l'écran relit la vitrine.</summary>
+    [Parameter] public EventCallback<string> OnEnregistre { get; set; }
+
+    private readonly Dictionary<int, LectureJour> erreurs = [];
+    private string? erreur, message;
+    private bool enCours;
+
+    private List<JourSaisie> semaine => Saisie.Semaine;
+
+    private string feries
+    {
+        get => Saisie.Feries;
+        set => Saisie.Feries = value;
+    }
+
+    private void CopierOuvres()
+    {
+        (erreur, message) = (null, null);
+        SemaineVitrine.CopierSurOuvres(semaine, 7);
+        erreurs.Clear();
+    }
+
+    private void ReprendreControleInterne()
+    {
+        if (Donnees.Suggestions.ControleInterne is not { } plage) return;
+        (erreur, message) = (null, null);
+        SemaineVitrine.RemplirTout(semaine, plage);
+        erreurs.Clear();
+    }
+
+    private void CouperAMinuit(int jour, int plage)
+    {
+        erreur = SemaineVitrine.CouperAMinuit(semaine, jour, plage);
+        erreurs.Clear();
+    }
+
+    private async Task EnregistrerAsync()
+    {
+        (erreur, message) = (null, null);
+        erreurs.Clear();
+        var (jours, fautes) = SemaineVitrine.Lire(semaine);
+        if (jours is null)
+        {
+            foreach (var (k, v) in fautes) erreurs[k] = v;
+            var enCause = semaine.Where(j => fautes.ContainsKey(j.Jour)).ToList();
+            erreur = $"Horaires non enregistrés : corrigez {(enCause.Count == 1 ? "la ligne" : "les lignes")} en rouge ({string.Join(", ", enCause.Select(j => SemaineVitrine.Nom(j.Jour).ToLowerInvariant()))}).";
+            Api.SignalerChamp($"horaires_{enCause[0].Jour}", fautes[enCause[0].Jour].Erreur!);
+            return;
+        }
+        enCours = true;
+        try
+        {
+            var e = await Api.EnregistrerHorairesVitrineAsync(new HorairesVitrineRequete(jours, feries));
+            if (e is not null) { erreur = e; return; }   // refus du serveur : la grille reste telle que saisie
+            message = jours.Count == 0 ? "Horaires enregistrés : l’officine est fermée tous les jours." : "Horaires enregistrés.";
+            await OnEnregistre.InvokeAsync("horaires");
+        }
+        finally { enCours = false; }
+    }
+}

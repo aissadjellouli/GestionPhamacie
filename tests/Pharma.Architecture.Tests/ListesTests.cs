@@ -50,6 +50,7 @@ public class ListesTests
         ["Pages/EtatCaisse.razor"] = (2, "ventes par employé et comptages intermédiaires d'une session de caisse"),
         ["Pages/Factures.razor"] = (2, "lignes d'une facture et ses versions (détail d'un document)"),
         ["Pages/PilotageFinancier.razor"] = (2, "rejets Chifa par motif (motifs réglables, bornés) et TVA par taux (bornée), 2026-11-16, lot 11"),
+        ["Mise/VitrineHoraires.razor"] = (1, "semaine type de Tracodex Qarib : sept jours fixes (dimanche à samedi), bornés par nature, dans leur cadre défilant (lot V2, 2026-12-01) ; les exceptions, elles, sont paginées et filtrées"),
         ["Pages/Rapports.razor"] =(2, "ventes par jour d'une période (un an au plus) et récapitulatifs des pertes et dons (synthèses de la période)"),
     };
 

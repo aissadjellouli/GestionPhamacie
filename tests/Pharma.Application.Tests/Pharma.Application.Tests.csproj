@@ -47,5 +47,7 @@
     <Compile Include="..\..\src\Pharma.Desktop\Services\LectureFlux.cs" Link="Poste\LectureFlux.cs" />
     <!-- Recherche ailleurs (2026-11-30) : causes qui la grisent, réponse gardée du groupe quand le central est injoignable -->
     <Compile Include="..\..\src\Pharma.Desktop\Services\RegleReseauAilleurs.cs" Link="Poste\RegleReseauAilleurs.cs" />
+    <!-- Tracodex Qarib, écran du poste (lot V2) : saisie des horaires -->
+    <Compile Include="..\..\src\Pharma.Desktop\Services\SaisieHorairesVitrine.cs" Link="Poste\SaisieHorairesVitrine.cs" />
   </ItemGroup>
 </Project>

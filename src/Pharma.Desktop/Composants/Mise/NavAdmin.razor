@@ -100,7 +100,8 @@
         ("admin/psychotropes", "role.titulaire"),
         ("admin/reglage-fiscal", "role.titulaire"),
         ("admin/reglage-tracabilite", "role.titulaire"),
-        ("admin/reseau", "reseau.regler")
+        ("admin/reseau", "reseau.regler"),
+        ("admin/vitrine", "vitrine.regler")
     ];
 
     /// <summary>Thèmes du menu (revue d'ergonomie du 2026-11-27, n° 8), dans l'ordre d'affichage ; chaque écran dans un seul thème.</summary>
@@ -142,6 +143,7 @@
             new("Langue et pharmacie", "admin/pharmacie", "admin.parametres"),
             new("Postes autorisés", "admin/postes", "role.titulaire"),
             new("Réseau d’officines", "admin/reseau", "reseau.regler"),
+            new("Tracodex Qarib", "admin/vitrine", "vitrine.regler"),
             new("Mon offre", "admin/offre", "role.titulaire")]),
         ("Reprise de données", [
             new("Reprise de données", "admin/reprise", "role.super_admin"),
@@ -166,6 +168,7 @@
         ["admin/notifications"] = [("envoi", "E-mail"), ("sms", "SMS"), ("destinataires", "Destinataires"), ("fiche", "Ajouter ou modifier"), ("file", "File d’attente"), ("formulaire-sms", "Formulaire d’accord SMS")],
         ["admin/nomenclature"] = [("version", "Version et catégories"), ("verifier", "Produits à vérifier"), ("classer", "Produits à classer")],
         ["admin/psychotropes"] = [("alertes", "Alertes du registre"), ("antibiotiques", "Suivi des antibiotiques")],
+        ["admin/vitrine"] = [("horaires", "Horaires"), ("exceptions", "Exceptions"), ("fiche", "Fiche publique"), ("accord", "Accord de publication")],
         ["admin/pharmacie"] = [("pharmacie", "Pharmacie et langue"), ("organismes", "Organismes payeurs"), ("medecins", "Médecins prescripteurs")]
     };
 

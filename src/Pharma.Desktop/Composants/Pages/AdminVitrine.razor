@@ -1,0 +1,138 @@
+@page "/admin/vitrine"
+@inject ApiClient Api
+@inject SessionPoste Session
+
+@* Administration › Tracodex Qarib (lot V2, vitrine publique des officines) : horaires de la semaine type (dimanche → samedi, 3 plages par
+   jour, passage de minuit), exceptions, fiche publique avec aperçu pour le patient, accord de publication (titulaire seul, charte lue
+   jusqu'au bout, mot de passe ressaisi). Droit « vitrine.regler », vérifié aussi par le serveur ; aucun pack exigé (la synchronisation
+   avec le serveur central suffit). Le bandeau d'état en tête de chaque rubrique dit si l'officine est visible des patients, relu au
+   serveur central (jamais bloquant : serveur injoignable = dernier état connu avec son heure). Le serveur central seul décide de la
+   publication (interrupteur de l'éditeur, fermé par défaut). Écran fixe : seuls les tableaux et la charte défilent dans leur cadre ;
+   saisie gardée d'une rubrique à l'autre et après un refus. *@
+<div class="page admin page-vitrine">
+    <NavAdmin Actif="admin/vitrine" Rubrique="@Rubrique" />
+
+    <div class="admin-contenu">
+        @if (!Session.A("vitrine.regler"))
+        {
+            <div class="titre-page"><div><h1>Tracodex Qarib</h1></div></div>
+            <div class="erreur" role="alert">Le droit « Régler Tracodex Qarib (horaires, fiche) » est nécessaire pour cet écran.</div>
+        }
+        else if (donnees is null)
+        {
+            <div class="titre-page"><div><h1>Tracodex Qarib</h1></div></div>
+            @if (erreur is not null)
+            {
+                <div class="erreur" role="alert">@erreur <button type="button" class="lien-bouton" @onclick="ChargerAsync">Réessayer</button></div>
+            }
+            else { <Chargement /> }
+        }
+        else
+        {
+            <div class="info-bandeau compact vitrine-etat" role="status" aria-live="polite" data-zone="etat-vitrine">
+                <strong>Tracodex Qarib</strong> :
+                @if (etatEnCours) { <span>lecture de l’état au serveur central…</span> }
+                else { @Etat() }
+                @if (Lien() is { } lien) { <a class="lien" href="@lien.Adresse">@lien.Texte</a> }
+            </div>
+
+            @if (rubrique == "horaires") { <VitrineHoraires Donnees="donnees" Saisie="saisie" OnEnregistre="RechargerAsync" /> }
+            else if (rubrique == "exceptions") { <VitrineExceptions /> }
+            else if (rubrique == "fiche") { <VitrineFiche Donnees="donnees" Saisie="saisie" OnEnregistre="RechargerAsync" /> }
+            else { <VitrineAccord Donnees="donnees" Etat="etat" OnChange="@(() => RechargerAsync("accord"))" /> }
+        }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "rubrique")] public string? Rubrique { get; set; }
+    private string rubrique => NavAdmin.RubriqueCourante("admin/vitrine", Rubrique);
+
+    private VitrineLocaleDto? donnees;
+    private EtatVitrinePosteDto? etat;
+    private readonly SaisieVitrine saisie = new();
+    private string? erreur;
+    private bool etatEnCours = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.A("vitrine.regler")) await ChargerAsync();
+    }
+
+    private async Task ChargerAsync()
+    {
+        erreur = null;
+        var (d, e) = await Api.VitrineAsync();
+        if (d is null) { erreur = e; return; }
+        donnees = d;
+        saisie.ChargerHoraires(d);
+        saisie.ChargerFiche(d);
+        _ = ChargerEtatAsync();   // jamais bloquant : le serveur central peut répondre lentement
+    }
+
+    /// <summary>Après un enregistrement réussi : relit la vitrine et ne remplace que la partie enregistrée (le reste de la saisie est gardé).</summary>
+    private async Task RechargerAsync(string partie)
+    {
+        var (d, e) = await Api.VitrineAsync();
+        if (d is null) { erreur = e; return; }
+        donnees = d;
+        if (partie == "horaires") saisie.ChargerHoraires(d);
+        if (partie == "fiche") saisie.ChargerFiche(d);
+        _ = ChargerEtatAsync();
+    }
+
+    private async Task ChargerEtatAsync()
+    {
+        etatEnCours = true;
+        var (r, _) = await Api.EtatVitrineAsync();
+        etat = r;
+        etatEnCours = false;
+        try { await InvokeAsync(StateHasChanged); }
+        catch (ObjectDisposedException) { }   // écran quitté pendant la lecture
+    }
+
+    // État de publication (plan, § 7.1) : ce que voit l'officine sur sa propre visibilité ; le serveur central reste la seule vérité
+    private string Etat()
+    {
+        if (etat is null) return "état indisponible pour l’instant.";
+        if (!etat.Disponible)
+        {
+            var ancien = etat.ReponduLe is { } le ? $" Dernier état connu du {Libelles.DateHeureLocale(le.UtcDateTime)}." : "";
+            return etat.Indisponible switch
+            {
+                "non_activee" => "synchronisation avec le serveur central non activée (Administration › Synchronisation) : rien n’est publié.",
+                "service_absent" => "pas encore disponible sur le serveur central.",
+                _ => "serveur central injoignable." + ancien
+            };
+        }
+        var date = etat.ReponduLe is { } l && etat.DeLaMemoire ? $" (état du {Libelles.DateHeureLocale(l.UtcDateTime)})" : "";
+        if (!etat.ServiceOuvert) return "pas encore ouvert par l’éditeur : vos réglages sont gardés et seront publiés à l’ouverture" + date + ".";
+        if (etat.Publiee)
+            return "votre officine est visible depuis le " + (etat.PublieeDepuis is { } p ? Libelles.DateHeureLocale(p.UtcDateTime) : "—") + date + ".";
+        return "votre officine n’est pas visible : " + (etat.Motif switch
+        {
+            "sans_accord" => "accord de publication manquant",
+            "charte_ancienne" => "la charte a changé, relisez-la et renouvelez votre accord",
+            "fiche_incomplete" => "fiche publique incomplète",
+            "sans_commune" => "commune non renseignée",
+            "exclue" => "officine exclue par l’éditeur",
+            "resiliee" => "officine résiliée",
+            "silencieuse" => "aucune synchronisation reçue depuis trop longtemps",
+            { Length: > 0 } autre => autre,
+            _ => "motif non communiqué"
+        }) + date + ".";
+    }
+
+    // Lien d'aide vers l'endroit où lever le motif (jamais de lien mort : toutes les rubriques existent)
+    private (string Texte, string Adresse)? Lien()
+    {
+        if (etatEnCours || etat is null || !etat.Disponible || !etat.ServiceOuvert || etat.Publiee) return null;
+        return etat.Motif switch
+        {
+            "sans_accord" or "charte_ancienne" => ("Donner l’accord", "admin/vitrine?rubrique=accord"),
+            "fiche_incomplete" => ("Compléter la fiche", "admin/vitrine?rubrique=fiche"),
+            "sans_commune" => ("Renseigner la commune", "admin/reseau"),
+            _ => null
+        };
+    }
+}

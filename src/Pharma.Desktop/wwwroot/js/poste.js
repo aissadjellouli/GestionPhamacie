@@ -837,3 +837,26 @@ window.pharma.tableaux = (function () {
     dessiner();
   }, true);
 })();
+
+// Lecture complète d'un texte long (Tracodex Qarib, charte de publication) : le composant est prévenu une seule fois, quand le cadre
+// a été défilé jusqu'à sa fin (ou quand tout le texte tient sans défiler). Le contrôle attend la mise en place du cadre par
+// window.pharma.tableaux (hauteur ajustée à la fenêtre), sinon un texte encore déployé serait pris pour lu.
+window.pharma.lecture = (function () {
+  function surveiller(cadre, reference) {
+    if (!cadre || !reference) return;
+    let fait = false;
+    function verifier() {
+      if (fait || !cadre.isConnected) return;
+      if (cadre.scrollTop + cadre.clientHeight >= cadre.scrollHeight - 4) {
+        fait = true;
+        cadre.removeEventListener("scroll", verifier);
+        window.removeEventListener("resize", verifier);
+        reference.invokeMethodAsync("LectureTerminee").catch(function () { });
+      }
+    }
+    cadre.addEventListener("scroll", verifier, { passive: true });
+    window.addEventListener("resize", verifier);
+    setTimeout(verifier, 500);
+  }
+  return { surveiller: surveiller };
+})();

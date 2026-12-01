@@ -1,0 +1,80 @@
+@* Tracodex Qarib › aperçu de la fiche (lot V2) : ce que verra le patient, en français, arabe (de droite à gauche) ou anglais au choix.
+   Les textes de l'aperçu sont ceux de la fiche publique ; les libellés arabes sont À VÉRIFIER par un arabophone avant l'ouverture
+   (plan, risques). Rien ici ne s'enregistre ; la carte reprend la fiche telle que saisie et les horaires tels qu'enregistrés. *@
+<section class="panneau vitrine-apercu-cadre" aria-labelledby="t-vitrine-apercu">
+    <div class="vitrine-apercu-tete">
+        <h2 id="t-vitrine-apercu">Aperçu pour le patient</h2>
+        <div class="filtres" role="radiogroup" aria-label="Langue de l’aperçu">
+            @foreach (var (code, nom) in Langues)
+            {
+                <button type="button" role="radio" class="puce" aria-checked="@(langue == code ? "true" : "false")" aria-pressed="@(langue == code ? "true" : "false")" @onclick="() => langue = code">@nom</button>
+            }
+        </div>
+    </div>
+
+    <article class="vitrine-apercu" lang="@langue" dir="@(langue == "ar" ? "rtl" : "ltr")" aria-label="@t.Apercu">
+        <p class="vitrine-marque">@t.Marque</p>
+        <h3 class="vitrine-nom">@(Texte(Fiche.NomPublic) ?? t.NomVide)</h3>
+        <p class="vitrine-ligne"><span class="detail">@t.Adresse</span> @(Texte(Fiche.AdressePublique) ?? "—")</p>
+        <p class="vitrine-ligne"><span class="detail">@t.Telephone</span> <bdi>@(Telephones())</bdi></p>
+        <h4 class="vitrine-sous-titre">@t.Horaires</h4>
+        <ul class="vitrine-semaine">
+            @foreach (var jour in SemaineVitrine.Ordre)
+            {
+                var plages = (Jours ?? []).Where(j => j.Jour == jour).SelectMany(j => j.Plages ?? []).OrderBy(p => p.DebutMin).ToList();
+                <li class="@(jour == JourIso ? "aujourdhui" : null)" aria-current="@(jour == JourIso ? "date" : null)">
+                    <span class="vitrine-jour">@t.Jours[jour]@if (jour == JourIso) { <span class="detail"> · @t.Aujourdhui</span> }</span>
+                    <bdi class="vitrine-heures">@(plages.Count == 0 ? t.Ferme : string.Join(" · ", plages.Select(p => $"{HeureVitrine.Format(p.DebutMin)}–{HeureVitrine.Format(p.FinMin)}")))</bdi>
+                </li>
+            }
+        </ul>
+        <p class="detail">@(Feries == "normal" ? t.FeriesNormal : t.FeriesFerme)</p>
+    </article>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public FichePubliqueDto Fiche { get; set; } = null!;
+    /// <summary>Semaine type enregistrée.</summary>
+    [Parameter] public IReadOnlyList<JourHoraireDto>? Jours { get; set; }
+    /// <summary>Règle des jours fériés enregistrée : « ferme » ou « normal ».</summary>
+    [Parameter] public string Feries { get; set; } = "ferme";
+
+    private static readonly (string Code, string Nom)[] Langues = [("fr", "Français"), ("ar", "العربية"), ("en", "English")];
+
+    private sealed record Textes(string Marque, string Apercu, string NomVide, string Adresse, string Telephone, string Horaires, string Ferme, string Aujourdhui,
+        string FeriesFerme, string FeriesNormal, Dictionary<int, string> Jours);
+
+    private static readonly Dictionary<string, Textes> Traductions = new()
+    {
+        ["fr"] = new("Tracodex Qarib", "Fiche de l’officine vue par le patient", "Nom de l’officine à renseigner", "Adresse", "Téléphone", "Horaires", "Fermé", "aujourd’hui",
+            "Fermée les jours fériés.", "Horaires normaux les jours fériés.",
+            new() { [7] = "Dimanche", [1] = "Lundi", [2] = "Mardi", [3] = "Mercredi", [4] = "Jeudi", [5] = "Vendredi", [6] = "Samedi" }),
+        ["ar"] = new("تراكودكس قريب", "بطاقة الصيدلية كما يراها المريض", "اسم الصيدلية مطلوب", "العنوان", "الهاتف", "أوقات العمل", "مغلق", "اليوم",
+            "مغلقة في أيام العطل.", "أوقات العمل العادية في أيام العطل.",
+            new() { [7] = "الأحد", [1] = "الاثنين", [2] = "الثلاثاء", [3] = "الأربعاء", [4] = "الخميس", [5] = "الجمعة", [6] = "السبت" }),
+        ["en"] = new("Tracodex Qarib", "Pharmacy card as the patient sees it", "Pharmacy name to fill in", "Address", "Phone", "Opening hours", "Closed", "today",
+            "Closed on public holidays.", "Usual hours on public holidays.",
+            new() { [7] = "Sunday", [1] = "Monday", [2] = "Tuesday", [3] = "Wednesday", [4] = "Thursday", [5] = "Friday", [6] = "Saturday" })
+    };
+
+    private string langue = "fr";
+    private Textes t => Traductions[langue];
+
+    // Heure d'Algérie (UTC+1, sans changement d'heure) : le jour mis en avant est celui du patient, pas celui du PC
+    private static int JourIso
+    {
+        get
+        {
+            var d = (int)DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(1)).DayOfWeek;
+            return d == 0 ? 7 : d;
+        }
+    }
+
+    private static string? Texte(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private string Telephones()
+    {
+        var l = new[] { Fiche.Telephone1, Fiche.Telephone2 }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()).ToList();
+        return l.Count == 0 ? "—" : string.Join(" · ", l);
+    }
+}

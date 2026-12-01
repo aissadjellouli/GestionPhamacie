@@ -1,0 +1,74 @@
+@inject ApiClient Api
+
+@* Tracodex Qarib › Fiche publique (lot V2) : nom affiché, adresse, téléphones, indépendants de l'identité de la pharmacie (décision Q10 :
+   fiche propre, préremplie). « Reprendre l'identité de la pharmacie » remplit les champs sans rien enregistrer. À droite, l'aperçu
+   de ce que verra le patient. La commune (qui place l'officine sur la carte) se règle dans Réseau d'officines. Refus du serveur :
+   les champs gardent leur saisie, le champ en cause passe en rouge. *@
+<div class="titre-page titre-actions-cote">
+    <div>
+        <h1>Tracodex Qarib · Fiche publique</h1>
+        <p class="sous-titre">Ce que le patient lit sur votre officine. Nom, adresse et premier téléphone sont obligatoires pour publier.</p>
+    </div>
+    <div class="actions">
+        <button type="button" class="btn" disabled="@enCours" title="Remplit les champs avec le nom, l’adresse et le téléphone de la pharmacie ; rien n’est enregistré avant « Enregistrer la fiche »" @onclick="ReprendreIdentite">Reprendre l’identité de la pharmacie</button>
+        @if (!Donnees.Suggestions.CommuneRenseignee)
+        {
+            <a class="btn" href="admin/reseau">Renseigner la commune</a>
+        }
+        <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerAsync">Enregistrer la fiche</button>
+    </div>
+</div>
+
+@if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+@if (message is not null) { <div class="succes" role="status">@message</div> }
+
+<div class="colonnes vitrine-colonnes">
+    <section class="panneau vitrine-fiche" aria-labelledby="t-vitrine-fiche">
+        <h2 id="t-vitrine-fiche">Fiche de l’officine</h2>
+        <div class="champ"><label for="vf-nom" class="requis">Nom affiché (2 à 120 caractères)</label>
+            <input id="vf-nom" type="text" data-champ="nom_public" maxlength="120" autocomplete="off" @bind="Saisie.Nom" @bind:event="oninput" /></div>
+        <div class="champ"><label for="vf-adresse" class="requis">Adresse (300 caractères au plus)</label>
+            <input id="vf-adresse" type="text" data-champ="adresse_publique" maxlength="300" autocomplete="off" @bind="Saisie.Adresse" @bind:event="oninput" /></div>
+        <div class="ligne-champs">
+            <div class="champ" style="flex: 1 1 180px"><label for="vf-tel1" class="requis">Téléphone 1 (9 ou 10 chiffres, commençant par 0)</label>
+                <input id="vf-tel1" type="tel" data-champ="telephone_1" maxlength="20" autocomplete="off" placeholder="0550 12 34 56" @bind="Saisie.Telephone1" @bind:event="oninput" /></div>
+            <div class="champ" style="flex: 1 1 180px"><label for="vf-tel2">Téléphone 2</label>
+                <input id="vf-tel2" type="tel" data-champ="telephone_2" maxlength="20" autocomplete="off" @bind="Saisie.Telephone2" @bind:event="oninput" /></div>
+        </div>
+    </section>
+
+    <VitrineApercu Fiche="Saisie.Fiche" Jours="Donnees.Jours" Feries="@Donnees.Feries" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public VitrineLocaleDto Donnees { get; set; } = null!;
+    /// <summary>Saisie gardée par l'écran (jamais vidée par un refus).</summary>
+    [Parameter, EditorRequired] public SaisieVitrine Saisie { get; set; } = null!;
+    /// <summary>Enregistrement réussi (« fiche ») : l'écran relit la vitrine.</summary>
+    [Parameter] public EventCallback<string> OnEnregistre { get; set; }
+
+    private string? erreur, message;
+    private bool enCours;
+
+    private void ReprendreIdentite()
+    {
+        var i = Donnees.Suggestions.Identite;
+        (Saisie.Nom, Saisie.Adresse, Saisie.Telephone1, Saisie.Telephone2) = (i.NomPublic ?? "", i.AdressePublique ?? "", i.Telephone1 ?? "", i.Telephone2 ?? "");
+        (erreur, message) = (null, null);
+    }
+
+    private async Task EnregistrerAsync()
+    {
+        (erreur, message, enCours) = (null, null, true);
+        try
+        {
+            var e = await Api.EnregistrerFicheVitrineAsync(new FichePubliqueDto(Vide(Saisie.Nom), Vide(Saisie.Adresse), Vide(Saisie.Telephone1), Vide(Saisie.Telephone2)));
+            if (e is not null) { erreur = e; return; }   // refus : les champs gardent la saisie
+            message = "Fiche enregistrée.";
+            await OnEnregistre.InvokeAsync("fiche");
+        }
+        finally { enCours = false; }
+    }
+
+    private static string? Vide(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+}
