@@ -2,10 +2,10 @@ namespace Pharma.Domain.Ventes;
 
 /// <summary>
 /// Produit de la vente vu par le contrôle : remboursable, tarif de référence, code CNAS (et présence dans la liste CNAS), stock vendable,
-/// SHP par boîte (compris dans le prix de vente, hors tarif de référence).
+/// SHP par boîte (compris dans le prix de vente, hors tarif de référence), psychotrope ou stupéfiant (SousRegistre : durée du traitement connue).
 /// </summary>
 public sealed record ProduitControleChifa(long ProduitId, string Nom, bool Remboursable, decimal? TarifReference, string? CodeCnas, bool CodeCnasEnListe,
-    string? NomCnas, int StockVendable, decimal Shp = 0);
+    string? NomCnas, int StockVendable, decimal Shp = 0, bool SousRegistre = false);
 
 /// <summary>
 /// Ligne du panier envoyée au contrôle (une ligne par lot servi : les lignes d'un même produit sont regroupées). PrixChifa : prix lu sur le

@@ -19,7 +19,7 @@ public class ListesTests
         ["Achats/PanneauInventaireComplet.razor"] = (1, "rayons de l'officine (bornés)"),
         ["Caisse/FenetreRapprochementVolet.razor"] = (1, "lignes d'un volet Chifa face à celles d'une vente (détail d'un document)"),
         ["Caisse/FenetreFactureChifaOfficine.razor"] = (1, "lignes d'une facture signée de CHIFA-Officine, lue dans la copie de STOCK.mdb (détail d'un document, lot B, 2026-12-01)"),
-        ["Pages/Caisse.razor"] = (1, "contrôle avant signature dans CHIFA-Officine : une ligne par produit du panier en cours (détail d'un document, lot B, 2026-12-01)"),
+        ["Pages/Caisse.razor"] = (2, "contrôle avant signature et liste CHIFA dans CHIFA-Officine : une ligne par produit du panier en cours, au plus 200 (détail d'un document, lots B et P1, 2026-12-01)"),
         ["Mise/JournalFiscal.razor"] = (2, "récapitulatif TVA par taux (borné) et sceaux de la période (une clôture par caisse et par jour, période limitée à un an, cadre défilant)"),
         ["Mise/FenetreAutorisation.razor"] = (1, "détail d'une demande d'autorisation : lignes du panier concernées (détail d'un document)"),
         ["Factures/EditeurFacture.razor"] = (1, "ventes à cocher pour une facture (période et destinataire choisis)"),

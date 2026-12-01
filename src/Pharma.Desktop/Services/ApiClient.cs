@@ -1683,6 +1683,10 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(List<ResultatControleChifaDto>?, string?)> ControlerVenteChifaAsync(ControleChifaRequete r) =>
         PostAsync<ControleChifaRequete, List<ResultatControleChifaDto>>("api/chifa/controle-vente", r);
 
+    /// <summary>Liste CHIFA de la vente (code CNAS, nom CNAS, quantité, durée), calculée par le serveur.</summary>
+    public Task<(List<LigneListeChifaDto>?, string?)> ListerVenteChifaAsync(ListeChifaRequete r) =>
+        PostAsync<ListeChifaRequete, List<LigneListeChifaDto>>("api/chifa/liste-vente", r);
+
     // ---- Sérialisation DataMatrix : file hors ligne (script 120) ----
     public Task<(EtatSerialisationDto?, string?)> EtatSerialisationAsync() => GetAsync<EtatSerialisationDto?>("api/serialisation/etat", null);
     public Task<(PageDto<OperationSerialisationDto>?, string?)> FileSerialisationAsync(string? statut, int page, int taille) =>

@@ -255,6 +255,17 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
             Separateur();
             foreach (var ret in retours) P(ret);
         }
+        // Liste CHIFA (passerelle P1, 2026-12-01) : code CNAS, nom CNAS, quantité, durée, à recopier dans CHIFA-Officine ; vente CNAS ou CASNOS seulement
+        if (t.ListeChifa is { Count: > 0 } listeChifa)
+        {
+            Separateur();
+            P(LigneListeChifaDto.Titre, gras: true, TextAlignment.Center);
+            foreach (var l in listeChifa)
+            {
+                P(l.Designation, gras: true);
+                P($"  {l.QuantiteDuree}");
+            }
+        }
         Separateur();
         P("Merci de votre visite.", alignement: TextAlignment.Center);
         // Pharmacie de garde du jour (lot RSG, 2026-11-29) : lignes préparées par le serveur de l'officine à partir des gardes lues au central

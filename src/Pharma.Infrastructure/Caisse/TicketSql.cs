@@ -53,7 +53,10 @@ public sealed class TicketSql(NpgsqlDataSource db) : ITicketLecture
                    CASE WHEN l.reduction_manuelle > 0 THEN LEAST(l.remise_auto_pct + COALESCE(NULLIF(v.remise_pct, 0), 0), 100) ELSE l.remise_auto_pct END,
                    l.don_partiel,
                    -- Prestation : taux de TVA figé, imprimé sur sa ligne
-                   l.taux_tva
+                   l.taux_tva,
+                   -- Liste CHIFA (passerelle P1) : produit, et durée du traitement inscrite au registre (psychotrope ou stupéfiant)
+                   l.produit_id,
+                   (SELECT max(rp.duree_traitement_jours) FROM registre_psychotrope rp WHERE rp.ligne_vente_id = l.id)
             FROM ligne_vente l LEFT JOIN produit p ON p.id = l.produit_id JOIN vente v ON v.id = l.vente_id
             WHERE l.vente_id = $1 ORDER BY l.id
             """))
@@ -62,7 +65,8 @@ public sealed class TicketSql(NpgsqlDataSource db) : ITicketLecture
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
                 lignes.Add(new LigneTicket(r.GetString(0), r.GetInt32(1), r.GetDecimal(2), r.GetDecimal(3), r.GetDecimal(4), r.GetDecimal(5), r.GetBoolean(6),
-                    r.GetDecimal(7), r.GetDecimal(8), r.GetBoolean(9), r.IsDBNull(10) ? null : r.GetDecimal(10)));
+                    r.GetDecimal(7), r.GetDecimal(8), r.GetBoolean(9), r.IsDBNull(10) ? null : r.GetDecimal(10),
+                    r.IsDBNull(11) ? null : r.GetInt64(11), r.IsDBNull(12) ? null : r.GetInt32(12)));
         }
         // Retours clients déjà enregistrés sur cette vente : rappelés sur le ticket réimprimé
         var retours = new List<string>();

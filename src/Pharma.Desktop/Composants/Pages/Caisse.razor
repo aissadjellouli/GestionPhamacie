@@ -1335,7 +1335,7 @@
                 </div>
                 <div class="a-payer" data-champ="a_payer" title="@(tiersPayant ? "À payer par le patient" : "À payer")"><span>À payer</span><span>@Libelles.Dinars(apercu?.PartPatient ?? 0, 2)</span></div>
                 @* Vignettes à coller et « Saisie dans Chifa par » sur une ligne, sous « À payer » (maquette A, 2026-12-01) *@
-                @if ((tiersPayant && OrganismeChifa && apercu is { Vignettes: > 0 }) || SaisieChifaVisible || ControleChifaVisible)
+                @if ((tiersPayant && OrganismeChifa && apercu is { Vignettes: > 0 }) || SaisieChifaVisible || ControleChifaVisible || ListeChifaVisible || listeChifaIndisponible)
                 {
                     <div class="ligne-chifa-paiement">
                     @* Contrôle de notre vente avant la signature dans CHIFA-Officine (lot B, 2026-12-01) : produits comparés au stock et aux codes
@@ -1355,6 +1355,24 @@
                                 @onclick="OuvrirControleChifa">
                             <span class="detail">Contrôle CHIFA</span>
                             <span class="controle-chifa-nombre">@(DifferencesChifa > 0 ? $"{DifferencesChifa} écart{(DifferencesChifa > 1 ? "s" : "")}" : "✓ conforme")</span>
+                        </button>
+                    }
+                    @* Liste CHIFA (passerelle P1, 2026-12-01) : code CNAS, nom CNAS, quantité, durée à recopier dans CHIFA-Officine ; calculée par le
+                       serveur, détail en fenêtre (aucune hauteur ajoutée à la colonne) *@
+                    @if (OrganismeChifa && listeChifaIndisponible)
+                    {
+                        <span class="controle-chifa" role="status" data-champ="liste_chifa_indisponible" title="La liste sera refaite au prochain changement du panier">
+                            <span class="detail">Liste CHIFA</span>
+                            <span class="controle-chifa-nombre">indisponible</span>
+                        </span>
+                    }
+                    else if (ListeChifaVisible)
+                    {
+                        <button type="button" class="controle-chifa @(listeChifa!.Any(l => l.CodeCnas is null) ? "rouge" : null)" data-champ="liste_chifa"
+                                aria-haspopup="dialog" title="Liste à saisir dans CHIFA-Officine : code CNAS, nom CNAS, quantité, durée"
+                                @onclick="OuvrirListeChifaAsync">
+                            <span class="detail">Liste CHIFA</span>
+                            <span class="controle-chifa-nombre">@listeChifa!.Count produit@(listeChifa.Count > 1 ? "s" : "")</span>
                         </button>
                     }
                     @if (tiersPayant)
@@ -1683,7 +1701,91 @@
     </div>
 }
 
+@if (listeChifaOuverte && ListeChifaVisible)
+{
+    @* Liste CHIFA (passerelle P1, 2026-12-01) : dans l'ordre à recopier dans CHIFA-Officine (code CNAS, nom CNAS, quantité, durée). Prestations
+       et produits non remboursables absents ; un produit sans code CNAS est signalé « code CNAS à associer ». Pas de code-barres (lot P2). *@
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-liste-chifa" @onkeydown="ToucheListeChifa">
+        <section class="panneau" tabindex="-1" @ref="fenetreListeChifa" style="width: min(900px, 96vw); max-height: 92vh; display: flex; flex-direction: column; gap: 10px">
+            <h2 id="t-liste-chifa" style="margin: 0">Liste CHIFA de la vente</h2>
+            <p class="detail" style="margin: 0">À saisir dans CHIFA-Officine, dans cet ordre : code CNAS, nom CNAS, quantité, durée. Les prestations et les produits non remboursables n’en font pas partie.</p>
+            @if (listeChifa!.Any(l => l.CodeCnas is null))
+            {
+                <div class="erreur" role="alert" data-champ="liste_chifa_sans_code">Produit sans code CNAS : associez-le avant de saisir la facture dans CHIFA-Officine.</div>
+            }
+            <div class="cadre-defilant" style="flex: 1 1 auto; min-height: 120px; overflow: auto">
+                <table class="tableau" style="min-width: 640px">
+                    <thead><tr><th scope="col">Code CNAS</th><th scope="col">Nom CNAS</th><th scope="col" class="nombre">Quantité</th><th scope="col" class="nombre">Durée</th></tr></thead>
+                    <tbody>
+                        @foreach (var l in listeChifa!)
+                        {
+                            <tr class="@(l.CodeCnas is null ? "ligne-urgente" : null)" data-champ="ligne_liste_chifa">
+                                @if (l.CodeCnas is { } cnas)
+                                {
+                                    <td><strong>@cnas</strong></td>
+                                    <td>@(l.NomCnas ?? "—")</td>
+                                }
+                                else
+                                {
+                                    <td><strong class="texte-urgent">@LigneListeChifaDto.TexteSansCode</strong></td>
+                                    <td>@l.Produit</td>
+                                }
+                                <td class="nombre">@l.Quantite</td>
+                                <td class="nombre">@(l.DureeJours is { } dj ? $"{dj} j" : "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="detail" style="margin: 0">« — » : durée non connue de la caisse (connue seulement pour un psychotrope ou stupéfiant, avec la durée du traitement saisie).</p>
+            <div class="actions" style="display: flex; justify-content: flex-end">
+                <button type="button" class="btn" @onclick="FermerListeChifa">Fermer</button>
+            </div>
+        </section>
+    </div>
+}
+
 @code {
+    // ---- Liste CHIFA de la vente (passerelle P1, 2026-12-01) ----
+    private List<LigneListeChifaDto>? listeChifa;
+    private bool listeChifaOuverte;
+    private bool listeChifaIndisponible;
+    private int requeteListe;
+    private bool focaliserListeChifa;
+    private ElementReference fenetreListeChifa;
+    private bool ListeChifaVisible => OrganismeChifa && listeChifa is { Count: > 0 };
+
+    private async Task OuvrirListeChifaAsync()
+    {
+        // Durée du traitement éventuellement saisie depuis le dernier calcul : liste refaite avant l'ouverture
+        await ActualiserListeChifaAsync(++requeteListe, requeteCalcul, LignesListeChifa());
+        if (!ListeChifaVisible) return;
+        (listeChifaOuverte, focaliserListeChifa) = (true, true);
+    }
+    private void FermerListeChifa() => listeChifaOuverte = false;
+    private void ToucheListeChifa(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && !e.Repeat) FermerListeChifa();
+    }
+
+    private List<EntreeListeChifaDto> LignesListeChifa() => OrganismeChifa
+        ? lignes.Where(l => !l.EstPrestation).Select(l => new EntreeListeChifaDto(l.ProduitId, l.Lot is null ? Math.Max(l.QuantiteDemandee, 1) : l.Quantite)).ToList()
+        : [];
+
+    /// <summary>Calculée par le serveur, comme le contrôle : la réponse d'une demande plus ancienne est ignorée ; un échec affiche « Liste CHIFA indisponible ».</summary>
+    private async Task ActualiserListeChifaAsync(int numero, int calcul, List<EntreeListeChifaDto> envoi)
+    {
+        if (envoi.Count == 0) { (listeChifa, listeChifaOuverte, listeChifaIndisponible) = (null, false, false); return; }
+        List<LigneListeChifaDto>? r;
+        string? err;
+        try { (r, err) = await Api.ListerVenteChifaAsync(new ListeChifaRequete(envoi, DureeEnvoyee)); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { (r, err) = (null, e.Message); }
+        if (numero != requeteListe || calcul != requeteCalcul) return;
+        (listeChifa, listeChifaIndisponible) = err is null && r is not null ? (r, false) : (null, true);
+        if (listeChifaIndisponible || listeChifa is not { Count: > 0 }) listeChifaOuverte = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
     // ---- Contrôle de notre vente avant la signature dans CHIFA-Officine (lot B, 2026-12-01) ----
     private List<ResultatControleChifaDto>? controleChifa;
     private bool controleChifaOuvert;
@@ -1719,8 +1821,14 @@
             ? lignes.Where(l => !l.EstPrestation).Select(l => new LigneControleChifaDto(l.ProduitId, l.Lot is null ? Math.Max(l.QuantiteDemandee, 1) : l.Quantite, l.Prix,
                 prixVolet.TryGetValue(l.ProduitId, out var pc) ? pc : null)).ToList()
             : [];
-        if (envoi.Count == 0) { (controleChifa, controleChifaOuvert, controleChifaIndisponible) = (null, false, false); return; }
+        if (envoi.Count == 0)
+        {
+            (controleChifa, controleChifaOuvert, controleChifaIndisponible) = (null, false, false);
+            (listeChifa, listeChifaOuverte, listeChifaIndisponible) = (null, false, false);
+            return;
+        }
         _ = ControlerChifaAsync(numero, calcul, envoi);
+        _ = ActualiserListeChifaAsync(++requeteListe, calcul, LignesListeChifa());
     }
 
     private async Task ControlerChifaAsync(int numero, int calcul, List<LigneControleChifaDto> envoi)
@@ -3348,6 +3456,12 @@
         {
             focaliserControleChifa = false;
             try { await fenetreControleChifa.FocusAsync(); }
+            catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { }   // fenêtre refermée entre-temps
+        }
+        if (focaliserListeChifa && listeChifaOuverte)
+        {
+            focaliserListeChifa = false;
+            try { await fenetreListeChifa.FocusAsync(); }
             catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { }   // fenêtre refermée entre-temps
         }
         // Patient choisi ou changé : membres de sa famille (script 090) chargés pour « Remis à » / « Pour »

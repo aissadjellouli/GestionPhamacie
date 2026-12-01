@@ -137,3 +137,23 @@ public sealed record DifferenceChifaDto(string Code, string Texte, bool Rouge);
 /// <summary>Résultat par produit (lignes d'un même produit regroupées) : code CNAS à saisir dans CHIFA-Officine, stock vendable, différences.</summary>
 public sealed record ResultatControleChifaDto(long ProduitId, string Produit, string? CodeCnas, string? NomCnas, int Quantite, int Stock, decimal Prix,
     decimal? TarifReference, IReadOnlyList<DifferenceChifaDto> Differences, bool Rouge);
+
+/// <summary>Liste CHIFA de la vente (passerelle, lot P1) : lignes du panier (une par lot servi) et durée du traitement de l'ordonnance saisie (facultative).</summary>
+public sealed record EntreeListeChifaDto(long ProduitId, int Quantite);
+public sealed record ListeChifaRequete(IReadOnlyList<EntreeListeChifaDto> Lignes, int? DureeTraitementJours = null);
+
+/// <summary>
+/// Ligne de la liste CHIFA, dans l'ordre à recopier dans CHIFA-Officine : code CNAS, nom CNAS, quantité, durée. CodeCnas null : « code CNAS à associer ».
+/// DureeJours null : durée non connue de la caisse. Textes identiques sur l'écran, le ticket imprimé et le ticket PDF.
+/// </summary>
+public sealed record LigneListeChifaDto(long ProduitId, string Produit, string? CodeCnas, string? NomCnas, int Quantite, int? DureeJours)
+{
+    public const string Titre = "Liste CHIFA";
+    public const string TexteSansCode = "code CNAS à associer";
+
+    /// <summary>Code et nom CNAS (ou « code CNAS à associer » et notre produit).</summary>
+    public string Designation => CodeCnas is null ? $"{TexteSansCode} · {Produit}" : NomCnas is { Length: > 0 } nom ? $"{CodeCnas} · {nom}" : CodeCnas;
+
+    /// <summary>Quantité puis durée.</summary>
+    public string QuantiteDuree => $"Qté {Quantite} · {(DureeJours is { } d ? $"durée {d} j" : "durée —")}";
+}

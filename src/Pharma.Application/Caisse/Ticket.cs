@@ -9,7 +9,7 @@ namespace Pharma.Application.Caisse;
 /// sur un médicament) de la ligne, au pourcentage PctReduction.
 /// </summary>
 public sealed record LigneTicket(string Produit, int Quantite, decimal PrixUnitaire, decimal Montant, decimal PartOrganisme, decimal Shp = 0, bool Medicament = true,
-    decimal Reduction = 0, decimal PctReduction = 0, bool DonPartiel = false, decimal? TauxTva = null)
+    decimal Reduction = 0, decimal PctReduction = 0, bool DonPartiel = false, decimal? TauxTva = null, long? ProduitId = null, int? DureeJours = null)
 {
     /// <summary>Libellé imprimé : prestation (TauxTva renseigné, script 105) suivie de son taux de TVA.</summary>
     public string Designation => LibelleTicket.Ligne(Produit, TauxTva);
@@ -51,7 +51,8 @@ public sealed record TicketVente(
     decimal MontantBrut, decimal Remise, decimal PartOrganisme, decimal PartPatient, string? Mode,
     string? Pharmacie, string? Adresse, string? Telephone, string? Nif, IReadOnlyList<string>? Retours = null, decimal DonPartiel = 0,
     decimal EcartChifa = 0, string? Client = null, decimal MajorationChifa = 0, decimal PayeParAvoir = 0,
-    IReadOnlyList<string>? Garde = null, decimal FaeChifa = 0, string? MajorationLibelle = null, Vitrine.QrTicketVitrine? Qr = null)
+    IReadOnlyList<string>? Garde = null, decimal FaeChifa = 0, string? MajorationLibelle = null, Vitrine.QrTicketVitrine? Qr = null,
+    IReadOnlyList<Pharma.Domain.Ventes.LigneListeChifa>? ListeChifa = null)
 {
     /// <summary>
     /// Vignettes à coller (lot A, 2026-12-01) : vente CNAS ou CASNOS, boîtes des lignes produit à part organisme (une prestation, TauxTva
@@ -112,7 +113,7 @@ public interface ITicketLecture
 /// central au moment du ticket ; rien lu aujourd'hui (central injoignable, synchronisation non activée) : aucune ligne. QR de Qarib : voir ci-dessous.
 /// </summary>
 public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, Gardes.MemoireGardes? gardes = null, IHorloge? horloge = null,
-    Vitrine.IDiffusionVitrineDepot? diffusion = null)
+    Vitrine.IDiffusionVitrineDepot? diffusion = null, Chifa.IProduitsControleChifa? produitsChifa = null)
 {
     public async Task<TicketVente> ExecuterAsync(long venteId, CancellationToken ct = default)
     {
@@ -123,6 +124,22 @@ public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, 
         // QR de Tracodex Qarib (chantier « Diffusion ») : valeur gardée en base, jamais d'appel au central au moment du ticket ; seulement si l'option est
         // active, l'interrupteur de l'éditeur ouvert et l'officine publiée (sinon rien n'est imprimé)
         var qr = diffusion is null ? null : Vitrine.RegleDiffusionVitrine.QrTicket(await diffusion.LireAsync(ct));
-        return t with { Pharmacie = p.Nom, Adresse = p.Adresse, Telephone = p.Telephone, Nif = p.Nif, Garde = garde.Count == 0 ? null : garde, Qr = qr };
+        var liste = await ListeChifaAsync(t, ct);
+        return t with { Pharmacie = p.Nom, Adresse = p.Adresse, Telephone = p.Telephone, Nif = p.Nif, Garde = garde.Count == 0 ? null : garde, Qr = qr, ListeChifa = liste };
+    }
+
+    /// <summary>
+    /// Liste CHIFA du ticket (passerelle, lot P1, 2026-12-01) : vente validée en tiers payant CNAS ou CASNOS seulement ; mêmes règles que l'aperçu
+    /// de la caisse (ListeChifaVente). Aucune liste si aucun produit n'est retenu. La durée vient du registre (psychotrope ou stupéfiant).
+    /// </summary>
+    private async Task<IReadOnlyList<Pharma.Domain.Ventes.LigneListeChifa>?> ListeChifaAsync(TicketVente t, CancellationToken ct)
+    {
+        if (produitsChifa is null || t.Statut != "validee" || !Pharma.Domain.Ventes.VignettesVente.Concerne(t.Organisme)) return null;
+        var entrees = t.Lignes.Where(l => l.ProduitId is not null)
+            .Select(l => new Pharma.Domain.Ventes.EntreeListeChifa(l.ProduitId!.Value, l.Quantite, l.DureeJours)).ToList();
+        if (entrees.Count == 0) return null;
+        var lus = await produitsChifa.LireAsync(entrees.Select(e => e.ProduitId).Distinct().ToList(), horloge?.Aujourdhui ?? DateOnly.FromDateTime(DateTime.Now), ct);
+        var liste = Pharma.Domain.Ventes.ListeChifaVente.Construire(entrees, lus.ToDictionary(x => x.ProduitId));
+        return liste.Count == 0 ? null : liste;
     }
 }

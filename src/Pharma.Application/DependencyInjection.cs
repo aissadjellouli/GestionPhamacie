@@ -56,6 +56,7 @@ public static class DependencyInjection
         // Lot B Chifa (script 206) : factures signées lues dans une copie de STOCK.mdb, contrôle de notre vente avant signature
         services.AddScoped<Chifa.FacturesChifaOfficineService>();
         services.AddScoped<Chifa.ControlerVenteChifa>();
+        services.AddScoped<Chifa.ListerChifaVente>();
         services.AddScoped<GarderPatientVoletChifa>();
         services.AddScoped<AssocierCodeChifa>();
         services.AddScoped<CreerPatientVoletChifa>();

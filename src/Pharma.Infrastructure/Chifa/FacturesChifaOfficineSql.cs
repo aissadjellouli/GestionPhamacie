@@ -344,7 +344,8 @@ public sealed class ProduitsControleChifaSql(NpgsqlDataSource db) : IProduitsCon
             liste.Add(new ProduitControleChifa(r.GetInt64(0), r.GetString(1), r.GetBoolean(2), r.IsDBNull(3) ? null : r.GetDecimal(3),
                 r.IsDBNull(4) ? null : r.GetString(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.GetString(6), r.GetInt32(7),
                 // SHP par boîte (même règle que Produit.ShpParBoite) : hors tarif de référence (décision du titulaire du 2026-12-01)
-                Pharma.Domain.Achats.RegleShp.ParBoite(r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9))));
+                Pharma.Domain.Achats.RegleShp.ParBoite(r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9)),
+                r.GetString(8) is "psychotrope" or "stupefiant"));
         return liste;
     }
 }

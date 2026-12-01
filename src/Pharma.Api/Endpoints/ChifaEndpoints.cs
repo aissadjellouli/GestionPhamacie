@@ -212,6 +212,14 @@ internal static class ChifaEndpoints
                         x.Differences.Select(d => new DifferenceChifaDto(d.Code, d.Texte, d.Rouge)).ToList(), x.Rouge)).ToList()))
            .ExigerPermission(Permissions.CaisseVendre)
            .GererErreursMetier();
+
+        // Liste CHIFA de la vente (passerelle P1) : code CNAS, nom CNAS, quantité, durée ; lecture seule, rien n'est écrit
+        api.MapPost("/chifa/liste-vente", async (ListeChifaRequete r, ListerChifaVente lister, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok((await lister.ExecuterAsync(r.Lignes?.Select(l => new EntreeListeChifa(l.ProduitId, l.Quantite)).ToList(), r.DureeTraitementJours,
+                        user.UtilisateurId(), ct))
+                    .Select(x => new LigneListeChifaDto(x.ProduitId, x.Produit, x.CodeCnas, x.NomCnas, x.Quantite, x.DureeJours)).ToList()))
+           .ExigerPermission(Permissions.CaisseVendre)
+           .GererErreursMetier();
     }
 
     private static LectureChifaOfficineDto Dto(LectureChifaOfficine l) => new(l.Id, l.LuLe, l.LuPar, l.Fichier, l.Octets, l.CopieDu, l.Factures, l.Lignes,

@@ -503,6 +503,20 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
         if (rendu is > 0) Paire(totaux, "Rendu", Da(rendu.Value), gras: true);
         foreach (var retour in t.Retours ?? []) Paire(totaux, "Retour", retour);
 
+        // Liste CHIFA (passerelle P1, 2026-12-01) : même contenu que le ticket imprimé (code CNAS, nom CNAS, quantité, durée)
+        if (t.ListeChifa is { Count: > 0 } listeChifa)
+        {
+            Separateur();
+            Centre(Pharma.Domain.Ventes.ListeChifaVente.Titre, gras: true);
+            foreach (var l in listeChifa)
+            {
+                var d = section.AddParagraph(Pharma.Domain.Ventes.ListeChifaVente.Designation(l));
+                d.Format.Font.Bold = true;
+                d.Format.KeepWithNext = true;
+                var q = section.AddParagraph("  " + Pharma.Domain.Ventes.ListeChifaVente.QuantiteDuree(l));
+                q.Format.SpaceAfter = Unit.FromPoint(2);
+            }
+        }
         var note = section.AddParagraph("Merci de votre visite.");
         note.Format.SpaceBefore = Unit.FromPoint(6);
         note.Format.Alignment = ParagraphAlignment.Center;

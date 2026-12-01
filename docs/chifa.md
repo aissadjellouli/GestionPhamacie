@@ -88,6 +88,16 @@ Règles détaillées : `docs/regles-metier.md` (section « Bordereaux »).
 - **« Saisie dans Chifa par »** : choisi à la caisse quand la facture existe déjà dans Chifa (volet scanné ou n° saisi ; par défaut le vendeur), enregistré à l'encaissement (`vente.chifa_saisi_par`, script 100) ; sans n°, choisi au rattachement du volet ; toujours modifiable dans Finances › Chifa ; un autre employé que le vendeur est inscrit au journal (`vente_chifa_saisie_par`).
 - **Pastilles du patient** : « +75 ans » (rouge, calculée depuis la date de naissance de la fiche, 75 ans révolus) et « MC » (case « Malade chronique » de la fiche, existante) à côté du patient de la vente et dans sa fiche. **À VÉRIFIER** : seuil CNAS « 75 ans et plus » (retenu) ou « plus de 75 ans ». Le taux de prise en charge (80 % / 100 %) est déjà visible dans la colonne de paiement ; aucun taux n'est enregistré par patient.
 
+## Passerelle vers CHIFA-Officine : liste CHIFA de la vente (2026-12-01, lot P1, sans script)
+
+Étude `docs/taches/2026-12-01-etude-chifa/passerelle.md` (hors dépôt) : écrire dans `STOCK.mdb` est écarté ; pas de saisie automatisée (décision du 2026-11-15). Voie retenue pour commencer, **sans risque** : la liste de la vente à recopier.
+
+- **Où** : bloc « Liste CHIFA » à la caisse (vente CNAS ou CASNOS), section « Liste CHIFA » du ticket imprimé et du ticket PDF.
+- **Contenu, dans l'ordre** : code CNAS, nom CNAS, quantité, durée. Un produit remboursable sans code CNAS est signalé « code CNAS à associer ». Prestations et produits non remboursables exclus.
+- **Durée** : connue seulement pour un psychotrope ou stupéfiant (durée du traitement saisie à la caisse) ; sinon « durée — ». **À VÉRIFIER** avec le titulaire : où trouver la durée de chaque ligne.
+- **À VÉRIFIER sur un poste CHIFA** (prérequis du lot P2, codes-barres) : le champ « Médicament » accepte-t-il le code CNAS à 5 chiffres, et que faut-il taper ensuite (Entrée, Tab, quantité, durée, posologie) ?
+- Règles : `docs/regles-metier.md` (« Liste CHIFA de la vente »).
+
 ## Démarche officielle à mener
 
 - Créer la société (registre de commerce, NIF).
