@@ -391,6 +391,8 @@ public static class DependencyInjection
         services.AddScoped<Vitrine.RetirerExceptionVitrine>();
         services.AddScoped<Vitrine.LireCharteVitrine>();
         services.AddScoped<Vitrine.ConsulterEtatVitrine>();
+        services.AddScoped<Vitrine.ActualiserDiffusionVitrine>();
+        services.AddScoped<Vitrine.ConsulterAfficheVitrine>();
         services.AddScoped<Vitrine.DonnerAccordVitrine>();
         services.AddScoped<Vitrine.RetirerAccordVitrine>();
         // Synchronisation, lot S6 : chargement complet (activation, demande, réactivation, lots manquants)

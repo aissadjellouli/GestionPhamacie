@@ -92,6 +92,21 @@ internal static class VitrineEndpoints
             })
            .ExigerPermission(Permissions.VitrineRegler);
 
+        // Affiche A4 personnalisée (chantier « Diffusion ») : 200 avec Disponible faux et la raison tant que l'adresse officielle n'est pas réglée au central
+        g.MapGet("/affiche", async (ConsulterAfficheVitrine c, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var a = await c.ExecuterAsync(user.UtilisateurId(), ct);
+                var message = a.Raison switch
+                {
+                    ConsulterAfficheVitrine.AdresseAbsente => ConsulterAfficheVitrine.MessageAdresseAbsente,
+                    ConsulterAfficheVitrine.NonRecue => ConsulterAfficheVitrine.MessageNonRecue,
+                    _ => null
+                };
+                return Results.Ok(new AfficheVitrineDto(a.AdresseQr is not null, a.Raison, message, a.AdresseQr, a.AdresseOfficielle, a.Publiee, VersDto(a.Fiche),
+                    a.Horaires.Select(j => new JourHoraireDto(j.Jour, j.Plages.Select(VersDto).ToList())).ToList(), a.Feries));
+            })
+           .ExigerPermission(Permissions.VitrineRegler);
+
         // Jamais bloquant : 200 avec Disponible faux et le motif quand le central ne répond pas
         g.MapGet("/etat", async (ConsulterEtatVitrine c, ClaimsPrincipal user, CancellationToken ct) =>
             {

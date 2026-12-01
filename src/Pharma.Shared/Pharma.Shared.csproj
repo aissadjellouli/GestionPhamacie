@@ -6,5 +6,7 @@
   <ItemGroup>
     <!-- Journal en fichiers (Journalisation/JournalFichier.cs), seule dépendance de Pharma.Shared -->
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <!-- Code QR de Tracodex Qarib (Qr/CodeQr.cs) : MIT, aucune dépendance, généré localement -->
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" />
   </ItemGroup>
 </Project>

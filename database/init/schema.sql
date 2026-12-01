@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 208 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 209 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 208 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 209 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -15791,6 +15791,51 @@ ALTER TABLE public.versement_bordereau ALTER COLUMN id ADD GENERATED ALWAYS AS I
 
 
 --
+-- Name: vitrine_diffusion_locale; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.vitrine_diffusion_locale (
+    id integer DEFAULT 1 NOT NULL,
+    adresse_officielle text,
+    qr_ticket boolean DEFAULT false NOT NULL,
+    texte_fr text NOT NULL,
+    texte_ar text NOT NULL,
+    service_ouvert boolean DEFAULT false NOT NULL,
+    publiee boolean DEFAULT false NOT NULL,
+    id_public text,
+    recu_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_vitrine_diffusion_locale_adresse CHECK (((adresse_officielle IS NULL) OR (((char_length(adresse_officielle) >= 8) AND (char_length(adresse_officielle) <= 200)) AND (adresse_officielle ~ '^https://[^[:space:][:cntrl:]<>"?#]+$'::text)))),
+    CONSTRAINT ck_vitrine_diffusion_locale_id CHECK ((id = 1)),
+    CONSTRAINT ck_vitrine_diffusion_locale_id_public CHECK (((id_public IS NULL) OR (publiee AND (id_public ~ '^[a-z2-7]{12}$'::text)))),
+    CONSTRAINT ck_vitrine_diffusion_locale_qr CHECK (((NOT qr_ticket) OR (adresse_officielle IS NOT NULL))),
+    CONSTRAINT ck_vitrine_diffusion_locale_texte_ar CHECK ((((char_length(texte_ar) >= 3) AND (char_length(texte_ar) <= 80)) AND (texte_ar !~ '[<>[:cntrl:]]'::text))),
+    CONSTRAINT ck_vitrine_diffusion_locale_texte_fr CHECK ((((char_length(texte_fr) >= 3) AND (char_length(texte_fr) <= 80)) AND (texte_fr !~ '[<>[:cntrl:]]'::text)))
+);
+
+
+
+--
+-- Name: TABLE vitrine_diffusion_locale; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.vitrine_diffusion_locale IS 'Tracodex Qarib (script 209) : dernière diffusion reçue du serveur central (adresse publique officielle, option « QR sur les tickets de caisse », textes fr et ar, interrupteur, officine publiée, identifiant public) ; une ligne ; ne part jamais au central.';
+
+
+--
+-- Name: COLUMN vitrine_diffusion_locale.id_public; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vitrine_diffusion_locale.id_public IS 'Identifiant public de l''officine sur Qarib : renseigné seulement si l''officine est publiée (QR de la fiche sur le ticket et l''affiche)';
+
+
+--
+-- Name: COLUMN vitrine_diffusion_locale.recu_le; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vitrine_diffusion_locale.recu_le IS 'Heure de la dernière lecture réussie au serveur central';
+
+
+--
 -- Name: vitrine_exception; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -17909,6 +17954,14 @@ ALTER TABLE ONLY public.verification_serialisation
 
 ALTER TABLE ONLY public.versement_bordereau
     ADD CONSTRAINT versement_bordereau_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: vitrine_diffusion_locale vitrine_diffusion_locale_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vitrine_diffusion_locale
+    ADD CONSTRAINT vitrine_diffusion_locale_pkey PRIMARY KEY (id);
 
 
 --

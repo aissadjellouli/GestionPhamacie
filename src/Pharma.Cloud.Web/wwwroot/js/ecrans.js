@@ -609,4 +609,10 @@
     const fermer = fenetre.querySelector("[data-fermer-fenetre]");
     if (fermer) { e.preventDefault(); window.location.assign(fermer.href); }
   });
+})();// Affiche de Tracodex Qarib (2026-12-01, écran « vitrine/affiche ») : le bouton [data-imprimer] ouvre l'impression du navigateur (CSP : aucun script en ligne).
+(function () {
+  document.addEventListener("click", function (e) {
+    const bouton = e.target.closest ? e.target.closest("[data-imprimer]") : null;
+    if (bouton) { e.preventDefault(); window.print(); }
+  });
 })();

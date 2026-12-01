@@ -950,6 +950,26 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         return (string)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
+    /// <summary>Diffusion de Tracodex Qarib (script 084) : adresse officielle, option « QR sur les tickets », textes fr et ar (une ligne).</summary>
+    public Task<TableEcran> VitrineDiffusionAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_diffusion($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>
+    /// Règle la diffusion (script 084) : adresse https (vide = non réglée), option des tickets, textes fr et ar ; les contrôles de forme sont faits par
+    /// la base AVANT le code de confirmation ; rend le statut.
+    /// </summary>
+    public async Task<string> VitrineDiffusionReglerAsync(string empreinteJeton, string? adresse, bool qrTicket, string? texteFr, string? texteAr, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_vitrine_diffusion_regler($1, $2, $3, $4, $5, $6)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Texte(adresse is { Length: <= 400 } ? adresse : null));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = qrTicket, NpgsqlDbType = NpgsqlDbType.Boolean });
+        cmd.Parameters.Add(Texte(texteFr is { Length: <= 400 } ? texteFr : null));
+        cmd.Parameters.Add(Texte(texteAr is { Length: <= 400 } ? texteAr : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
     /// <summary>Officines avec leur motif de publication : filtre wilaya (code), nom et motif ; page et taille bornées par la base.</summary>
     public Task<TableEcran> VitrineOfficinesAsync(string empreinteJeton, string? wilaya, string? nom, string? motif, int page, int taille, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_officines($1, $2, NULL::integer, $3, $4, $5, $6)",

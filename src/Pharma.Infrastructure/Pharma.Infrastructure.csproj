@@ -7,6 +7,8 @@
     <PackageReference Include="Npgsql" />
     <PackageReference Include="BCrypt.Net-Next" />
     <PackageReference Include="PDFsharp-MigraDoc" />
+    <!-- Code QR du ticket de caisse en PDF (Impression/QrPng.cs) : MIT, aucune dépendance -->
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" />
     <PackageReference Include="MailKit" />
     <PackageReference Include="System.IO.Ports" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />

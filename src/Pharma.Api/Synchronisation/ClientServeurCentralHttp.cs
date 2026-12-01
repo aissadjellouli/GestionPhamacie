@@ -326,7 +326,7 @@ public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogge
         var r = await LireGetAsync<EtatVitrineCentralDto>(adresse, "api/v1/vitrine/etat", ct)
                 ?? throw new ServeurCentralException("réponse du serveur central vide (état Tracodex Qarib)");
         return new Pharma.Application.Vitrine.EtatVitrineCentral(r.ServiceOuvert, r.Publiee, r.Motif, r.CharteVersionExigee, r.PublieeDepuis?.UtcDateTime,
-            r.DernierEnvoi?.UtcDateTime);
+            r.DernierEnvoi?.UtcDateTime, r.AdresseOfficielle, r.QrTicket, r.TexteFr, r.TexteAr, r.IdPublic);
     }
 
     private static Pharma.Application.Reseau.EtatConfirmationGroupe VersEtat(EtatConfirmationGroupeDto e) =>

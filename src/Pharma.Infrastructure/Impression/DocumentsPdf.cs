@@ -516,6 +516,19 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
             g.Format.Font.Bold = premiere;
             premiere = false;
         }
+        // QR de Tracodex Qarib (chantier « Diffusion ») : même règle que le ticket imprimé, en bas ; texte français seulement (la mise en page
+        // de l'arabe, de droite à gauche, n'est pas prise en charge par ce générateur de PDF : le ticket imprimé porte les deux langues)
+        if (t.Qr is { } qr)
+        {
+            var p = section.AddParagraph();
+            p.Format.Alignment = ParagraphAlignment.Center;
+            p.Format.SpaceBefore = Unit.FromPoint(8);
+            var image = p.AddImage("base64:" + Convert.ToBase64String(QrPng.Creer(qr.Adresse, 6)));
+            image.LockAspectRatio = true;
+            image.Width = Unit.FromMillimeter(Math.Min(utile * 10 - 2, etroit ? 32 : 40));
+            var texte = section.AddParagraph(qr.TexteFr);
+            texte.Format.Alignment = ParagraphAlignment.Center;
+        }
         return doc;
     }
 

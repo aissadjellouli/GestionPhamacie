@@ -818,3 +818,10 @@ Comptes de la recette du 2026-11-22, **désactivés** : `editeur.recette`, `rece
 - [ ] Script 101b (suppression de `vente.num_facture_chifa`) : à exécuter à la mise à jour de l'officine, conflits tranchés.
 - [ ] Sauvegarde chiffrée de la GED hors de l'officine (après le lot 9 et l'hébergeur).
 - [ ] **Lot 9, chiffrement** : uniquement sur « go chiffrement ». Option C (ouverture à deux) conçue, décisions DC1 à DC7 acceptées le 2026-11-17 : [chiffrement-data.md](chiffrement-data.md), lots C1 à C5.
+
+## Tracodex Qarib : diffusion (2026-12-01)
+
+- [x] Rubrique Diffusion au central (script 084), QR du ticket de caisse, affiche du poste, logo Tracodex, bibliothèque QR (scripts 084 et 209 passés sur dev et test).
+- [ ] **À VÉRIFIER** : lecture du QR avec plusieurs téléphones (ticket de 57, 58 et 80 mm sur une vraie imprimante thermique, affiche imprimée), relecture du texte arabe par un arabophone, usage du logo (serpent) pour une application grand public.
+- [ ] Définir l'adresse publique officielle de Qarib au central (écran Diffusion) avant d'imprimer des affiches ; l'option du QR sur les tickets reste coupée jusqu'à l'ouverture de Qarib.
+- [ ] Mise en production : passer le script central 084 avant la route d'état, le script local 209 avec la suite de l'officine (voir `database/cloud/README.md`).

@@ -41,6 +41,7 @@
             @if (rubrique == "horaires") { <VitrineHoraires Donnees="donnees" Saisie="saisie" OnEnregistre="RechargerAsync" /> }
             else if (rubrique == "exceptions") { <VitrineExceptions /> }
             else if (rubrique == "fiche") { <VitrineFiche Donnees="donnees" Saisie="saisie" OnEnregistre="RechargerAsync" /> }
+            else if (rubrique == "affiche") { <VitrineAffiche /> }
             else { <VitrineAccord Donnees="donnees" Etat="etat" OnChange="ApresAccordAsync" /> }
         }
     </div>

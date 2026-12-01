@@ -217,6 +217,8 @@ else if (!demo.Actif)
     builder.Services.AddHostedService<Pharma.Api.Taches.EmpreintesReferentiels>();
     // Lot RSG : gardes du jour et gardes de l'officine relues au central (mémoire du poste), rappel de la veille par e-mail
     builder.Services.AddHostedService<Pharma.Api.Taches.ActualisationGardes>();
+    // Tracodex Qarib (diffusion) : adresse officielle, QR des tickets et identifiant public relus au central et gardés (ticket et affiche sans attente)
+    builder.Services.AddHostedService<Pharma.Api.Taches.ActualisationDiffusionVitrine>();
     // Réseaux d'officines (2026-11-30) : essai léger du central seulement après une recherche refusée pour indisponibilité, poste prévenu au retour
     builder.Services.AddHostedService<Pharma.Api.Taches.RetourReseauTache>();
     builder.Services.AddHostedService<Pharma.Api.Taches.RappelsSaisonsQuotidiens>();

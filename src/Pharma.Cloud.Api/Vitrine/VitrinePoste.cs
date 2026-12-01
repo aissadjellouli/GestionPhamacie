@@ -65,8 +65,30 @@ public static class VitrinePoste
                 await using var r = await cmd.ExecuteReaderAsync(ct);
                 if (await r.ReadAsync(ct) && !r.IsDBNull(0)) depuis = r.GetFieldValue<DateTimeOffset>(0);
             }
+            // Diffusion (script 084) : adresse officielle, option QR des tickets, textes, identifiant public si l'officine est publiée.
+            // Central dont le script 084 n'est pas encore passé : champs absents (aucune erreur, la route reste compatible).
+            string? adresse = null, texteFr = null, texteAr = null, idPublic = null;
+            var qr = false;
+            await using (var existe = new NpgsqlCommand("SELECT to_regprocedure('public.cloud_poste_vitrine_diffusion(text)') IS NOT NULL", cnx, tx))
+            {
+                if (await existe.ExecuteScalarAsync(ct) is true)
+                {
+                    await using var cmd = new NpgsqlCommand(
+                        "SELECT adresse_officielle, qr_ticket, texte_fr, texte_ar, id_public FROM cloud_poste_vitrine_diffusion($1)", cnx, tx);
+                    cmd.Parameters.AddWithValue(certificat);
+                    await using var r = await cmd.ExecuteReaderAsync(ct);
+                    if (await r.ReadAsync(ct))
+                    {
+                        adresse = r.IsDBNull(0) ? null : r.GetString(0);
+                        qr = r.GetBoolean(1);
+                        texteFr = r.GetString(2);
+                        texteAr = r.GetString(3);
+                        idPublic = r.IsDBNull(4) ? null : r.GetString(4);
+                    }
+                }
+            }
             await tx.CommitAsync(ct);
-            return new EtatVitrineCentralDto(ouvert, publiee, motif, exigee, depuis, envoi);
+            return new EtatVitrineCentralDto(ouvert, publiee, motif, exigee, depuis, envoi, adresse, qr, texteFr, texteAr, idPublic);
         }
     }
 

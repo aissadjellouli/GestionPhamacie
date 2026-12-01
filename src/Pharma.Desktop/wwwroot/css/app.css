@@ -1731,6 +1731,43 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
 .nav-laterale.nav-replie .lien-aide .bouton-aide { font-size: 16px; margin: 0; }
 .nav-laterale.nav-replie .replier-menu { margin: 10px 0 0; }
 
+/* ---- Tracodex Qarib › Affiche (chantier « Diffusion », 2026-12-01) : feuille A4 en aperçu et à l'impression ----
+   Tout ce que contient la feuille est en millimètres réels (--u = 1 pour cent de la largeur = 2,1 mm) : l'aperçu à l'écran (feuille réduite par « zoom » selon la
+   hauteur de la fenêtre) et la page imprimée (210 × 297 mm) ont la même mise en page ; aucune unité de conteneur. Noir sur blanc quel que soit le thème ;
+   aucun défilement de la page (réduction mesurée à 1 536 × 890 et 1 366 × 768). */
+.page-vitrine .affiche-zone { display: flex; justify-content: center; min-height: 0; }
+.affiche-feuille { --u: 2.1mm; width: 210mm; height: 297mm; zoom: .33; flex: none; background: #ffffff; color: #111827; border: 1px solid var(--bordure); box-shadow: 0 2px 10px rgba(15, 23, 42, .18); overflow: hidden; }
+@media (min-height: 760px) { .affiche-feuille { zoom: .41; } }
+@media (min-height: 860px) { .affiche-feuille { zoom: .52; } }
+@media (min-height: 1000px) { .affiche-feuille { zoom: .65; } }
+.affiche-contenu { box-sizing: border-box; width: 210mm; height: 297mm; padding: calc(var(--u) * 4) calc(var(--u) * 8); display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    text-align: center; font-family: "Segoe UI", Arial, sans-serif; }
+.affiche-contenu p { margin: 0; }
+.affiche-contenu .affiche-logo { width: calc(var(--u) * 12); height: calc(var(--u) * 12); }
+.affiche-contenu .affiche-marque { font-size: calc(var(--u) * 6); font-weight: 700; color: #0F766E; line-height: 1.15; }
+.affiche-contenu .affiche-message { font-size: calc(var(--u) * 3.3); line-height: 1.3; font-weight: 600; }
+.affiche-contenu .affiche-message-ar { font-size: calc(var(--u) * 3.5); }
+.affiche-bloc { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.2); }
+.affiche-officine { width: 100%; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 0.6); border-top: calc(var(--u) * 0.3) solid #0F766E; border-bottom: calc(var(--u) * 0.3) solid #0F766E; padding: calc(var(--u) * 2) 0; }
+.affiche-contenu .affiche-nom { font-size: calc(var(--u) * 5.2); font-weight: 700; line-height: 1.15; }
+.affiche-contenu .affiche-ligne { font-size: calc(var(--u) * 3.3); }
+.affiche-semaine { list-style: none; margin: calc(var(--u) * 1) 0 0; padding: 0; width: calc(var(--u) * 78); display: flex; flex-direction: column; gap: calc(var(--u) * 0.5); }
+.affiche-semaine li { display: grid; grid-template-columns: calc(var(--u) * 17) 1fr calc(var(--u) * 17); align-items: baseline; gap: calc(var(--u) * 2); font-size: calc(var(--u) * 2.9); line-height: 1.2; }
+.affiche-semaine .affiche-jour { font-weight: 600; text-align: start; }
+.affiche-semaine .affiche-jour:last-child { text-align: end; }
+.affiche-semaine .affiche-heures { text-align: center; }
+.affiche-contenu .affiche-qr { width: calc(var(--u) * 31); height: calc(var(--u) * 31); }
+.affiche-contenu .affiche-qr svg { width: 100%; height: 100%; display: block; }
+.affiche-contenu .affiche-adresse { font-size: calc(var(--u) * 3); font-weight: 600; direction: ltr; unicode-bidi: isolate; }
+@media print {
+    @page { size: A4; margin: 0; }
+    /* La page imprimée est la feuille seule : tout le reste est masqué et la page ne peut pas être plus large que l'A4 (sinon « rétrécir pour tenir ») */
+    html:has(.affiche-feuille), body:has(.affiche-feuille) { width: 210mm !important; max-width: 210mm !important; height: 297mm !important; overflow: hidden !important; margin: 0 !important; padding: 0 !important; background: #ffffff !important; zoom: 1 !important; }
+    body:has(.affiche-feuille) * { visibility: hidden; }
+    .affiche-feuille, .affiche-feuille * { visibility: visible !important; }
+    .affiche-feuille { position: fixed; left: 0; top: 0; z-index: 99999; zoom: 1 !important; border: 0; box-shadow: none; }
+}
+
 /* ---- Tracodex Qarib (lot V2, 2026-12-01) : Administration › Tracodex Qarib ---------------------------------------------------
    Jetons de la charte seulement (clair et sombre). Écran fixe : espacements resserrés (12 px), grille des horaires dans un cadre
    défilant, charte dans un cadre défilant ; aucune hauteur fixe. */
@@ -1771,3 +1808,4 @@ div.vitrine-plage { display: flex; }
 .vitrine-colonnes > .panneau { gap: 8px; padding: 14px 16px; }
 .vitrine-colonnes .vitrine-apercu { padding: 8px 14px; gap: 2px; }
 .vitrine-colonnes .vitrine-semaine li { padding: 1px 6px; }
+

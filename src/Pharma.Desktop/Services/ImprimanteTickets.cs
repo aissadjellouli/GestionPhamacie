@@ -264,7 +264,41 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
             Separateur();
             for (var i = 0; i < garde.Count; i++) P(garde[i], gras: i == 0, TextAlignment.Center);
         }
+        // QR de Tracodex Qarib (chantier « Diffusion »), tout en bas : présent seulement si l'option, l'interrupteur de l'éditeur et la publication de
+        // l'officine sont réunis (le serveur de l'officine ne le met dans le ticket que dans ce cas) ; rien d'imprimé sinon
+        if (t.Qr is { } qr) AjouterQr(doc, qr, LargeurMm, doc.FontSize);
         return doc;
+    }
+
+    /// <summary>
+    /// Largeur du code QR sur le rouleau (mm) : 32 sur les rouleaux de 57 et 58 mm (zone imprimable d'environ 48 mm), 40 sur 80 mm et plus
+    /// étroits que 112 mm ; chaque module fait au moins 0,7 mm pour qu'une imprimante thermique à 203 points par pouce le rende net.
+    /// </summary>
+    public static double LargeurQrMm(int largeurRouleauMm) => largeurRouleauMm < 70 ? 32 : largeurRouleauMm < 100 ? 40 : 46;
+
+    /// <summary>Séparateur, code QR centré (modules noirs sur fond blanc, marge de 4 modules) puis le texte en français et en arabe (de droite à gauche).</summary>
+    public static void AjouterQr(FlowDocument doc, QrTicketDto qr, int largeurRouleauMm, double taillePolice)
+    {
+        doc.Blocks.Add(new Paragraph(new Run(new string('-', largeurRouleauMm < 70 ? 32 : 44))) { Margin = new Thickness(0, 2, 0, 2), TextAlignment = TextAlignment.Center });
+        var modules = Pharma.Shared.Qr.CodeQr.Modules(qr.Adresse);
+        var n = modules.GetLength(0);
+        var marge = Pharma.Shared.Qr.CodeQr.Marge;
+        var total = n + 2 * marge;
+        var cote = LargeurQrMm(largeurRouleauMm) * 96 / 25.4;   // unités indépendantes de l'appareil (1/96 pouce)
+        var pas = cote / total;
+        var groupe = new DrawingGroup();
+        groupe.Children.Add(new GeometryDrawing(Brushes.White, null, new RectangleGeometry(new Rect(0, 0, cote, cote))));
+        var noir = new GeometryGroup { FillRule = FillRule.Nonzero };
+        for (var y = 0; y < n; y++)
+            for (var x = 0; x < n; x++)
+                if (modules[y, x]) noir.Children.Add(new RectangleGeometry(new Rect((x + marge) * pas, (y + marge) * pas, pas, pas)));
+        groupe.Children.Add(new GeometryDrawing(Brushes.Black, null, noir));
+        groupe.Freeze();
+        var image = new Image { Source = new DrawingImage(groupe), Width = cote, Height = cote, Stretch = Stretch.Fill, SnapsToDevicePixels = true, UseLayoutRounding = true, HorizontalAlignment = HorizontalAlignment.Center };
+        RenderOptions.SetEdgeMode(image, EdgeMode.Aliased);
+        doc.Blocks.Add(new BlockUIContainer(image) { TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 2, 0, 2) });
+        doc.Blocks.Add(new Paragraph(new Run(qr.TexteFr)) { Margin = new Thickness(0, 0, 0, 1), TextAlignment = TextAlignment.Center, FontSize = taillePolice - 0.5 });
+        doc.Blocks.Add(new Paragraph(new Run(qr.TexteAr)) { Margin = new Thickness(0, 0, 0, 1), TextAlignment = TextAlignment.Center, FlowDirection = FlowDirection.RightToLeft, FontSize = taillePolice - 0.5 });
     }
 
     private static string Mode(string mode) => mode switch

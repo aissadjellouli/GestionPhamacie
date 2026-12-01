@@ -6,7 +6,7 @@
 //   (service fermé : jamais de copie ancienne à la place).
 // Aucune requête vers un autre domaine : seules les requêtes de la même origine sont traitées.
 
-const VERSION = 'qarib-v2';
+const VERSION = 'qarib-v3';
 const CACHE_APP = `${VERSION}-app`;
 const CACHE_DONNEES = 'qarib-donnees';
 const COPIES_MAX = 40;

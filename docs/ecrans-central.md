@@ -919,3 +919,10 @@ Passer du mode fichier au Gmail en local : [poste-de-developpement.md](poste-de-
 - Mesure des écrans à 1 366 × 768 et 1 536 × 890, clair et sombre (règle de l'écran fixe) : **faite le 2026-11-21** pour S7.1
   (19 pages), S7.2a (`/mes-officines`, `/rattacher`, `/mes-officines/{officine}`, `/mes-officines/{officine}/journal`), S7.3, S7.4 et la
   rubrique « Accès à distance » du poste ([charte-graphique.md](charte-graphique.md)).
+
+## Tracodex Qarib › Diffusion et Affiche (2026-12-01, script central 084)
+
+- **`/vitrine/diffusion`** (éditeur seulement) : adresse publique officielle (https), texte sous le QR en français et en arabe, case « Imprimer le QR sur les tickets de caisse » (**décochée par défaut**), code de confirmation, saisie gardée après un refus ; message propre pour chaque statut de la base (`format`, `adresse`, `adresse_requise`, `texte_fr`, `texte_ar`, `inchange`). Bouton « Imprimer l'affiche » désactivé avec la raison tant que l'adresse manque. Action : `POST /actions/vitrine/diffusion`.
+- **`/vitrine/affiche`** : affiche générique A4 (logo Tracodex, « Tracodex Qarib », message fr et ar, QR de l'accueil de Qarib, adresse en clair), noir sur blanc quel que soit le thème, aperçu identique à la page imprimée (unités `cqw`), bouton « Imprimer » (`ecrans.js`, aucun script en ligne) ; sans adresse : état vide avec le lien vers la diffusion.
+- Tuile « Diffusion » sur l'accueil de Tracodex Qarib (réglée ou à régler, option du QR).
+- Mesuré le 2026-12-01 : 0 px de défilement de la page, clair et sombre, 1 536 × 890 et 1 366 × 768 ; impression A4 en une page. Captures : `essai-v28-captures\2026-12-01-vitrine-diffusion\central`.

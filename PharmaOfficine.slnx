@@ -332,6 +332,7 @@
     <File Path="database/migration/206_chifa_officine_factures_signees_lues.sql" />
     <File Path="database/migration/207_vitrine_publique.sql" />
     <File Path="database/migration/208_referentiel_commune_1384_espace.sql" />
+    <File Path="database/migration/209_vitrine_diffusion_locale.sql" />
     <File Path="database/migration/retour/165_presence_postes_retour.sql" />
     <File Path="database/migration/retour/166_bascule_retrait_decision_retour.sql" />
     <File Path="database/migration/retour/167_postes_autorises_retour.sql" />
@@ -376,6 +377,7 @@
     <File Path="database/migration/retour/206_chifa_officine_factures_signees_lues_retour.sql" />
     <File Path="database/migration/retour/207_vitrine_publique_retour.sql" />
     <File Path="database/migration/retour/208_referentiel_commune_1384_espace_retour.sql" />
+    <File Path="database/migration/retour/209_vitrine_diffusion_locale_retour.sql" />
   </Folder>
   <Folder Name="/database/tests/">
     <File Path="database/tests/111_integrite_hachage_tests.sql" />
@@ -463,6 +465,7 @@
     <File Path="database/tests/206_chifa_officine_factures_signees_lues_tests.sql" />
     <File Path="database/tests/207_vitrine_publique_tests.sql" />
     <File Path="database/tests/208_referentiel_commune_1384_espace_tests.sql" />
+    <File Path="database/tests/209_vitrine_diffusion_locale_tests.sql" />
     <File Path="database/tests/117_registre_renforce_tests.sql" />
     <File Path="database/tests/101b_suppression_num_facture_chifa_tests.sql" />
     <File Path="database/tests/rejeu_complet.ps1" />
@@ -588,6 +591,7 @@
     <File Path="database/cloud/082_vitrine_publication_central.sql" />
     <File Path="database/cloud/081_referentiel_commune_1384_espace.sql" />
     <File Path="database/cloud/083_vitrine_ecrans_exclusions_cles.sql" />
+    <File Path="database/cloud/084_vitrine_diffusion.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -632,6 +636,7 @@
     <File Path="database/cloud/tests/082_vitrine_publication_central_tests.sql" />
     <File Path="database/cloud/tests/081_referentiel_commune_1384_espace_tests.sql" />
     <File Path="database/cloud/tests/083_vitrine_ecrans_exclusions_cles_tests.sql" />
+    <File Path="database/cloud/tests/084_vitrine_diffusion_tests.sql" />
     <File Path="database/cloud/retour/045_reseau_disponibilite_retour.sql" />
     <File Path="database/cloud/retour/046_reseau_groupe_retour.sql" />
     <File Path="database/cloud/retour/047_reseau_charte_reseaux_defaut_retour.sql" />
@@ -671,6 +676,7 @@
     <File Path="database/cloud/retour/082_vitrine_publication_central_retour.sql" />
     <File Path="database/cloud/retour/081_referentiel_commune_1384_espace_retour.sql" />
     <File Path="database/cloud/retour/083_vitrine_ecrans_exclusions_cles_retour.sql" />
+    <File Path="database/cloud/retour/084_vitrine_diffusion_retour.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />

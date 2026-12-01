@@ -78,7 +78,7 @@ public sealed record CharteVitrine(int Version, string Langue, string Texte, str
 /// (sans_accord, charte_ancienne, fiche_incomplete, sans_commune, exclue, resiliee, silencieuse) ; version de charte exigée ; dates.
 /// </summary>
 public sealed record EtatVitrineCentral(bool ServiceOuvert, bool Publiee, string? Motif, int? CharteVersionExigee, DateTime? PublieeDepuisUtc,
-    DateTime? DernierEnvoiUtc);
+    DateTime? DernierEnvoiUtc, string? AdresseOfficielle = null, bool QrTicket = false, string? TexteFr = null, string? TexteAr = null, string? IdPublic = null);
 
 /// <summary>Accès au serveur central pour Tracodex Qarib (implémentation : client du central, même certificat que la synchronisation).</summary>
 public interface IClientVitrine
@@ -345,7 +345,7 @@ public sealed class MemoireEtatVitrine
 /// aucune réponse : motif (non_activee, injoignable, service_absent). Ne bloque jamais l'écran.
 /// </summary>
 public sealed class ConsulterEtatVitrine(IEnvoiSyncDepot sync, ICertificatSync certificat, IPermissionService droits, IClientVitrine client,
-    MemoireEtatVitrine memoire, IHorloge horloge)
+    MemoireEtatVitrine memoire, IHorloge horloge, IDiffusionVitrineDepot? diffusion = null)
 {
     public async Task<ResultatEtatVitrine> ExecuterAsync(long utilisateurId, CancellationToken ct = default)
     {
@@ -358,6 +358,8 @@ public sealed class ConsulterEtatVitrine(IEnvoiSyncDepot sync, ICertificatSync c
         {
             var etat = await client.EtatAsync(adresse, ct);
             memoire.Garder(etat, maintenant);
+            // Diffusion (adresse officielle, QR des tickets, textes) : la dernière valeur reçue est gardée en base pour le ticket et l'affiche
+            if (diffusion is not null) await diffusion.EnregistrerAsync(RegleDiffusionVitrine.Depuis(etat, maintenant), maintenant, ct);
             return new(etat, maintenant, false, null);
         }
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } motif)

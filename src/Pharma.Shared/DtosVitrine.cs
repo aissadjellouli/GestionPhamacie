@@ -55,12 +55,22 @@ public sealed record ReponseVitrineDto(string Statut);
 public sealed record EtatVitrinePosteDto(bool Disponible, string? Indisponible, DateTimeOffset? ReponduLe, bool DeLaMemoire, bool ServiceOuvert, bool Publiee,
     string? Motif, int? CharteVersionExigee, DateTimeOffset? PublieeDepuis, DateTimeOffset? DernierEnvoi);
 
+/// <summary>
+/// GET /api/vitrine/affiche (chantier « Diffusion ») : contenu de l'affiche A4 personnalisée, sans saisie. Disponible faux : Raison (adresse_absente,
+/// non_recue) et Message disent pourquoi (adresse publique officielle non réglée au central, ou jamais reçue). AdresseQr : fiche de l'officine
+/// sur Qarib si elle est publiée, sinon accueil de Qarib ; AdresseOfficielle : adresse lisible sous le QR ; Feries : règle des jours fériés.
+/// </summary>
+public sealed record AfficheVitrineDto(bool Disponible, string? Raison, string? Message, string? AdresseQr, string? AdresseOfficielle, bool Publiee,
+    FichePubliqueDto Fiche, List<JourHoraireDto> Jours, string Feries);
+
 /// <summary>API centrale (lot C2), GET /api/v1/vitrine/charte?langue= : version courante, texte, empreinte SHA-256 (hexadécimal minuscule) du texte en UTF-8.</summary>
 public sealed record CharteVitrineCentralDto(int Version, string Texte, string Empreinte);
 
 /// <summary>
 /// API centrale (lot C2), GET /api/v1/vitrine/etat : service ouvert par l'éditeur ; officine du certificat publiée, sinon motif ; version
-/// de charte exigée ; publiée depuis ; dernier envoi appliqué par la vitrine.
+/// de charte exigée ; publiée depuis ; dernier envoi appliqué par la vitrine. Diffusion (script central 084, champs ajoutés de façon compatible,
+/// absents d'un central plus ancien) : adresse publique officielle de Qarib, option « QR sur les tickets de caisse », textes fr et ar sous le QR,
+/// identifiant public de l'officine SEULEMENT si elle est publiée.
 /// </summary>
 public sealed record EtatVitrineCentralDto(bool ServiceOuvert, bool Publiee, string? Motif, int? CharteVersionExigee, DateTimeOffset? PublieeDepuis,
-    DateTimeOffset? DernierEnvoi);
+    DateTimeOffset? DernierEnvoi, string? AdresseOfficielle = null, bool QrTicket = false, string? TexteFr = null, string? TexteAr = null, string? IdPublic = null);

@@ -1118,6 +1118,8 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     // Tracodex Qarib (vitrine publique, lot V1 : routes /api/vitrine, droit « vitrine.regler » ; accord et retrait : titulaire seul)
     public Task<(VitrineLocaleDto?, string?)> VitrineAsync() => GetAsync<VitrineLocaleDto?>("api/vitrine", null);
     public Task<(EtatVitrinePosteDto?, string?)> EtatVitrineAsync() => GetAsync<EtatVitrinePosteDto?>("api/vitrine/etat", null);
+    /// <summary>Affiche A4 personnalisée (chantier « Diffusion ») : contenu en lecture seule, ou la raison pour laquelle elle est indisponible.</summary>
+    public Task<(AfficheVitrineDto?, string?)> AfficheVitrineAsync() => GetAsync<AfficheVitrineDto?>("api/vitrine/affiche", null);
     public async Task<string?> EnregistrerHorairesVitrineAsync(HorairesVitrineRequete d) =>
         (await EnvoyerCorpsAsync<HorairesVitrineRequete, ReponseVitrineDto>(HttpMethod.Put, "api/vitrine/horaires", d)).Item2;
     public Task<(PageDto<ExceptionVitrineDto>?, string?)> ExceptionsVitrineAsync(bool? aVenir, int page, int taille) =>

@@ -149,4 +149,48 @@ public class ApplicationWebTests
         Assert.Equal(HttpStatusCode.NotFound, (await ingestion.GetAsync("/index.html")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(s, "/fichier-inconnu")).StatusCode);
     }
+
+    // ---- Logo Tracodex (chantier « Diffusion », 2026-12-01) : Qarib prend la gélule teal du poste et du central ----
+
+    private static string LogoTracodex() =>
+        Regex.Match(File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "..", "..", "Pharma.Desktop", "wwwroot", "img", "logo.svg")), @"<svg[^>]*>(.*)</svg>", RegexOptions.Singleline)
+            .Groups[1].Value.ReplaceLineEndings("").Trim();
+
+    private static (int Largeur, int Hauteur) DimensionsPng(string chemin)
+    {
+        var o = File.ReadAllBytes(chemin);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, o[..4]);
+        return (System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(o.AsSpan(16, 4)), System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(o.AsSpan(20, 4)));
+    }
+
+    [Fact]
+    public void Les_icones_et_le_logo_de_l_en_tete_sont_le_logo_tracodex_et_le_cache_change_de_version()
+    {
+        var icones = Path.Combine(ApplicationWeb.Racine(), "icones");
+        var logo = LogoTracodex();
+        Assert.Contains("#0F766E", logo);
+        foreach (var svg in new[] { "icone.svg", "favicon.svg", "icone-masquable.svg" })
+            Assert.Contains(logo, File.ReadAllText(Path.Combine(icones, svg)).ReplaceLineEndings(""));   // même dessin que le poste et le central
+        foreach (var (png, cote) in new[] { ("icone-180.png", 180), ("icone-192.png", 192), ("icone-512.png", 512), ("icone-masquable-512.png", 512) })
+            Assert.Equal((cote, cote), DimensionsPng(Path.Combine(icones, png)));
+        // Icône masquable : le logo reste dans la zone sûre (cercle central de 80 % de la largeur) ; l'ancien dessin (pastille blanche) a disparu
+        var masquable = File.ReadAllText(Path.Combine(icones, "icone-masquable.svg"));
+        var m = Regex.Match(masquable, @"<svg x=""(\d+)"" y=""(\d+)"" width=""(\d+)"" height=""(\d+)""");
+        Assert.True(m.Success);
+        var (x, taille) = (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[3].Value));
+        Assert.True(x >= 512 * 0.1 && x + taille <= 512 * 0.9, "logo hors de la zone sûre de l'icône masquable");
+        Assert.DoesNotContain("M256 92C190 92", File.ReadAllText(Path.Combine(icones, "icone.svg")));
+        // L'en-tête de l'application montre ce logo ; le cache de l'application change de version (les anciennes icônes sont remplacées)
+        Assert.Contains("src=\"/icones/icone.svg\"", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "index.html")));
+        Assert.Contains("const VERSION = 'qarib-v3';", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "sw.js")));
+    }
+
+    [Fact]
+    public void La_route_de_la_fiche_d_une_officine_est_celle_du_QR_des_tickets_et_des_affiches()
+    {
+        // Le QR de l'affiche et du ticket encode <adresse>/#/officine/<identifiant public> : même route que l'application
+        var js = File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "js", "app.js"));
+        Assert.Contains("`#/officine/${", js);
+        Assert.Contains(@"/^\/officine\/[a-z2-7]{12}$/.test(chemin)", js);   // identifiant public de 12 caractères a-z, 2-7
+    }
 }

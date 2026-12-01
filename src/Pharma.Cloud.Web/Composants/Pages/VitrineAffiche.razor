@@ -1,0 +1,71 @@
+@page "/vitrine/affiche"
+@using Pharma.Shared.Qr
+@inject DepotEcrans Depot
+
+<PageTitle>Affiche de Tracodex Qarib · écrans du central</PageTitle>
+
+@* Script central 084 (éditeur, chantier « Diffusion ») : affiche générique A4 de Tracodex Qarib, en français et en arabe, à imprimer par le
+   navigateur (bouton « Imprimer » : ecrans.js). Logo Tracodex, nom, message, code QR de l'adresse publique officielle (accueil de Qarib),
+   généré ici même sans service en ligne (Pharma.Shared.Qr). Noir sur blanc quel que soit le thème. Sans adresse officielle : rien à imprimer.
+   Les officines impriment leur affiche personnalisée depuis leur poste (Administration › Tracodex Qarib). Éditeur seulement. *@
+<div class="page page-serree page-affiche">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Affiche de Tracodex Qarib</h1>
+            <p class="sous-titre">Affiche générique A4, français et arabe · l'aperçu est celui de la page imprimée (marges nulles, A4 portrait).</p>
+        </div>
+        <div class="actions">
+            @if (Adresse is not null)
+            {
+                <button type="button" class="btn btn-principal" data-imprimer>Imprimer</button>
+            }
+            <a class="btn btn-contour" href="vitrine/diffusion">Diffusion</a>
+        </div>
+    </div>
+    @if (Adresse is null)
+    {
+        <EtatVide Contenu="@(new ContenuVide("Adresse publique officielle à renseigner", "L'affiche porte le code QR de l'adresse officielle de Tracodex Qarib : renseignez-la dans l'écran Diffusion, puis revenez ici.", [new EtapeVide("Ouvrir la diffusion", "vitrine/diffusion")]))" />
+    }
+    else
+    {
+        <div class="affiche-zone">
+            <div class="affiche-feuille" aria-label="Aperçu de l'affiche A4">
+                <div class="affiche-contenu">
+                    <img class="affiche-logo" src="img/logo.svg" alt="" aria-hidden="true" />
+                    <div class="affiche-bloc">
+                        <p class="affiche-marque">Tracodex Qarib</p>
+                        <p class="affiche-marque" dir="rtl" lang="ar">تراكودكس قريب</p>
+                    </div>
+                    <div class="affiche-bloc">
+                        <p class="affiche-message" lang="fr">Trouvez une pharmacie ouverte ou de garde près de chez vous — gratuit, sans compte</p>
+                        <p class="affiche-message affiche-message-ar" dir="rtl" lang="ar">ابحث عن صيدلية مفتوحة أو مناوبة قريبة منك — مجاناً وبدون حساب</p>
+                    </div>
+                    <div class="affiche-bloc">
+                        <div class="affiche-qr" role="img" aria-label="Code QR vers Tracodex Qarib">@((MarkupString)Qr)</div>
+                        <p class="affiche-adresse">@Adresse</p>
+                    </div>
+                    <p class="affiche-mention">Tracodex Qarib · annuaire public des pharmacies et des gardes</p>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+
+    private string? Adresse { get; set; }
+    private string Qr { get; set; } = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var t = await Depot.VitrineDiffusionAsync(jeton, Contexte.RequestAborted);
+        // Adresse revérifiée ici (https, sans espace) avant de fabriquer le code : jamais un code pour une valeur douteuse
+        if (t.Lignes.Count > 0 && t.Valeur(t.Lignes[0], "adresse_officielle") is string a && AdresseQarib.Valide(a))
+        {
+            Adresse = a;
+            Qr = CodeQr.Svg(AdresseQarib.Url(a, null));
+        }
+    }
+}

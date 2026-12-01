@@ -8,7 +8,7 @@ namespace Pharma.Cloud.Web.Points;
 /// <summary>
 /// Tracodex Qarib (vitrine publique), lot C3, scripts centraux 080 et 083, ÉDITEUR seulement (le contrôle d'accès renvoie le titulaire vers
 /// « accès refusé », la base revérifie le rôle) : interrupteur (coupé par défaut ; l'ouverture exige les trois conditions R1, R4 et R7),
-/// seuils, exclusion et levée, jours fériés. Chaque action exige un code de confirmation (action « editeur »). Les contrôles de forme sont
+/// seuils, diffusion (script 084 : adresse officielle, QR des tickets, textes), exclusion et levée, jours fériés. Chaque action exige un code de confirmation (action « editeur »). Les contrôles de forme sont
 /// faits par la base AVANT le code ; jamais un texte saisi renvoyé dans l'adresse (la saisie refusée revient du serveur, SaisiesGardees).
 /// </summary>
 public static class ActionsVitrine
@@ -16,6 +16,7 @@ public static class ActionsVitrine
     public const string PageOfficines = "/vitrine/officines";
     public const string PageExclusions = "/vitrine/exclusions";
     public const string PageFeries = "/vitrine/feries";
+    public const string PageDiffusion = "/vitrine/diffusion";
 
     public static void Mapper(RouteGroupBuilder g)
     {
@@ -37,6 +38,16 @@ public static class ActionsVitrine
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
             var statut = await depot.VitrineSeuilsAsync(ctx.EmpreinteJeton()!, VitrineLibelles.Entier(gardes), VitrineLibelles.Entier(silence), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"{VitrineLibelles.Page}?ok=vitrine_seuils" : $"{VitrineLibelles.Page}?erreur={Cle("vitrine_", statut)}");
+        }).RequireRateLimiting("code");
+
+        // Diffusion (script 084) : adresse officielle, option « QR sur les tickets » (case cochée = oui), textes fr et ar ; refus : retour sur l'écran, saisie gardée
+        g.MapPost("/vitrine/diffusion", async ([FromForm] string? adresse, [FromForm(Name = "qr_ticket")] string? qr, [FromForm(Name = "texte_fr")] string? texteFr,
+            [FromForm(Name = "texte_ar")] string? texteAr, [FromForm] string? code, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
+            var statut = await depot.VitrineDiffusionReglerAsync(ctx.EmpreinteJeton()!, TexteSaisi.UnParagraphe(adresse), qr == "oui", TexteSaisi.UnParagraphe(texteFr),
+                TexteSaisi.UnParagraphe(texteAr), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
+            return Results.Redirect(statut == "ok" ? $"{PageDiffusion}?ok=vitrine_diffusion" : $"{PageDiffusion}?erreur={Cle("vitrinediff_", statut)}");
         }).RequireRateLimiting("code");
 
         // Exclusion d'une officine : retour sur la page d'origine (filtre, page) ; refus : le formulaire reste ouvert, motif gardé

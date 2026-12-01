@@ -566,3 +566,15 @@ Uniquement sur « go chiffrement » du titulaire. Conception et décisions DC1 �
 Un essai de lecture automatique de l’écriture manuscrite a été fait hors ligne avec le modèle libre TrOCR (licence MIT, ONNX Runtime) sur une vraie ordonnance : aucune lecture exploitable (par exemple « Sentreaux 4-my up » pour « Sintrom 4 mg cp »), environ 600 Mo de modèle et 1 Go de mémoire. Il n’est donc pas intégré ; la lecture assistée le remplace.
 
 La liste des prochaines étapes est dans [feuille-de-route.md](feuille-de-route.md).
+
+## Tracodex Qarib : diffusion, affiche et QR du ticket (2026-12-01)
+
+| Fonctionnalité | État |
+|---|---|
+| Central, écran **Diffusion** (éditeur seul, code de confirmation) : adresse publique officielle, option « QR sur les tickets » (coupée par défaut), textes fr et ar | Faite (script central 084) |
+| Central : **Imprimer l'affiche** générique A4 (fr et ar, logo, QR de l'adresse officielle) | Faite |
+| Poste : dernière diffusion reçue **gardée en base** (script 209), relue toutes les 30 minutes et à chaque lecture de l'état | Faite |
+| **Ticket de caisse** : QR en bas (rouleaux 57, 58, 80 mm) si option + interrupteur ouvert + officine publiée ; texte fr et ar ; version PDF avec texte français | Faite |
+| Poste, Administration › Tracodex Qarib › **Affiche** : affiche A4 personnalisée sans saisie, bouton désactivé avec la raison sans adresse officielle | Faite |
+| Qarib prend le **logo Tracodex** (icônes, favicon, en-tête ; cache de l'application `qarib-v3`) | Fait |
+| Lecture du QR avec des téléphones réels, relecture de l'arabe par un arabophone, impression sur une vraie imprimante de tickets | **En attente (À VÉRIFIER)** |

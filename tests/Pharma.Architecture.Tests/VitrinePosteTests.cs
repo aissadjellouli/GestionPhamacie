@@ -16,7 +16,7 @@ public partial class VitrinePosteTests
     {
         var source = Lire("src", "Pharma.Api", "Endpoints", "VitrineEndpoints.cs");
         var routes = Route().Matches(source).Select(m => m.Index).ToList();
-        Assert.Equal(10, routes.Count);
+        Assert.Equal(11, routes.Count);
         for (var i = 0; i < routes.Count; i++)
         {
             var bloc = source[routes[i]..(i + 1 < routes.Count ? routes[i + 1] : source.Length)];

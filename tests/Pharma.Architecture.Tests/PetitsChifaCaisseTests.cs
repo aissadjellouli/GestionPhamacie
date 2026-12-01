@@ -25,7 +25,7 @@ public class PetitsChifaCaisseTests
     {
         Assert.Contains("if (t.Vignettes > 0) P($\"Vignettes à coller : {t.Vignettes}\");", Lire("Pharma.Desktop", "Services", "ImprimanteTickets.cs"));
         Assert.Contains("if (t.Vignettes > 0) Paire(totaux, \"Vignettes à coller\"", Lire("Pharma.Infrastructure", "Impression", "DocumentsPdf.cs"));
-        Assert.Contains("t.FaeChifa, t.MajorationLibelle, t.Vignettes));", Lire("Pharma.Api", "Endpoints", "CaisseEndpoints.cs"));
+        Assert.Contains("t.FaeChifa, t.MajorationLibelle, t.Vignettes, t.Qr is", Lire("Pharma.Api", "Endpoints", "CaisseEndpoints.cs"));
     }
 
     [Fact]

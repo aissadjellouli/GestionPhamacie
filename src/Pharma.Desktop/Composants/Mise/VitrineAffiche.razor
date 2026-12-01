@@ -1,0 +1,105 @@
+@using Pharma.Shared.Qr
+@inject ApiClient Api
+@inject IJSRuntime JS
+
+@* Tracodex Qarib › Affiche (chantier « Diffusion ») : affiche A4 personnalisée de l'officine, SANS aucune saisie : logo Tracodex, « Tracodex Qarib »,
+   message en français et en arabe, nom, adresse, téléphones et horaires de la fiche publique (lecture seule), et un code QR généré ici, sans
+   service en ligne : la fiche de l'officine sur Qarib si elle est publiée, sinon l'accueil de Qarib. Bouton réservé à qui a le droit
+   « vitrine.regler » (le titulaire par défaut, vérifié aussi par le serveur). Adresse publique officielle non réglée au central : bouton désactivé,
+   raison affichée. L'aperçu est la page imprimée (A4 portrait, marges nulles) : tout est en cqw, largeur de la feuille. Noir sur blanc quel que soit le thème. *@
+<div class="titre-page titre-actions-cote">
+    <div>
+        <h1>Tracodex Qarib · Affiche</h1>
+        <p class="sous-titre">Affiche A4 au nom de votre officine, à afficher en vitrine ou au comptoir : rien à saisir, elle reprend votre fiche publique et vos horaires.</p>
+    </div>
+    <div class="actions">
+        <button type="button" class="btn btn-principal" disabled="@(affiche is not { Disponible: true })" aria-describedby="@(affiche is { Disponible: false } ? "raison-affiche" : null)"
+                data-champ="imprimer_affiche" @onclick="ImprimerAsync">Imprimer l’affiche</button>
+    </div>
+</div>
+
+@if (erreur is not null)
+{
+    <div class="erreur" role="alert">@erreur <button type="button" class="lien-bouton" @onclick="ChargerAsync">Réessayer</button></div>
+}
+else if (affiche is null)
+{
+    <Chargement />
+}
+else
+{
+    @if (!affiche.Disponible)
+    {
+        <div class="info-bandeau compact" id="raison-affiche" role="status">@affiche.Message <button type="button" class="lien-bouton" @onclick="ChargerAsync">Réessayer</button></div>
+    }
+    else
+    {
+        @if (affiche.Fiche.NomPublic is null || affiche.Fiche.AdressePublique is null || affiche.Fiche.Telephone1 is null)
+        {
+            <div class="info-bandeau compact" role="status">La fiche publique est incomplète : l’affiche s’imprime avec ce qui est renseigné. <a class="lien" href="admin/vitrine?rubrique=fiche">Compléter la fiche</a></div>
+        }
+        <div class="affiche-zone">
+            <div class="affiche-feuille" aria-label="Aperçu de l’affiche A4">
+                <div class="affiche-contenu">
+                    <img class="affiche-logo" src="img/logo.svg" alt="" aria-hidden="true" />
+                    <div class="affiche-bloc">
+                        <p class="affiche-marque">Tracodex Qarib</p>
+                        <p class="affiche-marque" dir="rtl" lang="ar">تراكودكس قريب</p>
+                    </div>
+                    <div class="affiche-bloc">
+                        <p class="affiche-message" lang="fr">Trouvez une pharmacie ouverte ou de garde près de chez vous — gratuit, sans compte</p>
+                        <p class="affiche-message affiche-message-ar" dir="rtl" lang="ar">ابحث عن صيدلية مفتوحة أو مناوبة قريبة منك — مجاناً وبدون حساب</p>
+                    </div>
+                    <div class="affiche-officine">
+                        <p class="affiche-nom">@(Texte(affiche.Fiche.NomPublic) ?? "Votre officine")</p>
+                        @if (Texte(affiche.Fiche.AdressePublique) is { } adresse) { <p class="affiche-ligne">@adresse</p> }
+                        @if (Telephones() is { Length: > 0 } tel) { <p class="affiche-ligne"><bdi>@tel</bdi></p> }
+                        <ul class="affiche-semaine">
+                            @foreach (var jour in SemaineVitrine.Ordre)
+                            {
+                                var plages = affiche.Jours.Where(j => j.Jour == jour).SelectMany(j => j.Plages).OrderBy(p => p.DebutMin).ToList();
+                                <li>
+                                    <span class="affiche-jour">@JoursFr[jour]</span>
+                                    <bdi class="affiche-heures">@(plages.Count == 0 ? "Fermé · مغلق" : string.Join(" · ", plages.Select(p => $"{HeureVitrine.Format(p.DebutMin)}–{HeureVitrine.Format(p.FinMin)}")))</bdi>
+                                    <span class="affiche-jour" dir="rtl" lang="ar">@JoursAr[jour]</span>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                    <div class="affiche-bloc">
+                        <div class="affiche-qr" role="img" aria-label="@(affiche.Publiee ? "Code QR vers la fiche de l’officine sur Tracodex Qarib" : "Code QR vers Tracodex Qarib")">@((MarkupString)qr)</div>
+                        <p class="affiche-adresse">@(affiche.AdresseOfficielle)</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private AfficheVitrineDto? affiche;
+    private string qr = "";
+    private string? erreur;
+
+    private static readonly Dictionary<int, string> JoursFr = new() { [7] = "Dimanche", [1] = "Lundi", [2] = "Mardi", [3] = "Mercredi", [4] = "Jeudi", [5] = "Vendredi", [6] = "Samedi" };
+    private static readonly Dictionary<int, string> JoursAr = new() { [7] = "الأحد", [1] = "الاثنين", [2] = "الثلاثاء", [3] = "الأربعاء", [4] = "الخميس", [5] = "الجمعة", [6] = "السبت" };
+
+    protected override Task OnInitializedAsync() => ChargerAsync();
+
+    private async Task ChargerAsync()
+    {
+        erreur = null;
+        affiche = null;
+        var (a, e) = await Api.AfficheVitrineAsync();
+        if (a is null) { erreur = e ?? "Affiche indisponible pour l’instant."; return; }
+        // Adresse revérifiée avant de fabriquer le code : jamais un QR pour une valeur douteuse
+        qr = a.Disponible && a.AdresseQr is { } url && AdresseQarib.Valide(url.Split("/#/")[0].TrimEnd('/')) ? CodeQr.Svg(url) : "";
+        affiche = a.Disponible && qr.Length == 0 ? a with { Disponible = false, Message = "Adresse publique officielle invalide : l’affiche ne peut pas être imprimée." } : a;
+    }
+
+    private async Task ImprimerAsync() => await JS.InvokeVoidAsync("print");
+
+    private static string? Texte(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private string Telephones() => string.Join(" · ", new[] { affiche?.Fiche.Telephone1, affiche?.Fiche.Telephone2 }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()));
+}

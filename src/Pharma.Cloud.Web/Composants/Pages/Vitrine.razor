@@ -75,6 +75,8 @@
                       Libelle="Clés publiques" Valeur="@Nombre((int?)Cles.Total)" Note="principale et secours" />
         <TuileTableau Lien="@(new LienTuile("vitrine/seuils", "Ouvre les seuils : validité des gardes et silence d'une officine"))"
                       Libelle="Seuils" Valeur="@($"{Valeur("gardes_validite_heures")} h · {Valeur("officine_silence_jours")} j")" Petite="true" Note="gardes · silence" />
+        <TuileTableau Lien="@(new LienTuile("vitrine/diffusion", "Ouvre la diffusion : adresse publique officielle, QR des tickets et affiche"))"
+                      Libelle="Diffusion" Valeur="@(DiffusionReglee ? "réglée" : "à régler")" Petite="true" Note="@(DiffusionReglee ? (Diffusion.Lignes.Count > 0 && Diffusion.Valeur(Diffusion.Lignes[0], "qr_ticket") is true ? "QR sur les tickets : activé" : "QR sur les tickets : coupé") : "adresse officielle manquante")" />
         <TuileTableau Lien="@(new LienTuile("gardes", "Ouvre le tableau de garde : gardes de la période, avec leur zone"))"
                       Libelle="Gardes sans commune" Valeur="@Nombre((int?)(Valeur("gardes_sans_commune") as long?))" Note="écartées de l'envoi" Urgent="@(Valeur("gardes_sans_commune") is long g && g > 0)" />
     </div>
@@ -93,6 +95,9 @@
     private TableEcran Motifs { get; set; } = TableEcran.Vide;
     private TableEcran Feries { get; set; } = TableEcran.Vide;
     private TableEcran Cles { get; set; } = TableEcran.Vide;
+    private TableEcran Diffusion { get; set; } = TableEcran.Vide;
+
+    private bool DiffusionReglee => Diffusion.Lignes.Count > 0 && Diffusion.Valeur(Diffusion.Lignes[0], "adresse_officielle") is string { Length: > 0 };
 
     private bool Actif => Valeur("active") is true;
 
@@ -113,5 +118,6 @@
         Motifs = await Depot.VitrineMotifsAsync(jeton, ct);
         Feries = await Depot.VitrineFeriesAsync(jeton, null, 1, 10, ct);
         Cles = await Depot.VitrineClesAsync(jeton, ct);
+        Diffusion = await Depot.VitrineDiffusionAsync(jeton, ct);
     }
 }

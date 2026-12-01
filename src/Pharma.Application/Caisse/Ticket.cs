@@ -51,7 +51,7 @@ public sealed record TicketVente(
     decimal MontantBrut, decimal Remise, decimal PartOrganisme, decimal PartPatient, string? Mode,
     string? Pharmacie, string? Adresse, string? Telephone, string? Nif, IReadOnlyList<string>? Retours = null, decimal DonPartiel = 0,
     decimal EcartChifa = 0, string? Client = null, decimal MajorationChifa = 0, decimal PayeParAvoir = 0,
-    IReadOnlyList<string>? Garde = null, decimal FaeChifa = 0, string? MajorationLibelle = null)
+    IReadOnlyList<string>? Garde = null, decimal FaeChifa = 0, string? MajorationLibelle = null, Vitrine.QrTicketVitrine? Qr = null)
 {
     /// <summary>
     /// Vignettes à coller (lot A, 2026-12-01) : vente CNAS ou CASNOS, boîtes des lignes produit à part organisme (une prestation, TauxTva
@@ -109,9 +109,10 @@ public interface ITicketLecture
 /// <summary>
 /// Ticket d'une vente (impression au comptoir ou réimpression). Aucune donnée du patient n'y figure, sauf « Remis à » / « Pour » (Client : « Karim · remis à Ali », 2026-11-15).
 /// Pharmacie de garde du jour (lot RSG, 2026-11-29) : lignes tirées de la mémoire des gardes lues au serveur central, jamais d'un appel au
-/// central au moment du ticket ; rien lu aujourd'hui (central injoignable, synchronisation non activée) : aucune ligne.
+/// central au moment du ticket ; rien lu aujourd'hui (central injoignable, synchronisation non activée) : aucune ligne. QR de Qarib : voir ci-dessous.
 /// </summary>
-public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, Gardes.MemoireGardes? gardes = null, IHorloge? horloge = null)
+public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, Gardes.MemoireGardes? gardes = null, IHorloge? horloge = null,
+    Vitrine.IDiffusionVitrineDepot? diffusion = null)
 {
     public async Task<TicketVente> ExecuterAsync(long venteId, CancellationToken ct = default)
     {
@@ -119,6 +120,9 @@ public sealed class ObtenirTicket(ITicketLecture tickets, IPharmacie pharmacie, 
         var p = await pharmacie.LireAsync(ct);
         var etat = horloge is null ? null : gardes?.Lire(horloge.Aujourdhui)?.Etat;
         var garde = horloge is null ? [] : Gardes.TexteGardes.PourTicket(etat, horloge.MaintenantUtc);
-        return t with { Pharmacie = p.Nom, Adresse = p.Adresse, Telephone = p.Telephone, Nif = p.Nif, Garde = garde.Count == 0 ? null : garde };
+        // QR de Tracodex Qarib (chantier « Diffusion ») : valeur gardée en base, jamais d'appel au central au moment du ticket ; seulement si l'option est
+        // active, l'interrupteur de l'éditeur ouvert et l'officine publiée (sinon rien n'est imprimé)
+        var qr = diffusion is null ? null : Vitrine.RegleDiffusionVitrine.QrTicket(await diffusion.LireAsync(ct));
+        return t with { Pharmacie = p.Nom, Adresse = p.Adresse, Telephone = p.Telephone, Nif = p.Nif, Garde = garde.Count == 0 ? null : garde, Qr = qr };
     }
 }

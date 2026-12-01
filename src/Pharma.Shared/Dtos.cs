@@ -882,7 +882,13 @@ public sealed record TicketDto(
     decimal MontantBrut, decimal Remise, decimal PartOrganisme, decimal PartPatient, string? Mode,
     string? Pharmacie, string? Adresse, string? Telephone, string? Nif, IReadOnlyList<string>? Retours = null, decimal DonPartiel = 0,
     decimal EcartChifa = 0, string? Client = null, decimal MajorationChifa = 0, decimal PayeParAvoir = 0,
-    IReadOnlyList<string>? Garde = null, decimal FaeChifa = 0, string? MajorationLibelle = null, int Vignettes = 0);
+    IReadOnlyList<string>? Garde = null, decimal FaeChifa = 0, string? MajorationLibelle = null, int Vignettes = 0, QrTicketDto? Qr = null);
+
+/// <summary>
+/// QR imprimé en bas du ticket (Tracodex Qarib, chantier « Diffusion ») : adresse encodée (fiche de l'officine sur Qarib) et textes sous le QR ;
+/// présent seulement si l'option est active, l'interrupteur de l'éditeur ouvert et l'officine publiée. Le poste génère le QR localement.
+/// </summary>
+public sealed record QrTicketDto(string Adresse, string TexteFr, string TexteAr);
 
 // ---- Affichage (clair, sombre, automatique) --------------------------------------
 
