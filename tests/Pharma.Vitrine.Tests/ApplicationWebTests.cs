@@ -182,7 +182,7 @@ public class ApplicationWebTests
         Assert.DoesNotContain("M256 92C190 92", File.ReadAllText(Path.Combine(icones, "icone.svg")));
         // L'en-tête de l'application montre ce logo ; le cache de l'application change de version (les anciennes icônes sont remplacées)
         Assert.Contains("src=\"/icones/icone.svg\"", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "index.html")));
-        Assert.Contains("const VERSION = 'qarib-v4';", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "sw.js")));
+        Assert.Contains("const VERSION = 'qarib-v5';", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "sw.js")));
     }
 
     [Fact]

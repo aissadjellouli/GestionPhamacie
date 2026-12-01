@@ -44,6 +44,9 @@ public class VitrineInstantaneBaseTests
         Assert.Empty(ferme.Officines);
         Assert.Empty(ferme.Gardes);
         Assert.Equal(69, ferme.Referentiel.Wilayas.Count);
+        // Script 087 : le nom arabe des 69 wilayas voyage dans l'instantané signé (et le contrôle de la vitrine l'accepte, ci-dessous)
+        Assert.All(ferme.Referentiel.Wilayas, w => Assert.False(string.IsNullOrWhiteSpace(w.NomAr), $"wilaya {w.Code} {w.Nom} sans nom arabe"));
+        Assert.Equal("ميلة", ferme.Referentiel.Wilayas.Single(w => w.Code == "43").NomAr);
         Assert.Equal(1541, ferme.Referentiel.Communes.Count);
         Assert.Equal(0, ferme.Numero);
         Assert.Empty(ControleContenu.Controler(ferme with { Numero = 1 }));

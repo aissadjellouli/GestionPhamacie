@@ -593,3 +593,5 @@ La liste des prochaines étapes est dans [feuille-de-route.md](feuille-de-route.
 | Application patient : pages Mentions et Confidentialité alimentées par ces valeurs, « À COMPLÉTER » si vide, fr, ar, en (cache `qarib-v4`) | Faite |
 | Saisie des vraies valeurs (raison sociale, RC, NIF, hébergeur, contact des droits…) par l'éditeur avant l'ouverture de Qarib | **En attente (titulaire)** |
 | Relecture juridique des textes et de l'arabe ; durée réelle du journal du proxy | **En attente (À VÉRIFIER)** |
+| Nom arabe des 69 wilayas (scripts 211 et central 087) dans le référentiel, les empreintes du central et l'instantané de la vitrine ; l'application patient les affiche en arabe (cache `qarib-v5`) | Faite |
+| Relecture des noms arabes des wilayas par un arabophone (59 à 69 : nom de la commune chef-lieu, 33 Illizi) | **En attente (À VÉRIFIER)** |

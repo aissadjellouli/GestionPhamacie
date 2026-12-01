@@ -835,3 +835,6 @@ Comptes de la recette du 2026-11-22, **désactivés** : `editeur.recette`, `rece
 - [ ] **À VÉRIFIER** : relecture juridique des textes (provisoires) et de l'arabe ; durée réelle du journal d'accès réglée sur le proxy de l'hébergeur.
 - [x] Mesure et captures de l'écran central Mentions faites le 2026-12-01 : 0 px de défilement, 1 536 × 890 et 1 366 × 768, clair et sombre.
 - [ ] Mise en production : passer le script central 085 **avant** de déployer l'API centrale et la vitrine de cette version (voir `docs/vitrine-exploitation.md`, § 12).
+- [x] Noms arabes des 69 wilayas (« go noms arabes wilayas », 2026-12-01) : scripts local 211 et central 087 passés sur `pharmacie_dev`, `pharmacie_test` et `pharmacie_cloud_dev` après sauvegardes ; empreintes égales ; instantané et application patient en arabe (cache `qarib-v5`) ; captures dans `C:\MesAtlassian\essai-v28-captures\2026-12-01-wilayas-arabe`.
+- [ ] **À VÉRIFIER** : noms arabes des wilayas relus par un arabophone (01 à 58 : fichier public et Wikidata, pas de source officielle lue ; 59 à 69 : nom de la commune chef-lieu ; 33 Illizi إليزي ou إيليزي).
+- [ ] Mise en production : passer le script central 087 AVANT le script local 211 (voir `database/cloud/README.md`).

@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 210 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 211 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 210 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 211 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -3003,7 +3003,7 @@ CREATE FUNCTION public.referentiel_colonnes(p_table text) RETURNS text[]
     SELECT array_agg(x.c ORDER BY x.n)
     FROM unnest(CASE p_table
                     WHEN 'region' THEN ARRAY['code', 'nom']
-                    WHEN 'wilaya' THEN ARRAY['code', 'nom', 'wilaya_origine', 'region_code']
+                    WHEN 'wilaya' THEN ARRAY['code', 'nom', 'wilaya_origine', 'region_code', 'nom_ar']
                     WHEN 'daira' THEN ARRAY['id', 'wilaya_code', 'nom', 'nom_ar']
                     WHEN 'commune' THEN ARRAY['id', 'wilaya_code', 'daira_id', 'nom', 'nom_ar', 'daira_a_confirmer', 'source', 'latitude', 'longitude']
                 END) WITH ORDINALITY x(c, n)
@@ -16014,6 +16014,7 @@ CREATE TABLE public.wilaya (
     wilaya_origine text,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     region_code text,
+    nom_ar text,
     CONSTRAINT ck_wilaya_code CHECK ((code ~ '^[0-9]{2}$'::text))
 );
 
@@ -16023,6 +16024,13 @@ CREATE TABLE public.wilaya (
 --
 
 COMMENT ON COLUMN public.wilaya.region_code IS 'Région de la wilaya (script 180, rattachement validé par le titulaire le 2026-11-29).';
+
+
+--
+-- Name: COLUMN wilaya.nom_ar; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.wilaya.nom_ar IS 'Script 211 : nom de la wilaya en arabe (algeria-cities croisé avec Wikidata pour 01 à 58 ; commune chef-lieu pour 59 à 69, À VÉRIFIER) ; à relire par un arabophone';
 
 
 --

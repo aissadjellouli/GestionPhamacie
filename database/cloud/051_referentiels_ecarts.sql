@@ -75,6 +75,12 @@ BEGIN
 END $droits$;
 
 -- ---- 2. Colonnes de référence permises (clé naturelle en premier ; même liste que le script local 183) ----
+-- Garde de rejeu (script 087) : fonction redéfinie par le script 087 (nom_ar de la wilaya) ; rejouer ce script ensuite n'en ramène pas l'ancienne définition.
+DO $rejeu$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'ref_wilaya' AND column_name = 'nom_ar') THEN
+        RAISE NOTICE 'cloud_referentiel_colonnes_permises : définition plus récente gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_referentiel_colonnes_permises(p_referentiel text) RETURNS text[]
 LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
     SELECT CASE p_referentiel
@@ -84,6 +90,9 @@ LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
                WHEN 'commune' THEN ARRAY['id', 'wilaya_code', 'daira_id', 'nom', 'nom_ar', 'daira_a_confirmer', 'source', 'latitude', 'longitude']
            END
 $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Contrôle d'un ordre « referentiel » (contrainte ck_ordre_central_titulaire) : NULL si correct, sinon le motif
 CREATE OR REPLACE FUNCTION cloud_referentiel_ordre_controle(p jsonb) RETURNS text
