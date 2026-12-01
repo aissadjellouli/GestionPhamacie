@@ -933,4 +933,4 @@ Passer du mode fichier au Gmail en local : [poste-de-developpement.md](poste-de-
 - Refus (forme invalide ou code faux) : retour sur l'écran avec le message précis, **saisie gardée** (un champ vidé reste vide) ; « rien n'est changé » ne consomme pas de code.
 - Tuile « Mentions légales » sur l'accueil de Tracodex Qarib : « n / 14 » champs renseignés (en alerte si aucun et si Qarib est ouvert).
 - Pas de nouvelle règle d'affichage : mêmes gabarits que Diffusion (formulaire en grille, `ChampCode`, `Message`).
-- **Mesure à faire** : 0 px de défilement clair et sombre, 1 536 × 890 et 1 366 × 768 (**À VÉRIFIER** : la capture automatique du central n'a pas pu être lancée dans la session du 2026-12-01).
+- Mesuré le 2026-12-01 (copie jetable, interrupteur coupé) : **0 px de défilement** de la page, clair et sombre, 1 536 × 890 et 1 366 × 768, 0 px horizontal ; l'accueil Qarib aussi. Le code et le bouton Enregistrer sont sur la même rangée que les champs des droits. Avec un message de refus affiché à 1 366 × 768 : 42 px (formulaire ouvert avec message, toléré). Captures : `essai-v28-captures\2026-12-01-vitrine-mentions\central`.

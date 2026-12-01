@@ -114,6 +114,24 @@ public class ApiPubliqueTests
         Assert.Equal("indisponible", (await GetAsync(s, "/api/v1/etat")).Corps.GetProperty("etat").GetString());
     }
 
+    [Fact]
+    public async Task Gardes_perimees_ni_statut_de_garde_ni_gardes_a_venir_dans_la_liste_et_la_fiche()
+    {
+        // Défaut n° 1 de la recette du lot M (2026-12-01) : après le seuil de fraîcheur, la liste et la fiche ne disent plus « de garde »
+        var garde = new GardeVitrineV1(Jeu.Id(101), "Pharmacie 101", "12 rue Exemple", "0210000000", 1601, "nuit", "commune", Jeu.Mardi10h.AddHours(-1), Jeu.Mardi10h.AddDays(2));
+        await using var s = await ServeurEssai.DemarrerAsync(Jeu.Instantane(officines: Officines(5), gardes: [garde]));
+        var fiche = (await GetAsync(s, $"/api/v1/officines/{Jeu.Id(101)}")).Corps;
+        Assert.Equal("de_garde", fiche.GetProperty("statut").GetProperty("code").GetString());
+        Assert.Equal(1, fiche.GetProperty("gardes").GetArrayLength());
+
+        s.Contexte.Horloge.Avancer(TimeSpan.FromHours(7));
+        var perimee = (await GetAsync(s, $"/api/v1/officines/{Jeu.Id(101)}")).Corps;
+        Assert.NotEqual("de_garde", perimee.GetProperty("statut").GetProperty("code").GetString());
+        Assert.Equal(0, perimee.GetProperty("gardes").GetArrayLength());
+        var liste = (await GetAsync(s, "/api/v1/officines?commune=1601")).Corps.GetProperty("elements").EnumerateArray();
+        Assert.DoesNotContain(liste, e => e.GetProperty("deGarde").GetBoolean());
+    }
+
     // ---------------------------------------------------------------- recherche, bornes, ordre
 
     [Fact]

@@ -49,6 +49,13 @@ public sealed class ApiPublique
 
     private bool GardesAJour(IndexVitrine i, DateTimeOffset maintenant) => maintenant - i.Instantane.GenereLe <= TimeSpan.FromHours(options.Fraicheur.GardesHeures);
 
+    /// <summary>
+    /// Gardes d'une officine, seulement si elles sont encore à jour (Fraicheur:GardesHeures) : sinon aucune, pour le statut « de garde »
+    /// de la liste et de la fiche comme pour la route /gardes (défaut n° 1 de la recette du lot M, 2026-12-01).
+    /// </summary>
+    private IReadOnlyList<GardeVitrineV1> GardesValides(IndexVitrine i, string idOfficine, DateTimeOffset maintenant) =>
+        GardesAJour(i, maintenant) ? i.GardesDe(idOfficine) : [];
+
     /// <summary>Index servable, ou code 503 (service_ferme, indisponible, instantane_trop_ancien).</summary>
     private (IndexVitrine? Index, string? Code) Disponible(DateTimeOffset maintenant)
     {
@@ -137,14 +144,14 @@ public sealed class ApiPublique
             StatutOuvertureDto? statut = null;
             if (ouvertes)
             {
-                statut = CalculHoraires.Statut(o, i.Feries, i.GardesDe(o.Id), maintenant, heure, langue);
+                statut = CalculHoraires.Statut(o, i.Feries, GardesValides(i, o.Id, maintenant), maintenant, heure, langue);
                 if (!CalculHoraires.OuverteOuDeGarde(statut)) continue;
             }
             retenus.Add((o, km, meme, statut));
         }
         var elements = retenus.Skip((page - 1) * taille).Take(taille).Select(x =>
         {
-            var statut = x.Statut ?? CalculHoraires.Statut(x.Officine, i.Feries, i.GardesDe(x.Officine.Id), maintenant, heure, langue);
+            var statut = x.Statut ?? CalculHoraires.Statut(x.Officine, i.Feries, GardesValides(i, x.Officine.Id, maintenant), maintenant, heure, langue);
             var commune = i.Communes[x.Officine.Commune];
             return new OfficineResumeDto(x.Officine.Id, x.Officine.Nom, x.Officine.Adresse, Commune(commune, langue), Wilaya(i, commune.Wilaya, langue),
                 x.Officine.Telephones[0], x.Officine.Telephones.Count > 1 ? x.Officine.Telephones[1] : null, statut,
@@ -173,7 +180,7 @@ public sealed class ApiPublique
         var commune = i.Communes[o.Commune];
         var wilaya = Wilaya(i, commune.Wilaya, langue);
         LieuDto? daira = commune.Daira is { } d && i.Communes.TryGetValue(d, out var chefLieu) ? Commune(chefLieu, langue) : null;
-        var gardes = i.GardesDe(o.Id);
+        var gardes = GardesValides(i, o.Id, maintenant);
         var semaine = OrdreJours.Select(j => new JourHorairesDto(j, Textes.Jour(j, langue, titre: true),
             Plages(o.Semaine.FirstOrDefault(s => s.Jour == j)?.Plages ?? []))).ToList();
         var exceptions = o.Exceptions.Where(e => e.Au >= aujourdhui && e.Du <= aujourdhui.AddDays(30))

@@ -1402,12 +1402,11 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .vitrine-mentions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; }
 .vitrine-mentions > .mentions-groupe { grid-column: 1 / -1; margin: 4px 0 -2px; font-size: 14px; font-weight: 600; color: var(--texte-2); }
 .vitrine-mentions > .mentions-groupe:first-of-type { margin-top: 0; }
-.vitrine-mentions > .champ-x2 { grid-column: span 2; }
-.vitrine-mentions > .champ-code { grid-column: span 2; }
+.vitrine-mentions > .champ-code { grid-column: auto; }   /* droits, code et bouton sur une seule rangée (1 366 × 768 sans défilement) */
 .vitrine-mentions > .actions { grid-column: auto; align-self: end; }
 .vitrine-mentions > .explication-repliee { grid-column: 1 / -1; margin: 0; }
 @media (max-width: 900px) { .vitrine-mentions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .vitrine-mentions { grid-template-columns: minmax(0, 1fr); } .vitrine-mentions > .champ-x2, .vitrine-mentions > .champ-code { grid-column: auto; } }
+@media (max-width: 560px) { .vitrine-mentions { grid-template-columns: minmax(0, 1fr); } }
 
 /* Affiche : la feuille A4 prend la hauteur restante de la fenêtre ; tout ce qu'elle contient est en cqw (largeur de la feuille), si bien
    que l'aperçu à l'écran et la page imprimée (210 × 297 mm) ont exactement la même mise en page. Noir sur blanc quel que soit le thème. */

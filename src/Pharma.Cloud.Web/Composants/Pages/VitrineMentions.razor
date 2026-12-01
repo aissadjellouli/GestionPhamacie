@@ -38,8 +38,8 @@
             <div class="champ"><label for="heb_telephone">Téléphone</label><input id="heb_telephone" name="heb_telephone" type="text" inputmode="tel" maxlength="60" autocomplete="off" value="@Garde("heb_telephone")" /></div>
             <div class="champ"><label for="journal_jours">Journal d'accès du proxy (jours)</label><input id="journal_jours" name="journal_jours" type="text" inputmode="numeric" maxlength="4" autocomplete="off" class="champ-court" value="@Garde("journal_jours", "journal_proxy_jours")" /></div>
             <h3 class="mentions-groupe">Exercer ses droits (loi 18-07)</h3>
-            <div class="champ champ-x2"><label for="droits_adresse">Adresse postale</label><input id="droits_adresse" name="droits_adresse" type="text" maxlength="300" autocomplete="off" value="@Garde("droits_adresse")" /></div>
-            <div class="champ champ-x2"><label for="droits_courriel">Courriel</label><input id="droits_courriel" name="droits_courriel" type="text" inputmode="email" maxlength="120" autocomplete="off" spellcheck="false" value="@Garde("droits_courriel")" /></div>
+            <div class="champ"><label for="droits_adresse">Adresse postale</label><input id="droits_adresse" name="droits_adresse" type="text" maxlength="300" autocomplete="off" value="@Garde("droits_adresse")" /></div>
+            <div class="champ"><label for="droits_courriel">Courriel</label><input id="droits_courriel" name="droits_courriel" type="text" inputmode="email" maxlength="120" autocomplete="off" spellcheck="false" value="@Garde("droits_courriel")" /></div>
             <ChampCode Action="editeur" Id="code-mentions" Formulaire="vitrine-mentions" Libelle="Code reçu" Retour="/vitrine/mentions" Saisie="@Saisie" />
             <div class="actions">
                 <button type="submit" class="btn btn-principal">Enregistrer</button>
