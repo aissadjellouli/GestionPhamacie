@@ -98,7 +98,8 @@ else
     [Parameter, EditorRequired] public VitrineLocaleDto Donnees { get; set; } = null!;
     /// <summary>État relu au serveur central (version de charte exigée) ; null : inconnu.</summary>
     [Parameter] public EtatVitrinePosteDto? Etat { get; set; }
-    [Parameter] public EventCallback OnChange { get; set; }
+    /// <summary>Accord ou retrait réussi ; la valeur dit si l'accord est maintenant donné.</summary>
+    [Parameter] public EventCallback<bool> OnChange { get; set; }
 
     private static readonly (string Code, string Nom)[] Langues = [("fr", "Français"), ("ar", "العربية"), ("en", "English")];
 
@@ -174,7 +175,7 @@ else
             }
             message = "Accord enregistré. Votre officine sera visible dès que le serveur central l’aura publiée (quelques minutes, si l’éditeur a ouvert Tracodex Qarib).";
             (accepte, charte, chargeeUneFois) = (false, null, false);
-            await OnChange.InvokeAsync();
+            await OnChange.InvokeAsync(true);
         }
         finally { enCours = false; }
     }
@@ -191,7 +192,7 @@ else
             if (e is not null) { erreurRetrait = e; return; }   // refus : la fenêtre reste ouverte, mot de passe à ressaisir
             retrait = false;
             (erreur, message, chargeeUneFois) = (null, "Officine retirée de Tracodex Qarib : elle disparaît de l’application sous environ 6 minutes.", false);
-            await OnChange.InvokeAsync();
+            await OnChange.InvokeAsync(false);
         }
         finally { enCours = false; }
     }

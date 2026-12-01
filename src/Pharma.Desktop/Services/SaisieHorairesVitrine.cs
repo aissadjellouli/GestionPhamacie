@@ -200,3 +200,46 @@ public sealed class SaisieVitrine
 
     public FichePubliqueDto Fiche => new(Nom, Adresse, Telephone1, Telephone2);
 }
+
+/// <summary>Dernière action d'accord faite sur ce poste (Tracodex Qarib).</summary>
+public enum ActionAccordVitrine { Aucune, Accord, Retrait }
+
+/// <summary>
+/// Suivi d'un accord ou d'un retrait réussi sur le poste, jusqu'à ce que le serveur central le confirme. La synchronisation montante livre
+/// l'accord au central avec un délai : l'état relu juste après (et gardé jusqu'à 5 minutes par l'API) dit encore « accord manquant » (ou
+/// « visible » après un retrait). Tant que l'état relu ne montre pas l'effet de l'action, l'écran affiche un message d'attente au lieu de cet
+/// état dépassé. Jamais bloquant : au bout de <see cref="DureeMax"/> le suivi s'arrête et l'état relu est montré tel quel.
+/// La confirmation se lit dans le contenu de la réponse (pas d'horloge comparée au serveur : pas de dérive d'horloge possible).
+/// </summary>
+public sealed class SuiviAccordVitrine
+{
+    public static readonly TimeSpan DureeMax = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan Intervalle = TimeSpan.FromSeconds(15);
+
+    public ActionAccordVitrine Action { get; private set; }
+    private DateTimeOffset depuis;
+
+    /// <summary>Après un accord ou un retrait réussi (<paramref name="accordDonne"/> : l'accord est présent dans la vitrine relue).</summary>
+    public void Demarrer(bool accordDonne, DateTimeOffset maintenant) =>
+        (Action, depuis) = (accordDonne ? ActionAccordVitrine.Accord : ActionAccordVitrine.Retrait, maintenant);
+
+    public void Arreter() => Action = ActionAccordVitrine.Aucune;
+
+    /// <summary>Vrai tant que le central n'a pas confirmé l'action (et que le délai maximal n'est pas dépassé).</summary>
+    public bool EnAttente(EtatVitrinePosteDto? etat, DateTimeOffset maintenant)
+    {
+        if (Action == ActionAccordVitrine.Aucune) return false;
+        if (maintenant - depuis > DureeMax) { Action = ActionAccordVitrine.Aucune; return false; }
+        if (etat is null || !etat.Disponible) return true;                // central injoignable : on ne sait pas encore
+        if (!etat.ServiceOuvert) { Action = ActionAccordVitrine.Aucune; return false; }   // service fermé : l'état dit déjà la vérité utile
+        var confirme = Action == ActionAccordVitrine.Accord
+            ? etat.Publiee || etat.Motif is not ("sans_accord" or "charte_ancienne")
+            : !etat.Publiee;
+        if (confirme) Action = ActionAccordVitrine.Aucune;
+        return !confirme;
+    }
+
+    public string Message => Action == ActionAccordVitrine.Retrait
+        ? "retrait enregistré — en cours de prise en compte par le serveur central."
+        : "accord enregistré — envoi au serveur central en cours.";
+}

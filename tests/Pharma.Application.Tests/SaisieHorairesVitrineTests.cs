@@ -215,3 +215,76 @@ public class SaisieHorairesVitrineTests
         Assert.Equal("", saisie.Telephone2);
     }
 }
+
+/// <summary>
+/// Tracodex Qarib, accord ou retrait réussi sur le poste : l'état déjà gardé (« accord manquant », ou « visible » après un retrait) est
+/// dépassé tant que le central n'a pas reçu l'accord par la synchronisation montante ; l'écran montre un message d'attente et ne bloque jamais.
+/// </summary>
+public class SuiviAccordVitrineTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+
+    private static EtatVitrinePosteDto Etat(bool ouvert = true, bool publiee = false, string? motif = null) =>
+        new(true, null, T0, false, ouvert, publiee, motif, 1, null, null);
+
+    [Fact]
+    public void Sans_action_rien_n_est_en_attente()
+    {
+        Assert.False(new SuiviAccordVitrine().EnAttente(Etat(motif: "sans_accord"), T0));
+    }
+
+    [Fact]
+    public void Apres_un_accord_l_ancien_etat_accord_manquant_n_est_pas_reaffiche()
+    {
+        var s = new SuiviAccordVitrine();
+        s.Demarrer(true, T0);
+        Assert.True(s.EnAttente(null, T0));                                          // pas encore relu
+        Assert.True(s.EnAttente(Etat(motif: "sans_accord"), T0.AddSeconds(20)));     // état gardé d'avant l'accord
+        Assert.True(s.EnAttente(Etat(motif: "charte_ancienne"), T0.AddSeconds(40)));
+        Assert.Contains("accord enregistré", s.Message);
+        Assert.Contains("envoi au serveur central en cours", s.Message);
+    }
+
+    [Theory]
+    [InlineData(false, "fiche_incomplete")]
+    [InlineData(false, "sans_commune")]
+    [InlineData(true, null)]
+    public void L_accord_est_confirme_quand_le_central_ne_dit_plus_accord_manquant(bool publiee, string? motif)
+    {
+        var s = new SuiviAccordVitrine();
+        s.Demarrer(true, T0);
+        Assert.False(s.EnAttente(Etat(publiee: publiee, motif: motif), T0.AddMinutes(1)));
+        Assert.Equal(ActionAccordVitrine.Aucune, s.Action);
+    }
+
+    [Fact]
+    public void Apres_un_retrait_l_ancien_etat_visible_n_est_pas_reaffiche_puis_le_central_confirme()
+    {
+        var s = new SuiviAccordVitrine();
+        s.Demarrer(false, T0);
+        Assert.True(s.EnAttente(Etat(publiee: true), T0.AddSeconds(15)));
+        Assert.Contains("retrait enregistré", s.Message);
+        Assert.Contains("en cours de prise en compte", s.Message);
+        Assert.False(s.EnAttente(Etat(motif: "sans_accord"), T0.AddMinutes(7)));
+    }
+
+    [Fact]
+    public void Central_injoignable_attente_gardee_puis_jamais_bloquant_apres_dix_minutes()
+    {
+        var s = new SuiviAccordVitrine();
+        s.Demarrer(true, T0);
+        var injoignable = new EtatVitrinePosteDto(false, "injoignable", null, false, false, false, null, null, null, null);
+        Assert.True(s.EnAttente(injoignable, T0.AddMinutes(3)));
+        Assert.True(s.EnAttente(Etat(motif: "sans_accord"), T0.AddMinutes(9)));
+        Assert.False(s.EnAttente(Etat(motif: "sans_accord"), T0 + SuiviAccordVitrine.DureeMax + TimeSpan.FromSeconds(1)));   // état relu montré tel quel
+        Assert.Equal(ActionAccordVitrine.Aucune, s.Action);
+    }
+
+    [Fact]
+    public void Service_ferme_l_etat_du_central_est_montre_sans_attente()
+    {
+        var s = new SuiviAccordVitrine();
+        s.Demarrer(true, T0);
+        Assert.False(s.EnAttente(Etat(ouvert: false, motif: "sans_accord"), T0));
+    }
+}

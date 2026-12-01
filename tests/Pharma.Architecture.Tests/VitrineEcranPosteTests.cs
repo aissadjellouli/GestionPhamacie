@@ -107,3 +107,24 @@ public class VitrineEcranPosteTests
         Assert.DoesNotContain("rgb(", bloc);
     }
 }
+
+/// <summary>Accord ou retrait réussi : l'écran ne réaffiche pas l'état gardé d'avant, montre un message d'attente et relit sans bloquer.</summary>
+public class VitrineAccordAttenteTests
+{
+    private static string Lire(params string[] chemin) => File.ReadAllText(Path.Combine([BaseJetableM4.RacineDepot(), .. chemin]));
+
+    [Fact]
+    public void L_ecran_suit_l_accord_et_relit_l_etat_sans_bloquer()
+    {
+        var page = Lire("src", "Pharma.Desktop", "Composants", "Pages", "AdminVitrine.razor");
+        Assert.Contains("OnChange=\"ApresAccordAsync\"", page);
+        Assert.Contains("suivi.EnAttente(etat, DateTimeOffset.UtcNow)", page);
+        Assert.Contains("etat = null;", page);                       // l'ancien état n'est jamais réaffiché
+        Assert.Contains("_ = SuivreAsync();", page);                 // relecture en tâche de fond
+        Assert.Contains("ChargerEtatAsync(silencieux: true)", page);
+        Assert.Contains("@implements IDisposable", page);
+        var accord = Lire("src", "Pharma.Desktop", "Composants", "Mise", "VitrineAccord.razor");
+        Assert.Contains("OnChange.InvokeAsync(true)", accord);
+        Assert.Contains("OnChange.InvokeAsync(false)", accord);
+    }
+}

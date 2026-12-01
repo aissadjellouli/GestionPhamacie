@@ -1,4 +1,5 @@
 @page "/admin/vitrine"
+@implements IDisposable
 @inject ApiClient Api
 @inject SessionPoste Session
 
@@ -31,7 +32,8 @@
         {
             <div class="info-bandeau compact vitrine-etat" role="status" aria-live="polite" data-zone="etat-vitrine">
                 <strong>Tracodex Qarib</strong> :
-                @if (etatEnCours) { <span>lecture de l’état au serveur central…</span> }
+                @if (suivi.EnAttente(etat, DateTimeOffset.UtcNow)) { <span data-zone="etat-vitrine-attente">@suivi.Message</span> }
+                else if (etatEnCours) { <span>lecture de l’état au serveur central…</span> }
                 else { @Etat() }
                 @if (Lien() is { } lien) { <a class="lien" href="@lien.Adresse">@lien.Texte</a> }
             </div>
@@ -39,7 +41,7 @@
             @if (rubrique == "horaires") { <VitrineHoraires Donnees="donnees" Saisie="saisie" OnEnregistre="RechargerAsync" /> }
             else if (rubrique == "exceptions") { <VitrineExceptions /> }
             else if (rubrique == "fiche") { <VitrineFiche Donnees="donnees" Saisie="saisie" OnEnregistre="RechargerAsync" /> }
-            else { <VitrineAccord Donnees="donnees" Etat="etat" OnChange="@(() => RechargerAsync("accord"))" /> }
+            else { <VitrineAccord Donnees="donnees" Etat="etat" OnChange="ApresAccordAsync" /> }
         }
     </div>
 </div>
@@ -53,6 +55,9 @@
     private readonly SaisieVitrine saisie = new();
     private string? erreur;
     private bool etatEnCours = true;
+    private readonly SuiviAccordVitrine suivi = new();
+    private readonly CancellationTokenSource arret = new();
+    private bool suiviActif;
 
     protected override async Task OnInitializedAsync()
     {
@@ -81,11 +86,39 @@
         _ = ChargerEtatAsync();
     }
 
-    private async Task ChargerEtatAsync()
+    /// <summary>Accord ou retrait réussi : l'état déjà gardé est dépassé (le central n'a pas encore reçu l'accord) ; message d'attente, puis relectures sans bloquer.</summary>
+    private async Task ApresAccordAsync(bool accordDonne)
     {
-        etatEnCours = true;
+        suivi.Demarrer(accordDonne, DateTimeOffset.UtcNow);
+        etat = null;   // ne jamais réafficher l'état d'avant
+        await RechargerAsync("accord");
+        if (suiviActif) return;
+        suiviActif = true;
+        _ = SuivreAsync();
+    }
+
+    /// <summary>Relit l'état toutes les 15 secondes (sans « lecture en cours » qui masquerait le message) jusqu'à confirmation du central ou 10 minutes.</summary>
+    private async Task SuivreAsync()
+    {
+        try
+        {
+            while (suivi.EnAttente(etat, DateTimeOffset.UtcNow) && !arret.IsCancellationRequested)
+            {
+                await Task.Delay(SuiviAccordVitrine.Intervalle, arret.Token);
+                await ChargerEtatAsync(silencieux: true);
+            }
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+        finally { suiviActif = false; }
+    }
+
+    private async Task ChargerEtatAsync(bool silencieux = false)
+    {
+        if (!silencieux) etatEnCours = true;
         var (r, _) = await Api.EtatVitrineAsync();
-        etat = r;
+        if (r is not null || !silencieux) etat = r;   // relecture silencieuse ratée : on garde la dernière réponse
         etatEnCours = false;
         try { await InvokeAsync(StateHasChanged); }
         catch (ObjectDisposedException) { }   // écran quitté pendant la lecture
@@ -126,7 +159,7 @@
     // Lien d'aide vers l'endroit où lever le motif (jamais de lien mort : toutes les rubriques existent)
     private (string Texte, string Adresse)? Lien()
     {
-        if (etatEnCours || etat is null || !etat.Disponible || !etat.ServiceOuvert || etat.Publiee) return null;
+        if (suivi.Action != ActionAccordVitrine.Aucune || etatEnCours || etat is null || !etat.Disponible || !etat.ServiceOuvert || etat.Publiee) return null;
         return etat.Motif switch
         {
             "sans_accord" or "charte_ancienne" => ("Donner l’accord", "admin/vitrine?rubrique=accord"),
@@ -135,4 +168,6 @@
             _ => null
         };
     }
+
+    public void Dispose() { arret.Cancel(); arret.Dispose(); }
 }
