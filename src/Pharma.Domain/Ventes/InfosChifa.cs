@@ -28,8 +28,11 @@ public static class RegleInfosChifa
             throw new RegleMetierException("Majoration : deux décimales au plus.", "majoration_montant");
         var code = string.IsNullOrWhiteSpace(infos.MajorationCode) ? null : infos.MajorationCode.Trim();
         if (montant > 0 && code is null) throw new RegleMetierException("Majoration : choisissez son type.", "majoration_type");
-        // Sans montant, pas de type gardé (la base l'admet, mais il ne dirait rien)
-        return infos with { MajorationCode = montant > 0 ? code : null, CentrePayeurId = infos.CentrePayeurId is > 0 ? infos.CentrePayeurId : null,
+        // « Aucune » (script 203) : choix explicite, sans montant
+        if (code == RegleMajorationChifa.CodeAucune && montant > 0)
+            throw new RegleMetierException("Majoration « Aucune » : le montant est 0.", "majoration_montant");
+        // Sans montant, pas de type gardé (la base l'admet, mais il ne dirait rien), sauf « Aucune »
+        return infos with { MajorationCode = montant > 0 || code == RegleMajorationChifa.CodeAucune ? code : null, CentrePayeurId = infos.CentrePayeurId is > 0 ? infos.CentrePayeurId : null,
             SaisiPar = infos.SaisiPar is > 0 ? infos.SaisiPar : null };
     }
 

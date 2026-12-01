@@ -72,6 +72,8 @@ public interface IVoletsChifa
     Task<long?> OrganismeAsync(string code, CancellationToken ct = default);
     /// <summary>Code de l'organisme d'identifiant donné, null s'il n'existe pas.</summary>
     Task<string?> CodeOrganismeAsync(long id, CancellationToken ct = default);
+    /// <summary>Nom d'un employé actif (« Saisie dans Chifa par », lot A, 2026-12-01) ; null s'il n'existe pas ou est désactivé.</summary>
+    Task<string?> EmployeActifAsync(long utilisateurId, CancellationToken ct = default) => Task.FromResult<string?>(null);
     /// <summary>Associe (ou réassocie) un code Chifa à un produit actif ; nom du produit et ancien produit associé, ou null si le produit n'existe pas.</summary>
     Task<(string Produit, string? Ancien)?> AssocierAsync(string code, long produitId, long utilisateurId, CancellationToken ct = default);
     /// <summary>

@@ -1,5 +1,30 @@
 # Reste à faire : synthèse
 
+## Bloqué ou en attente (point du 2026-12-01)
+
+Actions qui ne peuvent pas être faites maintenant, avec ce qui les débloque.
+
+| Action | Bloquée par | Pour débloquer |
+|---|---|---|
+| Retournage des vidéos de démo r1, r3, r5, r6, r7, r8 en voix A | Lancement du poste et des API refusé par les permissions ; passage de minuit (refus « Trop de quantités » de r6) ; traces créées dans les bases de démo | « lance le retournage, données de démo ok », API du titulaire arrêtées, de jour |
+| Déplacer les sauvegardes du 202 (`bin\horsvs\a202\sauvegardes\`) et du lot Chifa (`pharmacie_*-avant205.dump`, dossier temporaire de session) vers `C:\MesAtlassian\sauvegardes-bd` | Déplacement refusé par les permissions | Le titulaire les déplace, ou autorise la commande |
+| Captures de la fenêtre « équivalent en stock » ; mesure de la ligne « majoration et FAE » et de la case « 10 % » à la caisse | Session titulaire sur une autre instance ; pas de vente Chifa d'essai | Essai par le titulaire, ou instance d'essai avec une vente CNAS facturée |
+| Mesure du bandeau « ← Revenir à la caisse » de l'écran Réseau d'officines du poste, 1 536 × 890 et 1 366 × 768, clair et sombre (correctifs de la revue du 2026-12-01, constat 15 ; les écrans du central sont mesurés, voir ecrans-central.md) | Demande une API et un poste lancés avec une session titulaire (une seule session par employé : risque de déconnecter le titulaire) sur une base d'officine jetable | Go pour lancer une instance de mesure, ou mesure par le titulaire |
+| Défilement de la page des écrans du central à zones de saisie : 3 à 75 px à 1 536 × 890 (fautes graves, gardes, votes, faute grave), 33 à 239 px à 1 366 × 768 (mesures du 2026-12-01, ecrans-central.md) | Décision du titulaire (règle « écran sans défilement, formulaire ouvert toléré ») | Choix : formulaires en fenêtre, zones de 2 lignes, ou tolérance |
+| Deux échecs de `SaisonsSqlTests` (21 jours au lieu de 20) | Suites lancées juste après minuit (effet de date probable, À VÉRIFIER) | Relancer Infrastructure.Sql de jour |
+| Contrôle « avant signature » à la manière d'un autre logiciel (lire la facture EN COURS dans CHIFA-Officine) | La facture en cours n'est pas dans `STOCK.mdb` (seulement après signature) ; source inconnue | Fichiers de l'installation CHIFA-Officine (liste de l'étude passerelle) ; en attendant : contrôle de NOTRE vente avant signature (lot B) |
+| Ordonnances du bordereau Chifa (prescripteur, date, posologie) | Absentes de `STOCK.mdb` ; format des fichiers exportés inconnu | Dossier d'export (`CNAS_SIGNED`) et autres bases de l'installation CHIFA-Officine ; fichiers signés : examen chez le titulaire ou identifiants remplacés par lui |
+| Écran CVM / MDN complet | Format de la feuille de soins militaire et règles de la convention inconnus | Une feuille anonymisée ou ses rubriques |
+| Majoration Chifa : sens du sigle FAE, FAE pour la MDN, critère complet de la 10 %, choix 10 %/20 % (805 factures), non-cumul avec la substitution, retrait du FAE au retour total | Règles non publiées (convention CNAS en vigueur introuvable) | Convention CNAS en vigueur, ou réponse de la CNAS |
+| Code d'activation version 2 de `pharmacie_test` (« Code non lié au serveur ») | Empreinte illisible sans droits d'administrateur ; signature avec la clé privée de l'éditeur | API en administrateur, puis signature par le titulaire (`docs/signer-code-activation.md`) |
+| Scripts 111b et 194 avec un vrai superutilisateur PostgreSQL | Mot de passe de `postgres` non disponible | Essai par le titulaire sur une base d'essai séparée |
+| Droit du compte du service sur la clé privée du certificat HTTPS (revue n° 42) | Vérification sur un vrai serveur | Essai sur le PC serveur (icacls ou certlm.msc) |
+| Avis juridiques : charte v2 sans nouvelle signature ; patients inactifs gardés sans limite ; durée légale du registre des psychotropes ; application patient (photo d'ordonnance = donnée de santé, loi 18-07) | Hors du code | Avis d'un juriste / CNOP / ministère |
+
+**En file d'attente (go donnés le 2026-12-01)** : lot B (lecture d'une copie de `STOCK.mdb`, « CHIFA non traitées », « Exclure du traitement », contrôle de notre vente avant signature) ; lot C (indications thérapeutiques). Au plus deux chantiers à la fois.
+**À décider (aucun go)** : lot A « petits Chifa » (fait le 2026-12-01, sans script) : une vignette par boîte et seuil « 75 ans révolus » à confirmer (CNAS), vignettes pour la MDN ; la caisse en tiers payant Chifa défile déjà sans les ajouts du lot A (153 px à 1 536 × 890, 348 px à 1 366 × 768, colonne Client et bandeaux ; le lot A ajoute au plus 44 px à 1 536 et rien à 1 366) — mise en page de la colonne Client à revoir ; numéro « RC- » gardé au central après purge ; en-tête du central sur deux lignes à 1 366 px ; formulaires « Voter »/« Répondre » des votes en fenêtre ; passerelle P1 (liste avec codes CNAS et codes-barres).
+**Application patient** : recommandations du cadrage validées le 2026-12-01 (page web installable ; P0 vitrine → P1 réservation avec code → P2 photo d'ordonnance → P3 ; gratuit pour le patient ; classement par distance ; service coupé par défaut). P0 sur « go P0 » ; vérification du compte patient : au comptoir d'abord (P1 n'attend plus de fournisseur), puis WhatsApp Business après avis juridique et compte Meta Business de l'éditeur (décision du 2026-12-01) ; aucun pilote réel avant avis CNOP, hébergeur et avis juridique (loi 18-07).
+
 **Point du 2026-11-29 (soir)** — fusionné dans develop, NON commité (après `b391df2`) : RS4 recherche dans les réseaux
 codée **désactivée** (central 062, interrupteur de l'éditeur + case « conditions R1 à R5 levées », limites réglables), pharmacies de
 garde (central 063 et 064 : responsable de zone, import de liste officielle, rappel la veille, ticket et afficheur client), code
@@ -338,6 +363,18 @@ Cloud 162 + 1 ignoré, Cloud.Web 54, tous verts. Règles : section « Correction
   `schema.sql` mais par aucun script ; numéro de lot corrigé vers un numéro rappelé (bloqué aujourd'hui, ou refus ?) ;
   commentaire d'un don d'échantillon visible par tous ; type GED « JournalFiscal » déposé par le poste mais refusé par le serveur.
 
+
+**Point du 2026-12-01** — équivalent en stock (« go alerte équivalent avec recommandations ») fait, NON commité : script local 202
+(liste de motifs `reseau_malgre_equivalent`, droit `caisse.chercher_malgre_equivalent`, anomalie `ailleurs_malgre_equivalent`) passé sur
+`pharmacie_dev` et `pharmacie_test` (sauvegardes `bin\horsvs\a202\sauvegardes`), init à jour ; fenêtre rouge à la caisse et sur l'écran
+Réseau, garde serveur des recherches. **Reste** : captures clair et sombre de la fenêtre (non faites), décisions prises le 2026-12-01 (section 5).
+
+**Point du 2026-12-01 — lot Chifa (« go recommandations »)**, NON commité : majoration Chifa calculée (20 % produit local automatique,
+10 % au choix du vendeur, la plus élevée retenue, rejouée après un retour partiel), FAE par facture (5 DA réglable, CNAS et CASNOS),
+nomenclature CNAS (7 612 codes, volet reconnu par son code CNAS), écran Administration › Nomenclature CNAS et majoration (2 576 codes
+à valider par le titulaire, dont 2 434 fabriqués en Algérie absents des factures, script 205). Scripts locaux 203 à 205 passés sur `pharmacie_dev` et `pharmacie_test`, init à jour. Reste à faire :
+validation des 2 576 codes par le titulaire ; questions à la CNAS (sens du FAE, MDN, critère complet de la 10 %, plafond entre 10 %
+et 20 %, non-cumul avec la substitution) ; reprise de l'historique détaillé du logiciel de la CNAS (lot suivant, sur go).
 
 ## 1. En cours
 
@@ -693,6 +730,9 @@ Comptes de la recette du 2026-11-22, **désactivés** : `editeur.recette`, `rece
 
 - [x] **Recherche ailleurs sans partage (scripts centraux 076, 077 et 078, 2026-11-30)** : appartenance seule ; détection « sans réciprocité » retirée (077) ; décidé le 2026-11-30 (« ok recommandations ») et fait : charte version 2 sans l'article 2 point 7, sans nouvelle signature (078, passé sur `pharmacie_cloud_dev`) ; groupe du titulaire injoignable : dernière réponse gardée affichée avec son heure, seule une nouvelle recherche grisée ; message « Rejoignez un réseau depuis votre espace titulaire du serveur central. » ; recherches en échec gardées jusqu'à la fin de la journée (validé tel quel).
 - [x] **Charte des réseaux, articles 5 et 9 (script central 079, 2026-11-30, « ok recommandations charte »)** : version 2 corrigée en place (aucune signature ni lecture de la version 2) : article 5 sans « consultation sans réciprocité » ; article 9 : nouvelle signature seulement pour une version qui ajoute une obligation ; 078 mis à jour pour une installation neuve ; passé sur `pharmacie_cloud_dev`. Message du groupe du titulaire : « Groupe du titulaire non actif : confirmez-le dans Administration › Réseau d’officines. »
+- [x] **Équivalent en stock (script 202), décidé le 2026-12-01 (« ok recommandations équivalent »)** : raison valable 30 min ; liste blanche
+  du pharmacien comptée comme équivalent, prioritaire (codé) ; alerte regroupée « urgent » envoyée une fois à la 6e ; titulaire lui-même
+  journalisé sans alerte ; envoi soumis au pack A.
 - [ ] **Charte des réseaux, suite du 078** : avis juridique sur l'absence de nouvelle signature (À VÉRIFIER).
 - [ ] **Compte `postgres`** : fichier `pgpass.conf` (hors dépôt) pour essayer le script 111b et la méthode `SET ROLE` sur une copie.
 - [ ] **Écrans de vente** : liste des DCI d'antibiotiques, format de l'export pour les impôts et taux de TVA.

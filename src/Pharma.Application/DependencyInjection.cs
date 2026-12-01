@@ -48,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<Caisse.TypesPrestation>();
         services.AddScoped<Catalogue.Indications>();
         services.AddScoped<Chifa.EnregistrerInfosChifa>();
+        services.AddScoped<Chifa.NomenclatureCnasService>();
         services.AddScoped<Chifa.ExclureVenteChifa>();
         services.AddScoped<Chifa.ConflitsFactureChifa>();
         services.AddScoped<Chifa.ConsulterVentesChifa>();
@@ -363,6 +364,11 @@ public static class DependencyInjection
         services.AddScoped<Reseau.ChercherZone>();
         // Recherche en cascade dans tous les réseaux (« go cascade », script central 067) et lieux du référentiel pour le lieu préféré du patient
         services.AddScoped<Reseau.ChercherCascade>();
+        // « Disponible ailleurs » malgré un équivalent en stock (script 202) : vérification au clic, raison et droit (ou code), garde des recherches
+        services.AddScoped<Reseau.ChercheurEquivalent>();
+        services.AddScoped<Reseau.VerifierEquivalentAilleurs>();
+        services.AddScoped<Reseau.GardeEquivalentAilleurs>();
+        services.AddScoped<Reseau.JustifierRechercheAilleurs>();
         services.AddScoped<Reseau.RechercherLieux>();
         // Retour du service (2026-11-30) : recherches refusées pour indisponibilité gardées jusqu'à la fin de la journée, essai léger du central
         services.AddSingleton<Reseau.DemandesReseauEnAttente>();

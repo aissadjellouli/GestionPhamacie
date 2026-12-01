@@ -19,7 +19,10 @@ public sealed class TicketSql(NpgsqlDataSource db) : ITicketLecture
                    -- Majoration Chifa (script 100, D-3) : à la charge de l'organisme, ajoutée à sa part
                    v.chifa_majoration_montant,
                    -- Part payée par l'avoir du patient (script 106)
-                   (SELECT COALESCE(SUM(p.montant), 0) FROM paiement p WHERE p.vente_id = v.id AND p.mode = 'avoir')
+                   (SELECT COALESCE(SUM(p.montant), 0) FROM paiement p WHERE p.vente_id = v.id AND p.mode = 'avoir'),
+                   -- FAE de la facture Chifa (script 203) et libellé du type de majoration
+                   v.chifa_fae,
+                   (SELECT mr.libelle FROM motif_reglable mr WHERE mr.liste = 'majoration_chifa' AND mr.code = v.chifa_majoration_code)
             FROM vente v
             JOIN utilisateur u ON u.id = v.utilisateur_id
             LEFT JOIN session_caisse s ON s.id = v.session_caisse_id
@@ -36,7 +39,7 @@ public sealed class TicketSql(NpgsqlDataSource db) : ITicketLecture
                 null, null, null, null, null, r.GetDecimal(12), r.GetDecimal(13),
                 // « Remis à » / « Pour » (script 091) : seul cas où un nom figure sur le ticket
                 Pharma.Application.Caisse.RemiseVente.Complement(S(r, 15), S(r, 16)) is null ? null : Pharma.Application.Caisse.RemiseVente.Libelle(S(r, 14), S(r, 15), S(r, 16)),
-                r.GetDecimal(17), r.GetDecimal(18));
+                r.GetDecimal(17), r.GetDecimal(18)) { FaeChifa = r.GetDecimal(19), MajorationLibelle = S(r, 20) };
             static string? S(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
         }
 

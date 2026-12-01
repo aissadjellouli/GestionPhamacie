@@ -160,7 +160,14 @@ public sealed record CommandeVenteDto(
     ValidationBlocageDto? Blocage = null, string? VoletChifa = null, bool RemiseAdditionnee = false, Guid? CleEncaissement = null,
     IReadOnlyList<ChoixPrixChifaDto>? ChoixChifa = null, bool FactureeParChifa = false, string? NumeroFactureChifa = null,
     PersonneVenteDto? RemisA = null, PersonneVenteDto? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
-    decimal MontantAvoir = 0, long? RepriseAttenteId = null);
+    decimal MontantAvoir = 0, long? RepriseAttenteId = null, bool Majoration10 = false, long? SaisieChifaParId = null);
+
+/// <summary>
+/// Majoration et FAE Chifa calculés (script 203) : type retenu (local_20, dix, aucune) et libellé, montant retenu, montants 20 % et 10 %
+/// (Montant10 null : 10 % impossible), 10 % demandée, message de comparaison, FAE, dû par la caisse (part + majoration + FAE).
+/// </summary>
+public sealed record MajorationChifaDto(string Code, string Libelle, decimal Montant, decimal Montant20, decimal? Montant10, bool DixDemandee,
+    string? Message, decimal Fae, decimal DuParLaCaisse);
 
 /// <summary>
 /// « Remis à » (vente avec ordonnance) ou « Pour » (vente sans ordonnance), 2026-11-15 : fiche d'un membre de la famille (PatientId)
@@ -184,7 +191,8 @@ public sealed record ApercuVenteDto(
     decimal MontantTotal, bool OrdonnanceRequise, IReadOnlyList<decimal>? PrixLignes = null, decimal Shp = 0, decimal TotalMedicaments = 0,
     IReadOnlyList<string>? ProduitsBloques = null, bool SurOrdonnance = false, IReadOnlyList<SituationLotDto>? Situations = null,
     decimal MontantDon = 0, decimal ReductionsAuto = 0, IReadOnlyList<ReductionLigneDto>? Reductions = null,
-    IReadOnlyList<EcartChifaLigneDto>? EcartsChifa = null, decimal EcartChifaPatient = 0, decimal SeuilEcartChifa = 0);
+    IReadOnlyList<EcartChifaLigneDto>? EcartsChifa = null, decimal EcartChifaPatient = 0, decimal SeuilEcartChifa = 0,
+    MajorationChifaDto? MajorationChifa = null, int Vignettes = 0);
 
 /// <summary>
 /// Réductions d'une ligne (ordre des lignes envoyées) : remise automatique (%), pourcentage appliqué, montant ; DonPartiel : médicament,
@@ -232,7 +240,7 @@ public sealed record ComptageIntermediaireDto(DateTime Le, string Employe, decim
 public sealed record ParametresCaisseDto(bool ComptageAveugle, decimal FondCaisseDefaut, decimal SeuilEcart, int DeconnexionMinutes, string? VersementCloture = "manuel",
     decimal PlafondCreditDefaut = 0, int SeuilAnnulations = 0, bool AutorisationParCode = true, decimal SeuilEcartChifa = 5,
     int DelaiVoletChifaJours = 7, decimal SeuilSortieTiroir = 2000, int JoursAlerteFinDroit = EtatDroitsChifa.JoursAlerteParDefaut,
-    int DelaiDepotChifaJours = 7, int DelaiPaiementBordereauJours = 45, bool ExigerProduitsRepriseHistorique = true);
+    int DelaiDepotChifaJours = 7, int DelaiPaiementBordereauJours = 45, bool ExigerProduitsRepriseHistorique = true, decimal FaeChifa = 5);
 
 /// <summary>
 /// Facture et retour fournisseur laissés au changement d'utilisateur (réglage de l'officine, titulaire, script 156) :
@@ -263,15 +271,17 @@ public sealed record EntreeJournalDto(DateTime Date, string Employe, string Acti
 // ---- Patients, médecins, organismes -------------------------------------------
 
 /// <summary>Patient trouvé par la recherche rapide.</summary>
-/// <remarks>OrganismeId, Organisme, PlafondCredit, SoldeCredit et DateFinDroit : null quand l'employé n'a pas le droit de vendre (recherche depuis Factures).</remarks>
+/// <remarks>OrganismeId, Organisme, PlafondCredit, SoldeCredit et DateFinDroit : null quand l'employé n'a pas le droit de vendre (recherche depuis Factures).
+/// PlusDe75Ans et Chronique : pastilles « +75 ans » et « MC » à la vente (lot A, 2026-12-01), faux sans le droit de vendre.</remarks>
 public sealed record PatientDto(
     long Id, string Nom, string? Prenom, string? Telephone, string? NumAssure,
-    long? OrganismeId, string? Organisme, decimal? PlafondCredit, decimal? SoldeCredit, DateOnly? DateFinDroit = null, decimal SoldeAvoir = 0);
+    long? OrganismeId, string? Organisme, decimal? PlafondCredit, decimal? SoldeCredit, DateOnly? DateFinDroit = null, decimal SoldeAvoir = 0,
+    bool PlusDe75Ans = false, bool Chronique = false);
 
 /// <summary>Fiche complète d'un patient (SoldeCredit en lecture seule).</summary>
 public sealed record FichePatientDto(long Id, string Nom, string? Prenom, DateOnly? DateNaissance, string? Telephone, string? Email, string? NumAssure,
     long? OrganismeId, bool Chronique, decimal PlafondCredit, decimal SoldeCredit = 0, string? Lien = null, long? AssurePrincipalId = null,
-    IReadOnlyList<ProchePatientDto>? Candidats = null, ProchePatientDto? Proposition = null, DateOnly? DateFinDroit = null);
+    IReadOnlyList<ProchePatientDto>? Candidats = null, ProchePatientDto? Proposition = null, DateOnly? DateFinDroit = null, bool PlusDe75Ans = false);
 /// <summary>
 /// Fiche proche d'un patient (script 090) : Candidats = fiches qui peuvent être son assuré principal (même n° de base, assuré actuel) ;
 /// Proposition = rattachement proposé (même n° de base, suffixe différent), à accepter ou non par le vendeur.
@@ -848,7 +858,7 @@ public sealed record TicketDto(
     decimal MontantBrut, decimal Remise, decimal PartOrganisme, decimal PartPatient, string? Mode,
     string? Pharmacie, string? Adresse, string? Telephone, string? Nif, IReadOnlyList<string>? Retours = null, decimal DonPartiel = 0,
     decimal EcartChifa = 0, string? Client = null, decimal MajorationChifa = 0, decimal PayeParAvoir = 0,
-    IReadOnlyList<string>? Garde = null);
+    IReadOnlyList<string>? Garde = null, decimal FaeChifa = 0, string? MajorationLibelle = null, int Vignettes = 0);
 
 // ---- Affichage (clair, sombre, automatique) --------------------------------------
 
@@ -1147,7 +1157,10 @@ public sealed record MessageCentralEtatDto(MessageCentralDto? Message);
 
 // ---- Fiche contact d'un tiers --------------------------------------------------------------
 
-/// <summary>Genre : « telephone », « email » (lien d'appel ou de courrier), « montant_du » (somme due mise en avant), sinon texte.</summary>
+/// <summary>
+/// Genre : « telephone », « email » (lien d'appel ou de courrier), « montant_du » (somme due mise en avant), « pastille_urgent » ou
+/// « pastille_info » (valeur en pastille rouge ou bleue : « +75 ans », « MC », lot A 2026-12-01), sinon texte.
+/// </summary>
 public sealed record InfoContactDto(string Libelle, string Valeur, string? Genre);
 /// <summary>Type : patient, grossiste, organisme, client ou employe. CoordonneesMasquees : coordonnées d'un employé réservées à lui et au titulaire.</summary>
 public sealed record FicheContactDto(string Type, long Id, string Nom, string Precision, bool Actif, IReadOnlyList<InfoContactDto> Coordonnees,
@@ -1371,6 +1384,17 @@ public sealed record ReponseQuitterReseauDto(bool Dissous);
 /// </summary>
 public sealed record EtatZonePosteDto(bool Disponible, string? Indisponible, bool Actif, List<ReseauRechercheDto> Reseaux, bool? Membre = null,
     string? Blocage = null, string? Message = null);
+/// <summary>Équivalent en stock vendable (même DCI, dosage et forme) d'un produit en rupture (script 202) : nom, dosage, forme, boîtes vendables.</summary>
+public sealed record EquivalentEnStockDto(long ProduitId, string NomCommercial, string? Dosage, string? Forme, int Stock);
+/// <summary>
+/// « Disponible ailleurs » (script 202) : Equivalent null = aucun équivalent en stock, la recherche ailleurs est libre ; sinon Justifiee (raison
+/// déjà donnée par ce vendeur pour ce produit, encore valable) et DroitPoursuivre (faux : le code d'un responsable sera demandé).
+/// </summary>
+public sealed record EquivalentAilleursDto(EquivalentEnStockDto? Equivalent, bool Justifiee, bool DroitPoursuivre);
+/// <summary>Raison de chercher ailleurs malgré l'équivalent : motif de la liste « reseau_malgre_equivalent », texte obligatoire pour « Autre ».</summary>
+public sealed record JustificationAilleursRequete(long ProduitId, string? MotifCode, string? MotifTexte);
+/// <summary>Raison enregistrée (Requise faux : plus d'équivalent en stock, rien à justifier) ; AutoriseePar : responsable dont le code a été saisi.</summary>
+public sealed record JustificationAilleursDto(bool Requise, string? AutoriseePar);
 /// <summary>Recherche refusée pour indisponibilité, prête à relancer (retour du service, 2026-11-30) : Recherche groupe, cascade ou zone (Reseau : réseau
 /// choisi). Jamais de donnée du patient.</summary>
 public sealed record RepriseReseauDto(Guid Id, long ProduitId, string Produit, int Quantite, string Recherche, string? Reseau, DateTimeOffset Le);

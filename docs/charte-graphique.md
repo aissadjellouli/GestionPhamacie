@@ -128,6 +128,13 @@ saisie ou import de l'échéancier dans un `.cadre-defilant.cadre-unique` (un se
 information retirée. **Mesurée le 2026-11-21** sur les quatre onglets : 0 px, clair et sombre, 1 366 × 768 et 1 536 × 890 (voir
 « Caisse et contrôle › Règles » ci-dessous) ; « Modifier ou réimporter l'échéancier… » (saisie et étape « correspondance des
 colonnes ») : aucune mesure notée, à vérifier.
+**Fenêtre « Équivalent en stock » ajoutée le 2026-12-01 (script 202, écart voulu par le titulaire : fenêtre en rouge)** : Caisse et Stock › Réseau
+d'officines, `.voile` + `.panneau.fenetre-equivalent` (600 px au plus, cadre 2 px `--urgent-vif`, titre `h2` en `--urgent`), question en
+`.bandeau` (rouge de la charte), équivalent en liste à deux colonnes (`dt` 13 px gris, `dd` 15 px), raison en liste déroulante (valeurs
+bornées de la liste réglable), « Précisez » pour « Autre », note `.detail` quand le code d'un responsable sera demandé, boutons « Garder
+l'équivalent » (`.btn-principal`) et « Chercher ailleurs » (`.btn-danger`) à droite. Jetons de la charte seulement (clair et sombre).
+**Non mesurée** : captures clair et sombre à 1 536 × 890 et 1 366 × 768 à faire.
+
 **Fenêtre « Changement d'utilisateur impossible » ajoutée le 2026-11-21** (en-tête, « ⇄ Changer » quand la vente de la Caisse n'a
 pas pu être mise en attente) : `.voile` + `.panneau.fenetre-releve` (comme la relève), message en `.erreur`, boutons en `.actions`
 (« Réessayer » principal, « Rester sur la vente ») ; aucun style en ligne. Mesurée et capturée en clair et en sombre le 2026-11-21 (« Mesures du 2026-11-21 (fin de journée) » ; cas : Caisse panier rempli,
@@ -148,6 +155,15 @@ réorganisé : résumé de la vente, alerte des dettes et ses choix juste dessou
 un seul `.cadre-defilant.retour-cadre`, bouton « Enregistrer le retour » sous le cadre. Mesuré 0 px, bouton visible, à
 1 366 × 768 et 1 536 × 890, clair et sombre, captures regardées : vente en tiers payant sans dette, patient endetté (« Déduire de
 ses dettes »), patient endetté (« Rendre quand même »).
+**Mesures du 2026-12-01 (lot Chifa, scripts 203 et 204)** : poste et API d'essai sur `pharmacie_test` (port 5083), compte de tournage titulaire :
+- **`/admin/nomenclature-cnas`** (Administration › Nomenclature CNAS et majoration, liste paginée et filtrée, 142 codes à valider) : 0 px de
+  défilement de la page et 0 px horizontal à 1 536 × 890 et 1 366 × 768, clair et sombre ; seul le tableau défile dans son cadre.
+- **`/admin/caisse?rubrique=chifa`** (champ « FAE par facture Chifa (DA) » ajouté) : 0 px aux deux tailles, clair et sombre.
+- **`/admin/nomenclature-cnas` remesuré (filtre laboratoire, « Lien incertain », boutons de validation groupée et fenêtre de confirmation)** : 0 px de
+  défilement de la page et 0 px horizontal à 1 536 × 890 et 1 366 × 768, clair et sombre, pour les filtres « À valider » et « Lien incertain » et
+  la fenêtre « Valider tout le filtre » (annulée).
+- **Caisse, ligne « + maj. … et FAE » et case « 10 % »** dans la colonne de paiement : **non mesurée** (il faut une vente en tiers payant CNAS
+  facturée par Chifa) : à vérifier.
 **Mesures du 2026-11-21 (fin de journée)** :
 - **Caisse, fenêtre « Changement d'utilisateur impossible »** (serveur arrêté pendant une vente, puis « Changer ») : fenêtre
   entière à l'écran, 0 px de défilement de la page à 1 366 × 768 et 1 536 × 890, clair et sombre ; « Rester sur la vente »

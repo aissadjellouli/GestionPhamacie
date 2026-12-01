@@ -4,6 +4,7 @@
 @inject HistoriqueNavigation Historique
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@using Pharma.Desktop.Composants.Caisse
 
 @* Réseau d'officines, stock du groupe du titulaire (lot RS2, scripts 179 et central 046 ; décisions du titulaire des 2026-11-28 et
    2026-11-29) : chercher un produit, pour une quantité souhaitée, dans les autres officines du groupe ; voir qui a consulté le stock de
@@ -46,9 +47,10 @@
 
         @if (OrientationUrl == "1")
         {
-            @* Venu du lien « Disponible ailleurs » de la Caisse (2026-12-01) : retour visible ; la vente mise en attente en partant est reprise au retour *@
+            @* Venu du lien « Disponible ailleurs » de la Caisse (2026-12-01) : retour visible ; la vente mise en attente en partant est reprise
+               par « ← Revenir à la caisse » (revue du 2026-12-01 : pas de promesse si l'on revient autrement, par le menu, ou si elle a été reprise ailleurs) *@
             <div class="info-bandeau compact retour-caisse" role="status" data-champ="retour_caisse">
-                <span>@(PanierUrl == "1" ? "Vente de la caisse mise de côté : elle est reprise telle quelle au retour." : "Recherche lancée depuis la caisse.")</span>
+                <span>@(PanierUrl == "1" ? MessageVenteMiseDeCote : "Recherche lancée depuis la caisse.")</span>
                 <button type="button" class="btn btn-principal" @onclick="RevenirCaisse">← Revenir à la caisse</button>
             </div>
         }
@@ -254,6 +256,12 @@
                 <Pagination Total="totalConsultations" Numero="pageConsultations" Taille="tailleConsultations" Libelle="Pages des consultations" OnChange="p => ChargerConsultationsAsync(p.Numero, p.Taille)" />
             </section>
         }
+        @if (equivalentAilleurs is { Equivalent: not null } eqa && produit is not null)
+        {
+            @* Script 202 : équivalent en stock vendable ; raison (et code d'un responsable sans le droit) avant toute recherche ailleurs *@
+            <FenetreEquivalentEnStock Etat="eqa" ProduitId="produit.Id" Produit="@produit.NomCommercial" OnPoursuivre="PoursuivreApresRaisonAsync"
+                                      OnAnnuler="() => equivalentAilleurs = null" />
+        }
     </div>
 </div>
 
@@ -287,11 +295,15 @@
     /// <summary>« 1 » : la Caisse avait un panier rempli en partant (vente mise en attente, reprise au retour).</summary>
     [SupplyParameterFromQuery(Name = "panier")] public string? PanierUrl { get; set; }
 
+    /// <summary>Bandeau quand la Caisse avait un panier : la reprise n'est promise que par le bouton ; sinon la vente attend dans « En attente ».</summary>
+    internal const string MessageVenteMiseDeCote =
+        "Vente de la caisse mise de côté : elle est reprise par « ← Revenir à la caisse » ; sinon elle vous attend dans « En attente ».";
+
     /// <summary>Retour à la Caisse par l'historique (même chemin que « ← Caisse » : la vente mise en attente est reprise) ; sinon ouverture de la Caisse.</summary>
     private void RevenirCaisse()
     {
-        // Sinon (historique vidé) : la Caisse s'ouvre, la vente reste dans « En attente » et se reprend de là
-        if (!Historique.RevenirA("caisse")) Nav.NavigateTo("caisse");
+        // Sinon (historique vidé) : la Caisse s'ouvre, liste « En attente » ouverte s'il y avait une vente (elle se reprend de là)
+        if (!Historique.RevenirA("caisse")) Nav.NavigateTo(PanierUrl == "1" ? "caisse?attentes=1" : "caisse");
     }
     // « Relancer » (bandeau « Réseaux de nouveau disponibles », 2026-11-30) : quantité, recherche refusée (groupe, cascade, zone) et réseau choisi
     [SupplyParameterFromQuery(Name = "quantite")] public int? QuantiteUrl { get; set; }
@@ -464,6 +476,10 @@
         if (produit is null || Blocage is not null) return;
         erreur = null;
         if (!int.TryParse(quantite?.Trim(), out var q)) { erreur = "Boîtes souhaitées : nombre entier attendu."; return; }
+        // Script 202 : un équivalent en stock vendable demande d'abord une raison (le serveur refuse sinon la recherche) ; lecture illisible :
+        // la recherche part, le refus du serveur s'affiche
+        var (eq, _) = await Api.EquivalentAilleursAsync(produit.Id);
+        if (eq is { Equivalent: not null, Justifiee: false }) { equivalentAilleurs = eq; return; }
         enCours = true;
         try
         {
@@ -479,6 +495,15 @@
             (resultat, erreur) = (r, e);
         }
         finally { enCours = false; }
+    }
+
+    private EquivalentAilleursDto? equivalentAilleurs;
+
+    /// <summary>Raison enregistrée (et code accepté s'il a été demandé) : la recherche demandée part.</summary>
+    private async Task PoursuivreApresRaisonAsync()
+    {
+        equivalentAilleurs = null;
+        await ChercherAsync();
     }
 
     private async Task OuvrirConsultationsAsync()

@@ -14,7 +14,8 @@ public sealed class PatientsSql(NpgsqlDataSource db) : IPatients, IMedecins, IOr
         // qui contient le nom et le prénom, servie par l'index ix_patient_nom_prenom_sans_accent (script 150).
         // Téléphone : par début de numéro, à partir de 4 chiffres, séparateurs ignorés, +213 = 0 (même règle que les crédits clients)
         await using var cmd = db.CreateCommand($"""
-            SELECT p.id, p.nom, p.prenom, p.telephone, p.num_assure, p.organisme_id, o.code, p.plafond_credit, p.solde_credit, p.date_fin_droit
+            SELECT p.id, p.nom, p.prenom, p.telephone, p.num_assure, p.organisme_id, o.code, p.plafond_credit, p.solde_credit, p.date_fin_droit,
+                   p.date_naissance, p.est_chronique
             FROM patient p
             LEFT JOIN organisme o ON o.id = p.organisme_id
             WHERE sans_accent(p.nom || ' ' || COALESCE(p.prenom, '')) ILIKE '%' || sans_accent($4) || '%' ESCAPE '\'
@@ -35,7 +36,9 @@ public sealed class PatientsSql(NpgsqlDataSource db) : IPatients, IMedecins, IOr
         while (await r.ReadAsync(ct))
             liste.Add(new PatientResume(r.GetInt64(0), r.GetString(1), Texte(r, 2), Texte(r, 3), Texte(r, 4),
                 r.IsDBNull(5) ? null : r.GetInt64(5), Texte(r, 6), r.GetDecimal(7), r.GetDecimal(8),
-                r.IsDBNull(9) ? null : r.GetFieldValue<DateOnly>(9)));
+                r.IsDBNull(9) ? null : r.GetFieldValue<DateOnly>(9),
+                // Pastilles « +75 ans » et « MC » à la vente (lot A, 2026-12-01)
+                r.IsDBNull(10) ? null : r.GetFieldValue<DateOnly>(10), r.GetBoolean(11)));
         return liste;
     }
 

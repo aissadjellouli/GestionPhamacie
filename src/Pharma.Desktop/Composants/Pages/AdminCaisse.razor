@@ -107,6 +107,11 @@
                         <label for="jours-fin-droit">Prévenir la fin des droits Chifa (jours avant)</label>
                         <input id="jours-fin-droit" data-champ="jours_alerte_fin_droit" type="number" min="0" max="365" @bind="parametres.JoursAlerteFinDroit" />
                     </div>
+                    @* FAE (script 203) : forfait par facture Chifa CNAS ou CASNOS, payé par l'organisme ; sens du sigle non connu *@
+                    <div class="champ" title="Ajouté à chaque vente facturée par Chifa (CNAS ou CASNOS) dont l’organisme paie une part : payé par l’organisme, jamais par le patient. Pas à la MDN.">
+                        <label for="fae-chifa">FAE par facture Chifa (DA)</label>
+                        <input id="fae-chifa" data-champ="fae_chifa" type="number" min="0" max="1000" step="0.01" @bind="parametres.FaeChifa" />
+                    </div>
                 </div>
             </section>
             }
@@ -188,6 +193,7 @@
         public int DelaiPaiementBordereauJours { get; set; } = 45;
         public decimal SeuilSortieTiroir { get; set; } = 2000;
         public bool ExigerProduitsRepriseHistorique { get; set; } = true;
+        public decimal FaeChifa { get; set; } = 5;
     }
 
     private Saisie? parametres;
@@ -262,7 +268,7 @@
                 SeuilAnnulations = p.SeuilAnnulations, AutorisationParCode = p.AutorisationParCode, SeuilEcartChifa = p.SeuilEcartChifa,
                 DelaiVoletChifaJours = p.DelaiVoletChifaJours, SeuilSortieTiroir = p.SeuilSortieTiroir, JoursAlerteFinDroit = p.JoursAlerteFinDroit,
                 DelaiDepotChifaJours = p.DelaiDepotChifaJours, DelaiPaiementBordereauJours = p.DelaiPaiementBordereauJours,
-                ExigerProduitsRepriseHistorique = p.ExigerProduitsRepriseHistorique
+                ExigerProduitsRepriseHistorique = p.ExigerProduitsRepriseHistorique, FaeChifa = p.FaeChifa
             };
         var (taches, errTaches) = await Api.ReglageTachesLaisseesAsync();
         erreur ??= errTaches;
@@ -286,7 +292,8 @@
             parametres.ComptageAveugle, parametres.FondCaisseDefaut, parametres.SeuilEcart, parametres.DeconnexionMinutes, parametres.VersementCloture, parametres.PlafondCreditDefaut,
             parametres.SeuilAnnulations, parametres.AutorisationParCode, parametres.SeuilEcartChifa, DelaiVoletChifaJours: parametres.DelaiVoletChifaJours, SeuilSortieTiroir: parametres.SeuilSortieTiroir,
             JoursAlerteFinDroit: parametres.JoursAlerteFinDroit, DelaiDepotChifaJours: parametres.DelaiDepotChifaJours,
-            DelaiPaiementBordereauJours: parametres.DelaiPaiementBordereauJours, ExigerProduitsRepriseHistorique: parametres.ExigerProduitsRepriseHistorique));
+            DelaiPaiementBordereauJours: parametres.DelaiPaiementBordereauJours, ExigerProduitsRepriseHistorique: parametres.ExigerProduitsRepriseHistorique,
+            FaeChifa: parametres.FaeChifa));
         // Facture et retour laissés : titulaire seul, enregistré seulement s'il a changé (le serveur revérifie le rôle)
         var tachesChangees = erreur is null && Titulaire && tachesLaissees is not null && tachesLaissees != tachesLaisseesEnregistre;
         if (tachesChangees)

@@ -45,6 +45,8 @@ public class Vente
     /// <summary>Montant de la vente, remise déduite.</summary>
     public decimal MontantTotal { get; private set; }
     public decimal PartOrganisme { get; private set; }
+    /// <summary>Vignettes à coller (lot A, 2026-12-01) : boîtes des lignes produit à part organisme (<see cref="VignettesVente"/>).</summary>
+    public int NombreVignettes => VignettesVente.Nombre(_lignes.Select(l => (l.Quantite, l.MontantOrganisme, l.EstPrestation)));
     /// <summary>Ce que paie le patient, remise déduite.</summary>
     public decimal PartPatient { get; private set; }
     /// <summary>Remise saisie par le vendeur (%), sur toute la vente.</summary>
@@ -194,6 +196,28 @@ public class Vente
             throw new RegleMetierException("Prix d’une ligne du volet Chifa invalide.", "prix_chifa");
         ligne.AppliquerVoletChifa(prixChifa, prixApplique, choix, TauxTiersPayant ?? 0);
         RecalculerTotaux();
+    }
+
+    /// <summary>Majoration Chifa calculée (script 203) ; null : vente hors CNAS / CASNOS (saisie manuelle seulement, après la vente).</summary>
+    public MajorationChifaCalculee? MajorationChifa { get; private set; }
+    /// <summary>FAE Chifa de la facture (script 203), payé par l'organisme ; 0 hors CNAS / CASNOS.</summary>
+    public decimal FaeChifa { get; private set; }
+
+    /// <summary>
+    /// Majoration et FAE Chifa d'une vente en tiers payant CNAS ou CASNOS (RegleMajorationChifa, RegleFaeChifa) : à appeler une fois les
+    /// parts de l'organisme fixées. Indicateurs : produit « majorable 20 % » et « exclu de la 10 % », dans l'ordre des lignes (prestation :
+    /// faux, faux). Ni la part de l'organisme des lignes ni la part du patient ne changent : la majoration et le FAE s'ajoutent à la créance.
+    /// </summary>
+    public void AppliquerMajorationChifa(IReadOnlyList<(bool Majorable20, bool Exclu10)> indicateurs, bool dixDemandee, decimal fae)
+    {
+        if (Type != TypeVente.TiersPayant)
+            throw new RegleMetierException("La majoration Chifa ne s’applique qu’en tiers payant.", "majoration_dix");
+        if (indicateurs.Count != _lignes.Count) throw new InvalidOperationException("Un indicateur par ligne.");
+        var lignes = _lignes.Select((l, i) => new LigneMajorationChifa(l.MontantOrganisme, indicateurs[i].Majorable20, indicateurs[i].Exclu10, l.AuDessusTarif)).ToList();
+        var calcul = RegleMajorationChifa.Calculer(lignes, dixDemandee);
+        for (var i = 0; i < _lignes.Count; i++) _lignes[i].DansMajorationChifa = calcul.DansBase[i];
+        MajorationChifa = calcul;
+        FaeChifa = RegleFaeChifa.Montant(true, PartOrganisme, fae);
     }
 
     /// <summary>Écart Chifa payé par le patient (notre prix au-dessus du prix Chifa), toutes lignes.</summary>

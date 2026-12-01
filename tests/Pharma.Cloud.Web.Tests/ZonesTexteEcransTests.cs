@@ -29,7 +29,7 @@ public class ZonesTexteEcransTests
     [InlineData("Pages/FautesReseau", "texte-faute", "texte", 5, 300, true, "Saisie.Texte(\"faute-decision\", \"texte\")")]
     [InlineData("Pages/ReferenceReferentiels", "source", "source", 5, 300, true, "Saisie.Texte(\"reference-publier\", \"source\")")]
     [InlineData("Pages/Comptes", "motif", "motif", 5, 300, true, "MotifPrerempli")]
-    [InlineData("Pages/Gardes", "motif", "motif", null, 300, true, "Saisie.Texte(\"gardes-import-rejeter\", \"motif\")")]
+    [InlineData("Pages/Gardes", "motif", "motif", 3, 300, true, "Saisie.Texte(\"gardes-import-rejeter\", \"motif\")")]
     [InlineData("Partages/FormulaireAction", "motif", "motif", 5, 300, true, null)]
     public void Texte_libre_est_une_zone_de_texte_avec_les_memes_limites_et_sa_saisie_gardee(string chemin, string id, string nom, int? min, int max,
         bool requis, string? valeur)
@@ -48,17 +48,33 @@ public class ZonesTexteEcransTests
         // Champs d'une ligne gardés : adresses, identifiants, noms (pharmacie, organisme, zone, libellé) et ressaisies de confirmation
         var uneLigne = new HashSet<string>(StringComparer.Ordinal)
             { "email", "serveur", "identifiant", "expediteur", "mot_de_passe", "adresse_essai", "pharmacie", "organisme", "zone", "libelle", "confirmation" };
+        // Exceptions justifiées (fichier, nom du champ, limite telle qu'écrite) : seules limites non numériques permises, à justifier ici
+        var exceptions = new Dictionary<(string Fichier, string Nom, string Limite), string>
+        {
+            // Message sur les postes (script central 038) : bandeau d'une ligne sur les postes (« texte simple sur une ligne », 200 au
+            // plus) ; une zone de 4 lignes ferait défiler Ordres à distance de 27 px à 1 366 × 768 (mesuré le 2026-12-01)
+            [("OrdresOfficine.razor", "texte", "@MessagePostes.LongueurMax")] = "message d'une ligne sur les postes",
+        };
         var dossier = Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants");
         var restants = new List<string>();
+        var vues = new HashSet<(string, string, string)>();
         foreach (var f in Directory.GetFiles(dossier, "*.razor", SearchOption.AllDirectories))
             foreach (Match m in Regex.Matches(File.ReadAllText(f), "<input [^>]*>"))
             {
-                var max = Regex.Match(m.Value, "maxlength=\"(\\d+)\"");
                 var nom = Regex.Match(m.Value, "name=\"([^\"]+)\"").Groups[1].Value;
-                if (max.Success && int.Parse(max.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) >= 200 && !uneLigne.Contains(nom))
-                    restants.Add($"{Path.GetFileName(f)} : {nom}");
+                // Toute limite doit être lisible ici : une limite calculée (maxlength=@...) échappait au contrôle (revue du 2026-12-01)
+                foreach (Match lim in Regex.Matches(m.Value, "maxlength=(\"[^\"]*\"|\\S+)"))
+                {
+                    var valeur = lim.Groups[1].Value.Trim('"');
+                    if (exceptions.ContainsKey((Path.GetFileName(f), nom, valeur))) { vues.Add((Path.GetFileName(f), nom, valeur)); continue; }
+                    if (!int.TryParse(valeur, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var max))
+                        restants.Add($"{Path.GetFileName(f)} : {nom} (maxlength non numérique : {valeur})");
+                    else if (max >= 200 && !uneLigne.Contains(nom))
+                        restants.Add($"{Path.GetFileName(f)} : {nom}");
+                }
             }
         Assert.True(restants.Count == 0, "Textes libres encore sur une ligne :\n" + string.Join('\n', restants));
+        Assert.Equal(exceptions.Count, vues.Count);   // aucune exception devenue sans objet
     }
 
     // ------------------------------------------------------------------ composant ZoneTexte
@@ -149,8 +165,7 @@ public class ZonesTexteEcransTests
         // Motif des actions sensibles (FormulaireAction) : créer une officine, nouveau code, révoquer certificat et serveur
         Assert.Equal(4, Regex.Matches(ecrans, @"ActionsCode\.Editeur, code\), TexteSaisi\.UnParagraphe\(motif\)").Count);
         Assert.Contains("compte, TexteSaisi.UnParagraphe(f[\"motif\"].ToString()),", Fichier("src", "Pharma.Cloud.Web", "Points", "ActionsEnvoiCodes.cs"));
-        Assert.Contains("id, TexteSaisi.UnParagraphe(motif),", Fichier("src", "Pharma.Cloud.Web", "Points", "ActionsGardes.cs"));
-        Assert.Contains("TexteSaisi.UnParagraphe(source),", Fichier("src", "Pharma.Cloud.Web", "Points", "ActionsReseauEditeur.cs"));
+        Assert.Contains("id, TexteSaisi.UnParagraphe(motif),", Fichier("src", "Pharma.Cloud.Web", "Points", "ActionsGardes.cs"));        Assert.Contains("TexteSaisi.UnParagraphe(source),", Fichier("src", "Pharma.Cloud.Web", "Points", "ActionsReseauEditeur.cs"));
     }
 
     [Fact]
@@ -158,15 +173,31 @@ public class ZonesTexteEcransTests
     {
         var js = Fichier("src", "Pharma.Cloud.Web", "wwwroot", "js", "ecrans.js");
         Assert.Contains("textarea[data-zone-texte]", js);
-        Assert.Contains("if (e.key === \"Enter\" && !e.isComposing && zoneTexte(e)) e.preventDefault();", js);
+        // Entrée : aucun saut de ligne, et le formulaire part par son premier bouton d'envoi, validation du navigateur gardée (2026-12-01)
+        Assert.Contains("var z = e.key === \"Enter\" && !e.isComposing ? zoneTexte(e) : null;", js);
+        Assert.Contains("if (z) { e.preventDefault(); envoyer(z); }", js);
+        Assert.Contains("Array.prototype.filter.call(f.elements, function (c) { return c.type === \"submit\"; })[0];", js);
+        Assert.Contains("if (f.requestSubmit) f.requestSubmit(bouton || undefined);", js);
+        // minlength remis à la main (valeur réécrite par le script) : 0 < longueur < minimum = envoi bloqué
+        Assert.Contains("z.setCustomValidity(min > 0 && n > 0 && n < min ?", js);
+        // Défilement des tableaux et panneaux gardé à chaque mise en page ; zone bridée sans grandir puis rebrider à chaque frappe
+        Assert.Contains("var gardees = positions();", js);
+        Assert.Contains("gardees.forEach(function (p) { p[0].scrollTop = p[1]; });", js);
+        Assert.Contains("if (bridee > 0 && voulu >= bridee) { z.style.height = bridee + \"px\"; z.scrollTop = defile; return; }", js);
+        // Au chargement : texte, minimum et compteur de toutes les zones, puis une mise en page, puis la hauteur de chaque zone
+        var zones = js[js.IndexOf("function zonesTexte()", StringComparison.Ordinal)..];
+        var preparer = zones.IndexOf("liste.forEach(function (z) { unParagraphe(z); longueurMinimale(z); compter(z); });", StringComparison.Ordinal);
+        var miseEnPage = zones.IndexOf("ajuster();", StringComparison.Ordinal);
+        var hauteurs = zones.IndexOf("liste.forEach(suivreHauteur);", StringComparison.Ordinal);
+        Assert.True(preparer >= 0 && preparer < miseEnPage && miseEnPage < hauteurs, "ordre au chargement : zones, ajuster, hauteurs");
         Assert.Contains("z.value.replace(/\\r\\n|[\\r\\n]/g, \" \")", js);
         Assert.Contains("var ATTENTION = 0.9;", js);
         Assert.Contains("c.classList.toggle(\"texte-attention\"", js);
         Assert.Contains("c.textContent = n + \" / \"", js);
-        // Zones préparées APRÈS la remise de la saisie gardée (compteur et hauteur du texte remis), avant l'ajustement des tableaux
+        // Zones préparées APRÈS la remise de la saisie gardée (compteur et hauteur du texte remis) ; zonesTexte fait la première mise en page
         var demarrer = js[js.IndexOf("function demarrer()", StringComparison.Ordinal)..];
         Assert.True(demarrer.IndexOf("remettreSaisie();", StringComparison.Ordinal) < demarrer.IndexOf("zonesTexte();", StringComparison.Ordinal));
-        Assert.True(demarrer.IndexOf("zonesTexte();", StringComparison.Ordinal) < demarrer.IndexOf("ajuster();", StringComparison.Ordinal));
+        Assert.DoesNotContain("ajuster();", demarrer[..demarrer.IndexOf("inactivite();", StringComparison.Ordinal)]);
 
         var css = Fichier("src", "Pharma.Cloud.Web", "wwwroot", "css", "app.css");
         Assert.Contains("textarea.zone-texte { width: 100%; box-sizing: border-box; line-height: 22px; min-height: 110px; max-height: 198px; overflow-y: auto; }", css);
@@ -200,9 +231,10 @@ public class ZonesTexteEcransTests
             var code = (string)(await b!.ScalaireAsync("SELECT string_agg(prosrc, ' ') FROM pg_proc WHERE proname = $1", fonction))!;
             Assert.Contains($"btrim(regexp_replace(coalesce({parametre}, ''), '{reduction}', ' ', 'g'))", code);
             Assert.Contains($"~ '{controle}'", code);
-            var sql = $"SELECT btrim(regexp_replace(coalesce($1, ''), '{reduction}', ' ', 'g')) ~ '{controle}'";
-            Assert.Equal(refuseSansServeurWeb, (bool)(await b.ScalaireAsync(sql, AvecEntree))!);
-            Assert.False((bool)(await b.ScalaireAsync(sql, TexteSaisi.UnParagraphe(AvecEntree)!))!, fonction);
+            // Requête paramétrée : expressions retrouvées ci-dessus passées en paramètres, jamais insérées dans le texte SQL
+            const string Sql = "SELECT btrim(regexp_replace(coalesce($1, ''), $2, ' ', 'g')) ~ $3";
+            Assert.Equal(refuseSansServeurWeb, (bool)(await b.ScalaireAsync(Sql, AvecEntree, reduction, controle))!);
+            Assert.False((bool)(await b.ScalaireAsync(Sql, TexteSaisi.UnParagraphe(AvecEntree)!, reduction, controle))!, fonction);
         }
         // Motif d'une action sensible (cloud_ecran_motif, fonction réelle) : 300 caractères au compteur dont un retour à la ligne
         var motif = new string('m', 150) + "\r\n" + new string('n', 149);

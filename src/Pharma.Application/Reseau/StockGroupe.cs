@@ -68,7 +68,7 @@ public sealed class MemoireStockGroupe
 /// journal des consultations sont appliqués par le central (script 046). Central injoignable : dernière réponse gardée, avec son heure.
 /// </summary>
 public sealed class ChercherStockGroupe(IEnvoiSyncDepot depot, ICertificatSync certificat, IPermissionService droits, IClientReseau client,
-    IReseauDepot reseau, MemoireStockGroupe memoire, IHorloge horloge, DemandesReseauEnAttente? attente = null)
+    IReseauDepot reseau, MemoireStockGroupe memoire, IHorloge horloge, DemandesReseauEnAttente? attente = null, GardeEquivalentAilleurs? garde = null)
 {
     public const int QuantiteMax = 999;
     public const string ChampQuantite = "quantite", ChampProduit = "produit";
@@ -83,6 +83,8 @@ public sealed class ChercherStockGroupe(IEnvoiSyncDepot depot, ICertificatSync c
     {
         await droits.ExigerAsync(utilisateurId, Permissions.ReseauConsulter, "chercher dans le stock du réseau d’officines", ct);
         if (quantite < 1 || quantite > QuantiteMax) throw new RegleMetierException($"Quantité souhaitée : de 1 à {QuantiteMax} boîtes.", ChampQuantite);
+        // Script 202 : équivalent en stock vendable dans la pharmacie → raison donnée par ce vendeur exigée (le poste ne peut pas la contourner)
+        if (garde is not null) await garde.ExigerAsync(produitId, utilisateurId, ct);
         var adresse = await AdresseAsync(depot, certificat, horloge, ct);
         var produit = await reseau.ProduitAsync(produitId, ct) ?? throw new RegleMetierException("Produit introuvable.", ChampProduit);
         if (string.IsNullOrWhiteSpace(produit.NumEnregistrement) && string.IsNullOrWhiteSpace(produit.CodeBarre))

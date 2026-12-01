@@ -512,14 +512,44 @@ Rendu statique, aucun JavaScript nouveau.
 - **Zones de saisie des textes libres (2026-11-30, « go zones de saisie »)** : les textes libres ne sont plus des champs d'une ligne mais
   des zones `ZoneTexte` (`textarea`, 4 lignes) : précision d'une proposition de vote (300), précisions d'une plainte (500), faits d'une faute
   grave (10 à 500), réponse du membre visé (1 000), décision d'un dossier et d'une faute grave par l'éditeur (5 à 300), source de la référence
-  des référentiels (5 à 300), motif d'une remise de mot de passe (5 à 300), motif du rejet d'une liste de garde (300) et motif des actions
+  des référentiels (5 à 300), motif d'une remise de mot de passe (5 à 300), motif du rejet d'une liste de garde (3 à 300, comme la base, script 064) et motif des actions
   sensibles de l'éditeur (`FormulaireAction` : créer une officine, nouveau code, révoquer un certificat ou un serveur, 5 à 300). Limites
   inchangées (`minlength`, `maxlength`). Avec `ecrans.js` (partie 6) : la zone grandit avec le texte jusqu'à 8 lignes puis défile, et cesse
   de grandir plus tôt si la page devait défiler ; compteur « 123 / 500 » sous la zone, à droite (`.detail`, `.texte-attention` dès 90 %) ;
-  la touche Entrée n'insère rien, un texte collé sur plusieurs lignes est remis sur une ligne. Sans script : zone de 4 lignes
+  la touche Entrée n'insère rien et **envoie le formulaire** comme l'ancien champ d'une ligne (premier bouton d'envoi du formulaire, par
+  `requestSubmit` : la validation du navigateur reste, un champ obligatoire vide ou un code de confirmation manquant bloque l'envoi), un
+  texte collé sur plusieurs lignes est remis sur une ligne ; la longueur minimale (`minlength`) est contrôlée par le script
+  (`setCustomValidity`), le navigateur ne la contrôlant plus sur un texte réécrit ; les tableaux et panneaux qui défilent gardent leur
+  position quand la zone change de hauteur, et une zone déjà bridée ne grandit plus à chaque frappe (revue du 2026-12-01). Sans script : zone de 4 lignes
   redimensionnable jusqu'à 8, compteur masqué. Le serveur web remplace chaque retour à la ligne par une espace avant la base
-  (`TexteSaisi.UnParagraphe`). Dans un formulaire en grille (`.formulaire-action`), les champs voisins s'alignent en haut. Mesures :
-  0 px de défilement à 1 536 × 890, clair et sombre, sur les 10 écrans concernés (base jetable, 2026-11-30).
+  (`TexteSaisi.UnParagraphe`). Dans un formulaire en grille (`.formulaire-action`), les champs voisins s'alignent en haut. Le message
+  sur les postes (Ordres à distance, 200 caractères, bandeau d'une ligne sur les postes) reste un champ d'une ligne : exception écrite
+  dans `ZonesTexteEcransTests` (une zone ferait défiler l'écran de 27 px à 1 366 × 768).
+  **Mesures du 2026-12-01** (correctif de la revue : la mesure du 2026-11-30, « 0 px partout à 1 536 × 890 », avait été faite sans les
+  données qui font apparaître les formulaires) : instance des écrans sur une base jetable avec un dossier, une faute grave, une liste de
+  garde à contrôler et un vote visant l'officine ; défilement de la page au chargement, identique en clair et en sombre ; entre
+  parenthèses, estimation avec un champ d'une ligne à la place de la zone :
+
+  | Écran (zone) | 1 536 × 890 | 1 366 × 768 |
+  | --- | --- | --- |
+  | Dossiers réseau (décision) | 0 px | 125 px (34) |
+  | Fautes graves, éditeur (décision) | 9 px (0) | 184 px (93) ; tableau coupé à droite (défile dans son cadre) |
+  | Référence des référentiels (source) | 0 px | 33 px (0) |
+  | Comptes, remise du mot de passe (motif) | 0 px | 0 px |
+  | Pharmacies de garde, liste à contrôler (motif du rejet) | 32 px (0) | 207 px (116) |
+  | Créer une officine (motif) | 0 px | 136 px (45) |
+  | Nouveau code, révoquer certificat, révoquer serveur (motif) | 0 px | 58 px (0) |
+  | Votes, réponse du membre visé | 3 px (0) | 167 px (76) |
+  | Proposer un vote (précision) | 0 px | 58 px (0) |
+  | Plaintes (précisions) | 0 px | 160 px (160) |
+  | Faute grave, titulaire (faits) | 75 px (0) | 239 px (148) |
+  | Ordres à distance (message, champ d'une ligne) | 0 px | 0 px |
+
+  Aucun défilement horizontal de la page. À 1 536 × 890, la zone remplie grandit jusqu'à 8 lignes sans faire défiler la page ; quand la
+  page défile déjà, elle reste à 4 lignes et son texte défile dedans. **À DÉCIDER par le titulaire** : défilement de la page dû aux
+  zones à 1 536 × 890 (fautes graves, gardes, votes, faute grave) et, à 1 366 × 768, défilement déjà présent avec un champ d'une ligne
+  sur 7 écrans (en-tête du central sur deux lignes à cette largeur), aggravé par les zones (règle « écran sans défilement, formulaire
+  ouvert toléré »).
 
 - **Accueil du titulaire (`/mes-officines`)** : carte « À faire » au-dessus du tableau (chartes à signer, demandes d'entrée, votes
   ouverts de toutes ses officines, trois tuiles qui mènent chacune à son écran : l'officine concernée si elle est seule, sinon la page

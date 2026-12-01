@@ -196,8 +196,8 @@
                             <SoumissionParDefaut />
                             <input type="hidden" name="lot" value="@lot.Id" />
                             <div class="champ">
-                                <label for="motif" class="requis">Motif du rejet</label>
-                                <ZoneTexte Id="motif" Nom="motif" Max="300" Requis="true" Valeur="@Saisie.Texte("gardes-import-rejeter", "motif")" />
+                                <label for="motif" class="requis">Motif du rejet (3 à 300 caractères)</label>
+                                <ZoneTexte Id="motif" Nom="motif" Min="3" Max="300" Requis="true" Valeur="@Saisie.Texte("gardes-import-rejeter", "motif")" />
                             </div>
                             <ChampCode Action="editeur" Id="code-rejeter" Formulaire="gardes-import-rejeter" Libelle="Code reçu" Retour="@($"/gardes?vue=import&lot={lot.Id}")" Saisie="@Saisie" />
                             <div class="actions"><button type="submit" class="btn btn-contour">Rejeter la liste</button></div>

@@ -2,7 +2,7 @@
 
 Inventaire complet des fonctionnalités du logiciel, mis à jour à chaque modification.
 
-Mis à jour le 2026-11-30.
+Mis à jour le 2026-12-01.
 
 **Mise à jour du 2026-11-23** (revue complète, non commitée) : écran de connexion avec les deux onglets toujours proposés
 (dernier choix retenu sur le poste) ; ressaisie du mot de passe pour l'export de la clé de scellement, les notifications,
@@ -25,15 +25,15 @@ Légende des états :
 
 | État | Nombre de fonctions |
 | --- | --- |
-| Fait | 306 |
+| Fait | 321 |
 | En cours | 1 |
-| En attente | 40 |
+| En attente | 41 |
 | Bloqué | 9 |
 | Non proposé | 2 |
 | À vérifier | 0 |
-| **Total** | **358** |
+| **Total** | **374** |
 
-Recompté le 2026-11-30 à partir des lignes ci-dessous (359 lignes, après l'ajout des zones de saisie du central ; dont une sans état lisible ; « Fait en local » compté dans « Fait » ; « Non proposé » compte aussi la ligne « Abandonné ») ; « En cours » : démonstration cloud (Docker absent du poste).
+Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux « Fonction | État » : les compteurs précédents, 307 « Fait » sur 359, étaient en retard de plusieurs lignes ; dont la ligne du retour à la caisse et du message de reprise fermable, et celles du lot Chifa et de l'équivalent en stock (script 202) ; une ligne sans état lisible, hors total ; « Fait en local » compté dans « Fait » ; « Non proposé » compte aussi la ligne « Abandonné ») ; « En cours » : démonstration cloud (Docker absent du poste).
 
 ## Caisse et ventes
 
@@ -197,9 +197,16 @@ Recompté le 2026-11-30 à partir des lignes ci-dessous (359 lignes, après l'aj
 | Ventes MDN et canal de facturation de la part organisme (jamais refacturée par le logiciel) | Fait | regles-metier.md « Ventes Chifa / MDN » |
 | Centres payeurs, historique Chifa repris, conflits de n° de facture Chifa (script 101) | Fait | Administration › Centres payeurs, Historique Chifa, Conflits |
 | Droits Chifa expirés ou bientôt expirés : avertissement à la caisse, liste des patients concernés | Fait | Patients › Droits Chifa |
+| Vignettes à coller en grand à la caisse (vente CNAS ou CASNOS : boîtes des lignes remboursées) et sur le ticket imprimé et PDF (2026-12-01, lot A) | Fait (une vignette par boîte : À VÉRIFIER) | Caisse › colonne Paiement ; regles-metier.md « Tiers payant (Chifa) au comptoir » |
+| « Saisie dans Chifa par » choisi à la caisse quand la facture existe déjà dans Chifa (volet ou n° saisi ; défaut : le vendeur ; sans n° : au rattachement du volet), journalisé s'il diffère du vendeur, modifiable au rattachement et dans Finances › Chifa (2026-12-01, lot A) | Fait | Caisse › colonne Paiement ; Finances › Chifa |
+| Pastilles « +75 ans » (rouge, depuis la date de naissance) et « MC » (malade chronique) à côté du patient de la vente et dans sa fiche (2026-12-01, lot A) | Fait (seuil 75 ans révolus : À VÉRIFIER) | Caisse › Client ; fiche du patient |
 | Import des factures signées, bordereaux et rejets depuis les fichiers de Chifa | Bloqué (format inconnu) | chifa.md |
 | Envoi des produits vers CHIFA-Officine et import de son fichier | Bloqué (réponse de la CNAS) | a-faire.md « Plus tard » |
-| Majorations Chifa autres que « Garde » | Fait (tranché le 2026-11-19 : « Garde » seule pour l’instant ; chifa.md) | reste-a-faire-synthese.md § 4 |
+| ~~Majorations Chifa autres que « Garde »~~ (remplacé le 2026-12-01 par les lignes suivantes) | Fait (tranché le 2026-11-19 : « Garde » seule pour l’instant ; chifa.md) | reste-a-faire-synthese.md § 4 |
+| Majoration Chifa calculée (2026-12-01, script 203) : 20 % produit local automatique (arrondie ligne par ligne), 10 % au choix du vendeur si aucune ligne n’est au-dessus du tarif de référence (hors bandelettes), une seule par facture (la plus élevée, avec message), rejouée sur les boîtes restantes après un retour partiel ; saisie manuelle gardée en secours (types « 20 % produit local », « 10 % », « Aucune » ; « Garde » désactivée) | Fait (critère complet de la 10 % et non-cumul avec la substitution : À VÉRIFIER auprès de la CNAS) | Caisse (paiement), Finances › Chifa ; regles-metier.md « Majoration Chifa calculée » |
+| FAE par facture Chifa (2026-12-01, script 203) : 5 DA par défaut, réglable, CNAS et CASNOS (pas la MDN), payé par l’organisme ; créance, bordereaux, ticket | Fait (sens du sigle et MDN : À VÉRIFIER) | Administration › Caisse et contrôle › Chifa |
+| Nomenclature CNAS (2026-12-01, scripts 203 et 204) : 7 612 codes, correspondance avec la nomenclature nationale, volet reconnu par son code CNAS sans association (association manuelle prioritaire), indicateurs « majorable 20 % » et « exclu de la 10 % » validés par le titulaire (2 576 à valider : 142 douteux, 2 434 fabriqués en Algérie absents des factures étudiées, script 205) ; filtres recherche, laboratoire, état dont « Lien incertain » (633 codes, pour information, sans action) ; validation groupée de la page ou du filtre avec confirmation et journal | Fait | Administration › Nomenclature CNAS et majoration |
+| Reprise de l’historique détaillé du logiciel de la CNAS (lignes, bordereaux, majoration, FAE) | En attente (hors du lot du 2026-12-01) | étude Chifa du 2026-12-01 |
 | Script 101b (suppression de l’ancienne colonne du n° de facture Chifa) | Fait (décision du 2026-11-26 : colonne absente de l’init, 101b passé sur dev et test, rejeu de la suite protégé ; à passer sur une officine installée avant cette date) | mise-en-production.md, étape 8 |
 
 ## Ordonnances et OCR
@@ -475,12 +482,14 @@ Recompté le 2026-11-30 à partir des lignes ci-dessous (359 lignes, après l'aj
 | Recherche ailleurs : appartenance seule (2026-11-30, script central 076) : une officine cherche dans tout réseau dont elle est membre (groupe du titulaire, réseau par défaut, réseau d'entraide), qu'elle partage son stock ou non ; le central refuse une officine non membre (`non_membre`) ; la cascade n'interroge que ses réseaux | Fait | `database/cloud/076_reseau_appartenance_seule.sql`, regles-metier.md « Recherche ailleurs : appartenance, causes et retour du service » |
 | Détection « sans réciprocité » retirée (2026-11-30, script central 077) : chercher sans partager n'est plus signalé ni sanctionné ; fait retiré des plaintes (écran du central) ; anciens signalements gardés, hors des paliers | Fait | `database/cloud/077_reseau_sans_reciprocite_retiree.sql`, `EntraideVotes.razor`, `ActionsEcrans.cs` |
 | Recherche ailleurs désactivée avec sa cause (2026-11-30) : « Disponible ailleurs » (caisse) et « Chercher » (Stock › Réseau d'officines) restent visibles, grisés, avec un message court : synchronisation non activée, central injoignable, membre d'aucun réseau (état du central) ; interrupteur de l'éditeur faux ou pack G absent : rien | Fait | `ResultatEtatZone.Blocage`, `RegleReseauAilleurs`, `Caisse.razor`, `ReseauStock.razor` |
+| Équivalent en stock : pourquoi chercher ailleurs ? (2026-12-01, script 202) : « Disponible ailleurs » sur un produit en rupture dont un équivalent (même DCI, dosage et forme) est en stock vendable (ou un remplaçant de la liste blanche du pharmacien, prioritaire) ouvre une fenêtre rouge (équivalent, dosage, forme, stock vendable) ; raison de la liste réglable « reseau_malgre_equivalent » (« Autre » avec texte), journalisée ; droit `caisse.chercher_malgre_equivalent` (titulaire et assistant) ou code d'un responsable ; alerte du titulaire (contrôle interne et notification « Contrôle interne »), regroupée au-delà de 5 par vendeur et par jour ; recherches réseau refusées côté serveur sans raison donnée | Fait (captures non faites) | `EquivalentAilleurs.cs`, `FenetreEquivalentEnStock.razor`, `202_ailleurs_malgre_equivalent.sql`, `EquivalentAilleursTests`, `EquivalentAilleursSqlTests`, `EquivalentAilleursEcranTests` |
+| Retour à la caisse depuis « Disponible ailleurs » et message de reprise fermable (2026-12-01) : la vente en cours part en attente en quittant la Caisse ; l'écran Réseau d'officines affiche « ← Revenir à la caisse » (retour par l'historique, vente reprise avec patient, ordonnance, tiers payant et remises ; historique vidé : Caisse ouverte sur « En attente ») ; les messages « Vente reprise… » ont un ✕ et partent à la première saisie, sauf la consigne « en doute » (✕ seulement, ou panier vidé, ou nouvelle clé) | Fait | `ReseauStock.razor`, `Caisse.razor`, `HistoriqueNavigation.RevenirA` ; regles-metier.md « Retour à la caisse » |
 | Refus d'une recherche ailleurs en message court (2026-11-30) : table unique de tous les statuts du central et des erreurs HTTP (401, 403, 404, 408, 429, 5xx, 503 saturé, coupure), nature « réessayez plus tard » / « patientez » / « définitif » | Fait | `RefusReseau.cs`, `ReseauRefusRetourTests` |
 | Retour des réseaux (2026-11-30) : une recherche refusée pour indisponibilité est gardée jusqu'à la fin de la journée ; essai léger du central toutes les 60 s seulement s'il y en a ; au retour, signal « reseau_dispo » au seul poste concerné, bandeau « Réseaux de nouveau disponibles : relancer la recherche « … » ? » pour l'employé qui l'avait demandée ; jamais de recherche relancée d'elle-même (durée « jusqu'à la fin de la journée » validée telle quelle par le titulaire le 2026-11-30) | Fait | `RetourReseau.cs`, `RetourReseauTache`, `RepriseReseau.razor`, routes `api/reseau/reprises` |
-| Charte des réseaux, version 2 (2026-11-30, script central 078) : engagement de réciprocité (article 2, point 7) retiré, le reste inchangé ; aucune nouvelle signature exigée (signature de la version 1 toujours valable, montrée avec sa version au central et sur le poste) ; nouveaux signataires sur la version 2 ; une version future qui ajoute une obligation exige une nouvelle signature | Fait (exécuté sur la base centrale de dev ; avis juridique à confirmer ; articles 5 et 9 à décider) | `database/cloud/078_charte_v2_sans_reciprocite.sql`, `CharteReseau.razor`, `ReseauxTitulaire.razor`, `AdminReseau.razor`, `ReseauPoste.cs` |
+| Charte des réseaux, version 2 (2026-11-30, script central 078) : engagement de réciprocité (article 2, point 7) retiré, le reste inchangé ; aucune nouvelle signature exigée (signature de la version 1 toujours valable, montrée avec sa version au central et sur le poste) ; nouveaux signataires sur la version 2 ; une version future qui ajoute une obligation exige une nouvelle signature | Fait (exécuté sur la base centrale de dev ; avis juridique à confirmer ; articles 5 et 9 décidés et corrigés : script central 079, ligne suivante) | `database/cloud/078_charte_v2_sans_reciprocite.sql`, `CharteReseau.razor`, `ReseauxTitulaire.razor`, `AdminReseau.razor`, `ReseauPoste.cs` |
 | Groupe du titulaire, central injoignable (2026-11-30, ancien comportement rétabli) : la dernière réponse gardée pour le produit et la quantité s'affiche dès leur choix, avec son heure (« Réponse de 14 h 05 — serveur central injoignable »), sans recherche au central ; seule une nouvelle recherche est grisée avec le message court | Fait | `ChercherStockGroupe.ReponseGardeeAsync`, route `api/reseau/groupe/gardee`, `RegleReseauAilleurs`, `ReseauStock.razor` |
 | Message « membre d'aucun réseau » (2026-11-30) : « Rejoignez un réseau depuis votre espace titulaire du serveur central. » | Fait | `RefusReseaux.NonMembre` |
-| Charte des réseaux, version 2 : articles 5 et 9 corrigés (2026-11-30, script central 079) : « consultation sans réciprocité » retirée des contrôles automatiques ; nouvelle signature exigée seulement d'une version qui ajoute une obligation ; correction en place, sans version 3 | Fait | `database/cloud/079_charte_v2_articles_5_et_9.sql`, `078_charte_v2_sans_reciprocite.sql` |
+| Charte des réseaux, version 2 : articles 5 et 9 corrigés (2026-11-30, script central 079) : « consultation sans réciprocité » retirée des contrôles automatiques ; nouvelle signature exigée seulement d'une version qui ajoute une obligation ; correction en place, sans version 3 ; version 2 déjà signée, lue ou acceptée à une adhésion, ou version 3 publiée : avertissement sans arrêter le rejeu des scripts, rien n'est modifié (correctifs de la revue du 2026-12-01) | Fait | `database/cloud/079_charte_v2_articles_5_et_9.sql`, `078_charte_v2_sans_reciprocite.sql` |
 | Message « groupe du titulaire non actif » (2026-11-30) : « Groupe du titulaire non actif : confirmez-le dans Administration › Réseau d’officines. » | Fait | `RefusReseaux.NonMembreGroupe` |
 
 ## Mutualisation des réglages

@@ -67,6 +67,27 @@ Règles détaillées : `docs/regles-metier.md` (section « Bordereaux »).
   5. **Avoir sur un bordereau** : CHIFA-Officine sait-il produire un avoir (ou une facture négative) sur un bordereau suivant, et sous quelle forme.
 - **Vente MDN** : même mécanisme côté logiciel (créance diminuée avant dépôt, refus après) ; procédure de correction auprès du MDN non connue.
 
+## Majoration, FAE et nomenclature CNAS (2026-12-01, scripts 203 et 204)
+
+Étude du 2026-12-01 sur une base du logiciel officiel de la CNAS (lecture seule, agrégats et exemples fabriqués seulement). Règles codées
+(détail : `regles-metier.md`, « Majoration Chifa calculée », « FAE par facture Chifa », « Indicateurs de majoration ») :
+
+- **Dû par la caisse = part organisme + majoration + FAE** (constaté sur toutes les factures étudiées). Le patient ne paie ni l'une ni l'autre.
+- **FAE** : 5 DA par facture sur toutes les factures étudiées (CNAS et CASNOS), réglable. **Sens du sigle : À VÉRIFIER** ; **MDN : À VÉRIFIER** (non appliqué).
+- **Majoration 20 % produit local** : 20 % de la part organisme des seules lignes de produits locaux, arrondie ligne par ligne (99,4 % des factures à 20 % expliquées).
+- **Majoration 10 %** : 10 % de la part organisme de toute la facture hors bandelettes de glycémie (03672, 03719), arrondie sur le total au centime pair (29 cas à mi-centime sur 29) ; jamais quand une ligne est au-dessus du tarif de référence. **Le reste du critère n'est pas connu** (âge, maladie chronique, convention ?) : **À VÉRIFIER auprès de la CNAS** ; le vendeur choisit.
+- **Une seule majoration par facture**, la plus élevée retenue quand le vendeur demande la 10 %. L'étude montre 805 factures où la 20 % a été gardée alors que la 10 % était possible et plus élevée : **règle exacte du plafond À VÉRIFIER** (texte de la convention).
+- **Non-cumul avec le montant de substitution** : non observable (aucune colonne dans les données) : **À VÉRIFIER, non codé**.
+- **Produit local** : aucune colonne CNAS ne le dit ; déduit des factures pour 1 420 produits ; le pays « Algérie » de la nomenclature nationale ne suffit pas (137 produits fabriqués en Algérie jamais majorés) : indicateurs propres sur la nomenclature CNAS, à valider par le titulaire (2 576 codes à valider : 142 douteux d'après les factures et 2 434 fabriqués en Algérie absents des factures, script 205). Majoration et FAE : facture Chifa signée seulement, jamais le canal « logiciel » (décision du titulaire du 2026-12-01).
+- **Code produit du QR = n° CNAS** (vérifié sur le volet ci-dessus : 07607 = VIT D3 SALEM, 156,48 DA) : un volet reconnaît le produit par la nomenclature CNAS quand la correspondance est sûre ; l'association manuelle reste prioritaire.
+- **Reprise de l'historique** de ce logiciel (factures, lignes, bordereaux) : pas encore faite (lot à venir).
+
+## Petits ajouts Chifa à la caisse (2026-12-01, lot A, sans script)
+
+- **Vignettes à coller** : à la caisse, une vente CNAS ou CASNOS affiche en grand, dans la colonne de paiement, le nombre de boîtes des lignes que l'organisme rembourse (part organisme > 0 ; ni prestation, ni produit non pris en charge) ; le ticket (imprimé et PDF) porte « Vignettes à coller : N ». Avec un volet scanné, le nombre attendu par le volet reste affiché à côté de son bandeau (script 060). **À VÉRIFIER** : une boîte = une vignette (règle retenue) ; vignettes à la MDN et aux autres organismes (non affichées).
+- **« Saisie dans Chifa par »** : choisi à la caisse quand la facture existe déjà dans Chifa (volet scanné ou n° saisi ; par défaut le vendeur), enregistré à l'encaissement (`vente.chifa_saisi_par`, script 100) ; sans n°, choisi au rattachement du volet ; toujours modifiable dans Finances › Chifa ; un autre employé que le vendeur est inscrit au journal (`vente_chifa_saisie_par`).
+- **Pastilles du patient** : « +75 ans » (rouge, calculée depuis la date de naissance de la fiche, 75 ans révolus) et « MC » (case « Malade chronique » de la fiche, existante) à côté du patient de la vente et dans sa fiche. **À VÉRIFIER** : seuil CNAS « 75 ans et plus » (retenu) ou « plus de 75 ans ». Le taux de prise en charge (80 % / 100 %) est déjà visible dans la colonne de paiement ; aucun taux n'est enregistré par patient.
+
 ## Démarche officielle à mener
 
 - Créer la société (registre de commerce, NIF).

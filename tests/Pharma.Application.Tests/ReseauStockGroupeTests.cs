@@ -92,6 +92,42 @@ public class ReseauStockGroupeTests
         return (cas, c, h);
     }
 
+    private sealed class EquivalentEnStockFactice : Pharma.Application.Catalogue.IEquivalentsComptoir
+    {
+        private static readonly Pharma.Application.Catalogue.ProduitPrixServi Produit = new(1, "Amoxypen 1 g", 10, "1 g", "comprimé", 0, 300);
+        private static readonly Pharma.Application.Catalogue.ProduitPrixServi Equivalent = new(6, "Amoxicilline Saidal", 10, "1 g", "comprimé", 4, 250);
+        public Task<IReadOnlyList<Pharma.Application.Catalogue.ProduitPrixServi>> ProduitsAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Pharma.Application.Catalogue.ProduitPrixServi>>(new[] { Produit, Equivalent }.Where(p => ids.Contains(p.Id)).ToList());
+        public Task<IReadOnlyList<Pharma.Application.Catalogue.ProduitPrixServi>> EnStockAsync(IReadOnlyCollection<long> dciIds, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Pharma.Application.Catalogue.ProduitPrixServi>>([Equivalent]);
+    }
+
+    private sealed class AucuneRaison : IJustificationsEquivalent
+    {
+        public bool Donnee { get; set; }
+        public Task<bool> RecenteAsync(long u, long p, TimeSpan v, CancellationToken ct = default) => Task.FromResult(Donnee);
+        public Task<(int Rang, string Employe)> DuJourAsync(long u, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task EnregistrerAnomalieAsync(long u, string c, string n, string m, int x, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task Equivalent_en_stock_sans_raison_donnee_refus_avant_tout_appel_au_central()
+    {
+        // Script 202 : la garde est vérifiée par le serveur, le poste ne peut pas la contourner
+        var depot = DispatchProxy.Create<IEnvoiSyncDepot, DepotParametres>();
+        ((DepotParametres)(object)depot).Parametres = Parametres();
+        var central = new Central();
+        var raison = new AucuneRaison();
+        var cas = new ChercherStockGroupe(depot, new Certificat(new CertificatSyncInfo("e".PadRight(64, 'e'), DateTime.UtcNow.AddYears(1), "a".PadRight(64, 'a'))),
+            new DroitsFactices(Permissions.ReseauConsulter), central, new Depot(), new MemoireStockGroupe(), new Horloge(), null,
+            new GardeEquivalentAilleurs(new ChercheurEquivalent(new EquivalentEnStockFactice()), raison));
+        Assert.Equal(RegleEquivalentAilleurs.ChampEquivalent, (await Assert.ThrowsAsync<RegleMetierException>(() => cas.ExecuterAsync(1, 2, 7))).Champ);
+        Assert.Empty(central.Appels);
+        raison.Donnee = true;
+        await cas.ExecuterAsync(1, 2, 7);
+        Assert.Single(central.Appels);
+    }
+
     [Fact]
     public async Task Recherche_avec_le_numero_d_enregistrement_et_la_quantite_souhaitee()
     {

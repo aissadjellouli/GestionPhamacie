@@ -78,14 +78,21 @@ public sealed class RechercherAuComptoir(ICatalogueLecture catalogue, IEquivalen
             .ToList();
     }
 
+    /// <summary>
+    /// Équivalent exact (règle de substitution du comptoir) : même DCI (connue), même dosage et même forme. Reprise par « Disponible
+    /// ailleurs » (script 202) pour reconnaître un équivalent en stock.
+    /// </summary>
+    public static bool EquivalentExact(ProduitPrixServi reference, ProduitPrixServi e) =>
+        reference.DciId is not null && e.DciId == reference.DciId
+        && string.Equals(e.Dosage, reference.Dosage, StringComparison.Ordinal) && string.Equals(e.Forme, reference.Forme, StringComparison.Ordinal);
+
     /// <param name="equivalentExactSeulement">Réglage du titulaire (vrai par défaut) : pas d'autre dosage ni d'autre forme.</param>
     /// <param name="listeBlanche">Remplaçants autorisés par le pharmacien pour ce produit (en stock).</param>
     public static ProduitComptoir Proposer(ProduitResume p, ProduitPrixServi? info, IReadOnlyList<ProduitPrixServi> enStock,
         bool equivalentExactSeulement = true, IReadOnlyList<ProduitPrixServi>? listeBlanche = null)
     {
         var prix = info?.PrixServi ?? p.PrixPublic;
-        bool Exact(ProduitPrixServi e) => info is not null && info.DciId is not null && e.DciId == info.DciId
-            && string.Equals(e.Dosage, info.Dosage, StringComparison.Ordinal) && string.Equals(e.Forme, info.Forme, StringComparison.Ordinal);
+        bool Exact(ProduitPrixServi e) => info is not null && EquivalentExact(info, e);
         ProduitAlternatif Vers(ProduitPrixServi e, bool blanche) =>
             new(e.Id, e.NomCommercial, e.PrixServi, e.Stock, Exact(e), e.Dosage, e.Forme, e.Laboratoire, blanche, e.FabricationLocale);
 

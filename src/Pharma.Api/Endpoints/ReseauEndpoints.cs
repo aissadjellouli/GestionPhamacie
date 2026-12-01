@@ -159,6 +159,27 @@ internal static class ReseauEndpoints
            .ExigerPermission(Permissions.ReseauConsulter)
            .ExigerPack(PacksOffre.MultiOfficines);
 
+        // Script 202 : « Disponible ailleurs » sur un produit en rupture dont un équivalent (même DCI, dosage et forme) est en stock vendable :
+        // vérification légère au clic, puis raison (liste réglable) et droit « caisse.chercher_malgre_equivalent » ou code d'un responsable.
+        // Les recherches (groupe, réseau, cascade) refusent ce produit tant que la raison n'est pas donnée (GardeEquivalentAilleurs).
+        g.MapGet("/equivalent", async (long produitId, VerifierEquivalentAilleurs v, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var r = await v.ExecuterAsync(produitId, user.UtilisateurId(), ct);
+                return Results.Ok(new EquivalentAilleursDto(r.Equivalent is { } e ? new EquivalentEnStockDto(e.ProduitId, e.NomCommercial, e.Dosage, e.Forme, e.Stock) : null,
+                    r.Justifiee, r.DroitPoursuivre));
+            })
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
+        g.MapPost("/equivalent/justification", async (JustificationAilleursRequete d, JustifierRechercheAilleurs j, ClaimsPrincipal user, HttpRequest req,
+                CancellationToken ct) =>
+            {
+                var r = await j.ExecuterAsync(d.ProduitId, d.MotifCode, d.MotifTexte, user.UtilisateurId(), req.Poste(), ct);
+                return Results.Ok(new JustificationAilleursDto(r.Requise, r.AutoriseePar));
+            })
+           .ExigerPermission(Permissions.ReseauConsulter)
+           .ExigerPack(PacksOffre.MultiOfficines);
+
         g.MapGet("/lieux", async (string? texte, RechercherLieux l, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok((await l.ExecuterAsync(texte, user.UtilisateurId(), ct)).Select(x => new LieuReferentielDto(x.Type, x.Id, x.Libelle, x.Detail, x.ParentType, x.ParentId, x.ParentLibelle)).ToList()))
            .ExigerPermission(Permissions.ReseauConsulter)

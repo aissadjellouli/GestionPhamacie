@@ -112,6 +112,23 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
             }
         }
 
+        // Majoration et FAE Chifa calculés (script 203) : type, montant, règle à rejouer après un retour, FAE de la facture
+        if (v.MajorationChifa is { } maj)
+        {
+            await using var cmd = new NpgsqlCommand("""
+                UPDATE vente SET chifa_majoration_code = $2, chifa_majoration_montant = $3, chifa_majoration_taux = $4,
+                                 chifa_majoration_par_ligne = $5, chifa_fae = $6
+                WHERE id = $1
+                """, cx, tx);
+            cmd.Parameters.AddWithValue(venteId);
+            cmd.Parameters.AddWithValue(maj.Code);
+            cmd.Parameters.AddWithValue(maj.Montant);
+            cmd.Parameters.Add(Valeur(maj.Taux, NpgsqlDbType.Numeric));
+            cmd.Parameters.AddWithValue(maj.ParLigne);
+            cmd.Parameters.AddWithValue(v.FaeChifa);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+
         // « Remis à » / « Pour » (script 091) : fiche d'un patient ou nom libre ; la vente reste au nom de vente.patient_id
         if (a.RemisA is not null || a.Pour is not null)
         {
@@ -131,7 +148,8 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
             await using var cmd = new NpgsqlCommand(
                 """
                 UPDATE vente SET canal_organisme = $2, chifa_facture = COALESCE($3, chifa_facture),
-                                 chifa_attente_motif_code = $4, chifa_attente_motif_texte = $5
+                                 chifa_attente_motif_code = $4, chifa_attente_motif_texte = $5,
+                                 chifa_saisi_par = COALESCE($6, chifa_saisi_par)
                 WHERE id = $1
                 """, cx, tx);
             cmd.Parameters.AddWithValue(venteId);
@@ -140,6 +158,8 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
             // Vente Chifa sans n° de facture : motif choisi (script 097)
             cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)a.MotifSansVoletCode ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
             cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)a.MotifSansVoletTexte ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            // « Saisie dans Chifa par » (lot A, 2026-12-01) : vendeur par défaut, ou employé actif choisi à la caisse (vérifié avant)
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)a.SaisieChifaPar ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Bigint });
             try { await cmd.ExecuteNonQueryAsync(ct); }
             catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
             {
@@ -165,8 +185,8 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
                 INSERT INTO ligne_vente (vente_id, produit_id, lot_id, quantite, prix_unitaire,
                                          base_remboursement, taux_remboursement, montant_organisme, montant_patient, shp, raison_lot,
                                          remise_auto_pct, reduction_auto, reduction_manuelle, don_partiel, prix_chifa, choix_prix_chifa,
-                                         type_prestation_id, libelle, taux_tva)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id
+                                         type_prestation_id, libelle, taux_tva, chifa_dans_majoration)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING id
                 """, cx, tx))
             {
                 cmd.Parameters.AddWithValue(venteId);
@@ -189,6 +209,7 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
                 cmd.Parameters.Add(Valeur(l.TypePrestationId, NpgsqlDbType.Bigint));
                 cmd.Parameters.Add(Valeur(l.Libelle, NpgsqlDbType.Text));
                 cmd.Parameters.Add(Valeur(l.TauxTva, NpgsqlDbType.Numeric));
+                cmd.Parameters.AddWithValue(l.DansMajorationChifa);
                 ligneId = (long)(await cmd.ExecuteScalarAsync(ct))!;
             }
 

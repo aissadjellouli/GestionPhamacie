@@ -24,6 +24,10 @@ internal sealed class VoletsChifaEnMemoire : IVoletsChifa
         Task.FromResult<long?>(code switch { "CNAS" => 1L, "CASNOS" => 2L, "MIL" => 3L, _ => null });
     public Task<string?> CodeOrganismeAsync(long id, CancellationToken ct = default) =>
         Task.FromResult<string?>(id switch { 1 => "CNAS", 2 => "CASNOS", 3 => "MIL", 4 => "MDN", _ => null });
+    /// <summary>Employés actifs (« Saisie dans Chifa par », lot A) : identifiant et nom.</summary>
+    public Dictionary<long, string> EmployesActifs { get; } = [];
+    public Task<string?> EmployeActifAsync(long utilisateurId, CancellationToken ct = default) =>
+        Task.FromResult(EmployesActifs.GetValueOrDefault(utilisateurId));
     /// <summary>Fiches créées depuis un volet (n° d'assuré complet, nom, organisme).</summary>
     public List<(long Id, string Nom, string NumAssure, long OrganismeId)> Crees { get; } = [];
     /// <summary>Lien et assuré principal reçus à la dernière création.</summary>

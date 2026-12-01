@@ -5,7 +5,8 @@ namespace Pharma.Application.Patients;
 
 public sealed record PatientResume(
     long Id, string Nom, string? Prenom, string? Telephone, string? NumAssure,
-    long? OrganismeId, string? Organisme, decimal PlafondCredit, decimal SoldeCredit, DateOnly? DateFinDroit = null);
+    long? OrganismeId, string? Organisme, decimal PlafondCredit, decimal SoldeCredit, DateOnly? DateFinDroit = null,
+    DateOnly? DateNaissance = null, bool Chronique = false);
 
 public sealed record NouveauPatient(string Nom, string? Prenom, string? Telephone, string? NumAssure, long? OrganismeId, decimal PlafondCredit, string? Email = null);
 
@@ -268,10 +269,13 @@ public interface IOrganismes
 /// <summary>
 /// Patient trouvé par la recherche rapide, tel qu'il est envoyé à l'employé : sans le droit de vendre, organisme, fin de droits,
 /// plafond et dette sont nuls (minimisation : l'écran Factures n'a besoin que du nom, du téléphone et du n° d'assuré).
+/// PlusDe75Ans et Chronique (pastilles « +75 ans » et « MC » à la vente, lot A, 2026-12-01) : avec le droit de vendre seulement, faux
+/// sinon ; la date de naissance elle-même n'est pas envoyée (seule la pastille l'est).
 /// </summary>
 public sealed record PatientTrouve(
     long Id, string Nom, string? Prenom, string? Telephone, string? NumAssure,
-    long? OrganismeId, string? Organisme, decimal? PlafondCredit, decimal? SoldeCredit, DateOnly? DateFinDroit);
+    long? OrganismeId, string? Organisme, decimal? PlafondCredit, decimal? SoldeCredit, DateOnly? DateFinDroit,
+    bool PlusDe75Ans = false, bool Chronique = false);
 
 /// <summary>Recherche au comptoir par nom, prénom, téléphone ou numéro d'assuré.</summary>
 /// <remarks>
@@ -279,7 +283,7 @@ public sealed record PatientTrouve(
 /// vendre ou depuis Factures (<see cref="DroitsRecherche"/>) ; un médecin, aussi depuis le registre des psychotropes
 /// (<see cref="DroitsRechercheMedecins"/>). Sans le droit de vendre, ni organisme, ni fin de droits, ni dette, ni plafond (<see cref="PourEmployeAsync"/>).
 /// </remarks>
-public sealed class RechercherPatients(IPatients patients, Securite.IPermissionService? droits = null)
+public sealed class RechercherPatients(IPatients patients, Securite.IPermissionService? droits = null, Commun.IHorloge? horloge = null)
 {
     /// <summary>Un seul de ces droits ouvre la recherche d'un patient (vendre ; Factures).</summary>
     public static readonly IReadOnlyList<string> DroitsRecherche =
@@ -293,8 +297,10 @@ public sealed class RechercherPatients(IPatients patients, Securite.IPermissionS
     public async Task<IReadOnlyList<PatientTrouve>> PourEmployeAsync(string? texte, long utilisateurId, CancellationToken ct = default)
     {
         var vendre = droits is not null && await droits.APermissionAsync(utilisateurId, Pharma.Domain.Securite.Permissions.CaisseVendre, ct);
+        var aujourdhui = horloge?.Aujourdhui ?? DateOnly.FromDateTime(DateTime.Now);
         return (await ExecuterAsync(texte, ct)).Select(p => vendre
-                ? new PatientTrouve(p.Id, p.Nom, p.Prenom, p.Telephone, p.NumAssure, p.OrganismeId, p.Organisme, p.PlafondCredit, p.SoldeCredit, p.DateFinDroit)
+                ? new PatientTrouve(p.Id, p.Nom, p.Prenom, p.Telephone, p.NumAssure, p.OrganismeId, p.Organisme, p.PlafondCredit, p.SoldeCredit, p.DateFinDroit,
+                    PastillesPatient.PlusDe75Ans(p.DateNaissance, aujourdhui), p.Chronique)
                 : new PatientTrouve(p.Id, p.Nom, p.Prenom, p.Telephone, p.NumAssure, null, null, null, null, null))
             .ToList();
     }

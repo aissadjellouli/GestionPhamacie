@@ -1405,6 +1405,7 @@ ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS "choix_prix_chifa" tex
 ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS "type_prestation_id" bigint;
 ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS "libelle" text;
 ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS "taux_tva" numeric(5,2);
+ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS "chifa_dans_majoration" boolean;
 ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."ligne_vente" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
 ALTER TABLE public."ligne_vente" ENABLE ROW LEVEL SECURITY;
@@ -1412,7 +1413,7 @@ ALTER TABLE public."ligne_vente" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."ligne_vente";
 CREATE POLICY cloisonnement ON public."ligne_vente" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."ligne_vente" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('ligne_vente', '{id}', '{id,vente_id,produit_id,lot_id,quantite,prix_unitaire,base_remboursement,taux_remboursement,montant_organisme,montant_patient,shp,raison_lot,remise_auto_pct,reduction_auto,reduction_manuelle,don_partiel,prix_chifa,choix_prix_chifa,type_prestation_id,libelle,taux_tva,officine_id}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('ligne_vente', '{id}', '{id,vente_id,produit_id,lot_id,quantite,prix_unitaire,base_remboursement,taux_remboursement,montant_organisme,montant_patient,shp,raison_lot,remise_auto_pct,reduction_auto,reduction_manuelle,don_partiel,prix_chifa,choix_prix_chifa,type_prestation_id,libelle,taux_tva,officine_id,chifa_dans_majoration}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."lot" (
@@ -1738,6 +1739,7 @@ ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS "chifa_delai_depo
 ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS "chifa_delai_paiement_jours" integer;
 ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS "reprise_exiger_produits_historique" boolean;
 ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS "taches_laissees_poste" text;
+ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS "chifa_fae" numeric(12,2);
 ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
 ALTER TABLE public."parametre_caisse" ENABLE ROW LEVEL SECURITY;
@@ -1745,7 +1747,7 @@ ALTER TABLE public."parametre_caisse" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."parametre_caisse";
 CREATE POLICY cloisonnement ON public."parametre_caisse" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."parametre_caisse" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('parametre_caisse', '{id}', '{id,comptage_aveugle,fond_caisse_defaut,seuil_ecart,deconnexion_minutes,versement_cloture,delai_alerte_dette_jours,plafond_credit_defaut,seuil_annulations,autorisation_par_code,seuil_ecart_chifa,seuil_sortie_tiroir,delai_volet_chifa_jours,jours_alerte_fin_droit,chifa_delai_depot_jours,chifa_delai_paiement_jours,reprise_exiger_produits_historique,officine_id,taches_laissees_poste}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('parametre_caisse', '{id}', '{id,comptage_aveugle,fond_caisse_defaut,seuil_ecart,deconnexion_minutes,versement_cloture,delai_alerte_dette_jours,plafond_credit_defaut,seuil_annulations,autorisation_par_code,seuil_ecart_chifa,seuil_sortie_tiroir,delai_volet_chifa_jours,jours_alerte_fin_droit,chifa_delai_depot_jours,chifa_delai_paiement_jours,reprise_exiger_produits_historique,officine_id,taches_laissees_poste,chifa_fae}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."parametre_fiscal" (
@@ -2973,6 +2975,9 @@ ALTER TABLE public."vente" ADD COLUMN IF NOT EXISTS "chifa_exclue_le" timestamp 
 ALTER TABLE public."vente" ADD COLUMN IF NOT EXISTS "chifa_exclue_par" bigint;
 ALTER TABLE public."vente" ADD COLUMN IF NOT EXISTS "chifa_exclusion_motif_code" text;
 ALTER TABLE public."vente" ADD COLUMN IF NOT EXISTS "chifa_exclusion_texte" text;
+ALTER TABLE public."vente" ADD COLUMN IF NOT EXISTS "chifa_fae" numeric(12,2);
+ALTER TABLE public."vente" ADD COLUMN IF NOT EXISTS "chifa_majoration_taux" numeric(5,2);
+ALTER TABLE public."vente" ADD COLUMN IF NOT EXISTS "chifa_majoration_par_ligne" boolean;
 ALTER TABLE public."vente" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."vente" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
 ALTER TABLE public."vente" ENABLE ROW LEVEL SECURITY;
@@ -2980,7 +2985,7 @@ ALTER TABLE public."vente" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."vente";
 CREATE POLICY cloisonnement ON public."vente" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."vente" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('vente', '{id}', '{id,numero,date_vente,utilisateur_id,patient_id,ordonnance_id,type,organisme_id,bordereau_id,montant_total,part_organisme,part_patient,statut,session_caisse_id,remise_pct,montant_remise,taux_tiers_payant,reste_saisi,chifa_facture,chifa_date,remise_additionnee,montant_don,cle_encaissement,canal_organisme,remis_a_patient_id,pour_patient_id,chifa_date_ordonnance,chifa_rattache_le,chifa_rattache_par,chifa_ecart_motif,chifa_ecart_detail,chifa_ecart_part_organisme,chifa_attente_motif_code,chifa_attente_motif_texte,centre_payeur_id,chifa_date_soins,chifa_saisi_par,chifa_majoration_code,chifa_majoration_montant,chifa_exclue_le,chifa_exclue_par,chifa_exclusion_motif_code,chifa_exclusion_texte,officine_id}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('vente', '{id}', '{id,numero,date_vente,utilisateur_id,patient_id,ordonnance_id,type,organisme_id,bordereau_id,montant_total,part_organisme,part_patient,statut,session_caisse_id,remise_pct,montant_remise,taux_tiers_payant,reste_saisi,chifa_facture,chifa_date,remise_additionnee,montant_don,cle_encaissement,canal_organisme,remis_a_patient_id,pour_patient_id,chifa_date_ordonnance,chifa_rattache_le,chifa_rattache_par,chifa_ecart_motif,chifa_ecart_detail,chifa_ecart_part_organisme,chifa_attente_motif_code,chifa_attente_motif_texte,centre_payeur_id,chifa_date_soins,chifa_saisi_par,chifa_majoration_code,chifa_majoration_montant,chifa_exclue_le,chifa_exclue_par,chifa_exclusion_motif_code,chifa_exclusion_texte,officine_id,chifa_fae,chifa_majoration_taux,chifa_majoration_par_ligne}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."vente_chifa_facture_conflit" (

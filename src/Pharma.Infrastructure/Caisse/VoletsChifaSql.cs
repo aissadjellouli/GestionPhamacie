@@ -16,9 +16,14 @@ public sealed class VoletsChifaSql(NpgsqlDataSource db) : IVoletsChifa
     public async Task<IReadOnlyDictionary<string, ProduitChifa>> ProduitsAsync(IEnumerable<string> codes, CancellationToken ct = default)
     {
         await using var cmd = db.CreateCommand("""
-            SELECT c.code, p.id, p.nom_commercial, p.prix_public
-            FROM chifa_code_produit c JOIN produit p ON p.id = c.produit_id
-            WHERE c.code = ANY($1) AND p.actif
+            SELECT DISTINCT ON (x.code) x.code, p.id, p.nom_commercial, p.prix_public
+            FROM (-- Association faite à la main au scan d'un volet : prioritaire
+                  SELECT c.code, c.produit_id, 0 AS rang FROM chifa_code_produit c WHERE c.code = ANY($1)
+                  UNION ALL
+                  -- Script 203 : le code produit du QR est le n° CNAS ; produit retrouvé par la nomenclature CNAS (correspondance sûre)
+                  SELECT n.code, n.produit_id, 1 FROM v_cnas_produit n WHERE n.code = ANY($1)) x
+            JOIN produit p ON p.id = x.produit_id AND p.actif
+            ORDER BY x.code, x.rang
             """);
         cmd.Parameters.AddWithValue(codes.ToArray());
         await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -69,6 +74,14 @@ public sealed class VoletsChifaSql(NpgsqlDataSource db) : IVoletsChifa
     {
         await using var cmd = db.CreateCommand("SELECT code FROM organisme WHERE id = $1");
         cmd.Parameters.AddWithValue(id);
+        return await cmd.ExecuteScalarAsync(ct) as string;
+    }
+
+    /// <summary>« Saisie dans Chifa par » (lot A, 2026-12-01) : nom de l'employé s'il est actif, sinon null.</summary>
+    public async Task<string?> EmployeActifAsync(long utilisateurId, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT nom_complet FROM utilisateur WHERE id = $1 AND actif");
+        cmd.Parameters.AddWithValue(utilisateurId);
         return await cmd.ExecuteScalarAsync(ct) as string;
     }
 

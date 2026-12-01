@@ -22,6 +22,7 @@
     <File Path="docs/ged-protection-a-decider.md" />
     <File Path="docs/reste-a-faire-synthese.md" />
     <File Path="docs/charte-graphique.md" />
+    <File Path="docs/comparaison-logiciels.md" />
     <File Path="docs/chifa.md" />
     <File Path="docs/feuille-de-route.md" />
     <File Path="docs/fonctionnalites.md" />
@@ -321,6 +322,10 @@
     <File Path="database/migration/199_referentiel_commune_position_centrale.sql" />
     <File Path="database/migration/200_pharmacie_adresse_regle_unique.sql" />
     <File Path="database/migration/201_cles_idempotence_dette_attente.sql" />
+    <File Path="database/migration/202_ailleurs_malgre_equivalent.sql" />
+    <File Path="database/migration/203_chifa_majoration_fae_nomenclature_cnas.sql" />
+    <File Path="database/migration/204_nomenclature_cnas_liste_medicaments.sql" />
+    <File Path="database/migration/205_cnas_algerie_absents_factures_a_valider.sql" />
     <File Path="database/migration/retour/165_presence_postes_retour.sql" />
     <File Path="database/migration/retour/166_bascule_retrait_decision_retour.sql" />
     <File Path="database/migration/retour/167_postes_autorises_retour.sql" />
@@ -358,6 +363,10 @@
     <File Path="database/migration/retour/199_referentiel_commune_position_centrale_retour.sql" />
     <File Path="database/migration/retour/200_pharmacie_adresse_regle_unique_retour.sql" />
     <File Path="database/migration/retour/201_cles_idempotence_dette_attente_retour.sql" />
+    <File Path="database/migration/retour/202_ailleurs_malgre_equivalent_retour.sql" />
+    <File Path="database/migration/retour/203_chifa_majoration_fae_nomenclature_cnas_retour.sql" />
+    <File Path="database/migration/retour/204_nomenclature_cnas_liste_medicaments_retour.sql" />
+    <File Path="database/migration/retour/205_cnas_algerie_absents_factures_a_valider_retour.sql" />
   </Folder>
   <Folder Name="/database/tests/">
     <File Path="database/tests/111_integrite_hachage_tests.sql" />
@@ -439,6 +448,9 @@
     <File Path="database/tests/199_referentiel_commune_position_centrale_tests.sql" />
     <File Path="database/tests/200_pharmacie_adresse_regle_unique_tests.sql" />
     <File Path="database/tests/201_cles_idempotence_dette_attente_tests.sql" />
+    <File Path="database/tests/202_ailleurs_malgre_equivalent_tests.sql" />
+    <File Path="database/tests/203_chifa_majoration_fae_nomenclature_cnas_tests.sql" />
+    <File Path="database/tests/205_cnas_algerie_absents_factures_a_valider_tests.sql" />
     <File Path="database/tests/117_registre_renforce_tests.sql" />
     <File Path="database/tests/101b_suppression_num_facture_chifa_tests.sql" />
     <File Path="database/tests/rejeu_complet.ps1" />

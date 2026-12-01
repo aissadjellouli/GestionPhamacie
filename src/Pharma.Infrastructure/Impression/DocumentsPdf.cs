@@ -487,7 +487,11 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
         if (t.PartOrganisme > 0) Paire(totaux, $"Part {t.Organisme ?? "organisme"}", Da(t.PartOrganisme));
         if (t.EcartChifa > 0) Paire(totaux, "Écart Chifa payé par le patient", Da(t.EcartChifa));
         // Majoration Chifa (D-3) : ajoutée à la part de l'organisme, jamais payée par le patient
-        if (t.MajorationChifa > 0) Paire(totaux, $"Majoration Chifa ({t.Organisme ?? "organisme"})", Da(t.MajorationChifa));
+        if (t.MajorationChifa > 0) Paire(totaux, $"Majoration Chifa{(t.MajorationLibelle is { } ml ? $" {ml}" : "")} ({t.Organisme ?? "organisme"})", Da(t.MajorationChifa));
+        // FAE de la facture Chifa (script 203) : à la charge de l'organisme
+        if (t.FaeChifa > 0) Paire(totaux, $"FAE ({t.Organisme ?? "organisme"})", Da(t.FaeChifa));
+        // Vignettes à coller (lot A, 2026-12-01) : vente CNAS ou CASNOS, boîtes des lignes remboursées
+        if (t.Vignettes > 0) Paire(totaux, "Vignettes à coller", t.Vignettes.ToString(Fr));
         Paire(totaux, recu ? "Montant réglé" : "À payer par le patient", Da(t.PartPatient), gras: true);
         // Part payée par l'avoir du patient (script 106)
         if (t.PayeParAvoir > 0) Paire(totaux, "Payé par avoir", Da(t.PayeParAvoir));

@@ -17,7 +17,8 @@ public sealed record CentrePayeur(long Id, long OrganismeId, string OrganismeCod
 public sealed record VenteChifa(long Id, string Numero, DateTime Date, string Canal, string Statut, bool DansBordereau, bool Rattachee,
     long? PatientId, string? Patient, string? NumAssure, long? OrganismeId, string? Organisme, string Vendeur, long VendeurId,
     decimal Total, decimal PartOrganisme, string? FactureChifa, InfosChifa Infos, string? CentrePayeur, string? SaisiPar, string? Majoration,
-    DateTime? ExclueLe = null, string? ExcluePar = null, string? ExclusionCode = null, string? Exclusion = null, long? CentreHabituelId = null);
+    DateTime? ExclueLe = null, string? ExcluePar = null, string? ExclusionCode = null, string? Exclusion = null, long? CentreHabituelId = null,
+    decimal Fae = 0, bool MajorationCalculee = false);
 
 /// <summary>Filtre de la liste des ventes Chifa : recherche, centre payeur, exclues (« non » par défaut, « oui », « tous »).</summary>
 public sealed record FiltreVentesChifa(string? Recherche, long? CentrePayeurId, string Exclues = FiltreVentesChifa.Non)

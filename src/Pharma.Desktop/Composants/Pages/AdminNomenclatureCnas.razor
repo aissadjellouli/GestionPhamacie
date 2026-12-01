@@ -1,0 +1,243 @@
+@page "/admin/nomenclature-cnas"
+@inject ApiClient Api
+@inject HistoriqueNavigation Historique
+
+@* Nomenclature CNAS et majoration (décisions du titulaire du 2026-12-01, scripts 203 à 205) : liste des médicaments de la CNAS, paginée et
+   filtrée par le serveur (recherche, laboratoire, état) ; le titulaire coche « majorable 20 % (produit local) » et « exclu de la majoration
+   10 % » puis valide ligne par ligne, ou valide en groupe la page ou tout le filtre (fenêtre de confirmation : nombre de codes et effet).
+   « Lien incertain » : pour information, aucune action. Écran fixe : seul le tableau défile (docs/charte-graphique.md). *@
+<div class="page admin">
+    <NavAdmin Actif="admin/nomenclature-cnas" />
+
+    <div class="admin-contenu">
+        <div class="titre-page">
+            <div>
+                <h1>Nomenclature CNAS et majoration</h1>
+                <p class="sous-titre">Code CNAS = code produit du QR des volets. Cochez les produits locaux (majoration 20 % de la part organisme) et les produits exclus de la majoration 10 %, puis validez.</p>
+            </div>
+        </div>
+
+        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+        @if (message is not null) { <div class="succes" role="status">@message</div> }
+        @if (synthese is not null)
+        {
+            <p class="detail" style="margin: 0">@synthese.Codes.ToString("N0") codes CNAS · @synthese.Majorables.ToString("N0") majorables 20 % · <strong>@synthese.AValider.ToString("N0") à valider</strong>
+                · @synthese.LiensIncertains.ToString("N0") lien(s) incertain(s) · @synthese.ProduitsSansCode.ToString("N0") produit(s) remboursable(s) du catalogue sans code CNAS</p>
+        }
+
+        <div class="filtres-liste" role="search" aria-label="Filtrer la nomenclature CNAS">
+            <div class="champ" style="flex: 1 1 220px"><label for="cn-texte">Code, nom, DCI ou n° d’enregistrement</label>
+                <input id="cn-texte" type="search" autocomplete="off" value="@fTexte" @oninput="RechercheAsync" /></div>
+            <div class="champ" style="flex: 1 1 180px"><label for="cn-labo">Laboratoire</label>
+                <input id="cn-labo" type="search" autocomplete="off" value="@fLabo" @oninput="RechercheLaboAsync" /></div>
+            <div class="champ" style="flex: 0 0 200px"><label for="cn-etat">Indicateurs</label>
+                <select id="cn-etat" @bind="fEtat" @bind:after="PremierePageAsync">
+                    <option value="a_valider">À valider</option>
+                    <option value="majorables">Majorables 20 %</option>
+                    <option value="exclus">Exclus de la 10 %</option>
+                    <option value="lien_incertain">Lien incertain</option>
+                    <option value="tous">Tous</option>
+                </select></div>
+            @if (fTexte.Trim() != "" || fLabo.Trim() != "" || fEtat != "a_valider") { <button type="button" class="btn" @onclick="ToutAfficherAsync">Réinitialiser</button> }
+            @if (fEtat != "lien_incertain" && codes.Count > 0)
+            {
+                <button type="button" class="btn" data-champ="lot_page" disabled="@enCours" @onclick="() => OuvrirLotAsync(page: true)">Valider la page…</button>
+                <button type="button" class="btn" data-champ="lot_filtre" disabled="@enCours" @onclick="() => OuvrirLotAsync(page: false)">Valider tout le filtre…</button>
+            }
+        </div>
+        @if (fEtat == "lien_incertain")
+        {
+            <p class="detail" role="status" style="margin: 0">Fabriqués en Algérie, absents des factures étudiées, rapprochés seulement par la DCI et la marque : pour information, aucune majoration ne se règle tant que le lien n’est pas sûr.</p>
+        }
+        <section class="tableau-cadre" aria-label="Codes CNAS">
+            <table class="tableau" style="min-width: 0">
+                <thead>
+                    <tr>
+                        <th scope="col">Code</th><th scope="col">Médicament (CNAS)</th><th scope="col">Nomenclature nationale</th><th scope="col">Produit reconnu</th>
+                        <th scope="col">Majorable 20 %</th><th scope="col">Exclu de la 10 %</th><th scope="col">État</th><th scope="col"><span class="visuellement-cache">Action</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in codes)
+                    {
+                        var s = saisies[c.Code];
+                        <tr>
+                            <td>@c.Code</td>
+                            <td>@c.Nom @c.Dosage @c.Conditionnement<br /><span class="detail">@c.Dci</span></td>
+                            <td>@(c.NumEnregistrement ?? "—")<br /><span class="detail">@Niveau(c.Niveau)@(c.Pays is { } p ? $" · {p}" : "")@(c.Laboratoire is { } l ? $" · {l}" : "")</span></td>
+                            <td>@(c.Produit ?? "—")@if (c.Candidats is { } cand) { <br /><span class="detail">candidat(s) : @cand</span> }</td>
+                            <td><input type="checkbox" aria-label="Majorable 20 % : @c.Nom" data-champ="majorable_20" disabled="@c.LienIncertain" @bind="s.Majorable20" /></td>
+                            <td><input type="checkbox" aria-label="Exclu de la majoration 10 % : @c.Nom" data-champ="exclu_10" disabled="@c.LienIncertain" @bind="s.Exclu10" /></td>
+                            <td>
+                                @if (c.LienIncertain) { <span class="pastille info">Lien incertain</span><br /><span class="detail">pour information</span> }
+                                else if (c.AValider) { <span class="pastille attention">À valider</span><br /><span class="detail">@Raison(c)</span> }
+                                else if (c.ValideLe is { } le) { <span class="pastille ok">Validé</span><br /><span class="detail">@c.ValidePar, @le.ToLocalTime().ToString("dd/MM/yyyy")</span> }
+                                else { <span class="pastille info">Déduit</span><br /><span class="detail">@Deduit(c)</span> }
+                            </td>
+                            <td>@if (!c.LienIncertain) { <button type="button" class="btn" disabled="@enCours" @onclick="() => ValiderAsync(c)">Valider</button> }</td>
+                        </tr>
+                    }
+                    @if (codes.Count == 0 && erreur is null) { <tr><td colspan="8" class="vide">Aucun code CNAS pour ces filtres.</td></tr> }
+                </tbody>
+            </table>
+        </section>
+        <Pagination Total="total" Numero="page" Taille="taille" Libelle="Pages de la nomenclature CNAS" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+    </div>
+</div>
+
+@if (lot is { } lo)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-lot-cnas">
+        <section class="panneau" style="width: min(640px, 96vw); display: flex; flex-direction: column; gap: 10px">
+            <h2 id="t-lot-cnas" style="margin: 0">@(lo.Page ? "Valider la page" : "Valider tout le filtre")</h2>
+            <p style="margin: 0"><strong>@lo.Nombre.ToString("N0") code(s) CNAS</strong> seront validés (@(lo.Page ? "codes de la page affichée" : "tous les codes du filtre")), « à valider » levé, validation à votre nom.</p>
+            <p class="detail" style="margin: 0">Filtre : @LibelleFiltre(). Les liens incertains ne sont jamais touchés ; « exclu de la 10 % » ne change pas.</p>
+            <div role="radiogroup" aria-label="Effet" style="display: flex; gap: 16px">
+                <label class="case"><input type="radio" name="lot-effet" data-champ="lot_majorable_oui" checked="@lo.Majorable20" @onchange="() => lo.Majorable20 = true" /><span>Majorable 20 % : oui</span></label>
+                <label class="case"><input type="radio" name="lot-effet" data-champ="lot_majorable_non" checked="@(!lo.Majorable20)" @onchange="() => lo.Majorable20 = false" /><span>Majorable 20 % : non</span></label>
+            </div>
+            @if (erreurLot is not null) { <div class="erreur" role="alert">@erreurLot</div> }
+            <div class="actions" style="display: flex; gap: 8px; justify-content: flex-end">
+                <button type="button" class="btn" disabled="@enCours" @onclick="() => (lot, erreurLot) = (null, null)">Annuler</button>
+                <button type="button" class="btn btn-principal" disabled="@(enCours || lo.Nombre == 0)" @onclick="ConfirmerLotAsync">@(enCours ? "Validation…" : $"Valider {lo.Nombre:N0} code(s)")</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private sealed class Saisie
+    {
+        public bool Majorable20 { get; set; }
+        public bool Exclu10 { get; set; }
+    }
+
+    /// <summary>Validation groupée en cours de confirmation : portée (page ou filtre), nombre de codes touchés, effet choisi.</summary>
+    private sealed class Lot
+    {
+        public bool Page { get; init; }
+        public int Nombre { get; init; }
+        public IReadOnlyList<string>? Codes { get; init; }
+        public bool Majorable20 { get; set; } = true;
+    }
+
+    private List<CodeCnasDto> codes = [];
+    private readonly Dictionary<string, Saisie> saisies = [];
+    private NomenclatureCnasDto? synthese;
+    private Lot? lot;
+    private bool enCours;
+    private string? erreur, message, erreurLot;
+    private int total, page = 1, taille = Pagination.TailleParDefaut, saisie;
+    private string fTexte = "", fLabo = "", fEtat = "a_valider";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Historique.Suivre("nomenclature-cnas", e => { e.Mettre("texte", fTexte); e.Mettre("labo", fLabo); e.Mettre("etat", fEtat); e.Mettre("page", page); e.Mettre("taille", taille); });
+        if (Historique.Restaurer("nomenclature-cnas") is { } h)
+            (fTexte, fLabo, fEtat, page, taille) = (h.Texte("texte") ?? "", h.Texte("labo") ?? "", h.Texte("etat") ?? "a_valider", h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        await ChargerAsync(page, taille);
+    }
+
+    private Task PremierePageAsync() => ChargerAsync(1, taille);
+    private Task ToutAfficherAsync() { (fTexte, fLabo, fEtat) = ("", "", "a_valider"); return PremierePageAsync(); }
+
+    private async Task RechercheAsync(ChangeEventArgs a)
+    {
+        fTexte = a.Value?.ToString() ?? "";
+        var n = ++saisie;
+        await Task.Delay(250);
+        if (n == saisie) await PremierePageAsync();
+    }
+
+    private async Task RechercheLaboAsync(ChangeEventArgs a)
+    {
+        fLabo = a.Value?.ToString() ?? "";
+        var n = ++saisie;
+        await Task.Delay(250);
+        if (n == saisie) await PremierePageAsync();
+    }
+
+    private async Task ChargerAsync(int numero, int nouvelleTaille)
+    {
+        var (d, e) = await Api.NomenclatureCnasAsync(fTexte.Trim(), fEtat, fLabo.Trim(), numero, nouvelleTaille);
+        if (d is null) { erreur ??= e; return; }
+        synthese = d;
+        (codes, total, page, taille) = (d.Page.Lignes.ToList(), d.Page.Total, d.Page.Numero, d.Page.Taille);
+        saisies.Clear();
+        foreach (var c in codes) saisies[c.Code] = new Saisie { Majorable20 = c.Majorable20, Exclu10 = c.Exclu10 };
+    }
+
+    private async Task ValiderAsync(CodeCnasDto c)
+    {
+        var s = saisies[c.Code];
+        (enCours, erreur, message) = (true, null, null);
+        try
+        {
+            var (lu, e) = await Api.ModifierCodeCnasAsync(c.Code, new IndicateursCnasSaisie(s.Majorable20, s.Exclu10));
+            if (lu is null) { erreur = e; return; }
+            message = $"{lu.Code} {lu.Nom} : {(lu.Majorable20 ? "majorable 20 %" : "non majorable")}{(lu.Exclu10 ? ", exclu de la 10 %" : "")} (validé).";
+            await ChargerAsync(page, taille);
+        }
+        finally { enCours = false; }
+    }
+
+    private LotCodesCnasRequete Requete(IReadOnlyList<string>? codesPage, bool majorable, bool confirmer) =>
+        new(fTexte.Trim() is { Length: > 0 } t ? t : null, fEtat, fLabo.Trim() is { Length: > 0 } l ? l : null, codesPage, majorable, confirmer);
+
+    /// <summary>Nombre de codes touchés demandé au serveur (même filtre, liens incertains exclus) avant d'ouvrir la confirmation.</summary>
+    private async Task OuvrirLotAsync(bool page)
+    {
+        (enCours, erreur, message, erreurLot) = (true, null, null, null);
+        try
+        {
+            var codesPage = page ? codes.Where(c => !c.LienIncertain).Select(c => c.Code).ToList() : null;
+            var (n, e) = await Api.LotCodesCnasAsync(Requete(codesPage, true, false));
+            if (n is null) { erreur = e; return; }
+            lot = new Lot { Page = page, Nombre = n.Nombre, Codes = codesPage };
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task ConfirmerLotAsync()
+    {
+        if (lot is not { } lo) return;
+        (enCours, erreurLot) = (true, null);
+        try
+        {
+            var (n, e) = await Api.LotCodesCnasAsync(Requete(lo.Codes, lo.Majorable20, true));
+            if (n is null) { erreurLot = e; return; }
+            message = $"{n.Nombre:N0} code(s) CNAS validé(s) : majorable 20 % {(lo.Majorable20 ? "oui" : "non")} (inscrit au journal).";
+            lot = null;
+            await ChargerAsync(lo.Page ? page : 1, taille);
+        }
+        finally { enCours = false; }
+    }
+
+    private string LibelleFiltre() =>
+        fEtat switch { "majorables" => "majorables 20 %", "exclus" => "exclus de la 10 %", "tous" => "tous", _ => "à valider" }
+        + (fTexte.Trim() is { Length: > 0 } t ? $", recherche « {t} »" : "") + (fLabo.Trim() is { Length: > 0 } l ? $", laboratoire « {l} »" : "");
+
+    private static string Niveau(string n) => n switch
+    {
+        "dci_marque_dosage_cond" => "DCI, marque, dosage, conditionnement",
+        "dci_marque_dosage" => "DCI, marque, dosage",
+        "dci_marque" => "DCI et marque (à vérifier)",
+        "marque" => "marque seule (à vérifier)",
+        "dci" => "DCI seule (à vérifier)",
+        _ => "aucune correspondance"
+    };
+
+    private static string Deduit(CodeCnasDto c) => c.StatutDeduit switch
+    {
+        "local" => "toujours majoré dans les factures étudiées",
+        "non_local" => "jamais majoré dans les factures étudiées",
+        _ => "absent des factures étudiées"
+    };
+
+    private static string Raison(CodeCnasDto c) => c.StatutDeduit switch
+    {
+        "conflit" => "majoré dans certaines factures seulement",
+        "non_local" => "fabriqué en Algérie mais jamais majoré",
+        _ => "fabriqué en Algérie, absent des factures étudiées"   // script 205
+    };
+}

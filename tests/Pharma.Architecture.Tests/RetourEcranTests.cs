@@ -59,11 +59,45 @@ public class RetourEcranTests
         Assert.Contains("[SupplyParameterFromQuery(Name = \"panier\")]", reseau);
         Assert.Contains("← Revenir à la caisse", reseau);
         Assert.Contains("Historique.RevenirA(\"caisse\")", reseau);
+        // Reprise promise seulement par le bouton ; historique vidé : Caisse ouverte sur « En attente » (revue du 2026-12-01)
+        Assert.Contains("elle est reprise par « ← Revenir à la caisse » ; sinon elle vous attend dans « En attente ».", reseau);
+        Assert.DoesNotContain("reprise telle quelle au retour", reseau);
+        Assert.Contains("Nav.NavigateTo(PanierUrl == \"1\" ? \"caisse?attentes=1\" : \"caisse\")", reseau);
         Assert.Contains("public bool RevenirA(string chemin)", historique);
         // Message « Vente reprise… » : ✕ pour le fermer, et il part seul dès la première saisie dans la caisse (2026-12-01)
         Assert.Contains("aria-label=\"Fermer le message de reprise\" @onclick=\"() => messageRetour = null\"", caisse);
         Assert.Contains("@oninput=\"FermerRetourALaSaisie\"", caisse);
         Assert.Contains("private EventCallback<ChangeEventArgs> FermerRetourALaSaisie => messageRetour is null", caisse);
+    }
+
+    /// <summary>
+    /// Décision du titulaire du 2026-12-01 : la consigne « en doute » (« Encaissez-la de nouveau sans rien changer… ») ne part pas à la
+    /// saisie : seulement avec le ✕, ou quand le panier est vidé (encaissement, attente, panier vidé à la main) ou sa clé renouvelée.
+    /// </summary>
+    [Fact]
+    public void La_consigne_en_doute_ne_se_ferme_qu_avec_la_croix_ou_un_nouveau_panier()
+    {
+        var caisse = File.ReadAllText(Path.Combine(RacineDepot(), "src", "Pharma.Desktop", "Composants", "Pages", "Caisse.razor"));
+        Assert.Contains("FermerRetourALaSaisie => messageRetour is null || messageRetour == MessagePanierEnDouteRendu\n        ? default", caisse.Replace("\r\n", "\n"));
+        Assert.Contains("if (messageRetour == MessagePanierEnDouteRendu) messageRetour = null;", caisse);
+        // Les deux endroits où la clé d'encaissement est renouvelée oublient la consigne
+        var viderPanier = Methode(caisse, "private void ViderPanier()");
+        Assert.Contains("cleEncaissement = Guid.NewGuid();", viderPanier);
+        Assert.Contains("OublierConsigneEnDoute();", viderPanier);
+        var recalculer = Methode(caisse, "private async Task RecalculerAsync()");
+        Assert.Matches(@"\(cleEncaissement, cleEnDoute\) = \(Guid\.NewGuid\(\), false\);[^\n]*\n\s*OublierConsigneEnDoute\(\);", recalculer.Replace("\r\n", "\n"));
+        // Aucun autre renouvellement de la clé (hors déclaration du champ) qui garderait la consigne d'une autre vente
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(caisse,
+            @"(?<!Guid )cleEncaissement = Guid\.NewGuid\(\)|\(cleEncaissement, cleEnDoute\) = \(Guid\.NewGuid\(\)").Count);
+    }
+
+    /// <summary>Corps d'une méthode, de sa signature à la méthode suivante (texte indenté de 4 espaces).</summary>
+    private static string Methode(string texte, string signature)
+    {
+        var debut = texte.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(debut >= 0, signature + " introuvable");
+        var fin = texte.IndexOf("\n    }", debut, StringComparison.Ordinal);
+        return texte[debut..fin];
     }
 
     private static string RacineDepot()

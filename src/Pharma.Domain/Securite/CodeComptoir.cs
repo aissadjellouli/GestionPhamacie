@@ -43,6 +43,8 @@ public static class CodeComptoir
         Permissions.AchatsReceptionner, Permissions.AchatsValiderEcart, Permissions.AchatsRetourFournisseur,
         // Lot 8 : valider le forçage d'une alerte du registre des psychotropes (le délivreur reste celui de la vente)
         Permissions.PsychotropesForcerAlerte,
+        // Script 202 : chercher ailleurs un produit en rupture malgré un équivalent en stock (le code et le responsable sont journalisés)
+        Permissions.CaisseChercherMalgreEquivalent,
     };
 
     public static bool AutorisableParCollegue(string? permission) =>

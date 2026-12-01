@@ -117,6 +117,31 @@ internal static class ChifaEndpoints
            .ExigerTitulaire()
            .GererErreursMetier();
 
+        // Nomenclature CNAS et indicateurs de majoration (script 203) : titulaire ; etat = a_valider (défaut), majorables, exclus, tous
+        api.MapGet("/chifa/nomenclature-cnas", async (string? q, string? etat, string? laboratoire, int? page, int? taille, NomenclatureCnasService service,
+                ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var (p, s) = await service.ListerAsync(new FiltreNomenclatureCnas(q, etat ?? "", laboratoire), DemandePage.Lire(page, taille),
+                    user.UtilisateurId(), ct);
+                return Results.Ok(new NomenclatureCnasDto(new PageDto<CodeCnasDto>(p.Lignes.Select(Dto).ToList(), p.Total, p.Numero, p.Taille),
+                    s.Codes, s.AValider, s.Majorables, s.ProduitsSansCode, s.LiensIncertains));
+            })
+           .ExigerTitulaire()
+           .GererErreursMetier();
+
+        // Validation groupée (page ou tout le filtre) : Confirmer = false compte seulement les codes touchés
+        api.MapPost("/chifa/nomenclature-cnas/lot", async (LotCodesCnasRequete r, NomenclatureCnasService service, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(new LotCodesCnasDto((await service.ValiderLotAsync(new FiltreNomenclatureCnas(r.Recherche, r.Etat ?? "", r.Laboratoire), r.Codes,
+                    r.Majorable20, r.Confirmer, user.UtilisateurId(), ct)).Nombre)))
+           .ExigerTitulaire()
+           .GererErreursMetier();
+
+        api.MapPut("/chifa/nomenclature-cnas/{code}", async (string code, IndicateursCnasSaisie s, NomenclatureCnasService service, ClaimsPrincipal user,
+                CancellationToken ct) =>
+                Results.Ok(Dto(await service.ModifierAsync(code, s.Majorable20, s.Exclu10, user.UtilisateurId(), ct))))
+           .ExigerTitulaire()
+           .GererErreursMetier();
+
         MapBordereaux(api);
     }
 
@@ -229,5 +254,8 @@ internal static class ChifaEndpoints
     private static VenteChifaDto Dto(VenteChifa v) => new(v.Id, v.Numero, v.Date, v.Statut, v.DansBordereau, v.Rattachee, v.PatientId, v.Patient, v.NumAssure,
         v.OrganismeId, v.Organisme, v.Vendeur, v.VendeurId, v.Total, v.PartOrganisme, v.FactureChifa,
         v.Infos.DateSoins, v.Infos.CentrePayeurId, v.CentrePayeur, v.Infos.SaisiPar, v.SaisiPar, v.Infos.MajorationCode, v.Majoration, v.Infos.MajorationMontant,
-        v.ExclueLe, v.ExcluePar, v.Exclusion, v.CentreHabituelId);
+        v.ExclueLe, v.ExcluePar, v.Exclusion, v.CentreHabituelId, v.Fae, v.MajorationCalculee);
+
+    private static CodeCnasDto Dto(CodeCnas c) => new(c.Code, c.Nom, c.Dosage, c.Conditionnement, c.Forme, c.Dci, c.NumEnregistrement, c.Niveau, c.Pays,
+        c.ProduitId, c.Produit, c.StatutDeduit, c.Majorable20, c.Exclu10, c.AValider, c.ValidePar, c.ValideLe, c.Laboratoire, c.LienIncertain, c.Candidats);
 }

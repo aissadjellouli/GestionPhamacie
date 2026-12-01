@@ -14,7 +14,8 @@ internal static class PatientsEndpoints
         // droit de vendre, ni organisme, ni fin de droits, ni dette, ni plafond dans la réponse (champs nuls, masqués par l'Application)
         api.MapGet("/patients", async (string? q, RechercherPatients rechercher, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok((await rechercher.PourEmployeAsync(q, user.UtilisateurId(), ct)).Select(p => new PatientDto(p.Id, p.Nom, p.Prenom,
-                    p.Telephone, p.NumAssure, p.OrganismeId, p.Organisme, p.PlafondCredit, p.SoldeCredit, p.DateFinDroit)).ToList()))
+                    p.Telephone, p.NumAssure, p.OrganismeId, p.Organisme, p.PlafondCredit, p.SoldeCredit, p.DateFinDroit,
+                    PlusDe75Ans: p.PlusDe75Ans, Chronique: p.Chronique)).ToList()))
            .ExigerPermission(DroitsRecherche);
 
         api.MapPost("/patients", async (NouveauPatientDto req, CreerPatient creer, ClaimsPrincipal user, CancellationToken ct) =>
@@ -22,7 +23,7 @@ internal static class PatientsEndpoints
                     req.Nom, req.Prenom, req.Telephone, req.NumAssure, req.OrganismeId, req.PlafondCredit, req.Email), user.UtilisateurId(), ct))))
            .ExigerPermission(Permissions.CaisseVendre);
 
-        api.MapGet("/patients/{id:long}/fiche", async (long id, LireFichePatient lire, CancellationToken ct) =>
+        api.MapGet("/patients/{id:long}/fiche", async (long id, LireFichePatient lire, Pharma.Application.Commun.IHorloge horloge, CancellationToken ct) =>
             {
                 var f = await lire.ExecuterAsync(id, ct);
                 var proches = await lire.ProchesAsync(id, ct);
@@ -33,7 +34,9 @@ internal static class PatientsEndpoints
                     .Select(Dto).ToList();
                 var proposition = FamillePatient.Proposition(f.Id, f.NumAssure, f.Lien, f.AssurePrincipalId, proches);
                 return Results.Ok(new FichePatientDto(f.Id, f.Nom, f.Prenom, f.DateNaissance, f.Telephone, f.Email, f.NumAssure, f.OrganismeId,
-                    f.Chronique, f.PlafondCredit, f.SoldeCredit, f.Lien, f.AssurePrincipalId, candidats, proposition is null ? null : Dto(proposition), f.DateFinDroit));
+                    f.Chronique, f.PlafondCredit, f.SoldeCredit, f.Lien, f.AssurePrincipalId, candidats, proposition is null ? null : Dto(proposition), f.DateFinDroit,
+                    // Pastille « +75 ans » de la fiche (lot A, 2026-12-01), d'après la date de naissance enregistrée
+                    Pharma.Domain.Ventes.PastillesPatient.PlusDe75Ans(f.DateNaissance, horloge.Aujourdhui)));
                 static ProchePatientDto Dto(ProchePatient p) => new(p.Id, p.Nom, p.NumAssure, p.Lien);
             })
            .ExigerPermission(Permissions.CaisseVendre);

@@ -239,7 +239,11 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
             Montant($"Part {t.Organisme ?? "organisme"}{(t.TauxTiersPayant is { } taux ? $" ({taux:0.##} %)" : "")}", -t.PartOrganisme);
         if (t.EcartChifa > 0) Montant("Écart Chifa payé par le patient", t.EcartChifa);
         // Majoration Chifa (D-3) : ajoutée à la part de l'organisme, jamais payée par le patient
-        if (t.MajorationChifa > 0) P($"Majoration Chifa à la charge de {t.Organisme ?? "l’organisme"} : {Da(t.MajorationChifa)}");
+        if (t.MajorationChifa > 0) P($"Majoration Chifa{(t.MajorationLibelle is { } ml ? $" ({ml})" : "")} à la charge de {t.Organisme ?? "l’organisme"} : {Da(t.MajorationChifa)}");
+        // FAE de la facture Chifa (script 203) : à la charge de l'organisme, jamais du patient
+        if (t.FaeChifa > 0) P($"FAE à la charge de {t.Organisme ?? "l’organisme"} : {Da(t.FaeChifa)}");
+        // Vignettes à coller (lot A, 2026-12-01) : vente CNAS ou CASNOS, boîtes des lignes remboursées
+        if (t.Vignettes > 0) P($"Vignettes à coller : {t.Vignettes}");
         Montant("À PAYER", t.PartPatient, gras: true);
         // Part payée par l'avoir du patient (script 106)
         if (t.PayeParAvoir > 0) Montant("Payé par avoir", t.PayeParAvoir);

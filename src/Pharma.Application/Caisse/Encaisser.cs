@@ -64,7 +64,7 @@ public sealed record CommandeVente(
     string? VoletChifa = null, bool RemiseAdditionnee = false, Guid? CleEncaissement = null,
     IReadOnlyList<ChoixPrixChifa>? ChoixChifa = null, bool FactureeParChifa = false, string? NumeroFactureChifa = null,
     PersonneVente? RemisA = null, PersonneVente? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
-    decimal MontantAvoir = 0, long? RepriseAttenteId = null);
+    decimal MontantAvoir = 0, long? RepriseAttenteId = null, bool Majoration10 = false, long? SaisieChifaParId = null);
 
 /// <summary>
 /// Volet Chifa, écart de prix d'au moins le seuil : choix du vendeur pour un produit (« aligne » : prix Chifa ; « garde » : notre prix,
@@ -103,7 +103,8 @@ public sealed record ApercuVente(
     decimal MontantTotal, bool OrdonnanceRequise, IReadOnlyList<decimal>? PrixLignes = null, decimal Shp = 0, decimal TotalMedicaments = 0,
     IReadOnlyList<string>? ProduitsBloques = null, bool SurOrdonnance = false, IReadOnlyList<SituationLotVente>? Situations = null,
     decimal MontantDon = 0, decimal ReductionsAuto = 0, IReadOnlyList<ReductionLigne>? Reductions = null,
-    IReadOnlyList<EcartChifaLigne>? EcartsChifa = null, decimal EcartChifaPatient = 0, decimal SeuilEcartChifa = 0);
+    IReadOnlyList<EcartChifaLigne>? EcartsChifa = null, decimal EcartChifaPatient = 0, decimal SeuilEcartChifa = 0,
+    MajorationChifaApercu? MajorationChifa = null, int Vignettes = 0);
 
 /// <summary>EcartChifaPatient : écart Chifa payé par le patient (notre prix au-dessus du prix Chifa), compris dans PartPatient.</summary>
 public sealed record VenteEncaissee(
@@ -118,7 +119,7 @@ public sealed record VenteAEnregistrer(
     Pharma.Domain.Ventes.QrChifa? VoletChifa = null, Guid? CleEncaissement = null, bool PeutDepasserPlafond = false,
     string CanalOrganisme = Caisse.CanalOrganisme.Logiciel, string? FactureChifa = null,
     PersonneVente? RemisA = null, PersonneVente? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
-    IReadOnlyList<JournalAEcrire>? Journaux = null, long? RepriseAttenteId = null, string? Poste = null);
+    IReadOnlyList<JournalAEcrire>? Journaux = null, long? RepriseAttenteId = null, string? Poste = null, long? SaisieChifaPar = null);
 
 /// <summary>
 /// Plafond de crédit revérifié dans la transaction d'encaissement (patient verrouillé, solde relu) : deux ventes à crédit simultanées
@@ -188,7 +189,7 @@ public sealed class Encaisser(
     Surveillance.Surveiller? surveillance = null, IRemisesAutomatiques? remisesAuto = null, ITraceErreurs? trace = null,
     IVoletsChifa? voletsChifa = null, Securite.AutorisationCourante? autorisation = null,
     Referentiels.IMotifsReglables? motifs = null, IAvoirs? avoirs = null,
-    Psychotropes.ControleAlertesPsychotropes? alertesPsychotropes = null)
+    Psychotropes.ControleAlertesPsychotropes? alertesPsychotropes = null, IIndicateursMajorationChifa? indicateursChifa = null)
 {
     /// <summary>Totaux recalculés par le serveur (mêmes règles que l'encaissement), sans rien enregistrer.</summary>
     public async Task<ApercuVente> CalculerAsync(CommandeVente commande, long utilisateurId, CancellationToken ct = default)
@@ -207,7 +208,49 @@ public sealed class Encaisser(
                 : new SituationLotVente(0, SituationLot.Aucune)).ToList(),
             vente.MontantDon, vente.MontantReductionsAuto,
             vente.Lignes.Select(l => new ReductionLigne(l.RemiseAutoPct, l.PctApplique, l.Reduction, l.Medicament && l.Reduction > 0)).ToList(),
-            ecarts, vente.EcartChifaPatient, seuil);
+            ecarts, vente.EcartChifaPatient, seuil, Apercu(vente),
+            // Vignettes à coller (lot A, 2026-12-01) : boîtes des lignes remboursées ; le poste l'affiche pour une vente CNAS ou CASNOS
+            vente.NombreVignettes);
+    }
+
+    /// <summary>Majoration et FAE Chifa calculés (vente Chifa CNAS ou CASNOS), sinon null.</summary>
+    private static MajorationChifaApercu? Apercu(Vente vente) => vente.MajorationChifa is not { } m ? null
+        : new MajorationChifaApercu(m.Code, LibelleMajorationChifa.De(m.Code), m.Montant, m.Montant20, m.Montant10, m.DixDemandee, m.Message,
+            vente.FaeChifa, vente.PartOrganisme + m.Montant + vente.FaeChifa);
+
+    /// <summary>
+    /// Majoration et FAE Chifa (décision du titulaire du 2026-12-01) : vente facturée par Chifa (volet scanné ou case « facturée par
+    /// Chifa »), en tiers payant CNAS ou CASNOS, dont l'organisme paie une part. 20 % produit local automatique, 10 % au choix du vendeur
+    /// (la plus élevée retenue si les deux existent), FAE réglable par facture. Aperçu : une 10 % demandée devenue impossible est ignorée
+    /// (le vendeur voit la case disparaître) ; encaissement (exiger) : refusée.
+    /// </summary>
+    private async Task AppliquerMajorationChifaAsync(CommandeVente c, Vente vente, bool exiger, CancellationToken ct)
+    {
+        var canalChifa = c.TiersPayant && (!string.IsNullOrWhiteSpace(c.VoletChifa) || c.FactureeParChifa);
+        if (!canalChifa || indicateursChifa is null || voletsChifa is null || vente.PartOrganisme <= 0 || c.OrganismeId is not { } org
+            || !OrganismeVoletChifa.Accepte(await voletsChifa.CodeOrganismeAsync(org, ct)))
+        {
+            if (exiger && c.Majoration10)
+                throw new RegleMetierException("La majoration 10 % ne s’applique qu’à une vente facturée par Chifa (CNAS ou CASNOS) dont l’organisme paie une part.", "majoration_dix");
+            return;
+        }
+        // Code CNAS des lignes du volet : le code produit du QR est le n° CNAS
+        var codesVolet = new Dictionary<long, string>();
+        if (LectureVoletChifa.Lire(c.VoletChifa) is { } qr)
+        {
+            var associes = await voletsChifa.ProduitsAsync(qr.Lignes.Select(l => l.Code).Distinct(), ct);
+            foreach (var l in qr.Lignes)
+                if (associes.TryGetValue(l.Code, out var p)) codesVolet.TryAdd(p.Id, l.Code);
+        }
+        var ids = vente.Lignes.Where(l => l.ProduitId is not null).Select(l => l.ProduitId!.Value).Distinct().ToList();
+        var indicateurs = ids.Count == 0 ? new Dictionary<long, IndicateursMajorationChifa>() : await indicateursChifa.ProduitsAsync(ids, codesVolet, ct);
+        var parLigne = vente.Lignes
+            .Select(l => l.ProduitId is { } pid && indicateurs.TryGetValue(pid, out var i) ? (i.Majorable20, i.Exclu10) : (false, false)).ToList();
+        var dix = c.Majoration10;
+        if (dix && !exiger)
+            dix = RegleMajorationChifa.DixPossible(vente.Lignes
+                .Select((l, i) => new LigneMajorationChifa(l.MontantOrganisme, parLigne[i].Item1, parLigne[i].Item2, l.AuDessusTarif)).ToList());
+        vente.AppliquerMajorationChifa(parLigne, dix, (await sessions.ParametresAsync(ct)).FaeChifa);
     }
 
     /// <summary>
@@ -400,6 +443,18 @@ public sealed class Encaisser(
                 motifSansVolet = await MotifSansVoletAsync(commande, ct);
         }
         var canal = CanalOrganisme.Determiner(commande.TiersPayant, volet is not null, commande.FactureeParChifa && volet is null, codeOrganisme);
+        // « Saisie dans Chifa par » (lot A, 2026-12-01) : vente dont la facture existe déjà dans Chifa (volet repris ou n° de facture saisi) ;
+        // par défaut le vendeur, sinon un employé actif choisi à la caisse. Sans n° (volet attendu), la facture n'est pas encore saisie :
+        // l'employé est choisi au rattachement du volet. Toujours modifiable ensuite dans Finances › Chifa.
+        long? saisieChifaPar = null;
+        string? saisieChifaNom = null;
+        if (canal == CanalOrganisme.Chifa && (volet is not null || factureChifa is not null))
+        {
+            saisieChifaPar = commande.SaisieChifaParId ?? utilisateurId;
+            if (saisieChifaPar != utilisateurId)
+                saisieChifaNom = (voletsChifa is null ? null : await voletsChifa.EmployeActifAsync(saisieChifaPar.Value, ct))
+                    ?? throw new RegleMetierException("« Saisie dans Chifa par » : employé introuvable ou désactivé, choisissez-en un autre.", "saisie_chifa_par");
+        }
         // Lot plus récent servi alors qu'un lot plus ancien est en stock : raison obligatoire (ou péremption vérifiée, validée)
         await RaisonsAsync(commande, vente, produits, exiger: true, ct);
 
@@ -528,6 +583,21 @@ public sealed class Encaisser(
             journaux.Add(new JournalAEcrire(utilisateurId, ResteChargeManuelVolet, "vente", null,
                 c => DetailResteManuelVolet(c.Numero, volet.NumeroFacture, vente, resteSaisi, autorisation?.AutoriseParNom), Permissions.CaisseVendre, autorisePar));
 
+        // Majoration 10 % demandée par le vendeur (script 203) : choix journalisé avec les deux montants et la majoration retenue
+        if (vente.MajorationChifa is { DixDemandee: true } majDix && journal is not null)
+            journaux.Add(new JournalAEcrire(utilisateurId, ActionMajorationDix, "vente", null,
+                c => new Dictionary<string, object?>
+                {
+                    ["ticket"] = c.Numero, ["majoration_20"] = majDix.Montant20, ["majoration_10"] = majDix.Montant10,
+                    ["retenue"] = majDix.Code, ["montant"] = majDix.Montant, ["fae"] = vente.FaeChifa
+                }, Permissions.CaisseVendre, autorisePar));
+
+        // Saisie dans Chifa par un autre employé que le vendeur (lot A, 2026-12-01) : inscrite au journal avec la vente
+        if (saisieChifaNom is not null && journal is not null)
+            journaux.Add(new JournalAEcrire(utilisateurId, ActionSaisieChifaPar, "vente", null,
+                c => new Dictionary<string, object?> { ["ticket"] = c.Numero, ["saisi_par"] = saisieChifaNom, ["saisi_par_id"] = saisieChifaPar },
+                Permissions.CaisseVendre, autorisePar));
+
         var sousRegistre = produits.Values.Where(p => p.EstSousRegistre).Select(p => p.Id).ToHashSet();
         long id;
         string numero;
@@ -536,7 +606,7 @@ public sealed class Encaisser(
             (id, numero) = await ventes.EnregistrerAsync(
                 new VenteAEnregistrer(vente, reglement, commande.Ordonnance, sousRegistre, credit, BoitesParLot(commande), volet,
                     commande.CleEncaissement, peutDepasser, canal, factureChifa, remisA, pour, motifSansVolet?.Code, motifSansVolet?.Texte, journaux,
-                    commande.RepriseAttenteId, PosteCaisse.Exiger(poste)), ct);
+                    commande.RepriseAttenteId, PosteCaisse.Exiger(poste), saisieChifaPar), ct);
         }
         catch (EncaissementDejaEnregistreException e)
         {
@@ -700,11 +770,20 @@ public sealed class Encaisser(
             vente.AppliquerRemisesAutomatiques(await remisesAuto.PourcentagesAsync(produits.Keys.ToList(), aujourdhui, ct));
         vente.AppliquerRemise(c.RemisePct, c.RemiseAdditionnee);
 
+        // Majoration et FAE Chifa (script 203) : une fois les parts de l'organisme fixées
+        await AppliquerMajorationChifaAsync(c, vente, exigerChifa, ct);
+
         return (vente, produits, ecarts, seuil);
     }
 
     /// <summary>Action du journal : reste à charge saisi à la main sur une vente reprise d'un volet Chifa (2026-11-15).</summary>
     public const string ResteChargeManuelVolet = "reste_charge_manuel_volet";
+
+    /// <summary>Action du journal : majoration Chifa 10 % demandée par le vendeur (script 203), montants 20 % et 10 % et majoration retenue.</summary>
+    public const string ActionMajorationDix = "majoration_chifa_dix";
+
+    /// <summary>Action du journal : vente Chifa saisie dans CHIFA-Officine par un autre employé que le vendeur (lot A, 2026-12-01).</summary>
+    public const string ActionSaisieChifaPar = "vente_chifa_saisie_par";
 
     /// <summary>
     /// Détail du journal « reste à charge saisi sur un volet » : part de l'organisme calculée (prix Chifa × taux), reste qu'elle laissait,

@@ -343,6 +343,7 @@ public static class Libelles
         "vente_attente_annulee" => "Vente en attente annulée",
         "vente_attente_liberee" => "Vente en attente libérée",
         "tiroir_ouvert" => "Tiroir ouvert sans vente",
+        "reseau_malgre_equivalent" => "Recherche ailleurs malgré un équivalent en stock",
         "correction_tiroir" => "Correction d’une sortie du tiroir (écriture inverse)",
         "motif_reglable" => "Motif ou catégorie modifié",
         "indication_creee" => "Indication thérapeutique ajoutée",
@@ -352,6 +353,10 @@ public static class Libelles
         "regularisation_part_organisme" => "Régularisation de la part organisme (volet Chifa)",
         "volet_chifa_patient_garde" => "Volet Chifa d’un autre assuré : patient choisi gardé",
         "vente_chifa_infos" => "Informations Chifa d’une vente modifiées",
+        "majoration_chifa_dix" => "Majoration Chifa 10 % demandée",
+        "vente_chifa_saisie_par" => "Vente Chifa saisie dans Chifa par un autre employé",
+        "indicateurs_majoration_chifa" => "Indicateurs de majoration Chifa modifiés",
+        "indicateurs_majoration_chifa_lot" => "Indicateurs de majoration Chifa validés en groupe",
         "vente_chifa_exclue" => "Vente Chifa exclue du traitement",
         "vente_chifa_retablie" => "Vente Chifa rétablie dans le traitement",
         "centre_payeur_cree" => "Centre payeur créé",
@@ -396,6 +401,7 @@ public static class Libelles
         ["caisse.remise"] = "Accorder une remise",
         ["caisse.remises_auto"] = "Gérer les remises automatiques",
         ["caisse.vendre_sans_ordonnance"] = "Vendre sans ordonnance un médicament de liste I ou II",
+        ["caisse.chercher_malgre_equivalent"] = "Chercher ailleurs malgré un équivalent en stock",
         ["achats.regler"] = "Régler les grossistes",
         ["tresorerie.gerer"] = "Gérer la trésorerie",
         ["factures.gerer"] = "Émettre et gérer les factures clients",
@@ -448,6 +454,10 @@ public static class Libelles
                 "vente_chifa_infos" => $"Ticket {T("ticket")}" + Sauf("date_soins", "date des soins") + Sauf("centre_payeur", "centre payeur")
                                        + Sauf("saisi_par", "saisi dans Chifa par") + Sauf("majoration", "majoration")
                                        + (N("majoration_montant") > 0 ? $" {Dinars(N("majoration_montant"), 2)}" : ""),
+                "vente_chifa_saisie_par" => $"Ticket {T("ticket")} · saisie dans Chifa par {T("saisi_par")}",
+                "majoration_chifa_dix" => $"Ticket {T("ticket")} · 20 % produit local {Dinars(N("majoration_20"), 2)} · 10 % {Dinars(N("majoration_10"), 2)} · retenue : {T("retenue")} {Dinars(N("montant"), 2)}",
+                "indicateurs_majoration_chifa_lot" => $"{N("nombre"):0} code(s) CNAS ({(T("portee") == "page" ? "page affichée" : "tout le filtre")}, {T("filtre")}) · majorable 20 % : {(B("majorable_20") ? "oui" : "non")}",
+                "indicateurs_majoration_chifa" =>$"Code CNAS {T("code")} · {T("nom")} · majorable 20 % : {(B("majorable_20") ? "oui" : "non")} · exclu de la 10 % : {(B("exclu_10") ? "oui" : "non")}",
                 "vente_chifa_exclue" => $"Ticket {T("ticket")} · motif : {T("motif")}",
                 "vente_chifa_retablie" => $"Ticket {T("ticket")} · exclue pour : {T("motif")}",
                 "centre_payeur_cree" or "centre_payeur_modifie" => $"{T("organisme")} · centre {T("code")} · {T("nom")}" + (B("actif") ? "" : " · désactivé"),
@@ -522,6 +532,9 @@ public static class Libelles
                 "volet_chifa_rattache" => $"Ticket {T("ticket")} · volet n° {T("volet")}"
                                       + (B("concorde") ? " · concorde avec la vente" : $" · différences : {T("ecarts")}" + (T("motif") is "—" ? "" : $" · motif : {T("motif")}"))
                                       + (N("ecart_part_organisme") != 0 ? $" · écart de part organisme {Dinars(N("ecart_part_organisme"), 2)}" : ""),
+                // Script 202 : produit cherché ailleurs, équivalent proposé et son stock, raison, poste et responsable dont le code a été saisi
+                "reseau_malgre_equivalent" => $"{T("produit")} · équivalent proposé : {T("equivalent")} ({T("stock_equivalent")} boîte(s)) · raison : {T("motif")}"
+                                      + Sauf("poste", "poste") + Sauf("autorise_par", "autorisé par"),
                 "tiroir_ouvert" => $"{T("motif")}" + (N("montant") != 0 ? $" · {(T("sens") == "entrée" ? "entrée" : "sortie")} de {Dinars(N("montant"), 2)}" : "")
                                       + (T("bon") is "—" ? "" : $" · bon {T("bon")}") + Sauf("categorie", "catégorie") + Sauf("libelle", "libellé")
                                       + Sauf("grossiste", "grossiste") + Sauf("beneficiaire", "bénéficiaire") + Sauf("reference", "BL / facture")
@@ -730,6 +743,7 @@ public static class Libelles
         "retour_client" => "Motifs de retour d’un produit par le patient",
         "majoration_chifa" => "Types de majoration Chifa",
         "rejet_chifa" => "Motifs de rejet d’une facture Chifa",
+        "reseau_malgre_equivalent" => "Raisons de chercher ailleurs malgré un équivalent en stock",
         _ => Humaniser(liste)
     };
 

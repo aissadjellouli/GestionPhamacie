@@ -49,6 +49,10 @@ public class LigneVente
     public decimal TauxRemboursement { get; private set; }
     public decimal MontantOrganisme { get; private set; }
     public decimal MontantPatient { get; private set; }
+    /// <summary>Ligne comptée dans la base de la majoration Chifa retenue (script 203) : rejouée sur les boîtes restantes après un retour.</summary>
+    public bool DansMajorationChifa { get; internal set; }
+    /// <summary>Ligne remboursée vendue au-dessus de sa base de remboursement (tarif de référence, ou prix Chifa d'un volet).</summary>
+    public bool AuDessusTarif => PriseEnCharge && PrixUnitaire > BaseRemboursement;
 
     /// <summary>Part de l'organisme = base de remboursement x taux, arrondie au centime (comme les factures Chifa : 1 160,82 x 80 % = 928,66).</summary>
     public void CalculerTiersPayant(decimal baseRemboursement, decimal tauxPourcent)

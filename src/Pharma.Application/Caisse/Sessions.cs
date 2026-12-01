@@ -13,7 +13,7 @@ public sealed record ParametresCaisse(bool ComptageAveugle, decimal FondCaisseDe
     int DelaiVoletChifaJours = RapprocherVoletChifa.DelaiParDefaut, int JoursAlerteFinDroit = 30,
     int DelaiDepotChifaJours = Pharma.Domain.Ventes.RegleBordereau.DelaiDepotParDefaut,
     int DelaiPaiementBordereauJours = Pharma.Domain.Ventes.RegleBordereau.DelaiPaiementParDefaut,
-    bool ExigerProduitsRepriseHistorique = true);
+    bool ExigerProduitsRepriseHistorique = true, decimal FaeChifa = Pharma.Domain.Ventes.RegleFaeChifa.ParDefaut);
 
 /// <summary>Données d'une session pour l'écran et le rapport.</summary>
 public sealed record DetailSession(
@@ -238,6 +238,7 @@ public sealed class ModifierParametresCaisse(ISessionsCaisse sessions, IJournal 
             throw new RegleMetierException("Le seuil de validation des sorties du tiroir doit être positif ou nul (DA).", "seuil_sortie_tiroir");
         if (p.SeuilEcartChifa is < 0 or > 1_000_000)
             throw new RegleMetierException("Le seuil d’écart de prix Chifa doit être positif ou nul (DA par boîte).", "seuil_ecart_chifa");
+        Pharma.Domain.Ventes.RegleFaeChifa.Verifier(p.FaeChifa);
         if (p.DelaiVoletChifaJours is < 1 or > 365)
             throw new RegleMetierException("Le délai des ventes en attente de volet Chifa doit être compris entre 1 et 365 jours.", "delai_volet_chifa");
         if (p.DelaiDepotChifaJours is < 1 or > 365)

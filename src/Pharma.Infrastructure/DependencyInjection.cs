@@ -141,6 +141,10 @@ public static class DependencyInjection
         services.AddScoped<Application.Caisse.IVoletsChifa, Caisse.VoletsChifaSql>();
         services.AddScoped<Application.Caisse.IRapprochementsVolet, Caisse.RapprochementsVoletSql>();
         services.AddScoped<Application.Chifa.IVentesChifa, Chifa.VentesChifaSql>();
+        // Nomenclature CNAS et indicateurs de majoration (script 203)
+        services.AddScoped<Chifa.NomenclatureCnasSql>();
+        services.AddScoped<Application.Chifa.INomenclatureCnas>(s => s.GetRequiredService<Chifa.NomenclatureCnasSql>());
+        services.AddScoped<Application.Caisse.IIndicateursMajorationChifa>(s => s.GetRequiredService<Chifa.NomenclatureCnasSql>());
         services.AddScoped<Application.Chifa.IConflitsFactureChifa, Chifa.ConflitsFactureChifaSql>();
         services.AddScoped<Application.Chifa.ICentresPayeurs, Chifa.CentresPayeursSql>();
         services.AddScoped<Application.Chifa.IBordereaux, Chifa.BordereauxSql>();
@@ -277,6 +281,7 @@ public static class DependencyInjection
         services.AddScoped<Application.Reglages.IParametresFiscalTracabilite, Reglages.ParametresFiscalTracabiliteSql>();
         services.AddScoped<Application.Reseau.IReseauDepot, Reseau.ReseauSql>();
         services.AddScoped<Application.Reseau.IReseauExceptionsDepot, Reseau.ReseauExceptionsSql>();
+        services.AddScoped<Application.Reseau.IJustificationsEquivalent, Reseau.JustificationsEquivalentSql>();
         // Synchronisation, lot S6 : chargement complet (script 129)
         services.AddScoped<Application.Synchronisation.IChargementSyncDepot, Synchronisation.ChargementSyncSql>();
         // Synchronisation, lot S3 : supervision (bandeau, alertes) et purge de la file (script 140)

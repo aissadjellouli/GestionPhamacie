@@ -57,4 +57,9 @@ public static class Permissions
     public const string ReseauRegler = "reseau.regler";
     /// <summary>Chercher un produit dans le stock des autres officines du réseau et voir qui a consulté le stock (script 179, titulaire par défaut).</summary>
     public const string ReseauConsulter = "reseau.consulter";
+    /// <summary>
+    /// Chercher un produit en rupture dans les réseaux d'officines alors qu'un équivalent (même DCI, dosage et forme) est en stock vendable
+    /// dans la pharmacie (script 202, titulaire et pharmacien assistant par défaut) ; sans ce droit, code comptoir d'un ayant droit.
+    /// </summary>
+    public const string CaisseChercherMalgreEquivalent = "caisse.chercher_malgre_equivalent";
 }

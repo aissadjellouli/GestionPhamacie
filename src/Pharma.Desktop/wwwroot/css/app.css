@@ -918,6 +918,15 @@ button.tuile.tuile-lien[aria-pressed="true"] { border-color: var(--accent-texte)
 .entete .bouton-retour:disabled { background: rgba(255, 255, 255, 0.22); color: rgba(255, 255, 255, 0.75); box-shadow: none; opacity: 1; cursor: default; }
 /* Fenêtre « Faire la relève avant de changer d'utilisateur ? » */
 .fenetre-releve { width: min(560px, 100%); display: flex; flex-direction: column; gap: 14px; }
+/* Fenêtre « Équivalent en stock » de « Disponible ailleurs » (script 202, 2026-12-01) : en rouge (demande du titulaire), jetons --urgent
+   de la charte en clair et en sombre ; équivalent et stock vendable en liste à deux colonnes, raison, boutons à droite */
+.panneau.fenetre-equivalent { width: min(600px, 100%); display: flex; flex-direction: column; gap: 12px; border: 2px solid var(--urgent-vif); }
+.fenetre-equivalent h2 { margin: 0; color: var(--urgent); }
+.fenetre-equivalent .equivalent-stock { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 15px; }
+.fenetre-equivalent .equivalent-stock dt { color: var(--texte-2); font-size: 13px; align-self: center; }
+.fenetre-equivalent .equivalent-stock dd { margin: 0; }
+.fenetre-equivalent .detail { margin: 0; }
+.fenetre-equivalent .actions { display: flex; gap: 8px; justify-content: flex-end; }
 /* … et « Changement d'utilisateur impossible » (vente non mise en attente, 2026-11-21) : même fenêtre, paragraphes sans marge */
 .fenetre-releve p, .fenetre-releve .erreur { margin: 0; }
 /* Bandeau « Tâches laissées en cours sur ce poste » (après un « Changer d'utilisateur ») */
@@ -1215,6 +1224,11 @@ input.nombre-court { width: 9ch; }
 .vignettes-chifa { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 88px; padding: 4px 10px;
   border: 2px solid var(--accent); border-radius: 8px; background: var(--accent-clair); }
 .vignettes-chifa .vignettes-nombre { font-size: 34px; font-weight: 700; line-height: 1; color: var(--accent-fonce); font-variant-numeric: tabular-nums; }
+/* Caisse, colonne de paiement (lot A, 2026-12-01) : vignettes à coller d'une vente CNAS ou CASNOS, en grand sur une ligne ;
+   pastilles « +75 ans » et « MC » à côté du nom du patient */
+.vignettes-chifa.vignettes-paiement { flex-direction: row; justify-content: space-between; gap: 8px; min-width: 0; padding: 0 10px; }
+.vignettes-chifa.vignettes-paiement .vignettes-nombre { font-size: 26px; line-height: 1.15; }
+.pastille.pastille-patient { margin-left: 6px; vertical-align: 1px; }
 /* Ventes en attente : motif et produits dus (2026-11-15) */
 .liste-attentes .motif-attente { display: block; font-size: 13px; color: var(--texte-2); }
 .liste-attentes .produits-dus { margin: 4px 0 0; padding-left: 18px; font-size: 13px; max-height: 96px; overflow-y: auto; }

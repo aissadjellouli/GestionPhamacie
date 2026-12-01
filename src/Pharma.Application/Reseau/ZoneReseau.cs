@@ -105,7 +105,7 @@ public sealed class ConsulterEtatZone(IEnvoiSyncDepot depot, ICertificatSync cer
 /// gardée en mémoire : un réseau hors groupe n'est jamais rejoué du cache.
 /// </summary>
 public sealed class ChercherZone(IEnvoiSyncDepot depot, ICertificatSync certificat, IPermissionService droits, IClientReseauZone client,
-    IReseauDepot reseau, IHorloge horloge, DemandesReseauEnAttente? attente = null)
+    IReseauDepot reseau, IHorloge horloge, DemandesReseauEnAttente? attente = null, GardeEquivalentAilleurs? garde = null)
 {
     public const int QuantiteMax = 20;
     public const string ChampQuantite = "quantite", ChampProduit = "produit", ChampReseau = "reseau";
@@ -122,6 +122,8 @@ public sealed class ChercherZone(IEnvoiSyncDepot depot, ICertificatSync certific
         await droits.ExigerAsync(utilisateurId, Permissions.ReseauConsulter, "chercher dans un réseau", ct);
         if (quantite < 1 || quantite > QuantiteMax) throw new RegleMetierException($"Quantité souhaitée : de 1 à {QuantiteMax} boîtes.", ChampQuantite);
         if (string.IsNullOrWhiteSpace(reseauChoisi)) throw new RegleMetierException("Choisissez un réseau.", ChampReseau);
+        // Script 202 : équivalent en stock vendable dans la pharmacie → raison donnée par ce vendeur exigée (le poste ne peut pas la contourner)
+        if (garde is not null) await garde.ExigerAsync(produitId, utilisateurId, ct);
         var adresse = await ChercherStockGroupe.AdresseAsync(depot, certificat, horloge, ct);
         var produit = await reseau.ProduitAsync(produitId, ct) ?? throw new RegleMetierException("Produit introuvable.", ChampProduit);
         if (string.IsNullOrWhiteSpace(produit.NumEnregistrement) && string.IsNullOrWhiteSpace(produit.CodeBarre))

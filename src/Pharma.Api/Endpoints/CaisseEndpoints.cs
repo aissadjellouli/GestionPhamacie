@@ -50,7 +50,12 @@ internal static class CaisseEndpoints
                     a.Situations?.Select(s => new SituationLotDto(s.LotId, s.Situation, s.LotDelaisse, s.PeremptionDelaisse)).ToList(),
                     a.MontantDon, a.ReductionsAuto, a.Reductions?.Select(r => new ReductionLigneDto(r.RemiseAutoPct, r.PctApplique, r.Montant, r.DonPartiel)).ToList(),
                     a.EcartsChifa?.Select(e => new EcartChifaLigneDto(e.Index, e.ProduitId, e.Produit, e.PrixChifa, e.NotrePrix, e.PrixApplique, e.Choix, e.AChoisir)).ToList(),
-                    a.EcartChifaPatient, a.SeuilEcartChifa));
+                    a.EcartChifaPatient, a.SeuilEcartChifa,
+                    // Majoration et FAE Chifa (script 203)
+                    a.MajorationChifa is { } m
+                        ? new MajorationChifaDto(m.Code, m.Libelle, m.Montant, m.Montant20, m.Montant10, m.DixDemandee, m.Message, m.Fae, m.DuParLaCaisse)
+                        : null,
+                    a.Vignettes));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
@@ -185,7 +190,8 @@ internal static class CaisseEndpoints
                 return Results.Ok(new TicketDto(t.Numero, t.Date, t.Vendeur, t.Poste, t.Statut, t.Organisme, t.TauxTiersPayant,
                     t.Lignes.Select(l => new LigneTicketDto(l.Produit, l.Quantite, l.PrixUnitaire, l.Montant, l.PartOrganisme, l.Shp, l.Medicament,
                         l.Reduction, l.PctReduction, l.DonPartiel, l.TauxTva)).ToList(),
-                    t.MontantBrut, t.Remise, t.PartOrganisme, t.PartPatient, t.Mode, t.Pharmacie, t.Adresse, t.Telephone, t.Nif, t.Retours, t.DonPartiel, t.EcartChifa, t.Client, t.MajorationChifa, t.PayeParAvoir, t.Garde));
+                    t.MontantBrut, t.Remise, t.PartOrganisme, t.PartPatient, t.Mode, t.Pharmacie, t.Adresse, t.Telephone, t.Nif, t.Retours, t.DonPartiel, t.EcartChifa, t.Client, t.MajorationChifa, t.PayeParAvoir, t.Garde,
+                    t.FaeChifa, t.MajorationLibelle, t.Vignettes));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
@@ -413,6 +419,6 @@ internal static class CaisseEndpoints
             d.VoletChifa, d.RemiseAdditionnee, d.CleEncaissement,
             d.ChoixChifa?.Select(x => new ChoixPrixChifa(x.ProduitId, x.Choix, x.PrixAttendu)).ToList(), d.FactureeParChifa, d.NumeroFactureChifa,
             d.RemisA is { } ra ? new PersonneVente(ra.PatientId, ra.Nom) : null, d.Pour is { } po ? new PersonneVente(po.PatientId, po.Nom) : null,
-            d.MotifSansVoletCode, d.MotifSansVoletTexte, d.MontantAvoir, d.RepriseAttenteId);
+            d.MotifSansVoletCode, d.MotifSansVoletTexte, d.MontantAvoir, d.RepriseAttenteId, d.Majoration10, d.SaisieChifaParId);
     }
 }

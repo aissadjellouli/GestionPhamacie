@@ -25,7 +25,9 @@ public sealed class VentesChifaSql(NpgsqlDataSource db) : IVentesChifa
              WHEN v.chifa_exclusion_motif_code = 'autre' AND v.chifa_exclusion_texte IS NOT NULL THEN 'Autre : ' || v.chifa_exclusion_texte
              ELSE COALESCE((SELECT mr.libelle FROM motif_reglable mr WHERE mr.liste = 'chifa_exclusion' AND mr.code = v.chifa_exclusion_motif_code),
                            v.chifa_exclusion_motif_code) END,
-        p.centre_payeur_id
+        p.centre_payeur_id,
+        -- Script 203 : FAE de la facture, majoration calculée à l'encaissement (taux renseigné) ou saisie
+        v.chifa_fae, v.chifa_majoration_taux IS NOT NULL
         FROM vente v
         JOIN utilisateur u ON u.id = v.utilisateur_id
         LEFT JOIN patient p ON p.id = v.patient_id
@@ -83,7 +85,12 @@ public sealed class VentesChifaSql(NpgsqlDataSource db) : IVentesChifa
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
         await using (var cmd = new NpgsqlCommand("""
-            UPDATE vente SET chifa_date_soins = $2, centre_payeur_id = $3, chifa_saisi_par = $4, chifa_majoration_code = $5, chifa_majoration_montant = $6
+            UPDATE vente SET chifa_date_soins = $2, centre_payeur_id = $3, chifa_saisi_par = $4, chifa_majoration_code = $5, chifa_majoration_montant = $6,
+                             -- Script 203 : type ou montant changé à la main, la majoration devient saisie (plus rejouée après un retour)
+                             chifa_majoration_taux = CASE WHEN chifa_majoration_code IS NOT DISTINCT FROM $5 AND chifa_majoration_montant = $6
+                                                          THEN chifa_majoration_taux END,
+                             chifa_majoration_par_ligne = chifa_majoration_par_ligne AND chifa_majoration_code IS NOT DISTINCT FROM $5
+                                                          AND chifa_majoration_montant = $6
             WHERE id = $1 AND canal_organisme = 'chifa' AND statut = 'validee' AND bordereau_id IS NULL
             """, cx, tx))
         {
@@ -239,7 +246,7 @@ public sealed class VentesChifaSql(NpgsqlDataSource db) : IVentesChifa
         return new VenteChifa(r.GetInt64(0), r.GetString(1), r.GetDateTime(2), r.GetString(3), r.GetString(4), r.GetBoolean(5), r.GetBoolean(6),
             L(7), S(8), S(9), L(10), S(11), r.GetString(12), r.GetInt64(13), r.GetDecimal(14), r.GetDecimal(15), S(16),
             new InfosChifa(r.IsDBNull(17) ? null : DateOnly.FromDateTime(r.GetDateTime(17)), L(18), L(19), S(20), r.GetDecimal(21)),
-            S(22), S(23), S(24), r.IsDBNull(25) ? null : r.GetDateTime(25), S(26), S(27), S(28), L(29));
+            S(22), S(23), S(24), r.IsDBNull(25) ? null : r.GetDateTime(25), S(26), S(27), S(28), L(29), r.GetDecimal(30), r.GetBoolean(31));
     }
 }
 

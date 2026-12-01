@@ -8,7 +8,8 @@
 //    d'elle-même (les données quittent l'écran). Un utilisateur actif n'est jamais déconnecté : clic, touche, défilement dans la page
 //    retardent le bandeau et préviennent le serveur une fois par minute au plus ; aucune requête sans action de l'utilisateur.
 // 6. Zones de texte libre (ZoneTexte, 2026-11-30) : grandissent avec le texte de 4 à 8 lignes puis défilent, un seul paragraphe
-//    (Entrée n'insère rien, retour à la ligne collé remplacé par une espace), compteur « 123 / 500 » en attention dès 90 %.
+//    (Entrée n'insère rien et envoie le formulaire, retour à la ligne collé remplacé par une espace), compteur « 123 / 500 » en
+//    attention dès 90 %, longueur minimale contrôlée (minlength) ; les tableaux et panneaux gardent leur défilement (2026-12-01).
 (function () {
   "use strict";
   var MARGE = 16, MINIMUM = 140;
@@ -46,7 +47,23 @@
     return isNaN(v) ? MINIMUM : Math.max(80, v);
   }
 
+  // Position de défilement des conteneurs qui défilent (tableaux, panneaux d'une zone à deux colonnes, zones de texte) : remettre leur
+  // hauteur à vide le temps de la mesure les ramène en haut ; ajuster() les remet là où l'utilisateur les avait laissés (revue du 2026-12-01)
+  function positions() {
+    var l = [];
+    Array.prototype.forEach.call(document.querySelectorAll(".tableau-cadre, [data-hauteur-restante], [data-hauteur-restante] *"), function (n) {
+      if (n.scrollTop > 0) l.push([n, n.scrollTop]);
+    });
+    return l;
+  }
+
   function ajuster() {
+    var gardees = positions();
+    ajusterHauteurs();
+    gardees.forEach(function (p) { p[0].scrollTop = p[1]; });
+  }
+
+  function ajusterHauteurs() {
     var zonesFixes = zones();
     var cadres = Array.prototype.slice.call(document.querySelectorAll(".tableau-cadre"));
     cadres.forEach(function (c) { c.style.maxHeight = ""; });
@@ -144,19 +161,41 @@
   }
   function suivreHauteur(z) {
     if (!z.offsetParent) return;   // zone masquée : rien à mesurer (hauteur minimale de 4 lignes par app.css)
-    var d = document.scrollingElement, avant = z.offsetHeight;
+    var d = document.scrollingElement, avant = z.offsetHeight, defile = z.scrollTop;
     var permis = Math.max(0, Math.ceil(d.scrollHeight - d.clientHeight));   // défilement déjà là (formulaire ouvert à la demande)
     z.style.height = "auto";
-    var bord = z.offsetHeight - z.clientHeight;
-    z.style.height = (z.scrollHeight + bord) + "px";
+    var bord = z.offsetHeight - z.clientHeight, voulu = z.scrollHeight + bord;
+    // Zone déjà bridée (plus de place sous elle) et texte toujours plus haut : elle garde sa hauteur, sans grandir puis être
+    // rebridée à chaque frappe ; les tableaux ne bougent pas
+    var bridee = parseFloat(z.getAttribute("data-hauteur-bridee")) || 0;
+    if (bridee > 0 && voulu >= bridee) { z.style.height = bridee + "px"; z.scrollTop = defile; return; }
+    z.removeAttribute("data-hauteur-bridee");
+    z.style.height = voulu + "px";
+    z.scrollTop = defile;
     if (z.offsetHeight === avant) return;
     ajuster();   // la page reste fixe : les tableaux reprennent la place
     // Plus de place sous la zone : elle cesse de grandir (jamais sous 4 lignes) et son texte défile dedans, la page ne défile pas
     var deborde = Math.ceil(d.scrollHeight - d.clientHeight) - permis;
     if (deborde > 0) {
       var h = Math.max(parseFloat(getComputedStyle(z).minHeight) || 0, z.offsetHeight - deborde);
-      if (h < z.offsetHeight) { z.style.height = h + "px"; ajuster(); }
+      if (h < z.offsetHeight) { z.style.height = h + "px"; z.setAttribute("data-hauteur-bridee", String(h)); ajuster(); }
     }
+  }
+  // minlength n'est plus contrôlé par le navigateur quand le script réécrit la valeur (unParagraphe) : contrôle remis à la main,
+  // l'envoi reste bloqué par le navigateur tant que le texte est trop court (zone vide : « required » décide)
+  function longueurMinimale(z) {
+    var min = parseInt(z.getAttribute("minlength"), 10), n = z.value.length;
+    z.setCustomValidity(min > 0 && n > 0 && n < min ? "Au moins " + min + " caractères (" + n + " actuellement)." : "");
+  }
+  // Entrée envoie le formulaire, comme l'ancien champ d'une ligne (« La touche Entrée valide le formulaire ») : premier bouton
+  // d'envoi du formulaire, par requestSubmit (validation du navigateur gardée : champ obligatoire vide, code manquant = envoi bloqué)
+  function envoyer(z) {
+    var f = z.form;
+    if (!f) return;
+    var bouton = Array.prototype.filter.call(f.elements, function (c) { return c.type === "submit"; })[0];
+    if (bouton && bouton.disabled) return;   // comme le navigateur : bouton d'envoi par défaut inactif, rien n'est envoyé
+    if (f.requestSubmit) f.requestSubmit(bouton || undefined);
+    else if (bouton) bouton.click();
   }
   function unParagraphe(z) {
     if (!/[\r\n]/.test(z.value)) return;
@@ -167,15 +206,23 @@
   }
   function zoneTexte(e) { var z = e.target; return z && z.matches && z.matches("textarea[data-zone-texte]") ? z : null; }
   function zonesTexte() {
-    Array.prototype.forEach.call(document.querySelectorAll("textarea[data-zone-texte]"), function (z) {
-      unParagraphe(z); compter(z); suivreHauteur(z);
-    });
+    // Ordre (revue du 2026-12-01) : texte et compteur de toutes les zones, puis une mise en page, puis la hauteur de chaque zone
+    // (le défilement « permis » se mesure sur la page déjà ajustée)
+    var liste = Array.prototype.slice.call(document.querySelectorAll("textarea[data-zone-texte]"));
+    liste.forEach(function (z) { unParagraphe(z); longueurMinimale(z); compter(z); });
+    ajuster();
+    liste.forEach(suivreHauteur);
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && !e.isComposing && zoneTexte(e)) e.preventDefault();
+      var z = e.key === "Enter" && !e.isComposing ? zoneTexte(e) : null;
+      if (z) { e.preventDefault(); envoyer(z); }
     });
     document.addEventListener("input", function (e) {
       var z = zoneTexte(e);
-      if (z) { unParagraphe(z); compter(z); suivreHauteur(z); }
+      if (z) { unParagraphe(z); longueurMinimale(z); compter(z); suivreHauteur(z); }
+    });
+    // Fenêtre redimensionnée : la place sous chaque zone a changé, sa hauteur bridée ne vaut plus
+    window.addEventListener("resize", function () {
+      liste.forEach(function (z) { z.removeAttribute("data-hauteur-bridee"); });
     });
   }
 
@@ -243,8 +290,7 @@
   function demarrer() {
     remettreSaisie();
     document.addEventListener("submit", garderSaisie, true);
-    zonesTexte();
-    ajuster();
+    zonesTexte();   // fait aussi la première mise en page (ajuster)
     window.addEventListener("resize", ajuster);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(ajuster);
     document.addEventListener("click", copier);

@@ -1,0 +1,84 @@
+@inject ApiClient Api
+
+@* Script 202 (« go alerte équivalent avec recommandations » du 2026-12-01) : « Disponible ailleurs » sur un produit en rupture alors qu'un
+   équivalent (même DCI, dosage et forme) est en stock vendable. Fenêtre en rouge : l'équivalent et son stock, la raison (liste réglable
+   « reseau_malgre_equivalent », « Autre » avec texte). Sans le droit « caisse.chercher_malgre_equivalent », le serveur demande le code d'un
+   responsable (« Faire autoriser »). Une raison refusée garde la saisie. *@
+<div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-equivalent-stock" aria-describedby="d-equivalent-stock">
+    <section class="panneau fenetre-equivalent" data-champ="equivalent_en_stock">
+        <h2 id="t-equivalent-stock">Équivalent en stock</h2>
+        <div id="d-equivalent-stock" class="bandeau" role="alert">
+            <strong>Un équivalent est disponible dans la pharmacie : pourquoi le chercher ailleurs ?</strong>
+        </div>
+        <dl class="equivalent-stock">
+            <dt>Produit en rupture</dt><dd>@Produit</dd>
+            <dt>Équivalent</dt><dd><strong>@Etat.Equivalent!.NomCommercial</strong></dd>
+            <dt>Dosage et forme</dt><dd>@DosageForme(Etat.Equivalent)</dd>
+            <dt>Stock vendable</dt><dd><strong>@Etat.Equivalent.Stock boîte(s)</strong></dd>
+        </dl>
+        <div class="champ">
+            <label for="eq-motif" class="requis">Raison</label>
+            <select id="eq-motif" data-champ="motif" @bind="motif" autofocus>
+                <option value="">— choisir —</option>
+                @foreach (var m in motifs) { <option value="@m.Code">@m.Libelle</option> }
+            </select>
+        </div>
+        @if (motif == "autre")
+        {
+            <div class="champ">
+                <label for="eq-texte" class="requis">Précisez</label>
+                <input id="eq-texte" data-champ="motif_texte" type="text" maxlength="200" @bind="texte" @bind:event="oninput" />
+            </div>
+        }
+        @if (!Etat.DroitPoursuivre)
+        {
+            <p class="detail">Chercher ailleurs malgré l’équivalent demande le code d’un responsable qui en a le droit (titulaire ou pharmacien assistant par défaut).</p>
+        }
+        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+        <div class="actions">
+            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="OnAnnuler">Garder l’équivalent</button>
+            <button type="button" class="btn btn-danger" data-champ="chercher_malgre_equivalent" disabled="@enCours" @onclick="PoursuivreAsync">@(enCours ? "Enregistrement…" : "Chercher ailleurs")</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    /// <summary>Équivalent rendu par le serveur (jamais null ici) ; DroitPoursuivre faux : le code d'un responsable sera demandé.</summary>
+    [Parameter, EditorRequired] public EquivalentAilleursDto Etat { get; set; } = default!;
+    [Parameter, EditorRequired] public long ProduitId { get; set; }
+    [Parameter, EditorRequired] public string Produit { get; set; } = "";
+    /// <summary>Raison enregistrée (et code accepté s'il a été demandé) : la recherche ailleurs peut se faire.</summary>
+    [Parameter] public EventCallback OnPoursuivre { get; set; }
+    /// <summary>Le vendeur garde l'équivalent : rien n'est journalisé.</summary>
+    [Parameter] public EventCallback OnAnnuler { get; set; }
+
+    private List<MotifReglableDto> motifs = [];
+    private string motif = "";
+    private string? texte, erreur;
+    private bool enCours;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var (liste, e) = await Api.MotifsAsync("reseau_malgre_equivalent");
+        (motifs, erreur) = (liste, e);
+    }
+
+    internal static string DosageForme(EquivalentEnStockDto e) =>
+        string.Join(" · ", new[] { e.Dosage, e.Forme }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } t ? t : "—";
+
+    private async Task PoursuivreAsync()
+    {
+        if (enCours) return;
+        // Contrôles aussi faits par le serveur (motif actif, « Autre » avec texte) ; saisie gardée après un refus
+        if (motif == "") { erreur = Api.SignalerChamp("motif", "Choisissez la raison."); return; }
+        if (motif == "autre" && string.IsNullOrWhiteSpace(texte)) { erreur = Api.SignalerChamp("motif_texte", "Raison « Autre » : précisez-la."); return; }
+        (enCours, erreur) = (true, null);
+        try
+        {
+            var (r, e) = await Api.JustifierAilleursAsync(new JustificationAilleursRequete(ProduitId, motif, motif == "autre" ? texte : null));
+            if (r is null) { erreur = e ?? "Raison non enregistrée : réessayez."; return; }
+            await OnPoursuivre.InvokeAsync();
+        }
+        finally { enCours = false; }
+    }
+}

@@ -152,7 +152,7 @@
                                         <td>@(v.ExclueLe is { } le ? Libelles.DateHeureLocale(le) : "—")<br /><span class="detail">@v.ExcluePar</span></td>
                                         <td>@v.Exclusion</td>
                                     }
-                                    <td class="nombre">@v.PartOrganismeTotale.ToString("N2")@if (v.MajorationMontant > 0) { <br /><span class="detail">dont majoration @v.MajorationMontant.ToString("N2")</span> }</td>
+                                    <td class="nombre">@v.PartOrganismeTotale.ToString("N2")@if (v.MajorationMontant > 0) { <br /><span class="detail">dont majoration @v.MajorationMontant.ToString("N2")@(v.MajorationCalculee ? " (calculée)" : "")</span> }@if (v.Fae > 0) { <br /><span class="detail">dont FAE @v.Fae.ToString("N2")</span> }</td>
                                     <td>
                                         @if (v.Statut == "validee" && !v.DansBordereau)
                                         {

@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 201 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 205 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 201 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 205 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -25,7 +25,7 @@ SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gse
 -- PostgreSQL database dump
 --
 
-\restrict XqKcx4BbOPDvDir0u3rnwdqLE4mAiGgmWHUrUIkhDr40iN1UsxZveDiXRqUQrFv
+\restrict dd2a529mxa1SKKetrpMmEzLLF8lMWRR1cqtrh2zhLP67qBL897SEv8JUDpZ0bQ0
 
 -- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.6
@@ -978,6 +978,26 @@ BEGIN
     RETURN NULL;
 END;
 $$;
+
+
+--
+-- Name: arrondi_centime_pair(numeric); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.arrondi_centime_pair(x numeric) RETURNS numeric
+    LANGUAGE sql IMMUTABLE
+    AS $$
+    SELECT (CASE WHEN abs(x * 100 - trunc(x * 100)) = 0.5
+                 THEN CASE WHEN mod(trunc(x * 100), 2) = 0 THEN trunc(x * 100) ELSE trunc(x * 100) + sign(x) END / 100
+                 ELSE round(x, 2) END)::numeric(14,2)
+$$;
+
+
+--
+-- Name: FUNCTION arrondi_centime_pair(x numeric); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.arrondi_centime_pair(x numeric) IS 'Arrondi au centime, demi-centime vers le centime pair (majoration Chifa, script 203)';
 
 
 --
@@ -2447,6 +2467,32 @@ CREATE FUNCTION public.lots_delaisses(p_produit_id bigint DEFAULT NULL::bigint) 
     JOIN delaisses a ON a.id = rt.a_id
     JOIN produit pr ON pr.id = a.produit_id;
 $$;
+
+
+--
+-- Name: majoration_chifa_restante(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.majoration_chifa_restante(p_vente bigint) RETURNS numeric
+    LANGUAGE sql STABLE
+    AS $$
+    WITH v AS (SELECT chifa_majoration_taux AS taux, chifa_majoration_par_ligne AS par_ligne FROM vente WHERE id = p_vente),
+    l AS (SELECT arrondi_centime_pair(l.montant_organisme
+                 * greatest(l.quantite - COALESCE((SELECT sum(x.quantite) FROM retour_client_ligne x WHERE x.ligne_vente_id = l.id), 0), 0)
+                 / l.quantite) AS part
+          FROM ligne_vente l WHERE l.vente_id = p_vente AND l.chifa_dans_majoration AND l.quantite > 0)
+    SELECT (CASE WHEN v.taux IS NULL THEN 0
+                 WHEN v.par_ligne THEN COALESCE((SELECT sum(arrondi_centime_pair(l.part * v.taux / 100)) FROM l), 0)
+                 ELSE arrondi_centime_pair(COALESCE((SELECT sum(l.part) FROM l), 0) * v.taux / 100) END)::numeric(12,2)
+    FROM v
+$$;
+
+
+--
+-- Name: FUNCTION majoration_chifa_restante(p_vente bigint); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.majoration_chifa_restante(p_vente bigint) IS 'Majoration Chifa calculée rejouée sur les boîtes restantes après des retours (script 203, même calcul que RegleMajorationChifa.Restante)';
 
 
 --
@@ -6634,7 +6680,7 @@ CREATE TABLE public.alerte_surveillance (
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     CONSTRAINT alerte_surveillance_niveau_check CHECK ((niveau = ANY (ARRAY['attention'::text, 'urgent'::text]))),
     CONSTRAINT alerte_surveillance_statut_check CHECK ((statut = ANY (ARRAY['nouvelle'::text, 'traitee'::text]))),
-    CONSTRAINT ck_alerte_surveillance_type CHECK ((type = ANY (ARRAY['lignes_retirees'::text, 'tiroir'::text, 'attentes_abandonnees'::text, 'hors_horaires'::text, 'remises'::text, 'remises_patient'::text, 'ajustements'::text, 'casses'::text, 'echantillons'::text, 'boites_fantomes'::text, 'sensibles_en_retard'::text, 'ecart_reception'::text, 'reception_meme_personne'::text, 'retour_sans_avoir'::text, 'avoir_incomplet'::text, 'credit_nouveau_patient'::text, 'credits_employe'::text, 'credit_sans_remboursement'::text, 'autorisations_valideur'::text, 'autorisations_employe'::text, 'postes_simultanes'::text, 'baisses_prix'::text, 'sorties_tiroir'::text, 'reception_abandonnee'::text])))
+    CONSTRAINT ck_alerte_surveillance_type CHECK ((type = ANY (ARRAY['lignes_retirees'::text, 'tiroir'::text, 'attentes_abandonnees'::text, 'hors_horaires'::text, 'remises'::text, 'remises_patient'::text, 'ajustements'::text, 'casses'::text, 'echantillons'::text, 'boites_fantomes'::text, 'sensibles_en_retard'::text, 'ecart_reception'::text, 'reception_meme_personne'::text, 'retour_sans_avoir'::text, 'avoir_incomplet'::text, 'credit_nouveau_patient'::text, 'credits_employe'::text, 'credit_sans_remboursement'::text, 'autorisations_valideur'::text, 'autorisations_employe'::text, 'postes_simultanes'::text, 'baisses_prix'::text, 'sorties_tiroir'::text, 'reception_abandonnee'::text, 'ailleurs_malgre_equivalent'::text])))
 );
 
 
@@ -9257,6 +9303,7 @@ CREATE TABLE public.ligne_vente (
     libelle text,
     taux_tva numeric(5,2),
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    chifa_dans_majoration boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_ligne_vente_choix_prix_chifa CHECK (((choix_prix_chifa IS NULL) OR ((prix_chifa IS NOT NULL) AND (choix_prix_chifa = ANY (ARRAY['aligne_auto'::text, 'aligne'::text, 'garde'::text, 'plus_eleve'::text]))))),
     CONSTRAINT ck_ligne_vente_prix_chifa CHECK (((prix_chifa IS NULL) OR (prix_chifa >= (0)::numeric))),
     CONSTRAINT ck_ligne_vente_produit_ou_prestation CHECK ((((produit_id IS NOT NULL) AND (lot_id IS NOT NULL) AND (type_prestation_id IS NULL) AND (libelle IS NULL) AND (taux_tva IS NULL)) OR ((type_prestation_id IS NOT NULL) AND (produit_id IS NULL) AND (lot_id IS NULL) AND (libelle IS NOT NULL) AND (taux_tva IS NOT NULL) AND (taux_tva >= (0)::numeric) AND (taux_tva <= (100)::numeric) AND (shp = (0)::numeric) AND (prix_chifa IS NULL) AND (raison_lot IS NULL)))),
@@ -9345,6 +9392,13 @@ COMMENT ON COLUMN public.ligne_vente.libelle IS 'Libellé de la prestation figé
 --
 
 COMMENT ON COLUMN public.ligne_vente.taux_tva IS 'Taux de TVA de la prestation figé à la vente (script 105) ; NULL pour une ligne produit (TVA du produit)';
+
+
+--
+-- Name: COLUMN ligne_vente.chifa_dans_majoration; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.ligne_vente.chifa_dans_majoration IS 'Ligne comptée dans la base de la majoration Chifa calculée (script 203)';
 
 
 --
@@ -9530,7 +9584,7 @@ CREATE TABLE public.motif_reglable (
     modele_code_central boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_motif_reglable_effet CHECK ((((effet = 'aucun'::text) AND (detail = 'aucun'::text)) OR ((effet = 'sortie'::text) AND (detail = ANY (ARRAY['depense'::text, 'fournisseur'::text, 'patient'::text, 'coffre'::text]))) OR ((effet = 'entree'::text) AND (detail = 'fond'::text)))),
     CONSTRAINT ck_motif_reglable_effet_tiroir CHECK (((effet = 'aucun'::text) OR (liste = 'tiroir'::text))),
-    CONSTRAINT ck_motif_reglable_liste CHECK ((liste = ANY ('{attente,charge,chifa_exclusion,majoration_chifa,rejet_chifa,retour_client,retour_fournisseur,sortie_stock,tiroir,volet_absent}'::text[]))),
+    CONSTRAINT ck_motif_reglable_liste CHECK ((liste = ANY ('{attente,charge,chifa_exclusion,majoration_chifa,rejet_chifa,reseau_malgre_equivalent,retour_client,retour_fournisseur,sortie_stock,tiroir,volet_absent}'::text[]))),
     CONSTRAINT ck_motif_reglable_systeme_actif CHECK ((actif OR (NOT systeme))),
     CONSTRAINT motif_reglable_code_check CHECK ((code ~ '^[a-z0-9_]{1,40}$'::text)),
     CONSTRAINT motif_reglable_libelle_check CHECK (((length(btrim(libelle)) >= 1) AND (length(btrim(libelle)) <= 80)))
@@ -9740,6 +9794,95 @@ ALTER TABLE public.mouvement_tresorerie ALTER COLUMN id ADD GENERATED ALWAYS AS 
     NO MAXVALUE
     CACHE 1
 );
+
+
+--
+-- Name: nomenclature_cnas; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.nomenclature_cnas (
+    code text NOT NULL,
+    nom_commercial text NOT NULL,
+    dosage text,
+    conditionnement text,
+    unite text,
+    code_forme text,
+    forme_courte text,
+    forme_longue text,
+    code_dci text,
+    nom_dci text,
+    num_enregistrement text,
+    niveau_correspondance text DEFAULT 'aucun'::text NOT NULL,
+    statut_deduit text,
+    majorable_20 boolean DEFAULT false NOT NULL,
+    exclu_majoration_10 boolean DEFAULT false NOT NULL,
+    a_valider boolean DEFAULT false NOT NULL,
+    valide_par bigint,
+    valide_le timestamp with time zone,
+    present_liste boolean DEFAULT true NOT NULL,
+    importe_le timestamp with time zone DEFAULT now() NOT NULL,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_nomenclature_cnas_code CHECK ((code ~ '^[0-9]{1,10}$'::text)),
+    CONSTRAINT ck_nomenclature_cnas_niveau CHECK ((niveau_correspondance = ANY (ARRAY['dci_marque_dosage_cond'::text, 'dci_marque_dosage'::text, 'dci_marque'::text, 'marque'::text, 'dci'::text, 'aucun'::text]))),
+    CONSTRAINT ck_nomenclature_cnas_statut CHECK (((statut_deduit IS NULL) OR (statut_deduit = ANY (ARRAY['local'::text, 'non_local'::text, 'conflit'::text])))),
+    CONSTRAINT ck_nomenclature_cnas_validation CHECK (((valide_le IS NULL) = (valide_par IS NULL)))
+);
+
+
+--
+-- Name: TABLE nomenclature_cnas; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.nomenclature_cnas IS 'Liste des médicaments de la CNAS (script 203, liste posée par 204) : code CNAS = code produit du QR des volets ; correspondance avec la nomenclature nationale et indicateurs de majoration validés par le titulaire';
+
+
+--
+-- Name: COLUMN nomenclature_cnas.num_enregistrement; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.nomenclature_cnas.num_enregistrement IS 'N° d''enregistrement de la nomenclature nationale rapproché (code DCI, marque, dosage, conditionnement normalisés), null si aucun';
+
+
+--
+-- Name: COLUMN nomenclature_cnas.niveau_correspondance; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.nomenclature_cnas.niveau_correspondance IS 'Niveau du rapprochement : dci_marque_dosage_cond, dci_marque_dosage (sûrs), dci_marque, marque, dci, aucun';
+
+
+--
+-- Name: COLUMN nomenclature_cnas.statut_deduit; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.nomenclature_cnas.statut_deduit IS 'Statut « produit local » déduit des factures Chifa de l''étude (local, non_local, conflit), null si le produit n''y figure pas';
+
+
+--
+-- Name: COLUMN nomenclature_cnas.majorable_20; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.nomenclature_cnas.majorable_20 IS 'Produit local au sens de la CNAS : sa part organisme reçoit la majoration de 20 % (pré-rempli depuis l''étude, validé par le titulaire)';
+
+
+--
+-- Name: COLUMN nomenclature_cnas.exclu_majoration_10; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.nomenclature_cnas.exclu_majoration_10 IS 'Produit exclu de la base de la majoration de 10 % (bandelettes de glycémie, constaté)';
+
+
+--
+-- Name: COLUMN nomenclature_cnas.a_valider; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.nomenclature_cnas.a_valider IS 'Indicateur douteux à confirmer par le titulaire (fabriqué en Algérie mais jamais majoré, ou statut changeant)';
+
+
+--
+-- Name: COLUMN nomenclature_cnas.present_liste; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.nomenclature_cnas.present_liste IS 'Code présent dans la dernière liste importée (un code disparu est marqué, jamais supprimé)';
 
 
 --
@@ -10225,9 +10368,11 @@ CREATE TABLE public.parametre_caisse (
     reprise_exiger_produits_historique boolean DEFAULT true NOT NULL,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     taches_laissees_poste text DEFAULT 'chiffre'::text NOT NULL,
+    chifa_fae numeric(12,2) DEFAULT 5 NOT NULL,
     CONSTRAINT ck_delai_alerte_dette CHECK (((delai_alerte_dette_jours >= 1) AND (delai_alerte_dette_jours <= 365))),
     CONSTRAINT ck_parametre_caisse_chifa_delai_depot CHECK (((chifa_delai_depot_jours >= 1) AND (chifa_delai_depot_jours <= 365))),
     CONSTRAINT ck_parametre_caisse_chifa_delai_paiement CHECK (((chifa_delai_paiement_jours >= 1) AND (chifa_delai_paiement_jours <= 365))),
+    CONSTRAINT ck_parametre_caisse_chifa_fae CHECK (((chifa_fae >= (0)::numeric) AND (chifa_fae <= (1000)::numeric))),
     CONSTRAINT ck_parametre_caisse_delai_volet_chifa CHECK (((delai_volet_chifa_jours >= 1) AND (delai_volet_chifa_jours <= 365))),
     CONSTRAINT ck_parametre_caisse_jours_alerte_fin_droit CHECK (((jours_alerte_fin_droit >= 0) AND (jours_alerte_fin_droit <= 365))),
     CONSTRAINT ck_parametre_caisse_seuil_sortie_tiroir CHECK ((seuil_sortie_tiroir >= (0)::numeric)),
@@ -10325,6 +10470,13 @@ COMMENT ON COLUMN public.parametre_caisse.reprise_exiger_produits_historique IS 
 --
 
 COMMENT ON COLUMN public.parametre_caisse.taches_laissees_poste IS 'Facture et retour fournisseur laissés au changement d''utilisateur : chiffre (fichier du poste chiffré AES-256, compte Windows, défaut) ou desactive (mémoire seule) ; titulaire seul (156)';
+
+
+--
+-- Name: COLUMN parametre_caisse.chifa_fae; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_caisse.chifa_fae IS 'FAE (sens du sigle non connu) par facture Chifa CNAS ou CASNOS, payé par l''organisme ; 5 DA par défaut (script 203)';
 
 
 --
@@ -13578,13 +13730,18 @@ CREATE TABLE public.vente (
     chifa_exclusion_motif_code text,
     chifa_exclusion_texte text,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    chifa_fae numeric(12,2) DEFAULT 0 NOT NULL,
+    chifa_majoration_taux numeric(5,2),
+    chifa_majoration_par_ligne boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_vente_canal_organisme CHECK ((canal_organisme = ANY (ARRAY['logiciel'::text, 'chifa'::text, 'mdn'::text]))),
     CONSTRAINT ck_vente_chifa_attente_motif_texte CHECK (((chifa_attente_motif_texte IS NULL) OR ((char_length(btrim(chifa_attente_motif_texte)) >= 1) AND (char_length(btrim(chifa_attente_motif_texte)) <= 200)))),
     CONSTRAINT ck_vente_chifa_ecart_motif CHECK (((chifa_ecart_motif IS NULL) OR ((char_length(btrim(chifa_ecart_motif)) >= 1) AND (char_length(btrim(chifa_ecart_motif)) <= 500)))),
     CONSTRAINT ck_vente_chifa_exclusion CHECK ((((chifa_exclue_le IS NULL) AND (chifa_exclue_par IS NULL) AND (chifa_exclusion_motif_code IS NULL) AND (chifa_exclusion_texte IS NULL)) OR ((chifa_exclue_le IS NOT NULL) AND (chifa_exclue_par IS NOT NULL) AND (chifa_exclusion_motif_code IS NOT NULL)))),
     CONSTRAINT ck_vente_chifa_exclusion_texte CHECK (((chifa_exclusion_texte IS NULL) OR ((char_length(btrim(chifa_exclusion_texte)) >= 1) AND (char_length(btrim(chifa_exclusion_texte)) <= 200)))),
     CONSTRAINT ck_vente_chifa_facture_format CHECK (((chifa_facture IS NULL) OR (chifa_facture ~ '^[0-9]{8}$'::text))),
+    CONSTRAINT ck_vente_chifa_fae CHECK ((chifa_fae >= (0)::numeric)),
     CONSTRAINT ck_vente_chifa_majoration CHECK (((chifa_majoration_montant >= (0)::numeric) AND ((chifa_majoration_montant = (0)::numeric) OR (chifa_majoration_code IS NOT NULL)))),
+    CONSTRAINT ck_vente_chifa_majoration_taux CHECK (((chifa_majoration_taux IS NULL) OR ((chifa_majoration_taux > (0)::numeric) AND (chifa_majoration_taux <= (100)::numeric)))),
     CONSTRAINT ck_vente_montant_don CHECK ((montant_don >= (0)::numeric)),
     CONSTRAINT ck_vente_pour_nom CHECK (((pour_nom IS NULL) OR ((char_length(btrim(pour_nom)) >= 1) AND (char_length(btrim(pour_nom)) <= 200)))),
     CONSTRAINT ck_vente_pour_un_seul CHECK (((pour_patient_id IS NULL) OR (pour_nom IS NULL))),
@@ -13782,6 +13939,27 @@ COMMENT ON COLUMN public.vente.chifa_exclusion_motif_code IS 'Motif d''exclusion
 
 
 --
+-- Name: COLUMN vente.chifa_fae; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vente.chifa_fae IS 'FAE de la facture Chifa (script 203), ajouté à la créance de l''organisme (v_vente_part_organisme), jamais payé par le patient';
+
+
+--
+-- Name: COLUMN vente.chifa_majoration_taux; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vente.chifa_majoration_taux IS 'Majoration calculée à l''encaissement (script 203) : taux (20 ou 10) rejoué après un retour ; null : majoration saisie à la main ou aucune';
+
+
+--
+-- Name: COLUMN vente.chifa_majoration_par_ligne; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vente.chifa_majoration_par_ligne IS 'Majoration calculée arrondie ligne par ligne (20 % produit local) ; faux : arrondie sur le total (10 %)';
+
+
+--
 -- Name: v_consommation; Type: VIEW; Schema: public; Owner: -
 --
 
@@ -13911,19 +14089,16 @@ CREATE VIEW public.v_vente_part_organisme AS
  SELECT v.id AS vente_id,
     v.organisme_id,
     v.part_organisme AS part_organisme_caisse,
-    (((COALESCE((r.part_organisme_chifa + r.part_organisme_rendue_avant), v.part_organisme) - COALESCE(rt.organisme, (0)::numeric)) +
+    ((((COALESCE((r.part_organisme_chifa + r.part_organisme_rendue_avant), v.part_organisme) - COALESCE(rt.organisme, (0)::numeric)) + m.majoration) +
         CASE
             WHEN rt.plus_rien_rembourse THEN (0)::numeric
-            ELSE v.chifa_majoration_montant
+            ELSE v.chifa_fae
         END))::numeric(12,2) AS part_organisme_retenue,
-    (
-        CASE
-            WHEN rt.plus_rien_rembourse THEN (0)::numeric
-            ELSE v.chifa_majoration_montant
-        END)::numeric(12,2) AS majoration_chifa
-   FROM ((public.vente v
+    (m.majoration)::numeric(12,2) AS majoration_chifa
+   FROM (((public.vente v
      LEFT JOIN public.regularisation_part_organisme r ON (((r.vente_id = v.id) AND (r.statut = 'active'::text))))
      LEFT JOIN LATERAL ( SELECT sum(rl.montant_organisme) AS organisme,
+            count(*) AS lignes,
             ((sum(rl.montant_organisme) > (0)::numeric) AND (NOT (EXISTS ( SELECT 1
                    FROM public.ligne_vente l2
                   WHERE ((l2.vente_id = v.id) AND (l2.montant_organisme > (0)::numeric) AND (l2.quantite > COALESCE(( SELECT sum(x.quantite) AS sum
@@ -13931,14 +14106,21 @@ CREATE VIEW public.v_vente_part_organisme AS
                           WHERE (x.ligne_vente_id = l2.id)), (0)::bigint))))))) AS plus_rien_rembourse
            FROM (public.retour_client_ligne rl
              JOIN public.ligne_vente l ON ((l.id = rl.ligne_vente_id)))
-          WHERE (l.vente_id = v.id)) rt ON (true));
+          WHERE (l.vente_id = v.id)) rt ON (true))
+     CROSS JOIN LATERAL ( SELECT
+                CASE
+                    WHEN (COALESCE(rt.lignes, (0)::bigint) = 0) THEN v.chifa_majoration_montant
+                    WHEN (v.chifa_majoration_taux IS NOT NULL) THEN public.majoration_chifa_restante(v.id)
+                    WHEN rt.plus_rien_rembourse THEN (0)::numeric
+                    ELSE v.chifa_majoration_montant
+                END AS majoration) m);
 
 
 --
 -- Name: VIEW v_vente_part_organisme; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON VIEW public.v_vente_part_organisme IS 'Créance de l''organisme par vente : part Chifa (+ part déjà rendue avant le rattachement, script 157) si l''écart a été régularisé (script 097), sinon part enregistrée à la caisse ; moins la part des boîtes rendues, majoration retirée quand plus aucune boîte remboursée ne reste (script 155)';
+COMMENT ON VIEW public.v_vente_part_organisme IS 'Créance de l''organisme par vente : part Chifa (+ part déjà rendue avant le rattachement, script 157) si l''écart a été régularisé (script 097), sinon part enregistrée à la caisse ; moins la part des boîtes rendues ; plus la majoration (calculée : rejouée sur les boîtes restantes ; saisie : retirée quand plus aucune boîte remboursée ne reste) et le FAE (retiré dans ce cas), script 203';
 
 
 --
@@ -14046,6 +14228,29 @@ CREATE VIEW public.v_cheque_a_remettre AS
   WHERE ((p.mode = 'cheque'::text) AND ((p.vente_id IS NULL) OR (v.statut = 'validee'::text)) AND (NOT (EXISTS ( SELECT 1
            FROM public.remise_cheque_paiement r
           WHERE (r.paiement_id = p.id)))));
+
+
+--
+-- Name: v_cnas_produit; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.v_cnas_produit AS
+ SELECT n.code,
+    p.id AS produit_id
+   FROM (public.nomenclature_cnas n
+     JOIN public.produit p ON (((p.num_enregistrement = n.num_enregistrement) AND p.actif)))
+  WHERE ((n.niveau_correspondance = ANY (ARRAY['dci_marque_dosage_cond'::text, 'dci_marque_dosage'::text])) AND n.present_liste AND (NOT (EXISTS ( SELECT 1
+           FROM public.nomenclature_cnas n2
+          WHERE ((n2.num_enregistrement = n.num_enregistrement) AND (n2.code <> n.code) AND n2.present_liste AND (n2.niveau_correspondance = ANY (ARRAY['dci_marque_dosage_cond'::text, 'dci_marque_dosage'::text])))))) AND (NOT (EXISTS ( SELECT 1
+           FROM public.produit p2
+          WHERE ((p2.num_enregistrement = n.num_enregistrement) AND p2.actif AND (p2.id <> p.id))))));
+
+
+--
+-- Name: VIEW v_cnas_produit; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON VIEW public.v_cnas_produit IS 'Code CNAS -> produit actif, seulement pour une correspondance sûre et sans ambiguïté (script 203) ; sinon association manuelle (chifa_code_produit)';
 
 
 --
@@ -14694,6 +14899,37 @@ CREATE VIEW public.v_produit_a_verifier AS
                 END AS classe) cp)
   WHERE (p.actif AND (((p.classe_confirmee_par IS NULL) AND (((cp.classe = ANY (ARRAY['psychotrope'::text, 'stupefiant'::text])) AND (p.classe <> ALL (ARRAY['psychotrope'::text, 'stupefiant'::text]))) OR ((cp.classe = 'stupefiant'::text) AND (p.classe = 'psychotrope'::text)))) OR p.a_verifier OR (n.situation = ANY (ARRAY['retire'::text, 'non_renouvele'::text])) OR ((n.situation IS NULL) AND (NULLIF(TRIM(BOTH FROM p.num_enregistrement), ''::text) IS NOT NULL) AND (EXISTS ( SELECT 1
            FROM public.nomenclature_produit)))));
+
+
+--
+-- Name: v_produit_code_cnas; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.v_produit_code_cnas AS
+ SELECT DISTINCT ON (produit_id) produit_id,
+    code,
+    source
+   FROM ( SELECT a.produit_id,
+            a.code,
+            'association'::text AS source,
+            0 AS rang,
+            a.associe_le
+           FROM public.chifa_code_produit a
+        UNION ALL
+         SELECT c.produit_id,
+            c.code,
+            'nomenclature'::text AS text,
+            1,
+            NULL::timestamp with time zone AS timestamptz
+           FROM public.v_cnas_produit c) x
+  ORDER BY produit_id, rang, associe_le DESC NULLS LAST, code;
+
+
+--
+-- Name: VIEW v_produit_code_cnas; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON VIEW public.v_produit_code_cnas IS 'Code CNAS d''un produit (script 203) : association manuelle du volet d''abord (la plus récente), sinon correspondance sûre de la nomenclature CNAS';
 
 
 --
@@ -16296,6 +16532,14 @@ ALTER TABLE ONLY public.mouvement_tiroir
 
 ALTER TABLE ONLY public.mouvement_tresorerie
     ADD CONSTRAINT mouvement_tresorerie_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: nomenclature_cnas nomenclature_cnas_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.nomenclature_cnas
+    ADD CONSTRAINT nomenclature_cnas_pkey PRIMARY KEY (code);
 
 
 --
@@ -18244,6 +18488,20 @@ CREATE INDEX ix_mouvement_tiroir_regularisation ON public.mouvement_tiroir USING
 --
 
 CREATE INDEX ix_mouvement_tiroir_session ON public.mouvement_tiroir USING btree (session_caisse_id);
+
+
+--
+-- Name: ix_nomenclature_cnas_num_enregistrement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_nomenclature_cnas_num_enregistrement ON public.nomenclature_cnas USING btree (num_enregistrement) WHERE (num_enregistrement IS NOT NULL);
+
+
+--
+-- Name: ix_nomenclature_cnas_valide_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_nomenclature_cnas_valide_par ON public.nomenclature_cnas USING btree (valide_par) WHERE (valide_par IS NOT NULL);
 
 
 --
@@ -20876,6 +21134,14 @@ ALTER TABLE ONLY public.medecin
 
 
 --
+-- Name: nomenclature_cnas fk_nomenclature_cnas_valide_par; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.nomenclature_cnas
+    ADD CONSTRAINT fk_nomenclature_cnas_valide_par FOREIGN KEY (valide_par) REFERENCES public.utilisateur(id);
+
+
+--
 -- Name: patient fk_patient_assure_principal; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22663,5 +22929,5 @@ ALTER TABLE ONLY public.zone_psychotrope_wilaya
 -- PostgreSQL database dump complete
 --
 
-\unrestrict XqKcx4BbOPDvDir0u3rnwdqLE4mAiGgmWHUrUIkhDr40iN1UsxZveDiXRqUQrFv
+\unrestrict dd2a529mxa1SKKetrpMmEzLLF8lMWRR1cqtrh2zhLP67qBL897SEv8JUDpZ0bQ0
 

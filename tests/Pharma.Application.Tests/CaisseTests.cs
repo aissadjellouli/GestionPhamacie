@@ -90,7 +90,9 @@ internal sealed class CatalogueEnMemoire : IPreparationVente
 
 internal sealed class PatientsEnMemoire(params Patient[] liste) : IPatients
 {
-    public Task<IReadOnlyList<PatientResume>> RechercherAsync(string t, int l, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<PatientResume>>([]);
+    /// <summary>Résultats de la recherche rapide (vide par défaut).</summary>
+    public List<PatientResume> Resultats { get; } = [];
+    public Task<IReadOnlyList<PatientResume>> RechercherAsync(string t, int l, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<PatientResume>>(Resultats);
     public Task<Patient?> TrouverAsync(long id, CancellationToken ct = default) => Task.FromResult(liste.FirstOrDefault(p => p.Id == id));
     public Task<long> CreerAsync(NouveauPatient p, long? creePar, CancellationToken ct = default) => Task.FromResult(99L);
     public FichePatient? Fiche { get; set; }

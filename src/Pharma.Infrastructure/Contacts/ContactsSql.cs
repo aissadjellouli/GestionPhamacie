@@ -62,8 +62,12 @@ public sealed class ContactsSql(NpgsqlDataSource db) : IContacts
                 var expires = Pharma.Application.Patients.DroitsChifa.Expires(fin, DateOnly.FromDateTime(DateTime.Now));
                 situation.Add(new InfoContact("Fin de droits Chifa", fin.ToString("dd/MM/yyyy") + (expires ? " (expirés)" : ""), expires ? "manquant" : null));
             }
-            Ajouter(situation, "Date de naissance", r.IsDBNull(5) ? null : r.GetFieldValue<DateOnly>(5).ToString("dd/MM/yyyy"));
-            if (r.GetBoolean(6)) situation.Add(new("Malade chronique", "oui"));
+            var naissance = r.IsDBNull(5) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(5);
+            Ajouter(situation, "Date de naissance", naissance?.ToString("dd/MM/yyyy"));
+            // Pastilles du patient (lot A « petits Chifa », 2026-12-01) : « +75 ans » calculée (rouge) et « MC » (malade chronique)
+            if (Pharma.Domain.Ventes.PastillesPatient.PlusDe75Ans(naissance, DateOnly.FromDateTime(DateTime.Now)))
+                situation.Add(new("Âge", "+75 ans", "pastille_urgent"));
+            if (r.GetBoolean(6)) situation.Add(new("Malade chronique", "MC", "pastille_info"));
             Ajouter(situation, "Dernier achat", r.IsDBNull(10) ? null : Date(r.GetDateTime(10)));
             situation.Add(new("Fiche créée le", Date(r.GetDateTime(9))));
             var fiche = new FicheContact(TypesContact.Patient, id, r.GetString(0), "Patient", true, coord, situation,

@@ -364,7 +364,7 @@
                                             {
                                                 @* Lot RS4 : orientation du patient, seulement si l'éditeur a activé la recherche dans les réseaux *@
                                                 <button type="button" class="lien-bouton" data-champ="disponible_ailleurs" title="Chercher ce produit dans vos réseaux d’officines (réponse oui/non)"
-                                                        @onclick="() => Orienter(p.Id, p.NomCommercial)">Disponible ailleurs</button>
+                                                        @onclick="() => OrienterAsync(p.Id, p.NomCommercial)">Disponible ailleurs</button>
                                             }
                                             else if (zoneDispo)
                                             {
@@ -528,6 +528,11 @@
                             </div>
                         </section>
                     </div>
+                }
+                @if (equivalentAilleurs is { Equivalent: not null } eqa && orientationDemandee is { } od)
+                {
+                    @* Script 202 : un équivalent est en stock vendable ; raison (et code d'un responsable sans le droit) avant la recherche ailleurs *@
+                    <FenetreEquivalentEnStock Etat="eqa" ProduitId="od.Id" Produit="@od.Nom" OnPoursuivre="PoursuivreAilleurs" OnAnnuler="GarderEquivalent" />
                 }
                 @if (motifAttenteOuvert)
                 {
@@ -985,7 +990,12 @@
                                 {
                                     <div class="choix">
                                         <div>
-                                            <strong><LienContact Type="patient" Id="patient.Id" Nom="@($"{patient.Nom} {patient.Prenom}".Trim())" /></strong><br />
+                                            <strong><LienContact Type="patient" Id="patient.Id" Nom="@($"{patient.Nom} {patient.Prenom}".Trim())" /></strong>
+                                            @* Pastilles du patient (lot A « petits Chifa », 2026-12-01) : « +75 ans » (calculée par le serveur d'après la date
+                                               de naissance de la fiche, en rouge) et « MC » (case « Malade chronique » de la fiche) *@
+                                            @if (patient.PlusDe75Ans) { <span class="pastille urgent pastille-patient" data-champ="pastille_75_ans" title="75 ans ou plus (date de naissance de la fiche)">+75 ans</span> }
+                                            @if (patient.Chronique) { <span class="pastille info pastille-patient" data-champ="pastille_mc" title="Malade chronique (case de la fiche du patient)">MC</span> }
+                                            <br />
                                             <span class="detail">
                                                 @(patient.NumAssure is null ? "sans n° d’assuré" : $"Assuré {patient.NumAssure}")@if (patient.Organisme is { } org) { <text> · </text><LienContact Type="organisme" Id="patient.OrganismeId" Nom="@org" /> }
                                                 · crédit @Libelles.Dinars(patient.SoldeCredit) / plafond @Libelles.Dinars(patient.PlafondCredit)
@@ -1251,7 +1261,7 @@
                         @if (volet is null && OrganismeChifa)
                         {
                             <label class="case" data-champ="facturee_chifa">
-                                <input type="checkbox" @bind="factureeChifa" @bind:after="ChargerMotifsSansVoletAsync" /><span>Facturée par Chifa (jamais refacturée par le logiciel)</span>
+                                <input type="checkbox" @bind="factureeChifa" @bind:after="FactureeChifaChangeeAsync" /><span>Facturée par Chifa (jamais refacturée par le logiciel)</span>
                             </label>
                             @if (factureeChifa)
                             {
@@ -1282,6 +1292,18 @@
                                 }
                             }
                         }
+                        @* « Saisie dans Chifa par » (lot A, 2026-12-01) : facture déjà dans Chifa (volet repris ou n° saisi) ; par défaut le vendeur,
+                           modifiable ensuite dans Finances › Chifa ; sans n°, choisi au rattachement du volet *@
+                        @if (SaisieChifaVisible)
+                        {
+                            <div class="champ champ-ligne">
+                                <label for="saisie-chifa-par">Saisie dans Chifa par</label>
+                                <select id="saisie-chifa-par" data-champ="saisie_chifa_par" class="selection" @bind="saisieChifaParId">
+                                    <option value="">@(Session.NomComplet ?? "Le vendeur") (vendeur)</option>
+                                    @foreach (var e in employesChifa.Where(e => e.Nom != Session.NomComplet)) { <option value="@e.Id">@e.Nom</option> }
+                                </select>
+                            </div>
+                        }
                     </div>
                     <div class="separateur"></div>
                 }
@@ -1299,6 +1321,33 @@
                 @if (tiersPayant)
                 {
                     <div class="ligne-total"><span>Part @(organismes.FirstOrDefault(o => o.Id == organismeId)?.Code ?? "organisme")</span><span>@Libelles.Dinars(apercu?.PartOrganisme ?? 0, 2)</span></div>
+                    @* Vignettes à coller en grand (lot A, 2026-12-01) : vente CNAS ou CASNOS, boîtes des lignes remboursées (part organisme > 0),
+                       calculées par le serveur ; contrôle visuel des vignettes collées sur la facture *@
+                    @if (OrganismeChifa && apercu is { Vignettes: > 0 } apv)
+                    {
+                        <div class="vignettes-chifa vignettes-paiement" role="status" data-champ="vignettes_vente"
+                             aria-label="@($"{apv.Vignettes} vignette(s) à coller")" title="Vignettes à coller : boîtes des lignes remboursées par l’organisme">
+                            <span class="detail">Vignettes à coller</span><span class="vignettes-nombre">@apv.Vignettes</span>
+                        </div>
+                    }
+                    @* Majoration et FAE Chifa (script 203) : calculés par le serveur, payés par l'organisme ; 10 % au choix du vendeur si possible.
+                       Une seule ligne (colonne de paiement fixe, sans défilement) *@
+                    @if (apercu?.MajorationChifa is { } mc)
+                    {
+                        <div class="ligne-total detail" data-champ="majoration_chifa" title="@(mc.Message ?? "Payé par l’organisme, jamais par le patient")">
+                            <span>
+                                + @(mc.Montant > 0 ? mc.Libelle.Replace("Majoration ", "maj. ") : "sans majoration")@(mc.Fae > 0 ? " et FAE" : "")
+                                @if (mc.Montant10 is { } m10)
+                                {
+                                    <label class="case" style="display: inline-flex; margin-left: 6px" data-champ="majoration_dix">
+                                        <input type="checkbox" checked="@majorationDix" @onchange="ChoisirMajorationDixAsync" /><span>10 % (@Libelles.Dinars(m10, 2))</span>
+                                    </label>
+                                }
+                            </span>
+                            <span>@Libelles.Dinars(mc.Montant + mc.Fae, 2)</span>
+                        </div>
+                        @if (mc.Message is not null) { <p class="detail" role="status" style="margin: 0">@mc.Message</p> }
+                    }
                 }
                 @* Remises et don partiel : une ligne chacun ; la part automatique est rappelée sur la première (colonne fixe, sans défilement) *@
                 @if ((apercu?.MontantRemise ?? 0) > 0)
@@ -1904,6 +1953,32 @@
         }
     }
 
+    // Script 202 (2026-12-01) : au clic, vérification légère côté serveur ; un équivalent (même DCI, dosage et forme) en stock vendable ouvre
+    // la fenêtre rouge (raison, droit ou code d'un responsable) avant la recherche ailleurs. Serveur muet : on part vers Réseau, dont les
+    // recherches refusent elles-mêmes ce produit tant que la raison n'est pas donnée (la vente n'attend jamais).
+    private EquivalentAilleursDto? equivalentAilleurs;
+    private (long Id, string Nom)? orientationDemandee;
+
+    private async Task OrienterAsync(long produitId, string nom)
+    {
+        var (etat, _) = await Api.EquivalentAilleursAsync(produitId);
+        if (etat is { Equivalent: not null, Justifiee: false })
+        {
+            (equivalentAilleurs, orientationDemandee) = (etat, (produitId, nom));
+            return;
+        }
+        Orienter(produitId, nom);
+    }
+
+    private void PoursuivreAilleurs()
+    {
+        if (orientationDemandee is not { } od) return;
+        (equivalentAilleurs, orientationDemandee) = (null, null);
+        Orienter(od.Id, od.Nom);
+    }
+
+    private void GarderEquivalent() => (equivalentAilleurs, orientationDemandee) = (null, null);
+
     // « panier=1 » : la vente en cours est mise en attente en quittant la Caisse (QuitterAsync) ; l'écran Réseau propose d'y revenir (2026-12-01)
     private void Orienter(long produitId, string nom) =>
         Nav.NavigateTo($"reseau?produitId={produitId}&nom={Uri.EscapeDataString(nom)}&orientation=1{(lignes.Any(l => l.Quantite > 0) ? "&panier=1" : "")}");
@@ -1991,10 +2066,18 @@
     private long? derniereMiseEnAttente, venteMiseDeCoteEnPartant;
     private string? messageRetour;
 
-    /// <summary>Saisie dans un champ de la caisse (frappe ou douchette) : le message de reprise part seul ; rien à faire s'il n'est pas affiché.</summary>
-    private EventCallback<ChangeEventArgs> FermerRetourALaSaisie => messageRetour is null
+    /// <summary>Saisie dans un champ de la caisse (frappe ou douchette) : le message de reprise part seul ; rien à faire s'il n'est pas affiché.
+    /// Exception (décision du titulaire du 2026-12-01) : la consigne « en doute » (<see cref="MessagePanierEnDouteRendu"/>) ne se ferme qu'avec
+    /// le ✕, ou quand le panier est vidé ou sa clé renouvelée (<see cref="OublierConsigneEnDoute"/>).</summary>
+    private EventCallback<ChangeEventArgs> FermerRetourALaSaisie => messageRetour is null || messageRetour == MessagePanierEnDouteRendu
         ? default
         : EventCallback.Factory.Create<ChangeEventArgs>(this, () => messageRetour = null);
+
+    /// <summary>Panier vidé ou clé d'encaissement renouvelée : la consigne « en doute » ne vaut plus (autre vente) ; les autres messages restent.</summary>
+    private void OublierConsigneEnDoute()
+    {
+        if (messageRetour == MessagePanierEnDouteRendu) messageRetour = null;
+    }
     /// <summary>Lot 7 : demandes de patients et produits dus redevenus disponibles (lu à l'ouverture de la Caisse, puis toutes les 5 minutes).</summary>
     private AlertesDisponibiliteDto? alertesDispo;
 
@@ -3508,7 +3591,39 @@
         AvecOrdonnance ? RemiseEnvoyee : null, AvecOrdonnance ? null : RemiseEnvoyee,
         MotifSansVoletCode: FactureChifaEnAttente ? motifSansVolet : null,
         MotifSansVoletTexte: FactureChifaEnAttente && motifSansVolet == "autre" ? texteSansVolet?.Trim() : null,
-        MontantAvoir: modePaiement == "credit" ? 0 : AvoirUtilise, RepriseAttenteId: repriseAttenteId);
+        MontantAvoir: modePaiement == "credit" ? 0 : AvoirUtilise,
+        Majoration10: tiersPayant && majorationDix && apercu?.MajorationChifa?.Montant10 is not null,
+        SaisieChifaParId: SaisieChifaVisible ? saisieChifaParId : null, RepriseAttenteId: repriseAttenteId);
+
+    // ---- « Saisie dans Chifa par » (lot A, 2026-12-01) : vide = le vendeur ; liste des employés actifs chargée une fois ----
+    private long? saisieChifaParId;
+    private List<EmployeChoixDto> employesChifa = [];
+    private bool employesChifaCharges;
+    // Facture déjà dans Chifa (volet scanné ou n° saisi) ; sans n°, l'employé est choisi au rattachement du volet
+    private bool SaisieChifaVisible => volet is not null || (FactureeChifaEnvoyee && !FactureChifaEnAttente);
+
+    private async Task ChargerEmployesChifaAsync()
+    {
+        if (employesChifaCharges || !SaisieChifaVisible) return;
+        employesChifaCharges = true;
+        var (liste, e) = await Api.EmployesChifaAsync();
+        if (e is null) employesChifa = liste; else employesChifaCharges = false;   // nouvel essai au prochain calcul
+    }
+
+    // ---- Majoration Chifa 10 % au choix du vendeur (script 203) : proposée seulement quand le serveur la dit possible ----
+    private bool majorationDix;
+
+    private async Task ChoisirMajorationDixAsync(ChangeEventArgs e)
+    {
+        majorationDix = e.Value is true;
+        await RecalculerAsync();
+    }
+
+    private async Task FactureeChifaChangeeAsync()
+    {
+        await ChargerMotifsSansVoletAsync();
+        await RecalculerAsync();   // majoration et FAE Chifa : seulement pour une vente facturée par Chifa
+    }
 
     // ---- Vente Chifa sans volet (script 089) : case « facturée par Chifa » et n° de facture Chifa ----
     private bool factureeChifa;
@@ -3560,12 +3675,17 @@
     private async Task RecalculerAsync()
     {
         remiseNonCalculee = false;
+        await ChargerEmployesChifaAsync();
         var numero = ++requeteCalcul;
         if (!lignes.Any(l => l.Envoyee))
         {
             (apercu, erreurCalcul) = (null, null);
             Afficheur.Accueil();
-            if (lignes.Count == 0) (cleEncaissement, cleEnDoute) = (Guid.NewGuid(), false);   // panier vidé : le prochain panier est une autre vente
+            if (lignes.Count == 0)
+            {
+                (cleEncaissement, cleEnDoute) = (Guid.NewGuid(), false);   // panier vidé : le prochain panier est une autre vente
+                OublierConsigneEnDoute();
+            }
             return;
         }
         var (resultat, err) = await Api.CalculerVenteAsync(Commande("especes"));
@@ -4231,6 +4351,7 @@
         repriseAttenteId = null;   // panier vidé après un encaissement ou une mise en attente : plus de vente reprise ouverte
         cleEncaissement = Guid.NewGuid();
         cleEnDoute = false;
+        OublierConsigneEnDoute();
         (cleAttente, empreinteAttente) = (null, null);   // revue n° 17 : le panier suivant aura sa propre clé de mise en attente
         focaliserScan = true;   // le curseur ne reste jamais dans « Montant reçu » : le scan du client suivant va dans la recherche
         (apercu, erreur, montantRecu, remisePct, remiseAdditionnee) = (null, null, null, 0, false);
@@ -4244,6 +4365,8 @@
         (datePrescription, erreurScan, taux, organismeId) = (DateOnly.FromDateTime(DateTime.Today), null, TauxParDefaut, OrganismeParDefaut);
         (volet, voletBrut, codesAAssocier, choixChifa) = (null, null, [], []);
         (factureeChifa, numeroFactureChifa, patientExistant, alerterChifa) = (false, null, null, false);
+        majorationDix = false;
+        saisieChifaParId = null;   // « Saisie dans Chifa par » : revient au vendeur pour la vente suivante
         (motifSansVolet, texteSansVolet) = (null, null);
         (utiliserAvoir, montantAvoirSaisi, soldeAvoirPatient, avoirPatientId) = (false, null, 0, null);
         accordBlocage.Effacer();

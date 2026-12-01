@@ -223,6 +223,7 @@ Décision du titulaire (2026-11-16, « ok proposition familles ») : `parametre_
 | `destinataire_notification` | jamais | id | - | - | Coordonnées personnelles |
 | `facture_compteur` | jamais | type, annee | - | - | Compteur local |
 | `historique_chifa` | jamais | id | - | - | Reprise : nom et n° d'assuré en clair |
+| `nomenclature_cnas` | jamais | code | - | - | Liste des médicaments de la CNAS et indicateurs de majoration validés dans l'officine, script 203 |
 | `import_catalogue_grossiste` | jamais | id | - | - | Journal d'import local |
 | `integrite_essai` | jamais | id | - | - | Table d'essai interne |
 | `medecin` | jamais | id | - | - | Coordonnées des prescripteurs : aucun usage central identifié |

@@ -19,11 +19,30 @@ public sealed record VenteChifaDto(long Id, string Numero, DateTime Date, string
     decimal Total, decimal PartOrganisme, string? FactureChifa,
     DateOnly? DateSoins, long? CentrePayeurId, string? CentrePayeur, long? SaisiParId, string? SaisiPar,
     string? MajorationType, string? Majoration, decimal MajorationMontant,
-    DateTime? ExclueLe, string? ExcluePar, string? Exclusion, long? CentreHabituelId)
+    DateTime? ExclueLe, string? ExcluePar, string? Exclusion, long? CentreHabituelId, decimal Fae = 0, bool MajorationCalculee = false)
 {
-    /// <summary>Part organisme facturée : part de la caisse plus la majoration (D-3).</summary>
-    public decimal PartOrganismeTotale => PartOrganisme + MajorationMontant;
+    /// <summary>Part organisme facturée : part de la caisse plus la majoration (D-3) et le FAE (script 203).</summary>
+    public decimal PartOrganismeTotale => PartOrganisme + MajorationMontant + Fae;
 }
+
+/// <summary>Code de la nomenclature CNAS et ses indicateurs de majoration (script 203, Administration › Nomenclature CNAS et majoration).</summary>
+public sealed record CodeCnasDto(string Code, string Nom, string? Dosage, string? Conditionnement, string? Forme, string? Dci, string? NumEnregistrement,
+    string Niveau, string? Pays, long? ProduitId, string? Produit, string? StatutDeduit, bool Majorable20, bool Exclu10, bool AValider,
+    string? ValidePar, DateTime? ValideLe, string? Laboratoire = null, bool LienIncertain = false, string? Candidats = null);
+
+/// <summary>Liste paginée des codes CNAS et compteurs (codes, à valider, majorables, produits remboursables sans code CNAS, liens incertains).</summary>
+public sealed record NomenclatureCnasDto(PageDto<CodeCnasDto> Page, int Codes, int AValider, int Majorables, int ProduitsSansCode, int LiensIncertains = 0);
+
+/// <summary>
+/// Validation groupée (titulaire) : filtre courant (recherche, état, laboratoire), codes de la page (null : tout le filtre), majorable 20 %
+/// oui ou non ; Confirmer faux : nombre de codes touchés seulement.
+/// </summary>
+public sealed record LotCodesCnasRequete(string? Recherche, string? Etat, string? Laboratoire, IReadOnlyList<string>? Codes, bool Majorable20, bool Confirmer);
+/// <summary>Codes touchés par une validation groupée (liens incertains exclus).</summary>
+public sealed record LotCodesCnasDto(int Nombre);
+
+/// <summary>Indicateurs choisis par le titulaire pour un code CNAS.</summary>
+public sealed record IndicateursCnasSaisie(bool Majorable20, bool Exclu10);
 
 /// <summary>Employé proposé pour « saisi dans Chifa par ».</summary>
 public sealed record EmployeChoixDto(long Id, string Nom);

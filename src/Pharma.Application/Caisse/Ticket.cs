@@ -51,7 +51,16 @@ public sealed record TicketVente(
     decimal MontantBrut, decimal Remise, decimal PartOrganisme, decimal PartPatient, string? Mode,
     string? Pharmacie, string? Adresse, string? Telephone, string? Nif, IReadOnlyList<string>? Retours = null, decimal DonPartiel = 0,
     decimal EcartChifa = 0, string? Client = null, decimal MajorationChifa = 0, decimal PayeParAvoir = 0,
-    IReadOnlyList<string>? Garde = null);
+    IReadOnlyList<string>? Garde = null, decimal FaeChifa = 0, string? MajorationLibelle = null)
+{
+    /// <summary>
+    /// Vignettes à coller (lot A, 2026-12-01) : vente CNAS ou CASNOS, boîtes des lignes produit à part organisme (une prestation, TauxTva
+    /// renseigné, n'en a pas) ; 0 pour les autres ventes.
+    /// </summary>
+    public int Vignettes => Pharma.Domain.Ventes.VignettesVente.Concerne(Organisme)
+        ? Pharma.Domain.Ventes.VignettesVente.Nombre(Lignes.Select(l => (l.Quantite, l.PartOrganisme, l.TauxTva is not null)))
+        : 0;
+}
 
 /// <summary>
 /// Ticket en PDF (2026-11-15) : montré à l'écran quand l'imprimante de tickets du poste enregistre un fichier (Microsoft Print to PDF…)

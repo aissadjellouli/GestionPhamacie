@@ -1077,6 +1077,12 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(CascadeReseauDto?, string?)> CascadeReseauAsync(long produitId, int quantite, string? lieuType, string? lieu, Guid? precedente) =>
         GetAsync<CascadeReseauDto?>("api/reseau/cascade?" + Requete(("produitId", produitId), ("quantite", quantite), ("lieuType", lieuType), ("lieu", lieu),
             ("precedente", precedente)), null);
+    // Script 202 : équivalent en stock vendable d'un produit en rupture (au clic sur « Disponible ailleurs »), puis raison du vendeur ; sans le
+    // droit « caisse.chercher_malgre_equivalent », le serveur refuse en proposant « Faire autoriser » (code d'un responsable, rejoué ici)
+    public Task<(EquivalentAilleursDto?, string?)> EquivalentAilleursAsync(long produitId) =>
+        GetAsync<EquivalentAilleursDto?>($"api/reseau/equivalent?produitId={produitId}", null);
+    public Task<(JustificationAilleursDto?, string?)> JustifierAilleursAsync(JustificationAilleursRequete r) =>
+        PostAsync<JustificationAilleursRequete, JustificationAilleursDto>("api/reseau/equivalent/justification", r);
     public Task<(List<LieuReferentielDto>, string?)> LieuxReseauAsync(string texte) =>
         GetAsync<List<LieuReferentielDto>>($"api/reseau/lieux?texte={Uri.EscapeDataString(texte)}", []);
 
@@ -1600,6 +1606,13 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public async Task<string?> EnregistrerCentrePayeurAsync(long? id, CentrePayeurSaisie s) => id is { } i
         ? (await EnvoyerCorpsAsync<CentrePayeurSaisie, CentrePayeurDto>(HttpMethod.Put, $"api/centres-payeurs/{i}", s)).Item2
         : (await PostAsync<CentrePayeurSaisie, CentrePayeurDto>("api/centres-payeurs", s)).Item2;
+    // Nomenclature CNAS et indicateurs de majoration (script 203, titulaire)
+    public Task<(NomenclatureCnasDto?, string?)> NomenclatureCnasAsync(string? q, string etat, string? laboratoire, int page, int taille) =>
+        GetAsync<NomenclatureCnasDto?>($"api/chifa/nomenclature-cnas?page={page}&taille={taille}&" + Requete(("q", q), ("etat", etat), ("laboratoire", laboratoire)), null);
+    public Task<(LotCodesCnasDto?, string?)> LotCodesCnasAsync(LotCodesCnasRequete r) =>
+        PostAsync<LotCodesCnasRequete, LotCodesCnasDto>("api/chifa/nomenclature-cnas/lot", r);
+    public Task<(CodeCnasDto?, string?)> ModifierCodeCnasAsync(string code, IndicateursCnasSaisie s) =>
+        EnvoyerCorpsAsync<IndicateursCnasSaisie, CodeCnasDto>(HttpMethod.Put, $"api/chifa/nomenclature-cnas/{Uri.EscapeDataString(code)}", s);
     public Task<(PageDto<VenteChifaDto>?, string?)> VentesChifaAsync(string? q, long? centrePayeurId, string exclues, int page, int taille) =>
         GetAsync<PageDto<VenteChifaDto>?>($"api/chifa/ventes?page={page}&taille={taille}&" + Requete(("q", q), ("centrePayeurId", centrePayeurId), ("exclues", exclues)), null);
     public Task<(VenteChifaDto?, string?)> VenteChifaAsync(long id) => GetAsync<VenteChifaDto?>($"api/chifa/ventes/{id}", null);
