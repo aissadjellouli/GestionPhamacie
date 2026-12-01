@@ -39,6 +39,46 @@
     ]
   },
   {
+    "Name": "API + Poste + Central + Vitrine (essai)",
+    "Projects": [
+      {
+        "Path": "src\\Pharma.Api\\Pharma.Api.csproj",
+        "Action": "Start",
+        "DebugTarget": "Pharma.Api"
+      },
+      {
+        "Path": "src\\Pharma.Cloud.Api\\Pharma.Cloud.Api.csproj",
+        "Action": "Start",
+        "DebugTarget": "Pharma.Cloud.Api"
+      },
+      {
+        "Path": "src\\Pharma.Cloud.Web\\Pharma.Cloud.Web.csproj",
+        "Action": "Start",
+        "DebugTarget": "Pharma.Cloud.Web"
+      },
+      {
+        "Path": "src\\Pharma.Desktop\\Pharma.Desktop.csproj",
+        "Action": "Start",
+        "DebugTarget": "Pharma.Desktop"
+      },
+      {
+        "Path": "src\\Pharma.Vitrine\\Pharma.Vitrine.csproj",
+        "Action": "Start",
+        "DebugTarget": "Vitrine (essai)"
+      }
+    ]
+  },
+  {
+    "Name": "Vitrine (essai)",
+    "Projects": [
+      {
+        "Path": "src\\Pharma.Vitrine\\Pharma.Vitrine.csproj",
+        "Action": "Start",
+        "DebugTarget": "Vitrine (essai)"
+      }
+    ]
+  },
+  {
     "Name": "Central + Écrans",
     "Projects": [
       {

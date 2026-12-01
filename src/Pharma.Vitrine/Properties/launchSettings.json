@@ -6,7 +6,27 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       },
-      "applicationUrl": "https://localhost:53930;http://localhost:53931"
+      "applicationUrl": "http://localhost:5096"
+    },
+    "Vitrine (essai)": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "",
+      "applicationUrl": "http://localhost:5196",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Vitrine__Ouverte": "true",
+        "Vitrine__Dossier": "C:\\MesAtlassian\\demo-tracodex\\outils\\vitrine-p1\\donnees",
+        "Vitrine__Public__Port": "5196",
+        "Vitrine__Ingestion__Port": "5197",
+        "Vitrine__ClesPubliques__0__Cle": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExMUhhb+s6dttqmja61SdQu36GrAeWKK1+zgxb3zFmA4339uHRj6qdWBnoA5l1IFL8GwQqO5HCtOi0sFJ7eTtRA==",
+        "Vitrine__ClesPubliques__0__Role": "principale",
+        "Vitrine__Limites__ReferentielParHeure": "5000",
+        "Vitrine__Limites__ParMinute": "5000",
+        "Vitrine__Limites__ParJour": "50000",
+        "Vitrine__Limites__GlobalParMinute": "50000",
+        "Journaux__Dossier": "C:\\MesAtlassian\\demo-tracodex\\outils\\vitrine-p1\\journaux"
+      }
     }
   }
 }
