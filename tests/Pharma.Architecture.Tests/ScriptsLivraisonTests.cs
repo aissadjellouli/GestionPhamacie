@@ -26,6 +26,7 @@ public class ScriptsLivraisonTests
         @"mep\proteger_livraison.ps1",
         @"mep\signer_livraison.ps1",
         @"mep\verifier_vitrine.ps1",
+        @"mep\installer_vitrine_service.ps1",
         @"mep\NettoyageSql.cs",
         @"paquet\autoriser_poste.cmd",
         @"paquet\demarrer.cmd",

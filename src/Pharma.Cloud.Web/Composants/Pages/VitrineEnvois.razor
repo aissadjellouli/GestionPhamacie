@@ -16,9 +16,9 @@
             <a class="btn btn-contour" href="vitrine">Tracodex Qarib</a>
         </div>
     </div>
-    @if (Valeur("alerte_envoi") is true)
+    @if (Valeur("alerte_envoi") is true || AlerteMuette)
     {
-        <div class="erreur" role="alert">Alerte : le dernier essai a échoué et aucun envoi n'a abouti depuis plus de 30 minutes.</div>
+        <div class="erreur" role="alert">Alerte : @(AlerteMuette ? "le service de publication du serveur central ne donne plus signe de vie" : "le dernier essai a échoué") et aucun envoi n'a abouti depuis plus de 30 minutes. Dernier envoi réussi : @Rubriques.Afficher("dernier_succes_le", Valeur("dernier_succes_le")).</div>
     }
     <section class="panneau" aria-labelledby="t-publication">
         <h2 id="t-publication">Publication : @(Valeur("active") is true ? "ouverte" : "coupée")</h2>
@@ -91,6 +91,11 @@
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
     private TableEcran Etat { get; set; } = TableEcran.Vide;
+    private TableEcran AlertePublication { get; set; } = TableEcran.Vide;
+
+    // Script 088 : l'API centrale ne donne plus signe de vie alors que sa publication était réglée
+    private bool AlerteMuette => AlertePublication.Lignes.Count > 0 && AlertePublication.Valeur(AlertePublication.Lignes[0], "alerte") is true
+        && AlertePublication.Valeur(AlertePublication.Lignes[0], "cause") as string == "arret";
 
     private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
 
@@ -111,6 +116,7 @@
     {
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         Etat = await Depot.VitrineEtatAsync(jeton, Contexte.RequestAborted);
+        AlertePublication = await Depot.VitrineAlerteAsync(jeton, Contexte.RequestAborted);
         Table = await Depot.VitrineEnvoisAsync(jeton, PageCourante, TaillePage, Contexte.RequestAborted);
     }
 }

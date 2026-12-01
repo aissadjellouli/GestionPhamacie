@@ -21,7 +21,7 @@
         <p class="detail">
             @if (Actif)
             {
-                <text>Les officines publiées partent à la vitrine (calcul toutes les 5 minutes, envoi si changement). Ouvert le @Rubriques.Afficher("active_le", Valeur("active_le")) par @(Valeur("active_par") ?? "—").</text>
+                <text>Les officines publiées partent à la vitrine (recalcul dès qu'une officine change son accord, sa fiche ou ses horaires, sinon toutes les 5 minutes ; envoi si changement). Ouvert le @Rubriques.Afficher("active_le", Valeur("active_le")) par @(Valeur("active_par") ?? "—").</text>
             }
             else
             {
@@ -67,6 +67,9 @@
                       Libelle="Dernier envoi" Valeur="@(Valeur("dernier_numero") is long n ? $"n° {n}" : "aucun")" Petite="true"
                       Note="@(Valeur("dernier_numero") is null ? "rien envoyé" : $"{VitrineLibelles.LibelleResultat(Valeur("dernier_resultat") as string)} · {Rubriques.Afficher("dernier_genere_le", Valeur("dernier_genere_le"))}")"
                       Urgent="@(Valeur("alerte_envoi") is true)" />
+        <TuileTableau Lien="@(new LienTuile("vitrine/envois", "Ouvre le journal des envois : résultat de chaque essai, dernier envoi réussi"))"
+                      Libelle="Publication" Valeur="@(Alerte ? "En alerte" : "Normale")" Petite="true" Urgent="@Alerte"
+                      Note="@NoteAlerte" />
         <TuileTableau Lien="@(new LienTuile("vitrine/envois", "Ouvre le journal des envois : nombre d'officines et de gardes de chacun"))"
                       Libelle="Gardes envoyées" Valeur="@Nombre(Valeur("dernier_nb_gardes") as int?)" Note="dans le dernier envoi" />
         <TuileTableau Lien="@(new LienTuile("vitrine/feries", "Ouvre les jours fériés de l'année"))"
@@ -100,6 +103,22 @@
     private TableEcran Cles { get; set; } = TableEcran.Vide;
     private TableEcran Diffusion { get; set; } = TableEcran.Vide;
     private TableEcran Mentions { get; set; } = TableEcran.Vide;
+    private TableEcran AlertePublication { get; set; } = TableEcran.Vide;
+
+    // Script 088 : alerte si l'interrupteur est ouvert et qu'aucun envoi n'a abouti depuis 30 minutes (dernier essai en échec, ou service muet)
+    private bool Alerte => AlertePublication.Lignes.Count > 0 && AlertePublication.Valeur(AlertePublication.Lignes[0], "alerte") is true;
+
+    private string NoteAlerte
+    {
+        get
+        {
+            if (AlertePublication.Lignes.Count == 0) return "script 088 non passé";
+            var succes = Rubriques.Afficher("dernier_succes_le", AlertePublication.Valeur(AlertePublication.Lignes[0], "dernier_succes_le"));
+            var dernier = succes == "—" ? "aucun envoi réussi" : $"dernier envoi réussi : {succes}";
+            if (!Alerte) return Actif ? dernier : "interrupteur coupé · " + dernier;
+            return (AlertePublication.Valeur(AlertePublication.Lignes[0], "cause") as string == "arret" ? "service de publication muet · " : "dernier essai en échec · ") + dernier;
+        }
+    }
 
     private int MentionsRenseignees => Mentions.Lignes.Count == 0 ? 0 : new[] { "ed_raison_sociale", "ed_forme_juridique", "ed_adresse", "ed_rc", "ed_nif", "ed_directeur", "ed_telephone", "ed_courriel",
         "heb_nom", "heb_adresse", "heb_telephone", "droits_adresse", "droits_courriel", "journal_proxy_jours" }.Count(c => Mentions.Valeur(Mentions.Lignes[0], c) is not null);
@@ -127,5 +146,6 @@
         Cles = await Depot.VitrineClesAsync(jeton, ct);
         Diffusion = await Depot.VitrineDiffusionAsync(jeton, ct);
         Mentions = await Depot.VitrineMentionsAsync(jeton, ct);
+        AlertePublication = await Depot.VitrineAlerteAsync(jeton, ct);
     }
 }

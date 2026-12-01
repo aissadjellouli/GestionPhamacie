@@ -33,6 +33,9 @@ public sealed class OptionsPublicationVitrine
     /// <summary>Envoi « battement » même sans changement (minutes) : 60 (décision Q3).</summary>
     public int BattementMinutes { get; set; } = 60;
 
+    /// <summary>Anti-rebond d'un recalcul demandé par un lot de synchronisation (accord, retrait, fiche, horaires) : au plus un calcul toutes les N secondes (20).</summary>
+    public int AntiRebondSecondes { get; set; } = 20;
+
     /// <summary>Un instantané en attente de reprise plus vieux que cela est abandonné et remplacé par un neuf (la vitrine refuse plus de 2 h).</summary>
     public int AttenteMaxMinutes { get; set; } = 60;
 
@@ -50,6 +53,7 @@ public sealed class OptionsPublicationVitrine
     {
         if (CycleMinutes is < 1 or > 60) throw new InvalidOperationException("Vitrine:Publication:CycleMinutes : de 1 à 60.");
         if (BattementMinutes < CycleMinutes || BattementMinutes > 720) throw new InvalidOperationException("Vitrine:Publication:BattementMinutes : du cycle à 720 minutes.");
+        if (AntiRebondSecondes is < 1 or > 300) throw new InvalidOperationException("Vitrine:Publication:AntiRebondSecondes : de 1 à 300.");
         if (AttenteMaxMinutes is < 5 or > 90) throw new InvalidOperationException("Vitrine:Publication:AttenteMaxMinutes : de 5 à 90 (la vitrine refuse un instantané de plus de 2 h).");
         if (DelaiEnvoiSecondes is < 10 or > 600) throw new InvalidOperationException("Vitrine:Publication:DelaiEnvoiSecondes : de 10 à 600.");
         if (!Active) return;

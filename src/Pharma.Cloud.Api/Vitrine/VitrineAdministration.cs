@@ -10,6 +10,10 @@ namespace Pharma.Cloud.Api.Vitrine;
 ///                                    clé publique « principale » en base et l'affiche (à recopier dans Vitrine:ClesPubliques de la vitrine) ;
 ///   --vitrine-cle enregistrer        enregistre en base la clé publique du fichier existant (reprise après un échec de la base) ;
 ///   --vitrine-cle secours &lt;spki&gt;     enregistre la clé publique de SECOURS (générée hors ligne, base64 SubjectPublicKeyInfo) ;
+///   --vitrine-cle basculer &lt;fichier&gt; --confirmer &lt;id&gt;
+///                                    la clé de SECOURS (fichier PEM de sa clé privée, générée hors du serveur) devient la clé de signature à la
+///                                    place de la principale perdue ou compromise (fichier rechiffré par le mot de passe du central, ancien
+///                                    fichier archivé, jamais sans --confirmer ; voir BasculeCleVitrine) ;
 ///   --vitrine-cle retirer &lt;id&gt;       retire une clé publique (jamais réutilisable) ;
 ///   --vitrine-cle afficher           affiche l'identifiant et la clé publique du fichier ;
 ///   --vitrine-cle certificat [--noms a,b] [--sortie fichier.pfx]
@@ -53,7 +57,7 @@ public static class VitrineAdministration
 
     private static async Task<int> CleAsync(NpgsqlDataSource db, string[] args, string dossierCles, string dossierCentral, Func<string> motDePasse, TextWriter sortie, CancellationToken ct)
     {
-        var action = args.Length > 1 ? args[1] : throw new ArgumentException("Attendu : --vitrine-cle generer|enregistrer|secours <clé>|retirer <id>|afficher|certificat.");
+        var action = args.Length > 1 ? args[1] : throw new ArgumentException("Attendu : --vitrine-cle generer|enregistrer|secours <clé>|basculer <fichier>|retirer <id>|afficher|certificat.");
         switch (action)
         {
             case "generer":
@@ -77,6 +81,13 @@ public static class VitrineAdministration
                     sortie.WriteLine($"Identifiant : {cle.Id}");
                     sortie.WriteLine($"Clé publique (SubjectPublicKeyInfo, base64) : {cle.PubliqueBase64}");
                     return 0;
+                }
+            case "basculer":
+                {
+                    var fichier = args.Length > 2 && !args[2].StartsWith("--", StringComparison.Ordinal) ? args[2]
+                        : throw new ArgumentException("Attendu : --vitrine-cle basculer <fichier de la clé privée de secours (PEM)> [--confirmer <identifiant de la clé principale à remplacer>].");
+                    return await BasculeCleVitrine.ExecuterAsync(db, dossierCles, fichier, Option(args, "--confirmer"), motDePasse(),
+                        Environment.GetEnvironmentVariable(BasculeCleVitrine.VariableMotDePasseSecours), sortie, TimeProvider.System, ct);
                 }
             case "secours":
                 {
@@ -108,7 +119,7 @@ public static class VitrineAdministration
                     return 0;
                 }
             default:
-                throw new ArgumentException("Action inconnue : " + action + ". Attendu : generer, enregistrer, secours, retirer, afficher ou certificat.");
+                throw new ArgumentException("Action inconnue : " + action + ". Attendu : generer, enregistrer, secours, basculer, retirer, afficher ou certificat.");
         }
     }
 

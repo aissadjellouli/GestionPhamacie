@@ -93,6 +93,8 @@ Configuration de démarrage multiple : « API + Poste + Central + Vitrine (dev r
 3. `http://localhost:5096/api/v1/etat` répond `fermee` tant que l'interrupteur est coupé (comportement attendu). Ou
    `scripts\mep\verifier_vitrine.ps1 -EtatAttendu fermee` (voir [scripts-mep.md](scripts-mep.md)).
 
+Un accord, un retrait, une fiche ou des horaires changés au poste de développement arrivent au central par la synchronisation (une fois par période du poste) ; le central refait alors l'image **tout de suite** (signal en mémoire, au plus un calcul toutes les 20 s), sans attendre le cycle de 5 minutes : l'officine apparaît ou disparaît de la vitrine environ 1 seconde après la réception du lot (journal du central : « un lot reçu touche les tables de la vitrine »). Une exclusion de l'éditeur ou la coupure de l'interrupteur suivent encore le cycle de 5 minutes. Alerte de publication (tuile rouge sur l'accueil Tracodex Qarib) : [vitrine-exploitation.md](vitrine-exploitation.md) § 9.7 ; sans les variables `TRACODEX_CENTRAL_SMTP_*` l'API centrale n'envoie pas d'e-mail (la tuile alerte quand même).
+
 ## 7. Voir des officines
 
 1. **Accord des officines** : sur le poste de chaque officine de développement, Administration › Tracodex Qarib : fiche publique,

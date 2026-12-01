@@ -924,6 +924,10 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> VitrineEtatAsync(string empreinteJeton, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_etat($1)", [Texte(empreinteJeton)], ct);
 
+    /// <summary>Alerte de publication (script 088) : interrupteur ouvert et aucun envoi abouti depuis 30 minutes ; cause, dernier envoi réussi (une ligne).</summary>
+    public Task<TableEcran> VitrineAlerteAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_alerte($1)", [Texte(empreinteJeton)], ct);
+
     /// <summary>Nombre d'officines par motif de publication (« publiee » ou le motif du retrait).</summary>
     public Task<TableEcran> VitrineMotifsAsync(string empreinteJeton, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_motifs($1)", [Texte(empreinteJeton)], ct);

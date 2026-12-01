@@ -8,6 +8,11 @@
     <AssemblyName>Pharma.Vitrine</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Service Windows ou unité systemd (sans effet en console et en développement) -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Pharma.Shared\Pharma.Shared.csproj" />
   </ItemGroup>
   <ItemGroup>

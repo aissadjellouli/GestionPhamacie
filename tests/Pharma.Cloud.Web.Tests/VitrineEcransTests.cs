@@ -234,7 +234,7 @@ public class VitrineEcransTests
     {
         var page = Page("Vitrine");
         var tuiles = Regex.Matches(page, @"<TuileTableau\b.*?/>", RegexOptions.Singleline).Select(m => m.Value).ToList();
-        Assert.Equal(12, tuiles.Count);
+        Assert.Equal(13, tuiles.Count);   // dont la tuile « Publication » (alerte de publication, script 088)
         Assert.All(tuiles, t => Assert.Contains("Lien=\"@(new LienTuile(", t));
         var routes = Directory.GetFiles(Racine("src", "Pharma.Cloud.Web", "Composants", "Pages"), "*.razor")
             .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"@page ""([^""]+)""").Select(m => m.Groups[1].Value))
@@ -347,8 +347,8 @@ public class VitrineEcransTests
     {
         var depot = File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Donnees", "DepotEcrans.cs"));
         var appels = Regex.Matches(depot, @"cloud_ecran_vitrine_[a-z_]+").Select(m => m.Value).Distinct().Order().ToList();
-        Assert.Equal(18, appels.Count);   // la publication d'une version de charte n'est pas encore proposée à l'écran ; 2 fonctions de la diffusion (script 084) et 2 des mentions légales (script 085)
-        var sql = Sql("080_vitrine_publique.sql") + Sql("083_vitrine_ecrans_exclusions_cles.sql") + Sql("084_vitrine_diffusion.sql") + Sql("085_vitrine_mentions.sql");
+        Assert.Equal(19, appels.Count);   // la publication d'une version de charte n'est pas encore proposée à l'écran ; 2 fonctions de la diffusion (script 084), 2 des mentions légales (script 085) et l'alerte de publication (script 088)
+        var sql = Sql("080_vitrine_publique.sql") + Sql("083_vitrine_ecrans_exclusions_cles.sql") + Sql("084_vitrine_diffusion.sql") + Sql("085_vitrine_mentions.sql") + Sql("088_vitrine_alerte_cle_secours.sql");
         foreach (var f in appels)
         {
             Assert.Matches(@"FUNCTION " + f + @"\(", sql);

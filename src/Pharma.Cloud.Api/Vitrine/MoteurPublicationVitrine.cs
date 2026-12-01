@@ -47,6 +47,7 @@ public sealed class MoteurPublicationVitrine(IDepotVitrine depot, IClientVitrine
 
     private EnAttente? attente;
     private DateTimeOffset prochainCycle = DateTimeOffset.MinValue;
+    private DateTimeOffset dernierCalcul = DateTimeOffset.MinValue;   // début du dernier calcul de l'instantané (anti-rebond)
     private DateTimeOffset prochaineReprise = DateTimeOffset.MinValue;
     private string? empreinteTraitee;            // dernière empreinte de changement envoyée avec succès ou refusée (4xx)
     private DateTimeOffset? derniereIssue;       // moment de ce dernier succès ou refus
@@ -54,6 +55,17 @@ public sealed class MoteurPublicationVitrine(IDepotVitrine depot, IClientVitrine
 
     /// <summary>Dernier résultat de passage notable (lecture pour la console et les tests).</summary>
     public ResultatPassage? Dernier { get; private set; }
+
+    /// <summary>
+    /// Un lot reçu a changé ce que publie la vitrine : le prochain passage recalcule l'instantané tout de suite, sans attendre le cycle, mais
+    /// jamais moins de <see cref="OptionsPublicationVitrine.AntiRebondSecondes"/> secondes après le dernier calcul. L'empreinte de changement décide encore de l'envoi.
+    /// À appeler depuis le fil du service (celui qui appelle <see cref="PasserAsync"/>).
+    /// </summary>
+    public void Reveiller()
+    {
+        var plusTot = dernierCalcul + TimeSpan.FromSeconds(options.AntiRebondSecondes);
+        if (prochainCycle > plusTot) prochainCycle = plusTot;
+    }
 
     public static TimeSpan DelaiReprise(int essaisFaits) =>
         essaisFaits >= 1 && essaisFaits <= OptionsPublicationVitrine.Reprises.Length ? OptionsPublicationVitrine.Reprises[essaisFaits - 1] : TimeSpan.Zero;
@@ -94,6 +106,7 @@ public sealed class MoteurPublicationVitrine(IDepotVitrine depot, IClientVitrine
         // 2. Cycle de 5 minutes
         if (maintenant < prochainCycle) return Noter(new ResultatPassage(ActionPublication.Attente));
         prochainCycle = maintenant + TimeSpan.FromMinutes(options.CycleMinutes);
+        dernierCalcul = maintenant;
 
         var signature = cle();   // clé gardée en mémoire par l'appelant (chargée une fois), jamais libérée ici
         if (signature is null)

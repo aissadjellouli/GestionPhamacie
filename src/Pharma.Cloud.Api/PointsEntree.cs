@@ -105,6 +105,9 @@ public static class PointsEntree
                     desc = await depot.DescendantsAsync(appelant.Officine, vd, ct);
                 if (statut is StatutsLot.Trou)
                     return AccuseConflit(new AccuseLotDto(e.Epoque, e.NumeroLot, statut, dernier, desc));
+                // Accord, retrait, fiche ou horaires de la vitrine : la publication refait l'image tout de suite (anti-rebond dans le moteur)
+                if (statut is StatutsLot.Accepte && Vitrine.SignalPublicationVitrine.Concerne(c.Lot!.Lignes.Select(l => l.Table)))
+                    ctx.RequestServices.GetService<Vitrine.SignalPublicationVitrine>()?.Demander();
                 log.LogInformation("Officine {Officine} : lot {Epoque}/{Numero} {Statut} ({Lignes} lignes)", appelant.Officine, e.Epoque, e.NumeroLot, statut, e.NombreLignes);
                 return Results.Ok(new AccuseLotDto(e.Epoque, e.NumeroLot, statut, dernier, desc));
             }

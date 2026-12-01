@@ -1,3 +1,4 @@
+using Pharma.Cloud.Api.Depart;
 using System.Security.Cryptography;
 using Npgsql;
 
@@ -13,7 +14,8 @@ namespace Pharma.Cloud.Api.Vitrine;
 /// un message d'erreur au démarrage, sans empêcher l'API centrale de servir les officines.
 /// </summary>
 public sealed class PublicationVitrine(OptionsPublicationVitrine options, IDepotVitrine depot, Func<IClientVitrine> fabriqueClient,
-    Func<CleSignatureVitrine?> chargerCle, TimeProvider temps, ILogger<PublicationVitrine> journal) : BackgroundService
+    Func<CleSignatureVitrine?> chargerCle, TimeProvider temps, ILogger<PublicationVitrine> journal, SignalPublicationVitrine? signal = null,
+    Func<IEnvoiCourriel?>? courriel = null) : BackgroundService
 {
     public static readonly TimeSpan Pas = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan IntervallePurge = TimeSpan.FromHours(24);
@@ -31,12 +33,15 @@ public sealed class PublicationVitrine(OptionsPublicationVitrine options, IDepot
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await Task.Yield();   // le démarrage de l'hôte n'attend pas la publication
+        var surveillance = new SurveillancePublication(depot, courriel ?? (() => null), temps, journal);
         if (!options.Active)
         {
+            await surveillance.PasserAsync(adresseReglee: false, force: true, stoppingToken);   // publication non réglée : l'alerte « arret » ne s'applique pas
             journal.LogInformation("Publication Tracodex Qarib inactive : {Section}:Adresse non renseignée (aucun envoi vers la vitrine)", OptionsPublicationVitrine.Section);
             return;
         }
         IClientVitrine client;
+        await surveillance.PasserAsync(adresseReglee: true, force: true, stoppingToken);   // adresse réglée : si le service ne démarre pas, l'alerte « arret » s'applique
         try
         {
             options.Verifier();
@@ -57,7 +62,13 @@ public sealed class PublicationVitrine(OptionsPublicationVitrine options, IDepot
             {
                 try
                 {
+                    if (signal?.Consommer() == true)
+                    {
+                        journal.LogInformation("Vitrine : un lot reçu touche les tables de la vitrine, recalcul de l'instantané sans attendre le cycle");
+                        moteur.Reveiller();
+                    }
                     await moteur.PasserAsync(stoppingToken);
+                    await surveillance.PasserAsync(adresseReglee: true, force: false, stoppingToken);
                     prochainePurge = await PurgerSiBesoinAsync(prochainePurge, stoppingToken);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
@@ -65,7 +76,8 @@ public sealed class PublicationVitrine(OptionsPublicationVitrine options, IDepot
                     // Ne devrait pas arriver (le moteur rattrape les pannes connues) : un passage raté ne tue jamais le service
                     journal.LogError("Publication Tracodex Qarib : passage en erreur inattendue ({Type}), reprise au passage suivant", e.GetType().Name);
                 }
-                await Task.Delay(PasDuService, temps, stoppingToken);
+                if (signal is null) await Task.Delay(PasDuService, temps, stoppingToken);
+                else await signal.AttendreAsync(PasDuService, temps, stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

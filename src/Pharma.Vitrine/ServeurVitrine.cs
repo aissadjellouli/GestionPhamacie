@@ -34,10 +34,16 @@ public static class ServeurVitrine
     internal const string CanalIngestion = "ingestion";
     internal const string CanalPublic = "public";
     private const long CorpsPublicMax = 1024;
+    /// <summary>Nom du service Windows (installé par scripts\mep\installer_vitrine_service.ps1).</summary>
+    public const string NomService = "Tracodex Qarib";
 
     public static async Task<int> LancerAsync(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        // Service Windows (« Tracodex Qarib ») ou unité systemd : sans effet en console, en développement et dans les tests
+        // (UseWindowsService n'agit que lancé par le gestionnaire de services Windows, UseSystemd que lancé par systemd).
+        builder.Host.UseWindowsService(o => o.ServiceName = NomService);
+        builder.Host.UseSystemd();
         var options = builder.Configuration.GetSection(OptionsVitrine.Section).Get<OptionsVitrine>() ?? new OptionsVitrine();
         var optionsJournal = Pharma.Shared.Journalisation.OptionsJournalFichier.Lire(cle => builder.Configuration["Journaux:" + cle], "vitrine-");
         builder.Services.AddSingleton<ILoggerProvider>(_ => new Pharma.Shared.Journalisation.JournalFichierProvider(optionsJournal));

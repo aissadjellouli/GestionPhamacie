@@ -728,6 +728,7 @@
     <File Path="scripts/mep/migrer-secrets-serveur.ps1" />
     <File Path="scripts/mep/passer-api-compte-service.ps1" />
     <File Path="scripts/mep/verifier_vitrine.ps1" />
+    <File Path="scripts/mep/installer_vitrine_service.ps1" />
     <File Path="scripts/mep/obfusquer_livraison.ps1" />
     <File Path="scripts/mep/proteger_livraison.ps1" />
     <File Path="scripts/mep/signer_livraison.ps1" />
