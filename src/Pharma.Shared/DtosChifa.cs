@@ -127,7 +127,8 @@ public sealed record LigneFactureChifaOfficineDto(int Rang, string CodeCnas, str
 public sealed record FicheFactureChifaOfficineDto(FactureChifaOfficineDto Facture, IReadOnlyList<LigneFactureChifaOfficineDto> Lignes);
 
 /// <summary>Contrôle avant signature (caisse, tiers payant CNAS ou CASNOS) : lignes du panier (une par lot servi).</summary>
-public sealed record LigneControleChifaDto(long ProduitId, int Quantite, decimal Prix);
+/// <summary>PrixChifa : prix du volet Chifa pour ce produit (null : ligne hors volet) ; l'écart se mesure alors au prix Chifa.</summary>
+public sealed record LigneControleChifaDto(long ProduitId, int Quantite, decimal Prix, decimal? PrixChifa = null);
 public sealed record ControleChifaRequete(IReadOnlyList<LigneControleChifaDto> Lignes);
 
 /// <summary>Différence relevée : Rouge = à corriger avant de signer dans CHIFA-Officine ; sinon information.</summary>

@@ -61,6 +61,18 @@ public class ControleAvantSignatureChifaTests
     }
 
     [Fact]
+    public void Ligne_de_volet_comparee_au_prix_Chifa_SHP_compris()
+    {
+        // Volet à 102,50 (SHP compris) sur un tarif 100 : vendue 102,50, aucune note ; 104 : au-dessus du prix Chifa, jamais « au-dessus du tarif »
+        Assert.Empty(Seul(new LigneControleChifa(1, 1, 102.50m, 102.50m), P(1) with { Shp = 2.50m }).Differences);
+        var d = Assert.Single(Seul(new LigneControleChifa(1, 1, 104m, 102.50m), P(1) with { Shp = 2.50m }).Differences);
+        Assert.Equal((ControleAvantSignatureChifa.AuDessusPrixChifa, false), (d.Code, d.Rouge));
+        Assert.Contains("prix Chifa du volet", d.Texte);
+        // Prix Chifa au-dessus du tarif (volet plus cher que notre tarif) : pas d'écart si on vend au prix Chifa
+        Assert.Empty(Seul(new LigneControleChifa(1, 1, 130m, 130m), P(1)).Differences);
+    }
+
+    [Fact]
     public void Lignes_d_un_meme_produit_regroupees_dans_l_ordre_du_panier_produit_inconnu_en_rouge()
     {
         var produits = new Dictionary<long, ProduitControleChifa> { [1] = P(1, stock: 4), [2] = P(2) };

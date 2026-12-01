@@ -177,6 +177,8 @@ public sealed class LecteurCopieStockChifa(string? chemin, ILogger<LecteurCopieS
         }
     }
 
+    // Appelée seulement après la garde OperatingSystem.IsWindows() de LireFichier (fournisseur Access, Windows uniquement)
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static (IReadOnlyList<FactureSignee> Factures, int Ignorees, int Doublons) Lire(OleDbConnection cx, ILogger? logger)
     {
         VerifierStructure(cx);

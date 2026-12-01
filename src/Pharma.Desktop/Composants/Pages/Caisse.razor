@@ -1705,8 +1705,12 @@
     private void LancerControleChifa()
     {
         var (numero, calcul) = (++requeteControle, requeteCalcul);
+        // Prix Chifa du volet par produit (lignes associées à un produit) : l'écart d'une ligne de volet se mesure au prix Chifa, comme la note
+        var prixVolet = volet?.Lignes.Where(v => v.ProduitId is not null).GroupBy(v => v.ProduitId!.Value)
+            .ToDictionary(g => g.Key, g => g.Max(v => v.PrixUnitaire)) ?? [];
         var envoi = OrganismeChifa
-            ? lignes.Where(l => !l.EstPrestation).Select(l => new LigneControleChifaDto(l.ProduitId, l.Lot is null ? Math.Max(l.QuantiteDemandee, 1) : l.Quantite, l.Prix)).ToList()
+            ? lignes.Where(l => !l.EstPrestation).Select(l => new LigneControleChifaDto(l.ProduitId, l.Lot is null ? Math.Max(l.QuantiteDemandee, 1) : l.Quantite, l.Prix,
+                prixVolet.TryGetValue(l.ProduitId, out var pc) ? pc : null)).ToList()
             : [];
         if (envoi.Count == 0) { (controleChifa, controleChifaOuvert, controleChifaIndisponible) = (null, false, false); return; }
         _ = ControlerChifaAsync(numero, calcul, envoi);

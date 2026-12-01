@@ -206,7 +206,7 @@ internal static class ChifaEndpoints
 
         // Contrôle avant signature : lecture seule, rien n'est écrit
         api.MapPost("/chifa/controle-vente", async (ControleChifaRequete r, ControlerVenteChifa controler, ClaimsPrincipal user, CancellationToken ct) =>
-                Results.Ok((await controler.ExecuterAsync(r.Lignes?.Select(l => new LigneControleChifa(l.ProduitId, l.Quantite, l.Prix)).ToList(),
+                Results.Ok((await controler.ExecuterAsync(r.Lignes?.Select(l => new LigneControleChifa(l.ProduitId, l.Quantite, l.Prix, l.PrixChifa)).ToList(),
                         user.UtilisateurId(), ct))
                     .Select(x => new ResultatControleChifaDto(x.ProduitId, x.Produit, x.CodeCnas, x.NomCnas, x.Quantite, x.Stock, x.Prix, x.TarifReference,
                         x.Differences.Select(d => new DifferenceChifaDto(d.Code, d.Texte, d.Rouge)).ToList(), x.Rouge)).ToList()))
