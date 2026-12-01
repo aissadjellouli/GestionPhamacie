@@ -48,6 +48,46 @@ internal static class IndicationsEndpoints
             })
            .ExigerPermission(Permissions.CatalogueCreer)
            .GererErreursMetier();
+
+        // ---- Écran « Produits de l'indication » (2026-12-01, lot C) : ajout et retrait en masse, raccourci « tous les produits de cette DCI » ----
+
+        api.MapGet("/indications/{id:long}/produits", async (long id, string? q, int? page, int? taille, Indications indications, ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var (i, p) = await indications.ProduitsAsync(id, q, DemandePage.Lire(page, taille), user.UtilisateurId(), ct);
+                return Results.Ok(new ProduitsIndicationDto(Dto(i), new PageDto<ProduitIndiqueDto>(p.Lignes.Select(x => new ProduitIndiqueDto(x.Id,
+                    x.NomCommercial, x.Dci, x.Dosage, x.Forme, x.Stock, x.Actif, x.NbIndications)).ToList(), p.Total, p.Numero, p.Taille)));
+            })
+           .ExigerPermission(Permissions.CatalogueCreer)
+           .GererErreursMetier();
+
+        api.MapGet("/indications/{id:long}/apercu-dci", async (long id, string? dci, Indications indications, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var a = await indications.ApercuDciAsync(id, dci, user.UtilisateurId(), ct);
+                return Results.Ok(new ApercuAjoutIndicationDto(a.Produits, a.DejaAssocies, a.AAjouter, a.AuMaximum));
+            })
+           .ExigerPermission(Permissions.CatalogueCreer)
+           .GererErreursMetier();
+
+        api.MapPost("/indications/{id:long}/produits", async (long id, AjoutProduitsIndicationRequete r, Indications indications, ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                var res = await indications.AjouterProduitsAsync(id, r.ProduitIds, r.Dci, user.UtilisateurId(), ct);
+                return Results.Ok(new ResultatAjoutIndicationDto(res.Ajoutes, res.DejaAssocies));
+            })
+           .ExigerPermission(Permissions.CatalogueCreer)
+           .GererErreursMetier();
+
+        api.MapPost("/indications/{id:long}/produits/retrait", async (long id, RetraitProduitsIndicationRequete r, Indications indications,
+                ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(new ResultatRetraitIndicationDto(await indications.RetirerProduitsAsync(id, r.ProduitIds, user.UtilisateurId(), ct))))
+           .ExigerPermission(Permissions.CatalogueCreer)
+           .GererErreursMetier();
+
+        // Pastille de la caisse : indications proposées, pour reconnaître un texte tapé égal à une indication (filtre indicationId)
+        api.MapGet("/caisse/indications", async (Indications indications, CancellationToken ct) =>
+                Results.Ok((await indications.ActivesAsync(ct)).Select(Dto).ToList()))
+           .ExigerPermission(Permissions.CaisseVendre, Permissions.StockConsulter);
     }
 
     private static IndicationDto Dto(Indication i) => new(i.Id, i.Libelle, i.Actif, i.NbProduits);

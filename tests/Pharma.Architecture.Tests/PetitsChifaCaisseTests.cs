@@ -17,7 +17,7 @@ public class PetitsChifaCaisseTests
         Assert.Contains("@if (OrganismeChifa && apercu is { Vignettes: > 0 } apv)", paiement);
         Assert.Contains("data-champ=\"vignettes_vente\"", paiement);
         Assert.Contains("<span class=\"vignettes-nombre\">@apv.Vignettes</span>", paiement);
-        Assert.Contains("a.Vignettes));", Lire("Pharma.Api", "Endpoints", "CaisseEndpoints.cs"));
+        Assert.Contains("a.Vignettes,", Lire("Pharma.Api", "Endpoints", "CaisseEndpoints.cs"));
     }
 
     [Fact]
@@ -49,10 +49,10 @@ public class PetitsChifaCaisseTests
     {
         var caisse = Lire("Pharma.Desktop", "Composants", "Pages", "Caisse.razor");
         Assert.Contains("@if (patient.PlusDe75Ans) { <span class=\"pastille urgent pastille-patient\" data-champ=\"pastille_75_ans\"", caisse);
-        Assert.Contains("@if (patient.Chronique) { <span class=\"pastille info pastille-patient\" data-champ=\"pastille_mc\"", caisse);
+        Assert.Contains("@if (patient.Chronique) { <span class=\"pastille pastille-mc pastille-patient\" data-champ=\"pastille_mc\"", caisse);   // violet de la maquette
         var fiche = Lire("Pharma.Desktop", "Composants", "Mise", "FenetreContact.razor");
         Assert.Contains("<span class=\"pastille urgent\" data-champ=\"pastille_75_ans\"", fiche);
-        Assert.Contains("<span class=\"pastille info\" data-champ=\"pastille_mc\"", fiche);
+        Assert.Contains("<span class=\"pastille pastille-mc\" data-champ=\"pastille_mc\"", fiche);
         Assert.Contains("i.Genre is \"pastille_urgent\" or \"pastille_info\"", fiche);
         Assert.Contains("PlusDe75Ans: p.PlusDe75Ans, Chronique: p.Chronique", Lire("Pharma.Api", "Endpoints", "PatientsEndpoints.cs"));
         Assert.Contains("p.date_naissance, p.est_chronique", Lire("Pharma.Infrastructure", "Patients", "PatientsSql.cs"));

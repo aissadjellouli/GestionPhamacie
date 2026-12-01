@@ -220,7 +220,8 @@
                     <div class="actions"><a class="btn btn-principal" href="@AvecFenetre("plainte", null)">Porter plainte contre un membre…</a></div>
                     @if (FenetreFormulaire.Ouverte(Fenetre, "plainte", Saisie, "plainte-porter"))
                     {
-                    <FenetreFormulaire Id="t-plainte" Titre="Porter plainte contre un membre" Fermer="@RetourPage">
+                    <FenetreFormulaire Id="t-plainte" Titre="Porter plainte contre un membre" Fermer="@RetourPage"
+                                       Erreur="@FenetreFormulaire.ErreurDe(Saisie, "plainte-porter", Erreur)">
                         <form method="post" action="@($"actions/mes-officines/{Id}/plainte-porter")" class="formulaire-action">
                             <AntiforgeryToken />
                             <SoumissionParDefaut />
@@ -305,7 +306,8 @@
                     <p class="detail">L'éditeur examine la demande. Si la faute est prouvée, le vote d'expulsion s'ouvre pour 72 heures, sans rappel à l'ordre préalable ; sinon la demande est refusée. Pas de demande dans un réseau de moins de 3 membres.</p>
                     @if (FenetreFormulaire.Ouverte(Fenetre, "faute", Saisie, "faute-grave"))
                     {
-                    <FenetreFormulaire Id="t-faute" Titre="Demande pour faute grave" Fermer="@RetourPage">
+                    <FenetreFormulaire Id="t-faute" Titre="Demande pour faute grave" Fermer="@RetourPage"
+                                       Erreur="@FenetreFormulaire.ErreurDe(Saisie, "faute-grave", Erreur)">
                         <form method="post" action="@($"actions/mes-officines/{Id}/faute-grave")" class="formulaire-action">
                             <AntiforgeryToken />
                             <SoumissionParDefaut />
@@ -401,7 +403,8 @@
                 }
                 @if (AVoter.Count > 0 && FenetreFormulaire.Ouverte(Fenetre, "voter", Saisie, "vote-voter"))
                 {
-                    <FenetreFormulaire Id="t-voter" Titre="Voter (bulletin secret)" Fermer="@RetourPage">
+                    <FenetreFormulaire Id="t-voter" Titre="Voter (bulletin secret)" Fermer="@RetourPage"
+                                       Erreur="@FenetreFormulaire.ErreurDe(Saisie, "vote-voter", Erreur)">
                             <form method="post" action="@($"actions/mes-officines/{Id}/vote-voter")" class="formulaire-action">
                                 <AntiforgeryToken />
                                 <SoumissionParDefaut />
@@ -431,7 +434,8 @@
                 }
                 @if (ARepondre.Count > 0 && FenetreFormulaire.Ouverte(Fenetre, "repondre", Saisie, "vote-repondre"))
                 {
-                    <FenetreFormulaire Id="t-repondre-vote" Titre="Répondre à un vote qui vous vise" Fermer="@RetourPage">
+                    <FenetreFormulaire Id="t-repondre-vote" Titre="Répondre à un vote qui vous vise" Fermer="@RetourPage"
+                                       Erreur="@FenetreFormulaire.ErreurDe(Saisie, "vote-repondre", Erreur)">
                             <form method="post" action="@($"actions/mes-officines/{Id}/vote-repondre")" class="formulaire-action">
                                 <AntiforgeryToken />
                                 <SoumissionParDefaut />

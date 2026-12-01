@@ -42,8 +42,12 @@ public sealed record FactureSignee(string Numero, DateOnly DateFacture, DateOnly
     }
 }
 
-/// <summary>Copie de STOCK.mdb lue : nom du fichier (sans dossier), taille, date de la copie, empreinte SHA-256, factures reprises et ignorées.</summary>
-public sealed record CopieStockLue(string Fichier, long Octets, DateTime CopieDuUtc, string Sha256, IReadOnlyList<FactureSignee> Factures, int Ignorees);
+/// <summary>
+/// Copie de STOCK.mdb lue : nom du fichier (sans dossier), taille, date de la copie, empreinte SHA-256, factures reprises et ignorées
+/// (Ignorees comprend les Doublons : n° de facture présent plusieurs fois dans la copie, une seule occurrence gardée).
+/// </summary>
+public sealed record CopieStockLue(string Fichier, long Octets, DateTime CopieDuUtc, string Sha256, IReadOnlyList<FactureSignee> Factures, int Ignorees,
+    int Doublons = 0);
 
 /// <summary>
 /// Lecture d'une copie de STOCK.mdb (base de CHIFA-Officine) : ouverte en lecture seule (fournisseur ACE.OLEDB.16.0, Mode=Read), après une
@@ -110,7 +114,8 @@ public interface IFacturesChifaOfficine
 {
     /// <summary>
     /// Enregistre une copie lue, en une transaction (une lecture à la fois) : facture nouvelle ajoutée, facture changée mise à jour avec ses
-    /// lignes, facture identique seulement marquée « vue » ; jamais de suppression, l'exclusion est gardée.
+    /// lignes, facture identique seulement marquée « vue » ; jamais de suppression, l'exclusion est gardée. Un n° de facture présent plusieurs
+    /// fois dans la copie n'est enregistré qu'une fois : les autres occurrences sont comptées dans les ignorées.
     /// </summary>
     Task<LectureChifaOfficine> EnregistrerAsync(CopieStockLue copie, long utilisateurId, CancellationToken ct = default);
     /// <summary>Dernière lecture enregistrée, null s'il n'y en a aucune.</summary>
@@ -165,21 +170,29 @@ public sealed class FacturesChifaOfficineService(IFacturesChifaOfficine factures
             await factures.DerniereLectureAsync(ct));
     }
 
-    /// <summary>Lit la copie de STOCK.mdb et enregistre les factures ; journalisé (fichier, empreinte, nombres).</summary>
+    /// <summary>Délai maximum de l'enregistrement d'une copie lue (indépendant de la requête du poste).</summary>
+    public static readonly TimeSpan DelaiEnregistrement = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Lit la copie de STOCK.mdb et enregistre les factures ; journalisé (fichier, empreinte, nombres). Une fois la copie lue, l'enregistrement
+    /// et le journal ne dépendent plus de la requête du poste (poste fermé ou délai d'attente dépassé) : la lecture aboutit et est journalisée,
+    /// dans la limite de DelaiEnregistrement.
+    /// </summary>
     public async Task<LectureChifaOfficine> LireCopieAsync(long utilisateurId, CancellationToken ct = default)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.ChifaImporter, "lire la copie de STOCK.mdb de CHIFA-Officine", ct);
         if (string.IsNullOrWhiteSpace(lecteur.Chemin))
             throw new RegleMetierException("Copie de STOCK.mdb non réglée sur le serveur (réglage Chifa:CopieStock) : voir l’installateur.", "copie");
         var copie = await lecteur.LireAsync(ct);
-        var lecture = await factures.EnregistrerAsync(copie, utilisateurId, ct);
+        using var fin = new CancellationTokenSource(DelaiEnregistrement);
+        var lecture = await factures.EnregistrerAsync(copie, utilisateurId, fin.Token);
         await journal.EcrireAsync(utilisateurId, ActionLecture, "chifa_officine_lecture", lecture.Id,
             new Dictionary<string, object?>
             {
                 ["fichier"] = copie.Fichier, ["octets"] = copie.Octets, ["copie_du"] = copie.CopieDuUtc, ["sha256"] = copie.Sha256,
                 ["factures"] = lecture.Factures, ["lignes"] = lecture.Lignes, ["nouvelles"] = lecture.Nouvelles, ["modifiees"] = lecture.Modifiees,
-                ["ignorees"] = lecture.Ignorees
-            }, Permissions.ChifaImporter, ct);
+                ["ignorees"] = lecture.Ignorees, ["doublons"] = copie.Doublons + Math.Max(0, lecture.Ignorees - copie.Ignorees)
+            }, Permissions.ChifaImporter, fin.Token);
         return lecture;
     }
 

@@ -196,7 +196,8 @@
                     </div>
                     @if (FenetreFormulaire.Ouverte(Fenetre, "rejeter", Saisie, "gardes-import-rejeter"))
                     {
-                    <FenetreFormulaire Id="t-rejeter-lot" Titre="@($"Rejeter la liste n° {lot.Id}")" Fermer="@($"/gardes?vue=import&lot={lot.Id}")">
+                    <FenetreFormulaire Id="t-rejeter-lot" Titre="@($"Rejeter la liste n° {lot.Id}")" Fermer="@($"/gardes?vue=import&lot={lot.Id}")"
+                                       Erreur="@FenetreFormulaire.ErreurDe(Saisie, "gardes-import-rejeter", Erreur)">
                         <form method="post" action="actions/gardes/import/rejeter" class="formulaire-action gardes-decision">
                             <AntiforgeryToken />
                             <SoumissionParDefaut />

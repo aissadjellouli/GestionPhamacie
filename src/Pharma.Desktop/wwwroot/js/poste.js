@@ -82,7 +82,8 @@ document.addEventListener('keydown', function (e) {
     if (!cible && nom !== 'tiroir') cible = document.querySelector('[data-raccourci="' + nom + '-ouvrir"]') || document.querySelector('[data-raccourci="client"]');
     if (!cible) return;
     if (cible.tagName === 'INPUT') { cible.focus(); cible.select(); return; }
-    cible.click();
+    // Revue : F5 ouvre, ne bascule jamais ; un panneau déjà ouvert (aria-expanded) n'est pas refermé par le clic, seul le curseur y va
+    if (cible.getAttribute('aria-expanded') !== 'true') cible.click();
     if (nom !== 'tiroir') setTimeout(function () { var champ = document.querySelector('input[data-raccourci="' + nom + '"]'); if (champ) champ.focus(); }, 150);
   }
   // Navigation (docs/navigation.md) : Ctrl + K ouvre la recherche partout ; Ctrl + Maj + lettre ouvre le domaine qui l'affiche

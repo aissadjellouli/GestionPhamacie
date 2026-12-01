@@ -18,7 +18,7 @@ internal static class CatalogueEndpoints
         // Par indication (script 104) : « toux » ajoute les produits de l'indication ; indicationId : seulement ceux de cette indication
         api.MapGet("/caisse/produits", async (string? q, int? limite, long? indicationId, RechercherAuComptoir rechercher, CancellationToken ct) =>
                 Results.Ok((await rechercher.ExecuterAsync(q, limite, ct, indicationId)).Select(c => new ProduitComptoirDto(c.Produit.VersDto(), c.PrixServi,
-                    c.Remplacant?.VersDto(), c.MoinsCher?.VersDto())).ToList()))
+                    c.Remplacant?.VersDto(), c.MoinsCher?.VersDto(), c.Produit.Indication)).ToList()))
            .ExigerPermission(Permissions.CaisseVendre, Permissions.StockConsulter);
 
         // Stock › Contenance manquante (2026-11-26) : saisie en lot, les produits vendus d'abord ; même droit que la fiche produit

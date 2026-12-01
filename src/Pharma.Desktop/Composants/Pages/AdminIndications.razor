@@ -3,7 +3,7 @@
 @inject HistoriqueNavigation Historique
 
 @* Indications thérapeutiques (2026-11-15, script 104) : « Toux », « Fièvre »… associées aux produits sur leur fiche (Stock › Modifier un
-   produit) pour la recherche au comptoir. Droit de créer au catalogue. Jamais de suppression : désactivée, elle n'est plus proposée.
+   produit) ou depuis « Produits » (écran AdminProduitsIndication, lot C du 2026-12-01) pour la recherche au comptoir. Droit de créer au catalogue. Jamais de suppression : désactivée, elle n'est plus proposée.
    Écran fixe : seul le tableau défile (docs/charte-graphique.md). *@
 <div class="page admin">
     <NavAdmin Actif="admin/indications" />
@@ -12,7 +12,7 @@
         <div class="titre-page">
             <div>
                 <h1>Indications thérapeutiques</h1>
-                <p class="sous-titre">Associées aux produits sur leur fiche : à la caisse, taper « toux » ou « fièvre » propose les produits de l’indication, disponibles d’abord. Une indication désactivée n’est plus proposée.</p>
+                <p class="sous-titre">Associées aux produits sur leur fiche ou par « Produits » (un produit, tous ceux d’une DCI) : à la caisse, taper « toux » ou « fièvre » propose les produits de l’indication, disponibles d’abord. Une indication désactivée n’est plus proposée.</p>
             </div>
             <button type="button" class="btn btn-principal" @onclick="Ajouter">Ajouter une indication</button>
         </div>
@@ -58,7 +58,8 @@
                                 <td>@i.Libelle</td>
                                 <td>@i.NbProduits</td>
                                 <td><span class="pastille @(i.Actif ? "ok" : "info")">@(i.Actif ? "Proposée" : "Désactivée")</span></td>
-                                <td><button type="button" class="btn" @onclick="() => Editer(i)">Modifier</button></td>
+                                <td style="white-space: nowrap"><button type="button" class="btn" @onclick="() => Editer(i)">Modifier</button>
+                                    <a class="btn" data-champ="produits_indication" href="@($"admin/indications/{i.Id}/produits")">Produits</a></td>
                             </tr>
                         }
                         @if (liste.Count == 0 && erreur is null) { <tr><td colspan="4" class="vide">Aucune indication pour ces filtres.</td></tr> }

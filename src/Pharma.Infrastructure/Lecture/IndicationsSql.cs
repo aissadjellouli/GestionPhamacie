@@ -100,6 +100,115 @@ public sealed class IndicationsSql(NpgsqlDataSource db) : IIndications
         await tx.CommitAsync(ct);
     }
 
+    // ---- Produits de l'indication (2026-12-01, lot C) ----
+
+    public async Task<Page<ProduitIndique>> ProduitsAsync(long indicationId, string? recherche, DemandePage page, CancellationToken ct = default)
+    {
+        const string Depuis = """
+            FROM produit_indication pi
+            JOIN produit p ON p.id = pi.produit_id
+            LEFT JOIN dci d ON d.id = p.dci_id
+            WHERE pi.indication_id = $1
+              AND ($2::text IS NULL OR sans_accent(p.nom_commercial) ILIKE '%' || sans_accent($2) || '%'
+                   OR sans_accent(COALESCE(d.nom, '')) ILIKE '%' || sans_accent($2) || '%')
+            """;
+        await using var cx = await db.OpenConnectionAsync(ct);
+        void Parametres(NpgsqlCommand c)
+        {
+            c.Parameters.AddWithValue(indicationId);
+            c.Parameters.Add(new NpgsqlParameter { Value = (object?)recherche ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+        }
+        int total;
+        await using (var compte = new NpgsqlCommand($"SELECT count(*) {Depuis}", cx))
+        {
+            Parametres(compte);
+            total = (int)(long)(await compte.ExecuteScalarAsync(ct))!;
+        }
+        // Stock vendable : lots ni périmés ni bloqués (même calcul que la recherche au comptoir)
+        await using var cmd = new NpgsqlCommand($"""
+            SELECT p.id, p.nom_commercial, d.nom, p.dosage, p.forme,
+                   COALESCE((SELECT sum(l.quantite_disponible) FROM lot l
+                             WHERE l.produit_id = p.id AND l.date_peremption > current_date AND NOT l.bloque), 0)::int,
+                   p.actif, (SELECT count(*) FROM produit_indication x WHERE x.produit_id = p.id)::int
+            {Depuis}
+            ORDER BY p.nom_commercial, p.id LIMIT $3 OFFSET $4
+            """, cx);
+        Parametres(cmd);
+        cmd.Parameters.AddWithValue(page.Taille);
+        cmd.Parameters.AddWithValue(page.Decalage);
+        var liste = new List<ProduitIndique>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+            liste.Add(new ProduitIndique(r.GetInt64(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3),
+                r.IsDBNull(4) ? null : r.GetString(4), r.GetInt32(5), r.GetBoolean(6), r.GetInt32(7)));
+        return new Page<ProduitIndique>(liste, total, page.Page, page.Taille);
+    }
+
+    public async Task<IReadOnlyList<long>?> ProduitsDeLaDciAsync(string dci, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("""
+            SELECT EXISTS (SELECT 1 FROM dci WHERE lower(nom) = lower($1)),
+                   ARRAY(SELECT p.id FROM produit p JOIN dci d ON d.id = p.dci_id WHERE lower(d.nom) = lower($1) AND p.actif ORDER BY p.id)
+            """);
+        cmd.Parameters.AddWithValue(dci);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return r.GetBoolean(0) ? r.GetFieldValue<long[]>(1) : null;
+    }
+
+    public async Task<IReadOnlyList<EtatProduitIndication>> EtatProduitsAsync(long indicationId, IReadOnlyCollection<long> produitIds, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("""
+            SELECT p.id, p.nom_commercial,
+                   (SELECT count(*) FROM produit_indication x WHERE x.produit_id = p.id)::int,
+                   EXISTS (SELECT 1 FROM produit_indication x WHERE x.produit_id = p.id AND x.indication_id = $1)
+            FROM produit p WHERE p.id = ANY($2) ORDER BY p.nom_commercial, p.id
+            """);
+        cmd.Parameters.AddWithValue(indicationId);
+        cmd.Parameters.AddWithValue(produitIds.ToArray());
+        var liste = new List<EtatProduitIndication>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) liste.Add(new EtatProduitIndication(r.GetInt64(0), r.GetString(1), r.GetInt32(2), r.GetBoolean(3)));
+        return liste;
+    }
+
+    public async Task<IReadOnlyList<long>> AjouterProduitsAsync(long indicationId, IReadOnlyCollection<long> produitIds, CancellationToken ct = default)
+    {
+        // Garde dans la même instruction : jamais plus de 20 indications par produit (RegleIndication.ParProduitMax), même en concurrence
+        await using var cmd = db.CreateCommand($"""
+            INSERT INTO produit_indication (produit_id, indication_id)
+            SELECT p.id, $1 FROM produit p
+            WHERE p.id = ANY($2) AND (SELECT count(*) FROM produit_indication x WHERE x.produit_id = p.id) < {RegleIndication.ParProduitMax}
+            ON CONFLICT DO NOTHING
+            RETURNING produit_id
+            """);
+        cmd.Parameters.AddWithValue(indicationId);
+        cmd.Parameters.AddWithValue(produitIds.ToArray());
+        return await LireIds(cmd, ct);
+    }
+
+    public async Task<IReadOnlyList<long>> RetirerProduitsAsync(long indicationId, IReadOnlyCollection<long> produitIds, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("DELETE FROM produit_indication WHERE indication_id = $1 AND produit_id = ANY($2) RETURNING produit_id");
+        cmd.Parameters.AddWithValue(indicationId);
+        cmd.Parameters.AddWithValue(produitIds.ToArray());
+        return await LireIds(cmd, ct);
+    }
+
+    public async Task<IReadOnlyList<Indication>> ActivesAsync(CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand($"SELECT {Colonnes} WHERE i.actif ORDER BY i.libelle");
+        return await LireTout(cmd, ct);
+    }
+
+    private static async Task<IReadOnlyList<long>> LireIds(NpgsqlCommand cmd, CancellationToken ct)
+    {
+        var ids = new List<long>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) ids.Add(r.GetInt64(0));
+        return ids;
+    }
+
     private static async Task<IReadOnlyList<Indication>> LireTout(NpgsqlCommand cmd, CancellationToken ct)
     {
         var liste = new List<Indication>();

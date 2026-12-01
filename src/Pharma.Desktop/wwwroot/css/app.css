@@ -28,6 +28,7 @@
   --bronze: #8A5A24; --bronze-fond: #F5EADB; --bronze-trait: #C99A64;   /* rendu de monnaie à la caisse (2026-11-18) */
 --recu-texte: #14532D; --recu-fond: #E3F4E8; --recu-trait: #1F7A43;   /* caisse, maquette A (2026-12-01) : montant reçu en vert */
 --rendu-texte: #6B3F14; --rendu-fond: #F6E6D4; --rendu-trait: #A86A32;   /* caisse, maquette A (2026-12-01) : bloc « Rendu » en bronze */
+--mc-texte: #FFFFFF; --mc-fond: #5B3FA8;   /* pastille « MC » (malade chronique), violet de la maquette : contraste 7,7:1 */
   --urgent: #912018;    --urgent-fond: #FEE4E2;   --urgent-vif: #B42318;
   --attention: #7A2E0E; --attention-fond: #FEF0C7;
   --info: #344054;      --info-fond: #EAECF0;
@@ -702,6 +703,8 @@ label.requis::after, .etiquette-champ.requis::after { content: " *"; color: var(
 /* Reprise (super admin) : en-tête resserré pour tenir à 1 366 × 768 (deux colonnes déjà à leur hauteur minimale) */
 .page.page-reprise { padding-top: 16px; padding-bottom: 6px; }
 .page-reprise .admin-contenu { gap: 12px; }
+/* Produits de l'indication (lot C, 2026-12-01) : deux lignes de champs au-dessus du tableau, espacements resserrés pour tenir à 1 366 × 768 */
+.page-indication-produits .admin-contenu { gap: 12px; }
 .etapes-reprise { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
 .etapes-reprise li { padding: 6px 12px; border-radius: 999px; background: var(--info-fond); color: var(--info); font-size: 14px; }
 .etapes-reprise li.faite { background: var(--accent-clair); color: var(--accent-fonce); }
@@ -778,6 +781,7 @@ details.avance[open] summary { margin-bottom: 8px; }
     --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530;
 --recu-texte: #9FF0B8; --recu-fond: #173B26; --recu-trait: #2F7A4A;
 --rendu-texte: #F0C08A; --rendu-fond: #3A2615; --rendu-trait: #A86A32;
+--mc-texte: #FFFFFF; --mc-fond: #6A4FC0;   /* violet de la maquette un peu éclairci sur fond sombre : contraste 6,0:1 */
     --urgent: #F97066;    --urgent-fond: #3A1A17;   --urgent-vif: #D92D20;
     --attention: #FEC84B; --attention-fond: #3A2A10;
     --info: #D0D5DD;      --info-fond: #21363E;
@@ -810,6 +814,7 @@ details.avance[open] summary { margin-bottom: 8px; }
   --bronze: #E3A869; --bronze-fond: #2E2317; --bronze-trait: #7A5530;
 --recu-texte: #9FF0B8; --recu-fond: #173B26; --recu-trait: #2F7A4A;
 --rendu-texte: #F0C08A; --rendu-fond: #3A2615; --rendu-trait: #A86A32;
+--mc-texte: #FFFFFF; --mc-fond: #6A4FC0;
   --urgent: #F97066;    --urgent-fond: #3A1A17;   --urgent-vif: #D92D20;
   --attention: #FEC84B; --attention-fond: #3A2A10;
   --info: #D0D5DD;      --info-fond: #21363E;
@@ -1012,6 +1017,11 @@ button.tuile.tuile-lien[aria-pressed="true"] { border-color: var(--accent-texte)
 .montant-reduit { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; line-height: 1.2; }
 .montant-reduit s { color: var(--texte-2); font-size: 13px; }
 .montant-reduit .reduction { color: var(--attention); font-size: 12px; font-weight: 600; white-space: nowrap; }
+/* Part par ligne en tiers payant Chifa (2026-12-01) : petite ligne sous le produit, comme sa note ; aucune colonne ajoutée */
+.panier-produit > .parts-ligne { font-size: 12px; color: var(--texte-2); white-space: normal; overflow-wrap: anywhere; }
+.parts-ligne .part-organisme { color: var(--accent-texte); font-weight: 600; }
+.parts-ligne .note-chifa { color: var(--texte-3); font-weight: 600; }
+.parts-ligne .note-chifa.ecart-tarif { color: var(--attention); }
 /* Groupe de champs encadré (fiche employé : don et remise) */
 fieldset.groupe-champs { border: 1px solid var(--bordure); border-radius: 8px; padding: 10px 14px 12px; margin: 4px 0 0; }
 fieldset.groupe-champs legend { padding: 0 6px; font-weight: 600; color: var(--texte-2); }
@@ -1048,6 +1058,13 @@ fieldset.groupe-champs .champ input { max-width: 120px; }
   opacity: .6; cursor: not-allowed; }
 .suggestions-caisse button.suggestion-equivalent { font-size: 14px; padding-top: 6px; padding-bottom: 8px; padding-left: 32px; color: var(--accent-texte); }
 .suggestions-caisse .suggestion-aucun { display: block; padding: 0 14px 10px 32px; }
+/* Lot C (2026-12-01) : pastille-filtre de l'indication en tête de la liste, mention « Indication : … » sous le produit trouvé par elle */
+.suggestions-caisse li.suggestion-indication { padding: 6px 8px 8px; border-bottom: 1px solid var(--bordure-2); }
+.suggestions-caisse button.puce { width: auto; display: inline-flex; height: 36px; padding: 0 14px; background: var(--surface); color: var(--accent-texte);
+  border: 1px solid var(--accent-trait); font-size: 14px; font-weight: 500; }
+.suggestions-caisse button.puce[aria-pressed="true"], .suggestions-caisse button.puce[aria-pressed="true"]:is(:hover, :focus-visible) {
+  background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+.suggestions-caisse .mention-indication { color: var(--accent-texte); }
 /* Caisse (2026-11-15) : bloc ordonnance compact — encadré d'une ligne, médecin + date + n° sur une ligne */
 .info-bandeau.compact { padding: 6px 10px; font-size: 13px; }
 .info-bandeau.retour-caisse { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -1235,6 +1252,8 @@ input.nombre-court { width: 9ch; }
 .vignettes-chifa.vignettes-paiement { flex-direction: row; justify-content: space-between; gap: 8px; min-width: 0; padding: 0 10px; }
 .vignettes-chifa.vignettes-paiement .vignettes-nombre { font-size: 26px; line-height: 1.15; }
 .pastille.pastille-patient { margin-left: 6px; vertical-align: 1px; }
+/* Pastille « MC » (malade chronique) : violet de la maquette A, jetons --mc-* des deux thèmes */
+.pastille.pastille-mc { background: var(--mc-fond); color: var(--mc-texte); font-weight: 700; }
 /* Ventes en attente : motif et produits dus (2026-11-15) */
 .liste-attentes .motif-attente { display: block; font-size: 13px; color: var(--texte-2); }
 .liste-attentes .produits-dus { margin: 4px 0 0; padding-left: 18px; font-size: 13px; max-height: 96px; overflow-y: auto; }

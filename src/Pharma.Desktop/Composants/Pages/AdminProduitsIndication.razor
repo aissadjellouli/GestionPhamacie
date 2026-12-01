@@ -1,0 +1,209 @@
+@page "/admin/indications/{IndicationId:long}/produits"
+@inject ApiClient Api
+@inject HistoriqueNavigation Historique
+
+@* Produits de l'indication (2026-12-01, lot C) : ajout d'un produit, ajout de tous les produits actifs d'une DCI (aperçu puis
+   confirmation), retrait des produits cochés ou d'un seul. Mêmes contrôles et même journal que la fiche produit (produit_indications,
+   20 indications au plus par produit, indication désactivée : retrait seulement). Droit de créer au catalogue.
+   Écran fixe : seul le tableau défile (docs/charte-graphique.md), espacements resserrés (12 px) pour tenir à 1 366 × 768 ; retour à la
+   liste par le fil en haut de l’écran ; saisie gardée après un refus. *@
+<div class="page admin page-indication-produits">
+    <NavAdmin Actif="admin/indications" />
+
+    <div class="admin-contenu">
+        <div class="titre-page">
+            <div>
+                <h1>@(indication is null ? "Produits de l’indication" : $"Produits de l’indication « {indication.Libelle} »")</h1>
+                <p class="sous-titre">À la caisse, taper le libellé de l’indication propose ces produits, disponibles d’abord, avec leur stock. 20 indications au plus par produit.</p>
+            </div>
+        </div>
+
+        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+        @if (message is not null) { <div class="succes" role="status">@message</div> }
+
+        @if (indication is { Actif: false })
+        {
+            <p class="bandeau-attention" role="note">Indication désactivée : elle n’est plus proposée à la caisse. Vous pouvez retirer ses produits, pas en ajouter.</p>
+        }
+        else if (indication is not null)
+        {
+            <div class="filtres-liste" role="group" aria-label="Ajouter des produits à l’indication">
+                <ChoixProduit @ref="choixProduit" Id="pi-produit" Libelle="Ajouter un produit" PremierSurEntree="false" Style="flex: 2 1 280px" OnChoisi="AjouterProduitAsync" />
+                <ChampSuggestions TItem="string" Id="pi-dci" Mode="ModeSuggestions.ValeurLibre" Rechercher="Api.DciAsync" TexteDe="d => d"
+                                  Libelle="Tous les produits d’une DCI" LibelleListe="DCI existantes" Style="flex: 2 1 260px" data-champ="dci"
+                                  Valeur="@dci" ValeurChanged="DciChangee" />
+                <button type="button" class="btn" data-champ="apercu_dci" disabled="@(enCours || string.IsNullOrWhiteSpace(dci))" @onclick="ApercuDciAsync">Voir les produits de la DCI</button>
+            </div>
+            @if (apercu is { } a)
+            {
+                <div class="bandeau-attention" role="alertdialog" aria-labelledby="pi-apercu-titre" data-champ="confirmation_dci">
+                    <strong id="pi-apercu-titre">@apercuDci : @Nombre(a.Produits, "produit actif", "produits actifs"), @a.DejaAssocies déjà associé(s), @a.AAjouter à ajouter.</strong>
+                    @if (a.AuMaximum > 0)
+                    {
+                        <span> @Nombre(a.AuMaximum, "produit a", "produits ont") déjà 20 indications : l’ajout sera refusé.</span>
+                    }
+                    <div class="actions" style="display: flex; gap: 8px">
+                        <button type="button" class="btn btn-principal" disabled="@(enCours || a.AAjouter == 0)" @onclick="ConfirmerDciAsync">@(a.AAjouter == 0 ? "Rien à ajouter" : $"Ajouter {Nombre(a.AAjouter, "produit", "produits")}")</button>
+                        <button type="button" class="btn" disabled="@enCours" @onclick="() => apercu = null">Annuler</button>
+                    </div>
+                </div>
+            }
+        }
+
+        <div class="filtres-liste" role="search" aria-label="Filtrer les produits de l’indication">
+            <div class="champ" style="flex: 1 1 240px"><label for="pi-texte">Produit ou DCI</label>
+                <input id="pi-texte" type="search" autocomplete="off" value="@fTexte" @oninput="RechercheAsync" /></div>
+            @if (fTexte.Trim() != "") { <button type="button" class="btn" @onclick="ToutAfficherAsync">Tout afficher</button> }
+            <button type="button" class="btn" style="margin-left: auto" data-champ="retirer_coches" disabled="@(enCours || coches.Count == 0)" @onclick="() => RetirerAsync(coches.ToList())">
+                Retirer @(coches.Count == 0 ? "les produits cochés" : Nombre(coches.Count, "produit", "produits"))
+            </button>
+        </div>
+        <section class="tableau-cadre" aria-label="Produits de l’indication" data-champ="produits">
+            <table class="tableau" style="min-width: 0">
+                <thead>
+                    <tr>
+                        <th scope="col"><input type="checkbox" aria-label="Cocher ou décocher les produits de la page" checked="@PageCochee" disabled="@(lignes.Count == 0)" @onchange="CocherPage" /></th>
+                        <th scope="col">Produit</th>
+                        <th scope="col">Stock vendable</th>
+                        <th scope="col">Indications du produit</th>
+                        <th scope="col"><span class="visuellement-cache">Action</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in lignes)
+                    {
+                        <tr>
+                            <td><input type="checkbox" aria-label="Cocher @p.NomCommercial" checked="@coches.Contains(p.Id)" @onchange="e => Cocher(p.Id, e.Value is true)" /></td>
+                            <td><span class="nom">@p.NomCommercial</span> <span class="detail">@p.Dosage @p.Forme</span>@if (!p.Actif) { <span class="pastille info">Désactivé</span> }<br />
+                                <span class="detail">@(p.Dci ?? "DCI non renseignée")</span></td>
+                            <td><span class="pastille @(p.Stock > 0 ? "ok" : "urgent")">@(p.Stock > 0 ? p.Stock.ToString() : "Rupture")</span></td>
+                            <td>@p.NbIndications</td>
+                            <td><button type="button" class="btn" disabled="@enCours" @onclick="() => RetirerAsync([p.Id])">Retirer</button></td>
+                        </tr>
+                    }
+                    @if (lignes.Count == 0 && erreur is null && indication is not null)
+                    {
+                        <tr><td colspan="5" class="vide">@(fTexte.Trim() != "" ? "Aucun produit de l’indication pour ce filtre." : "Aucun produit associé : ajoutez un produit ou tous les produits d’une DCI.")</td></tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+        <Pagination Total="total" Numero="page" Taille="taille" Libelle="Pages des produits de l’indication" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+    </div>
+</div>
+
+@code {
+    [Parameter] public long IndicationId { get; set; }
+
+    private IndicationDto? indication;
+    private List<ProduitIndiqueDto> lignes = [];
+    private readonly HashSet<long> coches = [];
+    private ChoixProduit? choixProduit;
+    private ApercuAjoutIndicationDto? apercu;
+    private string? apercuDci, dci, erreur, message;
+    private bool enCours;
+    private int total, page = 1, taille = Pagination.TailleParDefaut, saisie;
+    private string fTexte = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // « ← Retour » : filtre et page retenus (une clé par écran, le chemin distingue l'indication)
+        Historique.Suivre("indication-produits", e => { e.Mettre("texte", fTexte); e.Mettre("page", page); e.Mettre("taille", taille); });
+        if (Historique.Restaurer("indication-produits") is { } h)
+            (fTexte, page, taille) = (h.Texte("texte") ?? "", h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        else (fTexte, page) = ("", 1);
+        coches.Clear();
+        await ChargerAsync(page, taille);
+    }
+
+    private bool PageCochee => lignes.Count > 0 && lignes.All(l => coches.Contains(l.Id));
+
+    private static string Nombre(int n, string un, string plusieurs) => $"{n} {(n == 1 ? un : plusieurs)}";
+
+    private async Task ChargerAsync(int numero, int nouvelleTaille)
+    {
+        var (r, e) = await Api.ProduitsIndicationAsync(IndicationId, fTexte.Trim(), numero, nouvelleTaille);
+        if (r is null) { erreur ??= e; return; }
+        indication = r.Indication;
+        (lignes, total, page, taille) = (r.Produits.Lignes.ToList(), r.Produits.Total, r.Produits.Numero, r.Produits.Taille);
+    }
+
+    private Task ToutAfficherAsync() { fTexte = ""; coches.Clear(); return ChargerAsync(1, taille); }
+
+    private async Task RechercheAsync(ChangeEventArgs a)
+    {
+        fTexte = a.Value?.ToString() ?? "";
+        var n = ++saisie;
+        await Task.Delay(250);
+        if (n != saisie) return;
+        coches.Clear();
+        await ChargerAsync(1, taille);
+    }
+
+    private void Cocher(long id, bool oui) { if (oui) coches.Add(id); else coches.Remove(id); }
+
+    private void CocherPage(ChangeEventArgs e)
+    {
+        foreach (var l in lignes) Cocher(l.Id, e.Value is true);
+    }
+
+    private void DciChangee(string? valeur) => (dci, apercu) = (valeur, null);
+
+    private async Task AjouterProduitAsync(ProduitDto p)
+    {
+        (enCours, erreur, message) = (true, null, null);
+        try
+        {
+            var (r, e) = await Api.AjouterProduitsIndicationAsync(IndicationId, new([p.Id], null));
+            if (r is null) { erreur = e; return; }   // refus : le produit choisi reste affiché
+            message = r.Ajoutes == 1 ? $"{p.NomCommercial} ajouté à l’indication." : $"{p.NomCommercial} était déjà associé à l’indication.";
+            choixProduit?.Afficher(null);
+            await ChargerAsync(page, taille);
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task ApercuDciAsync()
+    {
+        if (string.IsNullOrWhiteSpace(dci)) return;
+        (enCours, erreur, message, apercu) = (true, null, null, null);
+        try
+        {
+            var (a, e) = await Api.ApercuIndicationDciAsync(IndicationId, dci.Trim());
+            if (a is null) { erreur = e; return; }   // DCI inconnue : le texte reste pour être corrigé
+            (apercu, apercuDci) = (a, dci.Trim());
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task ConfirmerDciAsync()
+    {
+        if (apercuDci is null) return;
+        (enCours, erreur, message) = (true, null, null);
+        try
+        {
+            var (r, e) = await Api.AjouterProduitsIndicationAsync(IndicationId, new(null, apercuDci));
+            if (r is null) { erreur = e; return; }
+            message = $"{apercuDci} : {Nombre(r.Ajoutes, "produit ajouté", "produits ajoutés")}"
+                + (r.DejaAssocies > 0 ? $", {r.DejaAssocies} déjà associé(s)." : ".");
+            (apercu, dci) = (null, null);
+            await ChargerAsync(1, taille);
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task RetirerAsync(List<long> ids)
+    {
+        if (ids.Count == 0) return;
+        (enCours, erreur, message) = (true, null, null);
+        try
+        {
+            var (r, e) = await Api.RetirerProduitsIndicationAsync(IndicationId, ids);
+            if (r is null) { erreur = e; return; }
+            message = $"{Nombre(r.Retires, "produit retiré", "produits retirés")} de l’indication.";
+            foreach (var id in ids) coches.Remove(id);
+            await ChargerAsync(lignes.Count == r.Retires && page > 1 ? page - 1 : page, taille);
+        }
+        finally { enCours = false; }
+    }
+}

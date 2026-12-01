@@ -85,7 +85,7 @@
         }
 
         <!-- Ligne patient : patient, tiers payant, médecin et ordonnance, volet Chifa -->
-        <section class="ligne-patient @(panneauCaisse is not null ? "panneau-ouvert" : null)" aria-label="Patient et tiers payant" data-champ="ligne_patient"
+        <section class="ligne-patient @(PanneauAffiche is not null ? "panneau-ouvert" : null)" aria-label="Patient et tiers payant" data-champ="ligne_patient"
                  inert="@(renvoi is not null || enCours)">
             @if (patient is not null)
             {
@@ -94,9 +94,9 @@
                     <strong>@($"{patient.Nom} {patient.Prenom}".Trim())</strong> ▾
                 </button>
                 @* Pastilles du patient (lot A « petits Chifa », 2026-12-01) : « +75 ans » (calculée par le serveur d'après la date
-                   de naissance de la fiche, en rouge) et « MC » (case « Malade chronique » de la fiche) *@
+                   de naissance de la fiche, en rouge) et « MC » (case « Malade chronique » de la fiche, violet de la maquette : jetons --mc-*) *@
                 @if (patient.PlusDe75Ans) { <span class="pastille urgent pastille-patient" data-champ="pastille_75_ans" title="75 ans ou plus (date de naissance de la fiche)">+75 ans</span> }
-                @if (patient.Chronique) { <span class="pastille info pastille-patient" data-champ="pastille_mc" title="Malade chronique (case de la fiche du patient)">MC</span> }
+                @if (patient.Chronique) { <span class="pastille pastille-mc pastille-patient" data-champ="pastille_mc" title="Malade chronique (case de la fiche du patient)">MC</span> }
             }
             else if (nouveauPatient)
             {
@@ -175,12 +175,12 @@
                 </span>
             }
 
-            @if (panneauCaisse is not null)
+            @if (PanneauAffiche is { } panneauAffiche)
             {
-                @* Panneau ouvert sous la ligne patient : un clic ailleurs ou Échap le referme *@
+                @* Panneau ouvert sous la ligne patient : un clic ailleurs ou Échap le referme ; jamais vide (revue : patient ou volet retiré) *@
                 <div class="fond-attentes" aria-hidden="true" @onclick="FermerPanneau"></div>
-                <div class="panneau-ligne panneau-@panneauCaisse" role="group" aria-label="@TitrePanneau" @onkeydown="TouchePanneauAsync">
-                    @switch (panneauCaisse)
+                <div class="panneau-ligne panneau-@panneauAffiche" role="group" aria-label="@TitrePanneau" @onkeydown="TouchePanneauAsync">
+                    @switch (panneauAffiche)
                     {
                         case "type":
                             @* Tiers payant (2026-11-15) : organisme, taux et reste à charge ; vente Chifa sans volet (script 089) *@
@@ -446,7 +446,8 @@
         @* Fiche du nouveau patient en fenêtre (maquette A, 2026-12-01 ; avant : sur toute la largeur de la caisse) *@
         @if (nouveauPatient && patient is null)
         {
-            <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-nouveau-patient">
+            @* Revue : Échap ferme la fenêtre (comme « Annuler », saisie gardée tant que la vente n'est pas vidée) ; erreur propre à la fenêtre *@
+            <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-nouveau-patient" @onkeydown="ToucheNouveauPatient">
                 <section class="panneau fenetre-caisse" style="max-width: 720px; width: 100%">
                     <h2 id="t-nouveau-patient">Nouveau patient</h2>
                     <div class="sous-formulaire fiche-medecin" role="group" aria-label="Nouveau patient">
@@ -469,10 +470,10 @@
                                 <button type="button" class="lien-bouton" @onclick="OuvrirPatientExistantAsync">Ouvrir sa fiche</button>
                             </span>
                         }
-                        @if (erreurEncaissement is not null) { <div class="erreur" role="alert">@erreurEncaissement</div> }
+                        @if (erreurNouveauPatient is not null) { <div class="erreur" role="alert" data-champ="erreur_nouveau_patient">@erreurNouveauPatient</div> }
                         <div class="actions">
                             <button type="button" class="btn btn-principal" @onclick="CreerPatientAsync">Créer</button>
-                            <button type="button" class="btn" @onclick="() => (nouveauPatient, controlePatient) = (false, false)">Annuler</button>
+                            <button type="button" class="btn" @onclick="FermerNouveauPatient">Annuler</button>
                         </div>
                     </div>
                 </section>
@@ -518,6 +519,16 @@
                 <span style="flex: 1 1 320px; min-width: 0">@RenvoiEncaissement.MessageSuspens</span>
                 <button type="button" class="btn" @onclick="AnnulerRenvoi">Annuler le renvoi automatique</button>
             </div>
+        }
+        @* Revue n° 19 : session bientôt expirée (panier en cours) et encaissement retardé par le contrôle de démarrage, toujours visibles
+           au-dessus du panier comme la consigne « en doute », jamais regroupés dans la ligne d'informations *@
+        @if (lignes.Count > 0 && ExpirationSession.Proche(Session.ExpireLe, DateTime.UtcNow))
+        {
+            <div class="bandeau-attention" role="status" data-champ="session_bientot_expiree">@ExpirationSession.Message(Session.ExpireLe)</div>
+        }
+        @if (attenteEncaissement > 0)
+        {
+            <div class="bandeau-attention" role="status" data-champ="attente_encaissement">Contrôle de démarrage avec le serveur central : encaissement possible dans @DureeAttente(attenteEncaissement) au plus.</div>
         }
         @if (assureConflit is { } conflit && patient is { } choisiConflit)
         {
@@ -719,6 +730,17 @@
                             @* Flèches haut et bas (2026-11-18) : parcourent les boutons sélectionnables dans l'ordre (produit, « moins cher », remplaçant),
                                même ordre que OptionsScan ; Entrée ajoute celui mis en avant, sinon Entrée garde son rôle (volet Chifa, boîte, 1er produit) *@
                             <ul class="suggestions suggestions-caisse" id="scan-liste" role="listbox" aria-label="Produits trouvés">
+                                @if (indicationExacte is { } ie)
+                                {
+                                    @* Lot C (2026-12-01) : le texte tapé est une indication ; la pastille ne garde que ses produits (indicationId), un second clic rend la recherche complète *@
+                                    <li class="suggestion-indication" role="none">
+                                        <button type="button" class="puce" data-champ="filtre_indication"
+                                                aria-pressed="@(filtreIndication == ie.Id ? "true" : "false")" @onclick="BasculerFiltreIndicationAsync"
+                                                title="@(filtreIndication == ie.Id ? "Revenir à la recherche complète (nom, DCI et indication)" : "Afficher seulement les produits de cette indication")">
+                                            Indication : @ie.Libelle · @(filtreIndication == ie.Id ? "produits de l’indication seulement ✕" : "voir seulement ses produits")
+                                        </button>
+                                    </li>
+                                }
                                 @foreach (var c in suggestions)
                                 {
                                     var p = c.Produit;
@@ -731,7 +753,7 @@
                                                     class="@(optProduit == ActifScan ? "actif" : null)" @onclick="() => AjouterAsync(p.Id, p.NomCommercial, c.PrixServi, QuantiteSaisie)">
                                                 <span>
                                                     <strong>@p.NomCommercial</strong><br />
-                                                    <span class="detail">@p.Dci @p.Dosage · stock @p.Stock@(Libelles.EstSousRegistre(p.Classe) ? " · ordonnance" : "")</span>
+                                                    <span class="detail">@p.Dci @p.Dosage · stock @p.Stock@(Libelles.EstSousRegistre(p.Classe) ? " · ordonnance" : "")@if (c.Indication is { } ind) { <span class="mention-indication"> · Indication : @ind</span> }</span>
                                                 </span>
                                                 <span>@Libelles.Dinars(c.PrixServi, 2)</span>
                                             </button>
@@ -750,7 +772,7 @@
                                             <div class="suggestion-rupture" aria-disabled="true">
                                                 <span>
                                                     <strong>@p.NomCommercial</strong><br />
-                                                    <span class="detail">@p.Dci @p.Dosage</span>
+                                                    <span class="detail">@p.Dci @p.Dosage@if (c.Indication is { } ind) { <span class="mention-indication"> · Indication : @ind</span> }</span>
                                                 </span>
                                                 <span class="alerte-rupture">Rupture de stock</span>
                                             </div>
@@ -1104,6 +1126,7 @@
                                     <div class="panier-produit">
                                         <span>@l.Nom</span>
                                         <span class="detail">Prestation · TVA @((l.TauxTva ?? 0).ToString("0.##")) % · sans stock</span>
+                                        @PartsDeLaLigne(l)
                                     </div>
                                     <span class="panier-lot detail">—</span>
                                     <div class="quantite">
@@ -1141,6 +1164,7 @@
                                             @* Lots écartés à la caisse (2026-11-29) : une ligne courte sur le produit, détail en info-bulle ; une fois par produit *@
                                             <span class="lot-ecarte" role="status" title="@TexteLotsEcartes(l.Ecartes, true)">⊘ @TexteLotsEcartes(l.Ecartes, false)</span>
                                         }
+                                        @PartsDeLaLigne(l)
                                     </div>
                                     @* Colonne « Lot · péremption » (maquette A) : lot servi et sa date *@
                                     <span class="panier-lot" title="Lot servi @lot.NumeroLot · péremption @Libelles.Date(lot.DatePeremption)">@lot.NumeroLot · @lot.DatePeremption.ToString("MM/yyyy")</span>
@@ -1309,11 +1333,19 @@
                     <div class="ligne-chifa-paiement">
                     @* Contrôle de notre vente avant la signature dans CHIFA-Officine (lot B, 2026-12-01) : produits comparés au stock et aux codes
                        CNAS ; en rouge s'il y a un écart, détail en fenêtre ; signale sans bloquer l'encaissement *@
-                    @if (ControleChifaVisible)
+                    @if (ControleChifaVisible && controleChifaIndisponible)
+                    {
+                        @* Revue : un échec du contrôle ne fait pas disparaître le bloc (le vendeur sait que rien n'a été contrôlé) *@
+                        <span class="controle-chifa" role="status" data-champ="controle_chifa_indisponible" title="Le contrôle sera refait au prochain changement du panier">
+                            <span class="detail">Contrôle CHIFA</span>
+                            <span class="controle-chifa-nombre">indisponible</span>
+                        </span>
+                    }
+                    else if (ControleChifaVisible)
                     {
                         <button type="button" class="controle-chifa @(DifferencesChifa > 0 ? "rouge" : null)" data-champ="controle_chifa"
                                 aria-haspopup="dialog" title="Contrôle avant signature dans CHIFA-Officine : produits de la vente comparés au stock et aux codes CNAS"
-                                @onclick="() => controleChifaOuvert = true">
+                                @onclick="OuvrirControleChifa">
                             <span class="detail">Contrôle CHIFA</span>
                             <span class="controle-chifa-nombre">@(DifferencesChifa > 0 ? $"{DifferencesChifa} écart{(DifferencesChifa > 1 ? "s" : "")}" : "✓ conforme")</span>
                         </button>
@@ -1491,10 +1523,11 @@
         </div>
 
         @* Ligne d'informations (maquette A, 2026-12-01) : regroupe les bandeaux d'information (vente encaissée, ticket, volet rattaché,
-           produit redevenu disponible, reprise d'une vente, session bientôt expirée…) ; « Ouvrir le détail » montre chacun en entier avec
-           ses boutons. La vente encaissée reste sur la ligne avec son rendu et « Imprimer le ticket ». *@
+           produit redevenu disponible, reprise d'une vente…) ; « Ouvrir le détail » montre chacun en entier avec ses boutons. La vente
+           encaissée reste sur la ligne avec son rendu et « Imprimer le ticket ». Figée (inert) pendant un encaissement en suspens, comme
+           la ligne patient, le panier et le paiement (revue). *@
         @{ var infos = ResumesInfos(); }
-        <footer class="ligne-infos" aria-label="Informations" data-champ="ligne_infos">
+        <footer class="ligne-infos" aria-label="Informations" data-champ="ligne_infos" inert="@(renvoi is not null || enCours)">
             @if (venteFaite is not null)
             {
                 <span class="vente-ligne succes-texte" role="status">
@@ -1523,14 +1556,6 @@
             {
                 <div class="fond-attentes" aria-hidden="true" @onclick="() => infosOuvertes = false"></div>
                 <div class="panneau-infos" role="group" aria-label="Détail des informations">
-            @if (lignes.Count > 0 && ExpirationSession.Proche(Session.ExpireLe, DateTime.UtcNow))
-            {
-                <div class="bandeau-attention" role="status" data-champ="session_bientot_expiree">@ExpirationSession.Message(Session.ExpireLe)</div>
-            }
-            @if (attenteEncaissement > 0)
-            {
-                <div class="bandeau-attention" role="status" data-champ="attente_encaissement">Contrôle de démarrage avec le serveur central : encaissement possible dans @DureeAttente(attenteEncaissement) au plus.</div>
-            }
             @if (venteFaite is not null)
             {
                 <div class="succes" role="status" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px">
@@ -1611,8 +1636,9 @@
     @* Contrôle avant signature (lot B, 2026-12-01) : une ligne par produit (lots regroupés) ; code CNAS à saisir dans CHIFA-Officine, stock,
        écarts en rouge, informations en orange. Tableau borné (lignes du panier), qui défile dans son cadre. La facture en cours dans
        CHIFA-Officine n'est pas lisible : seule notre vente est contrôlée. *@
-    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-controle-chifa" @onkeydown="@(e => { if (e.Key == "Escape") controleChifaOuvert = false; })">
-        <section class="panneau" style="width: min(1000px, 96vw); max-height: 92vh; display: flex; flex-direction: column; gap: 10px">
+    @* Revue : la fenêtre reçoit le focus à son ouverture, Échap la ferme aussitôt *@
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-controle-chifa" @onkeydown="ToucheControleChifa">
+        <section class="panneau" tabindex="-1" @ref="fenetreControleChifa" style="width: min(1000px, 96vw); max-height: 92vh; display: flex; flex-direction: column; gap: 10px">
             <h2 id="t-controle-chifa" style="margin: 0">Contrôle avant signature dans CHIFA-Officine</h2>
             <p class="detail" style="margin: 0">Produits de la vente comparés au stock et aux codes CNAS. Saisissez dans CHIFA-Officine les mêmes produits et quantités, puis signez. La facture en cours dans CHIFA-Officine n’est pas lue par le logiciel.</p>
             @if (DifferencesChifa > 0)
@@ -1644,7 +1670,7 @@
                 </table>
             </div>
             <div class="actions" style="display: flex; justify-content: flex-end">
-                <button type="button" class="btn" @onclick="() => controleChifaOuvert = false">Fermer</button>
+                <button type="button" class="btn" @onclick="FermerControleChifa">Fermer</button>
             </div>
         </section>
     </div>
@@ -1654,29 +1680,78 @@
     // ---- Contrôle de notre vente avant la signature dans CHIFA-Officine (lot B, 2026-12-01) ----
     private List<ResultatControleChifaDto>? controleChifa;
     private bool controleChifaOuvert;
-    /// <summary>Contrôle montré en tiers payant CNAS ou CASNOS dès qu'un produit est au panier.</summary>
-    private bool ControleChifaVisible => OrganismeChifa && controleChifa is { Count: > 0 };
+    /// <summary>Dernier contrôle en échec (réseau, serveur) : « Contrôle CHIFA indisponible » au lieu de faire disparaître le bloc (revue).</summary>
+    private bool controleChifaIndisponible;
+    /// <summary>Numéro du dernier contrôle lancé : la réponse d'un contrôle plus ancien est ignorée (revue).</summary>
+    private int requeteControle;
+    private bool focaliserControleChifa;
+    private ElementReference fenetreControleChifa;
+    /// <summary>Contrôle montré en tiers payant CNAS ou CASNOS dès qu'un produit est au panier (ou indisponible s'il a échoué).</summary>
+    private bool ControleChifaVisible => OrganismeChifa && (controleChifa is { Count: > 0 } || controleChifaIndisponible);
     private int DifferencesChifa => controleChifa?.Count(r => r.Rouge) ?? 0;
 
-    /// <summary>
-    /// Relancé après chaque calcul de la vente : lignes avec lot (quantité servie) et lignes en rupture (quantité voulue) ; prestations exclues.
-    /// Lecture seule côté serveur ; une réponse d'un calcul plus ancien est ignorée.
-    /// </summary>
-    private async Task ControlerChifaAsync(int numero)
+    private void OuvrirControleChifa() => (controleChifaOuvert, focaliserControleChifa) = (true, true);
+    private void FermerControleChifa() => controleChifaOuvert = false;
+    private void ToucheControleChifa(KeyboardEventArgs e)
     {
+        if (e.Key == "Escape" && !e.Repeat) FermerControleChifa();
+    }
+
+    /// <summary>
+    /// Relancé après chaque calcul de la vente, SANS être attendu (revue : l'affichage du recalcul n'attend plus le contrôle) : lignes avec
+    /// lot (quantité servie) et lignes en rupture (quantité voulue) ; prestations exclues. Lecture seule côté serveur ; la réponse d'un
+    /// contrôle plus ancien est ignorée ; un échec affiche « Contrôle CHIFA indisponible ».
+    /// </summary>
+    private void LancerControleChifa()
+    {
+        var (numero, calcul) = (++requeteControle, requeteCalcul);
         var envoi = OrganismeChifa
             ? lignes.Where(l => !l.EstPrestation).Select(l => new LigneControleChifaDto(l.ProduitId, l.Lot is null ? Math.Max(l.QuantiteDemandee, 1) : l.Quantite, l.Prix)).ToList()
             : [];
-        if (envoi.Count == 0) { (controleChifa, controleChifaOuvert) = (null, false); return; }
-        var (r, _) = await Api.ControlerVenteChifaAsync(new ControleChifaRequete(envoi));
-        if (numero != requeteCalcul) return;
-        controleChifa = r;
+        if (envoi.Count == 0) { (controleChifa, controleChifaOuvert, controleChifaIndisponible) = (null, false, false); return; }
+        _ = ControlerChifaAsync(numero, calcul, envoi);
     }
+
+    private async Task ControlerChifaAsync(int numero, int calcul, List<LigneControleChifaDto> envoi)
+    {
+        List<ResultatControleChifaDto>? r;
+        string? err;
+        try { (r, err) = await Api.ControlerVenteChifaAsync(new ControleChifaRequete(envoi)); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { (r, err) = (null, e.Message); }
+        if (numero != requeteControle || calcul != requeteCalcul) return;   // panier recalculé ou contrôle relancé entre-temps : réponse périmée
+        (controleChifa, controleChifaIndisponible) = err is null && r is not null ? (r, false) : (null, true);
+        if (controleChifaIndisponible) controleChifaOuvert = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// Part de la ligne en tiers payant CNAS ou CASNOS (2026-12-01), en petit sous le produit comme sa note (aucune colonne ajoutée) :
+    /// part de l'organisme, part du patient, majoration de la ligne, notes « majorable 20 % », « exclu de la 10 % » et « écart au tarif
+    /// de référence ». Calculées par le serveur : leurs sommes sont les totaux de la colonne Paiement (le FAE reste sur la facture).
+    /// </summary>
+    private RenderFragment? PartsDeLaLigne(LignePanier l)
+    {
+        if (!OrganismeChifa || l.Part is not { } p) return null;
+        return @<span class="parts-ligne" data-champ="part_ligne" title="@TextePartLigne(p, OrganismeCode)"><span class="part-organisme">@OrganismeCode @Libelles.Dinars(p.PartOrganisme, 2)</span> · patient @Libelles.Dinars(p.PartPatient, 2)@if (p.Majoration > 0) { <span> · maj. +@Libelles.Dinars(p.Majoration, 2)</span> }@if (p.Majorable20) { <span class="note-chifa"> · majorable 20 %</span> }@if (p.Exclu10) { <span class="note-chifa"> · exclu de la 10 %</span> }@if (p.AuDessusTarif) { <span class="note-chifa ecart-tarif"> · écart au tarif de référence @Libelles.Dinars(p.EcartTarif, 2)</span> }</span>;
+    }
+
+    /// <summary>Texte complet de la part d'une ligne (info-bulle, et repli quand la ligne est coupée par « … »).</summary>
+    internal static string TextePartLigne(PartLigneDto p, string organisme) => string.Join(" · ", new[]
+    {
+        $"{organisme} {Libelles.Dinars(p.PartOrganisme, 2)}",
+        $"patient {Libelles.Dinars(p.PartPatient, 2)}",
+        p.Majoration > 0 ? $"majoration +{Libelles.Dinars(p.Majoration, 2)}" : null,
+        p.Majorable20 ? "majorable 20 %" : null,
+        p.Exclu10 ? "exclu de la 10 %" : null,
+        p.AuDessusTarif ? $"écart au tarif de référence {Libelles.Dinars(p.EcartTarif, 2)} (payé par le patient)" : null
+    }.Where(t => t is not null));
 
     private sealed class LignePanier
     {
         /// <summary>Réductions calculées par le serveur (remise automatique, remise du vendeur, don partiel sur un médicament).</summary>
         public ReductionLigneDto? Reduction { get; set; }
+        /// <summary>Part de la ligne en tiers payant (organisme, patient, majoration Chifa, notes), calculée par le serveur ; null sinon.</summary>
+        public PartLigneDto? Part { get; set; }
         /// <summary>Produit de la ligne ; 0 pour une prestation (TypePrestationId, sans produit ni lot).</summary>
         public required long ProduitId { get; init; }
         /// <summary>Prestation (script 105) : ligne sans produit, sans lot ni stock, au prix et à la TVA du type de prestation.</summary>
@@ -2013,7 +2088,33 @@
     internal static readonly string[] PanneauxCaisse = ["type", "medecin", "patient", "volet"];
 
     private void BasculerPanneau(string nom) => panneauCaisse = panneauCaisse == nom ? null : nom;
+    /// <summary>Ouvre le panneau sans jamais le refermer (raccourcis, F12 refusé) ; revue : F5 ne referme jamais le panneau du médecin.</summary>
+    private void OuvrirPanneau(string nom) => panneauCaisse = nom;
     private void FermerPanneau() => panneauCaisse = null;
+
+    /// <summary>
+    /// Panneau réellement affiché : null si celui demandé n'a plus de contenu (patient retiré pour « patient », volet retiré pour
+    /// « volet ») ; le panneau n'est jamais montré vide (revue). Remis à zéro avec <see cref="NettoyerPanneaux"/>.
+    /// </summary>
+    private string? PanneauAffiche => PanneauValide(panneauCaisse, patient is not null, volet is not null);
+
+    internal static string? PanneauValide(string? panneau, bool avecPatient, bool avecVolet) => panneau switch
+    {
+        "patient" when !avecPatient => null,
+        "volet" when !avecVolet => null,
+        "type" or "medecin" or "patient" or "volet" => panneau,
+        _ => null
+    };
+
+    /// <summary>
+    /// Revue : panneau de la ligne patient et détail de la ligne d'informations remis à zéro quand ils n'ont plus de contenu (patient ou
+    /// volet disparu, plus aucune information) ; appelé après chaque affichage, et à la nouvelle vente (<see cref="ViderPanier"/>).
+    /// </summary>
+    private void NettoyerPanneaux()
+    {
+        if (panneauCaisse is not null && PanneauAffiche is null) panneauCaisse = null;
+        if (infosOuvertes && venteFaite is null && ResumesInfos().Count == 0) infosOuvertes = false;
+    }
 
     /// <summary>Échap dans un panneau de la ligne patient : il se ferme (une liste de propositions ouverte se ferme d'abord, poste.js).</summary>
     private Task TouchePanneauAsync(KeyboardEventArgs e)
@@ -2082,8 +2183,7 @@
     {
         var l = new List<string>();
         if (messageTicket is not null && !ticketImprime) l.Add(messageTicket);   // erreur d'impression en tête
-        if (lignes.Count > 0 && ExpirationSession.Proche(Session.ExpireLe, DateTime.UtcNow)) l.Add(ExpirationSession.Message(Session.ExpireLe));
-        if (attenteEncaissement > 0) l.Add($"Encaissement possible dans {DureeAttente(attenteEncaissement)} au plus (contrôle de démarrage)");
+        // Session bientôt expirée et encaissement retardé par le contrôle de démarrage : bandeaux au-dessus du panier (revue n° 19), pas ici
         if (alertesDispo is { } ad && ad.Patients.Count + ad.VentesEnAttente.Count > 0 && TexteDisponibilite(ad) != bandeauDispoMasque)
             l.Add($"Produit redevenu disponible : {TexteDisponibilite(ad)}");
         if (messageRetour is not null && messageRetour != MessagePanierEnDouteRendu) l.Add(messageRetour);
@@ -2564,8 +2664,9 @@
             // Bloc client replié (écran court, 2026-11-18) : il se rouvre pour que la bulle s'affiche sur le champ à renseigner
             if ((alerterPatient || alerterMedecin || alerterPorteur || alerterDuree || alerterChifa) && ClientResume) ModifierClient();
             // Maquette A (2026-12-01) : le champ à renseigner est dans un panneau de la ligne patient ; il s'ouvre pour que la bulle s'affiche
-            if (!alerterPatient && (alerterMedecin || alerterPorteur || alerterDuree)) panneauCaisse = "medecin";
-            else if (!alerterPatient && alerterChifa) panneauCaisse = "type";
+            // F12 refusé : le panneau du champ exigé s'ouvre (jamais basculé, comme F5)
+            if (!alerterPatient && (alerterMedecin || alerterPorteur || alerterDuree)) OuvrirPanneau("medecin");
+            else if (!alerterPatient && alerterChifa) OuvrirPanneau("type");
         }
         StateHasChanged();
     }
@@ -2625,8 +2726,14 @@
     {
         var numero = ++requete;
         if (TexteRecherche.Trim().Length < 2) { suggestions = []; return; }
+        // Lot C (2026-12-01) : texte égal au libellé d'une indication (accents et majuscules ignorés) ⇒ pastille-filtre proposée ;
+        // le filtre tombe dès que le texte ne correspond plus à cette indication
+        var exacte = await IndicationExacteAsync(TexteRecherche);
+        if (numero != requete) return;
+        indicationExacte = exacte;
+        if (filtreIndication is { } f && exacte?.Id != f) filtreIndication = null;
         // Une ligne de plus que l'affichage : elle signale qu'il reste d'autres résultats (2026-11-15)
-        var (trouves, err) = await Api.RechercherAuComptoirAsync(TexteRecherche, SuggestionsMax + 1);
+        var (trouves, err) = await Api.RechercherAuComptoirAsync(TexteRecherche, SuggestionsMax + 1, filtreIndication);
         if (numero != requete) return;   // une frappe plus récente a déjà relancé la recherche
         // Proposition mise en avant par les flèches pendant la recherche : gardée si elle figure dans la nouvelle réponse (même
         // produit, même nom), sinon plus rien n'est mis en avant ; Entrée garde alors son rôle (volet Chifa, boîte, 1er produit)
@@ -2639,6 +2746,34 @@
     }
 
     private const int SuggestionsMax = 20;
+
+    // Pastille-filtre des indications (lot C, 2026-12-01) : indications proposées chargées une fois (droit vendre ou consulter le stock)
+    private List<IndicationDto>? indicationsCaisse;
+    private IndicationDto? indicationExacte;
+    private long? filtreIndication;
+
+    private async Task<IndicationDto?> IndicationExacteAsync(string saisie)
+    {
+        var t = saisie.Trim();
+        if (t.Length < 3) return null;
+        indicationsCaisse ??= (await Api.IndicationsCaisseAsync()).Item1;
+        return IndicationEgale(indicationsCaisse, t);
+    }
+
+    /// <summary>Indication (avec au moins un produit) dont le libellé est égal au texte, accents, majuscules et espaces superflus ignorés.</summary>
+    internal static IndicationDto? IndicationEgale(IEnumerable<IndicationDto> indications, string texte)
+    {
+        var t = RechercheTexte.Normaliser(string.Join(' ', texte.Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+        return t.Length == 0 ? null : indications.FirstOrDefault(i => i.Actif && i.NbProduits > 0 && RechercheTexte.Normaliser(i.Libelle) == t);
+    }
+
+    private async Task BasculerFiltreIndicationAsync()
+    {
+        if (indicationExacte is not { } ie) return;
+        filtreIndication = filtreIndication == ie.Id ? null : ie.Id;
+        await RechercherAsync();
+        await champScan.FocusAsync();
+    }
 
     // Flèches dans la liste du panier : rang du bouton mis en avant, valable seulement pour la liste où il a été choisi
     // (une nouvelle recherche ou une frappe l'annulent, sans toucher au rôle d'Entrée)
@@ -3130,6 +3265,7 @@
 
     protected override async Task OnAfterRenderAsync(bool premierAffichage)
     {
+        NettoyerPanneaux();   // revue : panneau ou détail sans contenu remis à zéro (rien n'est affiché de plus)
         // Arrivée par caisse?attentes=1 : liste ouverte, adresse remise à « caisse » (un nouveau clic sur la pastille la rouvre)
         if (nettoyerAdresseAttentes)
         {
@@ -3153,6 +3289,13 @@
             (focaliserFond, focaliserRecu, focaliserScan) = (false, false, false);
             try { await champ.FocusAsync(); }
             catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { }   // champ pas (ou plus) affiché
+        }
+        // Fenêtre du contrôle CHIFA ouverte (revue) : focus dans la fenêtre, Échap la ferme sans clic préalable
+        if (focaliserControleChifa && controleChifaOuvert)
+        {
+            focaliserControleChifa = false;
+            try { await fenetreControleChifa.FocusAsync(); }
+            catch (Exception e) when (e is InvalidOperationException or Microsoft.JSInterop.JSException) { }   // fenêtre refermée entre-temps
         }
         // Patient choisi ou changé : membres de sa famille (script 090) chargés pour « Remis à » / « Pour »
         if (patient?.Id != prochesDe)
@@ -3587,6 +3730,7 @@
     private async Task RetirerVoletAsync()
     {
         (patientVoletOuvert, assureConflit) = (false, null);
+        if (panneauCaisse == "volet") panneauCaisse = null;   // revue : le panneau du volet ne reste jamais vide
         (volet, voletBrut, codesAAssocier, choixChifa) = (null, null, [], []);
         await RecalculerAsync();
     }
@@ -3602,7 +3746,19 @@
     private async Task RetirerPatientAsync()
     {
         patient = null;
+        if (panneauCaisse == "patient") panneauCaisse = null;   // revue : le panneau du patient ne reste jamais vide
         await RecalculerAsync();
+    }
+
+    /// <summary>Erreur de la fenêtre « Nouveau patient » (revue : plus l'erreur d'encaissement, qui reste dans la colonne Paiement).</summary>
+    private string? erreurNouveauPatient;
+
+    /// <summary>« Annuler » ou Échap : la fenêtre se ferme ; la saisie reste dans np jusqu'à la prochaine ouverture (OuvrirNouveauPatient).</summary>
+    private void FermerNouveauPatient() => (nouveauPatient, controlePatient, erreurNouveauPatient) = (false, false, null);
+
+    private void ToucheNouveauPatient(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && !e.Repeat) FermerNouveauPatient();
     }
 
     private void OuvrirNouveauPatient()
@@ -3610,7 +3766,7 @@
         // Plafond de crédit proposé : réglé par le titulaire (Administration › Caisse), 0 par défaut
         np = new NouveauPatientSaisie { Nom = patientTexte.Trim(), OrganismeId = tiersPayant ? organismeId : 0, Plafond = etat?.PlafondCreditDefaut ?? 0 };
         nouveauPatient = true;
-        controlePatient = false;
+        (controlePatient, erreurNouveauPatient) = (false, null);
     }
 
     // Champs obligatoires : patient (tiers payant, ordonnance), médecin (psychotrope), nom du nouveau patient
@@ -3633,7 +3789,7 @@
     private async Task OuvrirPatientExistantAsync()
     {
         if (patientExistant is not { } p) return;
-        (patientExistant, nouveauPatient, controlePatient, erreurEncaissement) = (null, false, false, null);
+        (patientExistant, nouveauPatient, controlePatient, erreurNouveauPatient) = (null, false, false, null);
         await ChoisirPatientAsync(p);
     }
 
@@ -3652,7 +3808,7 @@
         controlePatient = true;
         if (NomPatientManquant)
         {
-            erreurEncaissement = "Le nom du patient est obligatoire.";
+            erreurNouveauPatient = "Le nom du patient est obligatoire.";
             await champNomPatient.FocusAsync();
             return;
         }
@@ -3661,7 +3817,7 @@
         var (cree, err) = await Api.CreerPatientAsync(saisie);
         if (err is not null)
         {
-            erreurEncaissement = err;
+            erreurNouveauPatient = err;
             // N° d'assuré déjà pris (script 089) : la fiche existante est proposée au lieu d'une seconde fiche
             patientExistant = err.StartsWith("N° d’assuré déjà utilisé par ", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(saisie.NumAssure)
                 ? (await Api.RechercherPatientsAsync(saisie.NumAssure.Trim())).Item1.FirstOrDefault() : null;
@@ -3670,7 +3826,7 @@
         patientExistant = null;
         var organisme = organismes.FirstOrDefault(o => o.Id == np.OrganismeId);
         nouveauPatient = false;
-        erreurEncaissement = null;
+        erreurNouveauPatient = null;
         controlePatient = false;
         // Volet Chifa d'un assuré inconnu : le bandeau affiche le patient créé (E4, 2026-11-15)
         if (volet is { PatientId: null } vp) volet = vp with { PatientId = cree!.Id, Patient = saisie.Nom.Trim() };
@@ -3942,7 +4098,7 @@
         if (!lignes.Any(l => l.Envoyee))
         {
             (apercu, erreurCalcul) = (null, null);
-            await ControlerChifaAsync(numero);
+            LancerControleChifa();
             Afficheur.Accueil();
             if (lignes.Count == 0)
             {
@@ -3971,11 +4127,13 @@
             var avecLot = lignes.Where(l => l.Envoyee).ToList();
             for (var i = 0; i < avecLot.Count && i < prix.Count; i++) avecLot[i].Prix = prix[i];
             for (var i = 0; i < avecLot.Count; i++) avecLot[i].Reduction = resultat.Reductions is { } r && i < r.Count ? r[i] : null;
+            // Part de chaque ligne en tiers payant (2026-12-01) : même ordre que les lignes envoyées
+            for (var i = 0; i < avecLot.Count; i++) avecLot[i].Part = resultat.PartsLignes is { } pl && i < pl.Count ? pl[i] : null;
         }
         // Afficheur client : lignes du panier et part à payer par le patient
         Afficheur.Panier(lignes.Where(l => l.Envoyee).Select(l => (l.Nom, l.Quantite, l.Prix * l.Quantite)).ToList(), apercu?.PartPatient ?? 0);
         // Lot B : contrôle avant signature dans CHIFA-Officine (tiers payant CNAS ou CASNOS)
-        await ControlerChifaAsync(numero);
+        LancerControleChifa();
     }
 
     // Ticket de la dernière vente, imprimé par Windows (imprimante du poste ou imprimante par défaut)
@@ -4613,6 +4771,7 @@
     private void ViderPanier()
     {
         lignes.Clear();
+        (panneauCaisse, infosOuvertes) = (null, false);   // revue : nouvelle vente, aucun panneau ni détail resté ouvert
         repriseAttenteId = null;   // panier vidé après un encaissement ou une mise en attente : plus de vente reprise ouverte
         cleEncaissement = Guid.NewGuid();
         cleEnDoute = false;
@@ -4623,6 +4782,7 @@
         erreurRemise = null;
         (patient, medecin, medecinTexte, numeroOrdonnance, tiersPayant, mode, resteSaisi) = (null, null, "", null, false, "especes", null);
         (nouveauPatient, np, controlePatient, patientTexte, patients, alerterPatient) = (false, new(), false, "", [], false);
+        erreurNouveauPatient = null;
         cleSaisieClient++;
         (clientDeplie, remiseDemandee, attentesOuvertes, nouveauMedecin, erreurMedecin, clientEdition, reduitDemande) = (false, false, false, null, null, false, false);
         alerterMedecin = false;

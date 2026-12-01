@@ -1364,6 +1364,8 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .tableau .btn.btn-ligne-tableau { height: 32px; padding: 0 12px; margin-left: 8px; font-size: 13px; vertical-align: middle; }
 .tableau.tableau-central td.texte-coupe { white-space: normal; max-width: 30ch; overflow: hidden; display: table-cell; }
 .tableau.tableau-central td.texte-coupe { line-height: 1.35; }
+/* Texte réellement coupé sur une ligne (« … »), texte entier au survol (title) : bloc intérieur à largeur bornée (revue du lot B, 2026-12-01) */
+.tableau.tableau-central td.texte-coupe > .coupe { display: block; max-width: 30ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Action sensible (FormulaireAction) : étape 1 « Code de confirmation » sur une ligne */
 .panneau.panneau-etape-code { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 20px; row-gap: 8px; padding-top: 12px; padding-bottom: 12px; }
 .panneau.panneau-etape-code > h2 { margin: 0; }

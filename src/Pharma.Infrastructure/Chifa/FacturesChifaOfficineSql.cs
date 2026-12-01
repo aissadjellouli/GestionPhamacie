@@ -43,12 +43,15 @@ public sealed class FacturesChifaOfficineSql(NpgsqlDataSource db) : IFacturesChi
                 montant numeric(12,2), part_assure numeric(12,2), part_organisme numeric(12,2)) ON COMMIT DROP
             """);
         var lignes = 0;
+        // N° présent plusieurs fois (le lecteur n'en garde déjà qu'un) : une seule occurrence enregistrée, les autres comptées dans les ignorées
+        var distinctes = copie.Factures.DistinctBy(f => f.Numero).ToList();
+        var ignorees = copie.Ignorees + (copie.Factures.Count - distinctes.Count);
         await using (var import = await cx.BeginBinaryImportAsync("""
             COPY t_cof (num_facture, date_facture, date_soins, num_bordereau, bordereau_etat, caisse, montant_ordonnance, part_assure, part_organisme,
                         majoration_type, majoration_montant, fae, total_organisme, empreinte) FROM STDIN (FORMAT BINARY)
             """, ct))
         {
-            foreach (var f in copie.Factures.DistinctBy(f => f.Numero))
+            foreach (var f in distinctes)
             {
                 await import.StartRowAsync(ct);
                 await import.WriteAsync(f.Numero, NpgsqlDbType.Text, ct);
@@ -72,7 +75,7 @@ public sealed class FacturesChifaOfficineSql(NpgsqlDataSource db) : IFacturesChi
             COPY t_col (num_facture, rang, code_cnas, prix, quantite, duree_jours, montant, part_assure, part_organisme) FROM STDIN (FORMAT BINARY)
             """, ct))
         {
-            foreach (var f in copie.Factures.DistinctBy(f => f.Numero))
+            foreach (var f in distinctes)
                 for (var i = 0; i < f.Lignes.Count; i++)
                 {
                     var l = f.Lignes[i];
@@ -130,7 +133,7 @@ public sealed class FacturesChifaOfficineSql(NpgsqlDataSource db) : IFacturesChi
         await Executer("""
             UPDATE chifa_officine_lecture SET factures = (SELECT count(*) FROM t_cof), lignes = $2, nouvelles = $3, modifiees = $4, ignorees = $5
             WHERE id = $1
-            """, lectureId, lignes, nouvelles, modifiees, copie.Ignorees);
+            """, lectureId, lignes, nouvelles, modifiees, ignorees);
         await tx.CommitAsync(ct);
         return (await LireLectureAsync(lectureId, ct))!;
     }
@@ -250,8 +253,14 @@ public sealed class FacturesChifaOfficineSql(NpgsqlDataSource db) : IFacturesChi
 
     public async Task<IReadOnlyList<LigneFactureChifaOfficine>> LignesAsync(string numero, CancellationToken ct = default)
     {
-        // Produit : association du volet d'abord, sinon correspondance sûre (v_produit_code_cnas, script 203) ; un seul produit retenu par code
+        // Produit : association du volet d'abord, sinon correspondance sûre (v_produit_code_cnas, script 203) ; un seul produit retenu par code.
+        // La vue n'est pas filtrable par code (DISTINCT ON par produit) : calculée une seule fois pour les codes de la facture (CTE pc), et non
+        // une fois par ligne (LEFT JOIN LATERAL : vue entière recalculée à chaque ligne, constaté par EXPLAIN sur la base de dev le 2026-12-01).
         await using var cmd = db.CreateCommand("""
+            WITH pc AS (
+                SELECT DISTINCT ON (x.code) x.code, x.produit_id FROM v_produit_code_cnas x
+                WHERE x.code IN (SELECT c.code_cnas FROM chifa_officine_ligne c WHERE c.num_facture = $1)
+                ORDER BY x.code, (x.source = 'association') DESC, x.produit_id)
             SELECT l.rang, l.code_cnas, NULLIF(trim(concat_ws(' ', n.nom_commercial, n.dosage, n.conditionnement)), ''), pc.produit_id, p.nom_commercial,
                    l.prix, l.quantite, l.duree_jours, l.montant, l.part_assure, l.part_organisme,
                    CASE WHEN pc.produit_id IS NULL THEN NULL ELSE
@@ -259,8 +268,7 @@ public sealed class FacturesChifaOfficineSql(NpgsqlDataSource db) : IFacturesChi
                         WHERE lo.produit_id = pc.produit_id AND NOT lo.bloque AND lo.quantite_disponible > 0 AND lo.date_peremption > current_date) END
             FROM chifa_officine_ligne l
             LEFT JOIN nomenclature_cnas n ON n.code = l.code_cnas
-            LEFT JOIN LATERAL (SELECT x.produit_id FROM v_produit_code_cnas x WHERE x.code = l.code_cnas
-                               ORDER BY (x.source = 'association') DESC, x.produit_id LIMIT 1) pc ON true
+            LEFT JOIN pc ON pc.code = l.code_cnas
             LEFT JOIN produit p ON p.id = pc.produit_id
             WHERE l.num_facture = $1
             ORDER BY l.rang

@@ -40,6 +40,8 @@
         </div>
 
         @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+        @* Erreur de la lecture de STOCK.mdb : gardée jusqu'à la lecture suivante (le rechargement de la liste ne l'efface pas) *@
+        @if (onglet == "officine" && erreurLecture is not null && erreurLecture != erreur) { <div class="erreur" role="alert" data-champ="erreur_lecture">@erreurLecture</div> }
 
         <div class="filtres-liste" role="search" aria-label="Filtrer la liste">
             <div class="champ" style="flex: 1 1 260px"><label for="vc-q">@(onglet == "officine" ? "N° de facture ou de bordereau CHIFA" : $"N° de vente, patient ou n° d’assuré{(onglet != "attente" ? ", n° de facture Chifa" : "")}")</label>
@@ -112,7 +114,7 @@
                                     <td>@v.Vendeur</td>
                                     <td>
                                         <button type="button" class="lien-bouton" @onclick="() => infos = (v.Id, v.Numero)">Infos Chifa</button>
-                                        @if (Session.A("chifa.exclure")) { <button type="button" class="lien-bouton" style="margin-left: 8px" @onclick="() => exclusion = (v.Id, v.Numero)">Exclure du traitement</button> }
+                                        @if (Session.A("chifa.exclure")) { <button type="button" class="lien-bouton" style="margin-left: 8px" disabled="@enCours" @onclick="() => exclusion = (v.Id, v.Numero)">Exclure du traitement</button> }
                                     </td>
                                 </tr>
                             }
@@ -150,7 +152,7 @@
                                         @if (Session.A("chifa.exclure"))
                                         {
                                             @if (f.ExclueLe is not null) { <button type="button" class="lien-bouton" style="margin-left: 8px" disabled="@enCours" @onclick="() => RetablirFactureAsync(f)">Rétablir</button> }
-                                            else if (f.VenteId is null) { <button type="button" class="lien-bouton" style="margin-left: 8px" @onclick="() => exclusionFacture = f.Numero">Exclure du traitement</button> }
+                                            else if (f.VenteId is null) { <button type="button" class="lien-bouton" style="margin-left: 8px" disabled="@enCours" @onclick="() => exclusionFacture = f.Numero">Exclure du traitement</button> }
                                         }
                                     </td>
                                 </tr>
@@ -232,7 +234,7 @@
                                             @if (onglet == "ventes")
                                             {
                                                 <button type="button" class="lien-bouton" @onclick="() => infos = (v.Id, v.Numero)">Infos Chifa</button>
-                                                @if (Session.A("chifa.exclure")) { <button type="button" class="lien-bouton" style="margin-left: 8px" @onclick="() => exclusion = (v.Id, v.Numero)">Exclure du traitement</button> }
+                                                @if (Session.A("chifa.exclure")) { <button type="button" class="lien-bouton" style="margin-left: 8px" disabled="@enCours" @onclick="() => exclusion = (v.Id, v.Numero)">Exclure du traitement</button> }
                                             }
                                             else if (Session.A("chifa.exclure"))
                                             {
@@ -358,19 +360,21 @@
     private int taille = Pagination.TailleParDefaut;
     private bool enCours;
     private string? erreur;
+    /// <summary>Erreur de la dernière lecture de STOCK.mdb : effacée seulement par la lecture suivante, jamais par le rechargement de la liste.</summary>
+    private string? erreurLecture;
 
     private int? NumeroCourant => onglet switch { "attente" => attente?.Numero, "ecart" => ecarts?.Numero, "retours" => retours?.Numero, "officine" => officine?.Page.Numero, _ => ventes?.Numero };
 
     /// <summary>« Lire la copie de STOCK.mdb » : lecture seule par le serveur, factures ajoutées ou mises à jour ; journalisée.</summary>
     private async Task LireCopieAsync()
     {
-        (enCours, lectureEnCours, message) = (true, true, null);
+        (enCours, lectureEnCours, message, erreurLecture) = (true, true, null, null);
         var (l, e) = await Api.LireCopieStockChifaAsync();
-        (enCours, lectureEnCours, erreur) = (false, false, e);
+        (enCours, lectureEnCours, erreurLecture) = (false, false, e);
         if (l is not null)
         {
             message = $"Copie lue : {l.Factures} facture(s), {l.Nouvelles} nouvelle(s), {l.Modifiees} modifiée(s)"
-                      + (l.Ignorees > 0 ? $", {l.Ignorees} ignorée(s) (n° ou date illisible)." : ".");
+                      + (l.Ignorees > 0 ? $", {l.Ignorees} ignorée(s) (n°, date ou valeur illisible, ou n° en double)." : ".");
             etatOfficine = (await Api.EtatChifaOfficineAsync()).Item1 ?? etatOfficine;
             await ChargerAsync(1, taille);
         }

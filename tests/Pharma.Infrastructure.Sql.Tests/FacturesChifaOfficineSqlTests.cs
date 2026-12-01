@@ -77,6 +77,48 @@ internal static class StockMdbFabrique
         Executer("INSERT INTO bordereau VALUES ('000926', 'E', NULL)");
         return fichier;
     }
+
+    /// <summary>
+    /// Copie FABRIQUÉE aux colonnes en texte (date des soins, montant d'une ligne) ou en réel (quantité), pour les valeurs illisibles : date
+    /// en texte, quantité hors bornes, montant illisible, n° en double.
+    /// </summary>
+    public static string CreerAvecAnomalies(string dossier)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        Directory.CreateDirectory(dossier);
+        var fichier = Path.Combine(dossier, "STOCK.mdb");
+        dynamic catalogue = Activator.CreateInstance(Type.GetTypeFromProgID("ADOX.Catalog")!)!;
+        catalogue.Create($"Provider={LecteurCopieStockChifa.Fournisseur};Data Source={fichier};Jet OLEDB:Engine Type=5");
+        catalogue.ActiveConnection.Close();
+        using var cx = new OleDbConnection($"Provider={LecteurCopieStockChifa.Fournisseur};Data Source={fichier}");
+        cx.Open();
+        void Executer(string sql, params object?[] valeurs)
+        {
+            using var c = new OleDbCommand(sql, cx);
+            foreach (var v in valeurs) c.Parameters.AddWithValue("?", v ?? DBNull.Value);
+            c.ExecuteNonQuery();
+        }
+        Executer("""
+            CREATE TABLE facture (num_fact TEXT(8), num_bord TEXT(6), date_fact DATETIME, date_soin TEXT(20), maj_fae CURRENCY, mont_maj CURRENCY,
+                mont_as CURRENCY, mont_ps CURRENCY, mont_fact CURRENCY, total_mont_ps CURRENCY, type_maj TEXT(50), caisse TEXT(10))
+            """);
+        Executer("""
+            CREATE TABLE detail_facture (num_fact TEXT(8), num_enreg TEXT(5), prix CURRENCY, duree_trait SMALLINT, quantite DOUBLE, mont TEXT(20),
+                mont_as CURRENCY, mont_ps CURRENCY)
+            """);
+        Executer("CREATE TABLE bordereau (num_bord TEXT(6), etat TEXT(1), caisse TEXT(10))");
+        void Facture(string n, DateTime date, string? soins, decimal total) =>
+            Executer("INSERT INTO facture VALUES (?, NULL, ?, ?, 0, 0, ?, ?, ?, ?, 'Aucune Majoration', 'CNAS')", n, date, soins, total * 0.2m, total * 0.8m, total, total * 0.8m);
+        Facture("00005926", new DateTime(2026, 11, 3), null, 100);           // reprise
+        Facture("00005926", new DateTime(2026, 11, 3), null, 200);           // même n° : doublon
+        Facture("00006926", new DateTime(2026, 11, 4), "03/11/2026", 100);   // date des soins en texte : jamais analysée, ignorée
+        Facture("00007926", new DateTime(2026, 11, 4), null, 100);           // quantité hors bornes
+        Facture("00008926", new DateTime(2026, 11, 5), null, 100);           // montant de ligne illisible
+        Executer("INSERT INTO detail_facture VALUES ('00005926', '00010', 100, 15, 1, '100', 20, 80)");
+        Executer("INSERT INTO detail_facture VALUES ('00007926', '00010', 100, 15, 1e12, '100', 20, 80)");
+        Executer("INSERT INTO detail_facture VALUES ('00008926', '00010', 100, 15, 1, 'cent', 20, 80)");
+        return fichier;
+    }
 }
 
 /// <summary>Lecture d'une copie de STOCK.mdb fabriquée (lot B) : lecture seule, copie privée, fichier réglé jamais modifié.</summary>
@@ -144,6 +186,110 @@ public sealed class LecteurCopieStockChifaTests
         {
             try { Directory.Delete(dossier, true); } catch (IOException) { }
         }
+    }
+
+    [FactAce]
+    public async Task Dossier_prive_supprime_apres_la_lecture_et_restes_anciens_purges()
+    {
+        var dossier = Path.Combine(Path.GetTempPath(), "essai-stock-" + Guid.NewGuid().ToString("N"));
+        var racine = Path.Combine(dossier, "temp");
+        try
+        {
+            var fichier = StockMdbFabrique.Creer(dossier);
+            Directory.CreateDirectory(racine);
+            var ancien = Directory.CreateDirectory(Path.Combine(racine, LecteurCopieStockChifa.PrefixeTemporaire + "ancien")).FullName;
+            File.WriteAllText(Path.Combine(ancien, "copie.mdb"), "reste");
+            Directory.SetLastWriteTimeUtc(ancien, DateTime.UtcNow.AddHours(-2));
+            var recent = Directory.CreateDirectory(Path.Combine(racine, LecteurCopieStockChifa.PrefixeTemporaire + "recent")).FullName;
+            var autre = Directory.CreateDirectory(Path.Combine(racine, "autre-dossier")).FullName;
+            Directory.SetLastWriteTimeUtc(autre, DateTime.UtcNow.AddHours(-2));
+
+            var copie = await new LecteurCopieStockChifa(fichier, NullLogger<LecteurCopieStockChifa>.Instance, racine).LireAsync();
+
+            Assert.Equal(2, copie.Factures.Count);
+            // Dossier privé de la lecture supprimé ; reste ancien purgé ; dossier récent (lecture en cours possible) et autre dossier gardés
+            Assert.Equal([autre, recent], Directory.GetDirectories(racine).Order());
+        }
+        finally
+        {
+            try { Directory.Delete(dossier, true); } catch (IOException) { }
+        }
+    }
+
+    [FactAce]
+    public void Valeurs_illisibles_hors_bornes_ou_doublons_ignorees_sans_faire_echouer_la_lecture()
+    {
+        var dossier = Path.Combine(Path.GetTempPath(), "essai-stock-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var fichier = StockMdbFabrique.CreerAvecAnomalies(dossier);
+            var (factures, ignorees, doublons) = LecteurCopieStockChifa.LireFichier(fichier);
+            var f = Assert.Single(factures);
+            Assert.Equal(("00005926", new DateOnly(2026, 11, 3)), (f.Numero, f.DateFacture));
+            Assert.Equal(1, doublons);
+            Assert.Equal(4, ignorees);   // date en texte, quantité hors bornes, montant illisible, doublon
+        }
+        finally
+        {
+            try { Directory.Delete(dossier, true); } catch (IOException) { }
+        }
+    }
+
+    [FactAce]
+    public void Fichier_abime_refus_clair_sans_chemin_du_serveur()
+    {
+        var dossier = Path.Combine(Path.GetTempPath(), "essai-stock-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dossier);
+            var fichier = Path.Combine(dossier, "STOCK.mdb");
+            File.WriteAllBytes(fichier, new byte[4096]);
+            var e = Assert.Throws<RegleMetierException>(() => LecteurCopieStockChifa.LireFichier(fichier));
+            Assert.DoesNotContain(dossier, e.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("STOCK.mdb", e.Message);
+        }
+        finally
+        {
+            try { Directory.Delete(dossier, true); } catch (IOException) { }
+        }
+    }
+}
+
+/// <summary>Règles de conversion du lecteur de STOCK.mdb (sans fournisseur Access).</summary>
+public sealed class ConversionsCopieStockChifaTests
+{
+    [Fact]
+    public void Date_native_seulement_jamais_de_texte_analyse()
+    {
+        Assert.Equal(new DateOnly(2026, 11, 3), LecteurCopieStockChifa.DateDe(new DateTime(2026, 11, 3, 10, 0, 0)));
+        Assert.Throws<FormatException>(() => LecteurCopieStockChifa.DateDe("03/11/2026"));
+        Assert.Throws<FormatException>(() => LecteurCopieStockChifa.DateDe("11/30/2026"));
+        Assert.Throws<FormatException>(() => LecteurCopieStockChifa.DateDe("2026-11-03"));
+        Assert.Throws<FormatException>(() => LecteurCopieStockChifa.DateDe(45000));
+    }
+
+    [Fact]
+    public void Entier_hors_bornes_refuse()
+    {
+        Assert.Null(LecteurCopieStockChifa.EntierBorne(null));
+        Assert.Equal(30, LecteurCopieStockChifa.EntierBorne(30));
+        Assert.Throws<OverflowException>(() => LecteurCopieStockChifa.EntierBorne((long)int.MaxValue + 1));
+        Assert.Throws<OverflowException>(() => LecteurCopieStockChifa.EntierBorne(-1));
+    }
+
+    [Fact]
+    public void Ordre_des_lignes_sur_toutes_les_colonnes_empreinte_stable()
+    {
+        LigneFactureSignee[] lignes =
+        [
+            new("00010", 100, 1, 15, 100, 20, 80), new("00010", 100, 1, 30, 100, 20, 80), new("00010", 100, 1, 15, 100, 30, 70),
+            new("07607", 50, 2, null, 100, 20, 80)
+        ];
+        FactureSignee F(IEnumerable<LigneFactureSignee> l) => new("00042126", new DateOnly(2026, 11, 20), null, null, null, "CNAS", 300, 60, 240, null, 0, 0, 240,
+            LecteurCopieStockChifa.OrdonnerLignes(l));
+        var reference = F(lignes).Empreinte();
+        Assert.Equal(reference, F(lignes.Reverse()).Empreinte());
+        Assert.Equal(reference, F([lignes[2], lignes[0], lignes[3], lignes[1]]).Empreinte());
     }
 }
 
@@ -215,6 +361,16 @@ public sealed class FacturesChifaOfficineSqlTests(CopieSql copie) : IClassFixtur
         var lignes = await sql.LignesAsync("99000226");
         Assert.Equal([1, 2], lignes.Select(l => l.Rang));
         Assert.NotNull(lignes[0].NomCnas);
+    }
+
+    [FactSql]
+    public async Task Doublon_de_numero_enregistre_une_fois_et_compte_dans_les_ignorees()
+    {
+        var u = await copie.Donnees.UtilisateurAsync();
+        var nov = new DateOnly(2025, 6, 6);   // hors du mois des autres essais de la classe
+        var l = await new FacturesChifaOfficineSql(copie.Source).EnregistrerAsync(
+            new CopieStockLue("STOCK.mdb", 4096, DateTime.UtcNow, new string('c', 64), [F("99000926", nov), F("99000926", nov, quantite: 5)], 2), u);
+        Assert.Equal((1, 2, 3), (l.Factures, l.Lignes, l.Ignorees));   // 2 ignorées par le lecteur + 1 doublon
     }
 
     [FactSql]

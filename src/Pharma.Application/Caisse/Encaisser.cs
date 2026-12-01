@@ -97,14 +97,17 @@ public interface IRemisesAutomatiques
     Task<IReadOnlyDictionary<long, decimal>> PourcentagesAsync(IReadOnlyCollection<long> produitIds, DateOnly jour, CancellationToken ct = default);
 }
 
-/// <summary>PrixLignes : prix de vente d'une boîte (PPA du lot + SHP), dans l'ordre des lignes envoyées.</summary>
+/// <summary>
+/// PrixLignes : prix de vente d'une boîte (PPA du lot + SHP), dans l'ordre des lignes envoyées. PartsLignes : part de chaque ligne en
+/// tiers payant (même ordre), dont les sommes sont les totaux ; null en vente libre.
+/// </summary>
 public sealed record ApercuVente(
     decimal MontantBrut, decimal PartOrganisme, decimal MontantRemise, decimal PartPatient,
     decimal MontantTotal, bool OrdonnanceRequise, IReadOnlyList<decimal>? PrixLignes = null, decimal Shp = 0, decimal TotalMedicaments = 0,
     IReadOnlyList<string>? ProduitsBloques = null, bool SurOrdonnance = false, IReadOnlyList<SituationLotVente>? Situations = null,
     decimal MontantDon = 0, decimal ReductionsAuto = 0, IReadOnlyList<ReductionLigne>? Reductions = null,
     IReadOnlyList<EcartChifaLigne>? EcartsChifa = null, decimal EcartChifaPatient = 0, decimal SeuilEcartChifa = 0,
-    MajorationChifaApercu? MajorationChifa = null, int Vignettes = 0);
+    MajorationChifaApercu? MajorationChifa = null, int Vignettes = 0, IReadOnlyList<PartLigneVente>? PartsLignes = null);
 
 /// <summary>EcartChifaPatient : écart Chifa payé par le patient (notre prix au-dessus du prix Chifa), compris dans PartPatient.</summary>
 public sealed record VenteEncaissee(
@@ -210,7 +213,9 @@ public sealed class Encaisser(
             vente.Lignes.Select(l => new ReductionLigne(l.RemiseAutoPct, l.PctApplique, l.Reduction, l.Medicament && l.Reduction > 0)).ToList(),
             ecarts, vente.EcartChifaPatient, seuil, Apercu(vente),
             // Vignettes à coller (lot A, 2026-12-01) : boîtes des lignes remboursées ; le poste l'affiche pour une vente CNAS ou CASNOS
-            vente.NombreVignettes);
+            vente.NombreVignettes,
+            // Part de chaque ligne en tiers payant (2026-12-01) : organisme, patient, majoration Chifa ; sommes = totaux
+            vente.Type == TypeVente.TiersPayant ? vente.PartsParLigne() : null);
     }
 
     /// <summary>Majoration et FAE Chifa calculés (vente Chifa CNAS ou CASNOS), sinon null.</summary>

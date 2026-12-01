@@ -33,7 +33,7 @@
             else if (patient is not null)
             {
                 @* Pastilles (lot A, 2026-12-01) : « +75 ans » d'après la date de naissance enregistrée, « MC » suit la case « Malade chronique » *@
-                <h3>Modifier la fiche du patient@if (patient.PlusDe75Ans) { <text> </text><span class="pastille urgent" data-champ="pastille_75_ans" title="75 ans ou plus (date de naissance enregistrée)">+75 ans</span> }@if (patient.Chronique) { <text> </text><span class="pastille info" data-champ="pastille_mc" title="Malade chronique">MC</span> }</h3>
+                <h3>Modifier la fiche du patient@if (patient.PlusDe75Ans) { <text> </text><span class="pastille urgent" data-champ="pastille_75_ans" title="75 ans ou plus (date de naissance enregistrée)">+75 ans</span> }@if (patient.Chronique) { <text> </text><span class="pastille pastille-mc" data-champ="pastille_mc" title="Malade chronique">MC</span> }</h3>
                 <div class="achats-ligne">
                     <div class="champ" style="flex: 1 1 200px"><label for="fp-nom" class="etiquette-champ requis">Nom</label>
                         <input id="fp-nom" data-champ="nom_patient" type="text" maxlength="120" @bind="patient.Nom" /></div>
@@ -181,9 +181,9 @@
                         @foreach (var i in fiche.Situation)
                         {
                             <dt>@i.Libelle</dt>
-                            @* Pastilles du patient (lot A, 2026-12-01) : « +75 ans » en rouge, « MC » (malade chronique) *@
+                            @* Pastilles du patient (lot A, 2026-12-01) : « +75 ans » en rouge, « MC » (malade chronique) en violet comme à la caisse *@
                             <dd class="@(i.Genre == "montant_du" ? "montant-du" : null)">@if (i.Genre is "pastille_urgent" or "pastille_info")
-                                { <span class="pastille @(i.Genre == "pastille_urgent" ? "urgent" : "info")" data-champ="@(i.Valeur == "MC" ? "pastille_mc" : "pastille_75_ans")">@i.Valeur</span> }
+                                { <span class="pastille @(i.Genre == "pastille_urgent" ? "urgent" : i.Valeur == "MC" ? "pastille-mc" : "info")" data-champ="@(i.Valeur == "MC" ? "pastille_mc" : "pastille_75_ans")">@i.Valeur</span> }
                                 else { @i.Valeur }</dd>
                         }
                     </dl>

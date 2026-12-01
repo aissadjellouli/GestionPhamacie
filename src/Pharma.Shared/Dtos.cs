@@ -43,7 +43,9 @@ public sealed record AucunLotDto(string Message, IReadOnlyList<LotEcarteDto> Eca
 /// Produit proposé dans la recherche de la caisse : PrixServi (lot qui serait servi, SHP compris) ; Remplacant (produit en rupture,
 /// non sélectionnable) ; MoinsCher (même produit d'un autre laboratoire, moins cher, en stock).
 /// </summary>
-public sealed record ProduitComptoirDto(ProduitDto Produit, decimal PrixServi, ProduitAlternatifDto? Remplacant, ProduitAlternatifDto? MoinsCher);
+/// <summary>Indication (lot C, 2026-12-01) : libellés des indications par lesquelles le produit a été trouvé (« Toux »), sinon null.</summary>
+public sealed record ProduitComptoirDto(ProduitDto Produit, decimal PrixServi, ProduitAlternatifDto? Remplacant, ProduitAlternatifDto? MoinsCher,
+    string? Indication = null);
 
 /// <summary>Exact : même DCI, dosage et forme. Sinon autre dosage ou autre forme, à valider par le pharmacien. PrixPublic : prix servi.
 /// ListeBlanche : autorisé par le pharmacien ; FabricationLocale : fabriqué en Algérie (2026-11-16).</summary>
@@ -144,6 +146,18 @@ public sealed record IndicationDto(long Id, string Libelle, bool Actif, int NbPr
 public sealed record IndicationSaisie(string Libelle, bool Actif = true);
 /// <summary>Indications associées à un produit (remplace la liste existante).</summary>
 public sealed record IndicationsProduitRequete(IReadOnlyList<long> IndicationIds);
+/// <summary>Produit associé à une indication (lot C) : Stock = stock vendable ; NbIndications = toutes ses indications.</summary>
+public sealed record ProduitIndiqueDto(long Id, string NomCommercial, string? Dci, string? Dosage, string? Forme, int Stock, bool Actif, int NbIndications);
+/// <summary>Écran « Produits de l'indication » : l'indication et une page de ses produits.</summary>
+public sealed record ProduitsIndicationDto(IndicationDto Indication, PageDto<ProduitIndiqueDto> Produits);
+/// <summary>Ajout en masse : des produits OU tous les produits actifs d'une DCI (nom), pas les deux.</summary>
+public sealed record AjoutProduitsIndicationRequete(IReadOnlyList<long>? ProduitIds, string? Dci);
+/// <summary>Retrait en masse des produits d'une indication.</summary>
+public sealed record RetraitProduitsIndicationRequete(IReadOnlyList<long> ProduitIds);
+/// <summary>Aperçu de « tous les produits de cette DCI » : produits actifs, déjà associés, à ajouter, déjà à 20 indications.</summary>
+public sealed record ApercuAjoutIndicationDto(int Produits, int DejaAssocies, int AAjouter, int AuMaximum);
+public sealed record ResultatAjoutIndicationDto(int Ajoutes, int DejaAssocies);
+public sealed record ResultatRetraitIndicationDto(int Retires);
 /// <summary>Médecin obligatoire pour un psychotrope ; JetonScan : image envoyée par POST api/ordonnances/scans.</summary>
 /// <summary>Porteur* : à remplir quand le porteur de l'ordonnance n'est pas le patient (psychotrope).</summary>
 public sealed record OrdonnanceDto(long? MedecinId, DateOnly DatePrescription, string? Numero,
@@ -192,7 +206,15 @@ public sealed record ApercuVenteDto(
     IReadOnlyList<string>? ProduitsBloques = null, bool SurOrdonnance = false, IReadOnlyList<SituationLotDto>? Situations = null,
     decimal MontantDon = 0, decimal ReductionsAuto = 0, IReadOnlyList<ReductionLigneDto>? Reductions = null,
     IReadOnlyList<EcartChifaLigneDto>? EcartsChifa = null, decimal EcartChifaPatient = 0, decimal SeuilEcartChifa = 0,
-    MajorationChifaDto? MajorationChifa = null, int Vignettes = 0);
+    MajorationChifaDto? MajorationChifa = null, int Vignettes = 0, IReadOnlyList<PartLigneDto>? PartsLignes = null);
+
+/// <summary>
+/// Part d'une ligne en tiers payant (ordre des lignes envoyées, 2026-12-01) : part de l'organisme, part du patient (réductions déduites),
+/// majoration Chifa de la ligne, produit « majorable 20 % » et « exclu de la 10 % », ligne au-dessus du tarif de référence et écart payé
+/// par le patient. Sommes des lignes = PartOrganisme, PartPatient et majoration de l'aperçu ; le FAE reste un forfait de la facture.
+/// </summary>
+public sealed record PartLigneDto(decimal PartOrganisme, decimal PartPatient, decimal Majoration, bool Majorable20, bool Exclu10,
+    bool AuDessusTarif, decimal EcartTarif);
 
 /// <summary>
 /// Réductions d'une ligne (ordre des lignes envoyées) : remise automatique (%), pourcentage appliqué, montant ; DonPartiel : médicament,

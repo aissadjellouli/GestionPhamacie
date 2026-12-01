@@ -106,6 +106,7 @@ vendeur)** : `/`, `/accueil`, `/caisse`, `/caisse/etat`, `/cloture`, `/stock`, `
 2026-11-26 : 0 px aux deux tailles, clair et sombre, voir « Mesures du 2026-11-26 : Administration › Contenances des produits ») ;
 `/admin/taux-tva` (ajouté le 2026-11-26 : 0 px aux deux tailles, clair et sombre, voir « Mesures du 2026-11-26 : Administration › Taux de TVA ») ;
 `/admin/offre` (ajouté le 2026-11-26 : 0 px aux deux tailles, clair et sombre, voir « Mesures du 2026-11-26 : Administration › Mon offre »).
+**`/admin/indications/{IndicationId:long}/produits` mesuré le 2026-12-01 (lot C, Produits de l’indication)** : titulaire, clair et sombre, 1 536 × 890 et 1 366 × 768, 0 px de défilement vertical et horizontal dans tous les états (liste vide, DCI inconnue refusée, aperçu « tous les produits d’une DCI », 10 lignes après ajout avec message, filtre et produits cochés, après retrait). Premier passage : 75 px à 1 366 × 768 (bouton « Retour » passé sous le titre, en double du fil « ← Indications thérapeutiques ») ; corrigé en retirant ce bouton et en resserrant les espacements de l’écran à 12 px (`.page-indication-produits`). Seul le tableau défile (244 px à 1 366 × 768, 349 px à 1 536 × 890). Caisse : recherche « toux » avec la pastille-filtre (relâchée puis enfoncée) et la mention « Indication : Toux » : 0 px aux deux tailles, liste de propositions entièrement dans l’écran. Captures : `C:\MesAtlassian\essai-v28-captures\2026-12-01-lot-C\` (outil `demo-tracodex/outils/mesure-indications-lot-c.mjs`).
 **`/admin/postes` mesuré le 2026-11-24** (titulaire, clair et sombre, 1 536 × 890 et 1 366 × 768) : 0 px de défilement vertical et horizontal ; liste paginée et filtrée (statut, nom ou ordinateur), seul le tableau défile ; autorisation, code, renommage, révocation et passage en « exigé » dans une fenêtre `.voile`. Code d'autorisation affiché en 32 px (`.code-enrolement`, voulu pour être recopié sans erreur). Écran de connexion : bandeau `.info-bandeau` (transition) ou `.bandeau-attention` (exigé, révoqué), carte « Autoriser ce poste » ; 0 px.
 **`/admin/seuils?rubrique=produits` corrigé le 2026-11-18** (l'écran défilait de 75 px à 1 366 × 768, défaut déjà présent avant
 le filtre avec propositions : le tableau restait à son minimum de 240 px sous le choix du produit) : deux colonnes dans le panneau
@@ -920,6 +921,13 @@ l'intérieur est en flex, le panier prend la place qui reste. Menu de la caisse 
 - **ENCAISSER** : 60 px (52 px sous 800 px de haut), 20 px gras ; raison d'un bouton grisé au-dessus, en rouge quand le médecin exigé manque.
 - Boutons de la ligne patient et de la ligne d'informations à 36 px (`.btn-ligne`) au lieu de 44 px, pour tenir sur une ligne ; étiquettes
   cliquables en pilule de 34 px (`.etiquette-caisse`), rouge (`.exige`) quand le médecin exigé manque.
+- **Pastille « MC »** (malade chronique, 2026-12-01) en **violet de la maquette**, texte blanc gras : `.pastille.pastille-mc`, variables
+  `--mc-texte`, `--mc-fond` (clair #FFFFFF sur #5B3FA8, contraste 7,7:1 ; sombre #FFFFFF sur #6A4FC0, un peu éclairci sur le fond sombre,
+  contraste 6,0:1 : AA). Même pastille dans la fiche du patient (fenêtre contact). Le violet est réservé à cette pastille.
+- **Part par ligne en tiers payant CNAS ou CASNOS** (2026-12-01) : petite ligne de 12 px sous le produit, comme sa note (`.parts-ligne`),
+  **aucune colonne ajoutée** : part de l'organisme en vert du texte (`--accent-texte`, gras), part du patient, majoration de la ligne, notes
+  « majorable 20 % » et « exclu de la 10 % » (`--texte-3`, gras), « écart au tarif de référence » en `--attention` ; passe à la ligne si
+  la place manque (jamais coupée : seul le tableau défile), texte entier aussi au survol.
 
 ### Mesures du 2026-12-01 : Caisse, mise en page A
 
@@ -947,7 +955,7 @@ place (au-dessus du panier, hors de la ligne d'informations) est vérifiée par 
 ### Mesures du 2026-12-01 : Finances › Chifa « CHIFA non traitées » et contrôle avant signature (lot B)
 
 Poste compilé à part (`bin\horsvs`), API d'essai sur `pharmacie_test` avec une copie **fabriquée** de STOCK.mdb (25 factures), compte
-video.titulaire ; captures clair et sombre dans `C:\MesAtlassian\essai-v28-captures6-12-01-lot-B\`. Défilement de page (vertical / horizontal) :
+video.titulaire ; captures clair et sombre dans `C:\MesAtlassian\essai-v28-captures\2026-12-01-lot-B\`. Défilement de page (vertical / horizontal) :
 
 | État | 1 536 × 890 | 1 366 × 768 |
 |---|---|---|

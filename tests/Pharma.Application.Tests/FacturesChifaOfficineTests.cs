@@ -19,6 +19,7 @@ internal sealed class FacturesChifaOfficineEnMemoire : IFacturesChifaOfficine
 
     public Task<LectureChifaOfficine> EnregistrerAsync(CopieStockLue copie, long utilisateurId, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         DerniereCopie = copie;
         var nouvelles = copie.Factures.Count(f => !Factures.ContainsKey(f.Numero));
         foreach (var f in copie.Factures) Factures.TryAdd(f.Numero, Facture(f.Numero));
@@ -55,12 +56,17 @@ internal sealed class LecteurCopieFactice(string? chemin) : ILecteurCopieStockCh
 {
     public int Lectures { get; private set; }
     public string? Chemin => chemin;
+    /// <summary>Appelé à la fin de la lecture (ex. : le poste abandonne la requête juste après la lecture OleDb).</summary>
+    public Action? ApresLecture { get; set; }
+    /// <summary>Doublons de n° écartés par le lecteur (comptés dans les ignorées).</summary>
+    public int Doublons { get; set; }
     public Task<CopieStockLue> LireAsync(CancellationToken ct = default)
     {
         Lectures++;
+        ApresLecture?.Invoke();
         return Task.FromResult(new CopieStockLue("STOCK.mdb", 2048, new DateTime(2026, 12, 1, 7, 0, 0, DateTimeKind.Utc), new string('a', 64),
             [new FactureSignee("00042126", new DateOnly(2026, 11, 20), null, null, null, "CNAS", 300, 60, 240, null, 0, 5, 245,
-                [new LigneFactureSignee("07607", 150, 2, 30, 300, 60, 240)])], 1));
+                [new LigneFactureSignee("07607", 150, 2, 30, 300, 60, 240)])], 1 + Doublons, Doublons));
     }
 }
 
@@ -92,6 +98,30 @@ public class FacturesChifaOfficineTests
         Assert.Equal([FacturesChifaOfficineService.ActionLecture], journal.Actions);
         Assert.Equal("STOCK.mdb", journal.Details[0]["fichier"]);
         Assert.Equal(new string('a', 64), journal.Details[0]["sha256"]);
+    }
+
+    [Fact]
+    public async Task Lecture_abandonnee_par_le_poste_apres_la_lecture_aboutit_et_est_journalisee()
+    {
+        var (service, factures, lecteur, journal) = Cas();
+        using var requete = new CancellationTokenSource();
+        lecteur.ApresLecture = requete.Cancel;   // poste fermé ou délai dépassé pendant la lecture
+        var l = await service.LireCopieAsync(1, requete.Token);
+        Assert.True(requete.IsCancellationRequested);
+        Assert.Equal(1, l.Nouvelles);
+        Assert.NotNull(factures.DerniereCopie);
+        Assert.Equal([FacturesChifaOfficineService.ActionLecture], journal.Actions);
+        Assert.True(FacturesChifaOfficineService.DelaiEnregistrement > TimeSpan.Zero);
+    }
+
+    [Fact]
+    public async Task Doublons_comptes_et_journalises()
+    {
+        var (service, _, lecteur, journal) = Cas();
+        lecteur.Doublons = 2;
+        var l = await service.LireCopieAsync(1);
+        Assert.Equal(3, l.Ignorees);   // 1 ignorée + 2 doublons (déjà comptés par le lecteur)
+        Assert.Equal(2, journal.Details[0]["doublons"]);
     }
 
     [Fact]

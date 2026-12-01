@@ -36,8 +36,8 @@ public class CaisseMaquetteATests
     public void Champs_exiges_des_panneaux_ouverts_par_F12_pour_la_bulle()
     {
         var caisse = Caisse();
-        Assert.Contains("if (!alerterPatient && (alerterMedecin || alerterPorteur || alerterDuree)) panneauCaisse = \"medecin\";", caisse);
-        Assert.Contains("else if (!alerterPatient && alerterChifa) panneauCaisse = \"type\";", caisse);
+        Assert.Contains("if (!alerterPatient && (alerterMedecin || alerterPorteur || alerterDuree)) OuvrirPanneau(\"medecin\");", caisse);
+        Assert.Contains("else if (!alerterPatient && alerterChifa) OuvrirPanneau(\"type\");", caisse);
         // Les champs exigés gardent leur repère (data-champ) pour la bulle « À renseigner »
         foreach (var champ in new[] { "facture_chifa", "motif_sans_volet", "duree_traitement", "nom_medecin", "reste_a_charge", "facturee_chifa" })
             Assert.Contains($"data-champ=\"{champ}\"", caisse);
@@ -49,7 +49,7 @@ public class CaisseMaquetteATests
     public void Nouveau_patient_et_nouveau_medecin_en_fenetre()
     {
         var caisse = Caisse();
-        Assert.Contains("<div class=\"voile\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"t-nouveau-patient\">", caisse);
+        Assert.Contains("<div class=\"voile\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"t-nouveau-patient\" @onkeydown=\"ToucheNouveauPatient\">", caisse);
         Assert.Contains("<div class=\"voile\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"t-nouveau-medecin\">", caisse);
         Assert.DoesNotContain("sous-formulaire fiche-medecin large", caisse);   // plus de fiche sur toute la largeur de la caisse
     }
@@ -80,8 +80,14 @@ public class CaisseMaquetteATests
     {
         var caisse = Caisse();
         var infos = caisse[caisse.IndexOf("<footer class=\"ligne-infos\"", StringComparison.Ordinal)..caisse.IndexOf("</footer>", StringComparison.Ordinal)];
-        foreach (var champ in new[] { "patients_a_prevenir", "session_bientot_expiree", "attente_encaissement", "volet_rattache", "catalogue_chifa" })
+        foreach (var champ in new[] { "patients_a_prevenir", "volet_rattache", "catalogue_chifa" })
             Assert.Contains($"data-champ=\"{champ}\"", infos);
+        // Revue n° 19 : session bientôt expirée et encaissement retardé au démarrage, en bandeau au-dessus du panier, jamais dans la ligne
+        foreach (var champ in new[] { "session_bientot_expiree", "attente_encaissement" })
+        {
+            Assert.DoesNotContain($"data-champ=\"{champ}\"", infos);
+            Assert.True(caisse.IndexOf($"data-champ=\"{champ}\"", StringComparison.Ordinal) < caisse.IndexOf("<section class=\"colonne-principale caisse-panier\"", StringComparison.Ordinal));
+        }
         Assert.Contains("Ouvrir le détail", infos);
         // Consigne « en doute » : hors de la ligne d'informations, ne se ferme qu'avec ✕ ; renvoi en suspens et volet d'un autre assuré aussi
         Assert.Contains("@if (messageRetour is not null && messageRetour == MessagePanierEnDouteRendu)", caisse);

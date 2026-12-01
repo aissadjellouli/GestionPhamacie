@@ -309,6 +309,64 @@ public class SaisieGardeeEcransTests
     }
 
     [Fact]
+    public async Task Fenetre_formulaire_affiche_l_erreur_du_refus_en_tete()
+    {
+        var html = await Rendre<FenetreFormulaire>(new()
+        {
+            ["Id"] = "t-decider", ["Titre"] = "Décider le dossier", ["Fermer"] = "/dossiers-reseau", ["Erreur"] = "code_faux",
+            ["ChildContent"] = (RenderFragment)(b => b.AddMarkupContent(0, "<form id=\"f\"></form>"))
+        });
+        Assert.Contains("<div class=\"erreur\" role=\"alert\">Code incorrect. Vérifiez-le et recommencez.</div>", html);
+        Assert.True(html.IndexOf("role=\"alert\"", StringComparison.Ordinal) < html.IndexOf("<form id=\"f\">", StringComparison.Ordinal));   // en tête
+
+        // Sans erreur (ou clé inconnue : jamais un texte de l'adresse affiché) : aucun message
+        foreach (var erreur in new[] { null, "texte libre <b>" })
+            Assert.DoesNotContain("role=\"alert\"", await Rendre<FenetreFormulaire>(new()
+            {
+                ["Id"] = "t-decider", ["Titre"] = "Décider", ["Fermer"] = "/dossiers-reseau", ["Erreur"] = erreur
+            }));
+    }
+
+    [Fact]
+    public void Erreur_en_fenetre_seulement_pour_le_formulaire_dont_la_saisie_revient()
+    {
+        var saisie = new SaisieLue("dossier-decision", new Dictionary<string, string[]> { ["texte"] = ["Motif"] }, null);
+        Assert.Equal("code_faux", FenetreFormulaire.ErreurDe(saisie, "dossier-decision", "code_faux"));
+        Assert.Null(FenetreFormulaire.ErreurDe(saisie, "faute-decision", "code_faux"));     // autre formulaire : erreur en haut de la page
+        Assert.Null(FenetreFormulaire.ErreurDe(SaisieLue.Aucune, "dossier-decision", "code_faux"));
+        Assert.Null(FenetreFormulaire.ErreurDe(saisie, "dossier-decision", null));
+
+        // Toutes les fenêtres de formulaire du central reçoivent l'erreur de leur propre formulaire
+        foreach (var (page, formulaire) in new[]
+        {
+            ("DossiersReseau", "dossier-decision"), ("FautesReseau", "faute-decision"), ("Gardes", "gardes-import-rejeter"),
+            ("EntraideVotes", "plainte-porter"), ("EntraideVotes", "faute-grave"), ("EntraideVotes", "vote-voter"), ("EntraideVotes", "vote-repondre")
+        })
+            Assert.Contains($"Erreur=\"@FenetreFormulaire.ErreurDe(Saisie, \"{formulaire}\", Erreur)\"", Pages(page));
+        var usages = Directory.GetFiles(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants"), "*.razor", SearchOption.AllDirectories)
+            .Sum(f => Regex.Matches(File.ReadAllText(f), "<FenetreFormulaire ").Count);
+        Assert.Equal(7, usages);
+    }
+
+    [Fact]
+    public void Textes_longs_du_central_reellement_coupes_texte_entier_au_survol()
+    {
+        var css = Fichier("src", "Pharma.Cloud.Web", "wwwroot", "css", "app.css");
+        Assert.Contains(".tableau.tableau-central td.texte-coupe > .coupe { display: block; max-width: 30ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }", css);
+        foreach (var page in new[] { "DossiersReseau", "FautesReseau" })
+        {
+            var cellules = Regex.Matches(Pages(page), "<td class=\"texte-coupe\"(?<attr>[^>]*)>(?<contenu>.*?)</td>");
+            Assert.Equal(2, cellules.Count);
+            foreach (Match m in cellules)
+            {
+                Assert.Contains("title=", m.Groups["attr"].Value);
+                Assert.Contains("class=\"coupe\"", m.Groups["contenu"].Value);
+                Assert.DoesNotContain("<br", m.Groups["contenu"].Value);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Champ_du_code_porte_son_bouton_envoyer_un_code_sans_valider_le_reste_du_formulaire()
     {
         var html = await Rendre<ChampCode>(new() { ["Id"] = "code-creer", ["Formulaire"] = "entraide-creer", ["Retour"] = "/mes-officines/x/entraide?onglet=nouveau" });

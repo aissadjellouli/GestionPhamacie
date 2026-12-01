@@ -38,6 +38,112 @@ public class IndicationsTests
             ParProduit[produitId] = ids.ToList();
             return Task.CompletedTask;
         }
+
+        // Lot C : produits 10, 11, 12 (DCI « PARACETAMOL » : 11 et 12 actifs)
+        public Dictionary<string, List<long>> ParDci { get; } = new(StringComparer.OrdinalIgnoreCase) { ["PARACETAMOL"] = [11, 12] };
+
+        public Task<Page<ProduitIndique>> ProduitsAsync(long indicationId, string? recherche, DemandePage page, CancellationToken ct = default)
+        {
+            var l = ParProduit.Where(p => p.Value.Contains(indicationId))
+                .Select(p => new ProduitIndique(p.Key, "P" + p.Key, null, null, null, 0, true, p.Value.Count)).ToList();
+            return Task.FromResult(new Page<ProduitIndique>(l, l.Count, 1, 10));
+        }
+        public Task<IReadOnlyList<long>?> ProduitsDeLaDciAsync(string dci, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<long>?>(ParDci.TryGetValue(dci, out var ids) ? ids : null);
+        public Task<IReadOnlyList<EtatProduitIndication>> EtatProduitsAsync(long indicationId, IReadOnlyCollection<long> produitIds, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<EtatProduitIndication>>(produitIds.Where(ParProduit.ContainsKey)
+                .Select(id => new EtatProduitIndication(id, "P" + id, ParProduit[id].Count, ParProduit[id].Contains(indicationId))).ToList());
+        public Task<IReadOnlyList<long>> AjouterProduitsAsync(long indicationId, IReadOnlyCollection<long> produitIds, CancellationToken ct = default)
+        {
+            var ajoutes = produitIds.Where(id => !ParProduit[id].Contains(indicationId)).ToList();
+            foreach (var id in ajoutes) ParProduit[id].Add(indicationId);
+            return Task.FromResult<IReadOnlyList<long>>(ajoutes);
+        }
+        public Task<IReadOnlyList<long>> RetirerProduitsAsync(long indicationId, IReadOnlyCollection<long> produitIds, CancellationToken ct = default)
+        {
+            var retires = produitIds.Where(id => ParProduit.TryGetValue(id, out var l) && l.Remove(indicationId)).ToList();
+            return Task.FromResult<IReadOnlyList<long>>(retires);
+        }
+        public Task<IReadOnlyList<Indication>> ActivesAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Indication>>(Toutes.Where(i => i.Actif).ToList());
+    }
+
+    // ---- Produits de l'indication : ajout et retrait en masse (lot C, 2026-12-01) ----
+
+    private static (Indications Cas, IndicationsEnMemoire Base, JournalEspion Journal) MonterMasse()
+    {
+        var (cas, b, journal) = Monter();
+        (b.ParProduit[11], b.ParProduit[12]) = ([], [2]);
+        return (cas, b, journal);
+    }
+
+    [Fact]
+    public async Task Ajout_de_tous_les_produits_d_une_dci_ignore_les_deja_associes_et_journalise_chaque_produit()
+    {
+        var (cas, b, journal) = MonterMasse();
+        var apercu = await cas.ApercuDciAsync(2, " paracetamol ", 1);
+        Assert.Equal(new ApercuAjoutIndication(2, 1, 1, 0), apercu);
+
+        var r = await cas.AjouterProduitsAsync(2, null, "paracetamol", 1);
+        Assert.Equal(new ResultatAjoutIndication(1, 1), r);
+        Assert.Equal([2L], b.ParProduit[11]);
+        Assert.Equal("produit_indications", journal.Actions.Single());
+        Assert.Equal(new[] { "Fièvre" }, (IEnumerable<string>)journal.Details.Single()["ajoutees"]!);
+        Assert.Empty((IEnumerable<string>)journal.Details.Single()["retirees"]!);
+    }
+
+    [Fact]
+    public async Task Ajout_d_un_produit_choisi_et_refus_sans_droit_indication_desactivee_dci_inconnue_ou_choix_double()
+    {
+        var (cas, b, journal) = MonterMasse();
+        Assert.Equal(new ResultatAjoutIndication(1, 0), await cas.AjouterProduitsAsync(1, [10], null, 1));
+        Assert.Equal([1L], b.ParProduit[10]);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => cas.AjouterProduitsAsync(1, [11], null, 2));                  // sans le droit
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.AjouterProduitsAsync(3, [11], null, 1));          // désactivée
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.AjouterProduitsAsync(99, [11], null, 1));         // inconnue
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.AjouterProduitsAsync(1, null, "INCONNUE", 1));    // DCI inconnue
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.AjouterProduitsAsync(1, [11], "PARACETAMOL", 1)); // les deux
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.AjouterProduitsAsync(1, [], null, 1));            // aucun
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.AjouterProduitsAsync(1, [404], null, 1));         // produit inconnu
+        Assert.Empty(b.ParProduit[11]);
+        Assert.Single(journal.Actions);
+    }
+
+    [Fact]
+    public async Task Ajout_refuse_en_entier_si_un_produit_a_deja_vingt_indications()
+    {
+        var (cas, b, journal) = MonterMasse();
+        b.ParProduit[12] = Enumerable.Range(100, RegleIndication.ParProduitMax).Select(i => (long)i).ToList();
+        Assert.Equal(1, (await cas.ApercuDciAsync(1, "PARACETAMOL", 1)).AuMaximum);
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => cas.AjouterProduitsAsync(1, null, "PARACETAMOL", 1));
+        Assert.Contains("P12", e.Message);
+        Assert.Empty(b.ParProduit[11]);   // rien d'ajouté, même au produit qui avait de la place
+        Assert.Empty(journal.Actions);
+    }
+
+    [Fact]
+    public async Task Retrait_en_masse_permis_sur_indication_desactivee_et_journalise_par_produit_retire()
+    {
+        var (cas, b, journal) = MonterMasse();
+        (b.ParProduit[10], b.ParProduit[11]) = ([3], [3, 1]);
+        Assert.Equal(2, await cas.RetirerProduitsAsync(3, [10, 11, 12, 11], 1));
+        Assert.Equal([1L], b.ParProduit[11]);
+        Assert.Equal(2, journal.Actions.Count(a => a == "produit_indications"));
+        Assert.Equal(new[] { "Ancienne" }, (IEnumerable<string>)journal.Details[0]["retirees"]!);
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.RetirerProduitsAsync(3, [], 1));
+        await Assert.ThrowsAnyAsync<Exception>(() => cas.RetirerProduitsAsync(3, [10], 2));
+
+        var (indication, page) = await cas.ProduitsAsync(1, null, new DemandePage(), 1);
+        Assert.Equal(("Toux", 1), (indication.Libelle, page.Total));
+    }
+
+    [Fact]
+    public async Task Recherche_au_comptoir_garde_le_libelle_de_l_indication_trouvee()
+    {
+        var parIndication = Resume(2, 5) with { Indication = "Toux" };
+        var r = await new RechercherAuComptoir(new CatalogueIndications([Resume(1, 3)], [parIndication]), new SansEquivalent()).ExecuterAsync("toux", null);
+        Assert.Equal([(1L, (string?)null), (2L, "Toux")], r.Select(c => (c.Produit.Id, c.Produit.Indication)));
     }
 
     private static (Indications Cas, IndicationsEnMemoire Base, JournalEspion Journal) Monter()

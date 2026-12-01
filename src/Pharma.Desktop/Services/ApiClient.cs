@@ -861,6 +861,16 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         GetAsync<List<IndicationDto>>($"api/produits/{produitId}/indications", []);
     public async Task<string?> AssocierIndicationsAsync(long produitId, IReadOnlyList<long> ids) =>
         (await EnvoyerCorpsAsync<IndicationsProduitRequete, object>(HttpMethod.Put, $"api/produits/{produitId}/indications", new(ids))).Item2;
+    // Produits de l'indication (lot C, 2026-12-01) : ajout et retrait en masse ; pastille de la caisse
+    public Task<(ProduitsIndicationDto?, string?)> ProduitsIndicationAsync(long id, string? q, int page, int taille) =>
+        GetAsync<ProduitsIndicationDto?>($"api/indications/{id}/produits?page={page}&taille={taille}&" + Requete(("q", q)), null);
+    public Task<(ApercuAjoutIndicationDto?, string?)> ApercuIndicationDciAsync(long id, string dci) =>
+        GetAsync<ApercuAjoutIndicationDto?>($"api/indications/{id}/apercu-dci?dci={Uri.EscapeDataString(dci)}", null);
+    public Task<(ResultatAjoutIndicationDto?, string?)> AjouterProduitsIndicationAsync(long id, AjoutProduitsIndicationRequete r) =>
+        PostAsync<AjoutProduitsIndicationRequete, ResultatAjoutIndicationDto>($"api/indications/{id}/produits", r);
+    public Task<(ResultatRetraitIndicationDto?, string?)> RetirerProduitsIndicationAsync(long id, IReadOnlyList<long> produitIds) =>
+        PostAsync<RetraitProduitsIndicationRequete, ResultatRetraitIndicationDto>($"api/indications/{id}/produits/retrait", new(produitIds));
+    public Task<(List<IndicationDto>, string?)> IndicationsCaisseAsync() => GetAsync<List<IndicationDto>>("api/caisse/indications", []);
     /// <summary>Information : message à afficher (classe imposée, produit à vérifier), sinon null ; Erreur : refus.</summary>
     public async Task<(string? Information, string? Erreur)> ModifierProduitAsync(FicheProduitModifiableDto f)
     {
@@ -1221,8 +1231,11 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(CompteDto?, string?)> AlertesUrgentesAsync() => GetAsync<CompteDto?>("api/alertes/urgentes", null);
 
     /// <summary>Recherche de la caisse : en stock d'abord, ruptures en bas avec leur remplaçant, équivalent moins cher.</summary>
-    public Task<(List<ProduitComptoirDto>, string?)> RechercherAuComptoirAsync(string q, int? limite = null) =>
-        GetAsync<List<ProduitComptoirDto>>($"api/caisse/produits?q={Uri.EscapeDataString(q)}{(limite is { } l ? $"&limite={l}" : "")}", []);
+    /// <remarks>indicationId (lot C) : seulement les produits de cette indication (pastille de la caisse), le texte est alors ignoré.</remarks>
+    public Task<(List<ProduitComptoirDto>, string?)> RechercherAuComptoirAsync(string q, int? limite = null, long? indicationId = null) =>
+        GetAsync<List<ProduitComptoirDto>>(indicationId is { } ind
+            ? $"api/caisse/produits?indicationId={ind}{(limite is { } li ? $"&limite={li}" : "")}"
+            : $"api/caisse/produits?q={Uri.EscapeDataString(q)}{(limite is { } l ? $"&limite={l}" : "")}", []);
     public Task<(List<ProduitDto>, string?)> RechercherProduitsAsync(string q, bool inclureInactifs = false) =>
         GetAsync<List<ProduitDto>>($"api/produits?q={Uri.EscapeDataString(q)}{(inclureInactifs ? "&inactifs=true" : "")}", []);
 

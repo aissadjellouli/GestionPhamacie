@@ -37,7 +37,7 @@
                         <td>@Table.Valeur(l, "intitule")</td>
                         <td>@Table.Valeur(l, "demandeur")</td>
                         <td>@Table.Valeur(l, "vise")</td>
-                        <td class="texte-coupe" title="@Table.Valeur(l, "faits")"><strong>@Table.Valeur(l, "motif_faute")</strong><br />@Table.Valeur(l, "faits")</td>
+                        <td class="texte-coupe" title="@($"{Table.Valeur(l, "motif_faute")} : {Table.Valeur(l, "faits")}")"><strong class="coupe">@Table.Valeur(l, "motif_faute")</strong><span class="coupe">@Table.Valeur(l, "faits")</span></td>
                         <td>@Rubriques.Afficher("deposee_le", Table.Valeur(l, "deposee_le"))</td>
                         <td>
                             @(Table.Valeur(l, "statut") switch { "ouverte" => "À décider", "prouvee" => "Prouvée", "non_prouvee" => "Non prouvée", var s => s })
@@ -46,7 +46,7 @@
                                 <a class="btn btn-principal btn-ligne-tableau" href="@AvecFenetre">Décider</a>
                             }
                         </td>
-                        <td class="texte-coupe" title="@Table.Valeur(l, "decision_texte")">@Table.Valeur(l, "decision_texte")</td>
+                        <td class="texte-coupe" title="@Table.Valeur(l, "decision_texte")"><span class="coupe">@Table.Valeur(l, "decision_texte")</span></td>
                     </tr>
                 }
             </tbody>
@@ -63,7 +63,8 @@
     }
     @if (Ouvertes.Count > 0 && FenetreFormulaire.Ouverte(Fenetre, "decider", Saisie, "faute-decision"))
     {
-        <FenetreFormulaire Id="t-decider-faute" Titre="@($"Décider la demande {Ouvertes[0].Libelle}")" Fermer="@SansFenetre">
+        <FenetreFormulaire Id="t-decider-faute" Titre="@($"Décider la demande {Ouvertes[0].Libelle}")" Fermer="@SansFenetre"
+                           Erreur="@FenetreFormulaire.ErreurDe(Saisie, "faute-decision", Erreur)">
             <form method="post" action="@($"actions/fautes-reseau/{FauteChoisie}/decision")" class="formulaire-action">
                 <AntiforgeryToken />
                 <SoumissionParDefaut />

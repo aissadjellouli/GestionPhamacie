@@ -86,6 +86,41 @@ public static class RegleMajorationChifa
     }
 
     /// <summary>
+    /// Majoration retenue répartie sur les lignes (même ordre que <paramref name="partsOrganisme"/>), pour l'afficher ligne par ligne
+    /// (2026-12-01) ; la somme des lignes est exactement le montant de la facture.
+    /// <list type="bullet">
+    /// <item>20 % produit local : la majoration de chaque ligne de la base est celle déjà calculée ligne par ligne, arrondi(part × 20 %) ;
+    /// aucun écart possible.</item>
+    /// <item>10 % : 10 % de la part de chaque ligne de la base, tronqué au centime ; les centimes qui manquent pour atteindre la majoration
+    /// de la facture (arrondie au centime sur le total) sont donnés un par un aux lignes dont la partie tronquée est la plus grande (à
+    /// égalité, la première ligne du panier). Jamais plus d'un centime ajouté par ligne, jamais de montant négatif.</item>
+    /// <item>Aucune majoration : 0 partout.</item>
+    /// </list>
+    /// </summary>
+    public static IReadOnlyList<decimal> RepartirParLigne(MajorationChifaCalculee calcul, IReadOnlyList<decimal> partsOrganisme)
+    {
+        if (partsOrganisme.Count != calcul.DansBase.Count) throw new InvalidOperationException("Une part de l'organisme par ligne.");
+        var montants = new decimal[partsOrganisme.Count];
+        if (calcul.Taux is not { } taux || calcul.Montant <= 0) return montants;
+        var dansBase = Enumerable.Range(0, montants.Length).Where(i => calcul.DansBase[i] && partsOrganisme[i] > 0).ToList();
+        if (calcul.ParLigne)
+        {
+            foreach (var i in dansBase) montants[i] = Centime(partsOrganisme[i] * taux / 100m);
+            return montants;
+        }
+        var exacts = new decimal[montants.Length];
+        foreach (var i in dansBase)
+        {
+            exacts[i] = partsOrganisme[i] * taux / 100m;
+            montants[i] = Math.Floor(exacts[i] * 100m) / 100m;
+        }
+        var centimes = (int)Math.Round((calcul.Montant - montants.Sum()) * 100m);
+        var ordre = dansBase.OrderByDescending(i => exacts[i] - montants[i]).ThenBy(i => i).ToList();
+        for (var k = 0; k < centimes && ordre.Count > 0; k++) montants[ordre[k % ordre.Count]] += 0.01m;
+        return montants;
+    }
+
+    /// <summary>
     /// Majoration encore due après des retours (décision du titulaire du 2026-12-01) : la règle retenue à la vente est rejouée sur les
     /// lignes restantes. Part restante d'une ligne = arrondi(part × boîtes restantes / boîtes vendues) ; 20 % : arrondi ligne par ligne ;
     /// 10 % : arrondi du total. Même calcul que la vue v_vente_part_organisme (fonction majoration_chifa_restante).

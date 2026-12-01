@@ -1,12 +1,14 @@
 @* Fenêtre d'un formulaire long des écrans du central (2026-12-01, écrans sans défilement) : le formulaire s'ouvre par-dessus l'écran,
    depuis un bouton de la ligne ou de l'en-tête (adresse avec « fenetre=… »), ou de lui-même quand sa saisie revient du serveur
-   (refus, « Envoyer un code »). « Fermer » (ou Échap, ecrans.js) revient à l'adresse sans la fenêtre. Sans script : simple lien. *@
+   (refus, « Envoyer un code »). « Fermer » (ou Échap, ecrans.js) revient à l'adresse sans la fenêtre. Sans script : simple lien.
+   Refus du serveur (revue du lot B, 2026-12-01) : le message d'erreur s'affiche en tête de la fenêtre, au-dessus de la saisie gardée. *@
 <div class="voile voile-formulaire" role="dialog" aria-modal="true" aria-labelledby="@($"{Id}-titre")" data-fenetre-formulaire>
     <section class="panneau fenetre-formulaire">
         <div class="fenetre-formulaire-entete">
             <h2 id="@($"{Id}-titre")">@Titre</h2>
             <a class="btn btn-contour" href="@Fermer" data-fermer-fenetre>Fermer</a>
         </div>
+        <Message Erreur="@Erreur" />
         @ChildContent
     </section>
 </div>
@@ -18,6 +20,15 @@
     /// <summary>Adresse de l'écran sans la fenêtre (chemin et requête locaux).</summary>
     [Parameter, EditorRequired] public string Fermer { get; set; } = "";
     [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Clé d'erreur de l'adresse (?erreur=), affichée en tête de la fenêtre (texte fixe de Messages, jamais un texte saisi).</summary>
+    [Parameter] public string? Erreur { get; set; }
+
+    /// <summary>
+    /// Erreur à afficher dans la fenêtre du formulaire <paramref name="formulaire"/> : seulement quand sa saisie revient du serveur après un
+    /// refus (l'erreur d'un autre formulaire de la page reste en haut de la page).
+    /// </summary>
+    public static string? ErreurDe(SaisieLue saisie, string formulaire, string? erreur) =>
+        saisie.Formulaire == formulaire && !string.IsNullOrWhiteSpace(erreur) ? erreur : null;
 
     /// <summary>
     /// La fenêtre est ouverte : demandée par l'adresse (« fenetre » égal à <paramref name="nom"/>) ou saisie du formulaire revenue du serveur.

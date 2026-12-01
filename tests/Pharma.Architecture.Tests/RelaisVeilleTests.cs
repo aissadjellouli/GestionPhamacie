@@ -1224,6 +1224,7 @@ public class RelaisVeilleTests
     [InlineData("/api/admin/reprise/importer", 600)]
     [InlineData("/api/super-admin/restauration", 600)]
     [InlineData("/api/mobile/reception/scans/importer", 600)]
+    [InlineData("/api/chifa/officine/lecture", 600)]
     public void Delais_du_relais_identiques_a_ceux_du_poste(string chemin, int secondes) =>
         Assert.Equal(TimeSpan.FromSeconds(secondes), DelaisRelais.Pour(chemin));
 

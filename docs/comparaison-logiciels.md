@@ -55,7 +55,7 @@ Légende : ✔ présent · ◐ partiel ou en cours · ✘ absent · ? non vu · 
 | Inventaire tournant, page mobile en rayon | ✔ | ? | ◐ (application mobile, contenu non vu) | ★ |
 | Commandes multi-grossistes et saisonnières (Ramadan, été, hiver) | ✔ | ? | ◐ (achats) | ★ |
 | Échange de stock entre pharmacies (groupe, réseaux, cascade, orientation, gardes) | ✔ | ? | ◐ (« transferts » entre stocks) | ★ |
-| Indications thérapeutiques (recherche « toux », « fièvre ») | ✘ | ? | ✔ (table) | |
+| Indications thérapeutiques (recherche « toux », « fièvre ») | ✔ (liaison en masse par DCI, pastille à la caisse) | ? | ✔ (table) | |
 | Listes réglables (charges, motifs, laboratoires…) | ✔ | ? | ✔ | |
 | Trésorerie, recette, journaux, statistiques | ✔ | ✔ | ✔ | |
 | Prêts, financements, pilotage financier | ✔ | ? | ? | ★ |
@@ -71,7 +71,7 @@ Légende : ✔ présent · ◐ partiel ou en cours · ✘ absent · ? non vu · 
 1. **Contrôle avant signature** (B) : comparer la facture CHIFA avec le stock avant la signature, différence affichée.
 2. **« CHIFA non traitées »** (A et B) : dépend de la lecture des fichiers de CHIFA-Officine (P2, étude de la passerelle).
 3. **Petits ajouts Chifa** : nombre de vignettes, « Saisie dans Chifa par », « Exclure du traitement », pastilles « +75 ans » / « MC ».
-4. **Indications thérapeutiques** pour le conseil au comptoir.
+4. ~~**Indications thérapeutiques** pour le conseil au comptoir~~ : fait (lot C, 2026-12-01) ; reste au titulaire à relier ses produits.
 5. **Écran CVM / MDN** complet.
 6. **Saisie dans CHIFA-Officine** (A) : seulement par voies sûres (P1 : liste avec codes CNAS et codes-barres) ; la simulation du
    clavier reste écartée (décision du 2026-11-15).

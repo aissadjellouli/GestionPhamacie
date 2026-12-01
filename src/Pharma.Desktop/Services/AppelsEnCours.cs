@@ -52,7 +52,7 @@ public sealed class SuiviAppels(AppelsEnCours appels) : DelegatingHandler(new Ht
 /// <summary>
 /// Délai d'abandon d'un appel au serveur (docs/navigation.md) : 30 secondes en général ; 2 minutes pour produire un document
 /// (PDF, export, étiquettes, rapport) ; 10 minutes pour les opérations lourdes (sauvegarde, restauration, reprise de données,
-/// import de la nomenclature ou de scans, envoi de documents à la GED).
+/// import de la nomenclature ou de scans, envoi de documents à la GED, lecture de la copie de STOCK.mdb de CHIFA-Officine).
 /// </summary>
 public static class DelaisAppels
 {
@@ -62,7 +62,7 @@ public static class DelaisAppels
 
     private static readonly string[] Lourds =
         ["/api/admin/sauvegardes/lancer", "/api/admin/sauvegardes/secours/tester","/api/admin/reprise/", "/api/super-admin/restauration", "/api/admin/nomenclature", "/api/ged/",
-         "/api/mobile/reception/scans/importer"];
+         "/api/mobile/reception/scans/importer", "/api/chifa/officine/lecture"];
 
     private static readonly string[] Documents = ["/pdf", "/export", "/etiquettes", "/rapport"];
 

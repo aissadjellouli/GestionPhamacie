@@ -51,8 +51,14 @@ public class LigneVente
     public decimal MontantPatient { get; private set; }
     /// <summary>Ligne comptée dans la base de la majoration Chifa retenue (script 203) : rejouée sur les boîtes restantes après un retour.</summary>
     public bool DansMajorationChifa { get; internal set; }
+    /// <summary>Produit « majorable 20 % (produit local) » de la nomenclature CNAS, posé par la majoration Chifa ; faux hors CNAS / CASNOS.</summary>
+    public bool Majorable20Chifa { get; internal set; }
+    /// <summary>Produit « exclu de la majoration 10 % » de la nomenclature CNAS, posé par la majoration Chifa ; faux hors CNAS / CASNOS.</summary>
+    public bool Exclu10Chifa { get; internal set; }
     /// <summary>Ligne remboursée vendue au-dessus de sa base de remboursement (tarif de référence, ou prix Chifa d'un volet).</summary>
     public bool AuDessusTarif => PriseEnCharge && PrixUnitaire > BaseRemboursement;
+    /// <summary>Écart au tarif de référence payé par le patient : (prix − base de remboursement) × quantité ; 0 si la ligne n'est pas au-dessus.</summary>
+    public decimal EcartTarif => AuDessusTarif ? (PrixUnitaire - BaseRemboursement) * Quantite : 0;
 
     /// <summary>Part de l'organisme = base de remboursement x taux, arrondie au centime (comme les factures Chifa : 1 160,82 x 80 % = 928,66).</summary>
     public void CalculerTiersPayant(decimal baseRemboursement, decimal tauxPourcent)

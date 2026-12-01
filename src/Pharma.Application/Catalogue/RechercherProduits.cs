@@ -2,9 +2,10 @@ using Pharma.Domain.Catalogue;
 
 namespace Pharma.Application.Catalogue;
 
+/// <summary>Indication : libellés des indications par lesquelles le produit a été trouvé au comptoir (lot C, 2026-12-01), sinon null.</summary>
 public sealed record ProduitResume(
     long Id, string NomCommercial, string? Dci, string? Dosage, string? Forme,
-    decimal PrixPublic, int Stock, ClasseReglementaire Classe);
+    decimal PrixPublic, int Stock, ClasseReglementaire Classe, string? Indication = null);
 
 public interface ICatalogueLecture
 {

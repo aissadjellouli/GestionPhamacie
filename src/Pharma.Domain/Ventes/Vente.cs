@@ -215,9 +215,27 @@ public class Vente
         if (indicateurs.Count != _lignes.Count) throw new InvalidOperationException("Un indicateur par ligne.");
         var lignes = _lignes.Select((l, i) => new LigneMajorationChifa(l.MontantOrganisme, indicateurs[i].Majorable20, indicateurs[i].Exclu10, l.AuDessusTarif)).ToList();
         var calcul = RegleMajorationChifa.Calculer(lignes, dixDemandee);
-        for (var i = 0; i < _lignes.Count; i++) _lignes[i].DansMajorationChifa = calcul.DansBase[i];
+        for (var i = 0; i < _lignes.Count; i++)
+        {
+            _lignes[i].DansMajorationChifa = calcul.DansBase[i];
+            (_lignes[i].Majorable20Chifa, _lignes[i].Exclu10Chifa) = (indicateurs[i].Majorable20, indicateurs[i].Exclu10);
+        }
         MajorationChifa = calcul;
         FaeChifa = RegleFaeChifa.Montant(true, PartOrganisme, fae);
+    }
+
+    /// <summary>
+    /// Part de chaque ligne (ordre des lignes) : part de l'organisme, part du patient (réductions déduites), majoration Chifa de la ligne
+    /// (<see cref="RegleMajorationChifa.RepartirParLigne"/>), indicateurs et écart au tarif de référence. Les sommes sont exactement les
+    /// totaux de la vente : part de l'organisme, part du patient, majoration ; le FAE reste un forfait de la facture, jamais réparti.
+    /// </summary>
+    public IReadOnlyList<PartLigneVente> PartsParLigne()
+    {
+        var majorations = MajorationChifa is { } m
+            ? RegleMajorationChifa.RepartirParLigne(m, _lignes.Select(l => l.MontantOrganisme).ToList())
+            : new decimal[_lignes.Count];
+        return _lignes.Select((l, i) => new PartLigneVente(l.MontantOrganisme, l.PrixUnitaire * l.Quantite - l.MontantOrganisme - l.Reduction,
+            majorations[i], l.Majorable20Chifa && l.MontantOrganisme > 0, l.Exclu10Chifa && l.MontantOrganisme > 0, l.AuDessusTarif, l.EcartTarif)).ToList();
     }
 
     /// <summary>Écart Chifa payé par le patient (notre prix au-dessus du prix Chifa), toutes lignes.</summary>
