@@ -302,18 +302,42 @@ public sealed partial class LireCharteVitrine(IEnvoiSyncDepot sync, ICertificatS
 /// <summary>État de publication : réponse du central, ou motif d'indisponibilité ; DeLaMemoire : dernière réponse gardée, à montrer avec son heure.</summary>
 public sealed record ResultatEtatVitrine(EtatVitrineCentral? Etat, DateTime? ReponduLeUtc, bool DeLaMemoire, string? Indisponible);
 
-/// <summary>Dernière réponse de l'état de publication (mémoire du serveur de l'officine, singleton).</summary>
+/// <summary>
+/// Dernière réponse de l'état de publication (mémoire du serveur de l'officine, singleton). Après un accord ou un retrait (Oublier), le
+/// central ne connaît l'action qu'au prochain envoi de la synchronisation : pendant les 10 minutes qui suivent la première relecture, une
+/// réponse n'est resservie que 15 secondes, pour que l'écran voie la confirmation dès qu'elle arrive (« go cache état vitrine », 2026-12-01).
+/// </summary>
 public sealed class MemoireEtatVitrine
 {
     /// <summary>Une réponse de moins de 5 minutes est resservie sans nouvel appel au central.</summary>
     public static readonly TimeSpan Duree = TimeSpan.FromMinutes(5);
+    /// <summary>Durée de mémoire après un accord ou un retrait local, pendant le suivi.</summary>
+    public static readonly TimeSpan DureeApresAction = TimeSpan.FromSeconds(15);
+    /// <summary>Durée du suivi après un accord ou un retrait (même borne que l'attente affichée par le poste).</summary>
+    public static readonly TimeSpan Suivi = TimeSpan.FromMinutes(10);
 
     private readonly object verrou = new();
     private (EtatVitrineCentral Etat, DateTime Le)? derniere;
+    private bool actionLocale;
+    private DateTime? suiviDepuis;
 
     public void Garder(EtatVitrineCentral etat, DateTime leUtc) { lock (verrou) derniere = (etat, leUtc); }
-    public void Oublier() { lock (verrou) derniere = null; }
+    /// <summary>Accord ou retrait local : état oublié, mémoire courte pendant le suivi.</summary>
+    public void Oublier() { lock (verrou) { derniere = null; actionLocale = true; suiviDepuis = null; } }
     public (EtatVitrineCentral Etat, DateTime Le)? Lire() { lock (verrou) return derniere; }
+
+    /// <summary>Durée de mémoire applicable maintenant : courte pendant le suivi d'un accord ou d'un retrait, 5 minutes sinon.</summary>
+    public TimeSpan DureeA(DateTime maintenantUtc)
+    {
+        lock (verrou)
+        {
+            if (!actionLocale) return Duree;
+            suiviDepuis ??= maintenantUtc;
+            if (maintenantUtc >= suiviDepuis && maintenantUtc - suiviDepuis.Value < Suivi) return DureeApresAction;
+            (actionLocale, suiviDepuis) = (false, null);
+            return Duree;
+        }
+    }
 }
 
 /// <summary>
@@ -328,7 +352,7 @@ public sealed class ConsulterEtatVitrine(IEnvoiSyncDepot sync, ICertificatSync c
         await droits.ExigerAsync(utilisateurId, Permissions.VitrineRegler, "voir l'état de Tracodex Qarib", ct);
         var maintenant = horloge.MaintenantUtc;
         var gardee = memoire.Lire();
-        if (gardee is { } g && maintenant >= g.Le && maintenant - g.Le < MemoireEtatVitrine.Duree) return new(g.Etat, g.Le, true, null);
+        if (gardee is { } g && maintenant >= g.Le && maintenant - g.Le < memoire.DureeA(maintenant)) return new(g.Etat, g.Le, true, null);
         if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse) return new(null, null, false, CentralVitrine.NonActivee);
         try
         {

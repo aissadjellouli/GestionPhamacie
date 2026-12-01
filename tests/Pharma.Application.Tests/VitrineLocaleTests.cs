@@ -388,6 +388,28 @@ public class VitrineLocaleTests
     }
 
     [Fact]
+    public async Task Apres_un_accord_ou_un_retrait_l_etat_n_est_memorise_que_15_secondes_pendant_10_minutes()
+    {
+        var m = Creer();
+        await m.Etat.ExecuterAsync(7);
+        m.Memoire.Oublier();   // accord ou retrait local
+        await m.Etat.ExecuterAsync(7);   // réponse d'avant l'arrivée de l'accord au central : gardée 15 s seulement
+        Assert.Equal(2, m.Central.Appels);
+        m.Horloge.MaintenantUtc = m.Horloge.MaintenantUtc.AddSeconds(10);
+        Assert.True((await m.Etat.ExecuterAsync(7)).DeLaMemoire);
+        m.Horloge.MaintenantUtc = m.Horloge.MaintenantUtc.AddSeconds(10);
+        m.Central.Etat = new EtatVitrineCentral(true, true, null, 1, null, null);   // confirmation du central
+        var r = await m.Etat.ExecuterAsync(7);
+        Assert.Equal((false, 3), (r.DeLaMemoire, m.Central.Appels));
+        // Au-delà de 10 minutes de suivi : retour à 5 minutes
+        m.Horloge.MaintenantUtc = m.Horloge.MaintenantUtc.AddMinutes(10);
+        await m.Etat.ExecuterAsync(7);
+        m.Horloge.MaintenantUtc = m.Horloge.MaintenantUtc.AddMinutes(1);
+        Assert.True((await m.Etat.ExecuterAsync(7)).DeLaMemoire);
+        Assert.Equal(4, m.Central.Appels);
+    }
+
+    [Fact]
     public async Task Charte_relue_dans_la_langue_demandee_fr_par_defaut()
     {
         var m = Creer();
