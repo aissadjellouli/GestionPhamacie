@@ -578,3 +578,15 @@ La liste des prochaines étapes est dans [feuille-de-route.md](feuille-de-route.
 | Poste, Administration › Tracodex Qarib › **Affiche** : affiche A4 personnalisée sans saisie, bouton désactivé avec la raison sans adresse officielle | Faite |
 | Qarib prend le **logo Tracodex** (icônes, favicon, en-tête ; cache de l'application `qarib-v3`) | Fait |
 | Lecture du QR avec des téléphones réels, relecture de l'arabe par un arabophone, impression sur une vraie imprimante de tickets | **En attente (À VÉRIFIER)** |
+
+## Tracodex Qarib : mentions légales (2026-12-01)
+
+| Fonctionnalité | État |
+|---|---|
+| Central, écran **Mentions légales** (éditeur seul, code de confirmation) : éditeur, hébergeur, contact pour exercer ses droits (loi 18-07), durée du journal du proxy ; tous champs facultatifs | Faite (script central 085) |
+| Tuile « Mentions légales » sur l'accueil de Tracodex Qarib (nombre de champs renseignés sur 14) | Faite |
+| Mentions transmises à la vitrine dans l'instantané signé (objet `mentions`, clés fermées, contrôle de contenu) | Faite |
+| API publique `GET /api/v1/mentions` | Faite |
+| Application patient : pages Mentions et Confidentialité alimentées par ces valeurs, « À COMPLÉTER » si vide, fr, ar, en (cache `qarib-v4`) | Faite |
+| Saisie des vraies valeurs (raison sociale, RC, NIF, hébergeur, contact des droits…) par l'éditeur avant l'ouverture de Qarib | **En attente (titulaire)** |
+| Relecture juridique des textes et de l'arabe ; durée réelle du journal du proxy | **En attente (À VÉRIFIER)** |

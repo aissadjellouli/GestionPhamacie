@@ -970,6 +970,33 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         return (string)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
+    /// <summary>Mentions légales de Tracodex Qarib (script 085) : éditeur, hébergeur, contact des droits, durée du journal du proxy (une ligne ; tout est facultatif).</summary>
+    public Task<TableEcran> VitrineMentionsAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_mentions($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Clés (fermées) des mentions légales envoyées à la base : le JSON est fabriqué ici, jamais une chaîne de l'appelant.</summary>
+    public static readonly IReadOnlyList<string> ChampsMentions =
+    [
+        "ed_raison_sociale", "ed_forme_juridique", "ed_adresse", "ed_rc", "ed_nif", "ed_directeur", "ed_telephone", "ed_courriel",
+        "heb_nom", "heb_adresse", "heb_telephone", "droits_adresse", "droits_courriel", "journal_jours",
+    ];
+
+    /// <summary>
+    /// Règle les mentions légales (script 085) : valeurs par clé fermée (une clé absente ou vide = non renseignée) ; les contrôles de forme sont faits
+    /// par la base AVANT le code de confirmation ; rend le statut. Une valeur de plus de 400 caractères est envoyée vide-refusée (la base la refuse aussi).
+    /// </summary>
+    public async Task<string> VitrineMentionsReglerAsync(string empreinteJeton, IReadOnlyDictionary<string, string?> valeurs, string? empreinteCode, CancellationToken ct)
+    {
+        var json = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var champ in ChampsMentions)
+            if (valeurs.TryGetValue(champ, out var v) && v is not null) json[champ] = v.Length <= 400 ? v : new string('x', 401);
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_vitrine_mentions_regler($1, $2, $3)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = System.Text.Json.JsonSerializer.Serialize(json), NpgsqlDbType = NpgsqlDbType.Jsonb });
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
     /// <summary>Officines avec leur motif de publication : filtre wilaya (code), nom et motif ; page et taille bornées par la base.</summary>
     public Task<TableEcran> VitrineOfficinesAsync(string empreinteJeton, string? wilaya, string? nom, string? motif, int page, int taille, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_officines($1, $2, NULL::integer, $3, $4, $5, $6)",

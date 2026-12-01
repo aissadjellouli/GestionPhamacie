@@ -17,6 +17,7 @@ public static class ActionsVitrine
     public const string PageExclusions = "/vitrine/exclusions";
     public const string PageFeries = "/vitrine/feries";
     public const string PageDiffusion = "/vitrine/diffusion";
+    public const string PageMentions = "/vitrine/mentions";
 
     public static void Mapper(RouteGroupBuilder g)
     {
@@ -48,6 +49,17 @@ public static class ActionsVitrine
             var statut = await depot.VitrineDiffusionReglerAsync(ctx.EmpreinteJeton()!, TexteSaisi.UnParagraphe(adresse), qr == "oui", TexteSaisi.UnParagraphe(texteFr),
                 TexteSaisi.UnParagraphe(texteAr), codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
             return Results.Redirect(statut == "ok" ? $"{PageDiffusion}?ok=vitrine_diffusion" : $"{PageDiffusion}?erreur={Cle("vitrinediff_", statut)}");
+        }).RequireRateLimiting("code");
+
+        // Mentions légales (script 085) : champs d'une ligne, tous facultatifs (vide = « À COMPLÉTER » dans l'application) ; refus : retour sur l'écran, saisie gardée
+        g.MapPost("/vitrine/mentions", async (HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
+            var formulaire = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
+            var valeurs = DepotEcrans.ChampsMentions.ToDictionary(c => c, c => TexteSaisi.UnParagraphe(formulaire[c].ToString()), StringComparer.Ordinal);
+            var code = formulaire["code"].ToString();
+            var statut = await depot.VitrineMentionsReglerAsync(ctx.EmpreinteJeton()!, valeurs, codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
+            return Results.Redirect(statut == "ok" ? $"{PageMentions}?ok=vitrine_mentions" : $"{PageMentions}?erreur={Cle("vitrinement_", statut)}");
         }).RequireRateLimiting("code");
 
         // Exclusion d'une officine : retour sur la page d'origine (filtre, page) ; refus : le formulaire reste ouvert, motif gardé

@@ -77,6 +77,9 @@
                       Libelle="Seuils" Valeur="@($"{Valeur("gardes_validite_heures")} h · {Valeur("officine_silence_jours")} j")" Petite="true" Note="gardes · silence" />
         <TuileTableau Lien="@(new LienTuile("vitrine/diffusion", "Ouvre la diffusion : adresse publique officielle, QR des tickets et affiche"))"
                       Libelle="Diffusion" Valeur="@(DiffusionReglee ? "réglée" : "à régler")" Petite="true" Note="@(DiffusionReglee ? (Diffusion.Lignes.Count > 0 && Diffusion.Valeur(Diffusion.Lignes[0], "qr_ticket") is true ? "QR sur les tickets : activé" : "QR sur les tickets : coupé") : "adresse officielle manquante")" />
+        <TuileTableau Lien="@(new LienTuile("vitrine/mentions", "Ouvre les mentions légales : éditeur, hébergeur, contact des droits, journal du proxy"))"
+                      Libelle="Mentions légales" Valeur="@($"{MentionsRenseignees} / 14")" Petite="true" Note="@(MentionsRenseignees == 0 ? "tout est à compléter" : MentionsRenseignees < 14 ? "des champs à compléter" : "tout est renseigné")"
+                      Urgent="@(MentionsRenseignees == 0 && Actif)" />
         <TuileTableau Lien="@(new LienTuile("gardes", "Ouvre le tableau de garde : gardes de la période, avec leur zone"))"
                       Libelle="Gardes sans commune" Valeur="@Nombre((int?)(Valeur("gardes_sans_commune") as long?))" Note="écartées de l'envoi" Urgent="@(Valeur("gardes_sans_commune") is long g && g > 0)" />
     </div>
@@ -96,6 +99,10 @@
     private TableEcran Feries { get; set; } = TableEcran.Vide;
     private TableEcran Cles { get; set; } = TableEcran.Vide;
     private TableEcran Diffusion { get; set; } = TableEcran.Vide;
+    private TableEcran Mentions { get; set; } = TableEcran.Vide;
+
+    private int MentionsRenseignees => Mentions.Lignes.Count == 0 ? 0 : new[] { "ed_raison_sociale", "ed_forme_juridique", "ed_adresse", "ed_rc", "ed_nif", "ed_directeur", "ed_telephone", "ed_courriel",
+        "heb_nom", "heb_adresse", "heb_telephone", "droits_adresse", "droits_courriel", "journal_proxy_jours" }.Count(c => Mentions.Valeur(Mentions.Lignes[0], c) is not null);
 
     private bool DiffusionReglee => Diffusion.Lignes.Count > 0 && Diffusion.Valeur(Diffusion.Lignes[0], "adresse_officielle") is string { Length: > 0 };
 
@@ -119,5 +126,6 @@
         Feries = await Depot.VitrineFeriesAsync(jeton, null, 1, 10, ct);
         Cles = await Depot.VitrineClesAsync(jeton, ct);
         Diffusion = await Depot.VitrineDiffusionAsync(jeton, ct);
+        Mentions = await Depot.VitrineMentionsAsync(jeton, ct);
     }
 }

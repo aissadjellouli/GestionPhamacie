@@ -47,7 +47,8 @@ public class ZonesTexteEcransTests
     {
         // Champs d'une ligne gardés : adresses, identifiants, noms (pharmacie, organisme, zone, libellé) et ressaisies de confirmation
         var uneLigne = new HashSet<string>(StringComparer.Ordinal)
-            { "email", "serveur", "identifiant", "expediteur", "mot_de_passe", "adresse_essai", "pharmacie", "organisme", "zone", "libelle", "confirmation" };
+            { "email", "serveur", "identifiant", "expediteur", "mot_de_passe", "adresse_essai", "pharmacie", "organisme", "zone", "libelle", "confirmation",
+          "ed_adresse", "heb_adresse", "droits_adresse" };   // mentions légales (script 085) : adresses d'une ligne
         // Exceptions justifiées (fichier, nom du champ, limite telle qu'écrite) : seules limites non numériques permises, à justifier ici
         var exceptions = new Dictionary<(string Fichier, string Nom, string Limite), string>
         {

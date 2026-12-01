@@ -36,6 +36,7 @@ public sealed class ApiPublique
     public static void Mapper(IEndpointRouteBuilder app)
     {
         app.MapMethods(Racine + "/etat", Methodes, (HttpContext c, ApiPublique a) => a.EtatAsync(c));
+        app.MapMethods(Racine + "/mentions", Methodes, (HttpContext c, ApiPublique a) => a.MentionsAsync(c));
         app.MapMethods(Racine + "/referentiel", Methodes, (HttpContext c, ApiPublique a) => a.ReferentielAsync(c));
         app.MapMethods(Racine + "/officines", Methodes, (HttpContext c, ApiPublique a) => a.OfficinesAsync(c));
         app.MapMethods(Racine + "/officines/{id}", Methodes, (HttpContext c, string id, ApiPublique a) => a.FicheAsync(c, id));
@@ -72,6 +73,28 @@ public sealed class ApiPublique
             dto = new EtatVitrineDto(TropAncien(i, maintenant) ? "indisponible" : "ouverte", heure.Local(i.Instantane.GenereLe),
                 GardesAJour(i, maintenant) && !TropAncien(i, maintenant), i.Instantane.Referentiel.Version);
         ctx.Response.Headers.CacheControl = "no-cache";
+        return EcrireJsonAsync(ctx, dto);
+    }
+
+    /// <summary>
+    /// Mentions légales de Tracodex Qarib (éditeur, hébergeur, contact des droits, durée du journal du proxy), telles que signées dans l'instantané ;
+    /// null = non renseigné (« À COMPLÉTER » côté application). Servies tant qu'un instantané est en mémoire, même « fermee » ou ancien (une mention
+    /// légale ne périme pas avec les gardes) ; 503 seulement si le service est fermé par réglage ou sans instantané. Limite de /etat.
+    /// </summary>
+    private Task MentionsAsync(HttpContext ctx)
+    {
+        if (!Langue(ctx, out var langue)) return Erreur(ctx, 400, "parametres", "langue", Textes.Fr);
+        var i = etat.Index;
+        if (!options.Ouverte) return Erreur(ctx, 503, "service_ferme", "attendre", langue);
+        if (i is null) return Erreur(ctx, 503, "indisponible", "attendre", langue);
+        var m = i.Instantane.Mentions;
+        var dto = new MentionsDto(
+            new MentionsEditeurDto(m.Editeur.RaisonSociale, m.Editeur.FormeJuridique, m.Editeur.Adresse, m.Editeur.Rc, m.Editeur.Nif, m.Editeur.Directeur, m.Editeur.Telephone, m.Editeur.Courriel),
+            new MentionsHebergeurDto(m.Hebergeur.Nom, m.Hebergeur.Adresse, m.Hebergeur.Telephone),
+            new MentionsDroitsDto(m.Droits.Adresse, m.Droits.Courriel), m.JournalProxyJours);
+        var etag = "\"m-" + Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(dto, Problemes.Json)))[..16] + "\"";
+        ctx.Response.Headers.CacheControl = "public, max-age=300";
+        if (NonModifie(ctx, etag)) return Task.CompletedTask;
         return EcrireJsonAsync(ctx, dto);
     }
 

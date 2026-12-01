@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Pharma.Shared.Vitrine;
+using Pharma.Vitrine.Ingestion;
 
 namespace Pharma.Vitrine.Tests;
 
@@ -17,7 +18,9 @@ public class ContratVitrineV1Tests
             [new ExceptionVitrineV1(new DateOnly(2026, 12, 24), new DateOnly(2026, 12, 26), "fermee", [])],
             new DateTimeOffset(2026, 12, 1, 8, 12, 0, TimeSpan.Zero))],
         [new GardeVitrineV1(null, "Pharmacie Exemple 2", "3 place Exemple", "0210000001", 1601, "nuit", "commune",
-            new DateTimeOffset(2026, 11, 30, 19, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 12, 1, 7, 0, 0, TimeSpan.Zero))]);
+            new DateTimeOffset(2026, 11, 30, 19, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 12, 1, 7, 0, 0, TimeSpan.Zero))],
+        new MentionsVitrineV1(new MentionsEditeurV1("Éditeur d'essai & Cie", "SARL", null, "16/00-0000000 B 26", null, null, "021 00 00 00", "contact@exemple.dz"),
+            new MentionsHebergeurV1("Hébergeur d'essai", null, null), new MentionsDroitsV1(null, "droits@exemple.dz"), 30));
 
     /// <summary>Octets figés : toute modification de cette chaîne casse la compatibilité avec le central (C2) et exige un « vitrine-v2 ».</summary>
     private const string Attendu =
@@ -29,7 +32,10 @@ public class ContratVitrineV1Tests
         "\"commune\":1601,\"feries\":\"ferme\",\"semaine\":[{\"jour\":1,\"plages\":[[480,750],[840,1140]]}]," +
         "\"exceptions\":[{\"du\":\"2026-12-24\",\"au\":\"2026-12-26\",\"nature\":\"fermee\",\"plages\":[]}],\"majLe\":\"2026-12-01T08:12:00Z\"}]," +
         "\"gardes\":[{\"officine\":null,\"nom\":\"Pharmacie Exemple 2\",\"adresse\":\"3 place Exemple\",\"telephone\":\"0210000001\",\"commune\":1601," +
-        "\"type\":\"nuit\",\"zone\":\"commune\",\"debut\":\"2026-11-30T19:00:00Z\",\"fin\":\"2026-12-01T07:00:00Z\"}]}";
+        "\"type\":\"nuit\",\"zone\":\"commune\",\"debut\":\"2026-11-30T19:00:00Z\",\"fin\":\"2026-12-01T07:00:00Z\"}]," +
+        "\"mentions\":{\"editeur\":{\"raisonSociale\":\"Éditeur d\\u0027essai \\u0026 Cie\",\"formeJuridique\":\"SARL\",\"adresse\":null,\"rc\":\"16/00-0000000 B 26\",\"nif\":null," +
+        "\"directeur\":null,\"telephone\":\"021 00 00 00\",\"courriel\":\"contact@exemple.dz\"},\"hebergeur\":{\"nom\":\"Hébergeur d\\u0027essai\",\"adresse\":null,\"telephone\":null}," +
+        "\"droits\":{\"adresse\":null,\"courriel\":\"droits@exemple.dz\"},\"journalProxyJours\":30}}";
 
     [Fact]
     public void Serialisation_canonique_figee_octet_pour_octet()
@@ -45,6 +51,70 @@ public class ContratVitrineV1Tests
         Assert.True(FormatVitrineV1.EstCanonique(octets, relu));
         Assert.Equal(octets, FormatVitrineV1.Serialiser(relu));
         Assert.Equal(octets, FormatVitrineV1.Serialiser(Petit()));
+    }
+
+    [Fact]
+    public void Mentions_vides_ecrites_en_null_et_relues_a_l_identique()
+    {
+        var vide = Petit() with { Mentions = MentionsVitrineV1.Vides };
+        var texte = Encoding.UTF8.GetString(FormatVitrineV1.Serialiser(vide));
+        Assert.EndsWith("\"mentions\":{\"editeur\":{\"raisonSociale\":null,\"formeJuridique\":null,\"adresse\":null,\"rc\":null,\"nif\":null,\"directeur\":null," +
+            "\"telephone\":null,\"courriel\":null},\"hebergeur\":{\"nom\":null,\"adresse\":null,\"telephone\":null},\"droits\":{\"adresse\":null,\"courriel\":null}," +
+            "\"journalProxyJours\":null}}", texte);
+        var octets = Encoding.UTF8.GetBytes(texte);
+        Assert.True(FormatVitrineV1.EstCanonique(octets, FormatVitrineV1.Lire(octets)));
+        Assert.Empty(ControleContenu.Controler(Jeu.Instantane(mentions: MentionsVitrineV1.Vides)));
+    }
+
+    [Theory]
+    [InlineData("\"mentions\":{", "\"mentions\":{\"inconnue\":1,")]                                // clé inconnue dans les mentions
+    [InlineData("\"hebergeur\":{", "\"hebergeur\":{\"site\":\"x\",")]                                 // clé inconnue dans un sous-objet
+    [InlineData(",\"journalProxyJours\":30", "")]                                                    // clé manquante
+    [InlineData("\"journalProxyJours\":30", "\"journalProxyJours\":\"30\"")]                          // nombre en texte
+    [InlineData("\"journalProxyJours\":30", "\"journalProxyJours\":30.5")]                             // entier attendu
+    [InlineData("\"droits\":{\"adresse\":null,", "\"droits\":{")]                                    // champ du sous-objet manquant
+    public void Lecture_stricte_des_mentions_refuse(string remplace, string par)
+    {
+        var texte = Encoding.UTF8.GetString(FormatVitrineV1.Serialiser(Petit()));
+        Assert.Contains(remplace, texte, StringComparison.Ordinal);
+        var octets = Encoding.UTF8.GetBytes(ReplaceFirst(texte, remplace, par));
+        Assert.Throws<InstantaneIllisibleException>(() => FormatVitrineV1.Lire(octets));
+    }
+
+    [Fact]
+    public void Controle_de_contenu_des_mentions_accepte_les_valeurs_normales_et_refuse_le_reste()
+    {
+        var base_ = Jeu.Instantane(mentions: Petit().Mentions);
+        Assert.Empty(ControleContenu.Controler(base_));
+        MentionsVitrineV1 Avec(Func<MentionsVitrineV1, MentionsVitrineV1> f) => f(base_.Mentions);
+        string Erreur(MentionsVitrineV1 m) => Assert.Single(ControleContenu.Controler(base_ with { Mentions = m }));
+
+        Assert.StartsWith("mentions.editeur.raisonSociale", Erreur(Avec(m => m with { Editeur = m.Editeur with { RaisonSociale = new string('x', 121) } })));
+        Assert.StartsWith("mentions.editeur.raisonSociale", Erreur(Avec(m => m with { Editeur = m.Editeur with { RaisonSociale = "" } })));       // vide : null attendu
+        Assert.StartsWith("mentions.editeur.adresse", Erreur(Avec(m => m with { Editeur = m.Editeur with { Adresse = "<b>rue</b>" } })));
+        Assert.StartsWith("mentions.editeur.rc", Erreur(Avec(m => m with { Editeur = m.Editeur with { Rc = "ligne 1" + (char)10 + "ligne 2" } })));
+        Assert.StartsWith("mentions.editeur.nif", Erreur(Avec(m => m with { Editeur = m.Editeur with { Nif = " 0000 " } })));                  // espaces en bord
+        Assert.StartsWith("mentions.editeur.courriel", Erreur(Avec(m => m with { Editeur = m.Editeur with { Courriel = "sans-arobase" } })));
+        Assert.StartsWith("mentions.editeur.courriel", Erreur(Avec(m => m with { Editeur = m.Editeur with { Courriel = "@exemple.dz" } })));
+        Assert.StartsWith("mentions.hebergeur.nom", Erreur(Avec(m => m with { Hebergeur = m.Hebergeur with { Nom = new string('x', 121) } })));
+        Assert.StartsWith("mentions.hebergeur.adresse", Erreur(Avec(m => m with { Hebergeur = m.Hebergeur with { Adresse = new string('x', 301) } })));
+        Assert.StartsWith("mentions.droits.courriel", Erreur(Avec(m => m with { Droits = m.Droits with { Courriel = "droits" } })));
+        Assert.StartsWith("mentions.droits.adresse", Erreur(Avec(m => m with { Droits = m.Droits with { Adresse = "a" + (char)0x202E + "b" } })));
+        Assert.StartsWith("mentions.journalProxyJours", Erreur(Avec(m => m with { JournalProxyJours = 0 })));
+        Assert.StartsWith("mentions.journalProxyJours", Erreur(Avec(m => m with { JournalProxyJours = 3651 })));
+        // Bornes acceptées
+        Assert.Empty(ControleContenu.Controler(base_ with { Mentions = Avec(m => m with { JournalProxyJours = 3650, Editeur = m.Editeur with { RaisonSociale = new string('x', 120) } }) }));
+    }
+
+    [Fact]
+    public void Signature_couvre_les_mentions()
+    {
+        using var cles = new Cles();
+        var octets = FormatVitrineV1.Serialiser(Petit());
+        var sig = SignatureInstantane.Signer(octets, cles.Principale);
+        var change = FormatVitrineV1.Serialiser(Petit() with { Mentions = Petit().Mentions with { JournalProxyJours = 31 } });
+        Assert.NotEqual(octets, change);
+        Assert.Equal(VerificationSignature.SignatureInvalide, SignatureInstantane.Verifier(change, Cles.Id(cles.Principale), sig, cles.Connues()));
     }
 
     [Fact]

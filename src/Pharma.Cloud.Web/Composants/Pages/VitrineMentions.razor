@@ -1,0 +1,84 @@
+@page "/vitrine/mentions"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Mentions légales de Tracodex Qarib · écrans du central</PageTitle>
+
+@* Script central 085 (éditeur, chantier « Mentions légales ») : éditeur, hébergeur, contact pour exercer ses droits (loi 18-07) et durée du journal d'accès
+   du proxy. TOUS les champs sont facultatifs : un champ vide s'affiche « À COMPLÉTER » dans l'application. Changement avec un code de confirmation ;
+   formes contrôlées par la base AVANT le code ; saisie gardée après un refus. Les valeurs voyagent dans l'instantané signé de Tracodex Qarib. Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Mentions légales de Tracodex Qarib</h1>
+            <p class="sous-titre">Dernier changement : @Rubriques.Afficher("modifie_le", Valeur("modifie_le"))@(Valeur("modifie_par") is string par ? $" par {par}" : "") · @Renseignes champs sur 14 renseignés · publiées avec le prochain instantané.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="vitrine">Tracodex Qarib</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <section class="panneau" aria-labelledby="t-mentions">
+        <h2 id="t-mentions">Mentions légales</h2>
+        <form method="post" action="actions/vitrine/mentions" class="formulaire-action vitrine-mentions">
+            <AntiforgeryToken />
+            <SoumissionParDefaut />
+            <h3 class="mentions-groupe">Éditeur</h3>
+            <div class="champ"><label for="ed_raison_sociale">Raison sociale</label><input id="ed_raison_sociale" name="ed_raison_sociale" type="text" maxlength="120" autocomplete="off" value="@Garde("ed_raison_sociale")" /></div>
+            <div class="champ"><label for="ed_forme_juridique">Forme juridique</label><input id="ed_forme_juridique" name="ed_forme_juridique" type="text" maxlength="60" autocomplete="off" value="@Garde("ed_forme_juridique")" /></div>
+            <div class="champ"><label for="ed_rc">N° du registre du commerce</label><input id="ed_rc" name="ed_rc" type="text" maxlength="60" autocomplete="off" value="@Garde("ed_rc")" /></div>
+            <div class="champ"><label for="ed_nif">NIF</label><input id="ed_nif" name="ed_nif" type="text" maxlength="60" autocomplete="off" value="@Garde("ed_nif")" /></div>
+            <div class="champ"><label for="ed_adresse">Adresse</label><input id="ed_adresse" name="ed_adresse" type="text" maxlength="300" autocomplete="off" value="@Garde("ed_adresse")" /></div>
+            <div class="champ"><label for="ed_directeur">Directeur de la publication</label><input id="ed_directeur" name="ed_directeur" type="text" maxlength="120" autocomplete="off" value="@Garde("ed_directeur")" /></div>
+            <div class="champ"><label for="ed_telephone">Téléphone</label><input id="ed_telephone" name="ed_telephone" type="text" inputmode="tel" maxlength="60" autocomplete="off" value="@Garde("ed_telephone")" /></div>
+            <div class="champ"><label for="ed_courriel">Courriel</label><input id="ed_courriel" name="ed_courriel" type="text" inputmode="email" maxlength="120" autocomplete="off" spellcheck="false" value="@Garde("ed_courriel")" /></div>
+            <h3 class="mentions-groupe">Hébergeur</h3>
+            <div class="champ"><label for="heb_nom">Nom</label><input id="heb_nom" name="heb_nom" type="text" maxlength="120" autocomplete="off" value="@Garde("heb_nom")" /></div>
+            <div class="champ"><label for="heb_adresse">Adresse</label><input id="heb_adresse" name="heb_adresse" type="text" maxlength="300" autocomplete="off" value="@Garde("heb_adresse")" /></div>
+            <div class="champ"><label for="heb_telephone">Téléphone</label><input id="heb_telephone" name="heb_telephone" type="text" inputmode="tel" maxlength="60" autocomplete="off" value="@Garde("heb_telephone")" /></div>
+            <div class="champ"><label for="journal_jours">Journal d'accès du proxy (jours)</label><input id="journal_jours" name="journal_jours" type="text" inputmode="numeric" maxlength="4" autocomplete="off" class="champ-court" value="@Garde("journal_jours", "journal_proxy_jours")" /></div>
+            <h3 class="mentions-groupe">Exercer ses droits (loi 18-07)</h3>
+            <div class="champ champ-x2"><label for="droits_adresse">Adresse postale</label><input id="droits_adresse" name="droits_adresse" type="text" maxlength="300" autocomplete="off" value="@Garde("droits_adresse")" /></div>
+            <div class="champ champ-x2"><label for="droits_courriel">Courriel</label><input id="droits_courriel" name="droits_courriel" type="text" inputmode="email" maxlength="120" autocomplete="off" spellcheck="false" value="@Garde("droits_courriel")" /></div>
+            <ChampCode Action="editeur" Id="code-mentions" Formulaire="vitrine-mentions" Libelle="Code reçu" Retour="/vitrine/mentions" Saisie="@Saisie" />
+            <div class="actions">
+                <button type="submit" class="btn btn-principal">Enregistrer</button>
+            </div>
+            <details class="detail explication-repliee">
+                <summary>Ce que devient chaque champ</summary>
+                Tout champ est facultatif : un champ laissé vide s'affiche « À COMPLÉTER » dans les pages « Mentions légales » et « Confidentialité » de
+                l'application. Le contact pour exercer ses droits peut être une adresse postale, un courriel, ou les deux. La durée du journal d'accès du proxy
+                (1 à 3650 jours) est annoncée telle quelle dans la page « Confidentialité » ; elle doit correspondre à la durée réellement réglée sur le proxy
+                de l'hébergeur (À VÉRIFIER). Les textes sont revus par le juriste avant la mise en production.
+            </details>
+        </form>
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private static readonly string[] Colonnes = ["ed_raison_sociale", "ed_forme_juridique", "ed_adresse", "ed_rc", "ed_nif", "ed_directeur", "ed_telephone", "ed_courriel",
+        "heb_nom", "heb_adresse", "heb_telephone", "droits_adresse", "droits_courriel", "journal_proxy_jours"];
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Etat { get; set; } = TableEcran.Vide;
+
+    private object? Valeur(string colonne) => Etat.Lignes.Count > 0 ? Etat.Valeur(Etat.Lignes[0], colonne) : null;
+
+    private int Renseignes => Colonnes.Count(c => Valeur(c) is not null);
+
+    // Saisie gardée après un refus : ce qui avait été tapé (un champ vidé reste vide), sinon la valeur enregistrée
+    private string Garde(string champ, string? colonne = null) =>
+        Saisie.Formulaire == "vitrine-mentions" ? Saisie.Texte("vitrine-mentions", champ) ?? "" : Valeur(colonne ?? champ)?.ToString() ?? "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is { } jeton)
+            Etat = await Depot.VitrineMentionsAsync(jeton, Contexte.RequestAborted);
+    }
+}

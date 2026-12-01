@@ -47,6 +47,7 @@ public class VitrineInstantaneBaseTests
         Assert.Equal(1541, ferme.Referentiel.Communes.Count);
         Assert.Equal(0, ferme.Numero);
         Assert.Empty(ControleContenu.Controler(ferme with { Numero = 1 }));
+        Assert.Equal(MentionsVitrineV1.Vides, ferme.Mentions);   // script 085 : rien de posé par le script, tout à null, et le contrôle de la vitrine l'accepte
 
         // Une officine publiée (horaires, exceptions, deux téléphones), une garde sans accord ; interrupteur ouvert par le propriétaire de la base
         await Executer(db, $$"""
@@ -71,12 +72,16 @@ public class VitrineInstantaneBaseTests
                    ('{{Officine}}', 'wilaya', '16', 'week_end', now() + interval '2 days', now() + interval '3 days', 'saisie');
             INSERT INTO vitrine_jour_ferie (jour, libelle_fr, libelle_ar, libelle_en) VALUES (current_date + 20, 'Fête', 'عيد', 'Holiday');
             UPDATE vitrine_reglage SET active = true, conditions_levees = true;
+            UPDATE vitrine_mentions SET ed_raison_sociale = 'Éditeur d''essai (fictif)', ed_courriel = 'contact@exemple.dz (fictif)', heb_nom = 'Hébergeur d''essai (fictif)',
+                   droits_adresse = '00, rue de l''Exemple, Hydra 16035, Alger (fictif)', journal_proxy_jours = 30;
             """);
 
         var json = await Texte(db, "SELECT cloud_vitrine_instantane()::text");
         var octets = Encoding.UTF8.GetBytes(json);
         var ouvert = FormatVitrineV1.Lire(octets);   // lecture stricte : aucune propriété inconnue, aucune manquante, dates AAAA-MM-JJTHH:MM:SSZ
         Assert.Equal(FormatVitrineV1.EtatOuverte, ouvert.Etat);
+        Assert.Equal(new MentionsVitrineV1(new MentionsEditeurV1("Éditeur d'essai (fictif)", null, null, null, null, null, null, "contact@exemple.dz (fictif)"),
+            new MentionsHebergeurV1("Hébergeur d'essai (fictif)", null, null), new MentionsDroitsV1("00, rue de l'Exemple, Hydra 16035, Alger (fictif)", null), 30), ouvert.Mentions);
         Assert.Equal(FormatVitrineV1.Format, ouvert.Format);
         var o = Assert.Single(ouvert.Officines);
         Assert.Matches("^[a-z2-7]{12}$", o.Id);

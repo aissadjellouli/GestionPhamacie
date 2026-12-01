@@ -9,7 +9,8 @@ namespace Pharma.Shared.Vitrine;
 // ---- Tracodex Qarib (vitrine publique), contrat « vitrine-v1 » de l'instantané envoyé par le central au service vitrine ----
 // Plan P0 § 6.2. Partagé par le service vitrine (lot S1, qui le lit) et le serveur central (lot C2, qui le produit) : un seul code,
 // une seule sérialisation canonique. Aucun autre champ n'est accepté (propriété inconnue refusée), pour qu'aucune donnée ne fuie par
-// ajout silencieux. Toute évolution du format passe par un nouveau format (« vitrine-v2 »), jamais par la modification de celui-ci.
+// ajout silencieux. Toute évolution du format passe par un nouveau format (« vitrine-v2 »), jamais par la modification de celui-ci
+// (seule exception : l'objet « mentions », ajouté le 2026-12-01 avant tout déploiement réel, script central 085).
 
 /// <summary>Instantané complet « vitrine-v1 » (ordre des propriétés fixe : celui de la déclaration).</summary>
 public sealed record InstantaneVitrineV1(
@@ -21,7 +22,43 @@ public sealed record InstantaneVitrineV1(
     [property: JsonPropertyName("referentiel"), JsonPropertyOrder(5)] ReferentielVitrineV1 Referentiel,
     [property: JsonPropertyName("feries"), JsonPropertyOrder(6)] IReadOnlyList<FerieVitrineV1> Feries,
     [property: JsonPropertyName("officines"), JsonPropertyOrder(7)] IReadOnlyList<OfficineVitrineV1> Officines,
-    [property: JsonPropertyName("gardes"), JsonPropertyOrder(8)] IReadOnlyList<GardeVitrineV1> Gardes);
+    [property: JsonPropertyName("gardes"), JsonPropertyOrder(8)] IReadOnlyList<GardeVitrineV1> Gardes,
+    [property: JsonPropertyName("mentions"), JsonPropertyOrder(9)] MentionsVitrineV1 Mentions);
+
+/// <summary>
+/// Mentions légales de Tracodex Qarib (script central 085), tenues par l'éditeur au central. TOUTES les valeurs sont facultatives : null = « À COMPLÉTER »
+/// dans l'application. Liste fermée de clés : éditeur, hébergeur, contact pour exercer ses droits (loi 18-07) et durée du journal d'accès du proxy.
+/// </summary>
+public sealed record MentionsVitrineV1(
+    [property: JsonPropertyName("editeur"), JsonPropertyOrder(0)] MentionsEditeurV1 Editeur,
+    [property: JsonPropertyName("hebergeur"), JsonPropertyOrder(1)] MentionsHebergeurV1 Hebergeur,
+    [property: JsonPropertyName("droits"), JsonPropertyOrder(2)] MentionsDroitsV1 Droits,
+    [property: JsonPropertyName("journalProxyJours"), JsonPropertyOrder(3)] int? JournalProxyJours)
+{
+    /// <summary>Mentions entièrement vides (rien renseigné par l'éditeur).</summary>
+    public static MentionsVitrineV1 Vides { get; } = new(new MentionsEditeurV1(null, null, null, null, null, null, null, null),
+        new MentionsHebergeurV1(null, null, null), new MentionsDroitsV1(null, null), null);
+}
+
+public sealed record MentionsEditeurV1(
+    [property: JsonPropertyName("raisonSociale"), JsonPropertyOrder(0)] string? RaisonSociale,
+    [property: JsonPropertyName("formeJuridique"), JsonPropertyOrder(1)] string? FormeJuridique,
+    [property: JsonPropertyName("adresse"), JsonPropertyOrder(2)] string? Adresse,
+    [property: JsonPropertyName("rc"), JsonPropertyOrder(3)] string? Rc,
+    [property: JsonPropertyName("nif"), JsonPropertyOrder(4)] string? Nif,
+    [property: JsonPropertyName("directeur"), JsonPropertyOrder(5)] string? Directeur,
+    [property: JsonPropertyName("telephone"), JsonPropertyOrder(6)] string? Telephone,
+    [property: JsonPropertyName("courriel"), JsonPropertyOrder(7)] string? Courriel);
+
+public sealed record MentionsHebergeurV1(
+    [property: JsonPropertyName("nom"), JsonPropertyOrder(0)] string? Nom,
+    [property: JsonPropertyName("adresse"), JsonPropertyOrder(1)] string? Adresse,
+    [property: JsonPropertyName("telephone"), JsonPropertyOrder(2)] string? Telephone);
+
+/// <summary>Contact pour exercer ses droits (loi 18-07) : adresse postale et/ou courriel.</summary>
+public sealed record MentionsDroitsV1(
+    [property: JsonPropertyName("adresse"), JsonPropertyOrder(0)] string? Adresse,
+    [property: JsonPropertyName("courriel"), JsonPropertyOrder(1)] string? Courriel);
 
 /// <summary>Référentiel des lieux : wilayas et communes (centre de la commune ; aucune coordonnée d'officine).</summary>
 public sealed record ReferentielVitrineV1(

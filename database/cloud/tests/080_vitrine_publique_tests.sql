@@ -176,7 +176,8 @@ BEGIN
             ASSERT has_function_privilege('pharma_cloud_api', f.oid, 'EXECUTE') = (to_regprocedure('public.cloud_poste_vitrine_publiee_depuis(text)') IS NOT NULL),
                    f.sig || ' : à l''API seulement si le 082 est passé';
         END IF;
-        IF f.prorettype <> 'trigger'::regtype AND f.proname NOT IN ('cloud_vitrine_texte_valide', 'cloud_vitrine_texte_propre', 'cloud_vitrine_telephone', 'cloud_vitrine_plages_valides') THEN
+        IF f.prorettype <> 'trigger'::regtype AND f.proname NOT IN ('cloud_vitrine_texte_valide', 'cloud_vitrine_texte_propre', 'cloud_vitrine_telephone', 'cloud_vitrine_plages_valides',
+                                                                                                  'cloud_vitrine_mention_normaliser', 'cloud_vitrine_mention_valide') THEN
             ASSERT f.prosecdef, f.sig || ' : SECURITY DEFINER';
             ASSERT f.cfg LIKE '%search_path=public, pg_temp%', f.sig || ' : search_path fixé';
         END IF;
@@ -299,7 +300,7 @@ DO $$
 DECLARE j jsonb := cloud_vitrine_instantane(); o jsonb; g jsonb; v_id text; n int;
 BEGIN
     ASSERT j ->> 'etat' = 'ouverte', 'état ouvert';
-    ASSERT pg_temp.cles(j) = 'etat,feries,format,fuseau,gardes,genereLe,numero,officines,referentiel', 'clés du niveau supérieur : liste fermée';
+    ASSERT pg_temp.cles(j) = 'etat,feries,format,fuseau,gardes,genereLe,mentions,numero,officines,referentiel', 'clés du niveau supérieur : liste fermée';
     ASSERT pg_temp.cles(j -> 'referentiel') = 'communes,version,wilayas', 'clés du référentiel';
     ASSERT (SELECT count(DISTINCT pg_temp.cles(w)) FROM jsonb_array_elements(j -> 'referentiel' -> 'wilayas') w) = 1
            AND (SELECT DISTINCT pg_temp.cles(w) FROM jsonb_array_elements(j -> 'referentiel' -> 'wilayas') w) = 'code,nom,nomAr', 'clés des wilayas';
@@ -333,7 +334,7 @@ BEGIN
     ASSERT position('CANARI' IN j::text) = 0, 'aucun canari (nom, titulaire, NIF, RC, NIS, article, adresse internes) dans l''instantané';
     ASSERT position('0299999999' IN j::text) = 0 AND position('Pharmacie 0801 A' IN j::text) = 0, 'ni téléphone interne ni résumé réseau d''une officine publiée';
     ASSERT position('Brise' IN j::text) = 0 AND position('Flore' IN j::text) = 0 AND position('Kiosque' IN j::text) = 0 AND position('<b>' IN j::text) = 0, 'officines écartées absentes';
-    ASSERT j::text !~ '"(accord|accord_le|accord_par|charte_version|charte_empreinte|note|nif|rc|nis|titulaire|officine_id|sync_[a-z_]+|modifie_par|cree_par)"', 'aucune clé interne';
+    ASSERT (j - 'mentions')::text !~ '"(accord|accord_le|accord_par|charte_version|charte_empreinte|note|nif|rc|nis|titulaire|officine_id|sync_[a-z_]+|modifie_par|cree_par)"', 'aucune clé interne (hors « mentions » de l''éditeur : rc et nif y sont les siens, script 085)';
 
     -- Gardes : A (id public), J ×2 sans accord (données minimales), D sans commune écartée, retirée / passée / lointaine / résiliée écartées, H garde sans lien
     ASSERT jsonb_array_length(j -> 'gardes') = 4, 'quatre gardes : A, J (commune), J (wilaya) et H ; D, I, la retirée, la passée et la lointaine écartées';

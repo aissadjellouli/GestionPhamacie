@@ -93,7 +93,7 @@ public sealed class PublicationVitrineTests : IDisposable
         FormatVitrineV1.EtatOuverte, FormatVitrineV1.FuseauAlgerie,
         new ReferentielVitrineV1("ref-1", [new WilayaVitrineV1("16", "Alger", "الجزائر")],
             [new CommuneVitrineV1(1601, "16", 1601, "Alger Centre", "الجزائر الوسطى", 36.77, 3.06, false)]),
-        [new FerieVitrineV1(new DateOnly(2026, 12, 25), "Noël", "عيد", "Christmas")], officines, []);
+        [new FerieVitrineV1(new DateOnly(2026, 12, 25), "Noël", "عيد", "Christmas")], officines, [], MentionsVitrineV1.Vides);
 
     private CleSignatureVitrine NouvelleCle()
     {

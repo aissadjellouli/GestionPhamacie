@@ -410,11 +410,62 @@ function vueApropos() {
       h('a', { class: 'btn', href: '#/confidentialite' }, t('pied.confidentialite'))));
 }
 
-function vueTexte(cle, sections) {
+/** Valeur reçue, ou « À COMPLÉTER » (mise en évidence) quand l'éditeur ne l'a pas renseignée. */
+const valeurOuAcompleter = (v) => (typeof v === 'string' && v.trim() !== '' ? h('span', { dir: 'auto' }, v) : h('span', { class: 'a-completer' }, t('acompleter')));
+
+/** Ligne « Libellé : valeur » (valeur reçue ou À COMPLÉTER). */
+const ligneMention = (cleLibelle, v) => h('p', null, h('strong', null, t(cleLibelle) + ' : '), valeurOuAcompleter(v));
+
+/** Texte traduit dont les {marques} sont remplacées par des nœuds (jamais du HTML). */
+function phrase(cle, noeuds) {
+  const morceaux = t(cle).split(/(\{[a-z]+\})/);
+  return h('p', null, morceaux.map((m) => { const nom = /^\{([a-z]+)\}$/.exec(m)?.[1]; return nom && nom in noeuds ? noeuds[nom] : m; }));
+}
+
+const SECTIONS_MENTIONS = [
+  { cle: 'editeur', corps: (m) => [
+    ligneMention('mentions.l.raison', m.editeur.raisonSociale), ligneMention('mentions.l.forme', m.editeur.formeJuridique),
+    ligneMention('mentions.l.adresse', m.editeur.adresse), ligneMention('mentions.l.rc', m.editeur.rc), ligneMention('mentions.l.nif', m.editeur.nif),
+    ligneMention('mentions.l.directeur', m.editeur.directeur), ligneMention('mentions.l.tel', m.editeur.telephone), ligneMention('mentions.l.courriel', m.editeur.courriel)] },
+  { cle: 'hebergeur', corps: (m) => [
+    ligneMention('mentions.l.nom', m.hebergeur.nom), ligneMention('mentions.l.adresse', m.hebergeur.adresse), ligneMention('mentions.l.tel', m.hebergeur.telephone)] },
+  'contenu', 'position', 'polices',
+];
+
+const SECTIONS_CONFIDENTIALITE = [
+  'aucun', 'position', 'stockage',
+  { cle: 'serveur', corps: (m) => [phrase('confidentialite.serveur', {
+    duree: Number.isInteger(m.journalProxyJours) ? h('span', null, t('duree.jours', { n: m.journalProxyJours })) : valeurOuAcompleter(null) })] },
+  { cle: 'droits', corps: (m) => {
+    const postal = m.droits.adresse; const mel = m.droits.courriel;
+    const present = (v) => typeof v === 'string' && v.trim() !== '';
+    if (!present(postal) && !present(mel)) return [h('p', null, valeurOuAcompleter(null))];
+    return [present(postal) ? ligneMention('mentions.l.postal', postal) : null, present(mel) ? ligneMention('mentions.l.mel', mel) : null];
+  } },
+];
+
+/** Page de texte : les sections « fixes » sont des clés de texte ; les autres reçoivent les mentions légales lues auprès du service (GET /api/v1/mentions). */
+async function vueTexte(cle, sections) {
+  const jeton = generation;
+  const dynamique = sections.some((x) => typeof x !== 'string');
+  let mentions = null;
+  let echec = null;
+  if (dynamique) {
+    monter(t(cle + '.titre'), h('h1', null, t(cle + '.titre')), chargement());
+    try { mentions = (await get('/mentions', { langue: langue() })).data; } catch (e) { echec = e; }
+    if (jeton !== generation) return;
+  }
+  const corps = (x) => {
+    if (typeof x === 'string') return h('p', null, t(`${cle}.${x}`));
+    if (mentions) return x.corps(mentions);
+    return h('div', null,
+      h('p', { class: 'bandeau-erreur', role: 'alert' }, t('mentions.indisponible') + ' ' + messageErreur(echec)),
+      h('button', { type: 'button', class: 'btn btn-principal', onclick: router }, t('reessayer')));
+  };
   monter(t(cle + '.titre'),
     h('h1', null, t(cle + '.titre')),
     h('p', { class: 'provisoire' }, t('provisoire')),
-    h('div', { class: 'panneau texte' }, sections.map((s) => [h('h2', null, t(`${cle}.${s}_t`)), h('p', null, t(`${cle}.${s}`))])));
+    h('div', { class: 'panneau texte' }, sections.map((x) => [h('h2', null, t(`${cle}.${typeof x === 'string' ? x : x.cle}_t`)), corps(x)])));
 }
 
 function vueIntrouvable() {
@@ -443,8 +494,8 @@ async function router() {
   else if (chemin === '/gardes') await vueGardes(params);
   else if (chemin === '/reglages') vueReglages();
   else if (chemin === '/apropos') vueApropos();
-  else if (chemin === '/mentions') vueTexte('mentions', ['editeur', 'hebergeur', 'contenu', 'position', 'polices']);
-  else if (chemin === '/confidentialite') vueTexte('confidentialite', ['aucun', 'position', 'stockage', 'serveur', 'droits']);
+  else if (chemin === '/mentions') vueTexte('mentions', SECTIONS_MENTIONS);
+  else if (chemin === '/confidentialite') vueTexte('confidentialite', SECTIONS_CONFIDENTIALITE);
   else vueIntrouvable();
   if (!premierAffichage) principal.querySelector('h1')?.focus({ preventScroll: true });   // lecteur d'écran : on annonce la nouvelle vue ; pas au premier affichage
   premierAffichage = false;

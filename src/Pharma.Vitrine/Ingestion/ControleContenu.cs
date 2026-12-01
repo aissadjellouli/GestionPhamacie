@@ -16,6 +16,7 @@ public static partial class ControleContenu
     public const int CommunesMax = 2_000;
     public const int WilayasMax = 100;
     public const int FeriesMax = 200;
+    public const int JournalProxyJoursMax = 3650;
 
     [GeneratedRegex("^[a-z2-7]{12}$")]
     public static partial Regex IdPublic();
@@ -138,7 +139,35 @@ public static partial class ControleContenu
             if (g.Fin <= g.Debut) e.Ajouter(p + " : fin avant le début");
             if (g.Fin - g.Debut > TimeSpan.FromDays(9)) e.Ajouter(p + " : 9 jours au plus");
         }
+
+        Mentions(e, i.Mentions);
         return e.Liste;
+    }
+
+    /// <summary>Mentions légales : toutes facultatives (null = « À COMPLÉTER ») ; sinon une ligne bornée, sans balise ; courriels avec « @ » ; journal de 1 à 3650 jours.</summary>
+    private static void Mentions(Erreurs e, MentionsVitrineV1 m)
+    {
+        Facultatif(e, "mentions.editeur.raisonSociale", m.Editeur.RaisonSociale, 120);
+        Facultatif(e, "mentions.editeur.formeJuridique", m.Editeur.FormeJuridique, 60);
+        Facultatif(e, "mentions.editeur.adresse", m.Editeur.Adresse, 300);
+        Facultatif(e, "mentions.editeur.rc", m.Editeur.Rc, 60);
+        Facultatif(e, "mentions.editeur.nif", m.Editeur.Nif, 60);
+        Facultatif(e, "mentions.editeur.directeur", m.Editeur.Directeur, 120);
+        Facultatif(e, "mentions.editeur.telephone", m.Editeur.Telephone, 60);
+        Facultatif(e, "mentions.editeur.courriel", m.Editeur.Courriel, 120, courriel: true);
+        Facultatif(e, "mentions.hebergeur.nom", m.Hebergeur.Nom, 120);
+        Facultatif(e, "mentions.hebergeur.adresse", m.Hebergeur.Adresse, 300);
+        Facultatif(e, "mentions.hebergeur.telephone", m.Hebergeur.Telephone, 60);
+        Facultatif(e, "mentions.droits.adresse", m.Droits.Adresse, 300);
+        Facultatif(e, "mentions.droits.courriel", m.Droits.Courriel, 120, courriel: true);
+        if (m.JournalProxyJours is < 1 or > JournalProxyJoursMax) e.Ajouter($"mentions.journalProxyJours : 1 à {JournalProxyJoursMax}");
+    }
+
+    private static void Facultatif(Erreurs e, string chemin, string? valeur, int max, bool courriel = false)
+    {
+        if (valeur is null) return;
+        Texte(e, chemin, valeur, 1, max);
+        if (courriel && valeur.IndexOf('@') is var a && (a < 1 || a == valeur.Length - 1)) e.Ajouter(chemin + " : « @ » entouré de texte attendu");
     }
 
     private static void Plages(Erreurs e, string chemin, IReadOnlyList<IReadOnlyList<int>> plages, int minimum)

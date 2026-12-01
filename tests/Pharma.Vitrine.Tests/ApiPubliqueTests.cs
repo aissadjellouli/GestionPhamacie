@@ -47,6 +47,43 @@ public class ApiPubliqueTests
     }
 
     [Fact]
+    public async Task Mentions_rendues_avec_null_pour_les_valeurs_vides_etag_et_304()
+    {
+        var mentions = new MentionsVitrineV1(new MentionsEditeurV1("Éditeur d'essai (fictif)", null, null, null, null, null, null, "contact@exemple.dz"),
+            new MentionsHebergeurV1(null, null, null), new MentionsDroitsV1(null, null), 30);
+        await using var s = await ServeurEssai.DemarrerAsync(Jeu.Instantane(mentions: mentions));
+        var (statut, corps, r) = await GetAsync(s, "/api/v1/mentions");
+        Assert.Equal(HttpStatusCode.OK, statut);
+        Assert.Equal("Éditeur d'essai (fictif)", corps.GetProperty("editeur").GetProperty("raisonSociale").GetString());
+        Assert.Equal(JsonValueKind.Null, corps.GetProperty("editeur").GetProperty("nif").ValueKind);
+        Assert.Equal(JsonValueKind.Null, corps.GetProperty("hebergeur").GetProperty("nom").ValueKind);
+        Assert.Equal(JsonValueKind.Null, corps.GetProperty("droits").GetProperty("courriel").ValueKind);
+        Assert.Equal(30, corps.GetProperty("journalProxyJours").GetInt32());
+        Assert.Equal("public, max-age=300", r.Headers.CacheControl!.ToString());
+        var etag = r.Headers.ETag!.ToString();
+        var (s304, _, _) = await GetAsync(s, "/api/v1/mentions", d => d.Headers.TryAddWithoutValidation("If-None-Match", etag));
+        Assert.Equal(HttpStatusCode.NotModified, s304);
+        Assert.Equal(HttpStatusCode.BadRequest, (await GetAsync(s, "/api/v1/mentions?langue=xx")).Statut);
+    }
+
+    [Fact]
+    public async Task Mentions_servies_meme_si_l_instantane_est_ferme_503_seulement_service_ferme_ou_sans_instantane()
+    {
+        await using (var s = await ServeurEssai.DemarrerAsync(Jeu.Instantane(officines: [], etat: "fermee")))
+            Assert.Equal(HttpStatusCode.OK, (await GetAsync(s, "/api/v1/mentions")).Statut);
+        await using (var s = await ServeurEssai.DemarrerAsync(regler: o => o.Ouverte = false))
+        {
+            var (statut, corps, _) = await GetAsync(s, "/api/v1/mentions");
+            Assert.Equal((HttpStatusCode.ServiceUnavailable, "service_ferme"), (statut, corps.GetProperty("code").GetString()));
+        }
+        await using (var s = await ServeurEssai.DemarrerAsync(sansInstantane: true))
+        {
+            var (statut, corps, _) = await GetAsync(s, "/api/v1/mentions");
+            Assert.Equal((HttpStatusCode.ServiceUnavailable, "indisponible"), (statut, corps.GetProperty("code").GetString()));
+        }
+    }
+
+    [Fact]
     public async Task Sans_instantane_indisponible()
     {
         await using var s = await ServeurEssai.DemarrerAsync(sansInstantane: true);

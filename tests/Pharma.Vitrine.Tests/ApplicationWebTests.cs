@@ -182,7 +182,7 @@ public class ApplicationWebTests
         Assert.DoesNotContain("M256 92C190 92", File.ReadAllText(Path.Combine(icones, "icone.svg")));
         // L'en-tête de l'application montre ce logo ; le cache de l'application change de version (les anciennes icônes sont remplacées)
         Assert.Contains("src=\"/icones/icone.svg\"", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "index.html")));
-        Assert.Contains("const VERSION = 'qarib-v3';", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "sw.js")));
+        Assert.Contains("const VERSION = 'qarib-v4';", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "sw.js")));
     }
 
     [Fact]
@@ -192,5 +192,31 @@ public class ApplicationWebTests
         var js = File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "js", "app.js"));
         Assert.Contains("`#/officine/${", js);
         Assert.Contains(@"/^\/officine\/[a-z2-7]{12}$/.test(chemin)", js);   // identifiant public de 12 caractères a-z, 2-7
+    }
+
+    [Fact]
+    public async Task Mentions_et_confidentialite_affichent_les_valeurs_du_service_et_A_COMPLETER_quand_vide_en_trois_langues()
+    {
+        var racine = ApplicationWeb.Racine();
+        var js = File.ReadAllText(Path.Combine(racine, "js", "app.js"));
+        Assert.Contains("get('/mentions'", js);                                   // lecture de GET /api/v1/mentions
+        Assert.Contains("t('acompleter')", js);                                   // valeur vide : « À COMPLÉTER »
+        Assert.Contains("m.journalProxyJours", js);                               // durée du journal du proxy reçue du service
+        Assert.Contains("m.droits.adresse", js);
+        Assert.DoesNotContain("textContent = m.", js);                            // jamais de HTML : valeurs posées par le DOM (h)
+        var attendu = new Dictionary<string, string> { ["fr"] = "À COMPLÉTER", ["ar"] = "يجب استكماله", ["en"] = "TO BE COMPLETED" };
+        foreach (var (l, texte) in attendu)
+        {
+            var d = JsonSerializer.Deserialize<Dictionary<string, string>>(await File.ReadAllTextAsync(Path.Combine(racine, "i18n", l + ".json")))!;
+            Assert.Equal(texte, d["acompleter"]);
+            Assert.False(d.ContainsKey("mentions.editeur") || d.ContainsKey("mentions.hebergeur") || d.ContainsKey("confidentialite.droits"));   // plus de « [À COMPLÉTER : …] » en dur
+            Assert.DoesNotContain(d.Values, v => v.Contains("COMPLÉTER :", StringComparison.Ordinal) || v.Contains("COMPLETED:", StringComparison.Ordinal) || v.Contains("يجب استكماله:", StringComparison.Ordinal));
+            Assert.Contains("{duree}", d["confidentialite.serveur"]);
+            Assert.DoesNotContain("30", d["confidentialite.serveur"]);            // la durée n'est plus écrite en dur
+            foreach (var cle in new[] { "mentions.l.raison", "mentions.l.forme", "mentions.l.adresse", "mentions.l.rc", "mentions.l.nif", "mentions.l.directeur", "mentions.l.tel",
+                         "mentions.l.courriel", "mentions.l.nom", "mentions.l.postal", "mentions.l.mel", "mentions.indisponible", "duree.jours" })
+                Assert.True(d.ContainsKey(cle), l + " : " + cle);
+        }
+        Assert.Contains(".a-completer", File.ReadAllText(Path.Combine(racine, "css", "qarib.css")));
     }
 }

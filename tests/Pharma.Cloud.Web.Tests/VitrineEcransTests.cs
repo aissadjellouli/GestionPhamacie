@@ -18,10 +18,10 @@ public class VitrineEcransTests
     private static SessionEcran S(string role) => new(1, Guid.NewGuid(), "a.b", "A", role, "ouverte", DateTime.UtcNow.AddHours(1), false);
 
     private static readonly string[] Ecrans =
-        ["/vitrine", "/vitrine/officines", "/vitrine/exclusions", "/vitrine/chartes", "/vitrine/feries", "/vitrine/envois", "/vitrine/cles", "/vitrine/seuils", "/vitrine/diffusion", "/vitrine/affiche"];
+        ["/vitrine", "/vitrine/officines", "/vitrine/exclusions", "/vitrine/chartes", "/vitrine/feries", "/vitrine/envois", "/vitrine/cles", "/vitrine/seuils", "/vitrine/diffusion", "/vitrine/mentions", "/vitrine/affiche"];
 
     private static readonly string[] Actions =
-        ["/actions/vitrine/regler", "/actions/vitrine/seuils", "/actions/vitrine/diffusion", "/actions/vitrine/exclure", "/actions/vitrine/lever", "/actions/vitrine/ferie/ajouter", "/actions/vitrine/ferie/retirer"];
+        ["/actions/vitrine/regler", "/actions/vitrine/seuils", "/actions/vitrine/diffusion", "/actions/vitrine/mentions", "/actions/vitrine/exclure", "/actions/vitrine/lever", "/actions/vitrine/ferie/ajouter", "/actions/vitrine/ferie/retirer"];
 
     private static string Racine(params string[] chemin) => Path.Combine([Depot.Racine(), .. chemin]);
     private static string Page(string nom) => File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Composants", "Pages", nom + ".razor"));
@@ -106,11 +106,12 @@ public class VitrineEcransTests
         Controler("vitrine_", "080_vitrine_publique.sql", "cloud_ecran_vitrine_regler", "format", "inchange", "conditions");
         Controler("vitrine_", "080_vitrine_publique.sql", "cloud_ecran_vitrine_seuils", "format", "gardes", "silence", "inchange");
         Controler("vitrinediff_", "084_vitrine_diffusion.sql", "cloud_ecran_vitrine_diffusion_regler", "format", "adresse", "adresse_requise", "texte_fr", "texte_ar", "inchange");
+        Controler("vitrinement_", "085_vitrine_mentions.sql", "cloud_ecran_vitrine_mentions_regler", "format", "editeur", "hebergeur", "droits", "courriel", "journal", "inchange");
         Controler("vitrineexcl_", "080_vitrine_publique.sql", "cloud_ecran_vitrine_exclure", "officine", "motif", "existe");
         Controler("vitrinelever_", "080_vitrine_publique.sql", "cloud_ecran_vitrine_lever", "aucune");
         Controler("vitrineferie_", "080_vitrine_publique.sql", "cloud_ecran_vitrine_ferie_ajouter", "jour", "libelle", "existe");
         Controler("vitrineferie_", "080_vitrine_publique.sql", "cloud_ecran_vitrine_ferie_retirer", "inconnu");
-        foreach (var s in new[] { "vitrine_active", "vitrine_desactive", "vitrine_seuils", "vitrine_diffusion", "vitrine_exclue", "vitrine_levee", "vitrine_ferie_ajoute", "vitrine_ferie_retire" })
+        foreach (var s in new[] { "vitrine_active", "vitrine_desactive", "vitrine_seuils", "vitrine_diffusion", "vitrine_mentions", "vitrine_exclue", "vitrine_levee", "vitrine_ferie_ajoute", "vitrine_ferie_retire" })
             Assert.NotNull(Messages.Reussite(s));
         // Statut inconnu : refus générique ; statut du code de confirmation : son propre message
         Assert.Equal("vitrine_refuse", ActionsVitrine.Cle("vitrine_", "imprevu"));
@@ -126,7 +127,7 @@ public class VitrineEcransTests
     {
         var attendus = new Dictionary<string, string[]>
         {
-            ["Vitrine"] = ["vitrine-regler"], ["VitrineSeuils"] = ["vitrine-seuils"], ["VitrineDiffusion"] = ["vitrine-diffusion"], ["VitrineOfficines"] = ["vitrine-exclure", "vitrine-lever"],
+            ["Vitrine"] = ["vitrine-regler"], ["VitrineSeuils"] = ["vitrine-seuils"], ["VitrineDiffusion"] = ["vitrine-diffusion"], ["VitrineMentions"] = ["vitrine-mentions"], ["VitrineOfficines"] = ["vitrine-exclure", "vitrine-lever"],
             ["VitrineExclusions"] = ["vitrine-lever"], ["VitrineFeries"] = ["vitrine-ferie-ajouter", "vitrine-ferie-retirer"],
         };
         foreach (var (nom, formulaires) in attendus)
@@ -145,6 +146,7 @@ public class VitrineEcransTests
         Assert.Contains("Saisie.Texte(\"vitrine-seuils\", champ)", Page("VitrineSeuils"));
         Assert.Contains("Saisie.Texte(\"vitrine-diffusion\", champ)", Page("VitrineDiffusion"));
         Assert.Contains("Saisie.Choisi(\"vitrine-diffusion\", \"qr_ticket\", \"oui\")", Page("VitrineDiffusion"));
+        Assert.Contains("Saisie.Texte(\"vitrine-mentions\", champ)", Page("VitrineMentions"));
         foreach (var champ in new[] { "jour", "fr", "ar", "en" }) Assert.Contains($"Saisie.Texte(\"vitrine-ferie-ajouter\", \"{champ}\")", Page("VitrineFeries"));
         foreach (var r in new[] { "r1", "r4", "r7" }) Assert.Contains($"Saisie.Choisi(\"vitrine-regler\", \"{r}\", \"oui\")", Page("Vitrine"));
     }
@@ -232,7 +234,7 @@ public class VitrineEcransTests
     {
         var page = Page("Vitrine");
         var tuiles = Regex.Matches(page, @"<TuileTableau\b.*?/>", RegexOptions.Singleline).Select(m => m.Value).ToList();
-        Assert.Equal(11, tuiles.Count);
+        Assert.Equal(12, tuiles.Count);
         Assert.All(tuiles, t => Assert.Contains("Lien=\"@(new LienTuile(", t));
         var routes = Directory.GetFiles(Racine("src", "Pharma.Cloud.Web", "Composants", "Pages"), "*.razor")
             .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"@page ""([^""]+)""").Select(m => m.Groups[1].Value))
@@ -247,7 +249,7 @@ public class VitrineEcransTests
             Assert.False(string.IsNullOrWhiteSpace(m.Groups[2].Value));
         }
         // Les écrans de détail reviennent à l'accueil
-        foreach (var nom in new[] { "VitrineOfficines", "VitrineExclusions", "VitrineChartes", "VitrineFeries", "VitrineEnvois", "VitrineCles", "VitrineSeuils", "VitrineDiffusion" })
+        foreach (var nom in new[] { "VitrineOfficines", "VitrineExclusions", "VitrineChartes", "VitrineFeries", "VitrineEnvois", "VitrineCles", "VitrineSeuils", "VitrineDiffusion", "VitrineMentions" })
             Assert.Contains("href=\"vitrine\"", Page(nom));
     }
 
@@ -345,8 +347,8 @@ public class VitrineEcransTests
     {
         var depot = File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Donnees", "DepotEcrans.cs"));
         var appels = Regex.Matches(depot, @"cloud_ecran_vitrine_[a-z_]+").Select(m => m.Value).Distinct().Order().ToList();
-        Assert.Equal(16, appels.Count);   // la publication d'une version de charte n'est pas encore proposée à l'écran ; 2 fonctions de la diffusion (script 084)
-        var sql = Sql("080_vitrine_publique.sql") + Sql("083_vitrine_ecrans_exclusions_cles.sql") + Sql("084_vitrine_diffusion.sql");
+        Assert.Equal(18, appels.Count);   // la publication d'une version de charte n'est pas encore proposée à l'écran ; 2 fonctions de la diffusion (script 084) et 2 des mentions légales (script 085)
+        var sql = Sql("080_vitrine_publique.sql") + Sql("083_vitrine_ecrans_exclusions_cles.sql") + Sql("084_vitrine_diffusion.sql") + Sql("085_vitrine_mentions.sql");
         foreach (var f in appels)
         {
             Assert.Matches(@"FUNCTION " + f + @"\(", sql);
@@ -391,6 +393,41 @@ public class VitrineEcransTests
     }
 
     [Fact]
+    public void Script_085_mentions_reserve_a_l_editeur_sans_aucune_valeur_posee_avec_son_retour()
+    {
+        var sql = Sql("085_vitrine_mentions.sql");
+        var code = Regex.Replace(sql, @"--[^\n]*", "");
+        Assert.Equal(2, Regex.Matches(code, @"SELECT \* INTO v FROM cloud_ecran_editeur\(p_empreinte_jeton\);").Count);   // lecture et réglage : éditeur seulement
+        Assert.Contains("GRANT EXECUTE ON FUNCTION cloud_ecran_vitrine_mentions(text), cloud_ecran_vitrine_mentions_regler(text, jsonb, text) TO pharma_cloud_ecrans;", sql);
+        Assert.DoesNotMatch(@"GRANT EXECUTE ON FUNCTION [^;]*cloud_ecran_vitrine_mentions[^;]* TO pharma_cloud_api;", sql);
+        // Aucune donnée fictive dans un script de mise en production : une seule insertion, celle de la ligne vide
+        Assert.Single(Regex.Matches(code, @"\bINSERT INTO\b"));
+        Assert.Contains("INSERT INTO vitrine_mentions (id) VALUES (1) ON CONFLICT (id) DO NOTHING;", code);
+        Assert.DoesNotContain("fictif", code, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("exemple", code, StringComparison.OrdinalIgnoreCase);
+        // Contrôles de forme avant le code de confirmation
+        var regler = code[code.IndexOf("FUNCTION cloud_ecran_vitrine_mentions_regler", StringComparison.Ordinal)..];
+        Assert.True(regler.IndexOf("'inchange'", StringComparison.Ordinal) < regler.IndexOf("cloud_ecran_controler_code", StringComparison.Ordinal));
+        // Valeurs jamais écrites au journal : seulement un nombre de champs
+        Assert.Contains("champs renseignés sur 14", code);
+        Assert.True(File.Exists(Racine("database", "cloud", "retour", "085_vitrine_mentions_retour.sql")));
+        Assert.True(File.Exists(Racine("database", "cloud", "tests", "085_vitrine_mentions_tests.sql")));
+    }
+
+    [Fact]
+    public void Mentions_du_central_formulaire_a_clefs_fermees_et_tuile_sur_l_accueil_qarib()
+    {
+        var page = Page("VitrineMentions");
+        Assert.DoesNotContain("style=\"", page);                      // CSP : style-src 'self'
+        foreach (var champ in DepotEcrans.ChampsMentions) Assert.Contains($"name=\"{champ}\"", page);
+        Assert.Equal(DepotEcrans.ChampsMentions.Count, Regex.Matches(page, @"<input id=""[a-z_]+"" name=""[a-z_]+""").Count);   // aucun champ en dehors de la liste fermée
+        Assert.Contains("vitrine/mentions", Page("Vitrine"));
+        Assert.Contains("\"/vitrine/mentions\"", File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Securite", "SessionsEcrans.cs")));
+        Assert.Contains("\"/actions/vitrine/mentions\"", File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Securite", "SessionsEcrans.cs")));
+        Assert.Contains("ActionsCode.Editeur", File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Points", "ActionsVitrine.cs")));
+    }
+
+    [Fact]
     public void Affiche_du_central_sans_script_en_ligne_ni_style_en_ligne_et_bouton_imprimer_par_ecrans_js()
     {
         var page = Page("VitrineAffiche");
@@ -408,7 +445,8 @@ public class VitrineEcransTests
     {
         foreach (var sln in new[] { "PharmaOfficine.sln", "PharmaOfficine.slnx" })
             foreach (var f in new[] { "083_vitrine_ecrans_exclusions_cles.sql", "083_vitrine_ecrans_exclusions_cles_retour.sql", "083_vitrine_ecrans_exclusions_cles_tests.sql",
-                "084_vitrine_diffusion.sql", "084_vitrine_diffusion_retour.sql", "084_vitrine_diffusion_tests.sql" })
+                "084_vitrine_diffusion.sql", "084_vitrine_diffusion_retour.sql", "084_vitrine_diffusion_tests.sql",
+                "085_vitrine_mentions.sql", "085_vitrine_mentions_retour.sql", "085_vitrine_mentions_tests.sql" })
                 Assert.Contains(f, File.ReadAllText(Racine(sln)));
     }
 }

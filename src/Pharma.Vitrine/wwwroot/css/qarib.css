@@ -168,6 +168,7 @@ details > summary { cursor: pointer; min-height: 44px; display: flex; align-item
 .texte { display: flex; flex-direction: column; gap: 10px; }
 .texte p { max-width: 70ch; }
 .texte h2 { margin-top: 8px; }
+.a-completer { display: inline-block; padding: 0 8px; border-radius: 4px; background: var(--attention-fond); color: var(--attention); font-weight: 600; letter-spacing: .02em; }
 
 @media (min-width: 720px) {
   main { padding: 24px 16px; }

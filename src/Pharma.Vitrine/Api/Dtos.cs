@@ -49,3 +49,12 @@ public sealed record CommuneRefDto(int Id, string Wilaya, int? Daira, string Nom
 public sealed record WilayaRefDto(string Code, string Nom, string? NomAr);
 
 public sealed record ReferentielDto(string Version, IReadOnlyList<WilayaRefDto> Wilayas, IReadOnlyList<CommuneRefDto> Communes);
+
+/// <summary>Mentions légales (GET /api/v1/mentions) : chaque valeur est null tant que l'éditeur ne l'a pas renseignée.</summary>
+public sealed record MentionsDto(MentionsEditeurDto Editeur, MentionsHebergeurDto Hebergeur, MentionsDroitsDto Droits, int? JournalProxyJours);
+
+public sealed record MentionsEditeurDto(string? RaisonSociale, string? FormeJuridique, string? Adresse, string? Rc, string? Nif, string? Directeur, string? Telephone, string? Courriel);
+
+public sealed record MentionsHebergeurDto(string? Nom, string? Adresse, string? Telephone);
+
+public sealed record MentionsDroitsDto(string? Adresse, string? Courriel);

@@ -926,3 +926,11 @@ Passer du mode fichier au Gmail en local : [poste-de-developpement.md](poste-de-
 - **`/vitrine/affiche`** : affiche générique A4 (logo Tracodex, « Tracodex Qarib », message fr et ar, QR de l'accueil de Qarib, adresse en clair), noir sur blanc quel que soit le thème, aperçu identique à la page imprimée (unités `cqw`), bouton « Imprimer » (`ecrans.js`, aucun script en ligne) ; sans adresse : état vide avec le lien vers la diffusion.
 - Tuile « Diffusion » sur l'accueil de Tracodex Qarib (réglée ou à régler, option du QR).
 - Mesuré le 2026-12-01 : 0 px de défilement de la page, clair et sombre, 1 536 × 890 et 1 366 × 768 ; impression A4 en une page. Captures : `essai-v28-captures\2026-12-01-vitrine-diffusion\central`.
+
+## Tracodex Qarib › Mentions légales (2026-12-01, script central 085)
+
+- **`/vitrine/mentions`** (éditeur seulement) : trois groupes sur quatre colonnes (éditeur : raison sociale, forme juridique, n° RC, NIF, adresse, directeur de la publication, téléphone, courriel ; hébergeur : nom, adresse, téléphone, durée du journal d'accès du proxy en jours ; exercer ses droits, loi 18-07 : adresse postale, courriel), code de confirmation reçu par e-mail, bouton Enregistrer. Tous les champs sont facultatifs ; une explication repliée dit que « vide » s'affiche « À COMPLÉTER » dans l'application.
+- Refus (forme invalide ou code faux) : retour sur l'écran avec le message précis, **saisie gardée** (un champ vidé reste vide) ; « rien n'est changé » ne consomme pas de code.
+- Tuile « Mentions légales » sur l'accueil de Tracodex Qarib : « n / 14 » champs renseignés (en alerte si aucun et si Qarib est ouvert).
+- Pas de nouvelle règle d'affichage : mêmes gabarits que Diffusion (formulaire en grille, `ChampCode`, `Message`).
+- **Mesure à faire** : 0 px de défilement clair et sombre, 1 536 × 890 et 1 366 × 768 (**À VÉRIFIER** : la capture automatique du central n'a pas pu être lancée dans la session du 2026-12-01).

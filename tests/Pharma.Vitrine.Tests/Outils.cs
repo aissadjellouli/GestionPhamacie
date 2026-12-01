@@ -52,11 +52,11 @@ public static class Jeu
     }
 
     public static InstantaneVitrineV1 Instantane(long numero = 1, DateTimeOffset? genereLe = null, IReadOnlyList<OfficineVitrineV1>? officines = null,
-        IReadOnlyList<GardeVitrineV1>? gardes = null, string etat = "ouverte", IReadOnlyList<FerieVitrineV1>? feries = null) =>
+        IReadOnlyList<GardeVitrineV1>? gardes = null, string etat = "ouverte", IReadOnlyList<FerieVitrineV1>? feries = null, MentionsVitrineV1? mentions = null) =>
         new(FormatVitrineV1.Format, numero, genereLe ?? Mardi10h.AddMinutes(-5), etat, FormatVitrineV1.FuseauAlgerie, Referentiel(),
             feries ?? [new FerieVitrineV1(new DateOnly(2026, 12, 25), "Exemple férié", "عطلة", "Holiday")],
             officines ?? [Officine(Id(1)), Officine(Id(2), 1602, "Pharmacie Deux"), Officine(Id(3), 3101, "Pharmacie Oran")],
-            gardes ?? []);
+            gardes ?? [], mentions ?? MentionsVitrineV1.Vides);
 }
 
 /// <summary>Clés, certificats, envois signés.</summary>

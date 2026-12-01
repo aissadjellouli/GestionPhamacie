@@ -107,6 +107,30 @@ Configuration de démarrage multiple : « API + Poste + Central + Vitrine (dev r
 Configuration « API + Poste + Central + Vitrine (essai) » : image fictive de l'essai P1, sans clé ni central. Les deux profils ont des
 dossiers de données distincts et ne se mélangent pas.
 
+## 9. Mentions légales fictives de développement (2026-12-01)
+
+**Données FICTIVES, sur `pharmacie_cloud_dev` seulement. Elles ne vont JAMAIS en production** : aucun script du dépôt ne les pose (le script 085 ne pose rien), elles ont été saisies par une requête paramétrée hors dépôt. Chaque valeur se termine par « (fictif) ».
+
+| Champ | Valeur de développement |
+|---|---|
+| Éditeur : raison sociale | Éditeur d'essai (fictif) |
+| Forme juridique | SARL (fictif) |
+| Adresse | 00, rue de l'Exemple, Hydra 16035, Alger (fictif) |
+| N° RC | 16/00-0000000 B 26 (fictif) |
+| NIF | 000000000000000 (fictif) |
+| Directeur de la publication | Directeur d'essai (fictif) |
+| Téléphone | 021 00 00 00 (fictif) |
+| Courriel | contact@exemple.dz (fictif) |
+| Hébergeur : nom | Hébergeur d'essai (fictif) |
+| Hébergeur : adresse | 00, rue de l'Hébergement, Bab Ezzouar 16024, Alger (fictif) |
+| Hébergeur : téléphone | 021 00 00 01 (fictif) |
+| Droits (loi 18-07) : adresse postale | 00, rue des Droits, Hydra 16035, Alger (fictif) |
+| Droits : courriel | droits@exemple.dz (fictif) |
+| Durée du journal d'accès du proxy | 30 jours |
+
+Avant l'ouverture de Qarib, **l'éditeur saisit les vraies valeurs** à l'écran Tracodex Qarib › Mentions légales ; sur une base de production, tant qu'un champ est vide, l'application affiche « À COMPLÉTER ».
+Pour retirer les valeurs fictives de développement : même écran, champs vidés, code de confirmation.
+
 ## Points à vérifier
 
 - Étapes 2 à 6 : à exécuter après le chantier « Diffusion » (en cours le 2026-12-01 sur l'API centrale et `pharmacie_cloud_dev`) ; les
