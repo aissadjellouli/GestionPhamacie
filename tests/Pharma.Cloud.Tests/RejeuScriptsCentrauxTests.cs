@@ -129,7 +129,7 @@ public class RejeuScriptsCentrauxTests
         }
         await using var cmd = db.CreateCommand("""
             SELECT pg_get_functiondef('cloud_maximums_officine()'::regprocedure) LIKE '%cloud_miroir_ancre%'
-               AND pg_get_functiondef('cloud_dernier_ticket()'::regprocedure) LIKE '%cloud_miroir_ancre%'
+               AND pg_get_functiondef((CASE WHEN to_regclass('public.cloud_numero_emis') IS NULL THEN 'cloud_dernier_ticket()' ELSE 'cloud_ticket_lu()' END)::regprocedure) LIKE '%cloud_miroir_ancre%'
                AND pg_get_functiondef('cloud_integrite_verifier_tickets(boolean, interval)'::regprocedure) LIKE '%cloud_miroir_ancre%'
                AND pg_get_functiondef('cloud_journal_purger_audit(uuid, timestamptz, integer)'::regprocedure) ~ 'set_config\(''cloud\.journal_purge''.*DELETE FROM journal_audit'
                AND 'cloud_miroir_ancre' = ANY (cloud_effacement_tables_techniques())
@@ -165,6 +165,33 @@ public class RejeuScriptsCentrauxTests
             """);
         Assert.Equal(true, await cmd.ExecuteScalarAsync(ct));
     }
+    [FactBaseCentrale]
+    public async Task Rejouer_seul_024_027_070_071_ou_072_apres_le_086_garde_la_table_des_derniers_numeros_emis()
+    {
+        // Script 086 (2026-12-01) : redéfinit cloud_derniers_numeros (072), cloud_dernier_ticket (071) et la liste d'effacement (071) ;
+        // leurs gardes de rejeu (marqueur : table cloud_numero_emis) les gardent
+        using var base_ = BaseCentraleJetable.Creer();
+        Assert.NotNull(base_);
+        await using var db = NpgsqlDataSource.Create(base_.Connexion);
+        var ct = CancellationToken.None;
+        var avant = await Lire(db, ct);
+        foreach (var nom in new[] { "072_derniers_numeros_officine.sql", "071_conservation_tables_miroir.sql", "070_conservation_journaux_chaines.sql",
+                                    "027_depart_effacement_elements_techniques.sql", "024_dernier_ticket_officine.sql", "086_derniers_numeros_jamais_purges.sql" })
+        {
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            var apres = await Lire(db, ct);
+            var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
+            Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
+        }
+        await using var cmd = db.CreateCommand("""
+            SELECT pg_get_functiondef('cloud_derniers_numeros()'::regprocedure) LIKE '%cloud_numero_emis%'
+               AND pg_get_functiondef('cloud_dernier_ticket()'::regprocedure) LIKE '%cloud_numero_emis%'
+               AND 'cloud_numero_emis' = ANY (cloud_effacement_tables_techniques())
+               AND NOT EXISTS (SELECT 1 FROM cloud_conservation_miroir WHERE nom_table = 'cloud_numero_emis')
+            """);
+        Assert.Equal(true, await cmd.ExecuteScalarAsync(ct));
+    }
+
     [FactBaseCentrale]
     public async Task Rejouer_seul_053_059_062_ou_063_apres_le_075_garde_les_votes_lisibles_et_la_regle_unique_de_l_adresse()
     {

@@ -106,8 +106,10 @@ public static class ObligationsCaisse
     public static bool WilayaExigee(bool tiersPayant, bool sousRegistre) => tiersPayant || sousRegistre;
 
     public const string MessageNumero = "Psychotrope ou stupéfiant : le n° de l’ordonnance est obligatoire.";
-    public const string MessageImage = "Psychotrope ou stupéfiant : l’image de l’ordonnance (scanner, caméra ou fichier) est obligatoire. "
-        + "Scanner ou caméra en panne : faites valider la délivrance sans image par un ayant droit (son code comptoir).";
+    public const string MessageAutreEmploye = "Validation par un autre employé exigée : le vendeur ne peut pas valider lui-même la délivrance sans copie d’ordonnance.";
+    public const string MessageImage = "Psychotrope ou stupéfiant : la copie de l’ordonnance (scan, photo ou fichier JPG, PNG, TIFF ou PDF) est obligatoire. "
+        + "Scanner ou caméra en panne : faites valider la délivrance sans copie par un AUTRE employé qui a le droit « vendre sans ordonnance » "
+        + "(son code comptoir). Le vendeur ne peut pas la valider lui-même, même s’il a ce droit.";
     public static string MessageWilaya(string medecin) =>
         $"Le médecin {medecin} n’a pas de wilaya d’exercice : choisissez-la (elle est enregistrée sur sa fiche) avant d’encaisser.";
     public const string MessageFinDroitAbsente = "Tiers payant CNAS ou CASNOS : la date de fin de droits est obligatoire (à lire sur la carte Chifa).";
@@ -149,7 +151,8 @@ public sealed record VenteAEnregistrer(
     Pharma.Domain.Ventes.QrChifa? VoletChifa = null, Guid? CleEncaissement = null, bool PeutDepasserPlafond = false,
     string CanalOrganisme = Caisse.CanalOrganisme.Logiciel, string? FactureChifa = null,
     PersonneVente? RemisA = null, PersonneVente? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
-    IReadOnlyList<JournalAEcrire>? Journaux = null, long? RepriseAttenteId = null, string? Poste = null, long? SaisieChifaPar = null);
+    IReadOnlyList<JournalAEcrire>? Journaux = null, long? RepriseAttenteId = null, string? Poste = null, long? SaisieChifaPar = null,
+    long? ValideurSansImageId = null);
 
 /// <summary>
 /// Plafond de crédit revérifié dans la transaction d'encaissement (patient verrouillé, solde relu) : deux ventes à crédit simultanées
@@ -559,9 +562,17 @@ public sealed class Encaisser(
                 throw new RegleMetierException(ObligationsCaisse.MessageWilaya(fiche.Nom), ObligationsCaisse.ChampWilaya);
         }
         // Psychotrope ou stupéfiant : image d'ordonnance obligatoire, sauf autorisation d'un ayant droit (code comptoir), journalisée
+        // Décision du titulaire (2026-12-01) : la validation vient TOUJOURS du code d'un AUTRE employé actif qui a le droit « vendre sans
+        // ordonnance » ; le droit du vendeur ne compte pas (AutoriseAsync n'est pas utilisé ici), et le valideur doit être connu et différent du vendeur
         var sansImage = ObligationsCaisse.ImageManquante(vente.ContientSousRegistre, commande.Ordonnance?.JetonScan);
-        if (sansImage && !await AutoriseAsync(utilisateurId, CodeComptoir.ActionOrdonnanceSansImage, ct))
-            throw new DroitRefuseException(CodeComptoir.ActionOrdonnanceSansImage, "délivrer un psychotrope sans image d’ordonnance", ObligationsCaisse.MessageImage);
+        long? valideSansImage = null;
+        if (sansImage)
+        {
+            var accordee = await droits.APermissionAsync(utilisateurId, CodeComptoir.ActionOrdonnanceSansImage, ct);
+            valideSansImage = accordee && autorisation?.AutoriseParId is { } autre && autre != utilisateurId ? autre : null;
+            if (valideSansImage is null)
+                throw new DroitRefuseException(CodeComptoir.ActionOrdonnanceSansImage, "délivrer un psychotrope sans copie d’ordonnance", ObligationsCaisse.MessageImage);
+        }
         // Fin de droits CNAS ou CASNOS (décision du titulaire, 2026-12-01) : date obligatoire (carte Chifa, fiche ou saisie du poste) ;
         // droits expirés : tiers payant refusé sauf validation d'un ayant droit (code comptoir), journalisée
         DateOnly? droitsExpires = null;
@@ -632,8 +643,12 @@ public sealed class Encaisser(
                 Permissions.ProduitsBloquer, autorisePar));
         if (sansImage && journal is not null)
             journaux.Add(new JournalAEcrire(utilisateurId, "vente_ordonnance_sans_image", "vente", null,
-                c => new Dictionary<string, object?> { ["ticket"] = c.Numero, ["numero_ordonnance"] = commande.Ordonnance?.Numero, ["valide_par"] = autorisation?.AutoriseParNom },
-                Permissions.CaisseVendreSansOrdonnance, autorisePar));
+                c => new Dictionary<string, object?>
+                {
+                    ["ticket"] = c.Numero, ["numero_ordonnance"] = commande.Ordonnance?.Numero, ["valide_par"] = autorisation?.AutoriseParNom,
+                    ["vendeur_id"] = utilisateurId, ["valideur_id"] = valideSansImage
+                },
+                Permissions.CaisseVendreSansOrdonnance, valideSansImage));
         if (droitsExpires is { } expireLe && journal is not null)
             journaux.Add(new JournalAEcrire(utilisateurId, "vente_droits_chifa_expires_valides", "vente", null,
                 c => new Dictionary<string, object?> { ["ticket"] = c.Numero, ["patient_id"] = commande.PatientId, ["date_fin_droit"] = expireLe, ["valide_par"] = autorisation?.AutoriseParNom },
@@ -683,7 +698,7 @@ public sealed class Encaisser(
             (id, numero) = await ventes.EnregistrerAsync(
                 new VenteAEnregistrer(vente, reglement, commande.Ordonnance, sousRegistre, credit, BoitesParLot(commande), volet,
                     commande.CleEncaissement, peutDepasser, canal, factureChifa, remisA, pour, motifSansVolet?.Code, motifSansVolet?.Texte, journaux,
-                    commande.RepriseAttenteId, PosteCaisse.Exiger(poste), saisieChifaPar), ct);
+                    commande.RepriseAttenteId, PosteCaisse.Exiger(poste), saisieChifaPar, valideSansImage), ct);
         }
         catch (EncaissementDejaEnregistreException e)
         {

@@ -952,6 +952,13 @@ BEGIN
 END $$;
 
 -- Plus grand n° de ticket reçu (dernière définition : 024) : ventes présentes ou purgées (ancre de conservation)
+-- Garde de rejeu (2026-12-01) : définition remplacée par le script 086 (table cloud_numero_emis) ; rejouer ce script après 086 ne la ramène
+-- pas en arrière (marqueur : table cloud_numero_emis, posée par 086).
+DO $rejeu086$ BEGIN
+    IF to_regclass('public.cloud_numero_emis') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_dernier_ticket : définition plus récente (script 086) gardée';
+    ELSE
+        EXECUTE $def086$
 CREATE OR REPLACE FUNCTION cloud_dernier_ticket() RETURNS bigint
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_off uuid := cloud_officine_courante(); v_prefixe text; v bigint;
@@ -969,6 +976,9 @@ BEGIN
     -- Script 071 : ventes purgées (conservation)
     RETURN greatest(v, (SELECT a.ticket_max FROM cloud_miroir_ancre a WHERE a.officine_id = v_off AND a.nom_table = 'vente'));
 END $$;
+$def086$;
+    END IF;
+END $rejeu086$;
 
 -- Maximums des identifiants (dernière définition : 020) : lignes présentes, archivées ET purgées (ancres 070 et 071)
 CREATE OR REPLACE FUNCTION cloud_maximums_officine()
@@ -997,12 +1007,21 @@ BEGIN
 END $$;
 
 -- Effacement d'une officine partie (dernière liste : 070) : ancres des tables miroir comprises
+-- Garde de rejeu (2026-12-01) : liste remplacée par le script 086 (table cloud_numero_emis) ; marqueur : table cloud_numero_emis.
+DO $rejeu086$ BEGIN
+    IF to_regclass('public.cloud_numero_emis') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_effacement_tables_techniques : liste plus récente (script 086) gardée';
+    ELSE
+        EXECUTE $def086$
 CREATE OR REPLACE FUNCTION cloud_effacement_tables_techniques() RETURNS text[]
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT ARRAY['cloud_anomalie_integrite', 'cloud_integrite_sceau', 'cloud_integrite_etat', 'cloud_integrite_officine',
                  'ordre_central', 'descendant', 'officine_descendant', 'chargement', 'officine_volume_jour',
                  'cloud_journal_ancre', 'cloud_journal_renvoi_ignore', 'cloud_miroir_ancre', 'officine_epoque']
 $$;
+$def086$;
+    END IF;
+END $rejeu086$;
 
 -- ---- 13. Droits ----
 REVOKE ALL ON FUNCTION cloud_conservation_instant(date), cloud_conservation_instant(timestamptz), cloud_miroir_ancre_garde(),

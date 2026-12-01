@@ -25,8 +25,10 @@ public static class PermissionExtensions
         var autorisation = http.RequestServices.GetRequiredService<AutorisationParCode>();
         // Droit jamais autorisé par le code d'un collègue (psychotrope ; hors comptoir sur une connexion par code) : pas de proposition
         var active = PermissionsComptoir.AutorisableSurPlace(http.User, permission) && await autorisation.ActiveeAsync(http.RequestAborted);
+        // Psychotrope sans copie d'ordonnance : le message dit déjà « un autre employé » (décision du 2026-12-01), pas de phrase générique
         var texte = autorisation.Demandee && autorisation.Erreur is { } erreur ? erreur
-            : active ? $"{message} Un employé qui a ce droit peut autoriser l’action avec son code comptoir." : message;
+            : active && permission != Pharma.Domain.Securite.CodeComptoir.ActionOrdonnanceSansImage
+                ? $"{message} Un employé qui a ce droit peut autoriser l’action avec son code comptoir." : message;
         return Results.Json(new Pharma.Shared.ErreurDto(texte, null, active, permission, seuil), statusCode: StatusCodes.Status403Forbidden);
     }
 

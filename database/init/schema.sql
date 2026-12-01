@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/001 à 209 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/001 à 210 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 209 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 210 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -3133,8 +3133,10 @@ CREATE TABLE public.registre_psychotrope (
     numero_ordre bigint,
     duree_traitement_jours integer,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
+    valideur_id bigint,
     CONSTRAINT ck_registre_porteur_complet CHECK (((porteur_nom IS NULL) OR ((porteur_adresse IS NOT NULL) AND (porteur_piece IS NOT NULL)))),
     CONSTRAINT ck_registre_psy_duree CHECK (((duree_traitement_jours IS NULL) OR ((duree_traitement_jours >= 1) AND (duree_traitement_jours <= 3650)))),
+    CONSTRAINT ck_registre_psy_valideur_autre CHECK (((valideur_id IS NULL) OR (valideur_id <> utilisateur_id))),
     CONSTRAINT registre_psychotrope_check CHECK (((type_mouvement <> 'sortie'::text) OR (ordonnance_id IS NOT NULL))),
     CONSTRAINT registre_psychotrope_quantite_check CHECK ((quantite > 0)),
     CONSTRAINT registre_psychotrope_solde_apres_check CHECK ((solde_apres >= 0)),
@@ -3147,6 +3149,13 @@ CREATE TABLE public.registre_psychotrope (
 --
 
 COMMENT ON COLUMN public.registre_psychotrope.porteur_nom IS 'Porteur de l''ordonnance quand ce n''est pas le patient (avec adresse et pièce d''identité)';
+
+
+--
+-- Name: COLUMN registre_psychotrope.valideur_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.registre_psychotrope.valideur_id IS 'Script 210 : employé qui a validé (code comptoir) la délivrance sans image d''ordonnance ; NULL sinon ; jamais le vendeur (utilisateur_id)';
 
 
 --
@@ -22803,6 +22812,14 @@ ALTER TABLE ONLY public.registre_psychotrope
 
 ALTER TABLE ONLY public.registre_psychotrope
     ADD CONSTRAINT registre_psychotrope_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: registre_psychotrope registre_psychotrope_valideur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.registre_psychotrope
+    ADD CONSTRAINT registre_psychotrope_valideur_id_fkey FOREIGN KEY (valideur_id) REFERENCES public.utilisateur(id);
 
 
 --

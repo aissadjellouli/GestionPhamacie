@@ -2243,6 +2243,7 @@ ALTER TABLE public."registre_psychotrope" ADD COLUMN IF NOT EXISTS "mouvement_id
 ALTER TABLE public."registre_psychotrope" ADD COLUMN IF NOT EXISTS "reference" text;
 ALTER TABLE public."registre_psychotrope" ADD COLUMN IF NOT EXISTS "numero_ordre" bigint;
 ALTER TABLE public."registre_psychotrope" ADD COLUMN IF NOT EXISTS "duree_traitement_jours" integer;
+ALTER TABLE public."registre_psychotrope" ADD COLUMN IF NOT EXISTS "valideur_id" bigint;
 ALTER TABLE public."registre_psychotrope" ADD COLUMN IF NOT EXISTS "porteur_code" text;
 ALTER TABLE public."registre_psychotrope" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."registre_psychotrope" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
@@ -2251,7 +2252,7 @@ ALTER TABLE public."registre_psychotrope" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."registre_psychotrope";
 CREATE POLICY cloisonnement ON public."registre_psychotrope" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."registre_psychotrope" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('registre_psychotrope', '{id}', '{id,lot_id,ligne_vente_id,type_mouvement,quantite,solde_apres,patient_id,medecin_id,ordonnance_id,utilisateur_id,cree_le,mouvement_id,reference,numero_ordre,duree_traitement_jours,officine_id,porteur_code}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('registre_psychotrope', '{id}', '{id,lot_id,ligne_vente_id,type_mouvement,quantite,solde_apres,patient_id,medecin_id,ordonnance_id,utilisateur_id,cree_le,mouvement_id,reference,numero_ordre,duree_traitement_jours,officine_id,valideur_id,porteur_code}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."reglage_mutualise" (

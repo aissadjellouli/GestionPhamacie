@@ -307,7 +307,7 @@ public static class Libelles
         "vente_annulee" => "Vente annulée",
         "vente_produit_bloque" => "Vente d’un produit bloqué",
         "vente_sans_ordonnance" => "Vente sans ordonnance (liste I ou II)",
-        "vente_ordonnance_sans_image" => "Psychotrope ou stupéfiant délivré sans image d’ordonnance",
+        "vente_ordonnance_sans_image" => "Psychotrope ou stupéfiant délivré sans copie d’ordonnance",
         "vente_droits_chifa_expires_valides" => "Tiers payant validé malgré des droits Chifa expirés",
         "versement_caisse_coffre" => "Versement de caisse au coffre",
         "sortie_stock" => "Sortie de stock (périmé, cassé ou don)",
@@ -421,7 +421,7 @@ public static class Libelles
         // Actions accordables par le code d'un ayant droit « prix.modifier » (CodeComptoir.ActionsAutorisables), vues dans « Faire autoriser »
         ["prix.modifier:volet_chifa_ecart"] = "Rattacher un volet Chifa malgré des différences (ou régulariser l’écart de part organisme)",
         ["prix.modifier:choix_prix_chifa"] = "Choisir le prix d’une ligne de volet Chifa (s’aligner sur Chifa ou garder notre prix)",
-        ["caisse.vendre_sans_ordonnance:ordonnance_sans_image"] = "Délivrer un psychotrope ou un stupéfiant sans image d’ordonnance (scanner ou caméra en panne)",
+        ["caisse.vendre_sans_ordonnance:ordonnance_sans_image"] = "Délivrer un psychotrope ou un stupéfiant sans copie d’ordonnance (scanner ou caméra en panne), validé par un autre employé que le vendeur",
         ["caisse.vendre_sans_ordonnance:droits_chifa_expires"] = "Valider un tiers payant CNAS ou CASNOS dont les droits sont expirés",
         ["credit.accorder"] = "Mettre une vente en crédit",
         ["credit.depasser_plafond"] = "Dépasser le plafond de crédit d’un client",

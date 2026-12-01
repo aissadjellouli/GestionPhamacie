@@ -325,7 +325,8 @@ BEGIN
         || coalesce((SELECT string_agg(cle_ligne, ',') FROM cloud_anomalie_integrite WHERE nature = 'ticket_manquant'), '');
     ASSERT cloud_dernier_ticket() = 12, 'dernier ticket';
     DELETE FROM vente WHERE id = 12;   -- (essai : le plus grand ticket présent supprimé) le plus grand purgé compte
-    ASSERT cloud_dernier_ticket() = 11, 'dernier ticket : purgé compris';
+    -- Depuis le script 086 (table cloud_numero_emis, jamais en baisse) : le n° 12 reçu reste connu même si la ligne disparaît ; sans lui, le plus grand purgé (11)
+    ASSERT cloud_dernier_ticket() = CASE WHEN to_regclass('public.cloud_numero_emis') IS NULL THEN 11 ELSE 12 END, 'dernier ticket : purgé compris';
     ASSERT (SELECT maximum FROM cloud_maximums_officine() WHERE nom_table = 'ligne_vente') = 102
        AND (SELECT maximum FROM cloud_maximums_officine() WHERE nom_table = 'connexion_employe') = 2801, 'maximums : ids purgés compris';
 END $$;

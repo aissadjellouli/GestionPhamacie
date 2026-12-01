@@ -119,7 +119,7 @@
                                         @if (l.Patient is not null) { <LienContact Type="patient" Id="l.PatientId" Nom="@l.Patient" /> }
                                         @if (tiers.Detail is not null) { <span class="detail">@tiers.Detail</span> }
                                     </span></td>
-                                    <td><span class="coupe coupe-xs" title="@l.Employe">@l.Employe</span></td>
+                                    <td title="@(l.ValideurSansImage is null ? l.Employe : $"{l.Employe} (vendeur) · validé sans copie d’ordonnance par {l.ValideurSansImage}")"><span class="coupe coupe-xs">@l.Employe</span>@if (l.ValideurSansImage is not null) { <span class="detail coupe coupe-xs">Validé : @l.ValideurSansImage</span> }</td>
                                     <td class="actions-ligne">
                                         @if (l.Annulation is not null) { <span class="pastille urgent" title="@l.Annulation">Annulée</span> }
                                         else if (Session.A("role.titulaire")) { <button type="button" class="lien-bouton" title="Annuler l’écriture n° @l.Numero" aria-label="Annuler l’écriture n° @l.Numero" @onclick="() => annulation = (l.Numero, l.Produit, (string?)null)">Annuler</button> }

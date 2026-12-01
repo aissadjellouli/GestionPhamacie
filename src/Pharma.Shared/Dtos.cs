@@ -850,7 +850,7 @@ public sealed record LigneRegistreDto(
     int? Entree, int? Sortie, int? SoldeProduit, int SoldeLot,
     string? Patient, string? Medecin, string? Ordonnance, string? Fournisseur, string? Reference,
     string? PorteurNom, string? PorteurAdresse, string? PorteurPiece, string Employe, long? PatientId = null,
-    string? Annulation = null, int? DureeTraitementJours = null);
+    string? Annulation = null, int? DureeTraitementJours = null, string? ValideurSansImage = null);
 
 public sealed record ProduitRegistreDto(long Id, string Nom);
 

@@ -144,7 +144,7 @@ Décision du titulaire (2026-11-16, « ok proposition familles ») : `parametre_
 | `pret_bancaire` | montante | id | - | - | |
 | `reception` | montante | id | - | - | |
 | `reception_ligne` | montante | id | - | - | |
-| `registre_psychotrope` | montante | id | porteur_nom, porteur_adresse, porteur_piece | patient_id, porteur_code | |
+| `registre_psychotrope` | montante | id | porteur_nom, porteur_adresse, porteur_piece, valideur_id | patient_id, porteur_code | `valideur_id` (script 210, valideur d'une délivrance sans image d'ordonnance) ne part pas : le miroir central n'a pas la colonne. À VÉRIFIER |
 | `reglement_facture` | montante | reglement_id, reception_id | - | - | |
 | `reglement_facture_client` | montante | mouvement_id, facture_id | - | - | |
 | `reglement_fournisseur` | montante | id | - | - | |

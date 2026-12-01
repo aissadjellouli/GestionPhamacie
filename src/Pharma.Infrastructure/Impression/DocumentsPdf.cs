@@ -706,7 +706,8 @@ public sealed partial class DocumentsPdf : IDocumentsPdf, Pharma.Application.Rap
                 l.Entree?.ToString(Fr) ?? "", l.Sortie?.ToString(Fr) ?? "",
                 l.SoldeProduit?.ToString(Fr) ?? "—", l.SoldeLot.ToString(Fr), patient.Trim(),
                 string.Join(" · ", new[] { l.Medecin, l.Ordonnance }.Where(x => !string.IsNullOrEmpty(x))),
-                l.Reference ?? "", l.Fournisseur ?? "", l.Employe
+                l.Reference ?? "", l.Fournisseur ?? "",
+                l.ValideurSansImage is { } valideurImage ? $"{l.Employe}\nValidé sans copie : {valideurImage}" : l.Employe
             ];
             for (var i = 0; i < cellules.Length; i++) row.Cells[i].AddParagraph(cellules[i]);
         }

@@ -78,6 +78,12 @@ public static class CodeComptoir
     public const string ActionOrdonnanceSansImage = "caisse.vendre_sans_ordonnance:ordonnance_sans_image";
 
     /// <summary>
+    /// Action dont la validation exige TOUJOURS le code d'un AUTRE employé (décision du titulaire du 2026-12-01) : psychotrope ou
+    /// stupéfiant sans image d'ordonnance. Le vendeur ne se valide jamais lui-même, même s'il a le droit « caisse.vendre_sans_ordonnance ».
+    /// </summary>
+    public static bool ExigeAutreEmploye(string? permission) => permission == ActionOrdonnanceSansImage;
+
+    /// <summary>
     /// Tiers payant CNAS ou CASNOS avec des droits expirés (décision du titulaire du 2026-12-01) : validé par le code d'un ayant droit
     /// « caisse.vendre_sans_ordonnance » pour cette seule action, journalisé. À VÉRIFIER : droit du valideur à confirmer par le titulaire.
     /// </summary>

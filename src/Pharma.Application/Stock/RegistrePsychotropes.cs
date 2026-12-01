@@ -13,7 +13,7 @@ public sealed record LigneRegistre(
     int? Entree, int? Sortie, int? SoldeProduit, int SoldeLot,
     string? Patient, string? Medecin, string? Ordonnance, string? Fournisseur, string? Reference,
     string? PorteurNom, string? PorteurAdresse, string? PorteurPiece, string Employe, long? PatientId = null,
-    int? DureeTraitementJours = null, long? MedecinId = null);
+    int? DureeTraitementJours = null, long? MedecinId = null, string? ValideurSansImage = null);
 
 /// <summary>
 /// Balance mensuelle des entrées et sorties d'un produit (arrêté du 23 août 1999, art. 4). SoldeReporte : solde d'ouverture du
@@ -248,7 +248,7 @@ public static class RegistreCsv
     [
         "N° d'ordre", "Date", "Produit", "Lot", "Opération", "Entrée", "Sortie", "Solde produit", "Solde lot",
         "Patient", "Médecin", "N° ordonnance", "Grossiste", "Référence", "Porteur", "Adresse du porteur", "Pièce d'identité", "Employé",
-        "Annulation", "Durée du traitement (jours)"
+        "Annulation", "Durée du traitement (jours)", "Validé sans copie par"
     ];
 
     /// <summary>« Annulée le … par … : motif » (écriture d'annulation, lot 8), ou null.</summary>
@@ -260,7 +260,7 @@ public static class RegistreCsv
     [
         l.Numero, l.Date.ToLocalTime().ToString("dd/MM/yyyy HH:mm", Fr), l.Produit, l.NumeroLot, Libelle(l.Type), l.Entree, l.Sortie,
         l.SoldeProduit, l.SoldeLot, l.Patient, l.Medecin, l.Ordonnance, l.Fournisseur, l.Reference,
-        l.PorteurNom, l.PorteurAdresse, l.PorteurPiece, l.Employe, Annulation(r, l.Numero), l.DureeTraitementJours
+        l.PorteurNom, l.PorteurAdresse, l.PorteurPiece, l.Employe, Annulation(r, l.Numero), l.DureeTraitementJours, l.ValideurSansImage
     ];
 
     private static string Entete(Registre r) =>

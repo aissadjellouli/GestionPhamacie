@@ -308,7 +308,7 @@
                             }
                             <div class="bloc-client-ordonnance">
                                 <span class="detail @(ImageOrdonnanceManquante ? "texte-urgent" : null)" data-champ="image_ordonnance"
-                                      title="@(ImageOrdonnanceManquante ? "Psychotrope ou stupéfiant : image de l’ordonnance obligatoire. Scanner ou caméra en panne : validation d’un ayant droit (code comptoir) demandée à l’encaissement, journalisée." : null)">Ordonnance@(ImageOrdonnanceManquante ? " (image obligatoire)" : "") :</span>
+                                      title="@(ImageOrdonnanceManquante ? "Psychotrope ou stupéfiant : copie de l’ordonnance obligatoire (scan, photo ou fichier JPG, PNG, TIFF ou PDF). Scanner et caméra en panne : validation par un autre employé, journalisée." : null)">Ordonnance@(ImageOrdonnanceManquante ? " (copie obligatoire : scan, photo ou fichier)" : "") :</span>
                                 <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="ScannerOrdonnanceAsync">Scanner</button>
                                 <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="OuvrirCameraAsync">Caméra</button>
                                 <button type="button" class="lien-bouton" disabled="@lectureEnCours" @onclick="ImporterOrdonnanceAsync">Fichier</button>
@@ -2034,8 +2034,9 @@
     /// <summary>Psychotrope ou stupéfiant : n° d'ordonnance obligatoire (rouge tout de suite, bulle « À renseigner » à F12).</summary>
     private bool NumeroOrdonnanceManquant => OrdonnanceObligatoire && string.IsNullOrWhiteSpace(numeroOrdonnance);
     /// <summary>
-    /// Psychotrope ou stupéfiant : image d'ordonnance obligatoire. Rappelée en rouge mais jamais bloquante ici : sans image (scanner ou
-    /// caméra en panne), le serveur demande la validation d'un ayant droit par son code comptoir (« Faire autoriser »), journalisée.
+    /// Psychotrope ou stupéfiant : copie d'ordonnance obligatoire. Rappelée en rouge mais jamais bloquante ici : sans copie (scanner ou
+    /// caméra en panne), le serveur demande la validation d'un AUTRE employé ayant droit, par son code comptoir (« Faire autoriser »), jamais
+    /// celle du vendeur (décision du 2026-12-01), journalisée.
     /// </summary>
     private bool ImageOrdonnanceManquante => OrdonnanceObligatoire && jetonScan is null;
     /// <summary>Wilaya du médecin obligatoire, en tiers payant comme pour un psychotrope ; enregistrée sur sa fiche dès qu'elle est choisie.</summary>

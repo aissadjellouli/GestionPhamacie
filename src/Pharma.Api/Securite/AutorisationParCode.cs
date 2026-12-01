@@ -62,7 +62,13 @@ public sealed class AutorisationParCode(IHttpContextAccessor http, VerificationC
         if (!DroitsDemandes().Contains(droit)) return false;
         // Hors liste blanche (titulaire, administration, trésorerie…) : jamais par le code d'un collègue, quoi que demande le poste
         if (!Pharma.Domain.Securite.CodeComptoir.AutorisableParCollegue(droit)) return false;
-        if (await ValideurAsync(ct) is not { } v || v.Id == utilisateurId) return false;
+        if (await ValideurAsync(ct) is not { } v) return false;
+        if (v.Id == utilisateurId)
+        {
+            // Psychotrope sans image d'ordonnance : le vendeur ne se valide jamais lui-même (décision du titulaire, 2026-12-01)
+            if (Pharma.Domain.Securite.CodeComptoir.ExigeAutreEmploye(permission)) Erreur ??= Pharma.Application.Caisse.ObligationsCaisse.MessageAutreEmploye;
+            return false;
+        }
         var ok = permission is null || permission == PermissionServiceExtensions.MarqueTitulaire
             ? await droits.EstTitulaireAsync(v.Id, ct)
             : await droits.APermissionAsync(v.Id, Pharma.Domain.Securite.CodeComptoir.DroitDuValideur(permission), ct);

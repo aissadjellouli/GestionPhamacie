@@ -9,13 +9,20 @@
 --       justement les documents perdus par une restauration) et lignes archivées (ligne_remplacee). Aucune donnée de ligne : des n°.
 --     Lue par la route GET /api/v1/maximums (entrées réservées « #facture-AAAA », « #avoir-AAAA », « #commande », « #retour »,
 --     « #recu », « #reglement », « #bon_sortie ») ; une officine antérieure les ignore (ce ne sont pas des noms de table).
---     Limite : un n° dont la ligne a été purgée (conservation, script 071 : plus de 6 ans) n'est pas compté ; il est plus petit que les
---     n° plus récents encore présents.
+--     Limite : un n° dont la ligne a été purgée (conservation, script 071 : plus de 6 ans) n'est pas compté ; le script 086 la lève
+--     (table cloud_numero_emis jamais purgée, maximum avec les copies présentes ; définition remplacée, garde de rejeu ici).
 --   Prérequis : 071 (définition finale de cloud_maximums_officine). Retour : retour/072_derniers_numeros_officine_retour.sql.
 --   Idempotent. Aucune donnée existante modifiée.
 -- =====================================================================
 SET client_encoding = 'UTF8';
 
+-- Garde de rejeu (2026-12-01) : définition remplacée par le script 086 (table cloud_numero_emis, n° jamais purgés) ; rejouer ce script
+-- après 086 ne la ramène pas en arrière (marqueur : table cloud_numero_emis, posée par 086).
+DO $rejeu086$ BEGIN
+    IF to_regclass('public.cloud_numero_emis') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_derniers_numeros : définition plus récente (script 086) gardée';
+    ELSE
+        EXECUTE $def086$
 CREATE OR REPLACE FUNCTION cloud_derniers_numeros()
 RETURNS TABLE (compteur text, annee int, maximum bigint)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -55,6 +62,9 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+$def086$;
+    END IF;
+END $rejeu086$;
 REVOKE EXECUTE ON FUNCTION cloud_derniers_numeros() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cloud_derniers_numeros() TO pharma_cloud_api;
 COMMENT ON FUNCTION cloud_derniers_numeros() IS 'Plus grands n° de factures, avoirs (par année), C-, R-, RC-, RG-, BS- reçus de l''officine courante (route /maximums, entrées réservées) ; script 072, revue n° 38.';

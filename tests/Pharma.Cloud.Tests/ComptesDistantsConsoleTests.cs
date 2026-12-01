@@ -123,7 +123,7 @@ public class ComptesDistantsConsoleTests
         Assert.Contains("n'est pas un compte titulaire", sortie.ToString());
         Assert.Equal(1, await ComptesDistantsAdministration.ExecuterAsync(db, ["--code-rattachement", "titulaire.console", Guid.NewGuid().ToString(), "--auteur", "A"], new StringWriter()));
 
-        // Tests SQL des écrans (transaction annulée) sur la même base : 030 à 069, 074 à 079
+        // Tests SQL des écrans (transaction annulée) sur la même base : 030 à 069, 074 à 081, 083 à 086
         foreach (var t in new[] { "030_comptes_distants_tests.sql", "031_ecrans_editeur_tests.sql", "032_ecrans_titulaire_tests.sql", "033_code_rattachement_poste_tests.sql",
                      "034_titulaire_multi_officines_ordres_tests.sql", "035_reglages_communs_titulaire_tests.sql",
                      "036_lignes_absentes_ecrans_tests.sql", "037_envoi_codes_reglage_tests.sql",
@@ -142,7 +142,7 @@ public class ComptesDistantsConsoleTests
                      "067_reseau_recherche_cascade_tests.sql", "068_reseau_recherche_detenteurs_tests.sql",
                      "069_reseau_journal_consultations_tests.sql", "074_reseau_votes_objet_demandeur_tests.sql", "075_reseau_adresse_regle_unique_tests.sql",
                      "076_reseau_appartenance_seule_tests.sql", "077_reseau_sans_reciprocite_retiree_tests.sql", "078_charte_v2_sans_reciprocite_tests.sql",
-                     "079_charte_v2_articles_5_et_9_tests.sql", "080_vitrine_publique_tests.sql", "081_referentiel_commune_1384_espace_tests.sql", "083_vitrine_ecrans_exclusions_cles_tests.sql", "084_vitrine_diffusion_tests.sql", "085_vitrine_mentions_tests.sql" })
+                     "079_charte_v2_articles_5_et_9_tests.sql", "080_vitrine_publique_tests.sql", "081_referentiel_commune_1384_espace_tests.sql", "083_vitrine_ecrans_exclusions_cles_tests.sql", "084_vitrine_diffusion_tests.sql", "085_vitrine_mentions_tests.sql", "086_derniers_numeros_jamais_purges_tests.sql" })
             base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "tests", t));
     }
 
