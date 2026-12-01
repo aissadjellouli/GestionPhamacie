@@ -106,6 +106,28 @@ public static class EtatsVides
         "Aucune version de la référence publiée",
         "Les officines ne sont comparées à aucune référence tant qu'une première version n'est pas publiée.",
         [new("Publier la première version (formulaire ci-dessus)", "reference-referentiels#source")]);
+
+    // ---- Tracodex Qarib (scripts centraux 080 et 083, éditeur) ----
+
+    public static ContenuVide AucuneOfficineVitrine(bool filtre) => new(
+        "Aucune officine" + (filtre ? " pour ce filtre" : ""),
+        filtre ? "Aucune officine ne correspond au filtre choisi." : "Aucune officine n'est inscrite au serveur central.",
+        filtre ? [new("Effacer le filtre", "vitrine/officines")] : [new("Voir les officines du central", "officines")]);
+
+    public static ContenuVide AucuneExclusion(bool filtre) => new(
+        "Aucune exclusion" + (filtre ? " pour ce filtre" : ""),
+        filtre ? "Aucune exclusion ne correspond au filtre choisi." : "Aucune officine n'a été retirée de Tracodex Qarib par l'éditeur.",
+        filtre ? [new("Voir toutes les exclusions", "vitrine/exclusions")] : [new("Exclure une officine (depuis la liste des officines)", "vitrine/officines")]);
+
+    public static ContenuVide AucunEnvoi() => new(
+        "Aucun envoi à la vitrine",
+        "Le serveur central n'a encore envoyé aucun instantané : le service d'envoi est inactif tant que l'adresse de la vitrine n'est pas réglée, ou rien n'a changé.",
+        [new("Voir l'interrupteur", "vitrine")]);
+
+    public static ContenuVide AucunFerie(int? annee) => new(
+        "Aucun jour férié" + (annee is { } a ? $" en {a}" : " cette année"),
+        "Les dates des fêtes religieuses changent chaque année : l'éditeur les ajoute ici ; l'officine choisit seulement « fermée les jours fériés » ou « horaires normaux ».",
+        [new("Ajouter un jour férié", "vitrine/feries?fenetre=ajouter")]);
 }
 
 /// <summary>Une étape de la ligne « Localisation › Charte › Réseaux ».</summary>

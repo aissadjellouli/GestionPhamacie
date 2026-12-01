@@ -1,0 +1,160 @@
+@page "/vitrine/feries"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Jours fériés de Tracodex Qarib · écrans du central</PageTitle>
+
+@* Script central 080 (éditeur, lot C3) : jours fériés tenus par l'éditeur (dates des fêtes religieuses ajoutées chaque année). L'officine choisit
+   seulement « fermée les jours fériés » ou « horaires normaux » ; la liste est celle de tout le pays. Liste d'une année, paginée ; ajout et retrait
+   avec un code de confirmation, en fenêtre (écran sans défilement). Un jour retiré reste daté et peut être rajouté. Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Jours fériés de @AnneeAffichee</h1>
+            <p class="sous-titre">Tenus par l'éditeur pour tout le pays · libellés en français, arabe et anglais · jamais une date passée.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-principal" href="@($"{Base}&page={PageCourante}&fenetre=ajouter")">Ajouter un jour férié</a>
+            <a class="btn btn-contour" href="@($"vitrine/feries?annee={AnneeAffichee - 1}")" aria-label="@($"Jours fériés de {AnneeAffichee - 1}")">← @(AnneeAffichee - 1)</a>
+            <a class="btn btn-contour" href="@($"vitrine/feries?annee={AnneeAffichee + 1}")" aria-label="@($"Jours fériés de {AnneeAffichee + 1}")">@(AnneeAffichee + 1) →</a>
+            <a class="btn btn-contour" href="vitrine">Tracodex Qarib</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    @if (Table.Lignes.Count == 0)
+    {
+        <EtatVide Contenu="@EtatsVides.AucunFerie(AnneeAffichee)" />
+    }
+    else
+    {
+        <div class="tableau-cadre">
+            <table class="tableau tableau-serre tableau-central">
+                <thead>
+                    <tr>
+                        <th scope="col">Jour</th>
+                        <th scope="col">Français</th>
+                        <th scope="col">Arabe</th>
+                        <th scope="col">Anglais</th>
+                        <th scope="col">Ajouté le</th>
+                        <th scope="col">Par</th>
+                        <th scope="col">État</th>
+                        <th scope="col"><span class="visuellement-cache">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Table.Lignes)
+                    {
+                        var retire = Table.Valeur(l, "retire_le") is not null;
+                        var jour = Jour(Table.Valeur(l, "jour"));
+                        <tr>
+                            <td>@Rubriques.Afficher("jour", Table.Valeur(l, "jour"))</td>
+                            <td>@Table.Valeur(l, "libelle_fr")</td>
+                            <td dir="rtl" lang="ar">@Table.Valeur(l, "libelle_ar")</td>
+                            <td lang="en">@Table.Valeur(l, "libelle_en")</td>
+                            <td>@Rubriques.Afficher("ajoute_le", Table.Valeur(l, "ajoute_le"))</td>
+                            <td>@Table.Valeur(l, "par")</td>
+                            <td>
+                                @if (retire)
+                                {
+                                    <span title="@($"Retiré le {Rubriques.Afficher("retire_le", Table.Valeur(l, "retire_le"))}")">Retiré</span>
+                                }
+                                else
+                                {
+                                    <span class="pastille ok">En vigueur</span>
+                                }
+                            </td>
+                            <td>
+                                @if (!retire && jour is { } j)
+                                {
+                                    <a class="lien" href="@($"{Base}&page={PageCourante}&retirer={j:yyyy-MM-dd}&fenetre=retirer")">Retirer</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@Base" />
+    @if (FenetreFormulaire.Ouverte(Fenetre, "ajouter", Saisie, "vitrine-ferie-ajouter"))
+    {
+        <FenetreFormulaire Id="t-ajouter" Titre="Ajouter un jour férié" Fermer="@SansFenetre" Erreur="@FenetreFormulaire.ErreurDe(Saisie, "vitrine-ferie-ajouter", Erreur)">
+            <form method="post" action="actions/vitrine/ferie/ajouter" class="formulaire-action">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <div class="champ">
+                    <label for="jour" class="requis">Jour (à venir, dans les trois ans)</label>
+                    <input id="jour" name="jour" type="date" required value="@Saisie.Texte("vitrine-ferie-ajouter", "jour")" />
+                </div>
+                <div class="champ">
+                    <label for="fr" class="requis">Libellé en français</label>
+                    <input id="fr" name="fr" type="text" maxlength="100" autocomplete="off" required value="@Saisie.Texte("vitrine-ferie-ajouter", "fr")" />
+                </div>
+                <div class="champ">
+                    <label for="ar" class="requis">Libellé en arabe</label>
+                    <input id="ar" name="ar" type="text" maxlength="100" autocomplete="off" dir="rtl" lang="ar" required value="@Saisie.Texte("vitrine-ferie-ajouter", "ar")" />
+                </div>
+                <div class="champ">
+                    <label for="en" class="requis">Libellé en anglais</label>
+                    <input id="en" name="en" type="text" maxlength="100" autocomplete="off" lang="en" required value="@Saisie.Texte("vitrine-ferie-ajouter", "en")" />
+                </div>
+                <ChampCode Action="editeur" Id="code-ajout" Formulaire="vitrine-ferie-ajouter" Libelle="Code reçu" Retour="@($"/{Base}&page={PageCourante}&fenetre=ajouter")" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Ajouter</button>
+                </div>
+            </form>
+        </FenetreFormulaire>
+    }
+    @if (Retrait is { } r && FenetreFormulaire.Ouverte(Fenetre, "retirer", Saisie, "vitrine-ferie-retirer"))
+    {
+        <FenetreFormulaire Id="t-retirer" Titre="@($"Retirer le jour férié du {r.Date:dd/MM/yyyy}")" Fermer="@SansFenetre" Erreur="@FenetreFormulaire.ErreurDe(Saisie, "vitrine-ferie-retirer", Erreur)">
+            <form method="post" action="actions/vitrine/ferie/retirer" class="formulaire-action">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <input type="hidden" name="jour" value="@r.Date.ToString("yyyy-MM-dd")" />
+                <p class="detail champ-large">« @r.Libelle » : il sort de Tracodex Qarib avec le prochain instantané ; les horaires des officines ne changent pas.</p>
+                <ChampCode Action="editeur" Id="code-retrait" Formulaire="vitrine-ferie-retirer" Libelle="Code reçu" Retour="@($"/{Base}&page={PageCourante}&retirer={r.Date:yyyy-MM-dd}&fenetre=retirer")" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-contour">Retirer</button>
+                </div>
+            </form>
+        </FenetreFormulaire>
+    }
+</div>
+
+@code {
+    private const int Taille = 20;
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "annee")] private int? Annee { get; set; }
+    [SupplyParameterFromQuery(Name = "retirer")] private string? Retirer { get; set; }
+    [SupplyParameterFromQuery(Name = "fenetre")] private string? Fenetre { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    /// <summary>Année affichée : celle de l'adresse (2000 à 2100), sinon l'année d'Algérie.</summary>
+    private int AnneeAffichee => VitrineLibelles.Annee(Annee) ?? HeureAlger.Aujourdhui(DateTimeOffset.UtcNow).Year;
+    private string Base => $"vitrine/feries?annee={AnneeAffichee}";
+    private string SansFenetre => $"/{Base}&page={PageCourante}";
+
+    private static DateOnly? Jour(object? valeur) => valeur switch { DateOnly d => d, DateTime t => DateOnly.FromDateTime(t), _ => null };
+
+    /// <summary>Jour à retirer choisi par l'adresse, à condition qu'il soit dans la page affichée et encore en vigueur.</summary>
+    private (DateOnly Date, string Libelle)? Retrait => VitrineLibelles.Jour(Retirer) is { } d
+        ? Table.Lignes.Where(l => Jour(Table.Valeur(l, "jour")) == d && Table.Valeur(l, "retire_le") is null)
+            .Select(l => ((DateOnly, string)?)(d, Table.Valeur(l, "libelle_fr") as string ?? "")).FirstOrDefault()
+        : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is { } jeton)
+            Table = await Depot.VitrineFeriesAsync(jeton, AnneeAffichee, PageCourante, Taille, Contexte.RequestAborted);
+    }
+}

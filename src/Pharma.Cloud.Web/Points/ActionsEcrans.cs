@@ -267,6 +267,24 @@ public static class Messages
         ["import_apercu"] = "Aperçu expiré ou introuvable (15 minutes) : déposez le fichier de nouveau. Rien n'est créé.",
         ["import_existe"] = "Rien n'est créé : un identifiant a été pris entre-temps. Déposez le fichier de nouveau pour voir lequel.",
         ["import_erreur"] = "L'import n'a pas abouti : rien n'est créé.",
+        // Scripts centraux 080 et 083 (éditeur) : Tracodex Qarib, vitrine publique
+        ["vitrine_refuse"] = "Refusé : action réservée à l'éditeur, ou valeur refusée par le serveur central.",
+        ["vitrine_format"] = "Choisissez d'ouvrir ou de couper Tracodex Qarib, ou renseignez les deux seuils.",
+        ["vitrine_conditions"] = "Ouverture refusée : cochez les trois conditions (R1 avis du CNOP, R4 hébergeur, R7 avis juridique) une fois qu'elles sont levées.",
+        ["vitrine_inchange"] = "Rien n'est changé : la valeur demandée est déjà celle en vigueur. Aucun code n'a été consommé.",
+        ["vitrine_gardes"] = "Validité des gardes : un nombre entier d'heures de 1 à 48.",
+        ["vitrine_silence"] = "Silence d'une officine : un nombre entier de jours de 3 à 90.",
+        ["vitrineexcl_refuse"] = "Refusé : exclusion réservée à l'éditeur.",
+        ["vitrineexcl_officine"] = "Officine inconnue ou partie : elle ne peut pas être exclue.",
+        ["vitrineexcl_motif"] = "Motif invalide : de 3 à 300 caractères sur une ligne, sans balise (< >).",
+        ["vitrineexcl_existe"] = "Cette officine est déjà exclue : rien n'est changé.",
+        ["vitrinelever_refuse"] = "Refusé : levée réservée à l'éditeur.",
+        ["vitrinelever_aucune"] = "Cette officine n'est pas exclue (ou l'exclusion est déjà levée) : rien n'est changé.",
+        ["vitrineferie_refuse"] = "Refusé : jours fériés réservés à l'éditeur.",
+        ["vitrineferie_jour"] = "Jour invalide : choisissez une date à venir, dans les trois ans (AAAA-MM-JJ).",
+        ["vitrineferie_libelle"] = "Libellés invalides : de 1 à 100 caractères sur une ligne, sans balise (< >), dans les trois langues.",
+        ["vitrineferie_existe"] = "Ce jour est déjà dans la liste : rien n'est changé.",
+        ["vitrineferie_inconnu"] = "Ce jour n'est plus dans la liste : rien n'est changé.",
     };
 
     /// <summary>
@@ -340,6 +358,14 @@ public static class Messages
         ["gardeimport_depose"] = "Liste déposée : rien n'est publié tant que l'éditeur ne l'a pas contrôlée. Chaque ligne a son jugement ci-dessous.",
         ["gardeimport_publie"] = "Liste publiée : les lignes valides sont inscrites au tableau (chaque officine les confirme) ; les autres restent au lot avec leur motif.",
         ["gardeimport_rejete"] = "Liste rejetée : rien n'est inscrit au tableau.",
+        // Scripts centraux 080 et 083 (éditeur) : Tracodex Qarib, vitrine publique
+        ["vitrine_active"] = "Tracodex Qarib OUVERT : les officines publiées partent au prochain envoi (5 minutes au plus). Le réglage « Vitrine:Ouverte » du service public reste le second verrou.",
+        ["vitrine_desactive"] = "Tracodex Qarib COUPÉ : le prochain envoi est « fermé », sans officine ni garde. Les trois conditions sont à lever de nouveau avant toute réouverture.",
+        ["vitrine_seuils"] = "Seuils enregistrés : ils s'appliquent au prochain calcul de l'instantané.",
+        ["vitrine_exclue"] = "Officine exclue : elle quitte Tracodex Qarib au prochain envoi (son accord reste enregistré).",
+        ["vitrine_levee"] = "Exclusion levée : l'officine revient au prochain envoi si elle remplit toutes les conditions.",
+        ["vitrine_ferie_ajoute"] = "Jour férié ajouté : il part avec le prochain instantané.",
+        ["vitrine_ferie_retire"] = "Jour férié retiré : il part avec le prochain instantané.",
     };
 
     public static string? Erreur(string? cle) => cle is not null && Erreurs.TryGetValue(cle, out var m) ? m : null;
@@ -820,6 +846,8 @@ public static class ActionsEcrans
         ActionsEnvoiCodes.Mapper(g);
         // Script central 052 : noms refusés des réseaux d'entraide, référence des référentiels (éditeur)
         ActionsReseauEditeur.Mapper(g);
+        // Scripts centraux 080 et 083 : Tracodex Qarib (vitrine publique), écrans de l'éditeur
+        ActionsVitrine.Mapper(g);
         // Scripts centraux 063 et 064 : pharmacies de garde (responsable de zone ou éditeur ; confirmation par le titulaire de l'officine)
         ActionsGardes.Mapper(g);
         // Script central 038 : remise à zéro du mot de passe d'un autre compte, éditeur seulement

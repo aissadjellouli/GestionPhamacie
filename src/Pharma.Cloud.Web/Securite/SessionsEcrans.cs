@@ -76,7 +76,10 @@ public static class ControleAcces
         "/actions/comptes/importer/apercu", "/actions/recherche-reseaux/regler", "/actions/recherche-reseaux/limites", "/actions/noms-refuses/ajouter", "/actions/noms-refuses/retirer", "/actions/reference/publier",
         // Scripts centraux 063 et 064 : pharmacies de garde (responsables de zone, tableau, listes officielles)
         "/gardes", "/actions/gardes/ajouter", "/actions/gardes/retirer", "/actions/gardes/responsables/designer", "/actions/gardes/responsables/retirer",
-        "/actions/gardes/import/deposer", "/actions/gardes/import/publier", "/actions/gardes/import/rejeter"];
+        "/actions/gardes/import/deposer", "/actions/gardes/import/publier", "/actions/gardes/import/rejeter",
+        // Scripts centraux 080 et 083 : Tracodex Qarib (vitrine publique), écrans de l'éditeur seulement
+        "/vitrine", "/vitrine/officines", "/vitrine/exclusions", "/vitrine/chartes", "/vitrine/feries", "/vitrine/envois", "/vitrine/cles", "/vitrine/seuils",
+        "/actions/vitrine/regler", "/actions/vitrine/seuils", "/actions/vitrine/exclure", "/actions/vitrine/lever", "/actions/vitrine/ferie/ajouter", "/actions/vitrine/ferie/retirer"];
 
     /// <summary>Écran d'une officine pour l'éditeur : /officines/{uuid}, …/code-affiche, …/nouveau-code, …/revoquer-certificat, …/revoquer-serveur.</summary>
     public static bool EcranOfficineEditeur(string chemin)

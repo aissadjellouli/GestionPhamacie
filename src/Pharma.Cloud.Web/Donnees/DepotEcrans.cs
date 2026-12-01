@@ -916,6 +916,111 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         return (string)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
+    // ------------------------------------------------------------------ éditeur : Tracodex Qarib, vitrine publique (scripts centraux 080 et 083)
+    // Noms de fonctions fixés ici, jamais saisis ; chaque fonction exige la session de l'ÉDITEUR (revérifiée par la base) ; les contrôles de
+    // forme passent AVANT le code de confirmation, dont seule l'empreinte part.
+
+    /// <summary>État de Tracodex Qarib : interrupteur, seuils, charte, dernier envoi, alerte (une ligne).</summary>
+    public Task<TableEcran> VitrineEtatAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_etat($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Nombre d'officines par motif de publication (« publiee » ou le motif du retrait).</summary>
+    public Task<TableEcran> VitrineMotifsAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_motifs($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Ouvre ou coupe Tracodex Qarib (code de confirmation exigé ; l'ouverture exige les conditions R1, R4 et R7 levées) ; rend le statut.</summary>
+    public async Task<string> VitrineReglerAsync(string empreinteJeton, bool? active, bool conditionsLevees, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_vitrine_regler($1, $2, $3, $4)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = active is { } a ? a : DBNull.Value, NpgsqlDbType = NpgsqlDbType.Boolean });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = conditionsLevees, NpgsqlDbType = NpgsqlDbType.Boolean });
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Seuils (validité des gardes en heures, silence d'une officine en jours) ; une valeur illisible part en NULL : la base refuse ; rend le statut.</summary>
+    public async Task<string> VitrineSeuilsAsync(string empreinteJeton, int? gardesHeures, int? silenceJours, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_vitrine_seuils($1, $2, $3, $4)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = gardesHeures is { } g ? g : DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = silenceJours is { } s ? s : DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer });
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Officines avec leur motif de publication : filtre wilaya (code), nom et motif ; page et taille bornées par la base.</summary>
+    public Task<TableEcran> VitrineOfficinesAsync(string empreinteJeton, string? wilaya, string? nom, string? motif, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_officines($1, $2, NULL::integer, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Texte(wilaya is { Length: <= 3 } ? wilaya : null), Texte(nom is { Length: <= 60 } ? nom : null),
+             Texte(motif is { Length: <= 30 } ? motif : null), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Exclusion d'une officine avec son motif (3 à 300 caractères, revérifiés par la base) ; rend le statut.</summary>
+    public async Task<string> VitrineExclureAsync(string empreinteJeton, Guid officine, string? motif, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_vitrine_exclure($1, $2, $3, $4)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(Texte(motif is { Length: <= 600 } ? motif : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Levée de l'exclusion d'une officine ; rend le statut.</summary>
+    public async Task<string> VitrineLeverAsync(string empreinteJeton, Guid officine, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_vitrine_lever($1, $2, $3)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Uuid(officine));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Exclusions avec leur motif (état « active », « levee » ou toutes), la plus récente d'abord, paginées (script 083).</summary>
+    public Task<TableEcran> VitrineExclusionsAsync(string empreinteJeton, string? etat, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_exclusions($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(etat), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Jours fériés d'une année (année absente : l'année d'Algérie), paginés.</summary>
+    public Task<TableEcran> VitrineFeriesAsync(string empreinteJeton, int? annee, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_feries($1, $2, $3, $4)",
+            [Texte(empreinteJeton), new NpgsqlParameter { Value = annee is { } a ? a : DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer }, Entier(page), Entier(taille)], ct);
+
+    /// <summary>Ajout d'un jour férié dans les trois langues (revérifié par la base) ; rend le statut.</summary>
+    public async Task<string> VitrineFerieAjouterAsync(string empreinteJeton, DateOnly? jour, string? fr, string? ar, string? en, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_vitrine_ferie_ajouter($1, $2, $3, $4, $5, $6)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Date(jour));
+        cmd.Parameters.Add(Texte(fr is { Length: <= 300 } ? fr : null));
+        cmd.Parameters.Add(Texte(ar is { Length: <= 300 } ? ar : null));
+        cmd.Parameters.Add(Texte(en is { Length: <= 300 } ? en : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Retrait d'un jour férié ; rend le statut.</summary>
+    public async Task<string> VitrineFerieRetirerAsync(string empreinteJeton, DateOnly? jour, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_vitrine_ferie_retirer($1, $2, $3)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Date(jour));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Versions de la charte de publication (texte exclu), la plus récente d'abord, la version exigée marquée.</summary>
+    public Task<TableEcran> VitrineChartesAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_chartes($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Journal des envois à la vitrine (résultat du dernier essai), paginé.</summary>
+    public Task<TableEcran> VitrineEnvoisAsync(string empreinteJeton, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_envois($1, $2, $3)", [Texte(empreinteJeton), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Clés publiques de signature, en lecture seule (script 083) ; la clé privée n'est jamais en base.</summary>
+    public Task<TableEcran> VitrineClesAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_cles($1)", [Texte(empreinteJeton)], ct);
+
     // ------------------------------------------------------------------ outils
     private async Task<string?> ActionOuverteAsync(string jeton, Guid officine, string sql, string?[] valeurs, CancellationToken ct)
     {

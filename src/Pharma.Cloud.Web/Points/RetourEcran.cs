@@ -9,7 +9,7 @@ namespace Pharma.Cloud.Web.Points;
 /// </summary>
 public static partial class RetourEcran
 {
-    [GeneratedRegex("[?&](?:retirer|confirmer|erreur|ok|s)=[^&]*")]
+    [GeneratedRegex("[?&](?:retirer|confirmer|exclure|lever|fenetre|erreur|ok|s)=[^&]*")]
     private static partial Regex ParametresEtat();
 
     /// <param name="retour">Valeur du champ caché « retour » (chemin et requête locaux).</param>

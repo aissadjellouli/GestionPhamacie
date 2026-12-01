@@ -583,7 +583,9 @@
     <File Path="database/cloud/078_charte_v2_sans_reciprocite.sql" />
     <File Path="database/cloud/079_charte_v2_articles_5_et_9.sql" />
     <File Path="database/cloud/080_vitrine_publique.sql" />
+    <File Path="database/cloud/082_vitrine_publication_central.sql" />
     <File Path="database/cloud/081_referentiel_commune_1384_espace.sql" />
+    <File Path="database/cloud/083_vitrine_ecrans_exclusions_cles.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -625,7 +627,9 @@
     <File Path="database/cloud/tests/078_charte_v2_sans_reciprocite_tests.sql" />
     <File Path="database/cloud/tests/079_charte_v2_articles_5_et_9_tests.sql" />
     <File Path="database/cloud/tests/080_vitrine_publique_tests.sql" />
+    <File Path="database/cloud/tests/082_vitrine_publication_central_tests.sql" />
     <File Path="database/cloud/tests/081_referentiel_commune_1384_espace_tests.sql" />
+    <File Path="database/cloud/tests/083_vitrine_ecrans_exclusions_cles_tests.sql" />
     <File Path="database/cloud/retour/045_reseau_disponibilite_retour.sql" />
     <File Path="database/cloud/retour/046_reseau_groupe_retour.sql" />
     <File Path="database/cloud/retour/047_reseau_charte_reseaux_defaut_retour.sql" />
@@ -662,7 +666,9 @@
     <File Path="database/cloud/retour/078_charte_v2_sans_reciprocite_retour.sql" />
     <File Path="database/cloud/retour/079_charte_v2_articles_5_et_9_retour.sql" />
     <File Path="database/cloud/retour/080_vitrine_publique_retour.sql" />
+    <File Path="database/cloud/retour/082_vitrine_publication_central_retour.sql" />
     <File Path="database/cloud/retour/081_referentiel_commune_1384_espace_retour.sql" />
+    <File Path="database/cloud/retour/083_vitrine_ecrans_exclusions_cles_retour.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />

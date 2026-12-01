@@ -671,6 +671,30 @@ par action (« garde », « editeur »).
 - — `src/Pharma.Cloud.Web/Composants/Pages/Gardes.razor`, `src/Pharma.Cloud.Web/Composants/Pages/GardesOfficine.razor`, `src/Pharma.Cloud.Web/Points/ActionsGardes.cs`, `src/Pharma.Cloud.Web/Donnees/ImportGardesCsv.cs`,
   `src/Pharma.Cloud.Web/Donnees/HeureAlger.cs`, `database/cloud/063_pharmacies_de_garde.sql`, `database/cloud/064_gardes_import_liste_officielle.sql`
 
+## 3 unvicies. Tracodex Qarib, écrans de l'éditeur, lot C3 (réalisé en local le 2026-12-01, scripts centraux 080 et 083)
+
+« go C3 » du titulaire du 2026-12-01 (plan P0 validé). Entrée du menu de l'éditeur : **Tracodex Qarib** (`/vitrine`, neuvième domaine ; l'en-tête reste sur une ligne, 0 px de débord mesuré à 1 536 × 890 et 1 366 × 768). Tous les écrans sont **réservés à l'éditeur** (liste fermée `ControleAcces`, la base revérifie le rôle) ; le titulaire est renvoyé vers « accès refusé ».
+
+| Écran | Route | Contenu |
+|---|---|---|
+| Accueil et interrupteur | `/vitrine` | interrupteur **coupé par défaut** ; pour ouvrir : les trois cases **R1 avis du CNOP, R4 hébergeur, R7 avis juridique** et un code de confirmation (couper : le code seulement, les trois conditions sont à lever de nouveau) ; 10 tuiles, chacune mène à son écran |
+| Officines | `/vitrine/officines` | liste paginée (20) et filtrée (wilaya par son code, nom, motif) : publiée, ou le premier motif qui l'écarte ; **Exclure** (motif de 3 à 300 caractères, code) et **Lever l'exclusion** en fenêtre |
+| Exclusions | `/vitrine/exclusions` | exclusions avec leur motif, qui, quand et levée ; filtre En cours / Levées / Toutes ; **Lever** (code) |
+| Charte | `/vitrine/chartes` | versions de la charte (version exigée, obligation ajoutée, empreinte) ; lecture seule |
+| Jours fériés | `/vitrine/feries` | liste d'une année (précédente, suivante), ajout (jour, libellés fr, ar, en, code) et retrait (code) en fenêtre |
+| Envois | `/vitrine/envois` | état de la publication, alerte (dernier essai échoué, aucun envoi abouti depuis 30 minutes) et journal paginé : numéro, heure, empreinte abrégée, état, officines, gardes, taille, résultat, code HTTP, durée, essais |
+| Clés publiques | `/vitrine/cles` | clés de signature (identifiant, rôle, algorithme, clé abrégée, entière au survol, état) ; lecture seule |
+| Seuils | `/vitrine/seuils` | validité des gardes (1 à 48 h) et silence d'une officine (3 à 90 jours), code |
+
+- **Actions** (`Points/ActionsVitrine.cs`, `POST /actions/vitrine/regler|seuils|exclure|lever|ferie/ajouter|ferie/retirer`) : session de l'éditeur, jeton anti-falsification, débit limité « code », contrôles de la base **avant** le code ; seule l'empreinte du code part. Messages `vitrine_*`, `vitrineexcl_*`, `vitrinelever_*`, `vitrineferie_*` (un par statut de la base, testé).
+- **Saisie gardée** après un refus (formulaires `vitrine-regler`, `vitrine-seuils`, `vitrine-exclure`, `vitrine-lever`, `vitrine-ferie-ajouter`, `vitrine-ferie-retirer`) : motif, libellés, jour, cases R1, R4, R7 reviennent du serveur ; jamais le code ; la fenêtre se rouvre d'elle-même.
+- **Listes déroulantes** : une seule, le motif (valeurs bornées) ; la wilaya et le nom sont des champs de saisie.
+- **Script central 083** (nouveau, lecture seule, rôle des écrans) : `cloud_ecran_vitrine_exclusions` (le script 080 ne rendait pas le motif saisi des exclusions) et `cloud_ecran_vitrine_cles` (aucune lecture des clés publiques). Retour : `retour/083_vitrine_ecrans_exclusions_cles_retour.sql`. Le script 082 est celui du lot C2.
+- **Non proposé** à l'écran dans ce lot : publication d'une nouvelle version de la charte (la fonction `cloud_ecran_vitrine_charte_publier` existe).
+- **Mesures du 2026-12-01** (copie jetable de la base de développement avec exclusions, jours fériés, envois et clés d'essai) : 0 px de défilement de la page et 0 px horizontal, **clair et sombre, 1 536 × 890 et 1 366 × 768**, sur les huit écrans, fenêtres ouvertes et refus compris ; seul le cadre du tableau peut défiler. Captures regardées : `C:\MesAtlassian\essai-v28-captures\2026-12-01-vitrine-c3\`. Outils : `C:\MesAtlassian\demo-tracodex\outils\capture-vitrine-c3.mjs`, `essai-vitrine-c3.mjs`, `central-c3.ps1`.
+- **À VÉRIFIER** : essai avec des officines réellement publiées (accord du titulaire, envoi réel à la vitrine) ; relecture du texte de la charte (version 1 provisoire).
+- — `src/Pharma.Cloud.Web/Composants/Pages/Vitrine*.razor`, `src/Pharma.Cloud.Web/Points/ActionsVitrine.cs`, `src/Pharma.Cloud.Web/Donnees/VitrineLibelles.cs`, `database/cloud/083_vitrine_ecrans_exclusions_cles.sql`, `tests/Pharma.Cloud.Web.Tests/VitrineEcransTests.cs`
+
 ## 4. Actions de l'éditeur
 
 Chaque action : **nouveau code de second facteur** (« Recevoir un code de confirmation », objet `action`, usage unique), **motif obligatoire**

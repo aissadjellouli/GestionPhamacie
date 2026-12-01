@@ -30,7 +30,10 @@ DO $$ BEGIN
                                 'cloud_ecran_titulaire_garde_tableau',
                                 -- Script 080 (Tracodex Qarib) : liste des officines pour l'ÉDITEUR seulement : nom public ou du résumé réseau, motif de publication (liste
                                 -- fermée : ok, sans_accord, silencieuse…) ; décompte par motif ; aucun patient, employé ni compte
-                                'cloud_ecran_vitrine_officines', 'cloud_ecran_vitrine_motifs')
+                                'cloud_ecran_vitrine_officines', 'cloud_ecran_vitrine_motifs',
+                                -- Script 083 (Tracodex Qarib, lot C3) : exclusions pour l'ÉDITEUR seulement : nom de l'officine et motif saisi par l'éditeur (3 à 300
+                                -- caractères, une ligne, sans balise) ; aucun patient, employé ni compte
+                                'cloud_ecran_vitrine_exclusions')
           AND p.proargmodes IS NOT NULL AND p.proargmodes[a.n] IN ('o', 't')
           AND a.nom IN ('donnees', 'contenu', 'attendu', 'trouve', 'cle_ligne', 'empreinte_code', 'code', 'empreinte', 'motif_revocation',
                         'motif', 'cible', 'auteur', 'fins_chaine', 'titulaire_id', 'montant_ttc', 'telephone', 'email', 'nom',

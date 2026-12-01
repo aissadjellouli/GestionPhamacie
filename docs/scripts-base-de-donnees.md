@@ -275,3 +275,9 @@ Lance sur le PC de développement une officine d'essai et un serveur central d'e
 | « ne peut pas modifier le nom de la colonne d'une vue » / « ne peut pas supprimer les colonnes d'une vue » | Un script redéfinit une vue dont un script plus récent a changé les colonnes, sans garde : corriger le script (règle des vues, 4). Ne plus utiliser de départ à 101 |
 | « à exécuter par un superutilisateur » | `111b` lancé avec un autre compte que `postgres` |
 | « SET ROLE pharma_proprietaire n'a pas donné le rôle attendu » | Méthode `SET ROLE` à vérifier (1.2) : ne pas continuer, voir le technicien |
+
+### 3.16 `083` (central) : écrans de l'éditeur de Tracodex Qarib, exclusions et clés publiques
+
+`database\cloud\083_vitrine_ecrans_exclusions_cles.sql` (2026-12-01, lot C3, « go C3 » du titulaire) : deux fonctions de lecture pour les écrans de l'éditeur, `cloud_ecran_vitrine_exclusions` (exclusions avec leur motif) et `cloud_ecran_vitrine_cles` (clés publiques). Passé sur **`pharmacie_cloud_dev`** (seule base centrale locale), rejouable. Aucune table, aucune donnée modifiée. Le numéro 082 est celui du lot C2.
+- **Retour arrière** : `database\cloud\retour\083_vitrine_ecrans_exclusions_cles_retour.sql` (retire les deux fonctions).
+- **Tests** : `database\cloud\tests\083_vitrine_ecrans_exclusions_cles_tests.sql` (transaction annulée) ; liste blanche de `cloud_ecran_vitrine_exclusions` ajoutée au test `031` (colonnes `motif` et `nom`, éditeur seulement).

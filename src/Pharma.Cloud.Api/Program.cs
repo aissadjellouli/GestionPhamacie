@@ -53,6 +53,15 @@ builder.Services.AddSingleton<DepotCentral>();
 builder.Services.AddHostedService<Pharma.Cloud.Api.Reseau.EntretienJournalReseau>();
 // Purge de conservation (script central 070) : lots bruts chaque jour, journaux chaînés en janvier, sous leurs verrous ; jamais bloquant
 builder.Services.AddHostedService<Pharma.Cloud.Api.Conservation.PurgeConservation>();
+// Publication Tracodex Qarib (lot C2) : INACTIVE sans Vitrine:Publication:Adresse ; cycle de 5 min, envoi si changement, battement de 60 min,
+// purge quotidienne du journal des envois ; jamais bloquant (clé de signature : fichier chiffré hors dépôt, mot de passe du serveur central)
+var optionsVitrine = builder.Configuration.GetSection(Pharma.Cloud.Api.Vitrine.OptionsPublicationVitrine.Section).Get<Pharma.Cloud.Api.Vitrine.OptionsPublicationVitrine>()
+                     ?? new Pharma.Cloud.Api.Vitrine.OptionsPublicationVitrine();
+builder.Services.AddHostedService(sp => new Pharma.Cloud.Api.Vitrine.PublicationVitrine(optionsVitrine,
+    new Pharma.Cloud.Api.Vitrine.DepotVitrineSql(sp.GetRequiredService<NpgsqlDataSource>()),
+    () => Pharma.Cloud.Api.Vitrine.ClientVitrine.Creer(optionsVitrine, Pharma.Shared.NomsProduit.Variable(optionsVitrine.VariableMotDePasseCertificat)),
+    () => Pharma.Cloud.Api.Vitrine.CleSignatureVitrine.Charger(Pharma.Cloud.Api.Vitrine.CleSignatureVitrine.Dossier(optionsVitrine.DossierCles, dossier), motDePasse),
+    sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<Pharma.Cloud.Api.Vitrine.PublicationVitrine>>()));
 builder.Services.AddSingleton(sp => new SuiviChargementCentral(sp.GetRequiredService<DepotCentral>().ChargementEnCoursAsync, TimeProvider.System));
 var lotsParMinute = builder.Configuration.GetValue("Cloud:LotsParMinute", 60);
 var lotsParMinuteChargement = builder.Configuration.GetValue("Cloud:LotsParMinuteChargement", 600);

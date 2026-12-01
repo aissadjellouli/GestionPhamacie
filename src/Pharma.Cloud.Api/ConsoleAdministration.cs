@@ -21,7 +21,7 @@ public static class ConsoleAdministration
          "--reglages", "--regler-famille", "--effacer-famille", "--conservation", "--purge-lots", "--purger-lots",
          "--reglages-mutualises", "--publier-reglage", "--mode-reglage", "--modele-depuis-officine", "--liberer-reglages", "--retablir-reglages", "--journal-reglages",
          "--verifier-integrite", "--anomalies-integrite", "--restaurations-integrite", "--conservation-depart", "--depart-officine", "--effacer-officine", "--envoi-codes",
-         .. Ordres.OrdresAdministration.Commandes, .. Comptes.ComptesDistantsAdministration.Commandes, .. Conservation.ConservationAdministration.Commandes];
+         .. Ordres.OrdresAdministration.Commandes, .. Comptes.ComptesDistantsAdministration.Commandes, .. Conservation.ConservationAdministration.Commandes, .. Vitrine.VitrineAdministration.Commandes];
 
     public static bool Concerne(string[] args) => args.Length > 0 && Commandes.Contains(args[0]);
 
@@ -47,6 +47,13 @@ public static class ConsoleAdministration
                 using var arret = AnnulationConsole();
                 await using var db = Admin();
                 return await Conservation.ConservationAdministration.ExecuterAsync(db, args, Console.Out, arret.Token);
+            }
+            if (Vitrine.VitrineAdministration.Concerne(args[0]))
+            {
+                // Tracodex Qarib (lot C2, script central 080) : clés de signature, état de la publication, envoi immédiat à la vitrine
+                using var arret = AnnulationConsole();
+                await using var db = Admin();
+                return await Vitrine.VitrineAdministration.ExecuterAsync(db, args, Dossier(args), MotDePasse, Vitrine.VitrineAdministration.LireConfiguration(), Console.Out, arret.Token);
             }
             if (ArgumentsReglages.Concerne(args[0]))
                 // Réglages mutualisés (lot M6) : fonctions d'administration du script central 010, connexion du propriétaire

@@ -165,10 +165,16 @@ BEGIN
     FOR f IN SELECT p.oid, p.oid::regprocedure::text AS sig, p.proname, p.prosecdef, p.proconfig::text AS cfg, p.prorettype FROM pg_proc p
              WHERE p.pronamespace = 'public'::regnamespace AND (p.proname LIKE 'cloud\_vitrine\_%' OR p.proname LIKE 'cloud\_ecran\_vitrine\_%' OR p.proname LIKE 'cloud\_poste\_vitrine\_%') LOOP
         ASSERT NOT has_function_privilege('public', f.oid, 'EXECUTE'), f.sig || ' : fermée à PUBLIC';
-        IF f.proname IN ('cloud_vitrine_evaluer', 'cloud_vitrine_publiable', 'cloud_vitrine_evaluer_toutes', 'cloud_vitrine_id_public', 'cloud_vitrine_envoi_purger',
+        IF f.proname IN ('cloud_vitrine_evaluer', 'cloud_vitrine_publiable', 'cloud_vitrine_evaluer_toutes', 'cloud_vitrine_id_public',
                          'cloud_vitrine_cle_enregistrer', 'cloud_vitrine_cle_retirer', 'cloud_vitrine_texte_valide', 'cloud_vitrine_texte_propre', 'cloud_vitrine_telephone',
                          'cloud_vitrine_plages_valides') OR f.proname LIKE 'cloud\_vitrine\_%garde' OR f.proname = 'cloud_vitrine_charte_ajout_seul' THEN
             ASSERT NOT has_function_privilege('pharma_cloud_api', f.oid, 'EXECUTE') AND NOT has_function_privilege('pharma_cloud_ecrans', f.oid, 'EXECUTE'), f.sig || ' : interne, accordée à personne';
+        END IF;
+        -- Purge du journal des envois : réservée au propriétaire par le 080, accordée à l'API par le 082 (lot C2) s'il est passé
+        IF f.proname = 'cloud_vitrine_envoi_purger' THEN
+            ASSERT NOT has_function_privilege('pharma_cloud_ecrans', f.oid, 'EXECUTE'), f.sig || ' : jamais aux écrans';
+            ASSERT has_function_privilege('pharma_cloud_api', f.oid, 'EXECUTE') = (to_regprocedure('public.cloud_poste_vitrine_publiee_depuis(text)') IS NOT NULL),
+                   f.sig || ' : à l''API seulement si le 082 est passé';
         END IF;
         IF f.prorettype <> 'trigger'::regtype AND f.proname NOT IN ('cloud_vitrine_texte_valide', 'cloud_vitrine_texte_propre', 'cloud_vitrine_telephone', 'cloud_vitrine_plages_valides') THEN
             ASSERT f.prosecdef, f.sig || ' : SECURITY DEFINER';
@@ -589,7 +595,8 @@ BEGIN
     ASSERT cloud_vitrine_envoi_purger(92) = 2, 'purge : les envois de plus de 92 jours (n1 et n3) effacés';
     ASSERT (SELECT count(*) FROM vitrine_envoi) = 1 AND (SELECT numero FROM vitrine_envoi) = n2, 'le dernier appliqué (récent) reste';
     ASSERT (SELECT count(*) FROM vitrine_envoi_essai WHERE numero IN (n1, n3)) = 0, 'essais des envois purgés effacés';
-    ASSERT NOT has_function_privilege('pharma_cloud_api', 'cloud_vitrine_envoi_purger(integer)', 'EXECUTE'), 'purge : pas pour l''API';
+    ASSERT has_function_privilege('pharma_cloud_api', 'cloud_vitrine_envoi_purger(integer)', 'EXECUTE') = (to_regprocedure('public.cloud_poste_vitrine_publiee_depuis(text)') IS NOT NULL),
+           'purge : pas pour l''API avant le 082, pour l''API après le 082';
 END $$;
 
 -- ---- 13. Poste : état de publication et charte, par le certificat de l'officine ----

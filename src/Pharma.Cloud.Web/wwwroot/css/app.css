@@ -1378,3 +1378,15 @@ fieldset.panneau:disabled { opacity: 0.85; }
 .panneau.panneau-etape-code > h2 { margin: 0; }
 /* Bouton d'envoi sur la ligne du code (« Proposer un vote ») : le formulaire tient à 1 366 × 768 */
 .formulaire-action.actions-en-ligne > .actions { grid-column: auto; align-self: end; }
+
+/* ---- Tracodex Qarib (scripts centraux 080 et 083, lot C3, 2026-12-01) : écrans de l'éditeur sans défilement de page ---- */
+.vitrine-etat { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 24px; }
+.vitrine-etat > .actions { grid-column: auto; align-self: flex-end; }
+.vitrine-etat > .explication-repliee { align-self: center; margin: 0; flex-basis: 100%; }
+.vitrine-conditions { display: flex; flex-wrap: wrap; gap: 0 12px; margin: 0; padding: 0; border: none; min-width: 0; }
+.vitrine-conditions > legend { padding: 0; margin-bottom: 4px; font-size: 13px; color: var(--texte-2); }
+.champ input.champ-court { width: 84px; }
+.vitrine-seuils { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(240px, 1fr) auto; }
+.vitrine-seuils > .actions { grid-column: auto; align-self: end; }
+.vitrine-etat-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; }
+.vitrine-etat-tete > h2, .vitrine-etat-tete > p { margin: 0; }

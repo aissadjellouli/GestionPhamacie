@@ -345,7 +345,8 @@ public class SaisieGardeeEcransTests
             Assert.Contains($"Erreur=\"@FenetreFormulaire.ErreurDe(Saisie, \"{formulaire}\", Erreur)\"", Pages(page));
         var usages = Directory.GetFiles(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants"), "*.razor", SearchOption.AllDirectories)
             .Sum(f => Regex.Matches(File.ReadAllText(f), "<FenetreFormulaire ").Count);
-        Assert.Equal(7, usages);
+        // 7 d'origine + 5 de Tracodex Qarib (lot C3 : exclure, lever sur deux écrans, ajouter et retirer un jour férié)
+        Assert.Equal(12, usages);
     }
 
     [Fact]

@@ -1,0 +1,170 @@
+@page "/vitrine/officines"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Officines de Tracodex Qarib · écrans du central</PageTitle>
+
+@* Script central 080 (éditeur, lot C3) : chaque officine avec son motif de publication (publiée, ou le premier motif qui l'écarte). Liste
+   paginée et filtrée (wilaya, nom, motif). « Exclure » (motif, code) retire l'officine de Tracodex Qarib ; « Lever l'exclusion » la rend
+   à l'évaluation normale. Formulaires en fenêtre (écran sans défilement). Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Officines de Tracodex Qarib</h1>
+            <p class="sous-titre">Publiée, ou le motif qui l'écarte · l'exclusion par l'éditeur passe avant tout autre motif.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="vitrine">Tracodex Qarib</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <form method="get" action="vitrine/officines" class="filtres-liste panneau" role="search">
+        <div class="champ">
+            <label for="wilaya">Wilaya (code)</label>
+            <input id="wilaya" name="wilaya" value="@WilayaChoisie" maxlength="2" inputmode="numeric" autocomplete="off" class="champ-court" />
+        </div>
+        <div class="champ">
+            <label for="nom">Nom contient</label>
+            <input id="nom" name="nom" value="@Nom" maxlength="60" autocomplete="off" />
+        </div>
+        <div class="champ">
+            <label for="motif">Motif</label>
+            <select id="motif" name="motif">
+                <option value="">Tous</option>
+                @foreach (var (cle, libelle) in VitrineLibelles.Motifs)
+                {
+                    <option value="@cle" selected="@(MotifChoisi == cle)">@libelle (@Compte(cle))</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="btn btn-contour">Filtrer</button>
+    </form>
+    @if (Table.Lignes.Count == 0)
+    {
+        <EtatVide Contenu="@EtatsVides.AucuneOfficineVitrine(Filtre)" />
+    }
+    else
+    {
+        <div class="tableau-cadre">
+            <table class="tableau tableau-serre tableau-central">
+                <thead>
+                    <tr>
+                        <th scope="col">Officine</th>
+                        <th scope="col">Wilaya</th>
+                        <th scope="col">Commune</th>
+                        <th scope="col">État</th>
+                        <th scope="col" title="Identifiant public stable, sans lien avec l'identifiant interne">Identifiant public</th>
+                        <th scope="col"><span class="visuellement-cache">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Table.Lignes)
+                    {
+                        var id = Table.Valeur(l, "officine_id") as Guid?;
+                        var motif = Table.Valeur(l, "motif") as string;
+                        <tr>
+                            <td>@Table.Valeur(l, "nom")</td>
+                            <td>@(Table.Valeur(l, "wilaya_code") ?? "—")</td>
+                            <td>@(Table.Valeur(l, "commune") ?? "—")</td>
+                            <td><span class="pastille @VitrineLibelles.ClassePastille(motif)">@VitrineLibelles.LibelleMotif(motif)</span></td>
+                            <td>@(Table.Valeur(l, "id_public") ?? "—")</td>
+                            <td>
+                                @if (id is { } o && Table.Valeur(l, "exclue") is true)
+                                {
+                                    <a class="lien" href="@($"{Base}&page={PageCourante}&lever={o}&fenetre=lever")">Lever l'exclusion</a>
+                                }
+                                else if (id is { } o2 && motif != "resiliee")
+                                {
+                                    <a class="lien" href="@($"{Base}&page={PageCourante}&exclure={o2}&fenetre=exclure")">Exclure</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@Base" />
+    @if (Choisie is { } c && FenetreFormulaire.Ouverte(Fenetre, "exclure", Saisie, "vitrine-exclure") && Exclure is not null)
+    {
+        <FenetreFormulaire Id="t-exclure" Titre="@($"Exclure « {c.Nom} »")" Fermer="@SansFenetre" Erreur="@FenetreFormulaire.ErreurDe(Saisie, "vitrine-exclure", Erreur)">
+            <form method="post" action="actions/vitrine/exclure" class="formulaire-action">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <input type="hidden" name="officine" value="@c.Id" />
+                <div class="champ champ-large">
+                    <label for="motif-exclusion" class="requis">Motif (3 à 300 caractères, gardé pour l'éditeur seulement)</label>
+                    <ZoneTexte Id="motif-exclusion" Nom="motif" Min="3" Max="300" Requis="true" Valeur="@Saisie.Texte("vitrine-exclure", "motif")" />
+                </div>
+                <ChampCode Action="editeur" Id="code-exclure" Formulaire="vitrine-exclure" Libelle="Code reçu" Retour="@($"/{Base}&page={PageCourante}&exclure={c.Id}&fenetre=exclure")" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Exclure</button>
+                </div>
+            </form>
+        </FenetreFormulaire>
+    }
+    @if (Choisie is { } d && FenetreFormulaire.Ouverte(Fenetre, "lever", Saisie, "vitrine-lever") && Lever is not null)
+    {
+        <FenetreFormulaire Id="t-lever" Titre="@($"Lever l'exclusion de « {d.Nom} »")" Fermer="@SansFenetre" Erreur="@FenetreFormulaire.ErreurDe(Saisie, "vitrine-lever", Erreur)">
+            <form method="post" action="actions/vitrine/lever" class="formulaire-action">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <input type="hidden" name="officine" value="@d.Id" />
+                <ChampCode Action="editeur" Id="code-lever" Formulaire="vitrine-lever" Libelle="Code reçu" Retour="@($"/{Base}&page={PageCourante}&lever={d.Id}&fenetre=lever")" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Lever l'exclusion</button>
+                </div>
+            </form>
+        </FenetreFormulaire>
+    }
+</div>
+
+@code {
+    private const int Taille = 20;
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "wilaya")] private string? Wilaya { get; set; }
+    [SupplyParameterFromQuery(Name = "nom")] private string? Nom { get; set; }
+    [SupplyParameterFromQuery(Name = "motif")] private string? Motif { get; set; }
+    [SupplyParameterFromQuery(Name = "exclure")] private Guid? Exclure { get; set; }
+    [SupplyParameterFromQuery(Name = "lever")] private Guid? Lever { get; set; }
+    [SupplyParameterFromQuery(Name = "fenetre")] private string? Fenetre { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Motifs { get; set; } = TableEcran.Vide;
+
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string? WilayaChoisie => Wilaya is { Length: 2 } w && w.All(char.IsAsciiDigit) ? w : null;
+    private string? MotifChoisi => VitrineLibelles.MotifConnu(Motif) ? Motif : null;
+    private bool Filtre => WilayaChoisie is not null || !string.IsNullOrWhiteSpace(Nom) || MotifChoisi is not null;
+    private string Base => $"vitrine/officines?wilaya={WilayaChoisie}&nom={Uri.EscapeDataString(Nom ?? "")}&motif={MotifChoisi}";
+    private string SansFenetre => $"/{Base}&page={PageCourante}";
+
+    private string Compte(string cle) => Motifs.Lignes.Where(l => Motifs.Valeur(l, "motif") as string == cle).Select(l => Tableau.Nombre(Motifs.Valeur(l, "nombre"))).FirstOrDefault() ?? "0";
+
+    /// <summary>Officine choisie par l'adresse (exclure ou lever), à condition qu'elle soit dans la page affichée.</summary>
+    private (Guid Id, string Nom)? Choisie
+    {
+        get
+        {
+            var id = Fenetre == "lever" ? Lever : Exclure;
+            if (id is not { } o) return null;
+            return Table.Lignes.Where(l => Table.Valeur(l, "officine_id") is Guid g && g == o)
+                .Select(l => ((Guid, string)?)(o, Table.Valeur(l, "nom") as string ?? "cette officine")).FirstOrDefault();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Table = await Depot.VitrineOfficinesAsync(jeton, WilayaChoisie, Nom, MotifChoisi, PageCourante, Taille, ct);
+        Motifs = await Depot.VitrineMotifsAsync(jeton, ct);
+    }
+}

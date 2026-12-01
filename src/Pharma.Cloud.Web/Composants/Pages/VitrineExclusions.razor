@@ -1,0 +1,129 @@
+@page "/vitrine/exclusions"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Exclusions de Tracodex Qarib · écrans du central</PageTitle>
+
+@* Script central 083 (éditeur, lot C3) : exclusions d'officines avec leur motif (en cours ou levées), la plus récente d'abord, paginées.
+   « Lever » (code de confirmation) rend l'officine à l'évaluation normale ; une exclusion se pose depuis la liste des officines. Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Exclusions</h1>
+            <p class="sous-titre">Officines retirées de Tracodex Qarib par l'éditeur, avec leur motif · l'historique est conservé, une levée est datée.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="vitrine/officines">Exclure une officine</a>
+            <a class="btn btn-contour" href="vitrine">Tracodex Qarib</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <form method="get" action="vitrine/exclusions" class="filtres-liste panneau" role="search">
+        <fieldset class="vitrine-conditions">
+            <legend>État</legend>
+            <label class="case"><input type="radio" name="etat" value="" checked="@(EtatChoisi is null)" /> Toutes</label>
+            <label class="case"><input type="radio" name="etat" value="active" checked="@(EtatChoisi == "active")" /> En cours</label>
+            <label class="case"><input type="radio" name="etat" value="levee" checked="@(EtatChoisi == "levee")" /> Levées</label>
+        </fieldset>
+        <button type="submit" class="btn btn-contour">Filtrer</button>
+    </form>
+    @if (Table.Lignes.Count == 0)
+    {
+        <EtatVide Contenu="@EtatsVides.AucuneExclusion(EtatChoisi is not null)" />
+    }
+    else
+    {
+        <div class="tableau-cadre">
+            <table class="tableau tableau-serre tableau-central">
+                <thead>
+                    <tr>
+                        <th scope="col">Officine</th>
+                        <th scope="col">Commune</th>
+                        <th scope="col">Motif</th>
+                        <th scope="col">Exclue le</th>
+                        <th scope="col">Par</th>
+                        <th scope="col">État</th>
+                        <th scope="col"><span class="visuellement-cache">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Table.Lignes)
+                    {
+                        var levee = Table.Valeur(l, "levee_le") is not null;
+                        <tr>
+                            <td>@Table.Valeur(l, "nom")</td>
+                            <td>@(Table.Valeur(l, "commune") ?? "—")</td>
+                            <td class="texte-coupe" title="@Table.Valeur(l, "motif")"><span class="coupe">@Table.Valeur(l, "motif")</span></td>
+                            <td>@Rubriques.Afficher("exclue_le", Table.Valeur(l, "exclue_le"))</td>
+                            <td>@Table.Valeur(l, "par")</td>
+                            <td>
+                                @if (levee)
+                                {
+                                    <span title="@($"Levée le {Rubriques.Afficher("levee_le", Table.Valeur(l, "levee_le"))} par {Table.Valeur(l, "levee_par")}")">@VitrineLibelles.LibelleExclusion(true)</span>
+                                }
+                                else
+                                {
+                                    <span class="pastille urgent">@VitrineLibelles.LibelleExclusion(false)</span>
+                                }
+                            </td>
+                            <td>
+                                @if (!levee && Table.Valeur(l, "officine_id") is Guid o)
+                                {
+                                    <a class="lien" href="@($"{Base}&page={PageCourante}&lever={o}&fenetre=lever")">Lever</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@Base" />
+    @if (Choisie is { } c && FenetreFormulaire.Ouverte(Fenetre, "lever", Saisie, "vitrine-lever"))
+    {
+        <FenetreFormulaire Id="t-lever" Titre="@($"Lever l'exclusion de « {c.Nom} »")" Fermer="@SansFenetre" Erreur="@FenetreFormulaire.ErreurDe(Saisie, "vitrine-lever", Erreur)">
+            <form method="post" action="actions/vitrine/lever" class="formulaire-action">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <input type="hidden" name="officine" value="@c.Id" />
+                <ChampCode Action="editeur" Id="code-lever" Formulaire="vitrine-lever" Libelle="Code reçu" Retour="@($"/{Base}&page={PageCourante}&lever={c.Id}&fenetre=lever")" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Lever l'exclusion</button>
+                </div>
+            </form>
+        </FenetreFormulaire>
+    }
+</div>
+
+@code {
+    private const int Taille = 20;
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? Etat { get; set; }
+    [SupplyParameterFromQuery(Name = "lever")] private Guid? Lever { get; set; }
+    [SupplyParameterFromQuery(Name = "fenetre")] private string? Fenetre { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string? EtatChoisi => VitrineLibelles.EtatExclusion(Etat);
+    private string Base => $"vitrine/exclusions?etat={EtatChoisi}";
+    private string SansFenetre => $"/{Base}&page={PageCourante}";
+
+    /// <summary>Exclusion en cours choisie par l'adresse, à condition qu'elle soit dans la page affichée.</summary>
+    private (Guid Id, string Nom)? Choisie =>
+        Lever is { } o ? Table.Lignes.Where(l => Table.Valeur(l, "officine_id") is Guid g && g == o && Table.Valeur(l, "levee_le") is null)
+            .Select(l => ((Guid, string)?)(o, Table.Valeur(l, "nom") as string ?? "cette officine")).FirstOrDefault() : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is { } jeton)
+            Table = await Depot.VitrineExclusionsAsync(jeton, EtatChoisi, PageCourante, Taille, Contexte.RequestAborted);
+    }
+}

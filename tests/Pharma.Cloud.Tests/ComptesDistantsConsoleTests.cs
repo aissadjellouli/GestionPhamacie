@@ -142,7 +142,7 @@ public class ComptesDistantsConsoleTests
                      "067_reseau_recherche_cascade_tests.sql", "068_reseau_recherche_detenteurs_tests.sql",
                      "069_reseau_journal_consultations_tests.sql", "074_reseau_votes_objet_demandeur_tests.sql", "075_reseau_adresse_regle_unique_tests.sql",
                      "076_reseau_appartenance_seule_tests.sql", "077_reseau_sans_reciprocite_retiree_tests.sql", "078_charte_v2_sans_reciprocite_tests.sql",
-                     "079_charte_v2_articles_5_et_9_tests.sql", "080_vitrine_publique_tests.sql", "081_referentiel_commune_1384_espace_tests.sql" })
+                     "079_charte_v2_articles_5_et_9_tests.sql", "080_vitrine_publique_tests.sql", "081_referentiel_commune_1384_espace_tests.sql", "083_vitrine_ecrans_exclusions_cles_tests.sql" })
             base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "tests", t));
     }
 

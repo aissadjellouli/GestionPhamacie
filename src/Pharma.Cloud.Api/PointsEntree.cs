@@ -316,6 +316,32 @@ public static class PointsEntree
             catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
         }).RequireRateLimiting("officine");
 
+        // Tracodex Qarib (lot C2, scripts centraux 080 et 082) : état de publication de l'officine et texte de la charte, en lecture seule.
+        // Officine = celle du certificat et du jeton ; ouvert à toute officine inscrite (aucun pack, décision Q19). L'accord, les horaires et la
+        // fiche publique voyagent par la synchronisation montante existante : aucune route d'écriture.
+        v1.MapGet("/vitrine/etat", async (HttpContext ctx, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await Vitrine.VitrinePoste.EtatAsync(db, appelant.Officine, appelant.EmpreinteCertificat, ct)); }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+        }).RequireRateLimiting("officine");
+
+        v1.MapGet("/vitrine/charte", async (string? langue, HttpContext ctx, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var (appelant, refus) = await AppelantAsync(ctx, ct);
+            if (appelant is null) return refus!;
+            ctx.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                return await Vitrine.VitrinePoste.CharteAsync(db, appelant.Officine, appelant.EmpreinteCertificat, langue, ct) is { } charte
+                    ? Results.Ok(charte)
+                    : Results.Problem("Aucune version de la charte n'est publiée.", statusCode: 404);
+            }
+            catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
+        }).RequireRateLimiting("officine");
+
         v1.MapPost("/reseau/groupe/confirmation", async (DemandeConfirmationGroupeDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
         {
             var (appelant, refus) = await AppelantAsync(ctx, ct);

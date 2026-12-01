@@ -989,3 +989,13 @@ Application web pour les patients (`src/Pharma.Vitrine/wwwroot`), hors poste : m
 - **Focus visible** : contour ambre de 3 px ; lien d'évitement « Aller au contenu ».
 - **Icône** (identité Tracodex, sans croix) : épingle blanche sur fond #0F766E avec point ambre #F59E0B ; versions 180, 192, 512 et masquable 512.
 - Mesures et captures : `C:\MesAtlassian\essai-v28-captures\2026-12-01-vitrine-p1\` (hors dépôt).
+
+
+## Écrans de l'éditeur « Tracodex Qarib » au central (2026-12-01, lot C3)
+
+- Mêmes jetons que le central (clair et sombre) ; aucun style en ligne. Menu : « Tracodex Qarib » en neuvième domaine de l'en-tête, qui reste sur une ligne.
+- **Écran sans défilement** : accueil (interrupteur sur une ligne : titre et phrase d'état côte à côte, trois cases, code, bouton, puis dix tuiles `.tuiles-compactes`), listes (filtres sur une ligne, seul `.tableau-cadre` défile, pagination dessous), formulaires longs en `FenetreFormulaire` (exclure, lever, jour férié).
+- **Pastilles** : publiée `ok` (vert), retrait de l'éditeur ou officine partie `urgent` (rouge), autres motifs `attention` (ambre), jamais la couleur seule (le texte du motif est écrit).
+- **Tuiles** : toutes cliquables (`TuileTableau` avec lien et infobulle) ; une tuile en alerte (dernier envoi échoué, gardes sans commune) passe en `urgent`.
+- Classes ajoutées à `app.css` : `.vitrine-etat`, `.vitrine-etat-tete`, `.vitrine-conditions` (groupe de cases ou de boutons radio), `.vitrine-seuils`, `.champ input.champ-court`.
+- **Mesuré le 2026-12-01** (copie jetable avec données d'essai) : 0 px de défilement de la page et 0 px horizontal, clair et sombre, 1 536 × 890 et 1 366 × 768, sur les huit écrans et les fenêtres (exclure avec refus, lever, ajouter un jour férié) ; accueil avec message de réussite à 1 366 × 768 : 0 px après resserrement du bloc de l'interrupteur (30 px avant). Captures regardées : `C:\MesAtlassian\essai-v28-captures\2026-12-01-vitrine-c3\` (hors dépôt).
