@@ -229,6 +229,31 @@ Retour en arrière : décocher d'abord « Synchronisation activée » à l'écra
 Les secrets du central de développement restent **dans les variables d'utilisateur Windows de ce PC** : ne jamais les
 recopier dans un fichier du dépôt, un ticket ou un message.
 
+### 6 bis. Vitrine Tracodex Qarib (facultatif)
+
+- **Image fictive, sans préparation** : profil **« Vitrine (essai) »** (ou « API + Poste + Central + Vitrine (essai) ») de
+  `PharmaOfficine.slnLaunch` : application patient sur http://localhost:5196, 35 officines fictives.
+- **Officines réelles du central de développement** : après le § 6 b, poser les deux variables d'utilisateur ci-dessous (Windows
+  PowerShell 5.1, **une ligne à la fois** : un collage de plusieurs lignes peut en inverser l'ordre), redémarrer Visual Studio,
+  puis suivre [vitrine-dev-reelle.md](vitrine-dev-reelle.md) (clés, certificats, profils, envoi d'essai ; interrupteur de
+  l'éditeur coupé tant que le titulaire ne décide pas de l'ouvrir).
+
+```powershell
+[Environment]::SetEnvironmentVariable('TRACODEX_VITRINE_CLIENT_MDP', [Environment]::GetEnvironmentVariable('PHARMA_CLOUD_MOT_DE_PASSE','User'), 'User')
+```
+```powershell
+$b = New-Object byte[] 24; (New-Object System.Security.Cryptography.RNGCryptoServiceProvider).GetBytes($b); [Environment]::SetEnvironmentVariable('TRACODEX_VITRINE_CERTIFICAT_MDP', [Convert]::ToBase64String($b), 'User'); $b = $null
+```
+
+Contrôle des variables d'utilisateur du projet (noms seulement, jamais les valeurs) :
+```powershell
+[Environment]::GetEnvironmentVariables('User').Keys | ? { $_ -match '^(PHARMA|TRACODEX|ConnectionStrings|Synchronisation|SuperAdmin)' } | sort
+```
+Poste complet (§ 4, § 6 b et vitrine) : `ConnectionStrings__Pharmacie`, `PHARMA_API`, `PHARMA_CLOUD_CONNEXION`, `PHARMA_CLOUD_DOSSIER`,
+`PHARMA_CLOUD_ECRANS_CONNEXION`, `PHARMA_CLOUD_ETAT_CONNEXION`, `PHARMA_CLOUD_MOT_DE_PASSE`, `Synchronisation__Dossier`,
+`TRACODEX_VITRINE_CERTIFICAT_MDP`, `TRACODEX_VITRINE_CLIENT_MDP` ; `SuperAdmin__Fichier` si le compte de super administrateur
+d'essai est utilisé.
+
 ---
 
 ## 7. Démonstration en conteneurs (facultatif)
@@ -302,6 +327,8 @@ Règles qui reviennent tout le temps :
 - [ ] Profil « API + Poste client » : connexion en `titulaire` / `demo` réussie
 - [ ] `dotnet test PharmaOfficine.slnx` : tout au vert
 - [ ] (Facultatif) profil « API + Poste + Central » préparé et officine de développement activée
+- [ ] (Facultatif) vitrine Tracodex Qarib : profil « Vitrine (essai) » ouvert sur http://localhost:5196 ; pour les officines réelles,
+      variables `TRACODEX_VITRINE_*` posées et [vitrine-dev-reelle.md](vitrine-dev-reelle.md) suivi
 - [ ] (Facultatif) Docker Desktop installé, démo en conteneurs démarrée
 - [ ] Documents du § 8 lus
 

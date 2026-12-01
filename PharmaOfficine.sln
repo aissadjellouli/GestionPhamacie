@@ -542,6 +542,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D
 		docs\reste-a-faire-synthese.md = docs\reste-a-faire-synthese.md
 		docs\vitrine-exploitation.md = docs\vitrine-exploitation.md
 		docs\recette-vitrine.md = docs\recette-vitrine.md
+		docs\vitrine-dev-reelle.md = docs\vitrine-dev-reelle.md
 		docs\ged-protection-a-decider.md = docs\ged-protection-a-decider.md
 		docs\scripts-base-de-donnees.md = docs\scripts-base-de-donnees.md
 		docs\procedure-deux-serveurs.md = docs\procedure-deux-serveurs.md
