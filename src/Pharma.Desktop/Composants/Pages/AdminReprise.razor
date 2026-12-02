@@ -679,16 +679,16 @@
 
     private async Task ParcourirDossierAsync()
     {
-        if (Dialogues.ChoisirDossier("Dossier de l’ancien logiciel", dossier) is not { } choisi) return;
+        if (await Dialogues.ChoisirDossierAsync("Dossier de l’ancien logiciel", dossier) is not { } choisi) return;
         dossier = choisi;
         await ChercherAsync();
     }
 
-    private void ParcourirEmplacement(ChaineOdbc.Famille famille)
+    private async Task ParcourirEmplacement(ChaineOdbc.Famille famille)
     {
         var choisi = famille == ChaineOdbc.Famille.Dossier
-            ? Dialogues.ChoisirDossier("Dossier des tables de l’ancienne base", emplacement ?? dossier)
-            : Dialogues.ChoisirFichier("Fichier de l’ancienne base",
+            ? await Dialogues.ChoisirDossierAsync("Dossier des tables de l’ancienne base", emplacement ?? dossier)
+            : await Dialogues.ChoisirFichierAsync("Fichier de l’ancienne base",
                 "Bases de données|*.mdb;*.accdb;*.xls;*.xlsx;*.fdb;*.gdb;*.db;*.sqlite;*.sqlite3;*.db3|Tous les fichiers|*.*",
                 System.IO.Path.GetDirectoryName(emplacement) ?? dossier);
         if (choisi is null) return;

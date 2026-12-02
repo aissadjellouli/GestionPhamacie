@@ -192,7 +192,7 @@
     private async Task ImporterAsync()
     {
         (erreur, message) = (null, null);
-        var chemin = Dialogues.ChoisirFichier("Fichier Excel de la nomenclature nationale", "Classeur Excel (*.xlsx)|*.xlsx");
+        var chemin = await Dialogues.ChoisirFichierAsync("Fichier Excel de la nomenclature nationale", "Classeur Excel (*.xlsx)|*.xlsx");
         if (chemin is null) return;
         enCours = true;
         StateHasChanged();

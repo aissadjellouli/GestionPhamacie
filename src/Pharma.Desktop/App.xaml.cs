@@ -19,6 +19,9 @@ public partial class App : Application
         CultureInfo.DefaultThreadCurrentCulture = fr;
         CultureInfo.DefaultThreadCurrentUICulture = fr;
 
+        // Moteur web (WebView2 Runtime) présent et assez récent, vérifié avant de créer le moindre affichage
+        if (!ControlerMoteurWeb()) return;
+
         var services = new ServiceCollection();
         services.AddWpfBlazorWebView();
 #if DEBUG
@@ -125,6 +128,32 @@ public partial class App : Application
         // Ancien dossier PharmaOfficine gardé faute du nouveau (Tracodex) : un avertissement au journal du poste, une fois par lancement
         NomsProduit.Vider(m => NoterAvertissement(m));
         base.OnStartup(e);
+    }
+
+    /// <summary>
+    /// Version du WebView2 Runtime lue au démarrage (CoreWebView2Environment.GetAvailableBrowserVersionString) et comparée à la version minimale
+    /// (VersionWebView.Minimale, source documentée dans cette classe) par CoreWebView2Environment.CompareBrowserVersions. Absent : message puis fermeture
+    /// (aucun affichage possible). Trop ancien : message, le poste démarre quand même (À VÉRIFIER : seuil de compatibilité complète du SDK, pas de création).
+    /// Chaque constat anormal est écrit au journal du poste. Renvoie faux si le poste doit se fermer.
+    /// </summary>
+    private bool ControlerMoteurWeb()
+    {
+        string? installee;
+        try { installee = Microsoft.Web.WebView2.Core.CoreWebView2Environment.GetAvailableBrowserVersionString(); }
+        catch (Exception ex) when (ex is Microsoft.Web.WebView2.Core.WebView2RuntimeNotFoundException or System.Runtime.InteropServices.COMException or ArgumentException or System.IO.IOException)
+        {
+            NoterAvertissement($"Moteur web (WebView2) : version illisible au démarrage ({ex.GetType().Name}).");
+            installee = null;
+        }
+        var controle = VersionWebView.Controler(installee, Microsoft.Web.WebView2.Core.CoreWebView2Environment.CompareBrowserVersions);
+        if (controle.Etat == EtatWebView.Conforme) return true;
+        NoterAvertissement($"Moteur web (WebView2) : contrôle au démarrage « {controle.Etat} », version installée « {controle.Installee ?? "aucune"} », minimale {VersionWebView.Minimale}.");
+        if (controle.Message is null) return true;
+        MessageBox.Show(controle.Message, "Tracodex Officine", MessageBoxButton.OK,
+            controle.Etat == EtatWebView.Absent ? MessageBoxImage.Error : MessageBoxImage.Warning);
+        if (controle.Etat != EtatWebView.Absent) return true;
+        Shutdown(1);
+        return false;
     }
 
     private ServiceProvider? fournisseur;

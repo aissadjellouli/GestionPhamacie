@@ -290,9 +290,9 @@
 
     private void Fermer() => (edition, apercu) = (null, null);
 
-    private void ParcourirExemple()
+    private async Task ParcourirExemple()
     {
-        if (Dialogues.ChoisirFichier("Fichier exemple de l’ancien logiciel", "Exports|*.xlsx;*.csv;*.txt;*.tab|Tous les fichiers|*.*",
+        if (await Dialogues.ChoisirFichierAsync("Fichier exemple de l’ancien logiciel", "Exports|*.xlsx;*.csv;*.txt;*.tab|Tous les fichiers|*.*",
                 string.IsNullOrWhiteSpace(fichierExemple) ? null : System.IO.Path.GetDirectoryName(fichierExemple)) is { } choisi)
             fichierExemple = choisi;
     }

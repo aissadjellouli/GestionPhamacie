@@ -36,6 +36,11 @@ public sealed class ReglagesPoste : IReglagesVigie
         public int? DelaiServeurInjoignableSecondes { get; set; }
         /// <summary>Dernier onglet choisi à l'écran de connexion de ce poste : « code » (code comptoir) ou « mot_de_passe » ; null : mot de passe.</summary>
         public string? OngletConnexion { get; set; }
+        /// <summary>
+        /// « Désactiver l'accélération graphique » de CE poste (2026-12-02) : le moteur web (WebView2) démarre avec « --disable-gpu » au démarrage suivant
+        /// (ArgumentsMoteurWeb). Parade après des pannes graphiques répétées (pilote de la carte vidéo) ; faux par défaut.
+        /// </summary>
+        public bool DesactiverAccelerationGraphique { get; set; }
     }
 
     public const int DelaiInjoignableParDefaut = 60;

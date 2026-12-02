@@ -549,6 +549,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D
 		scripts\mep\creer_base_centrale.ps1 = scripts\mep\creer_base_centrale.ps1
 		scripts\dev\essai_cloud_officine.ps1 = scripts\dev\essai_cloud_officine.ps1
 		docs\essai-cloud-officine.md = docs\essai-cloud-officine.md
+		docs\configuration-minimale-poste.md = docs\configuration-minimale-poste.md
 		docs\reste-a-faire-synthese.md = docs\reste-a-faire-synthese.md
 		docs\vitrine-exploitation.md = docs\vitrine-exploitation.md
 		docs\recette-vitrine.md = docs\recette-vitrine.md

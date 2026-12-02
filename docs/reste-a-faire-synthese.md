@@ -397,6 +397,8 @@ et 20 %, non-cumul avec la substitution) ; reprise de l'historique détaillé du
 
 ## 1. En cours
 
+**Configuration minimale du poste, 2026-12-02 (non commité)** : version WebView2 minimale 135.0.3179.45 contrôlée au démarrage, réglage « Désactiver l'accélération graphique » par poste, page docs/configuration-minimale-poste.md. Mesuré : écran 0 px de défilement à 1 536 × 890 et 1 366 × 768, clair et sombre (captures `essai-v28-captures6-12-02-config-poste`) ; mémoire en caisse 0,6 à 0,75 Go. **À VÉRIFIER** : bloquer ou seulement avertir si la version est entre 86.0.616.0 et 135.0.3179.44 ; 4 Go de mémoire sur un vrai PC ; pic mémoire d'une journée complète ; `--disable-gpu` hors consignes Microsoft de production (accord du titulaire).
+
 **Caisse, 2026-12-01 (non commité, à relire puis commiter par le titulaire)** : pastille « MC » violette (clair et sombre), part par ligne
 en tiers payant CNAS ou CASNOS (organisme, patient, majoration, notes ; sommes = totaux, 10 % répartie aux plus forts restes ; FAE sur la
 facture), correctifs de la revue du lot B à la caisse (bandeaux session et contrôle de démarrage au-dessus du panier, F5 qui ouvre sans

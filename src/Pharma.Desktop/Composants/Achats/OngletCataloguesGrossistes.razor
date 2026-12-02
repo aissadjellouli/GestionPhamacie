@@ -155,7 +155,7 @@
 
     private async Task ChoisirFichierAsync() => await Executer(async () =>
     {
-        var chemin = Dialogues.ChoisirFichier("Catalogue ou disponibilité du grossiste", "Tableaux (Excel, CSV)|*.xlsx;*.csv;*.txt|Tous les fichiers|*.*");
+        var chemin = await Dialogues.ChoisirFichierAsync("Catalogue ou disponibilité du grossiste", "Tableaux (Excel, CSV)|*.xlsx;*.csv;*.txt|Tous les fichiers|*.*");
         if (chemin is null) return null;
         var f = new FichierCatalogueRequete(System.IO.Path.GetFileName(chemin), Convert.ToBase64String(await System.IO.File.ReadAllBytesAsync(chemin)));
         var (c, e) = await Api.ColonnesCatalogueAsync(f);

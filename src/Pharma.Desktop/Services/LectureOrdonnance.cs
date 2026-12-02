@@ -14,7 +14,68 @@ namespace Pharma.Desktop.Services;
 /// <summary>Image d'ordonnance prête à afficher, lire et envoyer au serveur (JPEG ou PNG).</summary>
 public sealed record ImageOrdonnance(byte[] Contenu, string TypeMime)
 {
-    public string UrlDonnees => $"data:{TypeMime};base64,{Convert.ToBase64String(Contenu)}";
+    private readonly Lazy<string> url = new(() => ApercuOrdonnance.UrlDonnees(Contenu, TypeMime));
+
+    /// <summary>
+    /// Adresse d'affichage dans la page : APERÇU réduit (2026-12-02), jamais l'image entière. Une image de plusieurs Mo, encodée
+    /// en base64 dans la page, part en un seul message vers le moteur web (WebView2) : le poste s'est fermé deux fois dans
+    /// EmbeddedBrowserWebView.dll en important une ordonnance « depuis un fichier ». L'image entière (Contenu) reste celle lue
+    /// par l'OCR et envoyée au serveur. Calculé une seule fois.
+    /// </summary>
+    public string UrlDonnees => url.Value;
+}
+
+/// <summary>Aperçu d'affichage d'une ordonnance : 1 600 pixels au plus sur le grand côté, JPEG, orientation de la photo appliquée.</summary>
+public static class ApercuOrdonnance
+{
+    public const int CoteMax = 1600;
+    /// <summary>En dessous de cette taille et de ces dimensions, l'image est affichée telle quelle.</summary>
+    public const int OctetsSansReduction = 600_000;
+
+    public static string UrlDonnees(byte[] contenu, string typeMime)
+    {
+        var (octets, mime) = Reduire(contenu, typeMime);
+        return $"data:{mime};base64,{Convert.ToBase64String(octets)}";
+    }
+
+    public static (byte[] Octets, string TypeMime) Reduire(byte[] contenu, string typeMime)
+    {
+        try
+        {
+            using var flux = new MemoryStream(contenu, writable: false);
+            var image = System.Windows.Media.Imaging.BitmapFrame.Create(flux, System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
+                System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            var grandCote = Math.Max(image.PixelWidth, image.PixelHeight);
+            var rotation = RotationExif(image.Metadata as System.Windows.Media.Imaging.BitmapMetadata);
+            if (grandCote <= CoteMax && contenu.Length <= OctetsSansReduction && rotation == 0) return (contenu, typeMime);
+
+            var echelle = Math.Min(1.0, (double)CoteMax / grandCote);
+            var transformation = new System.Windows.Media.TransformGroup();
+            transformation.Children.Add(new System.Windows.Media.ScaleTransform(echelle, echelle));
+            if (rotation != 0) transformation.Children.Add(new System.Windows.Media.RotateTransform(rotation));
+            var reduite = new System.Windows.Media.Imaging.TransformedBitmap(image, transformation);
+            var encodeur = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 85 };
+            encodeur.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(reduite));
+            using var sortie = new MemoryStream();
+            encodeur.Save(sortie);
+            return (sortie.ToArray(), "image/jpeg");
+        }
+        catch (Exception e) when (e is NotSupportedException or FileFormatException or InvalidOperationException or ArgumentException or COMException)
+        {
+            // Format illisible par WPF : affichage de l'image telle quelle (comportement d'avant)
+            return (contenu, typeMime);
+        }
+    }
+
+    /// <summary>Orientation EXIF d'une photo de téléphone (1 normale, 3 = 180°, 6 = 90°, 8 = 270°) ; miroirs ignorés.</summary>
+    private static double RotationExif(System.Windows.Media.Imaging.BitmapMetadata? meta)
+    {
+        try
+        {
+            return (meta?.GetQuery("System.Photo.Orientation") is ushort o ? o : (ushort)1) switch { 3 => 180, 6 => 90, 8 => 270, _ => 0 };
+        }
+        catch (Exception e) when (e is NotSupportedException or InvalidOperationException or ArgumentException) { return 0; }
+    }
 }
 
 /// <summary>
@@ -35,7 +96,8 @@ public static class LectureOrdonnance
         try
         {
             // Scanner, couleur, qualité maximale, JPEG, sans choisir l'appareil s'il n'y en a qu'un, réglages WIA affichés
-            image = dialogue.ShowAcquireImage(1, 1, 131072, FormatJpegWia, false, true, false);
+            // Fenêtre WIA modale ouverte hors de l'événement du moteur web (Dialogues.ModaleAsync, 2026-12-02)
+            image = await Dialogues.ModaleAsync<dynamic?>(() => dialogue.ShowAcquireImage(1, 1, 131072, FormatJpegWia, false, true, false));
         }
         catch (COMException e) when ((uint)e.HResult == 0x80210015)
         {
@@ -54,7 +116,7 @@ public static class LectureOrdonnance
             Title = "Ordonnance à importer",
             Filter = "Ordonnances (images, PDF)|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff;*.pdf|Tous les fichiers|*.*"
         };
-        if (dialogue.ShowDialog() != true) return null;
+        if (await Dialogues.ModaleAsync(() => dialogue.ShowDialog()) != true) return null;
         return Path.GetExtension(dialogue.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase)
             ? await PremierePagePdfAsync(dialogue.FileName)
             : await NormaliserAsync(await File.ReadAllBytesAsync(dialogue.FileName));

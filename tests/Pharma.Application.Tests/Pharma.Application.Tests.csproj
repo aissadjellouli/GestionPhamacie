@@ -38,6 +38,8 @@
     <Compile Include="..\..\src\Pharma.Desktop\Services\EtatMenus.cs" Link="Poste\EtatMenus.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\PanierBascule.cs" Link="Poste\PanierBascule.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\PannesWebView.cs" Link="Poste\PannesWebView.cs" />
+    <Compile Include="..\..\src\Pharma.Desktop\Services\VersionWebView.cs" Link="Poste\VersionWebView.cs" />
+    <Compile Include="..\..\src\Pharma.Desktop\Services\ArgumentsMoteurWeb.cs" Link="Poste\ArgumentsMoteurWeb.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\SaisieGardee.cs" Link="Poste\SaisieGardee.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\EnvoiDocumentsDiffere.cs" Link="Poste\EnvoiDocumentsDiffere.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\ExpirationSession.cs" Link="Poste\ExpirationSession.cs" />

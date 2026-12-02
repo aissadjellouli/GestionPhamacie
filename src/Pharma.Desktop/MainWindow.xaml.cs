@@ -30,6 +30,22 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Avant la création du moteur web : réglage « Désactiver l'accélération graphique » de ce poste (poste.json, pris à chaque démarrage et à chaque
+    /// recréation du contrôle), ajouté aux arguments existants sans jamais les remplacer ; la variable WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+    /// est ajoutée par WebView2 lui-même (ArgumentsMoteurWeb).
+    /// </summary>
+    private void SurWebViewInitialisation(object? sender, BlazorWebViewInitializingEventArgs e)
+    {
+        var desactiver = Application.Current.Resources["services"] is IServiceProvider services
+            && services.GetService<ReglagesPoste>() is { } reglages && reglages.Actuelles.DesactiverAccelerationGraphique;
+        e.EnvironmentOptions ??= new CoreWebView2EnvironmentOptions();
+        var arguments = ArgumentsMoteurWeb.Calculer(desactiver, e.EnvironmentOptions.AdditionalBrowserArguments,
+            Environment.GetEnvironmentVariable(ArgumentsMoteurWeb.VariableEnvironnement));
+        if (arguments != e.EnvironmentOptions.AdditionalBrowserArguments) e.EnvironmentOptions.AdditionalBrowserArguments = arguments;
+        if (desactiver) App.NoterAvertissement("Moteur web (WebView2) : accélération graphique désactivée sur ce poste (réglage du poste).");
+    }
+
+    /// <summary>
     /// La caméra sert à photographier l'ordonnance en caisse : seule cette permission est accordée,
     /// et seulement pour la page interne du poste. Panne d'un processus du moteur web : <see cref="SurPanne"/>.
     /// </summary>
@@ -152,6 +168,7 @@ public partial class MainWindow : Window
         var nouvelle = new BlazorWebView { HostPage = @"wwwroot\index.html", StartPath = dernierChemin ?? "/" };
         nouvelle.SetResourceReference(BlazorWebView.ServicesProperty, "services");
         nouvelle.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(Routes) });
+        nouvelle.BlazorWebViewInitializing += SurWebViewInitialisation;
         nouvelle.BlazorWebViewInitialized += SurWebViewInitialisee;
         Grid.SetRow(nouvelle, 1);
         Conteneur.Children.Add(nouvelle);

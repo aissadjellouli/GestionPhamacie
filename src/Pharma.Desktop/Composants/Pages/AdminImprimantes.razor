@@ -167,6 +167,20 @@
         </section>
         }
 
+        @if (rubrique == "affichage")
+        {
+        <section class="panneau" aria-labelledby="t-affichage">
+            <h2 id="t-affichage">Affichage de ce poste</h2>
+            @* 2026-12-02 : parade aux pannes graphiques du moteur web (pilote de la carte vidéo) ; réglage de CE poste (poste.json), pris au démarrage suivant *@
+            <label class="case"><input id="p-sans-gpu" data-champ="desactiver_acceleration_graphique" type="checkbox" @bind="v.DesactiverAccelerationGraphique" />
+                <span>Désactiver l’accélération graphique (ce poste)</span></label>
+            <p class="detail" style="margin: 0">À cocher si l’affichage du poste se fige, se vide ou se ferme (erreur graphique, pilote de la carte vidéo). L’affichage est alors calculé par le processeur :
+                un peu moins fluide, plus stable. Pris en compte au prochain démarrage du poste : fermez puis rouvrez Tracodex.</p>
+            <p class="detail" style="margin: 0">État actuel : @(Reglages.Actuelles.DesactiverAccelerationGraphique ? "accélération désactivée" : "accélération active") (au démarrage suivant, selon le réglage enregistré).
+                Mettre aussi à jour le pilote de la carte vidéo (site du fabricant ou Windows Update) reste la première chose à faire.</p>
+        </section>
+        }
+
         @if (rubrique == "etiquettes")
         {
         <section class="panneau" aria-labelledby="t-plus">
@@ -205,7 +219,7 @@
             TicketAutomatique = a.TicketAutomatique, ImprimanteEtiquettes = a.ImprimanteEtiquettes,
             Afficheur = a.Afficheur, PortAfficheur = a.PortAfficheur, ProtocoleAfficheur = a.ProtocoleAfficheur ?? "epson",
             AdresseApi = a.AdresseApi, AdresseApiSecours = a.AdresseApiSecours, DelaiServeurInjoignableSecondes = a.DelaiServeurInjoignableSecondes,
-            BasculeAutomatique = a.BasculeAutomatique
+            BasculeAutomatique = a.BasculeAutomatique, DesactiverAccelerationGraphique = a.DesactiverAccelerationGraphique
         };
         basculeAuto = a.BasculeAutomatique ?? true;
         (ecranClient, vitesse) = (a.EcranClient ?? 0, a.VitesseAfficheur ?? 9600);
@@ -245,7 +259,9 @@
         AdresseApi = string.IsNullOrWhiteSpace(v.AdresseApi) ? null : v.AdresseApi.Trim(),
         AdresseApiSecours = string.IsNullOrWhiteSpace(v.AdresseApiSecours) ? null : v.AdresseApiSecours.Trim(),
         DelaiServeurInjoignableSecondes = v.DelaiServeurInjoignableSecondes is { } s ? Math.Clamp(s, 10, 3600) : null,
-        BasculeAutomatique = basculeAuto ? null : false
+        BasculeAutomatique = basculeAuto ? null : false,
+        OngletConnexion = Reglages.Actuelles.OngletConnexion,
+        DesactiverAccelerationGraphique = v.DesactiverAccelerationGraphique
     };
 
     private void Enregistrer()
@@ -258,8 +274,15 @@
         }
         foreach (var (champ, adresse) in new[] { ("adresse_api", v.AdresseApi), ("adresse_api_secours", v.AdresseApiSecours) })
             if (ReglagesPoste.ControlerAdresse(adresse) is { } invalide) { erreur = Api.SignalerChamp(champ, invalide); return; }
+        var graphiqueAvant = Reglages.Actuelles.DesactiverAccelerationGraphique;
         erreur = Reglages.Enregistrer(Saisie());
-        if (erreur is null) { message = "Réglages du poste enregistrés."; Afficheur.Reappliquer(); }
+        if (erreur is null)
+        {
+            message = "Réglages du poste enregistrés.";
+            // Le moteur web ne relit ce réglage qu'à son démarrage
+            if (graphiqueAvant != v.DesactiverAccelerationGraphique) message += " Accélération graphique : pris en compte au prochain démarrage du poste.";
+            Afficheur.Reappliquer();
+        }
         avertissement = ReglagesPoste.AvertirAdresse(v.AdresseApi) ?? ReglagesPoste.AvertirAdresse(v.AdresseApiSecours);
     }
 

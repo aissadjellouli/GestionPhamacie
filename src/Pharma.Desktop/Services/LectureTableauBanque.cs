@@ -26,7 +26,7 @@ public static class LectureTableauBanque
             Title = "Tableau d’amortissement fourni par la banque",
             Filter = "Tableaux d’échéances (Excel, CSV, PDF, images)|*.xlsx;*.csv;*.txt;*.pdf;*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff|Tous les fichiers|*.*"
         };
-        if (dialogue.ShowDialog() != true) return null;
+        if (await Dialogues.ModaleAsync(() => dialogue.ShowDialog()) != true) return null;
         var extension = Path.GetExtension(dialogue.FileName).ToLowerInvariant();
         return new DocumentBanque(Path.GetFileName(dialogue.FileName), await File.ReadAllBytesAsync(dialogue.FileName), extension is ".xlsx" or ".csv" or ".txt");
     }
@@ -35,7 +35,7 @@ public static class LectureTableauBanque
     public static async Task<DocumentBanque?> ChoisirDocumentAsync()
     {
         var dialogue = new OpenFileDialog { Title = "Document à joindre au prêt", Filter = "Documents|*.pdf;*.jpg;*.jpeg;*.png;*.xlsx;*.csv;*.docx|Tous les fichiers|*.*" };
-        if (dialogue.ShowDialog() != true) return null;
+        if (await Dialogues.ModaleAsync(() => dialogue.ShowDialog()) != true) return null;
         return new DocumentBanque(Path.GetFileName(dialogue.FileName), await File.ReadAllBytesAsync(dialogue.FileName), false);
     }
 

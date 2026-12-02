@@ -19,7 +19,7 @@
             </DockPanel>
         </Border>
         <blazor:BlazorWebView x:Name="Vue" Grid.Row="1" HostPage="wwwroot\index.html" Services="{DynamicResource services}"
-                              BlazorWebViewInitialized="SurWebViewInitialisee">
+                              BlazorWebViewInitializing="SurWebViewInitialisation" BlazorWebViewInitialized="SurWebViewInitialisee">
             <blazor:BlazorWebView.RootComponents>
                 <blazor:RootComponent Selector="#app" ComponentType="{x:Type local:Routes}" />
             </blazor:BlazorWebView.RootComponents>

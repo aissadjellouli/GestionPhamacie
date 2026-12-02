@@ -124,7 +124,7 @@ Choisir dès maintenant un PC serveur qui passe en Windows 11 24H2 évite de le 
 - Windows 10, Windows 11 23H2 et avant, Windows Server 2022 et avant : non cités par Microsoft, donc considérés comme non pris en charge **pour le
   chiffrement du lot 9** (pas pour le fonctionnement actuel, voir A02).
 - Listes complétées par Microsoft au fil des mises à jour : **à revérifier avant la mise en service**.
-- Postes : minimum (application du poste et Chifa_Officine) non mesuré **[À VÉRIFIER]**. Un poste sous Windows 10 n'a plus de mises à jour
+- Postes : configuration minimale (Windows, WebView2 135.0.3179.45, écran 1366 × 768, mémoire, pilote graphique) dans configuration-minimale-poste.md (mesure du 2026-12-02) ; Chifa_Officine non mesuré **[À VÉRIFIER]**. Un poste sous Windows 10 n'a plus de mises à jour
   de sécurité depuis octobre 2025 : sujet à traiter à part.
 
 **Plancher matériel de Windows 11** : processeur 64 bits de 2 cœurs à 1 GHz de la liste compatible (Intel Core 8e génération ou plus,

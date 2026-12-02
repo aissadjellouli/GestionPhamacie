@@ -50,7 +50,7 @@ Dans les commandes, les valeurs entre `<` et `>` sont **à remplacer** (exemple 
 ### Matériel et Windows du PC serveur (2026-11-17)
 
 Concerne le **PC serveur** et le **2e serveur** (même configuration : en bascule, il porte toute la charge). Les **postes** ne sont pas
-concernés par le chiffrement ; leur minimum (application du poste et Chifa_Officine) n'est pas mesuré **[À VÉRIFIER]**. Un poste sous
+concernés par le chiffrement ; leur configuration minimale (Windows, WebView2, écran, mémoire, pilote graphique) est dans [configuration-minimale-poste.md](configuration-minimale-poste.md) (mesure du 2026-12-02 ; Chifa_Officine non mesuré **[À VÉRIFIER]**). Un poste sous
 Windows 10 n'a plus de mises à jour de sécurité depuis octobre 2025 : sujet à traiter à part.
 
 **Version minimale de Windows pour le chiffrement résistant au quantique** ([chiffrement-data.md](chiffrement-data.md) § 3 bis). Ce
@@ -505,7 +505,7 @@ Faire ces étapes **sur chaque poste**, une caisse après l'autre.
 
 - [ ] **5.1** Vérifier le navigateur intégré (WebView2). **Où** : chaque poste. **Compte** : administrateur Windows.
   - Il est présent sur Windows 10 et 11 à jour. Vérifier dans Paramètres, Applications, Applications installées : « Microsoft Edge WebView2 Runtime ».
-  - S'il manque, l'installer (installeur gratuit de Microsoft) avant d'ouvrir le poste.
+  - S'il manque, l'installer (installeur gratuit de Microsoft) avant d'ouvrir le poste. Version minimale **135.0.3179.45**, vérifiée à chaque démarrage : voir [configuration-minimale-poste.md](configuration-minimale-poste.md).
   - **Attendu** : l'élément est présent.
 
 - [ ] **5.2** Installer les pilotes des imprimantes de tickets et d'étiquettes, et brancher la douchette. **Où** : chaque poste. **Compte** : administrateur Windows. Les pilotes viennent du fabricant. Imprimer une page de test depuis Windows.
