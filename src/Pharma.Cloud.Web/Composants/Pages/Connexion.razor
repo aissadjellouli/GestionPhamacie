@@ -13,11 +13,12 @@
         <AntiforgeryToken />
         <div class="champ">
             <label for="identifiant" class="requis">Identifiant</label>
-            <input id="identifiant" name="identifiant" autocomplete="username" required maxlength="60" autofocus />
+            @* Saisie gardée (refonte du central, lot 6) : identifiant réaffiché après un refus ; le mot de passe est seul à ressaisir *@
+            <input id="identifiant" name="identifiant" autocomplete="username" required maxlength="60" value="@Identifiant" autofocus="@(Identifiant is null)" />
         </div>
         <div class="champ">
             <label for="mot_de_passe" class="requis">Mot de passe</label>
-            <input id="mot_de_passe" name="mot_de_passe" type="password" autocomplete="current-password" required maxlength="128" />
+            <input id="mot_de_passe" name="mot_de_passe" type="password" autocomplete="current-password" required maxlength="128" autofocus="@(Identifiant is not null)" />
         </div>
         <button class="btn btn-principal" type="submit">Continuer</button>
     </form>
@@ -26,4 +27,9 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+
+    // Seulement après un refus (message affiché) et si la valeur est un identifiant valable ; jamais lu dans l'adresse
+    private string? Identifiant => Erreur is not null && Contexte?.Request.Cookies[Pharma.Cloud.Web.Points.ActionsEcrans.CookieIdentifiant] is { } v
+        && Pharma.Shared.ComptesDistants.IdentifiantValide(Pharma.Shared.ComptesDistants.NormaliserIdentifiant(v)) ? Pharma.Shared.ComptesDistants.NormaliserIdentifiant(v) : null;
 }

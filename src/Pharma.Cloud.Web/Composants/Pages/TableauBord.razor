@@ -24,38 +24,42 @@
                     · journée au fuseau @Texte("fuseau") · totaux seulement, aucun patient ni aucune vente détaillée
                 </p>
             </div>
-            @* Proposition de design n° 5 : un seul bouton d'action visible, les liens secondaires dans « Plus » *@
-            <div class="actions">
-                <a class="btn btn-contour" href="@($"mes-officines/{Id}/reseaux")">Réseaux d'officines</a>
-                <MenuPlus>
-                    <a href="@($"mes-officines/{Id}/referentiels")">Référentiels</a>
-                    <a href="@($"mes-officines/{Id}/journal")">Journal des accès</a>
-                </MenuPlus>
-            </div>
+            @* Refonte du central, lot 4 : plus de liens en haut de page, les rubriques de l'officine sont dans le menu latéral (selon les droits) *@
         </div>
         <Message Erreur="@Erreur" Ok="@Ok" />
-        @* Une seule grille (ventes, stock, synchronisation et contrôle) : deux rangées à 1366 px, aucun défilement *@
-        <div class="tuiles tuiles-compactes" aria-label="Totaux de l'officine">
-            <TuileTableau Lien="@Lien("ca_jour")" Libelle="Chiffre d'affaires du jour" Valeur="@Montant("ca_jour")" Note="ventes validées moins retours" />
-            <TuileTableau Lien="@Lien("ventes_jour")" Libelle="Ventes du jour" Valeur="@Nombre("ventes_jour")" Note="tickets validés" />
-            <TuileTableau Lien="@Lien("ca_mois")" Libelle="Chiffre d'affaires du mois" Valeur="@Montant("ca_mois")" Note="@(Valeur("ventes_mois") is int n ? $"{Tableau.Nombre(n)} ventes, moins les retours" : "ventes validées moins retours")" />
-            <TuileTableau Lien="@Lien("ca_mois_precedent")" Libelle="Mois précédent (entier)" Valeur="@Montant("ca_mois_precedent")" Note="ventes validées moins retours" />
-            <TuileTableau Lien="@Lien("part_chifa_mois")" Libelle="Part Chifa du mois" Valeur="@Montant("part_chifa_mois")" Note="part organisme des ventes Chifa" />
-            <TuileTableau Lien="@Lien("credits_en_cours")" Libelle="Crédits en cours" Valeur="@Montant("credits_en_cours")" Note="somme des soldes des patients" />
-
-            <TuileTableau Lien="@Lien("alertes_stock")" Libelle="Alertes de stock" Valeur="@Nombre("alertes_stock")" Note="ruptures et stocks critiques non traités" Urgent="@Positif("alertes_stock")" />
-            <TuileTableau Lien="@Lien("alertes_peremption")" Libelle="Alertes de péremption" Valeur="@Nombre("alertes_peremption")" Note="péremptions et périmés non traités" Urgent="@Positif("alertes_peremption")" />
-
-            <TuileTableau Lien="@Lien("dernier_contact")" Libelle="Dernier contact" Valeur="@Rubriques.Afficher("dernier_contact", Valeur("dernier_contact"))"
-                          Note="@(Valeur("en_retard") is true ? "en retard : plus de 24 h sans contact" : "à l'heure")" Urgent="@(Valeur("en_retard") is true)" Petite="true" />
-            <TuileTableau Lien="@Lien("dernier_lot")" Libelle="Dernier lot reçu" Valeur="@Nombre("dernier_lot")" Note="n° du lot de l'époque courante" />
-            <TuileTableau Lien="@Lien("chargement_complet")" Libelle="Chargement complet" Valeur="@Rubriques.Afficher("chargement_complet_le", Valeur("chargement_complet_le"))"
-                          Note="@(Valeur("chargement_en_cours") is true ? "un chargement est en cours" : "dernier terminé")" Petite="true" />
-            <TuileTableau Lien="@Lien("anomalies_ouvertes")" Libelle="Anomalies d'intégrité" Valeur="@Nombre("anomalies_ouvertes")" Note="non expliquées par une restauration" Urgent="@Positif("anomalies_ouvertes")" />
-            <TuileTableau Lien="@Lien("ordres_en_attente")" Libelle="Ordres en attente" Valeur="@Nombre("ordres_en_attente")" Note="envoyés, pas encore appliqués" />
-            <TuileTableau Lien="@Lien("lignes_absentes")" Libelle="Lignes absentes" Valeur="@Tableau.Nombre(Absentes("lignes"))"
-                          Note="@(Absentes("tables") is int t && t > 0 ? $"{Tableau.Nombre(t)} table(s), gardées au central" : "gardées au central, jamais effacées")" />
-        </div>
+        @* Refonte du central, lot 4 (maquettes du 2026-12-02) : tuiles groupées (ventes, stock et crédits, liaison technique), sans défilement à 1 366 × 768 *@
+        <section class="groupe-tuiles" aria-label="Ventes">
+            <h2>Ventes</h2>
+            <div class="tuiles tuiles-compactes tuiles-4">
+                <TuileTableau Lien="@Lien("ca_jour")" Libelle="Chiffre d'affaires du jour" Valeur="@Montant("ca_jour")" Note="ventes validées moins retours" />
+                <TuileTableau Lien="@Lien("ventes_jour")" Libelle="Ventes du jour" Valeur="@Nombre("ventes_jour")" Note="tickets validés" />
+                <TuileTableau Lien="@Lien("ca_mois")" Libelle="Chiffre d'affaires du mois" Valeur="@Montant("ca_mois")" Note="@(Valeur("ventes_mois") is int n ? $"{Tableau.Nombre(n)} ventes, moins les retours" : "ventes validées moins retours")" />
+                <TuileTableau Lien="@Lien("part_chifa_mois")" Libelle="Part Chifa du mois" Valeur="@Montant("part_chifa_mois")" Note="part organisme des ventes Chifa" />
+            </div>
+        </section>
+        <section class="groupe-tuiles" aria-label="Stock et crédits">
+            <h2>Stock et crédits</h2>
+            <div class="tuiles tuiles-compactes tuiles-4">
+                <TuileTableau Lien="@Lien("alertes_stock")" Libelle="Alertes de stock" Valeur="@Nombre("alertes_stock")" Note="ruptures et stocks critiques non traités" Urgent="@Positif("alertes_stock")" />
+                <TuileTableau Lien="@Lien("alertes_peremption")" Libelle="Alertes de péremption" Valeur="@Nombre("alertes_peremption")" Note="péremptions et périmés non traités" Urgent="@Positif("alertes_peremption")" />
+                <TuileTableau Lien="@Lien("credits_en_cours")" Libelle="Crédits en cours" Valeur="@Montant("credits_en_cours")" Note="somme des soldes des patients" />
+                <TuileTableau Lien="@Lien("ca_mois_precedent")" Libelle="Mois précédent (entier)" Valeur="@Montant("ca_mois_precedent")" Note="ventes validées moins retours" />
+            </div>
+        </section>
+        <section class="groupe-tuiles" aria-label="Liaison technique">
+            <h2>Liaison technique</h2>
+            <div class="tuiles tuiles-compactes tuiles-6">
+                <TuileTableau Lien="@Lien("dernier_contact")" Libelle="Dernier contact" Valeur="@Rubriques.Afficher("dernier_contact", Valeur("dernier_contact"))"
+                              Note="@(Valeur("en_retard") is true ? "en retard : plus de 24 h sans contact" : "à l'heure")" Urgent="@(Valeur("en_retard") is true)" Petite="true" />
+                <TuileTableau Lien="@Lien("dernier_lot")" Libelle="Dernier lot" Valeur="@Nombre("dernier_lot")" Note="n° du lot de l'époque courante" />
+                <TuileTableau Lien="@Lien("chargement_complet")" Libelle="Chargement" Valeur="@Rubriques.Afficher("chargement_complet_le", Valeur("chargement_complet_le"))"
+                              Note="@(Valeur("chargement_en_cours") is true ? "un chargement est en cours" : "dernier terminé")" Petite="true" />
+                <TuileTableau Lien="@Lien("anomalies_ouvertes")" Libelle="Anomalies" Valeur="@Nombre("anomalies_ouvertes")" Note="non expliquées par une restauration" Urgent="@Positif("anomalies_ouvertes")" />
+                <TuileTableau Lien="@Lien("ordres_en_attente")" Libelle="Ordres" Valeur="@Nombre("ordres_en_attente")" Note="envoyés, pas encore appliqués" />
+                <TuileTableau Lien="@Lien("lignes_absentes")" Libelle="Lignes absentes" Valeur="@Tableau.Nombre(Absentes("lignes"))"
+                              Note="@(Absentes("tables") is int t && t > 0 ? $"{Tableau.Nombre(t)} table(s), gardées au central" : "gardées au central, jamais effacées")" />
+            </div>
+        </section>
         <p class="pied-page">
             « Non disponible » : la donnée n'est pas montée au serveur central (aucun chargement complet terminé, table ou colonne non envoyée) ;
             rien n'est estimé. Les totaux sont ceux des données reçues : une vente faite depuis le dernier contact n'y figure pas encore.

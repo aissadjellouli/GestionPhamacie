@@ -1,4 +1,5 @@
 @page "/officines/{Id:guid}/nouveau-code"
+@inject SaisiesGardees Saisies
 
 <PageTitle>Nouveau code d'activation · écrans du central</PageTitle>
 
@@ -6,7 +7,7 @@
                   Explication="Code à usage unique, valable 24 heures, affiché une seule fois. Les codes précédents restent valables jusqu'à leur échéance."
                   Etape2="Code d'activation" Action="@($"actions/officines/{Id}/nouveau-code")" Retour="@($"/officines/{Id}/nouveau-code?serveur={Serveur}")"
                   Annuler="@($"officines/{Id}?rubrique=codes")" ConfirmationLibelle="Nom de l'officine, tel qu'affiché dans sa fiche"
-                  Bouton="Créer le code" Erreur="@Erreur" Ok="@Ok">
+                  Bouton="Créer le code" Erreur="@Erreur" Ok="@Ok" Formulaire="officine-nouveau-code" Saisie="@Saisie">
     <input type="hidden" name="serveur" value="@Serveur" />
 </FormulaireAction>
 
@@ -15,6 +16,9 @@
     [SupplyParameterFromQuery(Name = "serveur")] private string? ServeurDemande { get; set; }
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    private SaisieLue Saisie => Saisies.Lire(Sref, Contexte);
 
     private string Serveur => ServeurDemande == "second" ? "second" : "principal";
 }

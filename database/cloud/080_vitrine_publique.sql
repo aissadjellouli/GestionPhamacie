@@ -929,6 +929,13 @@ BEGIN
 END $$;
 
 -- Journal des envois, paginé (empreinte abrégée à 12 caractères ; le dernier essai donne le résultat, le code HTTP et la durée)
+-- Garde de rejeu (2026-12-02, refonte des écrans du central) : définition remplacée par le script 089 (listes filtrées) ; rejouer ce
+-- script après le 089 ne la ramène pas en arrière (marqueur : fonction cloud_ecran_vitrine_envois_filtre, posée par 089).
+DO $rejeu$ BEGIN
+    IF to_regprocedure('public.cloud_ecran_vitrine_envois_filtre(text,text,date,date,integer,integer)') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_ecran_vitrine_envois : définition plus récente (script 089) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_vitrine_envois(p_empreinte_jeton text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, numero bigint, genere_le timestamptz, empreinte_abregee text, etat text, nb_officines integer, nb_gardes integer, octets bigint,
                resultat text, code_http integer, duree_ms integer, essais bigint)
@@ -944,6 +951,9 @@ BEGIN
         LEFT JOIN LATERAL (SELECT s.resultat, s.code_http, s.duree_ms FROM vitrine_envoi_essai s WHERE s.numero = e.numero ORDER BY s.le DESC, s.id DESC LIMIT 1) d ON true
         ORDER BY e.numero DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 15. Droits : rien pour PUBLIC ; l'API des postes n'exécute que ses fonctions, les écrans les leurs ----
 REVOKE ALL ON FUNCTION cloud_vitrine_charte_ajout_seul(), cloud_vitrine_ferie_garde(), cloud_vitrine_exclusion_garde(), cloud_vitrine_envoi_garde(),

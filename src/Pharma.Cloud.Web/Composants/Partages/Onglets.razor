@@ -1,0 +1,16 @@
+@* Refonte du central, lot 3 (2026-12-02) : onglets d'un écran en pastilles (charte : .puce), jamais en boutons .btn.
+   Liens simples (rendu statique) ; l'onglet de la page courante porte aria-current="page". *@
+<nav class="onglets" aria-label="@Libelle">
+    @foreach (var o in Elements)
+    {
+        <a class="puce" href="@o.Adresse" aria-current="@(o.Actif ? "page" : null)">@o.Libelle</a>
+    }
+</nav>
+
+@code {
+    /// <summary>Un onglet : libellé, adresse, et s'il est celui de la page.</summary>
+    public sealed record Onglet(string Libelle, string Adresse, bool Actif);
+
+    [Parameter, EditorRequired] public string Libelle { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<Onglet> Elements { get; set; } = [];
+}

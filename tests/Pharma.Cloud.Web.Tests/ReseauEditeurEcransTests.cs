@@ -56,8 +56,9 @@ public class ReseauEditeurEcransTests
             Assert.Equal(Regex.Matches(texte, "<form method=\"post\"").Count, Regex.Matches(texte, "<AntiforgeryToken />").Count);
             Assert.Contains("<ChampCode ", texte);   // champ « code » et bouton « Envoyer un code » (design n° 6)
         }
-        var menu = File.ReadAllText(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants", "Mise", "MiseEnPage.razor"));
-        Assert.Contains("href=\"noms-refuses\"", menu);
-        Assert.Contains("href=\"reference-referentiels\"", menu);
+        // Refonte du central (lot 2) : écrans proposés par le menu latéral du domaine « Réseaux » de l'éditeur
+        var reseaux = Pharma.Cloud.Web.Donnees.Navigation.Editeur.Single(d => d.Cle == "reseaux").Rubriques.Select(r => r.Adresse);
+        Assert.Contains("noms-refuses", reseaux);
+        Assert.Contains("reference-referentiels", reseaux);
     }
 }

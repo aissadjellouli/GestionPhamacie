@@ -10,28 +10,23 @@
         </div>
     </div>
     <Message Erreur="@Erreur" Ok="@Ok" />
-    @* Étape 1 sur une ligne (2026-12-01, écrans sans défilement à 1 366 × 768) : titre et bouton du code côte à côte *@
-    <section class="panneau panneau-etape-code" aria-labelledby="t-etape-1">
-        <h2 id="t-etape-1">1. Code de confirmation</h2>
-        <DemandeCode Action="editeur" Retour="@Retour" />
-    </section>
     <section class="panneau" aria-labelledby="t-etape-2">
-        <h2 id="t-etape-2">2. @Etape2</h2>
+        <h2 id="t-etape-2">@Etape2</h2>
         <form method="post" action="@Action" class="formulaire-action">
             <AntiforgeryToken />
+            <SoumissionParDefaut />
+            @* Saisie gardée (refonte du central, lot 6) : après un refus, motif et champs de la page reviennent du serveur ; jamais la confirmation ni le code *@
             @ChildContent
             <div class="champ">
                 <label for="motif" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
-                <ZoneTexte Id="motif" Nom="motif" Min="5" Max="300" Requis="true" />
+                <ZoneTexte Id="motif" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(Formulaire, "motif")" />
             </div>
             <div class="champ">
                 <label for="confirmation" class="requis">@ConfirmationLibelle</label>
                 <input id="confirmation" name="confirmation" required maxlength="200" autocomplete="off" />
             </div>
-            <div class="champ">
-                <label for="code" class="requis">Code de confirmation reçu</label>
-                <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-            </div>
+            @* Refonte du central (reste) : un seul composant pour le code, champ et bouton « Envoyer un code » dans le formulaire *@
+            <ChampCode Action="editeur" Id="code" Formulaire="@Formulaire" Retour="@Retour" Saisie="@Saisie" />
             <div class="actions">
                 <button type="submit" class="btn @(Danger ? "btn-danger" : "btn-principal")">@Bouton</button>
             </div>
@@ -52,4 +47,7 @@
     [Parameter] public string? Erreur { get; set; }
     [Parameter] public string? Ok { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Identifiant de la saisie gardée et du code (refonte du central) : minuscules, chiffres, tirets.</summary>
+    [Parameter, EditorRequired] public string Formulaire { get; set; } = "";
+    [Parameter] public SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
 }

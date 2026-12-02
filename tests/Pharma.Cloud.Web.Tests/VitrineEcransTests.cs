@@ -64,11 +64,9 @@ public class VitrineEcransTests
     [Fact]
     public void Menu_de_l_editeur_porte_tracodex_qarib_et_pas_celui_du_titulaire()
     {
-        var mise = File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Composants", "Mise", "MiseEnPage.razor"));
-        var editeur = mise[mise.IndexOf("Navigation des écrans du central", StringComparison.Ordinal)..mise.IndexOf("Navigation des écrans du titulaire", StringComparison.Ordinal)];
-        Assert.Contains("href=\"vitrine\"", editeur);
-        Assert.Contains(">Tracodex Qarib</a>", editeur);
-        Assert.DoesNotContain("href=\"vitrine\"", mise[mise.IndexOf("Navigation des écrans du titulaire", StringComparison.Ordinal)..]);
+        // Refonte du central (lot 2) : domaines de l'en-tête lus dans Donnees/Navigation.cs
+        Assert.Contains(Pharma.Cloud.Web.Donnees.Navigation.Editeur, d => d.Adresse == "vitrine" && d.Libelle == "Tracodex Qarib");
+        Assert.DoesNotContain(Pharma.Cloud.Web.Donnees.Navigation.Titulaire, d => d.Chemins.Any(c => c.StartsWith("vitrine", StringComparison.Ordinal)));
     }
 
     // ------------------------------------------------------------------ interrupteur coupé par défaut, trois conditions, code exigé
@@ -218,7 +216,9 @@ public class VitrineEcransTests
         Assert.Single(Regex.Matches(officines, "<select "));
         Assert.Contains("name=\"wilaya\"", officines);
         Assert.Contains("name=\"nom\"", officines);
-        Assert.DoesNotContain("<select", Page("VitrineExclusions") + Page("VitrineFeries") + Page("VitrineEnvois") + Page("VitrineSeuils"));
+        Assert.DoesNotContain("<select", Page("VitrineExclusions") + Page("VitrineFeries") + Page("VitrineSeuils"));
+        // Script central 089 : envois filtrés par résultat du dernier essai (quatre valeurs bornées), la période en champs de date
+        Assert.Single(Regex.Matches(Page("VitrineEnvois"), "<select "));
         // Tailles de page de l'écran dans les bornes de la base (10 à 100)
         foreach (var nom in new[] { "VitrineOfficines", "VitrineExclusions", "VitrineFeries" })
             Assert.Matches(@"const int Taille = (1\d|[2-9]\d|100);", Page(nom));
@@ -248,9 +248,9 @@ public class VitrineEcransTests
             if (chemin != "/gardes") Assert.Equal("/acces-refuse", ControleAcces.Redirection(chemin, S("titulaire")));
             Assert.False(string.IsNullOrWhiteSpace(m.Groups[2].Value));
         }
-        // Les écrans de détail reviennent à l'accueil
-        foreach (var nom in new[] { "VitrineOfficines", "VitrineExclusions", "VitrineChartes", "VitrineFeries", "VitrineEnvois", "VitrineCles", "VitrineSeuils", "VitrineDiffusion", "VitrineMentions" })
-            Assert.Contains("href=\"vitrine\"", Page(nom));
+        // Les écrans de détail reviennent à l'accueil par le fil d'Ariane (refonte du central, lot 2 : plus de bouton « Tracodex Qarib »)
+        foreach (var ecran in new[] { "officines", "exclusions", "chartes", "feries", "envois", "cles", "seuils", "diffusion", "mentions" })
+            Assert.Equal("vitrine", Pharma.Cloud.Web.Donnees.Navigation.FilEditeur("vitrine/" + ecran)[0].Adresse);
     }
 
     // ------------------------------------------------------------------ libellés et règles pures
@@ -348,7 +348,7 @@ public class VitrineEcransTests
         var depot = File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Donnees", "DepotEcrans.cs"));
         var appels = Regex.Matches(depot, @"cloud_ecran_vitrine_[a-z_]+").Select(m => m.Value).Distinct().Order().ToList();
         Assert.Equal(19, appels.Count);   // la publication d'une version de charte n'est pas encore proposée à l'écran ; 2 fonctions de la diffusion (script 084), 2 des mentions légales (script 085) et l'alerte de publication (script 088)
-        var sql = Sql("080_vitrine_publique.sql") + Sql("083_vitrine_ecrans_exclusions_cles.sql") + Sql("084_vitrine_diffusion.sql") + Sql("085_vitrine_mentions.sql") + Sql("088_vitrine_alerte_cle_secours.sql");
+        var sql = Sql("080_vitrine_publique.sql") + Sql("083_vitrine_ecrans_exclusions_cles.sql") + Sql("084_vitrine_diffusion.sql") + Sql("085_vitrine_mentions.sql") + Sql("088_vitrine_alerte_cle_secours.sql") + Sql("089_filtres_listes_ecrans.sql");
         foreach (var f in appels)
         {
             Assert.Matches(@"FUNCTION " + f + @"\(", sql);

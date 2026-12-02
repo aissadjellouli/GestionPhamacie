@@ -292,6 +292,13 @@ BEGIN
 END $$;
 
 -- Mon journal des accès (compte de la session ; libellé de l'officine pour la lecture)
+-- Garde de rejeu (2026-12-02, refonte des écrans du central) : définition remplacée par le script 089 (listes filtrées) ; rejouer ce
+-- script après le 089 ne la ramène pas en arrière (marqueur : fonction cloud_ecran_mon_journal_filtre, posée par 089).
+DO $rejeu$ BEGIN
+    IF to_regprocedure('public.cloud_ecran_mon_journal_filtre(text,date,date,text,integer,integer)') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_ecran_mon_journal : définition plus récente (script 089) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_mon_journal(p_empreinte_jeton text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id bigint, le timestamptz, evenement text, resultat text, objet text, officine_id uuid, officine text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -302,6 +309,9 @@ BEGIN
                  FROM journal_acces_distant j LEFT JOIN officine o ON o.id = j.officine_id
                  WHERE j.compte_id = v.compte_id ORDER BY j.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---------------------------------------------------------------------
 -- Actions de l'éditeur. Statuts communs : ok, motif, confirmation, serveur, libelle, partie, inconnu, puis ceux du code

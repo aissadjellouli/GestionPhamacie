@@ -10,8 +10,32 @@
             <p class="sous-titre">Chaque connexion, code, ouverture d'officine et action de votre compte, du plus récent au plus ancien. Ajout seul, chaîné.</p>
         </div>
     </div>
-    <TableauEcran Table="@Table" Vide="Aucun accès noté." />
-    <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="mon-journal" />
+    @* Script central 089 (refonte du central) : filtres par période (heure d'Algérie) et par résultat ; la pagination les garde *@
+    <form method="get" action="mon-journal" class="filtres-liste" role="search">
+        <div class="champ">
+            <label for="du">Du</label>
+            <input id="du" name="du" type="date" value="@Filtre.Du?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+        </div>
+        <div class="champ">
+            <label for="au">Au</label>
+            <input id="au" name="au" type="date" value="@Filtre.Au?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+        </div>
+        <div class="champ">
+            <label for="resultat">Résultat</label>
+            <select id="resultat" name="resultat">
+                <option value="" selected="@(Filtre.Resultat is null)">Tous</option>
+                <option value="ok" selected="@(Filtre.Resultat == "ok")">Réussi</option>
+                <option value="refus" selected="@(Filtre.Resultat == "refus")">Refusé</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-contour">Filtrer</button>
+        @if (Filtre.Adresse().Length > 0)
+        {
+            <a class="btn btn-contour" href="mon-journal">Effacer les filtres</a>
+        }
+    </form>
+    <TableauEcran Table="@Table" Vide="@(Filtre.Adresse().Length > 0 ? "Aucun accès pour ces filtres." : "Aucun accès noté.")" />
+    <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("mon-journal" + (Filtre.Adresse() is { Length: > 0 } f ? "?" + f : ""))" />
 </div>
 
 @code {
@@ -19,6 +43,11 @@
 
     [CascadingParameter] private HttpContext? Contexte { get; set; }
     [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "du")] private string? Du { get; set; }
+    [SupplyParameterFromQuery(Name = "au")] private string? Au { get; set; }
+    [SupplyParameterFromQuery(Name = "resultat")] private string? Resultat { get; set; }
+
+    private FiltreListe Filtre => new(Resultat: FiltreListe.Parmi(Resultat, "ok", "refus"), Du: FiltreListe.Jour(Du), Au: FiltreListe.Jour(Au));
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
     private int PageCourante => Math.Clamp(Numero ?? 1, 1, 100_000);
@@ -26,6 +55,6 @@
     protected override async Task OnInitializedAsync()
     {
         if (Contexte?.EmpreinteJeton() is { } jeton)
-            Table = await Depot.MonJournalAsync(jeton, PageCourante, Taille, Contexte.RequestAborted);
+            Table = await Depot.MonJournalAsync(jeton, PageCourante, Taille, Contexte.RequestAborted, Filtre);
     }
 }

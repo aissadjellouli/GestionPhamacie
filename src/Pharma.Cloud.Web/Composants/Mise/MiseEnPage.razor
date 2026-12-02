@@ -14,28 +14,15 @@
                 <span class="marque-poste">Écrans du central@(Session is { Editeur: true } ? " · éditeur" : Session is { Titulaire: true } ? " · titulaire" : "")</span>
             </div>
         </a>
-        @if (Ouverte && Session!.Editeur)
+        @* Refonte du central, lot 2 (2026-12-02) : cinq domaines pour chaque rôle (Donnees/Navigation.cs) ; l'éditeur en avait neuf,
+           l'en-tête débordait à 1 280 px. Les écrans d'un domaine sont dans le menu latéral, sous le fil d'Ariane. *@
+        @if (Ouverte && (Session!.Editeur || Session.Titulaire))
         {
-            <nav class="nav" aria-label="Navigation des écrans du central">
-                <a href="officines" class="@Actif("officines")" aria-current="@Courant("officines")">Officines</a>
-                <a href="envoi-codes" class="@Actif("envoi-codes")" aria-current="@Courant("envoi-codes")">Envoi des codes</a>
-                <a href="comptes" class="@Actif("comptes")" aria-current="@Courant("comptes")">Comptes</a>
-                <a href="noms-refuses" class="@Actif("noms-refuses")" aria-current="@Courant("noms-refuses")">Noms refusés</a>
-                <a href="reference-referentiels" class="@Actif("reference-referentiels")" aria-current="@Courant("reference-referentiels")">Référentiels</a>
-                <a href="recherche-reseaux" class="@Actif("recherche-reseaux")" aria-current="@Courant("recherche-reseaux")">Recherche réseaux</a>
-                <a href="dossiers-reseau" class="@Actif("dossiers-reseau")" aria-current="@Courant("dossiers-reseau")">Dossiers réseau</a>
-                @* Scripts centraux 080 et 083 (lot C3) : Tracodex Qarib, annuaire public ; ses écrans sont sous « vitrine/ » *@
-                <a href="vitrine" class="@Actif("vitrine")" aria-current="@Courant("vitrine")">Tracodex Qarib</a>
-                <a href="mon-journal" class="@Actif("mon-journal")" aria-current="@Courant("mon-journal")">Mon journal des accès</a>
-            </nav>
-        }
-        else if (Ouverte && Session!.Titulaire)
-        {
-            <nav class="nav" aria-label="Navigation des écrans du titulaire">
-                <a href="mes-officines" class="@Actif("mes-officines")" aria-current="@Courant("mes-officines")">Mes officines</a>
-                <a href="reseaux" class="@Actif("reseaux")" aria-current="@Courant("reseaux")">Réseaux</a>
-                <a href="rattacher" class="@Actif("rattacher")" aria-current="@Courant("rattacher")">Rattacher une officine</a>
-                <a href="mon-journal" class="@Actif("mon-journal")" aria-current="@Courant("mon-journal")">Mon journal des accès</a>
+            <nav class="nav" aria-label="@(Session.Editeur ? "Navigation des écrans du central" : "Navigation des écrans du titulaire")">
+                @foreach (var d in Domaines)
+                {
+                    <a href="@d.Adresse" class="@(d == DomaineCourant ? "active" : null)" aria-current="@(d == DomaineCourant ? "page" : null)">@d.Libelle</a>
+                }
             </nav>
         }
         @if (Session is not null)
@@ -86,7 +73,7 @@
 }
 @* Proposition de design n° 4 : fil d'Ariane sous la barre (titulaire), onglet du menu juste ; il remplace les boutons de retour
    « Mes officines » et « Tableau de bord » des pages d'une officine *@
-@if (Ouverte && Session!.Titulaire && Miettes.Count > 0)
+@if (Ouverte && Miettes.Count > 0)
 {
     <nav class="fil-ariane" aria-label="Fil d'Ariane">
         <ol>
@@ -106,9 +93,44 @@
         </ol>
     </nav>
 }
-<main>
-    @Body
-</main>
+@if (Ouverte && Navigation.MenuLateral(DomaineCourant, Chemin))
+{
+    <div class="cadre-domaine">
+        <nav class="nav-laterale nav-domaine" aria-label="@($"Écrans : {DomaineCourant!.Libelle}")">
+            @foreach (var r in DomaineCourant.Rubriques)
+            {
+                var actif = string.Equals(r.Adresse, Chemin.Length == 0 ? "officines" : Chemin, StringComparison.OrdinalIgnoreCase);
+                <a href="@r.Adresse" class="@(actif ? "active" : null)" aria-current="@(actif ? "page" : null)">@r.Libelle</a>
+            }
+        </nav>
+        <main>
+            @Body
+        </main>
+    </div>
+}
+else if (Ouverte && RubriquesOfficine.Count > 0)
+{
+    <div class="cadre-domaine">
+        <nav class="nav-laterale nav-domaine" aria-label="Rubriques de l'officine">
+            <span class="nav-groupe-titre">@Info!.Nom</span>
+            @foreach (var r in RubriquesOfficine)
+            {
+                <a href="@r.Adresse" class="@(RubriqueActive(r) ? "active" : null)" aria-current="@(RubriqueActive(r) ? "page" : null)">@r.Libelle</a>
+            }
+            @* « Retirer » : action destructive, isolée en bas du menu (zone danger) *@
+            <a href="@($"mes-officines/{OfficineId:D}/retirer")" class="@("rubrique-danger" + (Chemin.EndsWith("/retirer", StringComparison.OrdinalIgnoreCase) ? " active" : ""))">Retirer l'officine</a>
+        </nav>
+        <main>
+            @Body
+        </main>
+    </div>
+}
+else
+{
+    <main>
+        @Body
+    </main>
+}
 
 @code {
     [CascadingParameter] private HttpContext? Contexte { get; set; }
@@ -122,30 +144,40 @@
 
     private IReadOnlyList<Miette> Miettes { get; set; } = [];
 
+    private IReadOnlyList<Domaine> Domaines => Session is { Editeur: true } ? Navigation.Editeur : Navigation.Titulaire;
+    private Domaine? DomaineCourant => Session is { Editeur: true } ? Navigation.DomaineEditeur(Chemin) : Navigation.DomaineTitulaire(Chemin);
+
     protected override async Task OnInitializedAsync()
     {
+        if (Ouverte && Session!.Editeur) { Miettes = Navigation.FilEditeur(Chemin); return; }
         if (!Ouverte || !Session!.Titulaire || Contexte?.EmpreinteJeton() is not { } jeton) return;
-        string? nom = null;
         if (FilAriane.Officine(Chemin) is { } officine)
         {
-            // Nom lu en base (rattachement du compte), gardé 5 minutes en mémoire : jamais lu dans l'adresse
-            nom = await Noms.ObtenirAsync(Session.Id, officine, async ct =>
+            OfficineId = officine;
+            // Nom et droits lus en base (rattachement du compte), gardés 5 minutes en mémoire : jamais lus dans l'adresse
+            Info = await Noms.ObtenirInfoAsync(Session.Id, officine, async ct =>
             {
                 var t = await Depot.TitulaireOfficinesAsync(jeton, ct);
-                return (IReadOnlyDictionary<Guid, string>)t.Lignes.Where(l => t.Valeur(l, "id") is Guid && t.Valeur(l, "libelle") is string)
-                    .ToDictionary(l => (Guid)t.Valeur(l, "id")!, l => (string)t.Valeur(l, "libelle")!);
+                return (IReadOnlyDictionary<Guid, InfoOfficine>)t.Lignes.Where(l => t.Valeur(l, "id") is Guid && t.Valeur(l, "libelle") is string)
+                    .ToDictionary(l => (Guid)t.Valeur(l, "id")!, l => new InfoOfficine((string)t.Valeur(l, "libelle")!, t.Valeur(l, "droits") as string ?? ""));
             }, Contexte.RequestAborted);
         }
-        Miettes = FilAriane.Construire(Chemin, nom);
+        Miettes = FilAriane.Construire(Chemin, Info?.Nom);
     }
 
-    // Titulaire : « Mes officines » et « Réseaux » se distinguent par la page (les pages réseaux d'une officine relèvent de « Réseaux »)
-    private bool EstActif(string ecran) => Session is { Titulaire: true } && ecran is "mes-officines" or "reseaux"
-        ? FilAriane.Onglet(Chemin) == ecran
-        : EstActifParChemin(ecran);
+    // Refonte du central, lot 4 : rubriques d'une officine du titulaire, selon les droits du compte (un écran sans droit n'est pas proposé)
+    private Guid? OfficineId { get; set; }
+    private InfoOfficine? Info { get; set; }
+    private IReadOnlyList<EcranDomaine> RubriquesOfficine => OfficineId is not { } id || Info is null ? [] :
+    [
+        new("Tableau de bord", $"mes-officines/{id:D}"),
+        .. Info.A("ordres") ? [new EcranDomaine("Réseaux d'officines", $"mes-officines/{id:D}/reseaux")] : Array.Empty<EcranDomaine>(),
+        .. Info.A("reseaux") ? [new EcranDomaine("Pharmacies de garde", $"mes-officines/{id:D}/gardes")] : Array.Empty<EcranDomaine>(),
+        .. Info.A("ordres") ? [new EcranDomaine("Référentiels", $"mes-officines/{id:D}/referentiels"), new EcranDomaine("Ordres à distance", $"mes-officines/{id:D}/ordres")] : Array.Empty<EcranDomaine>(),
+        .. Info.A("journal_acces") ? [new EcranDomaine("Journal des accès", $"mes-officines/{id:D}/journal")] : Array.Empty<EcranDomaine>(),
+    ];
+    // Rubrique active : la page, ou sa page de rattachement (charte, entraide et votes relèvent des réseaux)
+    private bool RubriqueActive(EcranDomaine r) => string.Equals(r.Adresse, Chemin, StringComparison.OrdinalIgnoreCase)
+        || (r.Adresse.EndsWith("/reseaux", StringComparison.Ordinal) && Chemin.Split('/') is [_, _, "charte" or "entraide" or "entraide-liste" or "entraide-votes"]);
 
-    // Script central 060 : la page des fautes graves relève de l'onglet « Dossiers réseau » (aucune place pour un huitième onglet)
-    private bool EstActifParChemin(string ecran) => (ecran == "dossiers-reseau" && Chemin == "fautes-reseau") || (ecran == "officines" && Chemin == "gardes") || Chemin == ecran || Chemin.StartsWith(ecran + "/", StringComparison.Ordinal) || (ecran == Accueil && Chemin == "");
-    private string? Actif(string ecran) => EstActif(ecran) ? "active" : null;
-    private string? Courant(string ecran) => EstActif(ecran) ? "page" : null;
 }

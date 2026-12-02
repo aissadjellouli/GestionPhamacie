@@ -46,7 +46,7 @@ public static class FilAriane
     {
         var morceaux = Morceaux(chemin);
         var mes = new Miette("Mes officines", "mes-officines");
-        if (morceaux.Length == 1 && Egal(morceaux[0], "reseaux")) return [mes, new("Réseaux", null)];
+        // Refonte du central (lot 2) : « Réseaux » est un domaine de l'en-tête, son écran d'arrivée ne porte pas de fil
         if (Officine(morceaux) is not { } id) return [];
         var officine = new Miette(string.IsNullOrWhiteSpace(nomOfficine) ? "Cette officine" : nomOfficine.Trim(), $"mes-officines/{id:D}");
         if (morceaux.Length == 2) return [mes, officine with { Adresse = null }];
@@ -84,12 +84,18 @@ public sealed class NomsOfficines(TimeProvider horloge)
     private static readonly TimeSpan DelaiRelecture = TimeSpan.FromSeconds(30);
     private const int Plafond = 500;
 
-    private sealed record Entree(IReadOnlyDictionary<Guid, string> Noms, DateTimeOffset Charge);
+    private sealed record Entree(IReadOnlyDictionary<Guid, InfoOfficine> Noms, DateTimeOffset Charge);
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Entree> parSession = new();
 
     /// <summary>Nom de l'officine pour la session ; la liste est relue (une fois par 30 secondes au plus) si l'officine y manque.</summary>
-    public async Task<string?> ObtenirAsync(long session, Guid officine, Func<CancellationToken, Task<IReadOnlyDictionary<Guid, string>>> charger, CancellationToken ct)
+    public async Task<string?> ObtenirAsync(long session, Guid officine, Func<CancellationToken, Task<IReadOnlyDictionary<Guid, string>>> charger, CancellationToken ct) =>
+        (await ObtenirInfoAsync(session, officine,
+            async c => (IReadOnlyDictionary<Guid, InfoOfficine>)(await charger(c)).ToDictionary(x => x.Key, x => new InfoOfficine(x.Value, "")), ct))?.Nom;
+
+    /// <summary>Refonte du central (lot 4) : nom ET droits du compte sur l'officine (menu des rubriques de l'officine selon les droits),
+    /// même mémoire de 5 minutes : la liste n'est pas relue (ni notée au journal) à chaque page.</summary>
+    public async Task<InfoOfficine?> ObtenirInfoAsync(long session, Guid officine, Func<CancellationToken, Task<IReadOnlyDictionary<Guid, InfoOfficine>>> charger, CancellationToken ct)
     {
         var maintenant = horloge.GetUtcNow();
         if (parSession.TryGetValue(session, out var e) && maintenant - e.Charge < Duree)
@@ -107,4 +113,10 @@ public sealed class NomsOfficines(TimeProvider horloge)
 
     /// <summary>Oublie les noms de la session (fin de session).</summary>
     public void Oublier(long session) => parSession.TryRemove(session, out _);
+}
+
+/// <summary>Nom de l'officine et droits du compte sur elle (« consulter,journal_acces,ordres,reseaux »), lus en base.</summary>
+public sealed record InfoOfficine(string Nom, string Droits)
+{
+    public bool A(string droit) => Droits.Split(',').Contains(droit, StringComparer.Ordinal);
 }

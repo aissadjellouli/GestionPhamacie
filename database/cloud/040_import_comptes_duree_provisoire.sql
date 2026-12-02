@@ -308,6 +308,13 @@ END $$;
 
 -- Comptes vus par l'éditeur : colonnes de cloud_ecran_facteur_comptes (037 ; contact MASQUÉ) et état du mot de passe : NULL (choisi),
 -- provisoire (avec son échéance) ou provisoire_expire. Page de 10 à 100.
+-- Garde de rejeu (2026-12-02, refonte des écrans du central) : définition remplacée par le script 089 (listes filtrées) ; rejouer ce
+-- script après le 089 ne la ramène pas en arrière (marqueur : fonction cloud_ecran_comptes_liste_filtre, posée par 089).
+DO $rejeu$ BEGIN
+    IF to_regprocedure('public.cloud_ecran_comptes_liste_filtre(text,text,text,text,integer,integer)') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_ecran_comptes_liste : définition plus récente (script 089) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_comptes_liste(p_empreinte_jeton text, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id uuid, identifiant text, role text, actif boolean, email_masque text, telephone_masque text,
                derniere_connexion_le timestamptz, mot_de_passe_etat text, provisoire_expire_le timestamptz)
@@ -326,6 +333,9 @@ BEGIN
                         CASE WHEN c.mot_de_passe_provisoire THEN cloud_compte_provisoire_echeance(c.mot_de_passe_change_le, c.cree_le) END
                  FROM compte_distant c ORDER BY c.role, c.identifiant OFFSET (v_page - 1) * v_taille LIMIT v_taille;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- Résultat de l'envoi de l'identifiant (e-mail, evenement identifiant_envoi) ou du mot de passe provisoire (SMS, evenement
 -- provisoire_envoi) d'un compte, au journal des accès du compte (liste fermée canal:résultat ; jamais l'adresse, le numéro, ni le mot

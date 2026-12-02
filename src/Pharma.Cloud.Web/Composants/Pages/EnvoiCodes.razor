@@ -1,6 +1,7 @@
 @page "/envoi-codes"
 @inject DepotEcrans Depot
 @inject Pharma.Cloud.Web.Codes.ChoixEnvoiCodes Choix
+@inject SaisiesGardees Saisies
 
 @* Lot S7.6 (script central 037) : réglage de l'envoi des codes de second facteur, administration du site, ÉDITEUR seulement.
    Le mot de passe SMTP n'est jamais réaffiché (champ toujours vide : vide = inchangé) ; enregistrer exige un code de confirmation.
@@ -8,66 +9,111 @@
    inactivité par rôle (5 à 60 min ; éditeur 15, titulaire 30 par défaut), chacune avec un code de confirmation. *@
 <PageTitle>Envoi des codes · écrans du central</PageTitle>
 
+
 <div class="page page-serree">
     <div class="titre-page">
         <div>
             <h1>Envoi des codes</h1>
-            <p class="sous-titre">Canal et serveur d'e-mail des codes de second facteur (connexion et actions sensibles) des écrans du central.</p>
-        </div>
-        <div class="actions">
-            <a class="btn btn-contour" href="comptes">Contacts des comptes</a>
+            <p class="sous-titre">@SousTitre</p>
         </div>
     </div>
+    @* Refonte du central, lot 5 (2026-12-02) : l'écran est découpé en trois rubriques (pastilles), une seule visible à la fois ;
+       un seul code de confirmation par rubrique. La rubrique vient de l'adresse, ou du message rendu par l'action (duree_…, inactivite_…). *@
+    <Onglets Libelle="Rubriques de l'envoi des codes" Elements="@ListeOnglets" />
     <Message Erreur="@Erreur" Ok="@Ok" />
+    @if (Rubrique == "durees")
+    {
+        <section class="panneau envoi-rubrique" aria-labelledby="t-duree">
+            @* Script central 040 : durée de vie d'un mot de passe provisoire non utilisé (création, import, console, remise à zéro) *@
+            <form method="post" action="actions/envoi-codes/duree" class="formulaire-duree" aria-labelledby="t-duree">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <h3 id="t-duree">Mots de passe provisoires</h3>
+                <div class="champ">
+                    <label for="duree_jours" class="requis">Durée de vie sans connexion (jours, 1 à 30)</label>
+                    <input id="duree_jours" name="duree_jours" type="number" min="1" max="30" step="1" value="@(Saisie.Texte("envoi-codes-duree", "duree_jours") ?? Duree.ToString(System.Globalization.CultureInfo.InvariantCulture))" required />
+                </div>
+                @* Refonte du central (reste) : un seul composant pour le code (champ et « Envoyer un code »), saisie gardée *@
+                <ChampCode Action="editeur" Id="code-duree" Formulaire="envoi-codes-duree" Retour="/envoi-codes?rubrique=durees" Saisie="@Saisie" />
+                <div class="actions bouton-bas">
+                    <button type="submit" class="btn btn-contour">Enregistrer la durée</button>
+                </div>
+            </form>
+        </section>
+    }
+    else if (Rubrique == "sessions")
+    {
+        <section class="panneau envoi-rubrique" aria-labelledby="t-sessions">
+            @* Script central 040 : déconnexion après inactivité par rôle ; un utilisateur actif n'est jamais déconnecté *@
+            <form method="post" action="actions/envoi-codes/inactivite" class="formulaire-duree" aria-labelledby="t-sessions">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <h3 id="t-sessions">Sécurité des sessions · déconnexion après inactivité</h3>
+                <div class="champ">
+                    <label for="inactivite_editeur" class="requis">Éditeur (minutes, 5 à 60)</label>
+                    <input id="inactivite_editeur" name="inactivite_editeur" type="number" min="5" max="60" step="1" value="@(Saisie.Texte("envoi-codes-inactivite", "inactivite_editeur") ?? Inactivite.Editeur.ToString(System.Globalization.CultureInfo.InvariantCulture))" required />
+                </div>
+                <div class="champ">
+                    <label for="inactivite_titulaire" class="requis">Titulaire (minutes, 5 à 60)</label>
+                    <input id="inactivite_titulaire" name="inactivite_titulaire" type="number" min="5" max="60" step="1" value="@(Saisie.Texte("envoi-codes-inactivite", "inactivite_titulaire") ?? Inactivite.Titulaire.ToString(System.Globalization.CultureInfo.InvariantCulture))" required />
+                </div>
+                <ChampCode Action="editeur" Id="code-inactivite" Formulaire="envoi-codes-inactivite" Retour="/envoi-codes?rubrique=sessions" Saisie="@Saisie" />
+                <div class="actions bouton-bas">
+                    <button type="submit" class="btn btn-contour">Enregistrer l'inactivité</button>
+                </div>
+            </form>
+        </section>
+    }
+    else
+    {
     <div class="envoi-codes" data-hauteur-restante>
         <section class="panneau" aria-labelledby="t-reglage">
             <h2 id="t-reglage">Réglage</h2>
             <form method="post" action="actions/envoi-codes" class="grille-envoi">
                 <AntiforgeryToken />
+                <SoumissionParDefaut />
+                @* Saisie gardée (refonte du central) : après un refus ou « Envoyer un code », la saisie revient du serveur (jamais le mot de passe ni le code) *@
                 <div class="champ">
                     <label for="canal" class="requis">Canal des codes</label>
                     <select id="canal" name="canal">
                         @foreach (var (cle, libelle) in Canaux)
                         {
                             @* SMS seul : non proposé tant qu'aucun fournisseur n'existe (l'action le refuse aussi) *@
-                            <option value="@cle" selected="@(Canal == cle)" disabled="@(cle == "sms" && !Choix.SmsDisponible)">@libelle</option>
+                            <option value="@cle" selected="@((Saisie.Texte("envoi-codes", "canal") ?? Canal) == cle)" disabled="@(cle == "sms" && !Choix.SmsDisponible)">@libelle</option>
                         }
                     </select>
                 </div>
                 <div class="champ">
                     <label for="serveur">Serveur d'e-mail (SMTP)</label>
-                    <input id="serveur" name="serveur" value="@Texte("smtp_serveur")" maxlength="253" placeholder="smtp.gmail.com" autocomplete="off" />
+                    <input id="serveur" name="serveur" value="@(Saisie.Texte("envoi-codes", "serveur") ?? Texte("smtp_serveur"))" maxlength="253" placeholder="smtp.gmail.com" autocomplete="off" />
                 </div>
                 <div class="champ">
                     <label for="port">Port</label>
-                    <input id="port" name="port" value="@Texte("smtp_port")" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" placeholder="587" autocomplete="off" />
+                    <input id="port" name="port" value="@(Saisie.Texte("envoi-codes", "port") ?? Texte("smtp_port"))" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" placeholder="587" autocomplete="off" />
                 </div>
                 <div class="champ">
                     <label for="tls" class="requis">Sécurité</label>
                     <select id="tls" name="tls">
                         @foreach (var (cle, libelle) in Securites)
                         {
-                            <option value="@cle" selected="@(Tls == cle)">@libelle</option>
+                            <option value="@cle" selected="@((Saisie.Texte("envoi-codes", "tls") ?? Tls) == cle)">@libelle</option>
                         }
                     </select>
                 </div>
                 <div class="champ">
                     <label for="identifiant">Identifiant (adresse du compte d'envoi)</label>
-                    <input id="identifiant" name="identifiant" value="@Texte("smtp_identifiant")" maxlength="254" autocomplete="off" />
+                    <input id="identifiant" name="identifiant" value="@(Saisie.Texte("envoi-codes", "identifiant") ?? Texte("smtp_identifiant"))" maxlength="254" autocomplete="off" />
                 </div>
                 <div class="champ">
                     <label for="expediteur">Expéditeur</label>
-                    <input id="expediteur" name="expediteur" type="email" value="@Texte("smtp_expediteur")" maxlength="254" autocomplete="off" />
+                    <input id="expediteur" name="expediteur" type="email" value="@(Saisie.Texte("envoi-codes", "expediteur") ?? Texte("smtp_expediteur"))" maxlength="254" autocomplete="off" />
                 </div>
                 <div class="champ">
                     <label for="mot_de_passe">Mot de passe (d'application)</label>
                     <input id="mot_de_passe" name="mot_de_passe" type="password" maxlength="256" autocomplete="new-password"
                            placeholder="@(Renseigne ? "Renseigné : vide = inchangé" : "Non renseigné")" />
                 </div>
-                <div class="champ">
-                    <label for="code" class="requis">Code de confirmation reçu</label>
-                    <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                </div>
+                <ChampCode Action="editeur" Id="code" Formulaire="envoi-codes" Retour="/envoi-codes" Saisie="@Saisie" />
                 <div class="actions bouton-bas">
                     <button type="submit" class="btn btn-principal">Enregistrer</button>
                 </div>
@@ -96,43 +142,6 @@
                 <dt>Modifié le</dt>
                 <dd>@Rubriques.Afficher("modifie_le", Valeur("modifie_le"))</dd>
             </dl>
-            <DemandeCode Action="editeur" Retour="/envoi-codes" />
-            @* Script central 040 : durée de vie d'un mot de passe provisoire non utilisé (création, import, console, remise à zéro) *@
-            <form method="post" action="actions/envoi-codes/duree" class="formulaire-duree" aria-labelledby="t-duree">
-                <AntiforgeryToken />
-                <h3 id="t-duree">Mots de passe provisoires</h3>
-                <div class="champ">
-                    <label for="duree_jours" class="requis">Durée de vie sans connexion (jours, 1 à 30)</label>
-                    <input id="duree_jours" name="duree_jours" type="number" min="1" max="30" step="1" value="@Duree" required />
-                </div>
-                <div class="champ">
-                    <label for="code-duree" class="requis">Code de confirmation reçu</label>
-                    <input id="code-duree" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                </div>
-                <div class="actions bouton-bas">
-                    <button type="submit" class="btn btn-contour">Enregistrer la durée</button>
-                </div>
-            </form>
-            @* Script central 040 : déconnexion après inactivité par rôle ; un utilisateur actif n'est jamais déconnecté *@
-            <form method="post" action="actions/envoi-codes/inactivite" class="formulaire-duree" aria-labelledby="t-sessions">
-                <AntiforgeryToken />
-                <h3 id="t-sessions">Sécurité des sessions · déconnexion après inactivité</h3>
-                <div class="champ">
-                    <label for="inactivite_editeur" class="requis">Éditeur (minutes, 5 à 60)</label>
-                    <input id="inactivite_editeur" name="inactivite_editeur" type="number" min="5" max="60" step="1" value="@Inactivite.Editeur" required />
-                </div>
-                <div class="champ">
-                    <label for="inactivite_titulaire" class="requis">Titulaire (minutes, 5 à 60)</label>
-                    <input id="inactivite_titulaire" name="inactivite_titulaire" type="number" min="5" max="60" step="1" value="@Inactivite.Titulaire" required />
-                </div>
-                <div class="champ">
-                    <label for="code-inactivite" class="requis">Code de confirmation reçu</label>
-                    <input id="code-inactivite" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                </div>
-                <div class="actions bouton-bas">
-                    <button type="submit" class="btn btn-contour">Enregistrer l'inactivité</button>
-                </div>
-            </form>
             <ol class="detail liste-aide" aria-label="Compte Gmail">
                 <li>Gmail : activer la validation en deux étapes du compte Google, puis créer un « mot de passe d'application » (16 caractères).</li>
                 <li>Ici : smtp.gmail.com, port 587, STARTTLS, identifiant et expéditeur = l'adresse Gmail, mot de passe = celui de l'application.</li>
@@ -140,6 +149,7 @@
             </ol>
         </aside>
     </div>
+    }
 </div>
 
 @code {
@@ -151,6 +161,27 @@
     [CascadingParameter] private HttpContext? Contexte { get; set; }
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "rubrique")] private string? RubriqueDemandee { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+
+    // Refonte du central, lot 5 : rubrique affichée (liste fermée) ; après une action, celle du message rendu
+    private string Rubrique => RubriqueDemandee is "canal" or "durees" or "sessions" ? RubriqueDemandee
+        : (Ok ?? Erreur) is { } m && m.StartsWith("duree_", StringComparison.Ordinal) ? "durees"
+        : (Ok ?? Erreur) is { } n && n.StartsWith("inactivite_", StringComparison.Ordinal) ? "sessions"
+        : "canal";
+    private IReadOnlyList<Onglets.Onglet> ListeOnglets =>
+    [
+        new("Canal d'envoi", "envoi-codes", Rubrique == "canal"),
+        new("Mots de passe provisoires", "envoi-codes?rubrique=durees", Rubrique == "durees"),
+        new("Sessions", "envoi-codes?rubrique=sessions", Rubrique == "sessions"),
+    ];
+    private string SousTitre => Rubrique switch
+    {
+        "durees" => "Durée de vie d'un mot de passe provisoire jamais utilisé (création, import, remise à zéro).",
+        "sessions" => "Déconnexion après inactivité, par rôle ; un utilisateur actif n'est jamais déconnecté.",
+        _ => "Canal et serveur d'e-mail des codes de second facteur (connexion et actions sensibles) des écrans du central.",
+    };
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
     private object? Valeur(string c) => Table.Lignes.FirstOrDefault() is { } l ? Table.Valeur(l, c) : null;
@@ -171,6 +202,7 @@
             Table = await Depot.ReglageEnvoiCodesAsync(jeton, Contexte.RequestAborted);
             Duree = await Depot.DureeProvisoireAsync(jeton, Contexte.RequestAborted);
             Inactivite = await Depot.InactiviteAsync(jeton, Contexte.RequestAborted);
+            Saisie = Saisies.Lire(Sref, Contexte);
         }
     }
 }

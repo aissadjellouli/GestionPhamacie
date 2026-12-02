@@ -16,8 +16,24 @@
     }
     else
     {
-        <TableauEcran Table="@Table" Vide="Aucun accès noté." />
-        <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@($"mes-officines/{Id}/journal")" />
+        @* Script central 089 (refonte du central) : filtre par période (heure d'Algérie) ; la pagination le garde *@
+        <form method="get" action="@($"mes-officines/{Id}/journal")" class="filtres-liste" role="search">
+            <div class="champ">
+                <label for="du">Du</label>
+                <input id="du" name="du" type="date" value="@Filtre.Du?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+            </div>
+            <div class="champ">
+                <label for="au">Au</label>
+                <input id="au" name="au" type="date" value="@Filtre.Au?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+            </div>
+            <button type="submit" class="btn btn-contour">Filtrer</button>
+            @if (Filtre.Adresse().Length > 0)
+            {
+                <a class="btn btn-contour" href="@($"mes-officines/{Id}/journal")">Effacer les filtres</a>
+            }
+        </form>
+        <TableauEcran Table="@Table" Vide="@(Filtre.Adresse().Length > 0 ? "Aucun accès pour cette période." : "Aucun accès noté.")" />
+        <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@($"mes-officines/{Id}/journal" + (Filtre.Adresse() is { Length: > 0 } f ? "?" + f : ""))" />
     }
 </div>
 
@@ -27,16 +43,21 @@
     [Parameter] public Guid Id { get; set; }
     [CascadingParameter] private HttpContext? Contexte { get; set; }
     [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "du")] private string? Du { get; set; }
+    [SupplyParameterFromQuery(Name = "au")] private string? Au { get; set; }
+
+    private FiltreListe Filtre => new(Du: FiltreListe.Jour(Du), Au: FiltreListe.Jour(Au));
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
     private int PageCourante => Math.Clamp(Numero ?? 1, 1, 100_000);
 
     // Aucune ligne en page 1 : l'ouverture a été refusée (la consultation elle-même est toujours notée au journal de l'officine)
-    private bool Refuse => PageCourante == 1;
+    // (script 089 : avec un filtre de période, une liste vide veut dire « rien sur cette période », pas un refus)
+    private bool Refuse => PageCourante == 1 && Filtre.Adresse().Length == 0;
 
     protected override async Task OnInitializedAsync()
     {
         if (Contexte?.EmpreinteJeton() is { } jeton)
-            Table = await Depot.TitulaireJournalAsync(jeton, Id, PageCourante, Taille, Contexte.RequestAborted);
+            Table = await Depot.TitulaireJournalAsync(jeton, Id, PageCourante, Taille, Contexte.RequestAborted, Filtre);
     }
 }

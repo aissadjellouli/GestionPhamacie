@@ -1,4 +1,5 @@
 @page "/officines/{Id:guid}/revoquer-certificat"
+@inject SaisiesGardees Saisies
 
 <PageTitle>Révoquer un certificat · écrans du central</PageTitle>
 
@@ -6,7 +7,7 @@
                   Explication="Le serveur de l'officine qui porte ce certificat (et ses renouvellements) est refusé dès son prochain appel. Irréversible : il faudra un nouveau code d'activation."
                   Etape2="Révocation" Action="@($"actions/officines/{Id}/revoquer-certificat")" Retour="@($"/officines/{Id}/revoquer-certificat?empreinte={Empreinte}")"
                   Annuler="@($"officines/{Id}?rubrique=certificats")" ConfirmationLibelle="@($"Début d'empreinte du certificat, à ressaisir : {Empreinte}")"
-                  Bouton="Révoquer le certificat" Danger="true" Erreur="@Erreur" Ok="@Ok">
+                  Bouton="Révoquer le certificat" Danger="true" Erreur="@Erreur" Ok="@Ok" Formulaire="officine-revoquer-certificat" Saisie="@Saisie">
     <input type="hidden" name="empreinte" value="@Empreinte" />
 </FormulaireAction>
 
@@ -15,6 +16,9 @@
     [SupplyParameterFromQuery(Name = "empreinte")] private string? EmpreinteDemandee { get; set; }
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    private SaisieLue Saisie => Saisies.Lire(Sref, Contexte);
 
     // 12 caractères hexadécimaux seulement (jamais un texte quelconque renvoyé dans la page)
     private string Empreinte => EmpreinteDemandee is { Length: 12 } e && e.All(Uri.IsHexDigit) ? e.ToLowerInvariant() : "";

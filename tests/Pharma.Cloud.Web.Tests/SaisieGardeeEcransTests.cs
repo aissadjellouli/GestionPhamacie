@@ -25,7 +25,9 @@ public class SaisieGardeeEcransTests
     private static SessionEcran Session(long id) => new(id, Guid.NewGuid(), "a.b", "A", "titulaire", "ouverte", DateTime.UtcNow.AddHours(1), false);
 
     private static string Fichier(params string[] chemin) => File.ReadAllText(Path.Combine([Depot.Racine(), .. chemin]));
-    private static string Pages(string nom) => Fichier("src", "Pharma.Cloud.Web", "Composants", "Pages", nom + ".razor");
+    // Balisage de la page, et sa logique quand elle est dans un fichier à part (EntraideVotes.razor.cs, refonte du central)
+    private static string Pages(string nom) => Fichier("src", "Pharma.Cloud.Web", "Composants", "Pages", nom + ".razor")
+        + (File.Exists(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants", "Pages", nom + ".razor.cs")) ? Fichier("src", "Pharma.Cloud.Web", "Composants", "Pages", nom + ".razor.cs") : "");
 
     private sealed class HorlogeFixe(DateTimeOffset debut) : TimeProvider
     {
@@ -462,7 +464,9 @@ public class SaisieGardeeEcransTests
     {
         foreach (var (nom, secondaires) in new[]
         {
-            ("EntraideOfficine", 1), ("ReseauxOfficine", 1), ("TableauBord", 2), ("MesOfficines", 2),
+            // Refonte du central (lot 2) : « Mes officines » n'a plus de liens secondaires (vue d'ensemble et réglages sont des domaines) ;
+            // le tableau de bord ne propose que les liens permis par les droits (lot 0), ses rubriques passent au menu latéral (lot 4)
+            ("EntraideOfficine", 1), ("ReseauxOfficine", 1),
         })
         {
             var page = Pages(nom);

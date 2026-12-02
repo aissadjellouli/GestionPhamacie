@@ -19,11 +19,11 @@
         @if (Acces.Autorise)
         {
             <div class="actions" role="group" aria-label="Rubriques">
-                <a class="btn @(VueChoisie == "tableau" ? "btn-principal" : "btn-contour")" href="gardes?vue=tableau">Tableau de garde</a>
-                <a class="btn @(VueChoisie == "import" ? "btn-principal" : "btn-contour")" href="gardes?vue=import">Listes officielles</a>
+                <a class="puce" href="gardes?vue=tableau" aria-current="@(VueChoisie == "tableau" ? "page" : null)">Tableau de garde</a>
+                <a class="puce" href="gardes?vue=import" aria-current="@(VueChoisie == "import" ? "page" : null)">Listes officielles</a>
                 @if (Acces.Editeur)
                 {
-                    <a class="btn @(VueChoisie == "responsables" ? "btn-principal" : "btn-contour")" href="gardes?vue=responsables">Responsables de zone</a>
+                    <a class="puce" href="gardes?vue=responsables" aria-current="@(VueChoisie == "responsables" ? "page" : null)">Responsables de zone</a>
                 }
             </div>
         }

@@ -1,6 +1,7 @@
 @page "/mes-officines/{Id:guid}/ordres"
 @using Pharma.Domain.Reglages
 @inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
 
 <PageTitle>Ordres à distance · écrans du central</PageTitle>
 
@@ -13,13 +14,6 @@
         <div>
             <h1>Ordres à distance</h1>
             <p class="sous-titre">L'officine relève, contrôle et applique elle-même chaque demande.</p>
-        </div>
-        <div class="actions">
-            @* Code de confirmation dans la ligne du titre : une ligne de moins, panneaux et historique sans défilement à 1 366 × 768 *@
-            @if (!Refuse)
-            {
-                <DemandeCode Action="ordre" Retour="@($"/mes-officines/{Id}/ordres")" />
-            }
         </div>
     </div>
     <Message Erreur="@Erreur" Ok="@Ok" />
@@ -34,19 +28,18 @@
                 <h2 id="t-nouvel-ordre">Nouvel ordre</h2>
                 <form method="post" action="@($"actions/mes-officines/{Id}/ordre")" class="formulaire-action">
                     <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    @* Refonte du central : code par formulaire (champ et « Envoyer un code »), saisie gardée après un refus, jamais le code *@
                     <div class="champ">
                         <label for="type" class="requis">Ordre</label>
                         <select id="type" name="type" required>
                             @foreach (var (type, libelle, _) in Rubriques.OrdresTitulaire)
                             {
-                                <option value="@type">@libelle</option>
+                                <option value="@type" selected="@Saisie.Choisi("ordre-envoyer", "type", type)">@libelle</option>
                             }
                         </select>
                     </div>
-                    <div class="champ">
-                        <label for="code" class="requis">Code de confirmation reçu</label>
-                        <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                    </div>
+                    <ChampCode Action="ordre" Id="code" Formulaire="ordre-envoyer" Retour="@($"/mes-officines/{Id}/ordres")" Saisie="@Saisie" />
                     <div class="actions">
                         <button type="submit" class="btn btn-principal">Envoyer l'ordre</button>
                     </div>
@@ -66,9 +59,10 @@
                 <h2 id="t-message">Message sur les postes</h2>
                 <form method="post" action="@($"actions/mes-officines/{Id}/message")" class="formulaire-action">
                     <AntiforgeryToken />
+                    <SoumissionParDefaut />
                     <div class="champ champ-large">
                         <label for="texte" class="requis">Message (@MessagePostes.LongueurMax caractères au plus, texte simple sur une ligne, sans lien)</label>
-                        <input id="texte" name="texte" type="text" maxlength="@MessagePostes.LongueurMax" autocomplete="off" required />
+                        <input id="texte" name="texte" type="text" maxlength="@MessagePostes.LongueurMax" autocomplete="off" required value="@Saisie.Texte("message-envoyer", "texte")" />
                     </div>
                     <div class="champ">
                         <label for="jours" class="requis">Durée d'affichage</label>
@@ -77,14 +71,11 @@
                         <select id="jours" name="jours" required>
                             @for (var n = MessagePostes.JoursMin; n <= MessagePostes.JoursMax; n++)
                             {
-                                <option value="@n">@Rubriques.DureeMessage(n)</option>
+                                <option value="@n" selected="@Saisie.Choisi("message-envoyer", "jours", n.ToString(System.Globalization.CultureInfo.InvariantCulture))">@Rubriques.DureeMessage(n)</option>
                             }
                         </select>
                     </div>
-                    <div class="champ">
-                        <label for="code-message" class="requis">Code de confirmation reçu</label>
-                        <input id="code-message" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                    </div>
+                    <ChampCode Action="ordre" Id="code-message" Formulaire="message-envoyer" Retour="@($"/mes-officines/{Id}/ordres")" Saisie="@Saisie" />
                     <div class="actions">
                         <button type="submit" class="btn btn-principal">Envoyer le message</button>
                     </div>
@@ -113,6 +104,8 @@
     [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+    private SaisieLue Saisie => Saisies.Lire(Sref, Contexte);
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
     private int PageCourante => Math.Clamp(Numero ?? 1, 1, 100_000);

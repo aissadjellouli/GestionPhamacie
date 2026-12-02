@@ -62,7 +62,8 @@ public class RechercheReseauxEditeurTests
         Assert.Contains("Saisie.OkAffiche(Ok)", page);
         // Faux par défaut : la page n'active rien d'elle-même (le formulaire envoie « non » quand c'est actif, « oui » sinon)
         Assert.Contains("value=\"@(Actif ? \"non\" : \"oui\")\"", page);
-        Assert.Contains("href=\"recherche-reseaux\"", File.ReadAllText(Path.Combine(racine, "Mise", "MiseEnPage.razor")));
+        // Refonte du central (lot 2) : écran d'arrivée du domaine « Réseaux » de l'éditeur
+        Assert.Equal("recherche-reseaux", Pharma.Cloud.Web.Donnees.Navigation.Editeur.Single(d => d.Cle == "reseaux").Adresse);
     }
 
     [Fact]

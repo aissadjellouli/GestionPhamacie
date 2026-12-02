@@ -93,7 +93,7 @@ public class DesignEcransTests
         Assert.Equal("Mes officines > Oliviers > Réseaux > Réseaux d'entraide > Votes et plaintes", Texte("entraide-votes"));
         Assert.Equal("Mes officines > Oliviers > Référentiels", Texte("referentiels"));
         Assert.Equal("Mes officines > Oliviers", string.Join(" > ", FilAriane.Construire($"/mes-officines/{Officine}", "Oliviers").Select(m => m.Libelle)));
-        Assert.Equal("Mes officines > Réseaux", string.Join(" > ", FilAriane.Construire("/reseaux", null).Select(m => m.Libelle)));
+        Assert.Empty(FilAriane.Construire("/reseaux", null));   // refonte du central (lot 2) : domaine de l'en-tête, pas de fil
     }
 
     [Theory]
@@ -163,7 +163,7 @@ public class DesignEcransTests
     {
         var mise = Fichier("src", "Pharma.Cloud.Web", "Composants", "Mise", "MiseEnPage.razor");
         Assert.Contains("class=\"fil-ariane\"", mise);
-        Assert.Contains("FilAriane.Onglet(Chemin)", mise);
+        Assert.Contains("Navigation.DomaineTitulaire(Chemin)", mise);   // refonte du central, lot 2 (FilAriane.Onglet appelé par Navigation)
         Assert.Contains("aria-label=\"Fil d'Ariane\"", mise);
         // Le nom vient de la base (rattachement du compte), jamais de l'adresse
         Assert.Contains("Depot.TitulaireOfficinesAsync", mise);

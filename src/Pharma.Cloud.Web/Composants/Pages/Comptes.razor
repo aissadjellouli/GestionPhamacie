@@ -1,6 +1,7 @@
 @page "/comptes"
 @inject DepotEcrans Depot
 @inject ApercusImport Apercus
+@inject SaisiesGardees Saisies
 
 @* Lot S7.6 (script central 037) : contacts du second facteur des comptes distants, ÉDITEUR seulement. Contact affiché MASQUÉ ;
    e-mail ET téléphone possibles, au moins un ; modifier exige un code de confirmation (noté au journal de sécurité).
@@ -20,7 +21,6 @@
         <div class="actions">
             <a class="btn btn-principal" href="comptes?action=creer" aria-current="@(Creation ? "page" : null)">Ajouter un compte</a>
             <a class="btn btn-contour" href="comptes?action=importer" aria-current="@(Import ? "page" : null)">Importer des comptes</a>
-            <a class="btn btn-contour" href="envoi-codes">Envoi des codes</a>
         </div>
     </div>
     <Message Erreur="@Erreur" Ok="@Ok" />
@@ -62,6 +62,36 @@
             }
             else
             {
+                @* Script central 089 (refonte du central) : filtres de la liste (texte, rôle, état) ; la pagination les garde *@
+                <form method="get" action="comptes" class="filtres-liste filtres-comptes" role="search">
+                    <div class="champ">
+                        <label for="filtre-texte">Identifiant ou nom</label>
+                        <input id="filtre-texte" name="texte" maxlength="60" value="@Filtre.Texte" />
+                    </div>
+                    <div class="champ">
+                        <label for="filtre-role">Rôle</label>
+                        <select id="filtre-role" name="role">
+                            <option value="" selected="@(Filtre.Role is null)">Tous</option>
+                            <option value="titulaire" selected="@(Filtre.Role == "titulaire")">Titulaire</option>
+                            <option value="editeur" selected="@(Filtre.Role == "editeur")">Éditeur</option>
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="filtre-etat">État</label>
+                        <select id="filtre-etat" name="etat">
+                            <option value="" selected="@(Filtre.Etat is null)">Tous</option>
+                            <option value="actif" selected="@(Filtre.Etat == "actif")">Actif</option>
+                            <option value="inactif" selected="@(Filtre.Etat == "inactif")">Inactif</option>
+                            <option value="provisoire" selected="@(Filtre.Etat == "provisoire")">Mot de passe provisoire</option>
+                            <option value="provisoire_expire" selected="@(Filtre.Etat == "provisoire_expire")">Provisoire expiré</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-contour">Filtrer</button>
+                    @if (Filtre.Adresse().Length > 0)
+                    {
+                        <a class="btn btn-contour" href="comptes">Effacer</a>
+                    }
+                </form>
                 <TableauEcran Table="@Table" Vide="Aucun compte distant : « Ajouter un compte », « Importer des comptes » (ou la console du central).">
                     <Action Context="ligne">
                         <a class="lien" href="@($"comptes?compte={Table.Valeur(ligne, "id")}&page={PageCourante}")">Modifier</a>
@@ -71,7 +101,7 @@
                         }
                     </Action>
                 </TableauEcran>
-                <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="comptes" />
+                <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("comptes" + (Filtre.Adresse() is { Length: > 0 } f ? "?" + f : ""))" />
             }
         </div>
         <section class="panneau colonne-compte" aria-labelledby="t-contact">
@@ -97,18 +127,15 @@
                     {
                         <p class="detail">Toutes les lignes sont prêtes. Un mot de passe provisoire est tiré pour chaque compte et affiché <strong>une seule fois</strong>
                             après la création ; tout ou rien : si une ligne devient invalide, aucun compte n'est créé.</p>
-                        <DemandeCode Action="editeur" Retour="@($"/comptes?action=importer&apercu={ApercuRef}")" />
                         <form method="post" action="actions/comptes/importer" class="formulaire-contact">
                             <AntiforgeryToken />
+                            <SoumissionParDefaut />
                             <input type="hidden" name="apercu" value="@ApercuRef" />
                             <label class="case champ-large">
                                 <input type="checkbox" name="@ActionsImportComptes.CaseIdentifiant" value="1" checked />
                                 <span>Envoyer l'identifiant par e-mail (jamais le mot de passe)</span>
                             </label>
-                            <div class="champ">
-                                <label for="code-import" class="requis">Code de confirmation reçu</label>
-                                <input id="code-import" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                            </div>
+                            <ChampCode Action="editeur" Id="code-import" Formulaire="compte-importer" Retour="@($"/comptes?action=importer&apercu={ApercuRef}")" Saisie="@Saisie" />
                             <div class="actions">
                                 <button type="submit" class="btn btn-principal">Créer les @a.Count comptes</button>
                             </div>
@@ -127,40 +154,38 @@
                 <h2 id="t-contact">Ajouter un compte</h2>
                 <p class="detail">Un mot de passe provisoire est tiré au sort et affiché <strong>une seule fois</strong> après la création ; la personne
                     le change à sa première connexion. Ses codes de connexion partent au contact saisi ici.</p>
-                <DemandeCode Action="editeur" Retour="/comptes?action=creer" />
                 <form method="post" action="actions/comptes/creer" class="formulaire-contact">
                     <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    @* Refonte du central : code dans le formulaire (champ et « Envoyer un code »), saisie gardée ; jamais le code *@
                     <div class="champ">
                         <label for="role" class="requis">Rôle</label>
                         <select id="role" name="role" required>
-                            <option value="titulaire">Titulaire</option>
-                            <option value="editeur">Éditeur (administrateur)</option>
+                            <option value="titulaire" selected="@(Saisie.Texte("compte-creer", "role") != "editeur")">Titulaire</option>
+                            <option value="editeur" selected="@(Saisie.Texte("compte-creer", "role") == "editeur")">Éditeur (administrateur)</option>
                         </select>
                     </div>
                     <div class="champ">
                         <label for="identifiant" class="requis">Identifiant</label>
-                        <input id="identifiant" name="identifiant" maxlength="60" autocomplete="off" spellcheck="false" placeholder="ex. titulaire.dupont" required />
+                        <input id="identifiant" name="identifiant" maxlength="60" autocomplete="off" spellcheck="false" placeholder="ex. titulaire.dupont" required value="@Saisie.Texte("compte-creer", "identifiant")" />
                     </div>
                     <div class="champ champ-large">
                         <label for="nom" class="requis">Nom</label>
-                        <input id="nom" name="nom" maxlength="120" autocomplete="off" required />
+                        <input id="nom" name="nom" maxlength="120" autocomplete="off" required value="@Saisie.Texte("compte-creer", "nom")" />
                     </div>
                     <div class="champ">
                         <label for="email-nouveau">E-mail (reçoit les codes)</label>
-                        <input id="email-nouveau" name="email" type="email" maxlength="254" autocomplete="off" />
+                        <input id="email-nouveau" name="email" type="email" maxlength="254" autocomplete="off" value="@Saisie.Texte("compte-creer", "email")" />
                     </div>
                     <div class="champ">
                         <label for="telephone-nouveau">Téléphone</label>
-                        <input id="telephone-nouveau" name="telephone" maxlength="20" inputmode="tel" autocomplete="off" />
+                        <input id="telephone-nouveau" name="telephone" maxlength="20" inputmode="tel" autocomplete="off" value="@Saisie.Texte("compte-creer", "telephone")" />
                     </div>
                     <label class="case champ-large">
                         <input type="checkbox" name="@ActionsImportComptes.CaseIdentifiant" value="1" checked />
                         <span>Envoyer l'identifiant par e-mail (jamais le mot de passe)</span>
                     </label>
-                    <div class="champ">
-                        <label for="code-creation" class="requis">Code de confirmation reçu</label>
-                        <input id="code-creation" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                    </div>
+                    <ChampCode Action="editeur" Id="code-creation" Formulaire="compte-creer" Retour="/comptes?action=creer" Saisie="@Saisie" />
                     <div class="actions">
                         <button type="submit" class="btn btn-principal">Créer le compte</button>
                     </div>
@@ -190,23 +215,20 @@
                         <dt>Mot de passe</dt>
                         <dd>@(Table.Valeur(Choisi, EtatMotDePasse.Colonne) is string { Length: > 0 } etat ? etat : "choisi par la personne")</dd>
                     </dl>
-                    <DemandeCode Action="editeur" Retour="@($"/comptes?compte={Compte}&page={PageCourante}")" />
                     <form method="post" action="@($"actions/comptes/{Compte}/contact")" class="formulaire-contact">
                         <AntiforgeryToken />
+                        <SoumissionParDefaut />
                         @* Page de la liste gardée au retour (le compte choisi n'est cherché que dans la page affichée) *@
                         <input type="hidden" name="page" value="@PageCourante" />
                         <div class="champ">
                             <label for="email">Nouvel e-mail (vide = inchangé, « - » = retirer)</label>
-                            <input id="email" name="email" maxlength="254" autocomplete="off" />
+                            <input id="email" name="email" maxlength="254" autocomplete="off" value="@Saisie.Texte("compte-contact", "email")" />
                         </div>
                         <div class="champ">
                             <label for="telephone">Nouveau téléphone (vide = inchangé, « - » = retirer)</label>
-                            <input id="telephone" name="telephone" maxlength="20" inputmode="tel" autocomplete="off" />
+                            <input id="telephone" name="telephone" maxlength="20" inputmode="tel" autocomplete="off" value="@Saisie.Texte("compte-contact", "telephone")" />
                         </div>
-                        <div class="champ">
-                            <label for="code" class="requis">Code de confirmation reçu</label>
-                            <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                        </div>
+                        <ChampCode Action="editeur" Id="code" Formulaire="compte-contact" Retour="@($"/comptes?compte={Compte}&page={PageCourante}")" Saisie="@Saisie" />
                         <div class="actions">
                             <button type="submit" class="btn btn-principal">Enregistrer le contact</button>
                         </div>
@@ -225,22 +247,19 @@
                     <p class="detail">Un mot de passe provisoire est tiré au sort et affiché <strong>une seule fois</strong> ; le compte devra le changer
                         à sa prochaine connexion (sa durée de vie repart à zéro) et ses sessions ouvertes sont fermées. Transmettez-le par SMS ou de vive
                         voix après avoir vérifié l'identité de la personne (jamais par e-mail : le code de connexion part déjà sur son contact).</p>
-                    <DemandeCode Action="editeur" Retour="@($"/comptes?compte={Compte}&page={PageCourante}&action=mot-de-passe{(MotifPrerempli is null ? "" : $"&motif={EtatMotDePasse.CleMotifExpire}")}")" />
                     <form method="post" action="@($"actions/comptes/{Compte}/mot-de-passe")" class="formulaire-contact">
                         <AntiforgeryToken />
+                        <SoumissionParDefaut />
                         <input type="hidden" name="page" value="@PageCourante" />
                         <div class="champ champ-large">
                             <label for="motif" class="requis">Motif (5 à 300 caractères)</label>
-                            <ZoneTexte Id="motif" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@MotifPrerempli" />
+                            <ZoneTexte Id="motif" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@(Saisie.Texte("compte-remise", "motif") ?? MotifPrerempli)" />
                         </div>
                         <div class="champ">
                             <label for="confirmation" class="requis">Identifiant du compte, ressaisi</label>
                             <input id="confirmation" name="confirmation" maxlength="60" autocomplete="off" spellcheck="false" required />
                         </div>
-                        <div class="champ">
-                            <label for="code-mdp" class="requis">Code de confirmation reçu</label>
-                            <input id="code-mdp" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required />
-                        </div>
+                        <ChampCode Action="editeur" Id="code-mdp" Formulaire="compte-remise" Retour="@($"/comptes?compte={Compte}&page={PageCourante}&action=mot-de-passe{(MotifPrerempli is null ? "" : $"&motif={EtatMotDePasse.CleMotifExpire}")}")" Saisie="@Saisie" />
                         <label class="case champ-large">
                             <input type="checkbox" name="@ActionsImportComptes.CaseIdentifiant" value="1" checked />
                             <span>Renvoyer l'identifiant par e-mail (jamais le mot de passe)</span>
@@ -261,8 +280,16 @@
     [CascadingParameter] private HttpContext? Contexte { get; set; }
     [SupplyParameterFromQuery(Name = "compte")] private Guid? Compte { get; set; }
     [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "texte")] private string? FiltreTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "role")] private string? FiltreRole { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? FiltreEtat { get; set; }
+
+    private FiltreListe Filtre => new(Texte: FiltreListe.Recherche(FiltreTexte), Role: FiltreListe.Parmi(FiltreRole, "titulaire", "editeur"),
+        Etat: FiltreListe.Parmi(FiltreEtat, "actif", "inactif", "provisoire", "provisoire_expire"));
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+    private SaisieLue Saisie => Saisies.Lire(Sref, Contexte);
     [SupplyParameterFromQuery(Name = "action")] private string? Action { get; set; }
     /// <summary>Script central 040 : clé du motif prérempli (« Régénérer le mot de passe »), jamais un texte saisi.</summary>
     [SupplyParameterFromQuery(Name = "motif")] private string? Motif { get; set; }
@@ -285,7 +312,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        if (Contexte?.EmpreinteJeton() is { } jeton) Table = EtatMotDePasse.Presenter(await Depot.ComptesAsync(jeton, PageCourante, Taille, Contexte.RequestAborted));
+        if (Contexte?.EmpreinteJeton() is { } jeton) Table = EtatMotDePasse.Presenter(await Depot.ComptesAsync(jeton, PageCourante, Taille, Contexte.RequestAborted, Filtre));
         if (Import && Contexte?.Session() is { } s) Apercu = Apercus.Lire(ApercuRef, s.Id);
     }
 }

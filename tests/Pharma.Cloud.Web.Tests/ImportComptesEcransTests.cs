@@ -177,7 +177,7 @@ public class ImportComptesEcransTests
             Assert.Equal(2L, await b.ScalaireAsync("SELECT count(*) FROM journal_acces_distant WHERE evenement = 'identifiant_envoi' AND objet = 'email:ok'"));
 
             // Durée de vie : hors bornes refusée avant le code, puis enregistrée avec le code
-            Assert.Contains("value=\"7\"", await Texte(ed, "/envoi-codes"));
+            Assert.Contains("value=\"7\"", await Texte(ed, "/envoi-codes?rubrique=durees"));   // refonte du central (lot 5) : rubrique « Mots de passe provisoires »
             Assert.Equal("/envoi-codes?erreur=duree_duree", (await Poster(ed, "/envoi-codes", "/actions/envoi-codes/duree",
                 new() { ["duree_jours"] = "40", ["code"] = "000000" })).Headers.Location?.OriginalString);
             await Poster(ed, "/envoi-codes", "/actions/code-action", new() { ["retour"] = "/envoi-codes", ["action"] = "editeur" });
@@ -322,7 +322,7 @@ public class ImportComptesEcransTests
             Assert.Contains("id=\"bandeau-inactivite\"", html);
 
             // Réglage : hors bornes refusé avant le code, puis enregistré avec le code
-            html = await Texte(ed, "/envoi-codes");
+            html = await Texte(ed, "/envoi-codes?rubrique=sessions");   // refonte du central (lot 5) : rubrique « Sessions »
             Assert.Contains("Sécurité des sessions", html);
             Assert.Contains("id=\"inactivite_editeur\" name=\"inactivite_editeur\" type=\"number\" min=\"5\" max=\"60\" step=\"1\" value=\"15\"", html);
             Assert.Equal("/envoi-codes?erreur=inactivite_editeur", (await Poster(ed, "/envoi-codes", "/actions/envoi-codes/inactivite",

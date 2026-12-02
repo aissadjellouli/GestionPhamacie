@@ -49,9 +49,9 @@
             <p class="texte-urgent">Charte des réseaux non signée pour cette officine : signez-la avant de créer ou de rejoindre un réseau. <a href="@($"mes-officines/{Id}/charte")">Lire et signer la charte</a></p>
         }
         <nav class="actions" aria-label="Onglets">
-            <a class="btn @(Onglet == "reseaux" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide")">Mes réseaux (@Reseaux.Lignes.Count)</a>
-            <a class="btn @(Onglet == "demandes" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide?onglet=demandes")">Demandes (@RecuesOuvertes.Count à traiter)</a>
-            <a class="btn @(Onglet == "nouveau" ? "btn-principal" : "btn-contour")" href="@($"mes-officines/{Id}/entraide?onglet=nouveau")">Nouveau réseau ou code reçu</a>
+            <a class="puce" href="@($"mes-officines/{Id}/entraide")" aria-current="@(Onglet == "reseaux" ? "page" : null)">Mes réseaux (@Reseaux.Lignes.Count)</a>
+            <a class="puce" href="@($"mes-officines/{Id}/entraide?onglet=demandes")" aria-current="@(Onglet == "demandes" ? "page" : null)">Demandes (@RecuesOuvertes.Count à traiter)</a>
+            <a class="puce" href="@($"mes-officines/{Id}/entraide?onglet=nouveau")" aria-current="@(Onglet == "nouveau" ? "page" : null)">Nouveau réseau ou code reçu</a>
             @* Script central 053 (RS3c) : votes, signalements et plaintes, sur leur propre page *@
             <a class="btn btn-contour" href="@($"mes-officines/{Id}/entraide-votes")">Votes, signalements et plaintes</a>
         </nav>

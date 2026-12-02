@@ -470,6 +470,13 @@ public static class ActionsEcrans
     // Empreinte factice (tirée au démarrage) : vérifiée quand le compte est inconnu ou bloqué, pour une durée de réponse identique
     private static readonly string BcryptFactice = BCrypt.Net.BCrypt.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(18)), ComptesDistants.CoutBcrypt);
 
+    /// <summary>Cookie de l'identifiant réaffiché après un refus de connexion (lot 6 de la refonte du central).</summary>
+    public const string CookieIdentifiant = "saisie_identifiant";
+    public static readonly CookieOptions OptionsCookieIdentifiant = new()
+    {
+        HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = "/connexion", MaxAge = TimeSpan.FromMinutes(5), IsEssential = true,
+    };
+
     public static void Mapper(WebApplication app)
     {
         // Jeton anti-falsification exigé pour TOUTES les actions (2026-11-21, script central 040 : constaté qu'une action qui lit le
@@ -489,8 +496,14 @@ public static class ActionsEcrans
             var jeton = Jetons.Nouveau();
             var statut = await depot.FinConnexionAsync(compte.Compte, reussi, reussi ? Jetons.Empreinte(jeton) : null, ct);
             // Script central 040 : mot de passe juste mais provisoire non utilisé dans sa durée de vie (jamais dit pour un mot de passe faux)
-            if (statut == "provisoire_expire") return Results.Redirect("/connexion?erreur=provisoire_expire");
-            if (statut != "code_attendu") return Results.Redirect("/connexion?erreur=identifiants");
+            // Refonte du central, lot 6 (saisie gardée) : après un refus, l'identifiant (jamais le mot de passe) est réaffiché ; il passe par un
+            // cookie de 5 minutes limité à la page de connexion (HttpOnly, Secure, SameSite=Strict), jamais par l'adresse
+            if (statut is "provisoire_expire" or not "code_attendu")
+            {
+                if (ComptesDistants.IdentifiantValide(id)) ctx.Response.Cookies.Append(CookieIdentifiant, id!, OptionsCookieIdentifiant);
+                return Results.Redirect(statut == "provisoire_expire" ? "/connexion?erreur=provisoire_expire" : "/connexion?erreur=identifiants");
+            }
+            ctx.Response.Cookies.Delete(CookieIdentifiant, OptionsCookieIdentifiant);
             Jetons.Poser(ctx.Response, jeton);
             var envoye = await EnvoyerCodeAsync(depot, codes, envoi, Jetons.Empreinte(jeton), ActionsCode.Connexion, null, journaux, ct);
             return Results.Redirect(envoye is null ? "/code" : $"/code?erreur={envoye}");

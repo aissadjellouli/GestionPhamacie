@@ -124,6 +124,13 @@ END $$;
 -- ---- 4. Journal des accès d'une officine du titulaire (remplace la version de 032 : acteur « poste ») ----
 -- Acteur : « vous », « editeur », « titulaire » (un autre compte titulaire), « poste » (demande du poste de l'officine) ou
 -- « console », sans identifiant ni nom. Page de 10 à 100 lignes.
+-- Garde de rejeu (2026-12-02, refonte des écrans du central) : définition remplacée par le script 089 (listes filtrées) ; rejouer ce
+-- script après le 089 ne la ramène pas en arrière (marqueur : fonction cloud_ecran_titulaire_journal_filtre, posée par 089).
+DO $rejeu$ BEGIN
+    IF to_regprocedure('public.cloud_ecran_titulaire_journal_filtre(text,uuid,date,date,integer,integer)') IS NOT NULL THEN
+        RAISE NOTICE 'cloud_ecran_titulaire_journal : définition plus récente (script 089) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_titulaire_journal(p_empreinte_jeton text, p_officine uuid, p_page int, p_taille int)
 RETURNS TABLE (total bigint, id bigint, le timestamptz, acteur text, evenement text, resultat text, objet text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -141,6 +148,9 @@ BEGIN
                  FROM journal_acces_distant j LEFT JOIN compte_distant c ON c.id = j.compte_id
                  WHERE j.officine_id = p_officine ORDER BY j.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
 END $$;
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- Droits : rien pour PUBLIC ; l'API centrale n'exécute que la fonction du poste ----
 REVOKE ALL ON FUNCTION cloud_code_rattachement_enregistrer(uuid, uuid, text, text, text) FROM PUBLIC;

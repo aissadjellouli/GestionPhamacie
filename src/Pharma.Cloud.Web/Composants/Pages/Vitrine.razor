@@ -15,6 +15,8 @@
         </div>
     </div>
     <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    @* Refonte du central, lot 7 : interrupteur à gauche, tuiles groupées à droite (aucun défilement à 1 366 × 768) *@
+    <div class="vitrine-accueil">
     <section class="panneau" aria-labelledby="t-etat">
         <div class="vitrine-etat-tete">
         <h2 id="t-etat">Interrupteur : @(Actif ? "ouvert" : "coupé")</h2>
@@ -54,37 +56,54 @@
             </details>
         </form>
     </section>
-    <div class="tuiles tuiles-compactes" aria-label="Tracodex Qarib en chiffres">
-        <TuileTableau Lien="@(new LienTuile("vitrine/officines?motif=publiee", "Ouvre la liste des officines publiées"))"
+    <div class="vitrine-groupes">
+    @* Refonte du central, lot 5 (2026-12-02) : tuiles groupées (officines, publication, réglages), grilles régulières *@
+    <section class="groupe-tuiles" aria-label="Officines">
+        <h2>Officines</h2>
+        <div class="tuiles tuiles-compactes tuiles-4">
+            <TuileTableau Lien="@(new LienTuile("vitrine/officines?motif=publiee", "Ouvre la liste des officines publiées"))"
                       Libelle="Officines publiées" Valeur="@Nombre(Motif("publiee"))" Note="@(Actif ? "partent au prochain envoi" : "ne partent pas : interrupteur coupé")" />
-        <TuileTableau Lien="@(new LienTuile("vitrine/officines", "Ouvre la liste des officines avec le motif de chacune"))"
+            <TuileTableau Lien="@(new LienTuile("vitrine/officines", "Ouvre la liste des officines avec le motif de chacune"))"
                       Libelle="Non publiées" Valeur="@Nombre(NonPubliees)" Note="motif dans la liste" Urgent="@(NonPubliees > 0 && Motif("publiee") == 0 && Actif)" />
-        <TuileTableau Lien="@(new LienTuile("vitrine/exclusions?etat=active", "Ouvre les exclusions en cours avec leur motif"))"
+            <TuileTableau Lien="@(new LienTuile("vitrine/exclusions?etat=active", "Ouvre les exclusions en cours avec leur motif"))"
                       Libelle="Exclusions" Valeur="@Nombre(Motif("exclue"))" Note="retraits par l'éditeur" />
-        <TuileTableau Lien="@(new LienTuile("vitrine/chartes", "Ouvre les versions de la charte de publication"))"
+            <TuileTableau Lien="@(new LienTuile("vitrine/chartes", "Ouvre les versions de la charte de publication"))"
                       Libelle="Charte exigée" Valeur="@($"v{Valeur("charte_version_exigee")}")" Note="@($"courante : v{Valeur("charte_version_courante")}")" />
-        <TuileTableau Lien="@(new LienTuile("vitrine/envois", "Ouvre le journal des envois et l'état de la publication"))"
+        </div>
+    </section>
+    <section class="groupe-tuiles" aria-label="Publication">
+        <h2>Publication</h2>
+        <div class="tuiles tuiles-compactes tuiles-4">
+            <TuileTableau Lien="@(new LienTuile("vitrine/envois", "Ouvre le journal des envois : résultat de chaque essai, dernier envoi réussi"))"
+                      Libelle="Publication" Valeur="@(Alerte ? "En alerte" : "Normale")" Petite="true" Urgent="@Alerte"
+                      Note="@NoteAlerte" />
+            <TuileTableau Lien="@(new LienTuile("vitrine/envois", "Ouvre le journal des envois et l'état de la publication"))"
                       Libelle="Dernier envoi" Valeur="@(Valeur("dernier_numero") is long n ? $"n° {n}" : "aucun")" Petite="true"
                       Note="@(Valeur("dernier_numero") is null ? "rien envoyé" : $"{VitrineLibelles.LibelleResultat(Valeur("dernier_resultat") as string)} · {Rubriques.Afficher("dernier_genere_le", Valeur("dernier_genere_le"))}")"
                       Urgent="@(Valeur("alerte_envoi") is true)" />
-        <TuileTableau Lien="@(new LienTuile("vitrine/envois", "Ouvre le journal des envois : résultat de chaque essai, dernier envoi réussi"))"
-                      Libelle="Publication" Valeur="@(Alerte ? "En alerte" : "Normale")" Petite="true" Urgent="@Alerte"
-                      Note="@NoteAlerte" />
-        <TuileTableau Lien="@(new LienTuile("vitrine/envois", "Ouvre le journal des envois : nombre d'officines et de gardes de chacun"))"
+            <TuileTableau Lien="@(new LienTuile("vitrine/envois", "Ouvre le journal des envois : nombre d'officines et de gardes de chacun"))"
                       Libelle="Gardes envoyées" Valeur="@Nombre(Valeur("dernier_nb_gardes") as int?)" Note="dans le dernier envoi" />
-        <TuileTableau Lien="@(new LienTuile("vitrine/feries", "Ouvre les jours fériés de l'année"))"
-                      Libelle="Jours fériés" Valeur="@Nombre((int?)Feries.Total)" Note="de l'année en cours" />
-        <TuileTableau Lien="@(new LienTuile("vitrine/cles", "Ouvre les clés publiques de signature"))"
-                      Libelle="Clés publiques" Valeur="@Nombre((int?)Cles.Total)" Note="principale et secours" />
-        <TuileTableau Lien="@(new LienTuile("vitrine/seuils", "Ouvre les seuils : validité des gardes et silence d'une officine"))"
+            <TuileTableau Lien="@(new LienTuile("gardes", "Ouvre le tableau de garde : gardes de la période, avec leur zone"))"
+                      Libelle="Gardes sans commune" Valeur="@Nombre((int?)(Valeur("gardes_sans_commune") as long?))" Note="écartées de l'envoi" Urgent="@(Valeur("gardes_sans_commune") is long g && g > 0)" />
+        </div>
+    </section>
+    <section class="groupe-tuiles" aria-label="Réglages">
+        <h2>Réglages</h2>
+        <div class="tuiles tuiles-compactes tuiles-5">
+            <TuileTableau Lien="@(new LienTuile("vitrine/seuils", "Ouvre les seuils : validité des gardes et silence d'une officine"))"
                       Libelle="Seuils" Valeur="@($"{Valeur("gardes_validite_heures")} h · {Valeur("officine_silence_jours")} j")" Petite="true" Note="gardes · silence" />
-        <TuileTableau Lien="@(new LienTuile("vitrine/diffusion", "Ouvre la diffusion : adresse publique officielle, QR des tickets et affiche"))"
+            <TuileTableau Lien="@(new LienTuile("vitrine/feries", "Ouvre les jours fériés de l'année"))"
+                      Libelle="Jours fériés" Valeur="@Nombre((int?)Feries.Total)" Note="de l'année en cours" />
+            <TuileTableau Lien="@(new LienTuile("vitrine/cles", "Ouvre les clés publiques de signature"))"
+                      Libelle="Clés publiques" Valeur="@Nombre((int?)Cles.Total)" Note="principale et secours" />
+            <TuileTableau Lien="@(new LienTuile("vitrine/diffusion", "Ouvre la diffusion : adresse publique officielle, QR des tickets et affiche"))"
                       Libelle="Diffusion" Valeur="@(DiffusionReglee ? "réglée" : "à régler")" Petite="true" Note="@(DiffusionReglee ? (Diffusion.Lignes.Count > 0 && Diffusion.Valeur(Diffusion.Lignes[0], "qr_ticket") is true ? "QR sur les tickets : activé" : "QR sur les tickets : coupé") : "adresse officielle manquante")" />
-        <TuileTableau Lien="@(new LienTuile("vitrine/mentions", "Ouvre les mentions légales : éditeur, hébergeur, contact des droits, journal du proxy"))"
+            <TuileTableau Lien="@(new LienTuile("vitrine/mentions", "Ouvre les mentions légales : éditeur, hébergeur, contact des droits, journal du proxy"))"
                       Libelle="Mentions légales" Valeur="@($"{MentionsRenseignees} / 14")" Petite="true" Note="@(MentionsRenseignees == 0 ? "tout est à compléter" : MentionsRenseignees < 14 ? "des champs à compléter" : "tout est renseigné")"
                       Urgent="@(MentionsRenseignees == 0 && Actif)" />
-        <TuileTableau Lien="@(new LienTuile("gardes", "Ouvre le tableau de garde : gardes de la période, avec leur zone"))"
-                      Libelle="Gardes sans commune" Valeur="@Nombre((int?)(Valeur("gardes_sans_commune") as long?))" Note="écartées de l'envoi" Urgent="@(Valeur("gardes_sans_commune") is long g && g > 0)" />
+        </div>
+    </section>
+    </div>
     </div>
 </div>
 

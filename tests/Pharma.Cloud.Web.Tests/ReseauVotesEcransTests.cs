@@ -104,7 +104,7 @@ public class ReseauVotesEcransTests
     public void Votes_sous_quatre_votants_sans_decompte_et_sans_plantage_sur_NULL()
     {
         // La base rend pour, contre et abstentions NULL sous 4 votants possibles (059, F4) : la page affiche « Adopté » ou « Rejeté » seulement
-        var page = File.ReadAllText(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants", "Pages", "EntraideVotes.razor"));
+        var page = PageVotes();   // balisage et logique (EntraideVotes.razor.cs, refonte du central)
         Assert.Contains("Votes.Valeur(l, \"pour\") is int pour", page);
         Assert.DoesNotContain("{Votes.Valeur(l, \"pour\")} pour", page);
         // Plaintes : « autre_pharmacie » NULL côté cible (F5)
@@ -131,7 +131,8 @@ public class ReseauVotesEcransTests
         var votes = sql[sql.IndexOf("FUNCTION cloud_ecran_titulaire_reseau_votes", StringComparison.Ordinal)..];
         votes = votes[..votes.IndexOf("END $$;", StringComparison.Ordinal)];
         Assert.DoesNotContain("b.choix", votes);
-        Assert.Contains("dossiers-reseau", File.ReadAllText(Path.Combine(racine, "Composants", "Mise", "MiseEnPage.razor")));
+        // Refonte du central (lot 2) : rubrique du domaine « Réseaux » de l'éditeur
+        Assert.Contains(Pharma.Cloud.Web.Donnees.Navigation.Editeur.Single(d => d.Cle == "reseaux").Rubriques, r => r.Adresse == "dossiers-reseau");
     }
 
     [Fact]
@@ -149,7 +150,7 @@ public class ReseauVotesEcransTests
         foreach (var texte in new[] { "Renommer le réseau « %s » en « %s »", "Rendre le réseau privé", "Rendre le réseau public", "'Exclure '", "'votre officine'",
                                       "Automatique (paliers de signalements)", "'Votre officine'" })
             Assert.Contains(texte, votes);
-        var page = File.ReadAllText(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants", "Pages", "EntraideVotes.razor"));
+        var page = PageVotes();   // balisage et logique (EntraideVotes.razor.cs, refonte du central)
         Assert.Contains("<th scope=\"col\">Demandé par</th>", page);
         Assert.Contains("\"objet_libelle\"", page);
         Assert.Contains("\"demandeur\"", page);
@@ -159,4 +160,7 @@ public class ReseauVotesEcransTests
         // Liste « Voter » : même libellé que le tableau
         Assert.Contains("$\"{Votes.Valeur(l, \"intitule\")} · {Objet(l)}\"", page);
     }
+
+    private static string PageVotes() => string.Concat(new[] { "EntraideVotes.razor", "EntraideVotes.razor.cs" }
+        .Select(f => File.ReadAllText(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants", "Pages", f))));
 }

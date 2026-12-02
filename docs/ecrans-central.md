@@ -601,7 +601,7 @@ Rendu statique, aucun JavaScript nouveau.
 ## 3 novodecies. Code réservé à l'action, objet du mail, expéditeur et expiration (réalisé en local le 2026-11-29, aucun changement de SQL)
 
 Liste fermée d'actions (`Codes/ActionsCode.cs`) : chaque demande de code porte une action. Le bouton « Envoyer un code »
-(`ChampCode`, `DemandeCode`, `FormulaireAction`, et le bouton de `ReglagesCommuns`) envoie l'action dans un champ caché `action` vers
+(`ChampCode` — seul composant du code depuis la refonte du 2026-12-02, `DemandeCode` retiré —, `FormulaireAction`, et le bouton de `ReglagesCommuns`) envoie l'action dans un champ caché `action` vers
 `actions/code-action`, qui la valide contre la liste : une valeur absente ou inconnue est refusée (« Action inconnue : le code n'a pas été
 envoyé. », rien ne part). Un test lit toutes les pages et vérifie que chaque champ de code porte une action de la liste.
 
@@ -941,3 +941,20 @@ Passer du mode fichier au Gmail en local : [poste-de-developpement.md](poste-de-
 - **Écran Envois à la vitrine** : le bandeau rouge d'alerte donne l'heure du dernier envoi réussi et distingue le dernier essai en échec de l'API centrale muette.
 - Pas de nouvelle règle d'affichage : mêmes tuiles (`TuileTableau`, `Urgent`) et mêmes bandeaux (`erreur`) que les autres écrans.
 - Mesuré le 2026-12-01 (copie jetable, états normal et alerte) : **0 px de défilement** de la page, clair et sombre, 1 536 × 890 et 1 366 × 768, 0 px horizontal ; l'écran Envois : 0 px de défilement de la page, seul le tableau défile (comme avant). Captures regardées : `C:\MesAtlassian\essai-v28-captures\2026-12-01-vitrine-exploitation\` (sous-dossiers `normal` et `alerte`).
+
+## Refonte de la navigation (2026-12-02)
+
+| Rôle | Domaine (en-tête) | Écrans (menu latéral) |
+| --- | --- | --- |
+| Éditeur | Officines | Officines, Pharmacies de garde ; fiche d'une officine avec son propre menu de rubriques |
+| Éditeur | Comptes et codes | Comptes, Envoi des codes (rubriques Canal d'envoi, Mots de passe provisoires, Sessions) |
+| Éditeur | Réseaux | Recherche dans les réseaux, Dossiers réseau, Fautes graves, Noms refusés, Référence des référentiels |
+| Éditeur | Tracodex Qarib | accueil (interrupteur à gauche, tuiles groupées à droite) et ses écrans, retour par le fil d'Ariane |
+| Éditeur | Journal | Mon journal des accès |
+| Titulaire | Mes officines | liste (rattacher une officine) ; pages d'une officine avec le menu des rubriques selon les droits |
+| Titulaire | Vue d'ensemble, Réseaux, Réglages communs, Journal | un écran chacun (pages réseaux d'une officine sous « Réseaux ») |
+
+Règle pure et testée : Donnees/Navigation.cs (tests NavigationEcransTests, RefonteCentralTests). Boutons de retour retirés au
+profit du fil d'Ariane (Qarib, dossiers et fautes, vue d'ensemble, réglages communs).
+
+Filtres des listes (script central 089, 2026-12-02) : `comptes` (texte, rôle, état), `mon-journal` (du, au, résultat), `mes-officines/{id}/journal` (du, au), `vitrine/envois` (résultat, du, au) ; formulaire GET `filtres-liste` comme celui des officines, « Effacer les filtres » quand un filtre est posé, pagination qui garde les filtres (`Donnees/FiltreListe.cs`).

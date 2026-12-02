@@ -720,6 +720,14 @@ Comptes de la recette du 2026-11-22, **désactivés** : `editeur.recette`, `rece
 
 ## 4. Défauts d'écran
 
+### Refonte des écrans du central (2026-12-02) : reste
+
+- Fait (non commité) : lots 0 à 7 (navigation à 5 domaines, menus latéraux, socle CSS, tuiles groupées, onglets en pastilles, envoi des codes en rubriques, saisie gardée, contrôle 1 280 / 1 366 clair et sombre sans défilement).
+- Fait ensuite (« go reste refonte ») : un seul composant pour le code (`ChampCode` partout, `DemandeCode` retiré) ; logique de `EntraideVotes` séparée du balisage (`EntraideVotes.razor.cs`, 596 → 467 lignes de balisage) ; libellés courts des tuiles de liaison ; essai réel de la saisie gardée (test de bout en bout sur base jetable : connexion, envoi des codes, création d'officine) ; comptes lisibles à côté du menu du domaine.
+- Fait (« go filtres 089 ») : filtres des listes comptes, mon journal, journal d'une officine et envois Qarib (script central 089 passé sur pharmacie_cloud_dev ; tests SQL et C# verts).
+- Non fait : découpage du balisage de `EntraideVotes` en composants par onglet (maintenance seule) ; filtres de la liste des comptes non repris quand on ouvre un compte (le lien du compte ne les garde pas).
+
+
 - [x] **Écrans qui défilent à 1 366 × 768** (mesure du 2026-11-20 : 17 écrans de 1 à 195 px) : **corrigé le 2026-11-20, commité
       `d4dbe40`**, remesuré à 0 px à 1 366 × 768 (tous les écrans, toutes rubriques) et à 1 536 × 890, captures clair et sombre.
       Détail des corrections : charte graphique, « Campagne 1 366 × 768 du 2026-11-20 ». Nouvelles rubriques : Caisse et contrôle

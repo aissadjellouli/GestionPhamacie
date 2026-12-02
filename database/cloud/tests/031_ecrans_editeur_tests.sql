@@ -20,6 +20,8 @@ DO $$ BEGIN
                                 'cloud_ecran_code_avec_action',
                                 -- Script 040 : comptes vus par l'éditeur avec l'état du mot de passe (contact MASQUÉ)
                                 'cloud_ecran_comptes_liste',
+                                -- Script 089 : la même liste avec ses filtres (mêmes colonnes, contact MASQUÉ)
+                                'cloud_ecran_comptes_liste_filtre',
                                 -- Script 040 : contact d'un compte remis à zéro il y a 2 minutes au plus (envoi de l'identifiant)
                                 'cloud_ecran_comptes_destinataire_remise',
                                 -- Script 063 (pharmacies de garde) : liste des responsables de zone, ÉDITEUR seulement (identifiant et nom du compte titulaire
@@ -63,6 +65,8 @@ DO $$ BEGIN
             AND p.proname NOT LIKE 'cloud\_ecran\_garde\_%'
             -- Tracodex Qarib (script 080) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_vitrine\_%'
+            -- Listes filtrées (script 089) : comptées par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_%\_filtre'
             -- Déconnexion avec motif (script 042, seconde signature) : comptée par son propre test
             AND p.oid IS DISTINCT FROM to_regprocedure('public.cloud_ecran_deconnexion(text,text)')) = 27, 'fonctions des écrans : 8 (030) + 19 (031)';
 END $$;

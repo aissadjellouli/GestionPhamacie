@@ -129,8 +129,10 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> OfficinesAsync(string empreinteJeton, string? texte, string etat, int page, int taille, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_officines($1, $2, $3, $4, $5)", [Texte(empreinteJeton), Texte(texte), Texte(etat), Entier(page), Entier(taille)], ct);
 
-    public Task<TableEcran> MonJournalAsync(string empreinteJeton, int page, int taille, CancellationToken ct) =>
-        LireAsync(null, null, "SELECT * FROM cloud_ecran_mon_journal($1, $2, $3)", [Texte(empreinteJeton), Entier(page), Entier(taille)], ct);
+    // Script central 089 : filtres facultatifs (période à l'heure d'Algérie, résultat) ; sans filtre, même liste qu'avant
+    public Task<TableEcran> MonJournalAsync(string empreinteJeton, int page, int taille, CancellationToken ct, FiltreListe? filtre = null) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_mon_journal_filtre($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Date(filtre?.Du), Date(filtre?.Au), Texte(filtre?.Resultat), Entier(page), Entier(taille)], ct);
 
     /// <summary>Lecture d'une rubrique de la fiche (fonction de la liste fixe Rubriques) ; null si l'ouverture est refusée par la base.</summary>
     public Task<TableEcran?> RubriqueAsync(string empreinteJeton, Guid officine, Rubrique rubrique, int page, int taille, CancellationToken ct) =>
@@ -151,8 +153,9 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> TitulaireTableauAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_tableau($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
 
-    public Task<TableEcran> TitulaireJournalAsync(string empreinteJeton, Guid officine, int page, int taille, CancellationToken ct) =>
-        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_journal($1, $2, $3, $4)", [Texte(empreinteJeton), Uuid(officine), Entier(page), Entier(taille)], ct);
+    public Task<TableEcran> TitulaireJournalAsync(string empreinteJeton, Guid officine, int page, int taille, CancellationToken ct, FiltreListe? filtre = null) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_journal_filtre($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Uuid(officine), Date(filtre?.Du), Date(filtre?.Au), Entier(page), Entier(taille)], ct);
 
     // Lot S7.3 (script central 034) : vue d'ensemble (une ligne par officine, total fait par VueEnsemble) et ordres du titulaire
     public Task<TableEcran> TitulaireEnsembleAsync(string empreinteJeton, CancellationToken ct) =>
@@ -275,8 +278,9 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     }
 
     /// <summary>Comptes distants vus par l'éditeur (contact masqué ; script central 040 : état du mot de passe), page par page.</summary>
-    public Task<TableEcran> ComptesAsync(string empreinteJeton, int page, int taille, CancellationToken ct) =>
-        LireAsync(null, null, "SELECT * FROM cloud_ecran_comptes_liste($1, $2, $3)", [Texte(empreinteJeton), Entier(page), Entier(taille)], ct);
+    public Task<TableEcran> ComptesAsync(string empreinteJeton, int page, int taille, CancellationToken ct, FiltreListe? filtre = null) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_comptes_liste_filtre($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Texte(filtre?.Texte), Texte(filtre?.Role), Texte(filtre?.Etat), Entier(page), Entier(taille)], ct);
 
     /// <summary>Contact d'un compte (vide = inchangé, « - » = retiré ; code de second facteur) ; rend le statut de la base.</summary>
     public async Task<string> ModifierContactAsync(string empreinteJeton, string? empreinteCode, Guid compte, string? email, string? telephone, CancellationToken ct)
@@ -1065,8 +1069,9 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_chartes($1)", [Texte(empreinteJeton)], ct);
 
     /// <summary>Journal des envois à la vitrine (résultat du dernier essai), paginé.</summary>
-    public Task<TableEcran> VitrineEnvoisAsync(string empreinteJeton, int page, int taille, CancellationToken ct) =>
-        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_envois($1, $2, $3)", [Texte(empreinteJeton), Entier(page), Entier(taille)], ct);
+    public Task<TableEcran> VitrineEnvoisAsync(string empreinteJeton, int page, int taille, CancellationToken ct, FiltreListe? filtre = null) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_envois_filtre($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Texte(filtre?.Resultat), Date(filtre?.Du), Date(filtre?.Au), Entier(page), Entier(taille)], ct);
 
     /// <summary>Clés publiques de signature, en lecture seule (script 083) ; la clé privée n'est jamais en base.</summary>
     public Task<TableEcran> VitrineClesAsync(string empreinteJeton, CancellationToken ct) =>

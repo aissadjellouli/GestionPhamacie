@@ -99,7 +99,8 @@ public class TuilesEcransTests
         foreach (var f in new[] { tableau, officine })
             foreach (Match m in Regex.Matches(f, @"<TuileTableau\b[^>]*"))
                 Assert.Contains("Lien=", m.Value);
-        Assert.Equal(LiensTuiles.TuilesTitulaire, Regex.Matches(tableau, @"Lien=""@Lien\(""(\w+)""\)""").Select(m => m.Groups[1].Value));
+        // Refonte du central (lot 4) : tuiles regroupées (ventes, stock et crédits, liaison technique) : toutes présentes, une fois chacune, dans un autre ordre
+        Assert.Equal(LiensTuiles.TuilesTitulaire.Order(StringComparer.Ordinal), Regex.Matches(tableau, @"Lien=""@Lien\(""(\w+)""\)""").Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal));
         Assert.Equal(LiensTuiles.TuilesEditeur, Regex.Matches(officine, @"Lien=""@LienAbsentes\(""(\w+)""\)""").Select(m => m.Groups[1].Value));
         Assert.Contains("Id=\"@LiensTuiles.AncreAbsentes\"", officine);
     }

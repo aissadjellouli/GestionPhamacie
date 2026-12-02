@@ -28,9 +28,9 @@ public class ZonesTexteEcransTests
     [InlineData("Pages/DossiersReseau", "texte", "texte", 5, 300, true, "Saisie.Texte(\"dossier-decision\", \"texte\")")]
     [InlineData("Pages/FautesReseau", "texte-faute", "texte", 5, 300, true, "Saisie.Texte(\"faute-decision\", \"texte\")")]
     [InlineData("Pages/ReferenceReferentiels", "source", "source", 5, 300, true, "Saisie.Texte(\"reference-publier\", \"source\")")]
-    [InlineData("Pages/Comptes", "motif", "motif", 5, 300, true, "MotifPrerempli")]
+    [InlineData("Pages/Comptes", "motif", "motif", 5, 300, true, "(Saisie.Texte(\"compte-remise\", \"motif\") ?? MotifPrerempli)")]
     [InlineData("Pages/Gardes", "motif", "motif", 3, 300, true, "Saisie.Texte(\"gardes-import-rejeter\", \"motif\")")]
-    [InlineData("Partages/FormulaireAction", "motif", "motif", 5, 300, true, null)]
+    [InlineData("Partages/FormulaireAction", "motif", "motif", 5, 300, true, "Saisie.Texte(Formulaire, \"motif\")")]
     public void Texte_libre_est_une_zone_de_texte_avec_les_memes_limites_et_sa_saisie_gardee(string chemin, string id, string nom, int? min, int max,
         bool requis, string? valeur)
     {

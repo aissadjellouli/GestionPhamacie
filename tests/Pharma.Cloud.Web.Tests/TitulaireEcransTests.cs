@@ -226,7 +226,7 @@ public class TitulaireEcransTests
             // Tableau de bord : tuiles, montants, aucune donnée nominative ni de l'autre officine ; aucun style en ligne
             var tableau = (await Texte(client, $"/mes-officines/{e.A}?ok=rattachee")).Replace(' ', ' ').Replace(' ', ' ');
             Assert.Contains("Officine rattachée", tableau);
-            Assert.Contains("class=\"tuiles tuiles-compactes\"", tableau);
+            Assert.Contains("class=\"tuiles tuiles-compactes tuiles-", tableau);   // refonte du central (lot 4) : groupes de tuiles
             Assert.Contains("1 000,00 DA", tableau);
             Assert.Contains("450,00 DA", tableau);
             Assert.Contains("Lignes absentes", tableau);   // lot S7.5 : tuile du compteur

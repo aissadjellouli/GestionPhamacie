@@ -17,7 +17,6 @@
             <a class="btn btn-principal" href="@($"{Base}&page={PageCourante}&fenetre=ajouter")">Ajouter un jour férié</a>
             <a class="btn btn-contour" href="@($"vitrine/feries?annee={AnneeAffichee - 1}")" aria-label="@($"Jours fériés de {AnneeAffichee - 1}")">← @(AnneeAffichee - 1)</a>
             <a class="btn btn-contour" href="@($"vitrine/feries?annee={AnneeAffichee + 1}")" aria-label="@($"Jours fériés de {AnneeAffichee + 1}")">@(AnneeAffichee + 1) →</a>
-            <a class="btn btn-contour" href="vitrine">Tracodex Qarib</a>
         </div>
     </div>
     <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />

@@ -13,7 +13,6 @@
             <p class="sous-titre">Journal des instantanés envoyés au service public, gardé 92 jours · un envoi n'a lieu que si le contenu change, avec un battement chaque heure.</p>
         </div>
         <div class="actions">
-            <a class="btn btn-contour" href="vitrine">Tracodex Qarib</a>
         </div>
     </div>
     @if (Valeur("alerte_envoi") is true || AlerteMuette)
@@ -35,7 +34,37 @@
             }
         </p>
     </section>
-    @if (Table.Lignes.Count == 0)
+    @* Script central 089 (refonte du central) : filtres par résultat du dernier essai et par jour de génération ; la pagination les garde *@
+    <form method="get" action="vitrine/envois" class="filtres-liste" role="search">
+        <div class="champ">
+            <label for="resultat">Résultat</label>
+            <select id="resultat" name="resultat">
+                <option value="" selected="@(Filtre.Resultat is null)">Tous</option>
+                <option value="applique" selected="@(Filtre.Resultat == "applique")">Appliqué</option>
+                <option value="deja_recu" selected="@(Filtre.Resultat == "deja_recu")">Déjà reçu</option>
+                <option value="refuse" selected="@(Filtre.Resultat == "refuse")">Refusé</option>
+                <option value="echec" selected="@(Filtre.Resultat == "echec")">Échec</option>
+            </select>
+        </div>
+        <div class="champ">
+            <label for="du">Du</label>
+            <input id="du" name="du" type="date" value="@Filtre.Du?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+        </div>
+        <div class="champ">
+            <label for="au">Au</label>
+            <input id="au" name="au" type="date" value="@Filtre.Au?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+        </div>
+        <button type="submit" class="btn btn-contour">Filtrer</button>
+        @if (Filtre.Adresse().Length > 0)
+        {
+            <a class="btn btn-contour" href="vitrine/envois">Effacer les filtres</a>
+        }
+    </form>
+    @if (Table.Lignes.Count == 0 && Filtre.Adresse().Length > 0)
+    {
+        <p class="vide">Aucun envoi pour ces filtres.</p>
+    }
+    else if (Table.Lignes.Count == 0)
     {
         <EtatVide Contenu="@EtatsVides.AucunEnvoi()" />
     }
@@ -80,7 +109,7 @@
             </table>
         </div>
     }
-    <PaginationEcran Page="@PageCourante" Taille="@TaillePage" Total="@Table.Total" Base="vitrine/envois" />
+    <PaginationEcran Page="@PageCourante" Taille="@TaillePage" Total="@Table.Total" Base="@("vitrine/envois" + (Filtre.Adresse() is { Length: > 0 } f ? "?" + f : ""))" />
 </div>
 
 @code {
@@ -88,6 +117,11 @@
 
     [CascadingParameter] private HttpContext? Contexte { get; set; }
     [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "resultat")] private string? Resultat { get; set; }
+    [SupplyParameterFromQuery(Name = "du")] private string? Du { get; set; }
+    [SupplyParameterFromQuery(Name = "au")] private string? Au { get; set; }
+
+    private FiltreListe Filtre => new(Resultat: FiltreListe.Parmi(Resultat, "applique", "deja_recu", "refuse", "echec"), Du: FiltreListe.Jour(Du), Au: FiltreListe.Jour(Au));
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
     private TableEcran Etat { get; set; } = TableEcran.Vide;
@@ -117,6 +151,6 @@
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         Etat = await Depot.VitrineEtatAsync(jeton, Contexte.RequestAborted);
         AlertePublication = await Depot.VitrineAlerteAsync(jeton, Contexte.RequestAborted);
-        Table = await Depot.VitrineEnvoisAsync(jeton, PageCourante, TaillePage, Contexte.RequestAborted);
+        Table = await Depot.VitrineEnvoisAsync(jeton, PageCourante, TaillePage, Contexte.RequestAborted, Filtre);
     }
 }

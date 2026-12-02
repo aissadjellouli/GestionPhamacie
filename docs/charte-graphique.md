@@ -1006,3 +1006,19 @@ Application web pour les patients (`src/Pharma.Vitrine/wwwroot`), hors poste : m
 - **Affiches** (central générique, poste personnalisée) : feuille A4 **noir sur blanc quel que soit le thème**, tout en proportion de la largeur de la feuille (central : unités de conteneur `cqw` ; poste : millimètres réels avec `--u` = 2,1 mm, aperçu réduit par `zoom` selon la hauteur de la fenêtre, car le poste interdit `container-type`) pour que l'aperçu et la page imprimée aient la même mise en page ; vert du logo `#0F766E` pour les titres et les filets ; arabe de droite à gauche ; jamais de défilement de la page (feuille à la hauteur restante), 0 px mesuré en clair et sombre à 1 536 × 890 et 1 366 × 768.
 - Classes : `.affiche-zone`, `.affiche-feuille`, `.affiche-contenu`, `.affiche-bloc`, `.affiche-officine`, `.affiche-semaine`, `.affiche-qr` (poste et central) ; règle `@media print` (A4, marges nulles, tout le reste masqué).
 - **Ticket de caisse** : QR de 32 mm sur 57 et 58 mm, 40 mm sur 80 mm, noir sur blanc, texte français puis arabe centrés dessous.
+
+## Refonte des écrans du central (2026-12-02)
+
+Maquettes validées (planche « Refonte écrans du central »), contrôle du 2026-12-02 : 18 écrans des deux rôles à 1 280 × 720 et
+1 366 × 768, clair et sombre : **aucun défilement de page, en-tête sans débordement** (compte toujours visible).
+
+- Feuille src/Pharma.Cloud.Web/wwwroot/css/app.css : seules les règles employées par le central sont gardées (389 règles propres au
+  poste retirées, 1 447 → ~1 000 lignes) ; après un changement de la charte du poste, reporter les **tokens**, ne plus recopier le fichier.
+- Champs de 44 px, texte des tableaux à 15 px, onglets en **pastilles** (.puce, composant Onglets, onglet courant ria-current).
+- Liens soulignés, sauf boutons (.btn), pastilles, menus latéraux et tuiles-liens.
+- Domaines de l'en-tête en casse normale ; menu latéral d'un domaine (.cadre-domaine, 220 px, même largeur que le fil d'Ariane) ;
+  « Retirer l'officine » en rouge, isolé en bas du menu des rubriques.
+- Tuiles groupées par thème (.groupe-tuiles, titre en petites capitales), grilles régulières (.tuiles-4, -5, -6), flèche « › »
+  qui signale le lien, montants jamais coupés ; libellé et note sur une ligne (texte entier au survol).
+- Grille de formulaire générique (.grille-formulaire) ; champ du code et bouton « Envoyer un code » toujours sur une ligne.
+- Liste vide : cadre en pointillés centré.

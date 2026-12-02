@@ -266,7 +266,9 @@ public class EnvoiCodesEcransTests
                 var page = await Texte(client, "/envoi-codes");
                 Assert.Contains("Envoi des codes", page);
                 Assert.Contains("Non renseigné", page);
-                Assert.Contains("Envoi des codes", await Texte(client, "/officines"));   // lien du menu de l'éditeur
+                // Refonte du central (lot 2) : domaine « Comptes et codes » dans l'en-tête, « Envoi des codes » dans son menu latéral
+                Assert.Contains("Comptes et codes", await Texte(client, "/officines"));
+                Assert.Contains("href=\"envoi-codes\"", await Texte(client, "/comptes"));
 
                 // E-mail d'essai avec les valeurs saisies (rien n'est enregistré), sans code de confirmation
                 var essai = await Poster(client, "/envoi-codes", "/actions/envoi-codes/essai", Formulaire("essai@exemple.invalid"));
@@ -395,6 +397,66 @@ public class EnvoiCodesEcransTests
         {
             NpgsqlConnection.ClearAllPools();
             Directory.Delete(dossier, true);
+        }
+    }
+
+    /// <summary>
+    /// Refonte du central (2026-12-02) : essai réel de la saisie gardée, refus provoqués sur une base jetable. Connexion refusée :
+    /// l'identifiant revient, jamais le mot de passe ; réglage de l'envoi refusé et création d'officine refusée : les champs reviennent,
+    /// jamais le code ; l'adresse ne porte que la référence « s ».
+    /// </summary>
+    [FactBaseCentrale]
+    public async Task Bout_en_bout_saisie_gardee_apres_des_refus_reels()
+    {
+        using var b = BaseCentraleJetable.Creer();
+        Assert.NotNull(b);
+        var dossier = Path.Combine(Path.GetTempPath(), "pharma_saisie_" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dossier);
+        try
+        {
+            await b.ExecuterAsync("SELECT cloud_compte_distant_creer('editeur.s77', 'Éditeur essai', 'editeur', $1, NULL, 'e77@exemple.invalid', 'tests')", BCrypt.Net.BCrypt.HashPassword(MotDePasse, 12));
+            await b.ExecuterAsync("UPDATE compte_distant SET mot_de_passe_provisoire = false");
+            var (crt, tls) = Certificats(dossier);
+            using var _tls = tls;
+            var codes = Path.Combine(dossier, "codes");
+            await using var app = await DemarrerAsync(b, crt, tls, codes, Path.Combine(dossier, "cles-protection"), ModeCodes.Fichier, new CourrielFactice());
+            using var client = Client(app, tls);
+
+            // 1. Connexion refusée : identifiant réaffiché par le cookie limité à la page, mot de passe vide
+            var refus = await Poster(client, "/connexion", "/actions/connexion", new() { ["identifiant"] = "editeur.s77", ["mot_de_passe"] = "faux-mot-de-passe" });
+            Assert.Equal("/connexion?erreur=identifiants", refus.Headers.Location?.OriginalString);
+            var connexion = await Texte(client, "/connexion?erreur=identifiants");
+            Assert.Contains("value=\"editeur.s77\"", connexion);
+            Assert.DoesNotContain("faux-mot-de-passe", connexion);
+            Assert.DoesNotContain("value=\"editeur.s77\"", await Texte(client, "/connexion"));   // sans refus affiché : rien n'est réaffiché
+            await ConnecterAsync(client, "editeur.s77", () => Code(codes, "editeur.s77"));
+
+            // 2. Réglage de l'envoi refusé avant le code (port illisible) : serveur saisi réaffiché, jamais dans l'adresse
+            var champs = Formulaire(code: "123456");
+            champs["serveur"] = "smtp.saisie-gardee.invalid"; champs["port"] = "abc"; champs["formulaire"] = "envoi-codes";
+            var reglage = (await Poster(client, "/envoi-codes", "/actions/envoi-codes", champs)).Headers.Location?.OriginalString ?? "";
+            Assert.Matches(@"^/envoi-codes\?erreur=envoi_codes_port&s=[0-9a-f]{32}$", reglage);
+            var envoi = await Texte(client, reglage);
+            Assert.Contains("value=\"smtp.saisie-gardee.invalid\"", envoi);
+            Assert.DoesNotContain("123456", envoi);
+            Assert.DoesNotContain(MotDePasseSmtp, envoi);
+
+            // 3. Création d'officine refusée (mauvais code) : nom et motif réaffichés, jamais le code ni la confirmation
+            var creation = (await Poster(client, "/officines/nouvelle", "/actions/creer-officine", new()
+            {
+                ["formulaire"] = "officine-creer", ["libelle"] = "Pharmacie Saisie Gardée", ["serveur"] = "principal", ["motif"] = "Essai de la saisie gardée",
+                ["confirmation"] = "Pharmacie Saisie Gardée", ["code"] = "000000",
+            })).Headers.Location?.OriginalString ?? "";
+            Assert.Matches(@"^/officines/nouvelle\?.*erreur=[a-z_]+.*&s=[0-9a-f]{32}$", creation);
+            Assert.DoesNotContain("Gardée", creation);
+            var nouvelle = await Texte(client, creation);
+            Assert.Contains("value=\"Pharmacie Saisie Gardée\"", nouvelle);
+            Assert.Contains("Essai de la saisie gardée</textarea>", nouvelle);
+            Assert.DoesNotContain("000000", nouvelle);
+        }
+        finally
+        {
+            try { Directory.Delete(dossier, true); } catch (IOException) { }
         }
     }
 

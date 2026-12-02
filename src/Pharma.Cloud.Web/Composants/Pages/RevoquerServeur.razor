@@ -1,4 +1,5 @@
 @page "/officines/{Id:guid}/revoquer-serveur"
+@inject SaisiesGardees Saisies
 
 <PageTitle>Révoquer un serveur · écrans du central</PageTitle>
 
@@ -6,7 +7,7 @@
                   Explication="Tous les certificats valables de ce serveur sont révoqués : il est refusé dès son prochain appel. Irréversible : il faudra un nouveau code d'activation."
                   Etape2="Révocation" Action="@($"actions/officines/{Id}/revoquer-serveur")" Retour="@($"/officines/{Id}/revoquer-serveur?serveur={Serveur}")"
                   Annuler="@($"officines/{Id}?rubrique=certificats")" ConfirmationLibelle="Nom de l'officine, tel qu'affiché dans sa fiche"
-                  Bouton="Révoquer le serveur" Danger="true" Erreur="@Erreur" Ok="@Ok">
+                  Bouton="Révoquer le serveur" Danger="true" Erreur="@Erreur" Ok="@Ok" Formulaire="officine-revoquer-serveur" Saisie="@Saisie">
     <input type="hidden" name="serveur" value="@Serveur" />
 </FormulaireAction>
 
@@ -15,6 +16,9 @@
     [SupplyParameterFromQuery(Name = "serveur")] private string? ServeurDemande { get; set; }
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    private SaisieLue Saisie => Saisies.Lire(Sref, Contexte);
 
     private string Serveur => ServeurDemande == "second" ? "second" : "principal";
 }

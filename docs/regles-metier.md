@@ -4017,3 +4017,25 @@ Décision du titulaire du 2026-12-01 (« ok recommandations »). Elle **remplace
 - **Retrait plus rapide** : l'accord, le retrait, la fiche et les horaires d'une officine, quand ils arrivent au central par la synchronisation, déclenchent tout de suite un nouveau calcul de l'instantané de la vitrine (au plus un calcul toutes les 20 secondes) ; le cycle de 5 minutes et le battement d'une heure restent. Ne change rien à ce que l'officine ou le public voit d'autre : seule la durée avant la disparition ou l'apparition change.
 - **Alerte de publication** : levée quand l'interrupteur de l'éditeur est **ouvert** et qu'**aucun envoi n'a abouti depuis 30 minutes**, soit parce que le dernier essai a échoué, soit parce que l'API centrale ne donne plus signe de vie alors que sa publication était réglée. Un contenu inchangé n'est envoyé qu'au battement d'une heure : 30 minutes sans succès ne suffisent pas seules. Jamais d'alerte interrupteur coupé ni publication non réglée. L'éditeur la voit en rouge sur l'accueil Tracodex Qarib avec l'heure du dernier envoi réussi ; il est prévenu par e-mail **une fois**, puis par un rappel **au plus toutes les 6 heures** tant que dure l'alerte (une nouvelle alerte après un rétablissement écrit tout de suite, sauf si un e-mail est parti il y a moins de 30 minutes ; un envoi d'e-mail en échec est retenté après 15 minutes au plus tôt). Le message ne contient aucune donnée personnelle.
 - Fichiers : `database/cloud/088_vitrine_alerte_cle_secours.sql` (+ retour, + tests), `src/Pharma.Vitrine/ServeurVitrine.cs`, `scripts/mep/installer_vitrine_service.ps1`, `src/Pharma.Cloud.Api/Vitrine/` (`BasculeCleVitrine.cs`, `SignalPublicationVitrine.cs`, `SurveillancePublication.cs`). Détail et essais : `docs/vitrine-exploitation.md` § 9.3, 9.5, 9.7, 10.3 bis et 10.7.
+
+## Refonte des écrans du central (2026-12-02)
+
+- **Navigation** : cinq domaines par rôle dans l'en-tête (éditeur : Officines, Comptes et codes, Réseaux, Tracodex Qarib, Journal ;
+  titulaire : Mes officines, Vue d'ensemble, Réseaux, Réglages communs, Journal). Les écrans d'un domaine sont dans un menu latéral ;
+  fil d'Ariane pour les deux rôles. Tout se déduit du chemin de la page (Donnees/Navigation.cs), jamais d'un texte saisi.
+- **Un écran sans droit n'est pas proposé** : le menu des rubriques d'une officine du titulaire ne montre « Réseaux d'officines »,
+  « Référentiels » et « Ordres à distance » qu'avec le droit « ordres », « Pharmacies de garde » qu'avec « réseaux », « Journal des
+  accès » qu'avec « journal_acces ». Les droits viennent de la base (rattachement du compte), gardés 5 minutes en mémoire avec le nom
+  de l'officine : la liste n'est pas relue ni notée au journal à chaque page. « Retirer l'officine » est isolé en bas du menu.
+- **Listes** : le nom de la ligne mène à sa fiche ; la colonne d'action reste visible à droite même si le tableau est plus large que
+  son cadre.
+- **Saisie gardée à la connexion** : après un refus, l'identifiant (jamais le mot de passe) est réaffiché ; il passe par un cookie de
+  5 minutes limité à la page de connexion (HttpOnly, Secure, SameSite=Strict), effacé à la connexion réussie, jamais par l'adresse.
+- **Saisie gardée** ajoutée à la création d'un compte, au contact d'un compte, à la remise à zéro (motif), aux ordres et messages aux
+  postes, au réglage de l'envoi des codes et à la création d'une officine (jamais un mot de passe, une confirmation ou un code).
+- **Envoi des codes** en trois rubriques (Canal d'envoi, Mots de passe provisoires, Sessions), une seule visible, un code de
+  confirmation par rubrique ; après une action, la rubrique affichée est celle du message rendu.
+
+- **Code de confirmation** (refonte du central, suite) : un seul composant sur tous les écrans du central, le champ et son bouton « Envoyer un code » dans le formulaire de l'action ; le formulaire (hors code, mot de passe, confirmation) revient du serveur après l'envoi du code ou un refus ; la touche Entrée valide le formulaire, elle n'envoie jamais un code.
+
+- **Filtres des listes** (script central 089) : comptes (identifiant ou nom, rôle, état), mon journal des accès (période à l'heure d'Algérie, résultat), journal des accès d'une officine (période), envois de Tracodex Qarib (résultat du dernier essai, période). Un filtre vide ne filtre rien ; une valeur hors des listes fermées est ignorée ; le texte recherché est borné à 60 caractères et % ou _ y sont des caractères ordinaires. La pagination garde les filtres. Sur le journal d'une officine, une liste vide sous un filtre de période n'est pas un refus d'accès.

@@ -11,13 +11,8 @@
             <p class="sous-titre">État technique de chaque officine reliée au central : aucune donnée de patient ni de vente.</p>
         </div>
         <div class="actions">
+            @* Refonte du central, lot 2 : les pharmacies de garde sont une rubrique du domaine Officines (menu latéral) *@
             <a class="btn btn-principal" href="officines/nouvelle">Créer une officine</a>
-            @* Scripts centraux 063 et 064 : pharmacies de garde (tableau, listes officielles à contrôler, responsables de zone) ; pas d'onglet de plus : le menu est complet *@
-            <MenuPlus>
-                <a href="gardes?vue=tableau">Pharmacies de garde</a>
-                <a href="gardes?vue=import">Listes de gardes à contrôler</a>
-                <a href="gardes?vue=responsables">Responsables de zone</a>
-            </MenuPlus>
         </div>
     </div>
     <Message Erreur="@Erreur" Ok="@Ok" />
@@ -37,7 +32,7 @@
         </div>
         <button type="submit" class="btn btn-contour">Filtrer</button>
     </form>
-    <TableauEcran Table="@Table" Vide="Aucune officine pour ce filtre.">
+    <TableauEcran Table="@Table" Vide="Aucune officine pour ce filtre." LienLigne="@(l => $"officines/{Table.Valeur(l, "id")}")">
         <Action Context="ligne">
             <a class="lien" href="@($"officines/{Table.Valeur(ligne, "id")}")">Ouvrir</a>
         </Action>

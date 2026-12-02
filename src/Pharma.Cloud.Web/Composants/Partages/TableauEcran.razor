@@ -30,15 +30,26 @@ else
             <tbody>
                 @foreach (var ligne in Table.Lignes)
                 {
+                    var lien = LienLigne?.Invoke(ligne);
+                    var premiere = true;
                     <tr>
                         @foreach (var c in Colonnes)
                         {
                             var v = Table.Valeur(ligne, c);
-                            <td class="@Classe(c, v)">@Rubriques.Afficher(c, v)</td>
+                            @* Refonte du central, lot 0 : la première colonne mène à la fiche (le nom est un lien), même si le tableau est plus large que l'écran *@
+                            @if (premiere && lien is not null)
+                            {
+                                <td class="@Classe(c, v)"><a class="lien" href="@lien">@Rubriques.Afficher(c, v)</a></td>
+                            }
+                            else
+                            {
+                                <td class="@Classe(c, v)">@Rubriques.Afficher(c, v)</td>
+                            }
+                            premiere = false;
                         }
                         @if (Action is not null)
                         {
-                            <td>@Action(ligne)</td>
+                            <td class="colonne-action">@Action(ligne)</td>
                         }
                     </tr>
                 }
@@ -55,6 +66,8 @@ else
     /// <summary>Ancre du tableau (cible d'une tuile navigable) ; aucune si null.</summary>
     [Parameter] public string? Id { get; set; }
     [Parameter] public RenderFragment<object?[]>? Action { get; set; }
+    /// <summary>Adresse de l'écran de détail d'une ligne : la première colonne devient un lien ; null = aucun lien.</summary>
+    [Parameter] public Func<object?[], string?>? LienLigne { get; set; }
 
     private IEnumerable<string> Colonnes => Table.Colonnes.Where(c => !Rubriques.Masquees.Contains(c));
 

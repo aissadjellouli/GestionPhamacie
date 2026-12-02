@@ -25,9 +25,8 @@ public class ReseauxTitulaireEcransTests
     [Fact]
     public void Lien_du_menu_du_titulaire_et_liens_directs_vers_chaque_ecran()
     {
-        var menu = Fichier("src", "Pharma.Cloud.Web", "Composants", "Mise", "MiseEnPage.razor");
-        var titulaire = menu[menu.IndexOf("Navigation des écrans du titulaire", StringComparison.Ordinal)..];
-        Assert.Contains("href=\"reseaux\"", titulaire);
+        // Refonte du central (lot 2) : domaine « Réseaux » du titulaire
+        Assert.Contains(Pharma.Cloud.Web.Donnees.Navigation.Titulaire, d => d.Adresse == "reseaux");
         var page = Fichier("src", "Pharma.Cloud.Web", "Composants", "Pages", "ReseauxTitulaire.razor");
         Assert.Contains("@page \"/reseaux\"", page);
         foreach (var cible in new[] { "/reseaux\")", "/charte\")", "/entraide\")", "/entraide-votes\")" })
