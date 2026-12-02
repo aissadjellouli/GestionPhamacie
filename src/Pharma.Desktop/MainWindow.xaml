@@ -4,8 +4,21 @@
         xmlns:blazor="http://schemas.microsoft.com/winfx/2006/xaml/presentation/blazor"
         xmlns:local="clr-namespace:Pharma.Desktop"
         Title="Tracodex Officine" Icon="logo.ico" Height="800" Width="1280" WindowState="Maximized">
-    <Grid>
-        <blazor:BlazorWebView HostPage="wwwroot\index.html" Services="{DynamicResource services}"
+    <Grid x:Name="Conteneur">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <!-- Message du poste hors de la page web (le moteur web est un contrôle natif : rien ne peut le recouvrir), caché tant que rien n'est à dire -->
+        <Border x:Name="Bandeau" Grid.Row="0" Visibility="Collapsed" Background="#102A33" BorderBrush="#E08A1E" BorderThickness="6,0,0,0" Padding="14,8">
+            <DockPanel LastChildFill="True">
+                <Button x:Name="BoutonFermerBandeau" DockPanel.Dock="Right" Content="✕" Width="30" Margin="10,0,0,0" ToolTip="Fermer ce message" Click="FermerBandeau" />
+                <Button x:Name="BoutonRelancer" DockPanel.Dock="Right" Content="Relancer le poste" Padding="14,2" Margin="10,0,0,0" Visibility="Collapsed" Click="RelancerLePoste" />
+                <Button x:Name="BoutonReessayer" DockPanel.Dock="Right" Content="Réessayer" Padding="14,2" Margin="10,0,0,0" Visibility="Collapsed" Click="Reessayer" />
+                <TextBlock x:Name="TexteBandeau" Foreground="#CCEEEA" FontFamily="Segoe UI" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+        <blazor:BlazorWebView x:Name="Vue" Grid.Row="1" HostPage="wwwroot\index.html" Services="{DynamicResource services}"
                               BlazorWebViewInitialized="SurWebViewInitialisee">
             <blazor:BlazorWebView.RootComponents>
                 <blazor:RootComponent Selector="#app" ComponentType="{x:Type local:Routes}" />

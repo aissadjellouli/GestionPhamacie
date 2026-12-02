@@ -28,6 +28,24 @@ public sealed class PanierBascule
         }
     }
 
+    /// <summary>
+    /// Raison de la mise de côté, affichée à la reprise (null = le texte habituel du repli de bascule). Posée seulement quand un panier a
+    /// vraiment été mis de côté, effacée à la reprise.
+    /// </summary>
+    public string? Motif { get; private set; }
+
+    /// <summary>
+    /// Demande de mise de côté avec son motif (rechargement de l'affichage après une panne du moteur web) : le motif n'est gardé que si un
+    /// panier a été mis de côté. Rend vrai si un panier est en attente de reprise.
+    /// </summary>
+    public async Task<bool> DemanderAsync(string motif)
+    {
+        await DemanderAsync();
+        if (contenu is null) return false;
+        Motif ??= motif;
+        return true;
+    }
+
     public void Garder(object panier) => contenu = panier;
 
     /// <summary>Rend le panier gardé (une seule fois) ; null s'il n'y en a pas ou s'il n'est pas du type attendu.</summary>
@@ -35,8 +53,9 @@ public sealed class PanierBascule
     {
         if (contenu is not T t) return null;
         contenu = null;
+        Motif = null;
         return t;
     }
 
-    public void Effacer() => contenu = null;
+    public void Effacer() { contenu = null; Motif = null; }
 }

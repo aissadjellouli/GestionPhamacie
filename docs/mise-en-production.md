@@ -1713,6 +1713,7 @@ La première version du script créait une autorité « `PharmaOfficine Autorite
 | Bandeau « Le certificat du serveur est refusé par ce poste… » (serveur principal) | Autorité absente du poste ou adresse `TRACODEX_API` absente du certificat | Étape 5.4 ; vérifier l'adresse (Administration, Imprimantes et étiquettes) |
 | `Première exécution : … Préciser -FichierSauvegardeAutorite` | L'autorité n'existe pas encore sur ce PC | Étape 4.6 (nouvelle pharmacie) ou procédure F2 bis (PC remplacé, PFX du coffre) |
 | Avertissement d'heure dans le journal au démarrage | Fuseau Windows incorrect | Parcours A, étape 2.3 |
+| Le poste se vide ou se referme, journal « Moteur web (WebView2) : panne … » (processus du moteur web tombé ; le poste recharge l'affichage et garde la vente en cours) | Pilote graphique ou moteur WebView2 instable | Si cela se répète : poser la variable `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` à `--disable-gpu` sur ce poste (variable utilisateur ou machine), relancer le poste ; mettre à jour le pilote graphique et « Microsoft Edge WebView2 Runtime » ; journal : `C:\Logs\Tracodex\Poste\<PC>\erreurs.log` |
 | Le poste dit « Serveur injoignable » | API arrêtée, ou adresse `TRACODEX_API` erronée | Vérifier le service, puis la variable |
 | Message « base en lecture seule » | Base d'un 2e serveur non basculé | Normal : écrire sur le PC principal |
 | `Get-NetFirewallRule` montre une règle sur 5080 | Règle héritée | `Disable-NetFirewallRule -DisplayName '<nom>'` |

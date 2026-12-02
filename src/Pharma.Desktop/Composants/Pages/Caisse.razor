@@ -2529,7 +2529,8 @@
         // Vente laissée en attente au « Changer d'utilisateur » : reprise par l'employé qui se connecte ensuite sur ce poste
         else if (Session.A("caisse.vendre") && Session.PrendreVenteAReprendre() is { } laissee) await ReprendreLaisseeAsync(laissee.Id, laissee.LaisseePar);
         // Repli après une bascule (Q26) : panier gardé en mémoire, rendu à l'employé qui se reconnecte sur ce poste
-        if (Session.A("caisse.vendre") && lignes.Count == 0 && Panier.Reprendre<PanierCapture>() is { } rendu) await RendrePanierBasculeAsync(rendu);
+        var motifRendu = Panier.Motif;
+        if (Session.A("caisse.vendre") && lignes.Count == 0 && Panier.Reprendre<PanierCapture>() is { } rendu) await RendrePanierBasculeAsync(rendu, motifRendu);
     }
 
     // ---- Bascule du poste sur le 2e serveur (lot V2-6) ----
@@ -2564,7 +2565,7 @@
         lignes.Clear();
     }
 
-    private async Task RendrePanierBasculeAsync(PanierCapture p)
+    private async Task RendrePanierBasculeAsync(PanierCapture p, string? motif = null)
     {
         lignes.AddRange(p.Lignes);
         // Tiers payant, ordonnance, volet Chifa… rendus aussi : « encaissez-la de nouveau sans rien changer » doit renvoyer la même vente
@@ -2572,7 +2573,8 @@
         (cleEncaissement, patient, mode, remisePct, cleEnDoute) = (p.Cle, p.Patient, p.Mode, p.RemisePct, p.CleEnDoute);
         repriseAttenteId = p.RepriseAttenteId;
         await RecalculerAsync();
-        messageRetour = p.CleEnDoute ? MessagePanierEnDouteRendu : "Votre vente en cours a été reprise (session refermée ou passage de ce poste sur le 2e serveur).";
+        messageRetour = p.CleEnDoute ? MessagePanierEnDouteRendu
+            : motif ?? "Votre vente en cours a été reprise (session refermée ou passage de ce poste sur le 2e serveur).";
     }
 
     private void SurBascule() => _ = InvokeAsync(StateHasChanged);

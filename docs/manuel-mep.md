@@ -2091,6 +2091,7 @@ Renouveler **au moins 2 mois avant** l'échéance. L'autorité dure 10 ans (son 
 | « Le certificat du serveur est refusé par ce poste… » (principal) | Autorité absente ou `TRACODEX_API` absente du certificat | A30 ; vérifier l'adresse |
 | `Première exécution : … Préciser -FichierSauvegardeAutorite` | Autorité absente sur ce PC | A23 (nouvelle pharmacie) ou F2 bis |
 | Avertissement d'heure au démarrage | Fuseau Windows incorrect | A12 |
+| Le poste se vide ou se referme, journal « Moteur web (WebView2) : panne … » (processus du moteur web tombé ; le poste recharge l'affichage et garde la vente en cours) | Pilote graphique ou moteur WebView2 instable | Si cela se répète : poser la variable `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` à `--disable-gpu` sur ce poste (variable utilisateur ou machine), relancer le poste ; mettre à jour le pilote graphique et « Microsoft Edge WebView2 Runtime » ; journal : `C:\Logs\Tracodex\Poste\<PC>\erreurs.log` |
 | « Serveur injoignable » sur le poste | API arrêtée, ou `TRACODEX_API` erronée | Service, puis variable |
 | « base en lecture seule » | Base d'un 2e serveur non basculé | Normal : écrire sur le principal |
 | Règle de pare-feu sur 5080 | Règle héritée | `Disable-NetFirewallRule -DisplayName '<nom>'` |

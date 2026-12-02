@@ -401,6 +401,7 @@ un téléphone fictif, non vérifié).
 | `PHARMA_POSTE_IDENTITE` | Essai seulement : dossier de l'identité du poste autorisé (`poste-identite.json`) ; plusieurs postes d'essai sur un même PC | `C:\ProgramData\PharmaOfficine\Poste` |
 | `PHARMA_POSTE_REGLAGES` | Essai seulement : dossier du `poste.json` (adresse de secours, bascule) ; un poste d'essai sans toucher au `poste.json` du PC | `C:\ProgramData\PharmaOfficine` |
 | `WEBVIEW2_USER_DATA_FOLDER` | Essai seulement (variable de WebView2) : dossier propre du moteur web ; sans elle, deux postes lancés sur le même PC partagent le même moteur (et le port de débogage du second est ignoré) | `%LOCALAPPDATA%\Pharma.Desktop.WebView2` |
+| `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` | Option de secours du moteur web (variable de WebView2, lue par WebView2 lui-même ; le poste ne la pose ni ne l'écrase : constaté, rien dans `src/Pharma.Desktop` ne la touche, et un essai avec `--remote-debugging-port` a bien été pris en compte). Après des pannes répétées du moteur web (journal du poste : « Moteur web (WebView2) : panne … » ou fenêtre qui se vide), poser `--disable-gpu` : le moteur n'utilise plus la carte graphique (affichage un peu moins fluide, plus stable). Variable utilisateur ou machine, poste relancé ensuite. Plusieurs options : séparées par un espace | (aucune) |
 
 **Deux postes depuis Visual Studio** (2026-11-29, `src/Pharma.Desktop/Properties/launchSettings.json`) : profil « Poste 1 » (le poste
 habituel du PC, API 5081) et profil « Poste 2 » (« POSTE 2 », réglages, identité et moteur web à part dans `C:\MesAtlassian\postes-vs\poste2\`).
@@ -492,3 +493,11 @@ ni rattachées à la solution. Seules les photos utiles sont gardées.
 | « Serveur de la pharmacie injoignable » à la connexion | L’API n’est pas démarrée, ou `PHARMA_API` absente (le poste appelle alors 5080) | Lancer le profil « API + Poste client », vérifier http://localhost:5081/api/healthcheck et `PHARMA_API` = `http://localhost:5081/` |
 | `HttpRequestException … l’ordinateur cible l’a expressément refusée (localhost:5081)` dans Visual Studio (2026-11-28) | Le poste suit la variable utilisateur `PHARMA_API` (ici `http://localhost:5081/`) alors que l’API écoute sur un autre port (`Urls` d’`appsettings.json` l’emporte sur `launchSettings.json`) | Aligner les deux : `Urls` d’`appsettings.json` et `PHARMA_API` sur le même port, ou retirer `PHARMA_API` (le poste prend alors `http://localhost:5080/`) ; puis redémarrer Visual Studio |
 | « Connexion super admin » refusée avec le bon mot de passe (2026-11-28) | L’API ne lit pas le fichier du compte : `SuperAdmin__Fichier` absente, ou posée après le démarrage de Visual Studio | Voir « Compte super admin d’essai : connexion et récupération » (§ 4) |
+
+### Pannes du moteur web du poste (WebView2) — 2026-12-02
+
+Le poste écoute les pannes des processus de WebView2 (`MainWindow.xaml.cs`, décision dans `Services/PannesWebView.cs`) : page ou GPU tombé → page rechargée,
+vente en cours mise de côté en mémoire puis rendue à la Caisse ; navigateur tombé → contrôle recréé ; au plus 3 relances en 2 minutes, puis bandeau
+« Réessayer » / « Relancer le poste ». Le journal du poste (`C:\Logs\Tracodex\Poste\<PC>\erreurs.log`) note « Moteur web (WebView2) : panne « … », code de sortie … ».
+Si les pannes reviennent : poser `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--disable-gpu` (voir le tableau des réglages ci-dessus). Essai réel : arrêter un
+`msedgewebview2.exe --type=renderer` ENFANT du poste d'essai (le repérer par son processus parent, jamais un autre).

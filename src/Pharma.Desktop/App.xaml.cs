@@ -102,6 +102,13 @@ public partial class App : Application
         // Dernier filet : une erreur imprévue hors d'un écran est notée et signalée, sans arrêter le poste en pleine vente
         DispatcherUnhandledException += (_, args) =>
         {
+            // Moteur web tombé : Blazor écrit encore vers l'ancien contrôle ; la relance (MainWindow) s'en occupe, pas de fenêtre ni de pile au journal
+            if (PannesWebView.EstErreurDeMoteurTombe(args.Exception))
+            {
+                NoterAvertissement($"Moteur web (WebView2) : erreur attendue après une panne ({args.Exception.GetType().Name}), sans suite.");
+                args.Handled = true;
+                return;
+            }
             NoterErreur(args.Exception);
             MessageBox.Show(
                 "Une erreur imprévue s’est produite. Ce qui était déjà enregistré sur le serveur le reste : vérifiez avant de recommencer.\n\n"
