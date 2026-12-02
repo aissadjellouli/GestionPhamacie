@@ -32,6 +32,7 @@
     <!-- Bascule du poste sur le 2e serveur (lot V2-6) : adresse courante, décisions, vigie, panier gardé en mémoire (sans interface ni réseau réel) -->
     <Compile Include="..\..\src\Pharma.Desktop\Services\ReglagesPoste.cs" Link="Poste\ReglagesPoste.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\AdresseApiCourante.cs" Link="Poste\AdresseApiCourante.cs" />
+    <Compile Include="..\..\src\Pharma.Desktop\Services\AttenteServeur.cs" Link="Poste\AttenteServeur.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\BasculeSecours.cs" Link="Poste\BasculeSecours.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\RenvoiEncaissement.cs" Link="Poste\RenvoiEncaissement.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\NomPosteServeur.cs" Link="Poste\NomPosteServeur.cs" />

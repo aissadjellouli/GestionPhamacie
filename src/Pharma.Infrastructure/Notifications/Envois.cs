@@ -114,8 +114,15 @@ public sealed class EnvoiEmailMailKit : IEnvoiEmail, Pharma.Application.Achats.I
 /// SMS par modem GSM (commandes AT, mode texte) sur un port série. Un seul envoi à la fois.
 /// Fonctionne sans internet : seul le réseau GSM est utilisé.
 /// </summary>
-public sealed class EnvoiSmsModemGsm : IEnvoiSms
+public sealed class EnvoiSmsModemGsm : IEnvoiSms, IPresenceModem
 {
+    /// <summary>Port série présent sur ce PC (liste de Windows, sans ouvrir le port) : vérifié une fois par passe de la file (2026-12-02).</summary>
+    public bool PortPresent(string portSerie)
+    {
+        try { return SerialPort.GetPortNames().Contains(portSerie.Trim(), StringComparer.OrdinalIgnoreCase); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or UnauthorizedAccessException or IOException) { return true; }   // liste illisible : on essaie, comme avant
+    }
+
     private static readonly SemaphoreSlim Verrou = new(1, 1);
     private const char CtrlZ = (char)26;
 

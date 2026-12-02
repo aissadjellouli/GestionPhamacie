@@ -1,4 +1,6 @@
 @page "/connexion"
+@implements IDisposable
+@inject DemarragePoste Demarrage
 @inject ApiClient Api
 @inject NavigationManager Nav
 @inject SessionPoste Session
@@ -11,6 +13,16 @@
         <h1>Connexion</h1>
         @if (superAdmin || PosteAutorise) { <p class="sous-titre">Chaque employé se connecte avec son propre identifiant.</p> }
     </div>
+
+    @* Attente du serveur au lancement (2026-12-02) : chargeur des écrans à la place du formulaire tant que l'API ne répond pas ;
+       l'autorisation du poste et le formulaire (qui appellent l'API) n'apparaissent qu'une fois le serveur joint *@
+    @if (!Demarrage.Pret)
+    {
+        <Chargement Texte="Connexion au serveur…" />
+        <button type="button" class="lien-bouton" style="align-self: center" @onclick="Demarrage.OuvrirSansAttendre">Ouvrir sans attendre</button>
+    }
+    else
+    {
 
     @* Liste des postes autorisés : saisie du code d'autorisation du poste (Composants/Mise/AutorisationPoste.razor). Preuve toujours exigée (décision du
        titulaire du 2026-11-27) : sur un PC non autorisé, seule cette saisie est montrée ; la connexion de l'employé n'apparaît qu'une fois le poste autorisé.
@@ -105,6 +117,7 @@
     {
         <button type="button" class="lien-bouton" style="align-self: center; font-size: 13px" @onclick="() => BasculerSuperAdmin(true)">Connexion super admin</button>
     }
+    }
 </div>
 
 @code {
@@ -127,7 +140,15 @@
     private bool MotDePasseManque => Obligatoire.Manque(controle, motDePasse);
     private bool CodeManque => Obligatoire.Manque(controle, code);
 
-    protected override void OnInitialized() => parCode = Reglages.Actuelles.OngletConnexion == "code";
+    protected override void OnInitialized()
+    {
+        parCode = Reglages.Actuelles.OngletConnexion == "code";
+        Demarrage.Change += Rafraichir;
+    }
+
+    private void Rafraichir() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Demarrage.Change -= Rafraichir;
 
     /// <summary>Choix d'un onglet : retenu pour ce poste (préférence locale, poste.json), jamais en base.</summary>
     private void Basculer(bool versCode)

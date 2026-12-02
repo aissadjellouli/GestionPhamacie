@@ -2119,7 +2119,7 @@ Ne **jamais** copier le dossier `Synchronisation` d'un serveur à l'autre (clé 
 ### A5. Réglages du poste (`poste.json`) — MEP § A5
 
 `C:\ProgramData\Tracodex\poste.json` : `AdresseApi` (prioritaire sur `TRACODEX_API` quand rempli), `AdresseApiSecours`,
-`DelaiServeurInjoignableSecondes` (60, entre 10 et 3 600). Régler dans l'application, pas à la main.
+`DelaiServeurInjoignableSecondes` (60, entre 10 et 3 600) ; `DelaiAttenteServeurSecondes` (attente du serveur au lancement : 90, entre 10 et 600). Régler dans l'application, pas à la main.
 
 ### A6. Développement (rappel) — MEP § A6
 

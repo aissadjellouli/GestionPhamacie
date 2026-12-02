@@ -4039,3 +4039,25 @@ Décision du titulaire du 2026-12-01 (« ok recommandations »). Elle **remplace
 - **Code de confirmation** (refonte du central, suite) : un seul composant sur tous les écrans du central, le champ et son bouton « Envoyer un code » dans le formulaire de l'action ; le formulaire (hors code, mot de passe, confirmation) revient du serveur après l'envoi du code ou un refus ; la touche Entrée valide le formulaire, elle n'envoie jamais un code.
 
 - **Filtres des listes** (script central 089) : comptes (identifiant ou nom, rôle, état), mon journal des accès (période à l'heure d'Algérie, résultat), journal des accès d'une officine (période), envois de Tracodex Qarib (résultat du dernier essai, période). Un filtre vide ne filtre rien ; une valeur hors des listes fermées est ignorée ; le texte recherché est borné à 60 caractères et % ou _ y sont des caractères ordinaires. La pagination garde les filtres. Sur le journal d'une officine, une liste vide sous un filtre de période n'est pas un refus d'accès.
+
+## Attente du serveur au lancement du poste (2026-12-02)
+
+- Au lancement, tant que l'API de l'officine ne répond pas (PC serveur ou service encore en démarrage), le poste affiche « Connexion au
+  serveur… » avec le chargeur des autres écrans (roue qui tourne) et un lien « Ouvrir sans attendre », au lieu d'ouvrir ses écrans sur des erreurs. Il interroge `/api/healthcheck` chaque seconde ; toute
+  réponse HTTP (même 503 « serveur écarté » ou « restauration en cours ») veut dire que l'API est démarrée.
+- Les écrans s'ouvrent dès que l'API répond, ou après le délai (90 s par défaut, `DelaiAttenteServeurSecondes` de poste.json, borné de 10 à
+  600 s), ou sur « Ouvrir sans attendre » : le poste se comporte alors comme avant (bandeau « Serveur injoignable », bascule sur le 2e
+  serveur si elle est réglée).
+- L'écoute de la caisse (flux continu vers l'API) ne démarre qu'à l'ouverture des écrans ; la vigie du 2e serveur démarre tout de suite
+  (c'est elle qui propose la bascule si le serveur principal ne revient pas). Fichiers : `src/Pharma.Desktop/Services/AttenteServeur.cs`,
+  `Composants/Pages/Connexion.razor` (le chargeur remplace le formulaire, qui n'appelle l'API qu'une fois le serveur joint) ; tests `AttenteServeurTests`.
+
+## Envoi des notifications au démarrage de l'API (2026-12-02)
+
+- La première passe d'envoi de la file (e-mails, SMS, rapport du soir) a lieu 45 s après le démarrage de l'API, puis toutes les 30 s comme
+  avant : les envois ne retardent jamais l'ouverture du port de l'API (`EnvoiNotifications.DelaiDemarrage`).
+- Modem GSM réglé mais port série absent du PC (ex. COM9 débranché) : constaté une seule fois par passe ; chaque SMS de la passe est noté en
+  échec « Modem GSM (COMx) indisponible : port série absent de ce PC », sans tentative d'envoi, avec la même règle de nouvelle tentative et le
+  même signalement au titulaire qu'un échec d'envoi. Les e-mails de la passe partent normalement. Si Windows ne peut pas lister les ports,
+  chaque SMS est essayé comme avant. Fichiers : `Notifications.cs` (`TraiterFileAttente`, `IPresenceModem`), `Envois.cs`
+  (`EnvoiSmsModemGsm.PortPresent`), `Taches/NotificationsEtSauvegardes.cs` ; test `Modem_absent_constate_une_fois_...`.

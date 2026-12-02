@@ -134,6 +134,28 @@ public class NotificationsApplicationTests
         Assert.NotNull(depot.Echecs.Single().Prochaine);
     }
 
+    [Fact]
+    public async Task Modem_absent_constate_une_fois_les_sms_echouent_sans_essai_et_les_emails_partent()
+    {
+        // 2026-12-02 (mesure du démarrage de l'API) : port absent = aucun essai d'envoi, une seule vérification par passe
+        var depot = new NotificationsEnMemoire { File = { Message(1, CanalNotification.Sms), Message(2, CanalNotification.Sms), Message(3, CanalNotification.Email) } };
+        var sms = new SmsSansPort();
+        var bilan = await new TraiterFileAttente(depot, new EmailEspion(), sms, new SecretsFactices()).ExecuterAsync(Maintenant);
+        Assert.Equal(new BilanEnvoi(1, 2), bilan);
+        Assert.Equal(1, sms.Verifications);
+        Assert.Equal(0, sms.Essais);
+        Assert.All(depot.Echecs, e => Assert.Contains("port série absent", e.Erreur));
+        Assert.All(depot.Echecs, e => Assert.Equal(Maintenant.AddMinutes(1), e.Prochaine));   // même règle de nouvelle tentative
+        Assert.Equal([3L], depot.Envoyes);
+    }
+
+    private sealed class SmsSansPort : IEnvoiSms, IPresenceModem
+    {
+        public int Verifications, Essais;
+        public bool PortPresent(string portSerie) { Verifications++; return false; }
+        public Task EnvoyerAsync(string portSerie, string numero, string texte, CancellationToken ct = default) { Essais++; return Task.CompletedTask; }
+    }
+
     private static DonneesRapportQuotidien Donnees() => new(
         new DateOnly(2026, 11, 8), 42, 125_300.50m, 30_000m,
         [new EcartEmploye("Vendeur <Démo>", "Poste caisse 1", -1200m), new EcartEmploye("Assistant Démo", "Poste caisse 2", 0m)],

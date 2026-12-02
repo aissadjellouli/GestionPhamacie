@@ -43,7 +43,11 @@ public class FluxPostesTests
         var ecoute = Lire("Pharma.Desktop", "Services", "EcouteCaisse.cs");
         Assert.Contains("HttpCompletionOption.ResponseHeadersRead", ecoute);
         Assert.Contains("silence.CancelAfter(Silence);", ecoute);
-        Assert.Contains("fournisseur.GetRequiredService<EcouteCaisse>().Demarrer();", Lire("Pharma.Desktop", "App.xaml.cs"));
+        // Attente du serveur au lancement (2026-12-02) : le flux démarre à l'ouverture des écrans (serveur joint, délai passé ou « Ouvrir sans attendre »)
+        var app = Lire("Pharma.Desktop", "App.xaml.cs");
+        Assert.Contains("() => fournisseur?.GetRequiredService<EcouteCaisse>().Demarrer());", app);
+        Assert.Contains("_ = demarrage.LancerAsync();", app);
+        Assert.Contains("@if (!Demarrage.Pret)", Lire("Pharma.Desktop", "Composants", "Pages", "Connexion.razor"));   // chargeur dans la page de connexion
     }
 
     [Fact]

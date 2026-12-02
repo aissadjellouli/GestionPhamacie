@@ -1809,3 +1809,5 @@ div.vitrine-plage { display: flex; }
 .vitrine-colonnes .vitrine-apercu { padding: 8px 14px; gap: 2px; }
 .vitrine-colonnes .vitrine-semaine li { padding: 1px 6px; }
 
+/* Attente du serveur au lancement (2026-12-02) : chargeur de la page de connexion centré, comme son lien « Ouvrir sans attendre » */
+.connexion > .chargement { align-self: center; }

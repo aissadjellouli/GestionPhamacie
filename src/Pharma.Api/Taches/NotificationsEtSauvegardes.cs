@@ -11,10 +11,18 @@ public sealed class EnvoiNotifications(IServiceProvider services, ILogger<EnvoiN
 {
     private static readonly TimeSpan Periode = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// Première passe 45 s après le démarrage (2026-12-02, mesure du démarrage de l'API) : les envois (SMTP, modem) ne retardent jamais
+    /// l'ouverture du port de l'API, même sous le débogueur ; comme les tâches des gardes (1 min) et des saisons (2 min).
+    /// </summary>
+    public static readonly TimeSpan DelaiDemarrage = TimeSpan.FromSeconds(45);
+
     private DateOnly? rappelsOffreVerifiesLe;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        try { await Task.Delay(DelaiDemarrage, stoppingToken); }
+        catch (OperationCanceledException) { return; }
         while (!stoppingToken.IsCancellationRequested)
         {
             try

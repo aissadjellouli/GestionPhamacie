@@ -34,6 +34,11 @@ public sealed class ReglagesPoste : IReglagesVigie
         public bool? BasculeAutomatique { get; set; }
         /// <summary>Délai (secondes) avant le bandeau « Serveur injoignable » ; null : 60 secondes.</summary>
         public int? DelaiServeurInjoignableSecondes { get; set; }
+        /// <summary>
+        /// Attente du serveur au lancement du poste (2026-12-02) : durée maximale (secondes) pendant laquelle le poste attend que l'API réponde
+        /// avant d'ouvrir ses écrans ; null : 90 secondes (AttenteServeur.DelaiParDefaut). Borné de 10 à 600 secondes.
+        /// </summary>
+        public int? DelaiAttenteServeurSecondes { get; set; }
         /// <summary>Dernier onglet choisi à l'écran de connexion de ce poste : « code » (code comptoir) ou « mot_de_passe » ; null : mot de passe.</summary>
         public string? OngletConnexion { get; set; }
         /// <summary>

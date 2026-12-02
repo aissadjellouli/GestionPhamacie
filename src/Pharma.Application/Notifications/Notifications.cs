@@ -97,6 +97,16 @@ public interface IEnvoiSms
     Task EnvoyerAsync(string portSerie, string numero, string texte, CancellationToken ct = default);
 }
 
+/// <summary>
+/// Présence du port série du modem sur ce PC (2026-12-02, mesure du démarrage de l'API) : vérifiée UNE fois par passe de la file, pour ne
+/// pas tenter chaque SMS sur un port absent (15 SMS en attente = 51 exceptions par passe, qui ralentissaient l'API sous le débogueur).
+/// Facultative : un envoi qui ne l'implémente pas est essayé message par message, comme avant.
+/// </summary>
+public interface IPresenceModem
+{
+    bool PortPresent(string portSerie);
+}
+
 /// <summary>Met une notification en file pour chaque destinataire vérifié qui l'a demandée.</summary>
 public interface INotificationService
 {
@@ -206,52 +216,68 @@ public sealed class TraiterFileAttente(INotificationsDepot depot, IEnvoiEmail em
             try { nomOfficine = (await pharmacie.LireAsync(ct)).Nom; }
             catch (Exception ex) when (ex is not OperationCanceledException) { trace?.Erreur("Nom de l'officine illisible pour l'expéditeur des e-mails", ex); }
 
+        // Modem absent de ce PC : constaté UNE fois pour la passe (2026-12-02), chaque SMS échoue alors sans essai ni exception
+        string? erreurModem = !reglages.SmsActifs ? "Modem GSM non configuré."
+            : sms is IPresenceModem presence && !presence.PortPresent(reglages.ModemPort!)
+                ? $"Modem GSM ({reglages.ModemPort}) indisponible : port série absent de ce PC."
+                : null;
+
         int envoyes = 0, echecs = 0;
         foreach (var m in aEnvoyer)
         {
+            // Échec connu d'avance (SMTP ou modem) : noté sans essai, même règle de nouvelle tentative qu'un échec d'envoi
+            var echecConnu = m.Canal == CanalNotification.Email
+                ? connexion is null ? erreurSmtp ?? "Serveur SMTP non configuré." : null
+                : erreurModem;
+            if (echecConnu is not null)
+            {
+                await NoterEchecAsync(m, echecConnu);
+                continue;
+            }
             try
             {
                 if (m.Canal == CanalNotification.Email)
                 {
-                    if (connexion is null) throw new InvalidOperationException(erreurSmtp ?? "Serveur SMTP non configuré.");
                     // « 3 lot(s) » → « 3 lots », « 1 boîte(s) » → « 1 boîte » (Accord) : textes venus du code et de la base
-                    await email.EnvoyerAsync(connexion with { Nature = NatureDe(m.Type), NomOfficine = nomOfficine }, m.Adresse,
+                    await email.EnvoyerAsync(connexion! with { Nature = NatureDe(m.Type), NomOfficine = nomOfficine }, m.Adresse,
                         Accord.Texte(m.Objet ?? "Tracodex Officine"), Accord.Texte(m.Corps),
                         m.CorpsHtml is null ? null : Accord.Texte(m.CorpsHtml), ct);
                 }
                 else
-                {
-                    if (!reglages.SmsActifs) throw new InvalidOperationException("Modem GSM non configuré.");
                     await sms.EnvoyerAsync(reglages.ModemPort!, m.Adresse, Accord.Texte(m.Corps), ct);
-                }
                 await depot.MarquerEnvoyeAsync(m.Id, maintenantUtc, ct);
                 envoyes++;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Internet, serveur SMTP ou modem indisponible : nouvelle tentative plus tard
-                var prochaine = RegleNouvelleTentative.Prochaine(maintenantUtc, m.CreeLe, m.Tentatives + 1);
-                await depot.MarquerEchecAsync(m.Id, ex.Message, prochaine, ct);
-                echecs++;
-                // Encore en échec après un jour d'essais (ou abandonné) : signalé une fois au titulaire par le bandeau de l'accueil ;
-                // les essais continuent jusqu'à la durée maximale
-                if (RegleNouvelleTentative.ASignaler(maintenantUtc, m.CreeLe, m.Signale, prochaine is null))
-                {
-                    try { await depot.MarquerSignaleAsync(m.Id, maintenantUtc, ct); }
-                    catch (Exception e) when (e is not OperationCanceledException)
-                    {
-                        trace?.Erreur($"Envoi en échec non marqué comme signalé (message {m.Id})", e);
-                    }
-                    await AlerteNonEnvoyeeSignalee.NoterAsync(nonEnvoyees, trace, m.Type,
-                        $"{(m.Canal == CanalNotification.Email ? "E-mail" : "SMS")} à {m.Destinataire} : {m.Objet ?? Accord.Texte(m.Corps)}",
-                        prochaine is null
-                            ? $"Envoi abandonné après {m.Tentatives + 1} tentative(s) : {ex.Message}"
-                            : $"Envoi en échec depuis plus d’un jour ({m.Tentatives + 1} tentative(s)) : {ex.Message}. Le logiciel réessaie jusqu’à "
-                              + $"{RegleNouvelleTentative.DureeMaximale.TotalDays:0} jours après la création du message.");
-                }
+                await NoterEchecAsync(m, ex.Message);
             }
         }
         return new BilanEnvoi(envoyes, echecs);
+
+        async Task NoterEchecAsync(MessageEnFile m, string raison)
+        {
+            var prochaine = RegleNouvelleTentative.Prochaine(maintenantUtc, m.CreeLe, m.Tentatives + 1);
+            await depot.MarquerEchecAsync(m.Id, raison, prochaine, ct);
+            echecs++;
+            // Encore en échec après un jour d'essais (ou abandonné) : signalé une fois au titulaire par le bandeau de l'accueil ;
+            // les essais continuent jusqu'à la durée maximale
+            if (RegleNouvelleTentative.ASignaler(maintenantUtc, m.CreeLe, m.Signale, prochaine is null))
+            {
+                try { await depot.MarquerSignaleAsync(m.Id, maintenantUtc, ct); }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    trace?.Erreur($"Envoi en échec non marqué comme signalé (message {m.Id})", e);
+                }
+                await AlerteNonEnvoyeeSignalee.NoterAsync(nonEnvoyees, trace, m.Type,
+                    $"{(m.Canal == CanalNotification.Email ? "E-mail" : "SMS")} à {m.Destinataire} : {m.Objet ?? Accord.Texte(m.Corps)}",
+                    prochaine is null
+                        ? $"Envoi abandonné après {m.Tentatives + 1} tentative(s) : {raison}"
+                        : $"Envoi en échec depuis plus d’un jour ({m.Tentatives + 1} tentative(s)) : {raison}. Le logiciel réessaie jusqu’à "
+                          + $"{RegleNouvelleTentative.DureeMaximale.TotalDays:0} jours après la création du message.");
+            }
+        }
     }
 }
 

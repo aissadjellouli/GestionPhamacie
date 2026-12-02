@@ -120,10 +120,19 @@ public partial class App : Application
             args.Handled = true;
         };
 
+        // Attente du serveur au lancement (2026-12-02) : « Connexion au serveur… » tant que l'API ne répond pas (90 s au plus, poste.json :
+        // DelaiAttenteServeurSecondes) ; l'écoute de la caisse (flux continu vers l'API) ne démarre qu'à l'ouverture des écrans
+        var demarrage = new DemarragePoste(
+            AttenteServeur.SondeHttp(new HttpClient(new HttpClientHandler()) { Timeout = Timeout.InfiniteTimeSpan }, adresseCourante),
+            AttenteServeur.Delai(reglages.Actuelles),
+            () => fournisseur?.GetRequiredService<EcouteCaisse>().Demarrer());
+        services.AddSingleton(demarrage);
+
         fournisseur = services.BuildServiceProvider();
-        // Vigie du poste : rapport au 2e serveur toutes les 15 s (rien du tout sans adresse de secours : un seul serveur)
+        // Vigie du poste : rapport au 2e serveur toutes les 15 s (rien du tout sans adresse de secours : un seul serveur) ; elle démarre tout de
+        // suite, sans attendre le serveur principal : c'est elle qui propose de basculer si ce serveur ne revient pas
         vigie.Demarrer();
-        fournisseur.GetRequiredService<EcouteCaisse>().Demarrer();
+        _ = demarrage.LancerAsync();
         Resources.Add("services", fournisseur);
         // Ancien dossier PharmaOfficine gardé faute du nouveau (Tracodex) : un avertissement au journal du poste, une fois par lancement
         NomsProduit.Vider(m => NoterAvertissement(m));

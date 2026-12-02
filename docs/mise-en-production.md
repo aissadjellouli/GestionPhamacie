@@ -1741,7 +1741,7 @@ Journal du serveur : `C:\ProgramData\Tracodex\Journaux\pharma-api-AAAAMMJJ.log` 
 
 ### A5. Réglages du poste (`poste.json`)
 
-Fichier `C:\ProgramData\Tracodex\poste.json` du poste. Clés connues : `AdresseApi` (prioritaire sur `TRACODEX_API` quand il est rempli), `AdresseApiSecours`, `DelaiServeurInjoignableSecondes` (60 par défaut, entre 10 et 3 600). Les réglages se font dans l'application (Administration, Imprimantes et étiquettes) ; ne pas éditer à la main sans raison.
+Fichier `C:\ProgramData\Tracodex\poste.json` du poste. Clés connues : `AdresseApi` (prioritaire sur `TRACODEX_API` quand il est rempli), `AdresseApiSecours`, `DelaiServeurInjoignableSecondes` (60 par défaut, entre 10 et 3 600), `DelaiAttenteServeurSecondes` (attente du serveur au lancement du poste : 90 par défaut, entre 10 et 600 ; à modifier à la main seulement si le PC serveur met plus longtemps à démarrer). Les réglages se font dans l'application (Administration, Imprimantes et étiquettes) ; ne pas éditer à la main sans raison.
 
 ### A6. Développement (rappel)
 

@@ -1,3 +1,5 @@
+@* Attente du serveur au lancement (2026-12-02) : la page de connexion montre le chargeur tant que l'API ne répond pas (Connexion.razor,
+   Services/AttenteServeur.cs) ; le routeur, lui, ouvre la page tout de suite. *@
 <Router AppAssembly="@typeof(Routes).Assembly">
     <Found Context="routeData">
         <RouteView RouteData="@routeData" DefaultLayout="@typeof(MiseEnPage)" />

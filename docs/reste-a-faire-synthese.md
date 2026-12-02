@@ -720,6 +720,12 @@ Comptes de la recette du 2026-11-22, **désactivés** : `editeur.recette`, `rece
 
 ## 4. Défauts d'écran
 
+### Poste : attente du serveur au lancement (2026-12-02)
+
+- Fait : chargeur « Connexion au serveur… » dans la page de connexion jusqu'à 90 s (réglable), « Ouvrir sans attendre », écoute de la caisse démarrée à l'ouverture ; tests et captures clair et sombre.
+- Mesure du démarrage de l'API : 4 à 8 s sans débogueur ; les ~50 s sous Visual Studio venaient de 15 SMS tentés sur un modem absent (COM9) de `pharmacie_test` (51 exceptions par passe). Corrigé : première passe des notifications à 45 s, modem absent constaté une fois par passe.
+- À décider (titulaire) : les 15 SMS bloqués et `modem_port = COM9` dans `pharmacie_test` ; `ConnectionStrings__Pharmacie` et `appsettings.Development.json` pointent sur `pharmacie_test`. À confirmer : lancement F5 sous Visual Studio après correction.
+
 ### Refonte des écrans du central (2026-12-02) : reste
 
 - Fait (non commité) : lots 0 à 7 (navigation à 5 domaines, menus latéraux, socle CSS, tuiles groupées, onglets en pastilles, envoi des codes en rubriques, saisie gardée, contrôle 1 280 / 1 366 clair et sombre sans défilement).
