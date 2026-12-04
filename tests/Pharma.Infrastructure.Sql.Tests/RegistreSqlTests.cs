@@ -36,6 +36,24 @@ public sealed class RegistreSqlTests(CopieSql copie) : IClassFixture<CopieSql>
     }
 
     [FactSql]
+    public async Task La_page_du_registre_se_lit_avec_son_total_apres_la_wilaya_du_medecin()
+    {
+        // Captures du 2026-12-04 : la colonne wilaya ajoutée décalait le total de la pagination (« Erreur interne » à l'écran)
+        var d = copie.Donnees;
+        var utilisateur = await d.UtilisateurAsync();
+        var produit = await d.ProduitAsync(psychotrope: true);
+        var lot = await d.LotAsync(produit, quantite: 0);
+        await d.InscrireRegistreAsync(lot, utilisateur, "ouverture", 10, 10, Local(2032, 3, 2));
+        await d.InscrireRegistreAsync(lot, utilisateur, "sortie", 3, 7, Local(2032, 3, 20));
+
+        var page = await new RegistreSql(copie.Source).LirePageAsync(produit, new DateOnly(2032, 3, 1), new DateOnly(2032, 3, 31), null,
+            new Pharma.Application.Commun.DemandePage(1, 10));
+
+        Assert.Equal(2, page.Total);
+        Assert.Equal(2, page.Lignes.Count);
+    }
+
+    [FactSql]
     public async Task R1_les_inscriptions_d_un_autre_produit_sont_exclues_par_le_filtre_produit()
     {
         var d = copie.Donnees;

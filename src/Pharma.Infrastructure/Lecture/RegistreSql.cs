@@ -68,7 +68,7 @@ public sealed class RegistreSql(NpgsqlDataSource db) : IRegistrePsychotropes
         ParametresPeriode(cmd, produitId, du, au);
         cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)type ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
         PaginationSql.Parametres(cmd, page);
-        return await PaginationSql.LireAsync(cmd, page, 23, Lire, ct);   // total après les 23 colonnes (0 à 22)
+        return await PaginationSql.LireAsync(cmd, page, 24, Lire, ct);   // total après les 24 colonnes (0 à 23, wilaya du médecin comprise)
     }
 
     public async Task<IReadOnlyList<string>> TypesAsync(long? produitId, DateOnly du, DateOnly au, CancellationToken ct = default)
