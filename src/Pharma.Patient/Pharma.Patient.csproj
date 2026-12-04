@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Service patient « Tracodex Qarib » (plan ordonnance et réservation, lot Q1) : comptes, sessions, activation au comptoir, blocages de
+       numéros, consentements et avertissement « psychotrope ». Machine exposée, base propre « qarib_patient » : le téléphone y est chiffré
+       (clé hors base) et ne sort jamais ; le central ne connaît qu'un pseudonyme. Aucun secret dans le dépôt. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Pharma.Patient</RootNamespace>
+    <AssemblyName>Pharma.Patient</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+    <!-- Service Windows ou unité systemd (sans effet en console et en développement) -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Pharma.Shared\Pharma.Shared.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pharma.Patient.Tests" />
+  </ItemGroup>
+</Project>

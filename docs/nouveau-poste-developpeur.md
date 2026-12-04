@@ -91,7 +91,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass   # pour cette fenêt
 
 Le script demande le mot de passe du super-utilisateur `postgres` (choisi à l'installation de PostgreSQL), crée le compte
 applicatif **`pharma_app`** (mot de passe de développement **`pharma_dev`**), crée **`pharmacie_dev`** et **`pharmacie_test`**,
-passe toutes les migrations `database/migration/NNN_*.sql` dans l'ordre, puis les données fictives `database/data/9xx_*.sql`.
+passe toutes les migrations `database/migration/officine/NNN_*.sql` dans l'ordre, puis les données fictives `database/data/9xx_*.sql`.
 
 ### Connexion de l'API en développement
 
@@ -168,11 +168,11 @@ qui lisent les sources ne trouvent pas la racine.
 
 Arrêter le débogage (**Maj+F5**) avant de compiler : sinon `MSB3027 … fichier verrouillé`.
 
-Tests SQL d'un script : `database/tests/NNN_*_tests.sql` (transaction annulée), par exemple :
+Tests SQL d'un script : `database/migration/officine/tests/NNN_*_tests.sql` (transaction annulée), par exemple :
 
 ```powershell
 $env:PGPASSWORD = "pharma_dev"; $env:PGCLIENTENCODING = "UTF8"
-& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h localhost -U pharma_app -d pharmacie_test -v ON_ERROR_STOP=1 -f database\tests\154_parapharmacie_catalogue_tests.sql
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h localhost -U pharma_app -d pharmacie_test -v ON_ERROR_STOP=1 -f database\migration\officine\tests\154_parapharmacie_catalogue_tests.sql
 Remove-Item Env:\PGPASSWORD
 ```
 
@@ -191,8 +191,8 @@ d'officine (port 5191) reliés entre eux, sur des **bases jetables** (les bases 
 `scripts\dev\preparer_central_vs.ps1` :
 
 0. **Base centrale de développement** `pharmacie_cloud_dev` (le script ne la crée jamais) : la créer puis y passer tous les
-   scripts `database/cloud/001` à la dernière, dans l'ordre, comme indiqué dans
-   [database/cloud/README.md](../database/cloud/README.md), « Essai local (poste de développement) ». Le script vérifie la
+   scripts `database/migration/cloud/001` à la dernière, dans l'ordre, comme indiqué dans
+   [database/migration/cloud/README.md](../database/migration/cloud/README.md), « Essai local (poste de développement) ». Le script vérifie la
    présence du dernier script avant de continuer.
    Mot de passe de `pharma_app` : `$env:PGPASSWORD = "pharma_dev"` dans la fenêtre (sinon il est demandé, saisie masquée).
 1. `-Preparer -WhatIf` (voir ce qui serait fait), puis `-Preparer` : dossier d'autorité de développement hors du dépôt
@@ -200,7 +200,7 @@ d'officine (port 5191) reliés entre eux, sur des **bases jetables** (les bases 
    (`PHARMA_CLOUD_DOSSIER`, `PHARMA_CLOUD_MOT_DE_PASSE`, `PHARMA_CLOUD_CONNEXION`, `ConnectionStrings__Pharmacie` vers
    `pharmacie_dev`, `Synchronisation__Dossier`), rôle de connexion `pharma_cloud_dev_vs`, autorité et certificat du
    serveur, officine « Développement (pharmacie_dev) » créée au central, **code d'activation affiché** (usage unique, 24 h).
-   Prérequis : la base centrale `pharmacie_cloud_dev` (scripts `database/cloud/001` à la dernière ; voir
+   Prérequis : la base centrale `pharmacie_cloud_dev` (scripts `database/migration/cloud/001` à la dernière ; voir
    [mise-en-production.md](mise-en-production.md), parcours du serveur central).
 2. **Redémarrer Visual Studio** (il ne voit les nouvelles variables qu'au redémarrage).
 3. Profil **« API + Poste + Central »** › **F5**. Le central écoute en HTTPS sur 127.0.0.1:5090. Pendant le débogage, la **page d'état
@@ -383,7 +383,7 @@ Détail, état et points restant à vérifier : [demo-cloud.md](demo-cloud.md).
 Règles qui reviennent tout le temps :
 
 - **Scripts SQL** : idempotents (rejouables sans effet), nom parlant, numéro suivant ; le **script d'init**
-  (`database/init/schema.sql`, `seed_referentiel.sql`) mis à jour **dans la même modification** (un test le vérifie) ;
+  (`database/init/officine/01_schema.sql`, `03_seed_referentiel.sql`) mis à jour **dans la même modification** (un test le vérifie) ;
   passés sur `pharmacie_dev` et `pharmacie_test` après sauvegarde ; SQL toujours paramétré.
 - **Écrans** : charte graphique, aucun défilement de page (seul un tableau défile dans son cadre), tableaux paginés avec
   filtres au-dessus, listes déroulantes seulement pour des valeurs bornées ; vérifier le rendu réel, thèmes clair et sombre,

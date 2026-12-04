@@ -1,0 +1,306 @@
+@page "/patients/qarib/{DossierId}"
+@implements IDisposable
+@inject ApiClient Api
+@inject SessionPoste Session
+@using static Pharma.Desktop.Services.RegleQaribPoste
+
+@* Patients › Ordonnances Qarib › jugement d'une ordonnance (lot E1, droits « patients.juger » et « patients.signaler »). Ouvrir l'ordonnance PREND la demande
+   (un seul pharmacien à la fois, 15 min) puis affiche la photo déchiffrée EN MÉMOIRE par l'API locale : jamais enregistrée, quittée = oubliée.
+   Le pharmacien juge : CONFORME (il désigne chaque produit dans le catalogue, ce qu'il a est mis de côté ; un produit psychotrope ou sensible fait
+   basculer l'ordonnance en refus, sans choix « conforme ») ou NON CONFORME avec un motif de la liste fermée (« illisible » n'est pas compté contre le
+   patient). Psychotrope ou sensible : confirmation, photo effacée tout de suite. Pour les produits que l'officine n'a pas : proposition d'officine
+   (QaribProposition). Signalement : suspicion de falsification ou de trafic (motif, commentaire sans donnée de santé). Après un refus du serveur
+   (central injoignable, saisie refusée) rien n'est vidé : produits, motif et confirmation restent. *@
+<div class="page page-serree avec-menu">
+    <NavDomaine Libelle="Écrans des patients" />
+    <div class="contenu-rubrique">
+        <div class="titre-page titre-actions-cote">
+            <div>
+                <h1>Ordonnance Qarib@(demande is not null ? $" · {demande.Pseudonyme}" : "")</h1>
+                @if (demande is not null)
+                {
+                    var (reste, niveau) = CompteARebours(ATraiter(demande.Etat) ? demande.EcheanceReponse : null, DateTimeOffset.Now);
+                    <p class="sous-titre">
+                        @demande.Prenom · @(demande.RangChoix == 1 ? "1er choix" : $"{demande.RangChoix}e choix") du patient · n° @NumeroCourt(demande.DossierId)
+                        @if (reste != "—") { <span class="pastille @(niveau ?? "info")" role="timer" aria-label="Délai de réponse">Réponse avant : @reste</span> }
+                    </p>
+                }
+            </div>
+            <div class="actions">
+                <a class="btn" href="patients/qarib">← Retour à la file</a>
+                @if (demande is { Etat: not EtatEffacee } && Session.A("patients.signaler") && !termine)
+                {
+                    <button type="button" class="btn btn-danger" data-champ="signaler" disabled="@enCours" @onclick="OuvrirSignalement">Signaler</button>
+                }
+            </div>
+        </div>
+
+        @if (!Session.A("patients.consulter"))
+        {
+            <div class="erreur" role="alert">Le droit « Voir la file des ordonnances Tracodex Qarib » est nécessaire pour cet écran.</div>
+        }
+        else if (demande is null)
+        {
+            @if (erreurChargement is not null) { <div class="erreur" role="alert">@erreurChargement <button type="button" class="lien-bouton" @onclick="ChargerAsync">Réessayer</button></div> }
+            else { <Chargement Texte="Lecture de la demande…" /> }
+        }
+        else if (!Session.A("patients.juger"))
+        {
+            <div class="erreur" role="alert">Le droit « Ouvrir et juger une ordonnance Tracodex Qarib » est nécessaire pour juger.</div>
+        }
+        else if (demande.Etat == EtatEffacee && !termine)
+        {
+            <div class="info-bandeau" role="status" data-champ="effacee">Cette ordonnance est effacée@(demande.MotifRefus is { Length: > 0 } m ? $" ({LibelleMotif(m).ToLowerInvariant()})" : ""). Rien n’est plus à faire ici.</div>
+        }
+        else
+        {
+            @if (resultat is not null) { <div class="succes" role="status" data-champ="resultat">@resultat</div> }
+            @if (erreur is not null) { <div class="erreur" role="alert" data-champ="jugement">@erreur</div> }
+
+            @if (CompleterAffiche)
+            {
+                @* Ordonnance déjà jugée conforme : il reste à compléter ce que l'officine n'a pas *@
+                <section class="panneau qarib-complement-panneau" aria-labelledby="t-qprop">
+                    <h2 id="t-qprop">Compléter dans une autre officine</h2>
+                    <QaribProposition DossierId="@demande.DossierId" OnPropose="ApresProposition" />
+                </section>
+            }
+            else if (termine) { <p class="detail" style="margin: 0">@(conformeFait ? "Tous les produits sont à l’officine : rien à compléter." : "Ordonnance traitée.") <a class="lien" href="patients/qarib">Retour à la file</a></p> }
+            else
+            {
+                <div class="qarib-jugement">
+                    <section class="panneau qarib-photo" aria-labelledby="t-qphoto">
+                        <h2 id="t-qphoto">Photo de l’ordonnance</h2>
+                        @if (ordonnance is not null) { <QaribPhoto Ordonnance="ordonnance" Pharmacien="@Session.NomComplet" /> }
+                        else if (!tenue)
+                        {
+                            <p class="detail" style="margin: 0">Ouvrir l’ordonnance la réserve pour vous pendant @PriseMinutes minutes : aucun autre pharmacien ne peut l’ouvrir. La photo n’est gardée nulle part : elle disparaît quand vous quittez cet écran.</p>
+                            <div class="filtres">
+                                <button type="button" class="btn btn-principal" data-champ="ouvrir" disabled="@enCours" @onclick="OuvrirAsync">Ouvrir l’ordonnance</button>
+                            </div>
+                        }
+                        else { <p class="detail" role="status" style="margin: 0">La photo n’est pas affichée. Si elle ne peut pas être lue, refusez l’ordonnance comme illisible.</p> }
+                    </section>
+
+                    <section class="panneau qarib-decision" aria-labelledby="t-qdec">
+                        <h2 id="t-qdec">Jugement</h2>
+                        @if (!tenue) { <p class="detail" style="margin: 0">Ouvrez l’ordonnance pour la juger.</p> }
+                        else
+                        {
+                            <div class="filtres" role="radiogroup" aria-label="Jugement de l’ordonnance" data-champ="jugement_choix">
+                                <button type="button" role="radio" class="puce" aria-checked="@(mode == "conforme" ? "true" : "false")" aria-pressed="@(mode == "conforme" ? "true" : "false")"
+                                        disabled="@(enCours || basculer)" title="@(basculer ? "Un produit désigné est psychotrope ou sensible : seul le refus est possible." : null)" @onclick='() => mode = "conforme"'>Conforme</button>
+                                <button type="button" role="radio" class="puce" aria-checked="@(mode == "refus" ? "true" : "false")" aria-pressed="@(mode == "refus" ? "true" : "false")"
+                                        disabled="@enCours" @onclick='() => mode = "refus"'>Non conforme</button>
+                            </div>
+
+                            @if (basculer)
+                            {
+                                <div class="bandeau-attention" role="alert" data-champ="bascule">Un produit désigné est psychotrope ou sensible : Qarib ne traite pas cette ordonnance.
+                                    Confirmez le refus ci-dessous, ou retirez le produit de la liste s’il a été mal désigné.</div>
+                            }
+
+                            @if (mode == "conforme")
+                            {
+                                <QaribLignes Lignes="lignes" Sensibles="sensibles" Desactive="enCours" OnChange="LignesChangeesAsync" />
+                                <div class="filtres">
+                                    <button type="button" class="btn btn-principal" data-champ="valider" disabled="@(enCours || lignes.Count == 0 || basculer)" @onclick="JugerConformeAsync">Valider : ordonnance conforme</button>
+                                </div>
+                            }
+                            else if (mode == "refus")
+                            {
+                                <div class="filtres" role="radiogroup" aria-label="Motif du refus" data-champ="motif">
+                                    @foreach (var mo in MotifsRefus)
+                                    {
+                                        var id = mo.Id;
+                                        <button type="button" role="radio" class="puce" aria-checked="@(motif == id ? "true" : "false")" aria-pressed="@(motif == id ? "true" : "false")"
+                                                disabled="@enCours" @onclick="() => ChoisirMotif(id)">@mo.Libelle</button>
+                                    }
+                                </div>
+                                @if (MotifsRefus.FirstOrDefault(x => x.Id == motif) is { } choisi) { <p class="detail" style="margin: 0" role="status">@choisi.Aide</p> }
+                                @if (motif == MotifPsychotrope)
+                                {
+                                    <label class="case"><input type="checkbox" data-champ="confirme" @bind="confirme" disabled="@enCours" />Je confirme : la photo sera effacée tout de suite, le patient et le serveur central sont avertis.</label>
+                                }
+                                <div class="filtres">
+                                    <button type="button" class="btn btn-danger" data-champ="refuser" disabled="@(enCours || motif is null || (motif == MotifPsychotrope && !confirme))" @onclick="JugerRefusAsync">Refuser l’ordonnance</button>
+                                </div>
+                            }
+                            else { <p class="detail" style="margin: 0">Choisissez : conforme, pour désigner les produits, ou non conforme, avec son motif.</p> }
+                        }
+                    </section>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@if (signalement)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-qsig" @onkeydown="ToucheSignalement">
+        <section class="panneau" style="max-width: 560px; width: 100%">
+            <h2 id="t-qsig">Signaler l’ordonnance</h2>
+            <p class="detail" style="margin: 0">Le compte du patient est suspendu partout tout de suite et l’ordonnance est annulée partout ; l’éditeur confirmera ou infirmera votre signalement.</p>
+            @if (erreurSignalement is not null) { <div class="erreur" role="alert">@erreurSignalement</div> }
+            <div class="filtres" role="radiogroup" aria-label="Motif du signalement" data-champ="motif_signalement">
+                @foreach (var (id, libelle) in MotifsSignalement)
+                {
+                    var i = id;
+                    <button type="button" role="radio" class="puce" aria-checked="@(motifSignalement == i ? "true" : "false")" aria-pressed="@(motifSignalement == i ? "true" : "false")"
+                            disabled="@enCours" @onclick="() => motifSignalement = i">@libelle</button>
+                }
+            </div>
+            <div class="champ">
+                <label for="qs-commentaire">Commentaire (facultatif, @CommentaireMax caractères au plus)</label>
+                <textarea id="qs-commentaire" data-champ="commentaire" rows="3" maxlength="@CommentaireMax" @bind="commentaire" @bind:event="oninput" disabled="@enCours"></textarea>
+                <span class="detail">Ne recopiez pas l’ordonnance : aucune donnée de santé, aucun nom de produit rattaché au patient. @(commentaire?.Length ?? 0) / @CommentaireMax</span>
+            </div>
+            <div class="filtres">
+                <button type="button" class="btn btn-danger" data-champ="signaler_valider" disabled="@(enCours || motifSignalement is null)" @onclick="SignalerAsync">Signaler et suspendre le compte</button>
+                <button type="button" class="btn" disabled="@enCours" @onclick="() => signalement = false">Annuler</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public string DossierId { get; set; } = "";
+
+    private DemandeQaribDto? demande;
+    private OrdonnanceOuverteQaribDto? ordonnance;
+    private string? erreurChargement, erreur, resultat, mode, motif, motifSignalement, commentaire, erreurSignalement, charge;
+    private bool enCours, tenue, confirme, basculer, termine, conformeFait, signalement;
+    private readonly List<LigneSaisie> lignes = [];
+    private IReadOnlySet<long> sensibles = new HashSet<long>();
+
+    /// <summary>Panneau « compléter » : après un jugement conforme avec des produits manquants, ou sur une ordonnance déjà jugée conforme.</summary>
+    private bool CompleterAffiche => demande is not null && (termine ? conformeFait && Manquantes(lignes) > 0 : demande.Etat == EtatConforme);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (charge == DossierId) return;
+        // Autre demande : tout l'état de la précédente est oublié, photo comprise
+        await RelacherAsync();
+        (charge, demande, ordonnance, erreur, resultat, mode, motif, confirme, basculer, termine, conformeFait, tenue) = (DossierId, null, null, null, null, null, null, false, false, false, false, false);
+        lignes.Clear();
+        sensibles = new HashSet<long>();
+        if (Session.A("patients.consulter")) await ChargerAsync();
+    }
+
+    private async Task ChargerAsync()
+    {
+        erreurChargement = null;
+        var (d, e) = await Api.DemandeQaribAsync(DossierId);
+        if (d is null) { erreurChargement = e ?? "Demande introuvable (déjà effacée ?)."; return; }
+        demande = d;
+    }
+
+    // ---- Prise et photo ----
+    private async Task OuvrirAsync()
+    {
+        (enCours, erreur) = (true, null);
+        try
+        {
+            var (prise, e) = await Api.PrendreDemandeQaribAsync(DossierId);
+            if (prise is null || !prise.Accordee)
+            {
+                // Déjà prise : l'état relu dit par qui et jusqu'à quand (le refus 409 ne porte que « Erreur 409. »)
+                await ChargerAsync();
+                erreur = demande is { Etat: EtatPrise, PrisPar: { Length: > 0 } par }
+                    ? $"Cette ordonnance est déjà ouverte par {par}{(demande.PriseJusqua is { } j ? $" jusqu’à {j.ToLocalTime():HH:mm}" : "")}."
+                    : e ?? "Cette ordonnance ne peut pas être ouverte.";
+                return;
+            }
+            tenue = true;
+            var (o, e2) = await Api.ImageDemandeQaribAsync(DossierId);
+            if (o is null) { erreur = e2 ?? "La photo n’a pas pu être lue."; return; }
+            ordonnance = o;
+        }
+        finally { enCours = false; }
+    }
+
+    // ---- Lignes et bascule automatique (D6) ----
+    private async Task LignesChangeesAsync()
+    {
+        if (lignes.Count == 0) { (sensibles, basculer) = (new HashSet<long>(), false); return; }
+        // Le contrôle ne regarde que les produits : une quantité encore invalide n'empêche pas de repérer un psychotrope
+        var requete = lignes.Select(l => new LigneQaribRequete(l.ProduitId, Quantite(l.QuantiteTexte) ?? 1, l.EnStock, null)).ToList();
+        var (r, e) = await Api.ControlerLignesQaribAsync(DossierId, requete);
+        if (r is null) { erreur = e ?? "Contrôle des produits impossible."; return; }
+        erreur = null;
+        sensibles = r.Produits.Select(p => p.ProduitId).ToHashSet();
+        basculer = r.Basculer;
+        if (basculer) (mode, motif) = ("refus", MotifPsychotrope);   // jamais de choix « conforme » : confirmation demandée
+        else if (mode == "refus" && motif == MotifPsychotrope && !confirme && sensibles.Count == 0) mode = "conforme";
+    }
+
+    private void ChoisirMotif(string id) => (motif, confirme) = (id, id == MotifPsychotrope && confirme);
+
+    // ---- Jugement ----
+    private async Task JugerConformeAsync()
+    {
+        var (requete, e) = Preparer(lignes);
+        if (e is not null) { erreur = e; return; }
+        await EnvoyerJugementAsync(new JugementQaribRequete(true, null, requete, false), conforme: true);
+    }
+
+    private Task JugerRefusAsync() => EnvoyerJugementAsync(new JugementQaribRequete(false, motif, null, confirme), conforme: false);
+
+    private async Task EnvoyerJugementAsync(JugementQaribRequete d, bool conforme)
+    {
+        (enCours, erreur, resultat) = (true, null, null);
+        try
+        {
+            var (r, e) = await Api.JugerDemandeQaribAsync(DossierId, d);
+            // Refus du serveur (saisie refusée, central injoignable) : photo, produits, motif et case restent tels quels
+            if (r is null) { erreur = e ?? "Le jugement n’a pas pu être enregistré."; return; }
+            resultat = MessageJugement(r, conforme);
+            termine = true;
+            conformeFait = conforme;
+            if (!conforme || r.PhotoEffacee) ordonnance = null;
+            tenue = false;
+            await ChargerAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    private Task ApresProposition() => ChargerAsync();
+
+    // ---- Signalement ----
+    private void OuvrirSignalement() => (signalement, erreurSignalement) = (true, null);
+
+    private void ToucheSignalement(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && !enCours) signalement = false;
+    }
+
+    private async Task SignalerAsync()
+    {
+        (enCours, erreurSignalement) = (true, null);
+        try
+        {
+            var (r, e) = await Api.SignalerDemandeQaribAsync(DossierId, new SignalementQaribRequete(motifSignalement, string.IsNullOrWhiteSpace(commentaire) ? null : commentaire.Trim()));
+            if (r is null) { erreurSignalement = e ?? "Le signalement n’a pas pu être enregistré."; return; }   // refus : motif et commentaire restent
+            resultat = "Signalement enregistré : le compte du patient est suspendu et la photo effacée.";
+            (signalement, termine, conformeFait, ordonnance, tenue) = (false, true, false, null, false);
+            await ChargerAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    // La photo ne survit pas à l'écran ; la prise est rendue aux autres pharmaciens si rien n'a été jugé
+    private async Task RelacherAsync()
+    {
+        ordonnance = null;
+        if (!tenue || termine || charge is null) return;
+        tenue = false;
+        try { await Api.RelacherDemandeQaribAsync(charge); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException) { }
+    }
+
+    public void Dispose()
+    {
+        ordonnance = null;
+        if (tenue && !termine && charge is not null) _ = Api.RelacherDemandeQaribAsync(charge);
+    }
+}

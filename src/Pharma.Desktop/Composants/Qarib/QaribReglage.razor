@@ -1,0 +1,114 @@
+@inject ApiClient Api
+@inject SessionPoste Session
+
+@* Ordonnances Qarib › réglage et clé (lot E3). Réglage : réception ouverte ou coupée (jamais ouverte sans l'accord du titulaire ni la clé), validité d'une
+   réservation de 2 à 48 heures (24 h par défaut), réserve de boîtes jamais annoncées au patient. Clé Qarib : paire de clés de l'officine, créée ici par le
+   titulaire (mot de passe ressaisi) ; la clé publique est diffusée aux patients, la clé privée reste sur le PC serveur et ne sort jamais. Titulaire seul pour
+   écrire (vérifié aussi par le serveur). Un refus ne vide rien : seul le mot de passe est à ressaisir. *@
+<div class="titre-page">
+    <div>
+        <h1>Ordonnances Qarib · Réglage et clé</h1>
+        <p class="sous-titre">Réception des photos d’ordonnances envoyées par les patients.</p>
+    </div>
+</div>
+
+@if (!titulaire)
+{
+    <div class="bandeau-attention" role="note">Seul le pharmacien titulaire peut régler la réception des ordonnances et créer la clé. Vous pouvez consulter l’état.</div>
+}
+@if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+@if (message is not null) { <div class="succes" role="status">@message</div> }
+
+<div class="colonnes qarib-colonnes">
+    <section class="panneau" aria-labelledby="t-qr">
+        <h2 id="t-qr">Réception des ordonnances</h2>
+        <label class="case"><input type="checkbox" data-champ="active" @bind="Saisie.Active" disabled="@(!titulaire || enCours)" />Recevoir les ordonnances des patients</label>
+        <div class="ligne-champs">
+            <div class="champ">
+                <label for="qr-delai" class="requis">Validité d’une réservation (heures, de 2 à 48)</label>
+                <input id="qr-delai" data-champ="delai" aria-invalid="@(champInvalide == "delai" ? "true" : null)" inputmode="decimal" @bind="Saisie.DelaiHeures" @bind:event="oninput" disabled="@(!titulaire || enCours)" />
+            </div>
+            <div class="champ">
+                <label for="qr-reserve">Réserve de boîtes jamais annoncées</label>
+                <input id="qr-reserve" data-champ="reserve" aria-invalid="@(champInvalide == "reserve" ? "true" : null)" inputmode="numeric" placeholder="Stock minimum du produit" @bind="Saisie.ReserveTexte" @bind:event="oninput" disabled="@(!titulaire || enCours)" />
+            </div>
+        </div>
+        <p class="detail" style="margin: 0">Les mises de côté sont virtuelles : aucun mouvement de stock. La réserve garde des boîtes pour le comptoir (vide : le stock minimum du produit, sinon 2).</p>
+        @if (titulaire)
+        {
+            <div class="filtres"><button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerAsync">Enregistrer</button></div>
+        }
+    </section>
+
+    <section class="panneau" aria-labelledby="t-qk">
+        <h2 id="t-qk">Clé Qarib de l’officine</h2>
+        @if (Etat.Cle is { } cle)
+        {
+            <p style="margin: 0" role="status"><span class="pastille ok">Clé en service</span> version @cle.Version, créée le @Libelles.DateHeureLocale(cle.CreeLe.UtcDateTime)</p>
+            <p class="detail qarib-cle-id" style="margin: 0" data-champ="cle">Identifiant @cle.CleId</p>
+            <p class="detail" style="margin: 0">La clé privée reste sur le PC serveur (protégée par Windows) : elle ne sort jamais et ne figure dans aucune sauvegarde.</p>
+        }
+        else
+        {
+            <p style="margin: 0" role="status"><span class="pastille attention">Pas de clé</span> aucune photo ne peut être reçue.</p>
+            @if (titulaire)
+            {
+                <div class="champ qarib-mdp"><label for="qk-mdp" class="requis">Votre mot de passe</label>
+                    <input id="qk-mdp" type="password" data-champ="mot_de_passe" autocomplete="current-password" @bind="motDePasse" @bind:event="oninput" disabled="@enCours" /></div>
+                <div class="filtres"><button type="button" class="btn btn-principal" data-champ="cle" disabled="@(enCours || string.IsNullOrEmpty(motDePasse))" @onclick="CreerCleAsync">Créer la clé Qarib</button></div>
+            }
+        }
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public EtatQaribDto Etat { get; set; } = null!;
+    /// <summary>Saisie gardée par l'écran (changer de rubrique ou un refus ne la vide pas).</summary>
+    [Parameter, EditorRequired] public SaisieQarib Saisie { get; set; } = null!;
+    [Parameter] public EventCallback OnChange { get; set; }
+
+    private string? erreur, message, motDePasse, champInvalide;
+    private bool enCours;
+
+    private bool titulaire => Session.A("role.titulaire");
+
+    protected override void OnParametersSet()
+    {
+        // Première lecture seulement : ensuite la saisie appartient à l'employé jusqu'à SON enregistrement
+        if (!Saisie.Chargee) Saisie.Charger(Etat.Reglage);
+    }
+
+    private async Task EnregistrerAsync()
+    {
+        (erreur, message) = (null, null);
+        champInvalide = null;
+        var (requete, e, champ) = Saisie.Valider();
+        if (requete is null) { erreur = e; champInvalide = champ; return; }
+        enCours = true;
+        try
+        {
+            var refus = await Api.EnregistrerReglageQaribAsync(requete);
+            if (refus is not null) { erreur = refus; return; }   // refus : la saisie reste
+            message = "Réglage enregistré.";
+            Saisie.Charger(Etat.Reglage with { Active = requete.Active, DelaiRetraitMinutes = requete.DelaiRetraitMinutes, ReserveBoites = requete.ReserveBoites });
+            await OnChange.InvokeAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task CreerCleAsync()
+    {
+        (erreur, message) = (null, null);
+        enCours = true;
+        try
+        {
+            var saisi = motDePasse;
+            var (cle, e) = await Api.GenererCleQaribAsync(saisi ?? "");
+            motDePasse = null;   // seul le mot de passe est à ressaisir
+            if (cle is null) { erreur = e ?? "La clé n’a pas pu être créée."; return; }
+            message = "Clé Qarib créée : la clé publique est diffusée aux patients par le serveur central.";
+            await OnChange.InvokeAsync();
+        }
+        finally { enCours = false; }
+    }
+}

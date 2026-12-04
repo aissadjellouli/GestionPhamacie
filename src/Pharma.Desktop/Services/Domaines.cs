@@ -73,6 +73,8 @@ public static class Domaines
             new("Patients en attente", "patients/attente", ["patients/attente"], ["caisse.vendre"]),
             // Pharmacies de garde (lot RSG, 2026-11-29) : pharmacies de garde du jour de la zone et gardes de l'officine, lues au serveur central
             new("Pharmacies de garde", "patients/gardes", ["patients/gardes"], ["caisse.vendre"]),
+            // Ordonnances Qarib (étape « Ordonnance et réservation », lots E1 et E3) : file, jugement, compléments, activation ; droits propres « patients.* »
+            new("Ordonnances Qarib", "patients/qarib", ["patients/qarib"], ["patients.consulter", "patients.completer", "patients.activer"]),
         ]),
         new("pilotage", "Pilotage", 'P',
         [

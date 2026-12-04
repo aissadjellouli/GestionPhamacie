@@ -22,7 +22,7 @@ public partial class MarqueurRejeuReglagesTests(BaseJetableM4 jetable) : IClassF
         foreach (var fichier in new[]
                  {
                      Fichier("scripts", "mep", "outils_mep.ps1"),             // serveur central (non livré)
-                     Fichier("database", "tests", "rejeu_complet.ps1"),
+                     Fichier("database", "migration", "officine", "tests", "rejeu_complet.ps1"),
                      Fichier("scripts", "initialiser_base_locale.ps1"),
                      Fichier("scripts", "paquet", "installer.ps1"),
                  })
@@ -39,7 +39,7 @@ public partial class MarqueurRejeuReglagesTests(BaseJetableM4 jetable) : IClassF
             Assert.Contains(lignes, l => l.Contains(Marqueur) || l.Contains("pharma.reglage_central=on"));
         }
         // Les scripts livrés ne posent aucun PGOPTIONS eux-mêmes (ils appellent l'outil)
-        Assert.DoesNotContain(File.ReadAllLines(Fichier("scripts", "mep", "mettre_a_jour_base_officine.ps1")), l => AffectationPgOptions().IsMatch(l));
+        Assert.DoesNotContain(File.ReadAllLines(Fichier("database", "init", "officine", "mettre_a_jour_base_officine.ps1")), l => AffectationPgOptions().IsMatch(l));
         Assert.DoesNotContain(File.ReadAllLines(Fichier("scripts", "basculer-pc-secours.ps1")), l => AffectationPgOptions().IsMatch(l));
     }
 
@@ -47,7 +47,7 @@ public partial class MarqueurRejeuReglagesTests(BaseJetableM4 jetable) : IClassF
     public void Rejeu_de_toute_la_suite_sur_une_copie_dont_une_table_est_imposee_reussit_avec_le_marqueur_et_echoue_sans()
     {
         if (!jetable.Disponible) return;
-        // Copie neuve (database/init) : synchronisation active et officine inscrite ; les 11 tables imposées par le serveur central
+        // Copie neuve (database/init/officine) : synchronisation active et officine inscrite ; les 11 tables imposées par le serveur central
         jetable.Executer(["-c", """
             SELECT set_config('pharma.reglage_central', 'on', false);
             UPDATE sync_parametre SET active = true, inscrite_le = now(), adresse_serveur = 'https://central.exemple:5090' WHERE id = 1;
@@ -55,7 +55,7 @@ public partial class MarqueurRejeuReglagesTests(BaseJetableM4 jetable) : IClassF
             """]);
         Assert.Equal("impose", ModeEffectif());
 
-        var migration = Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration");
+        var migration = Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "officine");
         var scripts = Directory.GetFiles(migration, "*.sql").Where(f => NumeroScript().IsMatch(Path.GetFileName(f)))
             .OrderBy(f => Path.GetFileName(f), StringComparer.Ordinal).ToList();
         int Numero(string f) => int.Parse(Path.GetFileName(f)[..3]);

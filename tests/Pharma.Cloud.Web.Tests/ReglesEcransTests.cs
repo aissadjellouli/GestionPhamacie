@@ -177,7 +177,7 @@ public class ReglesEcransTests
         Assert.Null(ControleAcces.Redirection("/actions/code-action", S("editeur")));
         // Liste fermée affichée = liste fermée de la base (script 034)
         Assert.Equal(["essai", "sauvegarde", "verification_integrite"], Rubriques.OrdresTitulaire.Select(o => o.Type));
-        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "034_titulaire_multi_officines_ordres.sql"));
+        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "034_titulaire_multi_officines_ordres.sql"));
         Assert.Contains("SELECT coalesce(p_type IN ('essai', 'sauvegarde', 'verification_integrite'), false)", sql);
         Assert.Equal("ordres à distance", Rubriques.Afficher("droits", "ordres"));
         Assert.Equal("À confirmer sur le poste", Rubriques.Afficher("statut", "a_confirmer"));
@@ -195,7 +195,7 @@ public class ReglesEcransTests
         }
         Assert.Equal("/acces-refuse", ControleAcces.Redirection("/mes-officines/reglages/x", S("titulaire")));
         // Liste fermée de l'écran = liste fermée de la base (script 035), mêmes bornes
-        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "035_reglages_communs_titulaire.sql"));
+        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "035_reglages_communs_titulaire.sql"));
         foreach (var r in Pharma.Domain.Reglages.ReglagesCommuns.Liste)
             Assert.Contains($"('{r.Cle}', {r.Minimum}, {r.Maximum})", sql);
         Assert.Equal(9, Regex.Matches(sql[sql.IndexOf("FUNCTION cloud_reglage_commun_bornes", StringComparison.Ordinal)..sql.IndexOf("WHERE b.cle", StringComparison.Ordinal)], @"\('[a-z_]+', \d+, \d+\)").Count);
@@ -248,7 +248,7 @@ public class ReglesEcransTests
         Assert.Equal("Non expliquée", Rubriques.Afficher("cause", "non_expliquee"));
         Assert.Equal("inconnue", LignesAbsentes.Cause("inconnue"));   // jamais devinée
         // Causes de l'écran = causes rendues par la base (liste fermée du script 036), aucune « purge » inventée
-        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "036_lignes_absentes_ecrans.sql"));
+        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "036_lignes_absentes_ecrans.sql"));
         foreach (var cause in LignesAbsentes.Causes.Keys) Assert.Contains($"'{cause}'", sql);
         Assert.DoesNotContain(LignesAbsentes.Causes.Keys, c => c.Contains("purge", StringComparison.Ordinal));
         Assert.Equal(LignesAbsentes.Causes.Keys.Order(), LignesAbsentes.CausesCourtes.Keys.Order());

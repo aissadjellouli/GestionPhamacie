@@ -575,15 +575,15 @@ public sealed class OutilsLivraisonTests : IDisposable
     private string CreerDepotBase(int dernier, bool enteteAJour = true)
     {
         var depot = Path.Combine(_tmp, "depot");
-        var migration = Path.Combine(depot, "database", "migration");
-        var init = Path.Combine(depot, "database", "init");
+        var migration = Path.Combine(depot, "database", "migration", "officine");
+        var init = Path.Combine(depot, "database", "init", "officine");
         Directory.CreateDirectory(migration);
         Directory.CreateDirectory(init);
         for (var i = 1; i <= dernier; i++)
             if (i is not (113 or 119)) File.WriteAllText(Path.Combine(migration, $"{i:000}_script.sql"), "SELECT 1;");
         var entete = enteteAJour ? $"-- 001 à {dernier:000}" : "-- 001 à 001";
-        foreach (var f in new[] { "schema.sql", "seed_referentiel.sql" }) File.WriteAllText(Path.Combine(init, f), entete);
-        foreach (var f in new[] { "fuseau_horaire.sql", "111b_roles_integrite.sql", "163b_droit_identifiant_base.sql", "166b_droit_promotion_base.sql" }) File.WriteAllText(Path.Combine(init, f), "SELECT 1;");
+        foreach (var f in new[] { "01_schema.sql", "03_seed_referentiel.sql" }) File.WriteAllText(Path.Combine(init, f), entete);
+        foreach (var f in new[] { "02_fuseau_horaire.sql", "04_111b_roles_integrite.sql", "05_163b_droit_identifiant_base.sql", "06_166b_droit_promotion_base.sql" }) File.WriteAllText(Path.Combine(init, f), "SELECT 1;");
         return depot;
     }
 
@@ -614,7 +614,7 @@ public sealed class OutilsLivraisonTests : IDisposable
 
         b = Creer();
         var depot = CreerDepotBase(121);
-        File.Delete(Path.Combine(depot, "database", "migration", "050_script.sql"));
+        File.Delete(Path.Combine(depot, "database", "migration", "officine", "050_script.sql"));
         Assert.Equal(1, await Lancer(b, "creer_base_officine", "--Base", "tracodex", "--DossierDepot", depot, "--PgBin", bin));
         Assert.Contains("manquant(s) 050", string.Join("\n", b.Sortie.Lignes));
         Assert.Empty(b.Lanceur.Appels);
@@ -699,7 +699,7 @@ public sealed class OutilsLivraisonTests : IDisposable
         Assert.Contains(simulations, l => l.Contains("001_script.sql"));
         Assert.Contains(simulations, l => l.Contains("121_script.sql"));
         Assert.DoesNotContain(simulations, l => l.Contains("113_") || l.Contains("119_"));      // numéros jamais attribués
-        Assert.Contains(simulations, l => l.Contains("111b_roles_integrite.sql"));
+        Assert.Contains(simulations, l => l.Contains("04_111b_roles_integrite.sql"));
         Assert.Contains(simulations, l => l.Contains("Le script 101b n'est jamais lancé"));
         Assert.DoesNotContain(simulations, l => l.Contains("101b_"));
     }

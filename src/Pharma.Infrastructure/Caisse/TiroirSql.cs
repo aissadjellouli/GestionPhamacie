@@ -8,7 +8,7 @@ using Pharma.Domain.Commun;
 namespace Pharma.Infrastructure.Caisse;
 
 /// <summary>
-/// Sorties et entrées d'argent par le tiroir (database/migration/096_sorties_tiroir.sql) : événement d'ouverture du tiroir, mouvement
+/// Sorties et entrées d'argent par le tiroir (database/migration/officine/096_sorties_tiroir.sql) : événement d'ouverture du tiroir, mouvement
 /// du tiroir et écriture (règlement du grossiste, mouvement du coffre) dans une seule transaction ; session verrouillée et espèces
 /// relues (deux sorties simultanées ne vident pas deux fois le tiroir, une clôture en cours attend).
 /// </summary>

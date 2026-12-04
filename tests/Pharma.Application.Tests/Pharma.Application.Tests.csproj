@@ -29,6 +29,9 @@
     <Compile Include="..\..\src\Pharma.Desktop\Services\JournauxPoste.cs" Link="Poste\JournauxPoste.cs" />
     <!-- Règles d'affichage de la barre d'état du poste (pastilles, regroupement, serveur injoignable) -->
     <Compile Include="..\..\src\Pharma.Desktop\Services\PastillesBarre.cs" Link="Poste\PastillesBarre.cs" />
+    <!-- Tracodex Qarib au poste (lots E1 et E3) : états, motifs, compte à rebours, pastille, saisie des lignes et du réglage ; routes pas encore servies -->
+    <Compile Include="..\..\src\Pharma.Desktop\Services\QaribPoste.cs" Link="Poste\QaribPoste.cs" />
+    <Compile Include="..\..\src\Pharma.Desktop\Services\QaribComplements.cs" Link="Poste\QaribComplements.cs" />
     <!-- Bascule du poste sur le 2e serveur (lot V2-6) : adresse courante, décisions, vigie, panier gardé en mémoire (sans interface ni réseau réel) -->
     <Compile Include="..\..\src\Pharma.Desktop\Services\ReglagesPoste.cs" Link="Poste\ReglagesPoste.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\AdresseApiCourante.cs" Link="Poste\AdresseApiCourante.cs" />

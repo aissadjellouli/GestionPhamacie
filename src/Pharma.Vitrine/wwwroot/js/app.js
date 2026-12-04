@@ -5,6 +5,7 @@
 import { h, norm, distanceKm, lienTel, lienItineraire, attributsItineraire } from './util.js';
 import { LANGUES, charger, existe, langue, t, fmtHeure, fmtDateHeure, fmtJourHeure, fmtDate, fmtJour, jourIsoAlger } from './i18n.js';
 import { get, ErreurApi } from './api.js';
+import { PATIENT } from './config.js';   // interrupteur « Ordonnance et réservation » : coupé = vitrine du lot P0 inchangée
 
 const principal = document.getElementById('principal');
 const CLES = { langue: 'qarib.langue', theme: 'qarib.theme', commune: 'qarib.commune' };
@@ -402,7 +403,7 @@ function vueApropos() {
   monter(t('apropos.titre'),
     h('h1', null, t('apropos.titre')),
     h('div', { class: 'panneau texte' },
-      h('p', null, t('apropos.texte')),
+      h('p', null, t(PATIENT.actif ? 'pat.apropos.texte' : 'apropos.texte')),
       h('p', null, t('apropos.absente')),
       h('p', { class: 'bandeau-attention' }, t('apropos.prudence'))),
     h('div', { class: 'actions' },
@@ -444,6 +445,11 @@ const SECTIONS_CONFIDENTIALITE = [
   } },
 ];
 
+/** Avec l'étape « Ordonnance et réservation » active, la page dit la vérité sur le compte, le cookie de session et la photo chiffrée (textes à faire relire par le juriste). */
+const sectionsConfidentialite = () => (PATIENT.actif
+  ? ['aucun_pat', 'position', 'stockage', SECTIONS_CONFIDENTIALITE[3], 'pat_compte', 'pat_photo', SECTIONS_CONFIDENTIALITE[4]]
+  : SECTIONS_CONFIDENTIALITE);
+
 /** Page de texte : les sections « fixes » sont des clés de texte ; les autres reçoivent les mentions légales lues auprès du service (GET /api/v1/mentions). */
 async function vueTexte(cle, sections) {
   const jeton = generation;
@@ -472,10 +478,25 @@ function vueIntrouvable() {
   monter('', h('h1', null, t('accueil.titre')), blocErreur(new ErreurApi('introuvable', 404)));
 }
 
+// ---------------------------------------------------------------- étape « Ordonnance et réservation » (chargée seulement si PATIENT.actif)
+
+/** Routes du compte, de l'envoi et du suivi (js/patient.js, chargé à la demande). Retourne faux si la route n'est pas la leur. */
+async function vuePatient(chemin) {
+  const m = await import('./patient.js');
+  if (!m.estRoutePatient(chemin)) return false;
+  return m.vue(chemin, { monter, chargement, blocErreur, messageErreur, router, referentiel, nomCommune, nomWilaya, jeton: () => generation });
+}
+
+function ajouterOngletPatient() {
+  const lien = h('a', { href: '#/compte', 'data-onglet': 'compte', id: 'onglet-compte' }, t('nav.compte'));
+  document.getElementById('onglet-reglages').before(lien);
+}
+
 // ---------------------------------------------------------------- routes
 
 function marquerOnglet(chemin) {
   const actif = chemin === '/' || chemin === '/liste' || chemin.startsWith('/officine/') ? 'accueil'
+    : PATIENT.actif && (['/compte', '/ordonnance', '/suivi', '/simulation'].includes(chemin) || chemin.startsWith('/suivi/')) ? 'compte'
     : chemin === '/gardes' ? 'gardes' : chemin === '/reglages' ? 'reglages' : ['/apropos', '/mentions', '/confidentialite'].includes(chemin) ? 'apropos' : '';
   document.querySelectorAll('#onglets a').forEach((a) => {
     if (a.dataset.onglet === actif) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -495,8 +516,8 @@ async function router() {
   else if (chemin === '/reglages') vueReglages();
   else if (chemin === '/apropos') vueApropos();
   else if (chemin === '/mentions') vueTexte('mentions', SECTIONS_MENTIONS);
-  else if (chemin === '/confidentialite') vueTexte('confidentialite', SECTIONS_CONFIDENTIALITE);
-  else vueIntrouvable();
+  else if (chemin === '/confidentialite') vueTexte('confidentialite', sectionsConfidentialite());
+  else if (!(PATIENT.actif && await vuePatient(chemin))) vueIntrouvable();
   if (!premierAffichage) principal.querySelector('h1')?.focus({ preventScroll: true });   // lecteur d'écran : on annonce la nouvelle vue ; pas au premier affichage
   premierAffichage = false;
 }
@@ -505,6 +526,7 @@ async function router() {
 function habillerPage() {
   const fixe = { 'marque-nom': 'nom', saut: 'aller_contenu', 'onglet-accueil': 'nav.pharmacies', 'onglet-gardes': 'nav.gardes', 'onglet-reglages': 'nav.reglages',
     'onglet-apropos': 'nav.apropos', 'pied-mentions': 'pied.mentions', 'pied-confidentialite': 'pied.confidentialite' };
+  if (PATIENT.actif) fixe['onglet-compte'] = 'nav.compte';
   for (const [id, cle] of Object.entries(fixe)) document.getElementById(id).textContent = t(cle);
   document.getElementById('onglets').setAttribute('aria-label', t('nav.principale'));
 }
@@ -519,6 +541,7 @@ async function demarrer() {
   const choisie = lire(CLES.langue);
   const l = LANGUES.includes(choisie) ? choisie : document.documentElement.lang;
   await charger(LANGUES.includes(l) ? l : 'fr');
+  if (PATIENT.actif) ajouterOngletPatient();
   habillerPage();
   await router();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* sans service worker : pas de lecture hors ligne */ });

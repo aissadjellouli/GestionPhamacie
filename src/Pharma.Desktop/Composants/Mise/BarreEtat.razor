@@ -225,6 +225,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
     private CompteursBarreDto? compteurs;
     private int? secondesAvantDeconnexion;
     private IReadOnlyList<SaisonSuivieDto>? saisons;   // script 191 : saisons dont des produits sont à renforcer (relues toutes les 10 minutes)
+    private int? qaribAJuger;   // Tracodex Qarib (lots E1 et E3) : ordonnances à juger, relues à chaque tour complet et au signal « qarib_file »
     private RappelGardeDto? garde;   // lot RSG : garde de l'officine aujourd'hui ou demain (lecture du jour gardée au serveur de l'officine)
 
     // Pastilles recalculées à chaque rendu (état du serveur, du poste, droits de l'employé connecté)
@@ -245,7 +246,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
         var connecte = Session.EstConnecte;
         affichage = PastillesBarre.Calculer(new EtatBarre(serveurJoignable == true && connecte, maintenant, Session.A,
             connecte ? etat : null, connecte ? liaisons : null, connecte ? compteurs : null, connecte ? secondesAvantDeconnexion : null,
-            Tickets.DerniereErreur, connecte ? message : null, connecte ? garde : null, connecte ? saisons : null));
+            Tickets.DerniereErreur, connecte ? message : null, connecte ? garde : null, connecte ? saisons : null, connecte ? qaribAJuger : null));
         if (!affichage.Regroupe) listeOuverte = false;
         if (!connecte || message is null) messageOuvert = false;
     }
@@ -423,10 +424,12 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
                 garde = GardesPoste.Rappel;
                 // Alerte avant saison (script 191) : seulement pour qui peut commander ; une lecture toutes les 10 minutes, sans lecture aucune pastille
                 if (Session.A("achats.commander")) { await SaisonsPoste.ChargerAsync(); saisons = SaisonsPoste.Alertes; } else saisons = null;
+                // Ordonnances Qarib à juger : seulement pour qui voit la file ; une erreur (central, droit) garde le dernier nombre connu sans rien afficher de plus
+                if (Session.A("patients.consulter")) { var (q, erreurQarib) = await Api.EtatQaribAsync(); qaribAJuger = erreurQarib is null ? q?.AJuger : qaribAJuger; } else qaribAJuger = null;
             }
         }
         if (!Session.EstConnecte) (etat, attenteSync, liaisons, compteurs) = (null, null, null, null);
-        if (!Session.EstConnecte) (message, garde, saisons) = (null, null, null);
+        if (!Session.EstConnecte) (message, garde, saisons, qaribAJuger) = (null, null, null, null);
         secondesAvantDeconnexion = await SecondesAvantDeconnexionAsync();
     }
 

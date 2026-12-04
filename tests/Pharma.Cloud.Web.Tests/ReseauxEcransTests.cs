@@ -13,7 +13,7 @@ public class ReseauxEcransTests
 {
     private static SessionEcran S(string role) => new(1, Guid.NewGuid(), "a.b", "A", role, "ouverte", DateTime.UtcNow.AddHours(1), false);
 
-    private static string Sql() => File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "047_reseau_charte_reseaux_defaut.sql"));
+    private static string Sql() => File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "047_reseau_charte_reseaux_defaut.sql"));
 
     [Fact]
     public void Ecrans_et_actions_des_reseaux_au_titulaire_seulement()

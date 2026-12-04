@@ -29,7 +29,7 @@ public class AvoirHorsEspecesTests
     [Fact]
     public void Script_106_admet_le_mode_avoir_et_protege_le_solde()
     {
-        var script = File.ReadAllText(Path.Combine(Racine(), "database", "migration", "106_avoir_patient.sql"));
+        var script = File.ReadAllText(Path.Combine(Racine(), "database", "migration", "officine", "106_avoir_patient.sql"));
         Assert.Contains("'remboursement_credit', 'avoir'", script);
         Assert.Contains("CREATE TABLE IF NOT EXISTS avoir_mouvement", script);
         Assert.Contains("CREATE OR REPLACE VIEW v_avoir_patient", script);

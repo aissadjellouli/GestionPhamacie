@@ -219,6 +219,8 @@ else if (!demo.Actif)
     builder.Services.AddHostedService<Pharma.Api.Taches.ActualisationGardes>();
     // Tracodex Qarib (diffusion) : adresse officielle, QR des tickets et identifiant public relus au central et gardés (ticket et affiche sans attente)
     builder.Services.AddHostedService<Pharma.Api.Taches.ActualisationDiffusionVitrine>();
+    // Tracodex Qarib, ordonnance et réservation (lot L1) : relève du central toutes les 15 s et entretien horaire, DÉSACTIVÉE par défaut (Qarib:Releve:Actif)
+    if (Pharma.Api.Taches.ReleveQaribTache.Active(builder.Configuration)) builder.Services.AddHostedService<Pharma.Api.Taches.ReleveQaribTache>();
     // Réseaux d'officines (2026-11-30) : essai léger du central seulement après une recherche refusée pour indisponibilité, poste prévenu au retour
     builder.Services.AddHostedService<Pharma.Api.Taches.RetourReseauTache>();
     builder.Services.AddHostedService<Pharma.Api.Taches.RappelsSaisonsQuotidiens>();

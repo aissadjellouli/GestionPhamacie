@@ -13,7 +13,7 @@ public class ReferentielsEcransTests
 {
     private static SessionEcran S(string role) => new(1, Guid.NewGuid(), "a.b", "A", role, "ouverte", DateTime.UtcNow.AddHours(1), false);
 
-    private static string Sql() => File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "051_referentiels_ecarts.sql"));
+    private static string Sql() => File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "051_referentiels_ecarts.sql"));
 
     [Fact]
     public void Ecran_et_proposition_au_titulaire_seulement()

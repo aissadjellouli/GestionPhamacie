@@ -162,7 +162,7 @@ public class PageEtatCentralTests
     [Fact]
     public void Le_script_029_accorde_seulement_la_lecture_par_colonnes_des_tables_techniques()
     {
-        var texte = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "029_role_lecture_etat.sql"));
+        var texte = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "029_role_lecture_etat.sql"));
         var sql = string.Join('\n', texte.Split('\n').Where(l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal)));
         Assert.Contains("CREATE ROLE pharma_cloud_etat NOLOGIN", sql);
         Assert.DoesNotMatch(new Regex(@"\bLOGIN\s+PASSWORD\b|\bPASSWORD\b", RegexOptions.IgnoreCase), sql);
@@ -209,7 +209,7 @@ public class PageEtatCentralTests
     {
         using var base_ = BaseCentraleJetable.Creer();
         Assert.NotNull(base_);
-        base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "tests", "029_role_lecture_etat_tests.sql"));
+        base_.Rejouer(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "tests", "029_role_lecture_etat_tests.sql"));
 
         var a = Guid.NewGuid();
         var b = Guid.NewGuid();
@@ -267,7 +267,7 @@ public class PageEtatCentralTests
     }
 
     private static List<string> TablesMiroir() =>
-        Regex.Matches(File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "002_tables_miroir.sql")), @"CREATE TABLE IF NOT EXISTS public\.""(\w+)""")
+        Regex.Matches(File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "002_tables_miroir.sql")), @"CREATE TABLE IF NOT EXISTS public\.""(\w+)""")
             .Select(m => m.Groups[1].Value).ToList();
 
     private sealed class LecteurFactice : ILecteurEtatCentral

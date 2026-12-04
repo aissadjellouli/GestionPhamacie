@@ -1,17 +1,17 @@
 ﻿<#
 .SYNOPSIS
-    Régénère l'init du serveur central (database\cloud\init\schema_central.sql) à partir d'un rejeu des scripts database\cloud 001 au dernier.
+    Régénère l'init du serveur central (database\init\cloud\02_schema_central.sql) à partir d'un rejeu des scripts database\migration\cloud 001 au dernier.
 
 .DESCRIPTION
     Outil de développement (jamais en officine ni sur un serveur de production). À lancer après chaque nouveau script central.
       1. crée une base jetable « pharma_cloud_init_gen_… » sur le serveur PostgreSQL de développement ;
-      2. y passe les scripts database\cloud\NNN_*.sql dans l'ordre (comme creer_base_centrale.ps1 -SansInit) ;
-      3. pg_dump --no-owner (structure, droits et données de référence), SANS les partitions mensuelles de lot_recu ni la clé secrète vitrine_cle_id_public (propres
-         à chaque installation : complements_central.sql) ;
-      4. écrit schema_central.sql (en-tête, garde « base déjà remplie », dump) puis supprime la base jetable.
+      2. y passe les scripts database\migration\cloud\NNN_*.sql dans l'ordre (comme 00_creer_base_centrale.ps1 -SansInit) ;
+      3. pg_dump --no-owner (structure, droits et données de référence), SANS les partitions mensuelles de lot_recu ni les clés secrètes vitrine_cle_id_public et patient_cle_code (propres
+         à chaque installation : 03_complements_central.sql) ;
+      4. écrit 02_schema_central.sql (en-tête, garde « base déjà remplie », dump) puis supprime la base jetable.
     Le test InitCentralEquivalentScriptsTests (Pharma.Cloud.Tests) vérifie que l'init donne la même base que le rejeu des scripts.
 
-    Rôles : pg_dump ne crée pas les rôles ; database\cloud\init\roles_central.sql les crée avant schema_central.sql.
+    Rôles : pg_dump ne crée pas les rôles ; database\init\cloud\01_roles_central.sql les crée avant 02_schema_central.sql.
     Connexion : variable PHARMA_TEST_CNX (chaîne Npgsql : Host, Port, Username, Password), sinon paramètres ci-dessous et mot de passe saisi.
 
 .EXAMPLE
@@ -26,8 +26,8 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $racine = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$dossierCloud = Join-Path $racine "database\cloud"
-$dossierInit = Join-Path $dossierCloud "init"
+$dossierCloud = Join-Path $racine "database\migration\cloud"
+$dossierInit = Join-Path $racine "database\init\cloud"
 
 if ($env:PHARMA_TEST_CNX) {
     $parts = @{}
@@ -66,27 +66,27 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Le script $($s.Name) a échoué." }
     }
     $dump = Join-Path ([IO.Path]::GetTempPath()) "$base.sql"
-    & $pgDump @commun --dbname=$base --no-owner --enable-row-security --exclude-table='public.lot_recu_[0-9]*' --exclude-table-data='public.vitrine_cle_id_public' --file=$dump
+    & $pgDump @commun --dbname=$base --no-owner --enable-row-security --exclude-table='public.lot_recu_[0-9]*' --exclude-table-data='public.vitrine_cle_id_public' --exclude-table-data='public.patient_cle_code' --file=$dump
     if ($LASTEXITCODE -ne 0) { throw "pg_dump a échoué." }
 
     $entete = @"
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DE LA BASE CENTRALE (installation neuve)
 --
--- Équivaut aux scripts database/cloud/001 à $dernier appliqués dans l'ordre (vérifié par le test
+-- Équivaut aux scripts database/migration/cloud/001 à $dernier appliqués dans l'ordre (vérifié par le test
 -- InitCentralEquivalentScriptsTests : même structure, mêmes droits, mêmes données de référence). Pour une base centrale déjà
--- installée, rejouer les scripts database/cloud numérotés à partir du premier non passé, jamais ce fichier.
+-- installée, rejouer les scripts database/migration/cloud numérotés à partir du premier non passé, jamais ce fichier.
 --
 -- Base vide uniquement. S'arrête sans rien faire si la base contient déjà le schéma central.
--- Ordre (creer_base_centrale.ps1) : roles_central.sql, schema_central.sql, complements_central.sql, avec le compte propriétaire.
+-- Ordre (00_creer_base_centrale.ps1) : 01_roles_central.sql, 02_schema_central.sql, 03_complements_central.sql, avec le compte propriétaire.
 --
 -- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à $dernier,
--- partitions mensuelles de lot_recu et clé vitrine_cle_id_public exclues) ; à régénérer à chaque nouveau script central. Ne pas modifier à la main.
+-- partitions mensuelles de lot_recu, clés vitrine_cle_id_public et patient_cle_code exclues) ; à régénérer à chaque nouveau script central. Ne pas modifier à la main.
 -- =====================================================================
 
 SELECT to_regclass('public.officine') IS NOT NULL AS schema_deja_present \gset
 \if :schema_deja_present
-    \echo 'La base contient déjà le schéma central : rien n''est fait. Base existante : passer les scripts database/cloud manquants.'
+    \echo 'La base contient déjà le schéma central : rien n''est fait. Base existante : passer les scripts database/migration/cloud manquants.'
     \quit
 \endif
 
@@ -94,7 +94,7 @@ SELECT to_regclass('public.officine') IS NOT NULL AS schema_deja_present \gset
     $corps = [IO.File]::ReadAllText($dump, [Text.Encoding]::UTF8)
     # Lignes « \restrict <jeton> » / « \unrestrict <jeton> » de pg_dump 18 : jeton aléatoire, retiré pour un fichier stable d'une génération à l'autre
     $corps = [regex]::Replace($corps, '(?m)^\\(un)?restrict \S+\r?\n', '')
-    $sortie = Join-Path $dossierInit "schema_central.sql"
+    $sortie = Join-Path $dossierInit "02_schema_central.sql"
     [IO.File]::WriteAllText($sortie, (($entete + $corps) -replace "`r`n", "`n"), (New-Object Text.UTF8Encoding $false))
     Remove-Item $dump
     Write-Host "OK : $sortie (scripts 001 à $dernier)."

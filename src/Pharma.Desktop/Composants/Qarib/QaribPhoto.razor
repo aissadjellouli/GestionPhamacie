@@ -1,0 +1,45 @@
+@* Tracodex Qarib › photo de l'ordonnance (lot E1) : pages déchiffrées EN MÉMOIRE par l'API locale, jamais enregistrées (réponse « no-store », aucun
+   fichier, aucun menu contextuel, aucune glisse), affichées avec un filigrane (pseudonyme du patient et nom du pharmacien) qui dissuade la capture
+   d'écran. Zoom de 50 à 300 %, rotation par quarts de tour, une page à la fois. Le cadre défile (écran fixe) et se parcourt au clavier. *@
+<div class="qarib-photo-barre filtres" role="toolbar" aria-label="Outils de lecture de l’ordonnance">
+    @if (Ordonnance.Pages.Count > 1)
+    {
+        <div class="filtres" role="group" aria-label="Pages de l’ordonnance">
+            @for (var i = 0; i < Ordonnance.Pages.Count; i++)
+            {
+                var n = i;
+                <button type="button" class="puce qarib-mini" aria-pressed="@(n == page ? "true" : "false")" aria-label="@($"Page {n + 1} sur {Ordonnance.Pages.Count}")" @onclick="() => page = n">@(n + 1)</button>
+            }
+        </div>
+    }
+    <button type="button" class="btn qarib-mini" aria-label="Réduire" disabled="@(zoom <= 50)" @onclick="() => zoom = RegleQaribPoste.ZoomSuivant(zoom, -1)">−</button>
+    <span class="detail qarib-zoom" aria-live="polite">@zoom %</span>
+    <button type="button" class="btn qarib-mini" aria-label="Agrandir" disabled="@(zoom >= 300)" @onclick="() => zoom = RegleQaribPoste.ZoomSuivant(zoom, 1)">+</button>
+    <button type="button" class="btn qarib-mini" aria-label="Pivoter à gauche" @onclick="() => rotation = RegleQaribPoste.RotationSuivante(rotation, -1)">↺</button>
+    <button type="button" class="btn qarib-mini" aria-label="Pivoter à droite" @onclick="() => rotation = RegleQaribPoste.RotationSuivante(rotation, 1)">↻</button>
+</div>
+
+<div class="cadre-defilant qarib-image-cadre" data-hauteur-min="280" tabindex="0" role="region" aria-label="Photo de l’ordonnance" @oncontextmenu:preventDefault>
+    @if (Courante is { } p)
+    {
+        <div class="qarib-image-zone" style="width: @(zoom)%">
+            <img class="qarib-image qarib-rot-@rotation" alt="Ordonnance du patient, page @(page + 1)" draggable="false"
+                 src="data:@p.TypeMime;base64,@p.Donnees" @ondragstart:preventDefault />
+            <div class="qarib-filigrane" aria-hidden="true">
+                @for (var i = 0; i < 12; i++) { <span>@Filigrane</span> }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public OrdonnanceOuverteQaribDto Ordonnance { get; set; } = null!;
+    [Parameter] public string? Pharmacien { get; set; }
+
+    private int page, zoom = 100, rotation;
+
+    private PageOrdonnanceQaribDto? Courante =>
+        Ordonnance.Pages.Count == 0 ? null : Ordonnance.Pages[RegleQaribPoste.PageBornee(page, Ordonnance.Pages.Count)];
+
+    private string Filigrane => RegleQaribPoste.Filigrane(Ordonnance.Pseudonyme, Pharmacien);
+}

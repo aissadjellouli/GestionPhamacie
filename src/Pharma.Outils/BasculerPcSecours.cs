@@ -119,8 +119,8 @@ public sealed class BasculerPcSecours : CommandeOutil
             foreach (var candidat in new[]
             {
                 Path.Combine(dossierScripts, nomFichier),
-                Path.Combine(dossierApi, "database", "init", nomFichier),
-                Path.Combine(Path.GetDirectoryName(a.Texte(DossiersScripts.Parametre).TrimEnd('\\', '/')) ?? "", "database", "init", nomFichier),
+                Path.Combine(dossierApi, "database", "init", "officine", nomFichier),
+                Path.Combine(Path.GetDirectoryName(a.Texte(DossiersScripts.Parametre).TrimEnd('\\', '/')) ?? "", "database", "init", "officine", nomFichier),
             })
                 if (File.Exists(candidat)) return candidat;
             throw new ExceptionOutil(message);
@@ -130,12 +130,12 @@ public sealed class BasculerPcSecours : CommandeOutil
         var separee = separerRoles || (await SuperAsync("SELECT 1 FROM pg_roles WHERE rolname = :'role'", variables: new Dictionary<string, string> { ["role"] = roleProprietaire })).Length > 0;
         if (separee)
         {
-            script111b = Trouver(script111b, "111b_roles_integrite.sql", "Séparation des rôles en place sur ce PC : script 111b_roles_integrite.sql introuvable (préciser -Script111b). Rien n'a été modifié.")!;
+            script111b = Trouver(script111b, "04_111b_roles_integrite.sql", "Séparation des rôles en place sur ce PC : script 04_111b_roles_integrite.sql introuvable (préciser -Script111b). Rien n'a été modifié.")!;
             c.Sortie.EcrireLigne($"Séparation des rôles (111b) en place sur ce PC : elle sera rétablie sur la base restaurée ({script111b}).");
         }
         else c.Avertissement($"Séparation des rôles (111b) non en place sur ce PC ({roleProprietaire} absent) : les journaux ne seront pas protégés contre {appUser}. Pour la rétablir : -SeparerRoles.");
-        script163b = Trouver(script163b, "163b_droit_identifiant_base.sql", "Script 163b_droit_identifiant_base.sql introuvable (préciser -Script163b). Rien n'a été modifié.")!;
-        script166b = Trouver(script166b, "166b_droit_promotion_base.sql", "Script 166b_droit_promotion_base.sql introuvable (préciser -Script166b). Rien n'a été modifié.")!;
+        script163b = Trouver(script163b, "05_163b_droit_identifiant_base.sql", "Script 05_163b_droit_identifiant_base.sql introuvable (préciser -Script163b). Rien n'a été modifié.")!;
+        script166b = Trouver(script166b, "06_166b_droit_promotion_base.sql", "Script 06_166b_droit_promotion_base.sql introuvable (préciser -Script166b). Rien n'a été modifié.")!;
 
         await c.Lanceur.LancerAsync(new DemandeProcessus("sc.exe", ["stop", service]), ct);   // service éventuellement démarré : arrêté pendant la bascule
         var horodatage = c.Systeme.Maintenant().ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);

@@ -42,10 +42,10 @@ Le prérequis 7 ne conditionne pas la promotion elle-même : sans lui, le nouvea
 
 ```powershell
 & 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -h localhost -p 5432 -U postgres -d <base de la pharmacie> -v ON_ERROR_STOP=1 `
-    -f C:\MesAtlassian\pharmaofficine\database\init\166b_droit_promotion_base.sql
+    -f C:\MesAtlassian\pharmaofficine\database\init\officine\06_166b_droit_promotion_base.sql
 ```
 
-Sur le PC serveur d'une officine, le fichier est dans `C:\Program Files\Tracodex\Api\database\init\166b_droit_promotion_base.sql`
+Sur le PC serveur d'une officine, le fichier est dans `C:\Program Files\Tracodex\Api\database\init\officine\06_166b_droit_promotion_base.sql`
 (le chemin ci-dessus est celui du dépôt de développement).
 
 **Attendu** : la dernière ligne `pharma_app_peut_promouvoir` vaut `t`. À refaire après une restauration sur une base neuve. Contrôle seul :

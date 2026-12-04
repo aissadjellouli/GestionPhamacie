@@ -39,6 +39,7 @@ public static class PharmaEndpoints
         api.MapStock();
         api.MapCaisse();
         api.MapPatients();
+        api.MapPatientsQarib();
         api.MapSuggestions();
         api.MapOrdonnances();
         api.MapAdmin();

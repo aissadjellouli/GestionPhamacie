@@ -8,7 +8,7 @@ using Pharma.Domain.Reprise;
 
 namespace Pharma.Infrastructure.Reprise;
 
-/// <summary>Profils de reprise (import.profil_reprise, database/migration/114_profils_reprise.sql).</summary>
+/// <summary>Profils de reprise (import.profil_reprise, database/migration/officine/114_profils_reprise.sql).</summary>
 public sealed class ProfilsRepriseSql(NpgsqlDataSource db) : IProfilsReprise
 {
     private const string Select = """

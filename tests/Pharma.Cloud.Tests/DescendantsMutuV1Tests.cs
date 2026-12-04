@@ -9,7 +9,7 @@ namespace Pharma.Cloud.Tests;
 /// <summary>
 /// Garantie du défaut D-M8-1 : chaque élément « mutu_&lt;table&gt; » que cloud_descendants produit sur un modèle publié doit passer la validation du
 /// domaine (ValidationModele.ValiderElement), c'est-à-dire être accepté par l'officine. Base centrale JETABLE « pharmacie_cloud_jetable_m11_… »
-/// créée avec les scripts database/cloud (001 à la dernière), supprimée à la fin. Sans serveur PostgreSQL joignable, sans psql ou sans droit
+/// créée avec les scripts database/migration/cloud (001 à la dernière), supprimée à la fin. Sans serveur PostgreSQL joignable, sans psql ou sans droit
 /// CREATEDB, le test ne fait rien (comme les tests de base du projet d'architecture).
 /// </summary>
 public class DescendantsMutuV1Tests
@@ -122,7 +122,7 @@ public class DescendantsMutuV1Tests
     }
 
     /// <summary>
-    /// Base centrale « pharmacie_cloud_jetable_m11_… » : scripts database/cloud passés par psql, supprimée à la fin. Partagée avec les
+    /// Base centrale « pharmacie_cloud_jetable_m11_… » : scripts database/migration/cloud passés par psql, supprimée à la fin. Partagée avec les
     /// tests du départ d'une officine (DepartOfficineTests).
     /// </summary>
     internal sealed class BaseCentraleJetable : IDisposable
@@ -162,13 +162,13 @@ public class DescendantsMutuV1Tests
         }
 
         public static BaseCentraleJetable? Creer() =>
-            Creer(Directory.GetFiles(Path.Combine(Depot.Racine(), "database", "cloud"), "0*.sql").Order(StringComparer.Ordinal));
+            Creer(Directory.GetFiles(Path.Combine(Depot.Racine(), "database", "migration", "cloud"), "0*.sql").Order(StringComparer.Ordinal));
 
-        /// <summary>Base centrale neuve créée par l'init (database/cloud/init : rôles, schéma, compléments), comme creer_base_centrale.ps1.</summary>
+        /// <summary>Base centrale neuve créée par l'init (database/init/cloud : rôles, schéma, compléments), comme 00_creer_base_centrale.ps1.</summary>
         public static BaseCentraleJetable? CreerParInit()
         {
-            var init = Path.Combine(Depot.Racine(), "database", "cloud", "init");
-            return Creer(new[] { "roles_central.sql", "schema_central.sql", "complements_central.sql" }.Select(f => Path.Combine(init, f)));
+            var init = Path.Combine(Depot.Racine(), "database", "init", "cloud");
+            return Creer(new[] { "01_roles_central.sql", "02_schema_central.sql", "03_complements_central.sql" }.Select(f => Path.Combine(init, f)));
         }
 
         private static BaseCentraleJetable? Creer(IEnumerable<string> scripts)

@@ -20,8 +20,10 @@ public static class SortesSignal
     /// <summary>Réseaux d'officines de nouveau disponibles (2026-11-30) : envoyé SEULEMENT aux postes dont une recherche a été refusée pour
     /// indisponibilité ; le poste relit ses reprises (GET api/reseau/reprises, celles de son employé seulement).</summary>
     public const string ReseauDispo = "reseau_dispo";
+    /// <summary>Tracodex Qarib, ordonnance et réservation (lot L1) : la file des ordonnances reçues a changé (demande reçue, effacée, purgée) ; le poste relit GET api/patients/qarib/demandes.</summary>
+    public const string QaribFile = "qarib_file";
 
-    public static readonly IReadOnlySet<string> Toutes = new HashSet<string>(StringComparer.Ordinal) { Attentes, Dispo, Compteurs, ReseauDispo };
+    public static readonly IReadOnlySet<string> Toutes = new HashSet<string>(StringComparer.Ordinal) { Attentes, Dispo, Compteurs, ReseauDispo, QaribFile };
 }
 
 /// <summary>Émission d'un signal vers les postes abonnés (sans donnée). Ne lève jamais, ne bloque jamais.</summary>

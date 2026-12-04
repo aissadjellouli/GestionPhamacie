@@ -4,12 +4,12 @@ using System.Text.RegularExpressions;
 namespace Pharma.Architecture.Tests;
 
 /// <summary>
-/// Règle permanente (docs/base-de-donnees.md) : tout script numéroté database/migration/0NN_*.sql est répliqué dans les scripts
-/// d'installation — la structure dans init/schema.sql, le référentiel dans init/seed_referentiel.sql — dans la même modification.
+/// Règle permanente (docs/base-de-donnees.md) : tout script numéroté database/migration/officine/0NN_*.sql est répliqué dans les scripts
+/// d'installation — la structure dans init/01_schema.sql, le référentiel dans init/03_seed_referentiel.sql — dans la même modification.
 /// </summary>
 public partial class ScriptsInitTests
 {
-    private static readonly string Base = Path.Combine(RacineDepot(), "database", "migration");
+    private static readonly string Base = Path.Combine(RacineDepot(), "database", "migration", "officine");
 
     /// <summary>Scripts numérotés, dans leur ordre d'exécution, commentaires SQL retirés.</summary>
     private static readonly (string Nom, int Numero, string Sql)[] Scripts = Directory.GetFiles(Base, "*.sql")
@@ -19,16 +19,16 @@ public partial class ScriptsInitTests
         .OrderBy(s => s.Item2)
         .ToArray();
 
-    private static readonly string Init = Path.Combine(RacineDepot(), "database", "init");
-    private static readonly string Schema = File.ReadAllText(Path.Combine(Init, "schema.sql"));
-    private static readonly string Seed = File.ReadAllText(Path.Combine(Init, "seed_referentiel.sql"));
+    private static readonly string Init = Path.Combine(RacineDepot(), "database", "init", "officine");
+    private static readonly string Schema = File.ReadAllText(Path.Combine(Init, "01_schema.sql"));
+    private static readonly string Seed = File.ReadAllText(Path.Combine(Init, "03_seed_referentiel.sql"));
 
     [Fact]
     public void Les_entetes_de_init_citent_le_dernier_script()
     {
         var dernier = Scripts[^1].Numero.ToString("000");
-        Assert.True(Schema.Contains($"001 à {dernier}"), $"init/schema.sql doit couvrir les scripts 001 à {dernier} ({Scripts[^1].Nom}) : régénérez-le.");
-        Assert.True(Seed.Contains($"001 à {dernier}"), $"init/seed_referentiel.sql doit couvrir les scripts 001 à {dernier} ({Scripts[^1].Nom}) : reportez-y le référentiel.");
+        Assert.True(Schema.Contains($"001 à {dernier}"), $"init/01_schema.sql doit couvrir les scripts 001 à {dernier} ({Scripts[^1].Nom}) : régénérez-le.");
+        Assert.True(Seed.Contains($"001 à {dernier}"), $"init/03_seed_referentiel.sql doit couvrir les scripts 001 à {dernier} ({Scripts[^1].Nom}) : reportez-y le référentiel.");
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public partial class ScriptsInitTests
     {
         var manquantes = ObjetsVivants(CreationTable(), SuppressionTable())
             .Where(t => !Schema.Contains($"CREATE TABLE {Qualifie(t)} (")).ToList();
-        Assert.True(manquantes.Count == 0, "Tables absentes de init/schema.sql : " + string.Join(", ", manquantes));
+        Assert.True(manquantes.Count == 0, "Tables absentes de init/01_schema.sql : " + string.Join(", ", manquantes));
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public partial class ScriptsInitTests
         var vues = ObjetsVivants(CreationVue(), SuppressionVue()).Where(v => !Schema.Contains($"CREATE VIEW {Qualifie(v)} AS"));
         var fonctions = ObjetsVivants(CreationFonction(), SuppressionFonction()).Where(f => !Schema.Contains($"CREATE FUNCTION {Qualifie(f)}("));
         var manquants = vues.Select(v => "vue " + v).Concat(fonctions.Select(f => "fonction " + f)).ToList();
-        Assert.True(manquants.Count == 0, "Absents de init/schema.sql : " + string.Join(", ", manquants));
+        Assert.True(manquants.Count == 0, "Absents de init/01_schema.sql : " + string.Join(", ", manquants));
     }
 
     [Fact]
@@ -62,15 +62,15 @@ public partial class ScriptsInitTests
             }
 
         // Script 101b (hors suite numérotée, décision du titulaire du 2026-11-26) : une base neuve naît sans la colonne obsolète
-        Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "101b_suppression_num_facture_chifa.sql")),
-            "101b absent : vente.num_facture_chifa ne peut plus être retirée de init/schema.sql");
-        Assert.False(ColonneDansSchema("vente", "num_facture_chifa"), "vente.num_facture_chifa (supprimée par 101b) est encore dans init/schema.sql");
+        Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "officine", "101b_suppression_num_facture_chifa.sql")),
+            "101b absent : vente.num_facture_chifa ne peut plus être retirée de init/01_schema.sql");
+        Assert.False(ColonneDansSchema("vente", "num_facture_chifa"), "vente.num_facture_chifa (supprimée par 101b) est encore dans init/01_schema.sql");
         colonnes.Remove(("vente", "num_facture_chifa"));
 
         var manquantes = colonnes.Where(c => !ColonneDansSchema(c.Key.Table, c.Key.Colonne))
             .Select(c => $"{c.Key.Table}.{c.Key.Colonne} ({c.Value})").ToList();
         Assert.True(colonnes.Count > 0, "Aucune colonne ajoutée trouvée : l'analyse des scripts ne fonctionne plus.");
-        Assert.True(manquantes.Count == 0, "Colonnes absentes de init/schema.sql : " + string.Join(", ", manquantes));
+        Assert.True(manquantes.Count == 0, "Colonnes absentes de init/01_schema.sql : " + string.Join(", ", manquantes));
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public partial class ScriptsInitTests
         var horsScripts = codes.Where(c => !Scripts.Any(s => s.Sql.Contains($"'{c}'"))).ToList();
         var horsSeed = codes.Where(c => !Seed.Contains($"('{c}', '")).ToList();
         Assert.True(horsScripts.Count == 0, "Permissions créées par aucun script numéroté : " + string.Join(", ", horsScripts));
-        Assert.True(horsSeed.Count == 0, "Permissions absentes de init/seed_referentiel.sql : " + string.Join(", ", horsSeed));
+        Assert.True(horsSeed.Count == 0, "Permissions absentes de init/03_seed_referentiel.sql : " + string.Join(", ", horsSeed));
     }
 
     /// <summary>Objets créés par les scripts et pas supprimés ensuite (le dernier ordre, dans l'ordre des scripts, l'emporte).</summary>

@@ -12,8 +12,8 @@ namespace Pharma.Cloud.Tests;
 /// <summary>
 /// Lots S6.1 et S6.3 (scripts centraux 020 et 021, effacement complet du script 027) : maximums lus par la route GET /api/v1/maximums, export complet au départ d'une
 /// officine (contenu, empreintes) et refus de l'effacement avant la fin de la durée de conservation. Base centrale JETABLE créée avec
-/// les scripts database/cloud, supprimée à la fin ; sans serveur PostgreSQL joignable, sans psql ou sans droit CREATEDB, les tests de
-/// base ne font rien (comme DescendantsMutuV1Tests). SQL complet : database/cloud/tests/020 et 021.
+/// les scripts database/migration/cloud, supprimée à la fin ; sans serveur PostgreSQL joignable, sans psql ou sans droit CREATEDB, les tests de
+/// base ne font rien (comme DescendantsMutuV1Tests). SQL complet : database/migration/cloud/tests/020 et 021.
 /// </summary>
 public class DepartOfficineTests
 {

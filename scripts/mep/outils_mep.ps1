@@ -1,5 +1,5 @@
 ﻿# Fonctions communes aux scripts de mise en production (scripts\mep). Ce fichier n'est pas lancé seul :
-# il est chargé par creer_base_officine.ps1, mettre_a_jour_base_officine.ps1 et creer_base_centrale.ps1.
+# il est chargé par creer_base_officine.ps1, mettre_a_jour_base_officine.ps1 et 00_creer_base_centrale.ps1.
 #
 # Règles : aucun mot de passe en paramètre ni écrit sur disque. Un mot de passe saisi (Read-Host -AsSecureString)
 # reste en mémoire du processus ; il est transmis à psql / pg_dump par la variable PGPASSWORD du processus enfant seulement.
@@ -140,11 +140,11 @@ function Get-ScriptsNumerotes {
     return $liste
 }
 
-# Numéros de database\migration jamais attribués (docs/base-de-donnees.md, « Numérotation ») : tolérés par Test-SuiteSansTrou.
+# Numéros de database\migration\officine jamais attribués (docs/base-de-donnees.md, « Numérotation ») : tolérés par Test-SuiteSansTrou.
 # Les scripts « b » (101b, 111b, 163b, 166b) ne sont pas dans la liste numérotée (Get-ScriptsNumerotes les ignore).
 $script:NumerosNonAttribues = @(113, 119)
 
-# La suite numérotée de l'officine doit être sans trou ni doublon (comme celle du central, creer_base_centrale.ps1), hors numéros non attribués.
+# La suite numérotée de l'officine doit être sans trou ni doublon (comme celle du central, 00_creer_base_centrale.ps1), hors numéros non attribués.
 function Test-SuiteSansTrou {
     param([Parameter(Mandatory)][object[]]$Scripts, [int[]]$NonAttribues = $script:NumerosNonAttribues)
     $numeros = @($Scripts | ForEach-Object { [int]$_.Name.Substring(0, 3) })
@@ -163,7 +163,7 @@ function Test-EnteteInit {
     if (-not (Test-Path -LiteralPath $Fichier)) { throw "Fichier d'init introuvable : $Fichier" }
     $debut = (Get-Content -LiteralPath $Fichier -Encoding UTF8 -TotalCount 80) -join "`n"
     if ($debut -notmatch ("001 \u00e0 " + $Dernier + "\b")) {
-        throw "L'en-tête de $(Split-Path $Fichier -Leaf) ne cite pas « 001 à $Dernier » : l'init est en retard sur les scripts de database\migration. Rien n'a été fait. Voir le développeur."
+        throw "L'en-tête de $(Split-Path $Fichier -Leaf) ne cite pas « 001 à $Dernier » : l'init est en retard sur les scripts de database\migration\officine. Rien n'a été fait. Voir le développeur."
     }
 }
 

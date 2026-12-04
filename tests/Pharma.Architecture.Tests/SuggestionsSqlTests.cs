@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace Pharma.Architecture.Tests;
 
-/// <summary>Copie jetable « pharmacie_jetable_sugg_… » (base neuve database/init, script 150 compris), supprimée à la fin.</summary>
+/// <summary>Copie jetable « pharmacie_jetable_sugg_… » (base neuve database/init/officine, script 150 compris), supprimée à la fin.</summary>
 public sealed class BaseJetableSuggestions : IDisposable
 {
     public BaseJetableM4 Base { get; } = new("pharmacie_jetable_sugg_", true);

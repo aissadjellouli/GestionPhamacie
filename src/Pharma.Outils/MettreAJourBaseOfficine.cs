@@ -5,7 +5,7 @@ namespace Pharma.Outils;
 
 /// <summary>
 /// Met à jour la base d'une officine EN SERVICE : sauvegarde obligatoire, puis tous les scripts numérotés rejoués dans l'ordre, depuis le script 001
-/// (script livré mettre_a_jour_base_officine.ps1). Ne lance jamais schema.sql, clean.sql ni 101b.
+/// (script livré mettre_a_jour_base_officine.ps1). Ne lance jamais 01_schema.sql, clean.sql ni 101b.
 /// </summary>
 public sealed class MettreAJourBaseOfficine : CommandeOutil
 {
@@ -76,7 +76,7 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
         var depot = a.Texte("DossierDepot");
         if (depot.Length == 0) depot = DossiersScripts.RacineDepot(a);
         var dossierMigration = a.Texte("DossierMigration");
-        if (dossierMigration.Length == 0) dossierMigration = Path.Combine(depot, "database", "migration");
+        if (dossierMigration.Length == 0) dossierMigration = Path.Combine(depot, "database", "migration", "officine");
 
         var pg = new OutilsPostgres(c);
         c.Etape("Contrôles préalables (sans connexion à la base)");
@@ -91,12 +91,12 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
         {
             var donne = a.Texte(param);
             if (donne.Length > 0) return donne;
-            var p = Path.Combine(dossierMigration, "init", nomFichier);
-            return File.Exists(p) ? p : Path.Combine(depot, "database", "init", nomFichier);
+            var p = Path.Combine(dossierMigration, "init", "officine", nomFichier);
+            return File.Exists(p) ? p : Path.Combine(depot, "database", "init", "officine", nomFichier);
         }
-        var script111b = Chercher("Script111b", "111b_roles_integrite.sql");
-        var script163b = Chercher("Script163b", "163b_droit_identifiant_base.sql");
-        var script166b = Chercher("Script166b", "166b_droit_promotion_base.sql");
+        var script111b = Chercher("Script111b", "04_111b_roles_integrite.sql");
+        var script163b = Chercher("Script163b", "05_163b_droit_identifiant_base.sql");
+        var script166b = Chercher("Script166b", "06_166b_droit_promotion_base.sql");
         if (!sansDroitPromotion && !File.Exists(script166b)) throw new ExceptionOutil($"Script 166b introuvable ({script166b}). Le copier depuis le dépôt (il n'est pas dans le dossier publié), préciser -Script166b ou donner -SansDroitPromotion.");
         if (!sansDroitIdentifiant && !File.Exists(script163b)) throw new ExceptionOutil($"Script 163b introuvable ({script163b}). Le copier depuis le dépôt (il n'est pas dans le dossier publié), préciser -Script163b ou donner -SansDroitIdentifiantBase.");
         if (separerRoles && !File.Exists(script111b)) throw new ExceptionOutil($"-SeparerRoles : script 111b introuvable ({script111b}). Le copier depuis le dépôt (il n'est pas dans le dossier publié) ou préciser -Script111b.");
@@ -171,15 +171,15 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
             {
                 if (separerRoles && !fait111b && OutilsPostgres.Numero(s) > 111)
                 {
-                    c.Simul($"111b_roles_integrite.sql ({superCompte}, superutilisateur), puis les suivants avec SET ROLE {RoleProprietaire}");
+                    c.Simul($"04_111b_roles_integrite.sql ({superCompte}, superutilisateur), puis les suivants avec SET ROLE {RoleProprietaire}");
                     compte = $"{superCompte} + SET ROLE {RoleProprietaire}"; fait111b = true;
                 }
                 if (s.Name.StartsWith("101_", StringComparison.Ordinal)) c.Simul("Contrôle des n° de facture Chifa (lecture seule, si 101 pas encore appliqué), puis arrêt s'il y a des lignes (sauf -ContinuerMalgreConflitsChifa)");
                 c.Simul($"{s.Name} ({compte})");
             }
-            if (separerRoles && !fait111b) c.Simul($"111b_roles_integrite.sql ({superCompte}, superutilisateur)");
-            if (!sansDroitIdentifiant) c.Simul($"163b_droit_identifiant_base.sql ({superCompte}, superutilisateur), en fin de rejeu");
-            if (!sansDroitPromotion) c.Simul($"166b_droit_promotion_base.sql ({superCompte}, superutilisateur), en fin de rejeu");
+            if (separerRoles && !fait111b) c.Simul($"04_111b_roles_integrite.sql ({superCompte}, superutilisateur)");
+            if (!sansDroitIdentifiant) c.Simul($"05_163b_droit_identifiant_base.sql ({superCompte}, superutilisateur), en fin de rejeu");
+            if (!sansDroitPromotion) c.Simul($"06_166b_droit_promotion_base.sql ({superCompte}, superutilisateur), en fin de rejeu");
             c.Simul("Le script 101b n'est jamais lancé.");
             return;
         }
@@ -214,7 +214,7 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
             var numero = OutilsPostgres.Numero(s);
             // Départ après 111 : 111b est lancé avant le premier script suivant
             if (separerRoles && !separee && !separationFaiteIci && numero > 111)
-                await Faire111bAsync($"111b_roles_integrite.sql : séparation des rôles faite. Les scripts suivants passent par {superCompte} + SET ROLE {RoleProprietaire}.");
+                await Faire111bAsync($"04_111b_roles_integrite.sql : séparation des rôles faite. Les scripts suivants passent par {superCompte} + SET ROLE {RoleProprietaire}.");
             if (s.Name.StartsWith("101_", StringComparison.Ordinal))
             {
                 var absent = await pg.ScalaireAsync(RoleApp, baseNom, "SELECT (to_regclass('public.vente_chifa_facture_conflit') IS NULL)::text", ct) == "true";
@@ -259,10 +259,10 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
 
             // 111b juste après 111 (une fois par base)
             if (separerRoles && !separee && !separationFaiteIci && s.Name.StartsWith("111_", StringComparison.Ordinal))
-                await Faire111bAsync($"111b_roles_integrite.sql : séparation des rôles faite. Les scripts suivants passent par {superCompte} + SET ROLE {RoleProprietaire}.");
+                await Faire111bAsync($"04_111b_roles_integrite.sql : séparation des rôles faite. Les scripts suivants passent par {superCompte} + SET ROLE {RoleProprietaire}.");
         }
         if (separerRoles && !separee && !separationFaiteIci)
-            await Faire111bAsync("111b_roles_integrite.sql : séparation des rôles faite."); // la liste s'arrête au script 111 ou avant : 111b en dernier
+            await Faire111bAsync("04_111b_roles_integrite.sql : séparation des rôles faite."); // la liste s'arrête au script 111 ou avant : 111b en dernier
         c.Ok($"{joues} scripts rejoués sans erreur.");
 
         // 163b : droit de lire l'identifiant de la base (superutilisateur, rejouable, avec ou sans séparation des rôles)
@@ -271,7 +271,7 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
         {
             var r = await pg.PsqlAsync(superCompte, baseNom, ["-f", script163b], ct);
             foreach (var l in r.Lignes.Where(l => l.Length > 0)) c.Info("  " + l);
-            c.Ok($"163b_droit_identifiant_base.sql : droit de lire l'identifiant de la base accordé à {RoleApp}.");
+            c.Ok($"05_163b_droit_identifiant_base.sql : droit de lire l'identifiant de la base accordé à {RoleApp}.");
         }
         // 166b : droit de promouvoir la base (superutilisateur, rejouable) : promotion automatique du 2e serveur
         if (sansDroitPromotion) c.Attention("-SansDroitPromotion : 166b non lancé. Aucune promotion automatique du 2e serveur (promotion manuelle seulement).");
@@ -279,7 +279,7 @@ public sealed class MettreAJourBaseOfficine : CommandeOutil
         {
             var r = await pg.PsqlAsync(superCompte, baseNom, ["-f", script166b], ct);
             foreach (var l in r.Lignes.Where(l => l.Length > 0)) c.Info("  " + l);
-            c.Ok($"166b_droit_promotion_base.sql : droit de promouvoir la base accordé à {RoleApp}.");
+            c.Ok($"06_166b_droit_promotion_base.sql : droit de promouvoir la base accordé à {RoleApp}.");
         }
 
         // Vérifications finales

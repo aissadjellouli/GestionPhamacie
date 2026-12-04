@@ -17,7 +17,7 @@ public sealed class SauvegardesSql(NpgsqlDataSource db) : ISauvegardesDepot
             """);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         if (!await r.ReadAsync(ct))
-            throw new InvalidOperationException("Réglages des sauvegardes absents : exécutez database/migration/014_sauvegardes.sql.");
+            throw new InvalidOperationException("Réglages des sauvegardes absents : exécutez database/migration/officine/014_sauvegardes.sql.");
         return new ReglagesSauvegarde(r.GetBoolean(0), r.IsDBNull(1) ? null : r.GetString(1), TimeOnly.FromTimeSpan(r.GetTimeSpan(2)),
             r.GetInt32(3), r.IsDBNull(4) ? null : r.GetFieldValue<DateOnly>(4), r.IsDBNull(5) ? null : r.GetInt32(5), r.IsDBNull(6) ? null : r.GetInt32(6),
             r.GetInt32(7), r.GetDateTime(8), r.IsDBNull(9) ? null : r.GetDateTime(9));
@@ -149,7 +149,8 @@ public sealed class StockagePgDump(string chaineConnexion, string? cheminPgDump)
         {
             UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true
         };
-        foreach (var a in new[] { "--format=custom", "--no-password", $"--host={c.Host}", $"--port={c.Port}",
+        // Les enveloppes d'ordonnances Qarib reçues (script 212) ne sont JAMAIS sauvegardées (décision Q13 du plan) : la structure l'est, pas les données
+        foreach (var a in new[] { "--format=custom", "--exclude-table-data=public.patient_ordonnance_locale", "--no-password", $"--host={c.Host}", $"--port={c.Port}",
                                   $"--username={c.Username}", $"--file={temporaire}", c.Database! })
             info.ArgumentList.Add(a);
         info.Environment["PGPASSWORD"] = c.Password ?? "";   // jamais sur la ligne de commande

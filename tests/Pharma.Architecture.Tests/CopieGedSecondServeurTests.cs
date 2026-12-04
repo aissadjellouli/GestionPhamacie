@@ -209,7 +209,7 @@ public class CopieGedSecondServeurTests
         Assert.Contains("DemanderSecret(", code);
         Assert.DoesNotMatch("(EcrireLigne|Avertissement|Etape|EcrireErreur|WriteAll|AppendAll)[^\\n]*mdpSuper", code);
         // La migration ne crée aucun rôle de connexion
-        var migration = File.ReadAllText(Path.Combine(RacineDepot(), "database", "migration", "143_copie_ged_second_serveur_frequence.sql"));
+        var migration = File.ReadAllText(Path.Combine(RacineDepot(), "database", "migration", "officine", "143_copie_ged_second_serveur_frequence.sql"));
         Assert.DoesNotMatch("(?im)^\\s*CREATE\\s+(ROLE|USER)", migration);
     }
 

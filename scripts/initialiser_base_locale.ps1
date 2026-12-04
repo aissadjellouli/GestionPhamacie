@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
     Crée ou met à jour les bases PostgreSQL locales de développement et de test : applique tous les
-    scripts numérotés du dossier database/migration dans l’ordre, puis les données de démonstration.
+    scripts numérotés du dossier database/migration/officine dans l’ordre, puis les données de démonstration.
 
 .DESCRIPTION
     Les scripts SQL sont idempotents : les rejouer sur une base à jour ne change rien.
@@ -76,9 +76,9 @@ function Invoke-Psql([string]$utilisateur, [string]$motDePasse, [string]$base, [
     if ($LASTEXITCODE -ne 0) { throw "Échec psql ($base) : $($arguments -join ' ')" }
 }
 
-# Migrations seulement (NNN_*.sql de database\migration, 001 à 999) : la création à la MEP (database\init) ne passe pas par ce script.
+# Migrations seulement (NNN_*.sql de database\migration\officine, 001 à 999) : la création à la MEP (database\init\officine) ne passe pas par ce script.
 # Les scripts « b » (101b, 111b) sont exclus : ils se lancent à part, sur décision (docs\scripts-base-de-donnees.md).
-$scripts = Get-ChildItem (Join-Path $racine "database\migration") -Filter "*.sql" | Where-Object { $_.Name -match "^\d{3}_" } | Sort-Object { [int]$_.Name.Substring(0, 3) }
+$scripts = Get-ChildItem (Join-Path $racine "database\migration\officine") -Filter "*.sql" | Where-Object { $_.Name -match "^\d{3}_" } | Sort-Object { [int]$_.Name.Substring(0, 3) }
 # Fichiers qui remplissent la base (données fictives) : database\data
 $demo    = Get-ChildItem (Join-Path $racine "database\data") -Filter "*.sql" | Sort-Object Name
 

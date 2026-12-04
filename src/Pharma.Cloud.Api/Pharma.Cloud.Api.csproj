@@ -21,6 +21,6 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Scripts de la base centrale livrés avec l'API centrale -->
-    <None Include="..\..\database\cloud\*.sql" Link="database\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="..\..\database\migration\cloud\*.sql" Link="database\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 </Project>

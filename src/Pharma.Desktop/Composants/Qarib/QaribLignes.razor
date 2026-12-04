@@ -1,0 +1,96 @@
+@using System.Globalization
+@using static Pharma.Desktop.Services.RegleQaribPoste
+
+@* Tracodex Qarib › désignation des lignes (lot E1) : le pharmacien retrouve chaque produit de l'ordonnance dans le catalogue de l'officine
+   (même recherche que la caisse), indique la quantité, s'il l'a (« J'ai ») et son prix (prérempli, modifiable). Une ligne « sans clé commune »
+   est « à voir au comptoir » : dit au central, pas ici. Un produit psychotrope ou sensible est repéré par le serveur à chaque ajout (la page
+   bascule alors en refus « psychotrope ou sensible »). Les lignes sont gardées par la page : un refus du serveur ne vide jamais la saisie. *@
+<div class="qarib-lignes-saisie">
+    <div class="champ" data-champ="lignes">
+        <ChoixProduit @ref="choix" Id="q-produit" Libelle="Produit de l’ordonnance" Placeholder="Nom, DCI ou code-barres" Style="flex: 1 1 auto"
+                      PremierSurEntree="false" PremierSurEntreeSiCode="true" OnChoisi="AjouterAsync" />
+    </div>
+
+    @if (Lignes.Count == 0)
+    {
+        <p class="detail qarib-vide" role="status">Aucun produit désigné : cherchez chaque produit lu sur l’ordonnance.</p>
+    }
+    else
+    {
+        <div class="tableau-cadre qarib-lignes" data-hauteur-min="90">
+            <table class="tableau" style="min-width: 0">
+                <caption class="visuellement-cache">Produits désignés</caption>
+                <thead><tr><th scope="col">Produit</th><th scope="col">Qté</th><th scope="col">J’ai</th><th scope="col">Prix</th><th scope="col"><span class="visuellement-cache">Retirer</span></th></tr></thead>
+                <tbody>
+                    @foreach (var l in Lignes)
+                    {
+                        var sensible = Sensibles.Contains(l.ProduitId);
+                        <tr @key="l.ProduitId" class="@(sensible ? "qarib-ligne-sensible" : null)">
+                            <td>
+                                <strong>@l.Nom</strong>
+                                @if (l.Detail.Length > 0) { <br /><span class="detail">@l.Detail</span> }
+                                @if (sensible) { <br /><span class="pastille urgent">Psychotrope ou sensible</span> }
+                            </td>
+                            <td><input class="qarib-qte" inputmode="numeric" aria-label="@($"Quantité de {l.Nom}")" aria-invalid="@(Quantite(l.QuantiteTexte) is null ? "true" : null)"
+                                       @bind="l.QuantiteTexte" @bind:event="oninput" disabled="@Desactive" /></td>
+                            <td><input type="checkbox" class="case-droit" aria-label="@($"J’ai {l.Nom}")" checked="@l.EnStock" disabled="@Desactive"
+                                       @onchange="e => ChangerStockAsync(l, e)" /></td>
+                            <td><input class="qarib-prix" inputmode="decimal" aria-label="@($"Prix de {l.Nom}")" aria-invalid="@(!Prix(l.PrixTexte).Valide ? "true" : null)"
+                                       @bind="l.PrixTexte" @bind:event="oninput" disabled="@(Desactive || !l.EnStock)" /></td>
+                            <td><button type="button" class="btn qarib-mini" aria-label="@($"Retirer {l.Nom}")" disabled="@Desactive" @onclick="() => RetirerAsync(l)">×</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="detail qarib-resume" role="status">
+            @Lignes.Count produit@(Lignes.Count > 1 ? "s" : "") · @Manquantes(Lignes) à compléter dans une autre officine
+        </p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<LigneSaisie> Lignes { get; set; } = [];
+    /// <summary>Produits repérés « psychotrope ou sensible » par le serveur.</summary>
+    [Parameter] public IReadOnlySet<long> Sensibles { get; set; } = new HashSet<long>();
+    [Parameter] public bool Desactive { get; set; }
+    /// <summary>Lignes changées (ajout, retrait, stock) : la page relance le contrôle psychotrope.</summary>
+    [Parameter] public EventCallback OnChange { get; set; }
+
+    private ChoixProduit? choix;
+    private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
+
+    private async Task AjouterAsync(ProduitDto p)
+    {
+        if (Lignes.Count >= LignesMax) return;
+        if (Lignes.FirstOrDefault(l => l.ProduitId == p.Id) is { } deja)
+        {
+            // Un produit ne figure qu'une fois : la quantité se cumule
+            deja.QuantiteTexte = Math.Min(QuantiteMax, (Quantite(deja.QuantiteTexte) ?? 0) + 1).ToString(CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            Lignes.Add(new LigneSaisie
+            {
+                ProduitId = p.Id, Nom = p.NomCommercial, StockCatalogue = p.Stock,
+                Detail = string.Join(" · ", new[] { p.Dci, p.Dosage, p.Forme }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                EnStock = p.Stock > 0,
+                PrixTexte = p.Stock > 0 ? p.PrixPublic.ToString("0.##", Fr) : ""
+            });
+        }
+        choix?.Afficher(null);
+        await OnChange.InvokeAsync();
+    }
+
+    private async Task ChangerStockAsync(LigneSaisie l, ChangeEventArgs e)
+    {
+        l.EnStock = e.Value is true;
+        await OnChange.InvokeAsync();
+    }
+
+    private async Task RetirerAsync(LigneSaisie l)
+    {
+        Lignes.Remove(l);
+        await OnChange.InvokeAsync();
+    }
+}

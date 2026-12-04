@@ -13,7 +13,7 @@ public class EntraideEcransTests
 {
     private static SessionEcran S(string role) => new(1, Guid.NewGuid(), "a.b", "A", role, "ouverte", DateTime.UtcNow.AddHours(1), false);
 
-    private static string Sql() => File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "049_reseau_entraide.sql"));
+    private static string Sql() => File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "049_reseau_entraide.sql"));
 
     [Fact]
     public void Ecrans_et_actions_de_l_entraide_au_titulaire_seulement()

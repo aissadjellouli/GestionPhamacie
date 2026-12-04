@@ -20,10 +20,10 @@ internal static class Depot
         return d?.FullName ?? throw new DirectoryNotFoundException("Racine du dépôt introuvable.");
     }
 
-    public static string Schema() => File.ReadAllText(Path.Combine(Racine(), "database", "init", "schema.sql")).Replace("\r\n", "\n");
+    public static string Schema() => File.ReadAllText(Path.Combine(Racine(), "database", "init", "officine", "01_schema.sql")).Replace("\r\n", "\n");
 
     public static Dictionary<string, ClassementTable> Classement() => GenerateurMiroir.Classement(
-        Directory.GetFiles(Path.Combine(Racine(), "database", "migration"), "*.sql").Order(StringComparer.Ordinal).Select(File.ReadAllText));
+        Directory.GetFiles(Path.Combine(Racine(), "database", "migration", "officine"), "*.sql").Order(StringComparer.Ordinal).Select(File.ReadAllText));
 }
 
 /// <summary>Schéma de la base centrale aligné sur le schéma local (script 002 généré).</summary>
@@ -36,7 +36,7 @@ public class SchemaMiroirTests
         var attendu = GenerateurMiroir.Generer(racine).Replace("\r\n", "\n");
         var actuel = File.ReadAllText(GenerateurMiroir.CheminScript(racine)).Replace("\r\n", "\n");
         Assert.True(attendu == actuel,
-            "database/cloud/002_tables_miroir.sql n'est plus aligné sur le schéma local : Pharma.Cloud.Api.exe --generer-miroir <racine du dépôt>.");
+            "database/migration/cloud/002_tables_miroir.sql n'est plus aligné sur le schéma local : Pharma.Cloud.Api.exe --generer-miroir <racine du dépôt>.");
     }
 
     [Fact]

@@ -13,7 +13,7 @@ public class RechercheReseauxEditeurTests
 {
     private static SessionEcran S(string role) => new(1, Guid.NewGuid(), "a.b", "A", role, "ouverte", DateTime.UtcNow.AddHours(1), false);
 
-    private static string Sql() => File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "062_reseau_rs4_zone_entraide.sql"));
+    private static string Sql() => File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "062_reseau_rs4_zone_entraide.sql"));
 
     [Fact]
     public void Ecran_et_action_de_l_editeur_seulement()

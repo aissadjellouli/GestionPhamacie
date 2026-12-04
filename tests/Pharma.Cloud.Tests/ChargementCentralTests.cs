@@ -3,7 +3,7 @@ using Pharma.Shared;
 
 namespace Pharma.Cloud.Tests;
 
-/// <summary>Lot S6 : chargement complet côté serveur central (contrôles indépendants de la base ; SQL : database/cloud/tests/003).</summary>
+/// <summary>Lot S6 : chargement complet côté serveur central (contrôles indépendants de la base ; SQL : database/migration/cloud/tests/003).</summary>
 public class ChargementCentralTests
 {
     private static readonly Guid Officine = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");

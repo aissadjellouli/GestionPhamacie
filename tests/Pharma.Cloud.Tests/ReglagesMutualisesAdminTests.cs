@@ -373,7 +373,7 @@ public class ReglagesMutualisesAdminTests
         public FactEssaiBaseAttribute()
         {
             if (string.IsNullOrEmpty(Connexion))
-                Skip = "Essai réel : définir PHARMA_ESSAI_M6_CONNEXION (connexion du propriétaire d'une base centrale JETABLE ET NEUVE pharmacie_cloud_jetable_m6_*, créée par creer_base_centrale.ps1).";
+                Skip = "Essai réel : définir PHARMA_ESSAI_M6_CONNEXION (connexion du propriétaire d'une base centrale JETABLE ET NEUVE pharmacie_cloud_jetable_m6_*, créée par 00_creer_base_centrale.ps1).";
         }
     }
 

@@ -18,10 +18,10 @@ Logiciel de gestion d’officine pour les pharmacies algériennes : caisse, stoc
 | `tests/Pharma.Application.Tests` | Tests des cas d’usage, avec doublures |
 | `tests/Pharma.Architecture.Tests` | Sens des dépendances entre couches, scripts SQL et init |
 | `tests/Pharma.Cloud.Tests`, `tests/Pharma.Cloud.Web.Tests`, `tests/Pharma.Cloud.Charge` | Tests du serveur central, de ses écrans et essai de charge |
-| `database/migration/` | **Migration** d'une base en service : scripts numérotés `0NN_*.sql` (source de vérité du schéma), rejoués dans l'ordre à chaque nouvelle version ; voir docs/base-de-donnees.md |
-| `database/init/` | **Création à la mise en production** d'une base neuve : `schema.sql` (toute la structure), `seed_referentiel.sql` (référentiel de départ), `clean.sql` (remise à vierge) ; voir docs/mise-en-production.md |
+| `database/migration/officine/` | **Migration** d'une base d'officine en service : scripts numérotés `NNN_*.sql` (source de vérité du schéma), rejoués dans l'ordre à chaque nouvelle version ; `retour/` (retours arrière) et `tests/` (tests SQL) ; voir docs/base-de-donnees.md |
+| `database/init/{officine,cloud,qarib}/` | **Création à la mise en production** d'une base neuve, fichiers préfixés par leur ordre d'exécution (`00_creer_base_*.ps1`, `01_…`, `02_…`) ; officine : `01_schema.sql`, `03_seed_referentiel.sql`, `clean.sql` (remise à vierge) ; voir docs/mise-en-production.md |
 | `database/data/` | Fichiers qui remplissent la base : données fictives (`9xx_*.sql`, développement et tests) et nomenclature nationale (Excel, à importer dans Administration › Nomenclature) |
-| `database/cloud/` | Scripts de la base du serveur central (voir son README) |
+| `database/migration/cloud/` et `database/migration/qarib/` | Scripts de migration de la base du serveur central (voir son README) et de la base du service patient Qarib (voir son README), chacun avec `retour/` (et `tests/` pour le central) |
 | `deploy/demo/` | Démonstration en conteneurs (voir docs/demo-cloud.md) |
 | `scripts/` | Initialisation de la base locale, sauvegarde quotidienne |
 | `docs/` | Documentation et maquettes |

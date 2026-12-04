@@ -7,18 +7,18 @@ using Npgsql;
 namespace Pharma.Architecture.Tests;
 
 /// <summary>
-/// Règle permanente (docs/scripts-base-de-donnees.md) : toute la suite database/migration/001 à NNN se rejoue, dans l'ordre, sur une
+/// Règle permanente (docs/scripts-base-de-donnees.md) : toute la suite database/migration/officine/001 à NNN se rejoue, dans l'ordre, sur une
 /// base DÉJÀ à jour (restauration d'une sauvegarde récente, mise à jour d'une officine) sans erreur et sans changer la structure.
 /// Cause d'échec historique : un ancien script recréait une vue (CREATE OR REPLACE VIEW) dont un script plus récent avait changé les
 /// colonnes (« ne peut pas modifier le nom de la colonne d'une vue »), ou redéfinissait une fonction déjà remplacée.
 /// - Les tests statiques vérifient le contenu des scripts ;
-/// - le test de rejeu crée une base jetable (schema.sql + seed_referentiel.sql = base à jour), rejoue la suite deux fois comme
+/// - le test de rejeu crée une base jetable (01_schema.sql + 03_seed_referentiel.sql = base à jour), rejoue la suite deux fois comme
 ///   Sauvegardes/RestaurationPostgres (001 à 032 en transaction, 033 seul, 034 et suivants en transaction) puis compare la structure
 ///   (pg_dump --schema-only) avant/après. Sans serveur PostgreSQL joignable, sans psql/pg_dump ou sans droit CREATEDB, il est IGNORÉ avec la raison affichée (FactPostgres), il ne réussit plus à vide.
 /// </summary>
 public partial class ScriptsRejouablesTests
 {
-    private static readonly string Migration = Path.Combine(RacineDepot(), "database", "migration");
+    private static readonly string Migration = Path.Combine(RacineDepot(), "database", "migration", "officine");
 
     /// <summary>Scripts numérotés « NNN_*.sql » (001 à 999), dans l'ordre ; les scripts d'administrateur (101b, 111b) sont exclus.</summary>
     private static List<(string Nom, int Numero, string Sql)> Scripts() => Directory.GetFiles(Migration, "*.sql")
@@ -67,10 +67,10 @@ public partial class ScriptsRejouablesTests
         var temporaires = new List<string>();
         try
         {
-            var init = Path.Combine(RacineDepot(), "database", "init");
+            var init = Path.Combine(RacineDepot(), "database", "init", "officine");
             // Base à jour : schéma complet + référentiel de départ (comme une installation neuve)
-            ExecuterPsql(psql, cnx, nom, ["-f", Chemin(Path.Combine(init, "schema.sql"))]);
-            ExecuterPsql(psql, cnx, nom, ["-f", Chemin(Path.Combine(init, "seed_referentiel.sql"))]);
+            ExecuterPsql(psql, cnx, nom, ["-f", Chemin(Path.Combine(init, "01_schema.sql"))]);
+            ExecuterPsql(psql, cnx, nom, ["-f", Chemin(Path.Combine(init, "03_seed_referentiel.sql"))]);
             var avant = Structure(pgDump, cnx, nom);
 
             for (var passage = 1; passage <= 2; passage++)
@@ -130,7 +130,7 @@ public partial class ScriptsRejouablesTests
     {
         var (code, sortie, erreurs) = Lancer(pgDump, cnx, [.. HoteArguments(cnx), "--schema-only", "--no-owner", "--no-privileges", nomBase], scripts: false);
         Assert.True(code == 0, "pg_dump a échoué : " + Tronquer(erreurs));
-        // Fins de ligne ignorées : un script en CRLF (extraction Git sous Windows) et schema.sql ne donnent pas les mêmes retours chariot dans un corps de fonction
+        // Fins de ligne ignorées : un script en CRLF (extraction Git sous Windows) et 01_schema.sql ne donnent pas les mêmes retours chariot dans un corps de fonction
         return string.Join('\n', sortie.Replace("\r", "").Split('\n').Where(l => !JetonRestrict().IsMatch(l)));
     }
 

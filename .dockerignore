@@ -1,5 +1,5 @@
 # Contexte de construction de l'image de l'API (src/Pharma.Api/Dockerfile) : seuls les projets de l'API et
-# database/migration y servent. Tout le reste est exclu (taille, secrets, données réelles).
+# database/migration/officine y servent. Tout le reste est exclu (taille, secrets, données réelles).
 
 # Sorties de compilation et fichiers des éditeurs
 **/bin/
@@ -24,11 +24,11 @@ scripts/
 deploy/
 demo/
 
-# Base : seuls les scripts database/migration sont livrés avec l'API
+# Base : seuls les scripts database/migration/officine sont livrés avec l'API
 database/data/
 database/init/
-database/cloud/
-database/tests/
+database/migration/cloud/
+database/migration/officine/tests/
 
 # Secrets et réglages propres à un poste : jamais dans l'image
 **/.env

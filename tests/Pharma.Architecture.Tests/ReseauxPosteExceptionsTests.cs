@@ -113,7 +113,7 @@ public class ReseauxPosteExceptionsTests
     [Fact]
     public void Script_central_066_fonctions_du_poste_accordees_a_l_api_seulement_et_gardes_de_rejeu_des_anciennes_definitions()
     {
-        var sql = Lire("database", "cloud", "066_reseau_exceptions_poste.sql");
+        var sql = Lire("database", "migration", "cloud", "066_reseau_exceptions_poste.sql");
         Assert.Contains("GRANT EXECUTE ON FUNCTION cloud_poste_reseau_liste(text), cloud_poste_reseau_quitter(text, text, bigint) TO pharma_cloud_api;", sql);
         Assert.DoesNotContain("TO pharma_cloud_ecrans", sql);
         Assert.Contains("REVOKE ALL ON FUNCTION cloud_reseau_exception_change(), cloud_reseau_reglage(uuid, text), cloud_reseau_actif(uuid, text),", sql);
@@ -124,8 +124,8 @@ public class ReseauxPosteExceptionsTests
     [Fact]
     public void Anciennes_definitions_gardees_au_rejeu_et_retour_arriere_present()
     {
-        var f062 = Lire("database", "cloud", "062_reseau_rs4_zone_entraide.sql");
-        var f059 = Lire("database", "cloud", "059_reseau_corrections_votes_plaintes.sql");
+        var f062 = Lire("database", "migration", "cloud", "062_reseau_rs4_zone_entraide.sql");
+        var f059 = Lire("database", "migration", "cloud", "059_reseau_corrections_votes_plaintes.sql");
         foreach (var (source, fonction) in new[] { (f062, "cloud_reseau_faits"), (f062, "cloud_poste_reseau_zone"), (f062, "cloud_poste_reseau_rs4_etat"), (f059, "cloud_reseau_faits_plainte") })
         {
             Assert.Contains($"proname = '{fonction}') THEN\n", source.Replace("\r\n", "\n"));
@@ -133,37 +133,37 @@ public class ReseauxPosteExceptionsTests
         }
         Assert.Contains("to_regprocedure('public.cloud_reseau_actif(uuid,text)') IS NOT NULL", f062);
         Assert.Contains("to_regprocedure('public.cloud_reseau_actif(uuid,text)') IS NOT NULL", f059);
-        var retour = Lire("database", "cloud", "retour", "066_reseau_exceptions_poste_retour.sql");
+        var retour = Lire("database", "migration", "cloud", "retour", "066_reseau_exceptions_poste_retour.sql");
         Assert.Contains("\\ir ../059_reseau_corrections_votes_plaintes.sql", retour);
         Assert.Contains("\\ir ../062_reseau_rs4_zone_entraide.sql", retour);
         Assert.True(retour.IndexOf("DROP FUNCTION IF EXISTS cloud_reseau_actif", StringComparison.Ordinal) < retour.IndexOf("\\ir ../062", StringComparison.Ordinal), "gardes levées avant le rejeu");
-        foreach (var chemin in new[] { new[] { "database", "cloud", "tests", "066_reseau_exceptions_poste_tests.sql" }, ["database", "migration", "retour", "192_reseau_exception_retour.sql"], ["database", "tests", "192_reseau_exception_tests.sql"] })
+        foreach (var chemin in new[] { new[] { "database", "migration", "cloud", "tests", "066_reseau_exceptions_poste_tests.sql" }, ["database", "migration", "officine", "retour", "192_reseau_exception_retour.sql"], ["database", "migration", "officine", "tests", "192_reseau_exception_tests.sql"] })
             Assert.True(File.Exists(Path.Combine([BaseJetableM4.RacineDepot(), .. chemin])), string.Join('/', chemin));
-        Assert.Contains("Tests 066 : tous réussis (transaction annulée)", Lire("database", "cloud", "tests", "066_reseau_exceptions_poste_tests.sql"));
+        Assert.Contains("Tests 066 : tous réussis (transaction annulée)", Lire("database", "migration", "cloud", "tests", "066_reseau_exceptions_poste_tests.sql"));
     }
 
     [Fact]
     public void Script_local_192_table_montante_cle_reseau_dans_l_init_et_le_miroir_central()
     {
-        var migration = Lire("database", "migration", "192_reseau_exception.sql");
+        var migration = Lire("database", "migration", "officine", "192_reseau_exception.sql");
         Assert.Contains("'montante'", migration);
         Assert.Contains("cle_colonnes = '{reseau}'", migration);
         Assert.Contains("officine_id          uuid NOT NULL DEFAULT officine_courante()", migration);
         Assert.Contains("CREATE TABLE IF NOT EXISTS reseau_exception", migration);
-        Assert.Contains("CREATE TABLE public.reseau_exception (", Lire("database", "init", "schema.sql"));
-        Assert.Contains("('reseau_exception', 'montante', '{reseau}'", Lire("database", "init", "seed_referentiel.sql"));
-        Assert.Contains("CREATE TABLE IF NOT EXISTS public.\"reseau_exception\"", Lire("database", "cloud", "002_tables_miroir.sql"));
-        Assert.Single(Directory.GetFiles(Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration"), "192_*.sql"));
+        Assert.Contains("CREATE TABLE public.reseau_exception (", Lire("database", "init", "officine", "01_schema.sql"));
+        Assert.Contains("('reseau_exception', 'montante', '{reseau}'", Lire("database", "init", "officine", "03_seed_referentiel.sql"));
+        Assert.Contains("CREATE TABLE IF NOT EXISTS public.\"reseau_exception\"", Lire("database", "migration", "cloud", "002_tables_miroir.sql"));
+        Assert.Single(Directory.GetFiles(Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "officine"), "192_*.sql"));
     }
 
     [FactPostgres]
     public void Test_SQL_192_passe_sur_une_base_jetable_neuve_aller_retour_aller()
     {
-        // Le test SQL du script 192 (database/tests, transaction annulée) rejoue le script, ses contraintes, la synchronisation, le retour arrière puis l'aller
-        // sur une copie jetable « pharmacie_jetable_m4_… » créée par l'init (schema.sql et seed_referentiel.sql), supprimée à la fin
+        // Le test SQL du script 192 (database/migration/officine/tests, transaction annulée) rejoue le script, ses contraintes, la synchronisation, le retour arrière puis l'aller
+        // sur une copie jetable « pharmacie_jetable_m4_… » créée par l'init (01_schema.sql et 03_seed_referentiel.sql), supprimée à la fin
         using var base_ = new BaseJetableM4();
         Assert.True(base_.Disponible, "Base jetable non créée (PostgreSQL injoignable ou sans droit CREATEDB).");
-        var test = Path.Combine(BaseJetableM4.RacineDepot(), "database", "tests", "192_reseau_exception_tests.sql");
+        var test = Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "officine", "tests", "192_reseau_exception_tests.sql");
         var (code, erreurs) = base_.Lancer(["-f", BaseJetableM4.Chemin(test)]);
         Assert.True(code == 0, "Test SQL 192 en échec : " + erreurs);
     }
@@ -195,8 +195,8 @@ public class ReseauxPosteExceptionsTests
         var slnx = Lire("PharmaOfficine.slnx");
         foreach (var f in new[]
                  {
-                     "database/migration/192_reseau_exception.sql", "database/migration/retour/192_reseau_exception_retour.sql", "database/tests/192_reseau_exception_tests.sql",
-                     "database/cloud/066_reseau_exceptions_poste.sql", "database/cloud/retour/066_reseau_exceptions_poste_retour.sql", "database/cloud/tests/066_reseau_exceptions_poste_tests.sql"
+                     "database/migration/officine/192_reseau_exception.sql", "database/migration/officine/retour/192_reseau_exception_retour.sql", "database/migration/officine/tests/192_reseau_exception_tests.sql",
+                     "database/migration/cloud/066_reseau_exceptions_poste.sql", "database/migration/cloud/retour/066_reseau_exceptions_poste_retour.sql", "database/migration/cloud/tests/066_reseau_exceptions_poste_tests.sql"
                  })
         {
             Assert.Contains(f, slnx);

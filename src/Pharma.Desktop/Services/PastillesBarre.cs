@@ -16,7 +16,7 @@ public sealed record Pastille(string Cle, string Libelle, string? Niveau, string
 /// </summary>
 public sealed record EtatBarre(bool ServeurJoignable, DateTime Maintenant, Func<string, bool> Droit, EtatPosteDto? Poste = null,
     EtatLiaisonsPosteDto? Liaisons = null, CompteursBarreDto? Compteurs = null, int? SecondesAvantDeconnexion = null, string? ErreurImprimante = null,
-    MessageCentralDto? Message = null, RappelGardeDto? Garde = null, IReadOnlyList<SaisonSuivieDto>? Saisons = null);
+    MessageCentralDto? Message = null, RappelGardeDto? Garde = null, IReadOnlyList<SaisonSuivieDto>? Saisons = null, int? QaribAJuger = null);
 
 /// <summary>
 /// Pastilles à dessiner. Regroupe : au moins une pastille orange ou rouge est affichée, les pastilles grises passent dans « À traiter (N) »
@@ -139,6 +139,12 @@ public static class PastillesBarre
                 ? new("caisse", $"Caisse depuis {o:HH:mm}", null, "cloture", "Relève et clôture de la caisse")
                 : new("caisse", $"Caisse depuis le {o:dd/MM} à {o:HH:mm}", Attention, "cloture", "Caisse ouverte un autre jour : relève et clôture de la caisse");
         }
+
+        // Tracodex Qarib (lots E1 et E3) : ordonnances reçues des patients, à juger ; grise comme tout travail à faire (l’échéance de réponse est dite dans la
+        // file), seulement pour qui peut voir la file ; un clic ouvre Patients › Ordonnances Qarib. Aucune donnée du patient dans la pastille.
+        if (e.QaribAJuger is > 0 and var qarib && e.Droit("patients.consulter") && RegleQaribPoste.TextePastille(qarib) is { } texteQarib)
+            yield return new("qarib", texteQarib, null, RegleQaribPoste.Lien,
+                "Ordonnances envoyées par les patients à cette officine : à ouvrir, juger et désigner dans le catalogue.");
 
         // Compteurs (déjà filtrés par les droits au serveur ; revérifiés ici pour le lien et l'affichage)
         if (e.Compteurs is not { } c) yield break;

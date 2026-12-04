@@ -49,10 +49,10 @@ public partial class VitrinePosteTests
     [Fact]
     public void Le_droit_est_dans_la_matrice_des_droits_au_titulaire_par_defaut()
     {
-        var script = Lire("database", "migration", "207_vitrine_publique.sql");
+        var script = Lire("database", "migration", "officine", "207_vitrine_publique.sql");
         Assert.Contains("VALUES ('vitrine.regler', 'Administration'", script);
         Assert.Contains("SELECT r.id, 'vitrine.regler' FROM role r WHERE r.code = 'titulaire'", script);
-        var seed = Lire("database", "init", "seed_referentiel.sql");
+        var seed = Lire("database", "init", "officine", "03_seed_referentiel.sql");
         Assert.Contains("('vitrine.regler', 'Administration', 'Tracodex Qarib : horaires et fiche publique de l''officine', true)", seed);
         Assert.Contains("('titulaire', 'vitrine.regler')", seed);
         // Aucun autre rôle ne le reçoit d'office : le titulaire le délègue dans la matrice
@@ -63,11 +63,11 @@ public partial class VitrinePosteTests
     [Fact]
     public void Les_trois_tables_partent_au_central_et_la_note_locale_jamais()
     {
-        var seed = Lire("database", "init", "seed_referentiel.sql");
+        var seed = Lire("database", "init", "officine", "03_seed_referentiel.sql");
         Assert.Contains("('vitrine_publication', 'montante', '{id}', '{}',", seed);
         Assert.Contains("('vitrine_horaire', 'montante', '{jour,plage}', '{}',", seed);
         Assert.Contains("('vitrine_exception', 'montante', '{id}', '{note}',", seed);
-        var miroir = Lire("database", "cloud", "002_tables_miroir.sql");
+        var miroir = Lire("database", "migration", "cloud", "002_tables_miroir.sql");
         var exception = miroir[miroir.IndexOf("CREATE TABLE IF NOT EXISTS public.\"vitrine_exception\"", StringComparison.Ordinal)..];
         exception = exception[..exception.IndexOf("ON CONFLICT", StringComparison.Ordinal)];
         Assert.DoesNotContain("\"note\"", exception);
@@ -79,7 +79,7 @@ public partial class VitrinePosteTests
     public void Nom_technique_vitrine_et_nom_affiche_tracodex_qarib()
     {
         // D18 : la marque n'entre jamais dans les noms de tables, de droit ni de routes
-        var script = Lire("database", "migration", "207_vitrine_publique.sql");
+        var script = Lire("database", "migration", "officine", "207_vitrine_publique.sql");
         Assert.DoesNotMatch(@"(?i)CREATE TABLE IF NOT EXISTS \w*qarib", script);
         var routes = Lire("src", "Pharma.Api", "Endpoints", "VitrineEndpoints.cs");
         Assert.Contains("api.MapGroup(\"/vitrine\")", routes);

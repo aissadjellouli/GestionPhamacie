@@ -18,7 +18,7 @@ namespace Pharma.Application.Catalogue;
 /// Règle du 2026-11-26, script 169 (décision du titulaire, lot 2 point 5) : un contenant seul, sans nombre de contenants, compte pour 1
 /// (« FL/120ML », « FL./20DOSES », « F/30ML », « FLACON DE 100ML », « T/30G », « TUBE/30G », « B/FL 15 ML », « B/TUBE DE 30G ») ; un pilulier
 /// compte ses unités (« PILULIER/30 », « PILULIER DE 30 » = 30). Plusieurs présentations (« B/30 ET B/60 », « B/28+7 ») restent vides.
-/// Les trois motifs sont recopiés tels quels dans database/migration/169_contenance_contenant_seul_pilulier.sql (fonction
+/// Les trois motifs sont recopiés tels quels dans database/migration/officine/169_contenance_contenant_seul_pilulier.sql (fonction
 /// contenance_depuis_conditionnement ; test d'alignement).
 /// </summary>
 public static partial class ContenanceProduit

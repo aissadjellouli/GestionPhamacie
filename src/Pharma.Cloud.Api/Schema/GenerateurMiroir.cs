@@ -14,8 +14,8 @@ public sealed record ColonneMiroir(string Nom, string Type);
 public sealed record TableMiroir(string Nom, IReadOnlyList<string> Cle, IReadOnlyList<ColonneMiroir> Colonnes);
 
 /// <summary>
-/// Génère le script database/cloud/002_tables_miroir.sql à partir du schéma local (database/init/schema.sql) et du classement
-/// des tables (sync_table : scripts database/migration 126, 127…). Schémas local et central restent ainsi alignés : le test
+/// Génère le script database/migration/cloud/002_tables_miroir.sql à partir du schéma local (database/init/officine/01_schema.sql) et du classement
+/// des tables (sync_table : scripts database/migration/officine 126, 127…). Schémas local et central restent ainsi alignés : le test
 /// SchemaMiroirTests échoue si le fichier n'est pas à jour. Commande : Pharma.Cloud.Api.exe --generer-miroir &lt;racine du dépôt&gt;.
 /// </summary>
 public static partial class GenerateurMiroir
@@ -26,12 +26,12 @@ public static partial class GenerateurMiroir
     private static readonly string[] ColonnesPorteur = ["porteur_nom", "porteur_adresse", "porteur_piece"];
     private static readonly string[] ColonnesSync = ["sync_epoque", "sync_numero", "sync_recu_le", "sync_chargement", "sync_absente_le"];
 
-    public static string CheminScript(string racine) => Path.Combine(racine, "database", "cloud", "002_tables_miroir.sql");
+    public static string CheminScript(string racine) => Path.Combine(racine, "database", "migration", "cloud", "002_tables_miroir.sql");
 
     public static string Generer(string racine)
     {
-        var schema = File.ReadAllText(Path.Combine(racine, "database", "init", "schema.sql")).Replace("\r\n", "\n");
-        var scripts = Directory.GetFiles(Path.Combine(racine, "database", "migration"), "*.sql").Order(StringComparer.Ordinal)
+        var schema = File.ReadAllText(Path.Combine(racine, "database", "init", "officine", "01_schema.sql")).Replace("\r\n", "\n");
+        var scripts = Directory.GetFiles(Path.Combine(racine, "database", "migration", "officine"), "*.sql").Order(StringComparer.Ordinal)
             .Select(f => File.ReadAllText(f).Replace("\r\n", "\n")).ToList();
         return Script(Tables(schema, Classement(scripts)));
     }
@@ -75,7 +75,7 @@ public static partial class GenerateurMiroir
         foreach (var c in classement.Values.Where(Envoyee).OrderBy(c => c.Nom, StringComparer.Ordinal))
         {
             Identifiant(c.Nom);
-            if (!colonnes.TryGetValue(c.Nom, out var locales)) throw new InvalidOperationException($"Table {c.Nom} classée mais absente de schema.sql.");
+            if (!colonnes.TryGetValue(c.Nom, out var locales)) throw new InvalidOperationException($"Table {c.Nom} classée mais absente de 01_schema.sql.");
             if (!cles.TryGetValue(c.Nom, out var cle)) throw new InvalidOperationException($"Table {c.Nom} sans clé primaire.");
             if (locales.All(l => l.Nom != ColonneOfficine)) throw new InvalidOperationException($"Table {c.Nom} sans colonne {ColonneOfficine} (script 128).");
             if (cle.Contains(ColonneOfficine)) throw new InvalidOperationException($"Table {c.Nom} : {ColonneOfficine} dans la clé locale.");
@@ -128,8 +128,8 @@ public static partial class GenerateurMiroir
             -- Base centrale : tables miroir des tables envoyées par les officines.
             -- FICHIER GÉNÉRÉ, ne pas modifier à la main :
             --   Pharma.Cloud.Api.exe --generer-miroir <racine du dépôt>
-            -- Source : database/init/schema.sql (schéma local) et classement
-            -- sync_table (database/migration 126 et suivants). Test d'alignement :
+            -- Source : database/init/officine/01_schema.sql (schéma local) et classement
+            -- sync_table (database/migration/officine 126 et suivants). Test d'alignement :
             -- tests/Pharma.Cloud.Tests/SchemaMiroirTests.cs.
             -- Mêmes tables et colonnes que la base locale (dont officine_id), sauf
             -- colonnes jamais envoyées (exclues, porteur remplacé par porteur_code,

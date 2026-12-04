@@ -1,0 +1,83 @@
+@inject ApiClient Api
+
+@* Tracodex Qarib › activer un compte patient au comptoir (lot E3, droit « patients.activer », réservé à qui est de confiance) : le patient montre
+   le QR de son compte ; le pharmacien le scanne (la douchette écrit dans le champ), le poste affiche le PRÉNOM et les 4 DERNIERS CHIFFRES du
+   téléphone, le pharmacien les compare à ce que dit le patient puis confirme ou refuse. Jamais le numéro entier. Serveur central absent ou
+   injoignable : état dit en clair. Après un refus du serveur, le QR saisi reste (seule une confirmation ou un refus enregistré le vide). *@
+<div class="qarib-activation">
+    @if (erreur is not null) { <div class="erreur" role="alert" data-champ="activation">@erreur</div> }
+    @if (message is not null) { <div class="succes" role="status">@message</div> }
+
+    @if (lue is null)
+    {
+        <p class="detail" style="margin: 0">Demandez au patient d’afficher le code QR de son compte Tracodex Qarib, puis scannez-le : le champ ci-dessous se remplit seul.</p>
+        <div class="champ qarib-champ-qr">
+            <label for="qa-qr" class="requis">Code QR du patient</label>
+            <input id="qa-qr" data-champ="qr" autocomplete="off" spellcheck="false" placeholder="Scannez le code QR" @bind="qr" @bind:event="oninput" @onkeydown="ToucheAsync" disabled="@enCours"
+                   aria-invalid="@(manque ? "true" : null)" />
+        </div>
+        <div class="filtres">
+            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="LireAsync">Lire le code</button>
+        </div>
+    }
+    else
+    {
+        <section class="panneau qarib-activation-carte" aria-labelledby="t-qa">
+            <h2 id="t-qa">Vérifiez l’identité du patient</h2>
+            <p class="qarib-activation-identite" role="status">
+                <span class="detail">Prénom</span> <strong>@lue.Prenom</strong>
+                <span class="detail">Téléphone se terminant par</span> <strong class="qarib-quatre">… @lue.QuatreDerniers</strong>
+            </p>
+            <p class="detail" style="margin: 0">Le patient doit être devant vous et dire son prénom et les 4 derniers chiffres de son numéro. Refusez si cela ne correspond pas.</p>
+            <div class="filtres">
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => DeciderAsync(true)">Confirmer : activer le compte</button>
+                <button type="button" class="btn btn-danger" disabled="@enCours" @onclick="() => DeciderAsync(false)">Refuser</button>
+                <button type="button" class="btn" disabled="@enCours" @onclick="Annuler">Autre code</button>
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    private string qr = "";
+    private ActivationQaribLueDto? lue;
+    private string? erreur, message;
+    private bool enCours, manque;
+
+    // La douchette termine par Entrée : le code est lu tout de suite
+    private async Task ToucheAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await LireAsync();
+    }
+
+    private async Task LireAsync()
+    {
+        message = null;
+        manque = string.IsNullOrWhiteSpace(qr);
+        if (manque) { erreur = "Scannez le code QR du patient."; return; }
+        (enCours, erreur) = (true, null);
+        try
+        {
+            var (r, e) = await Api.LireActivationQaribAsync(qr.Trim());
+            if (e is not null || r is null) { erreur = e ?? RoutesQaribAbsentes.Message; return; }   // refus : le code reste dans le champ
+            lue = r;
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task DeciderAsync(bool accepte)
+    {
+        if (lue is not { } l) return;
+        (enCours, erreur) = (true, null);
+        try
+        {
+            var e = await Api.DeciderActivationQaribAsync(l.ActivationId, accepte);
+            if (e is not null) { erreur = e; return; }   // refus : le patient reste affiché, rien n'est perdu
+            message = accepte ? $"Compte de {l.Prenom} activé. Le patient peut maintenant envoyer ses ordonnances." : $"Activation refusée pour {l.Prenom}.";
+            (lue, qr) = (null, "");
+        }
+        finally { enCours = false; }
+    }
+
+    private void Annuler() => (lue, erreur) = (null, null);
+}

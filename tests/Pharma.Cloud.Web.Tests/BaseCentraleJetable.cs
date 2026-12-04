@@ -17,7 +17,7 @@ internal static class Depot
 }
 
 /// <summary>
-/// Base centrale JETABLE « pharmacie_cloud_jetable_s71_… » : tous les scripts database/cloud passés par psql (comme
+/// Base centrale JETABLE « pharmacie_cloud_jetable_s71_… » : tous les scripts database/migration/cloud passés par psql (comme
 /// Pharma.Cloud.Tests), supprimée à la fin. Sans serveur PostgreSQL, sans psql ou sans droit CREATEDB : null (le test ne fait rien).
 /// </summary>
 internal sealed class BaseCentraleJetable : IDisposable
@@ -75,7 +75,7 @@ internal sealed class BaseCentraleJetable : IDisposable
         var base_ = new BaseCentraleJetable(administration, nom, new NpgsqlConnectionStringBuilder(modele.ConnectionString) { Database = nom }.ConnectionString);
         try
         {
-            foreach (var script in Directory.GetFiles(Path.Combine(racine, "database", "cloud"), "0*.sql").Order(StringComparer.Ordinal))
+            foreach (var script in Directory.GetFiles(Path.Combine(racine, "database", "migration", "cloud"), "0*.sql").Order(StringComparer.Ordinal))
                 Psql(psql, modele, nom, script);
         }
         catch

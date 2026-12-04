@@ -24,7 +24,7 @@ public sealed record ChampSuggestion(string Cle, string Table, string Colonne, s
 /// <summary>
 /// Liste blanche des champs à valeurs proposées. JAMAIS de colonne de la table patient ni de texte libre pouvant contenir le nom d'un
 /// patient (motifs, raisons, commentaires) : ces valeurs seraient montrées à d'autres employés pour d'autres ventes.
-/// Ajouter un champ : une ligne ici (table et colonne vérifiées dans database/init/schema.sql, droit de l'écran qui l'utilise),
+/// Ajouter un champ : une ligne ici (table et colonne vérifiées dans database/init/officine/01_schema.sql, droit de l'écran qui l'utilise),
 /// une ligne dans docs/regles-metier.md, et le composant ValeursSaisies côté poste.
 /// </summary>
 public static class ChampsSuggestions

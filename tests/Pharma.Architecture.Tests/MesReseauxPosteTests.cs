@@ -46,13 +46,13 @@ public class MesReseauxPosteTests
     [Fact]
     public void Fonction_centrale_accordee_a_l_api_des_postes_seulement_officine_du_certificat()
     {
-        var sql = Lire("database", "cloud", "061_reseau_poste_mes_reseaux.sql");
+        var sql = Lire("database", "migration", "cloud", "061_reseau_poste_mes_reseaux.sql");
         Assert.Contains("SECURITY DEFINER SET search_path = public, pg_temp", sql);
         Assert.Contains("cloud_reseau_exiger_certificat(p_certificat)", sql);
         Assert.Contains("GRANT EXECUTE ON FUNCTION cloud_poste_reseau_mes_reseaux(text) TO pharma_cloud_api;", sql);
         Assert.DoesNotContain("pharma_cloud_ecrans", sql.Replace("-- ", ""), StringComparison.Ordinal);
         Assert.DoesNotContain("reseau_officine", sql);   // aucune lecture des noms ni coordonnées des officines
-        Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "cloud", "retour", "061_reseau_poste_mes_reseaux_retour.sql")));
+        Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "cloud", "retour", "061_reseau_poste_mes_reseaux_retour.sql")));
     }
 
     [Fact]

@@ -16,6 +16,8 @@ public static class AccesEcrans
         ("achats", ["achats.commander", "achats.receptionner", "achats.retour_fournisseur"]), ("stock/registre", ["psychotropes.registre"]),
         ("stock/etiquettes", ["stock.consulter", "achats.receptionner"]),
         // Domaine Patients (fichier, droits Chifa, patients en attente) : droit de vendre, comme les routes de l'API
+        // Ordonnances Qarib : droits « patients.* » (avant la règle générale du domaine, qui exige le droit de vendre)
+        ("patients/qarib", ["patients.consulter", "patients.completer", "patients.activer"]),
         ("patients", ["caisse.vendre"]),
         .. NavAdmin.Accessibles.Select(a => (a.Lien, new[] { a.Permission }))
     ];

@@ -64,7 +64,7 @@ public partial class DemoCloudConteneurTests
         }
         // Sources copiées après la restauration ; scripts livrés avec l'API (Pharma.Api.csproj)
         Assert.True(texte.IndexOf("COPY src/Pharma.Api/ ", StringComparison.Ordinal) > restore);
-        Assert.Contains("COPY database/migration/", texte);
+        Assert.Contains("COPY database/migration/officine/", texte);
         Assert.Matches(@"dotnet publish src/Pharma\.Api/Pharma\.Api\.csproj -c Release", texte);
         Assert.DoesNotContain("Pharma.Desktop", texte);
         Assert.DoesNotContain("tests/", texte);
@@ -129,7 +129,7 @@ public partial class DemoCloudConteneurTests
             Assert.Contains(attendu, lignes);
         // Les scripts livrés avec l'API restent dans le contexte
         Assert.DoesNotContain("database/", lignes);
-        Assert.DoesNotContain("database/migration/", lignes);
+        Assert.DoesNotContain("database/migration/officine/", lignes);
     }
 
     // ---- docker-compose ----
@@ -232,15 +232,15 @@ public partial class DemoCloudConteneurTests
         // Sélection : NNN_*.sql seulement (101b et 111b exclus), triés ; toutes les données de database/data
         Assert.Contains("-regex '.*/[0-9]{3}_[^/]*[.]sql' | sort", init);
         Assert.Contains("find \"$SCRIPTS/data\" -maxdepth 1 -type f -name '*.sql' | sort", init);
-        Assert.DoesNotContain("init/schema.sql", init);
-        Assert.DoesNotContain("seed_referentiel.sql", init);
+        Assert.DoesNotContain("init/01_schema.sql", init);
+        Assert.DoesNotContain("03_seed_referentiel.sql", init);
 
         // Même sélection dans le script des bases de développement
         var local = Lire("scripts", "initialiser_base_locale.ps1");
         Assert.Contains(@"-match ""^\d{3}_""", local);
         Assert.Contains(@"Get-ChildItem (Join-Path $racine ""database\data"") -Filter ""*.sql"" | Sort-Object Name", local);
         // Les numéros restent sur trois chiffres (l'ordre alphabétique du script bash est alors l'ordre des numéros), sans doublon
-        var numeros = Directory.GetFiles(Chemin("database", "migration"), "*.sql").Select(Path.GetFileName)
+        var numeros = Directory.GetFiles(Chemin("database", "migration", "officine"), "*.sql").Select(Path.GetFileName)
             .Where(n => System.Text.RegularExpressions.Regex.IsMatch(n!, @"^\d{3}_")).Select(n => n![..3]).ToList();
         Assert.NotEmpty(numeros);
         Assert.Equal(numeros.Count, numeros.Distinct().Count());

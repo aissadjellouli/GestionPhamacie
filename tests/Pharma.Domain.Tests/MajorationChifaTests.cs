@@ -7,7 +7,7 @@ namespace Pharma.Domain.Tests;
 
 /// <summary>
 /// Majoration et FAE Chifa (décision du titulaire du 2026-12-01, script 203). Exemples FABRIQUÉS qui reproduisent les règles vérifiées
-/// sur les factures de l'étude (jamais de vraies factures) ; mêmes valeurs que database/tests/203_chifa_majoration_fae_nomenclature_cnas_tests.sql.
+/// sur les factures de l'étude (jamais de vraies factures) ; mêmes valeurs que database/migration/officine/tests/203_chifa_majoration_fae_nomenclature_cnas_tests.sql.
 /// </summary>
 public class MajorationChifaTests
 {

@@ -7,7 +7,7 @@ using Pharma.Application.Commun;
 namespace Pharma.Infrastructure.Chifa;
 
 /// <summary>
-/// Nomenclature CNAS (database/migration/203_chifa_majoration_fae_nomenclature_cnas.sql et 204) : liste, indicateurs de majoration
+/// Nomenclature CNAS (database/migration/officine/203_chifa_majoration_fae_nomenclature_cnas.sql et 204) : liste, indicateurs de majoration
 /// validés par le titulaire, et indicateurs des produits d'une vente (code du volet, sinon v_produit_code_cnas).
 /// </summary>
 public sealed class NomenclatureCnasSql(NpgsqlDataSource db) : INomenclatureCnas, IIndicateursMajorationChifa

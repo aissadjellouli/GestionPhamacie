@@ -14,7 +14,7 @@ public class ReseauVotesEcransTests
 {
     private static SessionEcran S(string role) => new(1, Guid.NewGuid(), "a.b", "A", role, "ouverte", DateTime.UtcNow.AddHours(1), false);
 
-    private static string Sql() => File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "053_reseau_votes_plaintes_sanctions.sql"));
+    private static string Sql() => File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "053_reseau_votes_plaintes_sanctions.sql"));
 
     [Fact]
     public void Votes_et_plaintes_au_titulaire_dossiers_a_l_editeur()
@@ -89,7 +89,7 @@ public class ReseauVotesEcransTests
         Assert.Equal("Demande inconnue ou déjà décidée.", Messages.Erreur("fautediteur_faute"));
         Assert.Equal("Décision enregistrée.", Messages.Succes["fautediteur_ok"]);
         // Chaque statut écrit par les deux fonctions du 060 est couvert
-        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "060_reseau_groupe_confirme_faute_grave.sql"));
+        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "060_reseau_groupe_confirme_faute_grave.sql"));
         foreach (var (debut, fin, prefixe) in new[] { ("FUNCTION cloud_ecran_titulaire_reseau_faute_grave", "END $$;", "faute_"),
                                                       ("FUNCTION cloud_ecran_editeur_reseau_faute_decider", "END $$;", "fautediteur_") })
         {
@@ -140,7 +140,7 @@ public class ReseauVotesEcransTests
     {
         // Script central 074 (décisions du titulaire du 2026-11-30) : la base écrit l'objet, le demandeur et les faits ; pour une expulsion,
         // le demandeur n'est jamais transmis à l'écran (filtré dans la fonction, pas seulement à l'affichage)
-        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "074_reseau_votes_objet_demandeur.sql"));
+        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "074_reseau_votes_objet_demandeur.sql"));
         var votes = sql[sql.IndexOf("CREATE FUNCTION cloud_ecran_titulaire_reseau_votes", StringComparison.Ordinal)..];
         votes = votes[..votes.IndexOf("END $$;", StringComparison.Ordinal)];
         Assert.Contains("WHEN x.objet = 'expulsion' THEN 'Un membre du réseau'", votes);

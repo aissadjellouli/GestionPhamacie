@@ -95,7 +95,7 @@ public class LivraisonSigneeTests : IDisposable
         {
             var cible = Path.Combine(liv, "scripts", s);
             Directory.CreateDirectory(Path.GetDirectoryName(cible)!);
-            File.Copy(Path.Combine(Racine, "scripts", s), cible);
+            File.Copy(ScriptsLivraisonTests.SourceDepot(s), cible);
         }
         var prep = Path.Combine(_dossier, "prep.ps1");
         File.WriteAllText(prep, $$"""

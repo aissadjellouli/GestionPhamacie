@@ -102,7 +102,7 @@ public class GardesEcransTests
     [Fact]
     public void Chaque_statut_des_fonctions_de_la_base_a_son_message()
     {
-        var sql = Lire("database", "cloud", "063_pharmacies_de_garde.sql") + Lire("database", "cloud", "064_gardes_import_liste_officielle.sql");
+        var sql = Lire("database", "migration", "cloud", "063_pharmacies_de_garde.sql") + Lire("database", "migration", "cloud", "064_gardes_import_liste_officielle.sql");
         var attendus = new Dictionary<string, string[]>
         {
             ["garde_"] = ["pharmacie", "ambigue", "zone", "type", "periode", "passee", "localisation", "hors_zone", "existe", "inconnue", "terminee", "refuse"],
@@ -127,7 +127,7 @@ public class GardesEcransTests
     [Fact]
     public void Types_et_zones_identiques_a_la_base()
     {
-        var sql = Lire("database", "cloud", "063_pharmacies_de_garde.sql");
+        var sql = Lire("database", "migration", "cloud", "063_pharmacies_de_garde.sql");
         Assert.Contains("type         text NOT NULL CHECK (type IN (" + string.Join(", ", ActionsGardes.Types.Select(t => $"'{t.Cle}'")) + "))", sql);
         Assert.Contains("zone_niveau  text NOT NULL CHECK (zone_niveau IN (" + string.Join(", ", ActionsGardes.Zones.Select(t => $"'{t.Cle}'")) + "))", sql);
         Assert.Equal(["nuit", "week_end", "ferie"], ActionsGardes.Types.Select(t => t.Cle));

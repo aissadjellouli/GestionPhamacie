@@ -7,7 +7,7 @@ using Pharma.Domain.Ventes;
 namespace Pharma.Infrastructure.Chifa;
 
 /// <summary>
-/// Factures signées de CHIFA-Officine lues dans une copie de STOCK.mdb (database/migration/206_chifa_officine_factures_signees_lues.sql) :
+/// Factures signées de CHIFA-Officine lues dans une copie de STOCK.mdb (database/migration/officine/206_chifa_officine_factures_signees_lues.sql) :
 /// enregistrement d'une lecture (copie binaire dans des tables temporaires, puis fusion), « CHIFA non traitées », exclusion du traitement.
 /// </summary>
 public sealed class FacturesChifaOfficineSql(NpgsqlDataSource db) : IFacturesChifaOfficine

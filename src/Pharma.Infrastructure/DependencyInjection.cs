@@ -291,6 +291,10 @@ public static class DependencyInjection
         services.AddScoped<Application.Reseau.IJustificationsEquivalent, Reseau.JustificationsEquivalentSql>();
         services.AddScoped<Application.Vitrine.IVitrineDepot, Vitrine.VitrineSql>();
         services.AddScoped<Application.Vitrine.IDiffusionVitrineDepot, Vitrine.DiffusionVitrineSql>();
+        // Tracodex Qarib, étape « Ordonnance et réservation » (lot L1, script 212) : réglage, clé publique, enveloppes reçues, classement des produits
+        services.AddScoped<Application.Patients.Qarib.IQaribDepot, Patients.Qarib.QaribSql>();
+        services.AddScoped<Application.Patients.Qarib.IClasseProduitsQarib, Patients.Qarib.ClasseProduitsQaribSql>();
+        services.AddScoped<Application.Patients.Qarib.IProduitsParCleQarib, Patients.Qarib.ProduitsParCleQaribSql>();
         // Synchronisation, lot S6 : chargement complet (script 129)
         services.AddScoped<Application.Synchronisation.IChargementSyncDepot, Synchronisation.ChargementSyncSql>();
         // Synchronisation, lot S3 : supervision (bandeau, alertes) et purge de la file (script 140)
@@ -304,6 +308,10 @@ public static class DependencyInjection
         services.AddScoped<Application.Synchronisation.IMessageCentralDepot, Synchronisation.MessageCentralSql>();
         services.AddSingleton<Application.Synchronisation.ICertificatSync>(new Synchronisation.CertificatSyncFichier(
             Choisir(options.DossierSynchronisation, Path.Combine(racine, "Synchronisation")), protection));
+        // Clé privée Qarib de l'officine : fichier protégé du PC serveur (dossier « Qarib » des données), jamais en base
+        services.AddSingleton<Application.Patients.Qarib.IMagasinCleQarib>(new Patients.Qarib.CleQaribFichier(Path.Combine(racine, "Qarib"), protection));
+        // Accès au central pour « Ordonnance et réservation » : absent tant que le central (lots C4 à C6) n'est pas livré
+        services.AddSingleton<Application.Patients.Qarib.IClientQaribCentral, Patients.Qarib.ClientQaribCentralAbsent>();
         // Registre des psychotropes renforcé (lot 8, script 117) ; répertoire national des ordonnances : adaptateur FACTICE
         services.AddScoped<Application.Psychotropes.IRegistreRenforceDepot, Psychotropes.RegistreRenforceSql>();
         services.AddScoped<Application.Psychotropes.IZonePsychotropesDepot, Psychotropes.RegistreRenforceSql>();
@@ -313,7 +321,7 @@ public static class DependencyInjection
         services.AddSingleton<Application.Fiscal.IDocumentsFiscaux, DocumentsPdf>();
         services.AddSingleton<Application.Fiscal.IArchivesFiscales>(new Fiscal.ArchivesFiscalesLocales(
             Choisir(options.DossierArchivesFiscales, Path.Combine(racine, "archives-fiscales"))));
-        // Restauration : scripts database/migration/0xx livrés avec l'API (sous-dossier « database »)
+        // Restauration : scripts database/migration/officine/0xx livrés avec l'API (sous-dossier « database »)
         services.AddScoped<Application.SuperAdmin.IRestaurationBase>(sp => new Sauvegardes.RestaurationPostgres(
             options.ChaineConnexion, options.CheminPgDump, Path.Combine(AppContext.BaseDirectory, "database"), sp.GetRequiredService<NpgsqlDataSource>()));
         // Source sans verrou de lecture seule (revue) : un serveur écarté ou isolé continue ses sauvegardes et les note au journal ;

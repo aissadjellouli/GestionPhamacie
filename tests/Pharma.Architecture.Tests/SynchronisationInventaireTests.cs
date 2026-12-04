@@ -10,7 +10,7 @@ namespace Pharma.Architecture.Tests;
 public partial class SynchronisationInventaireTests
 {
     private static readonly string Racine = RacineDepot();
-    private static readonly string[] Scripts = Directory.GetFiles(Path.Combine(Racine, "database", "migration"), "*.sql")
+    private static readonly string[] Scripts = Directory.GetFiles(Path.Combine(Racine, "database", "migration", "officine"), "*.sql")
         .Where(f => Regex.IsMatch(Path.GetFileName(f), @"^\d{3}_.+\.sql$"))
         .OrderBy(f => Path.GetFileName(f), StringComparer.Ordinal)
         .Select(f => CommentaireBloc().Replace(CommentaireLigne().Replace(File.ReadAllText(f), ""), " "))

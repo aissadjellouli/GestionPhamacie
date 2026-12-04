@@ -8,7 +8,7 @@ using Pharma.Domain.Ventes;
 namespace Pharma.Infrastructure.Caisse;
 
 /// <summary>
-/// Circuit « la caisse d'abord » (2026-11-15, database/migration/095_rapprochement_volet.sql) : ventes Chifa encaissées en attente de leur
+/// Circuit « la caisse d'abord » (2026-11-15, database/migration/officine/095_rapprochement_volet.sql) : ventes Chifa encaissées en attente de leur
 /// volet, rattachement du volet scanné, volets rattachés avec écart. Une vente en attente : canal chifa, sans n° de facture Chifa, validée,
 /// organisme CNAS ou CASNOS (index ix_vente_chifa_attente).
 /// </summary>

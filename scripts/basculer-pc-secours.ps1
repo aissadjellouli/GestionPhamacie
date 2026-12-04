@@ -8,7 +8,7 @@
       1. dernière copie pharmacie_*.dump du dossier -Copies ;
       2. intégrité : empreinte SHA-256 comparée à celle notée lors de la copie (<copie>.sha256), puis pg_restore --list ;
       3. restauration dans la base -Base (une base existante n'est jamais supprimée : gardée sous « <base>_avant_bascule_<date> ») ;
-      4. version du schéma : tous les scripts database\migration du dossier de l'API rejoués dans l'ordre, depuis le 001 (ils sont
+      4. version du schéma : tous les scripts database\migration\officine du dossier de l'API rejoués dans l'ordre, depuis le 001 (ils sont
          idempotents), comme les outils de mise en production (docs/scripts-base-de-donnees.md, règle 10) : avec le superutilisateur
          mais sous « SET ROLE » (pharma_app, ou pharma_proprietaire si la séparation des rôles est en place sur ce PC), avec le marqueur
          de session pharma.reglage_central=on. Séparation en place (rôle pharma_proprietaire présent sur ce PC, ou -SeparerRoles) :
@@ -36,9 +36,9 @@ param(
     [string]$SuperUser   = "postgres",
     [string]$AppUser     = "pharma_app",
     [string]$RoleProprietaire = "pharma_proprietaire",
-    [string]$Script111b  = "",                      # 111b_roles_integrite.sql (database\init de la livraison) ; vide : cherché près de l'API puis dans le dépôt
-    [string]$Script163b  = "",                      # 163b_droit_identifiant_base.sql (database\init de la livraison) ; vide : cherché près de l'API puis dans le dépôt
-    [string]$Script166b  = "",                      # 166b_droit_promotion_base.sql (database\init de la livraison) ; vide : cherché près de l'API puis dans le dépôt
+    [string]$Script111b  = "",                      # 04_111b_roles_integrite.sql (database\init\officine de la livraison) ; vide : cherché près de l'API puis dans le dépôt
+    [string]$Script163b  = "",                      # 05_163b_droit_identifiant_base.sql (database\init\officine de la livraison) ; vide : cherché près de l'API puis dans le dépôt
+    [string]$Script166b  = "",                      # 06_166b_droit_promotion_base.sql (database\init\officine de la livraison) ; vide : cherché près de l'API puis dans le dépôt
     [switch]$SeparerRoles,                          # impose la séparation des rôles même si le rôle pharma_proprietaire n'existe pas encore sur ce PC
     [switch]$Essai
 )

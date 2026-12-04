@@ -258,9 +258,9 @@ function Initialize-Pg([bool]$Simulation) {
     if ($admin -eq "0") { throw "pharma_app n'a pas l'option ADMIN sur $RoleGroupe (GRANT $RoleGroupe TO pharma_app WITH ADMIN OPTION, par l'administrateur PostgreSQL). Le script ne s'élève pas lui-même." }
     Write-Ok "pharma_app : pas superutilisateur, CREATEROLE, option ADMIN sur $RoleGroupe."
     $existe = Get-Scalaire -Compte $CompteBase -Base $BaseMaintenance -Sql "SELECT count(*) FROM pg_database WHERE datname = '$BaseCentrale'"
-    if ($existe -eq "0") { throw "La base $BaseCentrale n'existe pas : ce script ne la crée pas (voir database\cloud\README.md)." }
+    if ($existe -eq "0") { throw "La base $BaseCentrale n'existe pas : ce script ne la crée pas (voir database\migration\cloud\README.md)." }
     $temoin = Get-ScalaireCentral "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'ligne_remplacee' AND column_name = 'colonnes_effacees'"
-    if ($temoin -ne "1") { throw "La base $BaseCentrale n'est pas à jour (témoin du script central 028 absent) : passer les scripts database\cloud d'abord." }
+    if ($temoin -ne "1") { throw "La base $BaseCentrale n'est pas à jour (témoin du script central 028 absent) : passer les scripts database\migration\cloud d'abord." }
     Write-Ok "Base $BaseCentrale présente et à jour (témoin 028)."
     $existe = Get-Scalaire -Compte $CompteBase -Base $BaseMaintenance -Sql "SELECT count(*) FROM pg_database WHERE datname = '$BaseOfficine'"
     if ($existe -eq "0") { throw "La base $BaseOfficine n'existe pas." }
@@ -411,7 +411,7 @@ function Invoke-PreparerRoleEcrans {
     $groupe = Get-Scalaire -Compte $CompteBase -Base $BaseMaintenance -Sql "SELECT count(*) FROM pg_roles WHERE rolname = '$RoleGroupeEcrans' AND NOT rolcanlogin"
     $fonctions = Get-ScalaireCentral "SELECT (to_regprocedure('public.cloud_ecran_ouvrir(text,uuid)') IS NOT NULL AND to_regprocedure('public.cloud_ecran_officines(text,text,text,integer,integer)') IS NOT NULL)::text"
     if ($groupe -eq "0" -or $fonctions -ne "true") {
-        Write-Avert "Scripts centraux 030 et 031 non passés sur $BaseCentrale (rôle $RoleGroupeEcrans ou fonctions cloud_ecran_* absents) : les passer (database\cloud\030_comptes_distants.sql, puis 031_ecrans_editeur.sql), puis relancer -Preparer. Écrans du central non préparés, rien n'a été fait pour eux."
+        Write-Avert "Scripts centraux 030 et 031 non passés sur $BaseCentrale (rôle $RoleGroupeEcrans ou fonctions cloud_ecran_* absents) : les passer (database\migration\cloud\030_comptes_distants.sql, puis 031_ecrans_editeur.sql), puis relancer -Preparer. Écrans du central non préparés, rien n'a été fait pour eux."
         return $null
     }
     $admin = Get-Scalaire -Compte $CompteBase -Base $BaseMaintenance -Sql "SELECT count(*) FROM pg_auth_members am JOIN pg_roles r ON r.oid = am.roleid JOIN pg_roles m ON m.oid = am.member WHERE r.rolname = '$RoleGroupeEcrans' AND m.rolname = current_user AND am.admin_option"
@@ -453,7 +453,7 @@ function Invoke-CompteEditeur([string]$MotDePasseAutorite) {
 function Invoke-CompteTitulaire([string]$MotDePasseAutorite) {
     $s032 = Get-ScalaireCentral "SELECT (to_regprocedure('public.cloud_ecran_titulaire_tableau(text,uuid)') IS NOT NULL AND to_regprocedure('public.cloud_compte_distant_code_rattachement(text,uuid,text,text)') IS NOT NULL)::text"
     if ($s032 -ne "true") {
-        Write-Avert "Script central 032 non passé sur $BaseCentrale (écrans du titulaire) : compte $CompteTitulaire non créé. Le passer (database\cloud\032_ecrans_titulaire.sql, après relecture), puis relancer -Preparer."
+        Write-Avert "Script central 032 non passé sur $BaseCentrale (écrans du titulaire) : compte $CompteTitulaire non créé. Le passer (database\migration\cloud\032_ecrans_titulaire.sql, après relecture), puis relancer -Preparer."
         return
     }
     $present = Get-ScalaireCentral "SELECT count(*) FROM compte_distant WHERE identifiant = '$CompteTitulaire'"
@@ -473,7 +473,7 @@ function Invoke-CompteTitulaire([string]$MotDePasseAutorite) {
 # si 029 n'est pas passé ou si pharma_app n'a pas l'option ADMIN sur pharma_cloud_etat : jamais bloquant pour le reste de la préparation.
 function Invoke-PreparerRoleEtat {
     $groupe = Get-Scalaire -Compte $CompteBase -Base $BaseMaintenance -Sql "SELECT count(*) FROM pg_roles WHERE rolname = '$RoleGroupeEtat' AND NOT rolcanlogin"
-    if ($groupe -eq "0") { Write-Avert "Rôle $RoleGroupeEtat absent (ou avec connexion) : passer le script central database\cloud\029_role_lecture_etat.sql sur $BaseCentrale, puis relancer -Preparer. Page d'état non préparée."; return $null }
+    if ($groupe -eq "0") { Write-Avert "Rôle $RoleGroupeEtat absent (ou avec connexion) : passer le script central database\migration\cloud\029_role_lecture_etat.sql sur $BaseCentrale, puis relancer -Preparer. Page d'état non préparée."; return $null }
     $droits = Get-ScalaireCentral "SELECT count(*) FROM information_schema.column_privileges WHERE grantee = '$RoleGroupeEtat' AND table_name = 'officine' AND column_name = 'libelle' AND privilege_type = 'SELECT'"
     if ($droits -eq "0") { Write-Avert "Le script central 029 n'est pas passé sur $BaseCentrale (aucun droit de $RoleGroupeEtat) : le passer, puis relancer -Preparer. Page d'état non préparée."; return $null }
     $admin = Get-Scalaire -Compte $CompteBase -Base $BaseMaintenance -Sql "SELECT count(*) FROM pg_auth_members am JOIN pg_roles r ON r.oid = am.roleid JOIN pg_roles m ON m.oid = am.member WHERE r.rolname = '$RoleGroupeEtat' AND m.rolname = current_user AND am.admin_option"

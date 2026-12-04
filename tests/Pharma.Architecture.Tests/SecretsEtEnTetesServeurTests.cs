@@ -460,14 +460,14 @@ public class SecretsEtEnTetesServeurTests : IDisposable
     public void La_revocation_est_en_base_locale_avec_son_script_son_retour_et_l_init()
     {
         var racine = BaseJetableM4.RacineDepot();
-        var script = File.ReadAllText(Path.Combine(racine, "database", "migration", "186_jetons_revoques.sql"));
+        var script = File.ReadAllText(Path.Combine(racine, "database", "migration", "officine", "186_jetons_revoques.sql"));
         Assert.Contains("CREATE TABLE IF NOT EXISTS jeton_revoque", script);
         Assert.DoesNotContain("CREATE UNLOGGED TABLE", script);   // table journalisée : répliquée vers le 2e serveur
         Assert.Contains("ix_jeton_revoque_expire", script);
-        Assert.True(File.Exists(Path.Combine(racine, "database", "migration", "retour", "186_jetons_revoques_retour.sql")));
-        Assert.True(File.Exists(Path.Combine(racine, "database", "tests", "186_jetons_revoques_tests.sql")));
-        Assert.Contains("CREATE TABLE public.jeton_revoque", File.ReadAllText(Path.Combine(racine, "database", "init", "schema.sql")));
-        Assert.Contains("'jeton_revoque'", File.ReadAllText(Path.Combine(racine, "database", "init", "seed_referentiel.sql")));
+        Assert.True(File.Exists(Path.Combine(racine, "database", "migration", "officine", "retour", "186_jetons_revoques_retour.sql")));
+        Assert.True(File.Exists(Path.Combine(racine, "database", "migration", "officine", "tests", "186_jetons_revoques_tests.sql")));
+        Assert.Contains("CREATE TABLE public.jeton_revoque", File.ReadAllText(Path.Combine(racine, "database", "init", "officine", "01_schema.sql")));
+        Assert.Contains("'jeton_revoque'", File.ReadAllText(Path.Combine(racine, "database", "init", "officine", "03_seed_referentiel.sql")));
         var sql = File.ReadAllText(Path.Combine(racine, "src", "Pharma.Infrastructure", "Securite", "JetonsRevoquesSql.cs"));
         Assert.Contains("DELETE FROM jeton_revoque WHERE expire_le <= now()", sql);   // purge des expirés
     }

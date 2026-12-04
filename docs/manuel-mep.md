@@ -63,8 +63,8 @@ Toutes ces règles viennent des sources (référence entre parenthèses).
 | R6 | **Le PFX de l'autorité** (clé privée) reste au coffre, hors ligne : jamais sur un poste, un téléphone, la clé USB des postes `E:\`, ni par le réseau ou courriel. | A 4.6 (point 4) |
 | R7 | **La clé privée de l'éditeur** (`cle-editeur.pem`) reste chez l'éditeur : générée et utilisée sur le **PC de l'éditeur**, jamais sur le serveur d'une officine. L'outil `Pharma.Editeur` n'est **jamais livré** aux pharmacies. | procedure-cle-editeur.md, « Règles de sécurité » ; offre-et-options.md, « Décisions » |
 | R8 | Ne jamais lancer les fichiers `database\data\9xx_*.sql` (données fictives) ; ne jamais utiliser le paquet `scripts/paquet/` pour une officine réelle. | A 3.1, A 12.7, « Décisions déjà prises » |
-| R9 | Ne jamais relancer `schema.sql` ni `clean.sql` sur une base en service. | Parcours B (intro) |
-| R10 | Le script `101b` n'est **jamais** passé à l'installation (une base créée depuis `database\init` n'a jamais la colonne). Sur une base existante, seulement après le « go » du titulaire. | A 3.1, B 8 |
+| R9 | Ne jamais relancer `01_schema.sql` ni `clean.sql` sur une base en service. | Parcours B (intro) |
+| R10 | Le script `101b` n'est **jamais** passé à l'installation (une base créée depuis `database\init\officine` n'a jamais la colonne). Sur une base existante, seulement après le « go » du titulaire. | A 3.1, B 8 |
 | R11 | Après la séparation des rôles (`111b`), ne plus jamais lancer les scripts de la base avec `pharma_app`. | A 3.1, B 6 |
 | R12 | Les scripts `163b` et `166b` se passent avec `postgres` **sur la base de la pharmacie** (`-d <base>`), **jamais sur la base système `postgres`**. | promotion-serveurs.md § 3 |
 | R13 | **Une seule base en écriture**, toujours. L'ancien principal ne redevient jamais actif sans la procédure F4. | Parcours C (intro), F3 étape 6 |
@@ -228,7 +228,7 @@ Détail : mise-en-production.md, « Variables d'environnement de l'API », A 4.5
 
 | Chemin | Où | Contenu | À sauvegarder |
 | --- | --- | --- | --- |
-| `C:\Program Files\Tracodex\Api` | PC serveur | Programme de l'API, `appsettings.Https.json`, `database\` (scripts numérotés) et `database\init\` (tous les scripts de MEP : schéma, référentiel, fuseau, `111b`, `163b`, `166b`) | Non (republié à chaque mise à jour) |
+| `C:\Program Files\Tracodex\Api` | PC serveur | Programme de l'API, `appsettings.Https.json`, `database\` (scripts numérotés) et `database\init\officine\` (tous les scripts de MEP : schéma, référentiel, fuseau, `111b`, `163b`, `166b`) | Non (republié à chaque mise à jour) |
 | `C:\ProgramData\Tracodex\super-admin.dat` | PC serveur | Compte super admin, chiffré pour ce PC | **Oui**, sur le disque externe |
 | `C:\ProgramData\Tracodex\cle-integrite.dat` | PC serveur | Clé de scellement des journaux, chiffrée pour ce PC | **Oui**, sur le disque externe |
 | `C:\ProgramData\Tracodex\archives-fiscales\AAAA\MM` | PC serveur | Rapports scellés, à conserver 6 ans au moins | **Oui** |
@@ -241,22 +241,22 @@ Détail : mise-en-production.md, « Variables d'environnement de l'API », A 4.5
 | `C:\ProgramData\Tracodex\copie-secours.json` | PC serveur | Réglages et état de la copie de secours | Non |
 | `C:\ProgramData\Tracodex\Synchronisation` | PC serveur | Clé privée de synchronisation (DPAPI, ce PC seulement) | **Ne jamais copier sur un autre serveur** |
 
-**Contenu de `database\init`** (livré avec l'API, `<dossier de livraison>\Api\database\init`) :
+**Contenu de `database\init\officine`** (livré avec l'API, `<dossier de livraison>\Api\database\init\officine`) :
 
 | Fichier | Rôle | Passé par |
 | --- | --- | --- |
-| `schema.sql` | Structure complète : équivaut aux scripts `001` à `175` (en-tête du fichier), sans la colonne supprimée par `101b` | `creer_base_officine.ps1` (compte `pharma_app`) |
-| `fuseau_horaire.sql` | Fuseau de la base `Africa/Algiers` (copie du script `083`) | `creer_base_officine.ps1` |
-| `seed_referentiel.sql` | Référentiel de départ (rôles, droits, organismes, taux de TVA 0 % et 19 %, compte `titulaire`…) | `creer_base_officine.ps1` |
-| `111b_roles_integrite.sql` | Séparation des rôles (journaux inaltérables) | `creer_base_officine.ps1`, compte `postgres` |
-| `163b_droit_identifiant_base.sql` | Droit de lire l'identifiant de la base (bascule du 2e serveur) | `creer_base_officine.ps1`, compte `postgres` |
-| `166b_droit_promotion_base.sql` | Droit de promouvoir la base (promotion automatique du 2e serveur) | `creer_base_officine.ps1`, compte `postgres` |
+| `01_schema.sql` | Structure complète : équivaut aux scripts `001` à `175` (en-tête du fichier), sans la colonne supprimée par `101b` | `creer_base_officine.ps1` (compte `pharma_app`) |
+| `02_fuseau_horaire.sql` | Fuseau de la base `Africa/Algiers` (copie du script `083`) | `creer_base_officine.ps1` |
+| `03_seed_referentiel.sql` | Référentiel de départ (rôles, droits, organismes, taux de TVA 0 % et 19 %, compte `titulaire`…) | `creer_base_officine.ps1` |
+| `04_111b_roles_integrite.sql` | Séparation des rôles (journaux inaltérables) | `creer_base_officine.ps1`, compte `postgres` |
+| `05_163b_droit_identifiant_base.sql` | Droit de lire l'identifiant de la base (bascule du 2e serveur) | `creer_base_officine.ps1`, compte `postgres` |
+| `06_166b_droit_promotion_base.sql` | Droit de promouvoir la base (promotion automatique du 2e serveur) | `creer_base_officine.ps1`, compte `postgres` |
 | `clean.sql` | Remise à vierge d'une base | **Ne sert plus** à l'installation ; jamais livré dans le dossier publié |
 
-`101b` n'est **jamais** dans `database\init` ni passé à l'installation. `163b` et `166b` ne servent qu'avec un 2e serveur, mais sont sans
+`101b` n'est **jamais** dans `database\init\officine` ni passé à l'installation. `163b` et `166b` ne servent qu'avec un 2e serveur, mais sont sans
 effet sinon.
 
-Détail : mise-en-production.md, « Fichiers et dossiers à connaître », A 4.1 ; en-têtes de `database\init\*.sql` et de `scripts\mep\creer_base_officine.ps1`.
+Détail : mise-en-production.md, « Fichiers et dossiers à connaître », A 4.1 ; en-têtes de `database\init\officine\*.sql` et de `scripts\mep\creer_base_officine.ps1`.
 
 ### 0.10 À avoir sous la main le jour J
 
@@ -443,7 +443,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
 ### Phase A3 — Base de données
 
 - [ ] **A15 — Créer la base complète** (structure, fuseau, référentiel, séparation des rôles, droits `163b` et `166b`).
-  **Prérequis** : faire **d'abord A18 (publication), A19 (copie de l'API, qui apporte `database\init` et les scripts numérotés) et A20
+  **Prérequis** : faire **d'abord A18 (publication), A19 (copie de l'API, qui apporte `database\init\officine` et les scripts numérotés) et A20
   (copie du dossier `scripts`)**, puis revenir ici ; A21 et la suite se font ensuite, dans l'ordre.
   **Qui** : technicien. **Où** : PC serveur, PowerShell ouvert dans le dossier parent du dossier `scripts` copié à A20. **Compte** :
   `postgres` (création du compte et de la base, `111b`, `163b`, `166b`), puis `pharma_app` (structure). Mots de passe saisis à l'écran,
@@ -454,8 +454,8 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   - `<base>` : exemple `tracodex` (central : `tracodex_central`). Pour voir le plan sans rien créer : ajouter `-WhatIf`. Depuis le dépôt (PC des sources, essais),
     `-DossierDepot` est inutile.
   - Le script, dans l'ordre : vérifie que l'init est à jour (« 001 à NNN » = dernier script, aujourd'hui `175`) ; vérifie que PostgreSQL
-    répond et que la base **n'existe pas** ; crée `pharma_app` s'il manque (`LOGIN CREATEDB`) ; crée la base ; passe `schema.sql`,
-    `fuseau_horaire.sql` (copie du `083`), `seed_referentiel.sql` ; puis, avec `postgres`, `111b` (journaux inaltérables), `163b` (lire
+    répond et que la base **n'existe pas** ; crée `pharma_app` s'il manque (`LOGIN CREATEDB`) ; crée la base ; passe `01_schema.sql`,
+    `02_fuseau_horaire.sql` (copie du `083`), `03_seed_referentiel.sql` ; puis, avec `postgres`, `111b` (journaux inaltérables), `163b` (lire
     l'identifiant de la base), `166b` (droit de promouvoir) ; enfin ses vérifications (`objets_encore_a_pharma_app = 0`, comptages de
     référence, lecture et écriture par `pharma_app`, droits sur les journaux). `101b` n'est **jamais** lancé.
   - **Attendu** : « Terminé », code de sortie 0 (`$LASTEXITCODE`), message « Référentiel chargé. Connexion : titulaire / Provisoire-2026 (à
@@ -464,9 +464,9 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   - Ensuite, les **futurs** scripts passent par `mettre_a_jour_base_officine.ps1` (chapitre B), avec `postgres` et `SET ROLE pharma_proprietaire`.
     Ne plus jamais les lancer avec `pharma_app`.
   - **Si échec** : le script s'arrête à la première erreur. « La base existe déjà » : normal, voir « Recommencer depuis zéro » (annexe A7).
-    « L'en-tête de schema.sql ne cite pas 001 à NNN » : init en retard, rien n'a été fait, voir le développeur. `à exécuter par un
+    « L'en-tête de 01_schema.sql ne cite pas 001 à NNN » : init en retard, rien n'a été fait, voir le développeur. `à exécuter par un
     superutilisateur` : le compte d'administration n'est pas `postgres`.
-  - Le script lit `<DossierDepot>\database\init` et `<DossierDepot>\database\migration`, ou à défaut les scripts numérotés à plat dans
+  - Le script lit `<DossierDepot>\database\init\officine` et `<DossierDepot>\database\migration\officine`, ou à défaut les scripts numérotés à plat dans
     `<DossierDepot>\database` (cas du dossier publié de l'API) ; sans `-DossierDepot`, il prend le dossier parent de `scripts`
     (`creer_base_officine.ps1`, paramètre `DossierDepot` et lignes 99 à 102). D'où `-DossierDepot` vers le dossier de l'API sur le PC
     serveur (écart n° 15 : corrigé).
@@ -490,14 +490,14 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   ```
   - **Attendu** : `t`.
   - **Si `f`** : passer `166b` sur la base de la pharmacie (commande de promotion-serveurs.md § 3, recopiée telle quelle ; le chemin y est
-    celui du dépôt ; sur le PC serveur, le fichier est dans `C:\Program Files\Tracodex\Api\database\init`, comme le précise
+    celui du dépôt ; sur le PC serveur, le fichier est dans `C:\Program Files\Tracodex\Api\database\init\officine`, comme le précise
     désormais promotion-serveurs.md § 3, écart n° 11) :
     ```powershell
     & 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -h localhost -p 5432 -U postgres -d <base de la pharmacie> -v ON_ERROR_STOP=1 `
-        -f C:\MesAtlassian\pharmaofficine\database\init\166b_droit_promotion_base.sql
+        -f C:\MesAtlassian\pharmaofficine\database\init\officine\06_166b_droit_promotion_base.sql
     ```
     **Attendu** : la dernière ligne `pharma_app_peut_promouvoir` vaut `t`.
-  - `163b`, mode d'emploi de son en-tête : `psql -U postgres -d <base> -v ON_ERROR_STOP=1 -f 163b_droit_identifiant_base.sql`. Aucune
+  - `163b`, mode d'emploi de son en-tête : `psql -U postgres -d <base> -v ON_ERROR_STOP=1 -f 05_163b_droit_identifiant_base.sql`. Aucune
     requête de contrôle dans les sources ; contrôle indirect : pas de `lignee_illisible` au journal du 2e serveur.
   - À refaire après une restauration sur une base neuve (`163b` et `166b`).
   - Détail : promotion-serveurs.md § 3 ; en-têtes de `163b` et `166b` ; MEP parcours C (intro).
@@ -528,7 +528,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
     Le certificat de signature de code (Authenticode, `-Certificat`) n'est pas encore acheté : la fabrication avertit que rien n'est signé. Détail : protection-du-code.md § 10.4.
   - `--self-contained true` : aucun runtime .NET à installer sur le PC serveur. Contrepartie : les correctifs de sécurité .NET n'arrivent
     qu'avec une nouvelle publication (chapitre B).
-  - Le dossier publié contient `Tracodex.Api.exe`, `database\` (scripts numérotés, à plat) et `database\init\` (`schema.sql`, `seed_referentiel.sql`, `fuseau_horaire.sql`,
+  - Le dossier publié contient `Tracodex.Api.exe`, `database\` (scripts numérotés, à plat) et `database\init\officine\` (`01_schema.sql`, `03_seed_referentiel.sql`, `02_fuseau_horaire.sql`,
     `111b`, `163b`, `166b` ; jamais `clean.sql` ni `101b`).
   - **Attendu** : `Tracodex.Api.exe` et `database` présents dans `<dossier de livraison>\Api`.
   - **Si échec** : SDK absent (A06) ou version différente de .NET 10.
@@ -865,7 +865,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   - **Preuve toujours exigée** (décision du titulaire du 2026-11-27, script 174) : un PC non autorisé ne se connecte pas et ne compte pas dans
     le maximum ; plus de mode « transition » ni « inactif », plus de choix du mode à l'écran. Sur un PC non autorisé, l'écran de connexion ne
     montre que « Code du poste » et « Autoriser » (le super admin garde son lien « Connexion super admin »).
-  - **Base neuve** : `seed_referentiel.sql` pose la ligne `parametre_postes` avec les défauts du schéma (`INSERT INTO parametre_postes
+  - **Base neuve** : `03_seed_referentiel.sql` pose la ligne `parametre_postes` avec les défauts du schéma (`INSERT INTO parametre_postes
     DEFAULT VALUES`) : mode `exige` (script 174, plus lu par l'API), code valable 15 minutes ; liste `poste_autorise`
     **vide** : aucun PC ne se connecte avant le premier poste, autorisé **obligatoirement** par `Tracodex.Api.exe --autoriser-poste` (A46.1). Maximum : celui de l'offre ; sans code d'activation, offre de base, **2 postes** (`OffreCourante.PostesBase = 2`) ; la colonne
     `parametre_postes.maximum_postes` (20 par défaut) n'est plus lue depuis le script 172. Saisir le code (A45) avant d'autoriser plus de
@@ -907,7 +907,7 @@ Format de chaque étape : **Qui** · **Où** (PC, compte) · **Action** · comma
   Détail : regles-metier.md (« Contenances des produits », 2026-11-26) ; fonctionnalites.md.
 - [ ] **A54 — Taux de TVA.** **Administration › Taux de TVA**. Au départ : liste **0 %** (« Exonéré ») et **19 %** (« Taux normal ») ; taux par
   défaut **Médicament 0 %** et **Parapharmacie 19 %**. **Taux des autres catégories : à valider par le comptable**, puis à régler ici.
-  Détail : a-faire.md (« TVA », 2026-11-26) ; base-de-donnees.md (script 171) ; en-tête de `seed_referentiel.sql`.
+  Détail : a-faire.md (« TVA », 2026-11-26) ; base-de-donnees.md (script 171) ; en-tête de `03_seed_referentiel.sql`.
 - [ ] **A55 — Trésorerie.** Date et solde de départ du coffre, puis les banques (une seule reçoit les paiements par carte). Détail : MEP § A 9.9.
   (La trésorerie relève du pack D de l'offre : écran fermé sans ce pack, offre-et-options.md lot O6.)
 - [ ] **A56 — Notifications au titulaire.** Administration, Notifications au titulaire : SMTP et/ou modem GSM, destinataires, **message
@@ -1435,7 +1435,7 @@ chaque sauvegarde. En cas de panne du PC serveur, la pharmacie repart dessus (F2
 
 Le serveur central (Tracodex Réseau) reçoit la copie des données des officines. **Il tourne pour l'instant sur le PC de développement** (base
 `pharmacie_cloud_dev`, port 5090). Hébergement réel **[À VÉRIFIER : hébergeur agréé]**. Aucun secret dans un fichier du dépôt ni dans
-`appsettings*.json` ; tout passe par des variables d'environnement. Les scripts de `database\cloud\` ne se passent **jamais** sur la base d'une
+`appsettings*.json` ; tout passe par des variables d'environnement. Les scripts de `database\migration\cloud\` ne se passent **jamais** sur la base d'une
 officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.**
 
 ### E1 — Hébergement et base centrale
@@ -1463,16 +1463,27 @@ officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.*
 - [ ] **E-04 — Créer la base centrale.** **Où** : serveur central. **Compte** : `postgres` (création), puis `<propriétaire>` (scripts) ; mots de
   passe saisis à l'écran.
   ```powershell
-  .\scripts\mep\creer_base_centrale.ps1 -Base <base centrale> -Proprietaire <propriétaire>
+  .\database\init\cloud\00_creer_base_centrale.ps1 -Base <base centrale> -Proprietaire <propriétaire>
   ```
   - `-WhatIf` pour voir le plan ; `-Hote <hôte>` si distant. Le compte `<propriétaire>` doit exister (E-03). Crée la base par l'init du central
-    (`database\cloud\init`, équivalent aux scripts `001` au dernier, `090` à ce jour ; `-ParScripts` : scripts un par un) ; `001` crée `pharma_cloud_api` sans connexion ; `029` crée
+    (`database\init\cloud`, équivalent aux scripts `001` au dernier, `092` à ce jour ; `-ParScripts` : scripts un par un) ; `001` crée `pharma_cloud_api` sans connexion ; `029` crée
     `pharma_cloud_etat` sans connexion.
   - **Attendu** : « Terminé », code de sortie 0.
   - **Si échec** : le script nomme le script en erreur. « Le compte propriétaire n'existe pas » : E-03. « contient déjà des tables centrales » :
     base déjà installée (mise à jour : E-43 à E-46).
-  - Détail : MEP § E 2.1 ; en-tête de `scripts\mep\creer_base_centrale.ps1`.
-- [ ] **E-05 — Tests** : même commande que E-04 avec `-AvecTests` (chaque fichier de `database\cloud\tests` finit par « tous réussis »). Pas de
+  - Détail : MEP § E 2.1 ; en-tête de `database\init\cloud\00_creer_base_centrale.ps1`.
+- [ ] **E-04 bis — Créer la base du service patient Tracodex Qarib (`qarib_patient`).** **Où** : machine du service patient (séparée du
+  central). **Compte** : `postgres` (création), puis `<propriétaire>` ; mots de passe saisis à l'écran.
+  ```powershell
+  .\database\init\qarib\00_creer_base_qarib.ps1 -Proprietaire <propriétaire>
+  ```
+  - `-Base` (défaut `qarib_patient`), `-WhatIf` pour voir le plan. Passe `database\init\qarib\01_schema_patient.sql` (équivalent aux scripts
+    `database\migration\qarib` `001` et `003`) ; crée le rôle applicatif `qarib_patient_app` **sans connexion**, sans droit de création, propriétaire
+    d'aucune table. Refuse une base qui contient déjà les tables du service patient (jamais de suppression).
+  - **Attendu** : « Terminé », code de sortie 0. Service coupé par défaut (`Patient:Ouvert=false`) ; **aucun pilote** avant les préalables
+    (CNOP, hébergeur, avis juridique loi 18-07, ANPDP).
+  - Détail : en-tête de `database\init\qarib\00_creer_base_qarib.ps1` ; `database\migration\qarib\README.md`.
+- [ ] **E-05 — Tests** : même commande que E-04 avec `-AvecTests` (chaque fichier de `database\migration\cloud\tests` finit par « tous réussis »). Pas de
   fichier de test pour `002`. **[À CONFIRMER : faut-il lancer les tests sur la base de production, ou seulement sur une copie ?]** En attendant :
   sur une base d'essai. Détail : MEP § E 2.2.
 - [ ] **E-06 — Contrôle indépendant** (facultatif). **Compte** : `<propriétaire>`.
@@ -1699,15 +1710,15 @@ défaut. **[À VÉRIFIER]** l'application d'un modèle dans l'officine (lot M4) 
 ### E8 — Mise à jour du serveur central (avant toute mise à jour des officines)
 
 - [ ] **E-43 — Sauvegarder la base centrale** (compte propriétaire). Détail : MEP § E 10.1.
-- [ ] **E-44 — Repasser `002`, puis `003` au dernier, dans l'ordre**, un par un, avec le compte propriétaire (`creer_base_centrale.ps1` refuse
+- [ ] **E-44 — Repasser `002`, puis `003` au dernier, dans l'ordre**, un par un, avec le compte propriétaire (`00_creer_base_centrale.ps1` refuse
   une base déjà installée) :
   ```powershell
-  & $psql -h <hôte> -U <propriétaire> -d <base centrale> -v ON_ERROR_STOP=1 -q -f "database\cloud\<script>.sql"
+  & $psql -h <hôte> -U <propriétaire> -d <base centrale> -v ON_ERROR_STOP=1 -q -f "database\migration\cloud\<script>.sql"
   ```
   Contraintes d'ordre avec les scripts des officines : central `019` avant officines `147` ; `020` avant `149` ; `022` à `024` avant `151` ;
   `025` avant `152` ; `002` régénéré avant `148` ; `027` et `028` demandent `022` ; `020` et `021` demandent PostgreSQL 18 ; `036` à repasser
   après un `002` régénéré. Scripts idempotents. Détail : MEP § E 10.2.
-- [ ] **E-45 — Relancer les tests** de l'étape E 2.2 (`creer_base_centrale.ps1 -AvecTests`, sur une base d'essai ou une copie) (écart n° 6 :
+- [ ] **E-45 — Relancer les tests** de l'étape E 2.2 (`00_creer_base_centrale.ps1 -AvecTests`, sur une base d'essai ou une copie) (écart n° 6 :
   corrigé dans la source). Détail : MEP § E 10.3.
 - [ ] **E-46 — Redémarrer le serveur central**, **avant** toute mise à jour des officines. Détail : MEP § E 10.4.
 
@@ -1739,8 +1750,8 @@ Le J-1 au soir (répétition complète sur une copie à J-15). L'ancienne base n
 
 ## Chapitre B. Mise à jour d'une officine existante
 
-Pour une officine **déjà en service**. Ordre : B-01 à B-16. **Ne jamais relancer `schema.sql` ni `clean.sql`** sur une base en service.
-Les scripts `database\migration\NNN_*.sql` sont réexécutables sans dégât ; `mettre_a_jour_base_officine.ps1` les rejoue **toujours depuis
+Pour une officine **déjà en service**. Ordre : B-01 à B-16. **Ne jamais relancer `01_schema.sql` ni `clean.sql`** sur une base en service.
+Les scripts `database\migration\officine\NNN_*.sql` sont réexécutables sans dégât ; `mettre_a_jour_base_officine.ps1` les rejoue **toujours depuis
 `001`**, un par un, hors transaction, après une sauvegarde obligatoire. Les publications étant autonomes, Windows Update ne corrige **pas**
 .NET : à chaque correctif de sécurité .NET important, republier l'API et les postes avec le SDK à jour.
 
@@ -1750,10 +1761,10 @@ Les scripts `database\migration\NNN_*.sql` sont réexécutables sans dégât ; `
   .\scripts\mep\creer_livraison.ps1 -Sortie "<dossier de livraison>" -ClePrivee "<chemin de la clé privée de livraison>"
   ```
   - Publication de l'API et du poste, et nettoyage de la copie livrée (voir A18). `-ClePrivee` obligatoire, comme en A18.
-  - Copier `<dossier de livraison>` (scripts numérotés **à plat** dans `Api\database\`, init dans `Api\database\init\` :
-    `Pharma.Api.csproj`), dossier `scripts` de la livraison compris, sur la clé USB. `111b`, `163b`, `166b` sont dans `Api\database\init\` : rien à copier à part.
+  - Copier `<dossier de livraison>` (scripts numérotés **à plat** dans `Api\database\`, init dans `Api\database\init\officine\` :
+    `Pharma.Api.csproj`), dossier `scripts` de la livraison compris, sur la clé USB. `111b`, `163b`, `166b` sont dans `Api\database\init\officine\` : rien à copier à part.
   - **Attendu** : `Api\Tracodex.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`175_remise_medicament_au_controle.sql` à ce jour : le
-    numéro le plus haut de `database\migration` du dépôt), `Api\database\init\111b_roles_integrite.sql` et `Poste\Tracodex.exe` sur la
+    numéro le plus haut de `database\migration\officine` du dépôt), `Api\database\init\officine\04_111b_roles_integrite.sql` et `Poste\Tracodex.exe` sur la
     clé (écart n° 18 : corrigé).
   - Détail : MEP § B 1.
 - [ ] **B-02 — Officine synchronisée** : **mettre le serveur central à jour d'abord** (E-43 à E-46). Détail : MEP § B 2.
@@ -1794,8 +1805,8 @@ Les scripts `database\migration\NNN_*.sql` sont réexécutables sans dégât ; `
   méthode n'a pas encore été validée par un essai avec le compte `postgres`. À essayer sur une COPIE de la base (restaurée sous un autre nom)
   avant la production.]** « SET ROLE pharma_proprietaire n'a pas donné le rôle attendu » : ne pas continuer. Détail : MEP § B 7.
 - [ ] **B-08 — Script `101b`** (suppression de `num_facture_chifa`) : **jamais lancé par le script**. Décision du titulaire du 2026-11-26 : le
-  passer sur toute officine installée **avant** cette date, une fois, **seulement après son « go »**. Base créée depuis `database\init` : rien à
-  faire. Opération **destructive et irréversible** (sauf restauration). Fichier : `database/migration/101b_suppression_num_facture_chifa.sql`,
+  passer sur toute officine installée **avant** cette date, une fois, **seulement après son « go »**. Base créée depuis `database\init\officine` : rien à
+  faire. Opération **destructive et irréversible** (sauf restauration). Fichier : `database/migration/officine/101b_suppression_num_facture_chifa.sql`,
   pris dans le dépôt (il n'est **pas** dans le dossier publié : exclu par `Pharma.Api.csproj`, contrairement à `111b`, `163b`, `166b`).
   1. **Prérequis** : `101` exécuté, logiciel et API **arrêtés**, aucune autre session sur la base.
   2. **Sauvegarde complète obligatoire**, vérifiée lisible, copiée hors du PC serveur.
@@ -1811,7 +1822,7 @@ Les scripts `database\migration\NNN_*.sql` sont réexécutables sans dégât ; `
   4. **Compte** : avant `111b`, `pharma_app` ; après `111b`, `postgres` avec `SET ROLE pharma_proprietaire`.
   5. **Commande** (avant `111b`) :
      ```powershell
-     & $psql -h localhost -U pharma_app -d <base> -v ON_ERROR_STOP=1 -f "<dépôt>\database\migration\101b_suppression_num_facture_chifa.sql"
+     & $psql -h localhost -U pharma_app -d <base> -v ON_ERROR_STOP=1 -f "<dépôt>\database\migration\officine\101b_suppression_num_facture_chifa.sql"
      ```
      Après `111b` : même commande avec `-U postgres` et `-c "SET ROLE pharma_proprietaire"` placé **avant** `-f`.
   6. **Attendu** : `101b : colonne vente.num_facture_chifa supprimée (… vente(s), dont … avec une valeur, toutes déjà portées par chifa_facture)`.
@@ -1819,7 +1830,7 @@ Les scripts `database\migration\NNN_*.sql` sont réexécutables sans dégât ; `
   7. **Vérification** : `SELECT count(*) FROM information_schema.columns WHERE table_name = 'vente' AND column_name = 'num_facture_chifa';` → `0` ;
      redémarrer l'API et le logiciel, ouvrir une vente et la liste des ventes Chifa.
   8. **Retour arrière** : restauration de la sauvegarde du point 2 (aucun `Down`) ; les ventes saisies depuis sont perdues.
-  9. **Après la suppression** (développeur, dans le dépôt) : `schema.sql`, `database/cloud/002_tables_miroir.sql`, `docs/a-faire.md`.
+  9. **Après la suppression** (développeur, dans le dépôt) : `01_schema.sql`, `database/migration/cloud/002_tables_miroir.sql`, `docs/a-faire.md`.
   - Détail : MEP § B 8.
 - [ ] **B-09 — Vérifier l'état de la base** (lecture seule, `pharma_app`) :
   ```powershell
@@ -1881,7 +1892,7 @@ de **plus de 30 jours** (`$RetentionJours`).
 - [ ] F1-M1.6 Synchronisation activée : nouvelle époque par le titulaire (E-35).
 
 **Méthode 2 : sans l'application** (API hors service, PC serveur remplacé).
-- [ ] F1-M2.1 PC remplacé : installer PostgreSQL (A10 à A13), recréer `pharma_app` avec `CREATEDB` (D-03). **Ne pas** lancer `schema.sql`.
+- [ ] F1-M2.1 PC remplacé : installer PostgreSQL (A10 à A13), recréer `pharma_app` avec `CREATEDB` (D-03). **Ne pas** lancer `01_schema.sql`.
 - [ ] F1-M2.2 `Stop-Service "Tracodex API"` (s'il existe).
 - [ ] F1-M2.3 Restaurer (mot de passe de `postgres` demandé) :
   ```powershell
@@ -2123,7 +2134,7 @@ Ne **jamais** copier le dossier `Synchronisation` d'un serveur à l'autre (clé 
 
 ### A6. Développement (rappel) — MEP § A6
 
-À chaque nouveau script `0xx`, régénérer `database/init/schema.sql` et compléter `seed_referentiel.sql`. `scripts\paquet\installer.ps1` : base
+À chaque nouveau script `0xx`, régénérer `database/init/officine/01_schema.sql` et compléter `03_seed_referentiel.sql`. `scripts\paquet\installer.ps1` : base
 d'essai fictive, jamais pour une officine réelle. API sous Linux (démonstration) : [demo-cloud.md](demo-cloud.md), sans objet sur Windows.
 
 ### A7. Recommencer depuis zéro (avant la mise en service seulement) — MEP § A 3
@@ -2131,7 +2142,7 @@ d'essai fictive, jamais pour une officine réelle. API sous Linux (démonstratio
 1. Sauvegarde (A64) si la base contient quoi que ce soit à garder.
 2. Le script refuse une base qui existe. La supprimer est une **décision humaine**, jamais un script : avec `postgres`, en psql interactif
    (`& $psql -h localhost -U postgres -d postgres`), taper la commande de suppression de la base `<base>` en toute connaissance de cause, puis `\q`.
-3. Reprendre à A15. (`database\init\clean.sql` ne sert plus à ce parcours.)
+3. Reprendre à A15. (`database\init\officine\clean.sql` ne sert plus à ce parcours.)
 
 ### A8. Écarts relevés entre les sources (traités le 2026-11-26)
 
@@ -2142,31 +2153,31 @@ preuve tirée du code ou des scripts, ou « à confirmer » avec la raison.
 | --- | --- | --- | --- |
 | 1 | Date « Mise à jour : 2026-11-16 » alors que le contenu va jusqu'au 2026-11-26 | mise-en-production.md l. 5 | **Corrigé le 2026-11-26** : 2026-11-26 |
 | 2 | Windows minimum du PC serveur : « Windows 10 ou Windows Server 2016 » (étape 1.2) contre Windows 11 24H2 / Server 2025 exigés pour le chiffrement, Windows 10 « non pris en charge » | mise-en-production.md l. 216 et l. 254, contre l. 56-63 et l. 87 | **Corrigé le 2026-11-26** (mise-en-production.md « Matériel et Windows du PC serveur » et 1.2 ; ici § 0.4 et A02) : Windows 10 / Server 2016 = minimum pour le logiciel d'aujourd'hui ; Windows 11 24H2 / Server 2025 = exigé pour le chiffrement du **lot 9, pas encore codé** (chiffrement-data.md, « Statut » : « aucun script, aucun code » ; § 11 : « rien n'est lancé »). Le minimum « Windows 10 / Server 2016 » lui-même reste celui de la source, non mesuré (le logiciel n'a été essayé que sous Windows 11) |
-| 3 | `111b` : présent dans `Api\database\init` publié (« rien à copier à part ») contre « pas dans le dossier des scripts publiés (comme 111b) : le prendre dans le dépôt » et `-Script111b "E:\111b_roles_integrite.sql"` « copié à l'étape 1 » | mise-en-production.md l. 328, 665 contre l. 676-678, 696 | **Corrigé le 2026-11-26** (mise-en-production.md B 1, B 4, B 8 ; ici B-01, B-04, B-08 ; scripts-base-de-donnees.md) : `Pharma.Api.csproj` copie `database\init\*.sql` (sauf `clean.sql`) dans `Api\database\init` et les scripts numérotés **à plat** dans `Api\database` (`101b` exclu) ; `mettre_a_jour_base_officine.ps1` prend `111b`, `163b`, `166b` par défaut dans `<DossierMigration>\init` (l. 176-187). Commande : `-DossierMigration "…\Api\database"`, sans `-Script111b`. Le chemin `Api\database\migration` des sources n'existe pas dans la publication |
+| 3 | `111b` : présent dans `Api\database\init\officine` publié (« rien à copier à part ») contre « pas dans le dossier des scripts publiés (comme 111b) : le prendre dans le dépôt » et `-Script111b "E:\04_111b_roles_integrite.sql"` « copié à l'étape 1 » | mise-en-production.md l. 328, 665 contre l. 676-678, 696 | **Corrigé le 2026-11-26** (mise-en-production.md B 1, B 4, B 8 ; ici B-01, B-04, B-08 ; scripts-base-de-donnees.md) : `Pharma.Api.csproj` copie `database\init\officine\*.sql` (sauf `clean.sql`) dans `Api\database\init\officine` et les scripts numérotés **à plat** dans `Api\database` (`101b` exclu) ; `mettre_a_jour_base_officine.ps1` prend `111b`, `163b`, `166b` par défaut dans `<DossierMigration>\init` (l. 176-187). Commande : `-DossierMigration "…\Api\database"`, sans `-Script111b`. Le chemin `Api\database\migration\officine` des sources n'existe pas dans la publication |
 | 4 | « Les scripts b (101b, 111b) se lancent à part (étapes 6 et 8) » contre `111b` lancé par le script avec `-SeparerRoles` | mise-en-production.md l. 655 contre l. 687 | **Corrigé le 2026-11-26** (mise-en-production.md intro du parcours B ; ici B-04) : `111b` lancé par `mettre_a_jour_base_officine.ps1` avec `-SeparerRoles` (en-tête, étape 6), `163b` et `166b` en fin de rejeu, seul `101b` à part (en-tête l. 32) |
-| 5 | Nombre de scripts centraux : « 042 à ce jour », « 001 à 028 », « 001 à 029 », « 036 à ce jour » ; en-tête du script : « 040 à ce jour » ; dossier `database\cloud` : dernier fichier `044_ordre_activation_offre.sql` | mise-en-production.md l. 1045, 1055, 1060, 1318 ; `scripts\mep\creer_base_centrale.ps1` l. 3 et l. 16 | **Corrigé le 2026-11-26** : « 001 au dernier (044 à ce jour) » dans mise-en-production.md (E intro, 2.1, 10.2), scripts-base-de-donnees.md et le **commentaire** d'en-tête de `creer_base_centrale.ps1` (l. 3, 16, 60). Le code du script n'a **aucun** dernier numéro codé en dur (suite lue dans le dossier, contrôlée sans trou, l. 96-101) ; il vérifie seulement des scripts précis (001, 029, 030, 037 à 040), et son message d'erreur PostgreSQL 18 cite « scripts 020 à 031 » (texte du code, non modifié) |
+| 5 | Nombre de scripts centraux : « 042 à ce jour », « 001 à 028 », « 001 à 029 », « 036 à ce jour » ; en-tête du script : « 040 à ce jour » ; dossier `database\migration\cloud` : dernier fichier `044_ordre_activation_offre.sql` | mise-en-production.md l. 1045, 1055, 1060, 1318 ; `database\init\cloud\00_creer_base_centrale.ps1` l. 3 et l. 16 | **Corrigé le 2026-11-26** : « 001 au dernier (044 à ce jour) » dans mise-en-production.md (E intro, 2.1, 10.2), scripts-base-de-donnees.md et le **commentaire** d'en-tête de `00_creer_base_centrale.ps1` (l. 3, 16, 60). Le code du script n'a **aucun** dernier numéro codé en dur (suite lue dans le dossier, contrôlée sans trou, l. 96-101) ; il vérifie seulement des scripts précis (001, 029, 030, 037 à 040), et son message d'erreur PostgreSQL 18 cite « scripts 020 à 031 » (texte du code, non modifié) |
 | 6 | E 10.3 « Relancer les tests de l'étape 2.3 » : les tests sont à l'étape 2.2 (2.3 = contrôle indépendant) | mise-en-production.md l. 1319 | **Corrigé le 2026-11-26** : « étape 2.2 » (mise-en-production.md E 10.3 ; ici E-45) |
 | 7 | Étape 13.0 (offre) numérotée après 13.1 et 13.2 | mise-en-production.md l. 630-632 | **Corrigé le 2026-11-26** : 13.0 remise avant 13.1 et 13.2 (ce manuel la suivait déjà : A45 avant A68 et A69) |
 | 8 | Rappel d'échéance de l'offre : « 30 puis 7 jours avant, délai de grâce de 15 jours » contre « 30 jours avant, puis 15 jours de grâce » | offre-et-options.md l. 170 contre procedure-cle-editeur.md l. 89 et l. 129 | **Corrigé le 2026-11-26** (offre-et-options.md, procedure-cle-editeur.md, regles-metier.md « Offre de base et options : activation signée par l'éditeur », ici A45) : codé dans `src\Pharma.Application\Offre\Offre.cs`, classe `RappelsOffre` (constantes l. 99 : 30, 7, 15) ; alerte SMS ou e-mail à 30 jours, à 7 jours, puis au début des 15 jours de grâce, une fois chacune par date de fin (journal `offre_rappel`), seule l'étape la plus proche ; Mon offre prévient dès 30 jours. **Étendu le 2026-11-27** (« go rappels ») : 90, 60, 30, 15, 7 et 1 jour(s) avant, Mon offre dès 90 jours |
 | 9 | « Super admin » : l'éditeur du logiciel (fixe le maximum de postes) contre le compte super admin créé sur le PC serveur pour la reprise et la restauration | offre-et-options.md l. 165-166 contre mise-en-production.md l. 560-573 | **Corrigé le 2026-11-26** : « l'éditeur » dans offre-et-options.md (besoin, questions, quotas, étapes, décisions annotées « appelé alors super admin ») ; « super admin » = seulement le compte de reprise et de restauration (rôle `super_admin`), note de vocabulaire ajoutée ; ici, tableau des rôles |
-| 10 | Conservation des sauvegardes : « les 14 dernières par défaut » (F1) contre `Ged__RetentionSauvegardesJours` 7 jours et `$RetentionJours = 30` du script planifié (réglages peut-être distincts) | mise-en-production.md l. 1332 contre l. 151, 578 ; `scripts\sauvegarde_pharmacie.ps1` (configuration) | **Corrigé le 2026-11-26** : trois réglages **distincts**, écrits dans mise-en-production.md (variables, 11.1, F1) et ici (variables, A63, F1). (1) Disque externe : les N dernières, `parametre_sauvegarde.conservation DEFAULT 14` (schema.sql), 1 à 365, `Sauvegardes.cs` l. 125. (2) `GED\Sauvegardes` : jours, `retention_ged_jours` du titulaire sinon `Ged:RetentionSauvegardesJours` (7, `Program.cs` l. 46), `Sauvegardes.cs` l. 167. (3) Script planifié : `.dump` de plus de 30 jours supprimés (`$RetentionJours = 30`, `Purger-Anciennes`) |
-| 11 | Commande `166b` avec le chemin du dépôt de développement `C:\MesAtlassian\pharmaofficine\database\init\…` alors que sur le PC serveur le fichier est dans `C:\Program Files\Tracodex\Api\database\init` | promotion-serveurs.md l. 40-41 contre mise-en-production.md l. 173 | **Vérifié le 2026-11-26** : promotion-serveurs.md § 3 donne bien le chemin sur le PC serveur (`C:\Program Files\Tracodex\Api\database\init\166b_droit_promotion_base.sql`), sous la commande |
+| 10 | Conservation des sauvegardes : « les 14 dernières par défaut » (F1) contre `Ged__RetentionSauvegardesJours` 7 jours et `$RetentionJours = 30` du script planifié (réglages peut-être distincts) | mise-en-production.md l. 1332 contre l. 151, 578 ; `scripts\sauvegarde_pharmacie.ps1` (configuration) | **Corrigé le 2026-11-26** : trois réglages **distincts**, écrits dans mise-en-production.md (variables, 11.1, F1) et ici (variables, A63, F1). (1) Disque externe : les N dernières, `parametre_sauvegarde.conservation DEFAULT 14` (01_schema.sql), 1 à 365, `Sauvegardes.cs` l. 125. (2) `GED\Sauvegardes` : jours, `retention_ged_jours` du titulaire sinon `Ged:RetentionSauvegardesJours` (7, `Program.cs` l. 46), `Sauvegardes.cs` l. 167. (3) Script planifié : `.dump` de plus de 30 jours supprimés (`$RetentionJours = 30`, `Purger-Anciennes`) |
+| 11 | Commande `166b` avec le chemin du dépôt de développement `C:\MesAtlassian\pharmaofficine\database\init\officine\…` alors que sur le PC serveur le fichier est dans `C:\Program Files\Tracodex\Api\database\init\officine` | promotion-serveurs.md l. 40-41 contre mise-en-production.md l. 173 | **Vérifié le 2026-11-26** : promotion-serveurs.md § 3 donne bien le chemin sur le PC serveur (`C:\Program Files\Tracodex\Api\database\init\officine\06_166b_droit_promotion_base.sql`), sous la commande |
 | 12 | Dépannage : 2e serveur « il ne démarre qu'après la bascule » contre API en veille permanente (vague 2) ; « Lancer la bascule … (procédure F2) » alors que la bascule du 2e serveur est F3 | mise-en-production.md l. 1583-1584 contre l. 139 et § C 10 | **Corrigé le 2026-11-26** (mise-en-production.md « Dépannage » ; ici annexe « Dépannage ») : API du 2e serveur en veille permanente (promotion-serveurs.md, rôles) ; renvoi **F3** pour le 2e serveur, F2 étape 3 pour le PC de secours. Le texte du bandeau du poste dit encore « il ne démarre qu'après la bascule » (`src\Pharma.Shared\LiaisonServeur.cs` l. 44) : vrai pour le PC de secours seulement ; **texte du code non modifié**, à revoir par le développeur |
 | 13 | F2 (PC de secours) emploie le bouton et les messages « 2e serveur » | mise-en-production.md l. 1383-1384 | **Corrigé le 2026-11-26** (mise-en-production.md F2 étape 4 ; ici F2.4) : c'est bien ce que voit l'utilisateur. Le poste n'a qu'une adresse de secours ; bouton « Basculer sur le 2e serveur (<adresse>) sur ce poste » (`BarreEtat.razor` l. 39) et messages « 2e serveur » (`LiaisonServeur.cs` l. 40-48), aussi pour le PC de secours. Restent dans le code, **non modifiés** : le 3e message renvoie à `basculer-second-serveur.ps1`, et `basculer-pc-secours.ps1` (l. 209) cite un bouton « Utiliser le PC de secours » qui n'existe pas sur le poste |
-| 14 | Section « Postes autorisés » écrite pour « après la mise à jour », rien sur une base neuve | mise-en-production.md l. 1666-1668 (procedure-deux-serveurs.md § 6.1 la place dans la mise en place) | **Corrigé le 2026-11-26** (mise-en-production.md « Postes autorisés » ; ici A46, marqueur retiré) : `seed_referentiel.sql` l. 54 `INSERT INTO parametre_postes DEFAULT VALUES` ; `schema.sql` `mode DEFAULT 'transition'`, `duree_code_minutes DEFAULT 15` ; aucun poste dans `poste_autorise` ; maximum lu dans l'offre (`PostesAutorises.cs` l. 299-300), offre de base 2 postes (`Offre.cs` l. 98, `PostesBase = 2`) ; `maximum_postes` plus lu (script 172, l. 10) |
-| 15 | Étape 3.1 lancée « depuis le dossier du dépôt » sur le PC serveur, alors que `scripts` n'y est copié qu'à l'étape 4.3 et l'API (avec `database\init`) à l'étape 4.2 | mise-en-production.md l. 293-297 contre l. 333-342 | **Corrigé le 2026-11-26** (mise-en-production.md § 3 et 3.1 ; ici A15) : faire 4.1 à 4.3 (A18 à A20) avant 3.1 (A15), puis `creer_base_officine.ps1 -Base <base> -DossierDepot "C:\Program Files\Tracodex\Api"` : le script lit `<DossierDepot>\database\init` et, sans `database\migration`, les scripts à plat de `<DossierDepot>\database` (l. 91, 99-102). Le dossier de destination de `scripts` sur le PC serveur reste **à confirmer** (4.3 / A20, marqueur de la source) |
+| 14 | Section « Postes autorisés » écrite pour « après la mise à jour », rien sur une base neuve | mise-en-production.md l. 1666-1668 (procedure-deux-serveurs.md § 6.1 la place dans la mise en place) | **Corrigé le 2026-11-26** (mise-en-production.md « Postes autorisés » ; ici A46, marqueur retiré) : `03_seed_referentiel.sql` l. 54 `INSERT INTO parametre_postes DEFAULT VALUES` ; `01_schema.sql` `mode DEFAULT 'transition'`, `duree_code_minutes DEFAULT 15` ; aucun poste dans `poste_autorise` ; maximum lu dans l'offre (`PostesAutorises.cs` l. 299-300), offre de base 2 postes (`Offre.cs` l. 98, `PostesBase = 2`) ; `maximum_postes` plus lu (script 172, l. 10) |
+| 15 | Étape 3.1 lancée « depuis le dossier du dépôt » sur le PC serveur, alors que `scripts` n'y est copié qu'à l'étape 4.3 et l'API (avec `database\init\officine`) à l'étape 4.2 | mise-en-production.md l. 293-297 contre l. 333-342 | **Corrigé le 2026-11-26** (mise-en-production.md § 3 et 3.1 ; ici A15) : faire 4.1 à 4.3 (A18 à A20) avant 3.1 (A15), puis `creer_base_officine.ps1 -Base <base> -DossierDepot "C:\Program Files\Tracodex\Api"` : le script lit `<DossierDepot>\database\init\officine` et, sans `database\migration\officine`, les scripts à plat de `<DossierDepot>\database` (l. 91, 99-102). Le dossier de destination de `scripts` sur le PC serveur reste **à confirmer** (4.3 / A20, marqueur de la source) |
 | 16 | Nom du menu : « Administration, Langue et pharmacie » contre « Administration › Pharmacie » | mise-en-production.md l. 544 contre l. 632 et procedure-cle-editeur.md l. 75-76 | **Corrigé le 2026-11-26** : libellé réel « Langue et pharmacie » (`NavAdmin.razor` l. 130, route `admin/pharmacie` ; onglet « Pharmacie et langue », l. 147), partout : mise-en-production.md 9.1 et 13.0, procedure-cle-editeur.md § 3, fonctionnalites.md, ici A43 et A45.1 |
 | 17 | Checklist après mise à jour : « Scripts 112 et suivants lancés avec le rôle propriétaire » contre parcours B : toute la suite depuis `001` rejouée avec `SET ROLE` après `111b` | mise-en-production.md l. 1657 contre l. 679 et l. 692 | **Corrigé le 2026-11-26** (les deux checklists) : toute la suite depuis `001` (`mettre_a_jour_base_officine.ps1`, en-tête l. 8 et 18) |
-| 18 | Fichier attendu sur la clé `148_sauvegarde_alerte_sans_disque_externe.sql` : exemple daté, le dernier script est `175` | mise-en-production.md l. 666 ; en-tête de `schema.sql` | **Corrigé le 2026-11-26** (mise-en-production.md B 1 ; ici B-01) : « le dernier script numéroté, `172_activation_offre.sql` à ce jour », dans `Api\database\` (à plat) |
+| 18 | Fichier attendu sur la clé `148_sauvegarde_alerte_sans_disque_externe.sql` : exemple daté, le dernier script est `175` | mise-en-production.md l. 666 ; en-tête de `01_schema.sql` | **Corrigé le 2026-11-26** (mise-en-production.md B 1 ; ici B-01) : « le dernier script numéroté, `172_activation_offre.sql` à ce jour », dans `Api\database\` (à plat) |
 | 19 | Description du script de l'étape 3.1 sans `163b` ni `166b`, alors que l'en-tête de `creer_base_officine.ps1` (étapes 6 bis et 6 ter) et le parcours C les citent | mise-en-production.md l. 300 contre `scripts\mep\creer_base_officine.ps1` et l. 760 | **Corrigé le 2026-11-26** : `163b` et `166b` ajoutés à la description de 3.1, lancés avec `postgres` même avec `-SansSeparationRoles` (`creer_base_officine.ps1` l. 201-210) |
 | 20 | Code de transition « saisi par l'éditeur » contre saisie « connecté en titulaire » dans Mon offre | offre-et-options.md l. 176 contre procedure-cle-editeur.md l. 113 et mise-en-production.md l. 632 | **Corrigé le 2026-11-26** : « saisi dans Mon offre avec le compte du titulaire (par le titulaire, ou par l'éditeur à ses côtés) » dans offre-et-options.md, procedure-cle-editeur.md, regles-metier.md, mise-en-production.md 13.0 et ici A45.4 ; preuve : `.ExigerTitulaire()` sur `POST /offre/activation` (`ReglagesMutualisesEndpoints.cs` l. 107-112) |
 | 21 | En-tête de `basculer-second-serveur.ps1` : « Décidée par une personne, jamais automatique » (vrai pour ce script manuel, mais la promotion est automatique par ailleurs) | `scripts\second-serveur\basculer-second-serveur.ps1` l. 3 | **Corrigé le 2026-11-26** (commentaire d'en-tête seulement) : ce script est la bascule **manuelle** (F3) ; la promotion automatique existe par ailleurs (promotion-serveurs.md). Restent à revoir, hors de ce lot : l'écran `AdminSecondServeur.razor` l. 60 (« Bascule : jamais automatique », texte du code) et la règle datée du 2026-11-16 de regles-metier.md (« Bascule décidée par une personne, jamais automatique ») |
 
 **Écarts nouveaux relevés pendant ces corrections (à confirmer, textes du code non modifiés)** :
 
-- `mettre_a_jour_base_officine.ps1` : l'aide de `-DossierMigration` (l. 75) cite encore `<livraison>\Api\database\migration`, et les
+- `mettre_a_jour_base_officine.ps1` : l'aide de `-DossierMigration` (l. 75) cite encore `<livraison>\Api\database\migration\officine`, et les
   messages d'erreur l. 188-190 disent que `111b`, `163b`, `166b` « ne sont pas dans le dossier publié » : faux depuis que
-  `Pharma.Api.csproj` les copie dans `Api\database\init`. À corriger par le développeur.
+  `Pharma.Api.csproj` les copie dans `Api\database\init\officine`. À corriger par le développeur.
 - `basculer-pc-secours.ps1` l. 209 : bouton « Utiliser le PC de secours » inexistant sur le poste (écart n° 13).
 - `LiaisonServeur.cs` l. 44 et 48 : messages pensés pour le 2e serveur d'avant la veille permanente (écarts n° 12 et 13).
 
@@ -2179,7 +2190,7 @@ autres sources (marquées « ajout »).
 
 - [ ] Onduleur branché, PC serveur allumé en permanence, mise en veille désactivée
 - [ ] PostgreSQL : service démarré automatiquement ; 5432 écouté seulement sur `127.0.0.1` (A13)
-- [ ] Base : `schema.sql`, `083`, `seed_referentiel.sql`, `111b` faits, `objets_encore_a_pharma_app = 0`
+- [ ] Base : `01_schema.sql`, `083`, `03_seed_referentiel.sql`, `111b` faits, `objets_encore_a_pharma_app = 0`
 - [ ] Secrets de l'API dans le fichier protégé (`Tracodex.Api.exe --verifier-secrets` : clé ≥ 64, base visée ; plus de variable `Jwt__Cle` ni `ConnectionStrings__Pharmacie`), `Chifa__DossierExport` réglée
 - [ ] Service de l'API sous `NT SERVICE\Tracodex API` (`passer-api-compte-service.ps1`) ; aucune session Windows d'employé sur le PC serveur
 - [ ] Certificat HTTPS créé ; `appsettings.Https.json` présent ; règle de pare-feu 5443 active
@@ -2216,7 +2227,7 @@ Lignes de la source (mise-en-production.md, « Checklist après chaque mise à j
 - [ ] Sauvegarde faite avant la mise à jour, et lisible (`pg_restore --list`)
 - [ ] Serveur central mis à jour d'abord (si l'officine est synchronisée)
 - [ ] Service arrêté puis redémarré, `http://localhost:5080/api/healthcheck` répond
-- [ ] Scripts `database\migration` appliqués dans l'ordre, sans erreur ; pas de `schema.sql` ni de `clean.sql`
+- [ ] Scripts `database\migration\officine` appliqués dans l'ordre, sans erreur ; pas de `01_schema.sql` ni de `clean.sql`
 - [ ] Toute la suite des scripts, depuis `001`, rejouée par `mettre_a_jour_base_officine.ps1` ; après `111b`, avec `postgres` et `SET ROLE pharma_proprietaire`, jamais avec `pharma_app` (écart n° 17 : corrigé)
 - [ ] API republiée et remplacée ; `appsettings.Https.json` toujours présent
 - [ ] Postes republiés ; chaque poste ouvre l'écran de connexion

@@ -263,7 +263,7 @@ public class DesignEcransTests
         var page = Page("MesOfficines");
         Assert.Contains("Depot.TitulaireReseauxResumeAsync", page);
         Assert.True(page.IndexOf("<CarteAFaire", StringComparison.Ordinal) < page.IndexOf("<TableauEcran", StringComparison.Ordinal));
-        Assert.True(File.Exists(Path.Combine(Depot.Racine(), "database", "cloud", "056_resume_reseaux_titulaire.sql")));   // les scripts suivants (057 à 060) ne changent pas cette lecture
+        Assert.True(File.Exists(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "056_resume_reseaux_titulaire.sql")));   // les scripts suivants (057 à 060) ne changent pas cette lecture
     }
 
     // ------------------------------------------------------------------ 2. états vides
@@ -473,7 +473,7 @@ public class DesignEcransTests
     [Fact]
     public void Script_057_exige_la_lecture_complete_par_ce_compte_pour_cette_officine_et_le_temps_minimal()
     {
-        var sql = Fichier("database", "cloud", "057_charte_lecture_obligatoire.sql");
+        var sql = Fichier("database", "migration", "cloud", "057_charte_lecture_obligatoire.sql");
         Assert.Contains("'charte_non_lue'", sql);
         Assert.Contains("'charte_lecture_trop_rapide'", sql);
         Assert.Contains("l.officine_id = p_officine AND l.version = v_version AND l.compte_id = v.compte_id", sql);
@@ -485,7 +485,7 @@ public class DesignEcransTests
         Assert.Contains("NOT cloud_charte_signature_conforme(p_officine, v_version)", sql);
         Assert.Contains("CREATE OR REPLACE FUNCTION cloud_entraide_charte_signee", sql);
         Assert.Contains("REVOKE ALL ON %I FROM pharma_cloud_ecrans", sql);
-        Assert.Contains("tous réussis", Fichier("database", "cloud", "tests", "057_charte_lecture_obligatoire_tests.sql"));
+        Assert.Contains("tous réussis", Fichier("database", "migration", "cloud", "tests", "057_charte_lecture_obligatoire_tests.sql"));
     }
 
     // ------------------------------------------------------------------ 8. accessibilité (central)

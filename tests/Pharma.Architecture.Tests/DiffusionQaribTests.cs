@@ -215,17 +215,17 @@ public partial class DiffusionQaribTests
     [Fact]
     public void Script_209_classe_la_table_jamais_et_l_installation_neuve_la_connait_avec_son_retour_et_ses_tests()
     {
-        var script = Lire("database", "migration", "209_vitrine_diffusion_locale.sql");
+        var script = Lire("database", "migration", "officine", "209_vitrine_diffusion_locale.sql");
         Assert.Contains("('vitrine_diffusion_locale', 'jamais'", script);
         Assert.Contains("CREATE TABLE IF NOT EXISTS vitrine_diffusion_locale", script);
         Assert.Contains("CONSTRAINT ck_vitrine_diffusion_locale_qr CHECK (NOT qr_ticket OR adresse_officielle IS NOT NULL)", script);
-        Assert.Contains("('vitrine_diffusion_locale', 'jamais'", Lire("database", "init", "seed_referentiel.sql"));
-        var schema = Lire("database", "init", "schema.sql");
+        Assert.Contains("('vitrine_diffusion_locale', 'jamais'", Lire("database", "init", "officine", "03_seed_referentiel.sql"));
+        var schema = Lire("database", "init", "officine", "01_schema.sql");
         Assert.Contains("CREATE TABLE public.vitrine_diffusion_locale", schema);
         Assert.Contains("vitrine_diffusion_locale_pkey", schema);
         Assert.Matches(@"001 à (209|21\d)", schema);   // l'en-tête suit le dernier script numéroté (210 le 2026-12-01)
-        Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "retour", "209_vitrine_diffusion_locale_retour.sql")));
-        Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "tests", "209_vitrine_diffusion_locale_tests.sql")));
+        Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "officine", "retour", "209_vitrine_diffusion_locale_retour.sql")));
+        Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "officine", "tests", "209_vitrine_diffusion_locale_tests.sql")));
         foreach (var sln in new[] { "PharmaOfficine.sln", "PharmaOfficine.slnx" })
             foreach (var f in new[] { "209_vitrine_diffusion_locale.sql", "209_vitrine_diffusion_locale_retour.sql", "209_vitrine_diffusion_locale_tests.sql",
                          "084_vitrine_diffusion.sql", "084_vitrine_diffusion_retour.sql", "084_vitrine_diffusion_tests.sql" })

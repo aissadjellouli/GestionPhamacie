@@ -18,7 +18,6 @@ public class ScriptsLivraisonTests
         @"dev\essai_cloud_officine.ps1",
         @"dev\preparer_central_vs.ps1",
         @"dev\generer_init_central.ps1",   // init du central régénéré par le développeur (base jetable)
-        @"mep\creer_base_centrale.ps1",
         @"mep\outils_mep.ps1",
         @"mep\creer_livraison.ps1",
         @"mep\garde_livraison.ps1",
@@ -34,6 +33,14 @@ public class ScriptsLivraisonTests
         @"paquet\installer.ps1",
         @"paquet\LISEZMOI.txt",
     ];
+
+    /// <summary>Scripts livrés dont la source est rangée avec l'init officine (database\init\officine) et non dans scripts\ : copiés dans scripts\mep de la livraison.</summary>
+    internal static readonly string[] LivresDepuisInit = [@"mep\creer_base_officine.ps1", @"mep\mettre_a_jour_base_officine.ps1"];
+
+    /// <summary>Chemin, dans le dépôt, de la source d'un script livré.</summary>
+    internal static string SourceDepot(string livre) => LivresDepuisInit.Contains(livre, StringComparer.OrdinalIgnoreCase)
+        ? Path.Combine(BaseJetableM4.RacineDepot(), "database", "init", "officine", Path.GetFileName(livre) == "creer_base_officine.ps1" ? "00_creer_base_officine.ps1" : Path.GetFileName(livre))
+        : Path.Combine(BaseJetableM4.RacineDepot(), "scripts", livre);
 
     private static string DossierScripts => Path.Combine(BaseJetableM4.RacineDepot(), "scripts");
 
@@ -54,7 +61,7 @@ public class ScriptsLivraisonTests
 
         Assert.Equal(livres.Count, livres.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Empty(livres.Intersect(NonLivres, StringComparer.OrdinalIgnoreCase));
-        var absents = livres.Concat(NonLivres).Except(presents, StringComparer.OrdinalIgnoreCase).ToList();
+        var absents = livres.Concat(NonLivres).Except(presents, StringComparer.OrdinalIgnoreCase).Except(LivresDepuisInit, StringComparer.OrdinalIgnoreCase).ToList();
         Assert.True(absents.Count == 0, "Classés mais absents de scripts\\ : " + string.Join(", ", absents));
         var nonClasses = presents.Except(livres.Concat(NonLivres), StringComparer.OrdinalIgnoreCase).ToList();
         Assert.True(nonClasses.Count == 0,
@@ -69,7 +76,7 @@ public class ScriptsLivraisonTests
         foreach (var s in Livres())
         {
             // Lignes d'instructions seulement : l'aide et les commentaires peuvent citer un script du PC des sources
-            var instructions = File.ReadAllLines(Path.Combine(DossierScripts, s))
+            var instructions = File.ReadAllLines(SourceDepot(s))
                 .Where(l => Regex.IsMatch(l, @"\$PSScriptRoot|^\s*[.&]\s"));
             ecarts.AddRange(from l in instructions from n in nomsNonLivres where l.Contains(n, StringComparison.OrdinalIgnoreCase) select $"{s} appelle {n}");
         }
@@ -90,7 +97,7 @@ public class ScriptsLivraisonTests
             {
                 var cible = Path.Combine(copie, "scripts", s);
                 Directory.CreateDirectory(Path.GetDirectoryName(cible)!);
-                File.Copy(Path.Combine(DossierScripts, s), cible);
+                File.Copy(SourceDepot(s), cible);
             }
 
             // Le script contrôle lui-même : analyse sans erreur, instructions identiques avant et après, second nettoyage sans effet
@@ -100,11 +107,11 @@ public class ScriptsLivraisonTests
 
             foreach (var s in livres)
             {
-                var avant = File.ReadAllBytes(Path.Combine(DossierScripts, s));
+                var avant = File.ReadAllBytes(SourceDepot(s));
                 var apres = File.ReadAllBytes(Path.Combine(copie, "scripts", s));
                 Assert.True(apres.Length <= avant.Length, $"{s} a grossi au nettoyage.");
                 Assert.True(Signature(avant) == Signature(apres), $"{s} : signature UTF-8 perdue ou ajoutée (Windows PowerShell 5.1 lit alors mal les accents).");
-                var texteAvant = File.ReadAllText(Path.Combine(DossierScripts, s));
+                var texteAvant = File.ReadAllText(SourceDepot(s));
                 var texteApres = File.ReadAllText(Path.Combine(copie, "scripts", s));
                 if (texteAvant.Contains(".SYNOPSIS", StringComparison.Ordinal)) Assert.Contains(".SYNOPSIS", texteApres, StringComparison.Ordinal);
                 if (Regex.IsMatch(texteAvant, @"(?mi)^#Requires\b")) Assert.Matches(@"(?mi)^#Requires\b", texteApres);
@@ -283,11 +290,14 @@ public class ScriptsLivraisonTests
         foreach (var s in Livres())
         {
             if (RestentEnPowerShell.ContainsKey(s)) continue;
-            var instructions = Instructions(File.ReadAllText(Path.Combine(DossierScripts, s)));
+            var instructions = Instructions(File.ReadAllText(SourceDepot(s)));
             if (instructions.Count != 1 || !LigneAppel.IsMatch(instructions[0])) { ecarts.Add($"{s} : plus qu'une ligne d'appel ({instructions.Count} instruction(s))"); continue; }
             var m = LigneAppel.Match(instructions[0]);
             var profondeur = s.Count(c => c == '\\');
-            Assert.Equal(profondeur == 0 ? "garde_script.ps1" : @"..\garde_script.ps1", m.Groups["garde"].Value);
+            // Scripts rangés avec l'init (database\init\officine) : la garde est trois niveaux plus haut, creer_livraison.ps1 réécrit le chemin à la livraison
+            var attendu = LivresDepuisInit.Contains(s, StringComparer.OrdinalIgnoreCase) ? @"..\..\..\scripts\garde_script.ps1"
+                : profondeur == 0 ? "garde_script.ps1" : @"..\garde_script.ps1";
+            Assert.Equal(attendu, m.Groups["garde"].Value);
         }
         Assert.True(ecarts.Count == 0, "Scripts livrés qui portent encore de la logique (à convertir dans Pharma.Outils, ou à justifier dans RestentEnPowerShell) :\n" + string.Join("\n", ecarts));
         // La liste fermée ne contient que des scripts livrés (un script retiré de la livraison sort de la liste)
@@ -305,13 +315,13 @@ public class ScriptsLivraisonTests
         {
             var chemin = livres.FirstOrDefault(l => Path.GetFileName(l).Equals(script, StringComparison.OrdinalIgnoreCase));
             Assert.True(chemin is not null, $"Commande « {nom} » : script livré {script} introuvable dans $scriptsLivres.");
-            var texte = File.ReadAllText(Path.Combine(DossierScripts, chemin));
+            var texte = File.ReadAllText(SourceDepot(chemin));
             Assert.True(texte.Contains($"'{nom}'", StringComparison.Ordinal), $"Le script {script} n'appelle pas la commande « {nom} ».");
         }
         // Chaque script converti appelle une commande qui existe
         foreach (var s in livres.Where(l => !RestentEnPowerShell.ContainsKey(l)))
         {
-            var m = LigneAppel.Match(Instructions(File.ReadAllText(Path.Combine(DossierScripts, s))).FirstOrDefault() ?? "");
+            var m = LigneAppel.Match(Instructions(File.ReadAllText(SourceDepot(s))).FirstOrDefault() ?? "");
             Assert.True(m.Success && commandes.ContainsKey(m.Groups["commande"].Value), $"{s} : commande de l'outil introuvable.");
         }
         // Le registre de l'outil porte toutes les commandes trouvées dans les sources
@@ -329,7 +339,7 @@ public class ScriptsLivraisonTests
         foreach (var commande in Pharma.Outils.ProgrammeOutil.Commandes)
         {
             var script = Livres().First(l => Path.GetFileName(l).Equals(commande.ScriptLivre, StringComparison.OrdinalIgnoreCase));
-            var texte = File.ReadAllText(Path.Combine(DossierScripts, script));
+            var texte = File.ReadAllText(SourceDepot(script));
             // Chaque paramètre déclaré par le script est accepté par la commande (sinon l'outil le refuserait à l'appel)
             var param = Regex.Match(texte, @"(?s)\bparam\s*\((?<corps>.*?)\n\)");
             foreach (Match p in Regex.Matches(param.Groups["corps"].Value, @"\[(?:string|int|switch|string\[\])\]\s*\$(?<nom>\w+)"))

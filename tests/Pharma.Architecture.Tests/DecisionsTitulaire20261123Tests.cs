@@ -17,15 +17,15 @@ public class DecisionsTitulaire20261123Tests
     [Fact]
     public void Deconnexion_apres_inactivite_15_minutes_par_defaut_pour_une_installation_neuve()
     {
-        var schema = Lire("database", "init", "schema.sql");
+        var schema = Lire("database", "init", "officine", "01_schema.sql");
         Assert.Matches(new Regex(@"deconnexion_minutes integer DEFAULT 15 NOT NULL"), schema);
-        Assert.Contains("SET DEFAULT 15", Lire("database", "migration", "162_deconnexion_inactivite_defaut_15_minutes.sql"));
+        Assert.Contains("SET DEFAULT 15", Lire("database", "migration", "officine", "162_deconnexion_inactivite_defaut_15_minutes.sql"));
     }
 
     [Fact]
     public void Retours_arriere_hors_de_la_suite_numerotee()
     {
-        var migration = Path.Combine(Racine(), "database", "migration");
+        var migration = Path.Combine(Racine(), "database", "migration", "officine");
         Assert.True(File.Exists(Path.Combine(migration, "retour", "162_deconnexion_inactivite_defaut_15_minutes_retour.sql")));
         // Les outils (Get-ScriptsNumerotes) lisent seulement le dossier lui-même : aucun script de retour n'y est déposé
         Assert.DoesNotContain(Directory.GetFiles(migration, "*.sql").Select(Path.GetFileName),

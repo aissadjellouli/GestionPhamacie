@@ -15,6 +15,7 @@ const FICHIERS = [
   '/', '/index.html', '/manifest.webmanifest',
   '/css/qarib.css',
   '/js/app.js', '/js/api.js', '/js/i18n.js', '/js/util.js', '/js/theme-init.js',
+  '/js/config.js', '/js/patient.js', '/js/api-patient.js', '/js/simule.js', '/js/qr.js', '/js/chiffrement.js', '/js/photo.js',
   '/i18n/fr.json', '/i18n/ar.json', '/i18n/en.json',
   '/polices/poppins-400.woff2', '/polices/poppins-500.woff2', '/polices/poppins-600.woff2', '/polices/NotoNaskhArabic-variable.ttf',
   '/icones/icone.svg', '/icones/favicon.svg', '/icones/icone-180.png', '/icones/icone-192.png', '/icones/icone-512.png', '/icones/icone-masquable-512.png',
@@ -39,6 +40,7 @@ self.addEventListener('fetch', (evenement) => {
   const url = new URL(demande.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname === '/api/v1/etat') return;
+  if (url.pathname.startsWith('/api/patient/')) return;   // service patient : jamais de copie gardée (données personnelles), le navigateur va toujours au réseau
   if (url.pathname.startsWith('/api/v1/')) { evenement.respondWith(donnees(demande)); return; }
   if (url.pathname.startsWith('/polices/') || url.pathname.startsWith('/icones/')) { evenement.respondWith(cacheDabord(demande)); return; }
   evenement.respondWith(reseauDabord(demande));

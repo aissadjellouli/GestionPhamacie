@@ -67,4 +67,18 @@ public static class Permissions
     /// délégable). L'accord de publication et son retrait restent au titulaire seul, quel que soit ce droit.
     /// </summary>
     public const string VitrineRegler = "vitrine.regler";
+
+    // ---- Tracodex Qarib, étape « Ordonnance et réservation » (script 212 ; titulaire et pharmacien assistant par défaut, délégables) ----
+    /// <summary>Voir la file des ordonnances Qarib reçues.</summary>
+    public const string PatientsConsulter = "patients.consulter";
+    /// <summary>Ouvrir la photo d'une ordonnance Qarib, la juger (conforme, refus motivé) et désigner les produits.</summary>
+    public const string PatientsJuger = "patients.juger";
+    /// <summary>Signaler une ordonnance Qarib (suspicion de falsification ou de trafic).</summary>
+    public const string PatientsSignaler = "patients.signaler";
+    /// <summary>Confirmer ou refuser un complément d'ordonnance Qarib (lot E2).</summary>
+    public const string PatientsCompleter = "patients.completer";
+    /// <summary>Retirer une réservation Qarib à la caisse par son code (lot E3).</summary>
+    public const string PatientsRetirer = "patients.retirer";
+    /// <summary>Activer un compte patient Qarib au comptoir (lot E1).</summary>
+    public const string PatientsActiver = "patients.activer";
 }

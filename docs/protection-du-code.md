@@ -196,7 +196,7 @@ d'antériorité et d'usage.
    **Lot P1 bis — fait le 2026-11-27** (« go P1 bis ») : la livraison porte son propre dossier `scripts\`, limité aux **17 scripts utiles (20 depuis le lot S2, § 10.6)
    en officine** (liste fermée `$scriptsLivres` de `creer_livraison.ps1` : certificat HTTPS, sauvegarde, restauration, PC de secours,
    `mep\` pour la base de l'officine, `second-serveur\`) ; jamais `dev\`, `paquet\`, les scripts du PC des sources ni
-   `creer_base_centrale.ps1`. `nettoyer_livraison.ps1` retire les commentaires des `.ps1` par l'analyse du langage PowerShell (un « # »
+   `00_creer_base_centrale.ps1`. `nettoyer_livraison.ps1` retire les commentaires des `.ps1` par l'analyse du langage PowerShell (un « # »
    dans un texte n'est pas touché), en gardant `#Requires` et le bloc d'aide de tête (`Get-Help`), et **refuse le script si la suite de
    ses instructions change** ou si un second nettoyage le modifie ; signature UTF-8 gardée (accents sous Windows PowerShell 5.1). Les
    manuels font copier le `scripts` de la livraison, plus celui du dépôt. Essai réel (Windows PowerShell 5.1) : livraison fabriquée,
@@ -563,7 +563,7 @@ lecture seule pour les utilisateurs (`verifier_livraison.ps1 -Proteger`), signat
 | `scripts\paquet\installer.ps1` | installation du paquet d'essai | Oui (essai) | dans le paquet : manifeste, garde, contrôle de `api` et `database` |
 | `scripts\paquet\demarrer.cmd`, `autoriser_poste.cmd`, `LISEZMOI.txt` | lancement du paquet d'essai | Oui (essai) | manifeste signé seulement (un `.cmd` ne peut pas se contrôler lui-même) |
 | `scripts\initialiser_base_locale.ps1`, `scripts\dev\*.ps1` (2) | développement | Oui, jamais livrés | non livrés |
-| `scripts\mep\creer_base_centrale.ps1` | base du serveur central | Oui, jamais en officine | non livré |
+| `database\init\cloud\00_creer_base_centrale.ps1` | base du serveur central | Oui, jamais en officine | non livré |
 
 Constat : le paquet d'essai embarque les 9 scripts du 2e serveur et `basculer-pc-secours.ps1`, inutiles à un pharmacien qui essaie : **à retirer du paquet ?**
 **Nombre de scripts livrés en officine : 20** (liste `$scriptsLivres` de `creer_livraison.ps1`, 20 entrées, constatées le 2026-11-29). `outils_mep.ps1` et `second-serveur\commun.ps1` ne sont pas livrés (leur logique est dans l'outil, § 10.8).

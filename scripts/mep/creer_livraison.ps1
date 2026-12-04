@@ -5,7 +5,7 @@
 .DESCRIPTION
     Remplace les deux commandes « dotnet publish » du manuel de MEP (A18, et la publication du poste), avec le nettoyage du lot P1 de la
     protection du code (décision du titulaire du 2026-11-27 : « nettoyer à la livraison, pas dans git ») :
-      - <Sortie>\Api   : Pharma.Api publié (Release, win-x64, autonome), scripts SQL dans database\ et database\init\ ;
+      - <Sortie>\Api   : Pharma.Api publié (Release, win-x64, autonome), scripts SQL dans database\ et database\init\officine\ ;
       - <Sortie>\Poste : Pharma.Desktop publié (Release, win-x64, autonome) ;
       - <Sortie>\scripts : les seuls scripts utiles en officine (lot P1 bis : installation et mise à jour de la base, certificat HTTPS,
         sauvegarde, restauration, PC de secours, 2e serveur), à copier sur le PC serveur à la place du dossier scripts\ du dépôt ;
@@ -164,10 +164,19 @@ $scriptsLivres = @(
 )
 Write-Host "== Scripts d'officine vers scripts ($($scriptsLivres.Count))" -ForegroundColor Cyan
 $sortieScripts = Join-Path $Sortie "scripts"
+# Les deux scripts de l'init officine vivent dans le dépôt avec leur init (database\init\officine) ; la livraison les range, comme avant, dans scripts\mep.
+$sourcesParticulieres = @{ "mep\creer_base_officine.ps1" = "database\init\officine\00_creer_base_officine.ps1"; "mep\mettre_a_jour_base_officine.ps1" = "database\init\officine\mettre_a_jour_base_officine.ps1" }
 foreach ($s in $scriptsLivres) {
     $cible = Join-Path $sortieScripts $s
     New-Item -ItemType Directory -Force (Split-Path $cible -Parent) | Out-Null
-    Copy-Item -LiteralPath (Join-Path $racine "scripts\$s") -Destination $cible
+    if ($sourcesParticulieres.ContainsKey($s)) {
+        # Chemin de garde_script.ps1 relatif au dépôt remplacé par celui de la livraison (scripts\mep vers scripts)
+        $lu = [System.IO.File]::ReadAllText((Join-Path $racine $sourcesParticulieres[$s]), (New-Object System.Text.UTF8Encoding($true)))
+        $depot = "'..\..\..\scripts\garde_script.ps1'"; $livre = "'..\garde_script.ps1'"
+        if (-not $lu.Contains($depot)) { throw "Chemin de garde_script.ps1 introuvable dans $($sourcesParticulieres[$s])." }
+        [System.IO.File]::WriteAllText($cible, $lu.Replace($depot, $livre), (New-Object System.Text.UTF8Encoding($true)))
+    }
+    else { Copy-Item -LiteralPath (Join-Path $racine "scripts\$s") -Destination $cible }
 }
 
 & (Join-Path $PSScriptRoot "nettoyer_livraison.ps1") -Dossier $Sortie

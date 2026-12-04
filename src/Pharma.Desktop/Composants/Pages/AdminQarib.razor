@@ -1,0 +1,58 @@
+@page "/admin/qarib"
+@inject ApiClient Api
+@inject SessionPoste Session
+
+@* Administration › Ordonnances Qarib (étape « Ordonnance et réservation », lot E3) : réglage de l'officine (réception ouverte ou coupée, validité d'une
+   réservation, réserve de boîtes jamais annoncées), clé Qarib (créée sur le PC serveur ; la clé privée ne sort jamais) et accord du pharmacien titulaire
+   (charte lue jusqu'au bout, mot de passe ressaisi). Droit « patients.consulter » pour lire ; réglage, clé et accord : pharmacien titulaire, vérifié aussi par le
+   serveur. Rien n'est reçu tant que l'accord, la clé ET le réglage ne sont pas tous en place (le bandeau d'état le dit). Écran fixe ; saisie gardée
+   d'une rubrique à l'autre et après un refus. *@
+<div class="page admin page-qarib">
+    <NavAdmin Actif="admin/qarib" Rubrique="@Rubrique" />
+
+    <div class="admin-contenu">
+        @if (!Session.A("patients.consulter"))
+        {
+            <div class="titre-page"><div><h1>Ordonnances Qarib</h1></div></div>
+            <div class="erreur" role="alert">Le droit « Voir la file des ordonnances Tracodex Qarib » est nécessaire pour cet écran.</div>
+        }
+        else if (etat is null)
+        {
+            <div class="titre-page"><div><h1>Ordonnances Qarib</h1></div></div>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur <button type="button" class="lien-bouton" @onclick="ChargerAsync">Réessayer</button></div> }
+            else { <Chargement /> }
+        }
+        else
+        {
+            var (texteEtat, niveauEtat) = RegleQaribPoste.EtatOfficine(etat);
+            <div class="@(niveauEtat is null ? "info-bandeau compact" : "bandeau-attention") qarib-etat" role="status" aria-live="polite" data-zone="etat-qarib">
+                <strong>Ordonnances Qarib</strong> : @texteEtat
+                @if (etat.AJuger > 0) { <a class="lien" href="patients/qarib">@etat.AJuger à juger</a> }
+            </div>
+            @if (rubrique == "accord") { <QaribAccord Etat="etat" OnChange="ChargerAsync" /> }
+            else { <QaribReglage Etat="etat" Saisie="saisie" OnChange="ChargerAsync" /> }
+        }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "rubrique")] public string? Rubrique { get; set; }
+    private string rubrique => NavAdmin.RubriqueCourante("admin/qarib", Rubrique);
+
+    private EtatQaribDto? etat;
+    private string? erreur;
+    private readonly SaisieQarib saisie = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Session.A("patients.consulter")) await ChargerAsync();
+    }
+
+    private async Task ChargerAsync()
+    {
+        erreur = null;
+        var (e, m) = await Api.EtatQaribAsync();
+        if (e is null) { erreur = m; return; }
+        etat = e;
+    }
+}

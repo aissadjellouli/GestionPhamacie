@@ -1,0 +1,116 @@
+@inject ApiClient Api
+@inject HistoriqueNavigation Historique
+
+@* Tracodex Qarib › proposition d'officine pour compléter (lot E1, T6 et T7) : pour les produits que l'officine n'a pas, le pharmacien propose le
+   2e choix du patient (mis en avant) ou une officine de SES réseaux qui a signé la charte (nom, commune, wilaya « code · nom », distance).
+   Sans proposition dans le délai (15 min, réglable au central) le serveur central cascade lui-même. Le complément ne voit jamais la photo (T9).
+   Liste lue au serveur central par l'API locale : central absent ou injoignable = état dit en clair, jamais une panne. Tableau filtré et paginé. *@
+@if (chargement) { <Chargement Texte="Lecture des officines proposables au serveur central…" /> }
+else if (erreur is not null)
+{
+    <div class="bandeau-attention" role="note" data-champ="proposition_indisponible">@erreur
+        <button type="button" class="lien-bouton" @onclick="ChargerAsync">Réessayer</button></div>
+    <p class="detail">Sans proposition, le serveur central cherche lui-même l’officine qui complète (2e choix du patient, puis 3e choix, puis la plus proche).</p>
+}
+else if (donnees is not null)
+{
+    @if (message is not null) { <div class="succes" role="status">@message</div> }
+    @if (erreurPropose is not null) { <div class="erreur" role="alert">@erreurPropose</div> }
+    @if (donnees.Manquants.Count > 0)
+    {
+        <p class="detail qarib-manquants" data-champ="manquants">À compléter : @string.Join(" · ", donnees.Manquants.Select(m => $"{m.Quantite} × {m.Produit}"))</p>
+    }
+    <div class="filtres qarib-filtre-ligne">
+        <div class="champ"><label for="qp-filtre">Chercher une officine</label>
+            <input id="qp-filtre" type="search" placeholder="Nom ou commune" autocomplete="off" value="@filtre" @oninput="Filtrer" /></div>
+        @if (donnees.EcheanceProposition is { } e)
+        {
+            var (texte, niveau) = RegleQaribPoste.CompteARebours(e, DateTimeOffset.Now);
+            <span class="pastille @(niveau ?? "info")" role="timer" aria-label="Délai de proposition">Proposition : @texte</span>
+        }
+    </div>
+    @if (Filtrees.Count == 0)
+    {
+        <p class="detail" role="status">@(donnees.Officines.Count == 0 ? "Aucune officine de vos réseaux ne peut compléter pour l’instant : le serveur central cherchera à l’échéance." : "Aucune officine pour ce filtre.")</p>
+    }
+    else
+    {
+        <div class="tableau-cadre" data-hauteur-min="90">
+            <table class="tableau" style="min-width: 0">
+                <caption class="visuellement-cache">Officines qui peuvent compléter l’ordonnance</caption>
+                <thead><tr><th scope="col">Officine</th><th scope="col">Commune</th><th scope="col">Wilaya</th><th scope="col">Distance</th><th scope="col">Origine</th><th scope="col"><span class="visuellement-cache">Action</span></th></tr></thead>
+                <tbody>
+                    @foreach (var o in Page)
+                    {
+                        <tr @key="o.OfficineId" class="@(o.Origine == "choix_patient" ? "qarib-ligne-choix" : null)">
+                            <td><strong>@o.Nom</strong></td>
+                            <td>@o.Commune</td>
+                            <td>@o.WilayaCode.ToString("00") · @o.WilayaNom</td>
+                            <td>@(o.DistanceKm is { } d ? $"{d:0.#} km" : "—")</td>
+                            <td>@(o.Origine == "choix_patient" ? $"Choix n° {o.RangChoix} du patient" : "Mes réseaux")</td>
+                            <td><button type="button" class="btn @(o.Origine == "choix_patient" ? "btn-principal" : null)" disabled="@enCours" aria-label="@($"Proposer {o.Nom}")" @onclick="() => ProposerAsync(o)">Proposer</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <Pagination Total="Filtrees.Count" Numero="numero" Taille="taille" Libelle="Pages des officines proposables" OnChange="p => (numero, taille) = p" />
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public string DossierId { get; set; } = "";
+    /// <summary>Proposition faite : la page suit la file.</summary>
+    [Parameter] public EventCallback OnPropose { get; set; }
+
+    private PropositionsQaribDto? donnees;
+    private string? erreur, erreurPropose, message;
+    private string filtre = "";
+    private bool chargement = true, enCours;
+    private int numero = 1, taille = 5;
+    private string? charge;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (charge == DossierId) return;
+        charge = DossierId;
+        // « ← Retour » : le filtre et la page de la liste des officines sont retrouvés (une liste par ordonnance)
+        Historique.Suivre("patients/qarib/proposition", e => { e.Mettre("id", DossierId); e.Mettre("filtre", filtre); e.Mettre("page", numero); e.Mettre("taille", taille); });
+        if (Historique.Restaurer("patients/qarib/proposition") is { } h && h.Texte("id") == DossierId)
+            (filtre, numero, taille) = (h.Texte("filtre") ?? "", h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        await ChargerAsync();
+    }
+
+    private async Task ChargerAsync()
+    {
+        (chargement, erreur) = (true, null);
+        try
+        {
+            var (r, e) = await Api.OfficinesProposablesQaribAsync(DossierId);
+            (donnees, erreur) = (r, e is null && r is null ? RoutesQaribAbsentes.Message : e);
+        }
+        finally { chargement = false; }
+    }
+
+    private void Filtrer(ChangeEventArgs e) => (filtre, numero) = (e.Value?.ToString() ?? "", 1);
+
+    private List<OfficineProposableQaribDto> Filtrees => donnees is null ? [] : donnees.Officines
+        .Where(o => filtre.Length == 0 || o.Nom.Contains(filtre, StringComparison.OrdinalIgnoreCase) || o.Commune.Contains(filtre, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(o => o.Origine == "choix_patient" ? 0 : 1).ThenBy(o => o.DistanceKm ?? double.MaxValue).ToList();
+
+    private IEnumerable<OfficineProposableQaribDto> Page => Filtrees.Skip((Math.Max(numero, 1) - 1) * taille).Take(taille);
+
+    private async Task ProposerAsync(OfficineProposableQaribDto o)
+    {
+        (enCours, erreurPropose, message) = (true, null, null);
+        try
+        {
+            var e = await Api.ProposerOfficineQaribAsync(DossierId, o.OfficineId);
+            if (e is not null) { erreurPropose = e; return; }   // refus : la liste et le filtre restent
+            message = $"Complément proposé à {o.Nom} ({o.Commune}, {o.WilayaCode:00} · {o.WilayaNom}). Le patient est prévenu si ce n’est pas un de ses choix.";
+            await OnPropose.InvokeAsync();
+        }
+        finally { enCours = false; }
+    }
+
+}

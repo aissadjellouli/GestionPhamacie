@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Pharma.Architecture.Tests;
 
 /// <summary>
-/// Revue de la base (2026-11-23) : bascule sur le PC de secours, textes de restauration et numérotation de database/migration.
+/// Revue de la base (2026-11-23) : bascule sur le PC de secours, textes de restauration et numérotation de database/migration/officine.
 /// Contrôles de contenu des fichiers (pas de serveur nécessaire).
 /// </summary>
 public partial class RevueBaseScriptsTests
@@ -18,7 +18,7 @@ public partial class RevueBaseScriptsTests
         Assert.Contains("pharma.reglage_central=on", bascule);
         // Jamais le superutilisateur seul : SET ROLE pharma_app, puis pharma_proprietaire après 111b
         Assert.Contains("$\"SET ROLE {role}\"", bascule);
-        Assert.Contains("111b_roles_integrite.sql", bascule);
+        Assert.Contains("04_111b_roles_integrite.sql", bascule);
         Assert.Contains("roleProprietaire", bascule);
         var rejeu = bascule.Split('\n').Where(l => l.Contains("ScriptAsync(s.FullName")).ToList();
         Assert.Single(rejeu);
@@ -41,15 +41,15 @@ public partial class RevueBaseScriptsTests
     public void La_suite_numerotee_de_l_officine_est_sans_trou_ni_doublon_hors_numeros_non_attribues()
     {
         var nonAttribues = NumerosNonAttribues();
-        var fichiers = Directory.GetFiles(Path.Combine(ScriptsRejouablesTests.RacineDepot(), "database", "migration"), "*.sql").Select(Path.GetFileName).ToList();
+        var fichiers = Directory.GetFiles(Path.Combine(ScriptsRejouablesTests.RacineDepot(), "database", "migration", "officine"), "*.sql").Select(Path.GetFileName).ToList();
         var numeros = fichiers.Select(f => NumeroSeul().Match(f!)).Where(m => m.Success).Select(m => int.Parse(m.Groups[1].Value)).ToList();
         Assert.Empty(numeros.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key));
         Assert.Empty(numeros.Intersect(nonAttribues));   // un numéro listé « non attribué » ne doit pas avoir de script
         var manquants = Enumerable.Range(1, numeros.Max()).Except(numeros).Except(nonAttribues).ToList();
-        Assert.True(manquants.Count == 0, "Numéros manquants dans database/migration (ni script, ni numéro non attribué) : " + string.Join(", ", manquants));
+        Assert.True(manquants.Count == 0, "Numéros manquants dans database/migration/officine (ni script, ni numéro non attribué) : " + string.Join(", ", manquants));
         // Scripts à suffixe : seulement ceux documentés (docs/scripts-base-de-donnees.md, 3.1, 3.2, 3.9 et 3.10)
         var suffixes = fichiers.Where(f => SuffixeLettre().IsMatch(f!)).Select(f => f![..4]).Order().ToList();
-        Assert.Equal(["101b"], suffixes);   // 111b, 163b, 166b : database/init (scripts de mise en production, InitCompletMepTests)
+        Assert.Equal(["101b"], suffixes);   // 111b, 163b, 166b : database/init/officine (scripts de mise en production, InitCompletMepTests)
     }
 
     [Fact]

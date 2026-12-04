@@ -138,8 +138,8 @@ public sealed record ReponseFinChargementDto(int Numero, long Absentes, IReadOnl
 /// <summary>
 /// Familles de données nominatives réglables au serveur central (2026-11-16, docs/conception-synchronisation.md § 14). Une colonne
 /// d'une famille non autorisée ne quitte jamais l'officine (retirée à la constitution des lots, script 130) et le serveur central
-/// l'efface s'il la reçoit quand même (script central 004). Même liste dans database/migration/130 (sync_famille_colonne) et
-/// database/cloud/004 (cloud_famille_colonne) : test FamillesNominativesTests.
+/// l'efface s'il la reçoit quand même (script central 004). Même liste dans database/migration/officine/130 (sync_famille_colonne) et
+/// database/migration/cloud/004 (cloud_famille_colonne) : test FamillesNominativesTests.
 /// </summary>
 public static class FamillesNominativesSync
 {

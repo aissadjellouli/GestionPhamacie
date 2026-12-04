@@ -31,13 +31,13 @@ COPY src/Pharma.Infrastructure/Pharma.Infrastructure.csproj src/Pharma.Infrastru
 COPY src/Pharma.Api/Pharma.Api.csproj                       src/Pharma.Api/
 RUN dotnet restore src/Pharma.Api/Pharma.Api.csproj
 
-# Sources des seuls projets de l'API, puis scripts de la base livrés avec l'API (Pharma.Api.csproj : database/migration/*.sql)
+# Sources des seuls projets de l'API, puis scripts de la base livrés avec l'API (Pharma.Api.csproj : database/migration/officine/*.sql)
 COPY src/Pharma.Domain/         src/Pharma.Domain/
 COPY src/Pharma.Shared/         src/Pharma.Shared/
 COPY src/Pharma.Application/    src/Pharma.Application/
 COPY src/Pharma.Infrastructure/ src/Pharma.Infrastructure/
 COPY src/Pharma.Api/            src/Pharma.Api/
-COPY database/migration/        database/migration/
+COPY database/migration/officine/        database/migration/officine/
 
 # Réglages du poste de développement et HTTPS du PC serveur : jamais dans l'image (déjà exclus par .dockerignore, retirés ici par sûreté)
 RUN dotnet publish src/Pharma.Api/Pharma.Api.csproj -c Release -o /app/publish --no-restore -p:UseAppHost=false \

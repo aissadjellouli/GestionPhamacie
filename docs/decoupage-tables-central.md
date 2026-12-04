@@ -30,10 +30,10 @@
 
 | Fichier:ligne | Constat |
 |---|---|
-| `database/cloud/002_tables_miroir.sql` | **Généré** ; 109 tables miroir (comptées le 2026-11-29). Chaque table : `officine_id uuid NOT NULL`, clé primaire `(officine_id, clé locale)` (ex. `ligne_vente`, lignes 1380-1387), RLS `ENABLE` + `FORCE`, politique `cloisonnement` `officine_id = cloud_officine_courante()` (ligne 1413), `GRANT SELECT, INSERT, UPDATE, DELETE` à `pharma_cloud_api` (ligne 1414), inscription dans `cloud_table_miroir` (ligne 1415). |
+| `database/migration/cloud/002_tables_miroir.sql` | **Généré** ; 109 tables miroir (comptées le 2026-11-29). Chaque table : `officine_id uuid NOT NULL`, clé primaire `(officine_id, clé locale)` (ex. `ligne_vente`, lignes 1380-1387), RLS `ENABLE` + `FORCE`, politique `cloisonnement` `officine_id = cloud_officine_courante()` (ligne 1413), `GRANT SELECT, INSERT, UPDATE, DELETE` à `pharma_cloud_api` (ligne 1414), inscription dans `cloud_table_miroir` (ligne 1415). |
 | `src/Pharma.Cloud.Api/Schema/GenerateurMiroir.cs:123-169` | Le générateur écrit `CREATE TABLE IF NOT EXISTS` (ligne 149), les colonnes en `ADD COLUMN IF NOT EXISTS` (lignes 154-158), RLS, politique, droits (lignes 159-163). Aucun partitionnement. Test d'alignement `SchemaMiroirTests`. |
 | `GenerateurMiroir.cs:80-81` | Toute table envoyée a `officine_id`, jamais dans sa clé **locale** : la clé centrale `(officine_id, …)` contient donc toujours la colonne de partition (condition PostgreSQL pour une clé unique sur une table partitionnée). |
-| `database/cloud/001_base_centrale.sql:36-39` | `cloud_officine_courante()` est `STABLE` (lit `app.officine_id`). |
+| `database/migration/cloud/001_base_centrale.sql:36-39` | `cloud_officine_courante()` est `STABLE` (lit `app.officine_id`). |
 | `001_base_centrale.sql:328`, `020_restauration_officine_archive.sql:108-275`, `026_archive_sans_tables_recalculees.sql:42-207` | `cloud_appliquer_lot` écrit dans les tables miroir par `INSERT … ON CONFLICT (officine_id, clé) DO UPDATE` et, en cas de restauration, `RETURNING old/new` (PostgreSQL 18 exigé, `020:41-47`). Les deux formes sont acceptées sur une table partitionnée tant que la clé contient `officine_id` et que `officine_id` ne change pas. |
 | `conception-synchronisation.md:266-268` | Toutes les clés commencent par `officine_id` ; « aucune requête ne croise deux officines » ; répartition future sur plusieurs serveurs prévue par table d'aiguillage. |
 
@@ -60,7 +60,7 @@
 | `004_reglage_familles_envoyees.sql:377-421` | `cloud_purger_lots` : `DELETE` par officine des lots trop anciens, puis suppression des partitions **mensuelles** vides de plus de 6 ans (`DETACH` + `DROP`). |
 | `src/Pharma.Cloud.Api/ConsoleAdministration.cs:145-151` | `--partitions` : création des partitions mensuelles de `lot_recu`. |
 | `ConsoleAdministration.cs:333-354` | `--effacer-officine` : effacement des données d'une officine partie (`DepartOfficine.EffacerAsync`), par `DELETE … WHERE officine_id`. |
-| `scripts/mep/creer_base_centrale.ps1:96-101` | Les scripts `database\cloud\NNN_*.sql` sont pris **tous**, dans l'ordre, et la suite doit être **sans trou** : un numéro réservé et non livré bloque la création d'un central neuf. |
+| `database/init/cloud/00_creer_base_centrale.ps1:96-101` | Les scripts `database\migration\cloud\NNN_*.sql` sont pris **tous**, dans l'ordre, et la suite doit être **sans trou** : un numéro réservé et non livré bloque la création d'un central neuf. |
 
 ### 1.4 Point bloquant constaté : `TG_TABLE_NAME` dans le déclencheur d'intégrité
 
@@ -209,7 +209,7 @@ lancée seulement après validation écrite du titulaire.
 
 ### 4.2 Retour
 
-- Script `database/cloud/retour/0NN_decoupage_tables_central_retour.sql` : fonction `cloud_recoller_table(p_table)`, symétrique :
+- Script `database/migration/cloud/retour/0NN_decoupage_tables_central_retour.sql` : fonction `cloud_recoller_table(p_table)`, symétrique :
   nouvelle table **non** découpée, copie de la table découpée (donc **y compris les lignes reçues après le découpage**), même contrôle
   par officine, échange des noms. On ne revient **jamais** par simple renommage de `<table>_avant_decoupage` (on perdrait les lots
   reçus entre-temps).
@@ -219,7 +219,7 @@ lancée seulement après validation écrite du titulaire.
 
 1. Sauvegarde `pg_dump -Fc` de la base centrale (`sauvegardes-bd`, nom `*-avant-0NN-*`).
 2. Arrêt de l'API centrale et des écrans (les officines gardent leurs lots en file et renvoient ensuite, `EnvoiLots`).
-3. Script de découpage, `002` régénéré rejoué, tests SQL du central (`creer_base_centrale.ps1 -AvecTests` sur base neuve, tests du
+3. Script de découpage, `002` régénéré rejoué, tests SQL du central (`00_creer_base_centrale.ps1 -AvecTests` sur base neuve, tests du
    script sur la base migrée).
 4. Redémarrage ; contrôle : dépôt d'un lot réel, page d'état, vérification d'intégrité d'une officine.
 5. Après validation du titulaire : suppression des tables `*_avant_decoupage`.
@@ -236,11 +236,11 @@ réserver au tableau du RAF avant de commencer (la suite doit rester sans trou, 
 | Lot | Contenu | Fichiers | Dépend de | Terminé quand |
 |---|---|---|---|---|
 | **D0** Mesures et décisions | Volume par table : base d'officine de démonstration (`pharmacie_test`, nombre de lignes par table) et projection à 12 000 officines × N années ; réponses Q1 à Q6. | Aucun (requêtes en lecture) ; résultat noté dans ce document. | — | Liste des tables et modulo validés par le titulaire. |
-| **D1** Préalable | `cloud_integrite_ajout_seul` indépendante de `TG_TABLE_NAME` (argument du déclencheur ou `cloud_table_logique(TG_RELID)`), y compris l'insertion dans `cloud_ligne_divergente`. Aucun découpage encore. | Script central `0NN_declencheurs_nom_logique.sql` + `retour/` + `tests/` ; `database/cloud/README.md`. | — | Tests d'intégrité 012, 022, 023, 025 au vert ; rejeu double sans erreur. |
-| **D2** Découpage | `cloud_creer_partitions_officine`, `cloud_decouper_table`, `cloud_decouper_tables_listees`, `cloud_supprimer_tables_avant_decoupage`, `cloud_table_decoupee` ; script de retour `cloud_recoller_table`. | `database/cloud/0NN_decoupage_tables_central.sql`, `database/cloud/retour/0NN_…_retour.sql`, `database/cloud/tests/0NN_…_tests.sql`, `database/cloud/README.md` ; en-tête de `scripts/mep/creer_base_centrale.ps1` (« 001 au dernier (0NN à ce jour) »). | D1 | Tests SQL : contenu identique par officine avant/après et après retour ; RLS par la mère (B ne voit pas A) ; accès direct à une partition refusé à `pharma_cloud_api` ; `ON CONFLICT` et `RETURNING old/new` de `cloud_appliquer_lot` sur table découpée ; effacement d'une officine partie. |
-| **D3** Générateur | Liste des tables découpées dans `GenerateurMiroir` ; `PARTITION BY HASH` pour elles ; bloc final d'appel à `cloud_decouper_tables_listees` ; `002` régénéré. | `src/Pharma.Cloud.Api/Schema/GenerateurMiroir.cs`, `database/cloud/002_tables_miroir.sql` (régénéré), `tests/Pharma.Cloud.Tests/SchemaMiroirTests.cs` (+ test : liste du générateur = liste du script). | D2 (noms des fonctions) | Base neuve : tables listées créées découpées ; base existante : converties au rejeu ; `SchemaMiroirTests` au vert. |
+| **D1** Préalable | `cloud_integrite_ajout_seul` indépendante de `TG_TABLE_NAME` (argument du déclencheur ou `cloud_table_logique(TG_RELID)`), y compris l'insertion dans `cloud_ligne_divergente`. Aucun découpage encore. | Script central `0NN_declencheurs_nom_logique.sql` + `retour/` + `tests/` ; `database/migration/cloud/README.md`. | — | Tests d'intégrité 012, 022, 023, 025 au vert ; rejeu double sans erreur. |
+| **D2** Découpage | `cloud_creer_partitions_officine`, `cloud_decouper_table`, `cloud_decouper_tables_listees`, `cloud_supprimer_tables_avant_decoupage`, `cloud_table_decoupee` ; script de retour `cloud_recoller_table`. | `database/migration/cloud/0NN_decoupage_tables_central.sql`, `database/migration/cloud/retour/0NN_…_retour.sql`, `database/migration/cloud/tests/0NN_…_tests.sql`, `database/migration/cloud/README.md` ; en-tête de `database/init/cloud/00_creer_base_centrale.ps1` (« 001 au dernier (0NN à ce jour) »). | D1 | Tests SQL : contenu identique par officine avant/après et après retour ; RLS par la mère (B ne voit pas A) ; accès direct à une partition refusé à `pharma_cloud_api` ; `ON CONFLICT` et `RETURNING old/new` de `cloud_appliquer_lot` sur table découpée ; effacement d'une officine partie. |
+| **D3** Générateur | Liste des tables découpées dans `GenerateurMiroir` ; `PARTITION BY HASH` pour elles ; bloc final d'appel à `cloud_decouper_tables_listees` ; `002` régénéré. | `src/Pharma.Cloud.Api/Schema/GenerateurMiroir.cs`, `database/migration/cloud/002_tables_miroir.sql` (régénéré), `tests/Pharma.Cloud.Tests/SchemaMiroirTests.cs` (+ test : liste du générateur = liste du script). | D2 (noms des fonctions) | Base neuve : tables listées créées découpées ; base existante : converties au rejeu ; `SchemaMiroirTests` au vert. |
 | **D4** Essais de volume | Base jetable chargée (outil `tests/Pharma.Cloud.Charge` : 1 000 puis 5 000 officines) ; plans d'exécution (élagage) ; durée de la migration ; débit de dépôt avant/après (référence : conception § 12.4, 304 à 342 lots/s). | Aucun fichier du dépôt (base jetable, supprimée après). | D2, D3 | Élagage constaté sur les requêtes principales ; débit non dégradé au-delà d'un seuil à fixer (Q5) ; durée de migration notée. |
-| **D5** Documentation | Conception § 12.1, base centrale, mise en production (procédure § 4.3), règles métier, fonctionnalités, RAF. | `docs/conception-synchronisation.md`, `database/cloud/README.md`, `docs/mise-en-production.md`, `docs/manuel-mep.md`, `docs/regles-metier.md`, `docs/fonctionnalites.md`, `docs/reste-a-faire-synthese.md`. | D2, D3 | Procédure suivable sans lire le code. |
+| **D5** Documentation | Conception § 12.1, base centrale, mise en production (procédure § 4.3), règles métier, fonctionnalités, RAF. | `docs/conception-synchronisation.md`, `database/migration/cloud/README.md`, `docs/mise-en-production.md`, `docs/manuel-mep.md`, `docs/regles-metier.md`, `docs/fonctionnalites.md`, `docs/reste-a-faire-synthese.md`. | D2, D3 | Procédure suivable sans lire le code. |
 | **D6** Passage sur les bases | `pharmacie_cloud_dev` (sauvegarde avant), puis central réel avant la première officine. | Aucun. | D4, D5 ; validation du titulaire | Tables listées découpées ; tests au vert ; suppression des `*_avant_decoupage` sur validation. |
 
 **Parallélisme** : D0 et D1 en parallèle ; D2 après D1 ; D3 peut commencer en même temps que D2 dès que les noms de fonctions sont fixés ;
@@ -257,7 +257,7 @@ D4 après D2 et D3 ; D5 en parallèle de D4.
 | Taille doublée pendant la conservation des `*_avant_decoupage` | Suppression rapide après validation ; contrôle de la place disque avant (`pg_total_relation_size`). |
 | Requêtes d'administration sans filtre d'officine : planification sur toutes les partitions | Ces fonctions bouclent déjà par officine (`cloud_purger_lots`, `cloud_effacer_famille`) ; à surveiller au lot D4. |
 | Modulo trop petit à long terme | Passage partition par partition de 32 à 64 sans arrêt global (§ 2.1). |
-| Numéro de script réservé puis abandonné | Bloque `creer_base_centrale.ps1` (suite sans trou) : réserver juste avant de commencer. |
+| Numéro de script réservé puis abandonné | Bloque `00_creer_base_centrale.ps1` (suite sans trou) : réserver juste avant de commencer. |
 
 ## 7. Questions au titulaire
 

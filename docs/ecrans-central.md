@@ -14,7 +14,7 @@
 > (script central 040 ; un utilisateur actif n'est jamais déconnecté) : § 3 decies.
 
 Documents liés : [conception-synchronisation.md](conception-synchronisation.md) § 1, § 6, § 6.1, § 6.2 et § 32 ;
-[securite-et-droits.md](securite-et-droits.md) ; [charte-graphique.md](charte-graphique.md) ; [database/cloud/README.md](../database/cloud/README.md) ;
+[securite-et-droits.md](securite-et-droits.md) ; [charte-graphique.md](charte-graphique.md) ; [database/migration/cloud/README.md](../database/migration/cloud/README.md) ;
 [poste-de-developpement.md](poste-de-developpement.md).
 
 ## 1. Ce qui existe
@@ -38,7 +38,7 @@ Documents liés : [conception-synchronisation.md](conception-synchronisation.md)
 | Route `POST /api/v1/rattachement` (S7.2b) | API centrale (`Pharma.Cloud.Api`, mTLS) | Code de rattachement de l'officine du certificat, montré une fois |
 | Rubrique « Accès à distance » (S7.2b) | poste, Administration › Synchronisation | Le titulaire génère le code (mot de passe ressaisi) |
 | Commandes de la console du central | `Pharma.Cloud.Api.exe` | `--creer-compte-editeur`, `--creer-compte-titulaire` (S7.2a), `--code-rattachement` (S7.2a), `--comptes-distants`, `--desactiver-compte`, `--deverrouiller-compte`, `--envoi-codes` (compte e-mail des codes réglé sur le serveur, 2026-11-21), `--contact-compte` (e-mail / téléphone d'un compte changé sur le serveur, 2026-11-21) |
-| Tests | `tests/Pharma.Cloud.Web.Tests`, `tests/Pharma.Cloud.Tests/ComptesDistantsConsoleTests.cs`, `…/EnvoiCodesReglageTests.cs`, `database/cloud/tests/030_…` à `037_…` | Voir § 7 |
+| Tests | `tests/Pharma.Cloud.Web.Tests`, `tests/Pharma.Cloud.Tests/ComptesDistantsConsoleTests.cs`, `…/EnvoiCodesReglageTests.cs`, `database/migration/cloud/tests/030_…` à `037_…` | Voir § 7 |
 
 ## 2. Rôles
 
@@ -669,7 +669,7 @@ par action (« garde », « editeur »).
   `garde_responsable_retire`, `garde_import_depose`, `garde_import_publie`, `garde_import_rejete`.
 - **Non mesuré** : 0 px à 1 366 × 768 et 1 536 × 890, clair et sombre, des écrans ci-dessus ; essai de bout en bout poste ↔ central ; vrai fichier officiel.
 - — `src/Pharma.Cloud.Web/Composants/Pages/Gardes.razor`, `src/Pharma.Cloud.Web/Composants/Pages/GardesOfficine.razor`, `src/Pharma.Cloud.Web/Points/ActionsGardes.cs`, `src/Pharma.Cloud.Web/Donnees/ImportGardesCsv.cs`,
-  `src/Pharma.Cloud.Web/Donnees/HeureAlger.cs`, `database/cloud/063_pharmacies_de_garde.sql`, `database/cloud/064_gardes_import_liste_officielle.sql`
+  `src/Pharma.Cloud.Web/Donnees/HeureAlger.cs`, `database/migration/cloud/063_pharmacies_de_garde.sql`, `database/migration/cloud/064_gardes_import_liste_officielle.sql`
 
 ## 3 unvicies. Tracodex Qarib, écrans de l'éditeur, lot C3 (réalisé en local le 2026-12-01, scripts centraux 080 et 083)
 
@@ -694,7 +694,7 @@ par action (« garde », « editeur »).
 - **Mesures du 2026-12-01** (copie jetable de la base de développement avec exclusions, jours fériés, envois et clés d'essai) : 0 px de défilement de la page et 0 px horizontal, **clair et sombre, 1 536 × 890 et 1 366 × 768**, sur les huit écrans, fenêtres ouvertes et refus compris ; seul le cadre du tableau peut défiler. Captures regardées : `C:\MesAtlassian\essai-v28-captures\2026-12-01-vitrine-c3\`. Outils : `C:\MesAtlassian\demo-tracodex\outils\capture-vitrine-c3.mjs`, `essai-vitrine-c3.mjs`, `central-c3.ps1`.
 - **Essai avec une officine réellement publiée (lot M, 2026-12-01, copie jetable de la base centrale)** : la liste des officines montre « Publiée » avec l'identifiant public après l'accord du titulaire donné au poste ; **Exclure** (motif, code de confirmation) : l'officine quitte l'annuaire de la vitrine environ 2 min 19 s plus tard et le poste lit le motif « exclue » ; **Lever l'exclusion** : de retour 4 min 33 s plus tard ; l'écran **Envois** montre le dernier instantané appliqué, le dernier essai refusé par la vitrine (409 `numero_ancien` après une restauration simulée de la base centrale) et le journal ; l'écran **Clés publiques** montre la clé principale et la clé de secours enregistrées. Détail : [recette-vitrine.md](recette-vitrine.md). Le refus se lit dans la phrase « Dernier essai » en tête de l'écran ; l'envoi refusé (n° 4) est aussi une ligne du journal.
 - **À VÉRIFIER** : relecture du texte de la charte (version 1 provisoire, avis du juriste) ; publication d'une nouvelle version de la charte à l'écran.
-- — `src/Pharma.Cloud.Web/Composants/Pages/Vitrine*.razor`, `src/Pharma.Cloud.Web/Points/ActionsVitrine.cs`, `src/Pharma.Cloud.Web/Donnees/VitrineLibelles.cs`, `database/cloud/083_vitrine_ecrans_exclusions_cles.sql`, `tests/Pharma.Cloud.Web.Tests/VitrineEcransTests.cs`
+- — `src/Pharma.Cloud.Web/Composants/Pages/Vitrine*.razor`, `src/Pharma.Cloud.Web/Points/ActionsVitrine.cs`, `src/Pharma.Cloud.Web/Donnees/VitrineLibelles.cs`, `database/migration/cloud/083_vitrine_ecrans_exclusions_cles.sql`, `tests/Pharma.Cloud.Web.Tests/VitrineEcransTests.cs`
 
 ## 4. Actions de l'éditeur
 
@@ -764,8 +764,8 @@ Le **code d'activation** est tiré par les écrans (`CodeActivationSync`, comme 
 1. Passer les scripts centraux **030** puis **031** sur `pharmacie_cloud_dev` (propriétaire `pharma_app`, après relecture) :
    ```powershell
    $env:PGCLIENTENCODING = "UTF8"
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U pharma_app -h localhost -d pharmacie_cloud_dev -v ON_ERROR_STOP=1 -f database\cloud\030_comptes_distants.sql
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U pharma_app -h localhost -d pharmacie_cloud_dev -v ON_ERROR_STOP=1 -f database\cloud\031_ecrans_editeur.sql
+   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U pharma_app -h localhost -d pharmacie_cloud_dev -v ON_ERROR_STOP=1 -f database\migration\cloud\030_comptes_distants.sql
+   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U pharma_app -h localhost -d pharmacie_cloud_dev -v ON_ERROR_STOP=1 -f database\migration\cloud\031_ecrans_editeur.sql
    ```
 2. `.\scripts\dev\preparer_central_vs.ps1 -Preparer -WhatIf`, puis `-Preparer` : rôle `pharma_cloud_ecrans_dev_vs`, variable d'utilisateur
    `PHARMA_CLOUD_ECRANS_CONNEXION`, dossier `%LOCALAPPDATA%\PharmaOfficine\central-dev\codes`, compte **`editeur.dev`** (mot de passe provisoire
@@ -781,7 +781,7 @@ Le **code d'activation** est tiré par les écrans (`CodeActivationSync`, comme 
 
 1. Passer le script central **032** sur `pharmacie_cloud_dev` (après 030 et 031, propriétaire `pharma_app`, après relecture) :
    ```powershell
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U pharma_app -h localhost -d pharmacie_cloud_dev -v ON_ERROR_STOP=1 -f database\cloud\032_ecrans_titulaire.sql
+   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U pharma_app -h localhost -d pharmacie_cloud_dev -v ON_ERROR_STOP=1 -f database\migration\cloud\032_ecrans_titulaire.sql
    ```
 2. `.\scripts\dev\preparer_central_vs.ps1 -Preparer` crée le compte **`titulaire.dev`** s'il manque (mot de passe provisoire affiché
    **une fois**) ; sans 032 : avertissement, rien n'est fait pour lui. L'outil est recompilé d'office (source des comptes plus récente).
@@ -819,7 +819,7 @@ Passer du mode fichier au Gmail en local : [poste-de-developpement.md](poste-de-
 
 ## 7. Tests
 
-- SQL (transaction annulée) : `database/cloud/tests/030_comptes_distants_tests.sql`, `031_ecrans_editeur_tests.sql` ; `032_…` à `036_…` : voir S7.2a à S7.5 ci-dessous.
+- SQL (transaction annulée) : `database/migration/cloud/tests/030_comptes_distants_tests.sql`, `031_ecrans_editeur_tests.sql` ; `032_…` à `036_…` : voir S7.2a à S7.5 ci-dessous.
 - `tests/Pharma.Cloud.Web.Tests` : réglages (adresse non locale refusée, mode fichier refusé hors développement, SMS, clé de l'autorité),
   second facteur, contrôle d'accès, mots de passe ; architecture (aucun style en ligne, aucune route de l'API des officines, jamais la clé de
   l'autorité, aucun script Blazor ni interactivité, anti-falsification sur chaque formulaire, lecture par `cloud_ecran_*` seulement) ;
@@ -828,22 +828,22 @@ Passer du mode fichier au Gmail en local : [poste-de-developpement.md](poste-de-
   rubriques, création d'une officine et code affiché une seule fois, déconnexion, chaîne du journal intacte.
 - `tests/Pharma.Cloud.Tests/ComptesDistantsConsoleTests.cs` : commandes de la console (dont `--creer-compte-titulaire` et `--code-rattachement` :
   `--auteur` obligatoire, empreinte seule en base, refus pour un éditeur ou une officine inconnue), puis les tests SQL 030 à 032 sur la même base jetable.
-- **S7.2a** : `database/cloud/tests/032_ecrans_titulaire_tests.sql` ; `tests/Pharma.Cloud.Web.Tests/TitulaireEcransTests.cs` (dépôt : deux
+- **S7.2a** : `database/migration/cloud/tests/032_ecrans_titulaire_tests.sql` ; `tests/Pharma.Cloud.Web.Tests/TitulaireEcransTests.cs` (dépôt : deux
   titulaires, deux officines, non-fuite, rattachement, agrégats exacts, « non disponible », rôles croisés refusés par la base ; **bout en bout
   HTTPS** : connexion du titulaire, rattachement, tableau de bord, journal, officine d'un autre compte refusée, écrans de l'éditeur refusés au
   titulaire et écrans du titulaire refusés à l'éditeur) ; `ReglesEcransTests` (aiguillage par rôle, code de rattachement, « non disponible »).
-- **S7.2b** : `database/cloud/tests/033_code_rattachement_poste_tests.sql` (officine du certificat seulement, réponse neutre, limite,
+- **S7.2b** : `database/migration/cloud/tests/033_code_rattachement_poste_tests.sql` (officine du certificat seulement, réponse neutre, limite,
   mêmes règles que la console, code utilisable par `/rattacher`, acteur « poste ») ; `tests/Pharma.Cloud.Tests/RattachementPosteTests.cs`
   (rôle `pharma_cloud_api` sur base jetable, réponses neutres, route authentifiée comme l'échange) ; `tests/Pharma.Application.Tests/AccesDistantTests.cs`
   (titulaire seulement, mot de passe requis, synchronisation non activée, refus neutre et limite, code jamais journalisé) ;
   `tests/Pharma.Architecture.Tests/AccesDistantEcranTests.cs` (écran, route locale, démonstration).
-- **S7.3** : `database/cloud/tests/034_titulaire_multi_officines_ordres_tests.sql` (A rattaché à O1 et O2, B à O2 : non-fuite, droit `ordres`
+- **S7.3** : `database/migration/cloud/tests/034_titulaire_multi_officines_ordres_tests.sql` (A rattaché à O1 et O2, B à O2 : non-fuite, droit `ordres`
   par le poste seulement, ordre refusé sans droit / hors liste / déjà en cours / code faux, ordre expiré, retrait immédiat et ordres annulés) ;
   `tests/Pharma.Cloud.Tests/AccesDistantsPosteTests.cs` (rôle `pharma_cloud_api`, autre certificat refusé) ; `TitulaireEcransTests` (bout en
   bout : vue d'ensemble, ordres refusés sans droit, code, ordre envoyé, hors liste, autre officine) ; `ReglesEcransTests` (aiguillage, total
   partiel) ; `tests/Pharma.Application.Tests/OrdresCentrauxTests.cs` et `AccesDistantTests.cs` ; `AccesDistantEcranTests`.
 
-- **S7.4** : `database/cloud/tests/035_reglages_communs_titulaire_tests.sql` (liste fermée et bornes dans la fonction et la table,
+- **S7.4** : `database/migration/cloud/tests/035_reglages_communs_titulaire_tests.sql` (liste fermée et bornes dans la fonction et la table,
   console refusée ; non-fuite : B n'envoie pas vers O1 et ne voit pas les envois de A ; refus sans droit `ordres` sur une officine, rien
   de créé ; hors liste, hors bornes, incohérent, code faux ; rejeu refusé ; accepté / refusé remontés ; expiration) ; `ReglesEcransTests`
   (accès, liste de l'écran = liste de la base, saisie) ; `TitulaireEcransTests` (bout en bout HTTPS : page, hors liste, hors bornes,
@@ -851,7 +851,7 @@ Passer du mode fichier au Gmail en local : [poste-de-developpement.md](poste-de-
   acceptation, mot de passe faux, hors liste et hors bornes refusés à la réception, table fixée par le central, rouge combiné, refus,
   expiration, rejeu) ; `tests/Pharma.Domain.Tests/ReglagesCommunsTests.cs`.
 
-- **S7.5** : `database/cloud/tests/036_lignes_absentes_ecrans_tests.sql` (droits, index, causes, résumé, ligne reçue de nouveau,
+- **S7.5** : `database/migration/cloud/tests/036_lignes_absentes_ecrans_tests.sql` (droits, index, causes, résumé, ligne reçue de nouveau,
   aucune valeur de ligne, non-fuite : B ne voit jamais O1, « non disponible », rôles croisés, journal) ; `ReglesEcransTests` (rubrique,
   libellés, causes de l'écran = causes de la base, aucune « purge », vue d'ensemble rapprochée) ; `TitulaireEcransTests` (dépôt : 1 ligne
   absente, non disponible, non-fuite, rôles croisés ; bout en bout : tuile et colonne) ; `BoutEnBoutEcransTests` (rubrique « Lignes
@@ -873,18 +873,18 @@ Passer du mode fichier au Gmail en local : [poste-de-developpement.md](poste-de-
   bornes refusé, envoyé avec le code ; B refusé sur O1 ; retrait avec confirmation, accès coupé, message annulé) ;
   `tests/Pharma.Domain.Tests/MessagePostesTests.cs` ; poste : `OrdresCentrauxTests` (message appliqué tout de suite, hors bornes et
   échu refusés), `MessageCentralTests` (plus récent valable, jamais un échu, fermeture par le titulaire seul, pastille pour tous,
-  regroupement « À traiter ») ; `database/tests/160_message_central_postes_tests.sql` ; rejeu 001 → 038 (`RejeuScriptsCentrauxTests`).
+  regroupement « À traiter ») ; `database/migration/officine/tests/160_message_central_postes_tests.sql` ; rejeu 001 → 038 (`RejeuScriptsCentrauxTests`).
 - **Tuiles navigables** : `TuilesEcransTests` (chaque tuile, pour chaque jeu de droits et chaque cause, mène à une route `@page`
   réelle permise à son rôle et refusée à l'autre par `ControleAcces` ; ordres seulement avec le droit « ordres » ; cause → rubrique ;
   ancre du tableau avec la page gardée ; toutes les `<TuileTableau>` des écrans ont un `Lien` ; rendu HTML lien + infobulle ou bloc).
-- **Pharmacies de garde (scripts 063 et 064)** : `database/cloud/tests/063_pharmacies_de_garde_tests.sql` et `064_gardes_import_liste_officielle_tests.sql` (droits, désignation, zones couvertes,
+- **Pharmacies de garde (scripts 063 et 064)** : `database/migration/cloud/tests/063_pharmacies_de_garde_tests.sql` et `064_gardes_import_liste_officielle_tests.sql` (droits, désignation, zones couvertes,
   contrôles avant le code, ajout, retrait, confirmation, lecture du poste, import ligne par ligne, publication et rejet) ; `tests/Pharma.Cloud.Web.Tests/GardesEcransTests.cs` (listes fermées d'accès, lecture
   du CSV, messages de chaque statut, codes par action, formulaires protégés, heure d'Algérie, fil d'Ariane) ; `tests/Pharma.Application.Tests/GardesTests.cs` ; `tests/Pharma.Architecture.Tests/GardesPosteTests.cs`.
 
 ## 8. Reste à faire
 
 - **Reste S7.2 / S7.3 (script 038, local 160)** : scripts **à passer** (central 038 sur la base centrale de développement, local 160 sur
-  les bases de l'officine, après relecture et sauvegarde ; `schema.sql` déjà à jour) ; écrans **à mesurer** (1 366 × 768 et 1 536 × 890,
+  les bases de l'officine, après relecture et sauvegarde ; `01_schema.sql` déjà à jour) ; écrans **à mesurer** (1 366 × 768 et 1 536 × 890,
   clair et sombre) : `/comptes?compte=…&action=mot-de-passe` (avec et sans message, son propre compte), `/comptes/mot-de-passe-affiche`,
   `/mes-officines/{officine}/retirer`, `/mes-officines/{officine}/ordres` (deux panneaux côte à côte et le tableau : défilement à
   surveiller) ; au poste, la barre d'état avec la pastille « Message » (seule, regroupée dans « À traiter », 7 grises) et sa fenêtre

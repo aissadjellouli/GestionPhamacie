@@ -49,7 +49,7 @@ public sealed record SortiePg(int Code, IReadOnlyList<string> Valeurs, IReadOnly
 /// </summary>
 public sealed class OutilsPostgres(ContexteOutil contexte)
 {
-    /// <summary>Numéros de database\migration jamais attribués (docs/base-de-donnees.md, « Numérotation »).</summary>
+    /// <summary>Numéros de database\migration\officine jamais attribués (docs/base-de-donnees.md, « Numérotation »).</summary>
     public static readonly int[] NumerosNonAttribues = [113, 119];
 
     private readonly Dictionary<string, string> _motsDePasse = new(StringComparer.Ordinal);
@@ -184,7 +184,7 @@ public sealed class OutilsPostgres(ContexteOutil contexte)
         if (!File.Exists(fichier)) throw new ExceptionOutil($"Fichier d'init introuvable : {fichier}");
         var debut = string.Join("\n", File.ReadLines(fichier).Take(80));
         if (!Regex.IsMatch(debut, "001 à " + Regex.Escape(dernier) + @"\b"))
-            throw new ExceptionOutil($"L'en-tête de {Path.GetFileName(fichier)} ne cite pas « 001 à {dernier} » : l'init est en retard sur les scripts de database\\migration. Rien n'a été fait. Voir le développeur.");
+            throw new ExceptionOutil($"L'en-tête de {Path.GetFileName(fichier)} ne cite pas « 001 à {dernier} » : l'init est en retard sur les scripts de database\\migration\\officine. Rien n'a été fait. Voir le développeur.");
     }
 
     /// <summary>Enveloppe des commandes de base : durée, message d'échec, code de retour 0 ou 1 (comme Invoke-Principal).</summary>

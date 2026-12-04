@@ -1833,3 +1833,48 @@ div.vitrine-plage { display: flex; }
 
 /* Attente du serveur au lancement (2026-12-02) : chargeur de la page de connexion centré, comme son lien « Ouvrir sans attendre » */
 .connexion > .chargement { align-self: center; }
+
+/* ---- Ordonnances Qarib (lots E1 et E3) : file, jugement, désignation, compléments, activation, réglage. Jetons de la charte seulement. ---- */
+.qarib-mini { height: 36px; min-width: 36px; padding: 0 10px; font-size: 14px; }
+.qarib-zoom { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+.qarib-photo-barre { align-items: center; gap: 6px 8px; }
+.qarib-jugement { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
+.qarib-jugement > .panneau { gap: 10px; padding: 14px 16px; min-width: 0; }
+.qarib-jugement h2 { margin: 0; }
+.qarib-image-cadre { position: relative; background: var(--surface-2); border: 1px solid var(--bordure); border-radius: 12px; padding: 0; overflow: auto; user-select: none; }
+.qarib-image-zone { position: relative; min-width: 100%; }
+.qarib-image { display: block; width: 100%; height: auto; transform-origin: top left; pointer-events: none; }
+.qarib-rot-90 { transform: rotate(90deg) translateY(-100%); }
+.qarib-rot-180 { transform: rotate(180deg) translate(-100%, -100%); }
+.qarib-rot-270 { transform: rotate(270deg) translateX(-100%); }
+.qarib-filigrane { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(2, 1fr); align-content: space-around; justify-items: center; pointer-events: none; overflow: hidden; }
+.qarib-filigrane span { transform: rotate(-24deg); font-size: 15px; font-weight: 600; color: var(--texte-2); opacity: 0.28; white-space: nowrap; }
+.qarib-lignes-saisie { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.qarib-lignes-saisie .tableau th, .qarib-lignes-saisie .tableau td { padding: 6px 10px; }
+.qarib-qte { width: 64px; height: 36px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.qarib-prix { width: 88px; height: 36px; padding: 0 6px; text-align: right; font-variant-numeric: tabular-nums; }
+.qarib-ligne-sensible { background: var(--alerte-fond); }
+.qarib-ligne-choix { background: var(--accent-clair); }
+.qarib-vide, .qarib-resume { margin: 0; }
+.qarib-filtre-ligne { align-items: flex-end; gap: 8px 16px; }
+.qarib-filtre-etat { gap: 8px; }
+.qarib-manquants { margin: 0; }
+.qarib-numero { font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: 0.04em; }
+.qarib-action { text-align: right; white-space: nowrap; }
+.qarib-complements { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.qarib-complements-liste { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.qarib-complement-detail { gap: 10px; padding: 14px 16px; min-width: 0; }
+.qarib-activation { display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
+.qarib-champ-qr { max-width: 420px; }
+.qarib-activation-carte { gap: 10px; padding: 14px 16px; }
+.qarib-activation-identite { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; font-size: 18px; }
+.qarib-quatre { font-variant-numeric: tabular-nums; letter-spacing: 0.08em; font-size: 22px; }
+.qarib-colonnes { align-items: stretch; gap: 12px; }
+.qarib-colonnes > .panneau { flex: 1 1 360px; min-width: 0; gap: 8px; padding: 14px 16px; }
+.qarib-colonnes .ligne-champs { gap: 12px; }
+.qarib-mdp { flex: 0 1 280px; }
+.qarib-cle-id { font-variant-numeric: tabular-nums; }
+.qarib-etat { line-height: 1.4; }
+.qarib-etat .lien { margin-left: 8px; font-weight: 600; }
+@media (max-width: 1100px) { .qarib-jugement, .qarib-complements { grid-template-columns: minmax(0, 1fr); } }
+a.btn[href^="patients/qarib"] { text-decoration: none; }

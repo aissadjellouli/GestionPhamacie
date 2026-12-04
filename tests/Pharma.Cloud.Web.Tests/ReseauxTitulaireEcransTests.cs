@@ -40,7 +40,7 @@ public class ReseauxTitulaireEcransTests
     {
         var depot = Fichier("src", "Pharma.Cloud.Web", "Donnees", "DepotEcrans.cs");
         Assert.Contains("cloud_ecran_titulaire_reseaux_resume($1)", depot);
-        var sql = Fichier("database", "cloud", "056_resume_reseaux_titulaire.sql");
+        var sql = Fichier("database", "migration", "cloud", "056_resume_reseaux_titulaire.sql");
         Assert.Contains("('reseaux' = ANY (x.droits)) AS o_acces", sql);
         Assert.DoesNotContain("'ordres' = ANY", sql);
         Assert.Contains("cloud_ecran_titulaire(p_empreinte_jeton)", sql);

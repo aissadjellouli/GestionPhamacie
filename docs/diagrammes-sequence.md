@@ -34,10 +34,10 @@ flowchart LR
 | --- | --- | --- |
 | Poste | Écrans du comptoir et du back-office ; ne touche jamais la base | `src/Pharma.Desktop` |
 | API de l'officine | Cas d'usage, droits, tâches de fond (dont la synchronisation) | `src/Pharma.Api`, `Pharma.Application`, `Pharma.Infrastructure` |
-| Base de l'officine | Seule source de vérité de l'officine ; file de synchronisation | `database/migration`, `database/init` |
+| Base de l'officine | Seule source de vérité de l'officine ; file de synchronisation | `database/migration/officine`, `database/init/officine` |
 | API centrale | Reçoit les lots, renvoie les accusés et la voie descendante | `src/Pharma.Cloud.Api` (`PointsEntree.cs`) |
 | Écrans du central | Éditeur : officines, comptes, envoi des codes ; titulaire : tableau de bord, ordres | `src/Pharma.Cloud.Web` |
-| Base centrale | Lots bruts, tables miroir cloisonnées par officine (RLS), files descendantes | `database/cloud` |
+| Base centrale | Lots bruts, tables miroir cloisonnées par officine (RLS), files descendantes | `database/migration/cloud` |
 
 **Tâches de fond de l'API de l'officine** liées à la synchronisation : `EnvoiSynchronisation` (passages), `SurveillanceSynchronisation`
 (alertes : échéance du certificat, retard), `PurgeSynchronisation` (lots accusés au-delà du délai de conservation).

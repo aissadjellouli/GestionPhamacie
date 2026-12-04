@@ -25,7 +25,7 @@ public class VitrineEcransTests
 
     private static string Racine(params string[] chemin) => Path.Combine([Depot.Racine(), .. chemin]);
     private static string Page(string nom) => File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Composants", "Pages", nom + ".razor"));
-    private static string Sql(string script) => File.ReadAllText(Racine("database", "cloud", script));
+    private static string Sql(string script) => File.ReadAllText(Racine("database", "migration", "cloud", script));
 
     // ------------------------------------------------------------------ accès : éditeur seulement
 
@@ -371,8 +371,8 @@ public class VitrineEcransTests
         Assert.DoesNotMatch(@"\b(INSERT|UPDATE|DELETE)\b", Regex.Replace(sql, @"--[^\n]*", ""));
         Assert.Contains("REVOKE ALL ON FUNCTION cloud_ecran_vitrine_exclusions(text, text, int, int), cloud_ecran_vitrine_cles(text) FROM PUBLIC;", sql);
         Assert.Contains("SECURITY DEFINER SET search_path = public, pg_temp", sql);
-        Assert.True(File.Exists(Racine("database", "cloud", "retour", "083_vitrine_ecrans_exclusions_cles_retour.sql")));
-        Assert.True(File.Exists(Racine("database", "cloud", "tests", "083_vitrine_ecrans_exclusions_cles_tests.sql")));
+        Assert.True(File.Exists(Racine("database", "migration", "cloud", "retour", "083_vitrine_ecrans_exclusions_cles_retour.sql")));
+        Assert.True(File.Exists(Racine("database", "migration", "cloud", "tests", "083_vitrine_ecrans_exclusions_cles_tests.sql")));
         // Le script ne touche pas à la clé privée : jamais en base
         Assert.DoesNotContain("cle_privee", Regex.Replace(sql, @"--[^\n]*", "").ToLowerInvariant());
     }
@@ -390,8 +390,8 @@ public class VitrineEcransTests
         Assert.Contains("CASE WHEN v_reg.active AND v_motif = 'ok' THEN v_id END", sql);
         // Contrôles de forme avant le code de confirmation
         Assert.True(sql.IndexOf("'inchange'", StringComparison.Ordinal) < sql.IndexOf("cloud_ecran_controler_code", StringComparison.Ordinal));
-        Assert.True(File.Exists(Racine("database", "cloud", "retour", "084_vitrine_diffusion_retour.sql")));
-        Assert.True(File.Exists(Racine("database", "cloud", "tests", "084_vitrine_diffusion_tests.sql")));
+        Assert.True(File.Exists(Racine("database", "migration", "cloud", "retour", "084_vitrine_diffusion_retour.sql")));
+        Assert.True(File.Exists(Racine("database", "migration", "cloud", "tests", "084_vitrine_diffusion_tests.sql")));
     }
 
     [Fact]
@@ -412,8 +412,8 @@ public class VitrineEcransTests
         Assert.True(regler.IndexOf("'inchange'", StringComparison.Ordinal) < regler.IndexOf("cloud_ecran_controler_code", StringComparison.Ordinal));
         // Valeurs jamais écrites au journal : seulement un nombre de champs
         Assert.Contains("champs renseignés sur 14", code);
-        Assert.True(File.Exists(Racine("database", "cloud", "retour", "085_vitrine_mentions_retour.sql")));
-        Assert.True(File.Exists(Racine("database", "cloud", "tests", "085_vitrine_mentions_tests.sql")));
+        Assert.True(File.Exists(Racine("database", "migration", "cloud", "retour", "085_vitrine_mentions_retour.sql")));
+        Assert.True(File.Exists(Racine("database", "migration", "cloud", "tests", "085_vitrine_mentions_tests.sql")));
     }
 
     [Fact]

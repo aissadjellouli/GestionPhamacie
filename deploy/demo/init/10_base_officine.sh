@@ -10,7 +10,7 @@
 # ne chargeait alors rien) :
 #   1. rôle applicatif pharma_app (LOGIN CREATEDB) ;
 #   2. base OWNER pharma_app, UTF8, template0 (propriétaire : il crée pg_trgm et pgcrypto) ;
-#   3. toutes les migrations database/migration/NNN_*.sql, dans l'ordre des numéros (les scripts « b », 101b et 111b,
+#   3. toutes les migrations database/migration/officine/NNN_*.sql, dans l'ordre des numéros (les scripts « b », 101b et 111b,
 #      sont exclus comme en développement : ils se lancent à part, sur décision) ;
 #   4. toutes les données FICTIVES database/data/*.sql, par ordre de nom (905, le grand jeu de test, ne fait rien tant que
 #      la nomenclature nationale n'est pas importée : étape 2) ;
@@ -58,8 +58,8 @@ lire_secret() {
 
 # Migrations : NNN_*.sql seulement (les scripts « b » sont exclus), triées par numéro
 # Numéros toujours sur trois chiffres : l'ordre alphabétique est l'ordre des numéros
-mapfile -t MIGRATIONS < <(find "$SCRIPTS/migration" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9]{3}_[^/]*[.]sql' | sort)
-(( ${#MIGRATIONS[@]} > 0 )) || erreur "aucune migration dans $SCRIPTS/migration (montage ../../database dans docker-compose.yml)"
+mapfile -t MIGRATIONS < <(find "$SCRIPTS/migration/officine" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9]{3}_[^/]*[.]sql' | sort)
+(( ${#MIGRATIONS[@]} > 0 )) || erreur "aucune migration dans $SCRIPTS/migration/officine (montage ../../database dans docker-compose.yml)"
 # Un numéro en double arrêterait tout plutôt que de passer deux scripts dans un ordre incertain
 doublons="$(for m in "${MIGRATIONS[@]}"; do basename "$m" | cut -c1-3; done | sort | uniq -d)"
 [[ -z "$doublons" ]] || erreur "numéros de migration en double : $doublons"

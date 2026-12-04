@@ -11,7 +11,7 @@ namespace Pharma.Cloud.Tests;
 /// </summary>
 public class EnvoiCodesReglageTests
 {
-    private static string Script => Path.Combine(Depot.Racine(), "database", "cloud", "037_envoi_codes_reglage.sql");
+    private static string Script => Path.Combine(Depot.Racine(), "database", "migration", "cloud", "037_envoi_codes_reglage.sql");
 
     [Fact]
     public void Reglage_smtp_de_la_base_tls_obligatoire_et_champs_nommes_sans_valeur()

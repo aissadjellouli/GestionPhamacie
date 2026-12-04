@@ -1137,6 +1137,60 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public async Task<string?> RetirerAccordVitrineAsync(string motDePasse) =>
         (await EnvoyerCorpsAsync<RetraitVitrineRequete, ReponseVitrineDto>(HttpMethod.Post, "api/vitrine/retrait", new(motDePasse))).Item2;
 
+    // Tracodex Qarib, étape « Ordonnance et réservation » (lots L1 puis E1 et E3 : routes /api/patients/qarib). Réglage, clé et accord : titulaire.
+    // La photo (image) n'est jamais gardée : réponse sans cache, tenue en mémoire par l'écran de jugement seulement.
+    public Task<(EtatQaribDto?, string?)> EtatQaribAsync() => GetAsync<EtatQaribDto?>("api/patients/qarib/etat", null);
+    public async Task<string?> EnregistrerReglageQaribAsync(ReglageQaribRequete d) =>
+        (await EnvoyerCorpsAsync<ReglageQaribRequete, ReponseVitrineDto>(HttpMethod.Put, "api/patients/qarib/reglage", d)).Item2;
+    public Task<(CleQaribDto?, string?)> GenererCleQaribAsync(string motDePasse) =>
+        PostAsync<MotDePasseQaribRequete, CleQaribDto>("api/patients/qarib/cle", new(motDePasse));
+    public Task<(CharteQaribDto?, string?)> CharteQaribAsync(string langue) =>
+        GetAsync<CharteQaribDto?>($"api/patients/qarib/charte?langue={Uri.EscapeDataString(langue)}", null);
+    public async Task<string?> DonnerAccordQaribAsync(AccordQaribRequete d) =>
+        (await EnvoyerCorpsAsync<AccordQaribRequete, ReponseVitrineDto>(HttpMethod.Post, "api/patients/qarib/accord", d)).Item2;
+    public async Task<string?> RetirerAccordQaribAsync(string motDePasse) =>
+        (await EnvoyerCorpsAsync<MotDePasseQaribRequete, ReponseVitrineDto>(HttpMethod.Post, "api/patients/qarib/retrait-accord", new(motDePasse))).Item2;
+    public Task<(PageDto<DemandeQaribDto>?, string?)> DemandesQaribAsync(string? etat, int page, int taille) =>
+        GetAsync<PageDto<DemandeQaribDto>?>($"api/patients/qarib/demandes?page={page}&taille={taille}" + (string.IsNullOrWhiteSpace(etat) ? "" : $"&etat={Uri.EscapeDataString(etat)}"), null);
+    public Task<(DemandeQaribDto?, string?)> DemandeQaribAsync(string id) =>
+        GetAsync<DemandeQaribDto?>($"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}", null);
+    /// <summary>Prise de la demande ; refus 409 (déjà prise) : message « Erreur 409. », l'écran relit la demande pour dire qui la tient.</summary>
+    public Task<(PriseQaribDto?, string?)> PrendreDemandeQaribAsync(string id) =>
+        PostAsync<object, PriseQaribDto>($"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}/prendre", new { });
+    public async Task<string?> RelacherDemandeQaribAsync(string id) =>
+        (await EnvoyerCorpsAsync<object?, object>(HttpMethod.Post, $"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}/relacher", null)).Item2;
+    public Task<(OrdonnanceOuverteQaribDto?, string?)> ImageDemandeQaribAsync(string id) =>
+        GetAsync<OrdonnanceOuverteQaribDto?>($"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}/image", null);
+    public Task<(ControleLignesQaribDto?, string?)> ControlerLignesQaribAsync(string id, List<LigneQaribRequete> lignes) =>
+        PostAsync<ControleLignesQaribRequete, ControleLignesQaribDto>($"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}/lignes/controle", new(lignes));
+    public Task<(ResultatJugementQaribDto?, string?)> JugerDemandeQaribAsync(string id, JugementQaribRequete d) =>
+        PostAsync<JugementQaribRequete, ResultatJugementQaribDto>($"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}/juger", d);
+    public Task<(ResultatJugementQaribDto?, string?)> SignalerDemandeQaribAsync(string id, SignalementQaribRequete d) =>
+        PostAsync<SignalementQaribRequete, ResultatJugementQaribDto>($"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}/signaler", d);
+
+    // Proposition d'officine, compléments, activation : routes À VÉRIFIER (QaribComplements.cs) ; route absente : « pas encore disponible »
+    public async Task<(PropositionsQaribDto?, string?)> OfficinesProposablesQaribAsync(string id)
+    {
+        var (r, e) = await GetAsync<PropositionsQaribDto?>($"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}/officines-proposables", null);
+        return (r, RoutesQaribAbsentes.Traduire(e));
+    }
+    public async Task<string?> ProposerOfficineQaribAsync(string id, string officineId) =>
+        RoutesQaribAbsentes.Traduire((await PostAsync<ProposerQaribRequete, object>($"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}/proposer", new(officineId))).Item2);
+    public async Task<(PageDto<ComplementQaribDto>?, string?)> ComplementsQaribAsync(int page, int taille)
+    {
+        var (r, e) = await GetAsync<PageDto<ComplementQaribDto>?>($"api/patients/qarib/complements?page={page}&taille={taille}", null);
+        return (r, RoutesQaribAbsentes.Traduire(e));
+    }
+    public async Task<string?> RepondreComplementQaribAsync(string id, ReponseComplementQaribRequete d) =>
+        RoutesQaribAbsentes.Traduire((await PostAsync<ReponseComplementQaribRequete, object>($"api/patients/qarib/complements/{Uri.EscapeDataString(id)}/repondre", d)).Item2);
+    public async Task<(ActivationQaribLueDto?, string?)> LireActivationQaribAsync(string qr)
+    {
+        var (r, e) = await PostAsync<LireActivationQaribRequete, ActivationQaribLueDto>("api/patients/qarib/activation/lire", new(qr));
+        return (r, RoutesQaribAbsentes.Traduire(e));
+    }
+    public async Task<string?> DeciderActivationQaribAsync(string activationId, bool accepte) =>
+        RoutesQaribAbsentes.Traduire((await PostAsync<DeciderActivationQaribRequete, object>("api/patients/qarib/activation/decider", new(activationId, accepte))).Item2);
+
     /// <summary>Pharmacies de garde (lot RSG, script central 063) : lecture du jour gardée en mémoire (afficheur client, barre d'état) ou, pour l'écran du poste, lue au central.</summary>
     public Task<(GardesPosteDto?, string?)> GardesJourAsync() => GetAsync<GardesPosteDto?>("api/gardes/jour", null);
     public Task<(GardesPosteDto?, string?)> GardesAsync(bool actualiser) => GetAsync<GardesPosteDto?>(actualiser ? "api/gardes?actualiser=true" : "api/gardes", null);

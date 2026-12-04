@@ -292,7 +292,7 @@ public class PurgeConservationTests
         foreach (var t in new[] { "070_conservation_journaux_chaines_tests.sql", "071_conservation_tables_miroir_tests.sql",
                      "073_conservation_paiements_remises_ruptures_registre_tests.sql", "027_depart_effacement_elements_techniques_tests.sql",
                      "012_verification_integrite_central_tests.sql", "023_integrite_verification_branches_tests.sql" })
-            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "tests", t));
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "tests", t));
     }
 
     private class JournalMemoire : ILogger

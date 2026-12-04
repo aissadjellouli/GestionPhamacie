@@ -5,7 +5,7 @@ using Pharma.Application.Reprise;
 
 namespace Pharma.Infrastructure.Reprise;
 
-/// <summary>Doublons de n° d'assuré de la reprise (import.doublon_patient, database/migration/092_import_patients_doublons.sql).</summary>
+/// <summary>Doublons de n° d'assuré de la reprise (import.doublon_patient, database/migration/officine/092_import_patients_doublons.sql).</summary>
 public sealed class DoublonsImportSql(NpgsqlDataSource db) : IDoublonsImport
 {
     private const string Select = """

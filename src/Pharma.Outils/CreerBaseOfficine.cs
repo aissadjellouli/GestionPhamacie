@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Pharma.Outils;
 
 /// <summary>
-/// Crée une base NEUVE d'officine : rôle pharma_app, base, structure, référentiel de départ, séparation des rôles (script livré creer_base_officine.ps1).
+/// Crée une base NEUVE d'officine : rôle pharma_app, base, structure, référentiel de départ, séparation des rôles (script livré 00_creer_base_officine.ps1).
 /// Ne sert JAMAIS à une base existante : si la base existe déjà, la commande refuse et ne supprime rien. Code de sortie : 0 (ou simulation), 1 en cas d'échec.
 /// Mots de passe : jamais en paramètre, saisis sans écho, transmis à PostgreSQL par PGPASSWORD du processus enfant seulement.
 /// </summary>
@@ -33,17 +33,17 @@ public sealed class CreerBaseOfficine : CommandeOutil
         OutilsPostgres.ControlerNomBase(baseNom);
         pg.Initialiser(a.Texte("PgBin"), hote, port, simulation);
 
-        var dossierInit = Path.Combine(depot, "database", "init");
-        var dossierMigration = Path.Combine(depot, "database", "migration");
-        // Livraison (dossier publié de l'API) : les scripts numérotés sont à plat dans database\, l'init dans database\init
+        var dossierInit = Path.Combine(depot, "database", "init", "officine");
+        var dossierMigration = Path.Combine(depot, "database", "migration", "officine");
+        // Livraison (dossier publié de l'API) : les scripts numérotés sont à plat dans database\, l'init dans database\init\officine
         if (!Directory.Exists(dossierMigration)) dossierMigration = Path.Combine(depot, "database");
-        var schema = Path.Combine(dossierInit, "schema.sql");
-        var seed = Path.Combine(dossierInit, "seed_referentiel.sql");
-        var scriptFuseau = new FileInfo(Path.Combine(dossierInit, "fuseau_horaire.sql"));
-        var script111b = Path.Combine(dossierInit, "111b_roles_integrite.sql");
-        var script163b = Path.Combine(dossierInit, "163b_droit_identifiant_base.sql");
+        var schema = Path.Combine(dossierInit, "01_schema.sql");
+        var seed = Path.Combine(dossierInit, "03_seed_referentiel.sql");
+        var scriptFuseau = new FileInfo(Path.Combine(dossierInit, "02_fuseau_horaire.sql"));
+        var script111b = Path.Combine(dossierInit, "04_111b_roles_integrite.sql");
+        var script163b = Path.Combine(dossierInit, "05_163b_droit_identifiant_base.sql");
         if (!File.Exists(script163b)) throw new ExceptionOutil($"Script introuvable : {script163b}");
-        var script166b = Path.Combine(dossierInit, "166b_droit_promotion_base.sql");
+        var script166b = Path.Combine(dossierInit, "06_166b_droit_promotion_base.sql");
         if (!File.Exists(script166b)) throw new ExceptionOutil($"Script introuvable : {script166b}");
         if (!scriptFuseau.Exists) throw new ExceptionOutil($"Script 083 (fuseau horaire) introuvable dans {dossierMigration}");
         if (!sansSeparation && !File.Exists(script111b)) throw new ExceptionOutil($"Script introuvable : {script111b}");
@@ -52,7 +52,7 @@ public sealed class CreerBaseOfficine : CommandeOutil
         var dernier = scriptsOfficine[^1].Name[..3];
         OutilsPostgres.ControlerEnteteInit(schema, dernier);
         OutilsPostgres.ControlerEnteteInit(seed, dernier);
-        c.Ok($"L'init (schema.sql, seed_referentiel.sql) couvre les scripts 001 à {dernier} : il est à jour.");
+        c.Ok($"L'init (01_schema.sql, 03_seed_referentiel.sql) couvre les scripts 001 à {dernier} : il est à jour.");
         if (sansSeparation)
             c.Attention($"-SansSeparationRoles : 111b ne sera PAS lancé. Les journaux ne sont pas protégés : {RoleApp} reste propriétaire et peut désactiver les déclencheurs d'immuabilité. À faire avant la vraie mise en service (docs\\scripts-base-de-donnees.md, « 111b »).");
 
@@ -127,14 +127,14 @@ public sealed class CreerBaseOfficine : CommandeOutil
             // 3 à 5. structure, fuseau, référentiel (compte pharma_app)
             await pg.PsqlAsync(RoleApp, baseNom, ["-f", schema], ct);
             var tables = await pg.ScalaireAsync(RoleApp, baseNom, "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'", ct);
-            if (int.Parse(tables, CultureInfo.InvariantCulture) < 10) throw new ExceptionOutil($"schema.sql n'a pas créé la structure ({tables} tables seulement).");
-            c.Ok($"Structure créée par schema.sql ({tables} tables).");
+            if (int.Parse(tables, CultureInfo.InvariantCulture) < 10) throw new ExceptionOutil($"01_schema.sql n'a pas créé la structure ({tables} tables seulement).");
+            c.Ok($"Structure créée par 01_schema.sql ({tables} tables).");
 
             await pg.PsqlAsync(RoleApp, baseNom, ["-f", scriptFuseau.FullName], ct);
             c.Ok($"Fuseau horaire : {scriptFuseau.Name}.");
 
             await Afficher(c, await pg.PsqlAsync(RoleApp, baseNom, ["-f", seed], ct));
-            c.Ok("Référentiel chargé (seed_referentiel.sql).");
+            c.Ok("Référentiel chargé (03_seed_referentiel.sql).");
 
             // 6. séparation des rôles
             if (!sansSeparation)
@@ -200,9 +200,9 @@ public sealed class CreerBaseOfficine : CommandeOutil
             c.Simul($"{schema} (compte {RoleApp})");
             c.Simul($"{scriptFuseau.Name} (compte {RoleApp})");
             c.Simul($"{seed} (compte {RoleApp})");
-            if (!sansSeparation) c.Simul($"111b_roles_integrite.sql (compte {compteAdmin}, superutilisateur)");
-            c.Simul($"163b_droit_identifiant_base.sql (compte {compteAdmin}, superutilisateur)");
-            c.Simul($"166b_droit_promotion_base.sql (compte {compteAdmin}, superutilisateur)");
+            if (!sansSeparation) c.Simul($"04_111b_roles_integrite.sql (compte {compteAdmin}, superutilisateur)");
+            c.Simul($"05_163b_droit_identifiant_base.sql (compte {compteAdmin}, superutilisateur)");
+            c.Simul($"06_166b_droit_promotion_base.sql (compte {compteAdmin}, superutilisateur)");
             c.Simul("Vérifications finales : fuseau, comptages, lecture et écriture, objets_encore_a_pharma_app = 0");
         }
     }
@@ -224,6 +224,13 @@ public static class DossiersScripts
     {
         var dossier = a.Texte(Parametre).TrimEnd('\\', '/');
         if (dossier.Length == 0) return Directory.GetCurrentDirectory();
+        // Script du dépôt rangé avec son init (database/init/officine/x.ps1) : la racine est trois niveaux plus haut
+        if (string.Equals(Path.GetFileName(dossier), "officine", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Path.GetFileName(Path.GetDirectoryName(dossier)), "init", StringComparison.OrdinalIgnoreCase))
+        {
+            var racine = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(dossier)));
+            if (racine is not null) return racine;
+        }
         var parent = Path.GetDirectoryName(dossier);
         return (parent is null ? null : Path.GetDirectoryName(parent)) ?? dossier;
     }

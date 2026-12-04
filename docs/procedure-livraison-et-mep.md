@@ -162,7 +162,7 @@ les PC (`TrustedPublisher`) avant la politique `AllSigned` (protection-du-code.m
 ### 2.0 Avant de fabriquer
 
 - [ ] Tests verts sur le dépôt (`dotnet test -v q --nologo`, filtrer si besoin).
-- [ ] Scripts de base à jour (`database\init\schema.sql` régénéré, un script `NNN` par changement de schéma : règle du dépôt).
+- [ ] Scripts de base à jour (`database\init\officine\01_schema.sql` régénéré, un script `NNN` par changement de schéma : règle du dépôt).
 - [ ] Clé de livraison **principale** disponible (clé USB n° 1, mot de passe connu) ; clé publique intégrée dans la version (§ 1.3).
 - [ ] Dossier de sortie **inexistant ou vide** (`creer_livraison.ps1` refuse un dossier non vide sans `-Remplacer`).
 
@@ -350,7 +350,7 @@ cd "C:\Program Files\Tracodex"
 .\scripts\mep\creer_base_officine.ps1 -Base tracodex -DossierDepot "C:\Program Files\Tracodex\Api"
 ```
 - `-WhatIf` d'abord : affiche le plan sans rien créer.
-- Le script crée le compte `pharma_app` (avec `CREATEDB`) et la base, passe `schema.sql`, `fuseau_horaire.sql` et `seed_referentiel.sql`, puis `111b`, `163b` et `166b` avec `postgres`, et contrôle le résultat. Les mots de passe sont saisis à l'écran (12 caractères minimum pour `pharma_app`, à noter au coffre).
+- Le script crée le compte `pharma_app` (avec `CREATEDB`) et la base, passe `01_schema.sql`, `02_fuseau_horaire.sql` et `03_seed_referentiel.sql`, puis `111b`, `163b` et `166b` avec `postgres`, et contrôle le résultat. Les mots de passe sont saisis à l'écran (12 caractères minimum pour `pharma_app`, à noter au coffre).
 - `101b` n'est **jamais** lancé par ce script. Ne jamais lancer `database\data\9xx_*.sql`.
 - **Attendu** : « Terminé », code de sortie `0` (`$LASTEXITCODE`), « Référentiel chargé. Connexion : titulaire / Provisoire-2026 (à changer à la première connexion). »
 - **Si ça ne marche pas** :
@@ -358,7 +358,7 @@ cd "C:\Program Files\Tracodex"
 | Message | Action |
 |---|---|
 | « La base existe déjà » | Normal si relancé. Ne pas la supprimer sans décision humaine (manuel-mep.md A7). |
-| « L'en-tête de schema.sql ne cite pas 001 à NNN » | Init en retard : rien n'a été fait ; prévenir l'éditeur. |
+| « L'en-tête de 01_schema.sql ne cite pas 001 à NNN » | Init en retard : rien n'a été fait ; prévenir l'éditeur. |
 | « à exécuter par un superutilisateur » | Le compte administrateur n'est pas `postgres` (`-CompteAdmin`). |
 
 Contrôle indépendant (facultatif) :

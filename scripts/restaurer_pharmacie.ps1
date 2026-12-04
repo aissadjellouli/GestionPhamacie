@@ -10,7 +10,7 @@
     GED : le dossier GED du disque externe est recopié dans la GED du serveur. Rien n'est supprimé, et un document déjà
     présent et plus récent sur le serveur est gardé.
 
-    Avant : arrêter le service de l'API (sc.exe stop "Tracodex API"). Après : rejouer TOUTE la suite database/migration depuis le script 001
+    Avant : arrêter le service de l'API (sc.exe stop "Tracodex API"). Après : rejouer TOUTE la suite database/migration/officine depuis le script 001
     (scripts\mep\mettre_a_jour_base_officine.ps1 ; jamais un script isolé ni seulement les plus récents : docs/scripts-base-de-donnees.md, § 3.4),
     puis redémarrer le service.
 

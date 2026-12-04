@@ -12,7 +12,7 @@ namespace Pharma.Cloud.Tests;
 /// (<see cref="FormatVitrineV1"/>, lecture stricte : propriété inconnue refusée) et accepté par le contrôle de contenu de la vitrine
 /// (<see cref="ControleContenu"/>) ; l'identifiant d'une clé publique calculé par la base est celui de
 /// <see cref="SignatureInstantane.IdentifiantCle"/>. Les tests SQL du script (droits, motifs, liste fermée des clés, exclusion, charte…)
-/// sont dans database/cloud/tests/080_vitrine_publique_tests.sql.
+/// sont dans database/migration/cloud/tests/080_vitrine_publique_tests.sql.
 /// </summary>
 public class VitrineInstantaneBaseTests
 {

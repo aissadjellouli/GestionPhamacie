@@ -4,11 +4,11 @@ using BaseCentraleJetable = Pharma.Cloud.Tests.DescendantsMutuV1Tests.BaseCentra
 namespace Pharma.Cloud.Tests;
 
 /// <summary>
-/// Init du central (2026-12-04, « go init central ») : une base centrale créée par database/cloud/init (roles_central.sql,
-/// schema_central.sql, complements_central.sql) doit être identique à une base créée par les scripts database/cloud 001 au dernier :
+/// Init du central (2026-12-04, « go init central ») : une base centrale créée par database/init/cloud (01_roles_central.sql,
+/// 02_schema_central.sql, 03_complements_central.sql) doit être identique à une base créée par les scripts database/migration/cloud 001 au dernier :
 /// colonnes, contraintes, index, fonctions, vues, déclencheurs, séquences, extensions, sécurité au niveau des lignes et règles, droits
 /// (tables, colonnes, fonctions) et données de référence (contenu des tables, colonnes de date exclues : elles notent l'heure du script).
-/// Un écart veut dire que schema_central.sql n'a pas été régénéré après un nouveau script (scripts/dev/generer_init_central.ps1).
+/// Un écart veut dire que 02_schema_central.sql n'a pas été régénéré après un nouveau script (scripts/dev/generer_init_central.ps1).
 /// </summary>
 public class InitCentralEquivalentScriptsTests
 {
@@ -72,9 +72,9 @@ public class InitCentralEquivalentScriptsTests
     [Fact]
     public void L_init_du_central_annonce_le_dernier_script()
     {
-        var cloud = Path.Combine(Depot.Racine(), "database", "cloud");
+        var cloud = Path.Combine(Depot.Racine(), "database", "migration", "cloud");
         var dernier = Directory.GetFiles(cloud, "0*.sql").Select(Path.GetFileName).Order(StringComparer.Ordinal).Last()![..3];
-        var entete = File.ReadLines(Path.Combine(cloud, "init", "schema_central.sql")).Take(20);
+        var entete = File.ReadLines(Path.Combine(Depot.Racine(), "database", "init", "cloud", "02_schema_central.sql")).Take(20);
         Assert.Contains(entete, l => l.Contains($"001 à {dernier}"));
     }
 
@@ -82,10 +82,14 @@ public class InitCentralEquivalentScriptsTests
     public void L_init_du_central_ne_fige_aucune_cle_secrete()
     {
         // La clé des identifiants publics de Qarib (script 080) est propre à chaque central : jamais dans le dépôt
-        var init = Path.Combine(Depot.Racine(), "database", "cloud", "init");
-        Assert.DoesNotContain(File.ReadLines(Path.Combine(init, "schema_central.sql")), l => l.StartsWith("COPY public.vitrine_cle_id_public", StringComparison.Ordinal));
+        var init = Path.Combine(Depot.Racine(), "database", "init", "cloud");
+        Assert.DoesNotContain(File.ReadLines(Path.Combine(init, "02_schema_central.sql")), l => l.StartsWith("COPY public.vitrine_cle_id_public", StringComparison.Ordinal));
         Assert.Contains("INSERT INTO vitrine_cle_id_public (id, cle) VALUES (1, gen_random_bytes(32)) ON CONFLICT (id) DO NOTHING",
-            File.ReadAllText(Path.Combine(init, "complements_central.sql")));
+            File.ReadAllText(Path.Combine(init, "03_complements_central.sql")));
+        // Idem pour la clé des codes de retrait de « ordonnance et réservation » (script 091)
+        Assert.DoesNotContain(File.ReadLines(Path.Combine(init, "02_schema_central.sql")), l => l.StartsWith("COPY public.patient_cle_code", StringComparison.Ordinal));
+        Assert.Contains("INSERT INTO patient_cle_code (id, cle) VALUES (1, gen_random_bytes(32)) ON CONFLICT (id) DO NOTHING",
+            File.ReadAllText(Path.Combine(init, "03_complements_central.sql")));
     }
 
     private static void Comparer(string rubrique, List<string> scripts, List<string> init, List<string> ecarts)
@@ -114,7 +118,7 @@ public class InitCentralEquivalentScriptsTests
             FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
             WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition
               AND a.atttypid NOT IN ('timestamptz'::regtype, 'timestamp'::regtype, 'date'::regtype)
-              AND (c.relname, a.attname) <> ('vitrine_cle_id_public', 'cle')   -- tirée au sort à chaque installation (complements_central.sql)
+              AND (c.relname, a.attname) NOT IN (('vitrine_cle_id_public', 'cle'), ('patient_cle_code', 'cle'))   -- tirées au sort à chaque installation (03_complements_central.sql)
             GROUP BY c.relname
             """;
         var tables = new List<(string Table, string Colonnes)>();

@@ -6,8 +6,8 @@ using Npgsql;
 namespace Pharma.Architecture.Tests;
 
 /// <summary>
-/// Copie jetable « pharmacie_jetable_m4_… » (lot M4 de la mutualisation des réglages) : base neuve créée avec database/init (schema.sql et
-/// seed_referentiel.sql = base à jour, script 141 compris), supprimée à la fin. Sans serveur PostgreSQL joignable, sans psql ou sans droit
+/// Copie jetable « pharmacie_jetable_m4_… » (lot M4 de la mutualisation des réglages) : base neuve créée avec database/init/officine (01_schema.sql et
+/// 03_seed_referentiel.sql = base à jour, script 141 compris), supprimée à la fin. Sans serveur PostgreSQL joignable, sans psql ou sans droit
 /// CREATEDB, <see cref="Disponible"/> est faux et les tests ne font rien (comme les autres tests de base de ce projet).
 /// </summary>
 public sealed class BaseJetableM4 : IDisposable
@@ -39,9 +39,9 @@ public sealed class BaseJetableM4 : IDisposable
         Nom = nom;
         if (initialiser)
         {
-            var init = Path.Combine(RacineDepot(), "database", "init");
-            Executer(["-f", Chemin(Path.Combine(init, "schema.sql"))]);
-            Executer(["-f", Chemin(Path.Combine(init, "seed_referentiel.sql"))]);
+            var init = Path.Combine(RacineDepot(), "database", "init", "officine");
+            Executer(["-f", Chemin(Path.Combine(init, "01_schema.sql"))]);
+            Executer(["-f", Chemin(Path.Combine(init, "03_seed_referentiel.sql"))]);
         }
         Source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(Connexion.ConnectionString) { Database = nom }.ConnectionString);
     }

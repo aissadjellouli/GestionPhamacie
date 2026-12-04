@@ -5,7 +5,7 @@ namespace Pharma.Application.Tests;
 
 /// <summary>
 /// Scripts 134 à 139 et 169 (contenance inscrite depuis la nomenclature) : la règle SQL doit donner le même résultat que la proposition
-/// de la fiche produit (ContenanceProduit). Mêmes exemples que database/tests/134_contenance_sachets_ampoules_tests.sql et 137_contenance_unite_taille_unitaire_tests.sql et 139_contenance_flacons_seringues_stylos_tests.sql.
+/// de la fiche produit (ContenanceProduit). Mêmes exemples que database/migration/officine/tests/134_contenance_sachets_ampoules_tests.sql et 137_contenance_unite_taille_unitaire_tests.sql et 139_contenance_flacons_seringues_stylos_tests.sql.
 /// </summary>
 public class ContenanceDepuisNomenclatureTests
 {
@@ -43,7 +43,7 @@ public class ContenanceDepuisNomenclatureTests
     /// </summary>
     private static int? ParScript(string conditionnement)
     {
-        var sql = File.ReadAllText(Path.Combine(Racine(), "database", "migration", "169_contenance_contenant_seul_pilulier.sql"));
+        var sql = File.ReadAllText(Path.Combine(Racine(), "database", "migration", "officine", "169_contenance_contenant_seul_pilulier.sql"));
         var nombres = Regex.Matches(sql, @"substring\(p_conditionnement FROM '\(\?i\)([^']+)'\)");
         var seul = Regex.Match(sql, @"p_conditionnement ~\* '([^']+)'");
         Assert.True(nombres.Count == 2 && seul.Success, "motifs introuvables dans le script 169");

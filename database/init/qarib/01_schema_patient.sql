@@ -1,0 +1,314 @@
+-- =====================================================================
+-- 001 — Base du service patient « qarib_patient » (Tracodex Qarib, plan ordonnance et réservation, lot Q1, 2026-12-04)
+--
+-- Base PROPRE au service patient (3e machine, exposée) : jamais passée sur une base d'officine ni sur la base centrale.
+--   * Comptes : le téléphone n'est stocké que CHIFFRÉ (AES-256-GCM, clé hors base) et sous forme d'empreinte HMAC-SHA-256 unique (clé hors
+--     base) ; le central ne connaît qu'un pseudonyme.
+--   * Sessions, codes d'activation : seules des empreintes SHA-256 de jetons aléatoires sont gardées, jamais le jeton.
+--   * Blocages de numéros (signalement 2 ans, clôture 1 an) : par empreinte HMAC, avec date de fin.
+--   * Consentements (compte, ordonnance, avertissement « psychotrope » avec sa version), refus comptés (date + motif seulement),
+--     messages au patient.
+--   * Rôle applicatif qarib_patient_app : créé SANS connexion (mot de passe et LOGIN posés à l'installation, jamais ici), NON
+--     propriétaire, aucun droit de définition (pas de CREATE, ni DROP, ni ALTER) : seulement SELECT, INSERT, UPDATE, DELETE.
+--
+-- Idempotent (rejouable). Aucune donnée n'est modifiée ni supprimée. Retour arrière (DESTRUCTIF) :
+-- database/migration/qarib/retour/001_schema_patient_retour.sql.
+-- =====================================================================
+SET client_encoding = 'UTF8';
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'qarib_patient_app') THEN
+        CREATE ROLE qarib_patient_app NOLOGIN NOINHERIT;
+    END IF;
+END $$;
+
+-- ---------------------------------------------------------------------
+-- compte : identité du patient (prénom et téléphone chiffré)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS compte (
+    id                    uuid        PRIMARY KEY,
+    pseudonyme            text        NOT NULL UNIQUE CHECK (pseudonyme ~ '^[0-9a-f]{32}$'),
+    telephone_chiffre     bytea       NOT NULL CHECK (octet_length(telephone_chiffre) BETWEEN 30 AND 200),
+    telephone_hmac        bytea       NOT NULL UNIQUE CHECK (octet_length(telephone_hmac) = 32),
+    prenom                text        NOT NULL CHECK (char_length(btrim(prenom)) BETWEEN 1 AND 40),
+    langue                text        NOT NULL DEFAULT 'fr' CHECK (langue IN ('fr', 'ar', 'en')),
+    etat                  text        NOT NULL DEFAULT 'a_activer' CHECK (etat IN ('a_activer', 'actif', 'suspendu', 'clos', 'supprime')),
+    cree_le               timestamptz NOT NULL DEFAULT now(),
+    active_le             timestamptz,
+    suspendu_le           timestamptz,
+    clos_le               timestamptz,
+    derniere_activite_le  timestamptz NOT NULL DEFAULT now(),
+    inactivite_avertie_le timestamptz
+);
+COMMENT ON TABLE compte IS 'Comptes patients. Téléphone chiffré (clé hors base) + empreinte HMAC ; jamais en clair. État « supprime » réservé : une suppression efface la ligne.';
+CREATE INDEX IF NOT EXISTS compte_etat_cree_idx ON compte (etat, cree_le);
+CREATE INDEX IF NOT EXISTS compte_activite_idx ON compte (derniere_activite_le);
+
+-- ---------------------------------------------------------------------
+-- blocage_numero : numéro bloqué (par empreinte) jusqu'à une date
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS blocage_numero (
+    id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    telephone_hmac  bytea       NOT NULL CHECK (octet_length(telephone_hmac) = 32),
+    motif           text        NOT NULL CHECK (motif IN ('signalement', 'cloture')),
+    debut_le        timestamptz NOT NULL DEFAULT now(),
+    fin_le          timestamptz NOT NULL,
+    levee_le        timestamptz,
+    CHECK (fin_le > debut_le)
+);
+COMMENT ON TABLE blocage_numero IS 'Numéros bloqués (signalement : 2 ans ; clôture : 1 an), par empreinte HMAC. Actif : levee_le NULL et fin_le dans le futur.';
+CREATE INDEX IF NOT EXISTS blocage_numero_hmac_idx ON blocage_numero (telephone_hmac, fin_le);
+
+-- ---------------------------------------------------------------------
+-- appareil : un seul appareil actif par compte (nouveau téléphone : repasser au comptoir)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS appareil (
+    id          uuid        PRIMARY KEY,
+    compte_id   uuid        NOT NULL REFERENCES compte (id) ON DELETE CASCADE,
+    cree_le     timestamptz NOT NULL DEFAULT now(),
+    revoque_le  timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS appareil_actif_uk ON appareil (compte_id) WHERE revoque_le IS NULL;
+
+-- ---------------------------------------------------------------------
+-- session : cookie de session ; seule l'empreinte SHA-256 du jeton est gardée
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS session (
+    id          uuid        PRIMARY KEY,
+    jeton_hash  bytea       NOT NULL UNIQUE CHECK (octet_length(jeton_hash) = 32),
+    compte_id   uuid        NOT NULL REFERENCES compte (id) ON DELETE CASCADE,
+    appareil_id uuid        NOT NULL REFERENCES appareil (id) ON DELETE CASCADE,
+    cree_le     timestamptz NOT NULL DEFAULT now(),
+    vu_le       timestamptz NOT NULL DEFAULT now(),
+    expire_le   timestamptz NOT NULL,
+    revoque_le  timestamptz
+);
+CREATE INDEX IF NOT EXISTS session_compte_idx ON session (compte_id);
+CREATE INDEX IF NOT EXISTS session_expire_idx ON session (expire_le);
+
+-- ---------------------------------------------------------------------
+-- consentement : un consentement donné par type (le retrait garde la ligne, avec sa date)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS consentement (
+    id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    compte_id  uuid        NOT NULL REFERENCES compte (id) ON DELETE CASCADE,
+    type       text        NOT NULL CHECK (type IN ('compte', 'ordonnance', 'avertissement_psychotrope')),
+    version    text        NOT NULL CHECK (char_length(version) BETWEEN 1 AND 40),
+    donne_le   timestamptz NOT NULL DEFAULT now(),
+    retire_le  timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS consentement_actif_uk ON consentement (compte_id, type) WHERE retire_le IS NULL;
+
+-- ---------------------------------------------------------------------
+-- activation : code d'activation au comptoir (QR) ; seule l'empreinte du code est gardée
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS activation (
+    id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    compte_id    uuid        NOT NULL REFERENCES compte (id) ON DELETE CASCADE,
+    code_hash    bytea       NOT NULL UNIQUE CHECK (octet_length(code_hash) = 32),
+    cree_le      timestamptz NOT NULL DEFAULT now(),
+    expire_le    timestamptz NOT NULL,
+    utilisee_le  timestamptz,
+    officine_ref text        CHECK (officine_ref IS NULL OR char_length(officine_ref) BETWEEN 1 AND 64)
+);
+CREATE INDEX IF NOT EXISTS activation_compte_idx ON activation (compte_id);
+
+-- ---------------------------------------------------------------------
+-- refus_compte : refus comptés (date + motif seulement), par empreinte du numéro pour survivre à une suppression de compte
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS refus_compte (
+    id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    telephone_hmac  bytea       NOT NULL CHECK (octet_length(telephone_hmac) = 32),
+    motif           text        NOT NULL CHECK (motif IN ('psychotrope_sensible', 'expiree', 'incomplete', 'falsification')),
+    survenu_le      timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE refus_compte IS 'Refus comptés (« illisible » n''est jamais compté). Aucune donnée de santé : date et motif seulement. Effacée à la fin de la clôture.';
+CREATE INDEX IF NOT EXISTS refus_compte_hmac_idx ON refus_compte (telephone_hmac, survenu_le);
+
+-- ---------------------------------------------------------------------
+-- message_patient : rappels, avertissements, refus, suspension, clôture (texte rendu à la lecture, dans la langue du compte)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS message_patient (
+    id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    compte_id  uuid        NOT NULL REFERENCES compte (id) ON DELETE CASCADE,
+    type       text        NOT NULL CHECK (type IN ('refus', 'rappel', 'dernier_avertissement', 'cloture', 'suspension', 'retablissement', 'inactivite')),
+    motif      text        CHECK (motif IS NULL OR motif IN ('illisible', 'psychotrope_sensible', 'expiree', 'incomplete', 'falsification', 'signalement')),
+    restant    integer     CHECK (restant IS NULL OR restant BETWEEN 0 AND 100),
+    fin_le     timestamptz,
+    cree_le    timestamptz NOT NULL DEFAULT now(),
+    lu_le      timestamptz
+);
+CREATE INDEX IF NOT EXISTS message_patient_compte_idx ON message_patient (compte_id, cree_le DESC);
+
+-- ---------------------------------------------------------------------
+-- Droits : aucun accès public ; le rôle applicatif ne fait que lire et écrire des lignes
+-- ---------------------------------------------------------------------
+REVOKE ALL ON compte, blocage_numero, appareil, session, consentement, activation, refus_compte, message_patient FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO qarib_patient_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON compte, blocage_numero, appareil, session, consentement, activation, refus_compte, message_patient TO qarib_patient_app;
+-- Le propriétaire des objets peut prendre le rôle applicatif (essais en transaction annulée)
+DO $$ BEGIN
+    EXECUTE format('GRANT qarib_patient_app TO %I WITH SET TRUE', current_user);
+EXCEPTION WHEN others THEN
+    RAISE NOTICE 'Droit SET sur qarib_patient_app non accordé à % : %', current_user, SQLERRM;
+END $$;
+
+-- =====================================================================
+-- 003 — Ordonnances en morceaux, relais du central, vue du dossier, recours (Tracodex Qarib, lot Q2, 2026-12-04)
+--
+-- Base PROPRE au service patient (jamais passée sur une base d'officine ni sur la base centrale). Le numéro 002 reste réservé au lot Z
+-- (promotions de parapharmacie) : ce script porte le numéro libre suivant.
+--   * officine_adherente : officines qui reçoivent des ordonnances (annuaire poussé par le central) avec leur clé publique Qarib.
+--   * ordonnance, ordonnance_choix, ordonnance_morceau : l'enveloppe chiffrée de chaque officine choisie, reçue en morceaux ; le service
+--     ne la déchiffre JAMAIS (il n'a aucune clé). Les morceaux sont effacés dès que le central a accusé la relève, au plus tard 7 jours
+--     après la réception (efface_avant), et tout de suite sur ordre d'effacement ou annulation.
+--   * dossier_vue : copie d'affichage de l'état du dossier, tenue par le central (maître de l'état).
+--   * relais_sortant : file des éléments que le central relève (nouvelle ordonnance, annulation, réponse à une proposition, recours...).
+--   * relais_numero, relais_evenement : numéros croissants (rejeu refusé) et idempotence des événements reçus du central.
+--   * recours : recours du patient après une suspension ou une clôture (un seul par décision).
+-- Idempotent (rejouable). Aucune donnée n'est modifiée ni supprimée. Retour arrière (DESTRUCTIF) :
+-- database/migration/qarib/retour/003_ordonnances_relais_retour.sql (à passer AVANT le retour du 001).
+-- =====================================================================
+SET client_encoding = 'UTF8';
+
+-- ---------------------------------------------------------------------
+-- officine_adherente : annuaire des officines adhérentes à « Ordonnance et réservation » (charte signée), lu par la PWA
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS officine_adherente (
+    id              text        PRIMARY KEY CHECK (id ~ '^[A-Za-z0-9_-]{1,64}$'),
+    nom             text        NOT NULL CHECK (char_length(nom) BETWEEN 1 AND 120),
+    adresse         text        NOT NULL CHECK (char_length(adresse) BETWEEN 1 AND 200),
+    commune_id      integer     NOT NULL,
+    commune_nom     text        NOT NULL CHECK (char_length(commune_nom) BETWEEN 1 AND 80),
+    commune_nom_ar  text        CHECK (commune_nom_ar IS NULL OR char_length(commune_nom_ar) BETWEEN 1 AND 80),
+    wilaya_code     text        NOT NULL CHECK (wilaya_code ~ '^[0-9]{2}$'),
+    wilaya_nom      text        NOT NULL CHECK (char_length(wilaya_nom) BETWEEN 1 AND 60),
+    wilaya_nom_ar   text        CHECK (wilaya_nom_ar IS NULL OR char_length(wilaya_nom_ar) BETWEEN 1 AND 60),
+    cle_publique    text        NOT NULL CHECK (cle_publique ~ '^[A-Za-z0-9_-]{87}$'),
+    cle_id          text        NOT NULL CHECK (cle_id ~ '^[0-9a-f]{16}$'),
+    actif           boolean     NOT NULL DEFAULT true,
+    maj_le          timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE officine_adherente IS 'Officines adhérentes (poussées par le central). cle_publique : point P-256 non compressé en base64url ; cle_id : 16 premiers hexadécimaux du SHA-256 de ce point.';
+CREATE INDEX IF NOT EXISTS officine_adherente_commune_idx ON officine_adherente (commune_id) WHERE actif;
+
+-- ---------------------------------------------------------------------
+-- ordonnance : envoi d'une photo (1 à 3 enveloppes, une par officine choisie, par ordre de choix)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS ordonnance (
+    id                    uuid        PRIMARY KEY,
+    compte_id             uuid        NOT NULL REFERENCES compte (id) ON DELETE CASCADE,
+    statut                text        NOT NULL DEFAULT 'en_envoi' CHECK (statut IN ('en_envoi', 'complete', 'relevee', 'effacee')),
+    nb_pages              smallint    CHECK (nb_pages IS NULL OR nb_pages BETWEEN 1 AND 4),
+    version_ordonnance    text        NOT NULL CHECK (char_length(version_ordonnance) BETWEEN 1 AND 40),
+    version_avertissement text        NOT NULL CHECK (char_length(version_avertissement) BETWEEN 1 AND 40),
+    renvoi_de             uuid        REFERENCES ordonnance (id) ON DELETE SET NULL,
+    renvoi_rang           smallint    NOT NULL DEFAULT 0 CHECK (renvoi_rang BETWEEN 0 AND 2),
+    cree_le               timestamptz NOT NULL,
+    complete_le           timestamptz,
+    releve_le             timestamptz,
+    efface_le             timestamptz,
+    efface_avant          timestamptz NOT NULL
+);
+COMMENT ON TABLE ordonnance IS 'Envois de photos. Aucune image ici : seulement l''état de l''envoi. Les enveloppes chiffrées sont dans ordonnance_morceau, effacées à l''accusé du central (7 jours au plus).';
+CREATE INDEX IF NOT EXISTS ordonnance_compte_idx ON ordonnance (compte_id, cree_le DESC);
+CREATE INDEX IF NOT EXISTS ordonnance_efface_avant_idx ON ordonnance (efface_avant) WHERE statut IN ('en_envoi', 'complete');
+-- Un seul renvoi par ordonnance refusée comme illisible
+CREATE UNIQUE INDEX IF NOT EXISTS ordonnance_renvoi_uk ON ordonnance (renvoi_de) WHERE renvoi_de IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS ordonnance_choix (
+    ordonnance_id uuid     NOT NULL REFERENCES ordonnance (id) ON DELETE CASCADE,
+    ordre         smallint NOT NULL CHECK (ordre BETWEEN 1 AND 3),
+    officine_id   text     NOT NULL CHECK (officine_id ~ '^[A-Za-z0-9_-]{1,64}$'),
+    taille        integer  NOT NULL CHECK (taille BETWEEN 119 AND 40000000),
+    morceaux      smallint NOT NULL CHECK (morceaux BETWEEN 1 AND 400),
+    empreinte     bytea    CHECK (empreinte IS NULL OR octet_length(empreinte) = 32),
+    PRIMARY KEY (ordonnance_id, ordre),
+    UNIQUE (ordonnance_id, officine_id)
+);
+
+CREATE TABLE IF NOT EXISTS ordonnance_morceau (
+    ordonnance_id uuid        NOT NULL,
+    ordre         smallint    NOT NULL,
+    n             smallint    NOT NULL CHECK (n BETWEEN 0 AND 399),
+    contenu       bytea       NOT NULL CHECK (octet_length(contenu) BETWEEN 1 AND 4194304),
+    recu_le       timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (ordonnance_id, ordre, n),
+    FOREIGN KEY (ordonnance_id, ordre) REFERENCES ordonnance_choix (ordonnance_id, ordre) ON DELETE CASCADE
+);
+COMMENT ON TABLE ordonnance_morceau IS 'Morceaux d''enveloppes CHIFFRÉES (jamais lisibles ici). Effacés à l''accusé du central, à l''annulation, sur ordre d''effacement et au plus tard 7 jours après la réception.';
+
+-- ---------------------------------------------------------------------
+-- dossier_vue : copie d'affichage de l'état du dossier (le central est maître ; version croissante, une mise à jour plus ancienne est ignorée)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS dossier_vue (
+    ordonnance_id             uuid        PRIMARY KEY REFERENCES ordonnance (id) ON DELETE CASCADE,
+    etat                      text        NOT NULL CHECK (char_length(etat) BETWEEN 1 AND 40),
+    choix_courant             smallint    CHECK (choix_courant IS NULL OR choix_courant BETWEEN 1 AND 3),
+    motif                     text        CHECK (motif IS NULL OR motif IN ('illisible', 'psychotrope_sensible', 'expiree', 'incomplete', 'falsification')),
+    version                   bigint      NOT NULL DEFAULT 0,
+    contenu                   jsonb       NOT NULL DEFAULT '{}'::jsonb,
+    proposition_repondue_le   timestamptz,
+    ajouts                    text[]      NOT NULL DEFAULT '{}',
+    mis_a_jour_le             timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE dossier_vue IS 'Vue du dossier pour la PWA (états, réservations, codes, mentions). Copie du central ; effacée avec l''ordonnance.';
+
+-- ---------------------------------------------------------------------
+-- relais_sortant : ce que le central relève (relève toutes les 2 s) ; un élément reste jusqu'à son accusé
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS relais_sortant (
+    id             bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    type           text        NOT NULL CHECK (type IN ('ordonnance', 'annulation', 'reponse_proposition', 'ajout_officine', 'recours', 'compte_supprime')),
+    ordonnance_id  uuid        REFERENCES ordonnance (id) ON DELETE CASCADE,
+    contenu        jsonb       NOT NULL,
+    cree_le        timestamptz NOT NULL DEFAULT now(),
+    remis_le       timestamptz
+);
+CREATE INDEX IF NOT EXISTS relais_sortant_ordonnance_idx ON relais_sortant (ordonnance_id) WHERE ordonnance_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------
+-- relais_numero : dernier numéro accepté par canal (rejeu refusé) avec l'empreinte du contenu et la réponse (idempotence ; en texte, pas en jsonb,
+-- pour rendre au central EXACTEMENT les mêmes octets : jsonb réordonne les propriétés)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS relais_numero (
+    canal       text        PRIMARY KEY CHECK (canal IN ('releve', 'evenements')),
+    dernier     bigint      NOT NULL CHECK (dernier >= 0),
+    empreinte   text        NOT NULL,
+    reponse     text,
+    maj_le      timestamptz NOT NULL DEFAULT now()
+);
+
+-- ---------------------------------------------------------------------
+-- relais_evenement : événements du central déjà traités (un événement renvoyé sous un autre numéro n'est pas rejoué)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS relais_evenement (
+    id         uuid        PRIMARY KEY,
+    statut     text        NOT NULL CHECK (statut IN ('ok', 'refuse')),
+    code       text        CHECK (code IS NULL OR char_length(code) <= 60),
+    traite_le  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS relais_evenement_traite_idx ON relais_evenement (traite_le);
+
+-- ---------------------------------------------------------------------
+-- recours : recours après une suspension ou une clôture (un seul par décision ; l'éditeur répond en 7 jours)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS recours (
+    id            uuid        PRIMARY KEY,
+    compte_id     uuid        NOT NULL REFERENCES compte (id) ON DELETE CASCADE,
+    decision      text        NOT NULL CHECK (decision IN ('suspension', 'cloture')),
+    decision_le   timestamptz NOT NULL,
+    texte         text        CHECK (texte IS NULL OR char_length(texte) <= 500),
+    etat          text        NOT NULL DEFAULT 'ouvert' CHECK (etat IN ('ouvert', 'accepte', 'refuse')),
+    reponse       text        CHECK (reponse IS NULL OR char_length(reponse) <= 1000),
+    cree_le       timestamptz NOT NULL,
+    repondu_le    timestamptz,
+    UNIQUE (compte_id, decision, decision_le)
+);
+CREATE INDEX IF NOT EXISTS recours_compte_idx ON recours (compte_id, cree_le DESC);
+
+-- ---------------------------------------------------------------------
+-- Droits : aucun accès public ; le rôle applicatif ne fait que lire et écrire des lignes
+-- ---------------------------------------------------------------------
+REVOKE ALL ON officine_adherente, ordonnance, ordonnance_choix, ordonnance_morceau, dossier_vue, relais_sortant, relais_numero, relais_evenement, recours FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON officine_adherente, ordonnance, ordonnance_choix, ordonnance_morceau, dossier_vue, relais_sortant, relais_numero, relais_evenement, recours TO qarib_patient_app;

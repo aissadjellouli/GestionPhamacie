@@ -13,7 +13,7 @@
         2. dossier d'essai %TEMP%\pharma-essai-cloud (hors dépôt) : autorité, certificat HTTPS, journaux, PID, mots de passe d'essai
            tirés au hasard (jamais écrits ailleurs) ;
         3. compilation des deux serveurs dans ce dossier (le dépôt et les exécutables en service ne sont pas touchés) ;
-        4. base centrale jetable pharmacie_cloud_essai (scripts database\cloud 001 à 019 par scripts\mep\creer_base_centrale.ps1)
+        4. base centrale jetable pharmacie_cloud_essai (scripts database\migration\cloud 001 à 019 par database\init\cloud\00_creer_base_centrale.ps1)
            et copie jetable pharmacie_essai_officine de pharmacie_dev (pg_dump en lecture seule, puis restauration) ;
         5. autorité d'essai + certificat HTTPS de 127.0.0.1 ; serveur central (port -PortCentral) et API officine (port -PortApi) lancés ;
         6. officine créée au central puis ACTIVÉE par l'API (réglages, code d'activation, certificat), comme le fait l'écran ;
@@ -353,7 +353,7 @@ function Invoke-Demarrer {
         Write-Etape2 "Plan (simulation, rien n'est créé)"
         Write-Simul "dossier d'essai $DossierEssai (autorité, journaux, PID, mots de passe d'essai tirés au hasard)"
         Write-Simul "compilation de Pharma.Cloud.Api et Pharma.Api dans $Artefacts si les exécutables manquent"
-        Write-Simul "base centrale $BaseCentrale : scripts\mep\creer_base_centrale.ps1 (database\cloud 001 à 011), rôle $RoleCentral"
+        Write-Simul "base centrale $BaseCentrale : database\init\cloud\00_creer_base_centrale.ps1 (database\migration\cloud 001 à 011), rôle $RoleCentral"
         Write-Simul "copie jetable $BaseOfficine de $BaseSource (pg_dump en lecture seule puis pg_restore)"
         Write-Simul "autorité d'essai et certificat HTTPS de $AdresseLocale,localhost dans $DossierAutorite"
         Write-Simul "lancement du serveur central (port $PortCentralUtilise) et de l'API officine (port $PortApiUtilise), journaux dans $DossierEssai"
@@ -401,17 +401,17 @@ function Invoke-Demarrer {
         Write-Ok "Base centrale déjà prête."
     }
     else {
-        # Le script de production crée la base et passe database\cloud 001 à 011 ; pharma_app est propriétaire (aucun compte postgres)
-        $mep = Join-Path (Join-Path (Split-Path $PSScriptRoot -Parent) "mep") "creer_base_centrale.ps1"
+        # Le script de production crée la base et passe database\migration\cloud 001 à 011 ; pharma_app est propriétaire (aucun compte postgres)
+        $mep = Join-Path (Split-Path $PSScriptRoot -Parent | Split-Path -Parent) "database\init\cloud\00_creer_base_centrale.ps1"
         $mdp = Get-MotDePassePg
         $ancien = $env:PGPASSWORD
         try {
             if ($mdp) { $env:PGPASSWORD = $mdp }
             $r = & powershell -NoProfile -ExecutionPolicy Bypass -File $mep -Base $BaseCentrale -Proprietaire $CompteBase -CompteAdmin $CompteBase -Hote localhost -Port $PortPostgres -DossierDepot $Depot 2>&1
-            if ($LASTEXITCODE -ne 0) { throw "creer_base_centrale.ps1 en échec :`n$((@($r | ForEach-Object { "$_" }) | Select-Object -Last 15) -join "`n")" }
+            if ($LASTEXITCODE -ne 0) { throw "00_creer_base_centrale.ps1 en échec :`n$((@($r | ForEach-Object { "$_" }) | Select-Object -Last 15) -join "`n")" }
         }
         finally { if ($null -eq $ancien) { Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue } else { $env:PGPASSWORD = $ancien } }
-        Write-Ok "Base centrale créée (scripts database\cloud 001 à 011)."
+        Write-Ok "Base centrale créée (scripts database\migration\cloud 001 à 011)."
     }
     # Rôle de connexion du serveur central d'essai : membre de pharma_cloud_api (non propriétaire, sécurité au niveau des lignes appliquée)
     $existe = (Get-Scalaire -Compte $CompteBase -Base $BaseMaintenance -Sql "SELECT count(*) FROM pg_roles WHERE rolname = '$RoleCentral'") -ne "0"

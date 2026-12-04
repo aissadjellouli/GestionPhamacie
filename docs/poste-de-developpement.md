@@ -54,7 +54,7 @@ Le script :
 - règle l’encodage UTF-8 de psql (les scripts contiennent des accents) ;
 - demande le mot de passe de `postgres` ;
 - crée le compte applicatif `pharma_app` (mot de passe de développement `pharma_dev`) ;
-- crée les bases manquantes, puis applique `database/migration/001` à `009` dans l’ordre et les données fictives `database/data/9xx_*.sql`.
+- crée les bases manquantes, puis applique `database/migration/officine/001` à `009` dans l’ordre et les données fictives `database/data/9xx_*.sql`.
 
 **Connexion de l'API en développement** : le mot de passe n'est jamais dans `src/Pharma.Api/appsettings.json` (versionné et livré dans le paquet, `Password=` vide). Créer une fois, sur le poste de développement, `src/Pharma.Api/appsettings.Development.json` (ignoré par git, retiré du paquet ; Visual Studio le charge avec l'environnement `Development`) :
 ```json
@@ -471,7 +471,7 @@ pour les lancer seuls : `dotnet test tests\Pharma.Infrastructure.Sql.Tests`, pou
 
 - **Connexion** : variable `PHARMA_TEST_CNX` (base `postgres`, compte avec `CREATEDB`, par exemple `pharma_app`), sinon la chaîne de `appsettings.Development.json` de l'API (la base y est ignorée). Le mot de passe n'est jamais écrit dans un fichier.
 - **Sans PostgreSQL** (psql introuvable, serveur coupé, compte sans `CREATEDB`) : les tests sont **ignorés avec la raison**. `PHARMA_EXIGER_BASE=1` les fait **échouer** à la place (à poser avant une livraison).
-- **Fonctionnement** : une base modèle est construite à chaque exécution depuis `database/init` (`schema.sql`, script 083, `seed_referentiel.sql`), puis une copie par classe de test (`CREATE DATABASE ... TEMPLATE`). Les copies et le modèle sont supprimés à la fin.
+- **Fonctionnement** : une base modèle est construite à chaque exécution depuis `database/init/officine` (`01_schema.sql`, script 083, `03_seed_referentiel.sql`), puis une copie par classe de test (`CREATE DATABASE ... TEMPLATE`). Les copies et le modèle sont supprimés à la fin.
 - **Nettoyage** : au démarrage, les bases `pharmacie_jetable_sql_*` laissées par un arrêt brutal sont supprimées si leur horodatage a plus de 15 minutes de plus que la suite en cours et si personne n'y est connecté. Purge manuelle : `SELECT datname FROM pg_database WHERE datname LIKE 'pharmacie\_jetable\_sql\_%';` puis `DROP DATABASE "nom" WITH (FORCE);` sur ces seuls noms.
 
 **Essayer l'officine et le serveur central ensemble** : `scripts\dev\essai_cloud_officine.ps1 -Demarrer` lance une officine d'essai et un serveur central d'essai reliés entre eux, sur des bases jetables (vos bases de démonstration ne sont pas modifiées). Guide pas à pas : [essai-cloud-officine.md](essai-cloud-officine.md).

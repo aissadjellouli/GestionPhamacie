@@ -64,8 +64,8 @@ public class NettoyageLivraisonTests
     {
         var racine = BaseJetableM4.RacineDepot();
         var base_ = Path.Combine(racine, "database");
-        return Directory.GetFiles(Path.Combine(base_, "migration"), "*.sql").Where(f => !Path.GetFileName(f).Contains("b_", StringComparison.Ordinal))
-            .Concat(Directory.GetFiles(Path.Combine(base_, "init"), "*.sql").Where(f => Path.GetFileName(f) != "clean.sql"))
+        return Directory.GetFiles(Path.Combine(base_, "migration", "officine"), "*.sql").Where(f => !Path.GetFileName(f).Contains("b_", StringComparison.Ordinal))
+            .Concat(Directory.GetFiles(Path.Combine(base_, "init", "officine"), "*.sql").Where(f => Path.GetFileName(f) != "clean.sql"))
             .Concat(Directory.GetFiles(Path.Combine(base_, "data"), "9*.sql"))
             .Order(StringComparer.Ordinal);
     }
@@ -82,7 +82,7 @@ public class NettoyageLivraisonTests
             var propre = NettoyageSql.Nettoyer(texte);
             avant += texte.Length; apres += propre.Length;
             if (NettoyageSql.Nettoyer(propre) != propre) ecarts.Add($"{Path.GetFileName(f)} : second nettoyage différent");
-            if (Path.GetFileName(f) is "schema.sql" or "seed_referentiel.sql" && !System.Text.RegularExpressions.Regex.IsMatch(propre, @"001 à \d{3}"))
+            if (Path.GetFileName(f) is "01_schema.sql" or "03_seed_referentiel.sql" && !System.Text.RegularExpressions.Regex.IsMatch(propre, @"001 à \d{3}"))
                 ecarts.Add($"{Path.GetFileName(f)} : en-tête « 001 à NNN » perdu");
         }
         Assert.True(ecarts.Count == 0, string.Join("\n", ecarts));
@@ -98,7 +98,7 @@ public class NettoyageLivraisonTests
     public void La_base_produite_par_les_scripts_nettoyes_est_identique()
     {
         var racine = BaseJetableM4.RacineDepot();
-        var init = Path.Combine(racine, "database", "init");
+        var init = Path.Combine(racine, "database", "init", "officine");
         var propres = Path.Combine(Path.GetTempPath(), $"pharma_livraison_{Guid.NewGuid():N}");
         Directory.CreateDirectory(propres);
         using var origine = new BaseJetableM4("pharmacie_jetable_livr_orig_", initialiser: false);
@@ -112,7 +112,7 @@ public class NettoyageLivraisonTests
                 if (!File.Exists(cible)) File.WriteAllText(cible, NettoyageSql.Nettoyer(File.ReadAllText(fichier)));
                 return cible;
             }
-            foreach (var f in new[] { "schema.sql", "seed_referentiel.sql", "fuseau_horaire.sql" }.Select(n => Path.Combine(init, n)))
+            foreach (var f in new[] { "01_schema.sql", "03_seed_referentiel.sql", "02_fuseau_horaire.sql" }.Select(n => Path.Combine(init, n)))
             {
                 origine.Executer(["-f", BaseJetableM4.Chemin(f)]);
                 nettoyee.Executer(["-f", BaseJetableM4.Chemin(Propre(f))]);

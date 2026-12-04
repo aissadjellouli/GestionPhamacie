@@ -8,7 +8,7 @@ namespace Pharma.Architecture.Tests;
 /// </summary>
 public partial class ScriptsMepTests
 {
-    private static readonly string[] Scripts = ["creer_base_officine.ps1", "mettre_a_jour_base_officine.ps1", "creer_base_centrale.ps1"];
+    private static readonly string[] Scripts = ["00_creer_base_officine.ps1", "mettre_a_jour_base_officine.ps1", "00_creer_base_centrale.ps1"];
 
     private static string RacineDepot()
     {
@@ -20,12 +20,18 @@ public partial class ScriptsMepTests
 
     private static string Lire(params string[] chemin) => File.ReadAllText(Path.Combine([RacineDepot(), .. chemin]));
 
-    private static string Mep(string nom) => Lire("scripts", "mep", nom);
+    private static readonly string[] RangesAvecInit = ["00_creer_base_officine.ps1", "mettre_a_jour_base_officine.ps1", "00_creer_base_centrale.ps1"];
+
+    private static string DossierInit(string nom) => nom == "00_creer_base_centrale.ps1" ? "cloud" : "officine";
+
+    /// <summary>Les deux scripts de l'init officine sont rangés avec leur init (database/init/officine), les autres dans scripts/mep.</summary>
+    private static string Mep(string nom) => RangesAvecInit.Contains(nom) ? Lire("database", "init", DossierInit(nom), nom) : Lire("scripts", "mep", nom);
 
     /// <summary>Logique des scripts livrés en officine (décision du 2026-11-29, « scripts illisibles ») : elle vit dans le projet Pharma.Outils, le .ps1 n'est qu'un appel.</summary>
     private static string Outil(string nom) => Lire("src", "Pharma.Outils", nom);
 
-    private static IEnumerable<string> TousLesFichiersMep() => Directory.GetFiles(Path.Combine(RacineDepot(), "scripts", "mep"), "*.ps1");
+    private static IEnumerable<string> TousLesFichiersMep() => Directory.GetFiles(Path.Combine(RacineDepot(), "scripts", "mep"), "*.ps1")
+        .Concat(RangesAvecInit.Select(n => Path.Combine(RacineDepot(), "database", "init", DossierInit(n), n)));
 
     /// <summary>Code sans l'aide en bloc (&lt;# … #&gt;) ni les lignes de commentaire.</summary>
     private static string Code(string texte) =>
@@ -80,8 +86,8 @@ public partial class ScriptsMepTests
             Assert.DoesNotMatch(@"(?i)Remove-Item[^\n]*\.(dump|sql)", Code(texte));
         }
         // Une base existante est refusée
-        Assert.Contains("existe déjà", Mep("creer_base_officine.ps1"));
-        Assert.Contains("contient déjà des tables centrales", Mep("creer_base_centrale.ps1"));
+        Assert.Contains("existe déjà", Mep("00_creer_base_officine.ps1"));
+        Assert.Contains("contient déjà des tables centrales", Mep("00_creer_base_centrale.ps1"));
     }
 
     [Fact]
@@ -105,24 +111,24 @@ public partial class ScriptsMepTests
         Assert.Contains(@"-match '^\d{3}_'", outils);
         var motif = new Regex(@"^\d{3}_");
 
-        foreach (var dossier in new[] { "migration", "cloud" })
+        foreach (var dossier in new[] { "officine", "cloud" })
         {
-            var tous = Directory.GetFiles(Path.Combine(RacineDepot(), "database", dossier), "*.sql").Select(Path.GetFileName).OfType<string>().ToList();
+            var tous = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "migration", dossier), "*.sql").Select(Path.GetFileName).OfType<string>().ToList();
             var choisis = tous.Where(n => motif.IsMatch(n)).Order(StringComparer.Ordinal).ToList();
             Assert.DoesNotContain(choisis, n => Regex.IsMatch(n, @"^\d{3}b"));
             Assert.Equal(tous.Where(n => Regex.IsMatch(n, @"^\d{3}[^_]")).Count(), tous.Count - choisis.Count);   // seuls les « b » sont exclus
             Assert.Equal("001", choisis[0][..3]);
-            if (dossier == "migration")
+            if (dossier == "officine")
             {
                 Assert.Contains(choisis, n => n.StartsWith("100_"));       // au-delà de 099
                 Assert.Contains(choisis, n => n.StartsWith("139_"));
                 Assert.DoesNotContain(choisis, n => n.StartsWith("101b") || n.StartsWith("111b"));
                 Assert.DoesNotContain(choisis, n => n.StartsWith("163b") || n.StartsWith("166b"));
                 Assert.Contains(tous, n => n.StartsWith("101b_"));          // le seul script « b » de la suite existe bien et est exclu
-                var init = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "init"), "*.sql").Select(Path.GetFileName).OfType<string>().ToList();
-                Assert.Contains(init, n => n.StartsWith("111b_"));          // scripts « b » de mise en production : dans database/init
-                Assert.Contains(init, n => n.StartsWith("163b_"));
-                Assert.Contains(init, n => n.StartsWith("166b_"));
+                var init = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "init", "officine"), "*.sql").Select(Path.GetFileName).OfType<string>().ToList();
+                Assert.Contains(init, n => n.StartsWith("04_111b_"));          // scripts « b » de mise en production : dans database/init/officine
+                Assert.Contains(init, n => n.StartsWith("05_163b_"));
+                Assert.Contains(init, n => n.StartsWith("06_166b_"));
             }
         }
 
@@ -137,7 +143,7 @@ public partial class ScriptsMepTests
     public void Le_script_033_est_hors_transaction()
     {
         // 033 contient CREATE INDEX CONCURRENTLY : interdit dans une transaction ; c'est le seul script concerné
-        var scriptsIndexEnLigne = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "migration"), "*.sql")
+        var scriptsIndexEnLigne = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "migration", "officine"), "*.sql")
             .Where(f => Regex.IsMatch(File.ReadAllText(f), @"(?im)^\s*CREATE\s+(UNIQUE\s+)?INDEX\s+CONCURRENTLY"))
             .Select(Path.GetFileName).ToList();
         Assert.Equal(["033_index_performance.sql"], scriptsIndexEnLigne);
@@ -163,7 +169,7 @@ public partial class ScriptsMepTests
         {
             var texte = Mep(nom);
             Assert.Matches(@"\[CmdletBinding\([^)]*SupportsShouldProcess\s*=\s*\$true", texte);
-            if (nom == "creer_base_centrale.ps1")
+            if (nom == "00_creer_base_centrale.ps1")
             {
                 Assert.Contains("$PSCmdlet.ShouldProcess(", texte);
                 Assert.Contains("-Simulation $WhatIfPreference", texte);
@@ -193,10 +199,10 @@ public partial class ScriptsMepTests
         Assert.Contains("\"001 à \"", Outil("Postgres.cs"));
 
         // Les en-têtes réels du dépôt sont à jour (le test ScriptsInitTests le vérifie aussi côté SQL)
-        var dernier = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "migration"), "*.sql")
+        var dernier = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "migration", "officine"), "*.sql")
             .Select(f => Path.GetFileName(f)).Where(n => Regex.IsMatch(n, @"^\d{3}_")).Order(StringComparer.Ordinal).Last()[..3];
-        Assert.Contains($"001 à {dernier}", Lire("database", "init", "schema.sql"));
-        Assert.Contains($"001 à {dernier}", Lire("database", "init", "seed_referentiel.sql"));
+        Assert.Contains($"001 à {dernier}", Lire("database", "init", "officine", "01_schema.sql"));
+        Assert.Contains($"001 à {dernier}", Lire("database", "init", "officine", "03_seed_referentiel.sql"));
     }
 
     [Fact]
@@ -205,7 +211,7 @@ public partial class ScriptsMepTests
         var outils = Mep("outils_mep.ps1");   // utilisé par le serveur central (non livré)
         Assert.Contains("ON_ERROR_STOP=1", outils);
         Assert.Contains("exit 1", outils);
-        var central = Mep("creer_base_centrale.ps1");
+        var central = Mep("00_creer_base_centrale.ps1");
         Assert.Contains("$ErrorActionPreference = \"Stop\"", central);
         Assert.Contains("Invoke-Principal", central);
         Assert.DoesNotMatch(@"&\s*\$(script:)?Psql\b", Code(central));
@@ -252,26 +258,26 @@ public partial class ScriptsMepTests
     [Fact]
     public void Le_central_passe_les_scripts_cloud_dans_l_ordre_et_les_tests_en_option()
     {
-        var central = Mep("creer_base_centrale.ps1");
-        Assert.Contains(@"database\cloud", central);
+        var central = Mep("00_creer_base_centrale.ps1");
+        Assert.Contains(@"database\migration\cloud", central);
         Assert.Contains("[switch]$AvecTests", central);
         Assert.Contains("Suite des scripts cloud interrompue", central);   // contrôle de continuité 001 à NNN
-        var cloud = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "cloud"), "*.sql").Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal).ToList();
+        var cloud = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "migration", "cloud"), "*.sql").Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal).ToList();
         for (var i = 0; i < cloud.Count; i++) Assert.StartsWith($"{i + 1:000}_", cloud[i]);   // sans trou, sinon le script refuse
     }
 
     /// <summary>
-    /// Mode -AvecTests de creer_base_centrale.ps1 : chaque test SQL du central annonce sa réussite par un dernier \echo contenant
+    /// Mode -AvecTests de 00_creer_base_centrale.ps1 : chaque test SQL du central annonce sa réussite par un dernier \echo contenant
     /// « tous réussis » (format commun : « Tests NNN : tous réussis (transaction annulée) »), placé après tous ses contrôles (rien
     /// d'autre ne suit que le ROLLBACK) ; le script exige ce texte sur la dernière ligne de la sortie, psql terminé sans erreur.
     /// </summary>
     [Fact]
     public void Chaque_test_sql_du_central_annonce_tous_reussis_en_dernier()
     {
-        var central = Mep("creer_base_centrale.ps1");
+        var central = Mep("00_creer_base_centrale.ps1");
         Assert.Contains("tous r\\u00e9ussis", central);
         Assert.Contains("$derniere", central);   // contrôle sur la dernière ligne de la sortie
-        var tests = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "cloud", "tests"), "*_tests.sql").Order(StringComparer.Ordinal).ToList();
+        var tests = Directory.GetFiles(Path.Combine(RacineDepot(), "database", "migration", "cloud", "tests"), "*_tests.sql").Order(StringComparer.Ordinal).ToList();
         Assert.NotEmpty(tests);
         foreach (var f in tests)
         {

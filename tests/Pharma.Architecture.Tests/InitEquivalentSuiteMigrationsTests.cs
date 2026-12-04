@@ -3,11 +3,11 @@ using Npgsql;
 namespace Pharma.Architecture.Tests;
 
 /// <summary>
-/// Équivalence entre l'init (database/init/schema.sql, base neuve) et la suite des migrations (001 à NNN) : deux bases jetables sont
-/// construites, l'une par toute la suite numérotée (comme la restauration, ScriptsRejouablesTests.Lots), l'autre par schema.sql puis le
-/// script 083 (fuseau horaire, ajouté par creer_base_officine.ps1 car absent d'un dump de schéma). Leurs schémas sont comparés : colonnes
+/// Équivalence entre l'init (database/init/officine/01_schema.sql, base neuve) et la suite des migrations (001 à NNN) : deux bases jetables sont
+/// construites, l'une par toute la suite numérotée (comme la restauration, ScriptsRejouablesTests.Lots), l'autre par 01_schema.sql puis le
+/// script 083 (fuseau horaire, ajouté par 00_creer_base_officine.ps1 car absent d'un dump de schéma). Leurs schémas sont comparés : colonnes
 /// (type, NULL, défaut, identité, colonne générée), contraintes, index, fonctions, vues, déclencheurs, séquences, extensions, fuseau.
-/// L'ordre des colonnes dans une table et les propriétaires sont ignorés. Un écart signale un schema.sql en retard sur un script
+/// L'ordre des colonnes dans une table et les propriétaires sont ignorés. Un écart signale un 01_schema.sql en retard sur un script
 /// (docs/scripts-base-de-donnees.md, règle 4). Sans PostgreSQL joignable, le test est ignoré avec la raison (FactPostgres).
 /// </summary>
 public class InitEquivalentSuiteMigrationsTests
@@ -50,9 +50,9 @@ public class InitEquivalentSuiteMigrationsTests
     public void Le_schema_de_l_init_equivaut_a_la_suite_des_migrations()
     {
         var racine = ScriptsRejouablesTests.RacineDepot();
-        var init = Path.Combine(racine, "database", "init", "schema.sql");
-        var fuseau = Directory.GetFiles(Path.Combine(racine, "database", "migration"), "083_*.sql").Single();
-        var fuseauInit = Path.Combine(racine, "database", "init", "fuseau_horaire.sql");   // l'init se suffit à lui-même (MEP)
+        var init = Path.Combine(racine, "database", "init", "officine", "01_schema.sql");
+        var fuseau = Directory.GetFiles(Path.Combine(racine, "database", "migration", "officine"), "083_*.sql").Single();
+        var fuseauInit = Path.Combine(racine, "database", "init", "officine", "02_fuseau_horaire.sql");   // l'init se suffit à lui-même (MEP)
         var temporaires = new List<string>();
         using var parSuite = new BaseJetableM4("pharmacie_jetable_equiv_suite_", initialiser: false);
         using var parInit = new BaseJetableM4("pharmacie_jetable_equiv_init_", initialiser: false);
@@ -69,9 +69,9 @@ public class InitEquivalentSuiteMigrationsTests
                 File.WriteAllLines(temporaire, lignes);
                 parSuite.Executer(["-f", temporaire]);
             }
-            parSuite.Executer(["-f", ScriptsRejouablesTests.Chemin(fuseau)]);   // déjà dans la suite : rejeu sans effet, même état que creer_base_officine.ps1
+            parSuite.Executer(["-f", ScriptsRejouablesTests.Chemin(fuseau)]);   // déjà dans la suite : rejeu sans effet, même état que 00_creer_base_officine.ps1
             // L'init est dans l'état d'après 101b (colonne obsolète vente.num_facture_chifa absente, décision du titulaire du 2026-11-26)
-            parSuite.Executer(["-f", ScriptsRejouablesTests.Chemin(Path.Combine(racine, "database", "migration", "101b_suppression_num_facture_chifa.sql"))]);
+            parSuite.Executer(["-f", ScriptsRejouablesTests.Chemin(Path.Combine(racine, "database", "migration", "officine", "101b_suppression_num_facture_chifa.sql"))]);
 
             parInit.Executer(["-f", ScriptsRejouablesTests.Chemin(init)]);
             parInit.Executer(["-f", ScriptsRejouablesTests.Chemin(fuseauInit)]);
@@ -84,10 +84,10 @@ public class InitEquivalentSuiteMigrationsTests
                 if (rubrique == "contrainte") Rapprocher(suite, depuisInit);
                 if (rubrique == "extension") depuisInit.Remove(EcartConnuPgcrypto);   // écart constaté, décision du titulaire en attente : voir EcartConnuPgcrypto
                 ecarts.AddRange(suite.Except(depuisInit).Take(10).Select(l => $"[{rubrique}] seulement dans la suite des migrations : {Court(l)}"));
-                ecarts.AddRange(depuisInit.Except(suite).Take(10).Select(l => $"[{rubrique}] seulement dans database/init/schema.sql : {Court(l)}"));
+                ecarts.AddRange(depuisInit.Except(suite).Take(10).Select(l => $"[{rubrique}] seulement dans database/init/officine/01_schema.sql : {Court(l)}"));
             }
             Assert.True(ecarts.Count == 0,
-                $"database/init/schema.sql n'équivaut pas à la suite des migrations ({ecarts.Count} écart(s), 10 par rubrique au plus) :\n" + string.Join("\n", ecarts.Take(3)));
+                $"database/init/officine/01_schema.sql n'équivaut pas à la suite des migrations ({ecarts.Count} écart(s), 10 par rubrique au plus) :\n" + string.Join("\n", ecarts.Take(3)));
         }
         finally
         {
@@ -96,19 +96,19 @@ public class InitEquivalentSuiteMigrationsTests
     }
 
     /// <summary>
-    /// Équivalence des DONNÉES : même construction que ci-dessus, mais l'init est complété par seed_referentiel.sql (comme
-    /// creer_base_officine.ps1). Toutes les tables de public sont comparées ligne à ligne ; les colonnes de date et d'heure et les empreintes
+    /// Équivalence des DONNÉES : même construction que ci-dessus, mais l'init est complété par 03_seed_referentiel.sql (comme
+    /// 00_creer_base_officine.ps1). Toutes les tables de public sont comparées ligne à ligne ; les colonnes de date et d'heure et les empreintes
     /// (calculées à partir d'une date) sont retirées, ainsi que les écarts voulus listés dans <see cref="TablesHorsComparaison"/>. Un écart
     /// signale une donnée que la suite des migrations écrit sur une base vide (ligne de chaine_integrite, ligne d'ouverture d'un journal chaîné,
-    /// compteur, paramètre...) et que seed_referentiel.sql ne recrée pas : une base neuve refuserait alors les écritures du registre ou des ventes.
+    /// compteur, paramètre...) et que 03_seed_referentiel.sql ne recrée pas : une base neuve refuserait alors les écritures du registre ou des ventes.
     /// </summary>
     [FactPostgres]
     public void Les_donnees_de_l_init_equivalent_a_la_suite_des_migrations()
     {
         var racine = ScriptsRejouablesTests.RacineDepot();
-        var init = Path.Combine(racine, "database", "init");
-        var fuseau = Directory.GetFiles(Path.Combine(racine, "database", "migration"), "083_*.sql").Single();
-        var fuseauInit = Path.Combine(racine, "database", "init", "fuseau_horaire.sql");   // l'init se suffit à lui-même (MEP)
+        var init = Path.Combine(racine, "database", "init", "officine");
+        var fuseau = Directory.GetFiles(Path.Combine(racine, "database", "migration", "officine"), "083_*.sql").Single();
+        var fuseauInit = Path.Combine(racine, "database", "init", "officine", "02_fuseau_horaire.sql");   // l'init se suffit à lui-même (MEP)
         var temporaires = new List<string>();
         using var parSuite = new BaseJetableM4("pharmacie_jetable_donnees_suite_", initialiser: false);
         using var parInit = new BaseJetableM4("pharmacie_jetable_donnees_init_", initialiser: false);
@@ -124,9 +124,9 @@ public class InitEquivalentSuiteMigrationsTests
                 File.WriteAllLines(temporaire, lignes);
                 parSuite.Executer(["-f", temporaire]);
             }
-            parInit.Executer(["-f", ScriptsRejouablesTests.Chemin(Path.Combine(init, "schema.sql"))]);
+            parInit.Executer(["-f", ScriptsRejouablesTests.Chemin(Path.Combine(init, "01_schema.sql"))]);
             parInit.Executer(["-f", ScriptsRejouablesTests.Chemin(fuseauInit)]);
-            parInit.Executer(["-f", ScriptsRejouablesTests.Chemin(Path.Combine(init, "seed_referentiel.sql"))]);
+            parInit.Executer(["-f", ScriptsRejouablesTests.Chemin(Path.Combine(init, "03_seed_referentiel.sql"))]);
 
             var ecarts = new List<string>();
             foreach (var table in Lire(parSuite, "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1").Order())
@@ -142,10 +142,10 @@ public class InitEquivalentSuiteMigrationsTests
                 var suite = Lire(parSuite, requete);
                 var depuisInit = Lire(parInit, requete);
                 ecarts.AddRange(suite.Except(depuisInit).Take(3).Select(l => $"[{table}] seulement dans la suite des migrations : {Court(l)}"));
-                ecarts.AddRange(depuisInit.Except(suite).Take(3).Select(l => $"[{table}] seulement dans l'init + seed_referentiel.sql : {Court(l)}"));
+                ecarts.AddRange(depuisInit.Except(suite).Take(3).Select(l => $"[{table}] seulement dans l'init + 03_seed_referentiel.sql : {Court(l)}"));
             }
             Assert.True(ecarts.Count == 0,
-                $"Les données de l'init (schema.sql + seed_referentiel.sql) ne sont pas celles de la suite des migrations ({ecarts.Count} écart(s), 3 par table au plus) :\n" + string.Join("\n", ecarts.Take(300)));
+                $"Les données de l'init (01_schema.sql + 03_seed_referentiel.sql) ne sont pas celles de la suite des migrations ({ecarts.Count} écart(s), 3 par table au plus) :\n" + string.Join("\n", ecarts.Take(300)));
         }
         finally
         {
@@ -171,8 +171,8 @@ public class InitEquivalentSuiteMigrationsTests
     };
 
     /// <summary>
-    /// ÉCART CONNU (revue de la base, 2026-11-23, en attente de décision) : schema.sql crée l'extension pgcrypto (utilisée par le script 126 :
-    /// gen_random_bytes, et par seed_referentiel.sql : crypt / gen_salt) mais aucun script de database/migration ne la crée : une base montée
+    /// ÉCART CONNU (revue de la base, 2026-11-23, en attente de décision) : 01_schema.sql crée l'extension pgcrypto (utilisée par le script 126 :
+    /// gen_random_bytes, et par 03_seed_referentiel.sql : crypt / gen_salt) mais aucun script de database/migration/officine ne la crée : une base montée
     /// par les migrations seules ne l'a que si elle existait déjà. Le test l'ignore côté init tant que ce point n'est pas tranché.
     /// </summary>
     private const string EcartConnuPgcrypto = "pgcrypto";
@@ -199,7 +199,7 @@ public class InitEquivalentSuiteMigrationsTests
         cx.Open();
         using var cmd = new NpgsqlCommand(requete, cx) { CommandTimeout = 120 };
         using var r = cmd.ExecuteReader();
-        while (r.Read()) lignes.Add(r.GetString(0).Replace("\r", ""));   // fins de ligne : un script en CRLF et schema.sql ne donnent pas les mêmes retours chariot
+        while (r.Read()) lignes.Add(r.GetString(0).Replace("\r", ""));   // fins de ligne : un script en CRLF et 01_schema.sql ne donnent pas les mêmes retours chariot
         return lignes;
     }
 

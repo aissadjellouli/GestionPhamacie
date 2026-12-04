@@ -9,7 +9,7 @@ using Pharma.Infrastructure.Caisse;
 namespace Pharma.Infrastructure.Chifa;
 
 /// <summary>
-/// Bordereaux Chifa / MDN (database/migration/110_bordereaux_chifa.sql) : bordereau, bordereau_vente (factures et rejets),
+/// Bordereaux Chifa / MDN (database/migration/officine/110_bordereaux_chifa.sql) : bordereau, bordereau_vente (factures et rejets),
 /// versement_bordereau ; montants lus dans v_bordereau, ventes à déposer dans v_vente_chifa_a_deposer.
 /// vente.bordereau_id suit le bordereau actif de la vente (règle d'annulation existante).
 /// </summary>

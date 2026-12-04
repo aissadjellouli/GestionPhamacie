@@ -1,0 +1,160 @@
+@implements IDisposable
+@inject ApiClient Api
+@inject EcouteCaisse Ecoute
+@inject HistoriqueNavigation Historique
+@using System.Globalization
+
+@* Tracodex Qarib › compléments à confirmer (lot E1, T8 et T9) : une autre officine a besoin de nos produits pour compléter l'ordonnance d'un patient.
+   On voit le prénom et les produits manquants identifiés (JAMAIS la photo), on confirme ou on refuse dans les 30 minutes (droit « patients.completer »).
+   Sans réponse, le serveur central passe à l'officine suivante ; au 3e refus le patient est prévenu de voir au comptoir. Le code du patient part
+   après la confirmation. Liste lue par l'API locale (serveur central) : absent ou injoignable = état dit en clair. Saisie gardée après un refus. *@
+@if (chargement && page is null) { <Chargement Texte="Lecture des compléments à confirmer…" /> }
+else if (erreur is not null)
+{
+    <div class="bandeau-attention" role="note" data-champ="complements_indisponibles">@erreur <button type="button" class="lien-bouton" @onclick="() => ChargerAsync(numero, taille)">Réessayer</button></div>
+}
+else if (page is not null)
+{
+    @if (message is not null) { <div class="succes" role="status">@message</div> }
+    @if (page.Total == 0)
+    {
+        <p class="detail" role="status" data-champ="complements_vide">Aucun complément à confirmer pour l’instant. Les demandes des autres officines arrivent ici.</p>
+    }
+    else
+    {
+        <div class="qarib-complements">
+            <div class="qarib-complements-liste">
+                <div class="tableau-cadre" data-hauteur-min="120">
+                    <table class="tableau" style="min-width: 0">
+                        <caption class="visuellement-cache">Compléments à confirmer</caption>
+                        <thead><tr><th scope="col">Patient</th><th scope="col">Produits</th><th scope="col">Reçu à</th><th scope="col">Reste</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in page.Lignes)
+                            {
+                                var (reste, niveau) = RegleQaribPoste.CompteARebours(c.EcheanceConfirmation, DateTimeOffset.Now);
+                                <tr @key="c.ComplementId" class="@(choisi?.ComplementId == c.ComplementId ? "qarib-ligne-choix" : null)">
+                                    <td><button type="button" class="lien-bouton" aria-label="@($"Ouvrir le complément de {c.Prenom}")" @onclick="() => Choisir(c)">@c.Prenom</button></td>
+                                    <td>@c.Lignes.Count</td>
+                                    <td>@c.RecuLe.ToLocalTime().ToString("HH:mm", Fr)</td>
+                                    <td><span class="pastille @(niveau ?? "info")">@reste</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <Pagination Total="page.Total" Numero="page.Numero" Taille="page.Taille" Libelle="Pages des compléments" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+            </div>
+
+            @if (choisi is { } c2)
+            {
+                <section class="panneau qarib-complement-detail" aria-labelledby="t-qc">
+                    <h2 id="t-qc">Complément pour @c2.Prenom</h2>
+                    <p class="detail" style="margin: 0">Produits manquants à l’autre officine. La photo de l’ordonnance ne vous est jamais montrée.</p>
+                    @if (erreurReponse is not null) { <div class="erreur" role="alert">@erreurReponse</div> }
+                    <div class="tableau-cadre" data-hauteur-min="90">
+                        <table class="tableau" style="min-width: 0">
+                            <caption class="visuellement-cache">Produits manquants</caption>
+                            <thead><tr><th scope="col">Produit</th><th scope="col">Qté</th><th scope="col">Prix</th></tr></thead>
+                            <tbody>
+                                @foreach (var l in c2.Lignes)
+                                {
+                                    <tr><td>@l.Produit</td><td>@l.Quantite</td><td>@(l.Prix is { } p ? p.ToString("0.##", Fr) + " DA" : "à fixer au comptoir")</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (refuser)
+                    {
+                        <div class="filtres" role="radiogroup" aria-label="Motif du refus" data-champ="motif">
+                            @foreach (var (id, libelle) in Motifs)
+                            {
+                                <button type="button" role="radio" class="puce" aria-checked="@(motif == id ? "true" : "false")" aria-pressed="@(motif == id ? "true" : "false")" @onclick="() => motif = id">@libelle</button>
+                            }
+                        </div>
+                    }
+                    <div class="filtres">
+                        @if (!refuser)
+                        {
+                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => RepondreAsync(true)">Confirmer, je réserve ces produits</button>
+                            <button type="button" class="btn" disabled="@enCours" @onclick="() => refuser = true">Refuser</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-danger" disabled="@(enCours || motif is null)" @onclick="() => RepondreAsync(false)">Refuser le complément</button>
+                            <button type="button" class="btn" disabled="@enCours" @onclick="() => refuser = false">Retour</button>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    }
+}
+
+@code {
+    private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
+    private static readonly (string Id, string Libelle)[] Motifs = [("rupture", "Produit en rupture"), ("ferme", "Officine fermée"), ("autre", "Autre motif")];
+
+    private PageDto<ComplementQaribDto>? page;
+    private ComplementQaribDto? choisi;
+    private string? erreur, erreurReponse, message, motif;
+    private bool chargement = true, enCours, refuser;
+    private int numero = 1, taille = Pagination.TailleParDefaut;
+    private PeriodicTimer? minuterie;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Ecoute.Signal += SurSignal;
+        Historique.Suivre("patients/qarib/complements", e => { e.Mettre("page", page?.Numero ?? 1); e.Mettre("taille", taille); });
+        if (Historique.Restaurer("patients/qarib/complements") is { } h) (numero, taille) = (h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        await ChargerAsync(numero, taille);
+        _ = BouclerAsync();
+    }
+
+    private async Task ChargerAsync(int n, int t)
+    {
+        (numero, taille, chargement) = (n, t, true);
+        try
+        {
+            var (p, e) = await Api.ComplementsQaribAsync(n, t);
+            erreur = e;
+            if (p is not null) page = p;
+            if (choisi is not null && page?.Lignes.FirstOrDefault(x => x.ComplementId == choisi.ComplementId) is { } relu) choisi = relu;
+            else if (choisi is not null) (choisi, refuser, motif) = (null, false, null);   // traité ailleurs ou échu
+        }
+        finally { chargement = false; }
+    }
+
+    private void Choisir(ComplementQaribDto c) => (choisi, refuser, motif, erreurReponse, message) = (c, false, null, null, null);
+
+    private async Task RepondreAsync(bool confirme)
+    {
+        if (choisi is not { } c) return;
+        (enCours, erreurReponse, message) = (true, null, null);
+        try
+        {
+            var e = await Api.RepondreComplementQaribAsync(c.ComplementId, new ReponseComplementQaribRequete(confirme, confirme ? null : motif,
+                confirme ? c.Lignes.Where(l => l.ProduitId is not null && l.Prix is not null).Select(l => new LigneReponseComplementQaribRequete(l.Ligne, l.ProduitId!.Value, l.Prix!.Value)).ToList() : null));
+            if (e is not null) { erreurReponse = e; return; }   // refus : le complément, le motif et la décision restent à l'écran
+            message = confirme ? $"Complément confirmé pour {c.Prenom} : le patient reçoit son code." : $"Complément refusé pour {c.Prenom} : le serveur central passe à l’officine suivante.";
+            (choisi, refuser, motif) = (null, false, null);
+            await ChargerAsync(numero, taille);
+        }
+        finally { enCours = false; }
+    }
+
+    // Signal du flux : relecture ; minuterie lente : les comptes à rebours avancent et la liste se relit
+    private void SurSignal(string sorte)
+    {
+        if (sorte != "qarib_file") return;
+        _ = InvokeAsync(async () => { try { await ChargerAsync(numero, taille); StateHasChanged(); } catch (ObjectDisposedException) { } });
+    }
+
+    private async Task BouclerAsync()
+    {
+        minuterie = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try { while (await minuterie.WaitForNextTickAsync()) await InvokeAsync(async () => { await ChargerAsync(numero, taille); StateHasChanged(); }); }
+        catch (ObjectDisposedException) { }
+    }
+
+    public void Dispose() { Ecoute.Signal -= SurSignal; minuterie?.Dispose(); }
+}

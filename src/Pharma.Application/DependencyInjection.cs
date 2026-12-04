@@ -396,6 +396,29 @@ public static class DependencyInjection
         services.AddScoped<Vitrine.ConsulterAfficheVitrine>();
         services.AddScoped<Vitrine.DonnerAccordVitrine>();
         services.AddScoped<Vitrine.RetirerAccordVitrine>();
+        // Tracodex Qarib, étape « Ordonnance et réservation » (lot L1, script 212) : réglage, clé, relève, file, jugement, signalement
+        services.AddScoped<Patients.Qarib.ConsulterEtatQarib>();
+        services.AddScoped<Patients.Qarib.EnregistrerReglageQarib>();
+        services.AddScoped<Patients.Qarib.GenererCleQarib>();
+        services.AddScoped<Patients.Qarib.LireCharteQarib>();
+        services.AddScoped<Patients.Qarib.DonnerAccordQarib>();
+        services.AddScoped<Patients.Qarib.RetirerAccordQarib>();
+        services.AddScoped<Patients.Qarib.ListerFileQarib>();
+        services.AddScoped<Patients.Qarib.PrendreDemandeQarib>();
+        services.AddScoped<Patients.Qarib.OuvrirOrdonnanceQarib>();
+        services.AddScoped<Patients.Qarib.ControlerLignesQarib>();
+        services.AddScoped<Patients.Qarib.JugerDemandeQarib>();
+        services.AddScoped<Patients.Qarib.SignalerDemandeQarib>();
+        // Proposition d'officine, compléments à confirmer, activation d'un compte au comptoir (billets d'activation : mémoire du serveur, un seul exemplaire)
+        services.AddSingleton<Patients.Qarib.BilletsActivationQarib>();
+        services.AddScoped<Patients.Qarib.ListerOfficinesProposablesQarib>();
+        services.AddScoped<Patients.Qarib.ProposerOfficineQarib>();
+        services.AddScoped<Patients.Qarib.ListerComplementsQarib>();
+        services.AddScoped<Patients.Qarib.RepondreComplementQarib>();
+        services.AddScoped<Patients.Qarib.LireActivationQarib>();
+        services.AddScoped<Patients.Qarib.DeciderActivationQarib>();
+        services.AddScoped<Patients.Qarib.ReleverQarib>();
+        services.AddScoped<Patients.Qarib.EntretenirQarib>();
         // Synchronisation, lot S6 : chargement complet (activation, demande, réactivation, lots manquants)
         services.AddSingleton<Synchronisation.SuiviChargementSync>();
         services.AddScoped<Synchronisation.ChargementCompletSync>();

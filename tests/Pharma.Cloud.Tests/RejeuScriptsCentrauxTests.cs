@@ -4,7 +4,7 @@ using BaseCentraleJetable = Pharma.Cloud.Tests.DescendantsMutuV1Tests.BaseCentra
 namespace Pharma.Cloud.Tests;
 
 /// <summary>
-/// Rejeu des scripts centraux (database/cloud/NNN_*.sql) : après une installation complète, repasser tous les scripts un par un, dans l'ordre,
+/// Rejeu des scripts centraux (database/migration/cloud/NNN_*.sql) : après une installation complète, repasser tous les scripts un par un, dans l'ordre,
 /// ne doit rien changer (définitions des fonctions du schéma public, déclencheurs et leurs fonctions, contraintes, droits d'exécution).
 /// Garde-fou contre le retour d'une ancienne définition (gardes « DO $rejeu$ » des scripts anciens). Base centrale JETABLE
 /// « pharmacie_cloud_jetable_m11_… », supprimée à la fin ; sans serveur PostgreSQL joignable, sans psql ou sans droit CREATEDB, le test ne fait rien.
@@ -40,7 +40,7 @@ public class RejeuScriptsCentrauxTests
         var avant = await Lire(db, ct);
         Assert.True(avant.Count > 200, $"empreinte trop courte ({avant.Count} lignes) : la requête ne lit pas la base");
 
-        var scripts = Directory.GetFiles(Path.Combine(Depot.Racine(), "database", "cloud"), "0*.sql").Order(StringComparer.Ordinal).ToList();
+        var scripts = Directory.GetFiles(Path.Combine(Depot.Racine(), "database", "migration", "cloud"), "0*.sql").Order(StringComparer.Ordinal).ToList();
         Assert.True(scripts.Count >= 32, $"scripts attendus : au moins 32, trouvés {scripts.Count}");
         foreach (var script in scripts) base_.Rejouer(script);
 
@@ -58,7 +58,7 @@ public class RejeuScriptsCentrauxTests
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
-        base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", "040_import_comptes_duree_provisoire.sql"));
+        base_.Rejouer(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "040_import_comptes_duree_provisoire.sql"));
         var apres = await Lire(db, ct);
         var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
         Assert.True(ecarts.Count == 0, "Écarts après rejeu du 040 seul : " + string.Join(" | ", ecarts));
@@ -77,7 +77,7 @@ public class RejeuScriptsCentrauxTests
         var avant = await Lire(db, ct);
         foreach (var nom in new[] { "046_reseau_groupe.sql", "047_reseau_charte_reseaux_defaut.sql", "049_reseau_entraide.sql", "051_referentiels_ecarts.sql", "031_ecrans_editeur.sql", "052_ecrans_editeur_reseau.sql", "053_reseau_votes_plaintes_sanctions.sql", "057_charte_lecture_obligatoire.sql", "058_reseau_corrections_groupe_entraide.sql", "059_reseau_corrections_votes_plaintes.sql" })
         {
-            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "migration", "cloud", nom));
             var apres = await Lire(db, ct);
             var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
             Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
@@ -96,7 +96,7 @@ public class RejeuScriptsCentrauxTests
         foreach (var nom in new[] { "012_verification_integrite_central.sql", "022_integrite_restauration_tables.sql", "023_integrite_verification_branches.sql",
                                     "027_depart_effacement_elements_techniques.sql" })
         {
-            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "migration", "cloud", nom));
             var apres = await Lire(db, ct);
             var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
             Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
@@ -122,7 +122,7 @@ public class RejeuScriptsCentrauxTests
         foreach (var nom in new[] { "020_restauration_officine_archive.sql", "024_dernier_ticket_officine.sql", "027_depart_effacement_elements_techniques.sql",
                                     "070_conservation_journaux_chaines.sql", "012_verification_integrite_central.sql" })
         {
-            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "migration", "cloud", nom));
             var apres = await Lire(db, ct);
             var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
             Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
@@ -149,7 +149,7 @@ public class RejeuScriptsCentrauxTests
         var avant = await Lire(db, ct);
         foreach (var nom in new[] { "070_conservation_journaux_chaines.sql", "071_conservation_tables_miroir.sql" })
         {
-            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "migration", "cloud", nom));
             var apres = await Lire(db, ct);
             var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
             Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
@@ -178,7 +178,7 @@ public class RejeuScriptsCentrauxTests
         foreach (var nom in new[] { "072_derniers_numeros_officine.sql", "071_conservation_tables_miroir.sql", "070_conservation_journaux_chaines.sql",
                                     "027_depart_effacement_elements_techniques.sql", "024_dernier_ticket_officine.sql", "086_derniers_numeros_jamais_purges.sql" })
         {
-            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "migration", "cloud", nom));
             var apres = await Lire(db, ct);
             var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
             Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
@@ -204,7 +204,7 @@ public class RejeuScriptsCentrauxTests
         foreach (var nom in new[] { "053_reseau_votes_plaintes_sanctions.sql", "059_reseau_corrections_votes_plaintes.sql", "062_reseau_rs4_zone_entraide.sql",
                                     "063_pharmacies_de_garde.sql" })
         {
-            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "migration", "cloud", nom));
             var apres = await Lire(db, ct);
             var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
             Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
@@ -230,7 +230,7 @@ public class RejeuScriptsCentrauxTests
         foreach (var nom in new[] { "047_reseau_charte_reseaux_defaut.sql", "055_droit_reseaux.sql", "056_resume_reseaux_titulaire.sql", "057_charte_lecture_obligatoire.sql",
                                     "078_charte_v2_sans_reciprocite.sql", "079_charte_v2_articles_5_et_9.sql" })
         {
-            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "cloud", nom));
+            base_.Rejouer(Path.Combine(Depot.Racine(), "database", "migration", "cloud", nom));
             var apres = await Lire(db, ct);
             var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
             Assert.True(ecarts.Count == 0, $"Écarts après rejeu de {nom} seul : " + string.Join(" | ", ecarts));
@@ -258,7 +258,7 @@ public class RejeuScriptsCentrauxTests
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
-        var cloud = Path.Combine(Depot.Racine(), "database", "cloud");
+        var cloud = Path.Combine(Depot.Racine(), "database", "migration", "cloud");
         base_.Rejouer(Path.Combine(cloud, "retour", "077_reseau_sans_reciprocite_retiree_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "076_reseau_appartenance_seule_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "069_reseau_journal_consultations_retour.sql"));
@@ -288,13 +288,13 @@ public class RejeuScriptsCentrauxTests
     [Fact]
     public async Task Retours_arriere_centraux_de_045_au_dernier_puis_repassage_redonnent_le_meme_etat()
     {
-        // Un retour par script de 045 au dernier (database/cloud/retour), lancés du dernier au premier, puis la suite repassée
+        // Un retour par script de 045 au dernier (database/migration/cloud/retour), lancés du dernier au premier, puis la suite repassée
         using var base_ = BaseCentraleJetable.Creer();
         if (base_ is null) return;
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
-        var cloud = Path.Combine(Depot.Racine(), "database", "cloud");
+        var cloud = Path.Combine(Depot.Racine(), "database", "migration", "cloud");
         var scripts = Directory.GetFiles(cloud, "0*.sql").Where(f => string.CompareOrdinal(Path.GetFileName(f)[..3], "045") >= 0).Order(StringComparer.Ordinal).ToList();
         foreach (var script in scripts)
         {

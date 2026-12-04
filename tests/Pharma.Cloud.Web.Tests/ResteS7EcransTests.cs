@@ -50,7 +50,7 @@ public class ResteS7EcransTests
     [Fact]
     public void Regles_du_message_identiques_a_la_base_et_messages_de_chaque_refus()
     {
-        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "038_remise_mot_de_passe_retrait_message.sql"));
+        var sql = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "038_remise_mot_de_passe_retrait_message.sql"));
         // Seule différence voulue : le C# refuse aussi U+0000 (2026-11-22) ; la base ne peut pas le recevoir (PostgreSQL rejette le
         // caractère nul dans un texte ou un jsonb, par une erreur) : le script 038 n'est pas modifié
         Assert.StartsWith(@"[\u0000-", MessagePostes.MotifInterdits, StringComparison.Ordinal);

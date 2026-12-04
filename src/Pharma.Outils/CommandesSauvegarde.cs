@@ -119,7 +119,7 @@ public sealed class SauvegardePharmacie(ConfigSauvegarde? config = null) : Comma
         Journaliser($"Debut de la sauvegarde vers {fichier}");
 
         var dump = await c.Lanceur.LancerAsync(new DemandeProcessus(Path.Combine(pgBin, "pg_dump.exe"),
-            ["-h", cfg.Hote, "-p", port, "-U", cfg.Compte, "-w", "--format=custom", "--compress=6", $"--file={fichier}", cfg.Base])
+            ["-h", cfg.Hote, "-p", port, "-U", cfg.Compte, "-w", "--format=custom", "--exclude-table-data=public.patient_ordonnance_locale", "--compress=6", $"--file={fichier}", cfg.Base])
         { Environnement = env, Afficher = true }, ct);
         if (dump.Code != 0 || !File.Exists(fichier))
         {
@@ -287,7 +287,7 @@ public sealed class RestaurerPharmacie : CommandeOutil
             var v = string.Join("", lecture.Sortie).Split('|');
             var resume = lecture.Code == 0 && v.Length == 4 ? $"Ventes : {v[0]}, dernière le {v[1]} · produits : {v[2]} · employés : {v[3]}" : "(résumé non lu)";
             c.Sortie.EcrireLigne($"Base {baseNom} restaurée. {resume}");
-            c.Sortie.EcrireLigne("Les opérations faites après cette sauvegarde sont à ressaisir. Rejouer ensuite toute la suite database/migration depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais un script isolé.");
+            c.Sortie.EcrireLigne("Les opérations faites après cette sauvegarde sont à ressaisir. Rejouer ensuite toute la suite database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais un script isolé.");
             // Revue n° 41 : la sauvegarde ne contient ni les rôles ni les droits accordés par le superutilisateur
             c.Sortie.EcrireLigne($"Attention : la base restaurée appartient à {appUser} ; la séparation des rôles (111b) et les droits des scripts 163b et 166b ne sont pas dans la sauvegarde. "
                 + "La mise à jour de la base demandera le mot de passe du superutilisateur pour les refaire (ajouter -SeparerRoles si la séparation était faite).");

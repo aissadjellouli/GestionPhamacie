@@ -5,8 +5,8 @@ using Npgsql;
 namespace Pharma.Infrastructure.Sql.Tests;
 
 /// <summary>
-/// Base modèle, créée une fois par exécution de la suite depuis database/init (schema.sql + 083 fuseau + seed_referentiel.sql, comme
-/// scripts/mep/creer_base_officine.ps1). Aucune connexion .NET n'y reste ouverte (sinon CREATE DATABASE ... TEMPLATE échouerait) ; supprimée à
+/// Base modèle, créée une fois par exécution de la suite depuis database/init/officine (01_schema.sql + 083 fuseau + 03_seed_referentiel.sql, comme
+/// database/init/officine/00_creer_base_officine.ps1). Aucune connexion .NET n'y reste ouverte (sinon CREATE DATABASE ... TEMPLATE échouerait) ; supprimée à
 /// la fin du processus. Au premier appel, purge les bases orphelines pharmacie_jetable_sql_* d'une suite plus ancienne.
 /// </summary>
 internal static class BaseModeleSql
@@ -45,12 +45,12 @@ internal static class BaseModeleSql
         try
         {
             var racine = OutilsPostgres.RacineDepot();
-            var init = Path.Combine(racine, "database", "init");
-            var fuseau = Path.Combine(init, "fuseau_horaire.sql");   // database/init se suffit à lui-même (mise en production)
-            if (!File.Exists(fuseau)) throw new FileNotFoundException("database/init/fuseau_horaire.sql introuvable.");
-            ExecuterFichier(nom, Path.Combine(init, "schema.sql"));
+            var init = Path.Combine(racine, "database", "init", "officine");
+            var fuseau = Path.Combine(init, "02_fuseau_horaire.sql");   // database/init/officine se suffit à lui-même (mise en production)
+            if (!File.Exists(fuseau)) throw new FileNotFoundException("database/init/officine/02_fuseau_horaire.sql introuvable.");
+            ExecuterFichier(nom, Path.Combine(init, "01_schema.sql"));
             ExecuterFichier(nom, fuseau);
-            ExecuterFichier(nom, Path.Combine(init, "seed_referentiel.sql"));
+            ExecuterFichier(nom, Path.Combine(init, "03_seed_referentiel.sql"));
         }
         catch
         {

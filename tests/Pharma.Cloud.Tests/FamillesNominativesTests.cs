@@ -26,11 +26,11 @@ public class FamillesNominativesTests
     public void Meme_liste_dans_l_officine_le_central_et_le_code()
     {
         var racine = Depot.Racine();
-        var officine = Lire(racine, "migration", "130_synchronisation_familles_nominatives.sql", "133_synchronisation_familles_banque_clients.sql", "135_synchronisation_famille_banque_elargie.sql");
+        var officine = Lire(racine, "officine", "130_synchronisation_familles_nominatives.sql", "133_synchronisation_familles_banque_clients.sql", "135_synchronisation_famille_banque_elargie.sql");
         var central = Lire(racine, "cloud", "004_reglage_familles_envoyees.sql", "007_familles_banque_clients.sql", "008_famille_banque_elargie.sql");
         Assert.Equal(Attendues(), Colonnes(officine, "sync_famille_colonne"));
         Assert.Equal(Attendues(), Colonnes(central, "cloud_famille_colonne"));
-        var seed = File.ReadAllText(Path.Combine(racine, "database", "init", "seed_referentiel.sql"));
+        var seed = File.ReadAllText(Path.Combine(racine, "database", "init", "officine", "03_seed_referentiel.sql"));
         Assert.Equal(Attendues(), Colonnes(seed, "sync_famille_colonne"));
     }
 
@@ -48,12 +48,12 @@ public class FamillesNominativesTests
     }
 
     private static string Lire(string racine, string dossier, params string[] fichiers) =>
-        string.Join("\n", fichiers.Select(f => File.ReadAllText(Path.Combine(racine, "database", dossier, f))));
+        string.Join("\n", fichiers.Select(f => File.ReadAllText(Path.Combine(racine, "database", "migration", dossier, f))));
 
     [Fact]
     public void Chaque_colonne_de_famille_est_une_colonne_envoyee_au_central()
     {
-        var miroir = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "cloud", "002_tables_miroir.sql"));
+        var miroir = File.ReadAllText(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "002_tables_miroir.sql"));
         foreach (var c in FamillesNominativesSync.Familles.SelectMany(f => f.Value.Colonnes))
         {
             var (table, colonne) = (c.Split('.')[0], c.Split('.')[1]);

@@ -84,8 +84,8 @@ public class RetourRenduPatientEcranTests
         foreach (var solution in new[] { "PharmaOfficine.sln", "PharmaOfficine.slnx" })
         {
             var texte = Lire(solution).Replace('\\', '/');
-            Assert.Contains("database/migration/159_retour_regularisation_rendu_patient.sql", texte);
-            Assert.Contains("database/tests/159_retour_regularisation_rendu_patient_tests.sql", texte);
+            Assert.Contains("database/migration/officine/159_retour_regularisation_rendu_patient.sql", texte);
+            Assert.Contains("database/migration/officine/tests/159_retour_regularisation_rendu_patient_tests.sql", texte);
         }
     }
 }

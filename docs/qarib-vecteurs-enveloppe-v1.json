@@ -1,0 +1,113 @@
+{
+  "nom": "Tracodex Qarib : vecteurs de test de l'enveloppe d'ordonnance, format v1",
+  "produit_par": "lot L1 (officine) le 2026-12-04, calculés avec WebCrypto (Node.js 22) et vérifiés par le déchiffrement .NET (tests/Pharma.Application.Tests/QaribEnveloppeTests.cs). Le lot W1 (PWA) doit produire, avec les mêmes entrées, EXACTEMENT les mêmes octets (chiffrement déterministe : éphémère, sel et IV imposés).",
+  "avertissement": "Clés de TEST publiques, sans valeur : ne jamais utiliser comme clés réelles. En production la clé éphémère, le sel et l'IV sont tirés au hasard à chaque envoi (crypto.getRandomValues), et la clé éphémère n'est jamais réutilisée.",
+  "procedure_chiffrement_pwa": [
+    "1. contenu = octet N (nombre de pages, 1 à 4) puis, pour chaque page : octet type (1 = JPEG, 2 = PNG, 3 = WebP), longueur sur 4 octets (entier non signé, gros-boutiste), octets de l'image. 8 Mo au plus par page, 4 pages au plus (métadonnées de l'image déjà retirées).",
+    "2. cle_publique_officine = point P-256 non compressé de 65 octets (0x04 || X || Y) ; dans la fiche de l'officine : base64url sans remplissage (87 caractères). cle_id = 16 premiers caractères hexadécimaux du SHA-256 de ces 65 octets ; cle_id_octets = les 8 premiers octets de ce SHA-256.",
+    "3. Pour CHAQUE officine choisie (une enveloppe par officine) : générer une paire éphémère ECDH P-256 (crypto.subtle.generateKey, extractable pour la clé publique seulement) ; sel = 16 octets aléatoires ; iv = 12 octets aléatoires.",
+    "4. secret = crypto.subtle.deriveBits({name:\"ECDH\", public: clé publique de l'officine}, clé privée éphémère, 256) : 32 octets (coordonnée X du point partagé).",
+    "5. cle_aes = HKDF-SHA-256 (crypto.subtle.importKey(\"raw\", secret, \"HKDF\") puis deriveKey) avec salt = sel, info = octets ASCII de « qarib-ordonnance-v1 » suivis des 8 octets cle_id_octets, sortie AES-GCM 256 bits.",
+    "6. entete = 0x01 (version) || cle_id_octets (8) || clé publique éphémère (65, non compressée) || sel (16) = 90 octets.",
+    "7. chiffre = AES-GCM(cle_aes, iv, contenu, additionalData = entete, tagLength = 128) : le chiffré se termine par l'étiquette de 16 octets.",
+    "8. enveloppe = entete (90) || iv (12) || chiffre (contenu + 16). Taille minimale 119 octets. Le patient n'envoie que cette enveloppe (aucune clé privée, aucune clé AES)."
+  ],
+  "procedure_dechiffrement_officine": [
+    "Lire la version (doit valoir 1), cle_id (doit être celui d'une clé de l'officine), clé éphémère (65 octets, point valide de la courbe), sel, iv ; secret = ECDH(clé privée de l'officine, clé éphémère) ; cle_aes comme ci-dessus ; AES-GCM déchiffre avec entete comme données authentifiées ; toute altération (étiquette, chiffré, en-tête) donne un échec, jamais un contenu partiel.",
+    "Ensuite lire le contenu : N pages (1 à 4), type connu (1, 2 ou 3), longueurs cohérentes, aucun octet en trop."
+  ],
+  "disposition_enveloppe": "octet 0 : version (0x01) ; octets 1 à 8 : cle_id (8 octets) ; octets 9 à 73 : clé publique éphémère (65) ; octets 74 à 89 : sel (16) ; octets 90 à 101 : iv (12) ; octets 102 et suivants : chiffré + étiquette (16)",
+  "officine": {
+    "privee_d_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "publique_hex": "04515c3d6eb9e396b904d3feca7f54fdcd0cc1e997bf375dca515ad0a6c3b4035f4536be3a50f318fbf9a5475902a221502bef0d57e08c53b2cc0a56f17d9f9354",
+    "publique_base64url": "BFFcPW6545a5BNP-yn9U_c0MwemXvzddylFa0KbDtANfRTa-OlDzGPv5pUdZAqIhUCvvDVfgjFOyzApW8X2fk1Q",
+    "cle_id": "4269889431e31319",
+    "cle_id_octets_hex": "4269889431e31319"
+  },
+  "cas_valides": [
+    {
+      "nom": "une_page_jpeg",
+      "ephemere_privee_d_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "ephemere_publique_hex": "040d0918a04198474605615b6df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba",
+      "sel_hex": "404142434445464748494a4b4c4d4e4f",
+      "iv_hex": "505152535455565758595a5b",
+      "secret_ecdh_hex": "7113af48aab03bbe7c68387564e8ca74b5abfe97374454639ce02f118f16177c",
+      "cle_aes_hex": "ad0c14049feb8cf6988e3c2544678aa79c31f7dc3a39493f3660f7b3f98be347",
+      "aad_hex": "014269889431e31319040d0918a04198474605615b6df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba404142434445464748494a4b4c4d4e4f",
+      "contenu_hex": "01010000001cffd8ffe051415249422d564543544555522d312d504147452d31ffd9",
+      "pages": [
+        {
+          "type": 1,
+          "octets_hex": "ffd8ffe051415249422d564543544555522d312d504147452d31ffd9"
+        }
+      ],
+      "enveloppe_hex": "014269889431e31319040d0918a04198474605615b6df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba404142434445464748494a4b4c4d4e4f505152535455565758595a5bf20378733be7e02864ad6dd6aa6a1635af823ecb0f95922fb0384756fdae7384e114ea3d0286ffc7b917b72e7c9cf8a099fa"
+    },
+    {
+      "nom": "deux_pages_jpeg_png",
+      "ephemere_privee_d_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "ephemere_publique_hex": "040d0918a04198474605615b6df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba",
+      "sel_hex": "606162636465666768696a6b6c6d6e6f",
+      "iv_hex": "707172737475767778797a7b",
+      "secret_ecdh_hex": "7113af48aab03bbe7c68387564e8ca74b5abfe97374454639ce02f118f16177c",
+      "cle_aes_hex": "3986f095b5d0a56fd418f0d3961e70ff549677886a425ee453d996aedfaeb8a7",
+      "aad_hex": "014269889431e31319040d0918a04198474605615b6df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba606162636465666768696a6b6c6d6e6f",
+      "contenu_hex": "02010000001cffd8ffe051415249422d564543544555522d312d504147452d31ffd9020000001f89504e470d0a1a0a51415249422d564543544555522d322d504147452d3200",
+      "pages": [
+        {
+          "type": 1,
+          "octets_hex": "ffd8ffe051415249422d564543544555522d312d504147452d31ffd9"
+        },
+        {
+          "type": 2,
+          "octets_hex": "89504e470d0a1a0a51415249422d564543544555522d322d504147452d3200"
+        }
+      ],
+      "enveloppe_hex": "014269889431e31319040d0918a04198474605615b6df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba606162636465666768696a6b6c6d6e6f707172737475767778797a7bf245c6254986544aa50bbc18eb277c10d8cce31dbe17b69d079239899c529c430b45eae5e796d3b496dd423dbb4d62e5d3885961d0b4b4525f903264d2ce1da7aa51008fdec1891bf6351372d68ae4e56df4e5e011b0"
+    }
+  ],
+  "cas_invalides": [
+    {
+      "nom": "etiquette_alteree",
+      "motif": "dernier octet (étiquette GCM) modifié",
+      "enveloppe_hex": "014269889431e31319040d0918a04198474605615b6df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba404142434445464748494a4b4c4d4e4f505152535455565758595a5bf20378733be7e02864ad6dd6aa6a1635af823ecb0f95922fb0384756fdae7384e114ea3d0286ffc7b917b72e7c9cf8a099fb",
+      "attendu": "refus (aucun contenu rendu)"
+    },
+    {
+      "nom": "chiffre_altere",
+      "motif": "premier octet du chiffré modifié",
+      "enveloppe_hex": "014269889431e31319040d0918a04198474605615b6df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba404142434445464748494a4b4c4d4e4f505152535455565758595a5bf30378733be7e02864ad6dd6aa6a1635af823ecb0f95922fb0384756fdae7384e114ea3d0286ffc7b917b72e7c9cf8a099fa",
+      "attendu": "refus (aucun contenu rendu)"
+    },
+    {
+      "nom": "entete_altere_sel",
+      "motif": "sel HKDF modifié (en-tête authentifié)",
+      "enveloppe_hex": "014269889431e31319040d0918a04198474605615b6df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba404142434445474748494a4b4c4d4e4f505152535455565758595a5bf20378733be7e02864ad6dd6aa6a1635af823ecb0f95922fb0384756fdae7384e114ea3d0286ffc7b917b72e7c9cf8a099fa",
+      "attendu": "refus (aucun contenu rendu)"
+    },
+    {
+      "nom": "version_inconnue",
+      "motif": "version 2",
+      "enveloppe_hex": "024269889431e31319040d0918a04198474605615b6df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba404142434445464748494a4b4c4d4e4f505152535455565758595a5bf20378733be7e02864ad6dd6aa6a1635af823ecb0f95922fb0384756fdae7384e114ea3d0286ffc7b917b72e7c9cf8a099fa",
+      "attendu": "refus (aucun contenu rendu)"
+    },
+    {
+      "nom": "autre_cle",
+      "motif": "identifiant de clé qui n'est pas celui de l'officine",
+      "enveloppe_hex": "014369889431e31319040d0918a04198474605615b6df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba404142434445464748494a4b4c4d4e4f505152535455565758595a5bf20378733be7e02864ad6dd6aa6a1635af823ecb0f95922fb0384756fdae7384e114ea3d0286ffc7b917b72e7c9cf8a099fa",
+      "attendu": "refus (aucun contenu rendu)"
+    },
+    {
+      "nom": "tronquee",
+      "motif": "moins de 119 octets",
+      "enveloppe_hex": "014269889431e31319040d0918a04198474605615b6df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba404142434445464748494a4b4c4d4e4f505152535455565758595a5bf20378733be7e028",
+      "attendu": "refus (aucun contenu rendu)"
+    },
+    {
+      "nom": "point_ephemere_invalide",
+      "motif": "clé éphémère hors de la courbe",
+      "enveloppe_hex": "014269889431e31319040d0918a0419847460561a46df90fdcb34791fb3ecb822f4b26eb6e4fc4511b9d19b90c1b83c0c35cfbbb31ead32bb52ae33622f57e3cc1638097ce97f430baba404142434445464748494a4b4c4d4e4f505152535455565758595a5bf20378733be7e02864ad6dd6aa6a1635af823ecb0f95922fb0384756fdae7384e114ea3d0286ffc7b917b72e7c9cf8a099fa",
+      "attendu": "refus (aucun contenu rendu)"
+    }
+  ]
+}

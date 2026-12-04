@@ -12,7 +12,7 @@ namespace Pharma.Architecture.Tests;
 
 /// <summary>
 /// Mutualisation des réglages, lot M4 : application des modèles du serveur central sur une COPIE JETABLE (« pharmacie_jetable_m4_… », base neuve
-/// database/init, script 141 compris) avec la vraie voie de réception (sync_recevoir_descendant), la vraie garde de la base (zz_reglage_garde) et le
+/// database/init/officine, script 141 compris) avec la vraie voie de réception (sync_recevoir_descendant), la vraie garde de la base (zz_reglage_garde) et le
 /// vrai dépôt (ReglagesMutualisesSql). Sans serveur PostgreSQL joignable, les tests ne font rien.
 /// </summary>
 public class ReglagesMutualisesSqlTests(BaseJetableM4 base_) : IClassFixture<BaseJetableM4>

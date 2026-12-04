@@ -32,8 +32,8 @@ services:
       # Lancé une seule fois, au premier démarrage (volume db-donnees vide)
       - ./init:/docker-entrypoint-initdb.d:ro
       # Scripts du dépôt, en lecture seule : structure, fuseau, référentiel, données fictives
-      - ../../database/init:/pharma/database/init:ro
-      - ../../database/migration:/pharma/database/migration:ro
+      - ../../database/init/officine:/pharma/database/init/officine:ro
+      - ../../database/migration/officine:/pharma/database/migration/officine:ro
       - ../../database/data:/pharma/database/data:ro
     # Pas de port publié : la base n'est joignable que par l'API, sur le réseau interne du projet.
     # Pour l'examiner depuis le PC (local seulement) : décommenter.

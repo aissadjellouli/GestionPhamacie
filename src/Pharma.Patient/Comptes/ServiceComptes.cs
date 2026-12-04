@@ -1,0 +1,165 @@
+using Npgsql;
+using Pharma.Patient.Donnees;
+using Pharma.Patient.Securite;
+
+namespace Pharma.Patient.Comptes;
+
+/// <summary>
+/// Comptes patients : création, activation au comptoir, consultation, export et suppression. Aucun journal ne contient de téléphone,
+/// de prénom, de code ni de jeton.
+/// </summary>
+public sealed class ServiceComptes(DepotPatient depot, CoffreCles coffre, OptionsPatient options, TimeProvider horloge, ILogger<ServiceComptes> journal)
+{
+    private const int MessagesMax = 20;
+
+    /// <summary>Crée le compte (état « à activer »), sa première session et son code d'activation.</summary>
+    public async Task<Resultat<CompteCree>> CreerAsync(DemandeCreation d, CancellationToken ct)
+    {
+        if (!Saisies.TryNormaliserTelephone(d.Telephone, out var e164)) return Resultat<CompteCree>.Echec(400, "telephone_invalide");
+        if (!Saisies.TryNormaliserPrenom(d.Prenom, out var prenom)) return Resultat<CompteCree>.Echec(400, "prenom_invalide");
+        var langue = d.Langue ?? "fr";
+        if (!Saisies.LangueConnue(langue)) return Resultat<CompteCree>.Echec(400, "langue_invalide");
+        if (string.IsNullOrEmpty(d.VersionConditions)) return Resultat<CompteCree>.Echec(422, "consentement_requis");
+        if (d.VersionConditions != options.Textes.VersionConditions) return Resultat<CompteCree>.Echec(422, "version_obsolete");
+
+        var maintenant = horloge.GetUtcNow();
+        var empreinte = coffre.EmpreinteTelephone(e164);
+        if (await depot.BlocageActifAsync(empreinte, maintenant, ct) is { } fin) return Resultat<CompteCree>.Echec(423, "numero_bloque", Textes.HeureAlgerie(fin));
+        if (await depot.CompteParEmpreinteAsync(empreinte, ct) is { } existant)
+        {
+            // Compte clos dont le blocage est terminé : la réouverture repart d'un compte neuf (activation au comptoir)
+            if (existant.Etat != EtatsCompte.Clos) return Resultat<CompteCree>.Echec(409, "compte_existant");
+            await depot.SupprimerCompteAsync(existant.Id, ct);
+        }
+
+        var id = Guid.NewGuid();
+        var jeton = CoffreCles.NouveauJeton();
+        var code = CoffreCles.NouveauJeton(16);
+        var session = maintenant.AddDays(options.Sessions.InactiviteJours);
+        var activationExpire = maintenant.AddHours(options.Activation.ValiditeHeures);
+        try
+        {
+            await depot.CreerCompteAsync(new NouveauCompte(id, coffre.Pseudonyme(id), coffre.Chiffrer(e164, id), empreinte, prenom, langue,
+                Guid.NewGuid(), Guid.NewGuid(), CoffreCles.HacherJeton(jeton), session, CoffreCles.HacherJeton(code), activationExpire,
+                options.Textes.VersionConditions, maintenant), ct);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return Resultat<CompteCree>.Echec(409, "compte_existant");
+        }
+        journal.LogInformation("Compte créé (à activer au comptoir)");
+        return Resultat<CompteCree>.Ok(new CompteCree(id, prenom, langue, jeton, session, code, activationExpire));
+    }
+
+    /// <summary>État de l'activation, pour l'écran d'attente du patient.</summary>
+    public async Task<EtatActivation> EtatActivationAsync(LigneSession s, CancellationToken ct) =>
+        new(s.Etat, s.Etat == EtatsCompte.AActiver ? await depot.ActivationEnCoursAsync(s.CompteId, horloge.GetUtcNow(), ct) : null);
+
+    /// <summary>Nouveau code d'activation (le précédent cesse de valoir) : QR perdu ou expiré.</summary>
+    public async Task<Resultat<CodeActivation>> RenouvelerActivationAsync(LigneSession s, CancellationToken ct)
+    {
+        if (s.Etat != EtatsCompte.AActiver) return Resultat<CodeActivation>.Echec(409, "deja_active");
+        var maintenant = horloge.GetUtcNow();
+        var code = CoffreCles.NouveauJeton(16);
+        var expire = maintenant.AddHours(options.Activation.ValiditeHeures);
+        await depot.RemplacerActivationAsync(s.CompteId, CoffreCles.HacherJeton(code), maintenant, expire, ct);
+        return Resultat<CodeActivation>.Ok(new CodeActivation(code, expire));
+    }
+
+    /// <summary>
+    /// Ce que le comptoir voit avant de confirmer (lu par le relais du central, lot Q2) : prénom et quatre derniers chiffres seulement.
+    /// Codes d'erreur : code_inconnu (404), code_expire (410), code_utilise (409), compte_non_activable (409).
+    /// </summary>
+    public async Task<Resultat<ResumeActivation>> ResumeActivationAsync(string? code, CancellationToken ct)
+    {
+        var (activation, compte, refus) = await ChargerActivationAsync(code, null, false, ct);
+        if (refus is not null) return Resultat<ResumeActivation>.Echec(refus.Statut, refus.Code);
+        return Resultat<ResumeActivation>.Ok(new ResumeActivation(compte!.Pseudonyme, compte.Prenom,
+            Saisies.QuatreDerniers(coffre.Dechiffrer(compte.TelephoneChiffre, compte.Id)), compte.Langue));
+    }
+
+    /// <summary>Active le compte (confirmation au comptoir). L'officine n'est connue que par une référence opaque (pseudonyme), jamais par son nom.</summary>
+    public async Task<Resultat<string>> ActiverAsync(string? code, string? officineRef, CancellationToken ct)
+    {
+        if (officineRef is { Length: > 64 }) return Resultat<string>.Echec(400, "parametres");
+        var maintenant = horloge.GetUtcNow();
+        var resultat = await depot.TransactionAsync(async tx =>
+        {
+            var (activation, compte, refus) = await ChargerActivationAsync(code, tx, true, ct);
+            if (refus is not null) return Resultat<string>.Echec(refus.Statut, refus.Code);
+            await depot.MarquerActivationUtiliseeAsync(tx, activation!.Id, officineRef, maintenant, ct);
+            await depot.ChangerEtatAsync(tx, compte!.Id, EtatsCompte.Actif, maintenant, ct);
+            return Resultat<string>.Ok(compte.Pseudonyme);
+        }, ct);
+        if (resultat.Succes) journal.LogInformation("Compte activé au comptoir");
+        return resultat;
+    }
+
+    private async Task<(LigneActivation?, LigneCompte?, Refus?)> ChargerActivationAsync(string? code, Tx? tx, bool verrou, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(code) || code.Length > 64) return (null, null, new Refus(404, "code_inconnu"));
+        var activation = await depot.ActivationParCodeAsync(CoffreCles.HacherJeton(code.Trim()), ct, tx, verrou);
+        if (activation is null) return (null, null, new Refus(404, "code_inconnu"));
+        if (activation.UtiliseeLe is not null) return (activation, null, new Refus(409, "code_utilise"));
+        if (activation.ExpireLe <= horloge.GetUtcNow()) return (activation, null, new Refus(410, "code_expire"));
+        var compte = await depot.CompteParIdAsync(activation.CompteId, ct, tx, verrou);
+        if (compte is null || compte.Etat != EtatsCompte.AActiver) return (activation, compte, new Refus(409, "compte_non_activable"));
+        return (activation, compte, null);
+    }
+
+    /// <summary>
+    /// Nouveau téléphone (plan T15) : révoque l'appareil et toutes les sessions d'un compte. Appelé par le relais après un passage au comptoir.
+    /// À VÉRIFIER : le parcours complet (comment le nouveau téléphone obtient sa session) n'est pas décrit au plan ; seul ce pivot existe en Q1.
+    /// </summary>
+    public async Task<Resultat<bool>> RevoquerAppareilAsync(string pseudonyme, CancellationToken ct)
+    {
+        var compte = await depot.CompteParPseudonymeAsync(pseudonyme, ct);
+        if (compte is null) return Resultat<bool>.Echec(404, "compte_inconnu");
+        await depot.TransactionAsync(async tx => { await depot.RevoquerAppareilAsync(tx, compte.Id, horloge.GetUtcNow(), ct); return 0; }, ct);
+        return Resultat<bool>.Ok(true);
+    }
+
+    /// <summary>Consultation du compte (GET /moi) : état, consentements, messages dans la langue du compte.</summary>
+    public async Task<VueCompte> VueAsync(LigneSession s, CancellationToken ct)
+    {
+        var maintenant = horloge.GetUtcNow();
+        var consentements = await depot.ConsentementsAsync(s.CompteId, ct);
+        var messages = await Messages(s.CompteId, s.Langue, ct);
+        DateTimeOffset? bloque = null;
+        if (s.Etat is EtatsCompte.Clos or EtatsCompte.Suspendu)
+        {
+            var compte = await depot.CompteParIdAsync(s.CompteId, ct);
+            if (compte is not null && await depot.BlocageActifAsync(compte.TelephoneEmpreinte, maintenant, ct) is { } fin) bloque = Textes.HeureAlgerie(fin);
+        }
+        return new VueCompte(s.Prenom, s.Langue, s.Etat, bloque, consentements.Select(c => new ConsentementDonne(c.Type, c.Version, Textes.HeureAlgerie(c.DonneLe))).ToList(),
+            messages, consentements.Any(c => c.Type == TypesConsentement.Avertissement && c.Version == options.Textes.VersionAvertissement),
+            consentements.Any(c => c.Type == TypesConsentement.Ordonnance && c.Version == options.Textes.VersionOrdonnance));
+    }
+
+    private async Task<IReadOnlyList<MessageRendu>> Messages(Guid compteId, string langue, CancellationToken ct) =>
+        (await depot.MessagesAsync(compteId, MessagesMax, ct))
+        .Select(m => new MessageRendu(m.Type, m.Motif, m.Restant, m.FinLe is { } f ? Textes.HeureAlgerie(f) : null, Textes.HeureAlgerie(m.CreeLe), Textes.Message(m, langue))).ToList();
+
+    /// <summary>Export des données du compte (GET /moi/donnees) : le téléphone est déchiffré pour son propriétaire seulement.</summary>
+    public async Task<ExportDonnees?> ExporterAsync(LigneSession s, CancellationToken ct)
+    {
+        var compte = await depot.CompteParIdAsync(s.CompteId, ct);
+        if (compte is null) return null;
+        var consentements = await depot.ConsentementsAsync(s.CompteId, ct);
+        return new ExportDonnees(compte.Prenom, coffre.Dechiffrer(compte.TelephoneChiffre, compte.Id), compte.Langue, compte.Etat, Textes.HeureAlgerie(compte.CreeLe),
+            compte.ActiveLe is { } a ? Textes.HeureAlgerie(a) : null, consentements.Select(c => new ConsentementDonne(c.Type, c.Version, Textes.HeureAlgerie(c.DonneLe))).ToList(),
+            await Messages(s.CompteId, compte.Langue, ct));
+    }
+
+    /// <summary>
+    /// Suppression du compte (DELETE /moi). Refusée pour un compte suspendu ou clos : sinon un patient sanctionné efface son compte pour
+    /// repartir à zéro (le blocage du numéro et les refus comptés survivent de toute façon à la suppression).
+    /// </summary>
+    public async Task<Resultat<bool>> SupprimerAsync(LigneSession s, CancellationToken ct)
+    {
+        if (s.Etat is EtatsCompte.Suspendu or EtatsCompte.Clos) return Resultat<bool>.Echec(409, "suppression_impossible");
+        var supprime = await depot.SupprimerCompteAsync(s.CompteId, ct);
+        if (supprime) journal.LogInformation("Compte supprimé à la demande du patient");
+        return Resultat<bool>.Ok(supprime);
+    }
+}

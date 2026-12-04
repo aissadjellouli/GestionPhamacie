@@ -1,0 +1,188 @@
+@page "/patients/qarib"
+@implements IDisposable
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject EcouteCaisse Ecoute
+@inject HistoriqueNavigation Historique
+
+@* Patients › Ordonnances Qarib (étape « Ordonnance et réservation », lots E1 et E3) : file des ordonnances photographiées par les patients et
+   envoyées à CETTE officine (droit « patients.consulter »), complétée par trois rubriques : compléments à confirmer (« patients.completer »)
+   et activation d'un compte au comptoir (« patients.activer »). Tableau paginé et filtré par état, seul à défiler ; compte à rebours de la
+   réponse (30 min en horaire d'ouverture, T12), « Patient 4F2A » et prénom seulement (jamais le téléphone). Relu au signal « qarib_file » du flux
+   des postes, sinon toutes les 60 secondes. Ouvrir la photo se fait sur l'écran du jugement (la prise la verrouille pour les autres). Réception
+   fermée (accord du titulaire, clé, réglage) ou serveur central absent : dit en clair en tête, sans bloquer la lecture de la file. *@
+<div class="page page-serree avec-menu">
+    <NavDomaine Libelle="Écrans des patients" />
+    <div class="contenu-rubrique">
+        <div class="titre-page">
+            <div>
+                <h1>Ordonnances Qarib<AideEcran Cle="patients/qarib" /></h1>
+                <p class="sous-titre">Ordonnances envoyées par les patients à votre officine : ouvrir, juger, désigner les produits, compléter.</p>
+            </div>
+            <div class="actions" role="group" aria-label="Rubriques">
+                @if (Session.A("patients.consulter"))
+                {
+                    <a class="btn @(rubrique == "file" ? "btn-principal" : null)" href="patients/qarib" aria-current="@(rubrique == "file" ? "page" : null)">Ordonnances@(etat is { AJuger: > 0 } e ? $" ({e.AJuger})" : "")</a>
+                }
+                @if (Session.A("patients.completer"))
+                {
+                    <a class="btn @(rubrique == "complements" ? "btn-principal" : null)" href="patients/qarib?rubrique=complements" aria-current="@(rubrique == "complements" ? "page" : null)">Compléments à confirmer</a>
+                }
+                @if (Session.A("patients.activer"))
+                {
+                    <a class="btn @(rubrique == "activation" ? "btn-principal" : null)" href="patients/qarib?rubrique=activation" aria-current="@(rubrique == "activation" ? "page" : null)">Activer un compte</a>
+                }
+            </div>
+        </div>
+
+        @if (!Session.A("patients.consulter") && !Session.A("patients.completer") && !Session.A("patients.activer"))
+        {
+            <div class="erreur" role="alert">Le droit « Voir la file des ordonnances Tracodex Qarib » est nécessaire pour cet écran.</div>
+        }
+        else if (rubrique == "complements") { <QaribComplements /> }
+        else if (rubrique == "activation") { <QaribActivation /> }
+        else
+        {
+            @if (etat is not null)
+            {
+                var (texteEtat, niveauEtat) = RegleQaribPoste.EtatOfficine(etat);
+                <div class="@(niveauEtat is null ? "info-bandeau compact" : "bandeau-attention") qarib-etat" role="status" aria-live="polite" data-zone="etat-qarib">
+                    <strong>Tracodex Qarib</strong> : @texteEtat
+                    @if (Session.A("role.titulaire") && niveauEtat is not null) { <a class="lien" href="admin/qarib">Régler</a> }
+                </div>
+            }
+
+            <div class="filtres qarib-filtre-etat" role="radiogroup" aria-label="Filtrer par état">
+                <button type="button" role="radio" class="puce" aria-checked="@(filtre is null ? "true" : "false")" aria-pressed="@(filtre is null ? "true" : "false")" @onclick="() => FiltrerAsync(null)">Toutes</button>
+                @foreach (var (id, libelle) in RegleQaribPoste.Etats)
+                {
+                    var i = id;
+                    <button type="button" role="radio" class="puce" aria-checked="@(filtre == i ? "true" : "false")" aria-pressed="@(filtre == i ? "true" : "false")" @onclick="() => FiltrerAsync(i)">@libelle</button>
+                }
+            </div>
+
+            @if (erreur is not null)
+            {
+                <div class="erreur" role="alert">@erreur <button type="button" class="lien-bouton" @onclick="() => ChargerAsync(numero, taille)">Réessayer</button></div>
+            }
+            @if (page is null && erreur is null) { <Chargement Texte="Lecture des ordonnances…" /> }
+            else if (page is not null)
+            {
+                @if (page.Total == 0)
+                {
+                    <p class="detail" role="status" data-champ="file_vide">@(filtre is null ? "Aucune ordonnance reçue pour l’instant. Les photos envoyées par les patients arrivent ici (relevé au serveur central toutes les 15 secondes)." : "Aucune ordonnance dans cet état.")</p>
+                }
+                else
+                {
+                    <div class="tableau-cadre" data-hauteur-min="120">
+                        <table class="tableau" style="min-width: 0">
+                            <caption class="visuellement-cache">File des ordonnances Qarib</caption>
+                            <thead><tr><th scope="col">N°</th><th scope="col">Patient</th><th scope="col">Choix</th><th scope="col">Reçue à</th><th scope="col">Réponse avant</th><th scope="col">État</th><th scope="col">En cours chez</th><th scope="col"><span class="visuellement-cache">Action</span></th></tr></thead>
+                            <tbody>
+                                @foreach (var d in page.Lignes)
+                                {
+                                    var (reste, niveau) = RegleQaribPoste.CompteARebours(RegleQaribPoste.ATraiter(d.Etat) ? d.EcheanceReponse : null, DateTimeOffset.Now);
+                                    <tr @key="d.DossierId">
+                                        <td class="qarib-numero">@RegleQaribPoste.NumeroCourt(d.DossierId)</td>
+                                        <td><strong>@d.Pseudonyme</strong> <span class="detail">· @d.Prenom</span></td>
+                                        <td>@(d.RangChoix == 1 ? "1er choix" : $"{d.RangChoix}e choix")</td>
+                                        <td>@d.RecueLe.ToLocalTime().ToString("dd/MM HH:mm")</td>
+                                        <td>@if (niveau is not null || reste != "—") { <span class="pastille @(niveau ?? "info")">@reste</span> } else { <span>—</span> }</td>
+                                        <td><span class="pastille @RegleQaribPoste.ClasseEtat(d.Etat)">@RegleQaribPoste.LibelleEtat(d.Etat)</span>@if (d.MotifRefus is { Length: > 0 } m) { <span class="detail"> · @RegleQaribPoste.LibelleMotif(m)</span> }</td>
+                                        <td>@(d.Etat == RegleQaribPoste.EtatPrise ? (d.PrisPar ?? "—") : "—")</td>
+                                        <td class="qarib-action">@Action(d)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <Pagination Total="page.Total" Numero="page.Numero" Taille="page.Taille" Libelle="Pages des ordonnances" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+                }
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "rubrique")] public string? Rubrique { get; set; }
+
+    private string rubrique => Rubrique switch
+    {
+        "complements" when Session.A("patients.completer") => "complements",
+        "activation" when Session.A("patients.activer") => "activation",
+        _ => Session.A("patients.consulter") ? "file" : Session.A("patients.completer") ? "complements" : "activation"
+    };
+
+    private PageDto<DemandeQaribDto>? page;
+    private EtatQaribDto? etat;
+    private string? filtre, erreur;
+    private int numero = 1, taille = Pagination.TailleParDefaut;
+    private PeriodicTimer? minuterie;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Ecoute.Signal += SurSignal;
+        // « ← Retour » : l'état filtré et la page de la file sont retrouvés
+        Historique.Suivre("patients/qarib", e => { e.Mettre("etat", filtre); e.Mettre("page", page?.Numero ?? 1); e.Mettre("taille", taille); });
+        if (Historique.Restaurer("patients/qarib") is { } h)
+        {
+            filtre = h.Texte("etat") is { } f && RegleQaribPoste.Etats.Any(x => x.Id == f) ? f : null;
+            (numero, taille) = (h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        }
+        if (Session.A("patients.consulter")) await ChargerAsync(numero, taille);
+        _ = BouclerAsync();
+    }
+
+    private async Task FiltrerAsync(string? e)
+    {
+        filtre = e;
+        await ChargerAsync(1, taille);
+    }
+
+    private async Task ChargerAsync(int n, int t)
+    {
+        if (!Session.A("patients.consulter")) return;
+        (numero, taille) = (n, t);
+        var (p, e) = await Api.DemandesQaribAsync(filtre, n, t);
+        // Relecture ratée : la dernière liste connue reste affichée avec le message
+        erreur = e;
+        if (p is not null) page = p;
+        var (s, _) = await Api.EtatQaribAsync();
+        if (s is not null) etat = s;
+    }
+
+    private RenderFragment Action(DemandeQaribDto d) =>
+        @<text>@if (!Session.A("patients.juger")) { <span class="detail">—</span> }
+        else if (d.Etat == RegleQaribPoste.EtatConforme) { <a class="btn" href="@($"patients/qarib/{Uri.EscapeDataString(d.DossierId)}")" aria-label="@($"Compléter l’ordonnance de {d.Pseudonyme}")">Compléter</a> }
+        else if (RegleQaribPoste.Prenable(d, DateTimeOffset.Now))
+        {
+            <a class="btn btn-principal" href="@($"patients/qarib/{Uri.EscapeDataString(d.DossierId)}")" aria-label="@($"Juger l’ordonnance de {d.Pseudonyme}")">@(d.Etat == RegleQaribPoste.EtatPrise ? "Reprendre" : "Juger")</a>
+        }
+        else if (d.Etat == RegleQaribPoste.EtatPrise) { <span class="detail">Prise@(d.PriseJusqua is { } j ? $" jusqu’à {j.ToLocalTime():HH:mm}" : "")</span> }
+        else { <span class="detail">—</span> }</text>;
+
+    private void SurSignal(string sorte)
+    {
+        if (sorte != "qarib_file" || rubrique != "file") return;
+        _ = InvokeAsync(async () => { try { await ChargerAsync(numero, taille); StateHasChanged(); } catch (ObjectDisposedException) { } });
+    }
+
+    // Relecture de secours et comptes à rebours : 60 s (le flux relit déjà aussitôt), 20 s si le flux est coupé
+    private async Task BouclerAsync()
+    {
+        minuterie = new PeriodicTimer(TimeSpan.FromSeconds(20));
+        var tours = 0;
+        try
+        {
+            while (await minuterie.WaitForNextTickAsync())
+                await InvokeAsync(async () =>
+                {
+                    if (rubrique == "file" && (!Ecoute.Actif || ++tours % 3 == 0)) await ChargerAsync(numero, taille);
+                    StateHasChanged();
+                });
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+    public void Dispose() { Ecoute.Signal -= SurSignal; minuterie?.Dispose(); }
+}

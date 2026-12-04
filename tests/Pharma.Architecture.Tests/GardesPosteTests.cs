@@ -64,16 +64,16 @@ public class GardesPosteTests
     [Fact]
     public void Fonction_centrale_accordee_a_l_api_des_postes_seulement_officine_du_certificat_retour_arriere_present()
     {
-        var sql = Lire("database", "cloud", "063_pharmacies_de_garde.sql");
+        var sql = Lire("database", "migration", "cloud", "063_pharmacies_de_garde.sql");
         var poste = sql[sql.IndexOf("CREATE OR REPLACE FUNCTION cloud_poste_garde_etat", StringComparison.Ordinal)..];
         Assert.Contains("SECURITY DEFINER SET search_path = public, pg_temp", poste);
         Assert.Contains("cloud_reseau_exiger_certificat(p_certificat)", poste);
         Assert.Contains("GRANT EXECUTE ON FUNCTION cloud_poste_garde_etat(text) TO pharma_cloud_api;", sql);
         Assert.DoesNotContain("GRANT EXECUTE ON FUNCTION cloud_poste_garde_etat(text) TO pharma_cloud_ecrans", sql);
         foreach (var nom in new[] { "063_pharmacies_de_garde_retour.sql", "064_gardes_import_liste_officielle_retour.sql" })
-            Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "cloud", "retour", nom)), nom);
+            Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "cloud", "retour", nom)), nom);
         foreach (var nom in new[] { "063_pharmacies_de_garde_tests.sql", "064_gardes_import_liste_officielle_tests.sql" })
-            Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "cloud", "tests", nom)), nom);
+            Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "cloud", "tests", nom)), nom);
         // Aucune table accordée directement, aucune fonction existante redéfinie
         Assert.DoesNotContain("GRANT SELECT", sql);
         Assert.DoesNotContain("GRANT INSERT", sql);
@@ -83,7 +83,7 @@ public class GardesPosteTests
     [Fact]
     public void Fonctions_des_ecrans_accordees_aux_ecrans_seulement_et_import_sans_droit_direct()
     {
-        var sql = Lire("database", "cloud", "063_pharmacies_de_garde.sql") + Lire("database", "cloud", "064_gardes_import_liste_officielle.sql");
+        var sql = Lire("database", "migration", "cloud", "063_pharmacies_de_garde.sql") + Lire("database", "migration", "cloud", "064_gardes_import_liste_officielle.sql");
         var lignesGrant = string.Join("\n", sql.Split('\n').Where(l => l.TrimStart().StartsWith("GRANT", StringComparison.Ordinal)));
         Assert.DoesNotContain("pharma_cloud_api", lignesGrant.Replace("cloud_poste_garde_etat(text) TO pharma_cloud_api", ""));
         // Contrôles internes jamais accordés

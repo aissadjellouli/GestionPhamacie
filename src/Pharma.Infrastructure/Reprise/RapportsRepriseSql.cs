@@ -6,7 +6,7 @@ using Pharma.Application.Reprise;
 namespace Pharma.Infrastructure.Reprise;
 
 /// <summary>
-/// Rapports de reprise (database/migration/190_rapport_reprise.sql) : relevé de la lecture (schéma import) et rapport scellé
+/// Rapports de reprise (database/migration/officine/190_rapport_reprise.sql) : relevé de la lecture (schéma import) et rapport scellé
 /// (rapport_reprise, journal chaîné en ajout seul).
 /// </summary>
 public sealed class RapportsRepriseSql(NpgsqlDataSource db) : IRapportsReprise

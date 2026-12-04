@@ -1,0 +1,200 @@
+@implements IDisposable
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject IJSRuntime JS
+
+@* Ordonnances Qarib › Accord du titulaire (lot E3) : le pharmacien titulaire SEUL lit la charte (texte relu au serveur central, dans la
+   langue choisie), la lit jusqu'au bout (cadre défilé jusqu'à sa fin), coche « J'ai lu et j'accepte », ressaisit son mot de passe et
+   publie. Retrait : mot de passe ressaisi aussi ; la réception des ordonnances s'arrête. L'accord ne suffit pas à lui seul :
+   le serveur central décide (interrupteur de l'éditeur). Saisie gardée : un refus ne vide jamais la case ni le choix de langue,
+   seul le mot de passe est à ressaisir. *@
+<div class="titre-page titre-actions-cote">
+    <div>
+        <h1>Ordonnances Qarib · Charte et accord</h1>
+        <p class="sous-titre">Votre officine ne reçoit d’ordonnances qu’avec votre accord, retirable à tout moment.</p>
+    </div>
+    <div class="actions">
+        @if (Reglage.Accord && titulaire)
+        {
+            <button type="button" class="btn btn-danger" disabled="@enCours" @onclick="OuvrirRetrait">Retirer mon accord</button>
+        }
+    </div>
+</div>
+
+@if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+@if (message is not null) { <div class="succes" role="status">@message</div> }
+
+<p class="vitrine-accord-etat" role="status">
+    @if (Reglage.Accord)
+    {
+        <span class="pastille ok">Accord donné</span>
+        <span>le @(Reglage.AccordLe is { } al ? Libelles.DateHeureLocale(al.UtcDateTime) : "—")@(Reglage.AccordPar is { Length: > 0 } p ? $" par {p}" : "") · charte version @Reglage.CharteVersion@(Renouveler ? " : une version plus récente est exigée, relisez-la et renouvelez votre accord." : ".")</span>
+    }
+    else
+    {
+        <span class="pastille info">Pas d’accord</span>
+        <span>@(Reglage.RetraitLe is { } r ? $"Officine retirée le {Libelles.DateHeureLocale(r.UtcDateTime)}." : "Aucun accord donné pour l’instant.")</span>
+    }
+</p>
+
+@if (!titulaire)
+{
+    <div class="bandeau-attention" role="note">Seul le pharmacien titulaire peut donner ou retirer l’accord. Le réglage et la clé restent consultables avec le droit « Voir la file des ordonnances Tracodex Qarib ».</div>
+}
+else if (Reglage.Accord && !Renouveler)
+{
+    <p class="detail">Pour relire la charte, retirez l’accord puis donnez-le de nouveau. La charte reste disponible auprès de l’éditeur.</p>
+}
+else
+{
+    <div class="vitrine-langues filtres" role="radiogroup" aria-label="Langue de la charte">
+        @foreach (var (code, nom) in Langues)
+        {
+            <button type="button" role="radio" class="puce" aria-checked="@(langue == code ? "true" : "false")" aria-pressed="@(langue == code ? "true" : "false")" disabled="@(enCours || chargement)" @onclick="() => ChangerLangueAsync(code)">@nom</button>
+        }
+    </div>
+
+    @if (chargement) { <Chargement Texte="Lecture de la charte au serveur central…" /> }
+    else if (charte is null)
+    {
+        <div class="bandeau-attention" role="note">La charte n’a pas pu être lue@(erreurCharte is null ? "." : " : " + erreurCharte)
+            <button type="button" class="lien-bouton" @onclick="() => ChargerCharteAsync()">Réessayer</button></div>
+    }
+    else
+    {
+        <div @key="@($"{langue}-{charte.Version}-{charte.Empreinte}")" @ref="cadre" class="cadre-defilant vitrine-charte" data-hauteur-min="120" data-champ="charte" tabindex="0" role="region"
+             aria-label="@($"Charte Qarib, version {charte.Version}")" lang="@langue" dir="@(langue == "ar" ? "rtl" : "ltr")">
+            <h2 class="vitrine-charte-titre">Charte Qarib · version @charte.Version</h2>
+            <div class="vitrine-charte-texte">@charte.Texte</div>
+        </div>
+        <div class="vitrine-accord-pied filtres">
+            <label class="case"><input type="checkbox" @bind="accepte" disabled="@(!lue || enCours)" aria-describedby="vitrine-lecture" />J’ai lu la charte et je l’accepte</label>
+            <span id="vitrine-lecture" class="detail">@(lue ? "Charte lue jusqu’au bout." : "Faites défiler la charte jusqu’à la fin pour pouvoir l’accepter.")</span>
+            <div class="champ vitrine-mdp"><label for="va-mdp" class="visuellement-cache">Votre mot de passe</label>
+                <input id="va-mdp" type="password" data-champ="mot_de_passe" autocomplete="current-password" placeholder="Votre mot de passe" @bind="motDePasse" @bind:event="oninput" /></div>
+            <button type="button" class="btn btn-principal" data-champ="accord" disabled="@(enCours || !lue || !accepte || string.IsNullOrEmpty(motDePasse))" @onclick="DonnerAsync">@(Reglage.Accord ? "Renouveler mon accord" : "Donner mon accord")</button>
+        </div>
+    }
+}
+
+@if (retrait)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-va-retrait">
+        <section class="panneau" style="max-width: 520px; width: 100%">
+            <h2 id="t-va-retrait">Retirer l’accord Tracodex Qarib</h2>
+            <p class="detail" style="margin: 0">Votre officine ne reçoit plus d’ordonnances. Les photos déjà reçues sont jugées normalement ou effacées à l’échéance. Vous pourrez redonner votre accord à tout moment.</p>
+            @if (erreurRetrait is not null) { <div class="erreur" role="alert">@erreurRetrait</div> }
+            <div class="champ"><label for="va-mdp-retrait" class="requis">Votre mot de passe</label>
+                <input id="va-mdp-retrait" type="password" data-champ="mot_de_passe" autocomplete="current-password" @bind="motDePasseRetrait" @bind:event="oninput" /></div>
+            <div class="filtres">
+                <button type="button" class="btn btn-danger" disabled="@(enCours || string.IsNullOrEmpty(motDePasseRetrait))" @onclick="RetirerAsync">Retirer mon accord</button>
+                <button type="button" class="btn" disabled="@enCours" @onclick="() => retrait = false">Annuler</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public EtatQaribDto Etat { get; set; } = null!;
+    /// <summary>Accord ou retrait réussi ; la valeur dit si l'accord est maintenant donné.</summary>
+    [Parameter] public EventCallback OnChange { get; set; }
+    private ReglageQaribDto Reglage => Etat.Reglage;
+
+    private static readonly (string Code, string Nom)[] Langues = [("fr", "Français"), ("ar", "العربية"), ("en", "English")];
+
+    private CharteQaribDto? charte;
+    private string langue = "fr";
+    private string? erreur, message, erreurCharte, erreurRetrait, motDePasse, motDePasseRetrait;
+    private bool enCours, chargement, accepte, lue, retrait, aSurveiller;
+    private ElementReference cadre;
+    private DotNetObjectReference<QaribAccord>? reference;
+    private bool chargeeUneFois;
+
+    private bool titulaire => Session.A("role.titulaire");
+
+    /// <summary>Accord déjà donné, mais le serveur central exige une version de charte plus récente.</summary>
+    private bool Renouveler => false;   // la charte a-t-elle changé ? le serveur le dit au moment de l’accord (409), jamais avant
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (chargeeUneFois || !titulaire || (Reglage.Accord && !Renouveler)) return;
+        chargeeUneFois = true;
+        await ChargerCharteAsync();
+    }
+
+    private async Task ChargerCharteAsync()
+    {
+        (chargement, erreurCharte, lue, accepte) = (true, null, false, false);
+        try
+        {
+            var (c, e) = await Api.CharteQaribAsync(langue);
+            (charte, erreurCharte) = (c, e);
+            aSurveiller = c is not null;
+        }
+        finally { chargement = false; }
+    }
+
+    private async Task ChangerLangueAsync(string code)
+    {
+        if (code == langue) return;
+        (langue, erreur) = (code, null);
+        await ChargerCharteAsync();   // nouveau texte : à relire jusqu'au bout
+    }
+
+    protected override async Task OnAfterRenderAsync(bool premier)
+    {
+        if (!aSurveiller) return;
+        aSurveiller = false;
+        try
+        {
+            reference ??= DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("pharma.lecture.surveiller", cadre, reference);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    [JSInvokable]
+    public Task LectureTerminee() => InvokeAsync(() => { lue = true; StateHasChanged(); });
+
+    private async Task DonnerAsync()
+    {
+        if (charte is null || !lue || !accepte) return;
+        (erreur, message, enCours) = (null, null, true);
+        try
+        {
+            var saisi = motDePasse;
+            var e = await Api.DonnerAccordQaribAsync(new AccordQaribRequete(charte.Version, charte.Empreinte, langue, saisi));
+            motDePasse = null;   // seul le mot de passe est à ressaisir ; la case et la langue restent
+            if (e is not null)
+            {
+                erreur = e;
+                if (e.Contains("a changé", StringComparison.Ordinal)) await ChargerCharteAsync();   // charte plus récente : à relire
+                return;
+            }
+            message = "Accord enregistré. Si la clé existe et que la réception est ouverte (Réglage et clé), votre officine reçoit les ordonnances.";
+            (accepte, charte, chargeeUneFois) = (false, null, false);
+            await OnChange.InvokeAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    private void OuvrirRetrait() => (retrait, motDePasseRetrait, erreurRetrait) = (true, null, null);
+
+    private async Task RetirerAsync()
+    {
+        (erreurRetrait, enCours) = (null, true);
+        try
+        {
+            var e = await Api.RetirerAccordQaribAsync(motDePasseRetrait ?? "");
+            motDePasseRetrait = null;
+            if (e is not null) { erreurRetrait = e; return; }   // refus : la fenêtre reste ouverte, mot de passe à ressaisir
+            retrait = false;
+            (erreur, message, chargeeUneFois) = (null, "Accord retiré : la réception des ordonnances est arrêtée.", false);
+            await OnChange.InvokeAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    public void Dispose() => reference?.Dispose();
+}

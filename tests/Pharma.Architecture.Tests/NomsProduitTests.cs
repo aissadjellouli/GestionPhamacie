@@ -220,8 +220,8 @@ public sealed class NomsProduitTests : IDisposable
         var scripts = Path.Combine(Depot(), "scripts");
         foreach (var f in new[] { "basculer-pc-secours.ps1", "restaurer_pharmacie.ps1", Path.Combine("second-serveur", "copier-ged.ps1"), Path.Combine("second-serveur", "verifier-second-serveur.ps1") })
             Assert.Matches(@"\[string\]\$Base\s*=\s*""tracodex""", File.ReadAllText(Path.Combine(scripts, f)));
-        Assert.Contains("-Base tracodex ", File.ReadAllText(Path.Combine(scripts, "mep", "mettre_a_jour_base_officine.ps1")));
-        Assert.Contains("-Base tracodex_central ", File.ReadAllText(Path.Combine(scripts, "mep", "creer_base_centrale.ps1")));
+        Assert.Contains("-Base tracodex ", File.ReadAllText(Path.Combine(scripts, "..", "database", "init", "officine", "mettre_a_jour_base_officine.ps1")));
+        Assert.Contains("-Base tracodex_central ", File.ReadAllText(Path.Combine(scripts, "..", "database", "init", "cloud", "00_creer_base_centrale.ps1")));
         // Les bases de développement et d'essai ne sont pas renommées
         Assert.Contains("Database=pharmacie_dev", File.ReadAllText(Path.Combine(scripts, "initialiser_base_locale.ps1")));
     }

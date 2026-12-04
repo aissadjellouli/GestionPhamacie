@@ -153,7 +153,7 @@ foreach ($f in $sql) {
     $texte = [System.IO.File]::ReadAllText($f.FullName, $utf8)
     if ([PharmaOfficine.Livraison.NettoyageSql]::Nettoyer($texte) -cne $texte) { throw "Nettoyage instable pour $($f.Name) : livraison refusée." }
 }
-foreach ($init in @(Get-ChildItem -LiteralPath $Dossier -Recurse -File | Where-Object { $_.Name -in @("schema.sql", "seed_referentiel.sql") })) {
+foreach ($init in @(Get-ChildItem -LiteralPath $Dossier -Recurse -File | Where-Object { $_.Name -in @("01_schema.sql", "03_seed_referentiel.sql") })) {
     if ([System.IO.File]::ReadAllText($init.FullName, $utf8) -notmatch "001 \u00e0 \d{3}") {
         throw "En-tête « 001 à NNN » absent de $($init.FullName) après nettoyage : livraison refusée."
     }

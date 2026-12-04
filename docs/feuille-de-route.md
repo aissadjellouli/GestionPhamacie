@@ -18,7 +18,7 @@ tenu à jour ; cette page ne garde que les grandes étapes. Points à décider e
 - [x] Clôture de caisse en comptage aveugle, validations par code
 - [x] Réception avec étiquettes (planche PDF, ZPL à essayer sur la vraie imprimante), écran Stock
 - [x] Écrans d'administration des seuils et des droits
-- [x] Tests automatisés : tests .NET (domaine, application, architecture, central) et tests SQL de chaque script (`database/tests`)
+- [x] Tests automatisés : tests .NET (domaine, application, architecture, central) et tests SQL de chaque script (`database/migration/officine/tests`)
 - [x] Reprise de données (super admin) : assistant ODBC ; première répétition avec le vrai logiciel du pilote à faire sur le terrain
 
 ## Fait depuis
