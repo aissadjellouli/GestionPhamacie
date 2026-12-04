@@ -52,7 +52,7 @@ Principe : rien ne change dans la base ni dans les règles métier ; une couche 
 | `MedicationDispense` | `ligne_vente` + `vente` | `completed`, annulation en `entered-in-error`, date de remise ; numéro de série de la boîte par **extension** propre (pas de champ natif) |
 | `SupplyDelivery` | `reception_ligne` | |
 | `AuditEvent` | `journal_audit` | plus tard, facultatif |
-| `Coverage` | données Chifa | plus tard ; dépend du format CNAS inconnu |
+| `Coverage` | données Chifa | à venir ; dépend du format CNAS inconnu |
 
 Éléments clés de `MedicationDispense` R4 (lus sur hl7.org) : `status` 1..1, `medication[x]` 1..1, `subject` 0..1, `performer` 0..*, `authorizingPrescription` 0..*, `quantity` 0..1, `whenHandedOver` 0..1 (pas antérieur à `whenPrepared`).
 
