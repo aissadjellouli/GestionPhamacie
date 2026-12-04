@@ -99,7 +99,8 @@
                         </div>
                         @if (EnCascade)
                         {
-                            <ChampSuggestions TItem="LieuReferentielDto" Id="r-lieu" Libelle="Lieu souhaité par le patient (facultatif)" Style="flex: 2 1 220px"
+                            <ChampSuggestions TItem="LieuReferentielDto" Id="r-lieu" Libelle="Lieu souhaité (facultatif)" Style="flex: 2 1 220px"
+                                              title="Lieu souhaité par le patient (facultatif) : commune, daïra ou wilaya"
                                               Rechercher="Api.LieuxReseauAsync" TexteDe="l => l.Libelle" DetailDe="l => l.Detail" LibelleAucun="lieu"
                                               LibelleListe="Communes, daïras et wilayas" Choix="@lieuChoisi?.Libelle" data-champ="lieu"
                                               placeholder="Commune, daïra ou wilaya" OnChoisi="l => lieuChoisi = l" OnEfface="() => lieuChoisi = null" />
@@ -109,18 +110,19 @@
                         <label for="r-quantite" title="@(EnCascade ? "Au-delà de 20 boîtes, seul le groupe du titulaire est interrogé" : null)">@(rubrique == "zone" && !EnCascade ? "Boîtes souhaitées (1 à 20)" : "Boîtes souhaitées")</label>
                         <input id="r-quantite" data-champ="quantite" inputmode="numeric" @bind="quantite" @bind:after="ChargerReponseGardeeAsync" />
                     </div>
-                    <div class="champ" style="flex: 0 0 auto; justify-content: flex-end">
-                        <button type="button" class="btn btn-principal" disabled="@(produit is null || enCours || Blocage is not null)" title="@Blocage" @onclick="ChercherAsync">Chercher</button>
-                    </div>
+                </div>
+                @* 1366 × 768 (2026-12-04) : « Chercher » et le produit choisi sur une seule rangée, le résultat garde sa hauteur sans défilement de la page *@
+                <div class="actions" style="align-items: center; margin: 0">
+                    <button type="button" class="btn btn-principal" disabled="@(produit is null || enCours || Blocage is not null)" title="@Blocage" @onclick="ChercherAsync">Chercher</button>
+                    @if (produit is not null) { <span class="detail">Produit choisi : <strong>@produit.NomCommercial</strong></span> }
                 </div>
                 @if (Blocage is { } b) { <p class="message-reseau" data-champ="message_reseau" role="status" style="margin: 0">@b</p> }
-                @if (produit is not null) { <p class="detail" style="margin: 0">Produit choisi : <strong>@produit.NomCommercial</strong></p> }
             </section>
 
             @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
             @if (rubrique == "zone" && EnCascade && cascadeResultat is { } c)
             {
-                <section class="panneau cadre-unique" aria-labelledby="t-cascade">
+                <section class="panneau cadre-unique cadre-defilant" style="box-sizing: border-box" aria-labelledby="t-cascade">
                     <h2 id="t-cascade">@c.Produit · @c.Quantite boîte(s) souhaitée(s)@(lieuRecherche is { } lr ? $" · {lr.Libelle}" : "") <span class="detail">· réponse du @c.ReponduLe.ToLocalTime().ToString("HH:mm")</span></h2>
                     @if (cascadeLignes.Count == 0)
                     {
@@ -163,7 +165,7 @@
             }
             @if (rubrique == "zone" && !EnCascade && zoneResultat is { } z)
             {
-                <section class="panneau cadre-unique" aria-labelledby="t-zone">
+                <section class="panneau cadre-unique cadre-defilant" style="box-sizing: border-box" aria-labelledby="t-zone">
                     <h2 id="t-zone">@z.Produit · @z.Quantite boîte(s) souhaitée(s) <span class="detail">· réponse du @z.ReponduLe.ToLocalTime().ToString("HH:mm")</span></h2>
                     @if (z.Officines.Count == 0)
                     {
@@ -199,7 +201,7 @@
             }
             @if (resultat is { } r)
             {
-                <section class="panneau cadre-unique" aria-labelledby="t-resultat">
+                <section class="panneau cadre-unique cadre-defilant" style="box-sizing: border-box" aria-labelledby="t-resultat">
                     <h2 id="t-resultat">@r.Produit · @r.Quantite boîte(s) souhaitée(s) <span class="detail">· réponse du @r.ReponduLe.ToLocalTime().ToString("HH:mm")</span></h2>
                     @if (r.Officines.Count == 0)
                     {
