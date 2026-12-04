@@ -89,7 +89,7 @@ public sealed class OuvrirOrdonnanceQarib(IQaribDepot depot, IMagasinCleQarib ma
 public sealed record LigneProposee(long ProduitId, int Quantite, bool EnStock, decimal? Prix);
 
 /// <summary>Résultat du contrôle des lignes : produits psychotropes ou sensibles repérés. Basculer = refuser l'ordonnance entière (T5, D6).</summary>
-public sealed record ControleLignes(bool Basculer, IReadOnlyList<ClasseProduitQarib> Sensibles)
+public sealed record ControleLignes(bool Basculer, IReadOnlyList<ClasseProduitQarib> Sensibles, IReadOnlyList<ClasseProduitQarib>? Lues = null)
 {
     public static readonly ControleLignes Aucun = new(false, []);
 }
@@ -125,7 +125,7 @@ public sealed class ControlerLignesQarib(IClasseProduitsQarib classes, IPermissi
         var lues = await classes.LireAsync(lignes.Select(l => l.ProduitId).ToList(), ct);
         if (lues.Count != lignes.Count) throw new RegleMetierException("Un produit désigné est introuvable dans le catalogue.", "lignes");
         var sensibles = lues.Where(p => RegleQarib.PsychotropeOuSensible(p.Classe, p.Sensible)).ToList();
-        return sensibles.Count == 0 ? ControleLignes.Aucun : new ControleLignes(true, sensibles);
+        return new ControleLignes(sensibles.Count > 0, sensibles, lues);
     }
 }
 
@@ -157,12 +157,14 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
         if (conforme)
         {
             var verifiees = ControlerLignesQarib.Verifier(lignes);
-            if ((await ControlerLignesQarib.ControlerAsync(verifiees, classes, ct)).Basculer) throw new RegleMetierException(RefusBascule, "lignes");
+            var controle = await ControlerLignesQarib.ControlerAsync(verifiees, classes, ct);
+            if (controle.Basculer) throw new RegleMetierException(RefusBascule, "lignes");
+            var noms = (controle.Lues ?? []).ToDictionary(p => p.Id, p => p.Nom);
             if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse) return new(ResultatJugementQarib.CentralIndisponible, false, false, CentralVitrine.NonActivee);
             try
             {
                 await client.EnvoyerJugementAsync(adresse, new JugementCentral(dossierId, RegleQarib.Conforme, null,
-                    verifiees.Select(l => new LigneJugee(l.ProduitId, l.Quantite, l.EnStock, l.Prix)).ToList()), ct);
+                    verifiees.Select(l => new LigneJugee(l.ProduitId, l.Quantite, l.EnStock, l.Prix, noms.GetValueOrDefault(l.ProduitId))).ToList(), utilisateurId), ct);
             }
             catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } m) { return new(ResultatJugementQarib.CentralIndisponible, false, false, m); }
             await depot.MarquerConformeAsync(dossierId, utilisateurId, Journal(dossierId, d, RegleQarib.Conforme, null, verifiees.Count), ct);
@@ -177,12 +179,12 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
             // Photo effacée d'abord : le refus psychotrope ne dépend d'aucun réseau
             await depot.RefuserAsync(dossierId, utilisateurId, motif, Journal(dossierId, d, RegleQarib.NonConforme, motif, 0), ct);
             signaux?.Signaler(SortesSignal.QaribFile);
-            var prevenu = await PrevenirAsync(sync, certificat, client, horloge, new JugementCentral(dossierId, RegleQarib.NonConforme, motif, null), ct);
+            var prevenu = await PrevenirAsync(sync, certificat, client, horloge, new JugementCentral(dossierId, RegleQarib.NonConforme, motif, null, utilisateurId), ct);
             return new(ResultatJugementQarib.Ok, true, prevenu);
         }
 
         if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } central) return new(ResultatJugementQarib.CentralIndisponible, false, false, CentralVitrine.NonActivee);
-        try { await client.EnvoyerJugementAsync(central, new JugementCentral(dossierId, RegleQarib.NonConforme, motif, null), ct); }
+        try { await client.EnvoyerJugementAsync(central, new JugementCentral(dossierId, RegleQarib.NonConforme, motif, null, utilisateurId), ct); }
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } m) { return new(ResultatJugementQarib.CentralIndisponible, false, false, m); }
         await depot.RefuserAsync(dossierId, utilisateurId, motif, Journal(dossierId, d, RegleQarib.NonConforme, motif, 0), ct);
         signaux?.Signaler(SortesSignal.QaribFile);
@@ -232,7 +234,7 @@ public sealed class SignalerDemandeQarib(IQaribDepot depot, IEnvoiSyncDepot sync
         var d = await JugerDemandeQarib.DemandePriseAsync(depot, dossierId, utilisateurId, horloge, ct);
 
         if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse) return new(ResultatJugementQarib.CentralIndisponible, false, false, CentralVitrine.NonActivee);
-        try { await client.SignalerAsync(adresse, dossierId, motif, texte, ct); }
+        try { await client.SignalerAsync(adresse, dossierId, motif, texte, utilisateurId, ct); }
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } m) { return new(ResultatJugementQarib.CentralIndisponible, false, false, m); }
         // Un signalement vaut refus « falsification » (compté, photo effacée partout, T13 et T14)
         await depot.RefuserAsync(dossierId, utilisateurId, RegleQarib.MotifFalsification, new JournalDansTransaction(Action, "patient_ordonnance_locale", null,

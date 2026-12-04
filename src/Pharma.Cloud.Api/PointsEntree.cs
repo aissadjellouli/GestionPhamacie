@@ -345,6 +345,9 @@ public static class PointsEntree
             catch (Npgsql.PostgresException p) when (p.SqlState == "42501") { return Results.Problem("Certificat révoqué, échu ou inconnu.", statusCode: 401); }
         }).RequireRateLimiting("officine");
 
+        // Tracodex Qarib « ordonnance et réservation » (lot C5, scripts centraux 091 à 093) : routes du poste sous /api/v1/patients (certificat et jeton de l'officine)
+        Patients.PatientsRoutes.Mapper(v1, AppelantAsync);
+
         v1.MapPost("/reseau/groupe/confirmation", async (DemandeConfirmationGroupeDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
         {
             var (appelant, refus) = await AppelantAsync(ctx, ct);

@@ -1047,3 +1047,42 @@ a.tuile-lien, a.tuile-lien * { text-decoration: none; }
 .cadre-domaine .comptes-contact { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); }
 .cadre-domaine .comptes-contact .tableau-cadre:not(#apercu-import) .tableau-central td { white-space: nowrap; overflow-wrap: normal; }
 .cadre-domaine .comptes-contact .lien-regenerer { white-space: nowrap; }   /* colonne d'action fixée à droite : lien sur une ligne, lignes du tableau basses */
+/* ---- Tracodex Qarib « ordonnance et réservation » (scripts centraux 091 et 092, lot C7, 2026-12-04) : écrans de l'éditeur sans défilement de page ---- */
+.patients-delais { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; align-items: start; }
+.patients-delais > .champ { min-width: 0; align-self: stretch; justify-content: flex-end; }
+.patients-delais .champ input { width: 100%; box-sizing: border-box; }
+.patients-delais > .champ-code { grid-column: span 3; align-self: end; }
+.patients-delais > .actions { grid-column: auto; align-self: end; }
+@media (max-width: 900px) { .patients-delais { grid-template-columns: repeat(2, minmax(0, 1fr)); } .patients-delais > .champ-code { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .patients-delais { grid-template-columns: minmax(0, 1fr); } }
+.fenetre-formulaire:has(.patients-charte) { width: min(1120px, 100%); }
+.patients-charte { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+.patients-charte > .champ-case, .patients-charte > .champ-code, .patients-charte > .actions { grid-column: 1 / -1; }
+.patients-charte > .champ { min-width: 0; }
+textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; min-height: 176px; max-height: 340px; overflow-y: auto; }
+@media (max-width: 900px) { .patients-charte { grid-template-columns: minmax(0, 1fr); } }
+.patients-decision { grid-template-columns: minmax(0, 1fr); }
+.patients-decision > .champ { min-width: 0; }
+.patients-decision .champ :is(select, textarea) { width: 100%; box-sizing: border-box; }
+.patients-avertissement { margin: 0; }
+.patients-conditions { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); gap: 0 16px; justify-content: start; }
+.patients-conditions > legend { grid-column: 1 / -1; }
+.patients-accueil { display: grid; grid-template-columns: minmax(380px, 430px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.patients-groupes { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.patients-groupes .groupe-tuiles + .groupe-tuiles { margin-top: 0; }
+.patients-groupes .tuiles.tuiles-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.patients-groupes .tuiles.tuiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.patients-accueil .vitrine-etat .champ-code-ligne { flex-wrap: wrap; }
+.champ-borne { position: relative; }
+.champ-borne > input { width: 100%; box-sizing: border-box; padding-right: 100px; }
+.champ-borne > .borne { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--texte-2); pointer-events: none; white-space: nowrap; }
+@media (max-width: 900px) { .patients-accueil { grid-template-columns: minmax(0, 1fr); } }
+.patients-groupes .tuiles.tuiles-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.patients-groupes .tuiles.tuiles-4 .tuile { padding-left: 10px; padding-right: 10px; }
+.tableau.tableau-central td.texte-coupe.court > .coupe { max-width: 20ch; }
+.tableau .ligne-2 { display: block; font-size: 12px; }
+.tableau .ligne-2 > .btn.btn-ligne-tableau { margin-left: 0; margin-top: 4px; }
+.patients-groupes { gap: 4px; }
+.patients-delais { row-gap: 6px; }
+.patients-delais > .champ { gap: 2px; }
+.patients-delais .champ input { height: 36px; padding-top: 4px; padding-bottom: 4px; }

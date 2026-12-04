@@ -353,7 +353,7 @@ public sealed class LireActivationQarib(IEnvoiSyncDepot sync, ICertificatSync ce
         if (RegleComplementQarib.JetonDuQr(qr) is not { } jeton) throw new RegleMetierException(RefusForme, "qr");
         if (await OutilsComplementQarib.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse) return new(null, CentralVitrine.NonActivee);
         ActivationLueCentrale r;
-        try { r = await client.LireActivationAsync(adresse, jeton, ct); }
+        try { r = await client.LireActivationAsync(adresse, jeton, utilisateurId, ct); }
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } m) { return new(null, m); }
         if (r.Statut != "ok") throw new RegleMetierException(Message(r.Statut), "qr");
         if (RegleQarib.TexteAffichable(r.Prenom, 60) is not { } prenom || !RegleComplementQarib.QuatreDerniersValides(r.QuatreDerniers)) return new(null, CentralVitrine.Injoignable);

@@ -1,0 +1,100 @@
+@page "/patients/sanctions"
+@inject DepotEcrans Depot
+
+<PageTitle>Sanctions Qarib · écrans du central</PageTitle>
+
+@* Script central 091 (éditeur, lot C7) : sanctions des comptes patients (clôtures, suspensions et blocages par défaut ; rappels et derniers avertissements
+   dans le filtre), types et dates SEULEMENT : jamais le pseudonyme, le numéro ni le motif d'un refus. Lecture seule : une sanction se lève par la
+   décision sur un signalement ou sur un recours. Paginée et filtrée par type. Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Sanctions</h1>
+            <p class="sous-titre">Comptes patients suspendus, bloqués ou clos · types et dates seulement, aucun patient n'est nommé.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="patients/recours">Voir les recours</a>
+        </div>
+    </div>
+    <form method="get" action="patients/sanctions" class="filtres-liste panneau" role="search">
+        <div class="champ">
+            <label for="type">Type</label>
+            <select id="type" name="type">
+                <option value="" selected="@(TypeChoisi is null)">Clôtures, suspensions et blocages</option>
+                @foreach (var (cle, filtre, _) in PatientsLibelles.TypesSanction)
+                {
+                    <option value="@cle" selected="@(TypeChoisi == cle)">@filtre</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="btn btn-contour">Filtrer</button>
+    </form>
+    @if (Table.Lignes.Count == 0)
+    {
+        <EtatVide Contenu="@EtatsVides.AucuneSanctionQarib(TypeChoisi is not null)" />
+    }
+    else
+    {
+        <div class="tableau-cadre">
+            <table class="tableau tableau-serre tableau-central">
+                <thead>
+                    <tr>
+                        <th scope="col">N°</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Début</th>
+                        <th scope="col">Fin prévue</th>
+                        <th scope="col">Levée le</th>
+                        <th scope="col">État</th>
+                        <th scope="col">Recours</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Table.Lignes)
+                    {
+                        var etat = PatientsLibelles.EtatSanction(Table.Valeur(l, "levee_le") as DateTime?, Table.Valeur(l, "fin") as DateTime?, DateTime.UtcNow);
+                        var recours = Table.Valeur(l, "recours_etat") as string;
+                        <tr>
+                            <td class="nombre">@Table.Valeur(l, "sanction_id")</td>
+                            <td>@PatientsLibelles.LibelleTypeSanction(Table.Valeur(l, "type_sanction") as string)</td>
+                            <td>@Rubriques.Afficher("debut", Table.Valeur(l, "debut"))</td>
+                            <td>@Rubriques.Afficher("fin", Table.Valeur(l, "fin"))</td>
+                            <td>@Rubriques.Afficher("levee_le", Table.Valeur(l, "levee_le"))</td>
+                            <td><span class="pastille @(etat == "En cours" ? "attention" : "ok")">@etat</span></td>
+                            <td>
+                                @if (recours is null)
+                                {
+                                    <span>@PatientsLibelles.LibelleRecoursDeSanction(null)</span>
+                                }
+                                else
+                                {
+                                    <a class="lien" href="@($"patients/recours?etat={recours}")" title="Ouvre les recours de cet état">@PatientsLibelles.LibelleEtatRecours(recours)</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@Base" />
+</div>
+
+@code {
+    private const int Taille = 20;
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "type")] private string? Type { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string? TypeChoisi => PatientsLibelles.TypeSanction(Type);
+    private string Base => $"patients/sanctions?type={TypeChoisi}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Contexte?.EmpreinteJeton() is { } jeton)
+            Table = await Depot.PatientsSanctionsAsync(jeton, TypeChoisi, PageCourante, Taille, Contexte.RequestAborted);
+    }
+}

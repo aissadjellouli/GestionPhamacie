@@ -1092,6 +1092,98 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> VitrineClesAsync(string empreinteJeton, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_vitrine_cles($1)", [Texte(empreinteJeton)], ct);
 
+    // ------------------------------------------------------------------ éditeur : Tracodex Qarib « ordonnance et réservation » (scripts centraux 091 et 092, lot C7)
+    // Noms de fonctions fixés ici, jamais saisis ; chaque fonction exige la session de l'ÉDITEUR (revérifiée par la base) ; les contrôles de forme
+    // passent AVANT le code de confirmation, dont seule l'empreinte part. Jamais de pseudonyme, de produit ni de photo dans ces lectures.
+
+    /// <summary>État de l'étape : interrupteur, cinq cases, délais et seuils, compteurs d'alerte (une ligne).</summary>
+    public Task<TableEcran> PatientsEtatAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_patient_etat($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Ouvre ou coupe l'étape (code de confirmation exigé ; l'ouverture exige les cinq cases et la charte) ; rend le statut.</summary>
+    public async Task<string> PatientsReglerAsync(string empreinteJeton, bool? active, bool r1, bool r4, bool r7, bool juriste, bool anpdp, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_patient_regler($1, $2, $3, $4, $5, $6, $7, $8)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = active is { } a ? a : DBNull.Value, NpgsqlDbType = NpgsqlDbType.Boolean });
+        foreach (var b in new[] { r1, r4, r7, juriste, anpdp }) cmd.Parameters.Add(new NpgsqlParameter { Value = b, NpgsqlDbType = NpgsqlDbType.Boolean });
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>
+    /// Délais et seuils : objet JSON à clés fermées (PatientsLibelles.Delais) fabriqué ici. Une valeur illisible (null) part en TEXTE : la base la
+    /// refuse avec le statut « format » (jamais ignorée en silence) ; rend le statut.
+    /// </summary>
+    public async Task<string> PatientsDelaisAsync(string empreinteJeton, IReadOnlyDictionary<string, int?> valeurs, string? empreinteCode, CancellationToken ct)
+    {
+        var json = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var (cle, v) in valeurs)
+            if (PatientsLibelles.Delais.Any(d => d.Cle == cle)) json[cle] = v is { } n ? n : "illisible";
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_patient_delais($1, $2, $3)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Json(System.Text.Json.JsonSerializer.Serialize(json)));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Versions de la charte Qarib (texte exclu), la plus récente d'abord, la version exigée marquée.</summary>
+    public Task<TableEcran> PatientsChartesAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_patient_chartes($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Publie une version de la charte en trois langues (20 à 20 000 caractères chacune, revérifiés par la base) ; rend le statut.</summary>
+    public async Task<string> PatientsCharteAsync(string empreinteJeton, string? fr, string? ar, string? en, bool ajouteObligation, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_patient_charte_publier($1, $2, $3, $4, $5, $6)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Texte(fr is { Length: <= 20_000 } ? fr : null));
+        cmd.Parameters.Add(Texte(ar is { Length: <= 20_000 } ? ar : null));
+        cmd.Parameters.Add(Texte(en is { Length: <= 20_000 } ? en : null));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = ajouteObligation, NpgsqlDbType = NpgsqlDbType.Boolean });
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Signalements (état « ouvert », « confirme », « infirme » ou tous), les ouverts d'abord, paginés.</summary>
+    public Task<TableEcran> PatientsSignalementsAsync(string empreinteJeton, string? etat, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_patient_signalements($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(etat), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Décision de l'éditeur sur un signalement ouvert (« confirme » ou « infirme », texte de 3 à 500 caractères) ; rend le statut.</summary>
+    public async Task<string> PatientsSignalementDeciderAsync(string empreinteJeton, long signalement, string? decision, string? texte, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_patient_signalement_decider($1, $2, $3, $4, $5)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Bigint(signalement));
+        cmd.Parameters.Add(Texte(decision is { Length: <= 20 } ? decision : null));
+        cmd.Parameters.Add(Texte(texte is { Length: <= 600 } ? texte : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Recours des patients (état « ouvert », « accepte », « rejete » ou tous), les ouverts d'abord par échéance, paginés.</summary>
+    public Task<TableEcran> PatientsRecoursAsync(string empreinteJeton, string? etat, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_patient_recours($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(etat), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Décision de l'éditeur sur un recours ouvert (« accepte » ou « rejete », réponse motivée de 3 à 500 caractères) ; rend le statut.</summary>
+    public async Task<string> PatientsRecoursDeciderAsync(string empreinteJeton, long recours, string? decision, string? reponse, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_patient_recours_decider($1, $2, $3, $4, $5)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Bigint(recours));
+        cmd.Parameters.Add(Texte(decision is { Length: <= 20 } ? decision : null));
+        cmd.Parameters.Add(Texte(reponse is { Length: <= 600 } ? reponse : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Sanctions (type de la liste fermée ou les trois principales), types et dates seulement, paginées.</summary>
+    public Task<TableEcran> PatientsSanctionsAsync(string empreinteJeton, string? type, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_patient_sanctions($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(type), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Journal du relais : nombres par type de message et par état, jamais le contenu.</summary>
+    public Task<TableEcran> PatientsRelaisAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_patient_relais($1)", [Texte(empreinteJeton)], ct);
+
     // ------------------------------------------------------------------ outils
     private async Task<string?> ActionOuverteAsync(string jeton, Guid officine, string sql, string?[] valeurs, CancellationToken ct)
     {

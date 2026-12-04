@@ -223,7 +223,7 @@ public class CasQaribTests
             Jugements.Add(j);
             return Task.CompletedTask;
         }
-        public Task SignalerAsync(string adresse, string dossierId, string motif, string? commentaire, CancellationToken ct = default)
+        public Task SignalerAsync(string adresse, string dossierId, string motif, string? commentaire, long employeId, CancellationToken ct = default)
         {
             Verifier();
             Signalements.Add((dossierId, motif, commentaire));
@@ -240,7 +240,7 @@ public class CasQaribTests
         public Task<IReadOnlyList<ComplementCentral>> ComplementsAsync(string adresse, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<ResultatReponseCentral> RepondreComplementAsync(string adresse, long complementId, bool confirme, string? motif, IReadOnlyList<LigneReponseCentrale>? lignes,
             long employeId, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<ActivationLueCentrale> LireActivationAsync(string adresse, string jeton, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<ActivationLueCentrale> LireActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<ResultatActivationCentral> ConfirmerActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
@@ -505,6 +505,9 @@ public class CasQaribTests
         Assert.Equal((ResultatJugementQarib.Ok, false, true), (r.Statut, r.PhotoEffacee, r.CentralPrevenu));
         var j = Assert.Single(m.Central.Jugements);
         Assert.Equal((RegleQarib.Conforme, 2), (j.Jugement, j.Lignes!.Count));
+        // Le client HTTP du central a besoin de l'employé (jugement, prise) et du libellé de chaque produit (désignation des lignes)
+        Assert.Equal(Titulaire, j.EmployeId);
+        Assert.All(j.Lignes!, l => Assert.False(string.IsNullOrWhiteSpace(l.Libelle)));
         var l = m.Depot.Lignes["D-001"];
         Assert.Equal((RegleQarib.EtatConforme, true), (l.Etat, l.Enveloppe is not null));   // la photo reste jusqu'à l'échéance
         Assert.Contains("patient_jugement", m.Depot.Journal);
@@ -549,6 +552,7 @@ public class CasQaribTests
         Assert.True(r.CentralPrevenu);
         var j = Assert.Single(m.Central.Jugements);
         Assert.Equal((RegleQarib.NonConforme, RegleQarib.MotifPsychotrope), (j.Jugement, j.Motif));
+        Assert.Equal(Titulaire, j.EmployeId);
     }
 
     [Fact]

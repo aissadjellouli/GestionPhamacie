@@ -40,7 +40,8 @@ public sealed record LigneSortant(long Id, string Type, string Contenu);
 
 // ----- formes publiques (JSON de l'API) --------------------------------------------------------------------------------------
 
-public sealed record CommuneDto(string Nom, string? NomAr);
+/// <summary>Commune d'une officine : Id = identifiant du référentiel (celui de GET /officines?commune=), 0 si l'officine n'est plus dans l'annuaire.</summary>
+public sealed record CommuneDto(string Nom, string? NomAr, int Id = 0);
 
 public sealed record WilayaDto(string Code, string Nom, string? NomAr);
 

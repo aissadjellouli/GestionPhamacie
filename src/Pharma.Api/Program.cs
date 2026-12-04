@@ -200,6 +200,8 @@ builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientReferent
 builder.Services.AddSingleton<Pharma.Application.Gardes.IClientGardes>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 // Tracodex Qarib (lot V1, script 207) : état de publication et charte relus au central, même client, même certificat
 builder.Services.AddSingleton<Pharma.Application.Vitrine.IClientVitrine>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+// Tracodex Qarib « ordonnance et réservation » (lot C5) : routes du poste du serveur central, même client, même certificat ; remplace le client « absent » de l'infrastructure
+builder.Services.AddSingleton<Pharma.Application.Patients.Qarib.IClientQaribCentral>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddScoped<Pharma.Application.Synchronisation.ITelechargementReferentiel, Pharma.Api.Synchronisation.TelechargementReferentielHttp>();
 if (veille)
 {

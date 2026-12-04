@@ -128,6 +128,33 @@ public static class EtatsVides
         "Aucun jour férié" + (annee is { } a ? $" en {a}" : " cette année"),
         "Les dates des fêtes religieuses changent chaque année : l'éditeur les ajoute ici ; l'officine choisit seulement « fermée les jours fériés » ou « horaires normaux ».",
         [new("Ajouter un jour férié", "vitrine/feries?fenetre=ajouter")]);
+
+    // ---- Tracodex Qarib « ordonnance et réservation » (scripts centraux 091 et 092, lot C7, éditeur) ----
+
+    public static ContenuVide AucuneVersionCharteQarib() => new(
+        "Aucune version de la charte Qarib",
+        "L'étape « ordonnance et réservation » ne peut pas s'ouvrir tant que la version 1 de la charte n'est pas publiée par l'éditeur, en trois langues.",
+        [new("Publier la version 1 (bouton « Publier une version »)", "patients/charte?fenetre=publier"), new("Voir l'interrupteur", "patients")]);
+
+    public static ContenuVide AucunSignalementQarib(bool filtre) => new(
+        "Aucun signalement" + (filtre ? " pour ce filtre" : ""),
+        filtre ? "Aucun signalement ne correspond à l'état choisi." : "Aucun pharmacien n'a signalé d'ordonnance : un signalement suspend aussitôt le compte du patient jusqu'à votre décision.",
+        filtre ? [new("Voir tous les signalements", "patients/signalements")] : [new("Voir l'interrupteur", "patients")]);
+
+    public static ContenuVide AucunRecoursQarib(bool filtre) => new(
+        "Aucun recours" + (filtre ? " pour ce filtre" : ""),
+        filtre ? "Aucun recours ne correspond à l'état choisi." : "Aucun patient n'a déposé de recours contre une suspension, un blocage ou une clôture.",
+        filtre ? [new("Voir tous les recours", "patients/recours")] : [new("Voir les sanctions", "patients/sanctions")]);
+
+    public static ContenuVide AucuneSanctionQarib(bool filtre) => new(
+        "Aucune sanction" + (filtre ? " pour ce type" : ""),
+        filtre ? "Aucune sanction de ce type n'est enregistrée." : "Aucun compte patient n'est suspendu, bloqué ou clos. Les rappels et derniers avertissements se choisissent dans le filtre.",
+        filtre ? [new("Voir les trois types principaux", "patients/sanctions")] : [new("Voir les signalements", "patients/signalements")]);
+
+    public static ContenuVide RelaisVideQarib() => new(
+        "Aucun message dans le relais",
+        "Le relais n'a encore rien à envoyer au service patient : il se remplit dès qu'un dossier, un code, une sanction ou une réponse part vers lui.",
+        [new("Voir l'interrupteur", "patients")]);
 }
 
 /// <summary>Une étape de la ligne « Localisation › Charte › Réseaux ».</summary>

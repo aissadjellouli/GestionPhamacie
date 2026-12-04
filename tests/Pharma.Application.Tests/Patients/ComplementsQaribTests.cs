@@ -119,7 +119,7 @@ public class ComplementsQaribTests
         public Task<byte[]> TelechargerEnveloppeAsync(string adresse, string dossierId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task AccuserReceptionAsync(string adresse, string dossierId, string empreinteHex, CancellationToken ct = default) => throw new NotSupportedException();
         public Task EnvoyerJugementAsync(string adresse, JugementCentral jugement, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task SignalerAsync(string adresse, string dossierId, string motif, string? commentaire, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SignalerAsync(string adresse, string dossierId, string motif, string? commentaire, long employeId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<CharteQarib> CharteAsync(string adresse, string langue, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<PropositionCentrale> OfficinesProposablesAsync(string adresse, string dossierId, CancellationToken ct = default)
         {
@@ -144,7 +144,7 @@ public class ComplementsQaribTests
             Reponses.Add((complementId, confirme, motif, lignes, employeId));
             return Task.FromResult(ResultatReponse);
         }
-        public Task<ActivationLueCentrale> LireActivationAsync(string adresse, string jeton, CancellationToken ct = default)
+        public Task<ActivationLueCentrale> LireActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default)
         {
             Verifier();
             Lectures.Add(jeton);

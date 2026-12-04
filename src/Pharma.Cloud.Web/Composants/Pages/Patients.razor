@@ -1,0 +1,138 @@
+@page "/patients"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Ordonnance et réservation · écrans du central</PageTitle>
+
+@* Scripts centraux 091 et 092 (éditeur, lot C7) : Tracodex Qarib « ordonnance et réservation ». Interrupteur COUPÉ par défaut ; l'ouverture exige les
+   cinq cases (R1 CNOP, R4 hébergeur, R7 avis juridique, avis du juriste loi 18-07, déclaration ANPDP), la charte Qarib publiée et un code de
+   confirmation, revérifiés par la base. Un second verrou, « Patient:Ouvert » du service patient, reste fermé tant qu'il n'est pas ouvert à la main.
+   Aucun pseudonyme, produit ni photo n'est montré ici. Chaque tuile mène à l'écran qui détaille son chiffre. Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Ordonnance et réservation</h1>
+            <p class="sous-titre">Photo d'ordonnance, réservation et retrait par code · rien n'est ouvert tant que l'interrupteur est coupé.</p>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <div class="patients-accueil">
+    <section class="panneau" aria-labelledby="t-etat">
+        <div class="vitrine-etat-tete">
+        <h2 id="t-etat">Interrupteur : @(Actif ? "ouvert" : "coupé")</h2>
+        <p class="detail">
+            @if (Actif)
+            {
+                <text>Ouvert le @Rubriques.Afficher("active_le", Valeur("active_le")) par @(Valeur("active_par_libelle") ?? "—").</text>
+            }
+            else
+            {
+                <text>Aucun dossier n'est accepté. Dernier changement : @Rubriques.Afficher("modifie_le", Valeur("modifie_le")).</text>
+            }
+        </p>
+        </div>
+        <form method="post" action="actions/patients/regler" class="formulaire-action vitrine-etat">
+            <AntiforgeryToken />
+            <SoumissionParDefaut />
+            <input type="hidden" name="active" value="@(Actif ? "non" : "oui")" />
+            @if (!Actif)
+            {
+                <fieldset class="vitrine-conditions patients-conditions">
+                    <legend>Conditions levées (les cinq)</legend>
+                    <label class="case"><input type="checkbox" name="r1" value="oui" required checked="@Saisie.Choisi("patients-regler", "r1", "oui")" /> R1 avis du CNOP</label>
+                    <label class="case"><input type="checkbox" name="r4" value="oui" required checked="@Saisie.Choisi("patients-regler", "r4", "oui")" /> R4 hébergeur</label>
+                    <label class="case"><input type="checkbox" name="r7" value="oui" required checked="@Saisie.Choisi("patients-regler", "r7", "oui")" /> R7 avis juridique</label>
+                    <label class="case"><input type="checkbox" name="juriste" value="oui" required checked="@Saisie.Choisi("patients-regler", "juriste", "oui")" /> Avis du juriste (loi 18-07)</label>
+                    <label class="case"><input type="checkbox" name="anpdp" value="oui" required checked="@Saisie.Choisi("patients-regler", "anpdp", "oui")" /> Déclaration ANPDP</label>
+                </fieldset>
+                @if (CharteExigee is null)
+                {
+                    <p class="detail">La charte Qarib n'est pas publiée : <a href="patients/charte?fenetre=publier">publier la version 1</a> avant d'ouvrir.</p>
+                }
+            }
+            <ChampCode Action="editeur" Id="code" Formulaire="patients-regler" Libelle="Code reçu" Retour="@PatientsLibelles.Page" Saisie="@Saisie" />
+            <div class="actions">
+                <button type="submit" class="@(Actif ? "btn btn-contour" : "btn btn-principal")">@(Actif ? "Couper" : "Ouvrir")</button>
+            </div>
+            <p class="detail explication-repliee">Ouverture : cinq cases, charte publiée, code. Second verrou : « Patient:Ouvert » du service patient.</p>
+        </form>
+    </section>
+    <div class="patients-groupes">
+    <section class="groupe-tuiles" aria-label="À traiter">
+        <h2>À traiter</h2>
+        <div class="tuiles tuiles-compactes tuiles-2">
+            <TuileTableau Lien="@(new LienTuile("patients/signalements?etat=ouvert", "Ouvre les signalements à décider : confirmer ou infirmer"))"
+                      Libelle="Signalements" Valeur="@Nombre("signalements_ouverts")" Note="à décider" Urgent="@(Entier("signalements_ouverts") > 0)" />
+            <TuileTableau Lien="@(new LienTuile("patients/recours?etat=ouvert", "Ouvre les recours à trancher, avec leur échéance"))"
+                      Libelle="Recours" Valeur="@Nombre("recours_ouverts")" Note="à trancher" Urgent="@(Entier("recours_ouverts") > 0)" />
+            <TuileTableau Lien="@(new LienTuile("patients/signalements?etat=infirme", "Ouvre les signalements infirmés, avec le nombre d'infirmés de chaque officine"))"
+                      Libelle="Alertes" Valeur="@Nombre("officines_en_alerte")" Note="@($"officines : {Valeur("infirmes_seuil")} infirmés / {Valeur("infirmes_jours")} j")" Urgent="@(Entier("officines_en_alerte") > 0)" />
+            <TuileTableau Lien="@(new LienTuile("patients/relais", "Ouvre le journal du relais : messages en attente et plus ancien en attente"))"
+                      Libelle="Photos échues" Valeur="@Nombre("enveloppes_perimees")" Note="doit rester à 0" Urgent="@(Entier("enveloppes_perimees") > 0)" />
+        </div>
+    </section>
+    <section class="groupe-tuiles" aria-label="Service">
+        <h2>Service</h2>
+        <div class="tuiles tuiles-compactes tuiles-4">
+            <TuileTableau Lien="@(new LienTuile("patients/relais", "Ouvre le journal du relais : nombre de messages par type"))"
+                      Libelle="Dossiers" Valeur="@Nombre("dossiers_en_cours")" Note="en cours" />
+            <TuileTableau Lien="@(new LienTuile("patients/charte", "Ouvre les versions de la charte Qarib"))"
+                      Libelle="Charte" Valeur="@(CharteExigee is { } v ? $"v{v}" : "aucune")" Petite="@(CharteExigee is null)" Note="@($"courante : {(Valeur("charte_version_courante") is { } c ? "v" + c : "—")}")" Urgent="@(CharteExigee is null)" />
+            <TuileTableau Lien="@(new LienTuile("patients/sanctions", "Ouvre les sanctions : clôtures, suspensions et blocages avec leurs dates"))"
+                      Libelle="Sanctions" Valeur="@Nombre(Sanctions.Total)" Note="au total" />
+            <TuileTableau Lien="@(new LienTuile("patients/relais", "Ouvre le journal du relais : messages en attente d'accusé"))"
+                      Libelle="Relais" Valeur="@Nombre(EnAttente)" Note="en attente" Urgent="@(EnAttente > 0)" />
+        </div>
+    </section>
+    <section class="groupe-tuiles" aria-label="Réglages">
+        <h2>Réglages</h2>
+        <div class="tuiles tuiles-compactes tuiles-3">
+            <TuileTableau Lien="@(new LienTuile("patients/delais", "Ouvre les délais : pharmacien, proposition, confirmation"))"
+                      Libelle="Délais (min)" Valeur="@($"{Valeur("delai_choix_minutes")} · {Valeur("delai_proposition_minutes")} · {Valeur("delai_confirmation_minutes")}")" Petite="true" Note="choix · proposition · confirmation" />
+            <TuileTableau Lien="@(new LienTuile("patients/delais", "Ouvre les seuils des refus comptés et de la clôture"))"
+                      Libelle="Refus comptés" Valeur="@($"{Valeur("refus_seuil_cloture")} en {Valeur("refus_periode_jours")} j")" Petite="true" Note="clôture du compte" />
+            <TuileTableau Lien="@(new LienTuile("patients/delais", "Ouvre les durées de blocage après signalement et après clôture"))"
+                      Libelle="Blocages" Valeur="@($"{Valeur("blocage_signalement_jours")} j · {Valeur("blocage_cloture_jours")} j")" Petite="true" Note="signalement · clôture" />
+        </div>
+    </section>
+    </div>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    // Saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+
+    private TableEcran Etat { get; set; } = TableEcran.Vide;
+    private TableEcran Sanctions { get; set; } = TableEcran.Vide;
+    private TableEcran Relais { get; set; } = TableEcran.Vide;
+
+    private bool Actif => Valeur("active") is true;
+
+    private int? CharteExigee => Valeur("charte_version_exigee") as int?;
+
+    private int EnAttente => Relais.Lignes.Sum(l => (int)(Relais.Valeur(l, "en_attente") as long? ?? 0));
+
+    private object? Valeur(string colonne) => Etat.Lignes.Count > 0 ? Etat.Valeur(Etat.Lignes[0], colonne) : null;
+
+    private int Entier(string colonne) => Valeur(colonne) switch { long n => (int)n, int n => n, _ => 0 };
+
+    private string Nombre(string colonne) => Valeur(colonne) is null ? "—" : Tableau.Nombre(Valeur(colonne));
+
+    private static string Nombre(long n) => Tableau.Nombre(n);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Etat = await Depot.PatientsEtatAsync(jeton, ct);
+        Sanctions = await Depot.PatientsSanctionsAsync(jeton, null, 1, 10, ct);
+        Relais = await Depot.PatientsRelaisAsync(jeton, ct);
+    }
+}

@@ -78,10 +78,10 @@ public sealed record DemandeCentrale(string DossierId, int RangChoix, string Cle
     int TailleOctets, string EmpreinteHex);
 
 /// <summary>Jugement envoyé au central (le central tient le dossier : états, minuteurs, refus comptés).</summary>
-public sealed record JugementCentral(string DossierId, string Jugement, string? Motif, IReadOnlyList<LigneJugee>? Lignes);
+public sealed record JugementCentral(string DossierId, string Jugement, string? Motif, IReadOnlyList<LigneJugee>? Lignes, long EmployeId = 0, string? Commentaire = null);
 
 /// <summary>Ligne désignée par le pharmacien dans son catalogue.</summary>
-public sealed record LigneJugee(long ProduitId, int Quantite, bool EnStock, decimal? Prix);
+public sealed record LigneJugee(long ProduitId, int Quantite, bool EnStock, decimal? Prix, string? Libelle = null);
 
 /// <summary>Charte Qarib lue au central (version et empreinte du texte affiché au titulaire).</summary>
 public sealed record CharteQarib(int Version, string Langue, string Texte, string Empreinte);
@@ -97,7 +97,7 @@ public interface IClientQaribCentral
     /// <summary>Accuse la réception : le central efface alors SON exemplaire de l'enveloppe (plan, § 4.1, étape 3).</summary>
     Task AccuserReceptionAsync(string adresse, string dossierId, string empreinteHex, CancellationToken ct = default);
     Task EnvoyerJugementAsync(string adresse, JugementCentral jugement, CancellationToken ct = default);
-    Task SignalerAsync(string adresse, string dossierId, string motif, string? commentaire, CancellationToken ct = default);
+    Task SignalerAsync(string adresse, string dossierId, string motif, string? commentaire, long employeId, CancellationToken ct = default);
     Task<CharteQarib> CharteAsync(string adresse, string langue, CancellationToken ct = default);
 
     // ---- Complément, proposition d'officine, activation au comptoir : à la forme des fonctions centrales des scripts 091 et 092 (le client HTTP est le lot C5) ----
@@ -111,7 +111,7 @@ public interface IClientQaribCentral
     Task<ResultatReponseCentral> RepondreComplementAsync(string adresse, long complementId, bool confirme, string? motif, IReadOnlyList<LigneReponseCentrale>? lignes, long employeId,
         CancellationToken ct = default);
     /// <summary>Événement relais « activation_resume » (Q2) : prénom et 4 derniers chiffres du téléphone du patient. Le jeton n'est jamais journalisé.</summary>
-    Task<ActivationLueCentrale> LireActivationAsync(string adresse, string jeton, CancellationToken ct = default);
+    Task<ActivationLueCentrale> LireActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default);
     /// <summary>Événement relais « activation_confirmer » (Q2).</summary>
     Task<ResultatActivationCentral> ConfirmerActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default);
 }

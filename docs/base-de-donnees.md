@@ -9,6 +9,7 @@ PostgreSQL 17+. Le schéma est défini par les scripts du dossier `database/`, e
 - `database/migration/qarib/` : scripts de la base du service patient, avec `retour/` (voir son `README.md`).
 - `database/init/{officine,cloud,qarib}/` : création d'une base neuve ; chaque fichier porte son ordre d'exécution (`00_creer_base_*.ps1`, puis `01_`, `02_`…). Officine : `01_schema.sql`, `02_fuseau_horaire.sql`, `03_seed_referentiel.sql`, `04_111b_…`, `05_163b_…`, `06_166b_…` ; `mettre_a_jour_base_officine.ps1` et `clean.sql` restent sans numéro. Central : `01_roles_central.sql`, `02_schema_central.sql`, `03_complements_central.sql`. Qarib : `01_schema_patient.sql`.
 - `database/data/` : données fictives et nomenclature (inchangé).
+- **Règle pour tout nouveau script** : règle 12 de [scripts-base-de-donnees.md](scripts-base-de-donnees.md#4-règles-pour-écrire-un-nouveau-script) (dossier de l'application, retour et test, init de l'application mis à jour dans la même modification, fichiers d'init numérotés dans l'ordre d'exécution, deux solutions à jour).
 
 ## Ordre des scripts
 

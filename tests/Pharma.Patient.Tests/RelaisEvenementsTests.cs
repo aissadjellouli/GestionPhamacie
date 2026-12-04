@@ -26,6 +26,7 @@ public class RelaisEvenementsTests(FixtureBase fixture) : IClassFixture<FixtureB
         var liste = (await ctx.Ordonnances.OfficinesAsync(commune.ToString(), default)).Valeur!;
         Assert.Equal(new[] { a.Id, b.Id }.Order(), liste.Select(o => o.Id).Order());
         Assert.Equal(("31", "Oran"), (liste.Single(o => o.Id == b.Id).Wilaya.Code, liste.Single(o => o.Id == b.Id).Wilaya.Nom));
+        Assert.All(liste, o => Assert.Equal(commune, o.Commune.Id));
         Assert.Equal(OfficineEssai.CleIdDe(a.ClePublique), ctx.Fixture.Base!.Scalaire<string>("SELECT cle_id FROM officine_adherente WHERE id = @i", ("i", a.Id)));
 
         // Mise à jour de la clé, et b n'est plus adhérente : désactivée, jamais effacée
@@ -87,6 +88,10 @@ public class RelaisEvenementsTests(FixtureBase fixture) : IClassFixture<FixtureB
         Assert.Null(r.Code);
         var d = (await ctx.Ordonnances.DetailAsync(s, e.Id, default)).Valeur!;
         Assert.Equal(("reserve", "ABCD2345"), (d.Etat, d.Reservations[0].Code));
+        // La PWA retrouve l'officine (identifiant public et commune du référentiel) sans passer par le nom de la commune
+        Assert.Equal((a.Id, a.CommuneId), (d.Reservations[0].Officine.Id, d.Reservations[0].Officine.Commune.Id));
+        Assert.Equal(a.Id, d.Choix[0].Officine.Id);
+        Assert.Equal(a.CommuneId, d.Choix[0].Officine.Commune.Id);
 
         var ancienne = await ctx.EvenementAsync(new EvenementDossierV1(AideRelais.Id(), AideRelais.Vue(e.Id, "annule", 4)));
         Assert.Equal(("ok", "version_ancienne"), (ancienne.Statut, ancienne.Code));

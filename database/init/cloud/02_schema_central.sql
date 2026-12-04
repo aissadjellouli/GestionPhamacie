@@ -1,15 +1,15 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DE LA BASE CENTRALE (installation neuve)
 --
--- Équivaut aux scripts database/migration/cloud/001 à 092 appliqués dans l'ordre (vérifié par le test
+-- Équivaut aux scripts database/migration/cloud/001 à 093 appliqués dans l'ordre (vérifié par le test
 -- InitCentralEquivalentScriptsTests : même structure, mêmes droits, mêmes données de référence). Pour une base centrale déjà
 -- installée, rejouer les scripts database/migration/cloud numérotés à partir du premier non passé, jamais ce fichier.
 --
 -- Base vide uniquement. S'arrête sans rien faire si la base contient déjà le schéma central.
 -- Ordre (00_creer_base_centrale.ps1) : 01_roles_central.sql, 02_schema_central.sql, 03_complements_central.sql, avec le compte propriétaire.
 --
--- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à 092,
--- partitions mensuelles de lot_recu, clés vitrine_cle_id_public et patient_cle_code exclues) ; à régénérer à chaque nouveau script central. Ne pas modifier à la main.
+-- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à 093,
+-- partitions mensuelles de lot_recu et journalières de reseau_consultation_detail, clés vitrine_cle_id_public et patient_cle_code exclues) ; à régénérer à chaque nouveau script central. Ne pas modifier à la main.
 -- =====================================================================
 
 SELECT to_regclass('public.officine') IS NOT NULL AS schema_deja_present \gset
@@ -9664,6 +9664,31 @@ END $$;
 
 
 --
+-- Name: cloud_patient_annuaire_officines(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_patient_annuaire_officines() RETURNS TABLE(officine_id uuid, nom text, adresse text, commune_id integer, commune_nom text, commune_nom_ar text, wilaya_code text, wilaya_nom text, wilaya_nom_ar text, cle_publique text)
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT a.officine_id, a.nom, btrim(ro.adresse), c.id, c.nom, c.nom_ar, a.wilaya_code, a.wilaya_nom, w.nom_ar, a.cle_publique
+    FROM cloud_patient_officines_adherentes(NULL) a
+    JOIN reseau_officine ro ON ro.officine_id = a.officine_id
+    JOIN ref_commune c ON c.id = ro.commune_id AND c.wilaya_code = ro.wilaya_code
+    LEFT JOIN ref_wilaya w ON w.code = a.wilaya_code
+    WHERE coalesce(btrim(ro.adresse), '') <> '' AND a.nom IS NOT NULL AND a.wilaya_nom IS NOT NULL
+    ORDER BY a.wilaya_code, c.nom, a.officine_id
+$$;
+
+
+--
+-- Name: FUNCTION cloud_patient_annuaire_officines(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_patient_annuaire_officines() IS 'Tracodex Qarib (script 093) : officines adhérentes à « ordonnance et réservation » avec commune, wilaya (code ET nom, noms arabes) et clé publique Qarib, pour l''événement « officines » du relais ; vide si le service est fermé.';
+
+
+--
 -- Name: cloud_patient_cascade_suivant(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9959,6 +9984,45 @@ END $$;
 
 
 --
+-- Name: cloud_patient_compte_supprimer(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_patient_compte_supprimer(p_pseudonyme text) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE d record; n integer := 0;
+BEGIN
+    IF p_pseudonyme IS NULL OR p_pseudonyme !~ '^[A-Za-z0-9_-]{8,64}$' THEN RETURN 0; END IF;
+    FOR d IN SELECT x.id, x.etat FROM patient_dossier x WHERE x.pseudonyme = p_pseudonyme ORDER BY x.cree_le FOR UPDATE LOOP
+        IF EXISTS (SELECT 1 FROM patient_etat_transition t WHERE t.de = d.etat AND t.vers = 'annule') THEN
+            PERFORM cloud_patient_dossier_annuler(d.id, 'annule', 'annule_patient', 'annule');
+        ELSE
+            PERFORM cloud_patient_effacer_dossier(d.id, 'annule');
+        END IF;
+    END LOOP;
+    UPDATE patient_relais_file SET accuse_le = now(), charge = '{}'::jsonb WHERE pseudonyme = p_pseudonyme AND accuse_le IS NULL;
+    UPDATE patient_dossier SET prenom = '-' WHERE pseudonyme = p_pseudonyme AND prenom <> '-'
+        AND EXISTS (SELECT 1 FROM patient_effacement_officine f WHERE f.dossier_id = patient_dossier.id AND f.accuse_le IS NULL);
+    PERFORM set_config('cloud.patient_purge', 'on', true);
+    DELETE FROM patient_dossier x WHERE x.pseudonyme = p_pseudonyme
+        AND NOT EXISTS (SELECT 1 FROM patient_enveloppe e WHERE e.dossier_id = x.id AND e.contenu IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM patient_effacement_officine f WHERE f.dossier_id = x.id AND f.accuse_le IS NULL);
+    GET DIAGNOSTICS n = ROW_COUNT;
+    PERFORM set_config('cloud.patient_purge', 'off', true);
+    PERFORM cloud_journaliser(NULL, NULL, 'patient_compte_supprime', 'compte patient supprimé : dossiers annulés et effacés (aucun pseudonyme dans le journal)');
+    RETURN n;
+END $_$;
+
+
+--
+-- Name: FUNCTION cloud_patient_compte_supprimer(p_pseudonyme text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_patient_compte_supprimer(p_pseudonyme text) IS 'Tracodex Qarib (script 093) : compte supprimé dans le service patient (suppression par le patient ou compte inactif depuis 2 ans) : dossiers annulés, photos effacées, dossiers effacés ; refus comptés et sanctions gardés selon leurs règles ; retourne le nombre de dossiers effacés.';
+
+
+--
 -- Name: cloud_patient_dispo(uuid, text, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10025,6 +10089,25 @@ BEGIN
     NEW.modifie_le := now();
     RETURN NEW;
 END $$;
+
+
+--
+-- Name: cloud_patient_dossier_par_ref(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_patient_dossier_par_ref(p_pseudonyme text, p_ref text) RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT d.id FROM patient_dossier d WHERE d.ref_externe = p_ref AND d.pseudonyme = p_pseudonyme
+$$;
+
+
+--
+-- Name: FUNCTION cloud_patient_dossier_par_ref(p_pseudonyme text, p_ref text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_patient_dossier_par_ref(p_pseudonyme text, p_ref text) IS 'Tracodex Qarib (script 093) : dossier central d''une ordonnance du service patient (ref_externe) ET de ce pseudonyme ; vide sinon ; interne au relais.';
 
 
 --
@@ -10489,6 +10572,57 @@ END $$;
 
 
 --
+-- Name: cloud_patient_recours_deposer_externe(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_patient_recours_deposer_externe(p_ref uuid, p_pseudonyme text, p_decision text, p_texte text) RETURNS TABLE(statut text, recours_id bigint)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+#variable_conflict use_column
+DECLARE v_id bigint; v_sanction bigint; v_texte text := coalesce(nullif(btrim(coalesce(p_texte, '')), ''), 'Recours déposé sans commentaire'); r record;
+BEGIN
+    IF p_ref IS NULL OR p_pseudonyme IS NULL OR p_pseudonyme !~ '^[A-Za-z0-9_-]{8,64}$' OR p_decision IS NULL OR p_decision NOT IN ('suspension', 'cloture') THEN
+        RETURN QUERY SELECT 'format'::text, NULL::bigint; RETURN;
+    END IF;
+    SELECT x.id INTO v_id FROM patient_recours x WHERE x.ref_externe = p_ref;
+    IF v_id IS NOT NULL THEN RETURN QUERY SELECT 'deja'::text, v_id; RETURN; END IF;
+    SELECT s.id INTO v_sanction FROM patient_sanction s
+    WHERE s.pseudonyme = p_pseudonyme AND s.levee_le IS NULL AND (s.fin IS NULL OR s.fin > now())
+      AND ((p_decision = 'cloture' AND s.type = 'cloture') OR (p_decision = 'suspension' AND s.type IN ('suspension_signalement', 'blocage_signalement')))
+    ORDER BY s.id DESC LIMIT 1;
+    IF v_sanction IS NULL THEN RETURN QUERY SELECT 'inactive'::text, NULL::bigint; RETURN; END IF;
+    SELECT * INTO r FROM cloud_patient_recours_deposer(p_pseudonyme, v_sanction, v_texte);
+    IF r.statut = 'ok' THEN UPDATE patient_recours SET ref_externe = p_ref WHERE id = r.recours_id; END IF;
+    RETURN QUERY SELECT r.statut, r.recours_id;
+END $_$;
+
+
+--
+-- Name: FUNCTION cloud_patient_recours_deposer_externe(p_ref uuid, p_pseudonyme text, p_decision text, p_texte text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_patient_recours_deposer_externe(p_ref uuid, p_pseudonyme text, p_decision text, p_texte text) IS 'Tracodex Qarib (script 093) : recours déposé dans le service patient (identifiant du service gardé : rejeu sans doublon) ; retrouve la sanction active de la décision contestée ; le texte n''est jamais journalisé.';
+
+
+--
+-- Name: cloud_patient_recours_reference(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_patient_recours_reference(p_recours bigint) RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$ SELECT r.ref_externe FROM patient_recours r WHERE r.id = p_recours $$;
+
+
+--
+-- Name: FUNCTION cloud_patient_recours_reference(p_recours bigint); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_patient_recours_reference(p_recours bigint) IS 'Tracodex Qarib (script 093) : identifiant du recours dans le service patient, pour lui remettre la réponse de l''éditeur ; vide pour un recours antérieur au script.';
+
+
+--
 -- Name: cloud_patient_refus_enregistrer(text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10580,6 +10714,44 @@ BEGIN
             RETURNING f.id, f.dossier_id, f.pseudonyme, f.type, f.charge, f.cree_le, f.essais)
         SELECT m.id, m.dossier_id, m.pseudonyme, m.type, m.charge, m.cree_le, m.essais FROM maj m ORDER BY m.id;
 END $$;
+
+
+--
+-- Name: cloud_patient_relais_vue(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_patient_relais_vue(p_dossier uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT jsonb_build_object(
+        'ref', d.ref_externe,
+        'etat', CASE WHEN d.etat = 'chez_choix' THEN 'chez_choix_' || coalesce(d.choix_courant, 1) ELSE d.etat END,
+        'choixCourant', d.choix_courant,
+        'motif', CASE WHEN d.motif_fin IN ('illisible', 'expiree', 'incomplete', 'psychotrope_sensible', 'falsification') THEN d.motif_fin END,
+        'reservations', coalesce((
+            SELECT jsonb_agg(jsonb_build_object(
+                'reservationId', r.id, 'officineId', r.officine_id, 'rang', CASE r.role WHEN 'principale' THEN 1 ELSE 2 END, 'limiteLe', r.expire_le,
+                'lignes', coalesce((SELECT jsonb_agg(jsonb_build_object('nom', l.libelle, 'quantite', x.quantite, 'prix', x.prix_annonce) ORDER BY x.ligne)
+                                    FROM patient_reservation_ligne x JOIN patient_dossier_ligne l ON l.dossier_id = r.dossier_id AND l.ligne = x.ligne
+                                    WHERE x.reservation_id = r.id), '[]'::jsonb)) ORDER BY r.cree_le)
+            FROM patient_reservation r WHERE r.dossier_id = d.id AND r.etat <> 'annulee'), '[]'::jsonb),
+        'manquants', coalesce((
+            SELECT jsonb_agg(jsonb_build_object('nom', l.libelle, 'quantite', l.quantite, 'statut', l.etat) ORDER BY l.ligne)
+            FROM patient_dossier_ligne l WHERE l.dossier_id = d.id AND l.etat IN ('a_voir_comptoir', 'manquant_partout')), '[]'::jsonb),
+        'proposition', (
+            SELECT jsonb_build_object('officineId', k.officine_id, 'horsWilaya', k.hors_wilaya OR k.accord_requis = 'hors_wilaya',
+                                      'expireLe', coalesce(k.echeance, d.echeance, now()), 'origine', CASE k.origine WHEN 'ajout_patient' THEN 'choix_patient' ELSE k.origine END)
+            FROM patient_complement k WHERE k.dossier_id = d.id AND k.etat = 'attente_patient' ORDER BY k.id DESC LIMIT 1))
+    FROM patient_dossier d WHERE d.id = p_dossier
+$$;
+
+
+--
+-- Name: FUNCTION cloud_patient_relais_vue(p_dossier uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_patient_relais_vue(p_dossier uuid) IS 'Tracodex Qarib (script 093) : vue d''un dossier à la forme DossierVueV1 du relais (jamais le code, jamais la photo) ; l''API centrale y ajoute les codes de la file « code » ; interne au relais.';
 
 
 --
@@ -10856,6 +11028,36 @@ END $$;
 
 
 --
+-- Name: cloud_poste_patient_activation_lire(text, text, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_patient_activation_lire(p_certificat text, p_jeton text, p_employe bigint) RETURNS TABLE(statut text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat); n integer;
+BEGIN
+    IF p_employe IS NULL OR p_jeton IS NULL OR p_jeton !~ '^[A-Za-z0-9_-]{16,128}$' THEN RETURN QUERY SELECT 'format'::text; RETURN; END IF;
+    IF NOT cloud_patient_ouvert() THEN RETURN QUERY SELECT 'ferme'::text; RETURN; END IF;
+    DELETE FROM patient_activation_lecture l WHERE l.le < now() - interval '2 hours';
+    SELECT count(*) INTO n FROM patient_activation_lecture l WHERE l.officine_id = v_off AND l.le > now() - interval '10 minutes';
+    IF n >= 30 THEN
+        PERFORM cloud_journaliser(v_off, NULL, 'patient_activation_limite', 'trop de lectures de QR d''activation en peu de temps : lecture bloquée quelques minutes');
+        RETURN QUERY SELECT 'limite'::text; RETURN;
+    END IF;
+    INSERT INTO patient_activation_lecture (officine_id) VALUES (v_off);
+    RETURN QUERY SELECT 'ok'::text;
+END $_$;
+
+
+--
+-- Name: FUNCTION cloud_poste_patient_activation_lire(p_certificat text, p_jeton text, p_employe bigint); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_patient_activation_lire(p_certificat text, p_jeton text, p_employe bigint) IS 'Tracodex Qarib (script 093) : autorise la lecture d''un QR d''activation au comptoir (service ouvert, forme du jeton, 30 lectures par 10 minutes et par officine) ; le prénom et les 4 derniers chiffres viennent du service patient ; aucun jeton gardé.';
+
+
+--
 -- Name: cloud_poste_patient_activer(text, text, bigint); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11000,6 +11202,33 @@ BEGIN
     SELECT x.etat INTO v_etat FROM patient_dossier x WHERE x.id = d.id;
     RETURN QUERY SELECT 'ok'::text, v_etat;
 END $_$;
+
+
+--
+-- Name: cloud_poste_patient_complements(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_patient_complements(p_certificat text) RETURNS TABLE(complement_id bigint, dossier_id uuid, libelle_patient text, prenom text, etat text, recu_le timestamp with time zone, echeance timestamp with time zone, ligne smallint, libelle text, quantite integer, cle text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat);
+BEGIN
+    RETURN QUERY
+        SELECT k.id, d.id, cloud_patient_libelle(d.pseudonyme, v_off), d.prenom, k.etat, greatest(d.modifie_le, k.proposee_le), k.echeance, l.ligne, l.libelle, l.quantite, l.cle
+        FROM patient_complement k JOIN patient_dossier d ON d.id = k.dossier_id
+        JOIN patient_complement_ligne cl ON cl.complement_id = k.id JOIN patient_dossier_ligne l ON l.dossier_id = k.dossier_id AND l.ligne = cl.ligne
+        WHERE k.officine_id = v_off AND k.etat = 'en_confirmation' AND d.etat = 'complement_en_confirmation'
+        ORDER BY greatest(d.modifie_le, k.proposee_le), k.id, l.ligne;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_patient_complements(p_certificat text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_patient_complements(p_certificat text) IS 'Tracodex Qarib (script 093) : compléments à confirmer par l''officine du certificat, avec leurs lignes (prénom seulement, jamais la photo : T9).';
 
 
 --
@@ -11354,6 +11583,36 @@ BEGIN
     SELECT * INTO k FROM cloud_patient_complement_creer(p_dossier, p_officine, CASE WHEN c.est_choix_patient THEN 'choix_patient' ELSE 'pharmacien' END, c.lignes, c.hors_wilaya, p_employe);
     RETURN QUERY SELECT 'ok'::text, k.etat_complement, k.accord_requis;
 END $$;
+
+
+--
+-- Name: cloud_poste_patient_proposition(text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_patient_proposition(p_certificat text, p_dossier uuid) RETURNS TABLE(statut text, echeance timestamp with time zone, ligne smallint, libelle text, quantite integer, cle text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat); d patient_dossier;
+BEGIN
+    SELECT * INTO d FROM patient_dossier x WHERE x.id = p_dossier;
+    IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM patient_jugement j WHERE j.dossier_id = p_dossier AND j.officine_id = v_off AND j.decision = 'conforme') THEN
+        RETURN QUERY SELECT 'inconnu'::text, NULL::timestamptz, NULL::smallint, NULL::text, NULL::integer, NULL::text; RETURN;
+    END IF;
+    IF d.etat <> 'complement_en_proposition' THEN
+        RETURN QUERY SELECT 'etat'::text, NULL::timestamptz, NULL::smallint, NULL::text, NULL::integer, NULL::text; RETURN;
+    END IF;
+    RETURN QUERY SELECT 'ok'::text, d.echeance, l.ligne, l.libelle, l.quantite, l.cle
+        FROM patient_dossier_ligne l WHERE l.dossier_id = p_dossier AND l.etat = 'manquant' ORDER BY l.ligne;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_patient_proposition(p_certificat text, p_dossier uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_patient_proposition(p_certificat text, p_dossier uuid) IS 'Tracodex Qarib (script 093) : lignes manquantes à compléter et échéance de la proposition, pour le pharmacien 1 (jugement conforme de cette officine exigé).';
 
 
 --
@@ -19014,6 +19273,38 @@ ALTER TABLE public.patient_activation ALTER COLUMN id ADD GENERATED ALWAYS AS ID
 
 
 --
+-- Name: patient_activation_lecture; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.patient_activation_lecture (
+    id bigint NOT NULL,
+    officine_id uuid NOT NULL,
+    le timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: TABLE patient_activation_lecture; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.patient_activation_lecture IS 'Tracodex Qarib (script 093) : lectures de QR d''activation par officine (limite 30 par 10 minutes) ; ni jeton, ni nom, ni numéro ; effacée après 2 heures à chaque lecture ; aucun droit direct.';
+
+
+--
+-- Name: patient_activation_lecture_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.patient_activation_lecture ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.patient_activation_lecture_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: patient_charte; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -19443,6 +19734,7 @@ CREATE TABLE public.patient_recours (
     reponse text,
     decide_le timestamp with time zone,
     decide_par uuid,
+    ref_externe uuid,
     CONSTRAINT ck_patient_recours_decision CHECK (((etat = 'ouvert'::text) = (decide_le IS NULL))),
     CONSTRAINT ck_patient_recours_etat CHECK ((etat = ANY (ARRAY['ouvert'::text, 'accepte'::text, 'rejete'::text]))),
     CONSTRAINT ck_patient_recours_pseudonyme CHECK ((pseudonyme ~ '^[A-Za-z0-9_-]{8,64}$'::text)),
@@ -19456,6 +19748,13 @@ CREATE TABLE public.patient_recours (
 --
 
 COMMENT ON TABLE public.patient_recours IS 'Tracodex Qarib (script 091) : recours du patient après une suspension, un blocage ou une clôture (Q4 : l''éditeur tranche en 7 jours, réponse motivée, UN recours par décision) ; aucun droit direct.';
+
+
+--
+-- Name: COLUMN patient_recours.ref_externe; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_recours.ref_externe IS 'Script 093 : identifiant du recours donné par le service patient (un dépôt rejoué ne crée pas un second recours) ; vide pour un recours antérieur au script.';
 
 
 --
@@ -20782,158 +21081,6 @@ COMMENT ON VIEW public.reseau_consultation IS 'Réseau d''officines (script 069)
 --
 
 CREATE TABLE public.reseau_consultation_detail_defaut (
-    le timestamp with time zone DEFAULT now() CONSTRAINT reseau_consultation_detail_le_not_null NOT NULL,
-    officine_cherche uuid CONSTRAINT reseau_consultation_detail_officine_cherche_not_null NOT NULL,
-    officine_consultee uuid CONSTRAINT reseau_consultation_detail_officine_consultee_not_null NOT NULL,
-    recherche_id uuid,
-    entraide uuid,
-    produit integer CONSTRAINT reseau_consultation_detail_produit_not_null NOT NULL,
-    quantite smallint CONSTRAINT reseau_consultation_detail_quantite_not_null NOT NULL,
-    niveau smallint CONSTRAINT reseau_consultation_detail_niveau_not_null NOT NULL,
-    resultat smallint CONSTRAINT reseau_consultation_detail_resultat_not_null NOT NULL,
-    CONSTRAINT ck_reseau_consultation_detail_entraide CHECK (((niveau = 2) = (entraide IS NOT NULL))),
-    CONSTRAINT ck_reseau_consultation_detail_quantite CHECK (((quantite >= 1) AND (quantite <= 999)))
-);
-
-
---
--- Name: reseau_consultation_detail_j20261204; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.reseau_consultation_detail_j20261204 (
-    le timestamp with time zone DEFAULT now() CONSTRAINT reseau_consultation_detail_le_not_null NOT NULL,
-    officine_cherche uuid CONSTRAINT reseau_consultation_detail_officine_cherche_not_null NOT NULL,
-    officine_consultee uuid CONSTRAINT reseau_consultation_detail_officine_consultee_not_null NOT NULL,
-    recherche_id uuid,
-    entraide uuid,
-    produit integer CONSTRAINT reseau_consultation_detail_produit_not_null NOT NULL,
-    quantite smallint CONSTRAINT reseau_consultation_detail_quantite_not_null NOT NULL,
-    niveau smallint CONSTRAINT reseau_consultation_detail_niveau_not_null NOT NULL,
-    resultat smallint CONSTRAINT reseau_consultation_detail_resultat_not_null NOT NULL,
-    CONSTRAINT ck_reseau_consultation_detail_entraide CHECK (((niveau = 2) = (entraide IS NOT NULL))),
-    CONSTRAINT ck_reseau_consultation_detail_quantite CHECK (((quantite >= 1) AND (quantite <= 999)))
-);
-
-
---
--- Name: reseau_consultation_detail_j20261205; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.reseau_consultation_detail_j20261205 (
-    le timestamp with time zone DEFAULT now() CONSTRAINT reseau_consultation_detail_le_not_null NOT NULL,
-    officine_cherche uuid CONSTRAINT reseau_consultation_detail_officine_cherche_not_null NOT NULL,
-    officine_consultee uuid CONSTRAINT reseau_consultation_detail_officine_consultee_not_null NOT NULL,
-    recherche_id uuid,
-    entraide uuid,
-    produit integer CONSTRAINT reseau_consultation_detail_produit_not_null NOT NULL,
-    quantite smallint CONSTRAINT reseau_consultation_detail_quantite_not_null NOT NULL,
-    niveau smallint CONSTRAINT reseau_consultation_detail_niveau_not_null NOT NULL,
-    resultat smallint CONSTRAINT reseau_consultation_detail_resultat_not_null NOT NULL,
-    CONSTRAINT ck_reseau_consultation_detail_entraide CHECK (((niveau = 2) = (entraide IS NOT NULL))),
-    CONSTRAINT ck_reseau_consultation_detail_quantite CHECK (((quantite >= 1) AND (quantite <= 999)))
-);
-
-
---
--- Name: reseau_consultation_detail_j20261206; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.reseau_consultation_detail_j20261206 (
-    le timestamp with time zone DEFAULT now() CONSTRAINT reseau_consultation_detail_le_not_null NOT NULL,
-    officine_cherche uuid CONSTRAINT reseau_consultation_detail_officine_cherche_not_null NOT NULL,
-    officine_consultee uuid CONSTRAINT reseau_consultation_detail_officine_consultee_not_null NOT NULL,
-    recherche_id uuid,
-    entraide uuid,
-    produit integer CONSTRAINT reseau_consultation_detail_produit_not_null NOT NULL,
-    quantite smallint CONSTRAINT reseau_consultation_detail_quantite_not_null NOT NULL,
-    niveau smallint CONSTRAINT reseau_consultation_detail_niveau_not_null NOT NULL,
-    resultat smallint CONSTRAINT reseau_consultation_detail_resultat_not_null NOT NULL,
-    CONSTRAINT ck_reseau_consultation_detail_entraide CHECK (((niveau = 2) = (entraide IS NOT NULL))),
-    CONSTRAINT ck_reseau_consultation_detail_quantite CHECK (((quantite >= 1) AND (quantite <= 999)))
-);
-
-
---
--- Name: reseau_consultation_detail_j20261207; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.reseau_consultation_detail_j20261207 (
-    le timestamp with time zone DEFAULT now() CONSTRAINT reseau_consultation_detail_le_not_null NOT NULL,
-    officine_cherche uuid CONSTRAINT reseau_consultation_detail_officine_cherche_not_null NOT NULL,
-    officine_consultee uuid CONSTRAINT reseau_consultation_detail_officine_consultee_not_null NOT NULL,
-    recherche_id uuid,
-    entraide uuid,
-    produit integer CONSTRAINT reseau_consultation_detail_produit_not_null NOT NULL,
-    quantite smallint CONSTRAINT reseau_consultation_detail_quantite_not_null NOT NULL,
-    niveau smallint CONSTRAINT reseau_consultation_detail_niveau_not_null NOT NULL,
-    resultat smallint CONSTRAINT reseau_consultation_detail_resultat_not_null NOT NULL,
-    CONSTRAINT ck_reseau_consultation_detail_entraide CHECK (((niveau = 2) = (entraide IS NOT NULL))),
-    CONSTRAINT ck_reseau_consultation_detail_quantite CHECK (((quantite >= 1) AND (quantite <= 999)))
-);
-
-
---
--- Name: reseau_consultation_detail_j20261208; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.reseau_consultation_detail_j20261208 (
-    le timestamp with time zone DEFAULT now() CONSTRAINT reseau_consultation_detail_le_not_null NOT NULL,
-    officine_cherche uuid CONSTRAINT reseau_consultation_detail_officine_cherche_not_null NOT NULL,
-    officine_consultee uuid CONSTRAINT reseau_consultation_detail_officine_consultee_not_null NOT NULL,
-    recherche_id uuid,
-    entraide uuid,
-    produit integer CONSTRAINT reseau_consultation_detail_produit_not_null NOT NULL,
-    quantite smallint CONSTRAINT reseau_consultation_detail_quantite_not_null NOT NULL,
-    niveau smallint CONSTRAINT reseau_consultation_detail_niveau_not_null NOT NULL,
-    resultat smallint CONSTRAINT reseau_consultation_detail_resultat_not_null NOT NULL,
-    CONSTRAINT ck_reseau_consultation_detail_entraide CHECK (((niveau = 2) = (entraide IS NOT NULL))),
-    CONSTRAINT ck_reseau_consultation_detail_quantite CHECK (((quantite >= 1) AND (quantite <= 999)))
-);
-
-
---
--- Name: reseau_consultation_detail_j20261209; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.reseau_consultation_detail_j20261209 (
-    le timestamp with time zone DEFAULT now() CONSTRAINT reseau_consultation_detail_le_not_null NOT NULL,
-    officine_cherche uuid CONSTRAINT reseau_consultation_detail_officine_cherche_not_null NOT NULL,
-    officine_consultee uuid CONSTRAINT reseau_consultation_detail_officine_consultee_not_null NOT NULL,
-    recherche_id uuid,
-    entraide uuid,
-    produit integer CONSTRAINT reseau_consultation_detail_produit_not_null NOT NULL,
-    quantite smallint CONSTRAINT reseau_consultation_detail_quantite_not_null NOT NULL,
-    niveau smallint CONSTRAINT reseau_consultation_detail_niveau_not_null NOT NULL,
-    resultat smallint CONSTRAINT reseau_consultation_detail_resultat_not_null NOT NULL,
-    CONSTRAINT ck_reseau_consultation_detail_entraide CHECK (((niveau = 2) = (entraide IS NOT NULL))),
-    CONSTRAINT ck_reseau_consultation_detail_quantite CHECK (((quantite >= 1) AND (quantite <= 999)))
-);
-
-
---
--- Name: reseau_consultation_detail_j20261210; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.reseau_consultation_detail_j20261210 (
-    le timestamp with time zone DEFAULT now() CONSTRAINT reseau_consultation_detail_le_not_null NOT NULL,
-    officine_cherche uuid CONSTRAINT reseau_consultation_detail_officine_cherche_not_null NOT NULL,
-    officine_consultee uuid CONSTRAINT reseau_consultation_detail_officine_consultee_not_null NOT NULL,
-    recherche_id uuid,
-    entraide uuid,
-    produit integer CONSTRAINT reseau_consultation_detail_produit_not_null NOT NULL,
-    quantite smallint CONSTRAINT reseau_consultation_detail_quantite_not_null NOT NULL,
-    niveau smallint CONSTRAINT reseau_consultation_detail_niveau_not_null NOT NULL,
-    resultat smallint CONSTRAINT reseau_consultation_detail_resultat_not_null NOT NULL,
-    CONSTRAINT ck_reseau_consultation_detail_entraide CHECK (((niveau = 2) = (entraide IS NOT NULL))),
-    CONSTRAINT ck_reseau_consultation_detail_quantite CHECK (((quantite >= 1) AND (quantite <= 999)))
-);
-
-
---
--- Name: reseau_consultation_detail_j20261211; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.reseau_consultation_detail_j20261211 (
     le timestamp with time zone DEFAULT now() CONSTRAINT reseau_consultation_detail_le_not_null NOT NULL,
     officine_cherche uuid CONSTRAINT reseau_consultation_detail_officine_cherche_not_null NOT NULL,
     officine_consultee uuid CONSTRAINT reseau_consultation_detail_officine_consultee_not_null NOT NULL,
@@ -22741,62 +22888,6 @@ ALTER TABLE ONLY public.reseau_consultation_detail ATTACH PARTITION public.resea
 
 
 --
--- Name: reseau_consultation_detail_j20261204; Type: TABLE ATTACH; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.reseau_consultation_detail ATTACH PARTITION public.reseau_consultation_detail_j20261204 FOR VALUES FROM ('2026-12-04 00:00:00+01') TO ('2026-12-05 00:00:00+01');
-
-
---
--- Name: reseau_consultation_detail_j20261205; Type: TABLE ATTACH; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.reseau_consultation_detail ATTACH PARTITION public.reseau_consultation_detail_j20261205 FOR VALUES FROM ('2026-12-05 00:00:00+01') TO ('2026-12-06 00:00:00+01');
-
-
---
--- Name: reseau_consultation_detail_j20261206; Type: TABLE ATTACH; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.reseau_consultation_detail ATTACH PARTITION public.reseau_consultation_detail_j20261206 FOR VALUES FROM ('2026-12-06 00:00:00+01') TO ('2026-12-07 00:00:00+01');
-
-
---
--- Name: reseau_consultation_detail_j20261207; Type: TABLE ATTACH; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.reseau_consultation_detail ATTACH PARTITION public.reseau_consultation_detail_j20261207 FOR VALUES FROM ('2026-12-07 00:00:00+01') TO ('2026-12-08 00:00:00+01');
-
-
---
--- Name: reseau_consultation_detail_j20261208; Type: TABLE ATTACH; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.reseau_consultation_detail ATTACH PARTITION public.reseau_consultation_detail_j20261208 FOR VALUES FROM ('2026-12-08 00:00:00+01') TO ('2026-12-09 00:00:00+01');
-
-
---
--- Name: reseau_consultation_detail_j20261209; Type: TABLE ATTACH; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.reseau_consultation_detail ATTACH PARTITION public.reseau_consultation_detail_j20261209 FOR VALUES FROM ('2026-12-09 00:00:00+01') TO ('2026-12-10 00:00:00+01');
-
-
---
--- Name: reseau_consultation_detail_j20261210; Type: TABLE ATTACH; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.reseau_consultation_detail ATTACH PARTITION public.reseau_consultation_detail_j20261210 FOR VALUES FROM ('2026-12-10 00:00:00+01') TO ('2026-12-11 00:00:00+01');
-
-
---
--- Name: reseau_consultation_detail_j20261211; Type: TABLE ATTACH; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.reseau_consultation_detail ATTACH PARTITION public.reseau_consultation_detail_j20261211 FOR VALUES FROM ('2026-12-11 00:00:00+01') TO ('2026-12-12 00:00:00+01');
-
-
---
 -- Data for Name: alerte; Type: TABLE DATA; Schema: public; Owner: -
 --
 
@@ -23094,12 +23185,12 @@ COPY public.cloud_epoque_changement (id, officine_id, ancienne_epoque, nouvelle_
 --
 
 COPY public.cloud_famille (famille, libelle, envoyee, modifie_le) FROM stdin;
-employes	Noms et identifiants du personnel	f	2026-12-04 21:26:54.416139+01
-fournisseurs	Coordonnées des fournisseurs	t	2026-12-04 21:26:54.416139+01
-courriel_commandes	Adresse courriel des commandes envoyées	t	2026-12-04 21:26:54.416139+01
-clients_factures	Adresse des clients facturés	f	2026-12-04 21:26:55.691228+01
-pharmacie	Nom, titulaire, identifiants fiscaux et coordonnées de la pharmacie	t	2026-12-04 21:26:54.416139+01
-banque	Coordonnées bancaires (n° de compte, banque, références, prêteur)	f	2026-12-04 21:26:55.691228+01
+employes	Noms et identifiants du personnel	f	2026-12-05 00:07:18.888821+01
+fournisseurs	Coordonnées des fournisseurs	t	2026-12-05 00:07:18.888821+01
+courriel_commandes	Adresse courriel des commandes envoyées	t	2026-12-05 00:07:18.888821+01
+clients_factures	Adresse des clients facturés	f	2026-12-05 00:07:19.779674+01
+pharmacie	Nom, titulaire, identifiants fiscaux et coordonnées de la pharmacie	t	2026-12-05 00:07:18.888821+01
+banque	Coordonnées bancaires (n° de compte, banque, références, prêteur)	f	2026-12-05 00:07:19.779674+01
 \.
 
 
@@ -23229,17 +23320,17 @@ COPY public.cloud_parametre (id, quota_octets_jour, renouveler_avant_j, conserva
 --
 
 COPY public.cloud_reglage_modele (perimetre, nom_table, mode, valeur, version_modele, ajouts_locaux, modifie_le, modifie_par) FROM stdin;
-tous	parametre_fiscal	impose	\N	0	t	2026-12-04 21:26:57.360087+01	script 010
-tous	regle_alerte_psychotrope	propose	\N	0	t	2026-12-04 21:26:57.360087+01	script 010
-tous	parametre_tracabilite	impose	\N	0	t	2026-12-04 21:26:57.360087+01	script 010
-tous	parametre_serialisation	impose	\N	0	t	2026-12-04 21:26:57.360087+01	script 010
-tous	parametre_substitution	propose	\N	0	t	2026-12-04 21:26:57.360087+01	script 010
-tous	motif_reglable	propose	\N	0	t	2026-12-04 21:26:57.360087+01	script 010
-tous	parametre_formulaire_sms	propose	\N	0	t	2026-12-04 21:26:57.360087+01	script 010
-tous	parametre_surveillance	propose	\N	0	t	2026-12-04 21:26:57.360087+01	script 010
-tous	parametre_alerte	propose	\N	0	t	2026-12-04 21:26:57.360087+01	script 010
-tous	parametre_inventaire	propose	\N	0	t	2026-12-04 21:26:57.360087+01	script 010
-tous	remise_automatique	propose	\N	0	t	2026-12-04 21:26:57.360087+01	script 010
+tous	parametre_fiscal	impose	\N	0	t	2026-12-05 00:07:20.652977+01	script 010
+tous	regle_alerte_psychotrope	propose	\N	0	t	2026-12-05 00:07:20.652977+01	script 010
+tous	parametre_tracabilite	impose	\N	0	t	2026-12-05 00:07:20.652977+01	script 010
+tous	parametre_serialisation	impose	\N	0	t	2026-12-05 00:07:20.652977+01	script 010
+tous	parametre_substitution	propose	\N	0	t	2026-12-05 00:07:20.652977+01	script 010
+tous	motif_reglable	propose	\N	0	t	2026-12-05 00:07:20.652977+01	script 010
+tous	parametre_formulaire_sms	propose	\N	0	t	2026-12-05 00:07:20.652977+01	script 010
+tous	parametre_surveillance	propose	\N	0	t	2026-12-05 00:07:20.652977+01	script 010
+tous	parametre_alerte	propose	\N	0	t	2026-12-05 00:07:20.652977+01	script 010
+tous	parametre_inventaire	propose	\N	0	t	2026-12-05 00:07:20.652977+01	script 010
+tous	remise_automatique	propose	\N	0	t	2026-12-05 00:07:20.652977+01	script 010
 \.
 
 
@@ -23734,7 +23825,7 @@ COPY public.journal_sauvegarde (officine_id, id, sync_epoque, sync_numero, sync_
 --
 
 COPY public.journal_securite (id, le, officine_id, certificat_empreinte, evenement, detail) FROM stdin;
-1	2026-12-04 21:27:24.602237+01	\N	\N	reseau_journal_reprise	journal des consultations converti (script 069) : 0 ligne(s) reprise(s) dans reseau_consultation_detail
+1	2026-12-05 00:07:38.935835+01	\N	\N	reseau_journal_reprise	journal des consultations converti (script 069) : 0 ligne(s) reprise(s) dans reseau_consultation_detail
 \.
 
 
@@ -23943,7 +24034,7 @@ COPY public.parametre_caisse (officine_id, id, sync_epoque, sync_numero, sync_re
 --
 
 COPY public.parametre_envoi_codes (id, canal, smtp_serveur, smtp_port, smtp_tls, smtp_identifiant, smtp_expediteur, smtp_mot_de_passe_chiffre, modifie_par, modifie_le, duree_provisoire_jours, inactivite_editeur_minutes, inactivite_titulaire_minutes, provisoire_controle_depuis) FROM stdin;
-1	courriel	\N	\N	starttls	\N	\N	\N	\N	\N	7	15	30	2026-12-04 21:27:12.258286+01
+1	courriel	\N	\N	starttls	\N	\N	\N	\N	\N	7	15	30	2026-12-05 00:07:30.214503+01
 \.
 
 
@@ -24040,6 +24131,14 @@ COPY public.patient (officine_id, id, sync_epoque, sync_numero, sync_recu_le, or
 --
 
 COPY public.patient_activation (id, officine_id, employe_id, etat, demandee_le, resultat_le) FROM stdin;
+\.
+
+
+--
+-- Data for Name: patient_activation_lecture; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.patient_activation_lecture (id, officine_id, le) FROM stdin;
 \.
 
 
@@ -24188,7 +24287,7 @@ COPY public.patient_jugement (id, dossier_id, officine_id, rang, employe_id, dec
 -- Data for Name: patient_recours; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.patient_recours (id, sanction_id, pseudonyme, texte, depose_le, echeance, etat, reponse, decide_le, decide_par) FROM stdin;
+COPY public.patient_recours (id, sanction_id, pseudonyme, texte, depose_le, echeance, etat, reponse, decide_le, decide_par, ref_externe) FROM stdin;
 \.
 
 
@@ -24213,7 +24312,7 @@ COPY public.patient_reglage (officine_id, id, sync_epoque, sync_numero, sync_rec
 --
 
 COPY public.patient_reglage_editeur (id, active, case_r1, case_r4, case_r7, case_juriste, case_anpdp, active_le, active_par, charte_version_exigee, delai_choix_minutes, delai_proposition_minutes, delai_confirmation_minutes, delai_accord_minutes, refus_confirmation_max, refus_seuil_cloture, refus_periode_jours, blocage_signalement_jours, blocage_cloture_jours, infirmes_seuil, infirmes_jours, recours_jours, renvois_max, photo_jours_max, horaire_defaut_debut_min, horaire_defaut_fin_min, conservation_dossier_jours, code_faux_max, code_faux_minutes, modifie_le, modifie_par) FROM stdin;
-1	f	f	f	f	f	f	\N	\N	\N	30	15	30	30	3	5	30	730	365	3	90	7	2	7	480	1200	30	10	15	2026-12-04 21:27:35.782752+01	\N
+1	f	f	f	f	f	f	\N	\N	\N	30	15	30	30	3	5	30	730	365	3	90	7	2	7	480	1200	30	10	15	2026-12-05 00:07:45.648124+01	\N
 \.
 
 
@@ -26529,7 +26628,7 @@ COPY public.referentiel_reception (officine_id, referentiel, recue_le, colonnes,
 --
 
 COPY public.referentiel_version (id, version, source, publiee_le) FROM stdin;
-1	1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-04 21:27:16.789696+01
+1	1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-05 00:07:33.360567+01
 \.
 
 
@@ -26538,7 +26637,7 @@ COPY public.referentiel_version (id, version, source, publiee_le) FROM stdin;
 --
 
 COPY public.referentiel_version_historique (version, source, publiee_le, compte_id) FROM stdin;
-1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-04 21:27:16.789696+01	\N
+1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-05 00:07:33.360567+01	\N
 \.
 
 
@@ -26659,8 +26758,8 @@ COPY public.reseau_cercle (officine_id, cercle, actif, niveau, exclure_psychotro
 --
 
 COPY public.reseau_charte (version, texte, publiee_le, signatures_anterieures_valables) FROM stdin;
-1	Charte d'entraide des réseaux d'officines — version 1\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n7) Respecter la réciprocité : celui qui consulte accepte d'être consultable.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés, consultation sans réciprocité. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; tant qu'elle n'est pas signée, aucune nouvelle recherche ni adhésion. Le texte signé reste consultable à tout moment.	2026-12-04 21:27:15.046229+01	f
-2	Charte d'entraide des réseaux d'officines — version 2\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; si elle ajoute une obligation, aucune nouvelle recherche ni adhésion tant qu'elle n'est pas signée ; si elle ne fait qu'en retirer, aucune nouvelle signature n'est exigée. Le texte signé reste consultable à tout moment.	2026-12-04 21:27:29.136886+01	t
+1	Charte d'entraide des réseaux d'officines — version 1\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n7) Respecter la réciprocité : celui qui consulte accepte d'être consultable.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés, consultation sans réciprocité. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; tant qu'elle n'est pas signée, aucune nouvelle recherche ni adhésion. Le texte signé reste consultable à tout moment.	2026-12-05 00:07:32.126811+01	f
+2	Charte d'entraide des réseaux d'officines — version 2\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; si elle ajoute une obligation, aucune nouvelle recherche ni adhésion tant qu'elle n'est pas signée ; si elle ne fait qu'en retirer, aucune nouvelle signature n'est exigée. Le texte signé reste consultable à tout moment.	2026-12-05 00:07:41.765021+01	t
 \.
 
 
@@ -26677,7 +26776,7 @@ COPY public.reseau_charte_lecture (officine_id, version, compte_id, partie, affi
 --
 
 COPY public.reseau_charte_reglage (id, lecture_minimale_secondes, exige_depuis, relecture_anterieures, lecture_partie_secondes) FROM stdin;
-t	120	2026-12-04 21:27:19.716683+01	f	15
+t	120	2026-12-05 00:07:35.31674+01	f	15
 \.
 
 
@@ -26686,70 +26785,6 @@ t	120	2026-12-04 21:27:19.716683+01	f	15
 --
 
 COPY public.reseau_consultation_detail_defaut (le, officine_cherche, officine_consultee, recherche_id, entraide, produit, quantite, niveau, resultat) FROM stdin;
-\.
-
-
---
--- Data for Name: reseau_consultation_detail_j20261204; Type: TABLE DATA; Schema: public; Owner: -
---
-
-COPY public.reseau_consultation_detail_j20261204 (le, officine_cherche, officine_consultee, recherche_id, entraide, produit, quantite, niveau, resultat) FROM stdin;
-\.
-
-
---
--- Data for Name: reseau_consultation_detail_j20261205; Type: TABLE DATA; Schema: public; Owner: -
---
-
-COPY public.reseau_consultation_detail_j20261205 (le, officine_cherche, officine_consultee, recherche_id, entraide, produit, quantite, niveau, resultat) FROM stdin;
-\.
-
-
---
--- Data for Name: reseau_consultation_detail_j20261206; Type: TABLE DATA; Schema: public; Owner: -
---
-
-COPY public.reseau_consultation_detail_j20261206 (le, officine_cherche, officine_consultee, recherche_id, entraide, produit, quantite, niveau, resultat) FROM stdin;
-\.
-
-
---
--- Data for Name: reseau_consultation_detail_j20261207; Type: TABLE DATA; Schema: public; Owner: -
---
-
-COPY public.reseau_consultation_detail_j20261207 (le, officine_cherche, officine_consultee, recherche_id, entraide, produit, quantite, niveau, resultat) FROM stdin;
-\.
-
-
---
--- Data for Name: reseau_consultation_detail_j20261208; Type: TABLE DATA; Schema: public; Owner: -
---
-
-COPY public.reseau_consultation_detail_j20261208 (le, officine_cherche, officine_consultee, recherche_id, entraide, produit, quantite, niveau, resultat) FROM stdin;
-\.
-
-
---
--- Data for Name: reseau_consultation_detail_j20261209; Type: TABLE DATA; Schema: public; Owner: -
---
-
-COPY public.reseau_consultation_detail_j20261209 (le, officine_cherche, officine_consultee, recherche_id, entraide, produit, quantite, niveau, resultat) FROM stdin;
-\.
-
-
---
--- Data for Name: reseau_consultation_detail_j20261210; Type: TABLE DATA; Schema: public; Owner: -
---
-
-COPY public.reseau_consultation_detail_j20261210 (le, officine_cherche, officine_consultee, recherche_id, entraide, produit, quantite, niveau, resultat) FROM stdin;
-\.
-
-
---
--- Data for Name: reseau_consultation_detail_j20261211; Type: TABLE DATA; Schema: public; Owner: -
---
-
-COPY public.reseau_consultation_detail_j20261211 (le, officine_cherche, officine_consultee, recherche_id, entraide, produit, quantite, niveau, resultat) FROM stdin;
 \.
 
 
@@ -26975,7 +27010,7 @@ COPY public.reseau_recherche_jour (officine_cherche, jour, recherches, recherche
 --
 
 COPY public.reseau_rs4_reglage (id, active, limite_jour, limite_minute, essais_quantites, plafond_defaut, resultats_max, modifie_le, modifie_par) FROM stdin;
-1	f	50	10	3	5	20	2026-12-04 21:27:21.781137+01	\N
+1	f	50	10	3	5	20	2026-12-05 00:07:36.823421+01	\N
 \.
 
 
@@ -27193,7 +27228,7 @@ COPY public.vitrine_alerte (id, publication_active, pouls_le, alerte_depuis, cou
 --
 
 COPY public.vitrine_charte (version, texte_fr, texte_ar, texte_en, empreinte_fr, empreinte_ar, empreinte_en, ajoute_obligation, publiee_le, publiee_par) FROM stdin;
-1	Charte de publication de Tracodex Qarib (version 1, texte provisoire à relire par le juriste avant toute ouverture au public).\n\n1. Objet. Tracodex Qarib montre au public le nom, l'adresse, les numéros de téléphone, les horaires et l'état (ouverte, fermée, de garde) des officines qui l'ont accepté. Rien d'autre n'est publié : aucune donnée de patient, de stock, de prix ni de comptabilité.\n\n2. Accord. Seul le pharmacien titulaire donne l'accord, après avoir lu cette charte en entier. L'accord est daté et conservé avec la version lue.\n\n3. Exactitude. L'officine s'engage à publier des informations exactes et à les tenir à jour : horaires, fermetures exceptionnelles, téléphones.\n\n4. Retrait. L'officine peut retirer son accord à tout moment depuis son logiciel ; elle disparaît de Tracodex Qarib en quelques minutes.\n\n5. Données publiques. Les informations publiées sont visibles de tous et peuvent être recopiées par des tiers que l'éditeur ne contrôle pas.\n\n6. Aucune publicité. Tracodex Qarib ne contient aucune publicité et ne classe pas les officines contre rémunération.\n\n7. Gardes. Les pharmacies de garde figurent dans les gardes avec leur nom, leur adresse, leur téléphone et leurs horaires de garde, même sans accord de publication.\n\n8. Retrait par l'éditeur. L'éditeur peut retirer une officine dont les informations sont fausses ou abusives, et masque une officine qui n'a plus de contact avec le serveur depuis plusieurs jours (15 jours par défaut).	ميثاق النشر في «تراكودكس قريب» (الإصدار 1، نص مؤقت يراجعه المستشار القانوني قبل أي فتح للجمهور).\n\n1. الغرض. يعرض «تراكودكس قريب» للجمهور اسم الصيدلية وعنوانها وأرقام هاتفها ومواقيت عملها وحالتها (مفتوحة، مغلقة، مناوبة) متى وافقت على ذلك. لا يُنشر أي شيء آخر: لا معطيات المرضى ولا المخزون ولا الأسعار ولا المحاسبة.\n\n2. الموافقة. لا يعطي الموافقة إلا الصيدلي المالك بعد قراءة هذا الميثاق كاملاً. تُسجَّل الموافقة بتاريخها ومعها الإصدار الذي قُرئ.\n\n3. الدقة. تلتزم الصيدلية بنشر معلومات صحيحة وتحديثها: مواقيت العمل وحالات الغلق الاستثنائي وأرقام الهاتف.\n\n4. السحب. يمكن للصيدلية سحب موافقتها في أي وقت من برنامجها، وتختفي من «تراكودكس قريب» في دقائق.\n\n5. معطيات عمومية. المعلومات المنشورة مرئية للجميع ويمكن لأطراف لا يتحكم فيها الناشر نسخها.\n\n6. لا إشهار. لا يتضمن «تراكودكس قريب» أي إشهار ولا يرتّب الصيدليات مقابل مال.\n\n7. المناوبات. تظهر الصيدليات المناوبة في قائمة المناوبات باسمها وعنوانها وهاتفها ومواقيت مناوبتها، حتى دون موافقة على النشر.\n\n8. السحب من الناشر. يمكن للناشر سحب صيدلية تكون معلوماتها خاطئة أو مسيئة، ويُخفي الصيدلية التي انقطع اتصالها بالخادم منذ عدة أيام (15 يوماً افتراضياً).	Tracodex Qarib publication charter (version 1, provisional text to be reviewed by the legal adviser before any opening to the public).\n\n1. Purpose. Tracodex Qarib shows the public the name, address, phone numbers, opening hours and status (open, closed, on duty) of the pharmacies that have agreed to it. Nothing else is published: no patient data, no stock, no prices, no accounting.\n\n2. Agreement. Only the owner pharmacist gives the agreement, after reading this charter in full. The agreement is dated and kept together with the version that was read.\n\n3. Accuracy. The pharmacy undertakes to publish accurate information and to keep it up to date: opening hours, exceptional closures, phone numbers.\n\n4. Withdrawal. The pharmacy may withdraw its agreement at any time from its software; it disappears from Tracodex Qarib within minutes.\n\n5. Public data. Published information is visible to everyone and may be copied by third parties that the publisher does not control.\n\n6. No advertising. Tracodex Qarib contains no advertising and does not rank pharmacies for payment.\n\n7. Duty pharmacies. Pharmacies on duty appear in the duty list with their name, address, phone number and duty hours, even without a publication agreement.\n\n8. Withdrawal by the publisher. The publisher may remove a pharmacy whose information is false or abusive, and hides a pharmacy that has had no contact with the server for several days (15 days by default).	458358c2efce7c034a7915ca3cfc2850af2dc9fcaa2a68ecfa6e6ff21e8cadad	e319a5dc068fc44c254af8bd8240f4eadbe0ed3a4d79f2b50287fc228e252ece	6a1e1dc3d8257f5fd3bb910b9feb81cdfe7fb8874d7f32187998775d47dcc721	f	2026-12-04 21:27:30.213295+01	\N
+1	Charte de publication de Tracodex Qarib (version 1, texte provisoire à relire par le juriste avant toute ouverture au public).\n\n1. Objet. Tracodex Qarib montre au public le nom, l'adresse, les numéros de téléphone, les horaires et l'état (ouverte, fermée, de garde) des officines qui l'ont accepté. Rien d'autre n'est publié : aucune donnée de patient, de stock, de prix ni de comptabilité.\n\n2. Accord. Seul le pharmacien titulaire donne l'accord, après avoir lu cette charte en entier. L'accord est daté et conservé avec la version lue.\n\n3. Exactitude. L'officine s'engage à publier des informations exactes et à les tenir à jour : horaires, fermetures exceptionnelles, téléphones.\n\n4. Retrait. L'officine peut retirer son accord à tout moment depuis son logiciel ; elle disparaît de Tracodex Qarib en quelques minutes.\n\n5. Données publiques. Les informations publiées sont visibles de tous et peuvent être recopiées par des tiers que l'éditeur ne contrôle pas.\n\n6. Aucune publicité. Tracodex Qarib ne contient aucune publicité et ne classe pas les officines contre rémunération.\n\n7. Gardes. Les pharmacies de garde figurent dans les gardes avec leur nom, leur adresse, leur téléphone et leurs horaires de garde, même sans accord de publication.\n\n8. Retrait par l'éditeur. L'éditeur peut retirer une officine dont les informations sont fausses ou abusives, et masque une officine qui n'a plus de contact avec le serveur depuis plusieurs jours (15 jours par défaut).	ميثاق النشر في «تراكودكس قريب» (الإصدار 1، نص مؤقت يراجعه المستشار القانوني قبل أي فتح للجمهور).\n\n1. الغرض. يعرض «تراكودكس قريب» للجمهور اسم الصيدلية وعنوانها وأرقام هاتفها ومواقيت عملها وحالتها (مفتوحة، مغلقة، مناوبة) متى وافقت على ذلك. لا يُنشر أي شيء آخر: لا معطيات المرضى ولا المخزون ولا الأسعار ولا المحاسبة.\n\n2. الموافقة. لا يعطي الموافقة إلا الصيدلي المالك بعد قراءة هذا الميثاق كاملاً. تُسجَّل الموافقة بتاريخها ومعها الإصدار الذي قُرئ.\n\n3. الدقة. تلتزم الصيدلية بنشر معلومات صحيحة وتحديثها: مواقيت العمل وحالات الغلق الاستثنائي وأرقام الهاتف.\n\n4. السحب. يمكن للصيدلية سحب موافقتها في أي وقت من برنامجها، وتختفي من «تراكودكس قريب» في دقائق.\n\n5. معطيات عمومية. المعلومات المنشورة مرئية للجميع ويمكن لأطراف لا يتحكم فيها الناشر نسخها.\n\n6. لا إشهار. لا يتضمن «تراكودكس قريب» أي إشهار ولا يرتّب الصيدليات مقابل مال.\n\n7. المناوبات. تظهر الصيدليات المناوبة في قائمة المناوبات باسمها وعنوانها وهاتفها ومواقيت مناوبتها، حتى دون موافقة على النشر.\n\n8. السحب من الناشر. يمكن للناشر سحب صيدلية تكون معلوماتها خاطئة أو مسيئة، ويُخفي الصيدلية التي انقطع اتصالها بالخادم منذ عدة أيام (15 يوماً افتراضياً).	Tracodex Qarib publication charter (version 1, provisional text to be reviewed by the legal adviser before any opening to the public).\n\n1. Purpose. Tracodex Qarib shows the public the name, address, phone numbers, opening hours and status (open, closed, on duty) of the pharmacies that have agreed to it. Nothing else is published: no patient data, no stock, no prices, no accounting.\n\n2. Agreement. Only the owner pharmacist gives the agreement, after reading this charter in full. The agreement is dated and kept together with the version that was read.\n\n3. Accuracy. The pharmacy undertakes to publish accurate information and to keep it up to date: opening hours, exceptional closures, phone numbers.\n\n4. Withdrawal. The pharmacy may withdraw its agreement at any time from its software; it disappears from Tracodex Qarib within minutes.\n\n5. Public data. Published information is visible to everyone and may be copied by third parties that the publisher does not control.\n\n6. No advertising. Tracodex Qarib contains no advertising and does not rank pharmacies for payment.\n\n7. Duty pharmacies. Pharmacies on duty appear in the duty list with their name, address, phone number and duty hours, even without a publication agreement.\n\n8. Withdrawal by the publisher. The publisher may remove a pharmacy whose information is false or abusive, and hides a pharmacy that has had no contact with the server for several days (15 days by default).	458358c2efce7c034a7915ca3cfc2850af2dc9fcaa2a68ecfa6e6ff21e8cadad	e319a5dc068fc44c254af8bd8240f4eadbe0ed3a4d79f2b50287fc228e252ece	6a1e1dc3d8257f5fd3bb910b9feb81cdfe7fb8874d7f32187998775d47dcc721	f	2026-12-05 00:07:42.365451+01	\N
 \.
 
 
@@ -27210,7 +27245,7 @@ COPY public.vitrine_cle_publique (cle_id, alg, cle_publique, role, ajoutee_le, r
 --
 
 COPY public.vitrine_diffusion (id, adresse_officielle, qr_ticket, texte_fr, texte_ar, modifie_le, modifie_par) FROM stdin;
-1	\N	f	Pharmacies ouvertes et de garde près de chez vous	الصيدليات المفتوحة والمناوبة بالقرب منك	2026-12-04 21:27:32.234116+01	\N
+1	\N	f	Pharmacies ouvertes et de garde près de chez vous	الصيدليات المفتوحة والمناوبة بالقرب منك	2026-12-05 00:07:43.56995+01	\N
 \.
 
 
@@ -27267,7 +27302,7 @@ COPY public.vitrine_jour_ferie (jour, libelle_fr, libelle_ar, libelle_en, ajoute
 --
 
 COPY public.vitrine_mentions (id, ed_raison_sociale, ed_forme_juridique, ed_adresse, ed_rc, ed_nif, ed_directeur, ed_telephone, ed_courriel, heb_nom, heb_adresse, heb_telephone, droits_adresse, droits_courriel, journal_proxy_jours, modifie_le, modifie_par) FROM stdin;
-1	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	2026-12-04 21:27:32.774983+01	\N
+1	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	2026-12-05 00:07:43.87742+01	\N
 \.
 
 
@@ -27284,7 +27319,7 @@ COPY public.vitrine_publication (officine_id, id, sync_epoque, sync_numero, sync
 --
 
 COPY public.vitrine_reglage (id, active, conditions_levees, active_le, active_par, charte_version_exigee, gardes_validite_heures, officine_silence_jours, modifie_le, modifie_par) FROM stdin;
-1	f	f	\N	\N	1	6	15	2026-12-04 21:27:30.222913+01	\N
+1	f	f	\N	\N	1	6	15	2026-12-05 00:07:42.374801+01	\N
 \.
 
 
@@ -27405,6 +27440,13 @@ SELECT pg_catalog.setval('public.ordre_central_journal_id_seq', 1, false);
 --
 
 SELECT pg_catalog.setval('public.patient_activation_id_seq', 1, false);
+
+
+--
+-- Name: patient_activation_lecture_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.patient_activation_lecture_id_seq', 1, false);
 
 
 --
@@ -28534,6 +28576,14 @@ ALTER TABLE ONLY public.parametre_surveillance
 
 ALTER TABLE ONLY public.parametre_tracabilite
     ADD CONSTRAINT parametre_tracabilite_pkey PRIMARY KEY (officine_id, id);
+
+
+--
+-- Name: patient_activation_lecture patient_activation_lecture_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_activation_lecture
+    ADD CONSTRAINT patient_activation_lecture_pkey PRIMARY KEY (id);
 
 
 --
@@ -30786,6 +30836,13 @@ CREATE INDEX ix_ordre_central_ouverts ON public.ordre_central USING btree (expir
 
 
 --
+-- Name: ix_patient_activation_lecture; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_patient_activation_lecture ON public.patient_activation_lecture USING btree (officine_id, le DESC);
+
+
+--
 -- Name: ix_patient_activation_officine; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -31255,118 +31312,6 @@ CREATE INDEX reseau_consultation_detail_defaut_officine_consultee_le_idx ON publ
 
 
 --
--- Name: reseau_consultation_detail_j20261204_officine_cherche_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261204_officine_cherche_le_idx ON public.reseau_consultation_detail_j20261204 USING btree (officine_cherche, le);
-
-
---
--- Name: reseau_consultation_detail_j20261204_officine_consultee_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261204_officine_consultee_le_idx ON public.reseau_consultation_detail_j20261204 USING btree (officine_consultee, le DESC);
-
-
---
--- Name: reseau_consultation_detail_j20261205_officine_cherche_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261205_officine_cherche_le_idx ON public.reseau_consultation_detail_j20261205 USING btree (officine_cherche, le);
-
-
---
--- Name: reseau_consultation_detail_j20261205_officine_consultee_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261205_officine_consultee_le_idx ON public.reseau_consultation_detail_j20261205 USING btree (officine_consultee, le DESC);
-
-
---
--- Name: reseau_consultation_detail_j20261206_officine_cherche_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261206_officine_cherche_le_idx ON public.reseau_consultation_detail_j20261206 USING btree (officine_cherche, le);
-
-
---
--- Name: reseau_consultation_detail_j20261206_officine_consultee_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261206_officine_consultee_le_idx ON public.reseau_consultation_detail_j20261206 USING btree (officine_consultee, le DESC);
-
-
---
--- Name: reseau_consultation_detail_j20261207_officine_cherche_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261207_officine_cherche_le_idx ON public.reseau_consultation_detail_j20261207 USING btree (officine_cherche, le);
-
-
---
--- Name: reseau_consultation_detail_j20261207_officine_consultee_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261207_officine_consultee_le_idx ON public.reseau_consultation_detail_j20261207 USING btree (officine_consultee, le DESC);
-
-
---
--- Name: reseau_consultation_detail_j20261208_officine_cherche_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261208_officine_cherche_le_idx ON public.reseau_consultation_detail_j20261208 USING btree (officine_cherche, le);
-
-
---
--- Name: reseau_consultation_detail_j20261208_officine_consultee_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261208_officine_consultee_le_idx ON public.reseau_consultation_detail_j20261208 USING btree (officine_consultee, le DESC);
-
-
---
--- Name: reseau_consultation_detail_j20261209_officine_cherche_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261209_officine_cherche_le_idx ON public.reseau_consultation_detail_j20261209 USING btree (officine_cherche, le);
-
-
---
--- Name: reseau_consultation_detail_j20261209_officine_consultee_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261209_officine_consultee_le_idx ON public.reseau_consultation_detail_j20261209 USING btree (officine_consultee, le DESC);
-
-
---
--- Name: reseau_consultation_detail_j20261210_officine_cherche_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261210_officine_cherche_le_idx ON public.reseau_consultation_detail_j20261210 USING btree (officine_cherche, le);
-
-
---
--- Name: reseau_consultation_detail_j20261210_officine_consultee_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261210_officine_consultee_le_idx ON public.reseau_consultation_detail_j20261210 USING btree (officine_consultee, le DESC);
-
-
---
--- Name: reseau_consultation_detail_j20261211_officine_cherche_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261211_officine_cherche_le_idx ON public.reseau_consultation_detail_j20261211 USING btree (officine_cherche, le);
-
-
---
--- Name: reseau_consultation_detail_j20261211_officine_consultee_le_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX reseau_consultation_detail_j20261211_officine_consultee_le_idx ON public.reseau_consultation_detail_j20261211 USING btree (officine_consultee, le DESC);
-
-
---
 -- Name: uq_reseau_dossier_ouvert; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -31458,6 +31403,13 @@ CREATE UNIQUE INDEX ux_garde_responsable_actif ON public.garde_responsable USING
 
 
 --
+-- Name: ux_patient_recours_ref; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_patient_recours_ref ON public.patient_recours USING btree (ref_externe) WHERE (ref_externe IS NOT NULL);
+
+
+--
 -- Name: ux_reseau_consultation_jour; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -31497,118 +31449,6 @@ ALTER INDEX public.ix_reseau_consultation_detail_cherche ATTACH PARTITION public
 --
 
 ALTER INDEX public.ix_reseau_consultation_detail_consultee ATTACH PARTITION public.reseau_consultation_detail_defaut_officine_consultee_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261204_officine_cherche_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_cherche ATTACH PARTITION public.reseau_consultation_detail_j20261204_officine_cherche_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261204_officine_consultee_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_consultee ATTACH PARTITION public.reseau_consultation_detail_j20261204_officine_consultee_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261205_officine_cherche_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_cherche ATTACH PARTITION public.reseau_consultation_detail_j20261205_officine_cherche_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261205_officine_consultee_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_consultee ATTACH PARTITION public.reseau_consultation_detail_j20261205_officine_consultee_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261206_officine_cherche_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_cherche ATTACH PARTITION public.reseau_consultation_detail_j20261206_officine_cherche_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261206_officine_consultee_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_consultee ATTACH PARTITION public.reseau_consultation_detail_j20261206_officine_consultee_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261207_officine_cherche_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_cherche ATTACH PARTITION public.reseau_consultation_detail_j20261207_officine_cherche_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261207_officine_consultee_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_consultee ATTACH PARTITION public.reseau_consultation_detail_j20261207_officine_consultee_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261208_officine_cherche_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_cherche ATTACH PARTITION public.reseau_consultation_detail_j20261208_officine_cherche_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261208_officine_consultee_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_consultee ATTACH PARTITION public.reseau_consultation_detail_j20261208_officine_consultee_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261209_officine_cherche_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_cherche ATTACH PARTITION public.reseau_consultation_detail_j20261209_officine_cherche_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261209_officine_consultee_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_consultee ATTACH PARTITION public.reseau_consultation_detail_j20261209_officine_consultee_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261210_officine_cherche_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_cherche ATTACH PARTITION public.reseau_consultation_detail_j20261210_officine_cherche_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261210_officine_consultee_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_consultee ATTACH PARTITION public.reseau_consultation_detail_j20261210_officine_consultee_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261211_officine_cherche_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_cherche ATTACH PARTITION public.reseau_consultation_detail_j20261211_officine_cherche_le_idx;
-
-
---
--- Name: reseau_consultation_detail_j20261211_officine_consultee_le_idx; Type: INDEX ATTACH; Schema: public; Owner: -
---
-
-ALTER INDEX public.ix_reseau_consultation_detail_consultee ATTACH PARTITION public.reseau_consultation_detail_j20261211_officine_consultee_le_idx;
 
 
 --
@@ -33455,6 +33295,14 @@ ALTER TABLE ONLY public.ordre_central
 
 ALTER TABLE ONLY public.parametre_envoi_codes
     ADD CONSTRAINT parametre_envoi_codes_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.compte_distant(id);
+
+
+--
+-- Name: patient_activation_lecture patient_activation_lecture_officine_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_activation_lecture
+    ADD CONSTRAINT patient_activation_lecture_officine_id_fkey FOREIGN KEY (officine_id) REFERENCES public.officine(id);
 
 
 --
@@ -35914,6 +35762,12 @@ ALTER TABLE public.patient ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.patient_activation ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: patient_activation_lecture; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.patient_activation_lecture ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: patient_charte; Type: ROW SECURITY; Schema: public; Owner: -
@@ -38904,6 +38758,14 @@ GRANT ALL ON FUNCTION public.cloud_patient_ajouter_officine(p_pseudonyme text, p
 
 
 --
+-- Name: FUNCTION cloud_patient_annuaire_officines(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_patient_annuaire_officines() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_patient_annuaire_officines() TO pharma_cloud_api;
+
+
+--
 -- Name: FUNCTION cloud_patient_cascade_suivant(p_dossier uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -38982,6 +38844,14 @@ GRANT ALL ON FUNCTION public.cloud_patient_compte_etat(p_pseudonyme text) TO pha
 
 
 --
+-- Name: FUNCTION cloud_patient_compte_supprimer(p_pseudonyme text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_patient_compte_supprimer(p_pseudonyme text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_patient_compte_supprimer(p_pseudonyme text) TO pharma_cloud_api;
+
+
+--
 -- Name: FUNCTION cloud_patient_dispo(p_officine uuid, p_cle text, p_reserve integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -39000,6 +38870,14 @@ REVOKE ALL ON FUNCTION public.cloud_patient_dossier_annuler(p_dossier uuid, p_et
 --
 
 REVOKE ALL ON FUNCTION public.cloud_patient_dossier_garde() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_patient_dossier_par_ref(p_pseudonyme text, p_ref text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_patient_dossier_par_ref(p_pseudonyme text, p_ref text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_patient_dossier_par_ref(p_pseudonyme text, p_ref text) TO pharma_cloud_api;
 
 
 --
@@ -39095,6 +38973,22 @@ GRANT ALL ON FUNCTION public.cloud_patient_recours_deposer(p_pseudonyme text, p_
 
 
 --
+-- Name: FUNCTION cloud_patient_recours_deposer_externe(p_ref uuid, p_pseudonyme text, p_decision text, p_texte text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_patient_recours_deposer_externe(p_ref uuid, p_pseudonyme text, p_decision text, p_texte text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_patient_recours_deposer_externe(p_ref uuid, p_pseudonyme text, p_decision text, p_texte text) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_patient_recours_reference(p_recours bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_patient_recours_reference(p_recours bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_patient_recours_reference(p_recours bigint) TO pharma_cloud_api;
+
+
+--
 -- Name: FUNCTION cloud_patient_refus_enregistrer(p_pseudonyme text, p_motif text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -39122,6 +39016,14 @@ REVOKE ALL ON FUNCTION public.cloud_patient_relais_noter(p_dossier uuid, p_pseud
 
 REVOKE ALL ON FUNCTION public.cloud_patient_relais_prochains(p_max integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cloud_patient_relais_prochains(p_max integer) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_patient_relais_vue(p_dossier uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_patient_relais_vue(p_dossier uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_patient_relais_vue(p_dossier uuid) TO pharma_cloud_api;
 
 
 --
@@ -39209,6 +39111,14 @@ GRANT ALL ON FUNCTION public.cloud_poste_patient_activation_etat(p_certificat te
 
 
 --
+-- Name: FUNCTION cloud_poste_patient_activation_lire(p_certificat text, p_jeton text, p_employe bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_patient_activation_lire(p_certificat text, p_jeton text, p_employe bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_patient_activation_lire(p_certificat text, p_jeton text, p_employe bigint) TO pharma_cloud_api;
+
+
+--
 -- Name: FUNCTION cloud_poste_patient_activer(p_certificat text, p_jeton text, p_employe bigint); Type: ACL; Schema: public; Owner: -
 --
 
@@ -39238,6 +39148,14 @@ GRANT ALL ON FUNCTION public.cloud_poste_patient_complement_detail(p_certificat 
 
 REVOKE ALL ON FUNCTION public.cloud_poste_patient_complement_repondre(p_certificat text, p_complement bigint, p_confirme boolean, p_motif text, p_lignes jsonb, p_employe bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cloud_poste_patient_complement_repondre(p_certificat text, p_complement bigint, p_confirme boolean, p_motif text, p_lignes jsonb, p_employe bigint) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_poste_patient_complements(p_certificat text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_patient_complements(p_certificat text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_patient_complements(p_certificat text) TO pharma_cloud_api;
 
 
 --
@@ -39310,6 +39228,14 @@ GRANT ALL ON FUNCTION public.cloud_poste_patient_prendre(p_certificat text, p_do
 
 REVOKE ALL ON FUNCTION public.cloud_poste_patient_proposer(p_certificat text, p_dossier uuid, p_officine uuid, p_employe bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cloud_poste_patient_proposer(p_certificat text, p_dossier uuid, p_officine uuid, p_employe bigint) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_poste_patient_proposition(p_certificat text, p_dossier uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_patient_proposition(p_certificat text, p_dossier uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_patient_proposition(p_certificat text, p_dossier uuid) TO pharma_cloud_api;
 
 
 --

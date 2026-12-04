@@ -1,0 +1,104 @@
+@page "/patients/charte"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Charte Qarib · écrans du central</PageTitle>
+
+@* Script central 091 (éditeur, lot C7) : versions de la charte Qarib « ordonnance et réservation » (texte exclu, la plus récente d'abord) et publication
+   d'une nouvelle version en trois langues (20 à 20 000 caractères chacune, paragraphes gardés) avec un code de confirmation. La première version
+   devient la charte exigée ; ensuite, seule une version « avec obligation » le devient. L'étape ne s'ouvre pas sans version exigée. Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Charte Qarib</h1>
+            <p class="sous-titre">Versions publiées, la plus récente d'abord · l'officine accepte une version précise, signée par son titulaire.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-principal" href="@AvecFenetre">Publier une version</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    @if (Table.Lignes.Count == 0)
+    {
+        <EtatVide Contenu="@EtatsVides.AucuneVersionCharteQarib()" />
+    }
+    else
+    {
+        <div class="tableau-cadre">
+            <table class="tableau tableau-serre tableau-central">
+                <thead>
+                    <tr>
+                        <th scope="col">Version</th>
+                        <th scope="col">Publiée le</th>
+                        <th scope="col">Par</th>
+                        <th scope="col">Obligation ajoutée</th>
+                        <th scope="col">Exigée des officines</th>
+                        <th scope="col" title="Début de l'empreinte SHA-256 du texte français">Empreinte (fr)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Table.Lignes)
+                    {
+                        <tr>
+                            <td class="nombre">@Table.Valeur(l, "version")</td>
+                            <td>@Rubriques.Afficher("publiee_le", Table.Valeur(l, "publiee_le"))</td>
+                            <td>@Table.Valeur(l, "par")</td>
+                            <td>@Rubriques.Afficher("ajoute_obligation", Table.Valeur(l, "ajoute_obligation"))</td>
+                            <td>@(Table.Valeur(l, "exigee") is true ? "oui" : "non")</td>
+                            <td title="@Table.Valeur(l, "empreinte_fr")">@Abrege(Table.Valeur(l, "empreinte_fr") as string)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (FenetreFormulaire.Ouverte(Fenetre, "publier", Saisie, "patients-charte"))
+    {
+        <FenetreFormulaire Id="t-publier-charte" Titre="Publier une version de la charte Qarib" Fermer="@SansFenetre" Erreur="@FenetreFormulaire.ErreurDe(Saisie, "patients-charte", Erreur)">
+            <form method="post" action="actions/patients/charte" class="formulaire-action patients-charte">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <div class="champ">
+                    <label for="charte-fr" class="requis">Texte français (20 à 20 000 caractères)</label>
+                    <textarea id="charte-fr" name="charte_fr" class="texte-charte" lang="fr" rows="6" minlength="20" maxlength="20000" required autocomplete="off">@Saisie.Texte("patients-charte", "charte_fr")</textarea>
+                </div>
+                <div class="champ">
+                    <label for="charte-ar" class="requis">Texte arabe (20 à 20 000 caractères)</label>
+                    <textarea id="charte-ar" name="charte_ar" class="texte-charte" lang="ar" dir="rtl" rows="6" minlength="20" maxlength="20000" required autocomplete="off">@Saisie.Texte("patients-charte", "charte_ar")</textarea>
+                </div>
+                <div class="champ">
+                    <label for="charte-en" class="requis">Texte anglais (20 à 20 000 caractères)</label>
+                    <textarea id="charte-en" name="charte_en" class="texte-charte" lang="en" rows="6" minlength="20" maxlength="20000" required autocomplete="off">@Saisie.Texte("patients-charte", "charte_en")</textarea>
+                </div>
+                <label class="case champ-case"><input type="checkbox" name="charte_obligation" value="oui" checked="@Saisie.Choisi("patients-charte", "charte_obligation", "oui")" /> Ajoute une obligation (cette version devient la charte exigée ; la version 1 l'est toujours)</label>
+                <ChampCode Action="editeur" Id="code-charte" Formulaire="patients-charte" Libelle="Code reçu" Retour="@AvecFenetre" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Publier</button>
+                </div>
+            </form>
+        </FenetreFormulaire>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "fenetre")] private string? Fenetre { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+
+    private const string SansFenetre = "/patients/charte";
+    private const string AvecFenetre = "/patients/charte?fenetre=publier";
+
+    private static string Abrege(string? empreinte) => empreinte is { Length: > 12 } e ? e[..12] + "…" : empreinte ?? "—";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is { } jeton)
+            Table = await Depot.PatientsChartesAsync(jeton, Contexte.RequestAborted);
+    }
+}

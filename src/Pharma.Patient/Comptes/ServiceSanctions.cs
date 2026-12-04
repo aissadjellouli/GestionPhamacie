@@ -130,9 +130,15 @@ public sealed class ServiceEntretien(DepotPatient depot, OptionsPatient options,
             + "INSERT INTO message_patient (compte_id, type, fin_le, cree_le) SELECT id, 'inactivite', derniere_activite_le + make_interval(days => " + inact.ComptesJours + "), @now FROM cibles",
             maintenant, inact.ComptesJours - inact.PreavisJours, ct);
 
-        // 2. Comptes inactifs depuis la durée fixée : effacés (cascade : sessions, consentements, messages)
+        // 2. Comptes inactifs depuis la durée fixée : effacés (cascade : sessions, consentements, messages). Comme pour une suppression demandée par le patient, le
+        //    central est prévenu dans la même instruction (élément « compte_supprime ») pour qu'il efface dossiers, enveloppes et réservations (décision du titulaire,
+        //    2026-12-04) : le pseudonyme et les identifiants d'ordonnances seulement, jamais de téléphone.
         var inactifs = await depot.ExecuterEntretienAsync(
-            "DELETE FROM compte WHERE etat = 'actif' AND derniere_activite_le < @now - make_interval(days => @j)", maintenant, inact.ComptesJours, ct);
+            "WITH cibles AS (SELECT id, pseudonyme FROM compte WHERE etat = 'actif' AND derniere_activite_le < @now - make_interval(days => @j) FOR UPDATE), "
+            + "o AS (SELECT c.pseudonyme, array_agg(o.id) AS ids FROM cibles c JOIN ordonnance o ON o.compte_id = c.id AND o.statut <> 'en_envoi' GROUP BY c.pseudonyme), "
+            + "i AS (INSERT INTO relais_sortant (type, contenu) SELECT 'compte_supprime', jsonb_build_object('type', 'compte_supprime', 'id', 0, 'pseudonyme', o.pseudonyme, "
+            + "'ordonnanceIds', to_jsonb(o.ids)) FROM o RETURNING 1) "
+            + "DELETE FROM compte WHERE id IN (SELECT id FROM cibles)", maintenant, inact.ComptesJours, ct);
 
         // 3. Comptes jamais activés
         var nonActives = await depot.ExecuterEntretienAsync(

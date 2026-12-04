@@ -596,6 +596,7 @@
     <File Path="database/migration/cloud/090_ecrans_wilayas_nom.sql" />
     <File Path="database/migration/cloud/091_patient_ordonnance_reservation.sql" />
     <File Path="database/migration/cloud/092_patient_complement_retrait.sql" />
+    <File Path="database/migration/cloud/093_patient_relais_postes_complements.sql" />
     <File Path="database/migration/cloud/README.md" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
@@ -647,6 +648,7 @@
     <File Path="database/migration/cloud/retour/090_ecrans_wilayas_nom_retour.sql" />
     <File Path="database/migration/cloud/retour/091_patient_ordonnance_reservation_retour.sql" />
     <File Path="database/migration/cloud/retour/092_patient_complement_retrait_retour.sql" />
+    <File Path="database/migration/cloud/retour/093_patient_relais_postes_complements_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -740,6 +742,7 @@
     <File Path="database/migration/cloud/tests/090_ecrans_wilayas_nom_tests.sql" />
     <File Path="database/migration/cloud/tests/091_patient_ordonnance_reservation_tests.sql" />
     <File Path="database/migration/cloud/tests/092_patient_complement_retrait_tests.sql" />
+    <File Path="database/migration/cloud/tests/093_patient_relais_postes_complements_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />

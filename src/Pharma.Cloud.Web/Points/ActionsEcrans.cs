@@ -295,6 +295,28 @@ public static class Messages
         ["vitrineexcl_existe"] = "Cette officine est déjà exclue : rien n'est changé.",
         ["vitrinelever_refuse"] = "Refusé : levée réservée à l'éditeur.",
         ["vitrinelever_aucune"] = "Cette officine n'est pas exclue (ou l'exclusion est déjà levée) : rien n'est changé.",
+        // Scripts centraux 091 et 092 (éditeur, lot C7) : Tracodex Qarib « ordonnance et réservation »
+        ["patient_refuse"] = "Refusé : action réservée à l'éditeur, ou valeur refusée par le serveur central.",
+        ["patient_format"] = "Choisissez d'ouvrir ou de couper l'étape « ordonnance et réservation ».",
+        ["patient_charte"] = "Ouverture refusée : publiez d'abord la version 1 de la charte Qarib (écran « Charte Qarib »).",
+        ["patient_conditions"] = "Ouverture refusée : cochez les cinq conditions (R1, R4, R7, juriste loi 18-07, ANPDP) une fois levées.",
+        ["patient_inchange"] = "Rien n'est changé : la valeur demandée est déjà celle en vigueur. Aucun code n'a été consommé.",
+        ["patientdelais_refuse"] = "Refusé : action réservée à l'éditeur, ou valeur refusée par le serveur central.",
+        ["patientdelais_format"] = "Une valeur est illisible : un nombre entier (chiffres seuls), ou une heure au format HH:MM pour les horaires.",
+        ["patientdelais_bornes"] = "Une valeur est hors bornes (indiquées dans chaque champ), ou la fermeture précède l'ouverture. Rien n'est enregistré.",
+        ["patientdelais_inchange"] = "Rien n'est changé : les valeurs demandées sont déjà celles en vigueur. Aucun code n'a été consommé.",
+        ["patientcharte_refuse"] = "Refusé : publication réservée à l'éditeur, ou texte refusé par le serveur central.",
+        ["patientcharte_format"] = "Renseignez les trois textes (français, arabe, anglais).",
+        ["patientcharte_texte"] = "Texte invalide : de 20 à 20 000 caractères dans chacune des trois langues, sans caractère de commande.",
+        ["patientcharte_identique"] = "Aucun changement : les trois textes sont identiques à la dernière version publiée.",
+        ["patientsignal_refuse"] = "Refusé : décision réservée à l'éditeur.",
+        ["patientsignal_format"] = "Choisissez « confirmer » ou « infirmer » et motivez la décision (3 à 500 caractères sur une ligne, sans balise < >).",
+        ["patientsignal_inconnu"] = "Signalement introuvable.",
+        ["patientsignal_deja"] = "Ce signalement a déjà été décidé : rien n'est changé.",
+        ["patientrecours_refuse"] = "Refusé : décision réservée à l'éditeur.",
+        ["patientrecours_format"] = "Choisissez « accepter » ou « rejeter » et rédigez la réponse motivée (3 à 500 caractères sur une ligne, sans balise < >).",
+        ["patientrecours_inconnu"] = "Recours introuvable.",
+        ["patientrecours_deja"] = "Ce recours a déjà été tranché : rien n'est changé.",
         ["vitrineferie_refuse"] = "Refusé : jours fériés réservés à l'éditeur.",
         ["vitrineferie_jour"] = "Jour invalide : choisissez une date à venir, dans les trois ans (AAAA-MM-JJ).",
         ["vitrineferie_libelle"] = "Libellés invalides : de 1 à 100 caractères sur une ligne, sans balise (< >), dans les trois langues.",
@@ -382,6 +404,14 @@ public static class Messages
         ["vitrine_exclue"] = "Officine exclue : elle quitte Tracodex Qarib au prochain envoi (son accord reste enregistré).",
         ["vitrine_levee"] = "Exclusion levée : l'officine revient au prochain envoi si elle remplit toutes les conditions.",
         ["vitrine_ferie_ajoute"] = "Jour férié ajouté : il part avec le prochain instantané.",
+        ["patient_active"] = "Étape « ordonnance et réservation » OUVERTE. Second verrou : « Patient:Ouvert » du service patient.",
+        ["patient_desactive"] = "Étape « ordonnance et réservation » COUPÉE : les cinq conditions sont à lever de nouveau pour rouvrir.",
+        ["patient_delais"] = "Délais et seuils enregistrés : ils s'appliquent aux prochains dossiers et calculs.",
+        ["patient_charte"] = "Charte Qarib publiée : la nouvelle version est enregistrée en trois langues.",
+        ["patient_signalement_confirme"] = "Signalement confirmé : compte du patient bloqué pour la durée réglée, recours possible.",
+        ["patient_signalement_infirme"] = "Signalement infirmé : compte rétabli, signalement compté contre l'officine.",
+        ["patient_recours_accepte"] = "Recours accepté : sanction levée, le patient est informé avec votre réponse.",
+        ["patient_recours_rejete"] = "Recours rejeté : le patient est informé avec votre réponse.",
         ["vitrine_ferie_retire"] = "Jour férié retiré : il part avec le prochain instantané.",
     };
 
@@ -878,6 +908,8 @@ public static class ActionsEcrans
         ActionsReseauEditeur.Mapper(g);
         // Scripts centraux 080 et 083 : Tracodex Qarib (vitrine publique), écrans de l'éditeur
         ActionsVitrine.Mapper(g);
+        // Scripts centraux 091 et 092 (lot C7) : Tracodex Qarib « ordonnance et réservation », écrans de l'éditeur
+        ActionsPatients.Mapper(g);
         // Scripts centraux 063 et 064 : pharmacies de garde (responsable de zone ou éditeur ; confirmation par le titulaire de l'officine)
         ActionsGardes.Mapper(g);
         // Script central 038 : remise à zéro du mot de passe d'un autre compte, éditeur seulement

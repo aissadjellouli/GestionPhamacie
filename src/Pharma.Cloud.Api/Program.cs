@@ -68,6 +68,19 @@ builder.Services.AddHostedService(sp => new Pharma.Cloud.Api.Vitrine.Publication
     // E-mail d'alerte de publication : compte SMTP du central (variables TRACODEX_CENTRAL_SMTP_*) ; sans lui, seule la tuile de l'éditeur alerte
     () => Pharma.Cloud.Api.Depart.ReglagesSmtpCentral.Lire(Environment.GetEnvironmentVariable).Reglages is { } smtp
         ? new Pharma.Cloud.Api.Depart.EnvoiCourrielSmtp(smtp) : null));
+// Relais vers le service patient Tracodex Qarib « ordonnance et réservation » (lot C5) : INACTIF sans Patient:Relais:Adresse (aucun appel, aucune lecture de la base) ;
+// relève toutes les 2 s, événements, annuaire des officines, minuteurs chaque minute et conservation chaque jour ; jamais bloquant. Clé de signature : fichier chiffré hors dépôt
+// (--patient-cle generer), certificat client : PFX hors dépôt, mot de passe dans une variable d'environnement.
+var optionsPatient = builder.Configuration.GetSection(Pharma.Cloud.Api.Patients.OptionsRelaisPatient.Section).Get<Pharma.Cloud.Api.Patients.OptionsRelaisPatient>()
+                     ?? new Pharma.Cloud.Api.Patients.OptionsRelaisPatient();
+builder.Services.AddSingleton(optionsPatient);
+builder.Services.AddSingleton<Pharma.Cloud.Api.Patients.IDepotRelaisPatient>(sp => new Pharma.Cloud.Api.Patients.DepotRelaisPatientSql(sp.GetRequiredService<NpgsqlDataSource>()));
+builder.Services.AddSingleton(sp => new Pharma.Cloud.Api.Patients.FournisseurRelaisPatient(optionsPatient, sp.GetRequiredService<Pharma.Cloud.Api.Patients.IDepotRelaisPatient>(),
+    sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILoggerFactory>(), dossier, motDePasse));
+builder.Services.AddHostedService(sp => new Pharma.Cloud.Api.Patients.MoteurRelaisPatient(optionsPatient, () => sp.GetRequiredService<Pharma.Cloud.Api.Patients.FournisseurRelaisPatient>().Obtenir(),
+    sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<Pharma.Cloud.Api.Patients.MoteurRelaisPatient>>()));
+builder.Services.AddHostedService(sp => new Pharma.Cloud.Api.Patients.MinuteursPatient(optionsPatient, sp.GetRequiredService<Pharma.Cloud.Api.Patients.IDepotRelaisPatient>(),
+    sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<Pharma.Cloud.Api.Patients.MinuteursPatient>>()));
 builder.Services.AddSingleton(sp => new SuiviChargementCentral(sp.GetRequiredService<DepotCentral>().ChargementEnCoursAsync, TimeProvider.System));
 var lotsParMinute = builder.Configuration.GetValue("Cloud:LotsParMinute", 60);
 var lotsParMinuteChargement = builder.Configuration.GetValue("Cloud:LotsParMinuteChargement", 600);

@@ -26,6 +26,10 @@ public sealed class SaisiesGardees(TimeProvider horloge)
     private const int MaxValeurs = 10;
     private const int MaxLongueur = 1100;
 
+    /// <summary>Lot C7 : les trois textes de la charte Qarib (20 000 caractères chacun, champs « charte_… ») sont gardés en entier, sinon un refus ferait perdre la fin d'un texte long.</summary>
+    private const int MaxLongueurCharte = 20_000;
+    private const string PrefixeCharte = "charte_";
+
     /// <summary>Noms jamais gardés : secrets, codes, ressaisies, jeton et champs techniques (le nom est comparé sans casse).</summary>
     private static readonly Regex NomsExclus = new(
         @"^(code|code_.*|.*mot_de_passe.*|.*password.*|actuel|nouveau|confirmation|invitation|retour|formulaire|__.*)$",
@@ -59,7 +63,7 @@ public sealed class SaisiesGardees(TimeProvider horloge)
         {
             if (gardes.Count >= MaxChamps) break;
             if (!Gardable(nom)) continue;
-            var texte = valeurs.Take(MaxValeurs).Select(v => Borner(v ?? "")).ToArray();
+            var texte = valeurs.Take(MaxValeurs).Select(v => Borner(nom, v ?? "")).ToArray();
             if (texte.Any(t => t.Length > 0)) gardes[nom] = texte;
         }
         if (gardes.Count == 0 && indication is null) return null;
@@ -94,7 +98,11 @@ public sealed class SaisiesGardees(TimeProvider horloge)
             if (e.Session == session && e.Formulaire == formulaire) entrees.TryRemove(cle, out _);
     }
 
-    private static string Borner(string valeur) => valeur.Length > MaxLongueur ? valeur[..MaxLongueur] : valeur;
+    private static string Borner(string nom, string valeur)
+    {
+        var max = nom.StartsWith(PrefixeCharte, StringComparison.Ordinal) ? MaxLongueurCharte : MaxLongueur;
+        return valeur.Length > max ? valeur[..max] : valeur;
+    }
 }
 
 /// <summary>Saisie gardée relue pour afficher une page : valeurs du seul formulaire qui l'a envoyée (jamais celles d'un autre formulaire de la page).</summary>

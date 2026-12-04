@@ -1,6 +1,7 @@
-// Tracodex Qarib : compte, activation, envoi d'une ordonnance (lot W1 du plan P1-P2) et suivi du dossier.
+// Tracodex Qarib : compte, activation, envoi d'une ordonnance (lot W1), suivi, renvoi, proposition d'officine, recours (lot W2).
 // Chargé SEULEMENT quand PATIENT.actif est vrai (config.js) : la vitrine du lot P0 ne change pas tant que l'interrupteur est coupé.
 // Aucun HTML interprété (tout passe par h()), aucune photo gardée sur le téléphone, aucun appel hors /api/patient/v1.
+// Contrat : docs/taches/2026-12-01-application-patient/contrat-api-ordonnance.md.
 
 import { h } from './util.js';
 import { t, existe, langue, fmtDate, fmtDateHeure, fmtJourHeure } from './i18n.js';
@@ -12,10 +13,12 @@ import { chiffrerEnveloppe } from './chiffrement.js';
 import { reencoder, effacerPage, PAGES_MAX, OCTETS_MAX } from './photo.js';
 
 const CHOIX_MAX = 3;
+const AJOUTS_MAX = 3;                       // limite du service (« limite_ajouts »)
 const SONDAGE_ACTIVATION_MS = 5000;
 const SONDAGE_SUIVI_MS = 20000;
-const MOTIFS = ['illisible', 'expiree', 'incomplete', 'psychotrope', 'falsification'];
+const MOTIFS = ['illisible', 'expiree', 'incomplete', 'psychotrope_sensible', 'falsification'];
 const FORMATS_PRIX = { fr: 'fr-FR', ar: 'ar-DZ-u-nu-latn', en: 'en-GB' };
+const ANNULABLES = ['recu', 'chez_choix_1', 'chez_choix_2', 'chez_choix_3', 'juge_conforme', 'complement_en_proposition', 'complement_en_attente_patient', 'complement_en_confirmation'];
 
 /** Envoi en cours de préparation : en mémoire seulement (jamais dans le stockage du téléphone). */
 let envoi = nouvelEnvoi();
@@ -34,18 +37,32 @@ const prix = (v) => new Intl.NumberFormat(FORMATS_PRIX[langue()] ?? 'fr-FR', { s
 
 const chiffresLatins = (s) => String(s).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6F0));
 
-/** Numéro algérien mobile (05, 06, 07 + 8 chiffres) → « +213… », ou null. [À VÉRIFIER : formats des numéros acceptés par le service patient] */
+/** Numéro algérien mobile (05, 06, 07 + 8 chiffres) → « +213… », ou null. Mêmes règles que le service (Saisies.TryNormaliserTelephone). */
 export function normaliserTelephone(saisie) {
   const s = chiffresLatins(saisie).replace(/[\s.\-()]/g, '');
   const m = /^(?:\+213|00213|0)([567]\d{8})$/.exec(s);
   return m ? '+213' + m[1] : null;
 }
 
-export const prenomValide = (p) => { const s = p.trim(); return s.length >= 2 && s.length <= 30 && /^\p{L}[\p{L}\p{M}' -]*\p{L}$/u.test(s); };
+/** Prénom : 1 à 40 caractères, lettres de toutes écritures, espace, tiret, apostrophe, point (mêmes règles que le service). */
+export const prenomValide = (p) => /^[\p{L}\p{M}][\p{L}\p{M} '’.\-]{0,39}$/u.test(p.trim().replace(/\s+/g, ' '));
 
+/** Texte d'une erreur : les codes du service patient (pat.err.*) d'abord, puis les messages communs de la vitrine. */
 function erreurTexte(e, ctx) {
-  if (e instanceof ErreurApi && e.code === 'numero_bloque') return t('pat.err.numero_bloque', { date: e.finLe ? fmtDate(e.finLe) : '—' });
+  if (e instanceof ErreurApi) {
+    if (e.code === 'numero_bloque') return t('pat.err.numero_bloque', { date: e.finLe ? fmtDate(e.finLe) : '—' });
+    if (e.code !== 'trop_de_requetes' && e.code !== 'reseau' && existe('pat.err.' + e.code)) return t('pat.err.' + e.code);
+  }
   return ctx.messageErreur(e);
+}
+
+function blocErreur(ctx, e, rejouer) {
+  const sansSession = e instanceof ErreurApi && e.code === 'non_connecte';
+  return h('div', { class: 'panneau' },
+    h('p', { class: 'bandeau-erreur', role: 'alert' }, erreurTexte(e, ctx)),
+    h('div', { class: 'actions' },
+      sansSession ? h('a', { class: 'btn btn-principal', href: '#/compte' }, t('pat.compte.titre')) : (rejouer ? bouton(t('reessayer'), rejouer, 'btn btn-principal') : null),
+      h('a', { class: 'btn', href: '#/' }, t('accueil_lien'))));
 }
 
 const bandeauSimulation = () => (PATIENT.simule ? h('p', { class: 'bandeau-attention', role: 'note' }, t('pat.simule')) : null);
@@ -63,17 +80,43 @@ function champErreur(id, texte) { return h('p', { class: 'pat-erreur-champ', id,
 
 function focusTitre() { document.getElementById('principal')?.querySelector('h1')?.focus({ preventScroll: true }); }
 
+const messageErreurBloc = (texte) => h('p', { class: 'bandeau-erreur', role: 'alert' }, texte);
+
+/** Durée restante : « m:ss » ou « h:mm:ss » (chiffres latins dans les trois langues). */
+function duree(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const hh = Math.floor(s / 3600); const mm = Math.floor((s % 3600) / 60); const ss = s % 60;
+  return hh > 0 ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`;
+}
+
+/** Décompte vivant dans un élément : s'arrête seul quand l'élément quitte la page ou que le délai est passé. */
+function decompte(element, finIso, cle, surFin) {
+  const fin = Date.parse(finIso);
+  const tic = () => {
+    const reste = fin - Date.now();
+    element.textContent = reste > 0 ? t(cle, { duree: duree(reste) }) : t('pat.delai_passe');
+    return reste;
+  };
+  if (tic() <= 0) { surFin?.(); return; }
+  const boucle = setInterval(() => {
+    if (!element.isConnected) { clearInterval(boucle); return; }
+    if (tic() <= 0) { clearInterval(boucle); surFin?.(); }
+  }, 1000);
+}
+
 // ---------------------------------------------------------------- messages du service (refus, rappels, clôture)
 
-function niveauMessage(m) { return m.type === 'cloture' || m.type === 'suspension' ? 'erreur' : m.type === 'rappel' || m.type === 'dernier' ? 'attention' : 'info'; }
+function niveauMessage(m) { return m.type === 'cloture' || m.type === 'suspension' ? 'erreur' : m.type === 'rappel' || m.type === 'dernier_avertissement' ? 'attention' : 'info'; }
 
 function texteMessage(m) {
   switch (m.type) {
     case 'refus': return t('pat.msg.refus.' + (MOTIFS.includes(m.motif) ? m.motif : 'expiree'));
-    case 'rappel': return t('pat.msg.rappel', { restants: m.restants, jours: m.jours });
-    case 'dernier': return t('pat.msg.dernier', { restants: m.restants, jours: m.jours });
-    case 'cloture': return t('pat.msg.cloture', { date: m.finLe ? fmtDate(m.finLe) : '—' });
+    case 'rappel': return t('pat.msg.rappel', { restants: m.restant });
+    case 'dernier_avertissement': return t('pat.msg.dernier', { restants: m.restant });
+    case 'cloture': return t(m.motif === 'signalement' ? 'pat.msg.cloture_signalement' : 'pat.msg.cloture', { date: m.finLe ? fmtDate(m.finLe) : '—' });
     case 'suspension': return t('pat.msg.suspension');
+    case 'retablissement': return t('pat.msg.retablissement');
+    case 'inactivite': return t('pat.msg.inactivite', { date: m.finLe ? fmtDate(m.finLe) : '—' });
     default: return t('erreur.erreur');
   }
 }
@@ -92,7 +135,7 @@ async function vueCompte(ctx) {
   const jeton = ctx.jeton();
   ctx.monter(t('pat.compte.titre'), titre(t('pat.compte.titre')), ctx.chargement());
   let c;
-  try { c = await (await patient()).moi(); } catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.compte.titre'), titre(t('pat.compte.titre')), ctx.blocErreur(e, ctx.router)); return; }
+  try { c = await (await patient()).moi(); } catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.compte.titre'), titre(t('pat.compte.titre')), blocErreur(ctx, e, ctx.router)); return; }
   if (jeton !== ctx.jeton()) return;
   if (!c) { formulaireCreation(ctx); return; }
   if (c.etat === 'a_activer') { await ecranActivation(ctx, c); return; }
@@ -106,34 +149,80 @@ function resumeCompte(ctx, c) {
     try { await (await patient()).supprimerCompte(); location.hash = '#/compte'; ctx.router(); }
     catch (e) { message.textContent = erreurTexte(e, ctx); }
   };
+  const sanctionne = c.etat === 'clos' || c.etat === 'suspendu';
   const etatBloc = c.etat === 'actif' ? null
-    : h('p', { class: c.etat === 'clos' || c.etat === 'suspendu' ? 'bandeau-erreur' : 'bandeau', role: 'status' },
-      c.etat === 'clos' ? t('pat.compte.clos', { date: c.finLe ? fmtDate(c.finLe) : '—' }) : t('pat.compte.suspendu'));
+    : h('p', { class: sanctionne ? 'bandeau-erreur' : 'bandeau', role: 'status' },
+      c.etat === 'clos' ? t('pat.compte.clos', { date: c.bloqueJusquau ? fmtDate(c.bloqueJusquau) : '—' }) : t('pat.compte.suspendu'));
   ctx.monter(t('pat.compte.titre'),
     titre(t('pat.compte.titre')),
     bandeauSimulation(),
     h('div', { class: 'panneau' },
       h('p', null, t('pat.compte.bonjour', { prenom: c.prenom })),
-      c.telephoneFin ? h('p', { class: 'detail' }, t('pat.compte.numero'), ' ', h('bdi', { class: 'ltr' }, c.telephoneFin)) : null,
       etatBloc,
-      c.etat === 'actif' ? h('div', { class: 'actions' },
-        h('a', { class: 'btn btn-principal', href: '#/ordonnance' }, t('pat.compte.envoyer')),
-        h('a', { class: 'btn', href: '#/suivi' }, t('pat.compte.mes_ordonnances'))) : null),
+      h('div', { class: 'actions' },
+        c.etat === 'actif' ? h('a', { class: 'btn btn-principal', href: '#/ordonnance' }, t('pat.compte.envoyer')) : null,
+        h('a', { class: 'btn', href: '#/suivi' }, t('pat.compte.mes_ordonnances')))),
     blocMessages(c.messages),
+    sanctionne ? blocRecours(ctx, c) : null,
     h('div', { class: 'panneau' },
       h('p', { class: 'detail' }, t('pat.compte.supprimer_aide')),
-      bouton(t('pat.compte.supprimer'), () => { confirmation.hidden = false; confirmation.querySelector('button')?.focus(); }),
+      sanctionne ? h('p', { class: 'detail' }, t('pat.compte.supprimer_impossible')) : bouton(t('pat.compte.supprimer'), () => { confirmation.hidden = false; confirmation.querySelector('button')?.focus(); }),
       confirmation,
       message),
     PATIENT.simule ? h('p', null, h('a', { href: '#/simulation' }, t('pat.simule_lien'))) : null);
   confirmation.append(bouton(t('pat.compte.supprimer_oui'), supprimer, 'btn btn-principal'), bouton(t('pat.annuler'), () => { confirmation.hidden = true; }));
 }
 
+// ---- recours (un par décision ; réponse de l'éditeur en 7 jours)
+
+function blocRecours(ctx, c) {
+  const decision = c.etat === 'suspendu' ? 'suspension' : 'cloture';
+  const corps = h('div', { class: 'pat-recours' }, ctx.chargement());
+  const section = h('section', { class: 'panneau', 'aria-labelledby': 'pat-recours-t' }, h('h2', { id: 'pat-recours-t' }, t('pat.recours.titre')), corps);
+
+  const dessiner = (liste) => {
+    const ouvert = liste.some((r) => r.decision === decision && r.etat === 'ouvert');
+    const texte = h('textarea', { id: 'pat-recours-texte', name: 'texte', rows: '4', maxlength: '500', 'aria-describedby': 'pat-recours-aide' });
+    const annonce = zoneAnnonce();
+    const envoyer = h('button', { type: 'submit', class: 'btn btn-principal' }, t('pat.recours.envoyer'));
+    const surEnvoi = async (ev) => {
+      ev.preventDefault();
+      annonce.textContent = '';
+      envoyer.disabled = true;
+      try {
+        await (await patient()).deposerRecours({ decision, texte: texte.value.trim() });
+        dessiner(await (await patient()).recours());   // le texte n'est vidé qu'en cas de réussite
+        corps.querySelector('.pat-recours-liste')?.focus();
+      } catch (e) {
+        annonce.textContent = erreurTexte(e, ctx);   // saisie gardée
+        envoyer.disabled = false;
+      }
+    };
+    corps.replaceChildren(
+      h('p', { class: 'detail' }, t(decision === 'suspension' ? 'pat.recours.aide_suspension' : 'pat.recours.aide_cloture')),
+      liste.length === 0 ? null : h('ul', { class: 'pat-messages pat-recours-liste', tabindex: '-1', 'aria-label': t('pat.recours.liste') }, liste.map((r) => h('li', { class: `pat-message pat-message-${r.etat === 'accepte' ? 'info' : r.etat === 'refuse' ? 'attention' : 'info'}` },
+        h('p', null, h('strong', null, t('pat.recours.etat.' + r.etat))),
+        r.reponse ? h('p', { dir: 'auto' }, r.reponse) : null,
+        h('p', { class: 'detail' }, r.etat === 'ouvert' ? t('pat.recours.delai', { date: fmtDateHeure(r.creeLe) }) : fmtDateHeure(r.reponduLe ?? r.creeLe))))),
+      ouvert ? null : h('form', { novalidate: true, onsubmit: surEnvoi, class: 'pat-recours-form' },
+        h('div', { class: 'champ' },
+          h('label', { for: 'pat-recours-texte' }, t('pat.recours.texte')), texte,
+          h('p', { class: 'detail', id: 'pat-recours-aide' }, t('pat.recours.texte_aide'))),
+        annonce,
+        h('div', { class: 'actions' }, envoyer)));
+  };
+  (async () => {
+    try { dessiner(await (await patient()).recours()); }
+    catch (e) { corps.replaceChildren(messageErreurBloc(erreurTexte(e, ctx))); }
+  })();
+  return section;
+}
+
 // ---- création
 
 function formulaireCreation(ctx) {
   const tel = h('input', { type: 'tel', id: 'pat-tel', name: 'tel', inputmode: 'tel', autocomplete: 'tel', dir: 'ltr', 'aria-describedby': 'pat-tel-aide', required: true });
-  const prenom = h('input', { type: 'text', id: 'pat-prenom', name: 'prenom', autocomplete: 'given-name', maxlength: '30', required: true });
+  const prenom = h('input', { type: 'text', id: 'pat-prenom', name: 'prenom', autocomplete: 'given-name', maxlength: '40', required: true });
   const consent = h('input', { type: 'checkbox', id: 'pat-consent-compte' });
   const erreurs = h('div', { role: 'status', 'aria-live': 'polite' });
   const envoyer = h('button', { type: 'submit', class: 'btn btn-principal' }, t('pat.creer.bouton'));
@@ -155,10 +244,10 @@ function formulaireCreation(ctx) {
     }
     envoyer.disabled = true;
     try {
-      await (await patient()).creerCompte({ telephone: numero, prenom: prenom.value.trim(), langue: langue(), consentements: [{ type: 'compte', version: VERSIONS.compte }] });
+      await (await patient()).creerCompte({ telephone: numero, prenom: prenom.value.trim().replace(/\s+/g, ' '), langue: langue(), versionConditions: VERSIONS.compte });
       ctx.router();   // les champs ne sont vidés qu'en cas de réussite
     } catch (e) {
-      erreurs.replaceChildren(h('p', { class: 'bandeau-erreur', role: 'alert' }, erreurTexte(e, ctx)));   // saisie gardée
+      erreurs.replaceChildren(messageErreurBloc(erreurTexte(e, ctx)));   // saisie gardée
       envoyer.disabled = false;
     }
   };
@@ -177,7 +266,7 @@ function formulaireCreation(ctx) {
     h('p', { class: 'detail' }, t('provisoire')));
 }
 
-// ---- activation (QR de 15 minutes montré au comptoir)
+// ---- activation (QR montré au comptoir ; la durée vient du service, jamais écrite en dur)
 
 async function ecranActivation(ctx, c) {
   const jeton = ctx.jeton();
@@ -185,34 +274,41 @@ async function ecranActivation(ctx, c) {
   const corps = h('div', { class: 'panneau pat-activation' });
   const minuteur = h('p', { class: 'pat-compteur', role: 'timer' });
   const annonce = zoneAnnonce();
-  let activation = null;
+  let activation = null;   // { qr, expireLe } ; null = expiré, ou plus connu de cet appareil (le service ne rend pas le QR deux fois)
   let fini = false;
+  let boucle = null;
 
   const actif = () => !fini && jeton === ctx.jeton() && corps.isConnected;
+  const valide = () => activation && Date.parse(activation.expireLe) > Date.now();
 
   const dessiner = () => {
-    const reste = Math.max(0, Date.parse(activation.expireLe) - Date.now());
-    const expire = reste === 0;
+    clearInterval(boucle);
     corps.replaceChildren(
-      expire ? h('p', { class: 'bandeau-attention', role: 'status' }, t('pat.act.expire')) : h('div', { class: 'pat-qr-cadre' }, qrCanvas(activation.qr, t('pat.act.qr_etiquette'))),
-      expire ? bouton(t('pat.act.nouveau'), renouveler, 'btn btn-principal') : minuteur,
+      valide() ? h('div', { class: 'pat-qr-cadre' }, qrCanvas(activation.qr, t('pat.act.qr_etiquette'))) : h('p', { class: 'bandeau-attention', role: 'status' }, t('pat.act.expire')),
+      valide() ? minuteur : bouton(t('pat.act.nouveau'), renouveler, 'btn btn-principal'),
       h('ol', { class: 'pat-pas' }, ['pat.act.pas1', 'pat.act.pas2', 'pat.act.pas3'].map((k) => h('li', null, t(k)))),
       PATIENT.simule ? bouton(t('pat.act.simuler'), async () => { await (await simulation()).activerAuComptoir(); await verifier(); }, 'btn') : null,
       annonce);
-    if (!expire) tic();
+    if (valide()) {
+      tic();
+      boucle = setInterval(() => {
+        if (!actif()) { clearInterval(boucle); return; }
+        if (!valide()) { clearInterval(boucle); dessiner(); annonce.textContent = t('pat.act.expire'); return; }
+        tic();
+      }, 1000);
+    }
   };
-  const tic = () => {
-    const reste = Math.max(0, Date.parse(activation.expireLe) - Date.now());
-    const s = Math.ceil(reste / 1000);
-    minuteur.textContent = t('pat.act.reste', { duree: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` });
-    return reste;
-  };
+  const tic = () => { minuteur.textContent = t('pat.act.reste', { duree: duree(Date.parse(activation.expireLe) - Date.now()) }); };
   const renouveler = async () => {
     try { const r = await api.renouvelerActivation(); activation = r.activation; dessiner(); }
-    catch (e) { annonce.textContent = erreurTexte(e, ctx); }
+    catch (e) {
+      if (e instanceof ErreurApi && e.code === 'deja_active') { ctx.router(); return; }
+      annonce.textContent = erreurTexte(e, ctx);
+    }
   };
   const reussi = () => {
     fini = true;
+    clearInterval(boucle);
     ctx.monter(t('pat.compte.titre'), titre(t('pat.act.titre')), bandeauSimulation(),
       h('p', { class: 'bandeau', role: 'status' }, t('pat.act.ok', { prenom: c.prenom })),
       h('div', { class: 'actions' }, h('a', { class: 'btn btn-principal', href: '#/ordonnance' }, t('pat.compte.envoyer')), h('a', { class: 'btn', href: '#/compte' }, t('pat.compte.titre'))));
@@ -225,22 +321,19 @@ async function ecranActivation(ctx, c) {
       if (!actif()) return;
       if (r.etat === 'actif') { reussi(); return; }
       if (r.etat !== 'a_activer') { ctx.router(); return; }
-      activation = r.activation ?? activation;
+      if (r.activation && !valide()) { activation = r.activation; dessiner(); }
     } catch { /* connexion perdue : on réessaie au prochain passage */ }
   };
 
-  try { activation = (await api.activation()).activation; } catch (e) { ctx.monter(t('pat.compte.titre'), titre(t('pat.act.titre')), ctx.blocErreur(e, ctx.router)); return; }
-  if (jeton !== ctx.jeton()) return;
-  if (!activation) { ctx.router(); return; }
+  try {
+    const r = await api.activation();
+    if (jeton !== ctx.jeton()) return;
+    if (r.etat !== 'a_activer') { ctx.router(); return; }
+    activation = r.activation;
+  } catch (e) { ctx.monter(t('pat.compte.titre'), titre(t('pat.act.titre')), blocErreur(ctx, e, ctx.router)); return; }
   ctx.monter(t('pat.act.titre'), titre(t('pat.act.titre')), bandeauSimulation(),
     h('p', { class: 'sous-titre' }, t('pat.act.intro', { prenom: c.prenom })), corps);
   dessiner();
-  const boucle = setInterval(() => {
-    if (!actif()) { clearInterval(boucle); return; }
-    const reste = Date.parse(activation.expireLe) - Date.now();
-    if (reste <= 0) { clearInterval(boucle); dessiner(); annonce.textContent = t('pat.act.expire'); return; }
-    tic();
-  }, 1000);
   const sondage = setInterval(() => { if (!actif()) clearInterval(sondage); else verifier(); }, SONDAGE_ACTIVATION_MS);
 }
 
@@ -250,7 +343,7 @@ async function vueOrdonnance(ctx) {
   const jeton = ctx.jeton();
   ctx.monter(t('pat.env.titre'), titre(t('pat.env.titre')), ctx.chargement());
   let c;
-  try { c = await (await patient()).moi(); } catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.env.titre'), titre(t('pat.env.titre')), ctx.blocErreur(e, ctx.router)); return; }
+  try { c = await (await patient()).moi(); } catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.env.titre'), titre(t('pat.env.titre')), blocErreur(ctx, e, ctx.router)); return; }
   if (jeton !== ctx.jeton()) return;
   if (!c || c.etat === 'a_activer') { location.hash = '#/compte'; return; }
   if (c.etat !== 'actif') { resumeCompte(ctx, c); return; }
@@ -291,16 +384,17 @@ function etape1(ctx) {
     erreur,
     barreNavigation(ctx, {
       suivant: () => {
-        if (!case1.checked) { erreur.replaceChildren(h('p', { class: 'bandeau-erreur', role: 'alert' }, t('pat.avert.requis'))); case1.setAttribute('aria-invalid', 'true'); case1.focus(); return; }
+        if (!case1.checked) { erreur.replaceChildren(messageErreurBloc(t('pat.avert.requis'))); case1.setAttribute('aria-invalid', 'true'); case1.focus(); return; }
         allerA(ctx, 2);
       },
     }),
     h('p', { class: 'detail' }, t('provisoire')));
 }
 
-// ---- étape 2 : photo(s)
+// ---- photos (étape 2 de l'envoi, et renvoi après « illisible »)
 
-function etape2(ctx) {
+/** Bloc de prise de photo : pages dans envoi.pages. barre : nœud de navigation en bas (ou null) ; verifier() est appelé par la barre. */
+function blocPhotos(ctx, fabriquerBarre, titreBloc = 'pat.photo.titre') {
   const annonce = zoneAnnonce();
   const liste = h('ul', { class: 'pat-apercus' });
   const total = h('p', { class: 'detail' });
@@ -333,7 +427,7 @@ function etape2(ctx) {
       annonce.textContent = t('pat.photo.ajoutee', { n: envoi.pages.length });
     } catch (e) {
       annonce.textContent = '';
-      erreur.replaceChildren(h('p', { class: 'bandeau-erreur', role: 'alert' }, existe('pat.photo.err.' + e.code) ? t('pat.photo.err.' + e.code) : t('erreur.erreur')));
+      erreur.replaceChildren(messageErreurBloc(existe('pat.photo.err.' + e.code) ? t('pat.photo.err.' + e.code) : t('erreur.erreur')));
     } finally { envoi.occupe = false; dessiner(); }
   };
   prendre.addEventListener('change', ajouter);
@@ -341,71 +435,52 @@ function etape2(ctx) {
   dessiner();
 
   return h('section', { class: 'panneau', 'aria-labelledby': 'pat-photo-t' },
-    h('h2', { id: 'pat-photo-t' }, t('pat.photo.titre')),
+    h('h2', { id: 'pat-photo-t' }, t(titreBloc)),
     h('ul', { class: 'liste-simple' }, ['pat.photo.c1', 'pat.photo.c2', 'pat.photo.c3'].map((k) => h('li', null, t(k)))),
     h('div', { class: 'actions' }, boutonPrendre, boutonChoisir, prendre, choisir),
     annonce, erreur, liste, total,
-    barreNavigation(ctx, {
-      retour: 1,
-      suivant: () => {
-        if (envoi.pages.length === 0) { erreur.replaceChildren(h('p', { class: 'bandeau-erreur', role: 'alert' }, t('pat.photo.requise'))); return; }
-        allerA(ctx, 3);
-      },
-    }));
+    fabriquerBarre ? fabriquerBarre(erreur) : null);
 }
 
-// ---- étape 3 : choix de 1 à 3 pharmacies, par ordre
+function etape2(ctx) {
+  return blocPhotos(ctx, (erreur) => barreNavigation(ctx, {
+    retour: 1,
+    suivant: () => {
+      if (envoi.pages.length === 0) { erreur.replaceChildren(messageErreurBloc(t('pat.photo.requise'))); return; }
+      allerA(ctx, 3);
+    },
+  }));
+}
 
-function etape3(ctx) {
-  const annonce = zoneAnnonce();
-  const zoneChoix = h('div');
+// ---- choix d'officines : sélecteur commun (étape 3 de l'envoi et ajout d'une pharmacie au complément)
+
+/**
+ * Liste déroulante wilaya (code · nom) puis commune, puis les officines de la commune avec un bouton d'action.
+ * opts : libelle(o), libelleAria(o), surChoix(o), desactive(o), surListe(liste) (facultatif : appelé à chaque liste reçue).
+ */
+function selecteurOfficines(ctx, opts) {
   const zoneResultats = h('div', { class: 'pat-resultats' });
   const erreur = h('div');
   const selWilaya = h('select', { id: 'pat-wilaya' }, h('option', { value: '' }, t('pat.choix.wilaya_ph')));
   const selCommune = h('select', { id: 'pat-commune', disabled: true }, h('option', { value: '' }, t('pat.choix.commune_ph')));
   let r = null;
-
-  const estChoisie = (o) => envoi.choix.some((x) => x.id === o.id);
-  const dessinerChoix = () => {
-    zoneChoix.replaceChildren(
-      h('h3', { id: 'pat-choisies-t' }, t('pat.choix.vos', { n: envoi.choix.length, max: CHOIX_MAX })),
-      envoi.choix.length === 0 ? h('p', { class: 'detail' }, t('pat.choix.aucune'))
-        : h('ol', { class: 'pat-choisies', 'aria-labelledby': 'pat-choisies-t' }, envoi.choix.map((o, i) => h('li', { class: 'pat-choisie' },
-          h('span', { class: 'pat-rang' }, t('pat.choix.rang', { n: i + 1 })),
-          h('div', { class: 'pat-choisie-texte' }, h('strong', { dir: 'auto' }, o.nom), h('span', { dir: 'auto' }, o.adresse), lieuOfficine(o)),
-          h('div', { class: 'pat-choisie-actions' },
-            bouton(t('pat.choix.monter'), () => deplacer(i, -1), 'btn', { 'aria-label': t('pat.choix.monter_nom', { nom: o.nom }), disabled: i === 0 }),
-            bouton(t('pat.choix.descendre'), () => deplacer(i, 1), 'btn', { 'aria-label': t('pat.choix.descendre_nom', { nom: o.nom }), disabled: i === envoi.choix.length - 1 }),
-            bouton(t('pat.choix.retirer'), () => { envoi.choix.splice(i, 1); annonce.textContent = t('pat.choix.retiree', { nom: o.nom }); dessinerChoix(); majBoutons(); }, 'btn', { 'aria-label': t('pat.choix.retirer_nom', { nom: o.nom }) }))))),
-      h('p', { class: 'bandeau' }, t('pat.choix.confidentialite')));
-  };
-  const deplacer = (i, sens) => {
-    const j = i + sens;
-    if (j < 0 || j >= envoi.choix.length) return;
-    [envoi.choix[i], envoi.choix[j]] = [envoi.choix[j], envoi.choix[i]];
-    annonce.textContent = t('pat.choix.deplacee', { nom: envoi.choix[j].nom, n: j + 1 });
-    dessinerChoix();
-    document.querySelectorAll('.pat-choisie')[j]?.querySelectorAll('button')[sens < 0 ? 0 : 1]?.focus();
-  };
   let derniers = [];
+
   const majBoutons = () => {
     for (const b of zoneResultats.querySelectorAll('button[data-id]')) {
       const o = derniers.find((x) => x.id === b.dataset.id);
-      b.disabled = !o || estChoisie(o) || envoi.choix.length >= CHOIX_MAX;
+      b.disabled = !o || opts.desactive(o);
     }
   };
   const afficher = (liste) => {
     derniers = liste;
+    opts.surListe?.(liste);
     zoneResultats.replaceChildren(liste.length === 0 ? h('p', { class: 'bandeau', role: 'status' }, t('pat.choix.vide'))
       : h('ul', { class: 'cartes' }, liste.map((o) => h('li', null, h('article', { class: 'officine' },
         h('h3', { dir: 'auto' }, o.nom), h('p', { dir: 'auto' }, o.adresse), h('p', { class: 'lieu' }, lieuOfficine(o)),
-        h('div', { class: 'actions' }, bouton(t('pat.choix.ajouter'), () => {
-          if (estChoisie(o) || envoi.choix.length >= CHOIX_MAX) return;
-          envoi.choix.push(o); annonce.textContent = t('pat.choix.ajoutee', { nom: o.nom, n: envoi.choix.length }); dessinerChoix(); majBoutons();
-        }, 'btn btn-principal', { 'data-id': o.id, 'aria-label': t('pat.choix.ajouter_nom', { nom: o.nom }) })))))));
+        h('div', { class: 'actions' }, bouton(opts.libelle(o), () => { if (!opts.desactive(o)) opts.surChoix(o); }, 'btn btn-principal', { 'data-id': o.id, 'aria-label': opts.libelleAria(o) })))))));
     majBoutons();
   };
-
   const surWilaya = () => {
     selCommune.replaceChildren(h('option', { value: '' }, t('pat.choix.commune_ph')));
     zoneResultats.replaceChildren();
@@ -421,34 +496,101 @@ function etape3(ctx) {
     zoneResultats.replaceChildren(ctx.chargement());
     try {
       const w = r.wilayas.get(c.wilaya) ?? { code: c.wilaya, nom: c.wilaya };
-      afficher(await (await patient()).officines({ id: c.id, nom: c.nom, nomAr: c.nomAr, wilaya: { code: w.code, nom: w.nom, nomAr: w.nomAr } }));
-    } catch (e) { zoneResultats.replaceChildren(); erreur.replaceChildren(ctx.blocErreur(e, surCommune)); }
+      const liste = await (await patient()).officines({ id: c.id, nom: c.nom, nomAr: c.nomAr, wilaya: { code: w.code, nom: w.nom, nomAr: w.nomAr } });
+      afficher(liste);
+    } catch (e) { zoneResultats.replaceChildren(); erreur.replaceChildren(blocErreur(ctx, e, surCommune)); }
   };
   selWilaya.addEventListener('change', surWilaya);
   selCommune.addEventListener('change', surCommune);
   ctx.referentiel().then((ref) => {
     r = ref;
     for (const w of [...ref.wilayas.values()].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }))) selWilaya.append(h('option', { value: w.code }, texteWilaya(w)));
-  }).catch((e) => erreur.replaceChildren(ctx.blocErreur(e, ctx.router)));
+  }).catch((e) => erreur.replaceChildren(blocErreur(ctx, e, ctx.router)));
+
+  return {
+    majBoutons, erreur, zoneResultats,
+    champs: [
+      h('div', { class: 'champ' }, h('label', { for: 'pat-wilaya' }, t('accueil.wilaya')), selWilaya),
+      h('div', { class: 'champ' }, h('label', { for: 'pat-commune' }, t('pat.choix.commune')), selCommune),
+    ],
+  };
+}
+
+/** Officine avec sa clé publique, relue par l'identifiant de sa commune (officine.commune.id, rendu par le suivi comme par GET /officines). */
+async function officineAvecCle(ctx, o) {
+  const liste = await (await patient()).officines({ id: o.commune.id, nom: o.commune.nom, nomAr: o.commune.nomAr, wilaya: o.wilaya });
+  const trouvee = liste.find((x) => x.id === o.id);
+  if (!trouvee) throw new ErreurApi('officine_inconnue', 422);
+  return trouvee;
+}
+
+// ---- étape 3 : choix de 1 à 3 pharmacies, par ordre
+
+function etape3(ctx) {
+  const annonce = zoneAnnonce();
+  const zoneChoix = h('div');
+  const erreurEtape = h('div');
+
+  const estChoisie = (o) => envoi.choix.some((x) => x.id === o.id);
+  const selecteur = selecteurOfficines(ctx, {
+    libelle: () => t('pat.choix.ajouter'),
+    libelleAria: (o) => t('pat.choix.ajouter_nom', { nom: o.nom }),
+    desactive: (o) => estChoisie(o) || envoi.choix.length >= CHOIX_MAX,
+    surChoix: (o) => { envoi.choix.push(o); annonce.textContent = t('pat.choix.ajoutee', { nom: o.nom, n: envoi.choix.length }); dessinerChoix(); selecteur.majBoutons(); },
+    // une officine déjà choisie reprend la clé qu'on vient de lire (la clé d'une officine peut changer)
+    surListe: (liste) => { for (const o of liste) { const i = envoi.choix.findIndex((x) => x.id === o.id); if (i >= 0) envoi.choix[i] = o; } },
+  });
+  const deplacer = (i, sens) => {
+    const j = i + sens;
+    if (j < 0 || j >= envoi.choix.length) return;
+    [envoi.choix[i], envoi.choix[j]] = [envoi.choix[j], envoi.choix[i]];
+    annonce.textContent = t('pat.choix.deplacee', { nom: envoi.choix[j].nom, n: j + 1 });
+    dessinerChoix();
+    document.querySelectorAll('.pat-choisie')[j]?.querySelectorAll('button')[sens < 0 ? 0 : 1]?.focus();
+  };
+  function dessinerChoix() {
+    zoneChoix.replaceChildren(
+      h('h3', { id: 'pat-choisies-t' }, t('pat.choix.vos', { n: envoi.choix.length, max: CHOIX_MAX })),
+      envoi.choix.length === 0 ? h('p', { class: 'detail' }, t('pat.choix.aucune'))
+        : h('ol', { class: 'pat-choisies', 'aria-labelledby': 'pat-choisies-t' }, envoi.choix.map((o, i) => h('li', { class: 'pat-choisie' },
+          h('span', { class: 'pat-rang' }, t('pat.choix.rang', { n: i + 1 })),
+          h('div', { class: 'pat-choisie-texte' }, h('strong', { dir: 'auto' }, o.nom), h('span', { dir: 'auto' }, o.adresse), lieuOfficine(o)),
+          h('div', { class: 'pat-choisie-actions' },
+            bouton(t('pat.choix.monter'), () => deplacer(i, -1), 'btn', { 'aria-label': t('pat.choix.monter_nom', { nom: o.nom }), disabled: i === 0 }),
+            bouton(t('pat.choix.descendre'), () => deplacer(i, 1), 'btn', { 'aria-label': t('pat.choix.descendre_nom', { nom: o.nom }), disabled: i === envoi.choix.length - 1 }),
+            bouton(t('pat.choix.retirer'), () => { envoi.choix.splice(i, 1); annonce.textContent = t('pat.choix.retiree', { nom: o.nom }); dessinerChoix(); selecteur.majBoutons(); }, 'btn', { 'aria-label': t('pat.choix.retirer_nom', { nom: o.nom }) }))))),
+      h('p', { class: 'bandeau' }, t('pat.choix.confidentialite')));
+  }
   dessinerChoix();
 
   return h('section', { class: 'panneau', 'aria-labelledby': 'pat-choix-t' },
     h('h2', { id: 'pat-choix-t' }, t('pat.choix.titre')),
     h('p', { class: 'sous-titre' }, t('pat.choix.intro', { max: CHOIX_MAX })),
     zoneChoix,
-    h('div', { class: 'champ' }, h('label', { for: 'pat-wilaya' }, t('accueil.wilaya')), selWilaya),
-    h('div', { class: 'champ' }, h('label', { for: 'pat-commune' }, t('pat.choix.commune')), selCommune),
-    annonce, erreur, zoneResultats,
+    selecteur.champs,
+    annonce, selecteur.erreur, erreurEtape, selecteur.zoneResultats,
     barreNavigation(ctx, {
       retour: 2,
       suivant: () => {
-        if (envoi.choix.length === 0) { erreur.replaceChildren(h('p', { class: 'bandeau-erreur', role: 'alert' }, t('pat.choix.requise'))); return; }
+        if (envoi.choix.length === 0) { erreurEtape.replaceChildren(messageErreurBloc(t('pat.choix.requise'))); return; }
         allerA(ctx, 4);
       },
     }));
 }
 
 // ---- étape 4 : récapitulatif, consentement, chiffrement et envoi
+
+/** La clé d'une officine a changé (409 cle_obsolete) : on relit la clé de chaque officine choisie avant de proposer un nouvel envoi. */
+async function actualiserCles(ctx) {
+  const api = await patient();
+  for (let i = 0; i < envoi.choix.length; i++) {
+    const o = envoi.choix[i];
+    const liste = await api.officines({ id: o.commune.id, nom: o.commune.nom, nomAr: o.commune.nomAr, wilaya: o.wilaya });
+    const neuve = liste.find((x) => x.id === o.id);
+    if (!neuve) throw new ErreurApi('officine_inconnue', 422);
+    envoi.choix[i] = neuve;
+  }
+}
 
 function etape4(ctx) {
   const consent = h('input', { type: 'checkbox', id: 'pat-consent-ord', checked: envoi.consent, onchange: (ev) => { envoi.consent = ev.target.checked; } });
@@ -459,11 +601,11 @@ function etape4(ctx) {
 
   boutonEnvoyer.addEventListener('click', async () => {
     erreur.replaceChildren();
-    if (!consent.checked) { erreur.replaceChildren(h('p', { class: 'bandeau-erreur', role: 'alert' }, t('pat.rec.consentement_requis'))); consent.setAttribute('aria-invalid', 'true'); consent.focus(); return; }
+    if (!consent.checked) { erreur.replaceChildren(messageErreurBloc(t('pat.rec.consentement_requis'))); consent.setAttribute('aria-invalid', 'true'); consent.focus(); return; }
     bloquer(true);
+    let choix = [];
     try {
       const pages = envoi.pages.map((p) => ({ type: p.type, octets: p.octets }));
-      const choix = [];
       for (let i = 0; i < envoi.choix.length; i++) {
         etat.textContent = t('pat.rec.chiffrement', { n: i + 1, total: envoi.choix.length });
         choix.push({ officine: envoi.choix[i], enveloppe: await chiffrerEnveloppe(pages, envoi.choix[i]) });
@@ -473,15 +615,17 @@ function etape4(ctx) {
         choix, nbPages: pages.length,
         versions: [{ type: 'ordonnance', version: VERSIONS.ordonnance }, { type: 'avertissement_psychotrope', version: VERSIONS.avertissement_psychotrope }],
       }, (n, total) => { etat.textContent = t('pat.rec.envoi_n', { n, total }); });
-      for (const c of choix) c.enveloppe.fill(0);
       viderEnvoi();   // photos effacées du téléphone dès l'envoi réussi
       location.hash = '#/suivi/' + encodeURIComponent(id);
     } catch (e) {
       etat.textContent = '';
       const code = e instanceof ErreurApi ? e.code : (e?.code ?? 'erreur');
-      erreur.replaceChildren(h('p', { class: 'bandeau-erreur', role: 'alert' }, code === 'cle_officine_invalide' ? t('pat.rec.err.cle') : erreurTexte(e, ctx)));
+      if (code === 'cle_obsolete') {
+        try { await actualiserCles(ctx); erreur.replaceChildren(h('p', { class: 'bandeau-attention', role: 'alert' }, t('pat.rec.err.cle_actualisee'))); }
+        catch { erreur.replaceChildren(messageErreurBloc(t('pat.rec.err.cle_obsolete'))); }
+      } else erreur.replaceChildren(messageErreurBloc(code === 'cle_officine_invalide' ? t('pat.rec.err.cle') : erreurTexte(e, ctx)));
       bloquer(false);   // tout est gardé : le patient peut réessayer sans rien ressaisir
-    }
+    } finally { for (const c of choix) c.enveloppe.fill(0); }
   });
 
   return h('section', { class: 'panneau', 'aria-labelledby': 'pat-rec-t' },
@@ -499,18 +643,21 @@ function etape4(ctx) {
 
 // ---------------------------------------------------------------- suivi du dossier
 
-const TONS = { reserve: 'ouverte', retire: 'ouverte', refuse_illisible: 'fermee', refuse_motif: 'fermee', refuse_psychotrope: 'fermee', signale: 'fermee' };
+const TONS = { reserve: 'ouverte', reserve_partiel: 'ouverte', retire: 'ouverte', refuse_illisible: 'fermee', refuse_motif: 'fermee', refuse_psychotrope: 'fermee', signale: 'fermee' };
 const toneEtat = (etat) => TONS[etat] ?? 'inconnu';
 const etatBase = (etat) => (etat.startsWith('chez_choix_') ? 'chez_choix' : etat);
-const libelleEtat = (d) => { const base = etatBase(d.etat); return existe('pat.etat.' + base) ? t('pat.etat.' + base, { n: d.choixCourant }) : t('pat.etat.inconnu'); };
-const termine = (d) => !d.etat.startsWith('chez_choix_') && d.etat !== 'recu';
+const libelleEtat = (d) => { const base = etatBase(d.etat); return existe('pat.etat.' + base) ? t('pat.etat.' + base, { n: d.choixCourant ?? 1 }) : t('pat.etat.inconnu'); };
+/** Un dossier est « en cours » tant que le patient peut encore l'annuler (champ du service ; repli sur la liste des états du contrat). */
+const enCours = (d) => (typeof d.annulable === 'boolean' ? d.annulable : ANNULABLES.includes(d.etat));
+const termine = (d) => !ANNULABLES.includes(d.etat) && !['reserve', 'reserve_partiel'].includes(d.etat);
 
 function etatDuChoix(d, c) {
-  if (c.ordre < d.choixCourant) return 'pat.choix.passe';
-  if (c.ordre > d.choixCourant) return 'pat.choix.non_ouvert';
-  if (d.etat.startsWith('chez_choix_')) return 'pat.choix.courant';
-  if (d.etat === 'reserve' || d.etat === 'retire') return 'pat.choix.reserve';
-  if (d.etat === 'annule') return 'pat.choix.annule';
+  const courant = d.choixCourant ?? 1;
+  if (c.ordre < courant) return 'pat.choix.passe';
+  if (c.ordre > courant) return 'pat.choix.non_ouvert';
+  if (d.etat.startsWith('chez_choix_') || d.etat === 'recu') return 'pat.choix.courant';
+  if (['reserve', 'reserve_partiel', 'retire', 'juge_conforme', 'complement_en_proposition', 'complement_en_attente_patient', 'complement_en_confirmation'].includes(d.etat)) return 'pat.choix.reserve';
+  if (d.etat === 'annule' || d.etat === 'expire') return 'pat.choix.annule';
   return d.etat === 'sans_reponse' ? 'pat.choix.passe' : 'pat.choix.refuse';
 }
 
@@ -528,6 +675,7 @@ function carteDossier(d) {
   return h('li', null, h('article', { class: 'officine' },
     h('h2', null, h('a', { href: '#/suivi/' + encodeURIComponent(d.id) }, t('pat.suivi.du', { date: fmtDateHeure(d.creeLe) }))),
     h('span', { class: `statut statut-${toneEtat(d.etat)}` }, libelleEtat(d)),
+    d.etat === 'complement_en_attente_patient' ? h('p', { class: 'bandeau-attention', role: 'status' }, t('pat.suivi.action_proposition')) : null,
     d.officineCourante ? h('p', { dir: 'auto' }, d.officineCourante.nom) : null,
     h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/suivi/' + encodeURIComponent(d.id) }, t('pat.suivi.ouvrir')))));
 }
@@ -537,7 +685,7 @@ async function vueSuivi(ctx) {
   ctx.monter(t('pat.suivi.titre'), titre(t('pat.suivi.titre')), ctx.chargement());
   let liste; let c;
   try { const api = await patient(); [c, liste] = await Promise.all([api.moi(), api.ordonnances()]); }
-  catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.suivi.titre'), titre(t('pat.suivi.titre')), ctx.blocErreur(e, ctx.router)); return; }
+  catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.suivi.titre'), titre(t('pat.suivi.titre')), blocErreur(ctx, e, ctx.router)); return; }
   if (jeton !== ctx.jeton()) return;
   if (!c) { location.hash = '#/compte'; return; }
   ctx.monter(t('pat.suivi.titre'), titre(t('pat.suivi.titre')), bandeauSimulation(),
@@ -547,14 +695,84 @@ async function vueSuivi(ctx) {
   surveiller(ctx, jeton, async () => (await (await patient()).ordonnances()), liste);
 }
 
+/** Réservation chez une officine : rang 1 = code 1 (officine du jugement), rang 2 = code 2 (officine du complément, seulement après sa confirmation). */
 function blocReservation(r) {
   return h('article', { class: 'officine' },
-    h('h3', { dir: 'auto' }, r.officine.nom), h('p', { dir: 'auto' }, r.officine.adresse), h('p', { class: 'lieu' }, lieuOfficine(r.officine)),
+    h('h3', { dir: 'auto' }, t(r.rang === 2 ? 'pat.suivi.code2_titre' : 'pat.suivi.code1_titre')),
+    h('p', null, h('strong', { dir: 'auto' }, r.officine.nom)), h('p', { dir: 'auto' }, r.officine.adresse), h('p', { class: 'lieu' }, lieuOfficine(r.officine)),
     h('table', { class: 'horaires' }, h('tbody', null, r.lignes.map((l) => h('tr', null,
-      h('th', { scope: 'row', dir: 'auto' }, l.nom), h('td', null, h('bdi', { class: 'ltr' }, `× ${l.quantite}`)), h('td', null, h('bdi', { class: 'ltr' }, prix(l.prix * l.quantite))))))),
-    h('p', null, h('strong', null, t('pat.suivi.code')), ' ', h('bdi', { class: 'pat-code ltr' }, r.code)),
-    h('div', { class: 'pat-qr-cadre' }, qrCanvas(r.code, t('pat.suivi.qr_etiquette'))),   // TODO(W2) : contenu du QR de retrait à figer avec le lot du poste (retrait par code)
+      h('th', { scope: 'row', dir: 'auto' }, l.nom), h('td', null, h('bdi', { class: 'ltr' }, `× ${l.quantite}`)),
+      h('td', null, l.prix === null || l.prix === undefined ? '' : h('bdi', { class: 'ltr' }, prix(l.prix * l.quantite))))))),   // prix unitaire annoncé par l'officine × quantité
+    h('p', null, h('strong', null, t(r.rang === 2 ? 'pat.suivi.code2' : 'pat.suivi.code')), ' ', h('bdi', { class: 'pat-code ltr' }, r.code)),
+    // Le QR de retrait porte le code seul (8 caractères) : le champ de la caisse reconnaît « le code ou le QR » (plan § 7.1). À VÉRIFIER au lot E3 (retrait par code à la caisse).
+    h('div', { class: 'pat-qr-cadre' }, qrCanvas(r.code, t('pat.suivi.qr_etiquette'))),
     h('p', { class: 'detail' }, t('pat.suivi.limite', { date: fmtJourHeure(r.limiteLe) })));
+}
+
+/** Proposition d'officine pour le complément : accepter ou garder son choix (30 min) ; hors wilaya : accord explicite, à chaque dossier. */
+function blocProposition(ctx, d) {
+  const p = d.proposition;
+  const compteur = h('p', { class: 'pat-compteur', role: 'timer' });
+  const annonce = zoneAnnonce();
+  const accord = h('input', { type: 'checkbox', id: 'pat-accord-hors', 'aria-describedby': 'pat-accord-aide' });
+  const expire = Date.parse(p.expireLe) <= Date.now();
+  const boutons = [];
+  const repondre = async (accepte) => {
+    annonce.textContent = '';
+    accord.removeAttribute('aria-invalid');
+    if (accepte && p.horsWilaya && !accord.checked) {
+      annonce.replaceChildren(champErreur('pat-e-accord', t('pat.prop.accord_requis')));
+      accord.setAttribute('aria-invalid', 'true'); accord.focus();
+      return;
+    }
+    for (const b of boutons) b.disabled = true;
+    try {
+      await (await patient()).repondreProposition(d.id, { accepte, accordHorsWilaya: accepte && p.horsWilaya && accord.checked });
+      ctx.router();
+    } catch (e) {
+      annonce.textContent = erreurTexte(e, ctx);
+      if (e instanceof ErreurApi && ['etat_incompatible', 'deja_repondu', 'proposition_expiree'].includes(e.code)) setTimeout(() => { if (annonce.isConnected) ctx.router(); }, 2500);
+      else for (const b of boutons) b.disabled = false;
+    }
+  };
+  boutons.push(bouton(t('pat.prop.accepter'), () => repondre(true), 'btn btn-principal'), bouton(t('pat.prop.garder'), () => repondre(false)));
+  if (expire) { compteur.textContent = t('pat.delai_passe'); for (const b of boutons) b.disabled = true; }
+  else decompte(compteur, p.expireLe, 'pat.prop.reste', () => { for (const b of boutons) b.disabled = true; });
+  return h('section', { class: 'panneau', 'aria-labelledby': 'pat-prop-t' },
+    h('h2', { id: 'pat-prop-t' }, t('pat.prop.titre')),
+    h('p', null, t('pat.prop.intro')),
+    h('article', { class: 'officine' }, h('h3', { dir: 'auto' }, p.officine.nom), h('p', { dir: 'auto' }, p.officine.adresse), h('p', { class: 'lieu' }, lieuOfficine(p.officine))),
+    p.horsWilaya ? h('div', { class: 'bandeau-attention' },
+      h('p', null, t('pat.prop.hors_wilaya', { wilaya: texteWilaya(p.officine.wilaya) })),
+      h('label', { class: 'case', for: 'pat-accord-hors' }, accord, h('span', { id: 'pat-accord-aide' }, t('pat.prop.accord', { wilaya: texteWilaya(p.officine.wilaya) })))) : null,
+    h('p', { class: 'detail' }, t('pat.prop.garder_aide')),
+    compteur, annonce,
+    h('div', { class: 'actions' }, boutons));
+}
+
+/** Produits non réservés : « à voir au comptoir » ou « manquant partout » (avec la possibilité d'ajouter une pharmacie). */
+function blocManquants(d) {
+  if (!d.manquants || d.manquants.length === 0) return null;
+  const partout = d.manquants.some((m) => m.statut === 'manquant_partout');
+  const peutAjouter = partout && !termine(d) && (d.ajouts?.length ?? 0) < AJOUTS_MAX;
+  return h('section', { class: 'panneau', 'aria-labelledby': 'pat-manq-t' },
+    h('h2', { id: 'pat-manq-t' }, t('pat.manq.titre')),
+    h('ul', { class: 'liste-simple' }, d.manquants.map((m) => h('li', null,
+      h('span', { dir: 'auto' }, m.nom), ' ', h('bdi', { class: 'ltr' }, `× ${m.quantite}`), ' : ', h('strong', null, t(m.statut === 'manquant_partout' ? 'pat.manq.partout' : 'pat.manq.comptoir'))))),
+    h('p', { class: 'detail' }, t(partout ? 'pat.manq.partout_aide' : 'pat.manq.comptoir_aide')),
+    d.ajouts?.length > 0 ? h('div', null, h('p', null, h('strong', null, t('pat.manq.ajoutees'))), h('ul', { class: 'liste-simple' }, d.ajouts.map((a) => h('li', null, h('span', { dir: 'auto' }, a.nom), ' · ', lieuOfficine(a))))) : null,
+    peutAjouter ? h('div', { class: 'actions' }, h('a', { class: 'btn btn-principal', href: `#/suivi/${encodeURIComponent(d.id)}/ajouter` }, t('pat.manq.ajouter'))) : null,
+    partout && !termine(d) && !peutAjouter ? h('p', { class: 'detail' }, t('pat.manq.limite')) : null);
+}
+
+/** « Illisible » : renvoi d'une photo à la même pharmacie (2 renvois au plus), sinon « voir au comptoir ». */
+function blocIllisible(d) {
+  if (d.renvoyable) {
+    return h('div', { class: 'panneau' },
+      h('p', null, t('pat.renvoi.aide', { n: d.renvoisRestants })),
+      h('div', { class: 'actions' }, h('a', { class: 'btn btn-principal', href: `#/suivi/${encodeURIComponent(d.id)}/renvoyer` }, t('pat.renvoi.bouton'))));
+  }
+  return h('p', { class: 'bandeau-attention', role: 'status' }, t(d.renvoisRestants > 0 ? 'pat.renvoi.deja' : 'pat.renvoi.epuise'));
 }
 
 async function vueDossier(ctx, id) {
@@ -562,33 +780,133 @@ async function vueDossier(ctx, id) {
   ctx.monter(t('pat.suivi.titre'), titre(t('pat.suivi.titre')), ctx.chargement());
   let d; let c;
   try { const api = await patient(); [c, d] = await Promise.all([api.moi(), api.ordonnance(id)]); }
-  catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.suivi.titre'), titre(t('pat.suivi.titre')), ctx.blocErreur(e, ctx.router)); return; }
+  catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.suivi.titre'), titre(t('pat.suivi.titre')), blocErreur(ctx, e, ctx.router)); return; }
   if (jeton !== ctx.jeton()) return;
   if (!c) { location.hash = '#/compte'; return; }
   const message = zoneAnnonce();
   const confirmation = h('div', { class: 'actions', hidden: true });
   const annuler = async () => { try { await (await patient()).annuler(d.id); ctx.router(); } catch (e) { message.textContent = erreurTexte(e, ctx); } };
   const lieMotif = d.motif && MOTIFS.includes(d.motif) ? d.motif : null;
-  const annulable = !termine(d);
+  const base = etatBase(d.etat);
+  const reservations = (d.reservations ?? []).slice().sort((a, b) => a.rang - b.rang);
+  const complement = reservations.find((r) => r.rang === 2);
   ctx.monter(t('pat.suivi.titre'),
     titre(t('pat.suivi.du', { date: fmtDateHeure(d.creeLe) })),
     bandeauSimulation(),
     h('div', { class: 'panneau' },
       h('span', { class: `statut statut-${toneEtat(d.etat)}` }, libelleEtat(d)),
+      existe('pat.aide.' + base) ? h('p', { class: 'detail' }, t('pat.aide.' + base)) : null,
       lieMotif ? h('p', { class: 'bandeau-attention', role: 'status' }, t('pat.msg.refus.' + lieMotif)) : null,
-      d.etat === 'reserve' ? h('p', { class: 'bandeau', role: 'status' }, t('pat.suivi.reserve_aide')) : null),
+      d.etat === 'refuse_illisible' ? blocIllisible(d) : null,
+      d.etat === 'sans_reponse' ? h('div', null, h('p', { class: 'bandeau-attention', role: 'status' }, t('pat.sans_reponse.aide')),
+        c.etat === 'actif' ? h('div', { class: 'actions' }, h('a', { class: 'btn btn-principal', href: '#/ordonnance' }, t('pat.sans_reponse.renvoyer'))) : null) : null,
+      (d.etat === 'reserve' || d.etat === 'reserve_partiel') && reservations.length > 0 ? h('p', { class: 'bandeau', role: 'status' }, t('pat.suivi.reserve_aide')) : null,
+      complement ? h('p', { class: 'bandeau', role: 'status' }, t('pat.suivi.complement_confirme', { nom: complement.officine.nom })) : null),
+    d.etat === 'complement_en_attente_patient' && d.proposition && !d.proposition.repondue ? blocProposition(ctx, d) : null,
+    reservations.length > 0 ? h('section', { class: 'panneau', 'aria-labelledby': 'pat-res-t' }, h('h2', { id: 'pat-res-t' }, t('pat.suivi.reservations')), reservations.map(blocReservation)) : null,
+    blocManquants(d),
     h('section', { class: 'panneau', 'aria-labelledby': 'pat-chrono-t' },
       h('h2', { id: 'pat-chrono-t' }, t('pat.suivi.choix')),
-      h('ol', { class: 'pat-choisies' }, d.choix.map((ch) => h('li', { class: 'pat-choisie', 'aria-current': ch.ordre === d.choixCourant && !termine(d) ? 'step' : null },
+      h('ol', { class: 'pat-choisies' }, d.choix.map((ch) => h('li', { class: 'pat-choisie', 'aria-current': ch.ordre === (d.choixCourant ?? 1) && enCours(d) ? 'step' : null },
         h('span', { class: 'pat-rang' }, t('pat.choix.rang', { n: ch.ordre })),
         h('div', { class: 'pat-choisie-texte' }, h('strong', { dir: 'auto' }, ch.officine.nom), h('span', { dir: 'auto' }, ch.officine.adresse), lieuOfficine(ch.officine), h('span', { class: 'detail' }, t(etatDuChoix(d, ch)))))))),
-    d.reservations?.length > 0 ? h('section', { class: 'panneau', 'aria-labelledby': 'pat-res-t' }, h('h2', { id: 'pat-res-t' }, t('pat.suivi.reservations')), d.reservations.map(blocReservation)) : null,
-    annulable ? h('div', { class: 'panneau' },
+    d.annulable ? h('div', { class: 'panneau' },
       bouton(t('pat.suivi.annuler'), () => { confirmation.hidden = false; confirmation.querySelector('button')?.focus(); }),
       confirmation, h('p', { class: 'detail' }, t('pat.suivi.annuler_aide')), message) : null,
     h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/suivi' }, t('retour'))));
   confirmation.append(bouton(t('pat.suivi.annuler_oui'), annuler, 'btn btn-principal'), bouton(t('pat.annuler'), () => { confirmation.hidden = true; }));
-  if (!termine(d)) surveiller(ctx, jeton, async () => (await patient()).ordonnance(d.id), d);
+  if (!['retire', 'expire', 'annule', 'refuse_illisible', 'refuse_motif', 'refuse_psychotrope', 'signale', 'sans_reponse'].includes(d.etat)) surveiller(ctx, jeton, async () => (await patient()).ordonnance(d.id), d);
+}
+
+// ---------------------------------------------------------------- renvoi d'une photo après « illisible »
+
+async function vueRenvoi(ctx, id) {
+  const jeton = ctx.jeton();
+  ctx.monter(t('pat.renvoi.titre'), titre(t('pat.renvoi.titre')), ctx.chargement());
+  let d; let c;
+  try { const api = await patient(); [c, d] = await Promise.all([api.moi(), api.ordonnance(id)]); }
+  catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.renvoi.titre'), titre(t('pat.renvoi.titre')), blocErreur(ctx, e, ctx.router)); return; }
+  if (jeton !== ctx.jeton()) return;
+  if (!c) { location.hash = '#/compte'; return; }
+  if (c.etat !== 'actif' || !d.renvoyable) { location.hash = '#/suivi/' + encodeURIComponent(id); return; }
+  viderEnvoi();
+  const officine = (d.choix.find((x) => x.ordre === (d.choixCourant ?? 1)) ?? d.choix[0]).officine;
+  const consent = h('input', { type: 'checkbox', id: 'pat-consent-renvoi' });
+  const etat = zoneAnnonce();
+  const erreur = h('div');
+  const boutonEnvoyer = h('button', { type: 'button', class: 'btn btn-principal' }, t('pat.renvoi.envoyer'));
+  const bloquer = (v) => { boutonEnvoyer.disabled = v; consent.disabled = v; };
+
+  boutonEnvoyer.addEventListener('click', async () => {
+    erreur.replaceChildren();
+    consent.removeAttribute('aria-invalid');
+    if (envoi.pages.length === 0) { erreur.replaceChildren(messageErreurBloc(t('pat.photo.requise'))); return; }
+    if (!consent.checked) { erreur.replaceChildren(messageErreurBloc(t('pat.renvoi.consentement_requis'))); consent.setAttribute('aria-invalid', 'true'); consent.focus(); return; }
+    bloquer(true);
+    let enveloppe = null;
+    try {
+      etat.textContent = t('pat.rec.chiffrement', { n: 1, total: 1 });
+      const cible = await officineAvecCle(ctx, officine);
+      enveloppe = await chiffrerEnveloppe(envoi.pages.map((p) => ({ type: p.type, octets: p.octets })), cible);
+      etat.textContent = t('pat.rec.envoi');
+      const { id: nouveau } = await (await patient()).renvoyer(id, { officine: cible, enveloppe, nbPages: envoi.pages.length });
+      viderEnvoi();
+      location.hash = '#/suivi/' + encodeURIComponent(nouveau);
+    } catch (e) {
+      etat.textContent = '';
+      const code = e instanceof ErreurApi ? e.code : (e?.code ?? 'erreur');
+      erreur.replaceChildren(messageErreurBloc(code === 'cle_officine_invalide' ? t('pat.rec.err.cle') : erreurTexte(e, ctx)));
+      bloquer(false);   // les photos sont gardées : le patient peut réessayer sans les reprendre
+    } finally { enveloppe?.fill(0); }
+  });
+
+  ctx.monter(t('pat.renvoi.titre'), titre(t('pat.renvoi.titre')), bandeauSimulation(),
+    h('section', { class: 'panneau', 'aria-labelledby': 'pat-renvoi-t' },
+      h('h2', { id: 'pat-renvoi-t' }, t('pat.renvoi.pour')),
+      h('article', { class: 'officine' }, h('h3', { dir: 'auto' }, officine.nom), h('p', { dir: 'auto' }, officine.adresse), h('p', { class: 'lieu' }, lieuOfficine(officine))),
+      h('p', { class: 'bandeau' }, t('pat.renvoi.reste', { n: d.renvoisRestants })),
+      h('p', { class: 'detail' }, t('pat.renvoi.non_compte'))),
+    blocPhotos(ctx, null, 'pat.renvoi.photo'),
+    h('div', { class: 'panneau' },
+      h('label', { class: 'case', for: 'pat-consent-renvoi' }, consent, h('span', null, t('pat.renvoi.consentement'))),
+      etat, erreur,
+      h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/suivi/' + encodeURIComponent(id) }, t('pat.annuler')), boutonEnvoyer)));
+  focusTitre();
+}
+
+// ---------------------------------------------------------------- ajout d'une pharmacie après « manquant partout »
+
+async function vueAjout(ctx, id) {
+  const jeton = ctx.jeton();
+  ctx.monter(t('pat.manq.ajouter'), titre(t('pat.manq.ajouter')), ctx.chargement());
+  let d; let c;
+  try { const api = await patient(); [c, d] = await Promise.all([api.moi(), api.ordonnance(id)]); }
+  catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.manq.ajouter'), titre(t('pat.manq.ajouter')), blocErreur(ctx, e, ctx.router)); return; }
+  if (jeton !== ctx.jeton()) return;
+  if (!c) { location.hash = '#/compte'; return; }
+  if (c.etat !== 'actif' || termine(d) || !d.manquants.some((m) => m.statut === 'manquant_partout') || (d.ajouts?.length ?? 0) >= AJOUTS_MAX) { location.hash = '#/suivi/' + encodeURIComponent(id); return; }
+  const annonce = zoneAnnonce();
+  const exclues = new Set([...d.choix.map((x) => x.officine.id), ...(d.ajouts ?? []).map((a) => a.id)]);
+  let occupe = false;
+  const selecteur = selecteurOfficines(ctx, {
+    libelle: () => t('pat.manq.ajouter_bouton'),
+    libelleAria: (o) => t('pat.manq.ajouter_nom', { nom: o.nom }),
+    desactive: (o) => occupe || exclues.has(o.id),
+    surChoix: async (o) => {
+      occupe = true; selecteur.majBoutons();
+      annonce.textContent = '';
+      try { await (await patient()).ajouterOfficine(id, o.id); location.hash = '#/suivi/' + encodeURIComponent(id); }
+      catch (e) { annonce.textContent = erreurTexte(e, ctx); occupe = false; selecteur.majBoutons(); }
+    },
+  });
+  ctx.monter(t('pat.manq.ajouter'), titre(t('pat.manq.ajouter')), bandeauSimulation(),
+    h('section', { class: 'panneau', 'aria-labelledby': 'pat-ajout-t' },
+      h('h2', { id: 'pat-ajout-t' }, t('pat.manq.ajouter_titre')),
+      h('p', { class: 'sous-titre' }, t('pat.manq.ajouter_intro')),
+      h('p', { class: 'bandeau' }, t('pat.manq.ajouter_sans_photo')),
+      selecteur.champs, annonce, selecteur.erreur, selecteur.zoneResultats,
+      h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/suivi/' + encodeURIComponent(id) }, t('pat.annuler')))));
+  focusTitre();
 }
 
 // ---------------------------------------------------------------- écran de simulation (essais seulement, jamais en mode réel)
@@ -599,6 +917,7 @@ async function vueSimulation(ctx) {
   const e = sim.etat();
   const action = (libelle, f) => bouton(libelle, async () => { await f(); ctx.router(); });
   const reponse = (libelle, type) => action(libelle, () => sim.repondre(type));
+  const suite = (libelle, type) => action(libelle, () => sim.avancerComplement(type));
   const refus30 = e.refus.length;
   ctx.monter('Simulation',
     titre('Simulation du service patient'),
@@ -606,12 +925,19 @@ async function vueSimulation(ctx) {
     h('div', { class: 'panneau' },
       h('p', null, `Compte : ${e.compte ? `${e.compte.prenom} · ${e.compte.etat}` : 'aucun'} · refus comptés (30 j) : ${refus30} · dossiers : ${e.dossiers.length}`),
       e.dernierEnvoi ? h('p', { class: 'detail' }, `Dernier envoi ${e.dernierEnvoi.id} : ${e.dernierEnvoi.verifiees}/${e.dernierEnvoi.sur} enveloppes rouvertes avec la clé privée d'essai ; tailles ${e.dernierEnvoi.enveloppes.join(', ')} octets.`) : null,
-      h('div', { class: 'actions' }, action('Activer au comptoir', () => sim.activerAuComptoir()), action('Lever la suspension', () => sim.leverSuspension()), action('Tout réinitialiser', () => sim.reinitialiser()))),
+      h('div', { class: 'actions' }, action('Activer au comptoir', () => sim.activerAuComptoir()), action('Lever la suspension', () => sim.leverSuspension()), action('Produits retirés au comptoir', () => sim.retirer()), action('Tout réinitialiser', () => sim.reinitialiser()))),
     h('div', { class: 'panneau' },
       h('h2', null, 'Réponse du pharmacien du choix courant (dernier dossier en cours)'),
-      h('div', { class: 'actions' }, reponse('Conforme (code 1)', 'conforme'), reponse('Silence 30 min', 'silence')),
+      h('div', { class: 'actions' }, reponse('Conforme complet (code 1)', 'conforme'), reponse('Conforme partiel (code 1 + complément)', 'partiel'), reponse('Silence 30 min', 'silence')),
       h('div', { class: 'actions' }, reponse('Illisible (non compté)', 'illisible'), reponse('Expirée', 'expiree'), reponse('Incomplète', 'incomplete')),
-      h('div', { class: 'actions' }, reponse('Psychotrope ou sensible', 'psychotrope'), reponse('Falsification', 'falsification'))),
+      h('div', { class: 'actions' }, reponse('Psychotrope ou sensible', 'psychotrope_sensible'), reponse('Falsification', 'falsification'))),
+    h('div', { class: 'panneau' },
+      h('h2', null, 'Suite du complément (dernier dossier en cours)'),
+      h('div', { class: 'actions' }, suite('Proposer une officine', 'proposer'), suite('Proposer hors wilaya', 'proposer_hors_wilaya'), suite('Patient sans réponse (30 min)', 'delai_patient')),
+      h('div', { class: 'actions' }, suite('Complément confirmé (code 2)', 'confirme'), suite('Confirmé + à voir au comptoir', 'confirme_partiel'), suite('Manquant partout', 'manquant_partout'))),
+    h('div', { class: 'panneau' },
+      h('h2', null, 'Recours (éditeur)'),
+      h('div', { class: 'actions' }, action('Accepter le recours', () => sim.repondreRecours(true)), action('Refuser le recours', () => sim.repondreRecours(false)))),
     h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/compte' }, t('pat.compte.titre')), h('a', { class: 'btn', href: '#/suivi' }, t('pat.suivi.titre'))));
 }
 
@@ -619,13 +945,16 @@ async function vueSimulation(ctx) {
 
 /** Onglet ajouté à la navigation quand la fonction est active. */
 export const CHEMINS = ['/compte', '/ordonnance', '/suivi', '/simulation'];
-export const estRoutePatient = (chemin) => CHEMINS.includes(chemin) || /^\/suivi\/[A-Za-z0-9_-]{1,40}$/.test(chemin);
+const ID = '[A-Za-z0-9_-]{1,40}';
+export const estRoutePatient = (chemin) => CHEMINS.includes(chemin) || new RegExp(`^/suivi/${ID}(/renvoyer|/ajouter)?$`).test(chemin);
 
 /** Retourne vrai si la route est celle du patient et a été traitée. */
 export async function vue(chemin, ctx) {
+  const m = new RegExp(`^/suivi/(${ID})/(renvoyer|ajouter)$`).exec(chemin);
   if (chemin === '/compte') await vueCompte(ctx);
   else if (chemin === '/ordonnance') await vueOrdonnance(ctx);
   else if (chemin === '/suivi') await vueSuivi(ctx);
+  else if (m) await (m[2] === 'renvoyer' ? vueRenvoi : vueAjout)(ctx, decodeURIComponent(m[1]));
   else if (chemin.startsWith('/suivi/')) await vueDossier(ctx, decodeURIComponent(chemin.slice('/suivi/'.length)));
   else if (chemin === '/simulation' && PATIENT.simule) await vueSimulation(ctx);
   else return false;

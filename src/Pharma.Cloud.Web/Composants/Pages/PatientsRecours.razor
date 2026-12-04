@@ -1,0 +1,133 @@
+@page "/patients/recours"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Recours Qarib · écrans du central</PageTitle>
+
+@* Script central 091 (éditeur, lot C7) : recours déposés par les patients contre une suspension, un blocage ou une clôture (un seul recours par
+   décision), les ouverts d'abord par échéance (7 jours réglables), paginés et filtrés par état. L'éditeur ACCEPTE (la sanction est levée ; pour une
+   clôture, les refus comptés sont effacés) ou REJETTE, avec une réponse motivée rendue au patient dans l'application. Le texte du patient (500
+   caractères, sans ordonnance) n'est lu que par l'éditeur ; jamais de pseudonyme. Code de confirmation. Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Recours</h1>
+            <p class="sous-titre">Décision de l'éditeur dans le délai réglé : une réponse motivée est rendue au patient · un seul recours par décision.</p>
+        </div>
+        <div class="actions">
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <form method="get" action="patients/recours" class="filtres-liste panneau" role="search">
+        <fieldset class="vitrine-conditions">
+            <legend>État</legend>
+            <label class="case"><input type="radio" name="etat" value="" checked="@(EtatChoisi is null)" /> Tous</label>
+            @foreach (var (cle, libelle) in PatientsLibelles.EtatsRecours)
+            {
+                <label class="case"><input type="radio" name="etat" value="@cle" checked="@(EtatChoisi == cle)" /> @libelle</label>
+            }
+        </fieldset>
+        <button type="submit" class="btn btn-contour">Filtrer</button>
+    </form>
+    @if (Table.Lignes.Count == 0)
+    {
+        <EtatVide Contenu="@EtatsVides.AucunRecoursQarib(EtatChoisi is not null)" />
+    }
+    else
+    {
+        <div class="tableau-cadre">
+            <table class="tableau tableau-serre tableau-central">
+                <thead>
+                    <tr>
+                        <th scope="col">Recours et dépôt</th>
+                        <th scope="col">Échéance</th>
+                        <th scope="col">Sanction contestée</th>
+                        <th scope="col">Texte du patient</th>
+                        <th scope="col">État</th>
+                        <th scope="col">Réponse</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Table.Lignes)
+                    {
+                        var etat = Table.Valeur(l, "etat") as string;
+                        var enRetard = etat == "ouvert" && Table.Valeur(l, "echeance") is DateTime e && e < DateTime.UtcNow;
+                        <tr>
+                            <td><strong>n° @Table.Valeur(l, "recours_id")</strong><span class="detail ligne-2">@Rubriques.Afficher("depose_le", Table.Valeur(l, "depose_le"))</span></td>
+                            <td><span class="@(enRetard ? "pastille urgent" : null)" title="@(enRetard ? "Échéance dépassée" : null)">@Rubriques.Afficher("echeance", Table.Valeur(l, "echeance"))</span></td>
+                            <td>@PatientsLibelles.LibelleTypeSanction(Table.Valeur(l, "type_sanction") as string)</td>
+                            <td class="texte-coupe court" title="@Table.Valeur(l, "texte_patient")"><span class="coupe">@Table.Valeur(l, "texte_patient")</span></td>
+                            <td>
+                                <span class="pastille @PatientsLibelles.ClasseEtatRecours(etat)">@PatientsLibelles.LibelleEtatRecours(etat)</span>
+                                @if (etat == "ouvert" && Table.Valeur(l, "recours_id") is long id)
+                                {
+                                    <span class="ligne-2"><a class="btn btn-principal btn-ligne-tableau" href="@($"{Base}&page={PageCourante}&decider={id}&fenetre=decider")">Trancher</a></span>
+                                }
+                            </td>
+                            <td class="texte-coupe court" title="@($"{Rubriques.Afficher("decide_le", Table.Valeur(l, "decide_le"))} : {Table.Valeur(l, "reponse")}")"><span class="coupe">@(Table.Valeur(l, "reponse") ?? "—")</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@Base" />
+    @if (Choisi is { } c && FenetreFormulaire.Ouverte(Fenetre, "decider", Saisie, "patients-recours"))
+    {
+        <FenetreFormulaire Id="t-decider-recours" Titre="@($"Trancher le recours n° {c}")" Fermer="@SansFenetre" Erreur="@FenetreFormulaire.ErreurDe(Saisie, "patients-recours", Erreur)">
+            <form method="post" action="actions/patients/recours/decider" class="formulaire-action patients-decision">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <input type="hidden" name="recours" value="@c" />
+                <p class="detail patients-avertissement">Accepter : la sanction est levée (pour une clôture, les refus comptés sont effacés). Rejeter : la sanction reste. Dans les deux cas, votre réponse est lue par le patient.</p>
+                <div class="champ">
+                    <label for="decision-recours" class="requis">Décision</label>
+                    <select id="decision-recours" name="decision" required>
+                        <option value="accepte" selected="@Saisie.Choisi("patients-recours", "decision", "accepte")">Accepter le recours (sanction levée)</option>
+                        <option value="rejete" selected="@Saisie.Choisi("patients-recours", "decision", "rejete")">Rejeter le recours</option>
+                    </select>
+                </div>
+                <div class="champ champ-large">
+                    <label for="reponse-recours" class="requis">Réponse motivée au patient (3 à 500 caractères)</label>
+                    <ZoneTexte Id="reponse-recours" Nom="reponse" Min="3" Max="500" Requis="true" Valeur="@Saisie.Texte("patients-recours", "reponse")" />
+                </div>
+                <ChampCode Action="editeur" Id="code-recours" Formulaire="patients-recours" Libelle="Code reçu" Retour="@($"/{Base}&page={PageCourante}&decider={c}&fenetre=decider")" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Enregistrer la décision</button>
+                </div>
+            </form>
+        </FenetreFormulaire>
+    }
+</div>
+
+@code {
+    private const int Taille = 20;
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? Etat { get; set; }
+    [SupplyParameterFromQuery(Name = "decider")] private long? Decider { get; set; }
+    [SupplyParameterFromQuery(Name = "fenetre")] private string? Fenetre { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string? EtatChoisi => PatientsLibelles.EtatRecours(Etat);
+    private string Base => $"patients/recours?etat={EtatChoisi}";
+    private string SansFenetre => $"/{Base}&page={PageCourante}";
+
+    /// <summary>Recours à trancher choisi par l'adresse, à condition qu'il soit ouvert et dans la page affichée.</summary>
+    private long? Choisi =>
+        Decider is { } n && Table.Lignes.Any(l => Table.Valeur(l, "recours_id") is long g && g == n && Table.Valeur(l, "etat") as string == "ouvert") ? n : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is { } jeton)
+            Table = await Depot.PatientsRecoursAsync(jeton, EtatChoisi, PageCourante, Taille, Contexte.RequestAborted);
+    }
+}

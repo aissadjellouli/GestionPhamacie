@@ -89,13 +89,13 @@ public sealed class ClientQaribCentralAbsent : IClientQaribCentral
     public Task<byte[]> TelechargerEnveloppeAsync(string adresse, string dossierId, CancellationToken ct = default) => throw Absent();
     public Task AccuserReceptionAsync(string adresse, string dossierId, string empreinteHex, CancellationToken ct = default) => throw Absent();
     public Task EnvoyerJugementAsync(string adresse, JugementCentral jugement, CancellationToken ct = default) => throw Absent();
-    public Task SignalerAsync(string adresse, string dossierId, string motif, string? commentaire, CancellationToken ct = default) => throw Absent();
+    public Task SignalerAsync(string adresse, string dossierId, string motif, string? commentaire, long employeId, CancellationToken ct = default) => throw Absent();
     public Task<CharteQarib> CharteAsync(string adresse, string langue, CancellationToken ct = default) => throw Absent();
     public Task<PropositionCentrale> OfficinesProposablesAsync(string adresse, string dossierId, CancellationToken ct = default) => throw Absent();
     public Task<ResultatProposerCentral> ProposerAsync(string adresse, string dossierId, string officineId, long employeId, CancellationToken ct = default) => throw Absent();
     public Task<IReadOnlyList<ComplementCentral>> ComplementsAsync(string adresse, CancellationToken ct = default) => throw Absent();
     public Task<ResultatReponseCentral> RepondreComplementAsync(string adresse, long complementId, bool confirme, string? motif, IReadOnlyList<LigneReponseCentrale>? lignes,
         long employeId, CancellationToken ct = default) => throw Absent();
-    public Task<ActivationLueCentrale> LireActivationAsync(string adresse, string jeton, CancellationToken ct = default) => throw Absent();
+    public Task<ActivationLueCentrale> LireActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default) => throw Absent();
     public Task<ResultatActivationCentral> ConfirmerActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default) => throw Absent();
 }

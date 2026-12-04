@@ -849,6 +849,48 @@ public class EntretienOrdonnancesTests(FixtureBase fixture) : IClassFixture<Fixt
     }
 
     [FactBase]
+    public async Task Un_compte_inactif_depuis_2_ans_avec_des_dossiers_est_efface_et_annonce_au_central()
+    {
+        var ctx = Ctx();
+        var s = await ctx.ActifAsync();
+        var a = ctx.Officine();
+        var e1 = await ctx.EnvoyerAsync(s, a);
+        var e2 = await ctx.EnvoyerAsync(s, a);
+        var inacheve = await ctx.CreerEnvoiAsync(s, a);
+        var recent = await ctx.ActifAsync();
+        var e3 = await ctx.EnvoyerAsync(recent, a);
+        ctx.Horloge.Avancer(TimeSpan.FromDays(600));
+        await ctx.Depot.ProlongerSessionAsync(recent.SessionId, recent.CompteId, ctx.Horloge.Maintenant, ctx.Horloge.Maintenant.AddDays(30), default);   // connexion : compteur remis à zéro
+        ctx.Horloge.Avancer(TimeSpan.FromDays(131));   // 731 jours sans connexion pour le premier compte seulement
+        var r = await ctx.Entretien.ExecuterAsync(default);
+        Assert.True(r.ComptesInactifs >= 1);
+        // Le compte et ses dossiers sont effacés ici
+        Assert.Equal(0L, ctx.Fixture.Base!.Scalaire<long>("SELECT count(*) FROM compte WHERE id = @c", ("c", s.CompteId)));
+        Assert.Equal(0L, ctx.Fixture.Base.Scalaire<long>("SELECT count(*) FROM ordonnance WHERE compte_id = @c", ("c", s.CompteId)));
+        // Le central est prévenu comme pour une suppression demandée par le patient : pseudonyme et ordonnances connues du central, jamais l'envoi inachevé
+        var element = Assert.IsType<ElementCompteSupprimeV1>(Assert.Single(ctx.Sortants("compte_supprime"), x => x is ElementCompteSupprimeV1 c && c.Pseudonyme == s.Pseudonyme));
+        Assert.Equal(new[] { e1.Id, e2.Id }.Order(), element.OrdonnanceIds.Order());
+        Assert.DoesNotContain(inacheve.Id, element.OrdonnanceIds);
+        // Un compte récemment connecté n'est ni effacé ni annoncé
+        Assert.NotNull(await ctx.Depot.CompteParIdAsync(recent.CompteId, default));
+        Assert.DoesNotContain(ctx.Sortants("compte_supprime"), x => ((ElementCompteSupprimeV1)x).Pseudonyme == recent.Pseudonyme);
+        Assert.Equal(1L, ctx.Fixture.Base.Scalaire<long>("SELECT count(*) FROM ordonnance WHERE id = @o", ("o", e3.Id)));
+    }
+
+    [FactBase]
+    public async Task Un_compte_inactif_sans_dossier_n_annonce_rien_au_central()
+    {
+        var ctx = Ctx();
+        var vide = await ctx.ActifAsync();
+        var inacheve = await ctx.ActifAsync();
+        await ctx.CreerEnvoiAsync(inacheve, ctx.Officine());   // envoi inachevé seulement : jamais connu du central
+        ctx.Horloge.Avancer(TimeSpan.FromDays(731));
+        Assert.True((await ctx.Entretien.ExecuterAsync(default)).ComptesInactifs >= 2);
+        Assert.Equal(0L, ctx.Fixture.Base!.Scalaire<long>("SELECT count(*) FROM compte WHERE id IN (@a, @b)", ("a", vide.CompteId), ("b", inacheve.CompteId)));
+        Assert.DoesNotContain(ctx.Sortants("compte_supprime"), x => ((ElementCompteSupprimeV1)x).Pseudonyme == vide.Pseudonyme || ((ElementCompteSupprimeV1)x).Pseudonyme == inacheve.Pseudonyme);
+    }
+
+    [FactBase]
     public async Task Les_evenements_du_relais_de_plus_de_30_jours_sont_oublies()
     {
         var ctx = Ctx();

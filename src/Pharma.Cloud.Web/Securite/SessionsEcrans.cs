@@ -79,7 +79,10 @@ public static class ControleAcces
         "/actions/gardes/import/deposer", "/actions/gardes/import/publier", "/actions/gardes/import/rejeter",
         // Scripts centraux 080 et 083 : Tracodex Qarib (vitrine publique), écrans de l'éditeur seulement
         "/vitrine", "/vitrine/officines", "/vitrine/exclusions", "/vitrine/chartes", "/vitrine/feries", "/vitrine/envois", "/vitrine/cles", "/vitrine/seuils", "/vitrine/diffusion", "/vitrine/mentions", "/vitrine/affiche",
-        "/actions/vitrine/regler", "/actions/vitrine/seuils", "/actions/vitrine/diffusion", "/actions/vitrine/mentions", "/actions/vitrine/exclure", "/actions/vitrine/lever", "/actions/vitrine/ferie/ajouter", "/actions/vitrine/ferie/retirer"];
+        "/actions/vitrine/regler", "/actions/vitrine/seuils", "/actions/vitrine/diffusion", "/actions/vitrine/mentions", "/actions/vitrine/exclure", "/actions/vitrine/lever", "/actions/vitrine/ferie/ajouter", "/actions/vitrine/ferie/retirer",
+        // Scripts centraux 091 et 092 (lot C7) : Tracodex Qarib « ordonnance et réservation », écrans de l'éditeur seulement
+        "/patients", "/patients/delais", "/patients/charte", "/patients/signalements", "/patients/recours", "/patients/sanctions", "/patients/relais",
+        "/actions/patients/regler", "/actions/patients/delais", "/actions/patients/charte", "/actions/patients/signalements/decider", "/actions/patients/recours/decider"];
 
     /// <summary>Écran d'une officine pour l'éditeur : /officines/{uuid}, …/code-affiche, …/nouveau-code, …/revoquer-certificat, …/revoquer-serveur.</summary>
     public static bool EcranOfficineEditeur(string chemin)

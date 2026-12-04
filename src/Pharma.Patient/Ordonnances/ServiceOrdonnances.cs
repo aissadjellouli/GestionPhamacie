@@ -40,7 +40,7 @@ public sealed partial class ServiceOrdonnances(DepotPatient depot, DepotOrdonnan
         if (!int.TryParse(commune, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0)
             return Resultat<IReadOnlyList<OfficineListeDto>>.Echec(400, "parametres");
         var liste = await dep.OfficinesDeLaCommuneAsync(id, OfficinesMax, ct);
-        return Resultat<IReadOnlyList<OfficineListeDto>>.Ok(liste.Select(o => new OfficineListeDto(o.Id, o.Nom, o.Adresse, new CommuneDto(o.CommuneNom, o.CommuneNomAr),
+        return Resultat<IReadOnlyList<OfficineListeDto>>.Ok(liste.Select(o => new OfficineListeDto(o.Id, o.Nom, o.Adresse, new CommuneDto(o.CommuneNom, o.CommuneNomAr, o.CommuneId),
             new WilayaDto(o.WilayaCode, o.WilayaNom, o.WilayaNomAr), o.ClePublique)).ToList());
     }
 
@@ -52,7 +52,7 @@ public sealed partial class ServiceOrdonnances(DepotPatient depot, DepotOrdonnan
     }
 
     private static OfficineDto Vers(LigneOfficine o) =>
-        new(o.Id, o.Nom, o.Adresse, new CommuneDto(o.CommuneNom, o.CommuneNomAr), new WilayaDto(o.WilayaCode, o.WilayaNom, o.WilayaNomAr));
+        new(o.Id, o.Nom, o.Adresse, new CommuneDto(o.CommuneNom, o.CommuneNomAr, o.CommuneId), new WilayaDto(o.WilayaCode, o.WilayaNom, o.WilayaNomAr));
 
     private static OfficineDto Vers(string id, IReadOnlyDictionary<string, LigneOfficine> officines) =>
         officines.TryGetValue(id, out var o) ? Vers(o) : new OfficineDto(id, id, "", new CommuneDto("", null), new WilayaDto("", "", null));

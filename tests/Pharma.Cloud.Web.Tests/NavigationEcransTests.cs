@@ -32,6 +32,8 @@ public class NavigationEcransTests
     [InlineData("fautes-reseau", "reseaux")]
     [InlineData("noms-refuses", "reseaux")]
     [InlineData("vitrine/seuils", "vitrine")]
+    [InlineData("patients", "vitrine")]
+    [InlineData("patients/signalements", "vitrine")]
     [InlineData("mon-journal", "journal")]
     public void Domaine_actif_de_l_editeur(string chemin, string cle) => Assert.Equal(cle, Navigation.DomaineEditeur(chemin)?.Cle);
 
@@ -60,9 +62,10 @@ public class NavigationEcransTests
     {
         Assert.True(Navigation.MenuLateral(Navigation.DomaineEditeur("fautes-reseau"), "fautes-reseau"));
         Assert.True(Navigation.MenuLateral(Navigation.DomaineEditeur(""), ""));
-        // La fiche d'une officine porte son propre menu de rubriques ; Qarib et le journal n'ont qu'un écran
+        // La fiche d'une officine porte son propre menu de rubriques ; le journal n'a qu'un écran ; Tracodex Qarib (annuaire et « ordonnance et réservation », lot C7) a un menu
         Assert.False(Navigation.MenuLateral(Navigation.DomaineEditeur("officines/0c6f4d47-8c1d-4f68-9a52-0e2d3b9a1f10"), "officines/0c6f4d47-8c1d-4f68-9a52-0e2d3b9a1f10"));
-        Assert.False(Navigation.MenuLateral(Navigation.DomaineEditeur("vitrine"), "vitrine"));
+        Assert.True(Navigation.MenuLateral(Navigation.DomaineEditeur("vitrine"), "vitrine"));
+        Assert.False(Navigation.MenuLateral(Navigation.DomaineEditeur("vitrine/seuils"), "vitrine/seuils"));
         Assert.False(Navigation.MenuLateral(Navigation.DomaineEditeur("mon-journal"), "mon-journal"));
     }
 

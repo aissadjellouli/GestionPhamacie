@@ -7,7 +7,7 @@
     À utiliser pour le parcours E, étape 2 (serveur central). Ne sert jamais sur la base d'une officine.
     Init du central (2026-12-04) : database\init\cloud contient 01_roles_central.sql (rôles sans connexion), 02_schema_central.sql (base complète
     produite par scripts\dev\generer_init_central.ps1, équivalente aux scripts 001 au dernier : test InitCentralEquivalentScriptsTests) et
-    03_complements_central.sql (clé secrète des identifiants publics de Qarib tirée au sort, partitions du mois). Par défaut, une base neuve est
+    03_complements_central.sql (clé secrète des identifiants publics de Qarib tirée au sort, partitions du mois de lot_recu et des 8 jours du journal du réseau). Par défaut, une base neuve est
     créée par ces trois fichiers ; -ParScripts rejoue à la place les scripts numérotés un par un (même résultat, plus long). Refus si
     l'init n'annonce pas le dernier script présent (init en retard). Mise à jour d'un central existant : scripts numérotés, jamais l'init.
 

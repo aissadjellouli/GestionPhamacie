@@ -12,7 +12,7 @@ namespace Pharma.Api.Synchronisation;
 /// épinglée, jeton court (10 min) redemandé avant expiration. Initié par l'officine seulement (aucun port entrant). Aucune donnée
 /// personnelle dans les messages d'erreur rendus (codes et motifs du serveur central).
 /// </summary>
-public sealed class ClientServeurCentralHttp(ICertificatSync certificats, ILogger<ClientServeurCentralHttp> logger) : IClientServeurCentral, IClientChargementCentral,
+public sealed partial class ClientServeurCentralHttp(ICertificatSync certificats, ILogger<ClientServeurCentralHttp> logger) : IClientServeurCentral, IClientChargementCentral,
     Pharma.Application.Reseau.IClientReseau, IClientReferentiels, Pharma.Application.Reseau.IClientReseauZone, Pharma.Application.Gardes.IClientGardes, Pharma.Application.Reseau.IClientReseauPoste,
     Pharma.Application.Reseau.IClientReseauCascade, Pharma.Application.Vitrine.IClientVitrine
 {

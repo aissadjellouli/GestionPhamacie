@@ -1,0 +1,66 @@
+@page "/patients/delais"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Délais et seuils de Qarib · écrans du central</PageTitle>
+
+@* Script central 091 (éditeur, lot C7) : délais (pharmacien, proposition, confirmation, accord du patient) et seuils (refus comptés, clôture, blocages,
+   signalements infirmés, recours, renvois, conservation des photos et des dossiers, codes faux) de Tracodex Qarib « ordonnance et réservation ».
+   Les dix-neuf valeurs partent ensemble avec un code de confirmation ; les bornes sont contrôlées par la base AVANT le code. Un changement
+   s'applique aux prochains dossiers et aux prochains calculs. Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Délais et seuils</h1>
+            <p class="sous-titre">Dernier changement : @Rubriques.Afficher("modifie_le", Valeur("modifie_le")) · appliqués aux prochains dossiers et aux prochains calculs.</p>
+        </div>
+        <div class="actions">
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <section class="panneau" aria-labelledby="t-delais">
+        <h2 id="t-delais" class="visuellement-cache">Délais, refus, blocages et conservations</h2>
+        <form method="post" action="actions/patients/delais" class="formulaire-action patients-delais">
+            <AntiforgeryToken />
+            <SoumissionParDefaut />
+            @foreach (var r in PatientsLibelles.Delais)
+            {
+                <div class="champ">
+                    <label for="@($"d-{r.Cle}")" class="requis" title="@r.Detail">@r.Libelle</label>
+                    @* Bornes dans le champ (une ligne de moins par réglage : l'écran tient à 1 366 × 768) ; lues par le lecteur d'écran avec le champ *@
+                    <div class="champ-borne">
+                        <input id="@($"d-{r.Cle}")" name="@(PatientsLibelles.PrefixeChamp + r.Cle)" type="text" inputmode="@(r.Horaire ? "text" : "numeric")" maxlength="5" autocomplete="off" required
+                               pattern="@(r.Horaire ? "[0-9]{1,2}:[0-9]{2}" : "[0-9]{1,4}")" value="@Garde(r)" aria-describedby="@($"b-{r.Cle}")" />
+                        <span class="borne" id="@($"b-{r.Cle}")">@PatientsLibelles.Bornes(r)</span>
+                    </div>
+                </div>
+            }
+            <ChampCode Action="editeur" Id="code-delais" Formulaire="patients-delais" Libelle="Code reçu" Retour="@ActionsPatients.PageDelais" Saisie="@Saisie" />
+            <div class="actions">
+                <button type="submit" class="btn btn-principal">Enregistrer</button>
+            </div>
+        </form>
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Etat { get; set; } = TableEcran.Vide;
+
+    private object? Valeur(string colonne) => Etat.Lignes.Count > 0 ? Etat.Valeur(Etat.Lignes[0], colonne) : null;
+
+    // Saisie gardée après un refus : ce qui avait été tapé, sinon la valeur enregistrée
+    private string Garde(ReglagePatient r) => Saisie.Texte("patients-delais", PatientsLibelles.PrefixeChamp + r.Cle) ?? PatientsLibelles.Afficher(r, Valeur(r.Cle));
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is { } jeton)
+            Etat = await Depot.PatientsEtatAsync(jeton, Contexte.RequestAborted);
+    }
+}

@@ -649,6 +649,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{FACF3DDD
 		database\migration\cloud\090_ecrans_wilayas_nom.sql = database\migration\cloud\090_ecrans_wilayas_nom.sql
 		database\migration\cloud\091_patient_ordonnance_reservation.sql = database\migration\cloud\091_patient_ordonnance_reservation.sql
 		database\migration\cloud\092_patient_complement_retrait.sql = database\migration\cloud\092_patient_complement_retrait.sql
+		database\migration\cloud\093_patient_relais_postes_complements.sql = database\migration\cloud\093_patient_relais_postes_complements.sql
 		database\migration\cloud\README.md = database\migration\cloud\README.md
 	EndProjectSection
 EndProject
@@ -702,6 +703,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA
 		database\migration\cloud\retour\090_ecrans_wilayas_nom_retour.sql = database\migration\cloud\retour\090_ecrans_wilayas_nom_retour.sql
 		database\migration\cloud\retour\091_patient_ordonnance_reservation_retour.sql = database\migration\cloud\retour\091_patient_ordonnance_reservation_retour.sql
 		database\migration\cloud\retour\092_patient_complement_retrait_retour.sql = database\migration\cloud\retour\092_patient_complement_retrait_retour.sql
+		database\migration\cloud\retour\093_patient_relais_postes_complements_retour.sql = database\migration\cloud\retour\093_patient_relais_postes_complements_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D-E31E-4DDA-8C62-85440C5C48CA}"
@@ -797,6 +799,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D
 		database\migration\cloud\tests\090_ecrans_wilayas_nom_tests.sql = database\migration\cloud\tests\090_ecrans_wilayas_nom_tests.sql
 		database\migration\cloud\tests\091_patient_ordonnance_reservation_tests.sql = database\migration\cloud\tests\091_patient_ordonnance_reservation_tests.sql
 		database\migration\cloud\tests\092_patient_complement_retrait_tests.sql = database\migration\cloud\tests\092_patient_complement_retrait_tests.sql
+		database\migration\cloud\tests\093_patient_relais_postes_complements_tests.sql = database\migration\cloud\tests\093_patient_relais_postes_complements_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{D02A7C61-3075-4023-A76A-9799DC3665EC}"

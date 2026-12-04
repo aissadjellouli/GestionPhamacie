@@ -270,7 +270,7 @@ public sealed partial class ServiceRelais
         if (v.Reservations is null || v.Manquants is null || v.Reservations.Count > 3 || v.Manquants.Count > 50) return "vue_invalide";
         foreach (var r in v.Reservations)
         {
-            if (r is null || !IdOfficine().IsMatch(r.OfficineId ?? "") || r.Rang is < 1 or > 2 || !CodeReservation().IsMatch(r.Code ?? "") || r.Lignes is null || r.Lignes.Count is < 1 or > 50) return "vue_invalide";
+            if (r is null || !IdOfficine().IsMatch(r.OfficineId ?? "") || r.Rang is < 1 or > 2 || r.Code is null || (r.Code.Length > 0 && !CodeReservation().IsMatch(r.Code)) || r.Lignes is null || r.Lignes.Count is < 1 or > 50) return "vue_invalide";
             if (r.Lignes.Any(l => l is null || !Borne(l.Nom, 1, 200) || l.Quantite is < 1 or > 999 || l.Prix is < 0 or > 10_000_000)) return "vue_invalide";
         }
         if (v.Manquants.Any(m => m is null || !Borne(m.Nom, 1, 200) || m.Quantite is < 1 or > 999 || m.Statut is not ("a_voir_comptoir" or "manquant_partout"))) return "vue_invalide";
@@ -282,16 +282,36 @@ public sealed partial class ServiceRelais
     {
         if (ControlerVue(e.Vue) is { } invalide) return Refuse(e, invalide);
         var v = e.Vue;
-        var json = JsonSerializer.Serialize(new ContenuVue(v.Reservations, v.Manquants, v.Proposition), JsonRelais.Options);
         return await depot.TransactionAsync(async tx =>
         {
             var o = await dep.OrdonnanceAsync(v.OrdonnanceId, ct, tx, verrou: true);
             if (o is null || o.Statut == "en_envoi") return Refuse(e, "ordonnance_inconnue");
+            // Le code d'une réservation n'est remis qu'une fois par le central (il ne le garde qu'en HMAC) : un code vide veut dire « inchangé », repris de
+            // la vue déjà connue (même officine, même rang) ; sans code connu, la vue est refusée plutôt qu'affichée sans code.
+            if (v.Reservations.Any(r => r.Code.Length == 0))
+            {
+                var connues = Contenu(await dep.VueAsync(v.OrdonnanceId, ct, tx, verrou: true)).Reservations;
+                var completees = new List<ReservationVueV1>();
+                foreach (var r in v.Reservations)
+                {
+                    var code = r.Code.Length > 0 ? r.Code : connues.FirstOrDefault(c => c.OfficineId == r.OfficineId && c.Rang == r.Rang)?.Code;
+                    if (string.IsNullOrEmpty(code)) return Refuse(e, "code_manquant");
+                    completees.Add(r with { Code = code });
+                }
+                v = v with { Reservations = completees };
+            }
+            var json = JsonSerializer.Serialize(new ContenuVue(v.Reservations, v.Manquants, v.Proposition), JsonRelais.Options);
             if (!await dep.AppliquerVueAsync(tx, v, json, maintenant, ct)) return Ok(e, "version_ancienne");
             // Dossier terminé : plus aucune enveloppe ne doit rester ici (minimisation)
             if (EtatsDossierV1.Termine(v.Etat)) await dep.EffacerEnveloppesAsync(tx, v.OrdonnanceId, maintenant, ct);
             return Ok(e);
         }, ct);
+    }
+
+    private static ContenuVue Contenu(LigneVue? vue)
+    {
+        var c = vue is null ? null : JsonSerializer.Deserialize<ContenuVue>(vue.Contenu, JsonRelais.Options);
+        return new ContenuVue(c?.Reservations ?? [], c?.Manquants ?? [], c?.Proposition);
     }
 
     private async Task<ResultatEvenementV1> EffacementAsync(EvenementEffacementV1 e, DateTimeOffset maintenant, CancellationToken ct)

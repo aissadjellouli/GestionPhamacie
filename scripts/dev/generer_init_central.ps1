@@ -6,7 +6,7 @@
     Outil de développement (jamais en officine ni sur un serveur de production). À lancer après chaque nouveau script central.
       1. crée une base jetable « pharma_cloud_init_gen_… » sur le serveur PostgreSQL de développement ;
       2. y passe les scripts database\migration\cloud\NNN_*.sql dans l'ordre (comme 00_creer_base_centrale.ps1 -SansInit) ;
-      3. pg_dump --no-owner (structure, droits et données de référence), SANS les partitions mensuelles de lot_recu ni les clés secrètes vitrine_cle_id_public et patient_cle_code (propres
+      3. pg_dump --no-owner (structure, droits et données de référence), SANS les partitions mensuelles de lot_recu, les partitions journalières de reseau_consultation_detail ni les clés secrètes vitrine_cle_id_public et patient_cle_code (propres
          à chaque installation : 03_complements_central.sql) ;
       4. écrit 02_schema_central.sql (en-tête, garde « base déjà remplie », dump) puis supprime la base jetable.
     Le test InitCentralEquivalentScriptsTests (Pharma.Cloud.Tests) vérifie que l'init donne la même base que le rejeu des scripts.
@@ -66,7 +66,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Le script $($s.Name) a échoué." }
     }
     $dump = Join-Path ([IO.Path]::GetTempPath()) "$base.sql"
-    & $pgDump @commun --dbname=$base --no-owner --enable-row-security --exclude-table='public.lot_recu_[0-9]*' --exclude-table-data='public.vitrine_cle_id_public' --exclude-table-data='public.patient_cle_code' --file=$dump
+    & $pgDump @commun --dbname=$base --no-owner --enable-row-security --exclude-table='public.lot_recu_[0-9]*' --exclude-table='public.reseau_consultation_detail_j[0-9]*' --exclude-table-data='public.vitrine_cle_id_public' --exclude-table-data='public.patient_cle_code' --file=$dump
     if ($LASTEXITCODE -ne 0) { throw "pg_dump a échoué." }
 
     $entete = @"
@@ -81,7 +81,7 @@ try {
 -- Ordre (00_creer_base_centrale.ps1) : 01_roles_central.sql, 02_schema_central.sql, 03_complements_central.sql, avec le compte propriétaire.
 --
 -- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à $dernier,
--- partitions mensuelles de lot_recu, clés vitrine_cle_id_public et patient_cle_code exclues) ; à régénérer à chaque nouveau script central. Ne pas modifier à la main.
+-- partitions mensuelles de lot_recu et journalières de reseau_consultation_detail, clés vitrine_cle_id_public et patient_cle_code exclues) ; à régénérer à chaque nouveau script central. Ne pas modifier à la main.
 -- =====================================================================
 
 SELECT to_regclass('public.officine') IS NOT NULL AS schema_deja_present \gset

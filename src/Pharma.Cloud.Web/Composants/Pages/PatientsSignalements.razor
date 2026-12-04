@@ -1,0 +1,146 @@
+@page "/patients/signalements"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Signalements Qarib · écrans du central</PageTitle>
+
+@* Script central 091 (éditeur, lot C7) : signalements d'ordonnances faits par un pharmacien (motif et commentaire, jamais le pseudonyme du patient ni un
+   produit), les ouverts d'abord, paginés et filtrés par état. Un signalement suspend aussitôt le compte du patient partout ; l'éditeur le CONFIRME
+   (blocage du compte et du numéro pour la durée réglée, recours possible) ou l'INFIRME (compte rétabli, signalement compté contre l'officine ; alerte
+   dès le seuil d'infirmés sur la période réglée). Code de confirmation. Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Signalements</h1>
+            <p class="sous-titre">Décision de l'éditeur : confirmer (blocage du compte) ou infirmer (compté contre l'officine) · le commentaire du pharmacien se lit ici, sans donnée de santé.</p>
+        </div>
+        <div class="actions">
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <form method="get" action="patients/signalements" class="filtres-liste panneau" role="search">
+        <fieldset class="vitrine-conditions">
+            <legend>État</legend>
+            <label class="case"><input type="radio" name="etat" value="" checked="@(EtatChoisi is null)" /> Tous</label>
+            @foreach (var (cle, libelle) in PatientsLibelles.EtatsSignalement)
+            {
+                <label class="case"><input type="radio" name="etat" value="@cle" checked="@(EtatChoisi == cle)" /> @libelle</label>
+            }
+        </fieldset>
+        <button type="submit" class="btn btn-contour">Filtrer</button>
+    </form>
+    @if (Table.Lignes.Count == 0)
+    {
+        <EtatVide Contenu="@EtatsVides.AucunSignalementQarib(EtatChoisi is not null)" />
+    }
+    else
+    {
+        <div class="tableau-cadre">
+            <table class="tableau tableau-serre tableau-central">
+                <thead>
+                    <tr>
+                        <th scope="col">Signalement</th>
+                        <th scope="col">Officine et wilaya</th>
+                        <th scope="col">Motif et commentaire du pharmacien</th>
+                        <th scope="col">État</th>
+                        <th scope="col">Décision</th>
+                        <th scope="col" title="Signalements infirmés de l'officine sur la période réglée">Infirmés</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Table.Lignes)
+                    {
+                        var etat = Table.Valeur(l, "etat") as string;
+                        var infirmes = Table.Valeur(l, "signalements_infirmes") as long? ?? 0;
+                        var motif = PatientsLibelles.LibelleMotifSignalement(Table.Valeur(l, "motif_signalement") as string);
+                        <tr>
+                            <td><strong>n° @Table.Valeur(l, "signalement_id")</strong><span class="detail ligne-2">@Rubriques.Afficher("signale_le", Table.Valeur(l, "signale_le"))</span></td>
+                            <td>@Table.Valeur(l, "officine_nom")<span class="detail ligne-2">@PatientsLibelles.Wilaya(Table.Valeur(l, "wilaya_code"), Table.Valeur(l, "wilaya_nom"))</span></td>
+                            <td class="texte-coupe" title="@($"{motif} : {Table.Valeur(l, "commentaire_pharmacien")}")"><strong class="coupe">@motif</strong><span class="coupe">@Table.Valeur(l, "commentaire_pharmacien")</span></td>
+                            <td>
+                                <span class="pastille @PatientsLibelles.ClasseEtatSignalement(etat)">@PatientsLibelles.LibelleEtatSignalement(etat)</span>
+                                @if (etat == "ouvert" && Table.Valeur(l, "signalement_id") is long id)
+                                {
+                                    <span class="ligne-2"><a class="btn btn-principal btn-ligne-tableau" href="@($"{Base}&page={PageCourante}&decider={id}&fenetre=decider")">Décider</a></span>
+                                }
+                            </td>
+                            <td class="texte-coupe court" title="@($"{Rubriques.Afficher("decision_le", Table.Valeur(l, "decision_le"))} : {Table.Valeur(l, "decision_texte")}")"><span class="coupe">@(Table.Valeur(l, "decision_texte") ?? "—")</span></td>
+                            <td class="nombre"><span class="@(infirmes >= Seuil && Seuil > 0 ? "pastille urgent" : null)" title="@(infirmes >= Seuil && Seuil > 0 ? "Seuil d'alerte atteint : prendre contact avec le titulaire" : null)">@infirmes</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@Base" />
+    @if (Choisi is { } c && FenetreFormulaire.Ouverte(Fenetre, "decider", Saisie, "patients-signalement"))
+    {
+        <FenetreFormulaire Id="t-decider-signalement" Titre="@($"Décider le signalement n° {c.Id} · {c.Officine}")" Fermer="@SansFenetre"
+                           Erreur="@FenetreFormulaire.ErreurDe(Saisie, "patients-signalement", Erreur)">
+            <form method="post" action="actions/patients/signalements/decider" class="formulaire-action patients-decision">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <input type="hidden" name="signalement" value="@c.Id" />
+                <p class="detail patients-avertissement">Confirmer : le compte et le numéro du patient sont bloqués pour @Duree(BlocageJours), recours possible dans @RecoursJours jours. Infirmer : compte rétabli, signalement compté contre l'officine. Ne recopiez jamais l'ordonnance dans votre texte.</p>
+                <div class="champ">
+                    <label for="decision-signalement" class="requis">Décision</label>
+                    <select id="decision-signalement" name="decision" required>
+                        <option value="confirme" selected="@Saisie.Choisi("patients-signalement", "decision", "confirme")">Confirmer (blocage du compte)</option>
+                        <option value="infirme" selected="@Saisie.Choisi("patients-signalement", "decision", "infirme")">Infirmer (compte rétabli)</option>
+                    </select>
+                </div>
+                <div class="champ champ-large">
+                    <label for="texte-signalement" class="requis">Motif de la décision (3 à 500 caractères)</label>
+                    <ZoneTexte Id="texte-signalement" Nom="texte" Min="3" Max="500" Requis="true" Valeur="@Saisie.Texte("patients-signalement", "texte")" />
+                </div>
+                <ChampCode Action="editeur" Id="code-signalement" Formulaire="patients-signalement" Libelle="Code reçu" Retour="@($"/{Base}&page={PageCourante}&decider={c.Id}&fenetre=decider")" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Enregistrer la décision</button>
+                </div>
+            </form>
+        </FenetreFormulaire>
+    }
+</div>
+
+@code {
+    private const int Taille = 20;
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? Etat { get; set; }
+    [SupplyParameterFromQuery(Name = "decider")] private long? Decider { get; set; }
+    [SupplyParameterFromQuery(Name = "fenetre")] private string? Fenetre { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Reglage { get; set; } = TableEcran.Vide;
+
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string? EtatChoisi => PatientsLibelles.EtatSignalement(Etat);
+    private string Base => $"patients/signalements?etat={EtatChoisi}";
+    private string SansFenetre => $"/{Base}&page={PageCourante}";
+
+    private int Reg(string colonne) => Reglage.Lignes.Count > 0 && Reglage.Valeur(Reglage.Lignes[0], colonne) is int n ? n : 0;
+    private int Seuil => Reg("infirmes_seuil");
+    private int BlocageJours => Reg("blocage_signalement_jours");
+    private int RecoursJours => Reg("recours_jours");
+
+    private static string Duree(int jours) => PatientsLibelles.Duree(jours);
+
+    /// <summary>Signalement à décider choisi par l'adresse, à condition qu'il soit ouvert et dans la page affichée.</summary>
+    private (long Id, string Officine)? Choisi =>
+        Decider is { } n ? Table.Lignes.Where(l => Table.Valeur(l, "signalement_id") is long g && g == n && Table.Valeur(l, "etat") as string == "ouvert")
+            .Select(l => ((long, string)?)(n, Table.Valeur(l, "officine_nom") as string ?? "officine")).FirstOrDefault() : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Table = await Depot.PatientsSignalementsAsync(jeton, EtatChoisi, PageCourante, Taille, ct);
+        Reglage = await Depot.PatientsEtatAsync(jeton, ct);
+    }
+}
