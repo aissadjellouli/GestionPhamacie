@@ -16,33 +16,51 @@
    au serveur, poste et vendeur connecté, date et heure (version dans l'infobulle). Ponctuelles, au centre, seulement s'il y a une
    information : pastilles (PastillesBarre) ; un clic ouvre l'écran correspondant pour qui y a droit. Avant la connexion : fixes seulement
    (et l'imprimante de tickets en échec). *@
-@if (Bascule.Situation != SituationBascule.Normale && Bascule.Message is { } messageBascule)
+@if (Bloque)
+{
+    @* Fenêtre de bascule (2026-12-03, retour du relecteur ; décision du titulaire : sans serveur joignable, TOUT est bloqué) : bascule en cours,
+       désaccord des serveurs, poste isolé ou serveur injoignable. Impossible à fermer (ni Échap ni clic dehors) ; compte à rebours de 5 min
+       (délai du renvoi d'un encaissement suspendu) ; à zéro, elle reste et demande d'appeler le responsable ; fermée seule quand un serveur répond. *@
+    var restant = BlocageServeur.Restant(debutBlocage ?? maintenant, maintenant);
+    <div class="voile voile-bascule" data-zone="fenetre-bascule">
+        <div class="panneau fenetre-bascule" role="alertdialog" aria-modal="true" aria-labelledby="titre-bascule" aria-describedby="message-bascule">
+            <h2 id="titre-bascule">@BlocageServeur.Titre(Bascule.Situation)</h2>
+            <div class="decompte-bascule @(restant == TimeSpan.Zero ? "depasse" : null)" role="timer" aria-label="Temps restant : @BlocageServeur.Texte(restant)">
+                <svg viewBox="0 0 120 120" aria-hidden="true">
+                    <circle class="fond" cx="60" cy="60" r="52" />
+                    <circle class="reste" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="100" stroke-dashoffset="@((100 * (1 - BlocageServeur.Part(restant))).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))" />
+                </svg>
+                <span class="temps">@BlocageServeur.Texte(restant)</span>
+            </div>
+            <p id="message-bascule">
+                @if (Bascule.Situation != SituationBascule.Normale && Bascule.Message is { } messageVigie) { @messageVigie }
+                else if (LiaisonServeur.MessagePrincipal(Api.Liaison) is { } refus) { @refus }
+                else { <text>Aucun serveur ne répond pour le moment.</text> }
+            </p>
+            <p class="detail">Le poste est bloqué jusqu’au retour d’un serveur. La vente en cours est gardée : ne fermez pas le logiciel.</p>
+            @if (restant == TimeSpan.Zero)
+            {
+                <p class="erreur" role="alert" data-champ="bascule_depassee">Bascule plus longue que prévu : appelez le responsable (procédure « 2e serveur » ou « PC serveur en panne »).</p>
+            }
+            @if (refusSecours is not null) { <p class="erreur" data-champ="refus_secours" role="alert">@refusSecours</p> }
+            @if (LiaisonServeur.MessageSecours(etatSecours) is { } messageSecours) { <p class="erreur" data-champ="message_secours">@messageSecours</p> }
+            <div class="actions">
+                @if (Bascule.Situation == SituationBascule.Normale && Reglages.Actuelles.AdresseApiSecours is { Length: > 0 } secours && !basculeFaite)
+                {
+                    <button type="button" class="btn" disabled="@verificationSecours" @onclick="BasculerPosteAsync">Basculer sur le 2e serveur (@secours) sur ce poste</button>
+                }
+                <button type="button" class="btn btn-principal" disabled="@(serveurJoignable is null)" @onclick="VerifierServeurAsync">Vérifier maintenant</button>
+            </div>
+        </div>
+    </div>
+}
+else if (Bascule.Situation != SituationBascule.Normale && Bascule.Message is { } messageBascule)
 {
     @* Vigie du poste (lot V2-6) : attente, relais, indécis, isolé (ventes suspendues), bascule faite. Classe de la charte « bandeau-attention » ;
        isolé et indécis : alerte (lue tout de suite), les autres : état. Un seul bandeau à la fois (prioritaire sur « Serveur injoignable »). *@
     <div class="bandeau-attention" role="@(Bascule.Situation is SituationBascule.Isole or SituationBascule.Indecis ? "alert" : "status")" data-zone="bascule-@Bascule.Situation.ToString().ToLowerInvariant()"
          style="position: fixed; left: 0; right: 0; bottom: 32px; z-index: 50; margin: 0">
         @messageBascule
-    </div>
-}
-else if (InjoignableTropLongtemps)
-{
-    @* Serveur injoignable plus de N secondes (poste.json, DelaiServeurInjoignableSecondes) : consigne claire (2026-11-16) *@
-    <div class="bandeau-attention" role="alert" style="position: fixed; left: 0; right: 0; bottom: 32px; z-index: 50; margin: 0">
-        @if (LiaisonServeur.MessagePrincipal(Api.Liaison) is { } refus)
-        {
-            @refus
-        }
-        else
-        {
-            <text>Serveur injoignable : vérifiez le PC serveur ou basculez sur le 2e serveur (procédure « 2e serveur » ou « PC serveur en panne »).</text>
-        }
-        @if (Reglages.Actuelles.AdresseApiSecours is { Length: > 0 } secours && !basculeFaite)
-        {
-            <button type="button" class="btn" style="margin-left: 8px" disabled="@verificationSecours" @onclick="BasculerPosteAsync">Basculer sur le 2e serveur (@secours) sur ce poste</button>
-        }
-        @if (refusSecours is not null) { <strong data-champ="refus_secours" role="alert" style="display: block; margin-top: 6px">@refusSecours</strong> }
-        @if (LiaisonServeur.MessageSecours(etatSecours) is { } messageSecours) { <strong data-champ="message_secours" style="display: block; margin-top: 6px">@messageSecours</strong> }
     </div>
 }
 else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
@@ -139,8 +157,42 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
     private bool? serveurJoignable;
     private DateTime? injoignableDepuis;
     private bool basculeFaite;
-    private bool InjoignableTropLongtemps => injoignableDepuis is { } d
-        && DateTime.Now - d >= TimeSpan.FromSeconds(Reglages.Actuelles.DelaiServeurInjoignableSecondes ?? ReglagesPoste.DelaiInjoignableParDefaut);
+
+    // Fenêtre de bascule (2026-12-03) : bloquée dès qu'aucun serveur ne répond ; « Vérifier maintenant » (état inconnu le temps de la
+    // vérification) ne la ferme pas : seul un serveur qui répond la ferme
+    private bool Bloque;
+    private DateTime? debutBlocage;
+    private PeriodicTimer? minuterieBlocage;
+
+    private void SuivreBlocage()
+    {
+        Bloque = BlocageServeur.Bloque(Bascule.Situation,
+            BlocageServeur.JoignabiliteRetenue(injoignableDepuis, DateTime.Now, Reglages.Actuelles.DelaiServeurInjoignableSecondes));
+        // Serveur muet mais délai pas encore écoulé : revérifié toutes les 5 s, la fenêtre s'ouvre à l'heure (pas au tour de 15 s suivant)
+        if (minuterieBlocage is null && (Bloque || injoignableDepuis is not null)) _ = DecompterAsync();
+        if (!Bloque) { debutBlocage = null; return; }
+        // Compte à rebours depuis la première vérification en échec (même départ que le renvoi d'un encaissement suspendu)
+        debutBlocage ??= injoignableDepuis is { } d && Bascule.Situation == SituationBascule.Normale ? d : DateTime.Now;
+    }
+
+    // Pendant le blocage (ou serveur muet avant le délai) : cercle redessiné chaque seconde, serveur revérifié toutes les 5 s ; s'arrête au retour du serveur
+    private async Task DecompterAsync()
+    {
+        minuterieBlocage = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var secondes = 0;
+        try
+        {
+            while ((Bloque || injoignableDepuis is not null) && await minuterieBlocage.WaitForNextTickAsync())
+                await InvokeAsync(async () =>
+                {
+                    maintenant = DateTime.Now;
+                    if (++secondes % 5 == 0) await ActualiserAsync(complet: false);
+                    StateHasChanged();
+                });
+        }
+        catch (ObjectDisposedException) { }
+        finally { minuterieBlocage?.Dispose(); minuterieBlocage = null; }
+    }
 
     private bool verificationSecours;
     private EtatLiaison etatSecours = EtatLiaison.Joignable;
@@ -189,6 +241,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
 
     private void Recalculer()
     {
+        SuivreBlocage();
         var connecte = Session.EstConnecte;
         affichage = PastillesBarre.Calculer(new EtatBarre(serveurJoignable == true && connecte, maintenant, Session.A,
             connecte ? etat : null, connecte ? liaisons : null, connecte ? compteurs : null, connecte ? secondesAvantDeconnexion : null,
@@ -317,6 +370,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
         IdentiteDuPoste.Changee -= SurIdentite;
         Ecoute.Signal -= SurSignal;
         minuterie?.Dispose();
+        minuterieBlocage?.Dispose();
     }
 
     /// <summary>

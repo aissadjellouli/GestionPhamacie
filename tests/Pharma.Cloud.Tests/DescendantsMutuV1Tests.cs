@@ -161,7 +161,17 @@ public class DescendantsMutuV1Tests
             }
         }
 
-        public static BaseCentraleJetable? Creer()
+        public static BaseCentraleJetable? Creer() =>
+            Creer(Directory.GetFiles(Path.Combine(Depot.Racine(), "database", "cloud"), "0*.sql").Order(StringComparer.Ordinal));
+
+        /// <summary>Base centrale neuve créée par l'init (database/cloud/init : rôles, schéma, compléments), comme creer_base_centrale.ps1.</summary>
+        public static BaseCentraleJetable? CreerParInit()
+        {
+            var init = Path.Combine(Depot.Racine(), "database", "cloud", "init");
+            return Creer(new[] { "roles_central.sql", "schema_central.sql", "complements_central.sql" }.Select(f => Path.Combine(init, f)));
+        }
+
+        private static BaseCentraleJetable? Creer(IEnumerable<string> scripts)
         {
             var psql = Outil("psql.exe");
             if (psql is null) return null;
@@ -180,7 +190,7 @@ public class DescendantsMutuV1Tests
             var base_ = new BaseCentraleJetable(administration, nom, new NpgsqlConnectionStringBuilder(modele.ConnectionString) { Database = nom }.ConnectionString, psql, modele);
             try
             {
-                foreach (var script in Directory.GetFiles(Path.Combine(racine, "database", "cloud"), "0*.sql").Order(StringComparer.Ordinal))
+                foreach (var script in scripts)
                     Psql(psql, modele, nom, script);
             }
             catch

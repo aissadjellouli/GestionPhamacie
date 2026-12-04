@@ -136,7 +136,8 @@ public sealed record ApercuVente(
     IReadOnlyList<string>? ProduitsBloques = null, bool SurOrdonnance = false, IReadOnlyList<SituationLotVente>? Situations = null,
     decimal MontantDon = 0, decimal ReductionsAuto = 0, IReadOnlyList<ReductionLigne>? Reductions = null,
     IReadOnlyList<EcartChifaLigne>? EcartsChifa = null, decimal EcartChifaPatient = 0, decimal SeuilEcartChifa = 0,
-    MajorationChifaApercu? MajorationChifa = null, int Vignettes = 0, IReadOnlyList<PartLigneVente>? PartsLignes = null);
+    MajorationChifaApercu? MajorationChifa = null, int Vignettes = 0, IReadOnlyList<PartLigneVente>? PartsLignes = null,
+    IReadOnlyList<bool>? SousRegistreLignes = null);
 
 /// <summary>EcartChifaPatient : écart Chifa payé par le patient (notre prix au-dessus du prix Chifa), compris dans PartPatient.</summary>
 public sealed record VenteEncaissee(
@@ -246,7 +247,9 @@ public sealed class Encaisser(
             // Vignettes à coller (lot A, 2026-12-01) : boîtes des lignes remboursées ; le poste l'affiche pour une vente CNAS ou CASNOS
             vente.NombreVignettes,
             // Part de chaque ligne en tiers payant (2026-12-01) : organisme, patient, majoration Chifa ; sommes = totaux
-            vente.Type == TypeVente.TiersPayant ? vente.PartsParLigne() : null);
+            vente.Type == TypeVente.TiersPayant ? vente.PartsParLigne() : null,
+            // Produit sous registre (psychotrope ou stupéfiant) par ligne, même ordre : fond rouge léger de la ligne à la caisse (2026-12-03)
+            vente.Lignes.Select(l => l.ProduitId is { } pid && produits.TryGetValue(pid, out var p) && p.EstSousRegistre).ToList());
     }
 
     /// <summary>Majoration et FAE Chifa calculés (vente Chifa CNAS ou CASNOS), sinon null.</summary>

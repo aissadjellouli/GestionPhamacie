@@ -146,4 +146,11 @@ public sealed class ReseauSql(NpgsqlDataSource db) : IReseauDepot
         cmd.Parameters.AddWithValue(code);
         return (bool)(await cmd.ExecuteScalarAsync(ct))!;
     }
+
+    public async Task<string?> NomWilayaAsync(string code, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT nom FROM wilaya WHERE code = $1");
+        cmd.Parameters.AddWithValue(code);
+        return await cmd.ExecuteScalarAsync(ct) as string;
+    }
 }

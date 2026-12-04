@@ -1465,8 +1465,8 @@ officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.*
   ```powershell
   .\scripts\mep\creer_base_centrale.ps1 -Base <base centrale> -Proprietaire <propriétaire>
   ```
-  - `-WhatIf` pour voir le plan ; `-Hote <hôte>` si distant. Le compte `<propriétaire>` doit exister (E-03). Passe tous les scripts numérotés
-    de `database\cloud` dans l'ordre, de `001` au dernier (`044` à ce jour ; écart n° 5 : corrigé) ; `001` crée `pharma_cloud_api` sans connexion ; `029` crée
+  - `-WhatIf` pour voir le plan ; `-Hote <hôte>` si distant. Le compte `<propriétaire>` doit exister (E-03). Crée la base par l'init du central
+    (`database\cloud\init`, équivalent aux scripts `001` au dernier, `090` à ce jour ; `-ParScripts` : scripts un par un) ; `001` crée `pharma_cloud_api` sans connexion ; `029` crée
     `pharma_cloud_etat` sans connexion.
   - **Attendu** : « Terminé », code de sortie 0.
   - **Si échec** : le script nomme le script en erreur. « Le compte propriétaire n'existe pas » : E-03. « contient déjà des tables centrales » :
@@ -2119,7 +2119,7 @@ Ne **jamais** copier le dossier `Synchronisation` d'un serveur à l'autre (clé 
 ### A5. Réglages du poste (`poste.json`) — MEP § A5
 
 `C:\ProgramData\Tracodex\poste.json` : `AdresseApi` (prioritaire sur `TRACODEX_API` quand rempli), `AdresseApiSecours`,
-`DelaiServeurInjoignableSecondes` (60, entre 10 et 3 600) ; `DelaiAttenteServeurSecondes` (attente du serveur au lancement : 90, entre 10 et 600). Régler dans l'application, pas à la main.
+`DelaiServeurInjoignableSecondes` (délai avant la fenêtre de bascule : 15, entre 10 et 30 ; une valeur plus grande est ramenée à 30) ; `DelaiAttenteServeurSecondes` (attente du serveur au lancement : 90, entre 10 et 600). Régler dans l'application, pas à la main.
 
 ### A6. Développement (rappel) — MEP § A6
 

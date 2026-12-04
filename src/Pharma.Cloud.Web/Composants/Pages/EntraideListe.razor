@@ -49,7 +49,7 @@
                         <tr>
                             <td>@Table.Valeur(l, "intitule")</td>
                             <td class="nombre">@Table.Valeur(l, "membres")</td>
-                            <td>@Table.Valeur(l, "wilayas")</td>
+                            <td>@WilayasAffichees.Afficher(Table.Valeur(l, "wilayas"), Wilayas)</td>
                             <td>@Rubriques.Afficher("cree_le", Table.Valeur(l, "cree_le"))</td>
                             <td>@(Table.Valeur(l, "est_membre") is true ? "Membre" : Table.Valeur(l, "demande_ouverte") is true ? "Demande en attente" : "")</td>
                         </tr>
@@ -109,10 +109,14 @@
         .Where(l => Table.Valeur(l, "est_membre") is false && Table.Valeur(l, "demande_ouverte") is false)
         .Select(l => ((Guid)Table.Valeur(l, "reseau_id")!, (string)Table.Valeur(l, "intitule")!)).ToList();
 
+    // Code → nom des wilayas (script central 090) : « 16 · Alger » dans les cellules
+    private IReadOnlyDictionary<string, string> Wilayas = new Dictionary<string, string>();
+
     protected override async Task OnInitializedAsync()
     {
         Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Wilayas = await Depot.WilayasAsync(jeton, Contexte.RequestAborted);
         // Ouverture contrôlée par la base (rattachement, droit « ordres ») : la charte sert de témoin d'accès
         Charte = await Depot.TitulaireCharteAsync(jeton, Id, Contexte.RequestAborted);
         if (Refuse) return;

@@ -79,7 +79,7 @@
                                     <td>@(Demandes.Valeur(l, "sens") is "recue" ? "Reçue" : "Envoyée")</td>
                                     <td>@Demandes.Valeur(l, "intitule")</td>
                                     <td>@Demandes.Valeur(l, "demandeur")</td>
-                                    <td>@Demandes.Valeur(l, "demandeur_wilaya")</td>
+                                    <td>@WilayasAffichees.Afficher(Demandes.Valeur(l, "demandeur_wilaya"), Wilayas)</td>
                                     <td>@Rubriques.Afficher("creee_le", Demandes.Valeur(l, "creee_le"))</td>
                                     <td>@Etat(Demandes.Valeur(l, "statut") as string)</td>
                                     <td class="nombre">@Demandes.Valeur(l, "acceptations") / @Demandes.Valeur(l, "membres_requis")</td>
@@ -201,7 +201,7 @@
                                     <td>@Reseaux.Valeur(l, "intitule")</td>
                                     <td>@(Reseaux.Valeur(l, "visibilite") is "public" ? "Public" : "Privé")</td>
                                     <td class="nombre">@Reseaux.Valeur(l, "membres")</td>
-                                    <td>@Reseaux.Valeur(l, "wilayas")</td>
+                                    <td>@WilayasAffichees.Afficher(Reseaux.Valeur(l, "wilayas"), Wilayas)</td>
                                     <td>@Rubriques.Afficher("cree_le", Reseaux.Valeur(l, "cree_le"))</td>
                                     <td class="nombre">@Reseaux.Valeur(l, "demandes_ouvertes")</td>
                                 </tr>
@@ -278,10 +278,14 @@
         _ => statut ?? "",
     };
 
+    // Code → nom des wilayas (script central 090) : « 16 · Alger » dans les cellules
+    private IReadOnlyDictionary<string, string> Wilayas = new Dictionary<string, string>();
+
     protected override async Task OnInitializedAsync()
     {
         Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Wilayas = await Depot.WilayasAsync(jeton, Contexte.RequestAborted);
         Charte = await Depot.TitulaireCharteAsync(jeton, Id, Contexte.RequestAborted);
         if (Refuse) return;
         Reseaux = await Depot.EntraideReseauxAsync(jeton, Id, Contexte.RequestAborted);

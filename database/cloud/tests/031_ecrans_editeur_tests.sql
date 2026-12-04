@@ -67,6 +67,8 @@ DO $$ BEGIN
             AND p.proname NOT LIKE 'cloud\_ecran\_vitrine\_%'
             -- Listes filtrées (script 089) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_%\_filtre'
+            -- Référentiel des wilayas (script 090) : compté par son propre test
+            AND p.proname <> 'cloud_ecran_wilayas'
             -- Déconnexion avec motif (script 042, seconde signature) : comptée par son propre test
             AND p.oid IS DISTINCT FROM to_regprocedure('public.cloud_ecran_deconnexion(text,text)')) = 27, 'fonctions des écrans : 8 (030) + 19 (031)';
 END $$;

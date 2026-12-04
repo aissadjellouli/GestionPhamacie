@@ -211,10 +211,12 @@ public class VitrineEcransTests
             Assert.Contains("Math.Clamp(Numero ?? 1, 1, 10_000)", page);   // même borne que la base (page 1 à 10 000)
             Assert.Contains("class=\"tableau-cadre\"", page);               // seul le tableau défile
         }
-        // Filtres : liste de motifs (10 valeurs bornées) ; la wilaya et le nom restent des champs de saisie
+        // Filtres : liste de motifs (10 valeurs bornées) et, depuis le script central 090 (2026-12-04), liste des wilayas « 16 · Alger »
+        // (69 valeurs bornées du Journal officiel ; saisie du code en secours si le référentiel n'est pas lu) ; le nom reste un champ de saisie
         var officines = Page("VitrineOfficines");
-        Assert.Single(Regex.Matches(officines, "<select "));
-        Assert.Contains("name=\"wilaya\"", officines);
+        Assert.Equal(2, Regex.Matches(officines, "<select ").Count);
+        Assert.Contains("<select id=\"wilaya\" name=\"wilaya\">", officines);
+        Assert.Contains("@codeWilaya · @nomWilaya", officines);
         Assert.Contains("name=\"nom\"", officines);
         Assert.DoesNotContain("<select", Page("VitrineExclusions") + Page("VitrineFeries") + Page("VitrineSeuils"));
         // Script central 089 : envois filtrés par résultat du dernier essai (quatre valeurs bornées), la période en champs de date

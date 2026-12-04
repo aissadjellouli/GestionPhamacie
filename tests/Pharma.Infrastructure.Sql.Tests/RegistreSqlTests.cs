@@ -89,4 +89,29 @@ public sealed class RegistreSqlTests(CopieSql copie) : IClassFixture<CopieSql>
         var janvier = Assert.Single(balance);
         Assert.Equal((5, 0, 15), (janvier.Entrees, janvier.Sorties, janvier.SoldeFin));
     }
+
+    [FactSql]
+    public async Task Ligne_du_registre_porte_la_wilaya_du_medecin_avec_son_nom()
+    {
+        // Retour du relecteur (2026-12-04) : wilaya du médecin affichée « code nom », jamais le code seul
+        var d = copie.Donnees;
+        var utilisateur = await d.UtilisateurAsync();
+        var produit = await d.ProduitAsync(psychotrope: true);
+        var lot = await d.LotAsync(produit, quantite: 0);
+        await d.InscrireRegistreAsync(lot, utilisateur, "ouverture", 10, 10, Local(2033, 3, 2));
+        var patient = await d.PatientAsync();
+        var ordonnance = await d.OrdonnanceAsync(patient);
+        var medecin = await d.InsererAsync("INSERT INTO medecin (nom, wilaya) VALUES ('Dr Wilaya Essai', '16') RETURNING id");
+        await d.InsererAsync(
+            "INSERT INTO registre_psychotrope (lot_id, type_mouvement, quantite, solde_apres, patient_id, ordonnance_id, medecin_id, utilisateur_id, cree_le) " +
+            "VALUES (@lot, 'sortie', 1, 9, @pat, @ord, @med, @u, @le) RETURNING id",
+            ("lot", lot), ("pat", patient), ("ord", ordonnance), ("med", medecin), ("u", utilisateur), ("le", Local(2033, 3, 5)));
+        await using var cmd = copie.Source.CreateCommand("SELECT nom FROM wilaya WHERE code = '16'");
+        var nom = (string)(await cmd.ExecuteScalarAsync())!;
+
+        var lignes = await new RegistreSql(copie.Source).LireAsync(produit, new DateOnly(2033, 3, 1), new DateOnly(2033, 3, 31));
+
+        Assert.Null(lignes[0].WilayaMedecin);   // ouverture : aucun médecin
+        Assert.Equal($"16 · {nom}", lignes[1].WilayaMedecin);
+    }
 }

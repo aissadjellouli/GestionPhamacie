@@ -657,6 +657,15 @@ public class CaisseApplicationTests
     }
 
     [Fact]
+    public async Task Apercu_marque_chaque_ligne_sous_registre_dans_l_ordre_des_lignes()
+    {
+        // Fond rouge léger de la ligne à la caisse (2026-12-03) : seul le psychotrope est marqué, à sa place dans la commande
+        var commande = Commande(2, 20) with { Lignes = [new LigneCommande(2, 20, 1), new LigneCommande(7, 70, 1)] };
+        var a = await Cas(new SessionsEnMemoire(), new DroitsFactices(), new VentesEspion()).CalculerAsync(commande, 5);
+        Assert.Equal([false, true], a.SousRegistreLignes);
+    }
+
+    [Fact]
     public async Task Apercu_signale_l_ordonnance_requise()
     {
         var a = await Cas(new SessionsEnMemoire(), new DroitsFactices(), new VentesEspion()).CalculerAsync(Commande(7, 70), 5);

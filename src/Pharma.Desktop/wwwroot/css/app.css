@@ -354,6 +354,10 @@ input[type=date], input[type=time] { height: 44px; padding: 0 12px; border-radiu
 .panier-ligne { padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; border-bottom: 1px solid var(--bordure-2); }
 .panier-ligne:last-child { border-bottom: none; }
 .panier-ligne.rupture { flex-direction: column; align-items: stretch; background: var(--avert-fond); }
+/* Psychotrope ou stupéfiant (2026-12-03) : fond rouge léger, filet rouge à gauche (sans changer la taille) et mention « Registre » */
+.panier-ligne.sous-registre { background: var(--alerte-fond); box-shadow: inset 4px 0 0 var(--urgent-vif); }
+.mention-registre { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  vertical-align: middle; background: var(--urgent-fond); color: var(--urgent); border: 1px solid var(--alerte-bord); }
 /* Ligne de panier compacte (2026-11-28) : produit à gauche, quantité et montant toujours sur la même rangée à droite ;
    avertissements (lot, manque) en dessous, sur toute la largeur */
 .panier-ligne:not(.rupture) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 16px; padding: 10px 16px; }
@@ -938,6 +942,24 @@ button.tuile.tuile-lien[aria-pressed="true"] { border-color: var(--accent-texte)
 .fenetre-equivalent .equivalent-stock dd { margin: 0; }
 .fenetre-equivalent .detail { margin: 0; }
 .fenetre-equivalent .actions { display: flex; gap: 8px; justify-content: flex-end; }
+/* Fenêtre de bascule (2026-12-03) : au-dessus de tout (y compris la recherche et la barre d'état), impossible à fermer ; cercle de 5 min */
+.voile.voile-bascule { z-index: 90; align-items: center; }
+.panneau.fenetre-bascule { width: min(520px, 100%); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;
+  border: 2px solid var(--urgent-vif); }
+.fenetre-bascule h2 { margin: 0; color: var(--urgent); }
+.fenetre-bascule p { margin: 0; }
+.fenetre-bascule .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.decompte-bascule { position: relative; width: 120px; height: 120px; }
+.decompte-bascule svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.decompte-bascule circle { fill: none; stroke-width: 8; }
+.decompte-bascule .fond { stroke: var(--bordure-2); }
+.decompte-bascule .reste { stroke: var(--urgent-vif); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.decompte-bascule .temps { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--urgent); }
+.decompte-bascule.depasse .temps { font-size: 22px; }
+/* À zéro : plus d'arc (le bout arrondi laisserait un point rouge) */
+.decompte-bascule.depasse .reste { display: none; }
+@media (prefers-reduced-motion: reduce) { .decompte-bascule .reste { transition: none; } }
 /* … et « Changement d'utilisateur impossible » (vente non mise en attente, 2026-11-21) : même fenêtre, paragraphes sans marge */
 .fenetre-releve p, .fenetre-releve .erreur { margin: 0; }
 /* Bandeau « Tâches laissées en cours sur ce poste » (après un « Changer d'utilisateur ») */

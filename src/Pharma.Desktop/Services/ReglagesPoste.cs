@@ -32,7 +32,7 @@ public sealed class ReglagesPoste : IReglagesVigie
         public string? AdresseApiSecours { get; set; }
         /// <summary>Case « Basculer automatiquement » de ce poste (lot V2-6) ; null : cochée dès qu'une adresse de secours est réglée.</summary>
         public bool? BasculeAutomatique { get; set; }
-        /// <summary>Délai (secondes) avant le bandeau « Serveur injoignable » ; null : 60 secondes.</summary>
+        /// <summary>Délai (secondes) avant la fenêtre de bascule quand le serveur ne répond plus (2026-12-04) ; null : 15 s ; borné de 10 à 30 s (BlocageServeur).</summary>
         public int? DelaiServeurInjoignableSecondes { get; set; }
         /// <summary>
         /// Attente du serveur au lancement du poste (2026-12-02) : durée maximale (secondes) pendant laquelle le poste attend que l'API réponde
@@ -48,7 +48,7 @@ public sealed class ReglagesPoste : IReglagesVigie
         public bool DesactiverAccelerationGraphique { get; set; }
     }
 
-    public const int DelaiInjoignableParDefaut = 60;
+    public const int DelaiInjoignableParDefaut = 15;
 
     /// <summary>Adresse de l'API au démarrage : poste.json (AdresseApi), sinon TRACODEX_API (ou l'ancien PHARMA_API), sinon le PC lui-même ; barre finale ajoutée.</summary>
     public static string AdresseApiDemarrage(Valeurs v, string? variableEnvironnement)

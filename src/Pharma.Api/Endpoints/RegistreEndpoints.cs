@@ -41,7 +41,7 @@ internal static class RegistreEndpoints
                 var p = r.Page.Vers(l => new LigneRegistreDto(l.Numero, l.Date, l.ProduitId, l.Produit, l.NumeroLot, l.Type,
                     RegistreCsv.Libelle(l.Type), l.Entree, l.Sortie, l.SoldeProduit, l.SoldeLot, l.Patient, l.Medecin,
                     l.Ordonnance, l.Fournisseur, l.Reference, l.PorteurNom, l.PorteurAdresse, l.PorteurPiece, l.Employe, l.PatientId,
-                    RegistreCsv.Annulation(annulees, l.Numero), l.DureeTraitementJours, l.ValideurSansImage));
+                    RegistreCsv.Annulation(annulees, l.Numero), l.DureeTraitementJours, l.ValideurSansImage, l.WilayaMedecin));
                 return Results.Ok(new InscriptionsRegistreDto(new PageDto<LigneRegistreDto>(p.Lignes, p.Total, p.Numero, p.Taille), operations, r.NomsMasques));
             });
 

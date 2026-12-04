@@ -207,7 +207,8 @@ public sealed record ApercuVenteDto(
     IReadOnlyList<string>? ProduitsBloques = null, bool SurOrdonnance = false, IReadOnlyList<SituationLotDto>? Situations = null,
     decimal MontantDon = 0, decimal ReductionsAuto = 0, IReadOnlyList<ReductionLigneDto>? Reductions = null,
     IReadOnlyList<EcartChifaLigneDto>? EcartsChifa = null, decimal EcartChifaPatient = 0, decimal SeuilEcartChifa = 0,
-    MajorationChifaDto? MajorationChifa = null, int Vignettes = 0, IReadOnlyList<PartLigneDto>? PartsLignes = null);
+    MajorationChifaDto? MajorationChifa = null, int Vignettes = 0, IReadOnlyList<PartLigneDto>? PartsLignes = null,
+    IReadOnlyList<bool>? SousRegistreLignes = null);
 
 /// <summary>
 /// Part d'une ligne en tiers payant (ordre des lignes envoyées, 2026-12-01) : part de l'organisme, part du patient (réductions déduites),
@@ -850,7 +851,7 @@ public sealed record LigneRegistreDto(
     int? Entree, int? Sortie, int? SoldeProduit, int SoldeLot,
     string? Patient, string? Medecin, string? Ordonnance, string? Fournisseur, string? Reference,
     string? PorteurNom, string? PorteurAdresse, string? PorteurPiece, string Employe, long? PatientId = null,
-    string? Annulation = null, int? DureeTraitementJours = null, string? ValideurSansImage = null);
+    string? Annulation = null, int? DureeTraitementJours = null, string? ValideurSansImage = null, string? WilayaMedecin = null);
 
 public sealed record ProduitRegistreDto(long Id, string Nom);
 

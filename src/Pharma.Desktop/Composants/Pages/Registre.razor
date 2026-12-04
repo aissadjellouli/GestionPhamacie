@@ -214,20 +214,22 @@
     };
 
     /// <summary>
-    /// Colonne regroupée : après le patient, le médecin et l'ordonnance (sortie) ou la référence et le grossiste (entrée) en petit ;
-    /// porteur et durée de traitement dans l'infobulle (texte complet), le mot « porteur » restant visible.
+    /// Colonne regroupée : après le patient, le médecin (et sa wilaya), l'ordonnance et la durée du traitement (sortie) ou la référence
+    /// et le grossiste (entrée) en petit ; texte complet dans l'infobulle, le mot « porteur » restant visible (wilaya et durée visibles
+    /// depuis le 2026-12-04, retour du relecteur, sans nouvelle colonne : écran sans défilement).
     /// </summary>
-    private static (string? Detail, string Infobulle) Tiers(LigneRegistreDto l)
+    internal static (string? Detail, string Infobulle) Tiers(LigneRegistreDto l)
     {
         var morceaux = new List<string>();
         if (l.PorteurNom is not null) morceaux.Add("porteur");
-        if (l.Medecin is not null) morceaux.Add(l.Ordonnance is null ? l.Medecin : $"{l.Medecin}, ord. {l.Ordonnance}");
+        if (l.Medecin is not null) morceaux.Add(string.Concat(l.Medecin, l.WilayaMedecin is { } wm ? $" ({wm})" : "", l.Ordonnance is null ? "" : $", ord. {l.Ordonnance}"));
+        if (l.DureeTraitementJours is { } jours) morceaux.Add($"{jours} j");
         if (l.Reference is not null || l.Fournisseur is not null) morceaux.Add(string.Join(" · ", new[] { l.Reference, l.Fournisseur }.OfType<string>()));
         var infobulle = new List<string>();
         if (l.Patient is not null) infobulle.Add($"Patient : {l.Patient}");
         if (l.PorteurNom is not null) infobulle.Add($"Porteur : {l.PorteurNom}, {l.PorteurAdresse}, pièce {l.PorteurPiece}");
         if (l.DureeTraitementJours is { } dt) infobulle.Add($"Traitement : {dt} jours");
-        if (l.Medecin is not null) infobulle.Add($"Médecin : {l.Medecin}{(l.Ordonnance is null ? "" : $", ordonnance n° {l.Ordonnance}")}");
+        if (l.Medecin is not null) infobulle.Add($"Médecin : {l.Medecin}{(l.WilayaMedecin is { } w ? $", wilaya {w}" : "")}{(l.Ordonnance is null ? "" : $", ordonnance n° {l.Ordonnance}")}");
         if (l.Reference is not null) infobulle.Add($"Référence : {l.Reference}");
         if (l.Fournisseur is not null) infobulle.Add($"Grossiste : {l.Fournisseur}");
         return (morceaux.Count == 0 ? null : string.Join(" · ", morceaux), string.Join(" / ", infobulle));

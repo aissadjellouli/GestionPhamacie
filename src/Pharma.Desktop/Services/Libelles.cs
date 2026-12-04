@@ -8,6 +8,14 @@ public static class Libelles
 {
     private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
 
+    /// <summary>
+    /// Wilaya affichée partout avec son nom (décision du titulaire du 2026-12-04) : « 16 · Alger » ; code seul seulement s'il est absent du
+    /// référentiel (ou si le référentiel n'a pas pu être lu) ; null sans code.
+    /// </summary>
+    public static string? Wilaya(string? code, IEnumerable<Pharma.Shared.WilayaDto>? referentiel) =>
+        string.IsNullOrWhiteSpace(code) ? null
+        : referentiel?.FirstOrDefault(w => w.Code == code)?.Nom is { Length: > 0 } nom ? $"{code} · {nom}" : code;
+
     /// <summary>Montant masqué par le serveur (droit manquant, ex. prix d'achat) : « — ».</summary>
     public static string Dinars(decimal? montant, int decimales = 0) => montant is { } m ? Dinars(m, decimales) : "—";
 

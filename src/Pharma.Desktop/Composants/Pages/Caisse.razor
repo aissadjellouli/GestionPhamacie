@@ -275,7 +275,7 @@
                                                     title="@(string.IsNullOrEmpty(medecin.Wilaya) ? "Wilaya du médecin obligatoire : à choisir, elle est enregistrée dans sa fiche" : "Wilaya de la fiche du médecin : rectifiable, la fiche est mise à jour")"
                                                     value="@(medecin.Wilaya ?? "")" @onchange="ChangerWilayaMedecinAsync" disabled="@enregistrementWilaya">
                                                 <option value="">Wilaya ?</option>
-                                                @foreach (var w in wilayas) { <option value="@w.Code">@w.Code - @w.Nom</option> }
+                                                @foreach (var w in wilayas) { <option value="@w.Code">@w.Code · @w.Nom</option> }
                                             </select>
                                             <button type="button" class="lien-bouton" @onclick="() => medecin = null">Changer</button>
                                         </div>
@@ -506,7 +506,7 @@
                                 class="@Obligatoire.Classe(string.IsNullOrEmpty(nm.Wilaya))" aria-invalid="@Obligatoire.Aria(string.IsNullOrEmpty(nm.Wilaya) && controleMedecin)"
                                 title="@(string.IsNullOrEmpty(nm.Wilaya) ? "Wilaya obligatoire : sans elle, ni tiers payant ni psychotrope avec ce médecin" : null)">
                             <option value="">Wilaya (obligatoire) *</option>
-                            @foreach (var w in wilayas) { <option value="@w.Code">@w.Code - @w.Nom</option> }
+                            @foreach (var w in wilayas) { <option value="@w.Code">@w.Code · @w.Nom</option> }
                         </select>
                         @if (erreurMedecin is not null) { <div class="erreur" role="alert">@erreurMedecin</div> }
                         <div class="actions">
@@ -1158,9 +1158,10 @@
                             }
                             else if (l.Lot is { } lot)
                             {
-                                <div class="panier-ligne" data-ligne="@lignes.IndexOf(l)">
+                                @* Psychotrope ou stupéfiant (2026-12-03, retour du relecteur) : fond rouge léger et mention « Registre » (jamais la couleur seule) *@
+                                <div class="panier-ligne @(l.SousRegistre ? "sous-registre" : null)" data-ligne="@lignes.IndexOf(l)">
                                     <div class="panier-produit">
-                                        <span>@l.Nom</span>
+                                        <span>@l.Nom@if (l.SousRegistre) { <span class="mention-registre" title="Psychotrope ou stupéfiant : inscrit au registre, ordonnance obligatoire">Registre</span> }</span>
                                         <span>
                                             @if (l.LotConseilleServi) { <span class="fefo">lot conseillé (péremption proche)</span> } else if (l.BoiteScannee) { <span class="fefo">boîte scannée</span> } else if (lignes.FirstOrDefault(x => x.ProduitId == l.ProduitId && x.Lot is not null && !x.BoiteScannee) != l) { <span class="fefo">lot suivant (FEFO), le précédent ne suffit pas</span> } else { <span class="fefo">premier à expirer (FEFO)</span> }
                                             @* Stock sur la même ligne que le lot (2026-11-28) : une ligne de panier tient sur deux lignes de texte *@
@@ -1898,6 +1899,8 @@
         public required decimal Prix { get; set; }
         /// <summary>Alerte de lot plus ancien : rouge (lot proche de sa péremption) ou orange.</summary>
         public string? CouleurFefo { get; set; }
+        /// <summary>Psychotrope ou stupéfiant (calculé par le serveur) : fond rouge léger et mention « Registre » sur la ligne (2026-12-03).</summary>
+        public bool SousRegistre { get; set; }
         public LotFefoDto? Lot { get; set; }
         /// <summary>Boîtes vendables du produit, tous lots (pour afficher le stock restant).</summary>
         public int StockProduit { get; set; }
@@ -4083,7 +4086,7 @@
             if (refus is null)
             {
                 medecin = fiche with { Wilaya = choisie };
-                messageWilaya = choisie is null ? "Wilaya retirée de la fiche du médecin." : $"Wilaya enregistrée dans la fiche du médecin ({wilayas.FirstOrDefault(x => x.Code == choisie)?.Nom ?? choisie}).";
+                messageWilaya = choisie is null ? "Wilaya retirée de la fiche du médecin." : $"Wilaya enregistrée dans la fiche du médecin ({Libelles.Wilaya(choisie, wilayas)}).";
             }
             else RefuserWilaya(fiche, refus);
         }
@@ -4308,6 +4311,9 @@
             for (var i = 0; i < avecLot.Count; i++) avecLot[i].Reduction = resultat.Reductions is { } r && i < r.Count ? r[i] : null;
             // Part de chaque ligne en tiers payant (2026-12-01) : même ordre que les lignes envoyées
             for (var i = 0; i < avecLot.Count; i++) avecLot[i].Part = resultat.PartsLignes is { } pl && i < pl.Count ? pl[i] : null;
+            // Psychotrope ou stupéfiant (2026-12-03) : propriété du produit, gardée si un recalcul échoue
+            if (resultat.SousRegistreLignes is { } sr)
+                for (var i = 0; i < avecLot.Count && i < sr.Count; i++) avecLot[i].SousRegistre = sr[i];
         }
         // Recalcul en échec : aucune part ni réduction d'un calcul précédent ne reste affichée (jamais une part périmée)
         if (resultat is null)

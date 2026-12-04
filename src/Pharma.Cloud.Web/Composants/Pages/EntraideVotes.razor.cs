@@ -120,10 +120,14 @@ public partial class EntraideVotes
         _ => resultat ?? "",
     };
 
+    // Code → nom des wilayas (script central 090) : « 16 · Alger » dans les cellules
+    private IReadOnlyDictionary<string, string> Wilayas = new Dictionary<string, string>();
+
     protected override async Task OnInitializedAsync()
     {
         Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Wilayas = await Depot.WilayasAsync(jeton, Contexte.RequestAborted);
         var ct = Contexte.RequestAborted;
         Charte = await Depot.TitulaireCharteAsync(jeton, Id, ct);
         if (Refuse) return;

@@ -13,7 +13,9 @@ public sealed class RegistreSql(NpgsqlDataSource db) : IRegistrePsychotropes
         porteur_nom, porteur_adresse, porteur_piece, employe, patient_id,
         (SELECT rp.duree_traitement_jours FROM registre_psychotrope rp WHERE rp.numero_ordre = v_registre_psychotrope.numero),
         (SELECT rp.medecin_id FROM registre_psychotrope rp WHERE rp.numero_ordre = v_registre_psychotrope.numero),
-        (SELECT u.nom_complet FROM registre_psychotrope rp JOIN utilisateur u ON u.id = rp.valideur_id WHERE rp.numero_ordre = v_registre_psychotrope.numero)
+        (SELECT u.nom_complet FROM registre_psychotrope rp JOIN utilisateur u ON u.id = rp.valideur_id WHERE rp.numero_ordre = v_registre_psychotrope.numero),
+        (SELECT w.code || ' · ' || w.nom FROM registre_psychotrope rp JOIN medecin m ON m.id = rp.medecin_id
+           JOIN wilaya w ON w.code = m.wilaya WHERE rp.numero_ordre = v_registre_psychotrope.numero)
         """;
 
     /// <summary>Filtre commun : $1 et $2 bornes de la période (instants), $3 produit (ou null).</summary>
@@ -33,7 +35,7 @@ public sealed class RegistreSql(NpgsqlDataSource db) : IRegistrePsychotropes
         int? N(int i) => r.IsDBNull(i) ? null : r.GetInt32(i);
         return new LigneRegistre(r.GetInt64(0), r.GetDateTime(1), r.GetInt64(2), r.GetString(3), r.GetString(4), r.GetString(5),
             N(6), N(7), N(8), r.GetInt32(9), S(10), S(11), S(12), S(13), S(14), S(15), S(16), S(17), r.GetString(18), r.IsDBNull(19) ? null : r.GetInt64(19), N(20),
-            r.IsDBNull(21) ? null : r.GetInt64(21), S(22));
+            r.IsDBNull(21) ? null : r.GetInt64(21), S(22), S(23));
     }
 
     /// <summary>

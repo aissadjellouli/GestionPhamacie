@@ -33,7 +33,7 @@
                     <tr>
                         <td class="nombre">@Table.Valeur(l, "dossier_id")</td>
                         <td>@Table.Valeur(l, "pharmacie")</td>
-                        <td>@Table.Valeur(l, "wilaya")</td>
+                        <td>@WilayasAffichees.Afficher(Table.Valeur(l, "wilaya"), Wilayas)</td>
                         <td>@Niveau(Table.Valeur(l, "niveau") as string)</td>
                         <td>@Rubriques.Afficher("ouvert_le", Table.Valeur(l, "ouvert_le"))</td>
                         <td class="nombre">@Table.Valeur(l, "signalements")</td>
@@ -130,10 +130,14 @@
         _ => niveau ?? "",
     };
 
+    // Code → nom des wilayas (script central 090) : « 16 · Alger » dans les cellules
+    private IReadOnlyDictionary<string, string> Wilayas = new Dictionary<string, string>();
+
     protected override async Task OnInitializedAsync()
     {
         Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Wilayas = await Depot.WilayasAsync(jeton, Contexte.RequestAborted);
         Table = await Depot.EditeurDossiersReseauAsync(jeton, PageCourante, Taille, Contexte.RequestAborted);
     }
 }

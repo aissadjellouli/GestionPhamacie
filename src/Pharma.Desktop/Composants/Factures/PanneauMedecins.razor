@@ -35,7 +35,7 @@
                     class="@Obligatoire.Classe(string.IsNullOrEmpty(e.Wilaya))" aria-invalid="@Obligatoire.Aria(string.IsNullOrEmpty(e.Wilaya) && controle)"
                     title="@(string.IsNullOrEmpty(e.Wilaya) ? "Wilaya obligatoire : sans elle, ni tiers payant ni psychotrope avec ce médecin" : null)">
                 <option value="">Wilaya (obligatoire) *</option>
-                @foreach (var w in wilayas) { <option value="@w.Code">@w.Code - @w.Nom</option> }
+                @foreach (var w in wilayas) { <option value="@w.Code">@w.Code · @w.Nom</option> }
             </select>
             <div class="actions">
                 <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerAsync">Enregistrer</button>
@@ -65,7 +65,7 @@
                             }
                             else
                             {
-                                <td title="@NomWilaya(m.Wilaya)">@m.Wilaya</td>
+                                <td>@Libelles.Wilaya(m.Wilaya, wilayas)</td>
                             }
                             <td><button type="button" class="lien-bouton" @onclick="() => Editer(m)">Modifier</button></td>
                         </tr>
@@ -107,7 +107,6 @@
         erreur ??= err;
     }
 
-    private string? NomWilaya(string code) => wilayas.FirstOrDefault(w => w.Code == code)?.Nom;
 
     private void Editer(MedecinDto m) => (edition, erreur, message, controle) = (new Edition
     {

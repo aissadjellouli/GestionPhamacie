@@ -131,7 +131,9 @@ public sealed class RegistreRenforceSql(NpgsqlDataSource db) : IRegistreRenforce
               (SELECT ARRAY[r.cree_le::date - DATE '2000-01-01', r.duree_traitement_jours] {Sorties}
                  AND $1::bigint IS NOT NULL AND r.patient_id = $1 AND r.duree_traitement_jours IS NOT NULL
                  AND r.cree_le::date + r.duree_traitement_jours > current_date
-               ORDER BY r.cree_le::date + r.duree_traitement_jours DESC, r.cree_le DESC LIMIT 1)
+               ORDER BY r.cree_le::date + r.duree_traitement_jours DESC, r.cree_le DESC LIMIT 1),
+              -- Nom de la wilaya du médecin (2026-12-04) : l'alerte « hors zone » la montre en « code · nom »
+              (SELECT w.nom FROM medecin m JOIN wilaya w ON w.code = m.wilaya WHERE m.id = $2)
             """);
         cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)d.PatientId ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Bigint });
         cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)d.MedecinId ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Bigint });
@@ -158,7 +160,7 @@ public sealed class RegistreRenforceSql(NpgsqlDataSource db) : IRegistreRenforce
             enCours = new TraitementPsychotropeEnCours(delivree, duree, delivree.AddDays(duree));
         }
         return new HistoriquePsychotrope(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.IsDBNull(3) ? null : r.GetString(3),
-            r.GetFieldValue<string[]>(4).ToHashSet(StringComparer.Ordinal), contenances, enCours);
+            r.GetFieldValue<string[]>(4).ToHashSet(StringComparer.Ordinal), contenances, enCours, r.IsDBNull(9) ? null : r.GetString(9));
     }
 
     public async Task<long> EnregistrerForcageAsync(NouveauForcage f, CancellationToken ct = default)

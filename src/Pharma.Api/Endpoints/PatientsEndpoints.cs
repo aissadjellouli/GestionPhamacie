@@ -122,7 +122,8 @@ internal static class PatientsEndpoints
         // Référentiel des wilayas (liste bornée : fiche médecin, zone de l'officine)
         api.MapGet("/wilayas", async (Pharma.Application.Psychotropes.IZonePsychotropesDepot zone, CancellationToken ct) =>
                 Results.Ok((await zone.WilayasAsync(ct)).Select(w => new WilayaDto(w.Code, w.Nom)).ToList()))
-           .ExigerPermission(Permissions.CaisseVendre);
+           // Référentiel public (code et nom) : tout employé connecté, pour afficher partout la wilaya avec son nom (décision du 2026-12-04)
+           .ExigerConnexion();
 
         api.MapPost("/medecins", async (NouveauMedecinDto req, CreerMedecin creer, CancellationToken ct) =>
                 Results.Ok(new IdentifiantDto(await creer.ExecuterAsync(VersSaisie(req), ct))))

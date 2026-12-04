@@ -163,7 +163,7 @@
                                 <tr>
                                     <td>@intitule</td>
                                     <td>@(t.Valeur(l, "moi") is true ? "Votre officine" : t.Valeur(l, "pharmacie"))</td>
-                                    <td>@t.Valeur(l, "wilaya")</td>
+                                    <td>@WilayasAffichees.Afficher(t.Valeur(l, "wilaya"), Wilayas)</td>
                                     <td>@Rubriques.Afficher("entre_le", t.Valeur(l, "entre_le"))</td>
                                     <td class="nombre">@t.Valeur(l, "signalements_90j")</td>
                                 </tr>

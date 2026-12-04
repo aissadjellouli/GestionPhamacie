@@ -1161,12 +1161,12 @@ Les scripts de la base centrale sont dans `database\cloud\` (001 au dernier, 044
 
 ### 2. Base centrale
 
-- [ ] **2.1** Créer la base centrale et passer les scripts `database\cloud\001` au dernier (`044` à ce jour ; tous, **dans l'ordre**). **Où** : serveur central. **Compte** : superutilisateur `postgres` pour créer la base (mot de passe saisi à l'écran), puis le compte propriétaire `<propriétaire>` pour les scripts (mot de passe saisi à l'écran). Aucun mot de passe n'est écrit dans une commande. Référence : [scripts-base-de-donnees.md](scripts-base-de-donnees.md).
+- [ ] **2.1** Créer la base centrale par l'init du central (`database\cloud\init`, équivalent aux scripts `database\cloud\001` au dernier, `090` à ce jour). **Où** : serveur central. **Compte** : superutilisateur `postgres` pour créer la base (mot de passe saisi à l'écran), puis le compte propriétaire `<propriétaire>` pour les scripts (mot de passe saisi à l'écran). Aucun mot de passe n'est écrit dans une commande. Référence : [scripts-base-de-donnees.md](scripts-base-de-donnees.md).
   ```powershell
   .\scripts\mep\creer_base_centrale.ps1 -Base <base centrale> -Proprietaire <propriétaire>
   ```
   - Le compte `<propriétaire>` doit exister (étape 1.3) ; le script ne le crée pas. Pour voir le plan sans rien créer : ajouter `-WhatIf`. Si le serveur est distant : `-Hote <hôte>`.
-  - Le script : vérifie la suite des scripts cloud (sans trou) ; refuse une base qui contient déjà des tables centrales (jamais de suppression) ; crée la base (propriétaire `<propriétaire>`, UTF8) si elle n'existe pas ; passe `001` au dernier (`044` à ce jour : tous les scripts numérotés du dossier) ; vérifie les tables centrales, la sécurité au niveau des lignes sur les tables miroir, les rôles `pharma_cloud_api` et `pharma_cloud_etat`. Il n'y a pas de `schema.sql` central : les scripts `cloud` sont la seule source.
+  - Le script : vérifie la suite des scripts cloud (sans trou) ; refuse une base qui contient déjà des tables centrales (jamais de suppression) ; crée la base (propriétaire `<propriétaire>`, UTF8) si elle n'existe pas ; passe l'init du central (`roles_central.sql`, `schema_central.sql`, `complements_central.sql`), ou avec `-ParScripts` les scripts `001` au dernier un par un ; refuse un init en retard sur le dernier script ; vérifie les tables centrales, la sécurité au niveau des lignes sur les tables miroir, les rôles `pharma_cloud_api` et `pharma_cloud_etat`. La clé secrète des identifiants publics de Qarib est tirée au sort à cette étape, propre à ce serveur central.
   - `001` crée le rôle applicatif `pharma_cloud_api` **sans connexion** et non propriétaire des tables.
   - `029` crée le rôle de lecture technique `pharma_cloud_etat` **sans connexion** (lecture par colonnes de 7 tables techniques, jamais une table miroir, jamais le contenu d'un lot ni l'empreinte d'un code d'activation, aucune écriture). Il est prévu pour les écrans S7 ; **aucune connexion n'est créée en production** : elle sera décidée au déploiement de ces écrans (`GRANT pharma_cloud_etat TO <connexion>`). Comme `001`, il demande au propriétaire le droit `CREATEROLE` (ou un rôle `pharma_cloud_etat` déjà créé par le superutilisateur). `029` retire aussi à `PUBLIC` l'exécution des fonctions `SECURITY DEFINER` (accordée explicitement à `pharma_cloud_api` : droits de l'API inchangés).
   - **Attendu** : « Terminé », code de sortie 0 (`$LASTEXITCODE`).
@@ -1741,7 +1741,7 @@ Journal du serveur : `C:\ProgramData\Tracodex\Journaux\pharma-api-AAAAMMJJ.log` 
 
 ### A5. Réglages du poste (`poste.json`)
 
-Fichier `C:\ProgramData\Tracodex\poste.json` du poste. Clés connues : `AdresseApi` (prioritaire sur `TRACODEX_API` quand il est rempli), `AdresseApiSecours`, `DelaiServeurInjoignableSecondes` (60 par défaut, entre 10 et 3 600), `DelaiAttenteServeurSecondes` (attente du serveur au lancement du poste : 90 par défaut, entre 10 et 600 ; à modifier à la main seulement si le PC serveur met plus longtemps à démarrer). Les réglages se font dans l'application (Administration, Imprimantes et étiquettes) ; ne pas éditer à la main sans raison.
+Fichier `C:\ProgramData\Tracodex\poste.json` du poste. Clés connues : `AdresseApi` (prioritaire sur `TRACODEX_API` quand il est rempli), `AdresseApiSecours`, `DelaiServeurInjoignableSecondes` (délai avant la fenêtre de bascule : 15 par défaut, entre 10 et 30 ; une valeur plus grande est ramenée à 30), `DelaiAttenteServeurSecondes` (attente du serveur au lancement du poste : 90 par défaut, entre 10 et 600 ; à modifier à la main seulement si le PC serveur met plus longtemps à démarrer). Les réglages se font dans l'application (Administration, Imprimantes et étiquettes) ; ne pas éditer à la main sans raison.
 
 ### A6. Développement (rappel)
 

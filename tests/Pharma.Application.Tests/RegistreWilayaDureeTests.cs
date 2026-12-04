@@ -36,6 +36,14 @@ public class RegistreWilayaDureeTests
     }
 
     [Fact]
+    public void Alerte_hors_zone_montre_la_wilaya_avec_son_nom()
+    {
+        // Décision du titulaire du 2026-12-04 : jamais le code de wilaya seul
+        var a = Assert.Single(EvaluationAlertesPsychotropes.Evaluer(Regles, Delivrance(), Faits("31") with { NomWilayaMedecin = "Oran" }, Produits));
+        Assert.Contains("wilaya 31 · Oran du médecin", a.Message);
+    }
+
+    [Fact]
     public void Medecin_dans_la_zone_ne_declenche_rien()
     {
         Assert.Empty(EvaluationAlertesPsychotropes.Evaluer(Regles, Delivrance(), Faits("09"), Produits));

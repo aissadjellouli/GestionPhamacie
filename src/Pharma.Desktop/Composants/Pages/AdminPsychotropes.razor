@@ -86,7 +86,7 @@
                             <label for="zone-officine">Wilaya de l’officine</label>
                             <select id="zone-officine" data-champ="wilaya_officine" @bind="zoneOfficine">
                                 <option value="">— à renseigner —</option>
-                                @foreach (var w in wilayas) { <option value="@w.Code">@w.Code - @w.Nom</option> }
+                                @foreach (var w in wilayas) { <option value="@w.Code">@w.Code · @w.Nom</option> }
                             </select>
                         </div>
                         <button type="button" class="btn" style="align-self: flex-start" disabled="@enCours" @onclick="EnregistrerZoneAsync">Enregistrer la zone</button>
@@ -94,9 +94,9 @@
                     <div class="champ" style="flex: 1 1 auto">
                         <label for="zone-voisines">Wilayas voisines (Ctrl + clic pour en choisir plusieurs)</label>
                         <select id="zone-voisines" data-champ="wilayas_voisines" multiple size="5" style="height: 128px" @bind="zoneVoisines">
-                            @foreach (var w in wilayas.Where(w => w.Code != zoneOfficine)) { <option value="@w.Code">@w.Code - @w.Nom</option> }
+                            @foreach (var w in wilayas.Where(w => w.Code != zoneOfficine)) { <option value="@w.Code">@w.Code · @w.Nom</option> }
                         </select>
-                        <span class="detail">@(string.IsNullOrEmpty(zoneOfficine) ? "Zone non réglée : pas de contrôle « hors zone »." : $"Zone : {string.Join(", ", new[] { zoneOfficine }.Concat(zoneVoisines))}")</span>
+                        <span class="detail">@(string.IsNullOrEmpty(zoneOfficine) ? "Zone non réglée : pas de contrôle « hors zone »." : $"Zone : {string.Join(", ", new[] { zoneOfficine }.Concat(zoneVoisines).Select(c => Libelles.Wilaya(c, wilayas)))}")</span>
                     </div>
                 </section>
             }

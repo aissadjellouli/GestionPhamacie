@@ -28,6 +28,7 @@
     <File Path="docs/charte-graphique.md" />
     <File Path="docs/comparaison-logiciels.md" />
     <File Path="docs/chifa.md" />
+    <File Path="docs/fhir.md" />
     <File Path="docs/feuille-de-route.md" />
     <File Path="docs/fonctionnalites.md" />
     <File Path="docs/mise-en-production.md" />
@@ -602,6 +603,9 @@
     <File Path="database/cloud/085_vitrine_mentions.sql" />
     <File Path="database/cloud/086_derniers_numeros_jamais_purges.sql" />
     <File Path="database/cloud/087_ref_wilaya_nom_arabe.sql" />
+    <File Path="database/cloud/088_vitrine_alerte_cle_secours.sql" />
+    <File Path="database/cloud/089_filtres_listes_ecrans.sql" />
+    <File Path="database/cloud/090_ecrans_wilayas_nom.sql" />
     <File Path="database/cloud/tests/040_import_comptes_duree_provisoire_tests.sql" />
     <File Path="database/cloud/tests/041_delai_provisoire_comptes_anterieurs_tests.sql" />
     <File Path="database/cloud/tests/042_deconnexion_motif_inactivite_tests.sql" />
@@ -650,6 +654,9 @@
     <File Path="database/cloud/tests/085_vitrine_mentions_tests.sql" />
     <File Path="database/cloud/tests/086_derniers_numeros_jamais_purges_tests.sql" />
     <File Path="database/cloud/tests/087_ref_wilaya_nom_arabe_tests.sql" />
+    <File Path="database/cloud/tests/088_vitrine_alerte_cle_secours_tests.sql" />
+    <File Path="database/cloud/tests/089_filtres_listes_ecrans_tests.sql" />
+    <File Path="database/cloud/tests/090_ecrans_wilayas_nom_tests.sql" />
     <File Path="database/cloud/retour/045_reseau_disponibilite_retour.sql" />
     <File Path="database/cloud/retour/046_reseau_groupe_retour.sql" />
     <File Path="database/cloud/retour/047_reseau_charte_reseaux_defaut_retour.sql" />
@@ -693,6 +700,14 @@
     <File Path="database/cloud/retour/085_vitrine_mentions_retour.sql" />
     <File Path="database/cloud/retour/086_derniers_numeros_jamais_purges_retour.sql" />
     <File Path="database/cloud/retour/087_ref_wilaya_nom_arabe_retour.sql" />
+    <File Path="database/cloud/retour/088_vitrine_alerte_cle_secours_retour.sql" />
+    <File Path="database/cloud/retour/089_filtres_listes_ecrans_retour.sql" />
+    <File Path="database/cloud/retour/090_ecrans_wilayas_nom_retour.sql" />
+  </Folder>
+  <Folder Name="/database/cloud/init/">
+    <File Path="database/cloud/init/roles_central.sql" />
+    <File Path="database/cloud/init/schema_central.sql" />
+    <File Path="database/cloud/init/complements_central.sql" />
   </Folder>
   <Folder Name="/database/init/">
     <File Path="database/init/schema.sql" />
@@ -736,6 +751,7 @@
     <File Path="scripts/mep/creer_base_officine.ps1" />
     <File Path="scripts/mep/mettre_a_jour_base_officine.ps1" />
     <File Path="scripts/mep/creer_base_centrale.ps1" />
+    <File Path="scripts/dev/generer_init_central.ps1" />
   </Folder>
   <Folder Name="/scripts/dev/">
     <File Path="scripts/dev/essai_cloud_officine.ps1" />

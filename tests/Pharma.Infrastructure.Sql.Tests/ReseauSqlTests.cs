@@ -19,6 +19,8 @@ public sealed class ReseauSqlTests(CopieSql copie) : IClassFixture<CopieSql>
         Assert.Equal(CerclesReseau.Tous, lu.Adhesions.Select(a => a.Cercle));
         Assert.True(await sql.WilayaConnueAsync("16"));
         Assert.False(await sql.WilayaConnueAsync("99"));
+        Assert.False(string.IsNullOrWhiteSpace(await sql.NomWilayaAsync("16")));   // nom lu au référentiel (« 16 · nom » dans les messages)
+        Assert.Null(await sql.NomWilayaAsync("99"));
 
         var avant = await DatesAsync();
         var nouveau = new ReglagesReseau(new LocalisationPharmacie("16", "Alger-Centre", "12, rue Didouche Mourad"),

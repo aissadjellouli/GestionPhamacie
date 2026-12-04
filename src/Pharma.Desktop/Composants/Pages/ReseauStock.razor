@@ -65,7 +65,7 @@
                 <h2 id="t-bon">Bon d’orientation</h2>
                 <p style="margin: 0">Produit recherché : <strong>@bon.Produit</strong></p>
                 <p style="margin: 0">Officine : <strong>@bon.Nom</strong></p>
-                <p style="margin: 0">Adresse : @(string.IsNullOrWhiteSpace(bon.Adresse) ? "non renseignée" : bon.Adresse)@(string.IsNullOrWhiteSpace(bon.Commune) ? "" : $" · {bon.Commune}")@(bon.WilayaCode is { } bw ? $" · wilaya {bw}" : "")</p>
+                <p style="margin: 0">Adresse : @(string.IsNullOrWhiteSpace(bon.Adresse) ? "non renseignée" : bon.Adresse)@(string.IsNullOrWhiteSpace(bon.Commune) ? "" : $" · {bon.Commune}")@(bon.WilayaCode is { } bw ? $" · wilaya {Libelles.Wilaya(bw, wilayas)}" : "")</p>
                 <p style="margin: 0">Téléphone : @(bon.Telephone ?? "non renseigné")</p>
                 <p style="margin: 0">Délivré le @bon.ReponduLe.ToLocalTime().ToString("dd/MM/yyyy à HH:mm")</p>
                 <p class="detail" style="margin: 0">Disponibilité annoncée par le réseau à cette heure : à confirmer par téléphone. Ce bon ne porte aucune donnée du patient.</p>
@@ -321,8 +321,12 @@
     private List<ConsultationReseauDto> consultations = [];
     private int totalConsultations, pageConsultations = 1, tailleConsultations = 20;
 
+    // Référentiel des wilayas : lieu des officines et bon d'orientation en « 16 · Alger » (2026-12-04) ; sans lecture, code seul
+    private List<WilayaDto> wilayas = [];
+
     protected override async Task OnInitializedAsync()
     {
+        wilayas = (await Api.WilayasAsync()).Item1 ?? [];
         // « ← Retour » : rubrique et page du journal des consultations retrouvées telles qu'elles étaient
         Historique.Suivre("reseau", e =>
         {
@@ -421,8 +425,8 @@
         _ => o.Niveau
     };
 
-    private static string LieuCascade(OfficineCascadeDto o) =>
-        string.Join(" · ", new[] { o.Commune, o.WilayaCode is { } w ? $"wilaya {w}" : null }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } l ? l : "—";
+    private string LieuCascade(OfficineCascadeDto o) =>
+        string.Join(" · ", new[] { o.Commune, o.WilayaCode is { } w ? $"wilaya {Libelles.Wilaya(w, wilayas)}" : null }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } l ? l : "—";
 
     /// <summary>Groupe : la quantité (selon les réglages de l'officine consultée) et la péremption ; ailleurs : « oui » seulement, jamais la quantité.</summary>
     internal static string ReponseCascade(OfficineCascadeDto o, int demande) => o.Resultat switch
@@ -468,8 +472,8 @@
             "commune" => "même commune", "daira" => "même daïra", "wilaya" => "même wilaya", "region" => "même région", _ => "ailleurs en Algérie"
         };
 
-    private static string LieuZone(OfficineZoneDto o) =>
-        string.Join(" · ", new[] { o.Commune, o.WilayaCode is { } w ? $"wilaya {w}" : null }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } l ? l : "—";
+    private string LieuZone(OfficineZoneDto o) =>
+        string.Join(" · ", new[] { o.Commune, o.WilayaCode is { } w ? $"wilaya {Libelles.Wilaya(w, wilayas)}" : null }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } l ? l : "—";
 
     private async Task ChercherAsync()
     {
@@ -527,8 +531,8 @@
         finally { enCours = false; }
     }
 
-    private static string Lieu(DisponibiliteReseauDto o) =>
-        string.Join(" · ", new[] { o.Commune, o.WilayaCode is { } w ? $"wilaya {w}" : null }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } l ? l : "—";
+    private string Lieu(DisponibiliteReseauDto o) =>
+        string.Join(" · ", new[] { o.Commune, o.WilayaCode is { } w ? $"wilaya {Libelles.Wilaya(w, wilayas)}" : null }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } l ? l : "—";
 
     /// <summary>Texte de la réponse d'une officine (le stock réel n'est montré que si elle l'a choisi : quantité exacte).</summary>
     internal static string Reponse(DisponibiliteReseauDto o, int demande) => o.Resultat switch

@@ -13,7 +13,9 @@ public sealed record LigneRegistre(
     int? Entree, int? Sortie, int? SoldeProduit, int SoldeLot,
     string? Patient, string? Medecin, string? Ordonnance, string? Fournisseur, string? Reference,
     string? PorteurNom, string? PorteurAdresse, string? PorteurPiece, string Employe, long? PatientId = null,
-    int? DureeTraitementJours = null, long? MedecinId = null, string? ValideurSansImage = null);
+    int? DureeTraitementJours = null, long? MedecinId = null, string? ValideurSansImage = null,
+    /// <summary>Wilaya du médecin, code et nom (« 16 · Alger ») ; affichée dans la colonne du registre (2026-12-04, retour du relecteur).</summary>
+    string? WilayaMedecin = null);
 
 /// <summary>
 /// Balance mensuelle des entrées et sorties d'un produit (arrêté du 23 août 1999, art. 4). SoldeReporte : solde d'ouverture du

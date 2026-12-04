@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 namespace Pharma.Architecture.Tests;
@@ -17,6 +17,7 @@ public class ScriptsLivraisonTests
         @"initialiser_base_locale.ps1",
         @"dev\essai_cloud_officine.ps1",
         @"dev\preparer_central_vs.ps1",
+        @"dev\generer_init_central.ps1",   // init du central régénéré par le développeur (base jetable)
         @"mep\creer_base_centrale.ps1",
         @"mep\outils_mep.ps1",
         @"mep\creer_livraison.ps1",

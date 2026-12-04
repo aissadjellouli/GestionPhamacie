@@ -19,8 +19,22 @@
     <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
     <form method="get" action="vitrine/officines" class="filtres-liste panneau" role="search">
         <div class="champ">
-            <label for="wilaya">Wilaya (code)</label>
-            <input id="wilaya" name="wilaya" value="@WilayaChoisie" maxlength="2" inputmode="numeric" autocomplete="off" class="champ-court" />
+            @* Liste « 16 · Alger » (script central 090, 2026-12-04) ; référentiel non lu : saisie du code en secours *@
+            <label for="wilaya">Wilaya</label>
+            @if (Wilayas.Count > 0)
+            {
+                <select id="wilaya" name="wilaya">
+                    <option value="" selected="@(string.IsNullOrEmpty(WilayaChoisie))">Toutes</option>
+                    @foreach (var (codeWilaya, nomWilaya) in Wilayas.OrderBy(w => w.Key, StringComparer.Ordinal))
+                    {
+                        <option value="@codeWilaya" selected="@(codeWilaya == WilayaChoisie)">@codeWilaya · @nomWilaya</option>
+                    }
+                </select>
+            }
+            else
+            {
+                <input id="wilaya" name="wilaya" value="@WilayaChoisie" maxlength="2" inputmode="numeric" autocomplete="off" class="champ-court" placeholder="code" />
+            }
         </div>
         <div class="champ">
             <label for="nom">Nom contient</label>
@@ -63,7 +77,7 @@
                         var motif = Table.Valeur(l, "motif") as string;
                         <tr>
                             <td>@Table.Valeur(l, "nom")</td>
-                            <td>@(Table.Valeur(l, "wilaya_code") ?? "—")</td>
+                            <td>@(WilayasAffichees.Afficher(Table.Valeur(l, "wilaya_code"), Wilayas) ?? "—")</td>
                             <td>@(Table.Valeur(l, "commune") ?? "—")</td>
                             <td><span class="pastille @VitrineLibelles.ClassePastille(motif)">@VitrineLibelles.LibelleMotif(motif)</span></td>
                             <td>@(Table.Valeur(l, "id_public") ?? "—")</td>
@@ -158,10 +172,14 @@
         }
     }
 
+    // Code → nom des wilayas (script central 090) : « 16 · Alger » dans les cellules
+    private IReadOnlyDictionary<string, string> Wilayas = new Dictionary<string, string>();
+
     protected override async Task OnInitializedAsync()
     {
         Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Wilayas = await Depot.WilayasAsync(jeton, Contexte.RequestAborted);
         var ct = Contexte.RequestAborted;
         Table = await Depot.VitrineOfficinesAsync(jeton, WilayaChoisie, Nom, MotifChoisi, PageCourante, Taille, ct);
         Motifs = await Depot.VitrineMotifsAsync(jeton, ct);

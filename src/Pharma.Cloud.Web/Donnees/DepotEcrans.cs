@@ -778,6 +778,21 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         }
     }
 
+    /// <summary>
+    /// Code → nom des wilayas (script central 090) pour afficher « 16 · Alger » ; toute session ouverte. Lecture impossible (script 090
+    /// absent ou retiré) : dictionnaire vide, les écrans montrent alors le code seul, sans erreur.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string>> WilayasAsync(string empreinteJeton, CancellationToken ct)
+    {
+        try
+        {
+            var t = await LireAsync(null, null, "SELECT wilaya_code, wilaya_nom FROM cloud_ecran_wilayas($1)", [Texte(empreinteJeton)], ct);
+            return t.Lignes.Where(l => t.Valeur(l, "wilaya_code") is string && t.Valeur(l, "wilaya_nom") is string)
+                .ToDictionary(l => (string)t.Valeur(l, "wilaya_code")!, l => (string)t.Valeur(l, "wilaya_nom")!);
+        }
+        catch (PostgresException) { return new Dictionary<string, string>(); }
+    }
+
     /// <summary>Zones (wilayas, daïras, communes) proposées à la désignation d'un responsable : éditeur seulement.</summary>
     public async Task<IReadOnlyList<string>> GardeZonesAsync(string empreinteJeton, CancellationToken ct) =>
         await Libelles("SELECT libelle FROM cloud_ecran_garde_zones($1)", empreinteJeton, ct);

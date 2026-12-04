@@ -55,6 +55,8 @@ public interface IReseauDepot
     /// <param name="journal">Entrée du journal des actions, écrite dans la MÊME transaction que l'enregistrement (tout ou rien).</param>
     Task EnregistrerAsync(ReglagesReseau reglages, long utilisateurId, JournalDansTransaction? journal = null, CancellationToken ct = default);
     Task<bool> WilayaConnueAsync(string code, CancellationToken ct = default);
+    /// <summary>Nom de la wilaya (référentiel), pour la montrer « code · nom » dans les messages (2026-12-04) ; null si inconnu.</summary>
+    Task<string?> NomWilayaAsync(string code, CancellationToken ct = default) => Task.FromResult<string?>(null);
     /// <summary>Produit de cette officine pour une recherche dans le réseau (lot RS2) ; null s'il n'existe pas.</summary>
     Task<ProduitReseau?> ProduitAsync(long produitId, CancellationToken ct = default) => Task.FromResult<ProduitReseau?>(null);
     /// <summary>Communes d'une wilaya (référentiel, script 180), par nom.</summary>
@@ -173,7 +175,10 @@ public sealed class ModifierReseau(IReseauDepot depot, IPermissionService droits
         {
             var c = await depot.CommuneAsync(id, ct) ?? throw new RegleMetierException("Commune inconnue du référentiel des communes.", "commune");
             if (r.Localisation.WilayaCode is { } wc && wc != c.WilayaCode)
-                throw new RegleMetierException($"La commune {c.Nom} n'est pas dans la wilaya {wc} : choisissez une commune de cette wilaya.", "commune");
+            {
+                var nomWilaya = await depot.NomWilayaAsync(wc, ct);
+                throw new RegleMetierException($"La commune {c.Nom} n'est pas dans la wilaya {(nomWilaya is null ? wc : $"{wc} · {nomWilaya}")} : choisissez une commune de cette wilaya.", "commune");
+            }
             r = r with { Localisation = r.Localisation with { WilayaCode = c.WilayaCode, Commune = c.Nom } };
         }
         var avant = await depot.LireAsync(ct);

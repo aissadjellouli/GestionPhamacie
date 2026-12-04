@@ -1,10 +1,15 @@
 ﻿<#
 .SYNOPSIS
-    Crée la base d'un serveur central de synchronisation NEUF : scripts database\cloud 001 au dernier (079 à ce jour) dans l'ordre, contrôles, tests facultatifs.
+    Crée la base d'un serveur central de synchronisation NEUF : init database\cloud\init (défaut) ou scripts database\cloud 001 au dernier
+    (-ParScripts), contrôles, tests facultatifs.
 
 .DESCRIPTION
     À utiliser pour le parcours E, étape 2 (serveur central). Ne sert jamais sur la base d'une officine.
-    Il n'existe pas de schema.sql central : les scripts database\cloud\NNN_*.sql sont la seule source (un seul endroit à tenir à jour).
+    Init du central (2026-12-04) : database\cloud\init contient roles_central.sql (rôles sans connexion), schema_central.sql (base complète
+    produite par scripts\dev\generer_init_central.ps1, équivalente aux scripts 001 au dernier : test InitCentralEquivalentScriptsTests) et
+    complements_central.sql (clé secrète des identifiants publics de Qarib tirée au sort, partitions du mois). Par défaut, une base neuve est
+    créée par ces trois fichiers ; -ParScripts rejoue à la place les scripts numérotés un par un (même résultat, plus long). Refus si
+    l'init n'annonce pas le dernier script présent (init en retard). Mise à jour d'un central existant : scripts numérotés, jamais l'init.
 
     Contrôles avant de commencer :
       - psql trouvé ; scripts cloud trouvés (suite numérotée sans trou à partir de 001) ;
@@ -13,7 +18,8 @@
 
     Étapes :
       1. création de la base (propriétaire = -Proprietaire, UTF8) par -CompteAdmin si elle n'existe pas ;
-      2. scripts 001 au dernier (079 à ce jour) de database\cloud, un par un, avec le compte propriétaire. Le script 001 crée le rôle
+      2. init (roles_central.sql, schema_central.sql, complements_central.sql), ou avec -ParScripts les scripts 001 au dernier (090 à ce
+         jour) de database\cloud un par un, avec le compte propriétaire. Le script 001 crée le rôle
          applicatif pharma_cloud_api SANS connexion (non propriétaire des tables : la sécurité au niveau des lignes s'applique) ;
          le script 029 crée le rôle de lecture technique pharma_cloud_etat SANS connexion (aucune connexion créée ici) ; le script 030
          crée le rôle des écrans pharma_cloud_ecrans SANS connexion ni droit sur les tables (fonctions cloud_ecran_* seulement) ; le script 037
@@ -52,12 +58,15 @@
 .PARAMETER AvecTests
     Lance aussi les tests de database\cloud\tests (transaction annulée).
 
+.PARAMETER ParScripts
+    Rejoue les scripts database\cloud 001 au dernier au lieu de l'init (même base, plus long ; utile si l'init est en retard).
+
 .PARAMETER PgBin
     Dossier bin de PostgreSQL (défaut : version la plus récente de C:\Program Files\PostgreSQL).
 
 .EXAMPLE
     .\scripts\mep\creer_base_centrale.ps1 -Base tracodex_central -Proprietaire central_proprietaire
-    Crée la base et passe tous les scripts 001 au dernier (079 à ce jour ; la suite numérotée sans trou).
+    Crée la base par l'init du central (équivalent aux scripts 001 au dernier, 090 à ce jour).
 
 .EXAMPLE
     .\scripts\mep\creer_base_centrale.ps1 -Base tracodex_central -Proprietaire central_proprietaire -AvecTests -WhatIf
@@ -75,6 +84,7 @@ param(
     [string]$Hote = "localhost",
     [int]$Port = 5432,
     [switch]$AvecTests,
+    [switch]$ParScripts,
     [string]$PgBin = "",
     [string]$DossierDepot = ""
 )
@@ -99,6 +109,18 @@ Invoke-Principal {
         if ([int]$scripts[$i].Name.Substring(0, 3) -ne ($i + 1)) { throw "Suite des scripts cloud interrompue : « $($scripts[$i].Name) » trouvé à la place du numéro $('{0:000}' -f ($i + 1))." }
     }
     Write-Ok "$($scripts.Count) scripts cloud (001 à $($scripts[-1].Name.Substring(0,3))) dans $dossierCloud."
+    $dernierScript = $scripts[-1].Name.Substring(0, 3)
+    $fichiersInit = @()
+    if (-not $ParScripts) {
+        $dossierInit = Join-Path $dossierCloud "init"
+        $fichiersInit = @("roles_central.sql", "schema_central.sql", "complements_central.sql") | ForEach-Object { Join-Path $dossierInit $_ }
+        foreach ($f in $fichiersInit) { if (-not (Test-Path -LiteralPath $f)) { throw "Init du central incomplet : « $f » introuvable (ou relancer avec -ParScripts)." } }
+        $entete = (Get-Content -LiteralPath $fichiersInit[1] -TotalCount 20 -Encoding UTF8) -join "`n"
+        if ($entete -notmatch "001 \u00e0 $dernierScript\b") {
+            throw "L'init du central n'annonce pas le dernier script ($dernierScript) : il est en retard (régénérer avec scripts\dev\generer_init_central.ps1, ou relancer avec -ParScripts). Rien n'a été créé."
+        }
+        Write-Ok "Init du central à jour (scripts 001 à $dernierScript) dans $dossierInit."
+    }
     $tests = @()
     if ($AvecTests) {
         $dossierTests = Join-Path $dossierCloud "tests"
@@ -134,16 +156,25 @@ Invoke-Principal {
     }
 
     Write-Etape "Création"
-    if ($PSCmdlet.ShouldProcess("serveur ${Hote}:$Port", "créer la base centrale « $Base » (scripts cloud 001 à $($scripts[-1].Name.Substring(0,3))$(if ($AvecTests) { ', tests' }))")) {
+    if ($PSCmdlet.ShouldProcess("serveur ${Hote}:$Port", "créer la base centrale « $Base » ($(if ($ParScripts) { 'scripts cloud' } else { 'init du central, scripts' }) 001 à $dernierScript$(if ($AvecTests) { ', tests' }))")) {
         if (-not $baseExiste) {
             [void](Invoke-Psql -Compte $CompteAdmin -Base "postgres" -Arguments @("-c", "CREATE DATABASE `"$Base`" OWNER `"$Proprietaire`" ENCODING 'UTF8' TEMPLATE template0"))
             Write-Ok "Base « $Base » créée (propriétaire $Proprietaire, UTF8)."
         }
-        foreach ($s in $scripts) {
-            [void](Invoke-Psql -Compte $Proprietaire -Base $Base -Arguments @("-f", $s.FullName))
-            Write-Info $s.Name
+        if ($ParScripts) {
+            foreach ($s in $scripts) {
+                [void](Invoke-Psql -Compte $Proprietaire -Base $Base -Arguments @("-f", $s.FullName))
+                Write-Info $s.Name
+            }
+            Write-Ok "$($scripts.Count) scripts cloud passés sans erreur."
         }
-        Write-Ok "$($scripts.Count) scripts cloud passés sans erreur."
+        else {
+            foreach ($f in $fichiersInit) {
+                [void](Invoke-Psql -Compte $Proprietaire -Base $Base -Arguments @("-f", $f))
+                Write-Info (Split-Path $f -Leaf)
+            }
+            Write-Ok "Init du central passé sans erreur (équivalent aux scripts 001 à $dernierScript)."
+        }
 
         Write-Etape "Contrôles"
         $manque = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT count(*) FROM (VALUES ('officine'), ('certificat'), ('code_activation'), ('journal_securite'), ('officine_epoque'), ('lot_recu'), ('cloud_table_miroir')) v(t) WHERE to_regclass('public.' || v.t) IS NULL"
@@ -209,7 +240,8 @@ Invoke-Principal {
         if ($s052 -ne "1/5") { throw "Script 052 incomplet (historique des versions / fonctions des écrans de l'éditeur) : $s052 au lieu de 1/5." }
         Write-Ok "Écrans de l'éditeur : noms refusés et référence des référentiels (cinq fonctions), historique des versions amorcé."
         # Script 053 (RS3c) : votes, signalements, plaintes et sanctions ; huit fonctions des écrans du titulaire, deux de l'éditeur ; type d'ordre « reseau_message »
-        $s053 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND (proname LIKE 'cloud\_ecran\_titulaire\_reseau\_%' OR proname LIKE 'cloud\_ecran\_editeur\_reseau\_%') AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM pg_constraint WHERE conname = 'ck_ordre_central_type' AND pg_get_constraintdef(oid) LIKE '%''reseau_message''%')"
+        $s053 = Get-Scalaire -Compte $Proprietaire -Base $Base -Sql "SELECT (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND (proname LIKE 'cloud\_ecran\_titulaire\_reseau\_%' OR proname LIKE 'cloud\_ecran\_editeur\_reseau\_%') AND proname NOT LIKE '%\_rs4\_%' AND has_function_privilege('$RoleEcrans', oid, 'EXECUTE')) || '/' || (SELECT count(*) FROM pg_constraint WHERE conname = 'ck_ordre_central_type' AND pg_get_constraintdef(oid) LIKE '%''reseau_message''%')"
+        # Fonctions RS4 (cloud_ecran_editeur_reseau_rs4_*, scripts 062 et suivants) exclues : contrôlées à part ($s062)
         if ($s053 -ne "14/1") { throw "Script 053 (et 060) incomplet (fonctions des écrans du réseau RS3c et des fautes graves / type d'ordre reseau_message) : $s053 au lieu de 14/1." }
         Write-Ok "Votes, signalements, plaintes et sanctions des réseaux : fonctions des écrans du titulaire et de l'éditeur, notifications aux postes."
         # Script 055 : droit « reseaux » permis, et plus aucun écran des réseaux n'ouvre l'officine avec « ordres »
@@ -268,12 +300,13 @@ Invoke-Principal {
         }
 
         Write-Etape "Résumé"
-        Write-Info "Base centrale « $Base » créée et vérifiée (scripts 001 à $($scripts[-1].Name.Substring(0,3)))."
+        Write-Info "Base centrale « $Base » créée et vérifiée ($(if ($ParScripts) { 'scripts' } else { 'init, équivalent aux scripts' }) 001 à $dernierScript)."
         Write-Info "Suite : parcours E, étape 2.4 (mot de passe de $RoleCloud par le superutilisateur), puis étape 3."
     }
     else {
         if (-not $baseExiste) { Write-Simul "CREATE DATABASE $Base OWNER $Proprietaire ENCODING 'UTF8' TEMPLATE template0 (compte $CompteAdmin)" }
-        foreach ($s in $scripts) { Write-Simul "$($s.Name) (compte $Proprietaire)" }
+        if ($ParScripts) { foreach ($s in $scripts) { Write-Simul "$($s.Name) (compte $Proprietaire)" } }
+        else { foreach ($f in $fichiersInit) { Write-Simul "init\$(Split-Path $f -Leaf) (compte $Proprietaire)" } }
         Write-Simul "Contrôles : tables centrales, sécurité au niveau des lignes, rôles $RoleCloud, $RoleEtat et $RoleEcrans"
         foreach ($t in $tests) { Write-Simul "test $($t.Name) (compte $Proprietaire)" }
     }

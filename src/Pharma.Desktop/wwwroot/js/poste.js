@@ -58,6 +58,29 @@ window.pharma = {
   inactiviteSecondes: function () { return Math.floor((Date.now() - this._derniereActivite) / 1000); }
 };
 
+// Fenêtre de bascule (2026-12-03) : aucun serveur joignable, TOUT le poste est bloqué. Écouteurs en phase de capture sur window, avant
+// ceux de la page et de Blazor : touches (et scanner, qui tape comme un clavier) arrêtées hors de la fenêtre, focus ramené dans la fenêtre.
+(function () {
+  function fenetreBascule() { return document.querySelector('.fenetre-bascule'); }
+  window.addEventListener('keydown', function (e) {
+    var f = fenetreBascule();
+    if (!f) return;
+    if (e.key === 'Escape' || !f.contains(e.target)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      var b = f.querySelector('button:not([disabled])');
+      if (b) b.focus();
+    }
+  }, true);
+  window.addEventListener('focusin', function (e) {
+    var f = fenetreBascule();
+    if (f && !f.contains(e.target)) {
+      var b = f.querySelector('button:not([disabled])');
+      if (b) b.focus();
+    }
+  }, true);
+})();
+
 document.addEventListener('keydown', function (e) {
   window.pharma._derniereActivite = Date.now();
   if (e.key === 'F12' && window.pharma._caisse) {

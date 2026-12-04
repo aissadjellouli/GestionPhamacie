@@ -1022,3 +1022,20 @@ Maquettes validées (planche « Refonte écrans du central »), contrôle du 202
   qui signale le lien, montants jamais coupés ; libellé et note sur une ligne (texte entier au survol).
 - Grille de formulaire générique (.grille-formulaire) ; champ du code et bouton « Envoyer un code » toujours sur une ligne.
 - Liste vide : cadre en pointillés centré.
+
+## Caisse et bascule : retour du relecteur (2026-12-03)
+
+- **Ligne de psychotrope ou de stupéfiant au panier** : `.panier-ligne.sous-registre`, fond `--alerte-fond` (rouge léger, clair et
+  sombre), filet `inset 4px` en `--urgent-vif` (aucun changement de taille de la ligne), mention `.mention-registre` « Registre »
+  (`--urgent-fond` / `--urgent`, bord `--alerte-bord`) après le nom : la couleur n'est jamais le seul signal.
+- **Fenêtre de bascule** : `.voile.voile-bascule` (z-index 90, au-dessus de la recherche et de la barre d'état, centrée) +
+  `.panneau.fenetre-bascule` (520 px au plus, cadre 2 px `--urgent-vif`, titre `h2` en `--urgent`, texte centré), cercle
+  `.decompte-bascule` de 120 px (piste `--bordure-2`, reste `--urgent-vif`, temps « m:ss » 26 px en chiffres tabulaires), sans
+  animation si « réduire les animations » ; boutons centrés, « Vérifier maintenant » en `.btn-principal`. Jetons de la charte seulement.
+- **Mesurés le 2026-12-04** (poste lancé, API d'essai sur pharmacie_test, titulaire, clair et sombre, 1 536 × 890 et 1 366 × 768) :
+  caisse avec Amoxicilline + Tramadol : 0 px de défilement vertical et horizontal, fond rouge léger seulement sur le Tramadol
+  (`rgb(254,243,242)` clair, `rgb(45,26,24)` sombre). Fenêtre de bascule (API arrêtée) : ouverte seule, entièrement dans l'écran,
+  0 px de défilement du voile ; clavier, F12, Échap et clic sur le panier bloqués, focus gardé dans la fenêtre ; à 0:00 le message
+  « appelez le responsable » s'affiche et la fenêtre reste ; fermée seule au retour de l'API, vente intacte. Défaut vu sur capture et
+  corrigé : point rouge restant du cercle à zéro (arc masqué en `.depasse`, vérifié). Captures :
+  `C:\MesAtlassian\demo-tracodex\outils\captures\ux-caisse-2026-12-03\`.

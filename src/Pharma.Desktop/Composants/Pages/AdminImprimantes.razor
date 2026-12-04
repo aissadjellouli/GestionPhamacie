@@ -154,8 +154,8 @@
                     <input id="p-api" data-champ="adresse_api" type="text" placeholder="vide : variable TRACODEX_API ou ce PC" @bind="v.AdresseApi" @bind:event="oninput" /></div>
                 <div class="champ" style="flex: 1 1 300px"><label for="p-secours">Adresse de l’API du PC de secours</label>
                     <input id="p-secours" data-champ="adresse_api_secours" type="text" placeholder="ex. https://192.168.1.20:5443/" @bind="v.AdresseApiSecours" @bind:event="oninput" /></div>
-                <div class="champ" style="flex: 0 0 220px"><label for="p-delai">Bandeau après (secondes)</label>
-                    <input id="p-delai" type="number" min="10" max="3600" placeholder="60" @bind="v.DelaiServeurInjoignableSecondes" /></div>
+                <div class="champ" style="flex: 0 0 220px"><label for="p-delai" title="Serveur muet depuis ce délai : la fenêtre de bascule bloque le poste (10 à 30 s)">Fenêtre de bascule après (s)</label>
+                    <input id="p-delai" type="number" min="10" max="30" placeholder="15" @bind="v.DelaiServeurInjoignableSecondes" /></div>
             </div>
             @* Lot V2-6 : cochée par défaut dès qu'une adresse de secours existe ; décochée = aucun basculement automatique, bouton manuel du bandeau *@
             <label class="case @(SecoursSaisi ? null : "inactif")" title="@(SecoursSaisi ? null : "Saisissez d’abord l’adresse de l’API du PC de secours")">
@@ -258,7 +258,7 @@
         ProtocoleAfficheur = v.ProtocoleAfficheur ?? "epson",
         AdresseApi = string.IsNullOrWhiteSpace(v.AdresseApi) ? null : v.AdresseApi.Trim(),
         AdresseApiSecours = string.IsNullOrWhiteSpace(v.AdresseApiSecours) ? null : v.AdresseApiSecours.Trim(),
-        DelaiServeurInjoignableSecondes = v.DelaiServeurInjoignableSecondes is { } s ? Math.Clamp(s, 10, 3600) : null,
+        DelaiServeurInjoignableSecondes = v.DelaiServeurInjoignableSecondes is { } s ? Math.Clamp(s, BlocageServeur.DelaiMin, BlocageServeur.DelaiMax) : null,
         BasculeAutomatique = basculeAuto ? null : false,
         OngletConnexion = Reglages.Actuelles.OngletConnexion,
         DesactiverAccelerationGraphique = v.DesactiverAccelerationGraphique

@@ -48,7 +48,8 @@ public sealed record DelivrancePsychotrope(long? PatientId, long? MedecinId, str
 /// </summary>
 public sealed record HistoriquePsychotrope(int DelivrancesPatient, int UsagesOrdonnance, int DelivrancesPrescripteur,
     string? WilayaMedecin = null, IReadOnlySet<string>? Zone = null, IReadOnlyDictionary<long, int>? Contenances = null,
-    TraitementPsychotropeEnCours? EnCours = null);   // script 153 : traitement du patient encore en cours (null : aucun, ou durées non saisies)
+    TraitementPsychotropeEnCours? EnCours = null,   // script 153 : traitement du patient encore en cours (null : aucun, ou durées non saisies)
+    string? NomWilayaMedecin = null);   // 2026-12-04 : nom de la wilaya du médecin, affiché avec son code (« 31 · Oran »)
 
 public sealed record AlertePsychotrope(string Code, string Libelle, string Message, bool ExigeValideur);
 
@@ -84,7 +85,7 @@ public static class EvaluationAlertesPsychotropes
                         ? $"Prescripteur inhabituel : aucune délivrance sous registre sur {r.PeriodeJours} jours."
                         : $"Prescripteur inhabituel : {h.DelivrancesPrescripteur} délivrance(s) sous registre sur {r.PeriodeJours} jours (seuil {r.Seuil}).",
                 CodesAlertePsychotrope.PrescripteurHorsZone when HorsZone(d, h) =>
-                    $"Prescripteur hors zone : wilaya {h.WilayaMedecin} du médecin hors de la zone de l’officine.",
+                    $"Prescripteur hors zone : wilaya {(h.NomWilayaMedecin is { Length: > 0 } nw ? $"{h.WilayaMedecin} · {nw}" : h.WilayaMedecin)} du médecin hors de la zone de l’officine.",
                 _ => null
             };
             if (message is not null) alertes.Add(new AlertePsychotrope(r.Code, r.Libelle, message, r.ExigerValideur));
