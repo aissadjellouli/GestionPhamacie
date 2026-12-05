@@ -123,16 +123,17 @@ public sealed class DepotOrdonnances(NpgsqlDataSource source)
     }
 
     /// <summary>Ordonnances non terminées du compte, et ordonnances envoyées depuis « depuis ».</summary>
-    public async Task<(int Actives, int Recentes)> CompterAsync(Tx tx, Guid compteId, DateTimeOffset depuis, CancellationToken ct)
+    /// <summary>Ordonnances en cours, envois depuis <paramref name="depuis"/> et date du plus ancien de ces envois (le prochain envoi est possible 24 h après lui).</summary>
+    public async Task<(int Actives, int Recentes, DateTimeOffset? PlusAncienne)> CompterAsync(Tx tx, Guid compteId, DateTimeOffset depuis, CancellationToken ct)
     {
         await using var c = Cmd($"""
-            SELECT count(*) FILTER (WHERE o.statut <> 'effacee' AND (v.etat IS NULL OR v.etat NOT IN ({ListeTerminaux}))), count(*) FILTER (WHERE o.cree_le > @d)
+            SELECT count(*) FILTER (WHERE o.statut <> 'effacee' AND (v.etat IS NULL OR v.etat NOT IN ({ListeTerminaux}))), count(*) FILTER (WHERE o.cree_le > @d), min(o.cree_le) FILTER (WHERE o.cree_le > @d)
             FROM ordonnance o LEFT JOIN dossier_vue v ON v.ordonnance_id = o.id WHERE o.compte_id = @c
             """, tx);
         c.Parameters.AddRange(new[] { P("c", compteId), T("d", depuis) });
         await using var r = await c.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);
-        return ((int)r.GetInt64(0), (int)r.GetInt64(1));
+        return ((int)r.GetInt64(0), (int)r.GetInt64(1), r.IsDBNull(2) ? null : r.GetFieldValue<DateTimeOffset>(2));
     }
 
     public async Task CreerOrdonnanceAsync(Tx tx, Guid id, Guid compteId, int? nbPages, string versionOrdonnance, string versionAvertissement, Guid? renvoiDe, int renvoiRang,

@@ -377,6 +377,8 @@
   "pat.err.compte_clos": "Votre compte est fermé : vous ne pouvez pas envoyer d'ordonnance.",
   "pat.err.enveloppe_trop_grosse": "La photo est trop volumineuse (8 Mo au plus).",
   "pat.err.officine_inconnue": "Une des pharmacies n'est plus disponible. Choisissez-en une autre.",
+  "pat.err.limite_actives": "Vous avez déjà le nombre maximum d'ordonnances en cours. Attendez qu'une soit terminée, ou annulez-en une depuis « Mes ordonnances ».",
+  "pat.err.limite_jour": "Vous avez atteint le nombre maximum d'envois sur 24 heures. Prochain envoi possible le {date}.",
   "pat.err.limite_ordonnances": "Vous avez déjà des ordonnances en cours. Réessayez plus tard.",
   "pat.err.etat_incompatible": "Cette action n'est plus possible pour cette ordonnance.",
   "pat.err.cle_obsolete": "La clé de la pharmacie a changé : actualisez votre choix et réessayez.",

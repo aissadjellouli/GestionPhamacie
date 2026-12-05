@@ -104,8 +104,10 @@ public sealed partial class ServiceOrdonnances(DepotPatient depot, DepotOrdonnan
         var resultat = await depot.TransactionAsync(async tx =>
         {
             await dep.VerrouillerCompteAsync(tx, s.CompteId, ct);
-            var (actives, recentes) = await dep.CompterAsync(tx, s.CompteId, maintenant.AddDays(-1), ct);
-            if (actives >= o.ActivesMax || recentes >= o.ParJourMax) return Resultat<OrdonnanceCreee>.Echec(429, "limite_ordonnances");
+            var (actives, recentes, plusAncienne) = await dep.CompterAsync(tx, s.CompteId, maintenant.AddDays(-1), ct);
+            // Un motif explicite par limite (décision du titulaire du 2026-12-05) : ordonnances en cours, ou envois sur 24 h (avec l'heure du prochain envoi possible)
+            if (actives >= o.ActivesMax) return Resultat<OrdonnanceCreee>.Echec(429, "limite_actives");
+            if (recentes >= o.ParJourMax) return Resultat<OrdonnanceCreee>.Echec(429, "limite_jour", (plusAncienne ?? maintenant).AddDays(1));
             try
             {
                 await dep.CreerOrdonnanceAsync(tx, id, s.CompteId, nbPages, options.Textes.VersionOrdonnance, options.Textes.VersionAvertissement, renvoiDe, rang, maintenant,

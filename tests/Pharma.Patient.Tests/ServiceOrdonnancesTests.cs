@@ -156,7 +156,7 @@ public class EnvoiOrdonnanceTests(FixtureBase fixture)
         Assert.True((await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Succes);
         Assert.True((await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Succes);
         var r = await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default);
-        Assert.Equal((429, "limite_ordonnances"), (r.Erreur!.Statut, r.Erreur.Code));
+        Assert.Equal((429, "limite_actives"), (r.Erreur!.Statut, r.Erreur.Code));   // motif explicite (2026-12-05)
         // Un autre compte n'est pas touché
         Assert.True((await ctx.Ordonnances.CreerAsync(await ctx.ActifAsync(), ctx.Demande(choix: a), default)).Succes);
     }
@@ -169,7 +169,10 @@ public class EnvoiOrdonnanceTests(FixtureBase fixture)
         var a = ctx.Officine();
         await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default);
         await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default);
-        Assert.Equal("limite_ordonnances", (await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Erreur!.Code);
+        var refus = (await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Erreur!;
+        Assert.Equal("limite_jour", refus.Code);   // motif explicite, avec l'heure du prochain envoi possible (2026-12-05)
+        Assert.NotNull(refus.FinLe);
+        Assert.True(refus.FinLe > ctx.Horloge.GetUtcNow());
         ctx.Horloge.Avancer(TimeSpan.FromHours(25));
         Assert.True((await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Succes);
     }
@@ -181,7 +184,7 @@ public class EnvoiOrdonnanceTests(FixtureBase fixture)
         var s = await ctx.ActifAsync();
         var a = ctx.Officine();
         var e = await ctx.EnvoyerAsync(s, a);
-        Assert.Equal("limite_ordonnances", (await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Erreur!.Code);
+        Assert.Equal("limite_actives", (await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Erreur!.Code);
         await ctx.VueAsync(e.Id, "refuse_motif", 1, 1, "expiree");
         Assert.True((await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Succes);
     }

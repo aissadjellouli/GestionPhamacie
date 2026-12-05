@@ -34,7 +34,8 @@ const nomLocal = (o) => (langue() === 'ar' && o.nomAr ? o.nomAr : o.nom);
 const texteWilaya = (w) => `${w.code} · ${nomLocal(w)}`;
 const noeudWilaya = (w) => h('span', null, h('bdi', { class: 'ltr' }, w.code), ' · ', h('span', { dir: 'auto' }, nomLocal(w)));
 const lieuOfficine = (o) => h('span', { class: 'lieu' }, h('span', { dir: 'auto' }, nomLocal(o.commune)), ' · ', noeudWilaya(o.wilaya));
-const prix = (v) => new Intl.NumberFormat(FORMATS_PRIX[langue()] ?? 'fr-FR', { style: 'currency', currency: 'DZD', maximumFractionDigits: 0 }).format(v);
+// Prix exact au centime (SHP inclus : 487,50 et non 488, 2026-12-05) ; un prix rond reste sans décimales
+const prix = (v) => new Intl.NumberFormat(FORMATS_PRIX[langue()] ?? 'fr-FR', { style: 'currency', currency: 'DZD', minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }).format(v);
 
 const chiffresLatins = (s) => String(s).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6F0));
 
@@ -53,6 +54,7 @@ function erreurTexte(e, ctx) {
   if (e instanceof ErreurApi) {
     if (e.code === 'numero_bloque') return t('pat.err.numero_bloque', { date: e.finLe ? fmtDate(e.finLe) : '—' });
     if (e.code === 'reservations_suspendues') return t('pat.err.reservations_suspendues', { date: e.finLe ? fmtDate(e.finLe) : '—' });
+  if (e.code === 'limite_jour') return t('pat.err.limite_jour', { date: e.finLe ? fmtDateHeure(e.finLe) : '—' });   // motif explicite et heure du prochain envoi (2026-12-05)
     if (e.code !== 'trop_de_requetes' && e.code !== 'reseau' && existe('pat.err.' + e.code)) return t('pat.err.' + e.code);
   }
   return ctx.messageErreur(e);

@@ -377,6 +377,8 @@
   "pat.err.compte_clos": "Your account is closed: you cannot send a prescription.",
   "pat.err.enveloppe_trop_grosse": "The photo is too large (8 MB at most).",
   "pat.err.officine_inconnue": "One of the pharmacies is no longer available. Please choose another.",
+  "pat.err.limite_actives": "You already have the maximum number of prescriptions in progress. Wait until one is finished, or cancel one from “My prescriptions”.",
+  "pat.err.limite_jour": "You have reached the maximum number of sends in 24 hours. Next send possible on {date}.",
   "pat.err.limite_ordonnances": "You already have prescriptions in progress. Please try later.",
   "pat.err.etat_incompatible": "This action is no longer possible for this prescription.",
   "pat.err.cle_obsolete": "The pharmacy's key has changed: refresh your choice and try again.",
