@@ -249,6 +249,43 @@ public static class PatientsPoste
             return new RetraitOuvrirQaribCentralDto(statut, reservation, role, prenom, expire, lignes);
         }, ct);
 
+    // ---------------------------------------------------------------------------------------------------------------- réservations d'un dossier, annulation sans encaissement (script 096)
+
+    /// <summary>Réservations actives de CETTE officine pour un dossier, ou toutes si aucun dossier (fin du code, limite, lignes avec leur prix annoncé) ; liste vide si rien d'actif. Jamais le code, jamais la photo.</summary>
+    public static Task<ReservationsQaribCentralDto> ReservationsAsync(NpgsqlDataSource db, Guid officine, string certificat, Guid? dossier, CancellationToken ct) =>
+        DansOfficineAsync(db, officine, async (c, t) =>
+        {
+            var statut = "aucune";
+            var parId = new Dictionary<Guid, ReservationQaribCentralDto>();
+            var ordre = new List<Guid>();
+            await using var cmd = Commande(c, t, "SELECT statut, reservation_id, dossier_id, role, prenom, code_fin, expire_le, ligne, produit_id, quantite, prix FROM cloud_poste_patient_reservations($1, $2::uuid)", certificat, dossier);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+            {
+                statut = r.GetString(0);
+                if (r.IsDBNull(1)) continue;
+                var id = r.GetGuid(1);
+                if (!parId.TryGetValue(id, out var e))
+                {
+                    e = new ReservationQaribCentralDto(id, r.GetGuid(2), r.GetString(3), Texte(r, 4), Texte(r, 5), r.GetFieldValue<DateTimeOffset>(6), []);
+                    parId[id] = e;
+                    ordre.Add(id);
+                }
+                if (!r.IsDBNull(7)) e.Lignes.Add(new LigneRetraitQaribCentralDto(r.GetInt16(7), r.GetInt64(8), r.GetInt32(9), r.GetDecimal(10)));
+            }
+            return new ReservationsQaribCentralDto(statut, ordre.Select(i => parId[i]).ToList());
+        }, ct);
+
+    /// <summary>Annule une réservation non encaissée (le patient n'est pas venu) : statut, état du dossier ensuite, suite du compteur des non retirées (aucune, rappel, suspension).</summary>
+    public static Task<AnnulerReservationQaribCentralDto> AnnulerReservationAsync(NpgsqlDataSource db, Guid officine, string certificat, Guid reservation, long employe, CancellationToken ct) =>
+        DansOfficineAsync(db, officine, async (c, t) =>
+        {
+            await using var cmd = Commande(c, t, "SELECT statut, etat_dossier, suite FROM cloud_poste_patient_reservation_annuler($1, $2, $3)", certificat, reservation, employe);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) throw new Reception.ReponseCentraleVideException("annulation d'une réservation Qarib");
+            return new AnnulerReservationQaribCentralDto(r.GetString(0), Texte(r, 1), Texte(r, 2));
+        }, ct);
+
     /// <summary>Enregistre la demande d'activation (le jeton part dans la file du relais, vidé à l'accusé). Statuts : ok (avec le numéro), format, ferme.</summary>
     public static Task<(string Statut, long? Activation)> ActiverAsync(NpgsqlDataSource db, Guid officine, string certificat, string jeton, long employe, CancellationToken ct) =>
         DansOfficineAsync(db, officine, async (c, t) =>

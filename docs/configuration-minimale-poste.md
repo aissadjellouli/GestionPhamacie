@@ -10,6 +10,8 @@ Page du 2026-12-02. Concerne chaque **poste** (Tracodex.exe). Pour le PC serveur
 | Mémoire vive | **4 Go** (plancher de Windows 11) : **À VÉRIFIER** sur un vrai PC de 4 Go | **8 Go** | Mesure ci-dessous |
 | Pilote graphique | à jour (site du fabricant ou Windows Update) | à jour | Parade : « Désactiver l’accélération graphique » |
 
+**Windows 10 (2026-12-05)** : accepté au poste à partir de la version 2004 (build 19041), conseillé 22H2 à jour. Plus de mises à jour de sécurité depuis octobre 2025 (programme payant ESU de Microsoft À VÉRIFIER pour l'Algérie). Recommandation en attente de décision du titulaire : avertissement non bloquant au démarrage du poste sous Windows 10 ; Windows 11 exigé pour le PC serveur. Hébergement et systèmes par partie : [mise-en-production.md](mise-en-production.md), « Systèmes d'exploitation par partie ».
+
 ## Moteur d'affichage (WebView2) : version minimale 135.0.3179.45
 
 - Le poste embarque le SDK Microsoft.Web.WebView2 **1.0.3179.45** (tiré par Microsoft.AspNetCore.Components.WebView.Wpf 10.0.20, constaté dans les paquets restaurés).

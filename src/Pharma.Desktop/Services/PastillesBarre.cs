@@ -137,7 +137,7 @@ public static class PastillesBarre
             var o = Local(ouverte);
             yield return o.Date == e.Maintenant.Date
                 ? new("caisse", $"Caisse depuis {o:HH:mm}", null, "cloture", "Relève et clôture de la caisse")
-                : new("caisse", $"Caisse depuis le {o:dd/MM} à {o:HH:mm}", Attention, "cloture", "Caisse ouverte un autre jour : relève et clôture de la caisse");
+                : new("caisse", $"Caisse du {o:dd/MM}", Attention, "cloture", "Caisse ouverte un autre jour : relève et clôture de la caisse");
         }
 
         // Tracodex Qarib (lots E1 et E3) : ordonnances reçues des patients, à juger ; grise comme tout travail à faire (l’échéance de réponse est dite dans la

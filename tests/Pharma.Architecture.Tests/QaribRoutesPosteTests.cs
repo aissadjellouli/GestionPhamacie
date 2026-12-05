@@ -50,7 +50,8 @@ public class QaribRoutesPosteTests
             Assert.Contains(operation, ports);
             Assert.Contains($"{operation}(", absent);
         }
-        // Les 6 opérations de la relève et du jugement (L1) et les 6 de ce volet : toutes répondent « service absent » (404 du central)
-        Assert.Equal(12, absent.Split("=> throw Absent();").Length - 1);
+        // Les 6 opérations de la relève et du jugement (L1), les 6 de ce volet et les 4 du retrait par code et de l'accusé d'effacement (E3) : toutes répondent « service absent » (404 du central)
+        // + les 2 des réservations (ticket de préparation et annulation sans encaissement, 2026-12-05) : 18
+        Assert.Equal(18, absent.Split("=> throw Absent();").Length - 1);
     }
 }

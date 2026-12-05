@@ -21,7 +21,7 @@ public class PatientsEcransTests
         ["/patients", "/patients/charte", "/patients/delais", "/patients/recours", "/patients/relais", "/patients/sanctions", "/patients/signalements"];
 
     private static readonly string[] Actions =
-        ["/actions/patients/charte", "/actions/patients/delais", "/actions/patients/recours/decider", "/actions/patients/regler", "/actions/patients/signalements/decider"];
+        ["/actions/patients/charte", "/actions/patients/couper", "/actions/patients/delais", "/actions/patients/recours/decider", "/actions/patients/regler", "/actions/patients/signalements/decider"];
 
     private static string Racine(params string[] chemin) => Path.Combine([Depot.Racine(), .. chemin]);
     private static string Page(string nom) => File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Composants", "Pages", nom + ".razor"));
@@ -116,7 +116,8 @@ public class PatientsEcransTests
     [Fact]
     public void Reglages_memes_cles_et_memes_bornes_que_la_fonction_de_la_base()
     {
-        var sql = Sql("091_patient_ordonnance_reservation.sql");
+        // Dernière définition de la fonction : script 096 (les quatre réglages des réservations non retirées s'ajoutent à ceux du 091)
+        var sql = Sql("096_patient_ticket_non_retiree.sql");
         var corps = sql[sql.IndexOf("FUNCTION cloud_ecran_patient_delais(", StringComparison.Ordinal)..];
         corps = corps[..corps.IndexOf("END $$;", StringComparison.Ordinal)];
         var cles = Regex.Matches(Regex.Match(corps, @"v_cles text\[\] := ARRAY\[(.*?)\];", RegexOptions.Singleline).Groups[1].Value, "'([a-z_]+)'").Select(m => m.Groups[1].Value).ToList();
@@ -173,7 +174,7 @@ public class PatientsEcransTests
     [Fact]
     public void Chaque_statut_de_la_base_a_un_message_propre()
     {
-        var sql = Sql("091_patient_ordonnance_reservation.sql");
+        var sql = Sql("091_patient_ordonnance_reservation.sql") + Sql("094_patient_coupure_motif.sql");
         string Statuts(string fonction)
         {
             var corps = sql[sql.IndexOf("FUNCTION " + fonction + "(", StringComparison.Ordinal)..];
@@ -189,11 +190,12 @@ public class PatientsEcransTests
             Assert.NotNull(Messages.Erreur(prefixe + "refuse"));
         }
         Controler("patient_", "cloud_ecran_patient_regler", "format", "charte", "conditions", "inchange");
+        Controler("patientcoupure_", "cloud_ecran_patient_couper", "format", "inchange");
         Controler("patientdelais_", "cloud_ecran_patient_delais", "format", "bornes", "inchange");
         Controler("patientcharte_", "cloud_ecran_patient_charte_publier", "format", "texte", "identique");
         Controler("patientsignal_", "cloud_ecran_patient_signalement_decider", "format", "inconnu", "deja");
         Controler("patientrecours_", "cloud_ecran_patient_recours_decider", "format", "inconnu", "deja");
-        foreach (var s in new[] { "patient_active", "patient_desactive", "patient_delais", "patient_charte", "patient_signalement_confirme", "patient_signalement_infirme", "patient_recours_accepte", "patient_recours_rejete" })
+        foreach (var s in new[] { "patient_active", "patient_desactive_maintenance", "patient_desactive_conformite", "patient_delais", "patient_charte", "patient_signalement_confirme", "patient_signalement_infirme", "patient_recours_accepte", "patient_recours_rejete" })
             Assert.NotNull(Messages.Reussite(s));
         // Statut inconnu : refus générique ; statut du code de confirmation : son propre message
         Assert.Equal("patient_refuse", ActionsPatients.Cle("patient_", "imprevu"));
@@ -208,7 +210,7 @@ public class PatientsEcransTests
         var cles = new[] { "patient_refuse", "patient_format", "patient_charte", "patient_conditions", "patient_inchange", "patientdelais_format", "patientdelais_bornes",
             "patientsignal_format", "patientrecours_format" };
         foreach (var k in cles) Assert.InRange(Messages.Erreur(k)!.Length, 20, 150);
-        foreach (var k in new[] { "patient_active", "patient_desactive", "patient_delais", "patient_signalement_confirme", "patient_signalement_infirme", "patient_recours_accepte", "patient_recours_rejete" })
+        foreach (var k in new[] { "patient_active", "patient_desactive_maintenance", "patient_desactive_conformite", "patient_delais", "patient_signalement_confirme", "patient_signalement_infirme", "patient_recours_accepte", "patient_recours_rejete" })
             Assert.InRange(Messages.Reussite(k)!.Length, 20, 125);
     }
 
@@ -224,10 +226,11 @@ public class PatientsEcransTests
         Assert.Null(PatientsLibelles.EtatRecours("ouvert; drop"));
         Assert.Equal("cloture", PatientsLibelles.TypeSanction("cloture"));
         Assert.Null(PatientsLibelles.TypeSanction("autre"));
-        Assert.Equal(["cloture", "suspension_signalement", "blocage_signalement", "rappel", "dernier"], PatientsLibelles.TypesSanction.Select(t => t.Cle));
+        Assert.Equal(["cloture", "suspension_signalement", "blocage_signalement", "suspension_reservations", "rappel", "dernier"], PatientsLibelles.TypesSanction.Select(t => t.Cle));
         // Les types de la base sont ceux de l'écran
         var sql = Sql("091_patient_ordonnance_reservation.sql");
         Assert.Contains("CHECK (type IN ('rappel', 'dernier', 'cloture', 'suspension_signalement', 'blocage_signalement'))", sql);
+        Assert.Contains("CHECK (type IN ('rappel', 'dernier', 'cloture', 'suspension_signalement', 'blocage_signalement', 'suspension_reservations'))", Sql("096_patient_ticket_non_retiree.sql"));   // + réservations suspendues (096)
         Assert.Contains("etat IN ('ouvert', 'confirme', 'infirme')", sql);
         Assert.Contains("etat IN ('ouvert', 'accepte', 'rejete')", sql);
     }
@@ -307,7 +310,7 @@ public class PatientsEcransTests
     {
         var accueil = Page("Patients");
         var tuiles = Regex.Matches(accueil, @"<TuileTableau\b[^>]*", RegexOptions.Singleline).Select(m => m.Value).ToList();
-        Assert.Equal(11, tuiles.Count);
+        Assert.Equal(12, tuiles.Count);   // dont « Non retirées » (ticket de préparation, 2026-12-05)
         foreach (var t in tuiles) Assert.Contains("Lien=", t);
         var liens = Regex.Matches(accueil, @"new LienTuile\(""([^""]+)"", ""([^""]+)""\)").ToList();
         Assert.Equal(tuiles.Count, liens.Count);
@@ -332,12 +335,37 @@ public class PatientsEcransTests
         var sql = Sql("091_patient_ordonnance_reservation.sql");
         Assert.Matches(@"active\s+boolean\s+NOT NULL DEFAULT false", sql);
         var page = Page("Patients");
-        Assert.Contains("value=\"@(Actif ? \"non\" : \"oui\")\"", page);   // « oui » seulement quand l'interrupteur est coupé
+        Assert.Contains("name=\"active\" value=\"oui\"", page);   // le formulaire d'ouverture n'envoie jamais « non » : la coupure a son action
         foreach (var c in new[] { "r1", "r4", "r7", "juriste", "anpdp" }) Assert.Matches($"name=\"{c}\" value=\"oui\" required", page);
         Assert.Contains("<ChampCode ", page);
         var action = File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Points", "ActionsPatients.cs"));
-        Assert.Contains("var cases = valeur == true;", action);   // la coupure remet les cinq conditions à lever
-        foreach (var c in new[] { "r1", "r4", "r7", "juriste", "anpdp" }) Assert.Contains($"cases && {c} == \"oui\"", action);
+        foreach (var c in new[] { "r1", "r4", "r7", "juriste", "anpdp" }) Assert.Contains($"{c} == \"oui\"", action);
+    }
+
+    [Fact]
+    public void Coupure_avec_motif_obligatoire_maintenance_ou_conformite_et_cases_relues_apres_maintenance()
+    {
+        var page = Page("Patients");
+        // Fenêtre de coupure : deux motifs obligatoires (radio required), code, saisie gardée
+        Assert.Matches("name=\"motif\" value=\"maintenance\" required", page);
+        Assert.Matches("name=\"motif\" value=\"conformite\" required", page);
+        Assert.Contains("Formulaire=\"patients-couper\"", page);
+        Assert.Contains("FenetreFormulaire.Ouverte(Fenetre, \"couper\", Saisie, \"patients-couper\")", page);
+        Assert.Contains("action=\"actions/patients/couper\"", page);
+        // Après une coupure pour maintenance, les cinq cases se rouvrent cochées (valeurs enregistrées) ; après un refus, la saisie gardée
+        Assert.Equal(5, Regex.Matches(page, @"checked=""@Case\(").Count);
+        var action = File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Points", "ActionsPatients.cs"));
+        Assert.Contains("motif is \"maintenance\" or \"conformite\" ? motif : null", action);
+        Assert.Contains("patient_desactive_maintenance", action);
+        Assert.Contains("patient_desactive_conformite", action);
+        Assert.Contains("cloud_ecran_patient_couper", File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Donnees", "DepotEcrans.cs")));
+        var sql = Sql("094_patient_coupure_motif.sql");
+        Assert.Contains("p_motif NOT IN ('maintenance', 'conformite')", sql);
+        // Contrôles de forme avant le code ; motif journalisé ; la coupure ne modifie aucune table de plus que le réglage de l'éditeur
+        Assert.True(sql.IndexOf("'format'", StringComparison.Ordinal) < sql.IndexOf("cloud_ecran_controler_code", StringComparison.Ordinal));
+        Assert.Contains("'desactive:' || p_motif", sql);
+        Assert.True(File.Exists(Racine("database", "migration", "cloud", "retour", "094_patient_coupure_motif_retour.sql")));
+        Assert.True(File.Exists(Racine("database", "migration", "cloud", "tests", "094_patient_coupure_motif_tests.sql")));
     }
 
     // ------------------------------------------------------------------ dépôt : fonctions de l'éditeur seulement
@@ -347,8 +375,8 @@ public class PatientsEcransTests
     {
         var depot = File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Donnees", "DepotEcrans.cs"));
         var appels = Regex.Matches(depot, @"cloud_ecran_patient_[a-z_]+").Select(m => m.Value).Distinct().Order().ToList();
-        Assert.Equal(11, appels.Count);
-        var sql = Sql("091_patient_ordonnance_reservation.sql");
+        Assert.Equal(12, appels.Count);   // 11 du script 091 + cloud_ecran_patient_couper (script 094)
+        var sql = Sql("091_patient_ordonnance_reservation.sql") + Sql("094_patient_coupure_motif.sql");
         foreach (var f in appels)
         {
             Assert.Matches(@"FUNCTION " + f + @"\(", sql);
@@ -442,13 +470,21 @@ public class PatientsEcransTests
         etat = await depot.PatientsEtatAsync(jeton, ct);
         Assert.Equal(true, etat.Valeur(etat.Lignes[0], "active"));
         Assert.Equal("Éditeur essai", etat.Valeur(etat.Lignes[0], "active_par_libelle"));
-        Assert.Equal("ok", await depot.PatientsReglerAsync(jeton, false, false, false, false, false, false, await Code(), ct));
+        Assert.Equal("format", await depot.PatientsCouperAsync(jeton, null, "x", ct));
+        Assert.Equal("format", await depot.PatientsCouperAsync(jeton, "autre", "x", ct));
+        Assert.Equal("ok", await depot.PatientsCouperAsync(jeton, "maintenance", await Code(), ct));
         etat = await depot.PatientsEtatAsync(jeton, ct);
         Assert.Equal(false, etat.Valeur(etat.Lignes[0], "active"));
+        Assert.Equal(true, etat.Valeur(etat.Lignes[0], "case_r1") is true && etat.Valeur(etat.Lignes[0], "case_anpdp") is true);   // maintenance : les cinq cases restent
+        Assert.Equal("inchange", await depot.PatientsCouperAsync(jeton, "maintenance", "x", ct));
+        Assert.Equal("ok", await depot.PatientsReglerAsync(jeton, true, true, true, true, true, true, await Code(), ct));   // réouverture avec le code
+        Assert.Equal("ok", await depot.PatientsCouperAsync(jeton, "conformite", await Code(), ct));
+        etat = await depot.PatientsEtatAsync(jeton, ct);
+        Assert.Equal(false, etat.Valeur(etat.Lignes[0], "case_r1") is true || etat.Valeur(etat.Lignes[0], "case_anpdp") is true);   // conformité : tout effacé
 
         // Délais : tous les champs envoyés, bornes, format, inchangé, valeur enregistrée relue
         var valeurs = PatientsLibelles.Delais.ToDictionary(r => r.Cle, r => (int?)Convert.ToInt32(etat.Valeur(etat.Lignes[0], r.Cle)));
-        Assert.Equal(19, valeurs.Count);
+        Assert.Equal(23, valeurs.Count);
         Assert.Equal("inchange", await depot.PatientsDelaisAsync(jeton, valeurs, "x", ct));
         var hors = new Dictionary<string, int?>(valeurs) { ["delai_choix_minutes"] = 999 };
         Assert.Equal("bornes", await depot.PatientsDelaisAsync(jeton, hors, "x", ct));

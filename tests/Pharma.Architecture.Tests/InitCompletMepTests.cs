@@ -24,7 +24,8 @@ public class InitCompletMepTests
         var init = Directory.GetFiles(Path.Combine(Racine, "database", "init", "officine"), "*.sql").Select(Path.GetFileName).ToList();
         foreach (var s in ScriptsMep) Assert.Contains(s, init);
         // Aucun script d'administrateur de mise en production ne reste dans la suite numérotée : seul 101b (irréversible, jamais automatique)
-        var horsInit = Directory.GetFiles(Path.Combine(Racine, "database", "migration", "officine"), "*b_*.sql").Select(Path.GetFileName).ToList();
+        var horsInit = Directory.GetFiles(Path.Combine(Racine, "database", "migration", "officine"), "*.sql").Select(Path.GetFileName)
+            .Where(n => Regex.IsMatch(n!, @"^\d{3}b_")).ToList();   // numéro suivi de « b_ » (« qarib_ » n'est pas un script d'administrateur)
         Assert.Equal(["101b_suppression_num_facture_chifa.sql"], horsInit);
         // Tout script « b » de l'init est attendu (un nouveau script d'administrateur doit être ajouté à la liste et aux outils de mise en production)
         Assert.All(init.Where(n => Regex.IsMatch(n!, @"^\d{3}b_")), n => Assert.Contains(n, ScriptsMep));

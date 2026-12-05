@@ -1265,6 +1265,10 @@ END $$;
 
 -- ---- 13. Écrans de l'éditeur (session de l'éditeur exigée, contrôles AVANT le code de confirmation) ----
 -- Colonnes rendues : jamais « motif », « nom », « code »… (liste interdite du test 031) ; aucun pseudonyme, aucun produit, aucune photo.
+-- Garde (2026-12-05, rejeu) : le 096 recrée cette fonction avec plus de colonnes ; rejouée sur une base à jour, cette version ne la remplace pas
+DO $garde$ BEGIN
+IF NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.proname = 'cloud_ecran_patient_etat' AND p.pronamespace = 'public'::regnamespace AND coalesce(array_length(p.proargnames, 1), 0) > 36) THEN
+EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_ecran_patient_etat(p_empreinte_jeton text)
 RETURNS TABLE (active boolean, case_r1 boolean, case_r4 boolean, case_r7 boolean, case_juriste boolean, case_anpdp boolean, active_le timestamptz, active_par_libelle text,
                charte_version_exigee integer, charte_version_courante integer,
@@ -1273,7 +1277,7 @@ RETURNS TABLE (active boolean, case_r1 boolean, case_r4 boolean, case_r7 boolean
                infirmes_seuil integer, infirmes_jours integer, recours_jours integer, renvois_max integer, photo_jours_max integer,
                horaire_defaut_debut_min integer, horaire_defaut_fin_min integer, conservation_dossier_jours integer, code_faux_max integer, code_faux_minutes integer,
                modifie_le timestamptz, enveloppes_perimees bigint, dossiers_en_cours bigint, signalements_ouverts bigint, recours_ouverts bigint, officines_en_alerte bigint)
-LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $fn$
 #variable_conflict use_column
 DECLARE v record; g patient_reglage_editeur; v_par text;
 BEGIN
@@ -1291,7 +1295,10 @@ BEGIN
         (SELECT count(*) FROM patient_recours r WHERE r.etat = 'ouvert'),
         (SELECT count(*) FROM (SELECT s.officine_id FROM patient_signalement s WHERE s.etat = 'infirme' AND s.decision_le > now() - make_interval(days => g.infirmes_jours)
                                GROUP BY s.officine_id HAVING count(*) >= g.infirmes_seuil) z);
-END $$;
+END $fn$
+$def$;
+END IF;
+END $garde$;
 
 -- Interrupteur et cases. Statuts : ok, format, charte (aucune charte exigée : publier la version 1), conditions (activation sans les 5 cases), inchange, puis ceux du code.
 CREATE OR REPLACE FUNCTION cloud_ecran_patient_regler(p_empreinte_jeton text, p_active boolean, p_r1 boolean, p_r4 boolean, p_r7 boolean, p_juriste boolean, p_anpdp boolean,

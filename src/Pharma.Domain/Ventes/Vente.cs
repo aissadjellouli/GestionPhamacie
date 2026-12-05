@@ -183,6 +183,57 @@ public class Vente
         RecalculerTotaux();
     }
 
+    /// <summary>Prix annoncés d'un retrait Qarib, ligne par ligne (ordre des lignes) ; vide hors retrait.</summary>
+    public IReadOnlyList<PrixAnnonceLigne> PrixAnnonces { get; private set; } = [];
+
+    /// <summary>
+    /// Retrait d'une réservation Tracodex Qarib (décision du titulaire) : pour chaque ligne produit, le prix ANNONCÉ au patient est appliqué quand il est plus bas que le prix de
+    /// la caisse (lot servi), dans la limite des boîtes réservées ; sinon le prix de la caisse. La différence est une réduction automatique de la ligne (<see cref="LigneVente.ReductionPrixAnnonce"/>),
+    /// qui suit les règles des remises : jamais en tiers payant ni sur un produit remboursable (prix réglementé : le prix légal est gardé et le statut le dit), jamais sur le SHP.
+    /// À appeler après les remises automatiques.
+    /// </summary>
+    /// <param name="annonces">Par produit : prix annoncé (par boîte, SHP INCLUS comme le prix de la caisse : ajouté par le serveur au jugement, décision du 2026-12-05) et nombre de boîtes réservées ; null : non vérifié par le serveur.</param>
+    public IReadOnlyList<PrixAnnonceLigne> AppliquerPrixAnnonces(IReadOnlyDictionary<long, (decimal Prix, int Quantite)>? annonces)
+    {
+        var restant = annonces?.ToDictionary(a => a.Key, a => a.Value.Quantite) ?? [];
+        var resultat = new List<PrixAnnonceLigne>();
+        for (var i = 0; i < _lignes.Count; i++)
+        {
+            var l = _lignes[i];
+            if (l.ProduitId is not { } pid) continue;
+            if (annonces is null || !annonces.TryGetValue(pid, out var a))
+            {
+                resultat.Add(new PrixAnnonceLigne(i, pid, null, l.PrixUnitaire, l.PrixUnitaire, 0, annonces is null ? PrixAnnonceStatut.NonVerifie : PrixAnnonceStatut.HorsReservation));
+                continue;
+            }
+            var statut = PrixAnnonceStatut.Applique;
+            var boites = 0;
+            if (Type == TypeVente.TiersPayant) statut = PrixAnnonceStatut.TiersPayant;
+            else if (l.Remboursable) statut = PrixAnnonceStatut.Remboursable;
+            // Prix annoncé SHP INCLUS (décision du titulaire du 2026-12-05 : le serveur ajoute le SHP au prix saisi au jugement) : comparé au prix de la caisse
+            else if (a.Prix >= l.PrixUnitaire) statut = PrixAnnonceStatut.CaisseInferieure;
+            else
+            {
+                boites = Math.Min(l.Quantite, restant[pid]);
+                restant[pid] -= boites;
+                if (boites == 0) statut = PrixAnnonceStatut.HorsReservation;
+            }
+            if (statut == PrixAnnonceStatut.Applique)
+            {
+                var voulue = (l.PrixUnitaire - Math.Max(a.Prix, 0)) * boites;
+                var possible = Math.Max(l.PrixUnitaire - l.Shp, 0) * boites;   // le SHP n'est jamais réduit
+                l.FixerReductionPrixAnnonce(Math.Min(voulue, possible));
+                if (voulue > possible) statut = PrixAnnonceStatut.HorsShp;
+            }
+            else l.FixerReductionPrixAnnonce(0);
+            var reduit = l.ReductionPrixAnnonce;
+            resultat.Add(new PrixAnnonceLigne(i, pid, a.Prix, l.PrixUnitaire, l.Quantite > 0 ? l.PrixUnitaire - reduit / l.Quantite : l.PrixUnitaire, boites, statut));
+        }
+        PrixAnnonces = resultat;
+        RecalculerTotaux();
+        return resultat;
+    }
+
     /// <summary>
     /// Ligne reprise d'un volet Chifa (tiers payant) : prix appliqué selon EcartPrixChifa, part de l'organisme sur le prix Chifa.
     /// Le catalogue n'est pas modifié.

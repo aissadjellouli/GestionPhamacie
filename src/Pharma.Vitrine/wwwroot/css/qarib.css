@@ -202,6 +202,8 @@ h1:focus { outline: none; }
 .pat-activation { align-items: center; }
 .pat-qr-cadre { background: #FFFFFF; border: 1px solid var(--bordure); border-radius: 12px; padding: 8px; width: min(100%, 320px); margin-inline: auto; }
 .pat-qr { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.pat-code-texte { text-align: center; margin: 4px 0 0; }
+.pat-code-texte code { display: inline-block; direction: ltr; unicode-bidi: isolate; font-family: ui-monospace, Consolas, monospace; font-size: 18px; letter-spacing: 0.06em; padding: 4px 10px; border: 1px solid var(--bordure); border-radius: 8px; user-select: all; }
 .pat-compteur { text-align: center; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent-texte); }
 .pat-pas { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 6px; align-self: stretch; }
 
@@ -233,3 +235,7 @@ h1:focus { outline: none; }
 .pat-recours { display: flex; flex-direction: column; gap: 12px; }
 .pat-recours-form { display: flex; flex-direction: column; gap: 12px; }
 .pat-recours-liste:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- Avis non lus : pastille de l'onglet « Mon compte » et mention « Nouveau » ---- */
+.onglets a .pastille { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-inline-start: 4px; border-radius: 999px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 700; line-height: 1; flex: none; }
+.pat-nouveau { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-align: middle; }

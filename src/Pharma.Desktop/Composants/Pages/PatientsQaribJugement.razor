@@ -41,7 +41,9 @@
         }
         else if (demande is null)
         {
-            @if (erreurChargement is not null) { <div class="erreur" role="alert">@erreurChargement <button type="button" class="lien-bouton" @onclick="ChargerAsync">Réessayer</button></div> }
+            @* Ordonnance absente (2026-12-05) : message clair et retour à la file, jamais « Erreur 404 » ni « Réessayer » qui ne servirait à rien *@
+    @if (introuvable) { <div class="bandeau-attention" role="status" data-champ="introuvable">Cette ordonnance n’est plus dans la file : déjà jugée, effacée ou annulée par le patient. <a class="lien" href="patients/qarib">← Retour à la file</a></div> }
+    else if (erreurChargement is not null) { <div class="erreur" role="alert">@erreurChargement <button type="button" class="lien-bouton" @onclick="ChargerAsync">Réessayer</button></div> }
             else { <Chargement Texte="Lecture de la demande…" /> }
         }
         else if (!Session.A("patients.juger"))
@@ -56,6 +58,15 @@
         {
             @if (resultat is not null) { <div class="succes" role="status" data-champ="resultat">@resultat</div> }
             @if (erreur is not null) { <div class="erreur" role="alert" data-champ="jugement">@erreur</div> }
+
+            @if (ReservationsAffichees)
+            {
+                @* Ordonnance à préparer : ticket de préparation et annulation sans encaissement (droit « patients.retirer ») *@
+                <section class="panneau qarib-reservations-panneau" aria-labelledby="t-qres">
+                    <h2 id="t-qres">Ordonnance à préparer</h2>
+                    <QaribReservations DossierId="@demande.DossierId" Role="principale" VideTexte="Aucun produit n’est mis de côté dans cette officine pour cette ordonnance." OnAnnulee="ApresAnnulation" />
+                </section>
+            }
 
             @if (CompleterAffiche)
             {
@@ -168,20 +179,24 @@
 
     private DemandeQaribDto? demande;
     private OrdonnanceOuverteQaribDto? ordonnance;
+    private bool introuvable;
     private string? erreurChargement, erreur, resultat, mode, motif, motifSignalement, commentaire, erreurSignalement, charge;
-    private bool enCours, tenue, confirme, basculer, termine, conformeFait, signalement;
+    private bool enCours, tenue, confirme, basculer, termine, conformeFait, signalement, reservationAnnulee;
     private readonly List<LigneSaisie> lignes = [];
     private IReadOnlySet<long> sensibles = new HashSet<long>();
 
     /// <summary>Panneau « compléter » : après un jugement conforme avec des produits manquants, ou sur une ordonnance déjà jugée conforme.</summary>
-    private bool CompleterAffiche => demande is not null && (termine ? conformeFait && Manquantes(lignes) > 0 : demande.Etat == EtatConforme);
+    private bool CompleterAffiche => !reservationAnnulee && demande is not null && (termine ? conformeFait && Manquantes(lignes) > 0 : demande.Etat == EtatConforme);
+
+    /// <summary>Panneau « ordonnance à préparer » : ordonnance jugée conforme (à l'instant ou plus tôt), le droit « patients.retirer » en main ; la liste dit elle-même s'il n'y a rien de mis de côté.</summary>
+    private bool ReservationsAffichees => demande is not null && Session.A("patients.retirer") && (termine ? conformeFait : demande.Etat == EtatConforme);
 
     protected override async Task OnParametersSetAsync()
     {
         if (charge == DossierId) return;
         // Autre demande : tout l'état de la précédente est oublié, photo comprise
         await RelacherAsync();
-        (charge, demande, ordonnance, erreur, resultat, mode, motif, confirme, basculer, termine, conformeFait, tenue) = (DossierId, null, null, null, null, null, null, false, false, false, false, false);
+        (charge, demande, ordonnance, erreur, resultat, mode, motif, confirme, basculer, termine, conformeFait, tenue, reservationAnnulee) = (DossierId, null, null, null, null, null, null, false, false, false, false, false, false);
         lignes.Clear();
         sensibles = new HashSet<long>();
         if (Session.A("patients.consulter")) await ChargerAsync();
@@ -189,9 +204,12 @@
 
     private async Task ChargerAsync()
     {
-        erreurChargement = null;
+        (erreurChargement, introuvable) = (null, false);
         var (d, e) = await Api.DemandeQaribAsync(DossierId);
-        if (d is null) { erreurChargement = e ?? "Demande introuvable (déjà effacée ?)."; return; }
+        // 404 : l'ordonnance n'existe plus ici (jugée, effacée, annulée par le patient) ; autre erreur (serveur injoignable…) : « Réessayer » garde son sens
+        if (d is null && (e is null || e.StartsWith("Erreur 404", StringComparison.Ordinal) || e.Contains("introuvable", StringComparison.OrdinalIgnoreCase)))
+        { introuvable = true; return; }
+        if (d is null) { erreurChargement = e; return; }
         demande = d;
     }
 
@@ -265,6 +283,9 @@
     }
 
     private Task ApresProposition() => ChargerAsync();
+
+    // Plus aucune réservation active après une annulation : l'ordonnance n'est plus à compléter (le central l'a annulée)
+    private void ApresAnnulation(int restantes) { if (restantes == 0) reservationAnnulee = true; }
 
     // ---- Signalement ----
     private void OuvrirSignalement() => (signalement, erreurSignalement) = (true, null);

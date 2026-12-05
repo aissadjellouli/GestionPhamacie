@@ -31,31 +31,47 @@
             }
         </p>
         </div>
+        @if (Actif)
+        {
+            <div class="actions">
+                <a class="btn btn-contour" href="@AvecFenetre">Couper l'interrupteur</a>
+            </div>
+            <p class="detail">La coupure demande son motif : maintenance (les cinq conditions restent levées) ou problème de conformité (à revérifier).</p>
+        }
+        else
+        {
         <form method="post" action="actions/patients/regler" class="formulaire-action vitrine-etat">
             <AntiforgeryToken />
             <SoumissionParDefaut />
-            <input type="hidden" name="active" value="@(Actif ? "non" : "oui")" />
-            @if (!Actif)
+            <input type="hidden" name="active" value="oui" />
+            <fieldset class="vitrine-conditions patients-conditions">
+                <legend>Conditions levées (les cinq)</legend>
+                <label class="case"><input type="checkbox" name="r1" value="oui" required checked="@Case("r1", "case_r1")" /> R1 avis du CNOP</label>
+                <label class="case"><input type="checkbox" name="r4" value="oui" required checked="@Case("r4", "case_r4")" /> R4 hébergeur</label>
+                <label class="case"><input type="checkbox" name="r7" value="oui" required checked="@Case("r7", "case_r7")" /> R7 avis juridique</label>
+                <label class="case"><input type="checkbox" name="juriste" value="oui" required checked="@Case("juriste", "case_juriste")" /> Avis du juriste (loi 18-07)</label>
+                <label class="case"><input type="checkbox" name="anpdp" value="oui" required checked="@Case("anpdp", "case_anpdp")" /> Déclaration ANPDP</label>
+            </fieldset>
+            @if (CharteExigee is null)
             {
-                <fieldset class="vitrine-conditions patients-conditions">
-                    <legend>Conditions levées (les cinq)</legend>
-                    <label class="case"><input type="checkbox" name="r1" value="oui" required checked="@Saisie.Choisi("patients-regler", "r1", "oui")" /> R1 avis du CNOP</label>
-                    <label class="case"><input type="checkbox" name="r4" value="oui" required checked="@Saisie.Choisi("patients-regler", "r4", "oui")" /> R4 hébergeur</label>
-                    <label class="case"><input type="checkbox" name="r7" value="oui" required checked="@Saisie.Choisi("patients-regler", "r7", "oui")" /> R7 avis juridique</label>
-                    <label class="case"><input type="checkbox" name="juriste" value="oui" required checked="@Saisie.Choisi("patients-regler", "juriste", "oui")" /> Avis du juriste (loi 18-07)</label>
-                    <label class="case"><input type="checkbox" name="anpdp" value="oui" required checked="@Saisie.Choisi("patients-regler", "anpdp", "oui")" /> Déclaration ANPDP</label>
-                </fieldset>
-                @if (CharteExigee is null)
-                {
-                    <p class="detail">La charte Qarib n'est pas publiée : <a href="patients/charte?fenetre=publier">publier la version 1</a> avant d'ouvrir.</p>
-                }
+                <p class="detail">La charte Qarib n'est pas publiée : <a href="patients/charte?fenetre=publier">publier la version 1</a> avant d'ouvrir.</p>
             }
             <ChampCode Action="editeur" Id="code" Formulaire="patients-regler" Libelle="Code reçu" Retour="@PatientsLibelles.Page" Saisie="@Saisie" />
             <div class="actions">
-                <button type="submit" class="@(Actif ? "btn btn-contour" : "btn btn-principal")">@(Actif ? "Couper" : "Ouvrir")</button>
+                <button type="submit" class="btn btn-principal">Ouvrir</button>
             </div>
-            <p class="detail explication-repliee">Ouverture : cinq cases, charte publiée, code. Second verrou : « Patient:Ouvert » du service patient.</p>
+            <p class="detail explication-repliee">
+                @if (Maintenance)
+                {
+                    <text>Coupé pour maintenance : les cinq conditions et la charte restent levées, le code suffit pour rouvrir.</text>
+                }
+                else
+                {
+                    <text>Ouverture : cinq cases, charte publiée, code. Second verrou : « Patient:Ouvert » du service patient.</text>
+                }
+            </p>
         </form>
+        }
     </section>
     <div class="patients-groupes">
     <section class="groupe-tuiles" aria-label="À traiter">
@@ -86,17 +102,37 @@
     </section>
     <section class="groupe-tuiles" aria-label="Réglages">
         <h2>Réglages</h2>
-        <div class="tuiles tuiles-compactes tuiles-3">
+        <div class="tuiles tuiles-compactes tuiles-4">
             <TuileTableau Lien="@(new LienTuile("patients/delais", "Ouvre les délais : pharmacien, proposition, confirmation"))"
                       Libelle="Délais (min)" Valeur="@($"{Valeur("delai_choix_minutes")} · {Valeur("delai_proposition_minutes")} · {Valeur("delai_confirmation_minutes")}")" Petite="true" Note="choix · proposition · confirmation" />
             <TuileTableau Lien="@(new LienTuile("patients/delais", "Ouvre les seuils des refus comptés et de la clôture"))"
                       Libelle="Refus comptés" Valeur="@($"{Valeur("refus_seuil_cloture")} en {Valeur("refus_periode_jours")} j")" Petite="true" Note="clôture du compte" />
             <TuileTableau Lien="@(new LienTuile("patients/delais", "Ouvre les durées de blocage après signalement et après clôture"))"
                       Libelle="Blocages" Valeur="@($"{Valeur("blocage_signalement_jours")} j · {Valeur("blocage_cloture_jours")} j")" Petite="true" Note="signalement · clôture" />
+            <TuileTableau Lien="@(new LienTuile("patients/delais", "Ouvre les seuils des réservations non retirées : rappel et suspension des réservations"))"
+                      Libelle="Non retirées" Valeur="@($"{Valeur("non_retiree_seuil_rappel")} · {Valeur("non_retiree_seuil_suspension")} en {Valeur("non_retiree_periode_jours")} j")" Petite="true" Note="@($"rappel · suspension de {Valeur("non_retiree_suspension_jours")} j")" />
         </div>
     </section>
     </div>
-    </div>
+        @if (Actif && FenetreFormulaire.Ouverte(Fenetre, "couper", Saisie, "patients-couper"))
+    {
+        <FenetreFormulaire Id="t-couper" Titre="Couper l'interrupteur : motif" Fermer="@SansFenetre" Erreur="@FenetreFormulaire.ErreurDe(Saisie, "patients-couper", Erreur)">
+            <form method="post" action="actions/patients/couper" class="formulaire-action patients-decision">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <fieldset class="patients-motifs">
+                    <legend class="requis">Motif de la coupure (journalisé)</legend>
+                    <label class="case"><input type="radio" name="motif" value="maintenance" required checked="@Saisie.Choisi("patients-couper", "motif", "maintenance")" /> <span><strong>Maintenance</strong> : les cinq conditions restent levées ; rouvrir demande le code seulement (la charte reste exigée).</span></label>
+                    <label class="case"><input type="radio" name="motif" value="conformite" required checked="@Saisie.Choisi("patients-couper", "motif", "conformite")" /> <span><strong>Problème de conformité</strong> : les cinq conditions sont effacées ; tout est à revérifier avant de rouvrir.</span></label>
+                </fieldset>
+                <ChampCode Action="editeur" Id="code-couper" Formulaire="patients-couper" Libelle="Code reçu" Retour="@AvecFenetre" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Couper</button>
+                </div>
+            </form>
+        </FenetreFormulaire>
+    }
+</div>
 </div>
 
 @code {
@@ -104,6 +140,16 @@
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
     [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+    [SupplyParameterFromQuery(Name = "fenetre")] private string? Fenetre { get; set; }
+
+    private const string SansFenetre = "/patients";
+    private const string AvecFenetre = "/patients?fenetre=couper";
+
+    /// <summary>Case cochée : la saisie revenue du serveur après un refus, sinon la valeur enregistrée (coupure pour maintenance : les cinq cases restent levées).</summary>
+    private bool Case(string champ, string colonne) =>
+        Saisie.Formulaire == "patients-regler" ? Saisie.Choisi("patients-regler", champ, "oui") : Valeur(colonne) is true;
+
+    private bool Maintenance => !Actif && new[] { "case_r1", "case_r4", "case_r7", "case_juriste", "case_anpdp" }.All(c => Valeur(c) is true);
 
     // Saisie du formulaire refusé (ou de « Envoyer un code »), relue du serveur ; jamais dans l'adresse
     private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;

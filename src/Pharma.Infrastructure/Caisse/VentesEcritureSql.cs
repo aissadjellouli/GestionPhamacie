@@ -94,6 +94,29 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
             }
         }
 
+        // Retrait d'une réservation Tracodex Qarib (lot E3) : la file de rattrapage est écrite AVEC la vente, dans la même transaction (jamais une vente sans sa ligne,
+        // jamais une ligne sans vente). Une réservation ne s'encaisse qu'une fois (uq_patient_retrait_local_reservation). Le code de retrait n'est jamais gardé.
+        if (a.ReservationQarib is { } reservation)
+        {
+            await using var cmd = new NpgsqlCommand("INSERT INTO patient_retrait_local (reservation_id, vente_id, utilisateur_id) VALUES ($1, $2, $3)", cx, tx);
+            cmd.Parameters.AddWithValue(reservation);
+            cmd.Parameters.AddWithValue(venteId);
+            cmd.Parameters.AddWithValue(v.UtilisateurId);
+            try { await cmd.ExecuteNonQueryAsync(ct); }
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                throw new RegleMetierException("Cette réservation Tracodex Qarib a déjà été encaissée à la caisse.", "reservation");
+            }
+        }
+
+        // Script 215 : la vente du retrait consomme la mise de côté locale de cette réservation (même transaction), avant le contrôle du stock libre
+        if (a.ReservationQarib is { } retiree)
+        {
+            await using var cmd = new NpgsqlCommand("UPDATE patient_stock_reserve SET etat = 'retiree', maj_le = now() WHERE reservation_id = $1 AND etat = 'active'", cx, tx);
+            cmd.Parameters.AddWithValue(retiree);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+
         // Volet Chifa repris : n° de facture, date et QR brut ; un même volet n'est repris qu'une fois (ux_vente_chifa_facture)
         if (a.VoletChifa is { } volet)
         {
@@ -284,6 +307,22 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
                 cmd.Parameters.Add(Valeur(a.ValideurSansImageId, NpgsqlDbType.Bigint));
                 await cmd.ExecuteNonQueryAsync(ct);
             }
+        }
+
+        // 3 bis. Stock mis de côté pour une ordonnance Tracodex Qarib (script 215, décision du titulaire du 2026-12-05) : retiré de la vente jusqu'au
+        // retrait ou à l'annulation. Une vente qui rendrait le stock libre négatif est refusée (la vente du retrait a déjà consommé sa réservation).
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT p.nom_commercial, qarib_quantite_reservee(p.id)
+            FROM produit p
+            WHERE p.id IN (SELECT lv.produit_id FROM ligne_vente lv WHERE lv.vente_id = $1)
+              AND qarib_stock_libre(p.id) < 0
+            ORDER BY p.nom_commercial LIMIT 1
+            """, cx, tx))
+        {
+            cmd.Parameters.AddWithValue(venteId);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (await r.ReadAsync(ct))
+                throw new RegleMetierException($"{r.GetString(0)} : {r.GetInt32(1)} boîte(s) réservée(s) pour une ordonnance Tracodex Qarib. Elles ne peuvent pas être vendues à un autre client avant le retrait ou l'annulation de la réservation.");
         }
 
         // 4. Paiement de la part du patient (rien à encaisser si l'organisme paie tout)

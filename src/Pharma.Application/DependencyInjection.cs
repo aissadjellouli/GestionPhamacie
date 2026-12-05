@@ -398,6 +398,7 @@ public static class DependencyInjection
         services.AddScoped<Vitrine.RetirerAccordVitrine>();
         // Tracodex Qarib, étape « Ordonnance et réservation » (lot L1, script 212) : réglage, clé, relève, file, jugement, signalement
         services.AddScoped<Patients.Qarib.ConsulterEtatQarib>();
+        services.AddScoped<Patients.Qarib.CompterQaribAJuger>();
         services.AddScoped<Patients.Qarib.EnregistrerReglageQarib>();
         services.AddScoped<Patients.Qarib.GenererCleQarib>();
         services.AddScoped<Patients.Qarib.LireCharteQarib>();
@@ -418,7 +419,13 @@ public static class DependencyInjection
         services.AddScoped<Patients.Qarib.LireActivationQarib>();
         services.AddScoped<Patients.Qarib.DeciderActivationQarib>();
         services.AddScoped<Patients.Qarib.ReleverQarib>();
+        services.AddSingleton<Patients.Qarib.IPrixRetraitsQarib, Patients.Qarib.PrixRetraitsQaribEnMemoire>();
+        services.AddScoped<Patients.Qarib.OuvrirRetraitQarib>();
+        services.AddScoped<Patients.Qarib.RattraperRetraitsQarib>();
+        services.AddScoped<Patients.Qarib.ListerReservationsQarib>();
+        services.AddScoped<Patients.Qarib.AnnulerReservationQarib>();
         services.AddScoped<Patients.Qarib.EntretenirQarib>();
+        services.AddScoped<Patients.Qarib.SynchroniserStockReserveQarib>();   // script 215 : stock mis de côté suivi à la relève
         // Synchronisation, lot S6 : chargement complet (activation, demande, réactivation, lots manquants)
         services.AddSingleton<Synchronisation.SuiviChargementSync>();
         services.AddScoped<Synchronisation.ChargementCompletSync>();

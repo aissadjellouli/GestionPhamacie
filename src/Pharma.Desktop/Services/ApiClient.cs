@@ -1140,6 +1140,9 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     // Tracodex Qarib, étape « Ordonnance et réservation » (lots L1 puis E1 et E3 : routes /api/patients/qarib). Réglage, clé et accord : titulaire.
     // La photo (image) n'est jamais gardée : réponse sans cache, tenue en mémoire par l'écran de jugement seulement.
     public Task<(EtatQaribDto?, string?)> EtatQaribAsync() => GetAsync<EtatQaribDto?>("api/patients/qarib/etat", null);
+    /// <summary>Demande un avis urgent aux employés qui peuvent juger les ordonnances Qarib (2026-12-05).</summary>
+    public Task<(bool, string?)> RelancerQaribAsync() => PostAsync<object?, bool>("api/patients/qarib/relancer", null);
+    public Task<(CompteurQaribDto?, string?)> CompteurQaribAsync() => GetAsync<CompteurQaribDto?>("api/patients/qarib/compteur", null);
     public async Task<string?> EnregistrerReglageQaribAsync(ReglageQaribRequete d) =>
         (await EnvoyerCorpsAsync<ReglageQaribRequete, ReponseVitrineDto>(HttpMethod.Put, "api/patients/qarib/reglage", d)).Item2;
     public Task<(CleQaribDto?, string?)> GenererCleQaribAsync(string motDePasse) =>
@@ -1188,6 +1191,17 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         var (r, e) = await PostAsync<LireActivationQaribRequete, ActivationQaribLueDto>("api/patients/qarib/activation/lire", new(qr));
         return (r, RoutesQaribAbsentes.Traduire(e));
     }
+    /// <summary>Retrait par code (lot E3) : le code part dans le corps de la demande, jamais dans l'adresse ; réponse 200 avec statut et message, sinon erreur d'accès (droit, réseau).</summary>
+    public Task<(ResultatRetraitQaribDto?, string?)> OuvrirRetraitQaribAsync(string code) =>
+        PostAsync<RetraitOuvrirQaribLocalRequete, ResultatRetraitQaribDto>("api/patients/qarib/retrait/ouvrir", new(code));
+    /// <summary>Réservations actives de l'officine (ticket de préparation, annulation) : celles d'une ordonnance (<paramref name="dossierId"/>) ou toutes, filtrées par rôle (principale, complement).</summary>
+    public Task<(ReservationsQaribDto?, string?)> ReservationsQaribAsync(string? dossierId, string? role = null) =>
+        GetAsync<ReservationsQaribDto?>(dossierId is null
+            ? "api/patients/qarib/reservations" + (role is null ? "" : $"?role={Uri.EscapeDataString(role)}")
+            : $"api/patients/qarib/demandes/{Uri.EscapeDataString(dossierId)}/reservations", null);
+    /// <summary>Annule une réservation non encaissée (le patient n'est pas venu) ; réponse 200 avec un statut stable.</summary>
+    public Task<(ResultatAnnulationReservationQaribDto?, string?)> AnnulerReservationQaribAsync(string reservationId) =>
+        PostAsync<object, ResultatAnnulationReservationQaribDto>($"api/patients/qarib/reservations/{Uri.EscapeDataString(reservationId)}/annuler", new { });
     public async Task<string?> DeciderActivationQaribAsync(string activationId, bool accepte) =>
         RoutesQaribAbsentes.Traduire((await PostAsync<DeciderActivationQaribRequete, object>("api/patients/qarib/activation/decider", new(activationId, accepte))).Item2);
 

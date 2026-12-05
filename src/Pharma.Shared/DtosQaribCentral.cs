@@ -92,3 +92,18 @@ public sealed record ActivationQaribRequete(string Jeton, long Employe);
 
 /// <summary>Réponse de la lecture : statut (ok ou code stable du service patient : code_inconnu, code_expire, code_utilise, compte_non_activable, limite, ferme), prénom et 4 derniers chiffres.</summary>
 public sealed record ActivationLueQaribCentralDto(string Statut, string? Prenom, string? QuatreDerniers);
+
+// ---- Ticket de préparation et annulation sans encaissement (script central 096, 2026-12-05) ----
+
+/// <summary>Réservation active de l'officine pour un dossier : fin du code (4 caractères), limite de retrait, lignes mises de côté avec leur prix annoncé.</summary>
+public sealed record ReservationQaribCentralDto(Guid ReservationId, Guid DossierId, string Role, string? Prenom, string? CodeFin, DateTimeOffset ExpireLe, List<LigneRetraitQaribCentralDto> Lignes);
+
+/// <summary>GET /api/v1/patients/dossiers/{id}/reservations (un dossier) ou GET /api/v1/patients/reservations (toutes, 200 au plus) : Statut « ok » (réservations actives) ou « aucune ».</summary>
+public sealed record ReservationsQaribCentralDto(string Statut, List<ReservationQaribCentralDto> Reservations);
+
+/// <summary>POST /api/v1/patients/reservations/{id}/annuler : le patient n'est pas venu retirer sa réservation ; Employe : identifiant local de l'employé.</summary>
+public sealed record AnnulerReservationQaribRequete(long Employe);
+
+/// <summary>Statut : ok, format, inconnu, deja_retiree, annulee, expiree. EtatDossier : état du dossier après l'annulation ; Suite : aucune, rappel ou suspension (compteur des non retirées).</summary>
+public sealed record AnnulerReservationQaribCentralDto(string Statut, string? EtatDossier, string? Suite);
+

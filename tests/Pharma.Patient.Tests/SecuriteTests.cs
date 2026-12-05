@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using System.Security.Cryptography;
 using Pharma.Patient;
@@ -213,7 +214,7 @@ public class CoffreClesTests
             var f = Path.Combine(d.FullName, "src", "Pharma.Patient", "appsettings.json");
             if (!File.Exists(f)) continue;
             var texte = File.ReadAllText(f);
-            Assert.Contains("QARIB_PATIENT_CLE_CHIFFREMENT", texte);
+            Assert.Contains("PHARMA_QARIB_CLE_CHIFFREMENT", texte);
             Assert.DoesNotContain("Password", texte, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("ConnectionStrings", texte);
             return;
@@ -287,6 +288,40 @@ public class OptionsPatientTests
         var o = new OptionsPatient();
         modifier(o);
         Assert.NotEmpty(o.Controler());
+    }
+
+    [Fact]
+    public void Proxy_de_confiance_vide_en_production_est_refuse_sauf_exposition_sans_proxy_declaree()
+    {
+        Assert.NotEmpty(new OptionsPatient().ControlerProxy(developpement: false));
+        Assert.Empty(new OptionsPatient().ControlerProxy(developpement: true));
+        Assert.Empty(new OptionsPatient { ProxysDeConfiance = ["10.0.0.1"] }.ControlerProxy(developpement: false));
+        Assert.Empty(new OptionsPatient { ExposeSansProxy = true }.ControlerProxy(developpement: false));
+        Assert.False(new OptionsPatient().ExposeSansProxy);
+    }
+
+    [Theory]
+    [InlineData("Production", false, true)]
+    [InlineData("Production", true, false)]
+    [InlineData("Development", false, false)]
+    public void Le_demarrage_refuse_une_liste_de_proxys_vide_en_production(string environnement, bool sansProxy, bool refuse)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environnement, ContentRootPath = AppContext.BaseDirectory });
+        var source = Npgsql.NpgsqlDataSource.Create("Host=localhost;Database=inexistante");
+        var construction = new OptionsConstruction { Coffre = CoffreCles.Depuis(CoffreCles.NouvelleCle(), CoffreCles.NouvelleCle()), Source = source, SansEntretien = true };
+        var options = new OptionsPatient { ExposeSansProxy = sansProxy };
+        options.Public.Port = 0;
+        if (refuse)
+        {
+            var e = Assert.Throws<OptionsInvalidesException>(() => { ServeurPatient.Construire(builder, options, construction); });
+            Assert.Contains("ProxysDeConfiance", e.Message);
+            Assert.Contains("ExposeSansProxy", e.Message);
+        }
+        else
+        {
+            using var app = ServeurPatient.Construire(builder, options, construction);
+            Assert.NotNull(app);
+        }
     }
 }
 

@@ -144,7 +144,11 @@ public class SchemaTests(FixtureBase fixture)
             var e = Assert.Throws<PostgresException>(() => c.ExecuteNonQuery());
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, e.SqlState);
         }
-        Assert.False(Base.Scalaire<bool>("SELECT rolcanlogin FROM pg_roles WHERE rolname = 'qarib_patient_app'"));
+        // Le rôle est commun au serveur PostgreSQL : sa connexion est posée par l'administrateur à l'installation (hors dépôt), donc
+        // on vérifie la règle dans les scripts (jamais de LOGIN ni de mot de passe), pas l'état du serveur local (2026-12-05)
+        var scripts = File.ReadAllText(Script001) + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "..", "..", "init", "qarib", "01_schema_patient.sql"));
+        Assert.Contains("CREATE ROLE qarib_patient_app NOLOGIN", scripts);
+        Assert.DoesNotMatch(@"(?i)ALTER\s+ROLE\s+qarib_patient_app\s+[^;]*\bLOGIN\b|\bPASSWORD\s+'", scripts);
         Assert.False(Base.Scalaire<bool>("SELECT rolsuper OR rolcreatedb OR rolcreaterole FROM pg_roles WHERE rolname = 'qarib_patient_app'"));
     }
 
@@ -155,11 +159,12 @@ public class SchemaTests(FixtureBase fixture)
     }
 
     [Fact]
-    public void L_init_est_la_suite_des_scripts_001_et_003()
+    public void L_init_est_la_suite_des_scripts_001_003_et_004()
     {
         // L'init du service patient est la suite des scripts, dans l'ordre (à régénérer à chaque nouveau script ; 002 réservé au lot Z)
         var init = File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "..", "..", "init", "qarib", "01_schema_patient.sql"));
-        Assert.Equal(File.ReadAllText(Script001) + "\n" + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "003_ordonnances_relais.sql")), init);
+        Assert.Equal(File.ReadAllText(Script001) + "\n" + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "003_ordonnances_relais.sql")) + "\n"
+            + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "004_reservations_non_retirees.sql")), init);
     }
 
     [Fact]

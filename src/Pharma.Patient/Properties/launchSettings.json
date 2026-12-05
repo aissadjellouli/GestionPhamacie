@@ -5,6 +5,23 @@
       "launchBrowser": false,
       "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" },
       "applicationUrl": "http://localhost:5098"
+    },
+    "Qarib (essai)": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5098",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Patient__Ouvert": "true",
+        "Patient__ExposeSansProxy": "true",
+        "Patient__OriginesAutorisees__0": "http://localhost:5196",
+        "Patient__OriginesAutorisees__1": "https://localhost:8443",
+        "Patient__Relais__CertificatServeur": "%LOCALAPPDATA%\\PharmaOfficine\\qarib-dev\\relais-patient-serveur.pfx",
+        "Patient__Relais__EmpreintesClients__0": "762f5e33a9c54e899912063a11796ecb154bb5f853f097c381f14fc8759efd39",
+        "Patient__Relais__ClesPubliques__0__Id": "b66671d6d965d3eb",
+        "Patient__Relais__ClesPubliques__0__Cle": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEErPIf0+iwMwvGdgG5Sgn78C0uudgkz/zo5s2Zv7vDPsiFCrdNoleo9LrP3OAr04+mAjtcGrUuytO9DMXhVpNJg==",
+        "Patient__Relais__ClesPubliques__0__Role": "principale"
+      }
     }
   }
 }

@@ -15,7 +15,7 @@ internal static class ConversionsDto
     public static ConnexionReponse VersDto(this Session s) => new(s.Jeton, s.NomComplet, s.ExpireLe, s.DoitChangerMotDePasse);
 
     public static ProduitDto VersDto(this ProduitResume p) =>
-        new(p.Id, p.NomCommercial, p.Dci, p.Dosage, p.Forme, p.PrixPublic, p.Stock, p.Classe.Code());
+        new(p.Id, p.NomCommercial, p.Dci, p.Dosage, p.Forme, p.PrixPublic, p.Stock, p.Classe.Code(), p.ReserveQarib);
 
     public static LotEcarteDto VersDto(this LotEcarte l) =>
         new(l.NumeroLot, l.DatePeremption, l.Raison == RaisonNonVendable.Bloque ? "bloque" : "perime", l.MotifBlocage);

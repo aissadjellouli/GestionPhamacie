@@ -12,7 +12,7 @@ namespace Pharma.Api.Synchronisation;
 // « statut » stable pour tout résultat métier ; une autre réponse (401, 404, 503…) devient une ServeurCentralException (le poste affiche « central indisponible » ou
 // « service absent » pour un 404). Aucune donnée de santé ni jeton d'activation dans les messages d'erreur.
 
-public sealed partial class ClientServeurCentralHttp : IClientQaribCentral
+public sealed partial class ClientServeurCentralHttp : IClientQaribCentral, IClientQaribReservations
 {
     private const string Racine = "api/v1/patients";
 
@@ -105,7 +105,7 @@ public sealed partial class ClientServeurCentralHttp : IClientQaribCentral
     {
         var r = await LireGetAsync<ComplementsQaribCentralDto>(adresse, Racine + "/complements", ct) ?? throw new ServeurCentralException("réponse du serveur central vide (compléments Tracodex Qarib)");
         return (r.Complements ?? []).Select(c => new ComplementCentral(c.ComplementId, c.Prenom, c.Etat, c.RecuLe.UtcDateTime, c.Echeance?.UtcDateTime,
-            (c.Lignes ?? []).Select(l => new LigneComplementCentrale(l.Ligne, l.Libelle, l.Quantite, l.Cle)).ToList())).ToList();
+            (c.Lignes ?? []).Select(l => new LigneComplementCentrale(l.Ligne, l.Libelle, l.Quantite, l.Cle)).ToList(), c.DossierId.ToString("D"))).ToList();
     }
 
     public async Task<ResultatReponseCentral> RepondreComplementAsync(string adresse, long complementId, bool confirme, string? motif, IReadOnlyList<LigneReponseCentrale>? lignes,
@@ -126,6 +126,53 @@ public sealed partial class ClientServeurCentralHttp : IClientQaribCentral
     {
         var r = await PosterAsync<ActivationQaribRequete, StatutQaribCentralDto>(adresse, Racine + "/activation", new(jeton, employeId), ct);
         return new ResultatActivationCentral(r.Statut);
+    }
+
+    // ---- Retrait par code à la caisse et accusé d'effacement (lot E3) ----
+    // Le code voyage dans le CORPS de la demande (jamais dans l'adresse) et n'est repris dans aucun message d'erreur.
+
+    public async Task<RetraitOuvertCentral> OuvrirRetraitAsync(string adresse, string code, CancellationToken ct = default)
+    {
+        var r = await PosterAsync<RetraitOuvrirQaribRequete, RetraitOuvrirQaribCentralDto>(adresse, Racine + "/retrait/ouvrir", new(code), ct);
+        return new RetraitOuvertCentral(r.Statut, r.ReservationId?.ToString("D"), r.Role, r.Prenom, r.ExpireLe?.UtcDateTime,
+            (r.Lignes ?? []).Select(l => new LigneRetraitCentrale(l.Ligne, l.ProduitId, l.Quantite, l.Prix)).ToList());
+    }
+
+    public async Task<string> ConsommerRetraitAsync(string adresse, string reservationId, string reference, long employeId, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(reservationId, out var reservation)) return "format";
+        var r = await PosterAsync<RetraitConsommerQaribRequete, StatutQaribCentralDto>(adresse, Racine + "/retrait/consommer", new(reservation, reference, employeId), ct);
+        return r.Statut;
+    }
+
+    public async Task<IReadOnlyList<string>> OrdresEffacementAsync(string adresse, CancellationToken ct = default)
+    {
+        var file = await LireGetAsync<FileQaribCentralDto>(adresse, Racine + "/file", ct) ?? throw new ServeurCentralException("réponse du serveur central vide (file Tracodex Qarib)");
+        return (file.Elements ?? []).Where(e => e.Type == "effacement").Select(e => e.DossierId.ToString("D")).ToList();
+    }
+
+    public async Task<string> AccuserEffacementAsync(string adresse, string dossierId, CancellationToken ct = default)
+    {
+        var r = await PosterAsync<object, StatutQaribCentralDto>(adresse, $"{Racine}/dossiers/{Uri.EscapeDataString(dossierId)}/effacement", new { }, ct);
+        return r.Statut;
+    }
+
+    // ---- Ticket de préparation et annulation sans encaissement (script central 096, 2026-12-05) ----
+
+    public async Task<IReadOnlyList<ReservationCentrale>> ReservationsAsync(string adresse, string? dossierId, CancellationToken ct = default)
+    {
+        var chemin = dossierId is null ? $"{Racine}/reservations" : $"{Racine}/dossiers/{Uri.EscapeDataString(dossierId)}/reservations";
+        var r = await LireGetAsync<ReservationsQaribCentralDto>(adresse, chemin, ct)
+            ?? throw new ServeurCentralException("réponse du serveur central vide (réservations Tracodex Qarib)");
+        return (r.Reservations ?? []).Select(x => new ReservationCentrale(x.ReservationId.ToString("D"), x.DossierId.ToString("D"), x.Role, x.Prenom, x.CodeFin, x.ExpireLe.UtcDateTime,
+            (x.Lignes ?? []).Select(l => new LigneRetraitCentrale(l.Ligne, l.ProduitId, l.Quantite, l.Prix)).ToList())).ToList();
+    }
+
+    public async Task<ResultatAnnulationCentral> AnnulerReservationAsync(string adresse, string reservationId, long employeId, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(reservationId, out var reservation)) return new("format", null, null);
+        var r = await PosterAsync<AnnulerReservationQaribRequete, AnnulerReservationQaribCentralDto>(adresse, $"{Racine}/reservations/{reservation:D}/annuler", new(employeId), ct);
+        return new ResultatAnnulationCentral(r.Statut, r.EtatDossier, r.Suite);
     }
 
     private static string MessageJugement(string statut) => statut switch

@@ -1,0 +1,240 @@
+@implements IDisposable
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject EcouteCaisse Ecoute
+@inject ReglagesPoste Reglages
+@inject SonAlerteQarib Son
+@inject NavigationManager Nav
+
+@* Avis des ordonnances Qarib dans la barre d'état, sur TOUS les postes de l'officine (décisions du titulaire du 2026-12-05 après l'essai réel) :
+   - poste dont l'utilisateur peut juger : « Nouvelle ordonnance Qarib : <prénom>, réponse avant HH:mm » + « Juger » ; dès qu'un collègue l'a ouverte,
+     l'avis devient « en cours de traitement par <employé> » (le verrou de 15 min empêche une double ouverture) ;
+   - autre poste : « Nouvelle ordonnance Qarib à juger : prévenez le pharmacien » (compteur seul, ni prénom ni donnée du patient) ;
+   - rappel 10 min avant l'échéance d'une ordonnance encore à juger ; son à chaque alerte (n° 4 par défaut, au choix parmi 5), même son de Windows coupé ; désactivable par l'administrateur (SonAlerteQarib).
+   Jamais de produit ni de donnée de santé. Aucune fenêtre modale : la caisse n'est jamais bloquée. *@
+@* Affichage (décision du titulaire du 2026-12-05) : toujours en mode réduit, une pastille clignotante « Qarib · N à traiter » ; un clic ouvre
+   la liste, une ligne par ordonnance (prénom, échéance, « Juger » ou « en cours chez X ») ; postes sans droit de juger : nombre seul,
+   « prévenez le pharmacien » et « Demander un avis urgent » (aucune donnée du patient). *@
+@if ((ATraiter ?? 0) > 0 || avis is { Urgent: true })
+{
+    var urgent = avis?.Urgent == true;
+    <span class="groupe-avis-qarib">
+        <button type="button" class="avis-qarib reduit @(urgent ? "urgent" : PastilleBronze ? "proche" : null)" data-zone="avis-qarib"
+                aria-haspopup="dialog" aria-expanded="@(ouvert ? "true" : "false")" @onclick="BasculerListeAsync">
+            Qarib · @(ATraiter ?? avis?.Nombre ?? 1) à traiter@(urgent ? " · avis urgent demandé" : "") @(ouvert ? "▾" : "▴")
+        </button>
+        @if (ouvert)
+        {
+            <span class="fond-liste-etat" aria-hidden="true" @onclick="() => ouvert = false"></span>
+            <span class="liste-avis-qarib" role="dialog" aria-label="Ordonnances Tracodex Qarib" data-zone="liste-avis-qarib">
+                @if (Juge)
+                {
+                    @foreach (var d in lignes)
+                    {
+                        @* Chaque ligne (2026-12-05) : reçue à, temps restant ; bronze quand il reste au plus RappelMinutes *@
+                        <span class="ligne-avis-qarib @(Bronze(d) ? "proche" : null)">
+                            <span><strong>@d.Prenom</strong> · reçue à @d.RecueLe.ToLocalTime().ToString("HH:mm") · @Restant(d.EcheanceReponse)</span>
+                            @if (d.Etat == RegleQaribPoste.EtatPrise && d.PrisPar is { } par) { <span class="detail">en cours chez @par</span> }
+                            else { <a class="lien" href="@($"patients/qarib/{Uri.EscapeDataString(d.DossierId)}")" @onclick="Fermer">Juger</a> }
+                        </span>
+                    }
+                    <a class="lien" href="patients/qarib" @onclick="Fermer">Voir la file</a>
+                }
+                else
+                {
+                    <span>@(ATraiter ?? 1) ordonnance(s) Qarib à juger : prévenez le pharmacien.</span>
+                    <button type="button" class="btn" data-champ="relancer_qarib" disabled="@relance" @onclick="RelancerAsync">@(relance ? "Avis demandé" : "Demander un avis urgent")</button>
+                }
+            </span>
+        }
+    </span>
+}
+
+@code {
+    /// <summary>Minutes avant l'échéance où le rappel est donné.</summary>
+    public const int RappelMinutes = 10;
+
+    private sealed record Avis(string? DossierId, string? Prenom, DateTimeOffset? Echeance, bool Rappel, string? PrisPar = null, bool Urgent = false, int Nombre = 1);
+    private bool relance;   // ce poste a déjà demandé un avis urgent pour l'avis affiché
+
+    private Avis? avis;
+    private HashSet<string>? connus;                      // ordonnances « à juger » déjà vues (null : premier chargement pas fait)
+    private int? nombreConnu;                             // postes sans droit de juger : dernier compteur vu
+    private readonly HashSet<string> rappeles = new(StringComparer.Ordinal);
+    private DateTimeOffset? echeanceRappelee;
+    private PeriodicTimer? minuterie;
+
+    private bool Juge => Session.A("patients.juger");
+
+    private static string Texte(Avis a) => a switch
+    {
+        { Urgent: true } => "Avis urgent demandé par un collègue : une ordonnance Qarib attend votre décision",
+        { PrisPar: { } p } => $"Ordonnance Qarib{(a.Prenom is { } pr ? $" de {pr}" : "")} : en cours de traitement par {p}",
+        { Prenom: null } => a.Rappel ? "Rappel : une ordonnance Qarib attend une réponse, prévenez le pharmacien" : "Nouvelle ordonnance Qarib à juger : prévenez le pharmacien",
+        // Plusieurs ordonnances en attente (2026-12-05) : un seul bandeau, le nombre et la plus urgente
+        { Nombre: > 1 } => $"{a.Nombre} ordonnances Qarib à juger · la plus urgente : {a.Prenom}{(a.Echeance is { } e2 ? $", réponse avant {e2.ToLocalTime():HH:mm}" : "")}",
+        _ => $"{(a.Rappel ? "Rappel" : "Nouvelle ordonnance Qarib")} : {a.Prenom}{(a.Echeance is { } e ? $", réponse avant {e.ToLocalTime():HH:mm}" : "")}",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Ecoute.Signal += SurSignal;
+        Nav.LocationChanged += SurNavigation;   // la liste se ferme quand l'employé change d'écran (essai réel du 2026-12-05)
+        Session.Changee += SurSession;
+        await RelireAsync(premier: true);
+        _ = BouclerAsync();
+    }
+
+    private void SurSignal(string sorte)
+    {
+        if (sorte == "qarib_relance")
+        {
+            // Relance d'un collègue : seulement chez ceux qui peuvent juger (alerte urgente, son)
+            if (Juge) _ = InvokeAsync(async () => { try { await AnnoncerAsync(new Avis(null, null, null, false, null, true)); StateHasChanged(); } catch (ObjectDisposedException) { } });
+            return;
+        }
+        if (sorte != "qarib_file") return;
+        _ = InvokeAsync(async () => { try { await RelireAsync(premier: false); StateHasChanged(); } catch (ObjectDisposedException) { } });
+    }
+
+    private Task RelireAsync(bool premier) => Session.EstConnecte ? (Juge ? RelireDetailAsync(premier) : RelireCompteurAsync(premier)) : Task.CompletedTask;
+
+    /// <summary>Poste qui peut juger : nouvelles ordonnances, ordonnance prise par un collègue, rappels.</summary>
+    private async Task RelireDetailAsync(bool premier)
+    {
+        premier |= connus is null;   // premier chargement réel (la barre existe avant la connexion)
+        var (p, _) = await Api.DemandesQaribAsync(null, 1, 50);
+        if (p is null) return;   // API injoignable : on garde l'état
+        var aJuger = p.Lignes.Where(d => d.Etat == RegleQaribPoste.EtatAJuger).ToList();
+        if (avis is { DossierId: { } id } a)
+        {
+            var d = p.Lignes.FirstOrDefault(x => x.DossierId == id);
+            avis = d switch
+            {
+                { Etat: var e } when e == RegleQaribPoste.EtatPrise && d.PrisPar is { } par => a with { PrisPar = par, Rappel = false },
+                { Etat: var e } when e == RegleQaribPoste.EtatAJuger => a with { PrisPar = null },
+                _ => null,   // jugée, effacée ou partie au choix suivant : l'avis se ferme
+            };
+        }
+        if (!premier && connus is not null)
+        {
+            var nouvelle = aJuger.Where(d => !connus.Contains(d.DossierId)).OrderByDescending(d => d.RecueLe).FirstOrDefault();
+            if (nouvelle is not null) await AnnoncerAsync(new Avis(nouvelle.DossierId, nouvelle.Prenom, nouvelle.EcheanceReponse, false));
+        }
+        else if (premier && avis is null && aJuger.OrderBy(d => d.EcheanceReponse ?? DateTimeOffset.MaxValue).FirstOrDefault() is { } attente)
+        {
+            // Essai réel du 2026-12-05 : une ordonnance arrivée avant la connexion n'était jamais annoncée. À l'ouverture du poste,
+            // l'ordonnance à juger la plus urgente est annoncée, sans son (le son reste pour les arrivées pendant la journée).
+            avis = new Avis(attente.DossierId, attente.Prenom, attente.EcheanceReponse, false);
+        }
+        // Plusieurs ordonnances à juger : un seul bandeau qui donne leur nombre et désigne la plus urgente (jamais une pile d'avis)
+        if (avis is { Urgent: false, PrisPar: null, Rappel: false } && aJuger.Count > 1
+            && aJuger.OrderBy(d => d.EcheanceReponse ?? DateTimeOffset.MaxValue).First() is { } urgente)
+            avis = new Avis(urgente.DossierId, urgente.Prenom, urgente.EcheanceReponse, false, null, false, aJuger.Count);
+        else if (avis is { Nombre: > 1 } && aJuger.Count <= 1)
+            avis = aJuger.FirstOrDefault() is { } seule ? new Avis(seule.DossierId, seule.Prenom, seule.EcheanceReponse, false) : null;
+        connus = aJuger.Select(d => d.DossierId).ToHashSet(StringComparer.Ordinal);
+        lignes = p.Lignes.Where(d => d.Etat == RegleQaribPoste.EtatAJuger || d.Etat == RegleQaribPoste.EtatPrise)
+            .OrderBy(d => d.EcheanceReponse ?? DateTimeOffset.MaxValue).ToList();
+        bronzes.IntersectWith(lignes.Select(d => d.DossierId));   // une ordonnance jugée ou effacée sort de la liste   // ordre croissant du temps restant : la plus urgente en haut (2026-12-05)
+        foreach (var d in aJuger)
+        {
+            if (d.EcheanceReponse is not { } e || rappeles.Contains(d.DossierId) || !Proche(e)) continue;
+            rappeles.Add(d.DossierId);
+            if (premier) { avis ??= new Avis(d.DossierId, d.Prenom, e, true); break; }   // à l'ouverture : affiché, sans son
+            await AnnoncerAsync(new Avis(d.DossierId, d.Prenom, e, true));
+            break;
+        }
+    }
+
+    /// <summary>Autre poste : compteur seul (aucune donnée du patient).</summary>
+    private async Task RelireCompteurAsync(bool premier)
+    {
+        premier |= nombreConnu is null;
+        var (c, _) = await Api.CompteurQaribAsync();
+        if (c is null) return;
+        if (c.AJuger == 0) avis = null;
+        else if (!premier && nombreConnu is { } n && c.AJuger > n) await AnnoncerAsync(new Avis(null, null, null, false));
+        else if (premier && avis is null) avis = new Avis(null, null, null, false);   // ordonnance déjà en attente à l'ouverture : sans son
+        nombreConnu = c.AJuger;
+        compteurBronze = c.AJuger > 0 && (compteurBronze || c.ProchaineEcheance is { } pe && (Proche(pe) || pe <= DateTimeOffset.Now));
+        if (c.ProchaineEcheance is { } e && Proche(e) && echeanceRappelee != e)
+        {
+            echeanceRappelee = e;
+            if (premier) avis ??= new Avis(null, null, e, true); else await AnnoncerAsync(new Avis(null, null, e, true));
+        }
+    }
+
+    private static string Restant(DateTimeOffset? e) => e is not { } fin ? "sans délai" : (fin - DateTimeOffset.Now) is var r && r > TimeSpan.Zero ? $"reste {Math.Ceiling(r.TotalMinutes):0} min" : "délai dépassé";
+
+    private static bool Proche(DateTimeOffset e) { var reste = e - DateTimeOffset.Now; return reste > TimeSpan.Zero && reste <= TimeSpan.FromMinutes(RappelMinutes); }
+
+    private async Task AnnoncerAsync(Avis a)
+    {
+        avis = a;
+        relance = false;
+        // Son à chaque alerte, même son de Windows coupé (2026-12-05) : activé par défaut, l'administrateur peut le désactiver par poste
+        // Jamais de son avant que l'écran soit entièrement chargé (lancement du poste, connexion) : essai réel du 2026-12-05
+        if (pret && Reglages.Actuelles.SonQarib != false) _ = Son.JouerAsync();
+    }
+
+    // Toutes les 30 s (rappels, état « en cours de traitement ») ; le signal du flux relit aussitôt à chaque arrivée
+    private async Task BouclerAsync()
+    {
+        minuterie = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try
+        {
+            while (await minuterie.WaitForNextTickAsync())
+                await InvokeAsync(async () => { await RelireAsync(premier: false); StateHasChanged(); });
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+    private async Task RelancerAsync()
+    {
+        var (ok, _) = await Api.RelancerQaribAsync();
+        relance = ok;
+    }
+
+    // Une ligne passée en bronze le reste tant qu'elle est dans la liste, même ouverte puis quittée sans décision (2026-12-05)
+    private readonly HashSet<string> bronzes = new(StringComparer.Ordinal);
+    private bool Bronze(DemandeQaribDto d) => bronzes.Contains(d.DossierId) || (d.EcheanceReponse is { } fin && (Proche(fin) || fin <= DateTimeOffset.Now) && bronzes.Add(d.DossierId));
+
+    // Pastille en bronze dès qu'une ordonnance entre dans ses RappelMinutes, et tant qu'elle reste à traiter (ouverte puis quittée sans décision comprise)
+    private bool compteurBronze;   // postes sans droit de juger : d'après la prochaine échéance du compteur
+    private bool PastilleBronze => Juge ? lignes.Any(Bronze) : compteurBronze;
+
+    private bool pret;   // écran chargé : premier rendu fait et 5 s écoulées (le son est retenu avant)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Task.Delay(TimeSpan.FromSeconds(5));
+        await MettreEnAvantAsync();
+    }
+
+    /// <summary>Début de session (2026-12-05) : une fois l'écran chargé après la connexion, s'il reste des ordonnances à traiter, la liste
+    /// s'ouvre d'elle-même et le son retentit une fois pour attirer l'attention de l'employé.</summary>
+    private async Task MettreEnAvantAsync()
+    {
+        pret = true;
+        if (!Session.EstConnecte || (ATraiter ?? 0) == 0 && avis is null) return;
+        await InvokeAsync(() => { ouvert = true; StateHasChanged(); });
+        if (Reglages.Actuelles.SonQarib != false) _ = Son.JouerAsync();
+    }
+
+    private bool ouvert;   // liste des ordonnances ouverte au-dessus de la pastille
+    private IReadOnlyList<DemandeQaribDto> lignes = [];   // à juger et en cours, la plus urgente d'abord (poste qui juge)
+    /// <summary>Nombre d'ordonnances à juger : liste lue (poste qui juge) ou compteur (autres postes).</summary>
+    private int? ATraiter => Juge ? lignes.Count : nombreConnu;   // à juger et en cours (une ordonnance ouverte reste à traiter)
+    // La liste est relue à chaque ouverture : « en cours chez X » et le temps restant sont toujours à jour
+    private async Task BasculerListeAsync() { ouvert = !ouvert; if (ouvert) await RelireAsync(premier: false); }
+
+    private void Fermer() { avis = null; relance = false; ouvert = false; }
+
+    // Connexion ou changement d'utilisateur : tout est relu comme au premier chargement
+    private void SurSession() => _ = InvokeAsync(async () => { try { pret = false; ouvert = false; _ = Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ => MettreEnAvantAsync()); connus = null; nombreConnu = null; avis = null; await RelireAsync(premier: true); StateHasChanged(); } catch (ObjectDisposedException) { } });
+
+    private void SurNavigation(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) { if (ouvert) _ = InvokeAsync(() => { ouvert = false; StateHasChanged(); }); }
+
+    public void Dispose() { Nav.LocationChanged -= SurNavigation; Ecoute.Signal -= SurSignal; Session.Changee -= SurSession; minuterie?.Dispose(); }
+}

@@ -18,7 +18,8 @@ const SONDAGE_ACTIVATION_MS = 5000;
 const SONDAGE_SUIVI_MS = 20000;
 const MOTIFS = ['illisible', 'expiree', 'incomplete', 'psychotrope_sensible', 'falsification'];
 const FORMATS_PRIX = { fr: 'fr-FR', ar: 'ar-DZ-u-nu-latn', en: 'en-GB' };
-const ANNULABLES = ['recu', 'chez_choix_1', 'chez_choix_2', 'chez_choix_3', 'juge_conforme', 'complement_en_proposition', 'complement_en_attente_patient', 'complement_en_confirmation'];
+// Annulable aussi après la réservation (décision du titulaire du 2026-12-05) : les produits mis de côté sont remis en vente
+const ANNULABLES = ['recu', 'chez_choix_1', 'chez_choix_2', 'chez_choix_3', 'juge_conforme', 'complement_en_proposition', 'complement_en_attente_patient', 'complement_en_confirmation', 'reserve', 'reserve_partiel'];
 
 /** Envoi en cours de préparation : en mémoire seulement (jamais dans le stockage du téléphone). */
 let envoi = nouvelEnvoi();
@@ -51,6 +52,7 @@ export const prenomValide = (p) => /^[\p{L}\p{M}][\p{L}\p{M} '’.\-]{0,39}$/u.t
 function erreurTexte(e, ctx) {
   if (e instanceof ErreurApi) {
     if (e.code === 'numero_bloque') return t('pat.err.numero_bloque', { date: e.finLe ? fmtDate(e.finLe) : '—' });
+    if (e.code === 'reservations_suspendues') return t('pat.err.reservations_suspendues', { date: e.finLe ? fmtDate(e.finLe) : '—' });
     if (e.code !== 'trop_de_requetes' && e.code !== 'reseau' && existe('pat.err.' + e.code)) return t('pat.err.' + e.code);
   }
   return ctx.messageErreur(e);
@@ -104,9 +106,59 @@ function decompte(element, finIso, cle, surFin) {
   }, 1000);
 }
 
+// ---------------------------------------------------------------- avis non lus (pastille de l'onglet « Mon compte »)
+// Le service patient ne rend aucun indicateur « lu » : l'état « vu » est gardé dans ce navigateur seulement (localStorage, la page marche sans).
+// À VÉRIFIER : une route côté service (lu / non lu, partagé entre appareils) serait préférable.
+// Un avis = un message du compte (rappel, avertissement, clôture, suspension, rétablissement…) ou un changement d'état d'un dossier
+// (réponse du pharmacien, proposition, accord hors wilaya demandé, code 2, refus, sans réponse, à voir au comptoir).
+// Lu = le patient l'a consulté (page du compte, liste des messages, page du dossier).
+
+const CLE_VU = 'qarib.vu';
+const CLE_COMPTE = 'qarib.compte';        // un compte existe sur cet appareil : sans lui, aucune requête n'est faite pour la pastille
+const ETATS_SANS_AVIS = ['recu', 'chez_choix_1'];
+
+const lireVu = () => {
+  try { const v = JSON.parse(localStorage.getItem(CLE_VU) ?? '{}'); return { messages: Array.isArray(v.messages) ? v.messages : [], dossiers: v.dossiers && typeof v.dossiers === 'object' ? v.dossiers : {} }; }
+  catch { return { messages: [], dossiers: {} }; }
+};
+const garderVu = (v) => { try { localStorage.setItem(CLE_VU, JSON.stringify({ messages: v.messages.slice(-100), dossiers: v.dossiers })); } catch { /* stockage refusé : pas de pastille persistante */ } };
+const compteConnu = () => { try { return localStorage.getItem(CLE_COMPTE) === '1'; } catch { return false; } };
+function noterCompte(present) { try { if (present) localStorage.setItem(CLE_COMPTE, '1'); else { localStorage.removeItem(CLE_COMPTE); localStorage.removeItem(CLE_VU); } } catch { /* idem */ } }
+const avertirAvis = () => window.dispatchEvent(new Event('qarib-avis'));
+
+const cleMessage = (m) => `${m.type}|${m.motif ?? ''}|${m.creeLe}`;
+const signature = (d) => `${d.etat}|${d.choixCourant ?? ''}`;
+const messageNonLu = (m, vu) => !vu.messages.includes(cleMessage(m));
+const dossierNonLu = (d, vu) => (d.id in vu.dossiers ? vu.dossiers[d.id] !== signature(d) : !ETATS_SANS_AVIS.includes(d.etat) && !d.etat.startsWith('chez_choix_1'));
+
+function marquerMessagesVus(messages) {
+  const vu = lireVu();
+  for (const m of messages) if (messageNonLu(m, vu)) vu.messages.push(cleMessage(m));
+  garderVu(vu);
+  avertirAvis();
+}
+function marquerDossierVu(d) { const vu = lireVu(); vu.dossiers[d.id] = signature(d); garderVu(vu); avertirAvis(); }
+
+/** Nombre d'avis non lus (rend 0 sans compte sur cet appareil, sans session ou en cas d'erreur). */
+export async function compterAvis() {
+  if (!compteConnu()) return 0;
+  try {
+    const api = await patient();
+    const [c, liste] = await Promise.all([api.moi(), api.ordonnances()]);
+    if (!c) { noterCompte(false); return 0; }
+    const vu = lireVu();
+    return (c.messages ?? []).filter((m) => messageNonLu(m, vu)).length + liste.filter((d) => dossierNonLu(d, vu)).length;
+  } catch { return 0; }
+}
+
+const pastilleNouveau = () => h('span', { class: 'pat-nouveau' }, t('pat.avis.nouveau'));
+
 // ---------------------------------------------------------------- messages du service (refus, rappels, clôture)
 
-function niveauMessage(m) { return m.type === 'cloture' || m.type === 'suspension' ? 'erreur' : m.type === 'rappel' || m.type === 'dernier_avertissement' ? 'attention' : 'info'; }
+function niveauMessage(m) {
+  return m.type === 'cloture' || m.type === 'suspension' || m.type === 'reservations_suspendues' ? 'erreur'
+    : m.type === 'rappel' || m.type === 'dernier_avertissement' || m.type === 'rappel_non_retiree' ? 'attention' : 'info';
+}
 
 function texteMessage(m) {
   switch (m.type) {
@@ -115,6 +167,9 @@ function texteMessage(m) {
     case 'dernier_avertissement': return t('pat.msg.dernier', { restants: m.restant });
     case 'cloture': return t(m.motif === 'signalement' ? 'pat.msg.cloture_signalement' : 'pat.msg.cloture', { date: m.finLe ? fmtDate(m.finLe) : '—' });
     case 'suspension': return t('pat.msg.suspension');
+    case 'non_retiree': return t('pat.msg.non_retiree');
+    case 'rappel_non_retiree': return t('pat.msg.rappel_non_retiree', { restants: m.restant });
+    case 'reservations_suspendues': return t('pat.msg.reservations_suspendues', { date: m.finLe ? fmtDate(m.finLe) : '—' });
     case 'retablissement': return t('pat.msg.retablissement');
     case 'inactivite': return t('pat.msg.inactivite', { date: m.finLe ? fmtDate(m.finLe) : '—' });
     default: return t('erreur.erreur');
@@ -123,10 +178,13 @@ function texteMessage(m) {
 
 function blocMessages(messages, limite = 6) {
   if (!messages || messages.length === 0) return null;
+  const vu = lireVu();
+  const nouveaux = new Set(messages.filter((m) => messageNonLu(m, vu)));
+  queueMicrotask(() => marquerMessagesVus(messages.slice(0, limite)));   // consultés = lus (après le dessin, les « Nouveau » restent visibles dans cette vue)
   return h('section', { class: 'panneau', 'aria-labelledby': 'pat-messages-t' },
     h('h2', { id: 'pat-messages-t' }, t('pat.msg.titre')),
     h('ul', { class: 'pat-messages' }, messages.slice(0, limite).map((m) => h('li', { class: `pat-message pat-message-${niveauMessage(m)}` },
-      h('p', null, texteMessage(m)), h('p', { class: 'detail' }, fmtDateHeure(m.creeLe))))));
+      h('p', null, nouveaux.has(m) ? [pastilleNouveau(), ' '] : null, texteMessage(m)), h('p', { class: 'detail' }, fmtDateHeure(m.creeLe))))));
 }
 
 // ---------------------------------------------------------------- compte
@@ -137,6 +195,7 @@ async function vueCompte(ctx) {
   let c;
   try { c = await (await patient()).moi(); } catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.compte.titre'), titre(t('pat.compte.titre')), blocErreur(ctx, e, ctx.router)); return; }
   if (jeton !== ctx.jeton()) return;
+  noterCompte(!!c);
   if (!c) { formulaireCreation(ctx); return; }
   if (c.etat === 'a_activer') { await ecranActivation(ctx, c); return; }
   resumeCompte(ctx, c);
@@ -150,6 +209,7 @@ function resumeCompte(ctx, c) {
     catch (e) { message.textContent = erreurTexte(e, ctx); }
   };
   const sanctionne = c.etat === 'clos' || c.etat === 'suspendu';
+  const resSuspendues = c.etat === 'actif' && c.reservationsSuspenduesJusquau;   // le compte reste ouvert ; seules les ordonnances pour réservation sont suspendues
   const etatBloc = c.etat === 'actif' ? null
     : h('p', { class: sanctionne ? 'bandeau-erreur' : 'bandeau', role: 'status' },
       c.etat === 'clos' ? t('pat.compte.clos', { date: c.bloqueJusquau ? fmtDate(c.bloqueJusquau) : '—' }) : t('pat.compte.suspendu'));
@@ -159,10 +219,11 @@ function resumeCompte(ctx, c) {
     h('div', { class: 'panneau' },
       h('p', null, t('pat.compte.bonjour', { prenom: c.prenom })),
       etatBloc,
+      resSuspendues ? h('p', { class: 'bandeau-erreur', role: 'status' }, t('pat.compte.reservations_suspendues', { date: fmtDate(c.reservationsSuspenduesJusquau) })) : null,
       h('div', { class: 'actions' },
-        c.etat === 'actif' ? h('a', { class: 'btn btn-principal', href: '#/ordonnance' }, t('pat.compte.envoyer')) : null,
+        c.etat === 'actif' && !resSuspendues ? h('a', { class: 'btn btn-principal', href: '#/ordonnance' }, t('pat.compte.envoyer')) : null,
         h('a', { class: 'btn', href: '#/suivi' }, t('pat.compte.mes_ordonnances')))),
-    blocMessages(c.messages),
+    blocMessages(c.messages, 20),
     sanctionne ? blocRecours(ctx, c) : null,
     h('div', { class: 'panneau' },
       h('p', { class: 'detail' }, t('pat.compte.supprimer_aide')),
@@ -198,7 +259,7 @@ function blocRecours(ctx, c) {
         envoyer.disabled = false;
       }
     };
-    corps.replaceChildren(
+    corps.replaceChildren(...[
       h('p', { class: 'detail' }, t(decision === 'suspension' ? 'pat.recours.aide_suspension' : 'pat.recours.aide_cloture')),
       liste.length === 0 ? null : h('ul', { class: 'pat-messages pat-recours-liste', tabindex: '-1', 'aria-label': t('pat.recours.liste') }, liste.map((r) => h('li', { class: `pat-message pat-message-${r.etat === 'accepte' ? 'info' : r.etat === 'refuse' ? 'attention' : 'info'}` },
         h('p', null, h('strong', null, t('pat.recours.etat.' + r.etat))),
@@ -209,7 +270,7 @@ function blocRecours(ctx, c) {
           h('label', { for: 'pat-recours-texte' }, t('pat.recours.texte')), texte,
           h('p', { class: 'detail', id: 'pat-recours-aide' }, t('pat.recours.texte_aide'))),
         annonce,
-        h('div', { class: 'actions' }, envoyer)));
+        h('div', { class: 'actions' }, envoyer))].filter(Boolean));
   };
   (async () => {
     try { dessiner(await (await patient()).recours()); }
@@ -244,8 +305,9 @@ function formulaireCreation(ctx) {
     }
     envoyer.disabled = true;
     try {
-      await (await patient()).creerCompte({ telephone: numero, prenom: prenom.value.trim().replace(/\s+/g, ' '), langue: langue(), versionConditions: VERSIONS.compte });
-      ctx.router();   // les champs ne sont vidés qu'en cas de réussite
+      const nom = prenom.value.trim().replace(/\s+/g, ' ');
+      await (await patient()).creerCompte({ telephone: numero, prenom: nom, langue: langue(), versionConditions: VERSIONS.compte });
+      await ecranActivation(ctx, { prenom: nom });   // même écran pour un nouveau compte et pour un numéro déjà inscrit : le service ne les distingue pas
     } catch (e) {
       erreurs.replaceChildren(messageErreurBloc(erreurTexte(e, ctx)));   // saisie gardée
       envoyer.disabled = false;
@@ -277,18 +339,24 @@ async function ecranActivation(ctx, c) {
   let activation = null;   // { qr, expireLe } ; null = expiré, ou plus connu de cet appareil (le service ne rend pas le QR deux fois)
   let fini = false;
   let boucle = null;
+  let ambigu = false;   // le service répond 401 au suivi : on ne sait pas si le compte existe (message neutre, pas de promesse de mise à jour)
 
   const actif = () => !fini && jeton === ctx.jeton() && corps.isConnected;
   const valide = () => activation && Date.parse(activation.expireLe) > Date.now();
 
   const dessiner = () => {
     clearInterval(boucle);
-    corps.replaceChildren(
+    // replaceChildren écrit « null » pour un enfant absent (essai réel du 2026-12-05) : on ne garde que les nœuds présents
+    corps.replaceChildren(...[
       valide() ? h('div', { class: 'pat-qr-cadre' }, qrCanvas(activation.qr, t('pat.act.qr_etiquette'))) : h('p', { class: 'bandeau-attention', role: 'status' }, t('pat.act.expire')),
+      // Code en clair pour un comptoir sans lecteur de QR (2026-12-05) : groupes de 4, le poste ignore les espaces
+      valide() ? h('p', { class: 'pat-code-texte' }, h('span', { class: 'detail' }, t('pat.act.code_texte')), h('br'),
+        h('code', { translate: 'no' }, activation.qr.replace(/^QARIB-ACT:/, '').replace(/(.{4})(?=.)/g, '$1 '))) : null,
       valide() ? minuteur : bouton(t('pat.act.nouveau'), renouveler, 'btn btn-principal'),
-      h('ol', { class: 'pat-pas' }, ['pat.act.pas1', 'pat.act.pas2', 'pat.act.pas3'].map((k) => h('li', null, t(k)))),
+      h('ol', { class: 'pat-pas' }, ['pat.act.pas1', 'pat.act.pas2'].concat(ambigu ? [] : ['pat.act.pas3']).map((k) => h('li', null, t(k)))),
+      ambigu ? h('p', { class: 'bandeau', role: 'status' }, t('pat.act.neutre')) : null,
       PATIENT.simule ? bouton(t('pat.act.simuler'), async () => { await (await simulation()).activerAuComptoir(); await verifier(); }, 'btn') : null,
-      annonce);
+      annonce].filter(Boolean));
     if (valide()) {
       tic();
       boucle = setInterval(() => {
@@ -320,6 +388,7 @@ async function ecranActivation(ctx, c) {
       const r = await api.activation();
       if (!actif()) return;
       if (r.etat === 'actif') { reussi(); return; }
+      if (r.etat === 'inconnu') return;   // 401 : rien à dire de plus
       if (r.etat !== 'a_activer') { ctx.router(); return; }
       if (r.activation && !valide()) { activation = r.activation; dessiner(); }
     } catch { /* connexion perdue : on réessaie au prochain passage */ }
@@ -328,8 +397,9 @@ async function ecranActivation(ctx, c) {
   try {
     const r = await api.activation();
     if (jeton !== ctx.jeton()) return;
-    if (r.etat !== 'a_activer') { ctx.router(); return; }
+    if (r.etat !== 'a_activer' && r.etat !== 'inconnu') { ctx.router(); return; }
     activation = r.activation;
+    ambigu = r.etat === 'inconnu';
   } catch (e) { ctx.monter(t('pat.compte.titre'), titre(t('pat.act.titre')), blocErreur(ctx, e, ctx.router)); return; }
   ctx.monter(t('pat.act.titre'), titre(t('pat.act.titre')), bandeauSimulation(),
     h('p', { class: 'sous-titre' }, t('pat.act.intro', { prenom: c.prenom })), corps);
@@ -346,7 +416,7 @@ async function vueOrdonnance(ctx) {
   try { c = await (await patient()).moi(); } catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.env.titre'), titre(t('pat.env.titre')), blocErreur(ctx, e, ctx.router)); return; }
   if (jeton !== ctx.jeton()) return;
   if (!c || c.etat === 'a_activer') { location.hash = '#/compte'; return; }
-  if (c.etat !== 'actif') { resumeCompte(ctx, c); return; }
+  if (c.etat !== 'actif' || c.reservationsSuspenduesJusquau) { resumeCompte(ctx, c); return; }
   etapeEnvoi(ctx);
 }
 
@@ -502,7 +572,13 @@ function selecteurOfficines(ctx, opts) {
   };
   selWilaya.addEventListener('change', surWilaya);
   selCommune.addEventListener('change', surCommune);
-  ctx.referentiel().then((ref) => {
+  // Lieux où une officine adhérente reçoit les ordonnances (service patient, 2026-12-05) ; le simulateur garde le référentiel de la vitrine
+  const lieux = PATIENT.simule ? ctx.referentiel() : patient().then((p) => p.lieux()).then((l) => {
+    const wilayas = new Map(l.wilayas.map((w) => [w.code, w]));
+    const communes = l.communes.map((c) => ({ id: c.id, nom: c.nom, nomAr: c.nomAr, wilaya: c.wilaya }));
+    return { wilayas, communes, parId: new Map(communes.map((c) => [c.id, c])) };
+  });
+  lieux.then((ref) => {
     r = ref;
     for (const w of [...ref.wilayas.values()].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }))) selWilaya.append(h('option', { value: w.code }, texteWilaya(w)));
   }).catch((e) => erreur.replaceChildren(blocErreur(ctx, e, ctx.router)));
@@ -646,7 +722,9 @@ function etape4(ctx) {
 const TONS = { reserve: 'ouverte', reserve_partiel: 'ouverte', retire: 'ouverte', refuse_illisible: 'fermee', refuse_motif: 'fermee', refuse_psychotrope: 'fermee', signale: 'fermee' };
 const toneEtat = (etat) => TONS[etat] ?? 'inconnu';
 const etatBase = (etat) => (etat.startsWith('chez_choix_') ? 'chez_choix' : etat);
-const libelleEtat = (d) => { const base = etatBase(d.etat); return existe('pat.etat.' + base) ? t('pat.etat.' + base, { n: d.choixCourant ?? 1 }) : t('pat.etat.inconnu'); };
+/** Réservation annulée par le pharmacien ou échue sans retrait : « annulée : non retirée » (même motif dans les deux cas). */
+const nonRetiree = (d) => d.motif === 'non_retiree' && (d.etat === 'annule' || d.etat === 'expire');
+const libelleEtat = (d) => { if (nonRetiree(d)) return t('pat.etat.non_retiree'); const base = etatBase(d.etat); return existe('pat.etat.' + base) ? t('pat.etat.' + base, { n: d.choixCourant ?? 1 }) : t('pat.etat.inconnu'); };
 /** Un dossier est « en cours » tant que le patient peut encore l'annuler (champ du service ; repli sur la liste des états du contrat). */
 const enCours = (d) => (typeof d.annulable === 'boolean' ? d.annulable : ANNULABLES.includes(d.etat));
 const termine = (d) => !ANNULABLES.includes(d.etat) && !['reserve', 'reserve_partiel'].includes(d.etat);
@@ -671,9 +749,9 @@ function surveiller(ctx, jeton, lire, initial) {
   }, SONDAGE_SUIVI_MS);
 }
 
-function carteDossier(d) {
+function carteDossier(d, vu) {
   return h('li', null, h('article', { class: 'officine' },
-    h('h2', null, h('a', { href: '#/suivi/' + encodeURIComponent(d.id) }, t('pat.suivi.du', { date: fmtDateHeure(d.creeLe) }))),
+    h('h2', null, h('a', { href: '#/suivi/' + encodeURIComponent(d.id) }, t('pat.suivi.du', { date: fmtDateHeure(d.creeLe) })), dossierNonLu(d, vu) ? [' ', pastilleNouveau()] : null),
     h('span', { class: `statut statut-${toneEtat(d.etat)}` }, libelleEtat(d)),
     d.etat === 'complement_en_attente_patient' ? h('p', { class: 'bandeau-attention', role: 'status' }, t('pat.suivi.action_proposition')) : null,
     d.officineCourante ? h('p', { dir: 'auto' }, d.officineCourante.nom) : null,
@@ -688,9 +766,11 @@ async function vueSuivi(ctx) {
   catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.suivi.titre'), titre(t('pat.suivi.titre')), blocErreur(ctx, e, ctx.router)); return; }
   if (jeton !== ctx.jeton()) return;
   if (!c) { location.hash = '#/compte'; return; }
+  noterCompte(true);
+  const vu = lireVu();
   ctx.monter(t('pat.suivi.titre'), titre(t('pat.suivi.titre')), bandeauSimulation(),
     blocMessages(c.messages, 3),
-    liste.length === 0 ? h('p', { class: 'bandeau', role: 'status' }, t('pat.suivi.vide')) : h('ul', { class: 'cartes' }, liste.map(carteDossier)),
+    liste.length === 0 ? h('p', { class: 'bandeau', role: 'status' }, t('pat.suivi.vide')) : h('ul', { class: 'cartes' }, liste.map((d) => carteDossier(d, vu))),
     h('div', { class: 'actions' }, c.etat === 'actif' ? h('a', { class: 'btn btn-principal', href: '#/ordonnance' }, t('pat.compte.envoyer')) : null, h('a', { class: 'btn', href: '#/compte' }, t('pat.compte.titre'))));
   surveiller(ctx, jeton, async () => (await (await patient()).ordonnances()), liste);
 }
@@ -780,9 +860,20 @@ async function vueDossier(ctx, id) {
   ctx.monter(t('pat.suivi.titre'), titre(t('pat.suivi.titre')), ctx.chargement());
   let d; let c;
   try { const api = await patient(); [c, d] = await Promise.all([api.moi(), api.ordonnance(id)]); }
-  catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.suivi.titre'), titre(t('pat.suivi.titre')), blocErreur(ctx, e, ctx.router)); return; }
+  catch (e) {
+    if (jeton !== ctx.jeton()) return;
+    // Demande qui n'existe plus (annulée, effacée) : message clair et retour à « Mes ordonnances », jamais « Réessayer » (2026-12-05)
+    const absente = e instanceof ErreurApi && (e.statut === 404 || e.code === 'introuvable');
+    ctx.monter(t('pat.suivi.titre'), titre(t('pat.suivi.titre')), absente
+      ? h('div', { class: 'panneau' }, h('p', { class: 'bandeau', role: 'status' }, t('pat.suivi.introuvable')),
+          h('div', { class: 'actions' }, h('a', { class: 'btn btn-principal', href: '#/suivi' }, t('pat.compte.mes_ordonnances'))))
+      : blocErreur(ctx, e, ctx.router));
+    return;
+  }
   if (jeton !== ctx.jeton()) return;
   if (!c) { location.hash = '#/compte'; return; }
+  noterCompte(true);
+  marquerDossierVu(d);
   const message = zoneAnnonce();
   const confirmation = h('div', { class: 'actions', hidden: true });
   const annuler = async () => { try { await (await patient()).annuler(d.id); ctx.router(); } catch (e) { message.textContent = erreurTexte(e, ctx); } };
@@ -795,16 +886,17 @@ async function vueDossier(ctx, id) {
     bandeauSimulation(),
     h('div', { class: 'panneau' },
       h('span', { class: `statut statut-${toneEtat(d.etat)}` }, libelleEtat(d)),
-      existe('pat.aide.' + base) ? h('p', { class: 'detail' }, t('pat.aide.' + base)) : null,
+      existe('pat.aide.' + base) && !nonRetiree(d) ? h('p', { class: 'detail' }, t('pat.aide.' + base)) : null,
       lieMotif ? h('p', { class: 'bandeau-attention', role: 'status' }, t('pat.msg.refus.' + lieMotif)) : null,
+      nonRetiree(d) ? h('p', { class: 'bandeau-attention', role: 'status' }, t('pat.msg.non_retiree')) : null,
       d.etat === 'refuse_illisible' ? blocIllisible(d) : null,
       d.etat === 'sans_reponse' ? h('div', null, h('p', { class: 'bandeau-attention', role: 'status' }, t('pat.sans_reponse.aide')),
         c.etat === 'actif' ? h('div', { class: 'actions' }, h('a', { class: 'btn btn-principal', href: '#/ordonnance' }, t('pat.sans_reponse.renvoyer'))) : null) : null,
       (d.etat === 'reserve' || d.etat === 'reserve_partiel') && reservations.length > 0 ? h('p', { class: 'bandeau', role: 'status' }, t('pat.suivi.reserve_aide')) : null,
       complement ? h('p', { class: 'bandeau', role: 'status' }, t('pat.suivi.complement_confirme', { nom: complement.officine.nom })) : null),
     d.etat === 'complement_en_attente_patient' && d.proposition && !d.proposition.repondue ? blocProposition(ctx, d) : null,
-    reservations.length > 0 ? h('section', { class: 'panneau', 'aria-labelledby': 'pat-res-t' }, h('h2', { id: 'pat-res-t' }, t('pat.suivi.reservations')), reservations.map(blocReservation)) : null,
-    blocManquants(d),
+    reservations.length > 0 && d.etat !== 'annule' ? h('section', { class: 'panneau', 'aria-labelledby': 'pat-res-t' }, h('h2', { id: 'pat-res-t' }, t('pat.suivi.reservations')), reservations.map(blocReservation)) : null,
+    d.etat !== 'annule' ? blocManquants(d) : null,   // demande annulée (2026-12-05) : ni code de retrait, ni QR, ni recherche des manquants
     h('section', { class: 'panneau', 'aria-labelledby': 'pat-chrono-t' },
       h('h2', { id: 'pat-chrono-t' }, t('pat.suivi.choix')),
       h('ol', { class: 'pat-choisies' }, d.choix.map((ch) => h('li', { class: 'pat-choisie', 'aria-current': ch.ordre === (d.choixCourant ?? 1) && enCours(d) ? 'step' : null },
@@ -923,7 +1015,7 @@ async function vueSimulation(ctx) {
     titre('Simulation du service patient'),
     h('p', { class: 'bandeau-attention', role: 'note' }, 'Écran d\'essai : actif seulement tant que le service patient est simulé (config.js). Rien n\'est envoyé. Textes volontairement non traduits.'),
     h('div', { class: 'panneau' },
-      h('p', null, `Compte : ${e.compte ? `${e.compte.prenom} · ${e.compte.etat}` : 'aucun'} · refus comptés (30 j) : ${refus30} · dossiers : ${e.dossiers.length}`),
+      h('p', null, `Compte : ${e.compte ? `${e.compte.prenom} · ${e.compte.etat}` : 'aucun'} · refus comptés (30 j) : ${refus30} · non retirées (30 j) : ${(e.nonRetirees ?? []).length} · dossiers : ${e.dossiers.length}`),
       e.dernierEnvoi ? h('p', { class: 'detail' }, `Dernier envoi ${e.dernierEnvoi.id} : ${e.dernierEnvoi.verifiees}/${e.dernierEnvoi.sur} enveloppes rouvertes avec la clé privée d'essai ; tailles ${e.dernierEnvoi.enveloppes.join(', ')} octets.`) : null,
       h('div', { class: 'actions' }, action('Activer au comptoir', () => sim.activerAuComptoir()), action('Lever la suspension', () => sim.leverSuspension()), action('Produits retirés au comptoir', () => sim.retirer()), action('Tout réinitialiser', () => sim.reinitialiser()))),
     h('div', { class: 'panneau' },
@@ -935,6 +1027,9 @@ async function vueSimulation(ctx) {
       h('h2', null, 'Suite du complément (dernier dossier en cours)'),
       h('div', { class: 'actions' }, suite('Proposer une officine', 'proposer'), suite('Proposer hors wilaya', 'proposer_hors_wilaya'), suite('Patient sans réponse (30 min)', 'delai_patient')),
       h('div', { class: 'actions' }, suite('Complément confirmé (code 2)', 'confirme'), suite('Confirmé + à voir au comptoir', 'confirme_partiel'), suite('Manquant partout', 'manquant_partout'))),
+    h('div', { class: 'panneau' },
+      h('h2', null, 'Réservation non retirée (dernier dossier réservé)'),
+      h('div', { class: 'actions' }, action('Annulée par le pharmacien (patient non venu)', () => sim.nonRetiree('annulee')), action('Échue sans retrait', () => sim.nonRetiree('echue')), action('Lever la suspension des réservations', () => sim.leverReservationsSuspendues()))),
     h('div', { class: 'panneau' },
       h('h2', null, 'Recours (éditeur)'),
       h('div', { class: 'actions' }, action('Accepter le recours', () => sim.repondreRecours(true)), action('Refuser le recours', () => sim.repondreRecours(false)))),

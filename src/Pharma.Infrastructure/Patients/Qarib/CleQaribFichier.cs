@@ -80,7 +80,7 @@ public sealed class CleQaribFichier(string dossier, IProtectionDonnees protectio
 /// Central injoignable ou pas encore livré : implémentation par défaut de l'accès au central pour « Ordonnance et réservation ». Le central (lots C4
 /// à C6) n'existe pas encore ; toute demande est refusée comme « service absent » (route 404 du central). Remplacée par le client HTTP au lot C6.
 /// </summary>
-public sealed class ClientQaribCentralAbsent : IClientQaribCentral
+public sealed class ClientQaribCentralAbsent : IClientQaribCentral, IClientQaribReservations
 {
     private static Pharma.Application.Synchronisation.ServeurCentralException Absent() =>
         new("Tracodex Qarib (ordonnance et réservation) n'est pas encore disponible sur le serveur central.", 404);
@@ -98,4 +98,10 @@ public sealed class ClientQaribCentralAbsent : IClientQaribCentral
         long employeId, CancellationToken ct = default) => throw Absent();
     public Task<ActivationLueCentrale> LireActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default) => throw Absent();
     public Task<ResultatActivationCentral> ConfirmerActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default) => throw Absent();
+    public Task<RetraitOuvertCentral> OuvrirRetraitAsync(string adresse, string code, CancellationToken ct = default) => throw Absent();
+    public Task<string> ConsommerRetraitAsync(string adresse, string reservationId, string reference, long employeId, CancellationToken ct = default) => throw Absent();
+    public Task<IReadOnlyList<string>> OrdresEffacementAsync(string adresse, CancellationToken ct = default) => throw Absent();
+    public Task<string> AccuserEffacementAsync(string adresse, string dossierId, CancellationToken ct = default) => throw Absent();
+    public Task<IReadOnlyList<ReservationCentrale>> ReservationsAsync(string adresse, string? dossierId, CancellationToken ct = default) => throw Absent();
+    public Task<ResultatAnnulationCentral> AnnulerReservationAsync(string adresse, string reservationId, long employeId, CancellationToken ct = default) => throw Absent();
 }

@@ -22,8 +22,10 @@ public static class SortesSignal
     public const string ReseauDispo = "reseau_dispo";
     /// <summary>Tracodex Qarib, ordonnance et réservation (lot L1) : la file des ordonnances reçues a changé (demande reçue, effacée, purgée) ; le poste relit GET api/patients/qarib/demandes.</summary>
     public const string QaribFile = "qarib_file";
+    /// <summary>Un employé sans le droit de juger demande un avis urgent sur une ordonnance Qarib (2026-12-05).</summary>
+    public const string QaribRelance = "qarib_relance";
 
-    public static readonly IReadOnlySet<string> Toutes = new HashSet<string>(StringComparer.Ordinal) { Attentes, Dispo, Compteurs, ReseauDispo, QaribFile };
+    public static readonly IReadOnlySet<string> Toutes = new HashSet<string>(StringComparer.Ordinal) { Attentes, Dispo, Compteurs, ReseauDispo, QaribFile, QaribRelance };
 }
 
 /// <summary>Émission d'un signal vers les postes abonnés (sans donnée). Ne lève jamais, ne bloque jamais.</summary>

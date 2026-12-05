@@ -285,7 +285,7 @@ $c = New-SelfSignedCertificate -DnsName localhost -CertStoreLocation Cert:\Curre
 **F. Profils Visual Studio et lancement**
 - Les profils sont dans le dépôt, **sans aucun mot de passe** :
   - « Vitrine (dev réelle) » (`src/Pharma.Vitrine/Properties/launchSettings.json`) : ports 5096 (public) et 5097 (entrée), données
-    et journaux dans `C:\MesAtlassian\demo-tracodex\outils\qarib-dev\`, `Vitrine__ClesPubliques__0__Cle` = clé publique (C),
+    et données d'essai dans `C:\MesAtlassian\demo-tracodex\outils\qarib-dev\` (journaux : `C:\Logs\Tracodex\Qarib\`), `Vitrine__ClesPubliques__0__Cle` = clé publique (C),
     `Vitrine__Ingestion__EmpreintesClients__0` = empreinte du client (D), `Vitrine__Ingestion__CertificatServeur` = PFX de E ;
   - « Central (publication dev) » (`src/Pharma.Cloud.Api/Properties/launchSettings.json`) : `Vitrine__Publication__Adresse` =
     `https://localhost:5097`, `Vitrine__Publication__CertificatClient` = `%PHARMA_CLOUD_DOSSIER%\cles-vitrine\client-dev.pfx`,
@@ -310,7 +310,7 @@ $c = New-SelfSignedCertificate -DnsName localhost -CertStoreLocation Cert:\Curre
    - http://localhost:5096/api/v1/etat répond `{"etat":"fermee",…}` : normal, l'interrupteur de l'éditeur est coupé ; l'application
      affiche « Tracodex Qarib arrive bientôt » ;
    - fenêtre de sortie de l'API du central : « Vitrine : instantané N applique (0 officine(s), 0 garde(s), … octets) » ;
-   - journaux de la vitrine : `C:\MesAtlassian\demo-tracodex\outils\qarib-dev\journaux\` (« Instantané appliqué : numéro N ») ;
+   - journaux de la vitrine et du service patient : `C:\Logs\Tracodex\Qarib\` (`vitrine-AAAAMMJJ.log`, `patient-AAAAMMJJ.log`, comme les autres applications) (« Instantané appliqué : numéro N ») ;
    - écrans du central › Tracodex Qarib › Envois : l'envoi apparaît, sans alerte.
 6. **Arrêter** : Maj+F5 (arrête tous les projets de la configuration).
 7. Autres configurations : « API + Poste + Central + Vitrine (essai) » ou « Vitrine (essai) » pour l'image fictive (port 5196) ;

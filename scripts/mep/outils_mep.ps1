@@ -142,7 +142,8 @@ function Get-ScriptsNumerotes {
 
 # Numéros de database\migration\officine jamais attribués (docs/base-de-donnees.md, « Numérotation ») : tolérés par Test-SuiteSansTrou.
 # Les scripts « b » (101b, 111b, 163b, 166b) ne sont pas dans la liste numérotée (Get-ScriptsNumerotes les ignore).
-$script:NumerosNonAttribues = @(113, 119)
+# 213 : numéro RÉSERVÉ aux promotions Tracodex Qarib (le lot qui crée ce script retire 213 de la liste, ici, dans OutilsPostgres.NumerosNonAttribues et dans RevueBaseScriptsTests).
+$script:NumerosNonAttribues = @(113, 119, 213)
 
 # La suite numérotée de l'officine doit être sans trou ni doublon (comme celle du central, 00_creer_base_centrale.ps1), hors numéros non attribués.
 function Test-SuiteSansTrou {

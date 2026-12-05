@@ -25,8 +25,8 @@ public partial class QaribReceptionLocaleTests
         Assert.Contains("extract(epoch FROM (efface_avant - recu_le)) <= 604800", script);                      // 7 jours au plus
         Assert.Contains("DROP TABLE IF EXISTS patient_ordonnance_locale", Lire("database", "migration", "officine", "retour", "212_ordonnances_patients_reception_locale_retour.sql"));
         Assert.Contains("Tests 212 : OK", Lire("database", "migration", "officine", "tests", "212_ordonnances_patients_reception_locale_tests.sql"));
-        Assert.Contains("001 à 212", Lire("database", "init", "officine", "01_schema.sql"));
-        Assert.Contains("001 à 212", Lire("database", "init", "officine", "03_seed_referentiel.sql"));
+        Assert.Contains("001 à 215", Lire("database", "init", "officine", "01_schema.sql"));   // 213 réservé aux promotions Qarib, 215 : stock réservé ; 214 : droit de retrait du vendeur
+        Assert.Contains("212 : droits patients.consulter", Lire("database", "init", "officine", "03_seed_referentiel.sql"));
         Assert.Contains("('patient_ordonnance_locale', 'jamais'", Lire("database", "init", "officine", "03_seed_referentiel.sql"));
         Assert.Contains("CREATE TABLE public.patient_cle", Lire("database", "init", "officine", "01_schema.sql"));
     }
@@ -53,7 +53,11 @@ public partial class QaribReceptionLocaleTests
         var source = Lire("src", "Pharma.Api", "Endpoints", "PatientsQaribEndpoints.cs");
         var routes = Regex.Matches(source, @"g\.Map(Get|Post|Put|Delete)\(").Count;
         Assert.True(routes >= 14, $"{routes} routes");
-        Assert.Equal(routes, Regex.Matches(source, @"\.ExigerPermission\(Permissions\.Patients(Consulter|Juger|Signaler|Completer|Activer)\)").Count);
+        // Une seule exception, le compteur pour tous les postes (2026-12-05) : connexion exigée, aucune donnée du patient
+        Assert.Contains("g.MapGet(\"/compteur\"", source);
+        Assert.Contains("g.MapPost(\"/relancer\"", source);   // relance urgente (2026-12-05), signal seul
+        Assert.Equal(2, Regex.Matches(source, @"\.ExigerConnexion\(\)").Count);
+        Assert.Equal(routes - 2, Regex.Matches(source, @"\.ExigerPermission\(Permissions\.Patients(Consulter|Juger|Signaler|Completer|Retirer|Activer)\)").Count);
         Assert.Contains("Cache-Control", source.Replace("CacheControl", "Cache-Control"));
         Assert.Contains("\"no-store\"", source);
         Assert.Contains("api.MapPatientsQarib();", Lire("src", "Pharma.Api", "Endpoints", "PharmaEndpoints.cs"));

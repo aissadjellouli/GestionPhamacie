@@ -347,8 +347,8 @@ public class SaisieGardeeEcransTests
             Assert.Contains($"Erreur=\"@FenetreFormulaire.ErreurDe(Saisie, \"{formulaire}\", Erreur)\"", Pages(page));
         var usages = Directory.GetFiles(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants"), "*.razor", SearchOption.AllDirectories)
             .Sum(f => Regex.Matches(File.ReadAllText(f), "<FenetreFormulaire ").Count);
-        // 7 d'origine + 5 de Tracodex Qarib (lot C3 : exclure, lever sur deux écrans, ajouter et retirer un jour férié) + 3 de « ordonnance et réservation » (lot C7 : charte, signalement, recours)
-        Assert.Equal(15, usages);
+        // 7 d'origine + 5 de Tracodex Qarib (lot C3 : exclure, lever sur deux écrans, ajouter et retirer un jour férié) + 3 de « ordonnance et réservation » (lot C7 : charte, signalement, recours) + 1 (coupure avec motif)
+        Assert.Equal(16, usages);
     }
 
     [Fact]

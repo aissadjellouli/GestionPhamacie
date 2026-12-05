@@ -82,6 +82,7 @@ public partial class App : Application
         services.AddSingleton<ApiClient>();
         // Flux d'événements du serveur (2026-11-29) : listes et compteurs mis à jour en une à deux secondes entre postes
         services.AddSingleton<EcouteCaisse>();
+        services.AddSingleton<SonAlerteQarib>();   // bip obligatoire des alertes Qarib, même son de Windows coupé (2026-12-05)
         services.AddSingleton<OffrePoste>();
         // Pharmacies de garde du jour (lot RSG), relues au serveur de l'officine (mémoire des gardes lues au central) : afficheur client, barre d'état
         services.AddSingleton<GardesDuPoste>();

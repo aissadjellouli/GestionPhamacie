@@ -87,15 +87,32 @@ public class ComptesTests(FixtureBase fixture)
     }
 
     [FactBase]
-    public async Task Meme_numero_sous_une_autre_ecriture_donne_409()
+    public async Task Meme_numero_sous_une_autre_ecriture_donne_une_reponse_neutre_sans_second_compte()
     {
         var ctx = fixture.Nouveau();
         var tel = Contexte.NumeroUnique();
-        Assert.True((await ctx.Comptes.CreerAsync(ctx.Demande(tel), default)).Succes);
+        var premier = await ctx.Comptes.CreerAsync(ctx.Demande(tel), default);
+        Assert.True(premier.Succes);
         var r = await ctx.Comptes.CreerAsync(ctx.Demande("+213" + tel[1..]), default);
-        Assert.Equal((409, "compte_existant"), (r.Erreur!.Statut, r.Erreur.Code));
         var r2 = await ctx.Comptes.CreerAsync(ctx.Demande(tel.Insert(2, " ").Insert(5, "-")), default);
-        Assert.Equal(409, r2.Erreur!.Statut);
+        // Même statut (succès), même forme ; jeton et code propres à chaque réponse, qui ne correspondent à aucun compte
+        Assert.True(r.Succes);
+        Assert.True(r2.Succes);
+        Assert.Equal((premier.Valeur!.Prenom, premier.Valeur.Langue), (r.Valeur!.Prenom, r.Valeur.Langue));
+        Assert.Equal(premier.Valeur.JetonSession.Length, r.Valeur.JetonSession.Length);
+        Assert.Equal(premier.Valeur.CodeActivation.Length, r.Valeur.CodeActivation.Length);
+        Assert.NotEqual(premier.Valeur.JetonSession, r.Valeur.JetonSession);
+        Assert.NotEqual(premier.Valeur.CodeActivation, r.Valeur.CodeActivation);
+        Assert.NotEqual(premier.Valeur.CompteId, r.Valeur.CompteId);
+
+        // Le compte existant n'est ni doublé ni écrasé ; le faux jeton et le faux code ne servent à rien
+        Assert.True(Saisies.TryNormaliserTelephone(tel, out var e164));
+        Assert.Equal(1L, fixture.Base!.Scalaire<long>("SELECT count(*) FROM compte WHERE telephone_hmac = @h", ("h", fixture.Coffre.EmpreinteTelephone(e164))));
+        Assert.Equal(premier.Valeur.CompteId, fixture.Base.Scalaire<Guid>("SELECT id FROM compte WHERE telephone_hmac = @h", ("h", fixture.Coffre.EmpreinteTelephone(e164))));
+        Assert.Equal(0L, fixture.Base.Scalaire<long>("SELECT count(*) FROM compte WHERE id = ANY(@i)", ("i", new[] { r.Valeur.CompteId, r2.Valeur!.CompteId })));
+        Assert.Null(await ctx.Sessions.AuthentifierAsync(r.Valeur.JetonSession, default));
+        Assert.Equal((404, "code_inconnu"), Erreur(await ctx.Comptes.ActiverAsync(r.Valeur.CodeActivation, null, default)));
+        Assert.True((await ctx.Comptes.ActiverAsync(premier.Valeur.CodeActivation, null, default)).Succes);   // le vrai code du vrai compte marche toujours
     }
 
     [FactBase]
@@ -104,8 +121,10 @@ public class ComptesTests(FixtureBase fixture)
         var ctx = fixture.Nouveau();
         var tel = Contexte.NumeroUnique();
         var rs = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => ctx.Comptes.CreerAsync(ctx.Demande(tel), default)));
-        Assert.Equal(1, rs.Count(r => r.Succes));
-        Assert.All(rs.Where(r => !r.Succes), r => Assert.Equal(409, r.Erreur!.Statut));
+        Assert.All(rs, r => Assert.True(r.Succes));
+        Assert.True(Saisies.TryNormaliserTelephone(tel, out var e164));
+        Assert.Equal(1L, fixture.Base!.Scalaire<long>("SELECT count(*) FROM compte WHERE telephone_hmac = @h", ("h", fixture.Coffre.EmpreinteTelephone(e164))));
+        Assert.Equal(1, rs.Count(r => fixture.Base.Scalaire<long>("SELECT count(*) FROM compte WHERE id = @i", ("i", r.Valeur!.CompteId)) == 1));
     }
 
     [FactBase]

@@ -59,7 +59,8 @@ internal static class CaisseEndpoints
                     // Part de chaque ligne en tiers payant (2026-12-01)
                     a.PartsLignes?.Select(p => new PartLigneDto(p.PartOrganisme, p.PartPatient, p.Majoration, p.Majorable20, p.Exclu10,
                         p.AuDessusTarif, p.EcartTarif, p.EcartAuPrixChifa)).ToList(),
-                    a.SousRegistreLignes));
+                    a.SousRegistreLignes,
+                    a.PrixQarib?.Select(q => new PrixQaribLigneDto(q.Index, q.ProduitId, q.Produit, q.PrixAnnonce, q.PrixCaisse, q.PrixApplique, q.Boites, q.Statut, q.Message)).ToList()));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
@@ -140,6 +141,9 @@ internal static class CaisseEndpoints
                 // Vente en attente reprise : supprimée dans la transaction de la vente ; la liste des autres postes est rafraîchie
                 if (req.RepriseAttenteId is not null)
                     requete.HttpContext.RequestServices.GetService<Pharma.Application.Caisse.ISignauxCaisse>()?.Signaler(Pharma.Application.Caisse.SortesSignal.Attentes);
+                // Retrait d'une réservation Tracodex Qarib (lot E3) : le central est prévenu tout de suite, 5 secondes au plus ; la vente est faite et ne dépend jamais
+                // de lui. Sans réponse, la ligne reste dans la file de rattrapage locale (rattrapage automatique toutes les 30 secondes).
+                if (req.ReservationQarib is not null) await PrevenirCentralDuRetraitAsync(requete.HttpContext.RequestServices, ct);
                 return Results.Ok(new VenteEncaisseeDto(v.VenteId, v.Numero, v.MontantTotal, v.PartOrganisme, v.PartPatient, v.Mode.Code(), v.Rendu,
                     v.EcartChifaPatient, v.CatalogueChifa, v.PayeParAvoir));
             })
@@ -407,13 +411,25 @@ internal static class CaisseEndpoints
         // Régularisation « rendu au patient » : part pas encore retenue par des retours (script 159)
         v.Regularisation is { Sort: RegularisationPartOrganisme.AvoirPatient } ga ? ga.Restante : 0);
 
+    /// <summary>Un seul passage de rattrapage, borné à 5 secondes. Jamais d'erreur renvoyée au poste ; journal serveur sans identifiant ni code.</summary>
+    private static async Task PrevenirCentralDuRetraitAsync(IServiceProvider services, CancellationToken ct)
+    {
+        using var delai = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        delai.CancelAfter(TimeSpan.FromSeconds(5));
+        try { await services.GetRequiredService<Pharma.Application.Patients.Qarib.RattraperRetraitsQarib>().ExecuterAsync(delai.Token); }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            services.GetRequiredService<ILoggerFactory>().CreateLogger("Pharma.Api.Qarib").LogWarning(e, "Qarib : retrait encaissé, central non prévenu (rattrapage automatique)");
+        }
+    }
+
     private static CommandeVente VersCommande(CommandeVenteDto d)
     {
         ModePaiement mode;
         try { mode = CodesMetier.ModePaiementDepuisCode(d.Mode); }
         catch (ArgumentException) { throw new RegleMetierException($"Mode de paiement inconnu : {d.Mode}."); }
 
-        return new CommandeVente(
+        var commande = new CommandeVente(
             d.Lignes.Requise().Select(l => new LigneCommande(l.ProduitId, l.LotId, l.Quantite, l.Boites, l.RaisonLot, l.TypePrestationId)).ToList(),
             d.TiersPayant, d.OrganismeId, d.TauxTiersPayant, d.PatientId,
             d.Ordonnance is { } o ? new OrdonnanceSaisie(o.MedecinId, o.DatePrescription, o.Numero, o.JetonScan, o.TexteReconnu,
@@ -425,5 +441,7 @@ internal static class CaisseEndpoints
             d.ChoixChifa?.Select(x => new ChoixPrixChifa(x.ProduitId, x.Choix, x.PrixAttendu)).ToList(), d.FactureeParChifa, d.NumeroFactureChifa,
             d.RemisA is { } ra ? new PersonneVente(ra.PatientId, ra.Nom) : null, d.Pour is { } po ? new PersonneVente(po.PatientId, po.Nom) : null,
             d.MotifSansVoletCode, d.MotifSansVoletTexte, d.MontantAvoir, d.RepriseAttenteId, d.Majoration10, d.SaisieChifaParId, d.FinDroit);
+        // Retrait d'une réservation Tracodex Qarib (lot E3) : droit et forme revérifiés par Encaisser ; aucun autre contrôle n'en dépend
+        return commande with { ReservationQarib = d.ReservationQarib };
     }
 }

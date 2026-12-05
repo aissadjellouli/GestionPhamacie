@@ -26,7 +26,7 @@ public sealed record CodeComptoirRequete(string Code, string? MotDePasseActuel =
 
 public sealed record ProduitDto(
     long Id, string NomCommercial, string? Dci, string? Dosage, string? Forme,
-    decimal PrixPublic, int Stock, string Classe);
+    decimal PrixPublic, int Stock, string Classe, int ReserveQarib = 0);   // Stock : stock libre ; ReserveQarib : mis de côté pour des ordonnances Qarib (script 215)
 
 /// <summary>Raison : "perime" ou "bloque".</summary>
 public sealed record LotEcarteDto(string NumeroLot, DateOnly DatePeremption, string Raison, string? MotifBlocage);
@@ -175,7 +175,7 @@ public sealed record CommandeVenteDto(
     IReadOnlyList<ChoixPrixChifaDto>? ChoixChifa = null, bool FactureeParChifa = false, string? NumeroFactureChifa = null,
     PersonneVenteDto? RemisA = null, PersonneVenteDto? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
     decimal MontantAvoir = 0, long? RepriseAttenteId = null, bool Majoration10 = false, long? SaisieChifaParId = null,
-    DateOnly? FinDroit = null);
+    DateOnly? FinDroit = null, string? ReservationQarib = null);
 
 /// <summary>
 /// Majoration et FAE Chifa calculés (script 203) : type retenu (local_20, dix, aucune) et libellé, montant retenu, montants 20 % et 10 %
@@ -208,7 +208,13 @@ public sealed record ApercuVenteDto(
     decimal MontantDon = 0, decimal ReductionsAuto = 0, IReadOnlyList<ReductionLigneDto>? Reductions = null,
     IReadOnlyList<EcartChifaLigneDto>? EcartsChifa = null, decimal EcartChifaPatient = 0, decimal SeuilEcartChifa = 0,
     MajorationChifaDto? MajorationChifa = null, int Vignettes = 0, IReadOnlyList<PartLigneDto>? PartsLignes = null,
-    IReadOnlyList<bool>? SousRegistreLignes = null);
+    IReadOnlyList<bool>? SousRegistreLignes = null, IReadOnlyList<PrixQaribLigneDto>? PrixQarib = null);
+
+/// <summary>
+/// Retrait Qarib, prix d'une ligne du panier (Index : ordre des lignes envoyées) : prix annoncé au patient (null si le serveur ne l'a pas relu), prix de la caisse, prix appliqué en moyenne
+/// par boîte, boîtes concernées, statut (applique, hors_shp, caisse_inferieure, tiers_payant, remboursable, hors_reservation, non_verifie) et phrase claire pour le bandeau.
+/// </summary>
+public sealed record PrixQaribLigneDto(int Index, long ProduitId, string Produit, decimal? PrixAnnonce, decimal PrixCaisse, decimal PrixApplique, int Boites, string Statut, string Message);
 
 /// <summary>
 /// Part d'une ligne en tiers payant (ordre des lignes envoyées, 2026-12-01) : part de l'organisme, part du patient (réductions déduites),
@@ -937,7 +943,9 @@ public sealed record PanierAttenteDto(
     string? VoletChifa = null, decimal? ResteSaisi = null, bool PorteurAutre = false, string? PorteurNom = null, string? PorteurAdresse = null,
     string? PorteurPiece = null, bool RemiseAdditionnee = false, long? RemiseProcheId = null, string? RemiseProcheNom = null, string? RemiseNom = null,
     IReadOnlyList<ChoixChifaAttenteDto>? ChoixChifa = null,
-    int? DureeTraitementJours = null);   // durée du traitement saisie (2026-11-16) : gardée avec la vente, rendue à la reprise ; format ancien : vide
+    int? DureeTraitementJours = null,   // durée du traitement saisie (2026-11-16) : gardée avec la vente, rendue à la reprise ; format ancien : vide
+    string? ReservationQarib = null,   // retrait d'une réservation Tracodex Qarib (lot E3) : gardé avec la vente en attente ; format ancien : vide
+    string? PrenomRetraitQarib = null);
 
 /// <summary>Choix de prix d'une ligne du volet Chifa gardé avec la vente en attente (2026-11-15) : aligne, garde ou plus_eleve.</summary>
 public sealed record ChoixChifaAttenteDto(long ProduitId, string Choix);

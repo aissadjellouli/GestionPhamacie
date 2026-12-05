@@ -400,6 +400,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "officine", "officine", "{4E
 		database\migration\officine\210_registre_valideur_sans_image.sql = database\migration\officine\210_registre_valideur_sans_image.sql
 		database\migration\officine\211_wilaya_nom_arabe.sql = database\migration\officine\211_wilaya_nom_arabe.sql
 		database\migration\officine\212_ordonnances_patients_reception_locale.sql = database\migration\officine\212_ordonnances_patients_reception_locale.sql
+		database\migration\officine\214_droit_retrait_vendeur_stagiaire.sql = database\migration\officine\214_droit_retrait_vendeur_stagiaire.sql
+		database\migration\officine\215_qarib_stock_reserve.sql = database\migration\officine\215_qarib_stock_reserve.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{B36F8688-D590-41DC-A48D-7E852540A344}"
@@ -457,6 +459,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{B36F86
 		database\migration\officine\retour\210_registre_valideur_sans_image_retour.sql = database\migration\officine\retour\210_registre_valideur_sans_image_retour.sql
 		database\migration\officine\retour\211_wilaya_nom_arabe_retour.sql = database\migration\officine\retour\211_wilaya_nom_arabe_retour.sql
 		database\migration\officine\retour\212_ordonnances_patients_reception_locale_retour.sql = database\migration\officine\retour\212_ordonnances_patients_reception_locale_retour.sql
+		database\migration\officine\retour\214_droit_retrait_vendeur_stagiaire_retour.sql = database\migration\officine\retour\214_droit_retrait_vendeur_stagiaire_retour.sql
+		database\migration\officine\retour\215_qarib_stock_reserve_retour.sql = database\migration\officine\retour\215_qarib_stock_reserve_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E42B2EF4-F561-4F9E-B1D4-E89DFFECEC22}"
@@ -552,6 +556,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E42B2EF4
 		database\migration\officine\tests\210_registre_valideur_sans_image_tests.sql = database\migration\officine\tests\210_registre_valideur_sans_image_tests.sql
 		database\migration\officine\tests\211_wilaya_nom_arabe_tests.sql = database\migration\officine\tests\211_wilaya_nom_arabe_tests.sql
 		database\migration\officine\tests\212_ordonnances_patients_reception_locale_tests.sql = database\migration\officine\tests\212_ordonnances_patients_reception_locale_tests.sql
+		database\migration\officine\tests\214_droit_retrait_vendeur_stagiaire_tests.sql = database\migration\officine\tests\214_droit_retrait_vendeur_stagiaire_tests.sql
+		database\migration\officine\tests\215_qarib_stock_reserve_tests.sql = database\migration\officine\tests\215_qarib_stock_reserve_tests.sql
 		database\migration\officine\tests\rejeu_complet.ps1 = database\migration\officine\tests\rejeu_complet.ps1
 	EndProjectSection
 EndProject
@@ -650,6 +656,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{FACF3DDD
 		database\migration\cloud\091_patient_ordonnance_reservation.sql = database\migration\cloud\091_patient_ordonnance_reservation.sql
 		database\migration\cloud\092_patient_complement_retrait.sql = database\migration\cloud\092_patient_complement_retrait.sql
 		database\migration\cloud\093_patient_relais_postes_complements.sql = database\migration\cloud\093_patient_relais_postes_complements.sql
+		database\migration\cloud\094_patient_coupure_motif.sql = database\migration\cloud\094_patient_coupure_motif.sql
+		database\migration\cloud\095_patient_retrait_code_neutre_verrou.sql = database\migration\cloud\095_patient_retrait_code_neutre_verrou.sql
+		database\migration\cloud\096_patient_ticket_non_retiree.sql = database\migration\cloud\096_patient_ticket_non_retiree.sql
+		database\migration\cloud\097_patient_effacement_choix_expire.sql = database\migration\cloud\097_patient_effacement_choix_expire.sql
 		database\migration\cloud\README.md = database\migration\cloud\README.md
 	EndProjectSection
 EndProject
@@ -704,6 +714,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA
 		database\migration\cloud\retour\091_patient_ordonnance_reservation_retour.sql = database\migration\cloud\retour\091_patient_ordonnance_reservation_retour.sql
 		database\migration\cloud\retour\092_patient_complement_retrait_retour.sql = database\migration\cloud\retour\092_patient_complement_retrait_retour.sql
 		database\migration\cloud\retour\093_patient_relais_postes_complements_retour.sql = database\migration\cloud\retour\093_patient_relais_postes_complements_retour.sql
+		database\migration\cloud\retour\094_patient_coupure_motif_retour.sql = database\migration\cloud\retour\094_patient_coupure_motif_retour.sql
+		database\migration\cloud\retour\095_patient_retrait_code_neutre_verrou_retour.sql = database\migration\cloud\retour\095_patient_retrait_code_neutre_verrou_retour.sql
+		database\migration\cloud\retour\096_patient_ticket_non_retiree_retour.sql = database\migration\cloud\retour\096_patient_ticket_non_retiree_retour.sql
+		database\migration\cloud\retour\097_patient_effacement_choix_expire_retour.sql = database\migration\cloud\retour\097_patient_effacement_choix_expire_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D-E31E-4DDA-8C62-85440C5C48CA}"
@@ -800,12 +814,17 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D
 		database\migration\cloud\tests\091_patient_ordonnance_reservation_tests.sql = database\migration\cloud\tests\091_patient_ordonnance_reservation_tests.sql
 		database\migration\cloud\tests\092_patient_complement_retrait_tests.sql = database\migration\cloud\tests\092_patient_complement_retrait_tests.sql
 		database\migration\cloud\tests\093_patient_relais_postes_complements_tests.sql = database\migration\cloud\tests\093_patient_relais_postes_complements_tests.sql
+		database\migration\cloud\tests\094_patient_coupure_motif_tests.sql = database\migration\cloud\tests\094_patient_coupure_motif_tests.sql
+		database\migration\cloud\tests\095_patient_retrait_code_neutre_verrou_tests.sql = database\migration\cloud\tests\095_patient_retrait_code_neutre_verrou_tests.sql
+		database\migration\cloud\tests\096_patient_ticket_non_retiree_tests.sql = database\migration\cloud\tests\096_patient_ticket_non_retiree_tests.sql
+		database\migration\cloud\tests\097_patient_effacement_choix_expire_tests.sql = database\migration\cloud\tests\097_patient_effacement_choix_expire_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{D02A7C61-3075-4023-A76A-9799DC3665EC}"
 	ProjectSection(SolutionItems) = preProject
 		database\migration\qarib\001_schema_patient.sql = database\migration\qarib\001_schema_patient.sql
 		database\migration\qarib\003_ordonnances_relais.sql = database\migration\qarib\003_ordonnances_relais.sql
+		database\migration\qarib\004_reservations_non_retirees.sql = database\migration\qarib\004_reservations_non_retirees.sql
 		database\migration\qarib\README.md = database\migration\qarib\README.md
 	EndProjectSection
 EndProject
@@ -813,6 +832,12 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{898C75
 	ProjectSection(SolutionItems) = preProject
 		database\migration\qarib\retour\001_schema_patient_retour.sql = database\migration\qarib\retour\001_schema_patient_retour.sql
 		database\migration\qarib\retour\003_ordonnances_relais_retour.sql = database\migration\qarib\retour\003_ordonnances_relais_retour.sql
+		database\migration\qarib\retour\004_reservations_non_retirees_retour.sql = database\migration\qarib\retour\004_reservations_non_retirees_retour.sql
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E75027EA-9608-4E86-B6D5-B26BDACAC693}"
+	ProjectSection(SolutionItems) = preProject
+		database\migration\qarib\tests\004_reservations_non_retirees_tests.sql = database\migration\qarib\tests\004_reservations_non_retirees_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D6A1E-7B2F-4E83-9A14-3D5E6F708192}"
@@ -953,6 +978,13 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Racine", "Racine", "{669C6E
 		global.json = global.json
 		NuGet.Config = NuGet.Config
 		PharmaOfficine.slnLaunch = PharmaOfficine.slnLaunch
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{EAC64EDD-6AE4-4A75-A356-A82A984DF927}"
+	ProjectSection(SolutionItems) = preProject
+		deploy\qarib\Caddyfile = deploy\qarib\Caddyfile
+		deploy\qarib\README.md = deploy\qarib\README.md
+		deploy\qarib\installer_proxy_qarib.ps1 = deploy\qarib\installer_proxy_qarib.ps1
 	EndProjectSection
 EndProject
 Global
@@ -1222,6 +1254,7 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{EAC64EDD-6AE4-4A75-A356-A82A984DF927} = {14397DD0-8051-4CCD-BFBF-785C89E36034}
 		{A8314956-6467-45DE-90F5-6E180390EA5B} = {891AAAF3-F7CF-430C-87DE-15B9E19C57E4}
 		{37188A88-124B-4C94-9543-9F8284DA8D73} = {891AAAF3-F7CF-430C-87DE-15B9E19C57E4}
 		{FB519F12-139E-4EE0-AD20-830F3AC0D3F9} = {891AAAF3-F7CF-430C-87DE-15B9E19C57E4}
@@ -1265,6 +1298,7 @@ Global
 		{150B888D-E31E-4DDA-8C62-85440C5C48CA} = {FACF3DDD-8D2B-4CFE-8517-8EE94E4A35E9}
 		{D02A7C61-3075-4023-A76A-9799DC3665EC} = {FAA6FDFC-B957-405D-954F-3B52FA31D347}
 		{898C75E5-7772-4E50-A0DB-5D1A5C88957F} = {D02A7C61-3075-4023-A76A-9799DC3665EC}
+		{E75027EA-9608-4E86-B6D5-B26BDACAC693} = {D02A7C61-3075-4023-A76A-9799DC3665EC}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {82509D8C-BF89-40EE-96D5-21A0C4CD1E18}

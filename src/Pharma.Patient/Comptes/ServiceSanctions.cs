@@ -1,5 +1,6 @@
 using Pharma.Patient.Donnees;
 using Pharma.Patient.Ordonnances;
+using Pharma.Shared.Patient;
 
 namespace Pharma.Patient.Comptes;
 
@@ -54,6 +55,35 @@ public sealed class ServiceSanctions(DepotPatient depot, OptionsPatient options,
         }, ct);
         if (resultat.Valeur is { Suite: SuiteRefus.Cloture }) journal.LogInformation("Compte clos : seuil de refus atteint");
         return resultat;
+    }
+
+    /// <summary>
+    /// Réservation non retirée (annulée par le pharmacien ou échue), décidée et comptée au central (script central 096 : seuils, période et durée réglables par l'éditeur).
+    /// Le service affiche au patient « réservation annulée : vous n'êtes pas venu la retirer », le rappel à l'ordre ou la suspension des réservations, et garde la suspension
+    /// sous l'empreinte du numéro (le compte reste ouvert ; seules les nouvelles ordonnances sont refusées jusqu'à la fin). Rien ici ne compte : le central est le seul compteur.
+    /// Codes : suite_inconnue (400), compte_inconnu (404). Idempotent sur la suspension (même fin).
+    /// </summary>
+    public async Task<Resultat<bool>> EnregistrerNonRetireeAsync(string pseudonyme, string? suite, int restants, DateTimeOffset? fin, CancellationToken ct)
+    {
+        if (!SuitesNonRetireeV1.Toutes.Contains(suite ?? "") || (suite == SuitesNonRetireeV1.Suspension && fin is null)) return Resultat<bool>.Echec(400, "suite_inconnue");
+        var maintenant = horloge.GetUtcNow();
+        return await depot.TransactionAsync(async tx =>
+        {
+            var compte = await depot.CompteParPseudonymeAsync(pseudonyme, ct, tx, verrou: true);
+            if (compte is null) return Resultat<bool>.Echec(404, "compte_inconnu");
+            await depot.AjouterMessageAsync(tx, compte.Id, "non_retiree", null, null, null, maintenant, ct);
+            switch (suite)
+            {
+                case SuitesNonRetireeV1.Rappel:
+                    await depot.AjouterMessageAsync(tx, compte.Id, "rappel_non_retiree", null, Math.Clamp(restants, 0, 100), null, maintenant, ct);
+                    break;
+                case SuitesNonRetireeV1.Suspension:
+                    await depot.AjouterSuspensionReservationsAsync(tx, compte.TelephoneEmpreinte, maintenant, fin!.Value, ct);
+                    await depot.AjouterMessageAsync(tx, compte.Id, "reservations_suspendues", null, null, fin, maintenant, ct);
+                    break;
+            }
+            return Resultat<bool>.Ok(true);
+        }, ct);
     }
 
     /// <summary>Suspension immédiate (signalement ouvert, T13) : un compte actif ou à activer devient suspendu ; déjà suspendu : sans effet.</summary>
@@ -157,6 +187,8 @@ public sealed class ServiceEntretien(DepotPatient depot, OptionsPatient options,
 
         // 6. Blocages terminés ou levés
         var blocages = await depot.ExecuterEntretienAsync("DELETE FROM blocage_numero WHERE fin_le <= @now OR levee_le IS NOT NULL", maintenant, 0, ct);
+        //    Suspensions de réservations terminées (script 004)
+        blocages += await depot.ExecuterEntretienAsync("DELETE FROM suspension_reservation WHERE fin_le <= @now", maintenant, 0, ct);
 
         // 7. Sessions échues ou révoquées, codes d'activation périmés (un jour de marge)
         var sessions = await depot.ExecuterEntretienAsync(

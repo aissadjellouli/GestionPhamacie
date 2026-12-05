@@ -10,6 +10,9 @@
 @font-face { font-family: "Inter"; font-weight: 600; font-style: normal; font-display: swap; src: url("../fonts/inter-600.woff2") format("woff2"); }
 
 :root {
+    /* Avis des ordonnances Qarib (bronze, 2026-12-05) */
+    --qarib-avis: #B87333; --qarib-avis-bord: #8C5523; --qarib-avis-halo: rgba(184, 115, 51, .65); --qarib-avis-texte: #FFFFFF;
+    --qarib-rappel: #A0522D; --qarib-urgent: #9E2A2B; --qarib-urgent-bord: #6E1C1D; --qarib-urgent-halo: rgba(220, 38, 38, .7); --qarib-prise: #6B5A4A;
   /* Thème clair adouci (2026-11-15) : plus de blanc pur, qui fatiguait l'œil ; fond beige plus soutenu, panneaux blanc cassé chaud */
   --fond: #EEE9E1;
   --surface: #F7F4EE;
@@ -940,6 +943,11 @@ button.tuile.tuile-lien[aria-pressed="true"] { border-color: var(--accent-texte)
 .fenetre-equivalent .equivalent-stock { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 15px; }
 .fenetre-equivalent .equivalent-stock dt { color: var(--texte-2); font-size: 13px; align-self: center; }
 .fenetre-equivalent .equivalent-stock dd { margin: 0; }
+/* Retrait d'une réservation Tracodex Qarib à la caisse (lot E3) : fenêtre centrée, tableau des produits mis de côté borné en hauteur (défilement interne) */
+.panneau.fenetre-retrait-qarib { width: min(640px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.fenetre-retrait-qarib h2 { margin: 0; }
+.fenetre-retrait-qarib .tableau-cadre { max-height: 40vh; overflow: auto; }
+.fenetre-retrait-qarib .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .fenetre-equivalent .detail { margin: 0; }
 .fenetre-equivalent .actions { display: flex; gap: 8px; justify-content: flex-end; }
 /* Fenêtre de bascule (2026-12-03) : au-dessus de tout (y compris la recherche et la barre d'état), impossible à fermer ; cercle de 5 min */
@@ -1878,3 +1886,47 @@ div.vitrine-plage { display: flex; }
 .qarib-etat .lien { margin-left: 8px; font-weight: 600; }
 @media (max-width: 1100px) { .qarib-jugement, .qarib-complements { grid-template-columns: minmax(0, 1fr); } }
 a.btn[href^="patients/qarib"] { text-decoration: none; }
+
+/* Avis des ordonnances Qarib dans la barre d'état (2026-12-05, demande du titulaire) : GRAND, couleur BRONZE, CLIGNOTANT pour ne jamais passer
+   inaperçu ; visible sur tous les écrans, jamais bloquant. Le clignotement s'arrête au survol et pour qui a demandé moins d'animations. */
+/* Dans le pied de page (2026-12-05) : ne cache jamais un écran, surtout la caisse ; le texte se raccourcit, les boutons restent visibles */
+.avis-qarib { flex: 0 1 auto; min-width: 0; height: 28px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 8px; background: var(--qarib-avis); color: var(--qarib-avis-texte);
+  font-size: 15px; font-weight: 700; white-space: nowrap; max-width: 62vw;
+  & > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } & > a, & > button { flex: none; }
+  box-shadow: 0 0 0 2px var(--qarib-avis-bord), 0 0 14px var(--qarib-avis-halo); animation: avis-qarib-clignote 1.1s ease-in-out infinite; }
+.avis-qarib .lien, .avis-qarib .lien-bouton { color: var(--qarib-avis-texte); font-weight: 800; text-decoration: underline; }
+.avis-qarib:hover, .avis-qarib:focus-within { animation: none; }
+.avis-qarib.rappel { background: var(--qarib-rappel); }
+.avis-qarib.urgent { background: var(--qarib-urgent); box-shadow: 0 0 0 2px var(--qarib-urgent-bord), 0 0 16px var(--qarib-urgent-halo); }
+.avis-qarib.prise { background: var(--qarib-prise); animation: none; font-size: 16px; font-weight: 600; }
+@keyframes avis-qarib-clignote { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .avis-qarib { animation: none; } }
+/* Chargeur de démarrage du poste (index.html, 2026-12-05) : centré, visible en clair comme en sombre */
+.demarrage-poste { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--fond); color: var(--texte); font-size: 20px; font-weight: 600; }
+.demarrage-poste .chargement-roue { width: 40px; height: 40px; }
+
+/* Pied de page allégé (2026-12-05) : texte gardé pour les lecteurs d'écran, non affiché */
+.barre-etat .texte-masque { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Décision du titulaire du 2026-12-05 : avis Qarib aux couleurs du montant reçu de la caisse (clair et sombre) ; rappel et urgent gardent leur couleur */
+.avis-qarib:not(.rappel):not(.urgent):not(.prise):not(.proche) { background: var(--recu-fond); color: var(--recu-texte); box-shadow: 0 0 0 2px var(--recu-trait); }
+.avis-qarib:not(.rappel):not(.urgent):not(.prise):not(.proche) .lien, .avis-qarib:not(.rappel):not(.urgent):not(.prise):not(.proche) .lien-bouton { color: var(--recu-texte); }
+
+/* Décision du titulaire du 2026-12-05 : pastilles « à surveiller » (caisse d'un autre jour…) et « À traiter » aux couleurs du bloc Rendu de la caisse */
+.barre-etat .pastille.attention, .barre-etat .pastille.groupe { background: var(--rendu-fond); color: var(--rendu-texte); box-shadow: inset 0 0 0 1px var(--rendu-trait); }
+/* Avis Qarib réduit (2026-12-05) : petite pastille qui rouvre l'avis ; elle continue de clignoter et donne le nombre à traiter */
+.avis-qarib.reduit { border: none; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+/* Liste des ordonnances Qarib (2026-12-05) : s'ouvre au-dessus de la pastille, une ligne par ordonnance */
+.groupe-avis-qarib { position: relative; display: inline-flex; flex: none; }
+.liste-avis-qarib { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 2; display: flex; flex-direction: column; gap: 6px; min-width: 360px; max-height: 60vh; overflow-y: auto; padding: 10px 12px; border-radius: 10px; background: var(--surface); color: var(--texte); border: 2px solid var(--recu-trait); box-shadow: 0 12px 32px rgba(16, 24, 40, 0.28); font-size: 15px; }
+.ligne-avis-qarib { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 8px; border-radius: 6px; background: var(--recu-fond); color: var(--recu-texte); white-space: nowrap; }
+.ligne-avis-qarib .lien { color: var(--recu-texte); font-weight: 800; }
+/* Ordonnance proche de la fin du délai (2026-12-05) : ligne en bronze */
+.ligne-avis-qarib.proche { background: var(--rendu-fond); color: var(--rendu-texte); box-shadow: inset 0 0 0 1px var(--rendu-trait); }
+.ligne-avis-qarib.proche .lien { color: var(--rendu-texte); }
+/* Liste dépliée (2026-12-05) : la pastille ne clignote plus */
+.avis-qarib[aria-expanded="true"] { animation: none; }
+/* Pastille Qarib en bronze (2026-12-05) : une ordonnance est proche de la fin du délai ; elle le reste jusqu'à la décision */
+.avis-qarib.reduit.proche { background: var(--rendu-fond); color: var(--rendu-texte); box-shadow: 0 0 0 2px var(--rendu-trait); }
+/* Jugement Qarib (script 215) : la pastille du stock libre passe à la ligne au lieu d'élargir le tableau */
+.qarib-lignes [data-champ="stock_libre"] { white-space: normal; display: inline-block; max-width: 100%; }

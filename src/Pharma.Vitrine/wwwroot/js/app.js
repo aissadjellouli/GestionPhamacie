@@ -16,6 +16,8 @@ const DISTANCE_MAX_KM = 150;           // au-delà, la position n'est pas en Alg
 const MINUTE = 60 * 1000;
 
 let generation = 0;
+let patientOuvert = false;   // fonction des ordonnances proposée : interrupteur levé ET service patient ouvert (pas de 503 « service_ferme »)
+let nbAvis = 0;
 let invitationInstall = null;
 let premierAffichage = true;
 
@@ -403,7 +405,7 @@ function vueApropos() {
   monter(t('apropos.titre'),
     h('h1', null, t('apropos.titre')),
     h('div', { class: 'panneau texte' },
-      h('p', null, t(PATIENT.actif ? 'pat.apropos.texte' : 'apropos.texte')),
+      h('p', null, t(patientOuvert ? 'pat.apropos.texte' : 'apropos.texte')),
       h('p', null, t('apropos.absente')),
       h('p', { class: 'bandeau-attention' }, t('apropos.prudence'))),
     h('div', { class: 'actions' },
@@ -446,7 +448,7 @@ const SECTIONS_CONFIDENTIALITE = [
 ];
 
 /** Avec l'étape « Ordonnance et réservation » active, la page dit la vérité sur le compte, le cookie de session et la photo chiffrée (textes à faire relire par le juriste). */
-const sectionsConfidentialite = () => (PATIENT.actif
+const sectionsConfidentialite = () => (patientOuvert
   ? ['aucun_pat', 'position', 'stockage', SECTIONS_CONFIDENTIALITE[3], 'pat_compte', 'pat_photo', SECTIONS_CONFIDENTIALITE[4]]
   : SECTIONS_CONFIDENTIALITE);
 
@@ -487,6 +489,31 @@ async function vuePatient(chemin) {
   return m.vue(chemin, { monter, chargement, blocErreur, messageErreur, router, referentiel, nomCommune, nomWilaya, jeton: () => generation });
 }
 
+/** Le service patient répond-il ? 503 (« service_ferme », interrupteur coupé) ou service injoignable : l'onglet « Mon compte » n'est pas proposé. */
+async function serviceOuvert() {
+  if (!PATIENT.actif) return false;
+  if (PATIENT.simule) return true;
+  try { return (await fetch('/api/patient/v1/avertissement', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })).status !== 503; } catch { return false; }
+}
+
+/** Pastille des avis non lus sur l'onglet « Mon compte » (messages du compte et changements d'état des dossiers, js/patient.js). */
+function poserPastille() {
+  const lien = document.getElementById('onglet-compte');
+  if (!lien) return;
+  lien.replaceChildren(t('nav.compte'));
+  lien.removeAttribute('aria-label');
+  if (nbAvis > 0) {
+    lien.append(h('span', { class: 'pastille', 'aria-hidden': 'true' }, nbAvis > 9 ? '9+' : String(nbAvis)));
+    lien.setAttribute('aria-label', t('nav.compte_avis', { n: nbAvis }));
+  }
+}
+
+async function majPastille() {
+  if (!patientOuvert) return;
+  try { nbAvis = await (await import('./patient.js')).compterAvis(); } catch { nbAvis = 0; }
+  poserPastille();
+}
+
 function ajouterOngletPatient() {
   const lien = h('a', { href: '#/compte', 'data-onglet': 'compte', id: 'onglet-compte' }, t('nav.compte'));
   document.getElementById('onglet-reglages').before(lien);
@@ -496,7 +523,7 @@ function ajouterOngletPatient() {
 
 function marquerOnglet(chemin) {
   const actif = chemin === '/' || chemin === '/liste' || chemin.startsWith('/officine/') ? 'accueil'
-    : PATIENT.actif && (['/compte', '/ordonnance', '/suivi', '/simulation'].includes(chemin) || chemin.startsWith('/suivi/')) ? 'compte'
+    : patientOuvert && (['/compte', '/ordonnance', '/suivi', '/simulation'].includes(chemin) || chemin.startsWith('/suivi/')) ? 'compte'
     : chemin === '/gardes' ? 'gardes' : chemin === '/reglages' ? 'reglages' : ['/apropos', '/mentions', '/confidentialite'].includes(chemin) ? 'apropos' : '';
   document.querySelectorAll('#onglets a').forEach((a) => {
     if (a.dataset.onglet === actif) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -517,7 +544,7 @@ async function router() {
   else if (chemin === '/apropos') vueApropos();
   else if (chemin === '/mentions') vueTexte('mentions', SECTIONS_MENTIONS);
   else if (chemin === '/confidentialite') vueTexte('confidentialite', sectionsConfidentialite());
-  else if (!(PATIENT.actif && await vuePatient(chemin))) vueIntrouvable();
+  else if (!(patientOuvert && await vuePatient(chemin))) vueIntrouvable();
   if (!premierAffichage) principal.querySelector('h1')?.focus({ preventScroll: true });   // lecteur d'écran : on annonce la nouvelle vue ; pas au premier affichage
   premierAffichage = false;
 }
@@ -526,14 +553,14 @@ async function router() {
 function habillerPage() {
   const fixe = { 'marque-nom': 'nom', saut: 'aller_contenu', 'onglet-accueil': 'nav.pharmacies', 'onglet-gardes': 'nav.gardes', 'onglet-reglages': 'nav.reglages',
     'onglet-apropos': 'nav.apropos', 'pied-mentions': 'pied.mentions', 'pied-confidentialite': 'pied.confidentialite' };
-  if (PATIENT.actif) fixe['onglet-compte'] = 'nav.compte';
   for (const [id, cle] of Object.entries(fixe)) document.getElementById(id).textContent = t(cle);
+  poserPastille();
   document.getElementById('onglets').setAttribute('aria-label', t('nav.principale'));
 }
 
 window.addEventListener('beforeinstallprompt', (evenement) => { evenement.preventDefault(); invitationInstall = evenement; });
 window.addEventListener('appinstalled', () => { invitationInstall = null; });
-window.addEventListener('hashchange', router);
+window.addEventListener('hashchange', async () => { await router(); majPastille(); });
 window.addEventListener('online', () => { if (document.querySelector('.bandeau-hors-ligne, .bandeau-erreur')) router(); });
 
 async function demarrer() {
@@ -541,9 +568,15 @@ async function demarrer() {
   const choisie = lire(CLES.langue);
   const l = LANGUES.includes(choisie) ? choisie : document.documentElement.lang;
   await charger(LANGUES.includes(l) ? l : 'fr');
-  if (PATIENT.actif) ajouterOngletPatient();
+  patientOuvert = await serviceOuvert();
+  if (patientOuvert) ajouterOngletPatient();
   habillerPage();
   await router();
+  majPastille();
+  if (patientOuvert) {
+    window.addEventListener('qarib-avis', majPastille);
+    setInterval(() => { if (!document.hidden) majPastille(); }, 60000);
+  }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* sans service worker : pas de lecture hors ligne */ });
 }
 

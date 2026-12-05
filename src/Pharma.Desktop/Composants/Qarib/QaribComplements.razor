@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject ApiClient Api
+@inject SessionPoste Session
 @inject EcouteCaisse Ecoute
 @inject HistoriqueNavigation Historique
 @using System.Globalization
@@ -45,6 +46,14 @@ else if (page is not null)
                 <Pagination Total="page.Total" Numero="page.Numero" Taille="page.Taille" Libelle="Pages des compléments" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
             </div>
 
+            @if (choisi is null && sachet is { } s && Session.A("patients.retirer"))
+            {
+                <section class="panneau qarib-complement-detail" aria-labelledby="t-qsachet">
+                    <h2 id="t-qsachet">Ordonnance à préparer pour @s.Prenom</h2>
+                    <QaribReservations DossierId="@s.DossierId" Role="complement" VideTexte="Aucune réservation à retirer pour ce complément." OnAnnulee="r => { if (r == 0) sachet = null; }" />
+                    <div class="filtres"><button type="button" class="btn" @onclick="() => sachet = null">Fermer</button></div>
+                </section>
+            }
             @if (choisi is { } c2)
             {
                 <section class="panneau qarib-complement-detail" aria-labelledby="t-qc">
@@ -100,6 +109,8 @@ else if (page is not null)
     private bool chargement = true, enCours, refuser;
     private int numero = 1, taille = Pagination.TailleParDefaut;
     private PeriodicTimer? minuterie;
+    private sealed record Sachet(string Prenom, string DossierId);
+    private Sachet? sachet;   // complément tout juste confirmé : ticket de préparation et annulation
 
     protected override async Task OnInitializedAsync()
     {
@@ -124,7 +135,7 @@ else if (page is not null)
         finally { chargement = false; }
     }
 
-    private void Choisir(ComplementQaribDto c) => (choisi, refuser, motif, erreurReponse, message) = (c, false, null, null, null);
+    private void Choisir(ComplementQaribDto c) => (choisi, refuser, motif, erreurReponse, message, sachet) = (c, false, null, null, null, null);
 
     private async Task RepondreAsync(bool confirme)
     {
@@ -135,7 +146,8 @@ else if (page is not null)
             var e = await Api.RepondreComplementQaribAsync(c.ComplementId, new ReponseComplementQaribRequete(confirme, confirme ? null : motif,
                 confirme ? c.Lignes.Where(l => l.ProduitId is not null && l.Prix is not null).Select(l => new LigneReponseComplementQaribRequete(l.Ligne, l.ProduitId!.Value, l.Prix!.Value)).ToList() : null));
             if (e is not null) { erreurReponse = e; return; }   // refus : le complément, le motif et la décision restent à l'écran
-            message = confirme ? $"Complément confirmé pour {c.Prenom} : le patient reçoit son code." : $"Complément refusé pour {c.Prenom} : le serveur central passe à l’officine suivante.";
+            message = confirme ? $"Complément confirmé pour {c.Prenom} : le patient reçoit son code. Préparez l'ordonnance et imprimez son ticket." : $"Complément refusé pour {c.Prenom} : le serveur central passe à l’officine suivante.";
+            sachet = confirme && c.DossierId is { Length: > 0 } dossier ? new Sachet(c.Prenom, dossier) : null;
             (choisi, refuser, motif) = (null, false, null);
             await ChargerAsync(numero, taille);
         }

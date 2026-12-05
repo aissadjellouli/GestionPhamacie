@@ -55,12 +55,12 @@ public partial class RevueBaseScriptsTests
     [Fact]
     public void Les_outils_mep_de_l_officine_controlent_la_suite_sans_trou_avec_la_meme_liste_de_numeros_non_attribues()
     {
-        Assert.Equal([113, 119], NumerosNonAttribues());
+        Assert.Equal([113, 119, 213], NumerosNonAttribues());   // 213 : réservé aux promotions Tracodex Qarib
         Assert.Contains("function Test-SuiteSansTrou", Lire("scripts", "mep", "outils_mep.ps1"));
         Assert.Contains("ControlerSuiteSansTrou", Lire("src", "Pharma.Outils", "CreerBaseOfficine.cs"));
         Assert.Contains("ControlerSuiteSansTrou", Lire("src", "Pharma.Outils", "MettreAJourBaseOfficine.cs"));
         // Même liste dans l'outil compilé des scripts livrés et dans outils_mep.ps1 (serveur central)
-        Assert.Contains("NumerosNonAttribues = [113, 119]", Lire("src", "Pharma.Outils", "Postgres.cs"));
+        Assert.Contains("NumerosNonAttribues = [113, 119, 213]", Lire("src", "Pharma.Outils", "Postgres.cs"));
         Assert.Contains("113", Lire("docs", "base-de-donnees.md").Split("## Numérotation")[1]);
     }
 

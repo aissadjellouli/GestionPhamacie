@@ -16,7 +16,7 @@ public static class RegleQaribPoste
     public const string Lien = "patients/qarib";
 
     /// <summary>Numéro court d'une demande dans la file : les 6 derniers caractères du dossier, en majuscules (le pseudonyme du patient reste « Patient 4F2A »).</summary>
-    public static string NumeroCourt(string dossierId) => dossierId.Length <= 6 ? dossierId.ToUpperInvariant() : dossierId[^6..].ToUpperInvariant();
+    public static string NumeroCourt(string dossierId) => TicketPreparationQarib.NumeroCourt(dossierId);
 
     /// <summary>Un seul pharmacien à la fois ouvre la photo (verrou de 15 minutes côté serveur).</summary>
     public const int PriseMinutes = 15;
@@ -104,7 +104,10 @@ public static class RegleQaribPoste
         public string QuantiteTexte { get; set; } = "1";
         public bool EnStock { get; set; }
         public string PrixTexte { get; set; } = "";
+        /// <summary>Stock LIBRE à la désignation (vendable moins ce qui est réservé pour des ordonnances, script 215).</summary>
         public int StockCatalogue { get; init; }
+        /// <summary>Quantité déjà mise de côté pour d'autres ordonnances Qarib (affichée à côté du stock libre).</summary>
+        public int StockReserve { get; init; }
     }
 
     /// <summary>Quantité saisie (entier de 1 à 999) ; null si invalide.</summary>

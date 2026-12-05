@@ -1483,6 +1483,11 @@ officine. **Ordre de mise à jour : serveur central d'abord, officines ensuite.*
   - **Attendu** : « Terminé », code de sortie 0. Service coupé par défaut (`Patient:Ouvert=false`) ; **aucun pilote** avant les préalables
     (CNOP, hébergeur, avis juridique loi 18-07, ANPDP).
   - Détail : en-tête de `database\init\qarib\00_creer_base_qarib.ps1` ; `database\migration\qarib\README.md`.
+- [ ] **E-04 ter — Installer le proxy inverse Caddy devant la vitrine et le service patient.** **Où** : machine exposée à internet (Linux ou Windows Server : **À VÉRIFIER**, hébergeur non choisi), **après** le démarrage de la vitrine et du service patient. **Compte** : administrateur / root.
+  - Windows : `.deploy\qarib\installer_proxy_qarib.ps1 -CaddyExe <caddy.exe> -Domaine qarib.dz` (`-WhatIf` d'abord), puis `Start-Service TracodexQaribProxy`. Linux : paquet Caddy + `deploy/qarib/Caddyfile` dans `/etc/caddy`, `systemctl enable --now caddy` (voir `deploy\qarib\README.md` § 3).
+  - Pare-feu : **80 et 443 seulement** ; ports 5097 (ingestion) et 5099 (relais du central) **jamais** derrière ce proxy. `Patient:ProxysDeConfiance` et `Vitrine:ProxysDeConfiance` = `127.0.0.1` et `::1`.
+  - **Attendu** : `http://qarib.dz` redirige vers https ; `/api/v1/etat` répond ; `/api/patient/v1/x` répond 404 du service patient avec `Cache-Control: no-store`. Contrôles complets : `deploy\qarib\README.md` § 5.
+  - **À VÉRIFIER** : autorité de certificat pour un `.dz` (Let's Encrypt possible ?), DNS, durée de conservation du journal d'accès. Détail : `docs\vitrine-exploitation.md` § 13.
 - [ ] **E-05 — Tests** : même commande que E-04 avec `-AvecTests` (chaque fichier de `database\migration\cloud\tests` finit par « tous réussis »). Pas de
   fichier de test pour `002`. **[À CONFIRMER : faut-il lancer les tests sur la base de production, ou seulement sur une copie ?]** En attendant :
   sur une base d'essai. Détail : MEP § E 2.2.

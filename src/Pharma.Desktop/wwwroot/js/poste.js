@@ -1,5 +1,13 @@
 // Fonctions du poste appelées depuis Blazor : raccourci F12 en caisse et suivi de l'inactivité.
 window.pharma = {
+  // Son discret d'une ordonnance Qarib (2 notes courtes, volume bas), sans fichier audio (2026-12-05)
+  sonQarib() {
+    try {
+      const c = new (window.AudioContext || window.webkitAudioContext)();
+      [[880, 0], [1175, 0.18]].forEach(([f, t]) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, c.currentTime + t); g.gain.exponentialRampToValueAtTime(0.08, c.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + t + 0.16); o.connect(g).connect(c.destination); o.start(c.currentTime + t); o.stop(c.currentTime + t + 0.18); });
+      setTimeout(() => c.close(), 600);
+    } catch { /* son indisponible : l'avis visible suffit */ }
+  },
   _caisse: null,
   _derniereActivite: Date.now(),
 

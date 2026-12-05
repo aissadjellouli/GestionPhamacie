@@ -8,6 +8,19 @@
         "Cloud__PageEtat": "true"
       }
     },
+    "Central (Qarib dev)": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Cloud__PageEtat": "true",
+        "Patient__Relais__Adresse": "https://localhost:5099",
+        "Patient__Relais__CertificatClient": "%LOCALAPPDATA%\\PharmaOfficine\\qarib-dev\\patient-client.pfx",
+        "Patient__Relais__DossierCles": "%LOCALAPPDATA%\\PharmaOfficine\\qarib-dev",
+        "Patient__Relais__EmpreinteServeur": "075ac7d140adf976b767f42bd48feead0ba7a103ccd8fa68b591f060138271fe",
+        "Patient__Relais__ReleveSecondes": "2"
+      }
+    },
     "Central (publication dev)": {
       "commandName": "Project",
       "launchBrowser": false,

@@ -24,6 +24,19 @@ public sealed class ConsulterEtatQarib(IQaribDepot depot, IPermissionService dro
 }
 
 /// <summary>
+/// Compteur des ordonnances à juger pour TOUS les postes de l'officine (décision du titulaire du 2026-12-05, « notif sur tous les postes ») :
+/// tout utilisateur connecté, sans droit particulier ; rend seulement le nombre et l'échéance la plus proche, jamais prénom ni donnée de santé.
+/// </summary>
+public sealed class CompterQaribAJuger(IQaribDepot depot)
+{
+    public async Task<(int AJuger, DateTime? ProchaineEcheanceUtc)> ExecuterAsync(CancellationToken ct = default)
+    {
+        var p = await depot.ListerAsync(RegleQarib.EtatAJuger, new DemandePage(1, 50), ct);
+        return (p.Total, p.Lignes.Where(d => d.EcheanceReponseUtc is not null).Select(d => d.EcheanceReponseUtc).Min());
+    }
+}
+
+/// <summary>
 /// Réglage local : interrupteur, validité d'une réservation (2 h à 48 h), réserve de boîtes. Pharmacien titulaire seul (comme l'accord). L'interrupteur
 /// ne s'allume qu'avec l'accord du titulaire et une clé Qarib en service. Journal « patient_reglage ».
 /// </summary>

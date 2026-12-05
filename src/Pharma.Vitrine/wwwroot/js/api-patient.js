@@ -73,9 +73,11 @@ const reel = {
     garderActivation(a);
     return { etat: r.compte.etat, activation: qrActivation(a) };
   },
-  /** { etat, expireLe, activation: { qr, expireLe } | null } : activation est null quand le code n'est plus connu de cet onglet. */
+  /** { etat ('a_activer', 'actif'… ou 'inconnu' si le service répond 401), expireLe, activation: { qr, expireLe } | null } : activation est null quand le code n'est plus connu de cet onglet. */
   async activation() {
-    const r = await appel('GET', '/comptes/activation');
+    // 401 : le service répond de la même façon pour un numéro déjà inscrit (cookie sans valeur) : état « inconnu », jamais une erreur ni « compte existant »
+    let r;
+    try { r = await appel('GET', '/comptes/activation'); } catch (e) { if (e instanceof ErreurApi && e.statut === 401) { const l = lireActivation(); return { etat: 'inconnu', expireLe: null, activation: l ? qrActivation(l) : null }; } throw e; }
     if (r.etat !== 'a_activer') { garderActivation(null); return { etat: r.etat, expireLe: null, activation: null }; }
     const local = lireActivation();
     const memeCode = local && r.expireLe && Math.abs(Date.parse(local.expireLe) - Date.parse(r.expireLe)) < 2000;
@@ -89,6 +91,8 @@ const reel = {
   },
   async supprimerCompte() { await appel('DELETE', '/moi'); garderActivation(null); },
   officines: (commune) => appel('GET', '/officines?commune=' + encodeURIComponent(commune.id)),
+  /** Wilayas et communes où une officine adhérente reçoit les ordonnances (2026-12-05) : { wilayas: [{ code, nom, nomAr }], communes: [{ id, nom, nomAr, wilaya }] }. */
+  lieux: () => appel('GET', '/lieux'),
   /** choix : [{ officine, enveloppe }] dans l'ordre du patient ; versions : [{ type, version }]. Rend { id }. */
   async envoyerOrdonnance({ choix, nbPages, versions }, progression) {
     const cree = await appel('POST', '/ordonnances', {

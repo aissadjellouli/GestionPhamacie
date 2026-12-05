@@ -1,0 +1,171 @@
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject ConfigurationPoste Poste
+@inject ImprimanteTickets Tickets
+@inject HistoriqueNavigation Historique
+@using System.Globalization
+
+@* Tracodex Qarib › réservations à préparer et à retirer (ticket de préparation, 2026-12-05) : après la mise de côté (code 1 du jugement, code 2 d'un complément confirmé), le
+   pharmacien prépare le sachet et IMPRIME le ticket de préparation (« Tracodex Qarib · À retirer » : prénom, n° de dossier, fin du code, lignes et prix annoncés, date limite ;
+   aucune autre donnée de santé) sur l'imprimante de tickets du poste. Si le patient ne vient pas, il ANNULE la réservation sans encaissement (confirmation demandée) : le sachet est
+   défait, le code invalidé, le patient prévenu dans Qarib ; elle compte parmi ses réservations non retirées (rappel au 3e, suspension des réservations au 5e en 30 jours, réglages
+   du central). Droit « patients.retirer ». Le code complet n'existe pas au poste : seule sa fin (4 caractères) est lue au serveur central. Saisie gardée : un refus ne vide rien. *@
+@if (!Session.A("patients.retirer"))
+{
+    <p class="detail" role="note" data-champ="reservations_droit" style="margin: 0">Le droit « Retirer une réservation Tracodex Qarib à la caisse par son code » est nécessaire pour imprimer le ticket de préparation ou annuler une réservation.</p>
+}
+else if (chargement && liste is null) { <Chargement Texte="Lecture des réservations…" /> }
+else if (erreur is not null)
+{
+    <div class="bandeau-attention" role="note" data-champ="reservations_indisponibles">@erreur <button type="button" class="lien-bouton" @onclick="ChargerAsync">Réessayer</button></div>
+}
+else
+{
+    @if (message is not null) { <div class="succes" role="status" data-champ="reservations_message">@message</div> }
+    @if (erreurAction is not null) { <div class="erreur" role="alert" data-champ="reservations_erreur">@erreurAction</div> }
+    @if (liste is null or { Count: 0 })
+    {
+        <p class="detail" role="status" data-champ="reservations_vide" style="margin: 0">@VideTexte</p>
+    }
+    else
+    {
+        @if (liste.Count > 5)
+        {
+            <div class="filtres qarib-filtre-ligne">
+                <div class="champ"><label for="qr-filtre">Chercher une réservation</label>
+                    <input id="qr-filtre" type="search" placeholder="Prénom, n° de dossier ou produit" autocomplete="off" value="@filtre" @oninput="Filtrer" /></div>
+            </div>
+        }
+        <div class="tableau-cadre" data-hauteur-min="90">
+            <table class="tableau" style="min-width: 0">
+                <caption class="visuellement-cache">Réservations à retirer</caption>
+                <thead><tr><th scope="col">Patient</th><th scope="col">Dossier</th><th scope="col">Code</th><th scope="col">Produits</th><th scope="col">À retirer avant</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                <tbody>
+                    @foreach (var r in Visibles)
+                    {
+                        var id = r.ReservationId;
+                        <tr @key="id" class="@(aAnnuler == id ? "qarib-ligne-choix" : null)">
+                            <td>@r.Prenom</td>
+                            <td class="qarib-numero">@RegleQaribPoste.NumeroCourt(r.DossierId)</td>
+                            <td class="qarib-numero">@(r.CodeFin is { } f ? $"**** {f}" : "—")</td>
+                            <td>@string.Join(" · ", r.Lignes.Select(l => $"{l.Quantite} × {l.Nom}"))</td>
+                            <td>@r.ExpireLe.ToLocalTime().ToString("dd/MM HH:mm", Fr)</td>
+                            <td class="qarib-action">
+                                <button type="button" class="btn qarib-mini" data-champ="imprimer_ticket" disabled="@(enCours)" @onclick="() => ImprimerAsync(r)">Imprimer le ticket de préparation</button>
+                                <button type="button" class="btn btn-danger qarib-mini" data-champ="annuler_reservation" disabled="@(enCours || aAnnuler == id)" @onclick="() => DemanderAnnulation(id)">Annuler : le patient n’est pas venu</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <Pagination Total="Filtrees.Count" Numero="numero" Taille="taille" Libelle="Pages des réservations" OnChange="p => (numero, taille) = (p.Numero, p.Taille)" />
+        @if (aAnnuler is not null && liste.FirstOrDefault(x => x.ReservationId == aAnnuler) is { } cible)
+        {
+            <div class="bandeau-attention" role="alertdialog" aria-labelledby="t-qres-conf" data-champ="annulation_confirmation">
+                <strong id="t-qres-conf">Annuler la réservation de @cible.Prenom (dossier @RegleQaribPoste.NumeroCourt(cible.DossierId)) ?</strong>
+                Le sachet est défait, le code ne sert plus, @cible.Prenom est prévenu dans Qarib et la réservation compte comme non retirée.
+                <span class="filtres" style="display: inline-flex; margin-left: 8px">
+                    <button type="button" class="btn btn-danger qarib-mini" data-champ="annulation_oui" disabled="@enCours" @onclick="AnnulerAsync">Oui, annuler la réservation</button>
+                    <button type="button" class="btn qarib-mini" data-champ="annulation_non" disabled="@enCours" @onclick="() => aAnnuler = null">Non, la garder</button>
+                </span>
+            </div>
+        }
+    }
+}
+
+@code {
+    private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
+
+    /// <summary>Ordonnance dont on lit les réservations ; sans valeur : toutes les réservations de l'officine (filtrées par <see cref="Role"/>).</summary>
+    [Parameter] public string? DossierId { get; set; }
+    /// <summary>« principale » (code 1) ou « complement » (code 2) ; sans valeur : les deux.</summary>
+    [Parameter] public string? Role { get; set; }
+    [Parameter] public string VideTexte { get; set; } = "Aucune réservation à retirer pour l’instant.";
+    /// <summary>Levé quand une réservation vient d'être annulée, avec le nombre de réservations actives qui restent (la page peut relire l'ordonnance).</summary>
+    [Parameter] public EventCallback<int> OnAnnulee { get; set; }
+
+    private List<ReservationQaribDto>? liste;
+    private string? erreur, erreurAction, message, aAnnuler, charge;
+    private bool chargement = true, enCours;
+    private string? filtre;
+    private int numero = 1, taille = Pagination.TailleParDefaut;
+
+    /// <summary>Réservations qui répondent au filtre (prénom, n° de dossier ou produit), la plus ancienne d'abord ; la coupure en pages se fait à l'écran (200 réservations au plus).</summary>
+    private List<ReservationQaribDto> Filtrees => (liste ?? []).Where(r => string.IsNullOrWhiteSpace(filtre)
+        || (r.Prenom ?? "").Contains(filtre.Trim(), StringComparison.CurrentCultureIgnoreCase)
+        || RegleQaribPoste.NumeroCourt(r.DossierId).Contains(filtre.Trim(), StringComparison.OrdinalIgnoreCase)
+        || r.Lignes.Any(l => l.Nom.Contains(filtre.Trim(), StringComparison.CurrentCultureIgnoreCase))).ToList();
+
+    private IEnumerable<ReservationQaribDto> Visibles => Filtrees.Skip((Math.Max(numero, 1) - 1) * taille).Take(taille);
+
+    private void Filtrer(ChangeEventArgs e) => (filtre, numero) = (e.Value?.ToString(), 1);
+
+    protected override void OnInitialized()
+    {
+        // « ← Retour » : la page, la taille et le filtre de la liste des réservations sont retrouvés (règle des tableaux paginés)
+        Historique.Suivre("qarib/reservations", e => { e.Mettre("filtre", filtre); e.Mettre("page", numero); e.Mettre("taille", taille); });
+        if (Historique.Restaurer("qarib/reservations") is { } h) (filtre, numero, taille) = (h.Texte("filtre"), h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var cle = $"{DossierId}|{Role}";
+        if (charge == cle) return;
+        charge = cle;
+        if (Session.A("patients.retirer")) await ChargerAsync();
+    }
+
+    public async Task ChargerAsync()
+    {
+        chargement = true;
+        try
+        {
+            var (r, e) = await Api.ReservationsQaribAsync(DossierId, Role);
+            erreur = e ?? (r is { Statut: not "ok" } ? r.Message ?? "Les réservations n’ont pas pu être lues." : null);
+            if (r is { Statut: "ok" }) liste = r.Reservations;
+            if (aAnnuler is not null && liste?.All(x => x.ReservationId != aAnnuler) != false) aAnnuler = null;
+        }
+        finally { chargement = false; }
+    }
+
+    // ---- Ticket de préparation : imprimé sur l'imprimante de tickets du poste (contenu : TicketPreparationQarib) ----
+    private async Task ImprimerAsync(ReservationQaribDto r)
+    {
+        (enCours, erreurAction, message) = (true, null, null);
+        try
+        {
+            var ticket = new TicketPreparationQarib(Session.NomPharmacie ?? Poste.Pharmacie ?? "Pharmacie", r.Prenom, TicketPreparationQarib.NumeroCourt(r.DossierId), r.CodeFin,
+                r.ExpireLe.ToLocalTime().DateTime, r.Lignes.Select(l => new LigneTicketPreparationQarib(l.Nom, l.Quantite, l.Prix)).ToList());
+            var e = await Tickets.ImprimerPreparationAsync(ticket);
+            if (e is not null) erreurAction = e; else message = $"Ticket de préparation envoyé à l’imprimante pour {r.Prenom} (dossier {RegleQaribPoste.NumeroCourt(r.DossierId)}).";
+        }
+        finally { enCours = false; }
+    }
+
+    // ---- Annulation sans encaissement : confirmation, puis le central (réservation annulée, code invalidé, patient prévenu) ----
+    private void DemanderAnnulation(string id) => (aAnnuler, erreurAction, message) = (id, null, null);
+
+    private async Task AnnulerAsync()
+    {
+        if (aAnnuler is not { } id) return;
+        (enCours, erreurAction, message) = (true, null, null);
+        try
+        {
+            var (r, e) = await Api.AnnulerReservationQaribAsync(id);
+            // Refus (central injoignable, réservation déjà retirée…) : la liste et la confirmation restent, rien n'est vidé
+            if (r is null) { erreurAction = e ?? "L’annulation n’a pas pu être enregistrée."; return; }
+            if (r.Statut != "ok") { erreurAction = r.Message ?? "L’annulation a été refusée."; if (r.Statut is "annulee" or "deja_retiree" or "expiree" or "inconnu") { aAnnuler = null; await ChargerAsync(); } return; }
+            aAnnuler = null;
+            message = "Réservation annulée : le patient en est prévenu dans Qarib." + (r.Suite switch
+            {
+                "rappel" => " Il reçoit un rappel à l’ordre (réservations non retirées).",
+                "suspension" => " Ses réservations sont suspendues (trop de réservations non retirées).",
+                _ => ""
+            });
+            await ChargerAsync();
+            await OnAnnulee.InvokeAsync(liste?.Count ?? 0);
+        }
+        finally { enCours = false; }
+    }
+}

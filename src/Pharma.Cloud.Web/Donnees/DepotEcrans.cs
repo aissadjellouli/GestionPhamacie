@@ -1111,6 +1111,16 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         return (string)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
+    /// <summary>Coupe l'étape avec son motif (« maintenance » : les cinq cases restent ; « conformite » : elles sont effacées), code de confirmation exigé (script 094) ; rend le statut.</summary>
+    public async Task<string> PatientsCouperAsync(string empreinteJeton, string? motif, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_patient_couper($1, $2, $3)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Texte(motif is { Length: <= 20 } ? motif : null));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
     /// <summary>
     /// Délais et seuils : objet JSON à clés fermées (PatientsLibelles.Delais) fabriqué ici. Une valeur illisible (null) part en TEXTE : la base la
     /// refuse avec le statut « format » (jamais ignorée en silence) ; rend le statut.

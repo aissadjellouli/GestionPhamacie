@@ -120,6 +120,18 @@ public static partial class PatientsRoutes
                 ? (object)new StatutQaribCentralDto(await PatientsPoste.RetraitConsommerAsync(db, a.Officine, a.EmpreinteCertificat, d.ReservationId, d.Reference, d.Employe, ct))
                 : Results.Problem("Retrait invalide : réservation, référence de vente ou employé.", statusCode: 400))).RequireRateLimiting("officine");
 
+        // ---- réservations d'un dossier (ticket de préparation) et annulation sans encaissement : le patient n'est pas venu (script 096) ----
+        v1.MapGet("/patients/dossiers/{id:guid}/reservations", (Guid id, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Poste(ctx, appelantAsync, ct, a => PatientsPoste.ReservationsAsync(db, a.Officine, a.EmpreinteCertificat, id, ct))).RequireRateLimiting("officine");
+
+        v1.MapGet("/patients/reservations", (HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Poste(ctx, appelantAsync, ct, a => PatientsPoste.ReservationsAsync(db, a.Officine, a.EmpreinteCertificat, null, ct))).RequireRateLimiting("officine");
+
+        v1.MapPost("/patients/reservations/{id:guid}/annuler", (Guid id, AnnulerReservationQaribRequete d, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Poste(ctx, appelantAsync, ct, async a => EmployeValide(d.Employe)
+                ? (object)await PatientsPoste.AnnulerReservationAsync(db, a.Officine, a.EmpreinteCertificat, id, d.Employe, ct)
+                : Results.Problem("Identifiant d'employé invalide.", statusCode: 400))).RequireRateLimiting("officine");
+
         // ---- activation d'un compte au comptoir (QR) : le service patient répond, le central relaie ----
         v1.MapPost("/patients/activation/lecture", (ActivationQaribRequete d, HttpContext ctx, NpgsqlDataSource db, FournisseurRelaisPatient relais, CancellationToken ct) =>
             Poste<object?>(ctx, appelantAsync, ct, async a =>

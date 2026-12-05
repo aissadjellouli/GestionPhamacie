@@ -25,11 +25,12 @@ public sealed class ServiceComptes(DepotPatient depot, CoffreCles coffre, Option
         var maintenant = horloge.GetUtcNow();
         var empreinte = coffre.EmpreinteTelephone(e164);
         if (await depot.BlocageActifAsync(empreinte, maintenant, ct) is { } fin) return Resultat<CompteCree>.Echec(423, "numero_bloque", Textes.HeureAlgerie(fin));
+        var doublon = false;
         if (await depot.CompteParEmpreinteAsync(empreinte, ct) is { } existant)
         {
             // Compte clos dont le blocage est terminé : la réouverture repart d'un compte neuf (activation au comptoir)
-            if (existant.Etat != EtatsCompte.Clos) return Resultat<CompteCree>.Echec(409, "compte_existant");
-            await depot.SupprimerCompteAsync(existant.Id, ct);
+            if (existant.Etat != EtatsCompte.Clos) doublon = true;
+            else await depot.SupprimerCompteAsync(existant.Id, ct);
         }
 
         var id = Guid.NewGuid();
@@ -37,6 +38,8 @@ public sealed class ServiceComptes(DepotPatient depot, CoffreCles coffre, Option
         var code = CoffreCles.NouveauJeton(16);
         var session = maintenant.AddDays(options.Sessions.InactiviteJours);
         var activationExpire = maintenant.AddHours(options.Activation.ValiditeHeures);
+        var reponse = new CompteCree(id, prenom, langue, jeton, session, code, activationExpire);
+        if (doublon) return await ReponseNeutreAsync(e164, empreinte, prenom, langue, reponse, ct);
         try
         {
             await depot.CreerCompteAsync(new NouveauCompte(id, coffre.Pseudonyme(id), coffre.Chiffrer(e164, id), empreinte, prenom, langue,
@@ -45,10 +48,37 @@ public sealed class ServiceComptes(DepotPatient depot, CoffreCles coffre, Option
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
         {
-            return Resultat<CompteCree>.Echec(409, "compte_existant");
+            // Création simultanée du même numéro : l'autre a gagné ; réponse neutre, aucun second compte
+            return await ReponseNeutreAsync(e164, empreinte, prenom, langue, reponse, ct);
         }
         journal.LogInformation("Compte créé (à activer au comptoir)");
-        return Resultat<CompteCree>.Ok(new CompteCree(id, prenom, langue, jeton, session, code, activationExpire));
+        return Resultat<CompteCree>.Ok(reponse);
+    }
+
+    /// <summary>
+    /// Création demandée pour un numéro qui a déjà un compte : la réponse est identique à une vraie création (même statut, même forme, jeton et
+    /// code d'activation aléatoires qui ne correspondent à rien), pour qu'un tiers ne puisse pas savoir si un numéro utilise le service. Le
+    /// travail est le même (chiffrement, hachage, écritures annulées) pour un délai comparable. Aucun compte créé, aucun écrasement : le compte
+    /// existant n'est pas touché. À VÉRIFIER : le titulaire du numéro n'est pas prévenu (aucun SMS ni e-mail disponible).
+    /// </summary>
+    private async Task<Resultat<CompteCree>> ReponseNeutreAsync(string e164, byte[] empreinte, string prenom, string langue, CompteCree reponse, CancellationToken ct)
+    {
+        var fictif = Guid.NewGuid();
+        var maintenant = horloge.GetUtcNow();
+        try
+        {
+            await depot.EssaiCreationAnnuleeAsync(new NouveauCompte(fictif, coffre.Pseudonyme(fictif), coffre.Chiffrer(e164, fictif),
+                System.Security.Cryptography.RandomNumberGenerator.GetBytes(empreinte.Length), prenom, langue, Guid.NewGuid(), Guid.NewGuid(),
+                CoffreCles.HacherJeton(reponse.JetonSession), reponse.SessionExpireLe, CoffreCles.HacherJeton(reponse.CodeActivation),
+                reponse.ActivationExpireLe, options.Textes.VersionConditions, maintenant), ct);
+        }
+        catch (PostgresException e)
+        {
+            // Le test annulé ne doit jamais changer la réponse ; seul le type d'erreur est journalisé
+            journal.LogWarning("Essai de création annulé en erreur {Etat}", e.SqlState);
+        }
+        journal.LogInformation("Création demandée pour un numéro déjà utilisé : réponse neutre, aucun compte créé");
+        return Resultat<CompteCree>.Ok(reponse);
     }
 
     /// <summary>État de l'activation, pour l'écran d'attente du patient.</summary>
@@ -131,9 +161,13 @@ public sealed class ServiceComptes(DepotPatient depot, CoffreCles coffre, Option
             var compte = await depot.CompteParIdAsync(s.CompteId, ct);
             if (compte is not null && await depot.BlocageActifAsync(compte.TelephoneEmpreinte, maintenant, ct) is { } fin) bloque = Textes.HeureAlgerie(fin);
         }
+        // Réservations suspendues (script 004) : le compte reste ouvert ; la PWA n'offre plus l'envoi d'une ordonnance jusqu'à cette date
+        DateTimeOffset? suspendues = null;
+        if (s.Etat == EtatsCompte.Actif && await depot.CompteParIdAsync(s.CompteId, ct) is { } actif
+            && await depot.SuspensionReservationsActiveAsync(actif.TelephoneEmpreinte, maintenant, ct) is { } finSuspension) suspendues = Textes.HeureAlgerie(finSuspension);
         return new VueCompte(s.Prenom, s.Langue, s.Etat, bloque, consentements.Select(c => new ConsentementDonne(c.Type, c.Version, Textes.HeureAlgerie(c.DonneLe))).ToList(),
             messages, consentements.Any(c => c.Type == TypesConsentement.Avertissement && c.Version == options.Textes.VersionAvertissement),
-            consentements.Any(c => c.Type == TypesConsentement.Ordonnance && c.Version == options.Textes.VersionOrdonnance));
+            consentements.Any(c => c.Type == TypesConsentement.Ordonnance && c.Version == options.Textes.VersionOrdonnance), suspendues);
     }
 
     private async Task<IReadOnlyList<MessageRendu>> Messages(Guid compteId, string langue, CancellationToken ct) =>

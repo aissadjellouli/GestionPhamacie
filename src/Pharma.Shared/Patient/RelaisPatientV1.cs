@@ -36,6 +36,21 @@ public static class MotifsRelais
     public const string Incomplete = "incomplete";
     public const string Falsification = "falsification";
     public static readonly string[] Tous = [Illisible, PsychotropeSensible, Expiree, Incomplete, Falsification];
+
+    /// <summary>
+    /// Motif de fin d'un dossier dont la réservation n'a pas été retirée (annulée par le pharmacien ou échue) : motif de la VUE seulement, jamais un refus d'ordonnance
+    /// (donc absent de <see cref="Tous"/>) ; compté à part par le central (compteur des réservations non retirées).
+    /// </summary>
+    public const string NonRetiree = "non_retiree";
+}
+
+/// <summary>Suite du compteur des réservations non retirées, décidée par le central : rien, rappel à l'ordre, ou suspension des réservations.</summary>
+public static class SuitesNonRetireeV1
+{
+    public const string Aucune = "aucune";
+    public const string Rappel = "rappel";
+    public const string Suspension = "suspension";
+    public static readonly string[] Toutes = [Aucune, Rappel, Suspension];
 }
 
 /// <summary>États d'un dossier (plan § 4.2) : le central est maître, le service patient les recopie pour la PWA.</summary>
@@ -66,9 +81,10 @@ public static class EtatsDossierV1
         Reserve, ReservePartiel, Retire, Expire, Annule, RefuseIllisible, RefuseMotif, RefusePsychotrope, Signale, SansReponse,
     ];
 
-    /// <summary>États où le patient peut encore annuler (jamais une fois réservé : voir le plan, à confirmer).</summary>
+    /// <summary>États où le patient peut encore annuler. Décision du titulaire du 2026-12-05 : aussi après la réservation (réservée, réservée en partie) ;
+    /// le central annule alors les réservations encore actives et les officines remettent le stock en vente (script officine 215).</summary>
     public static bool Annulable(string etat) =>
-        etat is Recu or ChezChoix1 or ChezChoix2 or ChezChoix3 or JugeConforme or ComplementEnProposition or ComplementEnAttentePatient or ComplementEnConfirmation;
+        etat is Recu or ChezChoix1 or ChezChoix2 or ChezChoix3 or JugeConforme or ComplementEnProposition or ComplementEnAttentePatient or ComplementEnConfirmation or Reserve or ReservePartiel;
 
     /// <summary>États qui ferment le dossier (plus aucune action du patient).</summary>
     public static bool Termine(string etat) =>
@@ -164,6 +180,7 @@ public sealed record LotEvenementsV1(string Format, List<EvenementRelaisV1> Even
 [JsonDerivedType(typeof(EvenementActivationConfirmerV1), "activation_confirmer")]
 [JsonDerivedType(typeof(EvenementEffacementV1), "effacement")]
 [JsonDerivedType(typeof(EvenementRecoursReponseV1), "recours_reponse")]
+[JsonDerivedType(typeof(EvenementNonRetireeV1), "non_retiree")]
 public abstract record EvenementRelaisV1(Guid Id);
 
 /// <summary>Annuaire COMPLET des officines adhérentes : celles qui n'y figurent plus sont désactivées (jamais proposées, leurs dossiers en cours restent lisibles).</summary>
@@ -198,6 +215,12 @@ public sealed record EvenementEffacementV1(Guid Id, Guid OrdonnanceId, string Mo
 
 /// <summary>Réponse motivée de l'éditeur à un recours (affichée au patient ; un rétablissement s'applique par l'événement « retablissement »).</summary>
 public sealed record EvenementRecoursReponseV1(Guid Id, Guid RecoursId, bool Accepte, string Texte) : EvenementRelaisV1(Id);
+
+/// <summary>
+/// Réservation non retirée (annulée par le pharmacien ou échue), décidée et comptée au central (pseudonyme et date seulement). Suite : « aucune », « rappel » (rappel à
+/// l'ordre) ou « suspension » (réservations suspendues jusqu'à Fin ; le compte reste ouvert). Nombre : non retirées sur la période ; Restants : avant la suspension.
+/// </summary>
+public sealed record EvenementNonRetireeV1(Guid Id, string Pseudonyme, string Suite, int Nombre, int Restants, DateTimeOffset? Fin, DateTimeOffset SurvenuLe) : EvenementRelaisV1(Id);
 
 /// <summary>Réponse du lot : un résultat par événement, dans l'ordre. Statut « ok » ou « refuse » (Code stable) ; Donnees : seulement pour « activation_resume » et « activation_confirmer ».</summary>
 public sealed record ReponseEvenementsV1(string Format, List<ResultatEvenementV1> Resultats);

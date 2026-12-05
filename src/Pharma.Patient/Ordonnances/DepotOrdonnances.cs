@@ -67,6 +67,23 @@ public sealed class DepotOrdonnances(NpgsqlDataSource source)
         new(r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6),
             r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), r.GetString(9), r.GetString(10), r.GetBoolean(11));
 
+    /// <summary>
+    /// Lieux où au moins une officine adhérente reçoit les ordonnances (essai de bout en bout du 2026-12-05 : la liste venait du référentiel
+    /// de la vitrine, qui ne contient que les officines publiées dans l'annuaire). Données publiques seulement.
+    /// </summary>
+    public async Task<IReadOnlyList<LigneLieu>> LieuxAsync(CancellationToken ct)
+    {
+        await using var c = source.CreateCommand("""
+            SELECT DISTINCT wilaya_code, wilaya_nom, wilaya_nom_ar, commune_id, commune_nom, commune_nom_ar
+            FROM officine_adherente WHERE actif ORDER BY wilaya_code, commune_nom, commune_id
+            """);
+        await using var r = await c.ExecuteReaderAsync(ct);
+        var liste = new List<LigneLieu>();
+        while (await r.ReadAsync(ct))
+            liste.Add(new LigneLieu(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetInt32(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5)));
+        return liste;
+    }
+
     public async Task<IReadOnlyList<LigneOfficine>> OfficinesDeLaCommuneAsync(int communeId, int max, CancellationToken ct)
     {
         await using var c = source.CreateCommand($"SELECT {ColonnesOfficine} FROM officine_adherente WHERE actif AND commune_id = @c ORDER BY nom, id LIMIT @n");
@@ -95,6 +112,14 @@ public sealed class DepotOrdonnances(NpgsqlDataSource source)
         await using var c = Cmd("SELECT 1 FROM compte WHERE id = @id FOR UPDATE", tx);
         c.Parameters.Add(P("id", compteId));
         await c.ExecuteScalarAsync(ct);
+    }
+
+    /// <summary>Fin de la suspension des réservations en cours pour le numéro de ce compte (script 004) ; null si aucune. Lecture sous l'empreinte du numéro.</summary>
+    public async Task<DateTimeOffset?> ReservationsSuspenduesJusquAAsync(Guid compteId, DateTimeOffset maintenant, CancellationToken ct)
+    {
+        await using var c = Cmd("SELECT max(s.fin_le) FROM suspension_reservation s JOIN compte c ON c.telephone_hmac = s.telephone_hmac WHERE c.id = @id AND s.fin_le > @now", null);
+        c.Parameters.AddRange(new[] { P("id", compteId), T("now", maintenant) });
+        return await c.ExecuteScalarAsync(ct) is DateTime d ? new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)) : null;
     }
 
     /// <summary>Ordonnances non terminées du compte, et ordonnances envoyées depuis « depuis ».</summary>

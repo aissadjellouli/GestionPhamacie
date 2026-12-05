@@ -19,7 +19,7 @@ public static class AideOrdonnances
     /// <summary>Réglages d'essai : morceaux de 16 Kio (une enveloppe de 40 000 octets fait 3 morceaux).</summary>
     public static OptionsPatient Options(Action<OptionsPatient>? regler = null)
     {
-        var o = new OptionsPatient { Ouvert = true };
+        var o = new OptionsPatient { Ouvert = true, ExposeSansProxy = true };
         o.Ordonnances.TailleMorceauMaxOctets = Morceau;
         regler?.Invoke(o);
         return o;

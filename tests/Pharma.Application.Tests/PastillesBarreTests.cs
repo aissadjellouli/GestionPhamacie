@@ -112,13 +112,13 @@ public class PastillesBarreTests
         var a = Calculer(poste: poste, liaisons: liaisons, compteurs: Compteurs(ventes: 3, journaux: true), deconnexion: 200, imprimante: "x");
         Assert.Equal(PastillesBarre.AnomaliesVisiblesMax, a.Visibles.Count);
         Assert.Equal(["Imprimante tickets : échec", "Central : en retard (23 h 53)", "Sauvegarde : disque absent", "Journaux : anomalie"], Libelles(a.Visibles));
-        Assert.Equal(["Déconnexion dans 4 min", "2e serveur : en retard (23 h 53)", "Caisse depuis le 20/11 à 08:00", "3 ventes en attente"], Libelles(a.ATraiter));
+        Assert.Equal(["Déconnexion dans 4 min", "2e serveur : en retard (23 h 53)", "Caisse du 20/11", "3 ventes en attente"], Libelles(a.ATraiter));
         Assert.Equal("attention", a.NiveauGroupe);   // une anomalie rangée dans la liste reste signalée par le bouton
 
         // Que des anomalies (aucune grise) : regroupées aussi au-delà de 4 ; jusqu'à 4, toutes visibles sans liste
         a = Calculer(poste: poste, liaisons: liaisons, compteurs: Compteurs(journaux: true), imprimante: "x");
         Assert.Equal(4, a.Visibles.Count);
-        Assert.Equal(["2e serveur : en retard (23 h 53)", "Caisse depuis le 20/11 à 08:00"], Libelles(a.ATraiter));
+        Assert.Equal(["2e serveur : en retard (23 h 53)", "Caisse du 20/11"], Libelles(a.ATraiter));
         a = Calculer(poste: PosteOk(), liaisons: liaisons, compteurs: Compteurs(journaux: true), imprimante: "x");
         Assert.Equal(4, a.Visibles.Count);
         Assert.False(a.Regroupe);
@@ -131,7 +131,7 @@ public class PastillesBarreTests
     public void Caisse_d_un_autre_jour_orange_et_regroupe_les_grises()
     {
         var a = Calculer(Droits("caisse.vendre"), PosteOk(Maintenant.AddDays(-1).Date.AddHours(8)), compteurs: Compteurs(ventes: 2));
-        Assert.Equal(("Caisse depuis le 20/11 à 08:00", "attention"), (a.Visibles[0].Libelle, a.Visibles[0].Niveau));
+        Assert.Equal(("Caisse du 20/11", "attention"), (a.Visibles[0].Libelle, a.Visibles[0].Niveau));
         Assert.Equal(["2 ventes en attente"], Libelles(a.ATraiter));
     }
 

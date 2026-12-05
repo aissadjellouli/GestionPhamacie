@@ -28,7 +28,8 @@
                 <span class="detail">Prénom</span> <strong>@lue.Prenom</strong>
                 <span class="detail">Téléphone se terminant par</span> <strong class="qarib-quatre">… @lue.QuatreDerniers</strong>
             </p>
-            <p class="detail" style="margin: 0">Le patient doit être devant vous et dire son prénom et les 4 derniers chiffres de son numéro. Refusez si cela ne correspond pas.</p>
+            @* Mis en avant (demande du titulaire, essai du 2026-12-05) : c'est la seule vérification d'identité du compte *@
+<p class="bandeau-attention" role="note" style="margin: 0"><strong>Le patient doit être devant vous</strong> et dire son prénom et les 4 derniers chiffres de son numéro. <strong>Refusez si cela ne correspond pas.</strong></p>
             <div class="filtres">
                 <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => DeciderAsync(true)">Confirmer : activer le compte</button>
                 <button type="button" class="btn btn-danger" disabled="@enCours" @onclick="() => DeciderAsync(false)">Refuser</button>

@@ -42,7 +42,7 @@ public sealed class ServeurEssai : IAsyncDisposable
 
     public static async Task<ServeurEssai> DemarrerAsync(FixtureBase fixture, Action<OptionsPatient>? regler = null)
     {
-        var o = new OptionsPatient { Ouvert = true };
+        var o = new OptionsPatient { Ouvert = true, ExposeSansProxy = true };   // essais : environnement Production, adresse locale, sans proxy
         o.Public.Port = 0;
         regler?.Invoke(o);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production", ContentRootPath = AppContext.BaseDirectory });
@@ -207,13 +207,19 @@ public class ApiPatientTests(FixtureBase fixture)
     }
 
     [FactBase]
-    public async Task Doublon_409_numero_bloque_423_avec_message_neutre_et_date()
+    public async Task Doublon_reponse_neutre_201_numero_bloque_423_avec_message_neutre_et_date()
     {
         await using var s = await ServeurEssai.DemarrerAsync(fixture);
         var (cookie, corps, tel) = await s.CreerAsync();
         var doublon = await s.Client.SendAsync(s.Requete(HttpMethod.Post, "/comptes", ServeurEssai.Creation(tel)));
-        Assert.Equal(HttpStatusCode.Conflict, doublon.StatusCode);
-        Assert.Equal("compte_existant", (await Json(doublon)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Created, doublon.StatusCode);
+        var neutre = await Json(doublon);
+        // Même forme que la vraie création, mais ni le code d'activation ni la session ne sont ceux du compte existant
+        Assert.Equal(corps.EnumerateObject().Select(p => p.Name).Order(), neutre.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(corps.GetProperty("activation").GetProperty("code").GetString()!.Length, neutre.GetProperty("activation").GetProperty("code").GetString()!.Length);
+        Assert.NotEqual(corps.GetProperty("activation").GetProperty("code").GetString(), neutre.GetProperty("activation").GetProperty("code").GetString());
+        Assert.Equal("a_activer", neutre.GetProperty("compte").GetProperty("etat").GetString());
+        Assert.False(neutre.TryGetProperty("code", out _));
 
         var service = s.App.Services.GetRequiredService<ServiceComptes>();
         await service.ActiverAsync(corps.GetProperty("activation").GetProperty("code").GetString(), null, default);
@@ -383,7 +389,7 @@ public class ApiPatientTests(FixtureBase fixture)
         await using var s = await ServeurEssai.DemarrerAsync(fixture, o => { o.Limites.CreationsParNumeroParHeure = 2; o.Limites.CreationsParHeure = 100; });
         var tel = Contexte.NumeroUnique();
         Assert.Equal(HttpStatusCode.Created, (await s.Client.SendAsync(s.Requete(HttpMethod.Post, "/comptes", ServeurEssai.Creation(tel)))).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await s.Client.SendAsync(s.Requete(HttpMethod.Post, "/comptes", ServeurEssai.Creation(tel)))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await s.Client.SendAsync(s.Requete(HttpMethod.Post, "/comptes", ServeurEssai.Creation(tel)))).StatusCode);   // doublon : réponse neutre, comptée dans la limite du numéro
         Assert.Equal((HttpStatusCode)429, (await s.Client.SendAsync(s.Requete(HttpMethod.Post, "/comptes", ServeurEssai.Creation(tel)))).StatusCode);
         // Un autre numéro n'est pas touché
         Assert.Equal(HttpStatusCode.Created, (await s.Client.SendAsync(s.Requete(HttpMethod.Post, "/comptes", ServeurEssai.Creation(Contexte.NumeroUnique())))).StatusCode);
@@ -399,7 +405,7 @@ public class ApiPatientTests(FixtureBase fixture)
         await s.App.Services.GetRequiredService<ServiceComptes>().ActiverAsync(code, null, default);
         await s.Client.SendAsync(s.Requete(HttpMethod.Get, "/moi", cookie: cookie));
         await s.Client.SendAsync(s.Requete(HttpMethod.Get, "/moi/donnees", cookie: cookie));
-        await s.Client.SendAsync(s.Requete(HttpMethod.Post, "/comptes", ServeurEssai.Creation(tel, "Prenomsecret")));   // 409
+        await s.Client.SendAsync(s.Requete(HttpMethod.Post, "/comptes", ServeurEssai.Creation(tel, "Prenomsecret")));   // doublon : réponse neutre
         await s.Client.SendAsync(s.Requete(HttpMethod.Post, "/comptes", ServeurEssai.Creation("pas un numéro", "Prenomsecret")));
         await s.Client.SendAsync(s.Requete(HttpMethod.Get, "/moi", cookie: "jeton-inconnu"));
         await s.Client.SendAsync(s.Requete(HttpMethod.Delete, "/moi", cookie: cookie));

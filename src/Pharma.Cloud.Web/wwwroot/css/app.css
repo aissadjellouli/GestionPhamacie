@@ -1086,3 +1086,6 @@ textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; 
 .patients-delais { row-gap: 6px; }
 .patients-delais > .champ { gap: 2px; }
 .patients-delais .champ input { height: 36px; padding-top: 4px; padding-bottom: 4px; }
+.patients-motifs { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: none; min-width: 0; }
+.patients-motifs > legend { padding: 0; margin-bottom: 6px; font-size: 14px; color: var(--texte-2); }
+.patients-motifs .case { align-items: flex-start; }

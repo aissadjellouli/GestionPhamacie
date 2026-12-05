@@ -355,7 +355,10 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
         switch (l.Type)
         {
             case "message":
-                if (!l.Charge.TryGetProperty("code", out var c) || c.GetString() is not { } code || !code.StartsWith("refus_", StringComparison.Ordinal)) return null;
+                if (!l.Charge.TryGetProperty("code", out var c) || c.GetString() is not { } code) return null;
+                // Réservation non retirée (script central 096) : le central décide (rappel, suspension), le service affiche et garde la suspension
+                if (code == "non_retiree") return EvenementNonRetiree(l);
+                if (!code.StartsWith("refus_", StringComparison.Ordinal)) return null;
                 var motif = code["refus_".Length..];
                 return MotifsRelais.Tous.Contains(motif) ? new EvenementRefusV1(GuidDepuis(l.Id, 'R'), l.Pseudonyme, motif, l.CreeLe) : null;
             case "sanction":
@@ -371,6 +374,16 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
             default:
                 return null;
         }
+    }
+
+    private static EvenementRelaisV1? EvenementNonRetiree(LigneRelais l)
+    {
+        var suite = l.Charge.TryGetProperty("suite", out var s) ? s.GetString() : null;
+        if (!SuitesNonRetireeV1.Toutes.Contains(suite ?? "") || !l.Charge.TryGetProperty("nombre", out var n) || !n.TryGetInt32(out var nombre) || nombre < 1
+            || !l.Charge.TryGetProperty("restants", out var r) || !r.TryGetInt32(out var restants) || restants < 0) return null;
+        DateTimeOffset? fin = l.Charge.TryGetProperty("fin", out var f) && f.ValueKind == JsonValueKind.String && f.TryGetDateTimeOffset(out var d) ? d : null;
+        if (suite == SuitesNonRetireeV1.Suspension && fin is null) return null;
+        return new EvenementNonRetireeV1(GuidDepuis(l.Id, 'N'), l.Pseudonyme!, suite!, nombre, restants, fin, l.CreeLe);
     }
 
     // ================================================================================================================

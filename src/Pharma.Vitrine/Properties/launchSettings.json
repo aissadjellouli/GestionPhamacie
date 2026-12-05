@@ -24,8 +24,7 @@
         "Vitrine__Limites__ReferentielParHeure": "5000",
         "Vitrine__Limites__ParMinute": "5000",
         "Vitrine__Limites__ParJour": "50000",
-        "Vitrine__Limites__GlobalParMinute": "50000",
-        "Journaux__Dossier": "C:\\MesAtlassian\\demo-tracodex\\outils\\vitrine-p1\\journaux"
+        "Vitrine__Limites__GlobalParMinute": "50000"
       }
     },
     "Vitrine (dev réelle)": {
@@ -42,8 +41,7 @@
         "Vitrine__ClesPubliques__0__Cle": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE1zliCEgtYHbzMNTjV1IZQ66N/AobRNHK/LwOSs+eu75SOqlMG7J8bcSNHiunOq/Vh0u4J6GO0hPJFgR/zbb9Jw==",
         "Vitrine__ClesPubliques__0__Role": "principale",
         "Vitrine__Ingestion__EmpreintesClients__0": "aa60c25b9b25188cca4a09b893fcde26ec08a69e56cf98da59d93bf0682494e2",
-        "Vitrine__Ingestion__CertificatServeur": "C:\\MesAtlassian\\demo-tracodex\\outils\\qarib-dev\\ingestion-localhost.pfx",
-        "Journaux__Dossier": "C:\\MesAtlassian\\demo-tracodex\\outils\\qarib-dev\\journaux"
+        "Vitrine__Ingestion__CertificatServeur": "C:\\MesAtlassian\\demo-tracodex\\outils\\qarib-dev\\ingestion-localhost.pfx"
       }
     }
   }

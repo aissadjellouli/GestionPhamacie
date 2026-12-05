@@ -171,6 +171,60 @@ public sealed class ImprimanteTickets(ReglagesPoste reglages)
         return file;
     }
 
+    /// <summary>
+    /// Ticket de préparation Tracodex Qarib (glissé dans le sachet) sur l'imprimante de tickets du poste, avec les mêmes règles que le ticket de caisse (imprimante déclarée
+    /// ou par défaut, refus d'une imprimante « fichier » non choisie). Contenu : voir <see cref="TicketPreparationQarib"/> (aucune autre donnée de santé). Renvoie un message
+    /// d'erreur lisible, ou null si l'impression est partie ; l'état de la barre d'état n'est pas touché (ce n'est pas un ticket de caisse).
+    /// </summary>
+    public Task<string?> ImprimerPreparationAsync(TicketPreparationQarib ticket) =>
+        Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            try
+            {
+                var file = TrouverFile(out var erreur);
+                if (file is null) return erreur;
+                var dialogue = new PrintDialog { PrintQueue = file };
+                dialogue.PrintDocument(((IDocumentPaginatorSource)ConstruirePreparation(ticket)).DocumentPaginator, $"Qarib {ticket.Dossier}");
+                return (string?)null;
+            }
+            catch (PrintQueueException e) { return $"Impression impossible ({e.Message}) : vérifiez que l’imprimante est allumée et branchée."; }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { return $"Impression impossible : {e.Message}"; }
+        }).Task;
+
+    private FlowDocument ConstruirePreparation(TicketPreparationQarib t)
+    {
+        var largeur = LargeurMm * 96 / 25.4;
+        var doc = new FlowDocument
+        {
+            PageWidth = largeur, ColumnWidth = largeur, PagePadding = new Thickness(6, 4, 6, 4),
+            FontFamily = new FontFamily("Arial"), FontSize = LargeurMm < 70 ? 9 : 10.5
+        };
+        void P(string texte, bool gras = false, TextAlignment alignement = TextAlignment.Left, double? taille = null)
+        {
+            var p = new Paragraph(new Run(texte)) { Margin = new Thickness(0, 0, 0, 1), TextAlignment = alignement };
+            if (gras) p.FontWeight = FontWeights.Bold;
+            if (taille is { } s) p.FontSize = s;
+            doc.Blocks.Add(p);
+        }
+        void Separateur() => doc.Blocks.Add(new Paragraph(new Run(new string('-', LargeurMm < 70 ? 32 : 44))) { Margin = new Thickness(0, 2, 0, 2), TextAlignment = TextAlignment.Center });
+        P(TicketPreparationQarib.Titre, gras: true, TextAlignment.Center, doc.FontSize + 2);
+        P(t.Officine, alignement: TextAlignment.Center);
+        Separateur();
+        P(t.Prenom is { Length: > 0 } prenom ? $"Patient : {prenom}" : "Patient", gras: true);
+        P($"Dossier n° {t.Dossier}");
+        P(t.CodeMasque, gras: true);
+        Separateur();
+        foreach (var l in t.Lignes)
+        {
+            P(l.Produit, gras: true);
+            P($"  {l.Quantite} × {TicketPreparationQarib.Da(l.Prix)} = {TicketPreparationQarib.Da(l.Montant)}");
+        }
+        Separateur();
+        P($"Total annoncé : {TicketPreparationQarib.Da(t.Total)}", gras: true);
+        P(t.Limite, gras: true);
+        return doc;
+    }
+
     private FlowDocument Construire(TicketDto t, decimal? rendu)
     {
         var largeur = LargeurMm * 96 / 25.4;

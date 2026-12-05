@@ -343,6 +343,7 @@ public static class Libelles
         "annulations_excessives" => "Annulations au-delà du seuil",
         "catalogue_maj_volet_chifa" => "Catalogue mis à jour d’après un volet Chifa",
         "ecart_prix_chifa" => "Écart de prix avec Chifa (volet)",
+        "retrait_qarib_prix" => "Retrait Qarib : prix annoncé à la caisse",
         "code_chifa_associe" => "Code Chifa associé à un produit",
         "reprise_doublon_patient" => "Doublon de patient traité (reprise de données)",
         "reprise_annulation" => "Reprise de données annulée",
@@ -533,6 +534,7 @@ public static class Libelles
                 "ecart_prix_chifa" => $"Ticket {T("ticket")}" + (T("volet") is "—" ? "" : $" · volet n° {T("volet")}") + LignesEcartChifa(d)
                                       + (N("ecart_patient") != 0 ? $" · écart pour le patient {Dinars(N("ecart_patient"), 2)}" : "")
                                       + (T("valideur") is "—" ? "" : $" · autorisé par {T("valideur")}"),
+                "retrait_qarib_prix" => $"Ticket {T("ticket")} · réduction totale {Dinars(N("reduction_totale"), 2)}",
                 "reglement_credit" => $"{Dinars(N("montant"), 2)} en {T("mode")} · reçu n° {T("recu")} · reste dû {Dinars(N("reste_du"), 2)}" + VentesReglees(d),
                 // Recette 2026-11-15 (7e passage, D5) : plus de codes bruts (charge_patient, assure_different, entree…) ni de rubriques vides
                 "regularisation_part_organisme" => $"Ticket {T("ticket")} · volet n° {T("volet")} · {SortRegularisation(T("sort"))} · écart {Dinars(N("ecart"), 2)}"

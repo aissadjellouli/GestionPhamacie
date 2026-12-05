@@ -156,7 +156,12 @@ public class CasQaribTests
             Journal.Add(j.Action + ":" + string.Join(",", j.Details.Select(d => d.Key + "=" + d.Value)));
             return Task.FromResult(true);
         }
-        public Task<bool> EffacerAsync(string dossierId, CancellationToken ct = default) => Task.FromResult(false);
+        public Task<bool> EffacerAsync(string dossierId, CancellationToken ct = default)
+        {
+            if (!Lignes.TryGetValue(dossierId, out var l) || l.Enveloppe is null) return Task.FromResult(false);
+            (l.Enveloppe, l.Etat) = (null, RegleQarib.EtatEffacee);
+            return Task.FromResult(true);
+        }
         public Task<int> PurgerAsync(DateTime maintenant, CancellationToken ct = default)
         {
             var n = 0;
@@ -242,6 +247,22 @@ public class CasQaribTests
             long employeId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<ActivationLueCentrale> LireActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<ResultatActivationCentral> ConfirmerActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default) => throw new NotSupportedException();
+        // Retrait par code : testé dans RetraitQaribTests ; ordres et accusés d'effacement : ici
+        public Task<RetraitOuvertCentral> OuvrirRetraitAsync(string adresse, string code, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<string> ConsommerRetraitAsync(string adresse, string reservationId, string reference, long employeId, CancellationToken ct = default) => throw new NotSupportedException();
+        public List<string> Ordres { get; } = [];
+        public List<string> AccusesEffacement { get; } = [];
+        public Task<IReadOnlyList<string>> OrdresEffacementAsync(string adresse, CancellationToken ct = default)
+        {
+            Verifier();
+            return Task.FromResult<IReadOnlyList<string>>(Ordres.ToList());
+        }
+        public Task<string> AccuserEffacementAsync(string adresse, string dossierId, CancellationToken ct = default)
+        {
+            Verifier();
+            AccusesEffacement.Add(dossierId);
+            return Task.FromResult("ok");
+        }
     }
 
     private sealed class Classes : IClasseProduitsQarib
@@ -553,6 +574,86 @@ public class CasQaribTests
         var j = Assert.Single(m.Central.Jugements);
         Assert.Equal((RegleQarib.NonConforme, RegleQarib.MotifPsychotrope), (j.Jugement, j.Motif));
         Assert.Equal(Titulaire, j.EmployeId);
+    }
+
+    // ---- Accusé d'effacement (lot E3) : l'officine efface, le central le sait ----
+
+    [Fact]
+    public async Task Le_refus_psychotrope_envoie_l_accuse_d_effacement_quand_le_central_repond()
+    {
+        var m = new Monde();
+        await m.RecevoirEtPrendreAsync();
+        await m.Juger().ExecuterAsync("D-001", false, RegleQarib.MotifPsychotrope, null, true, Titulaire);
+        Assert.Equal(["D-001"], m.Central.AccusesEffacement);
+    }
+
+    [Fact]
+    public async Task Un_refus_ordinaire_et_un_signalement_envoient_aussi_l_accuse_apres_l_effacement()
+    {
+        var m = new Monde();
+        await m.RecevoirEtPrendreAsync("D-001");
+        await m.Juger().ExecuterAsync("D-001", false, RegleQarib.MotifExpiree, null, false, Titulaire);
+        await m.RecevoirEtPrendreAsync("D-002");
+        await m.Signaler().ExecuterAsync("D-002", "trafic", null, Titulaire);
+        Assert.Equal(["D-001", "D-002"], m.Central.AccusesEffacement);
+    }
+
+    [Fact]
+    public async Task Central_injoignable_au_refus_psychotrope_la_photo_est_effacee_et_l_accuse_part_a_la_releve_suivante()
+    {
+        var m = new Monde();
+        await m.RecevoirEtPrendreAsync();
+        m.Central.Panne = new HttpRequestException("réseau coupé");
+        await m.Juger().ExecuterAsync("D-001", false, RegleQarib.MotifPsychotrope, null, true, Titulaire);
+        Assert.Empty(m.Central.AccusesEffacement);
+        Assert.Null(m.Depot.Lignes["D-001"].Enveloppe);
+
+        // Le central rend l'ordre d'effacement tant qu'il n'est pas accusé : c'est la file de rattrapage
+        m.Central.Panne = null;
+        m.Central.Ordres.Add("D-001");
+        var r = await m.Releve().ExecuterAsync();
+        Assert.Equal((1, (string?)null), (r.Effacees, r.Arret));
+        Assert.Equal(["D-001"], m.Central.AccusesEffacement);
+    }
+
+    [Fact]
+    public async Task Un_ordre_d_effacement_du_central_efface_la_photo_locale_puis_accuse()
+    {
+        var m = new Monde();
+        await m.RecevoirEtPrendreAsync();
+        Assert.NotNull(m.Depot.Lignes["D-001"].Enveloppe);
+        m.Central.Ordres.AddRange(["D-001", "D-inconnu", "pas un id;"]);
+        var r = await m.Releve().ExecuterAsync();
+        Assert.Equal(2, r.Effacees);   // l'identifiant mal formé est ignoré
+        var l = m.Depot.Lignes["D-001"];
+        Assert.Null(l.Enveloppe);
+        Assert.Equal(RegleQarib.EtatEffacee, l.Etat);
+        Assert.Equal(["D-001", "D-inconnu"], m.Central.AccusesEffacement);   // dossier inconnu ici : accusé quand même (rien à effacer, ordre à solder)
+        Assert.Contains(SortesSignal.QaribFile, m.Signaux.Envoyes);
+    }
+
+    [Fact]
+    public async Task Central_injoignable_pendant_les_ordres_d_effacement_la_releve_s_arrete_sans_rien_perdre()
+    {
+        var m = new Monde();
+        m.Annoncer();
+        m.Central.Ordres.Add("D-001");
+        m.Central.Panne = new HttpRequestException("réseau");
+        var r = await m.Releve().ExecuterAsync();
+        Assert.Equal((0, 0, CentralVitrine.Injoignable, 0), (r.Recues, r.Refusees, r.Arret, r.Effacees));
+        Assert.Empty(m.Central.AccusesEffacement);
+        Assert.Empty(m.Depot.Lignes);   // rien de rangé non plus : tout reprendra à la relève suivante
+    }
+
+    [Fact]
+    public async Task Les_ordres_d_effacement_sont_traites_meme_sans_nouvelle_demande()
+    {
+        var m = new Monde();
+        await m.RecevoirEtPrendreAsync();
+        m.Central.Annoncees.Clear();
+        m.Central.Ordres.Add("D-001");
+        var r = await m.Releve().ExecuterAsync();
+        Assert.Equal((0, 1), (r.Recues, r.Effacees));
     }
 
     [Fact]

@@ -37,7 +37,7 @@ public sealed class CleSignatureRelais : IDisposable
     public static string Chemin(string dossierCles) => Path.Combine(dossierCles, Fichier);
 
     public static string Dossier(string? reglage, string dossierCentral) =>
-        string.IsNullOrWhiteSpace(reglage) ? Path.Combine(dossierCentral, OptionsRelaisPatient.DossierClesParDefaut) : reglage;
+        string.IsNullOrWhiteSpace(reglage) ? Path.Combine(dossierCentral, OptionsRelaisPatient.DossierClesParDefaut) : Environment.ExpandEnvironmentVariables(reglage);
 
     /// <summary>Charge la clé ; null si le fichier n'existe pas encore. Un fichier illisible (mauvais mot de passe, clé autre que P-256) lève une exception.</summary>
     public static CleSignatureRelais? Charger(string dossierCles, string motDePasse)

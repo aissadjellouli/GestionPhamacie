@@ -114,7 +114,23 @@ public interface IClientQaribCentral
     Task<ActivationLueCentrale> LireActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default);
     /// <summary>Événement relais « activation_confirmer » (Q2).</summary>
     Task<ResultatActivationCentral> ConfirmerActivationAsync(string adresse, string jeton, long employeId, CancellationToken ct = default);
+
+    // ---- Retrait par code à la caisse et accusé d'effacement (lot E3, routes /api/v1/patients/retrait/* et /dossiers/{id}/effacement du lot C5) ----
+    /// <summary>cloud_poste_patient_retrait_ouvrir : ouvre la réservation par son code. Le code n'est jamais journalisé ni gardé.</summary>
+    Task<RetraitOuvertCentral> OuvrirRetraitAsync(string adresse, string code, CancellationToken ct = default);
+    /// <summary>cloud_poste_patient_retrait_consommer (idempotent sur la référence) : statut ok, deja, inconnu, expiree, annulee ou format.</summary>
+    Task<string> ConsommerRetraitAsync(string adresse, string reservationId, string reference, long employeId, CancellationToken ct = default);
+    /// <summary>Ordres d'effacement du central non encore accusés (éléments « effacement » de la file de l'officine) : identifiants de dossiers.</summary>
+    Task<IReadOnlyList<string>> OrdresEffacementAsync(string adresse, CancellationToken ct = default);
+    /// <summary>cloud_poste_patient_effacement_accuser : la photo de ce dossier est effacée ici. Statut ok, deja ou inconnu (aucun ordre au central : rien à faire).</summary>
+    Task<string> AccuserEffacementAsync(string adresse, string dossierId, CancellationToken ct = default);
 }
+
+/// <summary>Ligne mise de côté lue au central : produit du catalogue de l'officine, quantité, prix annoncé au patient.</summary>
+public sealed record LigneRetraitCentrale(int Ligne, long ProduitId, int Quantite, decimal Prix);
+
+/// <summary>Réponse du central à l'ouverture d'un retrait : Statut (ok, format, inconnu, autre_officine, deja_retiree, expiree, annulee, limite) ; sans donnée du patient hors le prénom.</summary>
+public sealed record RetraitOuvertCentral(string Statut, string? ReservationId, string? Role, string? Prenom, DateTime? ExpireLeUtc, IReadOnlyList<LigneRetraitCentrale> Lignes);
 
 /// <summary>Classement d'un produit du catalogue : classe réglementaire et produit sensible (colonnes <c>produit.classe</c> et <c>produit.sensible</c>).</summary>
 public sealed record ClasseProduitQarib(long Id, string Nom, string Classe, bool Sensible);

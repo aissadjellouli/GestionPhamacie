@@ -49,8 +49,11 @@ public sealed record SortiePg(int Code, IReadOnlyList<string> Valeurs, IReadOnly
 /// </summary>
 public sealed class OutilsPostgres(ContexteOutil contexte)
 {
-    /// <summary>Numéros de database\migration\officine jamais attribués (docs/base-de-donnees.md, « Numérotation »).</summary>
-    public static readonly int[] NumerosNonAttribues = [113, 119];
+    /// <summary>
+    /// Numéros de database\migration\officine jamais attribués (113, 119) ou RÉSERVÉS à un lot futur (213 : promotions Tracodex Qarib) (docs/base-de-donnees.md, « Numérotation »).
+    /// Le lot qui crée le script 213 retire ce numéro de la liste (ici, outils_mep.ps1 et RevueBaseScriptsTests).
+    /// </summary>
+    public static readonly int[] NumerosNonAttribues = [113, 119, 213];
 
     private readonly Dictionary<string, string> _motsDePasse = new(StringComparer.Ordinal);
     private bool _simulation;

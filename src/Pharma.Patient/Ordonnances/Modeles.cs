@@ -48,6 +48,13 @@ public sealed record WilayaDto(string Code, string Nom, string? NomAr);
 /// <summary>Officine telle que la PWA l'affiche : wilaya toujours avec son code ET son nom.</summary>
 public sealed record OfficineDto(string Id, string Nom, string Adresse, CommuneDto Commune, WilayaDto Wilaya);
 
+/// <summary>Commune (et sa wilaya) où au moins une officine adhérente reçoit les ordonnances (GET /lieux, 2026-12-05).</summary>
+public sealed record LigneLieu(string WilayaCode, string WilayaNom, string? WilayaNomAr, int CommuneId, string CommuneNom, string? CommuneNomAr);
+
+/// <summary>Réponse de GET /lieux : wilayas (code ET nom) et communes, sans donnée personnelle.</summary>
+public sealed record LieuxDto(IReadOnlyList<WilayaDto> Wilayas, IReadOnlyList<LieuCommuneDto> Communes);
+public sealed record LieuCommuneDto(int Id, string Nom, string? NomAr, string Wilaya);
+
 public sealed record OfficineListeDto(string Id, string Nom, string Adresse, CommuneDto Commune, WilayaDto Wilaya, string ClePublique);
 
 public sealed record ChoixDto(int Ordre, OfficineDto Officine);
@@ -58,7 +65,7 @@ public sealed record ReservationDto(OfficineDto Officine, int Rang, string Code,
 
 public sealed record PropositionDto(OfficineDto Officine, bool HorsWilaya, DateTimeOffset ExpireLe, string Origine, bool Repondue);
 
-public sealed record ResumeOrdonnanceDto(Guid Id, DateTimeOffset CreeLe, string Etat, int? ChoixCourant, OfficineDto? OfficineCourante);
+public sealed record ResumeOrdonnanceDto(Guid Id, DateTimeOffset CreeLe, string Etat, int? ChoixCourant, OfficineDto? OfficineCourante, string? Motif = null);
 
 public sealed record DetailOrdonnanceDto(Guid Id, DateTimeOffset CreeLe, string Etat, int? ChoixCourant, string? Motif, int? NbPages, int RenvoisRestants, Guid? RenvoiDe,
     IReadOnlyList<ChoixDto> Choix, IReadOnlyList<ReservationDto> Reservations, IReadOnlyList<ManquantVueV1> Manquants, PropositionDto? Proposition,

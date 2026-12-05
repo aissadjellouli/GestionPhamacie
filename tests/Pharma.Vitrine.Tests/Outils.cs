@@ -101,7 +101,7 @@ public sealed class Cles : IDisposable
             san.AddDnsName("localhost");
             demande.CertificateExtensions.Add(san.Build());
         }
-        using var temp = demande.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(2));
+        using var temp = demande.CreateSelfSigned(new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero), DateTimeOffset.UtcNow.AddYears(1));   // couvre l'horloge fixe des tests (2026-12-01) quel que soit le jour du lancement
         return X509CertificateLoader.LoadPkcs12(temp.Export(X509ContentType.Pfx), null);
     }
 

@@ -27,12 +27,15 @@ public static class RegleComplementQarib
 
     public static readonly IReadOnlyList<string> MotifsRefusComplement = ["rupture", "ferme", "autre"];
 
-    /// <summary>Jeton lu dans le QR « QARIB-ACT:&lt;22 caractères base64url&gt; » (contrat Q2) ; null si la forme n'est pas exacte.</summary>
+    /// <summary>
+    /// Jeton lu dans le QR « QARIB-ACT:&lt;22 caractères base64url&gt; » (contrat Q2), ou TAPÉ au comptoir sans lecteur de QR : le code seul,
+    /// tel qu'affiché par Qarib en groupes de 4 (espaces ignorés, 2026-12-05). Null si la forme n'est pas exacte.
+    /// </summary>
     public static string? JetonDuQr(string? qr)
     {
-        var t = qr?.Trim();
-        if (t is null || !t.StartsWith(PrefixeQr, StringComparison.Ordinal)) return null;
-        var jeton = t[PrefixeQr.Length..];
+        if (qr is null) return null;
+        var t = string.Concat(qr.Where(c => !char.IsWhiteSpace(c)));
+        var jeton = t.StartsWith(PrefixeQr, StringComparison.Ordinal) ? t[PrefixeQr.Length..] : t;
         return jeton.Length == LongueurJetonQr && jeton.All(c => c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '-') ? jeton : null;
     }
 
@@ -57,7 +60,7 @@ public sealed record PropositionCentrale(IReadOnlyList<OfficineProposableCentral
 public sealed record ResultatProposerCentral(string Statut, string? EtatComplement, string? AccordRequis);
 
 /// <summary>Un complément à confirmer (type « complement » de <c>cloud_poste_patient_file</c> + <c>cloud_poste_patient_complement_detail</c>) : prénom, jamais la photo.</summary>
-public sealed record ComplementCentral(long ComplementId, string Prenom, string Etat, DateTime RecuLeUtc, DateTime? EcheanceUtc, IReadOnlyList<LigneComplementCentrale> Lignes);
+public sealed record ComplementCentral(long ComplementId, string Prenom, string Etat, DateTime RecuLeUtc, DateTime? EcheanceUtc, IReadOnlyList<LigneComplementCentrale> Lignes, string? DossierId = null);
 
 /// <summary>Ligne mise de côté (tableau [{ligne, produit_id, prix}] de <c>cloud_poste_patient_complement_repondre</c>).</summary>
 public sealed record LigneReponseCentrale(int Ligne, long ProduitId, decimal Prix);
@@ -92,7 +95,7 @@ public sealed record ResultatProposerQarib(string Statut, string? EtatComplement
 /// <summary>Ligne d'un complément rendue au poste : produit local retrouvé (null si la clé ne correspond à aucun produit) et prix public local (préremplissage).</summary>
 public sealed record LigneComplementLocale(int Ligne, string Libelle, int Quantite, long? ProduitId, decimal? Prix);
 
-public sealed record ComplementLocal(long ComplementId, string Prenom, string Etat, DateTime RecuLeUtc, DateTime? EcheanceUtc, IReadOnlyList<LigneComplementLocale> Lignes);
+public sealed record ComplementLocal(long ComplementId, string Prenom, string Etat, DateTime RecuLeUtc, DateTime? EcheanceUtc, IReadOnlyList<LigneComplementLocale> Lignes, string? DossierId = null);
 
 public sealed record ResultatComplementsQarib(Page<ComplementLocal>? Page, string? Indisponible);
 
@@ -253,7 +256,7 @@ public sealed class ListerComplementsQarib(IEnvoiSyncDepot sync, ICertificatSync
         if (cles.Count > 0) foreach (var p in await produits.LireAsync(cles, ct)) trouves.TryAdd(p.Cle, p);
         var lignes = visibles.Select(c => new ComplementLocal(c.ComplementId, c.Prenom, c.Etat, c.RecuLeUtc, c.EcheanceUtc, c.Lignes.Select(l =>
             new LigneComplementLocale(l.Ligne, l.Libelle, l.Quantite, l.Cle is not null && trouves.TryGetValue(l.Cle, out var p) ? p.ProduitId : null,
-                l.Cle is not null && trouves.TryGetValue(l.Cle, out var q) ? q.Prix : null)).ToList())).ToList();
+                l.Cle is not null && trouves.TryGetValue(l.Cle, out var q) ? q.Prix : null)).ToList(), c.DossierId)).ToList();
         return new(new Page<ComplementLocal>(lignes, total, page.Page, page.Taille), null);
     }
 }
@@ -334,7 +337,9 @@ public sealed class RepondreComplementQarib(IEnvoiSyncDepot sync, ICertificatSyn
         if (lues.Count != lignes.Select(l => l.ProduitId).Distinct().Count()) throw new RegleMetierException("Un produit désigné est introuvable dans le catalogue.", "lignes");
         if (lues.Any(p => RegleQarib.PsychotropeOuSensible(p.Classe, p.Sensible)))
             throw new RegleMetierException("Un produit psychotrope ou sensible ne peut pas être confirmé : Qarib ne le traite pas.", "lignes");
-        return lignes;
+        // Prix annoncé au patient SHP INCLUS (décision du titulaire du 2026-12-05) : le prix saisi est hors SHP, le SHP du produit est ajouté ici
+        var classeDe = lues.ToDictionary(p => p.Id, p => p.Classe);
+        return lignes.Select(l => l with { Prix = l.Prix + Pharma.Domain.Achats.RegleShp.ParBoite(classeDe[l.ProduitId]) }).ToList();
     }
 }
 

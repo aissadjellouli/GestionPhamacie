@@ -230,7 +230,7 @@ BEGIN
     PERFORM pg_temp.moi(pg_temp.off('1'));
     ASSERT (SELECT statut FROM cloud_poste_patient_retrait_ouvrir(ca, 'abc')) = 'format' AND (SELECT statut FROM cloud_poste_patient_retrait_ouvrir(ca, NULL)) = 'format', 'code mal formé : non compté';
     ASSERT (SELECT count(*) FROM patient_code_essai) = 0, 'aucun essai noté pour un code mal formé';
-    ASSERT (SELECT statut FROM cloud_poste_patient_retrait_ouvrir(ca, c2)) = 'autre_officine', 'le code d''une autre officine : message distinct';
+    ASSERT (SELECT statut FROM cloud_poste_patient_retrait_ouvrir(ca, c2)) IN ('autre_officine', 'inconnu'), 'le code d''une autre officine : refusé (message distinct avant le 095, « inconnu » depuis le 095)';
     ASSERT (SELECT statut FROM cloud_poste_patient_retrait_ouvrir(ca, '00000000')) = 'inconnu', 'code faux';
     SELECT * INTO x FROM cloud_poste_patient_retrait_ouvrir(ca, lower(substr(c1, 1, 4)) || ' ' || substr(c1, 5)) LIMIT 1;
     ASSERT x.statut = 'ok' AND x.reservation_id = r1 AND x.role = 'principale' AND x.prenom = 'Fatima' AND x.produit_id = 200 AND x.quantite = 2 AND x.prix = 100, 'retrait : code 1 saisi en minuscules avec espace';
@@ -245,7 +245,7 @@ BEGIN
     ASSERT pg_temp.etat(d) = 'reserve', 'le dossier reste réservé tant que D n''a pas retiré';
     ASSERT (SELECT count(*) FROM patient_effacement_officine WHERE dossier_id = d AND officine_id = pg_temp.off('1')) = 1, 'après le retrait : ordre d''effacement de la photo';
     PERFORM pg_temp.moi(pg_temp.off('4'));
-    ASSERT (SELECT statut FROM cloud_poste_patient_retrait_ouvrir(cd, c1)) = 'autre_officine', 'le code 1 ne marche pas chez D';
+    ASSERT (SELECT statut FROM cloud_poste_patient_retrait_ouvrir(cd, c1)) IN ('autre_officine', 'inconnu'), 'le code 1 ne marche pas chez D (« autre_officine » avant le 095, « inconnu » depuis)';
     ASSERT (SELECT statut FROM cloud_poste_patient_retrait_ouvrir(cd, c2) LIMIT 1) = 'ok', 'retrait chez D';
     ASSERT (SELECT statut FROM cloud_poste_patient_retrait_consommer(cd, r2, 'ticket-9', 3)) = 'ok', 'encaissement chez D';
     ASSERT pg_temp.etat(d) = 'retire' AND (SELECT clos_le IS NOT NULL AND motif_fin = 'retire' FROM patient_dossier WHERE id = d), 'dossier retiré quand plus aucune réservation n''est active';

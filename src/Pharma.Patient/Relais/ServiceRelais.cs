@@ -227,6 +227,8 @@ public sealed partial class ServiceRelais
                     var r = await comptes.ActiverAsync(ac.Code, ac.OfficineRef, ct);
                     return r.Succes ? Ok(e, null, new DonneesActivationV1(r.Valeur!, null, null, null)) : Refuse(e, r.Erreur!.Code);
                 }
+            case EvenementNonRetireeV1 nr:
+                return Pseudonyme().IsMatch(nr.Pseudonyme ?? "") ? Depuis(e, await sanctions.EnregistrerNonRetireeAsync(nr.Pseudonyme!, nr.Suite, nr.Restants, nr.Fin, ct)) : Refuse(e, "pseudonyme_invalide");
             case EvenementEffacementV1 ef: return await EffacementAsync(ef, maintenant, ct);
             case EvenementRecoursReponseV1 rr:
                 {
@@ -266,7 +268,7 @@ public sealed partial class ServiceRelais
     private static string? ControlerVue(DossierVueV1? v)
     {
         if (v is null || v.OrdonnanceId == Guid.Empty || v.Version < 1 || !EtatsDossierV1.Tous.Contains(v.Etat ?? "")) return "vue_invalide";
-        if (v.ChoixCourant is < 1 or > 3 || (v.Motif is not null && !MotifsRelais.Tous.Contains(v.Motif))) return "vue_invalide";
+        if (v.ChoixCourant is < 1 or > 3 || (v.Motif is not null && !MotifsRelais.Tous.Contains(v.Motif) && v.Motif != MotifsRelais.NonRetiree)) return "vue_invalide";
         if (v.Reservations is null || v.Manquants is null || v.Reservations.Count > 3 || v.Manquants.Count > 50) return "vue_invalide";
         foreach (var r in v.Reservations)
         {

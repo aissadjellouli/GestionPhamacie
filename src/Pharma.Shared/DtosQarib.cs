@@ -11,6 +11,9 @@ public sealed record ReglageQaribDto(bool Active, int DelaiRetraitMinutes, int? 
 public sealed record CleQaribDto(string CleId, string ClePublique, int Version, DateTimeOffset CreeLe);
 
 /// <summary>GET /api/patients/qarib/etat : réglage, clé en service et nombre d'ordonnances à juger.</summary>
+/// <summary>GET /api/patients/qarib/compteur : nombre d'ordonnances à juger et échéance la plus proche, pour tous les postes (aucune donnée du patient, 2026-12-05).</summary>
+public sealed record CompteurQaribDto(int AJuger, DateTimeOffset? ProchaineEcheance);
+
 public sealed record EtatQaribDto(ReglageQaribDto Reglage, CleQaribDto? Cle, int AJuger);
 
 /// <summary>PUT /api/patients/qarib/reglage (titulaire).</summary>
@@ -79,7 +82,8 @@ public sealed record ProposerQaribRequete(string OfficineId);
 public sealed record PropositionFaiteQaribDto(string? EtatComplement, string? AccordRequis);
 
 /// <summary>Un complément à confirmer : prénom du patient (jamais la photo), produits manquants, échéance de réponse (30 min).</summary>
-public sealed record ComplementQaribDto(string ComplementId, string Prenom, string Etat, DateTimeOffset RecuLe, DateTimeOffset? EcheanceConfirmation, List<LigneComplementQaribDto> Lignes);
+public sealed record ComplementQaribDto(string ComplementId, string Prenom, string Etat, DateTimeOffset RecuLe, DateTimeOffset? EcheanceConfirmation, List<LigneComplementQaribDto> Lignes,
+    string? DossierId = null);
 
 /// <summary>Ligne mise de côté en confirmant : numéro de ligne du complément, produit du catalogue, prix de cette officine (0 à 9 999 999,99, deux décimales).</summary>
 public sealed record LigneReponseComplementQaribRequete(int Ligne, long ProduitId, decimal Prix);
@@ -98,3 +102,46 @@ public sealed record ActivationQaribLueDto(string ActivationId, string Prenom, s
 
 /// <summary>POST …/activation/decider : confirmer ou refuser l'activation du compte au comptoir.</summary>
 public sealed record DeciderActivationQaribRequete(string ActivationId, bool Accepte);
+
+// ---- Retrait par code à la caisse (lot E3) : POST /api/patients/qarib/retrait/ouvrir ----
+
+/// <summary>Code saisi ou lu dans le QR de retrait (le code de 8 caractères, rien d'autre). Jamais journalisé, jamais gardé.</summary>
+public sealed record RetraitOuvrirQaribLocalRequete(string? Code);
+
+/// <summary>Ligne mise de côté : produit du catalogue de l'officine, quantité, prix annoncé au patient (par boîte).</summary>
+public sealed record LigneRetraitQaribDto(int Ligne, long ProduitId, string Nom, int Quantite, decimal Prix);
+
+/// <summary>Réservation ouverte : prénom du patient (jamais son nom ni son téléphone), fin de validité, lignes.</summary>
+public sealed record RetraitQaribDto(string ReservationId, string? Prenom, DateTimeOffset ExpireLe, List<LigneRetraitQaribDto> Lignes);
+
+/// <summary>Statut : ok, inactif, format, inconnu, autre_officine, deja_retiree, expiree, annulee, limite, psychotrope, produit_inconnu, central_indisponible. Message clair si pas « ok ».</summary>
+public sealed record ResultatRetraitQaribDto(string Statut, string? Message, RetraitQaribDto? Retrait);
+
+/// <summary>
+/// Forme d'un code de retrait (8 caractères, alphabet sans I, L, O ni U), pour que le poste n'envoie à l'API que ce qui peut être un code : même normalisation que
+/// le serveur (espaces et tirets retirés, majuscules, O devient 0, I et L deviennent 1). Le serveur recontrôle toujours.
+/// </summary>
+public static class FormeCodeRetraitQarib
+{
+    public static string? Normaliser(string? saisie)
+    {
+        if (string.IsNullOrWhiteSpace(saisie) || saisie.Length > 40) return null;
+        var t = new string(saisie.Where(c => !char.IsWhiteSpace(c) && c != '-').ToArray()).ToUpperInvariant().Replace('O', '0').Replace('I', '1').Replace('L', '1');
+        return t.Length == 8 && t.All(c => c is (>= '0' and <= '9') or (>= 'A' and <= 'H') or 'J' or 'K' or 'M' or 'N' or (>= 'P' and <= 'T') or (>= 'V' and <= 'Z')) ? t : null;
+    }
+}
+
+// ---- Ticket de préparation et annulation sans encaissement (2026-12-05) : GET …/demandes/{id}/reservations (un dossier) ou GET …/reservations (toutes), POST …/reservations/{id}/annuler (droit « patients.retirer ») ----
+
+/// <summary>
+/// Réservation active de l'officine pour une ordonnance : prénom du patient (jamais son nom ni son téléphone), FIN du code de retrait (4 caractères : le code complet
+/// n'existe pas au poste), limite de retrait, lignes mises de côté avec leur prix annoncé. Role : « principale » (code 1) ou « complement » (code 2).
+/// </summary>
+public sealed record ReservationQaribDto(string ReservationId, string DossierId, string Role, string? Prenom, string? CodeFin, DateTimeOffset ExpireLe, List<LigneRetraitQaribDto> Lignes);
+
+/// <summary>Statut : ok (liste, éventuellement vide), format, central_indisponible. Message clair si pas « ok ».</summary>
+public sealed record ReservationsQaribDto(string Statut, string? Message, List<ReservationQaribDto> Reservations);
+
+/// <summary>Statut : ok, format, inconnu, deja_retiree, annulee, expiree, central_indisponible. Suite (si ok) : aucune, rappel ou suspension (réservations non retirées).</summary>
+public sealed record ResultatAnnulationReservationQaribDto(string Statut, string? Message, string? Suite);
+

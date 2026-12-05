@@ -20,18 +20,27 @@ public static class ActionsPatients
 
     public static void Mapper(RouteGroupBuilder g)
     {
-        // Interrupteur : « oui » ouvre (les cinq cases cochées), « non » coupe (les cinq conditions sont alors à lever de nouveau, comme la vitrine).
-        // La base revérifie les cinq cases et la charte à l'ouverture.
+        // Ouverture : les cinq cases cochées (R1 avis du CNOP, R4 hébergeur, R7 avis juridique, juriste loi 18-07, ANPDP) et un code ; la base revérifie les
+        // cinq cases et la charte. La coupure a son action (motif obligatoire).
         g.MapPost("/patients/regler", async ([FromForm] string? active, [FromForm] string? r1, [FromForm] string? r4, [FromForm] string? r7,
             [FromForm] string? juriste, [FromForm] string? anpdp, [FromForm] string? code, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
-            bool? valeur = active == "oui" ? true : active == "non" ? false : null;
-            var cases = valeur == true;
-            var statut = await depot.PatientsReglerAsync(ctx.EmpreinteJeton()!, valeur, cases && r1 == "oui", cases && r4 == "oui", cases && r7 == "oui",
-                cases && juriste == "oui", cases && anpdp == "oui", codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
-            return Results.Redirect(statut == "ok" ? $"{PatientsLibelles.Page}?ok={(valeur == true ? "patient_active" : "patient_desactive")}"
-                : $"{PatientsLibelles.Page}?erreur={Cle("patient_", statut)}");
+            bool? valeur = active == "oui" ? true : null;
+            var statut = await depot.PatientsReglerAsync(ctx.EmpreinteJeton()!, valeur, r1 == "oui", r4 == "oui", r7 == "oui", juriste == "oui", anpdp == "oui",
+                codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
+            return Results.Redirect(statut == "ok" ? $"{PatientsLibelles.Page}?ok=patient_active" : $"{PatientsLibelles.Page}?erreur={Cle("patient_", statut)}");
+        }).RequireRateLimiting("code");
+
+        // Coupure (décision du titulaire du 2026-12-05) : motif obligatoire, « maintenance » (les cinq cases restent) ou « conformite » (effacées), journalisé ;
+        // refus : la fenêtre reste ouverte, motif gardé
+        g.MapPost("/patients/couper", async ([FromForm] string? motif, [FromForm] string? code, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
+            var m = motif is "maintenance" or "conformite" ? motif : null;
+            var statut = await depot.PatientsCouperAsync(ctx.EmpreinteJeton()!, m, codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
+            return Results.Redirect(statut == "ok" ? $"{PatientsLibelles.Page}?ok={(m == "maintenance" ? "patient_desactive_maintenance" : "patient_desactive_conformite")}"
+                : $"{PatientsLibelles.Page}?erreur={Cle("patientcoupure_", statut)}&fenetre=couper");
         }).RequireRateLimiting("code");
 
         // Délais et seuils : un champ par réglage de la liste fermée ; une valeur illisible part en « illisible » (la base refuse avec « format »)

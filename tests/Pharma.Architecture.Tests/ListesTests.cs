@@ -50,6 +50,7 @@ public class ListesTests
         ["Pages/EtatCaisse.razor"] = (2, "ventes par employé et comptages intermédiaires d'une session de caisse"),
         ["Pages/Factures.razor"] = (2, "lignes d'une facture et ses versions (détail d'un document)"),
         ["Pages/PilotageFinancier.razor"] = (2, "rejets Chifa par motif (motifs réglables, bornés) et TVA par taux (bornée), 2026-11-16, lot 11"),
+        ["Caisse/FenetreRetraitQarib.razor"] = (1, "produits mis de côté d'UNE réservation Tracodex Qarib (30 au plus, plafond du serveur central pour les lignes désignées) : détail d'un document, dans son cadre défilant, lot E3 (2026-12-05)"),
         ["Qarib/QaribLignes.razor"] = (1, "produits désignés par le pharmacien sur une ordonnance (60 au plus, saisis un par un, dans leur cadre défilant) : borné par nature, lot E1 (2026-12-04)"),
         ["Qarib/QaribComplements.razor"] = (1, "produits manquants d'UN complément à confirmer (quelques lignes, détail d'une ligne de la liste paginée), lot E1 (2026-12-04) ; la liste des compléments, elle, est paginée"),
         ["Mise/VitrineHoraires.razor"] = (1,"semaine type de Tracodex Qarib : sept jours fixes (dimanche à samedi), bornés par nature, dans leur cadre défilant (lot V2, 2026-12-01) ; les exceptions, elles, sont paginées et filtrées"),

@@ -142,7 +142,7 @@ public sealed record ResultatJugementQarib(string Statut, bool PhotoEffacee, boo
 /// le central est prévenu d'abord (rien ne change ici s'il ne répond pas), puis la photo est effacée. Journal « patient_jugement » sans produit.
 /// </summary>
 public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib classes, IEnvoiSyncDepot sync, ICertificatSync certificat, IClientQaribCentral client,
-    IPermissionService droits, IHorloge horloge, ISignauxCaisse? signaux = null)
+    IPermissionService droits, IHorloge horloge, ISignauxCaisse? signaux = null, IStockReserveQarib? stock = null, IClientQaribReservations? reservations = null)
 {
     public const string Action = "patient_jugement";
     public const string RefusConfirmation = "Confirmez le refus « psychotrope ou sensible » : la photo sera effacée tout de suite.";
@@ -158,20 +158,42 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
         {
             var verifiees = ControlerLignesQarib.Verifier(lignes);
             var controle = await ControlerLignesQarib.ControlerAsync(verifiees, classes, ct);
+            // Script 215 : « J'ai » décidé ici d'après le stock LIBRE (vendable moins ce qui est déjà réservé), jamais d'après le seul poste ;
+            // une ligne sans stock suffisant part « à compléter dans une autre officine »
+            if (stock is not null) verifiees = RegleStockReserveQarib.AppliquerStock(verifiees, await stock.StockLibreAsync(verifiees.Select(l => l.ProduitId).ToList(), ct));
             if (controle.Basculer) throw new RegleMetierException(RefusBascule, "lignes");
             var noms = (controle.Lues ?? []).ToDictionary(p => p.Id, p => p.Nom);
+            // Prix annoncé au patient SHP INCLUS (décision du titulaire du 2026-12-05) : le pharmacien saisit le prix hors SHP, le SHP du produit est ajouté ici
+            var shp = (controle.Lues ?? []).ToDictionary(p => p.Id, p => Pharma.Domain.Achats.RegleShp.ParBoite(p.Classe));
             if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse) return new(ResultatJugementQarib.CentralIndisponible, false, false, CentralVitrine.NonActivee);
             try
             {
                 await client.EnvoyerJugementAsync(adresse, new JugementCentral(dossierId, RegleQarib.Conforme, null,
-                    verifiees.Select(l => new LigneJugee(l.ProduitId, l.Quantite, l.EnStock, l.Prix, noms.GetValueOrDefault(l.ProduitId))).ToList(), utilisateurId), ct);
+                    verifiees.Select(l => new LigneJugee(l.ProduitId, l.Quantite, l.EnStock, l.Prix is { } p && l.EnStock ? p + shp.GetValueOrDefault(l.ProduitId) : l.Prix, noms.GetValueOrDefault(l.ProduitId))).ToList(), utilisateurId), ct);
             }
             catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } m) { return new(ResultatJugementQarib.CentralIndisponible, false, false, m); }
             await depot.MarquerConformeAsync(dossierId, utilisateurId, Journal(dossierId, d, RegleQarib.Conforme, null, verifiees.Count), ct);
+            await MettreDeCoteAsync(adresse, dossierId, verifiees, ct);
             signaux?.Signaler(SortesSignal.QaribFile);
             return new(ResultatJugementQarib.Ok, false, true);
         }
 
+        return await RefuserAsync(dossierId, motif, confirme, utilisateurId, d, ct);
+    }
+
+    /// <summary>Script 215 : ce que le pharmacien a est retiré de la vente tout de suite (date limite provisoire), puis relié à la réservation
+    /// du central (code et vraie date limite) ; si le central ne répond pas, la liaison se fait à la prochaine lecture des réservations.</summary>
+    private async Task MettreDeCoteAsync(string adresse, string dossierId, IReadOnlyList<LigneProposee> lignes, CancellationToken ct)
+    {
+        if (stock is null || RegleStockReserveQarib.AMettreDeCote(lignes) is not { Count: > 0 } aMettre) return;
+        await stock.MettreDeCoteAsync(dossierId, aMettre, horloge.MaintenantUtc + RegleStockReserveQarib.DelaiProvisoire, ct);
+        if (reservations is null) return;
+        try { await stock.MiroiterAsync(RegleStockReserveQarib.Miroir(await reservations.ReservationsAsync(adresse, dossierId, ct)), listeComplete: false, ct); }
+        catch (Exception e) when (CentralVitrine.Motif(e, ct) is not null) { }
+    }
+
+    private async Task<ResultatJugementQarib> RefuserAsync(string dossierId, string? motif, bool confirme, long utilisateurId, DemandeQarib d, CancellationToken ct)
+    {
         if (motif is null || !RegleQarib.MotifsRefus.Contains(motif)) throw new RegleMetierException("Choisissez le motif du refus.", "motif");
         if (motif == RegleQarib.MotifPsychotrope)
         {
@@ -180,6 +202,7 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
             await depot.RefuserAsync(dossierId, utilisateurId, motif, Journal(dossierId, d, RegleQarib.NonConforme, motif, 0), ct);
             signaux?.Signaler(SortesSignal.QaribFile);
             var prevenu = await PrevenirAsync(sync, certificat, client, horloge, new JugementCentral(dossierId, RegleQarib.NonConforme, motif, null, utilisateurId), ct);
+            if (prevenu) await AccuserEffacementAsync(sync, certificat, client, horloge, dossierId, ct);
             return new(ResultatJugementQarib.Ok, true, prevenu);
         }
 
@@ -188,7 +211,19 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } m) { return new(ResultatJugementQarib.CentralIndisponible, false, false, m); }
         await depot.RefuserAsync(dossierId, utilisateurId, motif, Journal(dossierId, d, RegleQarib.NonConforme, motif, 0), ct);
         signaux?.Signaler(SortesSignal.QaribFile);
+        await AccuserEffacementAsync(sync, certificat, client, horloge, dossierId, ct);
         return new(ResultatJugementQarib.Ok, true, true);
+    }
+
+    /// <summary>
+    /// Accusé d'effacement envoyé tout de suite après l'effacement de la photo ici. Sans réponse du central, rien n'est perdu : il rend l'ordre d'effacement à chaque
+    /// relève (ReleverQarib) et l'accusé repart alors. Jamais bloquant, jamais d'erreur remontée au pharmacien.
+    /// </summary>
+    internal static async Task AccuserEffacementAsync(IEnvoiSyncDepot sync, ICertificatSync certificat, IClientQaribCentral client, IHorloge horloge, string dossierId, CancellationToken ct)
+    {
+        if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse) return;
+        try { await client.AccuserEffacementAsync(adresse, dossierId, ct); }
+        catch (Exception e) when (CentralVitrine.Motif(e, ct) is not null) { return; }   // central injoignable : l'ordre d'effacement sera rendu à la relève
     }
 
     internal static async Task<DemandeQarib> DemandePriseAsync(IQaribDepot depot, string dossierId, long utilisateurId, IHorloge horloge, CancellationToken ct)
@@ -241,6 +276,7 @@ public sealed class SignalerDemandeQarib(IQaribDepot depot, IEnvoiSyncDepot sync
             new Dictionary<string, object?> { ["dossier"] = dossierId, ["rang_choix"] = d.RangChoix, ["motif"] = motif, ["commentaire_longueur"] = texte?.Length ?? 0 },
             Permissions.PatientsSignaler), ct);
         signaux?.Signaler(SortesSignal.QaribFile);
+        await JugerDemandeQarib.AccuserEffacementAsync(sync, certificat, client, horloge, dossierId, ct);
         return new(ResultatJugementQarib.Ok, true, true);
     }
 }

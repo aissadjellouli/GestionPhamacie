@@ -35,6 +35,10 @@ public static partial class ApiOrdonnances
 
     public static void Mapper(RouteGroupBuilder g)
     {
+        // Lieux où une officine adhérente reçoit les ordonnances (2026-12-05) : sert au choix de la wilaya et de la commune dans Qarib
+        g.MapGet("/lieux", (HttpContext ctx, ServiceOrdonnances service, ServiceSessions sessions, OptionsPatient o, CancellationToken ct) =>
+            ApiPatient.AvecSession(ctx, sessions, o, ct, async _ => ApiPatient.Json(200, await service.LieuxAsync(ct))));
+
         g.MapGet("/officines", (HttpContext ctx, string? commune, ServiceOrdonnances service, ServiceSessions sessions, OptionsPatient o, CancellationToken ct) =>
             ApiPatient.AvecSession(ctx, sessions, o, ct, async _ =>
             {

@@ -6,8 +6,8 @@
 @inject HistoriqueNavigation Historique
 
 @* Patients › Ordonnances Qarib (étape « Ordonnance et réservation », lots E1 et E3) : file des ordonnances photographiées par les patients et
-   envoyées à CETTE officine (droit « patients.consulter »), complétée par trois rubriques : compléments à confirmer (« patients.completer »)
-   et activation d'un compte au comptoir (« patients.activer »). Tableau paginé et filtré par état, seul à défiler ; compte à rebours de la
+   envoyées à CETTE officine (droit « patients.consulter »), complétée par trois rubriques : compléments à confirmer (« patients.completer »),
+   réservations à retirer (ticket de préparation, annulation sans encaissement : « patients.retirer ») et activation d'un compte au comptoir (« patients.activer »). Tableau paginé et filtré par état, seul à défiler ; compte à rebours de la
    réponse (30 min en horaire d'ouverture, T12), « Patient 4F2A » et prénom seulement (jamais le téléphone). Relu au signal « qarib_file » du flux
    des postes, sinon toutes les 60 secondes. Ouvrir la photo se fait sur l'écran du jugement (la prise la verrouille pour les autres). Réception
    fermée (accord du titulaire, clé, réglage) ou serveur central absent : dit en clair en tête, sans bloquer la lecture de la file. *@
@@ -28,6 +28,10 @@
                 {
                     <a class="btn @(rubrique == "complements" ? "btn-principal" : null)" href="patients/qarib?rubrique=complements" aria-current="@(rubrique == "complements" ? "page" : null)">Compléments à confirmer</a>
                 }
+                @if (Session.A("patients.retirer"))
+                {
+                    <a class="btn @(rubrique == "reservations" ? "btn-principal" : null)" href="patients/qarib?rubrique=reservations" aria-current="@(rubrique == "reservations" ? "page" : null)">Réservations à retirer</a>
+                }
                 @if (Session.A("patients.activer"))
                 {
                     <a class="btn @(rubrique == "activation" ? "btn-principal" : null)" href="patients/qarib?rubrique=activation" aria-current="@(rubrique == "activation" ? "page" : null)">Activer un compte</a>
@@ -35,12 +39,17 @@
             </div>
         </div>
 
-        @if (!Session.A("patients.consulter") && !Session.A("patients.completer") && !Session.A("patients.activer"))
+        @if (!Session.A("patients.consulter") && !Session.A("patients.completer") && !Session.A("patients.activer") && !Session.A("patients.retirer"))
         {
             <div class="erreur" role="alert">Le droit « Voir la file des ordonnances Tracodex Qarib » est nécessaire pour cet écran.</div>
         }
         else if (rubrique == "complements") { <QaribComplements /> }
         else if (rubrique == "activation") { <QaribActivation /> }
+        else if (rubrique == "reservations")
+        {
+            <p class="detail" style="margin: 0">Produits mis de côté pour les patients : imprimez le ticket de préparation de l'ordonnance ; si le patient ne vient pas, annulez la réservation sans encaissement.</p>
+            <QaribReservations />
+        }
         else
         {
             @if (etat is not null)
@@ -110,7 +119,8 @@
     {
         "complements" when Session.A("patients.completer") => "complements",
         "activation" when Session.A("patients.activer") => "activation",
-        _ => Session.A("patients.consulter") ? "file" : Session.A("patients.completer") ? "complements" : "activation"
+        "reservations" when Session.A("patients.retirer") => "reservations",
+        _ => Session.A("patients.consulter") ? "file" : Session.A("patients.completer") ? "complements" : Session.A("patients.activer") ? "activation" : "reservations"
     };
 
     private PageDto<DemandeQaribDto>? page;
@@ -131,6 +141,15 @@
         }
         if (Session.A("patients.consulter")) await ChargerAsync(numero, taille);
         _ = BouclerAsync();
+    }
+
+    // Essai réel du 2026-12-05 : la file n'était lue qu'à la création de l'écran ; en revenant sur « Ordonnances » depuis une autre
+    // rubrique du même écran, la liste vide d'avant restait affichée. Relue à chaque retour sur la rubrique.
+    private string? rubriquePrecedente;
+    protected override async Task OnParametersSetAsync()
+    {
+        if (rubriquePrecedente is not null && rubriquePrecedente != rubrique && rubrique == "file") await ChargerAsync(numero, taille);
+        rubriquePrecedente = rubrique;
     }
 
     private async Task FiltrerAsync(string? e)
@@ -163,7 +182,8 @@
 
     private void SurSignal(string sorte)
     {
-        if (sorte != "qarib_file" || rubrique != "file") return;
+        // Relue quelle que soit la rubrique : le compteur « Ordonnances (N) » reste juste et la liste est à jour au retour sur la file
+        if (sorte != "qarib_file") return;
         _ = InvokeAsync(async () => { try { await ChargerAsync(numero, taille); StateHasChanged(); } catch (ObjectDisposedException) { } });
     }
 

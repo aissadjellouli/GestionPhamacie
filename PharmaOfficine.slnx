@@ -353,6 +353,8 @@
     <File Path="database/migration/officine/210_registre_valideur_sans_image.sql" />
     <File Path="database/migration/officine/211_wilaya_nom_arabe.sql" />
     <File Path="database/migration/officine/212_ordonnances_patients_reception_locale.sql" />
+    <File Path="database/migration/officine/214_droit_retrait_vendeur_stagiaire.sql" />
+    <File Path="database/migration/officine/215_qarib_stock_reserve.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/retour/">
     <File Path="database/migration/officine/retour/162_deconnexion_inactivite_defaut_15_minutes_retour.sql" />
@@ -408,6 +410,8 @@
     <File Path="database/migration/officine/retour/210_registre_valideur_sans_image_retour.sql" />
     <File Path="database/migration/officine/retour/211_wilaya_nom_arabe_retour.sql" />
     <File Path="database/migration/officine/retour/212_ordonnances_patients_reception_locale_retour.sql" />
+    <File Path="database/migration/officine/retour/214_droit_retrait_vendeur_stagiaire_retour.sql" />
+    <File Path="database/migration/officine/retour/215_qarib_stock_reserve_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/tests/">
     <File Path="database/migration/officine/tests/101b_suppression_num_facture_chifa_tests.sql" />
@@ -501,6 +505,8 @@
     <File Path="database/migration/officine/tests/210_registre_valideur_sans_image_tests.sql" />
     <File Path="database/migration/officine/tests/211_wilaya_nom_arabe_tests.sql" />
     <File Path="database/migration/officine/tests/212_ordonnances_patients_reception_locale_tests.sql" />
+    <File Path="database/migration/officine/tests/214_droit_retrait_vendeur_stagiaire_tests.sql" />
+    <File Path="database/migration/officine/tests/215_qarib_stock_reserve_tests.sql" />
     <File Path="database/migration/officine/tests/rejeu_complet.ps1" />
   </Folder>
   <Folder Name="/database/migration/cloud/">
@@ -597,6 +603,10 @@
     <File Path="database/migration/cloud/091_patient_ordonnance_reservation.sql" />
     <File Path="database/migration/cloud/092_patient_complement_retrait.sql" />
     <File Path="database/migration/cloud/093_patient_relais_postes_complements.sql" />
+    <File Path="database/migration/cloud/094_patient_coupure_motif.sql" />
+    <File Path="database/migration/cloud/095_patient_retrait_code_neutre_verrou.sql" />
+    <File Path="database/migration/cloud/096_patient_ticket_non_retiree.sql" />
+    <File Path="database/migration/cloud/097_patient_effacement_choix_expire.sql" />
     <File Path="database/migration/cloud/README.md" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
@@ -649,6 +659,10 @@
     <File Path="database/migration/cloud/retour/091_patient_ordonnance_reservation_retour.sql" />
     <File Path="database/migration/cloud/retour/092_patient_complement_retrait_retour.sql" />
     <File Path="database/migration/cloud/retour/093_patient_relais_postes_complements_retour.sql" />
+    <File Path="database/migration/cloud/retour/094_patient_coupure_motif_retour.sql" />
+    <File Path="database/migration/cloud/retour/095_patient_retrait_code_neutre_verrou_retour.sql" />
+    <File Path="database/migration/cloud/retour/096_patient_ticket_non_retiree_retour.sql" />
+    <File Path="database/migration/cloud/retour/097_patient_effacement_choix_expire_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -743,15 +757,24 @@
     <File Path="database/migration/cloud/tests/091_patient_ordonnance_reservation_tests.sql" />
     <File Path="database/migration/cloud/tests/092_patient_complement_retrait_tests.sql" />
     <File Path="database/migration/cloud/tests/093_patient_relais_postes_complements_tests.sql" />
+    <File Path="database/migration/cloud/tests/094_patient_coupure_motif_tests.sql" />
+    <File Path="database/migration/cloud/tests/095_patient_retrait_code_neutre_verrou_tests.sql" />
+    <File Path="database/migration/cloud/tests/096_patient_ticket_non_retiree_tests.sql" />
+    <File Path="database/migration/cloud/tests/097_patient_effacement_choix_expire_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />
     <File Path="database/migration/qarib/003_ordonnances_relais.sql" />
+    <File Path="database/migration/qarib/004_reservations_non_retirees.sql" />
     <File Path="database/migration/qarib/README.md" />
   </Folder>
   <Folder Name="/database/migration/qarib/retour/">
     <File Path="database/migration/qarib/retour/001_schema_patient_retour.sql" />
     <File Path="database/migration/qarib/retour/003_ordonnances_relais_retour.sql" />
+    <File Path="database/migration/qarib/retour/004_reservations_non_retirees_retour.sql" />
+  </Folder>
+  <Folder Name="/database/migration/qarib/tests/">
+    <File Path="database/migration/qarib/tests/004_reservations_non_retirees_tests.sql" />
   </Folder>
   <Folder Name="/database/data/">
     <File Path="database/data/900_donnees_demo.sql" />
@@ -883,5 +906,10 @@
     <File Path="global.json" />
     <File Path="NuGet.Config" />
     <File Path="PharmaOfficine.slnLaunch" />
+  </Folder>
+  <Folder Name="/deploy/qarib/">
+    <File Path="deploy/qarib/Caddyfile" />
+    <File Path="deploy/qarib/README.md" />
+    <File Path="deploy/qarib/installer_proxy_qarib.ps1" />
   </Folder>
 </Solution>

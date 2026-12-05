@@ -6,6 +6,7 @@
 @inject ImprimanteTickets Tickets
 @inject ImprimanteEtiquettes Etiquettes
 @inject AfficheurClient Afficheur
+@inject SonAlerteQarib Son
 
 <div class="page admin">
     <NavAdmin Actif="admin/imprimantes" Rubrique="@Rubrique" />
@@ -66,6 +67,16 @@
                 <div class="bandeau-attention" role="status">« @imprimanteFichier » enregistre un fichier au lieu d’imprimer : rien ne sort sur papier,
                     le ticket et le reçu s’ouvrent à l’écran en PDF au format rouleau. Pour le comptoir, choisissez l’imprimante de tickets.</div>
             }
+            @* Son des alertes Tracodex Qarib (2026-12-05) : activé par défaut, désactivable par l'administrateur ; joué même son de Windows coupé ; choix parmi 5, n° 4 par défaut *@
+            <label class="case"><input id="p-son-qarib" type="checkbox" @bind="sonQarib" /><span>Son à l’arrivée d’une alerte Tracodex Qarib (activé par défaut)</span></label>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+                <label for="p-son-qarib-choix">Son des alertes Tracodex Qarib</label>
+                <select id="p-son-qarib-choix" @bind="sonChoix" disabled="@(!sonQarib)">
+                    @foreach (var s in SonAlerteQarib.Sons) { <option value="@s.Numero">@s.Numero · @s.Nom@(s.Numero == SonAlerteQarib.ParDefaut ? " (par défaut)" : "")</option> }
+                </select>
+                <button type="button" class="btn" @onclick="() => Son.JouerAsync(sonChoix)">Écouter</button>
+                <span class="detail">Activé, il est joué même si le son de Windows est coupé.</span>
+            </div>
             <label class="case"><input type="checkbox" @bind="v.TicketAutomatique" /><span>Imprimer le ticket automatiquement après chaque vente</span></label>
             <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
                 <button type="button" class="btn" disabled="@enCours" @onclick="EssaiTicketAsync">Imprimer un ticket d’essai</button>
@@ -195,6 +206,9 @@
 
 @code {
     private ReglagesPoste.Valeurs v = new();
+    // Son des ordonnances Qarib : activé par défaut (null = activé, 2026-12-05)
+    private bool sonQarib { get => v.SonQarib != false; set => v.SonQarib = value; }
+    private int sonChoix { get => v.SonQaribChoix is >= 1 and <= 5 and var n ? n : SonAlerteQarib.ParDefaut; set => v.SonQaribChoix = value; }
     private static readonly (string, string)[] Afficheurs = [("aucun", "Aucun"), ("ecran", "Écran secondaire"), ("vfd", "Afficheur 2 lignes"), ("les_deux", "Les deux")];
     private IReadOnlyList<(int Index, string Libelle)> ecrans = [];
     private string[] ports = [];
@@ -219,7 +233,7 @@
             TicketAutomatique = a.TicketAutomatique, ImprimanteEtiquettes = a.ImprimanteEtiquettes,
             Afficheur = a.Afficheur, PortAfficheur = a.PortAfficheur, ProtocoleAfficheur = a.ProtocoleAfficheur ?? "epson",
             AdresseApi = a.AdresseApi, AdresseApiSecours = a.AdresseApiSecours, DelaiServeurInjoignableSecondes = a.DelaiServeurInjoignableSecondes,
-            BasculeAutomatique = a.BasculeAutomatique, DesactiverAccelerationGraphique = a.DesactiverAccelerationGraphique
+            BasculeAutomatique = a.BasculeAutomatique, DesactiverAccelerationGraphique = a.DesactiverAccelerationGraphique, SonQarib = a.SonQarib, SonQaribChoix = a.SonQaribChoix
         };
         basculeAuto = a.BasculeAutomatique ?? true;
         (ecranClient, vitesse) = (a.EcranClient ?? 0, a.VitesseAfficheur ?? 9600);
@@ -261,7 +275,8 @@
         DelaiServeurInjoignableSecondes = v.DelaiServeurInjoignableSecondes is { } s ? Math.Clamp(s, BlocageServeur.DelaiMin, BlocageServeur.DelaiMax) : null,
         BasculeAutomatique = basculeAuto ? null : false,
         OngletConnexion = Reglages.Actuelles.OngletConnexion,
-        DesactiverAccelerationGraphique = v.DesactiverAccelerationGraphique
+        DesactiverAccelerationGraphique = v.DesactiverAccelerationGraphique,
+            SonQarib = v.SonQarib
     };
 
     private void Enregistrer()

@@ -120,6 +120,10 @@ public class ComplementsQaribTests
         public Task AccuserReceptionAsync(string adresse, string dossierId, string empreinteHex, CancellationToken ct = default) => throw new NotSupportedException();
         public Task EnvoyerJugementAsync(string adresse, JugementCentral jugement, CancellationToken ct = default) => throw new NotSupportedException();
         public Task SignalerAsync(string adresse, string dossierId, string motif, string? commentaire, long employeId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<RetraitOuvertCentral> OuvrirRetraitAsync(string adresse, string code, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<string> ConsommerRetraitAsync(string adresse, string reservationId, string reference, long employeId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> OrdresEffacementAsync(string adresse, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<string> AccuserEffacementAsync(string adresse, string dossierId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<CharteQarib> CharteAsync(string adresse, string langue, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<PropositionCentrale> OfficinesProposablesAsync(string adresse, string dossierId, CancellationToken ct = default)
         {
@@ -211,7 +215,9 @@ public class ComplementsQaribTests
     [InlineData("QARIB-ACT:AbCdEfGhIjKlMnOpQrStUvW", null)]
     [InlineData("QARIB-ACT:AbCdEfGhIjKlMnOpQrSt+/", null)]
     [InlineData("qarib-act:AbCdEfGhIjKlMnOpQrStUv", null)]
-    [InlineData("AbCdEfGhIjKlMnOpQrStUv", null)]
+    [InlineData("AbCdEfGhIjKlMnOpQrStUv", "AbCdEfGhIjKlMnOpQrStUv")]   // tapé au comptoir sans lecteur de QR (2026-12-05)
+    [InlineData("AbCd EfGh IjKl MnOp QrSt Uv", "AbCdEfGhIjKlMnOpQrStUv")]   // tel qu'affiché par Qarib, groupes de 4
+    [InlineData("AbCd EfGh IjKl MnOp QrSt U", null)]
     [InlineData("QARIB-RET:AbCdEfGhIjKlMnOpQrStUv", null)]
     [InlineData("", null)]
     [InlineData(null, null)]
@@ -479,7 +485,8 @@ public class ComplementsQaribTests
         Assert.Equal((ResultatReponseComplementQarib.Ok, "reserve"), (r.Statut, r.EtatDossier));
         var (id, confirme, motif, lignes, employe) = Assert.Single(m.Central.Reponses);
         Assert.Equal((41L, true, (string?)null, Pharmacien), (id, confirme, motif, employe));
-        Assert.Equal([(1, 1L, 250.50m), (2, 2L, 90m)], lignes!.Select(l => (l.Ligne, l.ProduitId, l.Prix)));
+        // Prix annoncé SHP INCLUS (décision du 2026-12-05) : le produit 2 (liste I) reçoit son SHP de 2,50 DA, le produit 1 (sans SHP) est inchangé
+        Assert.Equal([(1, 1L, 250.50m), (2, 2L, 92.50m)], lignes!.Select(l => (l.Ligne, l.ProduitId, l.Prix)));
         var j = Assert.Single(m.Journal.Entrees);
         Assert.Equal((RepondreComplementQarib.ActionConfirme, Permissions.PatientsCompleter), (j.Action, j.Droit));
         Assert.Equal(2, j.Details["lignes"]);

@@ -1,0 +1,117 @@
+# Proxy inverse Caddy devant Tracodex Qarib (vitrine + service patient). Voir deploy/qarib/README.md.
+# AUCUN secret ici. Variables d'environnement (valeurs par défaut entre parenthèses) :
+#   QARIB_DOMAINE         domaine public (qarib.dz)
+#   QARIB_VITRINE         adresse:port de la vitrine, port PUBLIC seulement (127.0.0.1:5096)
+#   QARIB_PATIENT         adresse:port du service patient, port PUBLIC seulement (127.0.0.1:5098)
+#   QARIB_PORT_HTTP / QARIB_PORT_HTTPS   ports d'écoute (80 / 443 ; autres valeurs : essais seulement)
+#   QARIB_JOURNAL         fichier du journal d'accès (qarib-acces.log, dans le dossier de travail du service)
+# Les ports PRIVES (ingestion de la vitrine 5097, relais du service patient 5099) ne figurent JAMAIS ici.
+{
+	http_port {$QARIB_PORT_HTTP:80}
+	https_port {$QARIB_PORT_HTTPS:443}
+	# Pas d'email, pas de service tiers de statistiques
+	servers {
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
+# Le nom d'hote selectionne le certificat : HTTPS automatique (certificat obtenu et renouvele par Caddy) et
+# redirection 80 -> 443 automatique. Un domaine "localhost" utilise le certificat interne de Caddy (essais).
+{$QARIB_DOMAINE:qarib.dz} {
+	# Journal d'acces : adresse TRONQUEE (/24 IPv4, /56 IPv6), sans chaine de requete, sans cookie ni en-tete d'identification,
+	# conserve 30 jours (la valeur annoncee au public par les mentions legales doit etre la meme).
+	log {
+		output file {$QARIB_JOURNAL:qarib-acces.log} {
+			roll_size 50MiB
+			roll_keep_for 720h
+		}
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip ip_mask {
+					ipv4 24
+					ipv6 56
+				}
+				request>client_ip ip_mask {
+					ipv4 24
+					ipv6 56
+				}
+				request>remote_port delete
+				request>uri regexp \?.* ""
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				request>headers>X-Forwarded-For delete
+				request>headers>Origin delete
+				request>headers>Referer delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+
+	# En-tetes de securite de REPLI : "?" = pose seulement si le service en amont n'en a pas pose. La CSP (differente pour la
+	# vitrine et pour le service patient), HSTS, etc. restent ceux des services : ils ne sont pas ecrases. Les reponses propres a
+	# Caddy (502, 413...) recoivent ces valeurs de repli.
+	header {
+		?Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		?X-Content-Type-Options "nosniff"
+		?Referrer-Policy "no-referrer"
+		?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		-Server
+		-X-Powered-By
+		-Via
+	}
+
+	# Le port d'ingestion et le relais ne sont jamais publics ; ces chemins n'existent pas sur la vitrine publique.
+	handle /ingestion/* {
+		respond "Introuvable" 404
+	}
+
+	# Service patient : jamais de cache, jamais de compression (cookie de session + jeton dans les corps : evite BREACH).
+	handle /api/patient/* {
+		# 2 Mio : morceaux d'ordonnance chiffres de 512 Kio (1 Mio au plus par defaut : Patient:Ordonnances:TailleMorceauMaxOctets)
+		request_body {
+			max_size 2MB
+		}
+		header >Cache-Control "no-store"
+		reverse_proxy {$QARIB_PATIENT:127.0.0.1:5098} {
+			# X-Forwarded-For : Caddy REMPLACE la valeur envoyee par le client (aucun proxy amont de confiance declare) par l'adresse
+			# reelle de la connexion ; X-Forwarded-Proto est pose de la meme facon. Le service patient (ForwardLimit = 1) lit
+			# la derniere entree.
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 60s
+			}
+		}
+	}
+
+	# Tout le reste : la vitrine (API publique en lecture seule et application patient)
+	handle {
+		# La vitrine n'accepte que GET/HEAD : 16 Kio de corps au plus
+		request_body {
+			max_size 16KB
+		}
+		encode zstd gzip
+		reverse_proxy {$QARIB_VITRINE:127.0.0.1:5096} {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 30s
+			}
+		}
+	}
+
+	# Erreurs produites par Caddy lui-meme (502 si un service est arrete, 413 corps trop gros) : memes en-tetes de repli, aucun detail
+	handle_errors {
+		header {
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "no-referrer"
+			Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+			Cache-Control "no-store"
+			-Server
+		}
+		respond "{err.status_code} {err.status_text}" {err.status_code}
+	}
+}

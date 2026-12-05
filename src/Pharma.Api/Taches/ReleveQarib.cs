@@ -35,6 +35,8 @@ public sealed class ReleveQaribTache(IServiceProvider services, IConfiguration c
                 if (r.Arret != dernierArret && r.Arret is not (null or ResultatReleveQarib.Inactif))
                     logger.LogWarning("Qarib : relève interrompue ({Motif}), nouvel essai plus tard", r.Arret);
                 dernierArret = r.Arret;
+                // Script 215 : stock mis de côté aligné sur les réservations actives du central (annulation par le patient, retrait, échéance)
+                if (r.Arret is not ResultatReleveQarib.Inactif) await scope.ServiceProvider.GetRequiredService<SynchroniserStockReserveQarib>().ExecuterAsync(stoppingToken);
                 if (dernierEntretien is null || maintenant - dernierEntretien >= IntervalleEntretien)
                 {
                     dernierEntretien = maintenant;

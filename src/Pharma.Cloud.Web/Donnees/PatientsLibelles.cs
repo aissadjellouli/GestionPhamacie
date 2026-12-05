@@ -39,6 +39,10 @@ public static class PatientsLibelles
         new("conservation_dossier_jours", "Conservation d'un dossier", "Durée de conservation d'un dossier terminé", "j", 7, 365),
         new("code_faux_max", "Codes faux avant alerte", "Essais de code faux, sur la période, qui déclenchent l'alerte", "", 3, 100),
         new("code_faux_minutes", "Période des codes faux", "Période de calcul des essais de code faux", "min", 1, 240),
+        new("non_retiree_seuil_rappel", "Non retirées : rappel", "Réservations non retirées (annulées par le pharmacien ou échues) sur la période qui déclenchent le rappel à l'ordre dans Qarib", "", 1, 20),
+        new("non_retiree_seuil_suspension", "Non retirées : suspension", "Réservations non retirées sur la période qui suspendent les réservations du patient (son compte reste ouvert)", "", 2, 50),
+        new("non_retiree_periode_jours", "Période des non retirées", "Période de calcul des réservations non retirées", "j", 1, 365),
+        new("non_retiree_suspension_jours", "Durée de la suspension", "Durée de la suspension des réservations du patient après trop de réservations non retirées", "j", 1, 365),
     ];
 
     /// <summary>Texte des bornes d'un réglage (« 5–240 min », « 00:00–23:59 »).</summary>
@@ -105,6 +109,7 @@ public static class PatientsLibelles
         ("cloture", "Clôtures de compte", "Clôture du compte"),
         ("suspension_signalement", "Suspensions (signalement)", "Suspension (signalement)"),
         ("blocage_signalement", "Blocages (signalement confirmé)", "Blocage (signalement)"),
+        ("suspension_reservations", "Réservations suspendues", "Réservations suspendues"),
         ("rappel", "Rappels (3e refus)", "Rappel (3e refus)"),
         ("dernier", "Derniers avertissements (4e refus)", "Dernier avertissement (4e)"),
     ];

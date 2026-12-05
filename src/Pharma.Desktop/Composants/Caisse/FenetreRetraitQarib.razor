@@ -1,0 +1,57 @@
+@using System.Globalization
+
+@* Tracodex Qarib, lot E3 : retrait d'une réservation par son code, à la caisse. Le code (scanné ou saisi) a ouvert une réservation du patient : prénom, produits
+   mis de côté et prix annoncés. « Charger dans le panier » remplit le panier ; l'encaissement suit ensuite EXACTEMENT les règles et contrôles de la caisse
+   (ordonnance, tiers payant, Chifa, registre, remises, lots : rien n'est contourné). Aucun nom ni téléphone du patient ici, jamais le code. *@
+<div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-retrait-qarib" aria-describedby="d-retrait-qarib">
+    <section class="panneau fenetre-retrait-qarib" data-champ="retrait_qarib">
+        <h2 id="t-retrait-qarib">Retrait d’une réservation</h2>
+        <div id="d-retrait-qarib" class="bandeau-attention" role="status" data-champ="retrait_qarib_resume">
+            <strong>Réservation de @(Retrait.Prenom ?? "un patient") · @LibelleLignes(Retrait.Lignes.Count) · @JusquA(Retrait.ExpireLe)</strong>
+        </div>
+        <div class="tableau-cadre" data-hauteur-min="80">
+            <table class="tableau" style="min-width: 0">
+                <caption class="visuellement-cache">Produits mis de côté</caption>
+                <thead><tr><th scope="col">Produit</th><th scope="col" class="num">Qté</th><th scope="col" class="num">Prix annoncé</th></tr></thead>
+                <tbody>
+                    @foreach (var l in Retrait.Lignes)
+                    {
+                        <tr><td>@l.Nom</td><td class="num">@l.Quantite</td><td class="num">@Libelles.Dinars(l.Prix, 2)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="detail">Le panier est rempli avec ces produits ; le prix annoncé est appliqué quand il est plus bas que celui de la caisse (sauf tiers payant ou produit remboursable : prix réglementé), avec les contrôles habituels (ordonnance, tiers payant, registre). La réservation n’est retirée qu’après l’encaissement.</p>
+        @if (Refus is not null) { <div class="erreur" role="alert" data-champ="retrait_qarib_refus">@Refus</div> }
+        <div class="actions">
+            <button type="button" class="btn btn-principal" data-champ="retrait_qarib_charger" @ref="charger" autofocus disabled="@(Refus is not null || EnCours)" @onclick="OnCharger">@(EnCours ? "Chargement…" : "Charger dans le panier")</button>
+            <button type="button" class="btn" data-champ="retrait_qarib_annuler" disabled="@EnCours" @onclick="OnAnnuler">Annuler</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    /// <summary>Date limite du retrait (essai réel du 2026-12-05) : l'heure seule aujourd'hui, sinon le jour aussi (« jusqu'au 06/12 à 10:45 »).</summary>
+    public static string JusquA(DateTimeOffset fin)
+    {
+        var l = fin.ToLocalTime();
+        return l.Date == DateTime.Today ? $"jusqu’à {l:HH:mm}" : $"jusqu’au {l:dd/MM} à {l:HH:mm}";
+    }
+
+    [Parameter, EditorRequired] public RetraitQaribDto Retrait { get; set; } = default!;
+    /// <summary>Le panier ne peut pas recevoir ce retrait (un autre retrait y est déjà chargé) : message affiché, chargement impossible.</summary>
+    [Parameter] public string? Refus { get; set; }
+    [Parameter] public bool EnCours { get; set; }
+    [Parameter] public EventCallback OnCharger { get; set; }
+    [Parameter] public EventCallback OnAnnuler { get; set; }
+
+    private ElementReference charger;
+
+    /// <summary>Le curseur arrive sur « Charger dans le panier » : Entrée suffit après le scan (rien n'est chargé tant qu'on ne confirme pas).</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && Refus is null) await charger.FocusAsync();
+    }
+
+    internal static string LibelleLignes(int n) => n == 1 ? "1 ligne" : $"{n} lignes";
+}

@@ -59,6 +59,25 @@ public sealed class DepotPatient(NpgsqlDataSource source)
         return await c.ExecuteNonQueryAsync(ct);
     }
 
+    // ----- Suspension des réservations (script 004) : sous l'empreinte du numéro, jamais le numéro ----------------------------------
+
+    /// <summary>Fin de la suspension des réservations en cours d'un numéro ; null si aucune.</summary>
+    public async Task<DateTimeOffset?> SuspensionReservationsActiveAsync(byte[] hmac, DateTimeOffset maintenant, CancellationToken ct, Tx? tx = null)
+    {
+        await using var c = Cmd("SELECT max(fin_le) FROM suspension_reservation WHERE telephone_hmac = @h AND fin_le > @now", tx);
+        c.Parameters.AddRange(new NpgsqlParameter[] { H("h", hmac), T("now", maintenant) });
+        return await c.ExecuteScalarAsync(ct) is DateTime d ? new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)) : null;
+    }
+
+    /// <summary>Pose la suspension ; sans effet si une suspension qui se termine au même instant existe déjà (événement rejoué).</summary>
+    public async Task AjouterSuspensionReservationsAsync(Tx tx, byte[] hmac, DateTimeOffset debut, DateTimeOffset fin, CancellationToken ct)
+    {
+        await using var c = Cmd("INSERT INTO suspension_reservation (telephone_hmac, debut_le, fin_le) SELECT @h, @d, @f WHERE NOT EXISTS "
+            + "(SELECT 1 FROM suspension_reservation WHERE telephone_hmac = @h AND fin_le = @f)", tx);
+        c.Parameters.AddRange(new NpgsqlParameter[] { H("h", hmac), T("d", debut), T("f", fin) });
+        await c.ExecuteNonQueryAsync(ct);
+    }
+
     // ----- Comptes ------------------------------------------------------------------------------------------------------------
 
     public async Task<LigneCompte?> CompteParEmpreinteAsync(byte[] hmac, CancellationToken ct, Tx? tx = null) =>
@@ -98,9 +117,24 @@ public sealed class DepotPatient(NpgsqlDataSource source)
     }
 
     /// <summary>Compte, appareil, première session, consentement « compte » et premier code d'activation : tout ou rien.</summary>
-    public async Task CreerCompteAsync(NouveauCompte n, CancellationToken ct)
+    public async Task CreerCompteAsync(NouveauCompte n, CancellationToken ct) =>
+        await TransactionAsync(async tx => { await InsererCompteCompletAsync(tx, n, ct); return 0; }, ct);
+
+    /// <summary>
+    /// Mêmes écritures que CreerCompteAsync, puis ANNULATION : rien n'est conservé. Sert à la réponse neutre d'une création pour un numéro qui
+    /// a déjà un compte (même travail et même durée qu'une vraie création, aucune trace). L'appelant fournit des identifiants et une empreinte
+    /// aléatoires.
+    /// </summary>
+    public async Task EssaiCreationAnnuleeAsync(NouveauCompte n, CancellationToken ct)
     {
-        await TransactionAsync(async tx =>
+        await using var cx = await source.OpenConnectionAsync(ct);
+        await using var t = await cx.BeginTransactionAsync(ct);
+        await InsererCompteCompletAsync(new Tx(cx, t), n, ct);
+        await t.RollbackAsync(ct);
+    }
+
+    private async Task InsererCompteCompletAsync(Tx tx, NouveauCompte n, CancellationToken ct)
+    {
         {
             await using (var c = Cmd("INSERT INTO compte (id, pseudonyme, telephone_chiffre, telephone_hmac, prenom, langue, etat, cree_le, derniere_activite_le) "
                                      + "VALUES (@id, @ps, @tc, @th, @pr, @la, 'a_activer', @now, @now)", tx))
@@ -120,8 +154,7 @@ public sealed class DepotPatient(NpgsqlDataSource source)
                 await c.ExecuteNonQueryAsync(ct);
             }
             await InsererActivationAsync(tx, n.Id, n.CodeHash, n.Maintenant, n.ActivationExpireLe, ct);
-            return 0;
-        }, ct);
+        }
     }
 
     private async Task InsererSessionAsync(Tx tx, Guid id, byte[] jetonHash, Guid compteId, Guid appareilId, DateTimeOffset maintenant, DateTimeOffset expire, CancellationToken ct)

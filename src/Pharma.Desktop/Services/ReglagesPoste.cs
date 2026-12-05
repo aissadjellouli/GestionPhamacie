@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using Pharma.Shared;
 
@@ -46,6 +46,12 @@ public sealed class ReglagesPoste : IReglagesVigie
         /// (ArgumentsMoteurWeb). Parade après des pannes graphiques répétées (pilote de la carte vidéo) ; faux par défaut.
         /// </summary>
         public bool DesactiverAccelerationGraphique { get; set; }
+
+        /// <summary>Son discret à l'arrivée d'une ordonnance Qarib et au rappel avant l'échéance (null : activé, 2026-12-05).</summary>
+        public bool? SonQarib { get; set; }
+
+        /// <summary>Son des alertes Qarib choisi parmi 5 (1 à 5 ; null : n° 4 « alerte rapide », 2026-12-05). Le son ne se coupe pas.</summary>
+        public int? SonQaribChoix { get; set; }
     }
 
     public const int DelaiInjoignableParDefaut = 15;

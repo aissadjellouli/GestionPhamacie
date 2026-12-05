@@ -5,7 +5,8 @@ namespace Pharma.Application.Catalogue;
 /// <summary>Indication : libellés des indications par lesquelles le produit a été trouvé au comptoir (lot C, 2026-12-01), sinon null.</summary>
 public sealed record ProduitResume(
     long Id, string NomCommercial, string? Dci, string? Dosage, string? Forme,
-    decimal PrixPublic, int Stock, ClasseReglementaire Classe, string? Indication = null);
+    decimal PrixPublic, int Stock, ClasseReglementaire Classe, string? Indication = null, int ReserveQarib = 0);
+// Stock : stock LIBRE (vendable moins la quantité mise de côté pour des ordonnances Tracodex Qarib, script 215) ; ReserveQarib : cette quantité.
 
 public interface ICatalogueLecture
 {

@@ -73,15 +73,18 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
     </div>
 }
 <footer class="barre-etat" aria-label="État du poste">
+    <AvisQarib />
     @* Éléments fixes, toujours affichés (texte gris) : liaison au serveur, poste et vendeur connecté, date et heure à droite *@
     <button type="button" class="element-etat @(serveurJoignable == false ? "anormal" : null)" data-zone="serveur" title="Vérifier la liaison avec le serveur maintenant"
             @onclick="VerifierServeurAsync">
         <span class="voyant @(serveurJoignable switch { true => "ok", false => "ko", _ => null })" aria-hidden="true"></span>
-        @(serveurJoignable switch { true => Bascule.EnRelais ? "Connecté · par le 2e serveur (relais)" : Bascule.SurSecours ? "Connecté · 2e serveur" : "Connecté", false => "Serveur injoignable", _ => "Serveur…" })
+        @* Pied de page allégé (2026-12-05) : liaison normale = voyant vert seul (texte dans l'infobulle) ; texte affiché seulement si anormal ou relais *@
+        <span class="@(serveurJoignable == true && !Bascule.EnRelais && !Bascule.SurSecours ? "texte-masque" : null)">@(serveurJoignable switch { true => Bascule.EnRelais ? "Connecté · par le 2e serveur (relais)" : Bascule.SurSecours ? "Connecté · 2e serveur" : "Connecté", false => "Serveur injoignable", _ => "Serveur…" })</span>
     </button>
     @if (Identite is { Length: > 0 } identite)
     {
-        <span class="element-etat identite-etat" data-zone="identite" title="@identite">@identite</span>
+        @* Poste et vendeur déjà dans l'en-tête : gardés pour les lecteurs d'écran et l'infobulle, retirés de l'affichage (2026-12-05) *@
+        <span class="element-etat identite-etat texte-masque" data-zone="identite" title="@identite">@identite</span>
     }
     @if (demo is { Actif: true })
     {

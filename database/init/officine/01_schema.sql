@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 212 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 215 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/officine/03_seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 212 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 215 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -25,7 +25,7 @@ SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gse
 -- PostgreSQL database dump
 --
 
-\restrict dd2a529mxa1SKKetrpMmEzLLF8lMWRR1cqtrh2zhLP67qBL897SEv8JUDpZ0bQ0
+\restrict fTUFERgmCu8qUUE1lnFcAmqFTv63fV61dT9NVgnP12InHXPWcOrfLGxlPCXIaWU
 
 -- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.6
@@ -2906,6 +2906,45 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+
+--
+-- Name: qarib_quantite_reservee(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.qarib_quantite_reservee(p_produit bigint) RETURNS integer
+    LANGUAGE sql STABLE
+    AS $$
+    SELECT COALESCE(sum(quantite), 0)::integer FROM patient_stock_reserve
+    WHERE produit_id = p_produit AND etat = 'active' AND expire_le > now()
+$$;
+
+
+--
+-- Name: FUNCTION qarib_quantite_reservee(p_produit bigint); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.qarib_quantite_reservee(p_produit bigint) IS 'Tracodex Qarib (script 215) : quantité mise de côté (active, non échue) d''un produit';
+
+
+--
+-- Name: qarib_stock_libre(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.qarib_stock_libre(p_produit bigint) RETURNS integer
+    LANGUAGE sql STABLE
+    AS $$
+    SELECT (COALESCE((SELECT sum(l.quantite_disponible) FROM lot l
+                      WHERE l.produit_id = p_produit AND l.date_peremption > current_date AND NOT l.bloque), 0)
+            - qarib_quantite_reservee(p_produit))::integer
+$$;
+
+
+--
+-- Name: FUNCTION qarib_stock_libre(p_produit bigint); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.qarib_stock_libre(p_produit bigint) IS 'Tracodex Qarib (script 215) : stock vendable moins la quantité réservée pour des ordonnances';
 
 
 --
@@ -7885,7 +7924,7 @@ CREATE TABLE public.commune (
     longitude numeric(9,5),
     position_source text,
     CONSTRAINT ck_commune_daira CHECK (((daira_id IS NOT NULL) OR daira_a_confirmer)),
-    CONSTRAINT ck_commune_position CHECK ((((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) = (position_source IS NULL)) AND ((latitude IS NULL) OR (((latitude >= (18)::numeric) AND (latitude <= (38)::numeric)) AND ((longitude >= ('-9'::integer)::numeric) AND (longitude <= (12)::numeric)))) AND ((position_source IS NULL) OR (position_source = ANY (ARRAY['GeoNames'::text, 'GeoNames (nom proche)'::text, 'daïra (approché)'::text, 'wilaya (approché)'::text, 'serveur central'::text])))))
+    CONSTRAINT ck_commune_position CHECK ((((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) = (position_source IS NULL)) AND ((latitude IS NULL) OR ((latitude >= (18)::numeric) AND (latitude <= (38)::numeric) AND ((longitude >= ('-9'::integer)::numeric) AND (longitude <= (12)::numeric)))) AND ((position_source IS NULL) OR (position_source = ANY (ARRAY['GeoNames'::text, 'GeoNames (nom proche)'::text, 'daïra (approché)'::text, 'wilaya (approché)'::text, 'serveur central'::text])))))
 );
 
 
@@ -11303,6 +11342,13 @@ COMMENT ON COLUMN public.patient.date_fin_droit IS 'Fin des droits Chifa (saisie
 
 
 --
+-- Name: COLUMN patient.centre_payeur_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient.centre_payeur_id IS 'Centre payeur habituel, proposé aux ventes Chifa du patient (script 100)';
+
+
+--
 -- Name: patient_cle; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11347,13 +11393,6 @@ COMMENT ON COLUMN public.patient_cle.cle_publique IS 'Point non compressé P-256
 --
 
 COMMENT ON COLUMN public.patient_cle.retiree_le IS 'Clé remplacée : plus proposée aux patients ; sa clé privée est gardée tant que des enveloppes reçues avec elle existent';
-
-
---
--- Name: COLUMN patient.centre_payeur_id; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.patient.centre_payeur_id IS 'Centre payeur habituel, proposé aux ventes Chifa du patient (script 100)';
 
 
 --
@@ -11406,9 +11445,9 @@ CREATE TABLE public.patient_ordonnance_locale (
     CONSTRAINT ck_patient_ordonnance_locale_jugement CHECK (((jugement IS NULL) OR (jugement = ANY (ARRAY['conforme'::text, 'non_conforme'::text])))),
     CONSTRAINT ck_patient_ordonnance_locale_motif CHECK (((motif_refus IS NULL) OR (motif_refus = ANY (ARRAY['illisible'::text, 'expiree'::text, 'incomplete'::text, 'psychotrope_sensible'::text, 'falsification'::text])))),
     CONSTRAINT ck_patient_ordonnance_locale_motif_jugement CHECK (((motif_refus IS NULL) OR (COALESCE(jugement, ''::text) = 'non_conforme'::text))),
-    CONSTRAINT ck_patient_ordonnance_locale_prenom CHECK ((((char_length(prenom) >= 1) AND (char_length(prenom) <= 60)) AND (prenom !~ '[<>[:cntrl:]]'::text))),
+    CONSTRAINT ck_patient_ordonnance_locale_prenom CHECK (((char_length(prenom) >= 1) AND (char_length(prenom) <= 60) AND (prenom !~ '[<>[:cntrl:]]'::text))),
     CONSTRAINT ck_patient_ordonnance_locale_prise CHECK ((((pris_par IS NULL) = (pris_le IS NULL)) AND ((pris_par IS NULL) = (prise_jusqua IS NULL)))),
-    CONSTRAINT ck_patient_ordonnance_locale_pseudonyme CHECK ((((char_length(pseudonyme) >= 1) AND (char_length(pseudonyme) <= 64)) AND (pseudonyme !~ '[<>[:cntrl:]]'::text))),
+    CONSTRAINT ck_patient_ordonnance_locale_pseudonyme CHECK (((char_length(pseudonyme) >= 1) AND (char_length(pseudonyme) <= 64) AND (pseudonyme !~ '[<>[:cntrl:]]'::text))),
     CONSTRAINT ck_patient_ordonnance_locale_rang CHECK (((rang_choix >= 1) AND (rang_choix <= 3))),
     CONSTRAINT ck_patient_ordonnance_locale_taille CHECK (((taille_octets >= 100) AND (taille_octets <= 40000000)))
 );
@@ -11483,7 +11522,7 @@ CREATE TABLE public.patient_ordonnance_ouverture (
     cree_le timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_patient_ordonnance_ouverture_action CHECK ((action = ANY (ARRAY['ouverture'::text, 'jugement'::text, 'effacement'::text, 'signalement'::text]))),
     CONSTRAINT ck_patient_ordonnance_ouverture_dossier CHECK ((dossier_id ~ '^[A-Za-z0-9_-]{1,64}$'::text)),
-    CONSTRAINT ck_patient_ordonnance_ouverture_poste CHECK (((poste IS NULL) OR (((char_length(poste) >= 1) AND (char_length(poste) <= 64)) AND (poste !~ '[<>[:cntrl:]]'::text))))
+    CONSTRAINT ck_patient_ordonnance_ouverture_poste CHECK (((poste IS NULL) OR ((char_length(poste) >= 1) AND (char_length(poste) <= 64) AND (poste !~ '[<>[:cntrl:]]'::text))))
 );
 
 
@@ -11604,6 +11643,48 @@ ALTER TABLE public.patient_retrait_local ALTER COLUMN id ADD GENERATED ALWAYS AS
 
 
 --
+-- Name: patient_stock_reserve; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.patient_stock_reserve (
+    id bigint NOT NULL,
+    dossier_id text NOT NULL,
+    reservation_id text,
+    produit_id bigint NOT NULL,
+    quantite integer NOT NULL,
+    expire_le timestamp with time zone NOT NULL,
+    etat text DEFAULT 'active'::text NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    maj_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_patient_stock_reserve_dossier CHECK ((dossier_id ~ '^[A-Za-z0-9_-]{1,64}$'::text)),
+    CONSTRAINT ck_patient_stock_reserve_etat CHECK ((etat = ANY (ARRAY['active'::text, 'retiree'::text, 'annulee'::text]))),
+    CONSTRAINT ck_patient_stock_reserve_quantite CHECK (((quantite > 0) AND (quantite <= 1000))),
+    CONSTRAINT ck_patient_stock_reserve_reservation CHECK (((reservation_id IS NULL) OR (reservation_id ~ '^[A-Za-z0-9_-]{1,64}$'::text)))
+);
+
+
+--
+-- Name: TABLE patient_stock_reserve; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.patient_stock_reserve IS 'Tracodex Qarib (script 215) : quantités mises de côté pour une ordonnance, retirées de la vente jusqu''au retrait, à l''annulation ou à la date limite ; par produit ; jamais synchronisée';
+
+
+--
+-- Name: patient_stock_reserve_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.patient_stock_reserve ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.patient_stock_reserve_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: permission; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11643,7 +11724,7 @@ CREATE TABLE public.pharmacie (
     wilaya_code text,
     commune text,
     commune_id integer,
-    CONSTRAINT ck_pharmacie_adresse CHECK (((adresse IS NULL) OR (((char_length(adresse) >= 1) AND (char_length(adresse) <= 1000)) AND (adresse = btrim(regexp_replace(adresse, '\s+'::text, ' '::text, 'g'::text)))))),
+    CONSTRAINT ck_pharmacie_adresse CHECK (((adresse IS NULL) OR ((char_length(adresse) >= 1) AND (char_length(adresse) <= 1000) AND (adresse = btrim(regexp_replace(adresse, '\s+'::text, ' '::text, 'g'::text)))))),
     CONSTRAINT ck_pharmacie_commune CHECK (((commune IS NULL) OR ((char_length(commune) >= 1) AND (char_length(commune) <= 80)))),
     CONSTRAINT pharmacie_id_check CHECK ((id = 1)),
     CONSTRAINT pharmacie_langue_defaut_check CHECK ((langue_defaut = ANY (ARRAY['ar'::text, 'fr'::text, 'en'::text])))
@@ -16172,14 +16253,13 @@ CREATE TABLE public.vitrine_diffusion_locale (
     publiee boolean DEFAULT false NOT NULL,
     id_public text,
     recu_le timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_vitrine_diffusion_locale_adresse CHECK (((adresse_officielle IS NULL) OR (((char_length(adresse_officielle) >= 8) AND (char_length(adresse_officielle) <= 200)) AND (adresse_officielle ~ '^https://[^[:space:][:cntrl:]<>"?#]+$'::text)))),
+    CONSTRAINT ck_vitrine_diffusion_locale_adresse CHECK (((adresse_officielle IS NULL) OR ((char_length(adresse_officielle) >= 8) AND (char_length(adresse_officielle) <= 200) AND (adresse_officielle ~ '^https://[^[:space:][:cntrl:]<>"?#]+$'::text)))),
     CONSTRAINT ck_vitrine_diffusion_locale_id CHECK ((id = 1)),
     CONSTRAINT ck_vitrine_diffusion_locale_id_public CHECK (((id_public IS NULL) OR (publiee AND (id_public ~ '^[a-z2-7]{12}$'::text)))),
     CONSTRAINT ck_vitrine_diffusion_locale_qr CHECK (((NOT qr_ticket) OR (adresse_officielle IS NOT NULL))),
-    CONSTRAINT ck_vitrine_diffusion_locale_texte_ar CHECK ((((char_length(texte_ar) >= 3) AND (char_length(texte_ar) <= 80)) AND (texte_ar !~ '[<>[:cntrl:]]'::text))),
-    CONSTRAINT ck_vitrine_diffusion_locale_texte_fr CHECK ((((char_length(texte_fr) >= 3) AND (char_length(texte_fr) <= 80)) AND (texte_fr !~ '[<>[:cntrl:]]'::text)))
+    CONSTRAINT ck_vitrine_diffusion_locale_texte_ar CHECK (((char_length(texte_ar) >= 3) AND (char_length(texte_ar) <= 80) AND (texte_ar !~ '[<>[:cntrl:]]'::text))),
+    CONSTRAINT ck_vitrine_diffusion_locale_texte_fr CHECK (((char_length(texte_fr) >= 3) AND (char_length(texte_fr) <= 80) AND (texte_fr !~ '[<>[:cntrl:]]'::text)))
 );
-
 
 
 --
@@ -16271,7 +16351,7 @@ CREATE TABLE public.vitrine_horaire (
     modifie_par bigint,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     CONSTRAINT ck_vitrine_horaire_jour CHECK (((jour >= 1) AND (jour <= 7))),
-    CONSTRAINT ck_vitrine_horaire_minutes CHECK ((((debut_min >= 0) AND (debut_min <= 1439)) AND ((fin_min >= 1) AND (fin_min <= 1440)) AND (fin_min > debut_min))),
+    CONSTRAINT ck_vitrine_horaire_minutes CHECK (((debut_min >= 0) AND (debut_min <= 1439) AND ((fin_min >= 1) AND (fin_min <= 1440)) AND (fin_min > debut_min))),
     CONSTRAINT ck_vitrine_horaire_plage CHECK (((plage >= 1) AND (plage <= 3)))
 );
 
@@ -16311,11 +16391,11 @@ CREATE TABLE public.vitrine_publication (
     modifie_par bigint,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     CONSTRAINT ck_vitrine_publication_accord CHECK (((NOT accord) OR ((charte_version IS NOT NULL) AND (charte_empreinte IS NOT NULL) AND (accord_le IS NOT NULL) AND (accord_par IS NOT NULL) AND (telephone_1 IS NOT NULL) AND (nom_public IS NOT NULL) AND (adresse_publique IS NOT NULL)))),
-    CONSTRAINT ck_vitrine_publication_adresse CHECK (((adresse_publique IS NULL) OR (((char_length(adresse_publique) >= 1) AND (char_length(adresse_publique) <= 300)) AND (adresse_publique = btrim(regexp_replace(adresse_publique, '\s+'::text, ' '::text, 'g'::text))) AND (adresse_publique !~ '[<>[:cntrl:]]'::text)))),
+    CONSTRAINT ck_vitrine_publication_adresse CHECK (((adresse_publique IS NULL) OR ((char_length(adresse_publique) >= 1) AND (char_length(adresse_publique) <= 300) AND (adresse_publique = btrim(regexp_replace(adresse_publique, '\s+'::text, ' '::text, 'g'::text))) AND (adresse_publique !~ '[<>[:cntrl:]]'::text)))),
     CONSTRAINT ck_vitrine_publication_charte CHECK ((((charte_version IS NULL) OR (charte_version >= 1)) AND ((charte_empreinte IS NULL) OR (charte_empreinte ~ '^[0-9a-f]{64}$'::text)))),
     CONSTRAINT ck_vitrine_publication_feries CHECK ((feries = ANY (ARRAY['ferme'::text, 'normal'::text]))),
     CONSTRAINT ck_vitrine_publication_id CHECK ((id = 1)),
-    CONSTRAINT ck_vitrine_publication_nom CHECK (((nom_public IS NULL) OR (((char_length(nom_public) >= 2) AND (char_length(nom_public) <= 120)) AND (nom_public = btrim(regexp_replace(nom_public, '\s+'::text, ' '::text, 'g'::text))) AND (nom_public !~ '[<>[:cntrl:]]'::text)))),
+    CONSTRAINT ck_vitrine_publication_nom CHECK (((nom_public IS NULL) OR ((char_length(nom_public) >= 2) AND (char_length(nom_public) <= 120) AND (nom_public = btrim(regexp_replace(nom_public, '\s+'::text, ' '::text, 'g'::text))) AND (nom_public !~ '[<>[:cntrl:]]'::text)))),
     CONSTRAINT ck_vitrine_publication_telephone_1 CHECK (((telephone_1 IS NULL) OR (telephone_1 ~ '^0[0-9]{8,9}$'::text))),
     CONSTRAINT ck_vitrine_publication_telephone_2 CHECK (((telephone_2 IS NULL) OR (telephone_2 ~ '^0[0-9]{8,9}$'::text)))
 );
@@ -17637,6 +17717,14 @@ ALTER TABLE ONLY public.patient_retrait_local
 
 
 --
+-- Name: patient_stock_reserve patient_stock_reserve_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_stock_reserve
+    ADD CONSTRAINT patient_stock_reserve_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: permission permission_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18274,6 +18362,14 @@ ALTER TABLE ONLY public.patient_ordonnance_locale
 
 ALTER TABLE ONLY public.patient_retrait_local
     ADD CONSTRAINT uq_patient_retrait_local_reservation UNIQUE (reservation_id);
+
+
+--
+-- Name: patient_stock_reserve uq_patient_stock_reserve_dossier_produit; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_stock_reserve
+    ADD CONSTRAINT uq_patient_stock_reserve_dossier_produit UNIQUE (dossier_id, produit_id);
 
 
 --
@@ -19625,6 +19721,20 @@ CREATE INDEX ix_patient_retrait_local_utilisateur ON public.patient_retrait_loca
 --
 
 CREATE INDEX ix_patient_retrait_local_vente ON public.patient_retrait_local USING btree (vente_id);
+
+
+--
+-- Name: ix_patient_stock_reserve_produit_actif; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_patient_stock_reserve_produit_actif ON public.patient_stock_reserve USING btree (produit_id) WHERE (etat = 'active'::text);
+
+
+--
+-- Name: ix_patient_stock_reserve_reservation; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_patient_stock_reserve_reservation ON public.patient_stock_reserve USING btree (reservation_id) WHERE (reservation_id IS NOT NULL);
 
 
 --
@@ -22421,6 +22531,14 @@ ALTER TABLE ONLY public.patient_retrait_local
 
 
 --
+-- Name: patient_stock_reserve fk_patient_stock_reserve_produit; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_stock_reserve
+    ADD CONSTRAINT fk_patient_stock_reserve_produit FOREIGN KEY (produit_id) REFERENCES public.produit(id);
+
+
+--
 -- Name: pharmacie fk_pharmacie_commune; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24240,5 +24358,5 @@ ALTER TABLE ONLY public.zone_psychotrope_wilaya
 -- PostgreSQL database dump complete
 --
 
-\unrestrict dd2a529mxa1SKKetrpMmEzLLF8lMWRR1cqtrh2zhLP67qBL897SEv8JUDpZ0bQ0
+\unrestrict fTUFERgmCu8qUUE1lnFcAmqFTv63fV61dT9NVgnP12InHXPWcOrfLGxlPCXIaWU
 

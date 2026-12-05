@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using Pharma.Api.Securite;
+using Pharma.Application.Caisse;
 using Pharma.Application.Commun;
 using Pharma.Application.Patients.Qarib;
 using Pharma.Application.Vitrine;
@@ -20,10 +21,28 @@ internal static class PatientsQaribEndpoints
 {
     private const string IdDossier = "{id:regex(^[A-Za-z0-9_-]{{1,64}}$)}";
     private const string IdComplement = "{id:regex(^[0-9]{{1,18}}$)}";
+    private const string IdReservation = "{id:regex(^[0-9a-fA-F-]{{36}}$)}";
 
     public static void MapPatientsQarib(this RouteGroupBuilder api)
     {
         var g = api.MapGroup("/patients/qarib");
+
+        // Compteur pour TOUS les postes (tout utilisateur connecté, 2026-12-05) : nombre à juger et échéance la plus proche, aucune donnée du patient
+        g.MapGet("/compteur", async (CompterQaribAJuger c, CancellationToken ct) =>
+            {
+                var (n, e) = await c.ExecuterAsync(ct);
+                return Results.Ok(new CompteurQaribDto(n, e is { } u ? Utc(u) : null));
+            })
+           .ExigerConnexion();
+
+        // Relance urgente (tout employé connecté, 2026-12-05) : les postes des employés qui peuvent juger affichent une alerte urgente ;
+        // aucune donnée du patient n'est transmise (signal seul, sur le flux des postes)
+        g.MapPost("/relancer", (ISignauxCaisse signaux) =>
+            {
+                signaux.Signaler(SortesSignal.QaribRelance);
+                return Results.NoContent();
+            })
+           .ExigerConnexion();
 
         g.MapGet("/etat", async (ConsulterEtatQarib c, ClaimsPrincipal user, CancellationToken ct) =>
             {
@@ -161,6 +180,37 @@ internal static class PatientsQaribEndpoints
             })
            .ExigerPermission(Permissions.PatientsCompleter);
 
+        // ---- Retrait par code à la caisse (lot E3) : ouvre la réservation ; la caisse remplit le panier, l'encaissement suit les règles habituelles ----
+        // Réponse 200 avec un statut stable pour tout résultat métier (code inconnu, expiré, autre officine, central injoignable…) : le poste garde la saisie et affiche le
+        // message. Le code n'est ni journalisé ni gardé (corps de la demande, jamais l'adresse). Droit refusé : 403 ; service inactif : statut « inactif ».
+        g.MapPost("/retrait/ouvrir", async (RetraitOuvrirQaribLocalRequete d, OuvrirRetraitQarib o, ClaimsPrincipal user, HttpContext http, CancellationToken ct) =>
+            {
+                http.Response.Headers.CacheControl = "no-store";
+                var r = await o.ExecuterAsync(d.Code, user.UtilisateurId(), ct);
+                return Results.Ok(new ResultatRetraitQaribDto(r.Statut, r.Message, r.Retrait is { } t
+                    ? new RetraitQaribDto(t.ReservationId, t.Prenom, Utc(t.ExpireLeUtc), t.Lignes.Select(l => new LigneRetraitQaribDto(l.Ligne, l.ProduitId, l.Nom, l.Quantite, l.Prix)).ToList())
+                    : null));
+            })
+           .ExigerPermission(Permissions.PatientsRetirer);
+
+        // ---- Ticket de préparation et annulation sans encaissement (2026-12-05) : même droit que le retrait (« patients.retirer »), car c'est le même cycle du sachet ----
+        // Réponse 200 avec un statut stable pour tout résultat métier ; jamais le code complet (le poste n'a que sa fin), jamais le téléphone ni le nom du patient.
+        g.MapGet($"/demandes/{IdDossier}/reservations", async (string id, ListerReservationsQarib l, ClaimsPrincipal user, HttpContext http, CancellationToken ct) =>
+                Results.Ok(VersDto(await l.ExecuterAsync(id, null, user.UtilisateurId(), ct), http)))
+           .ExigerPermission(Permissions.PatientsRetirer);
+
+        // Toutes les réservations actives de l'officine (écran des réservations à retirer) ; « role » : principale ou complement
+        g.MapGet("/reservations", async (string? role, ListerReservationsQarib l, ClaimsPrincipal user, HttpContext http, CancellationToken ct) =>
+                Results.Ok(VersDto(await l.ExecuterAsync(null, string.IsNullOrWhiteSpace(role) ? null : role.Trim(), user.UtilisateurId(), ct), http)))
+           .ExigerPermission(Permissions.PatientsRetirer);
+
+        g.MapPost($"/reservations/{IdReservation}/annuler", async (string id, AnnulerReservationQarib a, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var r = await a.ExecuterAsync(id, user.UtilisateurId(), ct);
+                return Results.Ok(new ResultatAnnulationReservationQaribDto(r.Statut, r.Message, r.Suite));
+            })
+           .ExigerPermission(Permissions.PatientsRetirer);
+
         // ---- Activation d'un compte patient au comptoir : le vendeur ne voit que le prénom et les 4 derniers chiffres du téléphone ----
         g.MapPost("/activation/lire", async (LireActivationQaribRequete d, LireActivationQarib l, ClaimsPrincipal user, CancellationToken ct) =>
             {
@@ -175,6 +225,13 @@ internal static class PatientsQaribEndpoints
                 return r.Statut == ResultatDecisionActivationQarib.Ok ? Results.Ok(new ReponseVitrineDto("ok")) : Indisponible(r.Motif);
             })
            .ExigerPermission(Permissions.PatientsActiver);
+    }
+
+    private static ReservationsQaribDto VersDto(ResultatReservationsQarib r, HttpContext http)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        return new ReservationsQaribDto(r.Statut, r.Message, r.Reservations.Select(x => new ReservationQaribDto(x.ReservationId, x.DossierId, x.Role, x.Prenom, x.CodeFin, Utc(x.ExpireLeUtc),
+            x.Lignes.Select(y => new LigneRetraitQaribDto(y.Ligne, y.ProduitId, y.Nom, y.Quantite, y.Prix)).ToList())).ToList());
     }
 
     private static IResult Reponse(ResultatJugementQarib r) => r.Statut == ResultatJugementQarib.Ok
@@ -201,5 +258,5 @@ internal static class PatientsQaribEndpoints
         p.Manquants.Select(m => new LigneComplementQaribDto(null, m.Libelle, m.Quantite, null, m.Ligne)).ToList(), p.EcheanceUtc is { } e ? Utc(e) : null);
 
     private static ComplementQaribDto VersDto(ComplementLocal c) => new(c.ComplementId.ToString(CultureInfo.InvariantCulture), c.Prenom, c.Etat, Utc(c.RecuLeUtc),
-        c.EcheanceUtc is { } e ? Utc(e) : null, c.Lignes.Select(l => new LigneComplementQaribDto(l.ProduitId, l.Libelle, l.Quantite, l.Prix, l.Ligne)).ToList());
+        c.EcheanceUtc is { } e ? Utc(e) : null, c.Lignes.Select(l => new LigneComplementQaribDto(l.ProduitId, l.Libelle, l.Quantite, l.Prix, l.Ligne)).ToList(), c.DossierId);
 }

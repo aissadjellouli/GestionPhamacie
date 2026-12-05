@@ -186,7 +186,7 @@ public sealed class FixtureBase : IDisposable
     public FixtureBase()
     {
         if (BaseJetable.Indisponibilite() is not null && Environment.GetEnvironmentVariable(BaseJetable.VariableExiger) != "1") return;
-        Base = BaseJetable.Creer(Path.Combine(Chemins.DossierPatient(), "001_schema_patient.sql"), Path.Combine(Chemins.DossierPatient(), "003_ordonnances_relais.sql"));
+        Base = BaseJetable.Creer(Path.Combine(Chemins.DossierPatient(), "001_schema_patient.sql"), Path.Combine(Chemins.DossierPatient(), "003_ordonnances_relais.sql"), Path.Combine(Chemins.DossierPatient(), "004_reservations_non_retirees.sql"));
         source = NpgsqlDataSource.Create(Base.ConnexionApplicative);
     }
 

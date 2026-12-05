@@ -40,6 +40,19 @@ public static class ServeurPatient
     /// <summary>Nom du service Windows.</summary>
     public const string NomService = "Tracodex Qarib Patient";
 
+    /// <summary>Variable de la chaîne de connexion, nommée comme PHARMA_CLOUD_CONNEXION du central (2026-12-05).</summary>
+    public const string VariableConnexion = "PHARMA_QARIB_CONNEXION";
+
+    /// <summary>
+    /// Chaîne de connexion : variable PHARMA_QARIB_CONNEXION d'abord, sinon ConnectionStrings:Patient (variable ConnectionStrings__Patient,
+    /// hébergeur et conteneurs). Jamais dans le dépôt.
+    /// </summary>
+    public static string? ChaineConnexion(IConfiguration configuration)
+    {
+        var variable = configuration[VariableConnexion];
+        return string.IsNullOrWhiteSpace(variable) ? configuration.GetConnectionString("Patient") : variable;
+    }
+
     public static async Task<int> LancerAsync(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
@@ -54,8 +67,8 @@ public static class ServeurPatient
         try
         {
             coffre = CoffreCles.Depuis(Environment.GetEnvironmentVariable(options.Cles.VariableChiffrement), Environment.GetEnvironmentVariable(options.Cles.VariableEmpreinte));
-            var connexion = builder.Configuration.GetConnectionString("Patient");
-            if (string.IsNullOrWhiteSpace(connexion)) throw new OptionsInvalidesException("Chaîne de connexion absente (ConnectionStrings:Patient, variable ConnectionStrings__Patient).");
+            var connexion = ChaineConnexion(builder.Configuration);
+            if (string.IsNullOrWhiteSpace(connexion)) throw new OptionsInvalidesException("Chaîne de connexion absente (variable PHARMA_QARIB_CONNEXION, ou ConnectionStrings:Patient / ConnectionStrings__Patient).");
             source = NpgsqlDataSource.Create(connexion);
         }
         catch (OptionsInvalidesException e)
@@ -94,6 +107,7 @@ public static class ServeurPatient
     public static WebApplication Construire(WebApplicationBuilder builder, OptionsPatient options, OptionsConstruction construction)
     {
         var refus = options.Controler().ToList();
+        refus.AddRange(options.ControlerProxy(builder.Environment.IsDevelopment()));
         if (construction.Coffre is null || construction.Source is null) refus.Add("Clés et base de données obligatoires.");
         var clesRelais = new List<ClePubliqueRelais>();
         foreach (var c in options.Relais.ClesPubliques)

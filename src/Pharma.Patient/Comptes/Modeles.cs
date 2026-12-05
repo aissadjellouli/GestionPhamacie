@@ -60,7 +60,7 @@ public sealed record ConsentementDonne(string Type, string Version, DateTimeOffs
 public sealed record MessageRendu(string Type, string? Motif, int? Restant, DateTimeOffset? FinLe, DateTimeOffset CreeLe, string Texte);
 
 public sealed record VueCompte(string Prenom, string Langue, string Etat, DateTimeOffset? BloqueJusquau, IReadOnlyList<ConsentementDonne> Consentements,
-    IReadOnlyList<MessageRendu> Messages, bool AvertissementAJour, bool OrdonnanceAJour);
+    IReadOnlyList<MessageRendu> Messages, bool AvertissementAJour, bool OrdonnanceAJour, DateTimeOffset? ReservationsSuspenduesJusquau = null);
 
 public sealed record ExportDonnees(string Prenom, string Telephone, string Langue, string Etat, DateTimeOffset CreeLe, DateTimeOffset? ActiveLe,
     IReadOnlyList<ConsentementDonne> Consentements, IReadOnlyList<MessageRendu> Messages);

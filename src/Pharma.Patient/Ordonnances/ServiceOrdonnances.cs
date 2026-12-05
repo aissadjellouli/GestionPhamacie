@@ -35,6 +35,14 @@ public sealed partial class ServiceOrdonnances(DepotPatient depot, DepotOrdonnan
     // ===== Officines ==============================================================================================================
 
     /// <summary>Officines adhérentes de la commune, avec leur clé publique Qarib. 400 « parametres » si la commune n'est pas un nombre.</summary>
+    /// <summary>GET /lieux : wilayas et communes où une officine adhérente reçoit les ordonnances (choix de la pharmacie dans Qarib).</summary>
+    public async Task<LieuxDto> LieuxAsync(CancellationToken ct)
+    {
+        var lieux = await dep.LieuxAsync(ct);
+        var wilayas = lieux.GroupBy(l => l.WilayaCode).Select(g => new WilayaDto(g.Key, g.First().WilayaNom, g.First().WilayaNomAr)).ToList();
+        return new LieuxDto(wilayas, lieux.Select(l => new LieuCommuneDto(l.CommuneId, l.CommuneNom, l.CommuneNomAr, l.WilayaCode)).ToList());
+    }
+
     public async Task<Resultat<IReadOnlyList<OfficineListeDto>>> OfficinesAsync(string? commune, CancellationToken ct)
     {
         if (!int.TryParse(commune, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0)
@@ -71,6 +79,8 @@ public sealed partial class ServiceOrdonnances(DepotPatient depot, DepotOrdonnan
         Guid? renvoiDe, int rang, CancellationToken ct)
     {
         if (RefusEtat(s.Etat) is { } r) return Echec<OrdonnanceCreee>(r);
+        // Réservations suspendues (script 004) : le compte reste ouvert, mais plus d'ordonnance pour réservation jusqu'à la fin de la suspension (suspension sous l'empreinte du numéro)
+        if (await dep.ReservationsSuspenduesJusquAAsync(s.CompteId, horloge.GetUtcNow(), ct) is { } finSuspension) return Echec<OrdonnanceCreee>(new Refus(403, "reservations_suspendues", finSuspension));
         var o = options.Ordonnances;
         if (choix is null || choix.Count is < 1 or > 3 || nbPages is < 1 or > 4 || (renvoiDe is not null && choix.Count != 1))
             return Resultat<OrdonnanceCreee>.Echec(400, "parametres");
@@ -195,7 +205,7 @@ public sealed partial class ServiceOrdonnances(DepotPatient depot, DepotOrdonnan
             var etat = x.Vue?.Etat ?? EtatsDossierV1.Recu;
             var courant = x.Vue?.ChoixCourant;
             var officine = courant is { } k && choixParOrdonnance[x.Ordonnance.Id].FirstOrDefault(c => c.Ordre == k) is { } c ? Vers(c.OfficineId, officines) : null;
-            return new ResumeOrdonnanceDto(x.Ordonnance.Id, Textes.HeureAlgerie(x.Ordonnance.CreeLe), etat, courant, officine);
+            return new ResumeOrdonnanceDto(x.Ordonnance.Id, Textes.HeureAlgerie(x.Ordonnance.CreeLe), etat, courant, officine, x.Vue?.Motif == MotifsRelais.NonRetiree ? MotifsRelais.NonRetiree : null);
         }).ToList();
     }
 

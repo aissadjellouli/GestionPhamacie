@@ -19,6 +19,9 @@ const SEUIL_RAPPEL = 3;                             // T14 : rappel au 3e refus 
 const SEUIL_DERNIER = 4;
 const SEUIL_CLOTURE = 5;
 const BLOCAGE_CLOTURE_MS = 365 * JOUR;              // T14 : numéro bloqué 1 an
+const SEUIL_NR_RAPPEL = 3;                         // réservations non retirées (central, script 096) : rappel au 3e en 30 jours, suspension des réservations au 5e
+const SEUIL_NR_SUSPENSION = 5;
+const SUSPENSION_NR_MS = 30 * JOUR;                 // 30 jours par défaut, réglables au central
 const RENVOIS_MAX = 2;                              // Q5
 const ACTIVES_MAX = 3;                              // limite du service : ordonnances non terminées en même temps
 const AJOUTS_MAX = 3;
@@ -26,9 +29,11 @@ const MOTIFS_COMPTES = ['expiree', 'incomplete', 'psychotrope_sensible', 'falsif
 const ANNULABLES = ['recu', 'chez_choix_1', 'chez_choix_2', 'chez_choix_3', 'juge_conforme', 'complement_en_proposition', 'complement_en_attente_patient', 'complement_en_confirmation'];
 const TERMINES = ['retire', 'expire', 'annule', 'refuse_illisible', 'refuse_motif', 'refuse_psychotrope', 'signale', 'sans_reponse'];
 
-const vide = () => ({ compte: null, dossiers: [], messages: [], refus: [], recours: [], suite: 1, dernierEnvoi: null });
+const vide = () => ({ compte: null, dossiers: [], messages: [], refus: [], nonRetirees: [], recours: [], suite: 1, dernierEnvoi: null });
 let etat = charger();
 const cles = new Map();       // identifiant d'officine → { privee, publique } (mémoire seulement)
+const demandes = new Map();    // numéro → nombre de créations demandées (mémoire seulement)
+let fantome = null;           // code remis pour un numéro déjà inscrit (sans effet)
 const connues = new Map();    // identifiant d'officine → officine (annuaire d'essai vu pendant cette page)
 
 function charger() {
@@ -54,6 +59,12 @@ const refus403 = () => {
   if (c.etat === 'a_activer') return new ErreurApi('compte_non_actif', 403);
   if (c.etat === 'suspendu') return new ErreurApi('compte_suspendu', 403);
   if (c.etat === 'clos') return new ErreurApi('compte_clos', 403);
+  // Réservations suspendues : le compte reste ouvert, mais plus d'ordonnance pour réservation jusqu'à la fin (le service rend la date dans l'erreur)
+  if (c.reservationsSuspenduesJusquau && Date.parse(c.reservationsSuspenduesJusquau) > Date.now()) {
+    const e = new ErreurApi('reservations_suspendues', 403);
+    e.finLe = c.reservationsSuspenduesJusquau;
+    return e;
+  }
   return null;
 };
 
@@ -69,6 +80,7 @@ export async function moi() {
   return {
     prenom: c.prenom, langue: c.langue ?? 'fr', etat: c.etat, bloqueJusquau: (c.etat === 'clos' || c.etat === 'suspendu') ? (c.finLe ?? null) : null,
     consentements: [], messages: structuredClone(etat.messages), avertissementAJour: true, ordonnanceAJour: true,
+    reservationsSuspenduesJusquau: c.reservationsSuspenduesJusquau && Date.parse(c.reservationsSuspenduesJusquau) > Date.now() ? c.reservationsSuspenduesJusquau : null,
   };
 }
 
@@ -81,8 +93,13 @@ export async function creerCompte({ telephone, prenom, langue }) {
   const fin = telephone.slice(-3);
   if (fin === '423') { const e = new ErreurApi('numero_bloque', 423); e.finLe = iso(Date.now() + 200 * JOUR); throw e; }   // numéro d'essai : bloqué
   if (fin === '429') throw new ErreurApi('trop_de_requetes', 429, 60);
-  if (fin === '409' || etat.compte) throw new ErreurApi('compte_existant', 409);
   if (fin === '400') throw new ErreurApi('telephone_invalide', 400);
+  // 429 dès la 3e demande pour un même numéro (le service limite par numéro)
+  demandes.set(telephone, (demandes.get(telephone) ?? 0) + 1);
+  if (demandes.get(telephone) >= 3) throw new ErreurApi('trop_de_requetes', 429, 60);
+  // Numéro déjà inscrit : 201 de MÊME forme qu'une vraie création, code qui ne sert à rien ; le suivi GET /comptes/activation répond alors 401
+  if (fin === '409' || etat.compte) { fantome = nouvelleActivation(); return { etat: 'a_activer', activation: vueActivation(fantome) }; }
+  fantome = null;
   etat = { ...vide(), compte: { prenom, langue: langue ?? 'fr', etat: 'a_activer', activation: nouvelleActivation() } };
   garder();
   return { etat: 'a_activer', activation: vueActivation(etat.compte.activation) };
@@ -91,7 +108,7 @@ export async function creerCompte({ telephone, prenom, langue }) {
 export async function activation() {
   await attendre(60);
   const c = etat.compte;
-  if (!c) throw new ErreurApi('non_connecte', 401);
+  if (!c || (fantome && c.etat !== 'a_activer')) return { etat: 'inconnu', expireLe: null, activation: fantome ? vueActivation(fantome) : null };   // le service répond 401 : état « inconnu »
   const a = c.etat === 'a_activer' ? c.activation : null;
   return { etat: c.etat, expireLe: a?.expireLe ?? null, activation: a ? vueActivation(a) : null };
 }
@@ -203,7 +220,7 @@ export async function renvoyer(id, { officine, enveloppe, nbPages }, progression
 
 // ------------------------------------------------------------------ suivi
 
-const resume = (d) => ({ id: d.id, creeLe: d.creeLe, etat: d.etat, choixCourant: d.choixCourant, officineCourante: d.choix[(d.choixCourant ?? 1) - 1]?.officine ?? null });
+const resume = (d) => ({ id: d.id, creeLe: d.creeLe, etat: d.etat, choixCourant: d.choixCourant, motif: d.motif ?? null, officineCourante: d.choix[(d.choixCourant ?? 1) - 1]?.officine ?? null });
 
 const detail = (d) => ({
   id: d.id, creeLe: d.creeLe, etat: d.etat, choixCourant: d.choixCourant, motif: d.motif, nbPages: d.nbPages,
@@ -359,6 +376,29 @@ export const simulation = {
     garder();
     return n > 0;
   },
+  /**
+   * Réservation non retirée : le pharmacien annule sans encaissement (type « annulee », dossier annulé) ou la réservation arrive à échéance (type « echue », dossier expiré) ;
+   * même motif « non_retiree » dans les deux cas. Compteur du central : rappel au 3e en 30 jours, réservations suspendues 30 jours au 5e (le compte reste ouvert).
+   */
+  async nonRetiree(type) {
+    const d = etat.dossiers.slice().reverse().find((x) => x.etat === 'reserve' || x.etat === 'reserve_partiel');
+    if (!d || !etat.compte) return false;
+    const maintenantMs = Date.now();
+    d.etat = type === 'echue' ? 'expire' : 'annule';
+    d.motif = 'non_retiree';
+    message('non_retiree');
+    etat.nonRetirees = [...(etat.nonRetirees ?? []), maintenantMs].filter((m) => maintenantMs - m <= PERIODE_REFUS_MS);
+    const n = etat.nonRetirees.length;
+    if (n >= SEUIL_NR_SUSPENSION) {
+      if (!etat.compte.reservationsSuspenduesJusquau || Date.parse(etat.compte.reservationsSuspenduesJusquau) <= maintenantMs) {
+        etat.compte.reservationsSuspenduesJusquau = iso(maintenantMs + SUSPENSION_NR_MS);
+        message('reservations_suspendues', { finLe: etat.compte.reservationsSuspenduesJusquau });
+      }
+    } else if (n >= SEUIL_NR_RAPPEL) message('rappel_non_retiree', { restant: SEUIL_NR_SUSPENSION - n });
+    garder();
+    return true;
+  },
+  async leverReservationsSuspendues() { if (etat.compte) { delete etat.compte.reservationsSuspenduesJusquau; etat.nonRetirees = []; garder(); } },
   /** L'éditeur répond au dernier recours ouvert. */
   async repondreRecours(accepte) {
     const r = etat.recours.slice().reverse().find((x) => x.etat === 'ouvert');

@@ -20,7 +20,7 @@
         <div class="tableau-cadre qarib-lignes" data-hauteur-min="90">
             <table class="tableau" style="min-width: 0">
                 <caption class="visuellement-cache">Produits désignés</caption>
-                <thead><tr><th scope="col">Produit</th><th scope="col">Qté</th><th scope="col">J’ai</th><th scope="col">Prix</th><th scope="col"><span class="visuellement-cache">Retirer</span></th></tr></thead>
+                <thead><tr><th scope="col">Produit</th><th scope="col">Qté</th><th scope="col">J’ai</th><th scope="col" title="Le SHP est ajouté au prix annoncé au patient (SHP inclus)">Prix hors SHP</th><th scope="col"><span class="visuellement-cache">Retirer</span></th></tr></thead>
                 <tbody>
                     @foreach (var l in Lignes)
                     {
@@ -30,13 +30,17 @@
                                 <strong>@l.Nom</strong>
                                 @if (l.Detail.Length > 0) { <br /><span class="detail">@l.Detail</span> }
                                 @if (sensible) { <br /><span class="pastille urgent">Psychotrope ou sensible</span> }
+                                @* Script 215 : stock LIBRE (vendable moins ce qui est déjà réservé) ; insuffisant : la ligne part « à compléter » dans une autre
+                                   officine de vos réseaux (panneau « Compléter dans une autre officine » après la validation) *@
+                                <br />@StockTexte(l)
                             </td>
                             <td><input class="qarib-qte" inputmode="numeric" aria-label="@($"Quantité de {l.Nom}")" aria-invalid="@(Quantite(l.QuantiteTexte) is null ? "true" : null)"
                                        @bind="l.QuantiteTexte" @bind:event="oninput" disabled="@Desactive" /></td>
-                            <td><input type="checkbox" class="case-droit" aria-label="@($"J’ai {l.Nom}")" checked="@l.EnStock" disabled="@Desactive"
+                            <td><input type="checkbox" class="case-droit" aria-label="@($"J’ai {l.Nom}")" checked="@(l.EnStock && Suffisant(l))" disabled="@(Desactive || !Suffisant(l))"
+                                       title="@(Suffisant(l) ? null : "Stock libre insuffisant : la ligne est à compléter dans une autre officine")"
                                        @onchange="e => ChangerStockAsync(l, e)" /></td>
                             <td><input class="qarib-prix" inputmode="decimal" aria-label="@($"Prix de {l.Nom}")" aria-invalid="@(!Prix(l.PrixTexte).Valide ? "true" : null)"
-                                       @bind="l.PrixTexte" @bind:event="oninput" disabled="@(Desactive || !l.EnStock)" /></td>
+                                       @bind="l.PrixTexte" @bind:event="oninput" disabled="@(Desactive || !l.EnStock || !Suffisant(l))" /></td>
                             <td><button type="button" class="btn qarib-mini" aria-label="@($"Retirer {l.Nom}")" disabled="@Desactive" @onclick="() => RetirerAsync(l)">×</button></td>
                         </tr>
                     }
@@ -74,6 +78,7 @@
             {
                 ProduitId = p.Id, Nom = p.NomCommercial, StockCatalogue = p.Stock,
                 Detail = string.Join(" · ", new[] { p.Dci, p.Dosage, p.Forme }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                StockReserve = p.ReserveQarib,
                 EnStock = p.Stock > 0,
                 PrixTexte = p.Stock > 0 ? p.PrixPublic.ToString("0.##", Fr) : ""
             });
@@ -81,6 +86,29 @@
         choix?.Afficher(null);
         await OnChange.InvokeAsync();
     }
+
+    /// <summary>Le stock libre couvre la quantité. Sinon « J'ai » est décochée et bloquée : le serveur la décocherait de toute façon.</summary>
+    private static bool Suffisant(LigneSaisie l)
+    {
+        var ok = l.StockCatalogue >= (Quantite(l.QuantiteTexte) ?? 1);
+        if (!ok) l.EnStock = false;
+        return ok;
+    }
+
+    private static (string Classe, string Texte) Stock(LigneSaisie l)
+    {
+        var qte = Quantite(l.QuantiteTexte) ?? 1;
+        var reserve = l.StockReserve > 0 ? $" · {l.StockReserve} réservé(s) Qarib" : "";
+        return l.StockCatalogue <= 0 ? ("pastille urgent", $"Rupture{reserve} · à compléter dans une autre officine")
+            : l.StockCatalogue < qte ? ("pastille attention", $"Stock insuffisant : {l.StockCatalogue} sur {qte}{reserve} · à compléter ailleurs")
+            : ("detail", $"Stock libre : {l.StockCatalogue}{reserve}");
+    }
+
+    private static RenderFragment StockTexte(LigneSaisie l) => b =>
+    {
+        var (classe, texte) = Stock(l);
+        b.OpenElement(0, "span"); b.AddAttribute(1, "class", classe); b.AddAttribute(2, "data-champ", "stock_libre"); b.AddContent(3, texte); b.CloseElement();
+    };
 
     private async Task ChangerStockAsync(LigneSaisie l, ChangeEventArgs e)
     {

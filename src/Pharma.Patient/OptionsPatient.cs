@@ -4,7 +4,7 @@ namespace Pharma.Patient;
 /// Réglages du service patient (section « Patient » du appsettings.json, ou variables d'environnement Patient__…). Valeurs par défaut
 /// sûres : service FERMÉ au public, écoute sur l'adresse locale seulement, aucun proxy de confiance. AUCUN secret ici : les deux clés
 /// (chiffrement du téléphone, empreinte HMAC) sont lues dans des variables d'environnement dont seul le NOM est réglé ; la chaîne de
-/// connexion de la base vient de ConnectionStrings:Patient (variable ConnectionStrings__Patient), jamais du dépôt.
+/// connexion de la base vient de la variable PHARMA_QARIB_CONNEXION (comme PHARMA_CLOUD_CONNEXION du central), sinon de ConnectionStrings:Patient (variable ConnectionStrings__Patient, hébergeur et Docker), jamais du dépôt.
 /// </summary>
 public sealed class OptionsPatient
 {
@@ -15,6 +15,13 @@ public sealed class OptionsPatient
 
     public OptionsPublic Public { get; set; } = new();
     public List<string> ProxysDeConfiance { get; set; } = [];
+
+    /// <summary>
+    /// Vrai : le service est exposé SANS proxy inverse (les clients arrivent directement, l'adresse vue est la bonne). Faux (défaut) : en
+    /// production (environnement autre que Development), le service refuse de démarrer si ProxysDeConfiance est vide, car derrière un proxy
+    /// toutes les requêtes auraient la même adresse et les limites par IP frapperaient tout le monde à la fois.
+    /// </summary>
+    public bool ExposeSansProxy { get; set; }
 
     /// <summary>Origines (https://hote) acceptées en plus de l'hôte de la requête pour les requêtes qui modifient (contrôle de l'en-tête Origin).</summary>
     public List<string> OriginesAutorisees { get; set; } = [];
@@ -28,6 +35,13 @@ public sealed class OptionsPatient
     public OptionsLimites Limites { get; set; } = new();
     public OptionsOrdonnances Ordonnances { get; set; } = new();
     public OptionsRelais Relais { get; set; } = new();
+
+    /// <summary>Contrôle au démarrage (hors environnement Development) : liste de proxys de confiance obligatoire, ou ExposeSansProxy explicite.</summary>
+    public IReadOnlyList<string> ControlerProxy(bool developpement) =>
+        developpement || ExposeSansProxy || ProxysDeConfiance.Count > 0
+            ? []
+            : ["Patient:ProxysDeConfiance est vide en production : renseigner l'adresse du proxy inverse (sinon toutes les requêtes ont la même adresse et les limites par IP bloquent tout le monde). "
+               + "Si le service est exposé SANS proxy, le déclarer explicitement avec Patient:ExposeSansProxy = true."];
 
     /// <summary>Réglages hors bornes : liste des refus (vide si tout va bien).</summary>
     public IReadOnlyList<string> Controler()
@@ -74,8 +88,8 @@ public sealed class OptionsPublic
 /// <summary>Noms des variables d'environnement qui portent les clés (base64, 32 octets chacune, différentes). Jamais les clés elles-mêmes.</summary>
 public sealed class OptionsCles
 {
-    public string VariableChiffrement { get; set; } = "QARIB_PATIENT_CLE_CHIFFREMENT";
-    public string VariableEmpreinte { get; set; } = "QARIB_PATIENT_CLE_EMPREINTE";
+    public string VariableChiffrement { get; set; } = "PHARMA_QARIB_CLE_CHIFFREMENT";
+    public string VariableEmpreinte { get; set; } = "PHARMA_QARIB_CLE_EMPREINTE";
 }
 
 public sealed class OptionsSessions

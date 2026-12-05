@@ -781,7 +781,8 @@
                                                     <strong>@p.NomCommercial</strong><br />
                                                     <span class="detail">@p.Dci @p.Dosage@if (c.Indication is { } ind) { <span class="mention-indication"> · Indication : @ind</span> }</span>
                                                 </span>
-                                                <span class="alerte-rupture">Rupture de stock</span>
+                                                @* Script 215 : boîtes réservées pour une ordonnance Tracodex Qarib, retirées de la vente jusqu'au retrait ou à l'annulation *@
+                                                <span class="alerte-rupture">Rupture de stock@(p.ReserveQarib > 0 ? $" · {p.ReserveQarib} réservé(s) Qarib" : "")</span>
                                             </div>
                                             @if (zoneDispo && zoneMessage is null)
                                             {
@@ -957,6 +958,13 @@
                     @* Script 202 : un équivalent est en stock vendable ; raison (et code d'un responsable sans le droit) avant la recherche ailleurs *@
                     <FenetreEquivalentEnStock Etat="eqa" ProduitId="od.Id" Produit="@od.Nom" OnPoursuivre="PoursuivreAilleurs" OnAnnuler="GarderEquivalent" />
                 }
+                @if (retraitPropose is { } rq)
+                {
+                    @* Tracodex Qarib, lot E3 : réservation ouverte par son code ; « Charger dans le panier » remplit le panier, l'encaissement suit les règles habituelles *@
+                    <FenetreRetraitQarib Retrait="rq" EnCours="chargementRetrait"
+                                         Refus="@(ReservationQaribActive ? "Un retrait est déjà chargé dans ce panier : encaissez-le ou videz le panier avant d’en charger un autre." : null)"
+                                         OnCharger="ChargerRetraitQaribAsync" OnAnnuler="AnnulerRetraitQarib" />
+                }
                 @if (motifAttenteOuvert)
                 {
                     @* Motif de mise en attente (2026-11-15, script 094) : liste réglée par le titulaire ; « Autre » avec texte ;
@@ -1063,6 +1071,14 @@
                                         @onclick="() => EnregistrerPatientVoletAsync(null)">Passer</button>
                             </div>
                         </section>
+                    </div>
+                }
+                @if (ReservationQaribActive)
+                {
+                    <div class="bandeau-attention" role="status" data-champ="retrait_qarib_panier reservation">
+                        <strong>Retrait de la réservation de @(prenomRetraitQarib ?? "un patient")</strong> : encaissement ordinaire.
+                        @if (PrixRetraitQarib() is { Count: > 0 } prixRetrait) { <span data-champ="retrait_qarib_ecarts">Prix : @string.Join(" ; ", prixRetrait).</span> }
+                        <button type="button" class="lien-bouton" data-champ="retrait_qarib_detacher" title="La vente ne retirera pas la réservation (le patient ne prend pas ses produits)" @onclick="DetacherRetraitQarib">Ne pas lier à la réservation</button>
                     </div>
                 }
                 @if (erreurAttente is not null) { <div class="erreur" role="alert">@erreurAttente</div> }
@@ -3052,7 +3068,7 @@
 
     /// <summary>Une fenêtre est ouverte au-dessus de la vente : les touches de paiement n'agissent pas derrière elle.</summary>
     private bool FenetreSurLaVente => imageAgrandie || cameraOuverte || prestationsOuvert || motifAttenteOuvert || patientsAttenteOuvert
-        || (volet is not null && patientVoletOuvert) || controlePsy is not null || rapprochement is not null || renvoi is not null;
+        || (volet is not null && patientVoletOuvert) || controlePsy is not null || rapprochement is not null || renvoi is not null || retraitPropose is not null;
 
     /// <summary>
     /// Touche d'un mode de paiement (TouchesModes) depuis la recherche produit ou la colonne Paiement. Espèces : le curseur va dans
@@ -3132,12 +3148,83 @@
             await AjouterAsync(c.Produit.Id, c.Produit.NomCommercial, c.PrixServi, quantite, viderSaisie: false);
             return;
         }
+        // Retrait Tracodex Qarib (lot E3) : un code de 8 caractères que ni le catalogue ni une boîte ne connaissent est essayé comme code de retrait (vendeur ayant le droit
+        // « patients.retirer » ; service inactif : rien ne change, la recherche affiche son résultat habituel)
+        if (trouves.Count == 0 && err is null && Session.A("patients.retirer") && FormeCodeRetraitQarib.Normaliser(code) is not null && await OuvrirRetraitQaribAsync(code, saisie)) return;
         (suggestions, erreur) = (trouves, err);
         // Rien d'ajouté : la saisie revient pour être corrigée (sauf si un autre code est déjà en cours de saisie)
         if (texte.Length == 0) texte = saisie ?? code;
     }
 
     /// <param name="viderSaisie">Faux pour un code scanné : la saisie a déjà été vidée à l'Entrée et contient peut-être le scan suivant.</param>
+    // ---- Retrait d'une réservation Tracodex Qarib par son code (lot E3) ----
+    // Le code (scanné ou saisi) n'est ni gardé ni journalisé : il ne sert qu'à l'appel d'ouverture. Réservation ouverte => fenêtre « Charger dans le panier » ;
+    // panier rempli => la vente porte l'identifiant de la réservation, retirée par le serveur après l'encaissement (file de rattrapage si le central ne répond pas).
+    private RetraitQaribDto? retraitPropose;
+    private string? reservationQarib, prenomRetraitQarib;
+    private List<LigneRetraitQaribDto> lignesRetraitQarib = [];
+    private bool chargementRetrait;
+
+    /// <summary>Un retrait est chargé dans le panier et le panier n'est pas vide (panier vidé ligne à ligne : la liaison tombe d'elle-même).</summary>
+    private bool ReservationQaribActive => reservationQarib is not null && lignes.Any(l => l.Quantite > 0);
+
+    /// <summary>Vrai si le texte a été traité comme code de retrait (fenêtre ouverte ou refus affiché, saisie gardée) ; faux si le service est inactif (rien à dire).</summary>
+    private async Task<bool> OuvrirRetraitQaribAsync(string code, string? saisie)
+    {
+        var (r, err) = await Api.OuvrirRetraitQaribAsync(code);
+        if (err is null && r is null or { Statut: "inactif" }) return false;
+        (suggestions, retraitPropose) = ([], null);
+        if (err is not null || r!.Statut != "ok" || r.Retrait is null)
+        {
+            // Code faux, expiré, d'une autre officine, déjà retiré, central injoignable : message clair, la saisie revient pour être corrigée
+            erreur = err ?? r!.Message ?? "Retrait impossible.";
+            if (texte.Length == 0) texte = saisie ?? code;
+            return true;
+        }
+        (retraitPropose, erreur) = (r.Retrait, null);
+        return true;
+    }
+
+    private void AnnulerRetraitQarib()
+    {
+        retraitPropose = null;
+        focaliserScan = true;
+    }
+
+    private async Task ChargerRetraitQaribAsync()
+    {
+        if (retraitPropose is not { } r || chargementRetrait || ReservationQaribActive) return;
+        chargementRetrait = true;
+        try
+        {
+            foreach (var l in r.Lignes.OrderBy(x => x.Ligne))
+                await AjouterAsync(l.ProduitId, l.Nom, l.Prix, l.Quantite, viderSaisie: false);
+            (reservationQarib, prenomRetraitQarib, lignesRetraitQarib, retraitPropose) = (r.ReservationId, r.Prenom, r.Lignes, null);
+            focaliserScan = true;
+        }
+        finally { chargementRetrait = false; }
+    }
+
+    /// <summary>Le patient ne prend pas ses produits : la vente continue comme une vente ordinaire, la réservation reste ouverte au central.</summary>
+    private void DetacherRetraitQarib() => OublierRetraitQarib();
+
+    private void OublierRetraitQarib() => (retraitPropose, reservationQarib, prenomRetraitQarib, lignesRetraitQarib) = (null, null, null, []);
+
+    /// <summary>
+    /// Ce que la caisse applique à chaque produit du retrait (calculé et relu par le serveur) : prix annoncé au patient appliqué s'il est plus bas que celui de la caisse,
+    /// sinon prix de la caisse avec la raison (tiers payant, produit remboursable : prix réglementé). Avant le premier calcul : écart annoncé → caisse.
+    /// </summary>
+    private List<string> PrixRetraitQarib()
+    {
+        if (apercu?.PrixQarib is { Count: > 0 } pq)
+            return pq.Select(q => $"{q.Produit} : {q.Message}").Distinct().ToList();
+        return lignesRetraitQarib
+            .Select(a => (Annonce: a, Caisse: lignes.Where(l => l.ProduitId == a.ProduitId && l.Envoyee).Select(l => l.Prix).Distinct().ToList()))
+            .Where(x => x.Caisse.Any(p => p != x.Annonce.Prix))
+            .Select(x => $"{x.Annonce.Nom} : annoncé {Libelles.Dinars(x.Annonce.Prix, 2)}, caisse {string.Join(" / ", x.Caisse.Select(p => Libelles.Dinars(p, 2)))} (calcul en cours)")
+            .ToList();
+    }
+
     private async Task AjouterAsync(long produitId, string nom, decimal prix, int quantite = 1, bool viderSaisie = true)
     {
         if (viderSaisie) texte = "";
@@ -4192,6 +4279,7 @@
         MotifSansVoletCode: FactureChifaEnAttente ? motifSansVolet : null,
         MotifSansVoletTexte: FactureChifaEnAttente && motifSansVolet == "autre" ? texteSansVolet?.Trim() : null,
         MontantAvoir: modePaiement == "credit" ? 0 : AvoirUtilise,
+        ReservationQarib: ReservationQaribActive ? reservationQarib : null,   // retrait d'une réservation Tracodex Qarib (lot E3)
         Majoration10: tiersPayant && majorationDix && apercu?.MajorationChifa?.Montant10 is not null, FinDroit: FinDroitEnvoyee,
         SaisieChifaParId: SaisieChifaVisible ? saisieChifaParId : null, RepriseAttenteId: repriseAttenteId);
 
@@ -4796,7 +4884,7 @@
                 l.Boites.ToList(), l.RaisonLot, l.LotConseilleServi, l.TypePrestationId, l.TauxTva)).ToList(),
             tiersPayant, organismeId, taux, patient, medecin, datePrescription, numeroOrdonnance, remisePct, jetonScan, texteReconnu, voletBrut,
             resteSaisi, porteurAutre, porteurNom, porteurAdresse, porteurPiece, remiseAdditionnee, remiseProcheId, remiseProcheNom, remiseAutre ? remiseNom : null,
-            ChoixChifaAttente.Garder(voletBrut, choixChifa), dureeTraitement);
+            ChoixChifaAttente.Garder(voletBrut, choixChifa), dureeTraitement, ReservationQaribActive ? reservationQarib : null, ReservationQaribActive ? prenomRetraitQarib : null);
     }
 
     // ---- Vente en attente reprise (script 176, décisions du titulaire du 2026-11-29) ----
@@ -4918,6 +5006,8 @@
         (resteSaisi, porteurAutre, porteurNom, porteurAdresse, porteurPiece) = (p.ResteSaisi, p.PorteurAutre, p.PorteurNom, p.PorteurAdresse, p.PorteurPiece);
         remiseAdditionnee = p.RemiseAdditionnee;
         dureeTraitement = p.DureeTraitementJours;   // durée du traitement gardée avec la vente (2026-11-16)
+        // Retrait Tracodex Qarib (lot E3) : la liaison avec la réservation suit la vente en attente ou rendue après une panne (le serveur la revérifie à l'encaissement)
+        (reservationQarib, prenomRetraitQarib, lignesRetraitQarib) = (p.ReservationQarib, p.PrenomRetraitQarib, []);
         (remiseProcheId, remiseProcheNom, remiseAutre, remiseNom) = (p.RemiseProcheId, p.RemiseProcheNom, p.RemiseNom is not null, p.RemiseNom);
         if (remiseProcheId is { } rp && proches.All(x => x.Id != rp)) proches = [.. proches, new ProchePatientDto(rp, remiseProcheNom ?? "", null, null)];
         if (medecin is not null) medecinTexte = medecin.Nom;
@@ -4959,6 +5049,7 @@
     private void ViderPanier()
     {
         lignes.Clear();
+        OublierRetraitQarib();   // lot E3 : le retrait lié à ce panier est terminé (encaissé, vidé ou mis en attente)
         (panneauCaisse, infosOuvertes) = (null, false);   // revue : nouvelle vente, aucun panneau ni détail resté ouvert
         repriseAttenteId = null;   // panier vidé après un encaissement ou une mise en attente : plus de vente reprise ouverte
         cleEncaissement = Guid.NewGuid();

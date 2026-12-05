@@ -47,6 +47,23 @@ Mise à jour : 2026-11-26. Les points marqués **[À CONFIRMER]** ne sont pas tr
 
 Dans les commandes, les valeurs entre `<` et `>` sont **à remplacer** (exemple : `<serveur>`, `<base>`, `<mot de passe>`). Ne jamais écrire de vrai mot de passe dans un fichier du dépôt.
 
+### Systèmes d'exploitation par partie (2026-12-05)
+
+Constaté par lecture du code (cibles des projets et code propre à un système) ; **aucun serveur de l'éditeur n'a encore tourné sur un vrai Linux** [À VÉRIFIER : essai en conteneur Linux à faire].
+
+| Partie | Où | Linux | Windows | Remarques |
+| --- | --- | --- | --- | --- |
+| Vitrine Qarib (`Pharma.Vitrine`) | machine exposée de l'éditeur | oui (unité systemd documentée, [vitrine-exploitation.md](vitrine-exploitation.md) § 10.3 bis) | oui (service Windows) | |
+| Service patient (`Pharma.Patient`) | machine exposée de l'éditeur | oui (.NET 10 standard, aucun code propre à Windows) | oui | |
+| Proxy Caddy | machine exposée de l'éditeur | oui | oui | gratuit (licence Apache 2.0) ; [deploy/qarib](../deploy/qarib/README.md) |
+| Serveur central (`Pharma.Cloud.Api`, `Pharma.Cloud.Web`) | serveur de l'éditeur | oui (fichiers de clés en droits Unix 600) | oui (DPAPI) | protection des clés sous Linux par droits de fichier seulement : À VÉRIFIER |
+| PostgreSQL | partout | oui | oui | |
+| API de l'officine (`Pharma.Api`) | PC serveur de la pharmacie | **non en pratique** | **oui** | clé privée Qarib protégée par DPAPI (refus explicite hors Windows), service Windows, lecture Chifa (Access) et reprise ODBC Windows seulement, scripts PowerShell de MEP |
+| Poste de caisse (`Pharma.Desktop`) | PC de comptoir | **non** | **oui** | application Windows (WebView2), `net10.0-windows10.0.19041.0` |
+
+- **Chez l'hébergeur** : **Linux ou Windows Server**, au choix (central, vitrine, service patient, PostgreSQL, Caddy fonctionnent sur les deux ; décision du titulaire du 2026-12-05 : les serveurs ne sont pas forcément sous Linux). Linux évite la licence Windows Server ; Windows Server permet d'administrer ces serveurs comme les PC des officines (services Windows, PowerShell 5.1 ou 7). Les scripts `00_creer_base_centrale.ps1` et `00_creer_base_qarib.ps1` demandent PowerShell 7, disponible sous Linux mais jamais essayé dessus [À VÉRIFIER].
+- **Dans la pharmacie** : Windows seulement.
+- **Windows 10 en officine** : le poste fonctionne à partir de **Windows 10 version 2004** (build 19041) ; conseillé **Windows 10 22H2 à jour** au minimum, **Windows 11** de préférence ([configuration-minimale-poste.md](configuration-minimale-poste.md)). Windows 10 ne reçoit plus de mises à jour de sécurité depuis **octobre 2025** : risque pour un poste qui manipule des données de santé et de caisse. Le programme payant de mises à jour prolongées (ESU) de Microsoft peut le couvrir un temps [À VÉRIFIER : disponibilité en Algérie, prix, durée]. Recommandation (en attente de décision du titulaire, rien de codé) : Windows 10 22H2 accepté au poste avec un avertissement non bloquant au démarrage ; Windows 11 exigé pour le **PC serveur** de l'officine, qui garde la base.
 ### Matériel et Windows du PC serveur (2026-11-17)
 
 Concerne le **PC serveur** et le **2e serveur** (même configuration : en bascule, il porte toute la charge). Les **postes** ne sont pas
@@ -1172,6 +1189,7 @@ Les scripts de la base centrale sont dans `database\migration\cloud\` (001 au de
   - **Attendu** : « Terminé », code de sortie 0 (`$LASTEXITCODE`).
   - **Si échec** : le script s'arrête au premier script en erreur et le nomme. « Le compte propriétaire n'existe pas » : l'étape 1.3 n'est pas faite. « contient déjà des tables centrales » : base déjà installée ; pour une mise à jour du central, voir l'étape 10.
 - [ ] **2.1 bis** Créer la base du service patient Tracodex Qarib (`qarib_patient`) sur sa propre machine : `.\database\init\qarib\00_creer_base_qarib.ps1 -Proprietaire <propriétaire>` (`-WhatIf` pour voir le plan). Passe `database\init\qarib\01_schema_patient.sql` (scripts `database\migration\qarib` 001 et 003), crée le rôle `qarib_patient_app` sans connexion ni droit de création ; refuse une base déjà installée. Service coupé par défaut ; aucun pilote avant CNOP, hébergeur, avis juridique (loi 18-07) et ANPDP.
+- [ ] **2.1 ter** Installer le proxy inverse Caddy (HTTPS, adresse réelle transmise) sur la machine exposée, après la vitrine et le service patient : `deploy\qarib\installer_proxy_qarib.ps1` (Windows) ou paquet Caddy + `deploy/qarib/Caddyfile` (Linux), voir `deploy\qarib\README.md`. Pare-feu : 80 et 443 seulement ; ports 5097 et 5099 (relais du central) jamais derrière ce proxy ; `ProxysDeConfiance` = `127.0.0.1` et `::1` pour la vitrine et le service patient. **À VÉRIFIER** : système de la machine, autorité de certificat `.dz` (Let's Encrypt ?), durée du journal d'accès. Détail : `docs\vitrine-exploitation.md` § 13.
 - [ ] **2.2** Tests (en transaction annulée, rien n'est conservé). **Où** : serveur central. **Compte** : `<propriétaire>`. Les tests se lancent avec le même script, à la création, en ajoutant `-AvecTests` à la commande de l'étape 2.1 : chaque fichier de `database\migration\cloud\tests` doit finir par « tous réussis », sinon le script s'arrête.
   - Il n'existe pas de fichier de test pour `002`. **[À CONFIRMER : faut-il lancer les tests sur la base de production, ou seulement sur une copie ?]** En attendant : les lancer sur une base d'essai (autre nom de base, même commande avec `-AvecTests`).
 - [ ] **2.3** Contrôle indépendant (facultatif, le script l'a déjà fait). **Où** : serveur central. **Compte** : `<propriétaire>`.

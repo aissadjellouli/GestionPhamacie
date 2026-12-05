@@ -409,7 +409,7 @@ public class SuiviOrdonnanceTests(FixtureBase fixture)
         Assert.Equal((a.Id, 1, "ABCD2345"), (r.Officine.Id, r.Rang, r.Code));
         Assert.Equal([("Doliprane 1000 mg", 2, 420m), ("Amoxicilline 500 mg", 1, 1250m)], r.Lignes.Select(l => (l.Nom, l.Quantite, l.Prix!.Value)));
         Assert.Equal(2, d.Manquants.Count);
-        Assert.False(d.Annulable);   // déjà réservée
+        Assert.True(d.Annulable);   // déjà réservée : annulable depuis le 2026-12-05 (produits remis en vente)
         // Version ancienne ou égale : ignorée
         Assert.False(await ctx.VueAsync(e.Id, "annule", 1));
         Assert.Equal("reserve_partiel", ctx.Etat(e.Id));
@@ -501,12 +501,13 @@ public class ActionsPatientTests(FixtureBase fixture)
     }
 
     [FactBase]
-    public async Task Annuler_une_ordonnance_deja_reservee_ou_terminee_est_refuse()
+    public async Task Annuler_une_ordonnance_terminee_est_refuse_mais_reservee_est_permis()
     {
         var ctx = Ctx(o => { o.Ordonnances.ActivesMax = 20; o.Ordonnances.ParJourMax = 50; });
         var s = await ctx.ActifAsync();
         var a = ctx.Officine();
-        foreach (var etat in new[] { "reserve", "reserve_partiel", "retire", "refuse_motif", "refuse_illisible", "expire", "signale", "sans_reponse" })
+        // Décision du titulaire du 2026-12-05 : une ordonnance réservée (ou réservée en partie) se laisse annuler ; les produits sont remis en vente
+        foreach (var etat in new[] { "retire", "refuse_motif", "refuse_illisible", "expire", "signale", "sans_reponse" })
         {
             var e = await ctx.EnvoyerAsync(s, a);
             await ctx.VueAsync(e.Id, etat, 1, 1);
@@ -514,7 +515,7 @@ public class ActionsPatientTests(FixtureBase fixture)
             Assert.Equal((409, "etat_incompatible"), (r.Erreur!.Statut, r.Erreur.Code));
         }
         // Les états en cours se laissent annuler
-        foreach (var etat in new[] { "chez_choix_1", "juge_conforme", "complement_en_proposition", "complement_en_attente_patient", "complement_en_confirmation" })
+        foreach (var etat in new[] { "chez_choix_1", "juge_conforme", "complement_en_proposition", "complement_en_attente_patient", "complement_en_confirmation", "reserve", "reserve_partiel" })
         {
             var e = await ctx.EnvoyerAsync(s, a);
             await ctx.VueAsync(e.Id, etat, 1, 1);
