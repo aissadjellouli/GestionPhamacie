@@ -205,6 +205,7 @@ public sealed partial class ServiceRelais
         switch (e)
         {
             case EvenementOfficinesV1 o: return await OfficinesAsync(o, maintenant, ct);
+            case EvenementLimitesV1 l: return await LimitesAsync(l, maintenant, ct);
             case EvenementDossierV1 d: return await DossierAsync(d, maintenant, ct);
             case EvenementRefusV1 r:
                 if (!Pseudonyme().IsMatch(r.Pseudonyme ?? "")) return Refuse(e, "pseudonyme_invalide");
@@ -242,6 +243,14 @@ public sealed partial class ServiceRelais
                 }
             default: return Refuse(e, "type_inconnu");
         }
+    }
+
+    /// <summary>Limites d'envoi réglées par l'éditeur (script central 098) : bornes contrôlées, une seule ligne gardée ; appliquées aux nouveaux envois.</summary>
+    private async Task<ResultatEvenementV1> LimitesAsync(EvenementLimitesV1 e, DateTimeOffset maintenant, CancellationToken ct)
+    {
+        if (e.OrdonnancesActivesMax is < 1 or > 20 || e.OrdonnancesJourMax is < 1 or > 50) return Refuse(e, "limites_invalides");
+        await depot.TransactionAsync(async tx => { await dep.SauverLimitesAsync(tx, e.OrdonnancesActivesMax, e.OrdonnancesJourMax, maintenant, ct); return 0; }, ct);
+        return Ok(e);
     }
 
     private async Task<ResultatEvenementV1> OfficinesAsync(EvenementOfficinesV1 e, DateTimeOffset maintenant, CancellationToken ct)

@@ -660,6 +660,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{FACF3DDD
 		database\migration\cloud\095_patient_retrait_code_neutre_verrou.sql = database\migration\cloud\095_patient_retrait_code_neutre_verrou.sql
 		database\migration\cloud\096_patient_ticket_non_retiree.sql = database\migration\cloud\096_patient_ticket_non_retiree.sql
 		database\migration\cloud\097_patient_effacement_choix_expire.sql = database\migration\cloud\097_patient_effacement_choix_expire.sql
+		database\migration\cloud\098_patient_limites_envoi.sql = database\migration\cloud\098_patient_limites_envoi.sql
 		database\migration\cloud\README.md = database\migration\cloud\README.md
 	EndProjectSection
 EndProject
@@ -718,6 +719,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA
 		database\migration\cloud\retour\095_patient_retrait_code_neutre_verrou_retour.sql = database\migration\cloud\retour\095_patient_retrait_code_neutre_verrou_retour.sql
 		database\migration\cloud\retour\096_patient_ticket_non_retiree_retour.sql = database\migration\cloud\retour\096_patient_ticket_non_retiree_retour.sql
 		database\migration\cloud\retour\097_patient_effacement_choix_expire_retour.sql = database\migration\cloud\retour\097_patient_effacement_choix_expire_retour.sql
+		database\migration\cloud\retour\098_patient_limites_envoi_retour.sql = database\migration\cloud\retour\098_patient_limites_envoi_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D-E31E-4DDA-8C62-85440C5C48CA}"
@@ -818,6 +820,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D
 		database\migration\cloud\tests\095_patient_retrait_code_neutre_verrou_tests.sql = database\migration\cloud\tests\095_patient_retrait_code_neutre_verrou_tests.sql
 		database\migration\cloud\tests\096_patient_ticket_non_retiree_tests.sql = database\migration\cloud\tests\096_patient_ticket_non_retiree_tests.sql
 		database\migration\cloud\tests\097_patient_effacement_choix_expire_tests.sql = database\migration\cloud\tests\097_patient_effacement_choix_expire_tests.sql
+		database\migration\cloud\tests\098_patient_limites_envoi_tests.sql = database\migration\cloud\tests\098_patient_limites_envoi_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{D02A7C61-3075-4023-A76A-9799DC3665EC}"
@@ -825,6 +828,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{D02A7C61
 		database\migration\qarib\001_schema_patient.sql = database\migration\qarib\001_schema_patient.sql
 		database\migration\qarib\003_ordonnances_relais.sql = database\migration\qarib\003_ordonnances_relais.sql
 		database\migration\qarib\004_reservations_non_retirees.sql = database\migration\qarib\004_reservations_non_retirees.sql
+		database\migration\qarib\005_limites_envoi.sql = database\migration\qarib\005_limites_envoi.sql
 		database\migration\qarib\README.md = database\migration\qarib\README.md
 	EndProjectSection
 EndProject
@@ -833,11 +837,13 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{898C75
 		database\migration\qarib\retour\001_schema_patient_retour.sql = database\migration\qarib\retour\001_schema_patient_retour.sql
 		database\migration\qarib\retour\003_ordonnances_relais_retour.sql = database\migration\qarib\retour\003_ordonnances_relais_retour.sql
 		database\migration\qarib\retour\004_reservations_non_retirees_retour.sql = database\migration\qarib\retour\004_reservations_non_retirees_retour.sql
+		database\migration\qarib\retour\005_limites_envoi_retour.sql = database\migration\qarib\retour\005_limites_envoi_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E75027EA-9608-4E86-B6D5-B26BDACAC693}"
 	ProjectSection(SolutionItems) = preProject
 		database\migration\qarib\tests\004_reservations_non_retirees_tests.sql = database\migration\qarib\tests\004_reservations_non_retirees_tests.sql
+		database\migration\qarib\tests\005_limites_envoi_tests.sql = database\migration\qarib\tests\005_limites_envoi_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D6A1E-7B2F-4E83-9A14-3D5E6F708192}"

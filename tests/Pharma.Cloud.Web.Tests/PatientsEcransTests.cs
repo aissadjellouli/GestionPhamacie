@@ -116,8 +116,8 @@ public class PatientsEcransTests
     [Fact]
     public void Reglages_memes_cles_et_memes_bornes_que_la_fonction_de_la_base()
     {
-        // Dernière définition de la fonction : script 096 (les quatre réglages des réservations non retirées s'ajoutent à ceux du 091)
-        var sql = Sql("096_patient_ticket_non_retiree.sql");
+        // Dernière définition de la fonction : script 098 (limites d'envoi ajoutées aux réglages du 096)
+        var sql = Sql("098_patient_limites_envoi.sql");
         var corps = sql[sql.IndexOf("FUNCTION cloud_ecran_patient_delais(", StringComparison.Ordinal)..];
         corps = corps[..corps.IndexOf("END $$;", StringComparison.Ordinal)];
         var cles = Regex.Matches(Regex.Match(corps, @"v_cles text\[\] := ARRAY\[(.*?)\];", RegexOptions.Singleline).Groups[1].Value, "'([a-z_]+)'").Select(m => m.Groups[1].Value).ToList();
@@ -484,7 +484,7 @@ public class PatientsEcransTests
 
         // Délais : tous les champs envoyés, bornes, format, inchangé, valeur enregistrée relue
         var valeurs = PatientsLibelles.Delais.ToDictionary(r => r.Cle, r => (int?)Convert.ToInt32(etat.Valeur(etat.Lignes[0], r.Cle)));
-        Assert.Equal(23, valeurs.Count);
+        Assert.Equal(25, valeurs.Count);   // 23 + les deux limites d'envoi (script 098)
         Assert.Equal("inchange", await depot.PatientsDelaisAsync(jeton, valeurs, "x", ct));
         var hors = new Dictionary<string, int?>(valeurs) { ["delai_choix_minutes"] = 999 };
         Assert.Equal("bornes", await depot.PatientsDelaisAsync(jeton, hors, "x", ct));

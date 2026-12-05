@@ -12,6 +12,26 @@ public class RelaisEvenementsTests(FixtureBase fixture) : IClassFixture<FixtureB
 
     private static string Idf() => "of" + Guid.NewGuid().ToString("N")[..10];
 
+    // ===== Limites d'envoi réglées par l'éditeur (script central 098, qarib 005) ======================================================
+
+    [FactBase]
+    public async Task Les_limites_recues_du_central_remplacent_celles_du_fichier_et_les_bornes_sont_controlees()
+    {
+        var ctx = Ctx(o => { o.Ordonnances.ActivesMax = 20; o.Ordonnances.ParJourMax = 50; });
+        try
+        {
+            Assert.Equal("limites_invalides", (await ctx.EvenementAsync(new EvenementLimitesV1(AideRelais.Id(), 0, 10))).Code);
+            Assert.Equal("limites_invalides", (await ctx.EvenementAsync(new EvenementLimitesV1(AideRelais.Id(), 3, 51))).Code);
+            Assert.Equal("ok", (await ctx.EvenementAsync(new EvenementLimitesV1(AideRelais.Id(), 1, 50))).Statut);
+            var s = await ctx.ActifAsync();
+            var a = ctx.Officine();
+            Assert.True((await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Succes);
+            // Une seule ordonnance en cours permise par le central, malgré les 20 du fichier de configuration
+            Assert.Equal("limite_actives", (await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Erreur!.Code);
+        }
+        finally { fixture.Base!.Executer("DELETE FROM reglage_limites"); }   // base partagée : les autres tests gardent leurs limites
+    }
+
     // ===== Annuaire des officines =====================================================================================================
 
     [FactBase]

@@ -55,6 +55,8 @@ internal sealed class FauxServicePatient : IClientRelaisPatient
     public Task SanteAsync(CancellationToken ct) => Task.CompletedTask;
 
     public IEnumerable<T> Evenements<T>() where T : EvenementRelaisV1 => Lots.SelectMany(l => l.Evenements).OfType<T>();
+    /// <summary>Événements métier, sans les limites d'envoi que le relais remet à chaque cycle (script 098).</summary>
+    public List<EvenementRelaisV1> Metier => Lots.SelectMany(l => l.Evenements).Where(e => e is not EvenementLimitesV1).ToList();
 }
 
 /// <summary>Base centrale simulée : files, vues et appels enregistrés.</summary>
@@ -94,6 +96,8 @@ internal sealed class FauxDepotPatient : IDepotRelaisPatient
     public Task<string?> VueAsync(Guid dossier, CancellationToken ct) => Task.FromResult(Vues.TryGetValue(dossier, out var v) ? v : null);
     public Task<Guid?> RecoursReferenceAsync(long recours, CancellationToken ct) => Task.FromResult(References.TryGetValue(recours, out var r) ? r : (Guid?)null);
     public Task<IReadOnlyList<OfficineAdherenteV1>> AnnuaireAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<OfficineAdherenteV1>>(Officines.ToList());
+    public (int ActivesMax, int JourMax) Limites { get; set; } = (3, 10);
+    public Task<(int ActivesMax, int JourMax)> LimitesAsync(CancellationToken ct) => Task.FromResult(Limites);
     public Task<IReadOnlyList<(string Action, int Nombre)>> MinuteursAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<(string, int)>>([("choix_sans_reponse", 1), ("erreurs", 0)]);
     public Task<IReadOnlyList<(string Element, long Nombre)>> PurgerAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<(string, long)>>([("dossiers", 0)]);
 }
@@ -147,6 +151,22 @@ public sealed class RelaisPatientTests
     private static readonly byte[] CleUn = Convert.FromHexString("00112233445566aa");
 
     // ------------------------------------------------------------------------------------------------------------ relève
+
+    [Fact]
+    public async Task Les_limites_d_envoi_partent_au_changement_et_pas_a_chaque_cycle()
+    {
+        // Script 098 : limites réglées par l'éditeur, remises au service patient quand elles changent (et au battement)
+        var (service, patient, depot, _) = Monde();
+        depot.Limites = (5, 12);
+        await service.PasserAsync(default);
+        var l = Assert.Single(patient.Evenements<EvenementLimitesV1>());
+        Assert.Equal((5, 12), (l.OrdonnancesActivesMax, l.OrdonnancesJourMax));
+        await service.PasserAsync(default);
+        Assert.Single(patient.Evenements<EvenementLimitesV1>());   // inchangées : rien de plus
+        depot.Limites = (1, 50);
+        await service.PasserAsync(default);
+        Assert.Equal((1, 50), patient.Evenements<EvenementLimitesV1>().Select(e => (e.OrdonnancesActivesMax, e.OrdonnancesJourMax)).Last());
+    }
 
     [Fact]
     public async Task Une_ordonnance_relevee_est_telechargee_verifiee_rangee_puis_accusee_a_la_releve_suivante()
@@ -347,7 +367,7 @@ public sealed class RelaisPatientTests
         // Une ligne « code » seule (sa vue viendra au lot suivant) : jamais accusée, le code en clair ne reviendrait pas
         depot.File.Add(Ligne(10, "code", dossier, Pseudo, $$"""{"dossier":"{{dossier}}","reservation":"{{reservation}}","officine":"{{OfficineA}}","code":"K7M2Q9XA"}"""));
         await service.PasserAsync(default);
-        Assert.Empty(patient.Lots);
+        Assert.Empty(patient.Metier);
         Assert.Empty(depot.Accuses);
 
         depot.File.Add(Ligne(11, "dossier", dossier, Pseudo, "{}"));
@@ -432,7 +452,7 @@ public sealed class RelaisPatientTests
         Assert.Single(patient.Evenements<EvenementRetablissementV1>());
         var effacement = Assert.Single(patient.Evenements<EvenementEffacementV1>());
         Assert.Equal((ordonnance, "refus"), (effacement.OrdonnanceId, effacement.Motif));
-        Assert.Equal(6, patient.Lots.Sum(l => l.Evenements.Count));      // 2 refus, suspension, blocage, rétablissement, effacement ; rappel, sans_reponse et clôture : rien à dire
+        Assert.Equal(6, patient.Metier.Count);      // 2 refus, suspension, blocage, rétablissement, effacement ; rappel, sans_reponse et clôture : rien à dire
         Assert.Equal(Enumerable.Range(40, 9).Select(i => (long)i), depot.Accuses.Order());
     }
 
@@ -509,7 +529,7 @@ public sealed class RelaisPatientTests
         var (service, patient, depot, _) = Monde();
         depot.File.Add(Ligne(100, "activation", null, null, "{}"));       // jeton déjà vidé (accusé perdu)
         await service.PasserAsync(default);
-        Assert.Empty(patient.Lots);
+        Assert.Empty(patient.Metier);
         Assert.Equal([100L], depot.Accuses);
     }
 

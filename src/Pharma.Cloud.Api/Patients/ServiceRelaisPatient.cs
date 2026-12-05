@@ -28,6 +28,8 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
     private readonly List<long> accuses = [];
     private readonly ConcurrentDictionary<long, (string Code, DateTimeOffset Le)> activations = new();
     private string? empreinteAnnuaire;
+    private (int, int)? limitesEnvoyees;   // dernières limites d'envoi acceptées par le service patient (script 098)
+    private DateTimeOffset limitesEnvoyeesLe = DateTimeOffset.MinValue;
     private DateTimeOffset annuaireEnvoyeLe = DateTimeOffset.MinValue, prochainControleAnnuaire = DateTimeOffset.MinValue;
 
     [GeneratedRegex("^[0-9a-f]{32}$")]
@@ -59,6 +61,7 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
             var releves = await ReleverAsync(ct);
             var (evenements, refuses) = await PousserAsync(ct);
             var annuaire = await AnnuaireSiBesoinAsync(false, ct);
+            await LimitesSiBesoinAsync(ct);
             return new BilanRelaisPatient(releves, evenements, refuses, annuaire);
         }
         finally
@@ -401,6 +404,28 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
 
     /// <summary>Résultat de la confirmation demandée (« ok » ou code stable) ; null tant que le service n'a pas répondu.</summary>
     public string? ResultatActivation(long activation) => activations.TryGetValue(activation, out var r) ? r.Code : null;
+
+    // ================================================================================================================
+    // Limites d'envoi réglées par l'éditeur (script central 098, « go A B » du 2026-12-05)
+    // ================================================================================================================
+
+    /// <summary>Remet au service patient les limites d'envoi quand elles changent, et au plus tard au battement de l'annuaire.</summary>
+    public async Task<bool> LimitesSiBesoinAsync(CancellationToken ct)
+    {
+        var maintenant = temps.GetUtcNow();
+        var limites = await depot.LimitesAsync(ct);
+        if (limitesEnvoyees == limites && maintenant - limitesEnvoyeesLe < TimeSpan.FromMinutes(options.AnnuaireBattementMinutes)) return false;
+        var evenement = new EvenementLimitesV1(Guid.NewGuid(), limites.ActivesMax, limites.JourMax);
+        var reponse = await client.EvenementsAsync(new LotEvenementsV1(SignatureRelais.Format, [evenement]), ct);
+        if (reponse.Resultats.FirstOrDefault(x => x.Id == evenement.Id) is not { Statut: "ok" } r)
+        {
+            journal.LogWarning("Relais patient : limites d'envoi refusées par le service ({Code})", reponse.Resultats.FirstOrDefault(x => x.Id == evenement.Id)?.Code ?? "sans_reponse");
+            return false;
+        }
+        if (limitesEnvoyees != limites) journal.LogInformation("Relais patient : limites d'envoi remises au service ({Actives} en cours, {Jour} par 24 h)", limites.ActivesMax, limites.JourMax);
+        (limitesEnvoyees, limitesEnvoyeesLe) = (limites, maintenant);
+        return true;
+    }
 
     // ================================================================================================================
     // Annuaire des officines adhérentes

@@ -30,6 +30,8 @@ public interface IDepotRelaisPatient
     Task<string?> VueAsync(Guid dossier, CancellationToken ct);
     Task<Guid?> RecoursReferenceAsync(long recours, CancellationToken ct);
     Task<IReadOnlyList<OfficineAdherenteV1>> AnnuaireAsync(CancellationToken ct);
+    /// <summary>Limites d'envoi réglées par l'éditeur (cloud_patient_limites, script 098).</summary>
+    Task<(int ActivesMax, int JourMax)> LimitesAsync(CancellationToken ct);
     Task<IReadOnlyList<(string Action, int Nombre)>> MinuteursAsync(CancellationToken ct);
     Task<IReadOnlyList<(string Element, long Nombre)>> PurgerAsync(CancellationToken ct);
 }
@@ -109,6 +111,14 @@ public sealed class DepotRelaisPatientSql(NpgsqlDataSource db) : IDepotRelaisPat
 
     public async Task<Guid?> RecoursReferenceAsync(long recours, CancellationToken ct) =>
         await UnAsync<Guid?>("SELECT cloud_patient_recours_reference($1)", ct, recours);
+
+    public async Task<(int ActivesMax, int JourMax)> LimitesAsync(CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT ordonnances_actives_max, ordonnances_jour_max FROM cloud_patient_limites()");
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        if (!await r.ReadAsync(ct)) throw new InvalidOperationException("Limites d'envoi introuvables (patient_reglage_editeur).");
+        return (r.GetInt32(0), r.GetInt32(1));
+    }
 
     public async Task<IReadOnlyList<OfficineAdherenteV1>> AnnuaireAsync(CancellationToken ct)
     {

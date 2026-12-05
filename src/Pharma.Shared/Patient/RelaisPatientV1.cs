@@ -181,7 +181,11 @@ public sealed record LotEvenementsV1(string Format, List<EvenementRelaisV1> Even
 [JsonDerivedType(typeof(EvenementEffacementV1), "effacement")]
 [JsonDerivedType(typeof(EvenementRecoursReponseV1), "recours_reponse")]
 [JsonDerivedType(typeof(EvenementNonRetireeV1), "non_retiree")]
+[JsonDerivedType(typeof(EvenementLimitesV1), "limites")]
 public abstract record EvenementRelaisV1(Guid Id);
+
+/// <summary>Limites d'envoi réglées par l'éditeur (script central 098, 2026-12-05) : ordonnances en cours et envois sur 24 heures par patient ; appliquées aux nouveaux envois.</summary>
+public sealed record EvenementLimitesV1(Guid Id, int OrdonnancesActivesMax, int OrdonnancesJourMax) : EvenementRelaisV1(Id);
 
 /// <summary>Annuaire COMPLET des officines adhérentes : celles qui n'y figurent plus sont désactivées (jamais proposées, leurs dossiers en cours restent lisibles).</summary>
 public sealed record EvenementOfficinesV1(Guid Id, List<OfficineAdherenteV1> Officines) : EvenementRelaisV1(Id);

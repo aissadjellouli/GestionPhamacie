@@ -159,12 +159,13 @@ public class SchemaTests(FixtureBase fixture)
     }
 
     [Fact]
-    public void L_init_est_la_suite_des_scripts_001_003_et_004()
+    public void L_init_est_la_suite_des_scripts_001_003_004_et_005()
     {
         // L'init du service patient est la suite des scripts, dans l'ordre (à régénérer à chaque nouveau script ; 002 réservé au lot Z)
         var init = File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "..", "..", "init", "qarib", "01_schema_patient.sql"));
         Assert.Equal(File.ReadAllText(Script001) + "\n" + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "003_ordonnances_relais.sql")) + "\n"
-            + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "004_reservations_non_retirees.sql")), init);
+            + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "004_reservations_non_retirees.sql")) + "\n"
+            + File.ReadAllText(Path.Combine(Chemins.DossierPatient(), "005_limites_envoi.sql")), init);
     }
 
     [Fact]

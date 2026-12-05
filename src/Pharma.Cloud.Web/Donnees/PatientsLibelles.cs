@@ -43,6 +43,9 @@ public static class PatientsLibelles
         new("non_retiree_seuil_suspension", "Non retirées : suspension", "Réservations non retirées sur la période qui suspendent les réservations du patient (son compte reste ouvert)", "", 2, 50),
         new("non_retiree_periode_jours", "Période des non retirées", "Période de calcul des réservations non retirées", "j", 1, 365),
         new("non_retiree_suspension_jours", "Durée de la suspension", "Durée de la suspension des réservations du patient après trop de réservations non retirées", "j", 1, 365),
+        // Limites d'envoi (script 098, « go A B » du 2026-12-05) : remises au service patient par le relais, appliquées aux nouveaux envois
+        new("ordonnances_actives_max", "Ordonnances en cours", "Ordonnances en cours au plus par patient ; au-delà, l'envoi est refusé avec un message explicite", "", 1, 20),
+        new("ordonnances_jour_max", "Envois par 24 heures", "Envois au plus par patient sur 24 heures glissantes ; au-delà, le patient lit l'heure du prochain envoi possible", "", 1, 50),
     ];
 
     /// <summary>Texte des bornes d'un réglage (« 5–240 min », « 00:00–23:59 »).</summary>

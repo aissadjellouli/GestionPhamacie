@@ -31,6 +31,23 @@ public sealed class DepotOrdonnances(NpgsqlDataSource source)
     // ===== Annuaire des officines =================================================================================================
 
     /// <summary>Remplace l'annuaire : les officines données sont créées ou mises à jour (actives), les autres sont désactivées (jamais effacées : leurs dossiers restent lisibles).</summary>
+    /// <summary>Limites d'envoi reçues du central (script qarib 005) ; null tant qu'aucune n'a été reçue (le fichier de configuration s'applique).</summary>
+    public async Task<(int ActivesMax, int JourMax)?> LimitesAsync(Tx tx, CancellationToken ct)
+    {
+        await using var c = Cmd("SELECT ordonnances_actives_max, ordonnances_jour_max FROM reglage_limites WHERE id = 1", tx);
+        await using var r = await c.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? (r.GetInt16(0), r.GetInt16(1)) : null;
+    }
+
+    /// <summary>Enregistre les limites d'envoi reçues du central (une seule ligne).</summary>
+    public async Task SauverLimitesAsync(Tx tx, int activesMax, int jourMax, DateTimeOffset maintenant, CancellationToken ct)
+    {
+        await using var c = Cmd("INSERT INTO reglage_limites (id, ordonnances_actives_max, ordonnances_jour_max, recu_le) VALUES (1, @a, @j, @m) "
+            + "ON CONFLICT (id) DO UPDATE SET ordonnances_actives_max = EXCLUDED.ordonnances_actives_max, ordonnances_jour_max = EXCLUDED.ordonnances_jour_max, recu_le = EXCLUDED.recu_le", tx);
+        c.Parameters.AddRange(new[] { new NpgsqlParameter("a", (short)activesMax), new NpgsqlParameter("j", (short)jourMax), T("m", maintenant) });
+        await c.ExecuteNonQueryAsync(ct);
+    }
+
     public async Task RemplacerOfficinesAsync(Tx tx, IReadOnlyList<LigneOfficine> o, DateTimeOffset maintenant, CancellationToken ct)
     {
         if (o.Count > 0)

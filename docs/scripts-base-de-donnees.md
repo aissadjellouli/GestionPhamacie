@@ -418,3 +418,11 @@ Lance sur le PC de développement une officine d'essai et un serveur central d'e
 ### 3.26 `097` (central) : ordre d'effacement de l'officine dont le choix expire (2026-12-05)
 
 `database\migration\cloud\097_patient_effacement_choix_expire.sql` : défaut constaté pendant l'essai réel de bout en bout. `cloud_patient_choix_suivant` (091) marquait le choix courant « sans réponse » avant de noter l'ordre d'effacement : l'officine qui n'avait pas répondu gardait la photo chiffrée (jusqu'à 7 jours) et l'ordonnance « à juger ». Le 097 note l'ordre d'effacement d'abord, et rattrape les choix déjà concernés. Passé deux fois sur `pharmacie_cloud_dev` après `pharmacie_cloud_dev-avant097-20261205.dump` ; retour (remet la définition du 091, garde les ordres notés) et test `tests\097_…` (« tous réussis ») ; init du central régénéré (001 à 097). Vérifié de bout en bout : l'ordonnance close a été effacée au poste en moins de 20 s.
+### 3.27 `098` (central) : limites d'envoi réglables par l'éditeur (2026-12-05)
+
+`database\migration\cloud\098_patient_limites_envoi.sql` (« go A B » du titulaire, lot B1) : deux colonnes dans `patient_reglage_editeur` (`ordonnances_actives_max` 3, bornes 1 à 20 ; `ordonnances_jour_max` 10, bornes 1 à 50), nouvelles versions de `cloud_ecran_patient_delais` (clés et bornes ajoutées) et de `cloud_ecran_patient_etat` (recréée : le type de retour change), fonction `cloud_patient_limites()` (rôle `pharma_cloud_api`) lue par le relais.
+- **Prérequis** : 096. Idempotent et rejouable (le 096 supprime puis recrée `cloud_ecran_patient_etat` ; le 098, rejoué après lui, la remet).
+- **Retour** : `database\migration\cloud\retour\098_patient_limites_envoi_retour.sql` (versions 096 des deux fonctions, colonnes supprimées : le service patient revient aux limites de son fichier de configuration).
+- **Tests** : `database\migration\cloud\tests\098_patient_limites_envoi_tests.sql` (« Tests 098 : tous réussis »), transaction annulée.
+- Passé le 2026-12-05 sur `pharmacie_cloud_dev` après sauvegarde `pharmacie_cloud_dev-avant098-*.dump` dans `C:\MesAtlassian\sauvegardes-bd`, deux fois de suite, puis retour deux fois et aller de nouveau ; `init\cloud\02_schema_central.sql` régénéré (001 à 098).
+

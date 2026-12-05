@@ -142,7 +142,7 @@ public class TicketPreparationQaribTests
         Assert.Contains("patient_non_retiree_compte", central);
         Assert.Contains("cloud_poste_patient_reservation_annuler", central);
         var init = Lire("database", "init", "qarib", "01_schema_patient.sql");
-        Assert.EndsWith(Lire("database", "migration", "qarib", "004_reservations_non_retirees.sql"), init);
+        Assert.Contains(Lire("database", "migration", "qarib", "004_reservations_non_retirees.sql"), init);   // 005 (limites d'envoi) vient après
         Assert.Contains("suspension_reservation", init);
     }
 
