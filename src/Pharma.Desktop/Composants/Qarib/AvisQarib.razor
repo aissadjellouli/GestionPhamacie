@@ -5,6 +5,8 @@
 @inject ReglagesPoste Reglages
 @inject SonAlerteQarib Son
 @inject NavigationManager Nav
+@using Microsoft.Extensions.Logging
+@inject Microsoft.Extensions.Logging.ILogger<AvisQarib> Journal
 
 @* Avis des ordonnances Qarib dans la barre d'état, sur TOUS les postes de l'officine (décisions du titulaire du 2026-12-05 après l'essai réel) :
    - poste dont l'utilisateur peut juger : « Nouvelle ordonnance Qarib : <prénom>, réponse avant HH:mm » + « Juger » ; dès qu'un collègue l'a ouverte,
@@ -208,8 +210,19 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        await Task.Delay(TimeSpan.FromSeconds(5));
-        await MettreEnAvantAsync();
+        await AttendreEtMettreEnAvantAsync();
+    }
+
+    // Un seul délai de 5 s à la fois : une nouvelle session ou la fermeture de l'écran annule celui qui est en cours
+    private readonly DelaiAnnulable delaiMiseEnAvant = new();
+    private async Task AttendreEtMettreEnAvantAsync()
+    {
+        try
+        {
+            if (await delaiMiseEnAvant.AttendreAsync(TimeSpan.FromSeconds(5))) await MettreEnAvantAsync();
+        }
+        catch (ObjectDisposedException) { }
+        catch (Exception e) { Journal.LogWarning(e, "Qarib : mise en avant de la liste des ordonnances impossible"); }
     }
 
     /// <summary>Début de session (2026-12-05) : une fois l'écran chargé après la connexion, s'il reste des ordonnances à traiter, la liste
@@ -232,9 +245,9 @@
     private void Fermer() { avis = null; relance = false; ouvert = false; }
 
     // Connexion ou changement d'utilisateur : tout est relu comme au premier chargement
-    private void SurSession() => _ = InvokeAsync(async () => { try { pret = false; ouvert = false; _ = Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ => MettreEnAvantAsync()); connus = null; nombreConnu = null; avis = null; await RelireAsync(premier: true); StateHasChanged(); } catch (ObjectDisposedException) { } });
+    private void SurSession() => _ = InvokeAsync(async () => { try { pret = false; ouvert = false; _ = InvokeAsync(AttendreEtMettreEnAvantAsync); connus = null; nombreConnu = null; avis = null; await RelireAsync(premier: true); StateHasChanged(); } catch (ObjectDisposedException) { } });
 
     private void SurNavigation(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) { if (ouvert) _ = InvokeAsync(() => { ouvert = false; StateHasChanged(); }); }
 
-    public void Dispose() { Nav.LocationChanged -= SurNavigation; Ecoute.Signal -= SurSignal; Session.Changee -= SurSession; minuterie?.Dispose(); }
+    public void Dispose() { Nav.LocationChanged -= SurNavigation; Ecoute.Signal -= SurSignal; Session.Changee -= SurSession; delaiMiseEnAvant.Dispose(); minuterie?.Dispose(); }
 }

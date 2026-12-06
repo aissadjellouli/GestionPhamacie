@@ -83,6 +83,11 @@ public static partial class PatientsRoutes
                 return (object)await PatientsPoste.DesignerLignesAsync(db, a.Officine, a.EmpreinteCertificat, id, d, ct);
             })).RequireRateLimiting("officine");
 
+        // Refus à la réception sans ouvrir la photo (script 099) : passage au choix suivant du patient
+        v1.MapPost("/patients/dossiers/{id:guid}/decliner", (Guid id, DeclinerQaribRequete d, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Poste(ctx, appelantAsync, ct, async a => EmployeValide(d.Employe) && d.Motif is "pas_de_pharmacien" or "fermeture" or "surcharge" or "autre"
+                ? (object)await PatientsPoste.DeclinerAsync(db, a.Officine, a.EmpreinteCertificat, id, d, ct)
+                : Results.Problem("Refus invalide : motif ou employé.", statusCode: 400))).RequireRateLimiting("officine");
         v1.MapPost("/patients/dossiers/{id:guid}/signaler", (Guid id, SignalerQaribRequete d, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
             Poste(ctx, appelantAsync, ct, async a => EmployeValide(d.Employe) && !string.IsNullOrWhiteSpace(d.Motif) && d.Motif.Length <= 40 && (d.Commentaire?.Length ?? 0) <= 600
                 ? (object)await PatientsPoste.SignalerAsync(db, a.Officine, a.EmpreinteCertificat, id, d, ct)
@@ -126,6 +131,12 @@ public static partial class PatientsRoutes
 
         v1.MapGet("/patients/reservations", (HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
             Poste(ctx, appelantAsync, ct, a => PatientsPoste.ReservationsAsync(db, a.Officine, a.EmpreinteCertificat, null, ct))).RequireRateLimiting("officine");
+
+        // Réservations terminées (annulées ou échues) avec l'auteur de la fin, pour le journal statistique du poste (script 101)
+        v1.MapGet("/patients/reservations/terminees", (DateTimeOffset? depuis, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Poste(ctx, appelantAsync, ct, async a => depuis is { } d && (d < DateTimeOffset.UtcNow.AddDays(-31) || d > DateTimeOffset.UtcNow.AddDays(1))
+                ? (object)Results.Problem("Date de départ hors de la fenêtre permise (31 jours).", statusCode: 400)
+                : await PatientsPoste.ReservationsTermineesAsync(db, a.Officine, a.EmpreinteCertificat, depuis, ct))).RequireRateLimiting("officine");
 
         v1.MapPost("/patients/reservations/{id:guid}/annuler", (Guid id, AnnulerReservationQaribRequete d, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
             Poste(ctx, appelantAsync, ct, async a => EmployeValide(d.Employe)

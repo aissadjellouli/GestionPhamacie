@@ -21,16 +21,16 @@ internal static class PilotageFinancierEndpoints
 
         // ?periode=jour|semaine|mois&date=… ou ?periode=dates&du=…&au=… ; dormant=jours (seuil, sinon celui des alertes)
         g.MapGet("", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, int? dormant, ObtenirPilotageFinancier obtenir,
-                ClaimsPrincipal user, CancellationToken ct) =>
-                Results.Ok(VersDto(await obtenir.ExecuterAsync(Periode(periode, date, du, au), dormant, user.UtilisateurId(), ct))))
+                IHorloge horloge, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(VersDto(await obtenir.ExecuterAsync(Periode(periode, date, du, au, horloge), dormant, user.UtilisateurId(), ct))))
            .ExigerConnexion();
 
         // Marge par produit ou par laboratoire (par=laboratoire), paginée et filtrée par le serveur
         g.MapGet("/marges", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, string? par, string? recherche, int? page, int? taille,
-                ObtenirPilotageFinancier obtenir, ClaimsPrincipal user, CancellationToken ct) =>
+                ObtenirPilotageFinancier obtenir, IHorloge horloge, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var regroupement = string.Equals(par, "laboratoire", StringComparison.OrdinalIgnoreCase) ? RegroupementMarge.Laboratoire : RegroupementMarge.Produit;
-                var p = await obtenir.MargesAsync(Periode(periode, date, du, au), regroupement, recherche, DemandePage.Lire(page, taille), user.UtilisateurId(), ct);
+                var p = await obtenir.MargesAsync(Periode(periode, date, du, au, horloge), regroupement, recherche, DemandePage.Lire(page, taille), user.UtilisateurId(), ct);
                 return Results.Ok(new PageDto<MargeRegroupeeDto>(
                     p.Lignes.Select(m => new MargeRegroupeeDto(m.Cle, m.Quantite, m.ChiffreAffairesHt, m.CoutAchat, m.Marge, m.Taux)).ToList(),
                     p.Total, p.Numero, p.Taille));
@@ -49,7 +49,7 @@ internal static class PilotageFinancierEndpoints
 
         // ?format=pdf (ou rien) : PDF ; excel ou xlsx : classeur Excel
         g.MapGet("/export", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, int? dormant, string? format,
-                ExporterPilotageFinancier exporter, ClaimsPrincipal user, CancellationToken ct) =>
+                ExporterPilotageFinancier exporter, IHorloge horloge, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 FormatExport f;
                 switch (format?.Trim().ToLowerInvariant())
@@ -59,15 +59,15 @@ internal static class PilotageFinancierEndpoints
                     default:
                         return Results.BadRequest(new ErreurDto($"Format d’export inconnu : {format} (pdf ou excel).", "format"));
                 }
-                var (contenu, nom) = await exporter.ExecuterAsync(Periode(periode, date, du, au), dormant, f, user.UtilisateurId(), ct);
+                var (contenu, nom) = await exporter.ExecuterAsync(Periode(periode, date, du, au, horloge), dormant, f, user.UtilisateurId(), ct);
                 return Results.File(contenu, f == FormatExport.Pdf ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nom);
             })
            .ExigerConnexion();
     }
 
-    private static PeriodeRapport Periode(string? periode, DateOnly? date, DateOnly? du, DateOnly? au)
+    private static PeriodeRapport Periode(string? periode, DateOnly? date, DateOnly? du, DateOnly? au, IHorloge horloge)
     {
-        var aujourdhui = DateOnly.FromDateTime(DateTime.Now);
+        var aujourdhui = horloge.Aujourdhui;
         if (string.Equals(periode, "dates", StringComparison.OrdinalIgnoreCase))
             return PeriodeRapport.Choisie(du ?? aujourdhui, au ?? aujourdhui, aujourdhui);
         var type = periode?.ToLowerInvariant() switch

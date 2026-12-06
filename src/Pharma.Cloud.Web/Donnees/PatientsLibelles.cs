@@ -96,6 +96,23 @@ public static class PatientsLibelles
         _ => "—",
     };
 
+    // ------------------------------------------------------------------ statistiques (script central 100)
+    /// <summary>Auteur de la fin d'une réservation, dans l'ordre d'affichage (code du central, libellé de l'écran).</summary>
+    public static readonly IReadOnlyList<(string Cle, string Libelle)> AuteursAnnulation =
+    [
+        ("patient", "Patient"), ("employe", "Employé de la pharmacie"), ("echeance", "Échéance sans retrait"), ("signalement", "Signalement d'une ordonnance"),
+        ("compte_supprime", "Compte du patient supprimé"), ("central", "Serveur central"), ("inconnu", "Auteur non conservé"),
+    ];
+
+    public static string LibelleAuteurAnnulation(string? auteur) => AuteursAnnulation.FirstOrDefault(a => a.Cle == auteur).Libelle ?? auteur ?? "—";
+
+    /// <summary>Motif d'un rejet (jugement non conforme) ou d'un déclin à la réception.</summary>
+    public static string LibelleMotifRejet(string? motif) => motif switch
+    {
+        "illisible" => "Illisible", "expiree" => "Ordonnance expirée", "incomplete" => "Incomplète", "psychotrope_sensible" => "Psychotrope ou produit sensible", "falsification" => "Falsification",
+        "pas_de_pharmacien" => "Pas de pharmacien", "fermeture" => "Fermeture", "surcharge" => "Surcharge", "autre" => "Autre", _ => motif ?? "—",
+    };
+
     // ------------------------------------------------------------------ recours
     public static readonly IReadOnlyList<(string Cle, string Libelle)> EtatsRecours = [("ouvert", "À trancher"), ("accepte", "Acceptés"), ("rejete", "Rejetés")];
 

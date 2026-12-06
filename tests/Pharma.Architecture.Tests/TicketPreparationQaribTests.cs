@@ -138,7 +138,7 @@ public class TicketPreparationQaribTests
     public void L_init_central_et_l_init_qarib_contiennent_le_nouveau_script()
     {
         var central = Lire("database", "init", "cloud", "02_schema_central.sql");
-        Assert.Contains("scripts 001 à 09", central);   // 096 ou plus récent (097 : effacement du choix expiré)
+        Assert.Matches(@"scripts 001 à (09[6-9]|1\d\d)", central);   // 096 ou plus récent (097 : effacement du choix expiré ; 100 : statistiques)
         Assert.Contains("patient_non_retiree_compte", central);
         Assert.Contains("cloud_poste_patient_reservation_annuler", central);
         var init = Lire("database", "init", "qarib", "01_schema_patient.sql");

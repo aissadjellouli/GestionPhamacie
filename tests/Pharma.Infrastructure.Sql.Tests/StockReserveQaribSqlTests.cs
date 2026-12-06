@@ -59,4 +59,55 @@ public sealed class StockReserveQaribSqlTests(CopieSql copie) : IClassFixture<Co
         await stock.MettreDeCoteAsync(Guid.NewGuid().ToString("D"), [new LigneAMettreDeCote(produit, 5)], DateTime.UtcNow.AddMinutes(-1));
         Assert.Equal(5, (await stock.StockLibreAsync([produit]))[produit]);
     }
+
+    // Revue du 2026-12-05 : jamais plus que le stock libre, même jugée deux fois ou par deux postes en même temps
+    [FactSql]
+    public async Task La_mise_de_cote_ne_depasse_jamais_le_stock_libre()
+    {
+        var stock = new StockReserveQaribSql(copie.Source);
+        var produit = await copie.Donnees.ProduitAsync();
+        await copie.Donnees.LotAsync(produit, 3);
+        var dossier = Guid.NewGuid().ToString("D");
+
+        // Tout ou rien par produit : 5 demandées pour 3 libres, rien n'est mis de côté (la ligne partira « à compléter ailleurs »)
+        Assert.Empty(await stock.MettreDeCoteAsync(dossier, [new LigneAMettreDeCote(produit, 5)], DateTime.UtcNow.AddHours(24)));
+        Assert.Equal(3, (await stock.StockLibreAsync([produit]))[produit]);
+        // 3 demandées : mises de côté ; rejugée à 3, sa propre réservation compte comme libre pour elle
+        Assert.Equal(3, (await stock.MettreDeCoteAsync(dossier, [new LigneAMettreDeCote(produit, 3)], DateTime.UtcNow.AddHours(24)))[produit]);
+        Assert.Equal(3, (await stock.MettreDeCoteAsync(dossier, [new LigneAMettreDeCote(produit, 3)], DateTime.UtcNow.AddHours(24)))[produit]);
+        Assert.Equal(3, await copie.Donnees.LireAsync<int>("SELECT quantite FROM patient_stock_reserve WHERE dossier_id = @d AND etat = 'active'", ("d", dossier)));
+
+        // Rejugée à 4 (plus que le libre) : l'ancienne mise de côté du dossier est annulée, rien ne reste réservé pour lui
+        Assert.Empty(await stock.MettreDeCoteAsync(dossier, [new LigneAMettreDeCote(produit, 4)], DateTime.UtcNow.AddHours(24)));
+        Assert.Equal(3, (await stock.StockLibreAsync([produit]))[produit]);
+        await stock.MettreDeCoteAsync(dossier, [new LigneAMettreDeCote(produit, 3)], DateTime.UtcNow.AddHours(24));
+        Assert.Equal(0, (await stock.StockLibreAsync([produit]))[produit]);
+
+        // Jugement non transmis au central : mise de côté non reliée rendue à la vente
+        var nonTransmis = Guid.NewGuid().ToString("D");
+        await copie.Donnees.LotAsync(produit, 1);
+        await stock.MettreDeCoteAsync(nonTransmis, [new LigneAMettreDeCote(produit, 1)], DateTime.UtcNow.AddHours(24));
+        await stock.LibererNonTransmiseAsync(nonTransmis);
+        Assert.Equal(1, (await stock.StockLibreAsync([produit]))[produit]);
+        await stock.MettreDeCoteAsync(nonTransmis, [new LigneAMettreDeCote(produit, 1)], DateTime.UtcNow.AddHours(24));
+
+        // Plus rien de libre : un autre dossier n'obtient aucune ligne
+        var autre = Guid.NewGuid().ToString("D");
+        await stock.MettreDeCoteAsync(autre, [new LigneAMettreDeCote(produit, 1)], DateTime.UtcNow.AddHours(24));
+        Assert.Equal(0, await copie.Donnees.LireAsync<long>("SELECT count(*) FROM patient_stock_reserve WHERE dossier_id = @d", ("d", autre)));
+    }
+
+    [FactSql]
+    public async Task Deux_jugements_simultanes_ne_reservent_pas_la_meme_derniere_boite()
+    {
+        var stock = new StockReserveQaribSql(copie.Source);
+        var produit = await copie.Donnees.ProduitAsync();
+        await copie.Donnees.LotAsync(produit, 1);
+        var dossiers = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid().ToString("D")).ToArray();
+
+        await Task.WhenAll(dossiers.Select(d => stock.MettreDeCoteAsync(d, [new LigneAMettreDeCote(produit, 1)], DateTime.UtcNow.AddHours(24))));
+
+        Assert.Equal(1L, await copie.Donnees.LireAsync<long>("SELECT coalesce(sum(quantite), 0) FROM patient_stock_reserve WHERE produit_id = @p AND etat = 'active'", ("p", produit)));
+        Assert.Equal(0, (await stock.StockLibreAsync([produit]))[produit]);
+    }
 }

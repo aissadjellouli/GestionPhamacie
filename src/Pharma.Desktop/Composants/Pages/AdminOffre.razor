@@ -92,7 +92,8 @@
                         else
                         {
                             @* Clé présente mais illisible par le compte de l'API (AlerteCle) ou réellement absente (essai réel du 2026-11-27) *@
-                            <strong class="texte-attention">@(o.AlerteCle is { } illisible ? illisible : "clé absente (Tracodex.Api.exe --creer-cle-serveur, en administrateur)")</strong>
+                            @* Clé illisible : le message complet est déjà en tête de page, rappel court ici (sinon la page défilait à 1 366 × 768, mesure du 2026-12-05) *@
+                            <strong class="texte-attention">@(o.AlerteCle is not null ? "illisible pour le moment (voir le message en haut de la page)" : "clé absente (Tracodex.Api.exe --creer-cle-serveur, en administrateur)")</strong>
                         }.
                     </p>
                     @if (copie is not null) { <p class="detail texte-reussite" role="status" style="margin: 0">@copie</p> }

@@ -40,7 +40,7 @@ public class RejeuScriptsCentrauxTests
         var avant = await Lire(db, ct);
         Assert.True(avant.Count > 200, $"empreinte trop courte ({avant.Count} lignes) : la requête ne lit pas la base");
 
-        var scripts = Directory.GetFiles(Path.Combine(Depot.Racine(), "database", "migration", "cloud"), "0*.sql").Order(StringComparer.Ordinal).ToList();
+        var scripts = Directory.GetFiles(Path.Combine(Depot.Racine(), "database", "migration", "cloud"), "???_*.sql").Order(StringComparer.Ordinal).ToList();
         Assert.True(scripts.Count >= 32, $"scripts attendus : au moins 32, trouvés {scripts.Count}");
         foreach (var script in scripts) base_.Rejouer(script);
 
@@ -295,7 +295,7 @@ public class RejeuScriptsCentrauxTests
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
         var cloud = Path.Combine(Depot.Racine(), "database", "migration", "cloud");
-        var scripts = Directory.GetFiles(cloud, "0*.sql").Where(f => string.CompareOrdinal(Path.GetFileName(f)[..3], "045") >= 0).Order(StringComparer.Ordinal).ToList();
+        var scripts = Directory.GetFiles(cloud, "???_*.sql").Where(f => string.CompareOrdinal(Path.GetFileName(f)[..3], "045") >= 0).Order(StringComparer.Ordinal).ToList();
         foreach (var script in scripts)
         {
             var numero = Path.GetFileName(script)[..3];

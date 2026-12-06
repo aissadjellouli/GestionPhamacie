@@ -7,7 +7,7 @@
    « Faire autoriser ») et motif obligatoire. « Nouvelle vente depuis le volet » : circuit « Chifa d'abord ». Fenêtre fixe : seuls la liste
    des ventes et le tableau défilent. *@
 <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-rapprochement">
-    <section class="panneau" style="width: min(1240px, 96vw); max-height: 88vh; display: flex; flex-direction: column; gap: 10px">
+    <section class="panneau panneau-rapprochement">
         <div>
             <h2 id="t-rapprochement" style="margin: 0">Volet Chifa n° @Rapprochement.NumeroFacture : rattacher à une vente déjà encaissée ?</h2>
             <p class="detail" style="margin: 4px 0 0">
@@ -18,8 +18,8 @@
         </div>
         @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
 
-        <div style="display: flex; gap: 16px; min-height: 0; flex: 1 1 auto">
-            <div style="flex: 0 0 300px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 56vh" role="listbox" aria-label="Ventes candidates" data-champ="vente">
+        <div class="rapprochement-colonnes">
+            <div class="rapprochement-candidates" role="listbox" aria-label="Ventes candidates" data-champ="vente">
                 @foreach (var c in Rapprochement.Candidates)
                 {
                     <button type="button" role="option" aria-selected="@(c.VenteId == choisie?.VenteId ? "true" : "false")"
@@ -37,7 +37,7 @@
             @if (choisie is { } v)
             {
                 <div style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; min-width: 0">
-                    <div class="tableau-cadre" style="max-height: 40vh; overflow-y: auto">
+                    <div class="tableau-cadre rapprochement-tableau">
                         <table class="tableau">
                             <thead><tr><th scope="col">Produit</th><th scope="col">Code Chifa</th><th scope="col" class="nombre">Qté volet</th><th scope="col" class="nombre">Qté servie</th><th scope="col" class="nombre">Prix Chifa</th><th scope="col" class="nombre">Notre prix</th><th scope="col">Constat</th></tr></thead>
                             <tbody>

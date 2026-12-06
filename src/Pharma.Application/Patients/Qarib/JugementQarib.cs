@@ -166,14 +166,25 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
             // Prix annoncé au patient SHP INCLUS (décision du titulaire du 2026-12-05) : le pharmacien saisit le prix hors SHP, le SHP du produit est ajouté ici
             var shp = (controle.Lues ?? []).ToDictionary(p => p.Id, p => Pharma.Domain.Achats.RegleShp.ParBoite(p.Classe));
             if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse) return new(ResultatJugementQarib.CentralIndisponible, false, false, CentralVitrine.NonActivee);
+            // Mise de côté AVANT de prévenir le central (décision du titulaire du 2026-12-05) : le patient n'est jamais annoncé « en stock » pour une
+            // boîte vendue entre-temps au comptoir. Produit non couvert par le stock libre : la ligne part « à compléter dans une autre officine ».
+            if (stock is not null && RegleStockReserveQarib.AMettreDeCote(verifiees) is { Count: > 0 } aMettre)
+                verifiees = RegleStockReserveQarib.AppliquerStock(verifiees,
+                    await stock.MettreDeCoteAsync(dossierId, aMettre, horloge.MaintenantUtc + RegleStockReserveQarib.DelaiProvisoire, ct));
             try
             {
                 await client.EnvoyerJugementAsync(adresse, new JugementCentral(dossierId, RegleQarib.Conforme, null,
                     verifiees.Select(l => new LigneJugee(l.ProduitId, l.Quantite, l.EnStock, l.Prix is { } p && l.EnStock ? p + shp.GetValueOrDefault(l.ProduitId) : l.Prix, noms.GetValueOrDefault(l.ProduitId))).ToList(), utilisateurId), ct);
             }
-            catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } m) { return new(ResultatJugementQarib.CentralIndisponible, false, false, m); }
+            catch (Exception e)
+            {
+                // Jugement non transmis : la mise de côté est rendue à la vente
+                if (stock is not null) await stock.LibererNonTransmiseAsync(dossierId, CancellationToken.None);
+                if (CentralVitrine.Motif(e, ct) is { } m) return new(ResultatJugementQarib.CentralIndisponible, false, false, m);
+                throw;
+            }
             await depot.MarquerConformeAsync(dossierId, utilisateurId, Journal(dossierId, d, RegleQarib.Conforme, null, verifiees.Count), ct);
-            await MettreDeCoteAsync(adresse, dossierId, verifiees, ct);
+            await RelierReservationAsync(adresse, dossierId, ct);
             signaux?.Signaler(SortesSignal.QaribFile);
             return new(ResultatJugementQarib.Ok, false, true);
         }
@@ -183,11 +194,10 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
 
     /// <summary>Script 215 : ce que le pharmacien a est retiré de la vente tout de suite (date limite provisoire), puis relié à la réservation
     /// du central (code et vraie date limite) ; si le central ne répond pas, la liaison se fait à la prochaine lecture des réservations.</summary>
-    private async Task MettreDeCoteAsync(string adresse, string dossierId, IReadOnlyList<LigneProposee> lignes, CancellationToken ct)
+    // Réservation du central lue aussitôt : identifiant et date limite reliés à la mise de côté locale
+    private async Task RelierReservationAsync(string adresse, string dossierId, CancellationToken ct)
     {
-        if (stock is null || RegleStockReserveQarib.AMettreDeCote(lignes) is not { Count: > 0 } aMettre) return;
-        await stock.MettreDeCoteAsync(dossierId, aMettre, horloge.MaintenantUtc + RegleStockReserveQarib.DelaiProvisoire, ct);
-        if (reservations is null) return;
+        if (stock is null || reservations is null) return;
         try { await stock.MiroiterAsync(RegleStockReserveQarib.Miroir(await reservations.ReservationsAsync(adresse, dossierId, ct)), listeComplete: false, ct); }
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is not null) { }
     }
@@ -274,7 +284,7 @@ public sealed class SignalerDemandeQarib(IQaribDepot depot, IEnvoiSyncDepot sync
         // Un signalement vaut refus « falsification » (compté, photo effacée partout, T13 et T14)
         await depot.RefuserAsync(dossierId, utilisateurId, RegleQarib.MotifFalsification, new JournalDansTransaction(Action, "patient_ordonnance_locale", null,
             new Dictionary<string, object?> { ["dossier"] = dossierId, ["rang_choix"] = d.RangChoix, ["motif"] = motif, ["commentaire_longueur"] = texte?.Length ?? 0 },
-            Permissions.PatientsSignaler), ct);
+            Permissions.PatientsSignaler), ct, parSignalement: true);
         signaux?.Signaler(SortesSignal.QaribFile);
         await JugerDemandeQarib.AccuserEffacementAsync(sync, certificat, client, horloge, dossierId, ct);
         return new(ResultatJugementQarib.Ok, true, true);

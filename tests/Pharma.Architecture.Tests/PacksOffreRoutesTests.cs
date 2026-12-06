@@ -22,6 +22,7 @@ public class PacksOffreRoutesTests
         ["FinancementsEndpoints.cs"] = ("Finances", 1),
         ["PilotageFinancierEndpoints.cs"] = ("Finances", 1),
         ["PilotageEndpoints.cs"] = ("Pilotage", 1),
+        ["PilotageQaribEndpoints.cs"] = ("Pilotage", 2),            // statistiques Qarib du poste (GET /pilotage/qarib et /detail, 2026-12-06)
         ["NotificationsEndpoints.cs"] = ("Pilotage", 1),            // rapport quotidien envoyé tout de suite
         ["SecondServeurEndpoints.cs"] = ("Continuite", 1),
         ["SynchronisationEndpoints.cs"] = ("MultiOfficines", 9),    // statut et ordres déjà reçus restent (décision 3) ; réglages : désactiver permis sans G (2026-11-27), activer refusé dans la route

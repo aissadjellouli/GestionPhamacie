@@ -294,6 +294,8 @@ public static class DependencyInjection
         // Tracodex Qarib, étape « Ordonnance et réservation » (lot L1, script 212) : réglage, clé publique, enveloppes reçues, classement des produits
         services.AddScoped<Application.Patients.Qarib.IQaribDepot, Patients.Qarib.QaribSql>();
         services.AddScoped<Application.Patients.Qarib.IStockReserveQarib, Patients.Qarib.StockReserveQaribSql>();   // script 215 : stock mis de côté
+        services.AddScoped<Application.Patients.Qarib.IStatistiquesQaribDepot, Patients.Qarib.StatistiquesQaribSql>();   // script 217 : statistiques Qarib
+        services.AddScoped<Application.Patients.Qarib.IRefusReceptionQaribDepot, Patients.Qarib.RefusReceptionQaribSql>();   // script 216 : refus à la réception
         services.AddScoped<Application.Patients.Qarib.IClasseProduitsQarib, Patients.Qarib.ClasseProduitsQaribSql>();
         services.AddScoped<Application.Patients.Qarib.IRetraitsQaribDepot, Patients.Qarib.RetraitsQaribSql>();
         services.AddScoped<Application.Patients.Qarib.IProduitsParCleQarib, Patients.Qarib.ProduitsParCleQaribSql>();
@@ -315,6 +317,8 @@ public static class DependencyInjection
         // Accès au central pour « Ordonnance et réservation » : absent tant que le central (lots C4 à C6) n'est pas livré
         services.AddSingleton<Application.Patients.Qarib.IClientQaribCentral, Patients.Qarib.ClientQaribCentralAbsent>();
         services.AddSingleton<Application.Patients.Qarib.IClientQaribReservations, Patients.Qarib.ClientQaribCentralAbsent>();
+        services.AddSingleton<Application.Patients.Qarib.IClientQaribReservationsTerminees, Patients.Qarib.ClientQaribCentralAbsent>();
+        services.AddSingleton<Application.Patients.Qarib.IClientQaribRefus, Patients.Qarib.ClientQaribCentralAbsent>();
         // Registre des psychotropes renforcé (lot 8, script 117) ; répertoire national des ordonnances : adaptateur FACTICE
         services.AddScoped<Application.Psychotropes.IRegistreRenforceDepot, Psychotropes.RegistreRenforceSql>();
         services.AddScoped<Application.Psychotropes.IZonePsychotropesDepot, Psychotropes.RegistreRenforceSql>();

@@ -22,7 +22,7 @@
                 <div class="progression" role="progressbar" aria-valuenow="@etiquetage.Pourcentage" aria-valuemin="0" aria-valuemax="100" aria-label="Boîtes identifiées">
                     <div style="width: @(etiquetage.Pourcentage)%"></div>
                 </div>
-                <span class="sous-titre" style="font-size: 13px">
+                <span class="sous-titre sous-titre-petit">
                     @etiquetage.BoitesIdentifiees boîtes identifiées sur @etiquetage.BoitesEnStock en stock ·
                     @(etiquetage.ModeStrict
                         ? "mode strict activé : chaque boîte vendue doit être scannée."
@@ -45,7 +45,7 @@
 
             @if (parcours is not null)
             {
-                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 14px">
+                <div class="tracabilite-filtres">
                     <span style="font-weight: 600">@parcours.Produit</span>
                     <span class="sous-titre">Lot @parcours.NumeroLot · exp. @Libelles.Date(parcours.DatePeremption)</span>
                     <span class="pastille @(parcours.Statut == "en_stock" || parcours.Statut == "vendue" ? "ok" : "info")">@Libelles.StatutBoite(parcours.Statut)</span>
@@ -106,7 +106,7 @@
                 {
                     @if (etatLot is { LotsBloques: > 0, LotsNonBloques: > 0 } partiel)
                     {
-                        <span class="sous-titre" style="font-size: 13px">
+                        <span class="sous-titre sous-titre-petit">
                             Lot déjà bloqué pour une partie des livraisons : le rappel bloquera @(partiel.LotsNonBloques == 1 ? "le lot encore vendable" : $"les {partiel.LotsNonBloques} lots encore vendables").
                         </span>
                     }

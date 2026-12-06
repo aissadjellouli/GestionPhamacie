@@ -143,6 +143,26 @@ internal static class PatientsQaribEndpoints
                 Reponse(await j.ExecuterAsync(id, d.Conforme, d.Motif, Lignes(d.Lignes), d.Confirme, user.UtilisateurId(), ct)))
            .ExigerPermission(Permissions.PatientsJuger);
 
+        // Refus à la réception sans ouvrir la photo (scripts central 099 et officine 216) : réservé à ceux qui jugent, raison obligatoire
+        g.MapPost($"/demandes/{IdDossier}/decliner", async (string id, RefusQaribLocalRequete d, DeclinerDemandeQarib s, HttpRequest requete, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var r = await s.ExecuterAsync(id, d.Motif, d.Commentaire, user.UtilisateurId(), requete.Poste(), ct);
+                return Results.Ok(new ResultatRefusQaribDto(r.Statut, r.Message));
+            })
+           .ExigerPermission(Permissions.PatientsJuger);
+
+        // Suivi des refus à la réception : par employé (jour, 7 jours, 30 jours) et par motif, derniers refus paginés
+        g.MapGet("/refus", async (int? page, int? taille, SuivreRefusQarib s, ISessionsCaisse sessions, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var (suivi, derniers) = await s.ExecuterAsync(new DemandePage(page ?? 1, taille ?? DemandePage.TailleParDefaut), user.UtilisateurId(), ct);
+                var p = await sessions.ParametresAsync(ct);
+                return Results.Ok(new RefusQaribPageDto(
+                    suivi.Select(x => new SuiviRefusQaribDto(x.UtilisateurId, x.Employe, x.Jour, x.Semaine, x.Mois, x.ParMotif.ToDictionary())).ToList(),
+                    derniers.Lignes.Select(x => new RefusQaribDto(x.Id, x.DossierId, x.Employe, x.Poste, x.Motif, x.Commentaire, new DateTimeOffset(DateTime.SpecifyKind(x.RefuseLeUtc, DateTimeKind.Utc)))).ToList(),
+                    derniers.Total, derniers.Numero, derniers.Taille, p.SeuilRefusQaribJour, p.SeuilRefusQaribSemaine));
+            })
+           .ExigerPermission(Permissions.PatientsJuger);
+
         g.MapPost($"/demandes/{IdDossier}/signaler", async (string id, SignalementQaribRequete d, SignalerDemandeQarib s, ClaimsPrincipal user, CancellationToken ct) =>
                 Reponse(await s.ExecuterAsync(id, d.Motif, d.Commentaire, user.UtilisateurId(), ct)))
            .ExigerPermission(Permissions.PatientsSignaler);

@@ -203,6 +203,8 @@ builder.Services.AddSingleton<Pharma.Application.Vitrine.IClientVitrine>(sp => s
 // Tracodex Qarib « ordonnance et réservation » (lot C5) : routes du poste du serveur central, même client, même certificat ; remplace le client « absent » de l'infrastructure
 builder.Services.AddSingleton<Pharma.Application.Patients.Qarib.IClientQaribCentral>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Patients.Qarib.IClientQaribReservations>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+builder.Services.AddSingleton<Pharma.Application.Patients.Qarib.IClientQaribReservationsTerminees>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+builder.Services.AddSingleton<Pharma.Application.Patients.Qarib.IClientQaribRefus>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddScoped<Pharma.Application.Synchronisation.ITelechargementReferentiel, Pharma.Api.Synchronisation.TelechargementReferentielHttp>();
 if (veille)
 {
@@ -216,6 +218,8 @@ else if (!demo.Actif)
     // Synchronisation, lot S3 : alertes au titulaire (retard, erreur persistante, certificat, quota) et purge de la file après accusé
     builder.Services.AddHostedService<Pharma.Api.Taches.SurveillanceSynchronisation>();
     builder.Services.AddHostedService<Pharma.Api.Taches.PurgeSynchronisation>();
+    // Tracodex Qarib, statistiques : purge quotidienne du journal des événements (6 années civiles), indépendante de la tâche Qarib
+    builder.Services.AddHostedService<Pharma.Api.Taches.PurgeStatistiquesQaribTache>();
     // Lot RS3d : empreintes des référentiels géographiques envoyées au central une fois par jour (données publiques seulement)
     builder.Services.AddHostedService<Pharma.Api.Taches.EmpreintesReferentiels>();
     // Lot RSG : gardes du jour et gardes de l'officine relues au central (mémoire du poste), rappel de la veille par e-mail
@@ -260,7 +264,8 @@ TacheSuspendueSiEcarte.Envelopper(builder.Services, typeof(Pharma.Api.Taches.Env
     typeof(Pharma.Api.Taches.PurgeSynchronisation), typeof(EnvoiNotifications), typeof(AlertesQuotidiennes), typeof(SurveillancePeriodique),
     typeof(VerificationIntegriteNocturne), typeof(ScellementMensuelRegistre), typeof(ClotureFiscaleMensuelle), typeof(SerialisationHorsLigne),
     // Revue : tâches qui appellent le central ou écrivent, suspendues elles aussi sur un serveur écarté (regles-metier « tâches de fond »)
-    typeof(Pharma.Api.Taches.EmpreintesReferentiels), typeof(Pharma.Api.Taches.ActualisationGardes), typeof(Pharma.Api.Taches.RappelsSaisonsQuotidiens));
+    typeof(Pharma.Api.Taches.EmpreintesReferentiels), typeof(Pharma.Api.Taches.ActualisationGardes), typeof(Pharma.Api.Taches.RappelsSaisonsQuotidiens),
+    typeof(Pharma.Api.Taches.PurgeStatistiquesQaribTache));
 builder.Services.AddProblemDetails();
 // Vigie du 2e serveur (V2-3) : rapports des postes, décision de promotion (verdict seulement). Mode veille = IVeilleServeur (lot V2-1)
 builder.Services.AjouterVigieSecondServeur(builder.Configuration, dossierDecisions);

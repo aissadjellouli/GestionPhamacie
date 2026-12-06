@@ -1,0 +1,61 @@
+@inject ApiClient Api
+
+@* Tracodex Qarib (script 216, « go C » du 2026-12-05) : décliner une ordonnance à la réception SANS ouvrir la photo. Raison obligatoire (liste fermée,
+   commentaire obligatoire pour « Autre »). Le patient ne voit jamais la raison : sa demande passe à son choix suivant. Chaque refus est compté dans le
+   suivi du vendeur et, au-delà des seuils, signalé au titulaire. Une saisie refusée n'est jamais vidée. *@
+<div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-decliner-qarib" @onkeydown="ToucheAsync">
+    <section class="panneau fenetre-decliner-qarib" data-champ="decliner_qarib">
+        <h2 id="t-decliner-qarib">Décliner l’ordonnance de @Prenom</h2>
+        <p class="detail">La photo ne sera pas ouverte. La demande passe tout de suite au choix suivant du patient ; il ne voit pas la raison.
+            Votre refus est enregistré à votre nom et compté dans le suivi.</p>
+        <fieldset class="champ">
+            <legend>Raison du refus <span class="obligatoire" aria-hidden="true">*</span></legend>
+            @foreach (var (code, libelle) in Motifs)
+            {
+                var c = code;
+                <label class="case"><input type="radio" name="motif-refus" data-champ="motif_@c" checked="@(motif == c)" @onchange="() => motif = c" /><span>@libelle</span></label>
+            }
+        </fieldset>
+        <div class="champ">
+            <label for="refus-commentaire">Précision@(motif == "autre" ? " (obligatoire)" : " (facultatif)")</label>
+            <input id="refus-commentaire" data-champ="commentaire" maxlength="300" @bind="commentaire" @bind:event="oninput" />
+        </div>
+        @if (erreur is not null) { <div class="erreur" role="alert" data-champ="erreur_refus">@erreur</div> }
+        <div class="actions">
+            <button type="button" class="btn btn-danger" data-champ="confirmer_refus" disabled="@(enCours || motif is null)" @onclick="DeclinerAsync">Décliner l’ordonnance</button>
+            <button type="button" class="btn" disabled="@enCours" @onclick="() => OnFini.InvokeAsync(false)">Annuler</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string DossierId { get; set; } = "";
+    [Parameter] public string Prenom { get; set; } = "";
+    /// <summary>true : ordonnance déclinée ; false : fenêtre fermée sans rien faire.</summary>
+    [Parameter] public EventCallback<bool> OnFini { get; set; }
+
+    /// <summary>Mêmes codes que le serveur (RegleRefusQarib) et que le central (script 099).</summary>
+    public static readonly IReadOnlyList<(string Code, string Libelle)> Motifs =
+    [
+        ("pas_de_pharmacien", "Pas de pharmacien disponible"), ("fermeture", "Fermeture imminente"), ("surcharge", "Surcharge"), ("autre", "Autre (préciser)"),
+    ];
+
+    private string? motif, commentaire, erreur;
+    private bool enCours;
+
+    private async Task DeclinerAsync()
+    {
+        if (motif is null) { erreur = "Choisissez la raison du refus."; return; }
+        if (motif == "autre" && string.IsNullOrWhiteSpace(commentaire)) { erreur = "Précisez la raison du refus."; return; }
+        (enCours, erreur) = (true, null);
+        try
+        {
+            var (r, e) = await Api.DeclinerDemandeQaribAsync(DossierId, new RefusQaribLocalRequete(motif, commentaire));
+            if (r is { Statut: "ok" }) { await OnFini.InvokeAsync(true); return; }
+            erreur = r?.Message ?? e ?? "Le refus n’a pas pu être enregistré.";
+        }
+        finally { enCours = false; }
+    }
+
+    private Task ToucheAsync(KeyboardEventArgs e) => e.Key == "Escape" && !enCours ? OnFini.InvokeAsync(false) : Task.CompletedTask;
+}

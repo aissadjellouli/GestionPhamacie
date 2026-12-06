@@ -271,7 +271,8 @@ public sealed record ComptageIntermediaireDto(DateTime Le, string Employe, decim
 public sealed record ParametresCaisseDto(bool ComptageAveugle, decimal FondCaisseDefaut, decimal SeuilEcart, int DeconnexionMinutes, string? VersementCloture = "manuel",
     decimal PlafondCreditDefaut = 0, int SeuilAnnulations = 0, bool AutorisationParCode = true, decimal SeuilEcartChifa = 5,
     int DelaiVoletChifaJours = 7, decimal SeuilSortieTiroir = 2000, int JoursAlerteFinDroit = EtatDroitsChifa.JoursAlerteParDefaut,
-    int DelaiDepotChifaJours = 7, int DelaiPaiementBordereauJours = 45, bool ExigerProduitsRepriseHistorique = true, decimal FaeChifa = 5);
+    int DelaiDepotChifaJours = 7, int DelaiPaiementBordereauJours = 45, bool ExigerProduitsRepriseHistorique = true, decimal FaeChifa = 5,
+    int SeuilRefusQaribJour = 2, int SeuilRefusQaribSemaine = 5);
 
 /// <summary>
 /// Facture et retour fournisseur laissés au changement d'utilisateur (réglage de l'officine, titulaire, script 156) :

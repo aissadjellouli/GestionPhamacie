@@ -4,7 +4,7 @@
    produit et son stock vendable, quantité, prix, parts). Tableau borné par nature (lignes d'une facture), qui défile dans son cadre.
    Lecture seule : rien n'est changé dans CHIFA-Officine ni dans le stock. *@
 <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-facture-chifa-officine" @onkeydown="Touche">
-    <section class="panneau" style="width: min(1040px, 96vw); max-height: 92vh; display: flex; flex-direction: column; gap: 10px">
+    <section class="panneau panneau-facture-chifa">
         <h2 id="t-facture-chifa-officine" style="margin: 0">Facture CHIFA @Numero</h2>
         @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
         @if (fiche is null && erreur is null) { <Chargement /> }
@@ -17,7 +17,7 @@
                 @if (e.VenteId is not null) { <span> · <strong>rapprochée de la vente @e.VenteNumero</strong></span> }
                 @if (e.ExclueLe is { } le) { <span> · exclue le @Libelles.DateHeureLocale(le) par @e.ExcluePar (@e.Exclusion)</span> }
             </p>
-            <div class="cadre-defilant" style="flex: 1 1 auto; min-height: 120px; overflow: auto">
+            <div class="cadre-defilant cadre-facture-chifa">
                 <table class="tableau" style="min-width: 900px">
                     <thead><tr><th scope="col">Code CNAS</th><th scope="col">Produit CNAS</th><th scope="col">Notre produit</th><th scope="col" class="nombre">Qté</th><th scope="col" class="nombre">Stock vendable</th><th scope="col" class="nombre">Prix</th><th scope="col" class="nombre">Durée</th><th scope="col" class="nombre">Part assuré</th><th scope="col" class="nombre">Part organisme</th></tr></thead>
                     <tbody>

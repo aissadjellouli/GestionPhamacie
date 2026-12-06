@@ -69,8 +69,8 @@ internal static class NotificationsEndpoints
            .ExigerTitulaire();
 
         // Rapport du jour envoyé tout de suite (vérification des réglages) ; n'empêche pas l'envoi automatique du soir
-        n.MapPost("/rapport", async (EnvoyerRapportQuotidien rapport, CancellationToken ct) =>
-                Results.Ok(new NombreDto(await rapport.EnvoyerAsync(DateOnly.FromDateTime(DateTime.Now), ct))))
+        n.MapPost("/rapport", async (EnvoyerRapportQuotidien rapport, Pharma.Application.Commun.IHorloge horloge, CancellationToken ct) =>
+                Results.Ok(new NombreDto(await rapport.EnvoyerAsync(horloge.Aujourdhui, ct))))
            .ExigerTitulaire().ExigerPack(Pharma.Application.Offre.PacksOffre.Pilotage);
 
         // File des messages, paginée et filtrée : ?page=&taille=&type=&statut=&du=&au=
@@ -137,9 +137,9 @@ internal static class NotificationsEndpoints
             })
            .ExigerPermission(Permissions.AdminSauvegardes);
 
-        s.MapPost("/lancer", async (LancerSauvegarde lancer, ClaimsPrincipal user, CancellationToken ct) =>
+        s.MapPost("/lancer", async (LancerSauvegarde lancer, Pharma.Application.Commun.IHorloge horloge, ClaimsPrincipal user, CancellationToken ct) =>
             {
-                var r = await lancer.ExecuterAsync(false, user.UtilisateurId(), DateTime.Now, ct);
+                var r = await lancer.ExecuterAsync(false, user.UtilisateurId(), horloge.MaintenantLocal, ct);
                 return Results.Ok(new ResultatSauvegardeDto(r.Statut, r.Fichier, r.TailleOctets, r.Message));
             })
            .ExigerPermission(Permissions.AdminSauvegardes);

@@ -411,6 +411,8 @@ public interface IAlertesTitulaire
     Task SansSauvegardeDisqueAsync(int jours, string detail, CancellationToken ct = default) => SauvegardeEnEchecAsync(false, detail, ct);
     Task EcartsInventaireAsync(string rayon, int lignes, int boites, decimal valeur, CancellationToken ct = default);
     Task AnnulationsAsync(string poste, int annulations, int seuil, CancellationToken ct = default);
+    /// <summary>Ordonnances Tracodex Qarib déclinées à la réception au-delà du seuil (par jour ou par semaine) pour un employé (script officine 216).</summary>
+    Task RefusQaribAsync(string employe, int refus, int seuil, string periode, CancellationToken ct = default) => Task.CompletedTask;
     /// <summary>Ancien lot délaissé au profit d'un lot plus récent (le message nomme le vendeur) : inventaire du produit à faire.</summary>
     Task LotDelaisseAsync(string message, bool urgent, CancellationToken ct = default);
     /// <summary>Point du contrôle interne (caisse, stock, réception, retours) : texte court, employé et chiffres, aucune donnée de patient.</summary>
@@ -647,6 +649,14 @@ public sealed class AlertesTitulaire(INotificationsDepot depot, INotificationSer
                 $"{objet}.\n\n{detail}", null, r.SmsSauvegarde ? $"{objet}. Branchez le disque de sauvegarde." : null), ct);
         });
     }
+
+    /// <summary>Ordonnances Qarib déclinées à la réception au-delà du seuil, par employé (envoyé avec les alertes de la caisse, comme les annulations).</summary>
+    public Task RefusQaribAsync(string employe, int refus, int seuil, string periode, CancellationToken ct = default) =>
+        ProtegerAsync(TypeNotification.EcartCaisse, $"{refus} ordonnances Qarib déclinées par {employe} ({periode})", () =>
+            notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.EcartCaisse,
+                $"{refus} ordonnances Qarib déclinées par {employe} ({periode})",
+                $"Ordonnances Tracodex Qarib déclinées à la réception sans être ouvertes.\n\nEmployé : {employe}\nRefus : {refus} ({periode})\nSeuil d’alerte : {seuil}\n\nDétail : journal des actions.",
+                null, $"{refus} ordonnances Qarib declinees par {employe} ({periode}, seuil {seuil})."), ct));
 
     /// <summary>Annulations de vente au-delà du seuil sur une même session de caisse (envoyé avec les alertes d'écart de caisse).</summary>
     public Task AnnulationsAsync(string poste, int annulations, int seuil, CancellationToken ct = default) =>

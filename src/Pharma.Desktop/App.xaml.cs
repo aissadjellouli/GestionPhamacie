@@ -24,6 +24,7 @@ public partial class App : Application
 
         var services = new ServiceCollection();
         services.AddWpfBlazorWebView();
+        services.AddLogging();   // ILogger<T> des composants (AvisQarib) ; sans fournisseur, rien n'est écrit, mais l'injection réussit toujours
 #if DEBUG
         services.AddBlazorWebViewDeveloperTools();
 #endif

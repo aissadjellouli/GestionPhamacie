@@ -2,6 +2,7 @@
 @inject ApiClient Api
 @inject IJSRuntime JS
 @inject SessionPoste Session
+@inject HistoriqueNavigation Historique
 
 <div class="page admin">
     <NavAdmin Actif="admin/droits" Rubrique="@Rubrique" />
@@ -27,7 +28,7 @@
             @if (rubrique == "utilisateurs")
             {
             <section class="panneau" aria-labelledby="t-users">
-                <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
+                <div class="entete-panneau">
                     <h2 id="t-users">Utilisateurs</h2>
                     <button type="button" class="btn" @onclick="NouvelUtilisateur">Ajouter un utilisateur</button>
                 </div>
@@ -94,11 +95,32 @@
                 @* Écran fixe (recette 2026-11-15) : fiche ouverte, la liste des utilisateurs s'efface le temps de la saisie *@
                 @if (fiche is null)
                 {
-                <div class="tableau-cadre">
-                    <table class="tableau" style="min-width: 760px">
+                @* Règle des listes : filtres appliqués par le serveur, tableau paginé, taille de page toujours visible en bas *@
+                <div class="filtres-liste" role="search" aria-label="Filtrer les utilisateurs">
+                    <div class="champ filtre-large"><label for="fu-texte">Nom, identifiant, téléphone ou e-mail</label>
+                        <input id="fu-texte" type="search" autocomplete="off" @bind="fTexte" @bind:event="oninput" @bind:after="() => frappe.Puis(PremierePageAsync)" /></div>
+                    <div class="champ filtre-moyen"><label for="fu-role">Rôle</label>
+                        <select id="fu-role" @bind="fRole" @bind:after="PremierePageAsync">
+                            <option value="">Tous</option>
+                            @foreach (var r in etat.Roles) { <option value="@r.Id">@r.Nom</option> }
+                        </select></div>
+                    <div class="champ filtre-moyen"><label for="fu-etat">État</label>
+                        <select id="fu-etat" @bind="fEtat" @bind:after="PremierePageAsync">
+                            <option value="">Tous</option>
+                            <option value="actif">Actifs</option>
+                            <option value="inactif">Désactivés</option>
+                        </select></div>
+                    @if (FiltreUtilisateursActif) { <button type="button" class="btn" @onclick="ToutAfficherUtilisateursAsync">Tout afficher</button> }
+                </div>
+                <section class="tableau-cadre" aria-label="Utilisateurs">
+                    <table class="tableau tableau-utilisateurs">
                         <thead><tr><th scope="col">Nom</th><th scope="col">Rôle</th><th scope="col">Don · remise</th><th scope="col">État</th><th scope="col">Dernière connexion</th><th scope="col">Code comptoir</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
                         <tbody>
-                            @foreach (var u in etat.Utilisateurs)
+                            @if (utilisateurs is null)
+                            {
+                                <tr><td colspan="7"><Chargement /></td></tr>
+                            }
+                            @foreach (var u in utilisateurs?.Lignes ?? Array.Empty<UtilisateurAdminDto>())
                             {
                                 <tr>
                                     <td><span class="nom"><LienContact Type="employe" Id="u.Id" Nom="@u.NomComplet" /></span><br /><span class="detail">@u.Identifiant@(u.Telephone is { } tel ? $" · {tel}" : "")</span></td>
@@ -129,7 +151,7 @@
                                             else
                                             {
                                                 <span class="detail">Défini</span>
-                                                <button type="button" class="lien-bouton" style="margin-left: 8px" disabled="@enCours"
+                                                <button type="button" class="lien-bouton decale" disabled="@enCours"
                                                         title="Code oublié ou divulgué : l'employé en choisira un nouveau" @onclick="() => codeAEffacer = u.Id">Effacer</button>
                                             }
                                         }
@@ -146,9 +168,15 @@
                                     </td>
                                 </tr>
                             }
+                            @if (utilisateurs is { Lignes.Count: 0 } && erreur is null)
+                            {
+                                <tr><td colspan="7" class="vide">@(FiltreUtilisateursActif ? "Aucun utilisateur pour ces filtres." : "Aucun utilisateur.")</td></tr>
+                            }
                         </tbody>
                     </table>
-                </div>
+                </section>
+                <Pagination Total="@(utilisateurs?.Total ?? 0)" Numero="@(utilisateurs?.Numero ?? 1)" Taille="taille" Occupe="chargementUtilisateurs" Libelle="Pages des utilisateurs"
+                            OnChange="p => ChargerUtilisateursAsync(p.Numero, p.Taille)" />
                 }
             </section>
             }
@@ -161,31 +189,40 @@
                     <p class="sous-titre">Le cadenas signale une action sensible, inscrite au journal. Le titulaire a toujours tous les droits. Les changements s’appliquent dès la prochaine action de chaque employé.
                         Le don, la remise maximale et la gestion des remises automatiques se règlent sur chaque employé (rubrique Utilisateurs).</p>
                 </div>
-                <div class="tableau-cadre">
-                    <table class="tableau matrice" style="min-width: 720px">
+                @* Filtre par module : réduit la hauteur de la matrice ; les droits cochés sont gardés en mémoire pour tous les modules, l'enregistrement les envoie tous *@
+                <div class="filtres-liste" role="search" aria-label="Filtrer les droits par module">
+                    <div class="champ filtre-moyen"><label for="fd-module">Module</label>
+                        <select id="fd-module" @bind="fModule">
+                            <option value="">Tous les modules</option>
+                            @foreach (var m in Modules) { <option value="@m">@m</option> }
+                        </select></div>
+                    @if (fModule != "") { <button type="button" class="btn" @onclick="() => fModule = string.Empty">Tout afficher</button> }
+                </div>
+                <section class="tableau-cadre" aria-label="Droits par rôle">
+                    <table class="tableau matrice">
                         <thead>
                             <tr>
                                 <th scope="col">Action</th>
-                                @foreach (var r in etat.Roles) { <th scope="col" style="text-align: center">@r.Nom</th> }
+                                @foreach (var r in etat.Roles) { <th scope="col" class="colonne-role">@r.Nom</th> }
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var groupe in etat.Permissions.Where(p => !p.ParPersonne).GroupBy(p => p.Module))
+                            @foreach (var groupe in etat.Permissions.Where(p => !p.ParPersonne && (fModule == "" || p.Module == fModule)).GroupBy(p => p.Module))
                             {
                                 <tr class="groupe"><th scope="rowgroup" colspan="@(etat.Roles.Count + 1)">@groupe.Key</th></tr>
                                 @foreach (var p in groupe)
                                 {
                                     <tr>
-                                        <th scope="row" style="font-weight: 400">
+                                        <th scope="row" class="libelle-droit">
                                             @p.Libelle
                                             @if (p.Sensible)
                                             {
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Action sensible" style="vertical-align: -2px; color: var(--attention)"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Action sensible" class="icone-sensible"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
                                             }
                                         </th>
                                         @foreach (var r in etat.Roles)
                                         {
-                                            <td style="text-align: center">
+                                            <td class="cellule-droit">
                                                 <input type="checkbox" class="case-droit" aria-label="@($"{p.Libelle} : {r.Nom}")"
                                                        checked="@(r.Systeme || droits[r.Id].Contains(p.Code))" disabled="@r.Systeme"
                                                        title="@(r.Systeme ? "Toujours accordé" : null)"
@@ -198,7 +235,7 @@
 
                         </tbody>
                     </table>
-                </div>
+                </section>
             </section>
             }
         }
@@ -214,10 +251,12 @@
     private string rubrique => NavAdmin.RubriqueCourante("admin/droits", Rubrique);
     // Changer de rubrique efface le message de la précédente (recette 2026-11-15)
     private string? rubriqueAffichee;
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
         if (rubriqueAffichee is not null && rubriqueAffichee != rubrique) (erreur, message) = (null, null);
         rubriqueAffichee = rubrique;
+        // Une liste n'est lue que lorsque sa rubrique est affichée
+        if (rubrique == "utilisateurs" && etat is not null && utilisateurs is null) await ChargerUtilisateursAsync(1, taille);
     }
 
     /// <summary>Seul un titulaire voit le rôle titulaire et peut modifier le compte d'un titulaire (le serveur le revérifie).</summary>
@@ -267,7 +306,21 @@
     private string? erreur, message;
     private bool enCours;
 
-    protected override async Task OnInitializedAsync() => await ChargerAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        // « ← Retour » : filtres et page retrouvés
+        Historique.Suivre("admin-droits", e => { e.Mettre("texte", fTexte); e.Mettre("role", fRole); e.Mettre("etat", fEtat); e.Mettre("module", fModule);
+            e.Mettre("page", utilisateurs?.Numero ?? 1); e.Mettre("taille", taille); });
+        if (Historique.Restaurer("admin-droits") is { } h)
+        {
+            (fTexte, fRole, fEtat, fModule, taille) = (h.Texte("texte") ?? "", h.Texte("role") ?? "", h.Texte("etat") ?? "", h.Texte("module") ?? "", h.Entier("taille") ?? taille);
+            utilisateurs = null;
+            restaurePage = h.Entier("page") ?? 1;
+        }
+        await ChargerAsync();
+    }
+
+    private int restaurePage = 1;
 
     /// <summary>Employé dont l'effacement du code comptoir attend la confirmation (« Oui, effacer » ou « Annuler »).</summary>
     private long? codeAEffacer;
@@ -289,7 +342,42 @@
         (etat, erreur) = await Api.DroitsAsync();
         if (etat is null) return;
         droits = etat.Roles.ToDictionary(r => r.Id, r => r.Permissions.ToHashSet());
+        var numero = utilisateurs?.Numero ?? restaurePage;
+        restaurePage = 1;
+        if (rubrique == "utilisateurs") await ChargerUtilisateursAsync(numero, taille);
+    }
 
+    // ---- Liste des employés : filtres et page lus par le serveur ----
+    private readonly Frappe frappe = new();   // recherche lancée 250 ms après la dernière touche
+    private PageDto<UtilisateurAdminDto>? utilisateurs;
+    private string fTexte = "", fRole = "", fEtat = "";
+    private int taille = Pagination.TailleParDefaut, demandeListe;
+    private bool chargementUtilisateurs;
+    private bool FiltreUtilisateursActif => fTexte.Trim() != "" || fRole != "" || fEtat != "";
+
+    /// <summary>Module affiché dans la matrice des droits (vide : tous) ; les cases cochées de tous les modules restent en mémoire.</summary>
+    private string fModule = "";
+    private IEnumerable<string> Modules => etat?.Permissions.Where(p => !p.ParPersonne).Select(p => p.Module).Distinct() ?? [];
+
+    private Task PremierePageAsync() => ChargerUtilisateursAsync(1, taille);
+
+    private Task ToutAfficherUtilisateursAsync()
+    {
+        (fTexte, fRole, fEtat) = ("", "", "");
+        return PremierePageAsync();
+    }
+
+    private async Task ChargerUtilisateursAsync(int numero, int nouvelleTaille)
+    {
+        var demande = ++demandeListe;
+        (chargementUtilisateurs, taille) = (true, nouvelleTaille);
+        var (p, e) = await Api.UtilisateursPageAsync(fTexte.Trim(), long.TryParse(fRole, out var role) ? role : null, fEtat, numero, nouvelleTaille);
+        if (demande != demandeListe) return;
+        chargementUtilisateurs = false;
+        if (p is null) { erreur ??= e; return; }
+        // Dernière ligne de la page disparue (filtre, compte désactivé) : retour à la première page plutôt qu'une page vide
+        if (p.Lignes.Count == 0 && numero > 1) { await ChargerUtilisateursAsync(1, nouvelleTaille); return; }
+        utilisateurs = p;
     }
 
     private void Basculer(long roleId, string code, bool accorde)

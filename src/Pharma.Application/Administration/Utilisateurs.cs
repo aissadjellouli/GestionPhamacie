@@ -43,6 +43,20 @@ public sealed class ObtenirDroits(IUtilisateursAdmin admin)
     public Task<EtatDroits> ExecuterAsync(CancellationToken ct = default) => admin.LireAsync(ct);
 }
 
+/// <summary>Liste des employés (Administration › Utilisateurs) : filtrée et paginée par le serveur, dans l'ordre de lecture des comptes.</summary>
+public sealed class ListerUtilisateurs(IUtilisateursAdmin admin)
+{
+    /// <summary>recherche : nom, identifiant, téléphone ou e-mail (sans accents ni majuscules) ; roleId : un rôle ; etat : actif ou inactif (autre : tous).</summary>
+    public async Task<Page<UtilisateurAdmin>> PageAsync(string? recherche, long? roleId, string? etat, DemandePage page, CancellationToken ct = default) =>
+        PageEnMemoire.Paginer(Filtrer((await admin.LireAsync(ct)).Utilisateurs, recherche, roleId, etat), page);
+
+    public static IReadOnlyList<UtilisateurAdmin> Filtrer(IEnumerable<UtilisateurAdmin> liste, string? recherche, long? roleId, string? etat) => liste
+        .Where(u => roleId is not { } r || u.RoleId == r)
+        .Where(u => etat switch { "actif" => u.Actif, "inactif" => !u.Actif, _ => true })
+        .Where(u => TexteRecherche.Contient(recherche, u.NomComplet, u.Identifiant, u.Telephone, u.Email))
+        .ToList();
+}
+
 public sealed class CreerUtilisateur(IUtilisateursAdmin admin, IHacheurMotDePasse hacheur, IJournal journal, IPermissionService droits)
 {
     public async Task<long> ExecuterAsync(string? nomComplet, string? identifiant, string? motDePasse, long roleId,

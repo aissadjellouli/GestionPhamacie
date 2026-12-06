@@ -80,7 +80,7 @@ public sealed class CleQaribFichier(string dossier, IProtectionDonnees protectio
 /// Central injoignable ou pas encore livré : implémentation par défaut de l'accès au central pour « Ordonnance et réservation ». Le central (lots C4
 /// à C6) n'existe pas encore ; toute demande est refusée comme « service absent » (route 404 du central). Remplacée par le client HTTP au lot C6.
 /// </summary>
-public sealed class ClientQaribCentralAbsent : IClientQaribCentral, IClientQaribReservations
+public sealed class ClientQaribCentralAbsent : IClientQaribCentral, IClientQaribReservations, IClientQaribReservationsTerminees, IClientQaribRefus
 {
     private static Pharma.Application.Synchronisation.ServeurCentralException Absent() =>
         new("Tracodex Qarib (ordonnance et réservation) n'est pas encore disponible sur le serveur central.", 404);
@@ -89,6 +89,7 @@ public sealed class ClientQaribCentralAbsent : IClientQaribCentral, IClientQarib
     public Task<byte[]> TelechargerEnveloppeAsync(string adresse, string dossierId, CancellationToken ct = default) => throw Absent();
     public Task AccuserReceptionAsync(string adresse, string dossierId, string empreinteHex, CancellationToken ct = default) => throw Absent();
     public Task EnvoyerJugementAsync(string adresse, JugementCentral jugement, CancellationToken ct = default) => throw Absent();
+    public Task<string> DeclinerAsync(string adresse, string dossierId, string motif, long employeId, CancellationToken ct = default) => throw Absent();
     public Task SignalerAsync(string adresse, string dossierId, string motif, string? commentaire, long employeId, CancellationToken ct = default) => throw Absent();
     public Task<CharteQarib> CharteAsync(string adresse, string langue, CancellationToken ct = default) => throw Absent();
     public Task<PropositionCentrale> OfficinesProposablesAsync(string adresse, string dossierId, CancellationToken ct = default) => throw Absent();
@@ -103,5 +104,6 @@ public sealed class ClientQaribCentralAbsent : IClientQaribCentral, IClientQarib
     public Task<IReadOnlyList<string>> OrdresEffacementAsync(string adresse, CancellationToken ct = default) => throw Absent();
     public Task<string> AccuserEffacementAsync(string adresse, string dossierId, CancellationToken ct = default) => throw Absent();
     public Task<IReadOnlyList<ReservationCentrale>> ReservationsAsync(string adresse, string? dossierId, CancellationToken ct = default) => throw Absent();
+    public Task<IReadOnlyList<ReservationTerminee>> ReservationsTermineesAsync(string adresse, DateTime? depuisUtc, CancellationToken ct = default) => throw Absent();
     public Task<ResultatAnnulationCentral> AnnulerReservationAsync(string adresse, string reservationId, long employeId, CancellationToken ct = default) => throw Absent();
 }

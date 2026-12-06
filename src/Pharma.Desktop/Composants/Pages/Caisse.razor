@@ -352,7 +352,7 @@
                             @if (DroitsChifaExpires is { } finDroit)
                             {
                                 <div>
-                                    <span class="detail" role="alert" style="color: var(--danger, #b42318)">Droits Chifa expirés depuis le @Libelles.Date(finDroit) : tiers payant refusé sans validation d’un ayant droit (code comptoir) ; la vente libre reste possible.</span>
+                                    <span class="detail texte-danger" role="alert">Droits Chifa expirés depuis le @Libelles.Date(finDroit) : tiers payant refusé sans validation d’un ayant droit (code comptoir) ; la vente libre reste possible.</span>
                                     @if (majFinDroitPatient != patient.Id)
                                     {
                                         <button type="button" class="lien-bouton" style="margin-left: 8px" @onclick="() => { majFinDroitPatient = patient.Id; majFinDroitDate = null; erreurFinDroit = null; }">Mettre à jour la date</button>
@@ -361,7 +361,7 @@
                             }
                             else if (EtatDroitsPatient == EtatDroits.BientotExpires && patient.DateFinDroit is { } bientot)
                             {
-                                <span class="detail texte-attention" role="status" style="color: var(--attention)">@EtatDroitsChifa.MessageBientot(bientot)</span>
+                                <span class="detail texte-attention" role="status">@EtatDroitsChifa.MessageBientot(bientot)</span>
                             }
                             else if (EtatDroitsPatient == EtatDroits.Absente)
                             {
@@ -384,7 +384,7 @@
                                     <input id="maj-fin-droit" data-champ="maj_fin_droit" type="date" style="width: auto; margin-left: 6px" @bind="majFinDroitDate" />
                                     <button type="button" class="lien-bouton" style="margin-left: 6px" disabled="@(majFinDroitDate is null)" @onclick="EnregistrerFinDroitAsync">Enregistrer</button>
                                     <button type="button" class="lien-bouton" style="margin-left: 6px" @onclick="() => majFinDroitPatient = null">Annuler</button>
-                                    @if (erreurFinDroit is not null) { <br /><span class="detail" role="alert" style="color: var(--danger, #b42318)">@erreurFinDroit</span> }
+                                    @if (erreurFinDroit is not null) { <br /><span class="detail texte-danger" role="alert">@erreurFinDroit</span> }
                                 </div>
                             }
                             @* « Remis à » (avec ordonnance) / « Pour » (sans ordonnance), 2026-11-15 : la vente reste au nom du patient *@
@@ -604,7 +604,7 @@
                                 <div class="actions">
                                     @if (OrdonnanceATraiter > 0)
                                     {
-                                        <button type="button" class="btn btn-principal" @onclick="ToutAjouterAsync">Tout ajouter</button>
+                                        <button type="button" class="btn btn-principal" disabled="@toutAjouterEnCours" @onclick="ToutAjouterAsync">Tout ajouter</button>
                                     }
                                     <button type="button" class="btn" aria-expanded="@(OrdonnanceDepliee ? "true" : "false")" @onclick="() => ordonnanceDeplieeChoisie = !OrdonnanceDepliee">@(OrdonnanceDepliee ? "Replier ▴" : "Déplier ▾")</button>
                                     <button type="button" class="btn btn-icone" title="Retirer l’ordonnance" aria-label="Retirer l’ordonnance" @onclick="RetirerOrdonnanceAsync">✕</button>
@@ -1467,7 +1467,7 @@
                         @* Contrôle de fin de droits (2026-11-15) : avertissement renforcé, journalisé par le serveur, jamais bloquant *@
                         @if (AlerteCreditDroits)
                         {
-                            <strong role="alert" data-champ="droits_chifa_credit" style="color: var(--danger, #b42318)">@EtatDroitsChifa.MessageCreditSelon(patient?.DateFinDroit, DateOnly.FromDateTime(DateTime.Now))</strong>
+                            <strong role="alert" data-champ="droits_chifa_credit" class="texte-danger">@EtatDroitsChifa.MessageCreditSelon(patient?.DateFinDroit, DateOnly.FromDateTime(DateTime.Now))</strong>
                         }
                         @if (!Session.A("credit.accorder"))
                         {
@@ -3628,10 +3628,18 @@
         await AjouterAsync(choix.ProduitId, choix.NomCommercial, choix.PrixPublic, lo.Quantite);
     }
 
+    private bool toutAjouterEnCours;
+
     private async Task ToutAjouterAsync()
     {
-        foreach (var lo in lignesOrdonnance.Where(l => !l.Traitee).ToList())
-            await AjouterLigneOrdonnanceAsync(lo);
+        if (toutAjouterEnCours) return;   // double clic : chaque ligne n'est ajoutée qu'une fois
+        toutAjouterEnCours = true;
+        try
+        {
+            foreach (var lo in lignesOrdonnance.Where(l => !l.Traitee).ToList())
+                await AjouterLigneOrdonnanceAsync(lo);
+        }
+        finally { toutAjouterEnCours = false; }
     }
 
     private async Task RetirerOrdonnanceAsync()

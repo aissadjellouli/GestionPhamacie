@@ -81,7 +81,7 @@
                                 <td>@Libelles.DateHeureLocale(m.Le)</td>
                                 <td>@m.Employe<br /><span class="detail">@m.Poste</span></td>
                                 <td>@m.Motif</td>
-                                <td style="white-space: nowrap; color: @(m.Sens == "sortie" ? "var(--urgent)" : "var(--accent)")">@(m.Sens == "sortie" ? "− " : "+ ")@Libelles.Dinars(m.Montant, 2)</td>
+                                <td class="@(m.Sens == "sortie" ? "mouvement-sortie" : "mouvement-entree")">@(m.Sens == "sortie" ? "− " : "+ ")@Libelles.Dinars(m.Montant, 2)</td>
                                 <td class="detail">@Detail(m)</td>
                                 <td>@(m.ValidePar ?? "—")</td>
                                 @* Actions espacées (recette du 2026-11-15, D9) *@

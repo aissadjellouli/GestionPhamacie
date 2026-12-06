@@ -390,6 +390,22 @@ public sealed class InventairesSql(NpgsqlDataSource db, Pharma.Application.Secur
                 || lu.Compte is null || (d.Compte is not null && (d.Compte != lu.Compte || d.Theorique != lu.Theorique))))
             throw new RegleMetierException("Un comptage a changé pendant la clôture : rouvrez l’inventaire et terminez-le à nouveau.");
 
+        // Lots de l'inventaire verrouillés d'emblée, produits puis lots (id croissant), même ordre que la vente : pas d'interblocage avec un poste
+        // qui vend pendant la clôture (revue du 2026-12-05)
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT p.id FROM produit p WHERE p.id IN (SELECT l.produit_id FROM lot l JOIN ligne_inventaire li ON li.lot_id = l.id WHERE li.inventaire_id = $1)
+            ORDER BY p.id FOR UPDATE OF p
+            """, cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(id);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        await using (var cmd = new NpgsqlCommand("SELECT id FROM lot WHERE id IN (SELECT lot_id FROM ligne_inventaire WHERE inventaire_id = $1) ORDER BY id FOR UPDATE", cnx, tx))
+        {
+            cmd.Parameters.AddWithValue(id);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+
         foreach (var d in decisions)
         {
             var statut = d.Decision switch { DecisionEcart.Conforme => "conforme", DecisionEcart.Ajuste => "ajuste", _ => "a_valider" };

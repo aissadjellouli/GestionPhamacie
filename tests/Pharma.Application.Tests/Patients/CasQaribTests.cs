@@ -149,7 +149,7 @@ public class CasQaribTests
             Journal.Add(j.Action);
             return Task.FromResult(true);
         }
-        public Task<bool> RefuserAsync(string dossierId, long u, string motif, JournalDansTransaction j, CancellationToken ct = default)
+        public Task<bool> RefuserAsync(string dossierId, long u, string motif, JournalDansTransaction j, CancellationToken ct = default, bool parSignalement = false)
         {
             var l = Lignes[dossierId];
             l.Enveloppe = null; l.Etat = RegleQarib.EtatEffacee; l.Jugement = "non_conforme"; l.Motif = motif; l.Juge = true; l.PrisPar = null; l.PriseJusqua = null;

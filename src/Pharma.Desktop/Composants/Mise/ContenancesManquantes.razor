@@ -68,7 +68,7 @@ else if (message is not null) { <p class="detail texte-reussite" role="status" d
                 @a.Retenues.Count contenance(s) à enregistrer@(a.Retenues.Count(r => r.Avant is not null) is var c and > 0 ? $", dont {c} correction(s)" : "")
                 · @a.Ecartees.Count ligne(s) écartée(s) · @a.LignesVides ligne(s) sans contenance (ignorées). Rien n’est encore enregistré.
             </p>
-            <div class="cadre-defilant" style="max-height: 320px" data-hauteur-min="120">
+            <div class="cadre-defilant cadre-contenances" data-hauteur-min="120">
                 <table class="tableau" style="min-width: 0">
                     <thead><tr><th scope="col">Ligne</th><th scope="col">Produit</th><th scope="col">Résultat</th></tr></thead>
                     <tbody>

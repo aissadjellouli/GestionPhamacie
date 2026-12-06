@@ -24,10 +24,9 @@ public class ListesTests
         ["Mise/FenetreAutorisation.razor"] = (1, "détail d'une demande d'autorisation : lignes du panier concernées (détail d'un document)"),
         ["Factures/EditeurFacture.razor"] = (1, "ventes à cocher pour une facture (période et destinataire choisis)"),
         ["Factures/PanneauMedecins.razor"] = (1, "résultats d'une recherche (dès 2 lettres, plafonnée par le serveur)"),
-        ["Pages/AdminConflitsFactureChifa.razor"] = (1, "conflits du script 101 (2026-11-15) : liste figée par une reprise unique, bornée par nature (0 attendu)"),
         ["Mise/IntegriteJournaux.razor"] = (1, "journaux chaînés : bornés (un par journal protégé et clé de chaîne, 2026-11-16)"),
         ["Pages/AdminSecondServeur.razor"] = (1, "serveurs de l'officine : bornés par nature (le principal et le 2e serveur, 2026-11-16)"),
-        ["Pages/AdminDroits.razor"] = (2, "utilisateurs : exception choisie le 2026-11-13 ; droits par rôle (bornés)"),
+        ["Pages/AdminDroits.razor"] = (1, "droits par rôle (matrice bornée par nature, filtrée par module à l'écran) ; les utilisateurs sont paginés et filtrés par le serveur (2026-12-05)"),
         ["Pages/AdminOffre.razor"] = (1, "codes d'activation de l'offre : quelques-uns par an (un par renouvellement), script 172, 2026-11-26"),
         ["Mise/TauxTvaReglage.razor"] = (2, "taux de TVA (quelques taux) et catégories de produits (une dizaine) : bornés par nature, script 171, 2026-11-26"),
         ["Mise/ContenancesManquantes.razor"] = (1, "aperçu d’un import de contenances (2026-11-26) : fenêtre au-dessus de l’écran, 200 lignes "
@@ -53,6 +52,7 @@ public class ListesTests
         ["Caisse/FenetreRetraitQarib.razor"] = (1, "produits mis de côté d'UNE réservation Tracodex Qarib (30 au plus, plafond du serveur central pour les lignes désignées) : détail d'un document, dans son cadre défilant, lot E3 (2026-12-05)"),
         ["Qarib/QaribLignes.razor"] = (1, "produits désignés par le pharmacien sur une ordonnance (60 au plus, saisis un par un, dans leur cadre défilant) : borné par nature, lot E1 (2026-12-04)"),
         ["Qarib/QaribComplements.razor"] = (1, "produits manquants d'UN complément à confirmer (quelques lignes, détail d'une ligne de la liste paginée), lot E1 (2026-12-04) ; la liste des compléments, elle, est paginée"),
+        ["Qarib/QaribRefusSuivi.razor"] = (1, "refus par employé : une ligne par employé ayant décliné sur 30 jours, borné par l'équipe ; les derniers refus sont paginés (script 216, 2026-12-05)"),
         ["Mise/VitrineHoraires.razor"] = (1,"semaine type de Tracodex Qarib : sept jours fixes (dimanche à samedi), bornés par nature, dans leur cadre défilant (lot V2, 2026-12-01) ; les exceptions, elles, sont paginées et filtrées"),
         ["Pages/Rapports.razor"] =(2, "ventes par jour d'une période (un an au plus) et récapitulatifs des pertes et dons (synthèses de la période)"),
     };

@@ -158,7 +158,7 @@ public sealed class JournalFichierProvider : ILoggerProvider, IAsyncDisposable
     private static void Signaler(string message)
     {
         try { Console.Error.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}"); }
-        catch (Exception) { }
+        catch (Exception) { /* dernier recours : la sortie d'erreur est elle-même fermée ou indisponible (service sans console), il n'existe aucun autre canal où signaler l'échec */ }
     }
 
     /// <summary>Fichier du jour qui n'a pas atteint la taille maximale : préfixe-AAAAMMJJ.log, puis _2, _3…</summary>

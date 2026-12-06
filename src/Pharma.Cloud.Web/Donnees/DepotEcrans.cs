@@ -1158,6 +1158,29 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> PatientsSignalementsAsync(string empreinteJeton, string? etat, int page, int taille, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_patient_signalements($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(etat), Entier(page), Entier(taille)], ct);
 
+    /// <summary>
+    /// Statistiques Tracodex Qarib (script central 100, éditeur seulement) : agrégats par période, wilaya (code et nom) et auteur d'annulation, seuil de 5 officines
+    /// appliqué par la base. SQLSTATE 28000 = session absente ou non éditeur ; 22023 = période de plus de 366 jours, regroupement ou wilaya invalide.
+    /// Les paramètres ne sont jamais écrits dans un journal.
+    /// </summary>
+    public async Task<ResultatStatistiquesQarib> PatientsStatistiquesAsync(string empreinteJeton, DateOnly du, DateOnly au, string? wilaya, string grain, CancellationToken ct)
+    {
+        try
+        {
+            var t = await LireAsync(null, null, "SELECT * FROM cloud_ecran_patient_statistiques($1, $2, $3, $4, $5)",
+                [Texte(empreinteJeton), Date(du), Date(au), Texte(string.IsNullOrEmpty(wilaya) ? null : wilaya), Texte(grain)], ct);
+            return new(ResultatStatistiquesQarib.Lu, StatistiquesQaribLues.Depuis(t), null);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InvalidAuthorizationSpecification)
+        {
+            return new(ResultatStatistiquesQarib.SessionAbsente, null, null);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InvalidParameterValue)
+        {
+            return new(ResultatStatistiquesQarib.ParametresInvalides, null, "Période, regroupement ou wilaya refusés par le serveur : vérifiez les valeurs saisies.");
+        }
+    }
+
     /// <summary>Décision de l'éditeur sur un signalement ouvert (« confirme » ou « infirme », texte de 3 à 500 caractères) ; rend le statut.</summary>
     public async Task<string> PatientsSignalementDeciderAsync(string empreinteJeton, long signalement, string? decision, string? texte, string? empreinteCode, CancellationToken ct)
     {

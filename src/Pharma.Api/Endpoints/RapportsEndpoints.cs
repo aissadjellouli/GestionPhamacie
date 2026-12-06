@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Pharma.Api.Securite;
+using Pharma.Application.Commun;
 using Pharma.Application.Rapports;
 using Pharma.Domain.Rapports;
 using Pharma.Domain.Securite;
@@ -16,8 +17,8 @@ internal static class RapportsEndpoints
 
         // ?periode=jour|semaine|mois&date=AAAA-MM-JJ (jour de référence ; aujourd'hui par défaut)
         // ou ?periode=dates&du=AAAA-MM-JJ&au=AAAA-MM-JJ (dates choisies dans le calendrier)
-        rapports.MapGet("", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, ObtenirRapport obtenir, ClaimsPrincipal user, CancellationToken ct) =>
-                Results.Ok(VersDto(await obtenir.ExecuterAsync(Periode(periode, date, du, au), user.UtilisateurId(), ct))))
+        rapports.MapGet("", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, ObtenirRapport obtenir, IHorloge horloge, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(VersDto(await obtenir.ExecuterAsync(Periode(periode, date, du, au, horloge), user.UtilisateurId(), ct))))
            .ExigerPermission(Permissions.RapportsVentes);
 
         // Accueil : ventes du jour comparées au même jour de la semaine précédente, arrêté à la même heure
@@ -31,9 +32,9 @@ internal static class RapportsEndpoints
 
         // Clôtures de la période, paginées et filtrées par le serveur (employé, poste, ecart=true : avec un écart seulement)
         rapports.MapGet("/clotures", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, string? employe, string? poste, bool? ecart,
-                int? page, int? taille, ObtenirRapport obtenir, ClaimsPrincipal user, CancellationToken ct) =>
+                int? page, int? taille, ObtenirRapport obtenir, IHorloge horloge, ClaimsPrincipal user, CancellationToken ct) =>
             {
-                var r = await obtenir.CloturesPageAsync(Periode(periode, date, du, au), employe, poste, ecart == true,
+                var r = await obtenir.CloturesPageAsync(Periode(periode, date, du, au, horloge), employe, poste, ecart == true,
                     Pharma.Application.Commun.DemandePage.Lire(page, taille), user.UtilisateurId(), ct);
                 return Results.Ok(new CloturesPageDto(new PageDto<ClotureRapportDto>(
                     r.Page.Lignes.Select(c => new ClotureRapportDto(c.Employe, c.Poste, c.OuverteLe, c.FermeeLe, c.Attendu, c.Compte, c.Ecart, c.Annulations,
@@ -43,7 +44,7 @@ internal static class RapportsEndpoints
            .ExigerPermission(Permissions.RapportsVentes);
 
         // ?format=pdf (ou rien) : PDF ; csv ou excel : fichier CSV ; tout autre format : 400
-        rapports.MapGet("/export", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, string? format, ExporterRapport exporter, ClaimsPrincipal user, CancellationToken ct) =>
+        rapports.MapGet("/export", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, string? format, ExporterRapport exporter, IHorloge horloge, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 FormatExport f;
                 switch (format?.Trim().ToLowerInvariant())
@@ -53,7 +54,7 @@ internal static class RapportsEndpoints
                     default:
                         return Results.BadRequest(new ErreurDto($"Format d’export inconnu : {format} (pdf, csv ou excel).", "format"));
                 }
-                var (contenu, nom) = await exporter.ExecuterAsync(Periode(periode, date, du, au), f, user.UtilisateurId(), ct);
+                var (contenu, nom) = await exporter.ExecuterAsync(Periode(periode, date, du, au, horloge), f, user.UtilisateurId(), ct);
                 return Results.File(contenu, f == FormatExport.Pdf ? "application/pdf" : "text/csv; charset=utf-8", nom);
             })
            .ExigerPermission(Permissions.RapportsVentes);
@@ -67,9 +68,9 @@ internal static class RapportsEndpoints
            .ExigerTitulaire();
     }
 
-    private static PeriodeRapport Periode(string? periode, DateOnly? date, DateOnly? du, DateOnly? au)
+    private static PeriodeRapport Periode(string? periode, DateOnly? date, DateOnly? du, DateOnly? au, IHorloge horloge)
     {
-        var aujourdhui = DateOnly.FromDateTime(DateTime.Now);
+        var aujourdhui = horloge.Aujourdhui;
         return string.Equals(periode, "dates", StringComparison.OrdinalIgnoreCase)
             ? PeriodeRapport.Choisie(du ?? aujourdhui, au ?? aujourdhui, aujourdhui)
             : PeriodeRapport.Calculer(Type(periode), date ?? aujourdhui);

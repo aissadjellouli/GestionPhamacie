@@ -1,14 +1,14 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DE LA BASE CENTRALE (installation neuve)
 --
--- Équivaut aux scripts database/migration/cloud/001 à 098 appliqués dans l'ordre (vérifié par le test
+-- Équivaut aux scripts database/migration/cloud/001 à 101 appliqués dans l'ordre (vérifié par le test
 -- InitCentralEquivalentScriptsTests : même structure, mêmes droits, mêmes données de référence). Pour une base centrale déjà
 -- installée, rejouer les scripts database/migration/cloud numérotés à partir du premier non passé, jamais ce fichier.
 --
 -- Base vide uniquement. S'arrête sans rien faire si la base contient déjà le schéma central.
 -- Ordre (00_creer_base_centrale.ps1) : 01_roles_central.sql, 02_schema_central.sql, 03_complements_central.sql, avec le compte propriétaire.
 --
--- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à 098,
+-- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à 101,
 -- partitions mensuelles de lot_recu et journalières de reseau_consultation_detail, clés vitrine_cle_id_public et patient_cle_code exclues) ; à régénérer à chaque nouveau script central. Ne pas modifier à la main.
 -- =====================================================================
 
@@ -3819,6 +3819,28 @@ BEGIN
         WHERE nullif(p_etat, '') IS NULL OR s.etat = p_etat
         ORDER BY (s.etat = 'ouvert') DESC, s.signale_le DESC, s.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
 END $$;
+
+
+--
+-- Name: cloud_ecran_patient_statistiques(text, date, date, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_patient_statistiques(p_empreinte_jeton text, p_du date, p_au date, p_wilaya text, p_grain text) RETURNS TABLE(section text, cle text, libelle text, indicateur text, officines integer, debut date, nombre bigint, montant numeric)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY SELECT * FROM cloud_patient_stat_lire(p_du, p_au, p_wilaya, p_grain);
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_patient_statistiques(p_empreinte_jeton text, p_du date, p_au date, p_wilaya text, p_grain text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_patient_statistiques(p_empreinte_jeton text, p_du date, p_au date, p_wilaya text, p_grain text) IS 'Tracodex Qarib (script 100) : statistiques agrégées pour l''éditeur (entonnoir, rejets par motif, annulations par auteur, par wilaya code et nom, évolution) ; seuil d''anonymat k = 5 officines ; jamais d''officine nommée, d''employé ni de pseudonyme.';
 
 
 --
@@ -10067,6 +10089,7 @@ CREATE FUNCTION public.cloud_patient_compte_supprimer(p_pseudonyme text) RETURNS
 DECLARE d record; n integer := 0;
 BEGIN
     IF p_pseudonyme IS NULL OR p_pseudonyme !~ '^[A-Za-z0-9_-]{8,64}$' THEN RETURN 0; END IF;
+    PERFORM set_config('cloud.patient_fin_auteur', 'compte_supprime', true);   -- script 100 : auteur de la fin des réservations
     FOR d IN SELECT x.id, x.etat FROM patient_dossier x WHERE x.pseudonyme = p_pseudonyme ORDER BY x.cree_le FOR UPDATE LOOP
         IF EXISTS (SELECT 1 FROM patient_etat_transition t WHERE t.de = d.etat AND t.vers = 'annule') THEN
             PERFORM cloud_patient_dossier_annuler(d.id, 'annule', 'annule_patient', 'annule');
@@ -10074,6 +10097,7 @@ BEGIN
             PERFORM cloud_patient_effacer_dossier(d.id, 'annule');
         END IF;
     END LOOP;
+    PERFORM set_config('cloud.patient_fin_auteur', '', true);
     UPDATE patient_relais_file SET accuse_le = now(), charge = '{}'::jsonb WHERE pseudonyme = p_pseudonyme AND accuse_le IS NULL;
     UPDATE patient_dossier SET prenom = '-' WHERE pseudonyme = p_pseudonyme AND prenom <> '-'
         AND EXISTS (SELECT 1 FROM patient_effacement_officine f WHERE f.dossier_id = patient_dossier.id AND f.accuse_le IS NULL);
@@ -10126,10 +10150,15 @@ CREATE FUNCTION public.cloud_patient_dossier_annuler(p_dossier uuid, p_etat text
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-DECLARE d patient_dossier;
+DECLARE d patient_dossier; v_prec text := coalesce(current_setting('cloud.patient_fin_auteur', true), '');
 BEGIN
     SELECT * INTO d FROM patient_dossier x WHERE x.id = p_dossier FOR UPDATE;
+    -- Auteur de la fin (script 100) : posé par l'appelant (compte supprimé, signalement), sinon déduit du motif de fin du dossier
+    IF v_prec = '' THEN
+        PERFORM set_config('cloud.patient_fin_auteur', CASE p_motif_fin WHEN 'annule_patient' THEN 'patient' WHEN 'annule_signalement' THEN 'signalement' ELSE 'inconnu' END, true);
+    END IF;
     UPDATE patient_reservation SET etat = 'annulee' WHERE dossier_id = p_dossier AND etat = 'active';
+    PERFORM set_config('cloud.patient_fin_auteur', v_prec, true);
     UPDATE patient_complement SET etat = 'annule', accord_requis = NULL, repondue_le = now() WHERE dossier_id = p_dossier AND etat IN ('attente_patient', 'en_confirmation');
     PERFORM cloud_patient_effacer_dossier(p_dossier, p_motif_efface);
     UPDATE patient_dossier SET etat = p_etat, echeance = NULL, clos_le = now(), motif_fin = p_motif_fin WHERE id = p_dossier;
@@ -10644,7 +10673,7 @@ CREATE FUNCTION public.cloud_patient_purger() RETURNS TABLE(element text, nombre
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-DECLARE g patient_reglage_editeur; n1 bigint; n2 bigint; n3 bigint; n4 bigint; n5 bigint; n6 bigint; n7 bigint; n8 bigint;
+DECLARE g patient_reglage_editeur; n1 bigint; n2 bigint; n3 bigint; n4 bigint; n5 bigint; n6 bigint; n7 bigint; n8 bigint; n9 bigint := 0;
 BEGIN
     SELECT * INTO g FROM patient_reglage_editeur x WHERE x.id = 1;
     PERFORM set_config('cloud.patient_purge', 'on', true);
@@ -10670,9 +10699,14 @@ BEGIN
     GET DIAGNOSTICS n6 = ROW_COUNT;
     DELETE FROM patient_non_retiree_compte c WHERE c.le < now() - make_interval(days => g.non_retiree_periode_jours);
     GET DIAGNOSTICS n8 = ROW_COUNT;
+    -- Compteurs statistiques par jour (script 100) : 6 ans civils, même porte que les journaux (purge_journaux_active)
+    IF coalesce((SELECT p.purge_journaux_active FROM cloud_parametre p WHERE p.id = 1), false) THEN
+        DELETE FROM patient_stat_jour s WHERE s.jour < (cloud_journal_conservation_limite() AT TIME ZONE 'Africa/Algiers')::date;
+        GET DIAGNOSTICS n9 = ROW_COUNT;
+    END IF;
     PERFORM set_config('cloud.patient_purge', 'off', true);
     RETURN QUERY SELECT 'dossiers'::text, n1 UNION ALL SELECT 'refus_comptes', n2 UNION ALL SELECT 'sanctions', n3 UNION ALL SELECT 'relais', n4
-        UNION ALL SELECT 'essais_codes', n5 UNION ALL SELECT 'activations', n6 UNION ALL SELECT 'signalements', n7 UNION ALL SELECT 'non_retirees', n8;
+        UNION ALL SELECT 'essais_codes', n5 UNION ALL SELECT 'activations', n6 UNION ALL SELECT 'signalements', n7 UNION ALL SELECT 'non_retirees', n8 UNION ALL SELECT 'statistiques', n9;
 END $$;
 
 
@@ -10936,6 +10970,36 @@ END $$;
 
 
 --
+-- Name: cloud_patient_reservation_fin(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_patient_reservation_fin() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE v_a text; v_e text;
+BEGIN
+    IF OLD.etat = 'active' AND NEW.etat IN ('annulee', 'expiree') THEN
+        IF NEW.fin_auteur IS NULL THEN
+            IF NEW.etat = 'expiree' THEN
+                v_a := 'echeance';
+            ELSE
+                v_a := coalesce(nullif(current_setting('cloud.patient_fin_auteur', true), ''), 'inconnu');
+                IF v_a NOT IN ('patient', 'employe', 'signalement', 'compte_supprime', 'central') THEN v_a := 'inconnu'; END IF;
+            END IF;
+            NEW.fin_auteur := v_a;
+        END IF;
+        IF NEW.fin_employe IS NULL AND NEW.fin_auteur IN ('employe', 'signalement') THEN
+            v_e := nullif(current_setting('cloud.patient_fin_employe', true), '');
+            IF v_e ~ '^[0-9]{1,18}$' THEN NEW.fin_employe := v_e::bigint; END IF;
+        END IF;
+        NEW.fin_le := coalesce(NEW.fin_le, now());
+    END IF;
+    RETURN NEW;
+END $_$;
+
+
+--
 -- Name: cloud_patient_reserve_boites(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10964,6 +11028,148 @@ CREATE FUNCTION public.cloud_patient_sanction_active(p_pseudonyme text, OUT sanc
     WHERE s.pseudonyme = p_pseudonyme AND s.type IN ('suspension_signalement', 'blocage_signalement', 'cloture') AND s.levee_le IS NULL AND (s.fin IS NULL OR s.fin > now())
     ORDER BY CASE s.type WHEN 'blocage_signalement' THEN 1 WHEN 'cloture' THEN 2 ELSE 3 END, s.id DESC LIMIT 1
 $$;
+
+
+--
+-- Name: cloud_patient_stat_ajouter(uuid, text, text, bigint, numeric, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_patient_stat_ajouter(p_officine uuid, p_indicateur text, p_motif text, p_nombre bigint, p_montant numeric, p_quand timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_wil text;
+BEGIN
+    SELECT o.wilaya_code INTO v_wil FROM reseau_officine o WHERE o.officine_id = p_officine;
+    INSERT INTO patient_stat_jour AS t (officine_id, jour, indicateur, motif, wilaya_code, nombre, montant)
+    VALUES (p_officine, (coalesce(p_quand, now()) AT TIME ZONE 'Africa/Algiers')::date, p_indicateur, coalesce(p_motif, ''), v_wil, coalesce(p_nombre, 0), coalesce(p_montant, 0))
+    ON CONFLICT (officine_id, jour, indicateur, motif) DO UPDATE
+        SET nombre = t.nombre + excluded.nombre, montant = t.montant + excluded.montant, wilaya_code = coalesce(excluded.wilaya_code, t.wilaya_code);
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_patient_stat_ajouter(p_officine uuid, p_indicateur text, p_motif text, p_nombre bigint, p_montant numeric, p_quand timestamp with time zone); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_patient_stat_ajouter(p_officine uuid, p_indicateur text, p_motif text, p_nombre bigint, p_montant numeric, p_quand timestamp with time zone) IS 'Tracodex Qarib (script 100) : ajoute un compteur du jour (upsert) ; interne, appelée par les déclencheurs ; aucun droit.';
+
+
+--
+-- Name: cloud_patient_stat_evenement(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_patient_stat_evenement() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+    IF TG_TABLE_NAME = 'patient_jugement' THEN PERFORM cloud_patient_stat_ajouter(NEW.officine_id, NEW.decision, coalesce(NEW.motif, ''), 1, 0, now());
+    ELSIF TG_TABLE_NAME = 'patient_refus_reception' THEN PERFORM cloud_patient_stat_ajouter(NEW.officine_id, 'declinee', NEW.motif, 1, 0, now());
+    ELSIF TG_TABLE_NAME = 'patient_signalement' THEN PERFORM cloud_patient_stat_ajouter(NEW.officine_id, 'signalee', NEW.motif, 1, 0, now());
+    ELSIF TG_TABLE_NAME = 'patient_dossier_choix' THEN
+        IF NEW.etat = 'ouvert' AND OLD.etat IS DISTINCT FROM 'ouvert' THEN PERFORM cloud_patient_stat_ajouter(NEW.officine_id, 'recue', '', 1, 0, now()); END IF;
+    END IF;
+    RETURN NULL;
+END $$;
+
+
+--
+-- Name: cloud_patient_stat_lire(date, date, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_patient_stat_lire(p_du date, p_au date, p_wilaya text, p_grain text) RETURNS TABLE(section text, cle text, libelle text, indicateur text, officines integer, debut date, nombre bigint, montant numeric)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+#variable_conflict use_column
+DECLARE k constant integer := 5; v_off integer; v_wil text := nullif(btrim(coalesce(p_wilaya, '')), ''); v_depuis date;
+BEGIN
+    IF p_du IS NULL OR p_au IS NULL OR p_du > p_au OR p_au - p_du > 366 THEN RAISE EXCEPTION 'période invalide' USING ERRCODE = '22023'; END IF;
+    IF p_grain IS NULL OR p_grain NOT IN ('semaine', 'mois') THEN RAISE EXCEPTION 'grain invalide' USING ERRCODE = '22023'; END IF;
+    IF v_wil IS NOT NULL AND v_wil !~ '^[0-9]{2}$' THEN RAISE EXCEPTION 'wilaya invalide' USING ERRCODE = '22023'; END IF;
+    SELECT count(DISTINCT s.officine_id) INTO v_off FROM patient_stat_jour s WHERE s.jour BETWEEN p_du AND p_au AND (v_wil IS NULL OR s.wilaya_code = v_wil);
+    IF v_off < k THEN
+        RETURN QUERY SELECT 'statut'::text, 'insuffisant'::text, NULL::text, NULL::text, NULL::integer, NULL::date, NULL::bigint, NULL::numeric;
+        RETURN;
+    END IF;
+    SELECT min(s.jour) INTO v_depuis FROM patient_stat_jour s;
+    RETURN QUERY SELECT 'statut'::text, 'ok'::text, NULL::text, NULL::text, NULL::integer, NULL::date, NULL::bigint, NULL::numeric;
+    RETURN QUERY SELECT 'meta'::text, 'officines'::text, NULL::text, NULL::text, v_off, NULL::date, NULL::bigint, NULL::numeric;
+    RETURN QUERY SELECT 'meta'::text, 'donnees_depuis'::text, NULL::text, NULL::text, NULL::integer, v_depuis, NULL::bigint, NULL::numeric;
+    RETURN QUERY SELECT 'entonnoir'::text, s.indicateur, s.indicateur, s.indicateur, NULL::integer, NULL::date, sum(s.nombre)::bigint, sum(s.montant)
+        FROM patient_stat_jour s WHERE s.jour BETWEEN p_du AND p_au AND (v_wil IS NULL OR s.wilaya_code = v_wil) GROUP BY s.indicateur;
+    RETURN QUERY SELECT 'rejet'::text, s.motif, s.motif, s.indicateur, NULL::integer, NULL::date, sum(s.nombre)::bigint, sum(s.montant)
+        FROM patient_stat_jour s WHERE s.jour BETWEEN p_du AND p_au AND (v_wil IS NULL OR s.wilaya_code = v_wil) AND s.indicateur IN ('non_conforme', 'declinee')
+        GROUP BY s.motif, s.indicateur;
+    RETURN QUERY SELECT 'annulation'::text, s.motif, s.motif, s.indicateur, NULL::integer, NULL::date, sum(s.nombre)::bigint, sum(s.montant)
+        FROM patient_stat_jour s WHERE s.jour BETWEEN p_du AND p_au AND (v_wil IS NULL OR s.wilaya_code = v_wil) AND s.indicateur = 'annulee'
+        GROUP BY s.motif, s.indicateur;
+    IF v_wil IS NULL THEN
+        RETURN QUERY
+        WITH base AS (SELECT coalesce(s.wilaya_code, '') AS w, s.officine_id, s.indicateur, s.nombre FROM patient_stat_jour s WHERE s.jour BETWEEN p_du AND p_au),
+             grp AS (SELECT b.w, count(DISTINCT b.officine_id) AS n FROM base b GROUP BY b.w),
+             vis AS (SELECT g.w FROM grp g WHERE g.n >= k AND g.w <> ''),
+             b2 AS (SELECT CASE WHEN b.w IN (SELECT w FROM vis) THEN b.w ELSE '' END AS g, b.officine_id, b.indicateur, b.nombre FROM base b),
+             agg AS (SELECT x.g, count(DISTINCT x.officine_id) AS n FROM b2 x GROUP BY x.g HAVING x.g <> '' OR count(DISTINCT x.officine_id) >= k)
+        SELECT 'wilaya'::text, a.g, CASE a.g WHEN '' THEN 'Autres wilayas' ELSE coalesce(rw.nom, a.g) END, i.ind, a.n::integer, NULL::date,
+               coalesce((SELECT sum(x.nombre) FROM b2 x WHERE x.g = a.g AND x.indicateur = i.ind), 0)::bigint, NULL::numeric
+        FROM agg a CROSS JOIN (VALUES ('recue'), ('retiree'), ('annulee')) AS i(ind) LEFT JOIN ref_wilaya rw ON rw.code = a.g;
+    END IF;
+    RETURN QUERY
+        WITH e AS (SELECT CASE p_grain WHEN 'semaine' THEN date_trunc('week', s.jour::timestamp)::date ELSE date_trunc('month', s.jour::timestamp)::date END AS d,
+                          s.officine_id, s.indicateur, s.nombre, s.montant
+                   FROM patient_stat_jour s WHERE s.jour BETWEEN p_du AND p_au AND (v_wil IS NULL OR s.wilaya_code = v_wil)),
+             ok AS (SELECT x.d FROM e x GROUP BY x.d HAVING count(DISTINCT x.officine_id) >= k)
+        SELECT 'evolution'::text, NULL::text, NULL::text, x.indicateur, NULL::integer, x.d, sum(x.nombre)::bigint, sum(x.montant)
+        FROM e x WHERE x.d IN (SELECT d FROM ok) GROUP BY x.d, x.indicateur ORDER BY x.d, x.indicateur;
+END $_$;
+
+
+--
+-- Name: FUNCTION cloud_patient_stat_lire(p_du date, p_au date, p_wilaya text, p_grain text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_patient_stat_lire(p_du date, p_au date, p_wilaya text, p_grain text) IS 'Tracodex Qarib (script 100) : lecture agrégée des compteurs, seuil d''anonymat k = 5 officines (wilaya, évolution, total) ; interne, appelée par cloud_ecran_patient_statistiques ; aucun droit.';
+
+
+--
+-- Name: cloud_patient_stat_reservation(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_patient_stat_reservation() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_montant numeric;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        PERFORM cloud_patient_stat_ajouter(NEW.officine_id, 'reservee', '', 1, 0, now());
+    ELSIF OLD.etat = 'active' AND NEW.etat IS DISTINCT FROM OLD.etat THEN
+        SELECT coalesce(sum(l.prix_annonce * l.quantite), 0) INTO v_montant FROM patient_reservation_ligne l WHERE l.reservation_id = NEW.id;
+        IF NEW.etat = 'retiree' THEN PERFORM cloud_patient_stat_ajouter(NEW.officine_id, 'retiree', '', 1, v_montant, now());
+        ELSIF NEW.etat = 'annulee' THEN PERFORM cloud_patient_stat_ajouter(NEW.officine_id, 'annulee', coalesce(NEW.fin_auteur, 'inconnu'), 1, v_montant, now());
+        ELSIF NEW.etat = 'expiree' THEN PERFORM cloud_patient_stat_ajouter(NEW.officine_id, 'echue', '', 1, v_montant, now());
+        END IF;
+    END IF;
+    RETURN NULL;
+END $$;
+
+
+--
+-- Name: cloud_patient_stat_reservation_ligne(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_patient_stat_reservation_ligne() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_off uuid;
+BEGIN
+    SELECT r.officine_id INTO v_off FROM patient_reservation r WHERE r.id = NEW.reservation_id;
+    IF v_off IS NOT NULL THEN PERFORM cloud_patient_stat_ajouter(v_off, 'reservee', '', 0, NEW.prix_annonce * NEW.quantite, now()); END IF;
+    RETURN NULL;
+END $$;
 
 
 --
@@ -11385,6 +11591,43 @@ COMMENT ON FUNCTION public.cloud_poste_patient_complements(p_certificat text) IS
 
 
 --
+-- Name: cloud_poste_patient_decliner(text, uuid, text, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_patient_decliner(p_certificat text, p_dossier uuid, p_motif text, p_employe bigint) RETURNS TABLE(statut text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat); d patient_dossier; c patient_dossier_choix;
+BEGIN
+    IF p_employe IS NULL OR p_motif IS NULL OR p_motif NOT IN ('pas_de_pharmacien', 'fermeture', 'surcharge', 'autre') THEN
+        RETURN QUERY SELECT 'format'::text; RETURN;
+    END IF;
+    SELECT * INTO d FROM patient_dossier x WHERE x.id = p_dossier FOR UPDATE;
+    IF NOT FOUND THEN RETURN QUERY SELECT 'inconnu'::text; RETURN; END IF;
+    SELECT * INTO c FROM patient_dossier_choix x
+    WHERE x.dossier_id = p_dossier AND x.rang = d.choix_courant AND x.officine_id = v_off AND x.etat IN ('ouvert', 'accuse');
+    IF NOT FOUND THEN RETURN QUERY SELECT 'inconnu'::text; RETURN; END IF;
+    -- Photo déjà ouverte (prise par un pharmacien) : décliner n'est plus possible, il faut juger ou signaler
+    IF c.pris_par IS NOT NULL THEN RETURN QUERY SELECT 'ouverte'::text; RETURN; END IF;
+    INSERT INTO patient_refus_reception (dossier_id, officine_id, rang, employe_id, motif) VALUES (p_dossier, v_off, c.rang, p_employe, p_motif)
+    ON CONFLICT (dossier_id, rang) DO NOTHING;
+    PERFORM cloud_patient_choix_suivant(p_dossier);
+    -- Jamais le motif dans le journal de sécurité
+    PERFORM cloud_journaliser(v_off, NULL, 'patient_refus_reception', 'ordonnance déclinée à la réception par l''officine (passage au choix suivant)');
+    RETURN QUERY SELECT 'ok'::text;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_patient_decliner(p_certificat text, p_dossier uuid, p_motif text, p_employe bigint); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_patient_decliner(p_certificat text, p_dossier uuid, p_motif text, p_employe bigint) IS 'Tracodex Qarib (script 099) : refus à la réception sans ouvrir la photo, passage au choix suivant du patient';
+
+
+--
 -- Name: cloud_poste_patient_designer_lignes(text, uuid, jsonb, bigint); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11786,7 +12029,7 @@ BEGIN
     IF r.etat = 'annulee' THEN RETURN QUERY SELECT 'annulee'::text, NULL::text, NULL::text; RETURN; END IF;
     IF r.etat = 'expiree' OR r.expire_le <= now() THEN RETURN QUERY SELECT 'expiree'::text, NULL::text, NULL::text; RETURN; END IF;
     SELECT * INTO d FROM patient_dossier x WHERE x.id = r.dossier_id FOR UPDATE;
-    UPDATE patient_reservation SET etat = 'annulee', motif_fin = 'non_retiree' WHERE id = r.id;
+    UPDATE patient_reservation SET etat = 'annulee', motif_fin = 'non_retiree', fin_auteur = 'employe', fin_employe = p_employe, fin_le = now() WHERE id = r.id;
     v_suite := cloud_patient_non_retiree_enregistrer(d.pseudonyme, d.id);
     SELECT count(*) INTO v_reste FROM patient_reservation x WHERE x.dossier_id = d.id AND x.etat = 'active';
     IF v_reste = 0 AND d.etat IN ('reserve', 'reserve_partiel') THEN
@@ -11834,6 +12077,38 @@ END $$;
 --
 
 COMMENT ON FUNCTION public.cloud_poste_patient_reservations(p_certificat text, p_dossier uuid) IS 'Tracodex Qarib (script 096) : réservations actives de l''officine, pour un dossier ou toutes (200 au plus) : prénom, fin du code, limite, lignes et prix annoncés ; ticket de préparation et annulation ; jamais la photo, jamais le nom ni le téléphone.';
+
+
+--
+-- Name: cloud_poste_patient_reservations_terminees(text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_patient_reservations_terminees(p_certificat text, p_depuis timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS TABLE(reservation_id uuid, dossier_id uuid, etat text, fin_auteur text, fin_employe bigint, fin_le timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE
+    v_off uuid := cloud_reseau_exiger_certificat(p_certificat);
+    v_depuis timestamptz := COALESCE(p_depuis, now() - interval '8 days');
+BEGIN
+    IF v_depuis < now() - interval '31 days' OR v_depuis > now() + interval '1 day' THEN
+        RAISE EXCEPTION 'Tracodex Qarib : date de départ hors de la fenêtre permise (31 jours).' USING ERRCODE = '22023';
+    END IF;
+    RETURN QUERY
+        SELECT x.id, x.dossier_id, x.etat, COALESCE(x.fin_auteur, 'inconnu'), x.fin_employe, COALESCE(x.fin_le, x.cree_le)
+        FROM patient_reservation x
+        WHERE x.officine_id = v_off AND x.etat IN ('annulee', 'expiree') AND COALESCE(x.fin_le, x.cree_le) >= v_depuis
+        ORDER BY COALESCE(x.fin_le, x.cree_le), x.id
+        LIMIT 200;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_patient_reservations_terminees(p_certificat text, p_depuis timestamp with time zone); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_patient_reservations_terminees(p_certificat text, p_depuis timestamp with time zone) IS 'Tracodex Qarib (script 101) : réservations annulées ou échues de l''officine depuis une date (8 jours par défaut, 31 au plus, 200 au plus) avec l''auteur de la fin (patient, employe, echeance, signalement, compte_supprime, central, inconnu) et l''employé (identifiant local) ; jamais le prénom, le code, les lignes ni les prix.';
 
 
 --
@@ -11940,11 +12215,15 @@ BEGIN
     RETURNING id INTO v_id;
     INSERT INTO patient_sanction (pseudonyme, type, debut, signalement_id) VALUES (d.pseudonyme, 'suspension_signalement', now(), v_id);
     PERFORM cloud_patient_relais_noter(NULL, d.pseudonyme, 'sanction', jsonb_build_object('type', 'suspension_signalement', 'fin', NULL));
+    PERFORM set_config('cloud.patient_fin_auteur', 'signalement', true);   -- script 100 : auteur et employé de la fin des réservations
+    PERFORM set_config('cloud.patient_fin_employe', p_employe::text, true);
     IF EXISTS (SELECT 1 FROM patient_etat_transition t WHERE t.de = d.etat AND t.vers = 'signale') THEN
         PERFORM cloud_patient_dossier_annuler(p_dossier, 'signale', 'annule_signalement', 'signale');
     ELSE
         PERFORM cloud_patient_effacer_dossier(p_dossier, 'signale');
     END IF;
+    PERFORM set_config('cloud.patient_fin_auteur', '', true);
+    PERFORM set_config('cloud.patient_fin_employe', '', true);
     -- Jamais le commentaire ni le motif dans le journal de sécurité
     PERFORM cloud_journaliser(v_off, NULL, 'patient_signalement', 'signalement d''une ordonnance par un pharmacien (décision de l''éditeur attendue)');
     RETURN QUERY SELECT 'ok'::text, v_id;
@@ -19187,6 +19466,8 @@ CREATE TABLE public.parametre_caisse (
     reprise_exiger_produits_historique boolean,
     taches_laissees_poste text,
     chifa_fae numeric(12,2),
+    seuil_refus_qarib_jour integer,
+    seuil_refus_qarib_semaine integer,
     sync_chargement integer,
     sync_absente_le timestamp with time zone
 );
@@ -20065,6 +20346,44 @@ ALTER TABLE public.patient_refus_compte ALTER COLUMN id ADD GENERATED ALWAYS AS 
 
 
 --
+-- Name: patient_refus_reception; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.patient_refus_reception (
+    id bigint NOT NULL,
+    dossier_id uuid NOT NULL,
+    officine_id uuid NOT NULL,
+    rang smallint NOT NULL,
+    employe_id bigint NOT NULL,
+    motif text NOT NULL,
+    refuse_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_patient_refus_reception_motif CHECK ((motif = ANY (ARRAY['pas_de_pharmacien'::text, 'fermeture'::text, 'surcharge'::text, 'autre'::text]))),
+    CONSTRAINT ck_patient_refus_reception_rang CHECK (((rang >= 1) AND (rang <= 3)))
+);
+
+
+--
+-- Name: TABLE patient_refus_reception; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.patient_refus_reception IS 'Tracodex Qarib (script 099) : ordonnance déclinée par l''officine sans ouvrir la photo (motif de la liste fermée, jamais montré au patient) ; statistiques de l''éditeur';
+
+
+--
+-- Name: patient_refus_reception_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.patient_refus_reception ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.patient_refus_reception_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: patient_reglage; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -20290,10 +20609,14 @@ CREATE TABLE public.patient_reservation (
     retrait_ref text,
     code_fin text,
     motif_fin text,
+    fin_auteur text,
+    fin_employe bigint,
+    fin_le timestamp with time zone,
     CONSTRAINT ck_patient_reservation_code CHECK ((octet_length(code_hmac) = 32)),
     CONSTRAINT ck_patient_reservation_code_fin CHECK (((code_fin IS NULL) OR ((etat = 'active'::text) AND (code_fin ~ '^[0-9A-HJKMNP-TV-Z]{4}$'::text)))),
     CONSTRAINT ck_patient_reservation_complement CHECK (((role = 'complement'::text) = (complement_id IS NOT NULL))),
     CONSTRAINT ck_patient_reservation_etat CHECK ((etat = ANY (ARRAY['active'::text, 'retiree'::text, 'expiree'::text, 'annulee'::text]))),
+    CONSTRAINT ck_patient_reservation_fin CHECK ((((fin_auteur IS NULL) OR (fin_auteur = ANY (ARRAY['patient'::text, 'employe'::text, 'echeance'::text, 'signalement'::text, 'compte_supprime'::text, 'central'::text, 'inconnu'::text]))) AND ((fin_auteur IS NOT NULL) = (etat = ANY (ARRAY['annulee'::text, 'expiree'::text]))) AND ((fin_employe IS NULL) OR (fin_auteur = ANY (ARRAY['employe'::text, 'signalement'::text]))) AND ((fin_le IS NULL) OR (fin_auteur IS NOT NULL)))),
     CONSTRAINT ck_patient_reservation_motif_fin CHECK (((motif_fin IS NULL) OR ((motif_fin = 'non_retiree'::text) AND (etat = ANY (ARRAY['annulee'::text, 'expiree'::text]))))),
     CONSTRAINT ck_patient_reservation_ref CHECK (((retrait_ref IS NULL) OR (retrait_ref ~ '^[A-Za-z0-9_.:-]{1,64}$'::text))),
     CONSTRAINT ck_patient_reservation_retiree CHECK (((etat = 'retiree'::text) = (retiree_le IS NOT NULL))),
@@ -20320,6 +20643,27 @@ COMMENT ON COLUMN public.patient_reservation.code_fin IS 'Tracodex Qarib (script
 --
 
 COMMENT ON COLUMN public.patient_reservation.motif_fin IS 'Tracodex Qarib (script 096) : « non_retiree » = réservation annulée par le pharmacien (patient non venu) ou échue ; compte dans le compteur des réservations non retirées.';
+
+
+--
+-- Name: COLUMN patient_reservation.fin_auteur; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_reservation.fin_auteur IS 'Tracodex Qarib (script 100) : qui a mis fin à la réservation annulée ou échue : patient, employe (de l''officine), echeance, signalement, compte_supprime, central, inconnu (existant avant le script).';
+
+
+--
+-- Name: COLUMN patient_reservation.fin_employe; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_reservation.fin_employe IS 'Tracodex Qarib (script 100) : identifiant local de l''employé (annulation ou signalement) ; disparaît avec le dossier ; JAMAIS repris dans patient_stat_jour.';
+
+
+--
+-- Name: COLUMN patient_reservation.fin_le; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_reservation.fin_le IS 'Tracodex Qarib (script 100) : date de fin (annulation ou échéance) ; approchée pour l''existant (clôture du dossier).';
 
 
 --
@@ -20433,6 +20777,56 @@ ALTER TABLE public.patient_signalement ALTER COLUMN id ADD GENERATED ALWAYS AS I
     NO MAXVALUE
     CACHE 1
 );
+
+
+--
+-- Name: patient_stat_jour; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.patient_stat_jour (
+    officine_id uuid NOT NULL,
+    jour date NOT NULL,
+    indicateur text NOT NULL,
+    motif text DEFAULT ''::text NOT NULL,
+    wilaya_code text,
+    nombre bigint DEFAULT 0 NOT NULL,
+    montant numeric(14,2) DEFAULT 0 NOT NULL,
+    CONSTRAINT ck_patient_stat_jour_indicateur CHECK ((indicateur = ANY (ARRAY['recue'::text, 'conforme'::text, 'non_conforme'::text, 'signalee'::text, 'declinee'::text, 'reservee'::text, 'retiree'::text, 'annulee'::text, 'echue'::text]))),
+    CONSTRAINT ck_patient_stat_jour_motif CHECK ((char_length(motif) <= 40)),
+    CONSTRAINT ck_patient_stat_jour_nombre CHECK (((nombre >= 0) AND (montant >= (0)::numeric)))
+);
+
+
+--
+-- Name: TABLE patient_stat_jour; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.patient_stat_jour IS 'Tracodex Qarib (script 100) : compteurs par officine et par jour (entonnoir, annulations par auteur, montant annoncé non vendu) ; AUCUN pseudonyme, dossier, réservation ni employé ; gardée 6 ans civils (cloud_patient_purger) ; aucun droit direct.';
+
+
+--
+-- Name: COLUMN patient_stat_jour.montant; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_stat_jour.montant IS 'Montant annoncé (prix annoncé x quantité) : indicatif, la boîte reste en stock ; ce n''est pas une perte.';
+
+
+--
+-- Name: patient_stat_meta; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.patient_stat_meta (
+    cle text NOT NULL,
+    valeur text,
+    pose_le timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: TABLE patient_stat_meta; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.patient_stat_meta IS 'Tracodex Qarib (script 100) : marqueurs des statistiques (reprise de l''existant faite) ; aucun droit direct.';
 
 
 --
@@ -23516,12 +23910,12 @@ COPY public.cloud_epoque_changement (id, officine_id, ancienne_epoque, nouvelle_
 --
 
 COPY public.cloud_famille (famille, libelle, envoyee, modifie_le) FROM stdin;
-employes	Noms et identifiants du personnel	f	2026-12-05 14:15:26.430872+01
-fournisseurs	Coordonnées des fournisseurs	t	2026-12-05 14:15:26.430872+01
-courriel_commandes	Adresse courriel des commandes envoyées	t	2026-12-05 14:15:26.430872+01
-clients_factures	Adresse des clients facturés	f	2026-12-05 14:15:27.382828+01
-pharmacie	Nom, titulaire, identifiants fiscaux et coordonnées de la pharmacie	t	2026-12-05 14:15:26.430872+01
-banque	Coordonnées bancaires (n° de compte, banque, références, prêteur)	f	2026-12-05 14:15:27.382828+01
+employes	Noms et identifiants du personnel	f	2026-12-06 01:51:21.339745+01
+fournisseurs	Coordonnées des fournisseurs	t	2026-12-06 01:51:21.339745+01
+courriel_commandes	Adresse courriel des commandes envoyées	t	2026-12-06 01:51:21.339745+01
+clients_factures	Adresse des clients facturés	f	2026-12-06 01:51:24.940802+01
+pharmacie	Nom, titulaire, identifiants fiscaux et coordonnées de la pharmacie	t	2026-12-06 01:51:21.339745+01
+banque	Coordonnées bancaires (n° de compte, banque, références, prêteur)	f	2026-12-06 01:51:24.940802+01
 \.
 
 
@@ -23651,17 +24045,17 @@ COPY public.cloud_parametre (id, quota_octets_jour, renouveler_avant_j, conserva
 --
 
 COPY public.cloud_reglage_modele (perimetre, nom_table, mode, valeur, version_modele, ajouts_locaux, modifie_le, modifie_par) FROM stdin;
-tous	parametre_fiscal	impose	\N	0	t	2026-12-05 14:15:28.410532+01	script 010
-tous	regle_alerte_psychotrope	propose	\N	0	t	2026-12-05 14:15:28.410532+01	script 010
-tous	parametre_tracabilite	impose	\N	0	t	2026-12-05 14:15:28.410532+01	script 010
-tous	parametre_serialisation	impose	\N	0	t	2026-12-05 14:15:28.410532+01	script 010
-tous	parametre_substitution	propose	\N	0	t	2026-12-05 14:15:28.410532+01	script 010
-tous	motif_reglable	propose	\N	0	t	2026-12-05 14:15:28.410532+01	script 010
-tous	parametre_formulaire_sms	propose	\N	0	t	2026-12-05 14:15:28.410532+01	script 010
-tous	parametre_surveillance	propose	\N	0	t	2026-12-05 14:15:28.410532+01	script 010
-tous	parametre_alerte	propose	\N	0	t	2026-12-05 14:15:28.410532+01	script 010
-tous	parametre_inventaire	propose	\N	0	t	2026-12-05 14:15:28.410532+01	script 010
-tous	remise_automatique	propose	\N	0	t	2026-12-05 14:15:28.410532+01	script 010
+tous	parametre_fiscal	impose	\N	0	t	2026-12-06 01:51:29.05083+01	script 010
+tous	regle_alerte_psychotrope	propose	\N	0	t	2026-12-06 01:51:29.05083+01	script 010
+tous	parametre_tracabilite	impose	\N	0	t	2026-12-06 01:51:29.05083+01	script 010
+tous	parametre_serialisation	impose	\N	0	t	2026-12-06 01:51:29.05083+01	script 010
+tous	parametre_substitution	propose	\N	0	t	2026-12-06 01:51:29.05083+01	script 010
+tous	motif_reglable	propose	\N	0	t	2026-12-06 01:51:29.05083+01	script 010
+tous	parametre_formulaire_sms	propose	\N	0	t	2026-12-06 01:51:29.05083+01	script 010
+tous	parametre_surveillance	propose	\N	0	t	2026-12-06 01:51:29.05083+01	script 010
+tous	parametre_alerte	propose	\N	0	t	2026-12-06 01:51:29.05083+01	script 010
+tous	parametre_inventaire	propose	\N	0	t	2026-12-06 01:51:29.05083+01	script 010
+tous	remise_automatique	propose	\N	0	t	2026-12-06 01:51:29.05083+01	script 010
 \.
 
 
@@ -23747,7 +24141,7 @@ paiement	{id}	{id,vente_id,patient_id,mode,montant,utilisateur_id,cree_le,sessio
 paiement_echeance_pret	{id}	{id,echeance_id,date_paiement,moyen,compte_id,reference,part_tiroir,versement_id,mouvement_capital_id,mouvement_charges_id,utilisateur_id,cree_le,officine_id,montant,capital_paye,charges_payees}	t
 paiement_effet	{id}	{id,reglement_id,date_paiement,moyen,compte_id,reference,part_tiroir,versement_id,utilisateur_id,cree_le,officine_id}	t
 parametre_alerte	{id}	{id,jours_orange,jours_rouge,horizon_risque_jours,fenetre_conso_jours,delai_fournisseur_jours,jours_securite,jours_cible_commande,jours_dormant,jours_surstock,seuil_lot_delaisse,seuil_lot_delaisse_collectif,officine_id}	t
-parametre_caisse	{id}	{id,comptage_aveugle,fond_caisse_defaut,seuil_ecart,deconnexion_minutes,versement_cloture,delai_alerte_dette_jours,plafond_credit_defaut,seuil_annulations,autorisation_par_code,seuil_ecart_chifa,seuil_sortie_tiroir,delai_volet_chifa_jours,jours_alerte_fin_droit,chifa_delai_depot_jours,chifa_delai_paiement_jours,reprise_exiger_produits_historique,officine_id,taches_laissees_poste,chifa_fae}	t
+parametre_caisse	{id}	{id,comptage_aveugle,fond_caisse_defaut,seuil_ecart,deconnexion_minutes,versement_cloture,delai_alerte_dette_jours,plafond_credit_defaut,seuil_annulations,autorisation_par_code,seuil_ecart_chifa,seuil_sortie_tiroir,delai_volet_chifa_jours,jours_alerte_fin_droit,chifa_delai_depot_jours,chifa_delai_paiement_jours,reprise_exiger_produits_historique,officine_id,taches_laissees_poste,chifa_fae,seuil_refus_qarib_jour,seuil_refus_qarib_semaine}	t
 parametre_fiscal	{id}	{id,conservation_annees,format_export_dgi,separateur_csv,fuseau,officine_id}	t
 parametre_formulaire_sms	{id}	{id,texte,modifie_le,modifie_par,officine_id}	t
 parametre_inventaire	{id}	{id,seuil_boites,seuil_montant,officine_id}	t
@@ -24156,7 +24550,7 @@ COPY public.journal_sauvegarde (officine_id, id, sync_epoque, sync_numero, sync_
 --
 
 COPY public.journal_securite (id, le, officine_id, certificat_empreinte, evenement, detail) FROM stdin;
-1	2026-12-05 14:15:47.395628+01	\N	\N	reseau_journal_reprise	journal des consultations converti (script 069) : 0 ligne(s) reprise(s) dans reseau_consultation_detail
+1	2026-12-06 01:52:25.136081+01	\N	\N	reseau_journal_reprise	journal des consultations converti (script 069) : 0 ligne(s) reprise(s) dans reseau_consultation_detail
 \.
 
 
@@ -24356,7 +24750,7 @@ COPY public.parametre_alerte (officine_id, id, sync_epoque, sync_numero, sync_re
 -- Data for Name: parametre_caisse; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.parametre_caisse (officine_id, id, sync_epoque, sync_numero, sync_recu_le, comptage_aveugle, fond_caisse_defaut, seuil_ecart, deconnexion_minutes, versement_cloture, delai_alerte_dette_jours, plafond_credit_defaut, seuil_annulations, autorisation_par_code, seuil_ecart_chifa, seuil_sortie_tiroir, delai_volet_chifa_jours, jours_alerte_fin_droit, chifa_delai_depot_jours, chifa_delai_paiement_jours, reprise_exiger_produits_historique, taches_laissees_poste, chifa_fae, sync_chargement, sync_absente_le) FROM stdin;
+COPY public.parametre_caisse (officine_id, id, sync_epoque, sync_numero, sync_recu_le, comptage_aveugle, fond_caisse_defaut, seuil_ecart, deconnexion_minutes, versement_cloture, delai_alerte_dette_jours, plafond_credit_defaut, seuil_annulations, autorisation_par_code, seuil_ecart_chifa, seuil_sortie_tiroir, delai_volet_chifa_jours, jours_alerte_fin_droit, chifa_delai_depot_jours, chifa_delai_paiement_jours, reprise_exiger_produits_historique, taches_laissees_poste, chifa_fae, seuil_refus_qarib_jour, seuil_refus_qarib_semaine, sync_chargement, sync_absente_le) FROM stdin;
 \.
 
 
@@ -24365,7 +24759,7 @@ COPY public.parametre_caisse (officine_id, id, sync_epoque, sync_numero, sync_re
 --
 
 COPY public.parametre_envoi_codes (id, canal, smtp_serveur, smtp_port, smtp_tls, smtp_identifiant, smtp_expediteur, smtp_mot_de_passe_chiffre, modifie_par, modifie_le, duree_provisoire_jours, inactivite_editeur_minutes, inactivite_titulaire_minutes, provisoire_controle_depuis) FROM stdin;
-1	courriel	\N	\N	starttls	\N	\N	\N	\N	\N	7	15	30	2026-12-05 14:15:38.152508+01
+1	courriel	\N	\N	starttls	\N	\N	\N	\N	\N	7	15	30	2026-12-06 01:52:00.339927+01
 \.
 
 
@@ -24639,6 +25033,14 @@ COPY public.patient_refus_compte (id, pseudonyme, le, motif) FROM stdin;
 
 
 --
+-- Data for Name: patient_refus_reception; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.patient_refus_reception (id, dossier_id, officine_id, rang, employe_id, motif, refuse_le) FROM stdin;
+\.
+
+
+--
 -- Data for Name: patient_reglage; Type: TABLE DATA; Schema: public; Owner: -
 --
 
@@ -24651,7 +25053,7 @@ COPY public.patient_reglage (officine_id, id, sync_epoque, sync_numero, sync_rec
 --
 
 COPY public.patient_reglage_editeur (id, active, case_r1, case_r4, case_r7, case_juriste, case_anpdp, active_le, active_par, charte_version_exigee, delai_choix_minutes, delai_proposition_minutes, delai_confirmation_minutes, delai_accord_minutes, refus_confirmation_max, refus_seuil_cloture, refus_periode_jours, blocage_signalement_jours, blocage_cloture_jours, infirmes_seuil, infirmes_jours, recours_jours, renvois_max, photo_jours_max, horaire_defaut_debut_min, horaire_defaut_fin_min, conservation_dossier_jours, code_faux_max, code_faux_minutes, modifie_le, modifie_par, non_retiree_seuil_rappel, non_retiree_seuil_suspension, non_retiree_periode_jours, non_retiree_suspension_jours, ordonnances_actives_max, ordonnances_jour_max) FROM stdin;
-1	f	f	f	f	f	f	\N	\N	\N	30	15	30	30	3	5	30	730	365	3	90	7	2	7	480	1200	30	10	15	2026-12-05 14:15:54.520669+01	\N	3	5	30	30	3	10
+1	f	f	f	f	f	f	\N	\N	\N	30	15	30	30	3	5	30	730	365	3	90	7	2	7	480	1200	30	10	15	2026-12-06 01:52:45.399362+01	\N	3	5	30	30	3	10
 \.
 
 
@@ -24667,7 +25069,7 @@ COPY public.patient_relais_file (id, dossier_id, pseudonyme, type, charge, cree_
 -- Data for Name: patient_reservation; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.patient_reservation (id, dossier_id, officine_id, role, complement_id, code_hmac, etat, cree_le, expire_le, retiree_le, retrait_ref, code_fin, motif_fin) FROM stdin;
+COPY public.patient_reservation (id, dossier_id, officine_id, role, complement_id, code_hmac, etat, cree_le, expire_le, retiree_le, retrait_ref, code_fin, motif_fin, fin_auteur, fin_employe, fin_le) FROM stdin;
 \.
 
 
@@ -24692,6 +25094,23 @@ COPY public.patient_sanction (id, pseudonyme, type, debut, fin, signalement_id, 
 --
 
 COPY public.patient_signalement (id, dossier_id, officine_id, employe_id, pseudonyme, motif, commentaire, etat, signale_le, decision_le, decision_par, decision_texte) FROM stdin;
+\.
+
+
+--
+-- Data for Name: patient_stat_jour; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.patient_stat_jour (officine_id, jour, indicateur, motif, wilaya_code, nombre, montant) FROM stdin;
+\.
+
+
+--
+-- Data for Name: patient_stat_meta; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.patient_stat_meta (cle, valeur, pose_le) FROM stdin;
+reprise_100	faite	2026-12-06 01:52:52.223964+01
 \.
 
 
@@ -26967,7 +27386,7 @@ COPY public.referentiel_reception (officine_id, referentiel, recue_le, colonnes,
 --
 
 COPY public.referentiel_version (id, version, source, publiee_le) FROM stdin;
-1	1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-05 14:15:41.461957+01
+1	1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-06 01:52:09.847829+01
 \.
 
 
@@ -26976,7 +27395,7 @@ COPY public.referentiel_version (id, version, source, publiee_le) FROM stdin;
 --
 
 COPY public.referentiel_version_historique (version, source, publiee_le, compte_id) FROM stdin;
-1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-05 14:15:41.461957+01	\N
+1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-06 01:52:09.847829+01	\N
 \.
 
 
@@ -27097,8 +27516,8 @@ COPY public.reseau_cercle (officine_id, cercle, actif, niveau, exclure_psychotro
 --
 
 COPY public.reseau_charte (version, texte, publiee_le, signatures_anterieures_valables) FROM stdin;
-1	Charte d'entraide des réseaux d'officines — version 1\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n7) Respecter la réciprocité : celui qui consulte accepte d'être consultable.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés, consultation sans réciprocité. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; tant qu'elle n'est pas signée, aucune nouvelle recherche ni adhésion. Le texte signé reste consultable à tout moment.	2026-12-05 14:15:40.168897+01	f
-2	Charte d'entraide des réseaux d'officines — version 2\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; si elle ajoute une obligation, aucune nouvelle recherche ni adhésion tant qu'elle n'est pas signée ; si elle ne fait qu'en retirer, aucune nouvelle signature n'est exigée. Le texte signé reste consultable à tout moment.	2026-12-05 14:15:50.342876+01	t
+1	Charte d'entraide des réseaux d'officines — version 1\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n7) Respecter la réciprocité : celui qui consulte accepte d'être consultable.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés, consultation sans réciprocité. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; tant qu'elle n'est pas signée, aucune nouvelle recherche ni adhésion. Le texte signé reste consultable à tout moment.	2026-12-06 01:52:06.319652+01	f
+2	Charte d'entraide des réseaux d'officines — version 2\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; si elle ajoute une obligation, aucune nouvelle recherche ni adhésion tant qu'elle n'est pas signée ; si elle ne fait qu'en retirer, aucune nouvelle signature n'est exigée. Le texte signé reste consultable à tout moment.	2026-12-06 01:52:34.073634+01	t
 \.
 
 
@@ -27115,7 +27534,7 @@ COPY public.reseau_charte_lecture (officine_id, version, compte_id, partie, affi
 --
 
 COPY public.reseau_charte_reglage (id, lecture_minimale_secondes, exige_depuis, relecture_anterieures, lecture_partie_secondes) FROM stdin;
-t	120	2026-12-05 14:15:43.381467+01	f	15
+t	120	2026-12-06 01:52:14.871773+01	f	15
 \.
 
 
@@ -27349,7 +27768,7 @@ COPY public.reseau_recherche_jour (officine_cherche, jour, recherches, recherche
 --
 
 COPY public.reseau_rs4_reglage (id, active, limite_jour, limite_minute, essais_quantites, plafond_defaut, resultats_max, modifie_le, modifie_par) FROM stdin;
-1	f	50	10	3	5	20	2026-12-05 14:15:45.185771+01	\N
+1	f	50	10	3	5	20	2026-12-06 01:52:18.350707+01	\N
 \.
 
 
@@ -27567,7 +27986,7 @@ COPY public.vitrine_alerte (id, publication_active, pouls_le, alerte_depuis, cou
 --
 
 COPY public.vitrine_charte (version, texte_fr, texte_ar, texte_en, empreinte_fr, empreinte_ar, empreinte_en, ajoute_obligation, publiee_le, publiee_par) FROM stdin;
-1	Charte de publication de Tracodex Qarib (version 1, texte provisoire à relire par le juriste avant toute ouverture au public).\n\n1. Objet. Tracodex Qarib montre au public le nom, l'adresse, les numéros de téléphone, les horaires et l'état (ouverte, fermée, de garde) des officines qui l'ont accepté. Rien d'autre n'est publié : aucune donnée de patient, de stock, de prix ni de comptabilité.\n\n2. Accord. Seul le pharmacien titulaire donne l'accord, après avoir lu cette charte en entier. L'accord est daté et conservé avec la version lue.\n\n3. Exactitude. L'officine s'engage à publier des informations exactes et à les tenir à jour : horaires, fermetures exceptionnelles, téléphones.\n\n4. Retrait. L'officine peut retirer son accord à tout moment depuis son logiciel ; elle disparaît de Tracodex Qarib en quelques minutes.\n\n5. Données publiques. Les informations publiées sont visibles de tous et peuvent être recopiées par des tiers que l'éditeur ne contrôle pas.\n\n6. Aucune publicité. Tracodex Qarib ne contient aucune publicité et ne classe pas les officines contre rémunération.\n\n7. Gardes. Les pharmacies de garde figurent dans les gardes avec leur nom, leur adresse, leur téléphone et leurs horaires de garde, même sans accord de publication.\n\n8. Retrait par l'éditeur. L'éditeur peut retirer une officine dont les informations sont fausses ou abusives, et masque une officine qui n'a plus de contact avec le serveur depuis plusieurs jours (15 jours par défaut).	ميثاق النشر في «تراكودكس قريب» (الإصدار 1، نص مؤقت يراجعه المستشار القانوني قبل أي فتح للجمهور).\n\n1. الغرض. يعرض «تراكودكس قريب» للجمهور اسم الصيدلية وعنوانها وأرقام هاتفها ومواقيت عملها وحالتها (مفتوحة، مغلقة، مناوبة) متى وافقت على ذلك. لا يُنشر أي شيء آخر: لا معطيات المرضى ولا المخزون ولا الأسعار ولا المحاسبة.\n\n2. الموافقة. لا يعطي الموافقة إلا الصيدلي المالك بعد قراءة هذا الميثاق كاملاً. تُسجَّل الموافقة بتاريخها ومعها الإصدار الذي قُرئ.\n\n3. الدقة. تلتزم الصيدلية بنشر معلومات صحيحة وتحديثها: مواقيت العمل وحالات الغلق الاستثنائي وأرقام الهاتف.\n\n4. السحب. يمكن للصيدلية سحب موافقتها في أي وقت من برنامجها، وتختفي من «تراكودكس قريب» في دقائق.\n\n5. معطيات عمومية. المعلومات المنشورة مرئية للجميع ويمكن لأطراف لا يتحكم فيها الناشر نسخها.\n\n6. لا إشهار. لا يتضمن «تراكودكس قريب» أي إشهار ولا يرتّب الصيدليات مقابل مال.\n\n7. المناوبات. تظهر الصيدليات المناوبة في قائمة المناوبات باسمها وعنوانها وهاتفها ومواقيت مناوبتها، حتى دون موافقة على النشر.\n\n8. السحب من الناشر. يمكن للناشر سحب صيدلية تكون معلوماتها خاطئة أو مسيئة، ويُخفي الصيدلية التي انقطع اتصالها بالخادم منذ عدة أيام (15 يوماً افتراضياً).	Tracodex Qarib publication charter (version 1, provisional text to be reviewed by the legal adviser before any opening to the public).\n\n1. Purpose. Tracodex Qarib shows the public the name, address, phone numbers, opening hours and status (open, closed, on duty) of the pharmacies that have agreed to it. Nothing else is published: no patient data, no stock, no prices, no accounting.\n\n2. Agreement. Only the owner pharmacist gives the agreement, after reading this charter in full. The agreement is dated and kept together with the version that was read.\n\n3. Accuracy. The pharmacy undertakes to publish accurate information and to keep it up to date: opening hours, exceptional closures, phone numbers.\n\n4. Withdrawal. The pharmacy may withdraw its agreement at any time from its software; it disappears from Tracodex Qarib within minutes.\n\n5. Public data. Published information is visible to everyone and may be copied by third parties that the publisher does not control.\n\n6. No advertising. Tracodex Qarib contains no advertising and does not rank pharmacies for payment.\n\n7. Duty pharmacies. Pharmacies on duty appear in the duty list with their name, address, phone number and duty hours, even without a publication agreement.\n\n8. Withdrawal by the publisher. The publisher may remove a pharmacy whose information is false or abusive, and hides a pharmacy that has had no contact with the server for several days (15 days by default).	458358c2efce7c034a7915ca3cfc2850af2dc9fcaa2a68ecfa6e6ff21e8cadad	e319a5dc068fc44c254af8bd8240f4eadbe0ed3a4d79f2b50287fc228e252ece	6a1e1dc3d8257f5fd3bb910b9feb81cdfe7fb8874d7f32187998775d47dcc721	f	2026-12-05 14:15:50.972613+01	\N
+1	Charte de publication de Tracodex Qarib (version 1, texte provisoire à relire par le juriste avant toute ouverture au public).\n\n1. Objet. Tracodex Qarib montre au public le nom, l'adresse, les numéros de téléphone, les horaires et l'état (ouverte, fermée, de garde) des officines qui l'ont accepté. Rien d'autre n'est publié : aucune donnée de patient, de stock, de prix ni de comptabilité.\n\n2. Accord. Seul le pharmacien titulaire donne l'accord, après avoir lu cette charte en entier. L'accord est daté et conservé avec la version lue.\n\n3. Exactitude. L'officine s'engage à publier des informations exactes et à les tenir à jour : horaires, fermetures exceptionnelles, téléphones.\n\n4. Retrait. L'officine peut retirer son accord à tout moment depuis son logiciel ; elle disparaît de Tracodex Qarib en quelques minutes.\n\n5. Données publiques. Les informations publiées sont visibles de tous et peuvent être recopiées par des tiers que l'éditeur ne contrôle pas.\n\n6. Aucune publicité. Tracodex Qarib ne contient aucune publicité et ne classe pas les officines contre rémunération.\n\n7. Gardes. Les pharmacies de garde figurent dans les gardes avec leur nom, leur adresse, leur téléphone et leurs horaires de garde, même sans accord de publication.\n\n8. Retrait par l'éditeur. L'éditeur peut retirer une officine dont les informations sont fausses ou abusives, et masque une officine qui n'a plus de contact avec le serveur depuis plusieurs jours (15 jours par défaut).	ميثاق النشر في «تراكودكس قريب» (الإصدار 1، نص مؤقت يراجعه المستشار القانوني قبل أي فتح للجمهور).\n\n1. الغرض. يعرض «تراكودكس قريب» للجمهور اسم الصيدلية وعنوانها وأرقام هاتفها ومواقيت عملها وحالتها (مفتوحة، مغلقة، مناوبة) متى وافقت على ذلك. لا يُنشر أي شيء آخر: لا معطيات المرضى ولا المخزون ولا الأسعار ولا المحاسبة.\n\n2. الموافقة. لا يعطي الموافقة إلا الصيدلي المالك بعد قراءة هذا الميثاق كاملاً. تُسجَّل الموافقة بتاريخها ومعها الإصدار الذي قُرئ.\n\n3. الدقة. تلتزم الصيدلية بنشر معلومات صحيحة وتحديثها: مواقيت العمل وحالات الغلق الاستثنائي وأرقام الهاتف.\n\n4. السحب. يمكن للصيدلية سحب موافقتها في أي وقت من برنامجها، وتختفي من «تراكودكس قريب» في دقائق.\n\n5. معطيات عمومية. المعلومات المنشورة مرئية للجميع ويمكن لأطراف لا يتحكم فيها الناشر نسخها.\n\n6. لا إشهار. لا يتضمن «تراكودكس قريب» أي إشهار ولا يرتّب الصيدليات مقابل مال.\n\n7. المناوبات. تظهر الصيدليات المناوبة في قائمة المناوبات باسمها وعنوانها وهاتفها ومواقيت مناوبتها، حتى دون موافقة على النشر.\n\n8. السحب من الناشر. يمكن للناشر سحب صيدلية تكون معلوماتها خاطئة أو مسيئة، ويُخفي الصيدلية التي انقطع اتصالها بالخادم منذ عدة أيام (15 يوماً افتراضياً).	Tracodex Qarib publication charter (version 1, provisional text to be reviewed by the legal adviser before any opening to the public).\n\n1. Purpose. Tracodex Qarib shows the public the name, address, phone numbers, opening hours and status (open, closed, on duty) of the pharmacies that have agreed to it. Nothing else is published: no patient data, no stock, no prices, no accounting.\n\n2. Agreement. Only the owner pharmacist gives the agreement, after reading this charter in full. The agreement is dated and kept together with the version that was read.\n\n3. Accuracy. The pharmacy undertakes to publish accurate information and to keep it up to date: opening hours, exceptional closures, phone numbers.\n\n4. Withdrawal. The pharmacy may withdraw its agreement at any time from its software; it disappears from Tracodex Qarib within minutes.\n\n5. Public data. Published information is visible to everyone and may be copied by third parties that the publisher does not control.\n\n6. No advertising. Tracodex Qarib contains no advertising and does not rank pharmacies for payment.\n\n7. Duty pharmacies. Pharmacies on duty appear in the duty list with their name, address, phone number and duty hours, even without a publication agreement.\n\n8. Withdrawal by the publisher. The publisher may remove a pharmacy whose information is false or abusive, and hides a pharmacy that has had no contact with the server for several days (15 days by default).	458358c2efce7c034a7915ca3cfc2850af2dc9fcaa2a68ecfa6e6ff21e8cadad	e319a5dc068fc44c254af8bd8240f4eadbe0ed3a4d79f2b50287fc228e252ece	6a1e1dc3d8257f5fd3bb910b9feb81cdfe7fb8874d7f32187998775d47dcc721	f	2026-12-06 01:52:35.850042+01	\N
 \.
 
 
@@ -27584,7 +28003,7 @@ COPY public.vitrine_cle_publique (cle_id, alg, cle_publique, role, ajoutee_le, r
 --
 
 COPY public.vitrine_diffusion (id, adresse_officielle, qr_ticket, texte_fr, texte_ar, modifie_le, modifie_par) FROM stdin;
-1	\N	f	Pharmacies ouvertes et de garde près de chez vous	الصيدليات المفتوحة والمناوبة بالقرب منك	2026-12-05 14:15:52.240343+01	\N
+1	\N	f	Pharmacies ouvertes et de garde près de chez vous	الصيدليات المفتوحة والمناوبة بالقرب منك	2026-12-06 01:52:38.97755+01	\N
 \.
 
 
@@ -27641,7 +28060,7 @@ COPY public.vitrine_jour_ferie (jour, libelle_fr, libelle_ar, libelle_en, ajoute
 --
 
 COPY public.vitrine_mentions (id, ed_raison_sociale, ed_forme_juridique, ed_adresse, ed_rc, ed_nif, ed_directeur, ed_telephone, ed_courriel, heb_nom, heb_adresse, heb_telephone, droits_adresse, droits_courriel, journal_proxy_jours, modifie_le, modifie_par) FROM stdin;
-1	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	2026-12-05 14:15:52.659835+01	\N
+1	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	2026-12-06 01:52:39.843539+01	\N
 \.
 
 
@@ -27658,7 +28077,7 @@ COPY public.vitrine_publication (officine_id, id, sync_epoque, sync_numero, sync
 --
 
 COPY public.vitrine_reglage (id, active, conditions_levees, active_le, active_par, charte_version_exigee, gardes_validite_heures, officine_silence_jours, modifie_le, modifie_par) FROM stdin;
-1	f	f	\N	\N	1	6	15	2026-12-05 14:15:50.981466+01	\N
+1	f	f	\N	\N	1	6	15	2026-12-06 01:52:35.86132+01	\N
 \.
 
 
@@ -27828,6 +28247,13 @@ SELECT pg_catalog.setval('public.patient_recours_id_seq', 1, false);
 --
 
 SELECT pg_catalog.setval('public.patient_refus_compte_id_seq', 1, false);
+
+
+--
+-- Name: patient_refus_reception_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.patient_refus_reception_id_seq', 1, false);
 
 
 --
@@ -29077,6 +29503,14 @@ ALTER TABLE ONLY public.patient_refus_compte
 
 
 --
+-- Name: patient_refus_reception patient_refus_reception_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_refus_reception
+    ADD CONSTRAINT patient_refus_reception_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: patient_reglage_editeur patient_reglage_editeur_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29130,6 +29564,22 @@ ALTER TABLE ONLY public.patient_sanction
 
 ALTER TABLE ONLY public.patient_signalement
     ADD CONSTRAINT patient_signalement_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: patient_stat_jour patient_stat_jour_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_stat_jour
+    ADD CONSTRAINT patient_stat_jour_pkey PRIMARY KEY (officine_id, jour, indicateur, motif);
+
+
+--
+-- Name: patient_stat_meta patient_stat_meta_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_stat_meta
+    ADD CONSTRAINT patient_stat_meta_pkey PRIMARY KEY (cle);
 
 
 --
@@ -29834,6 +30284,14 @@ ALTER TABLE ONLY public.patient_dossier
 
 ALTER TABLE ONLY public.patient_recours
     ADD CONSTRAINT uq_patient_recours_sanction UNIQUE (sanction_id);
+
+
+--
+-- Name: patient_refus_reception uq_patient_refus_reception; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_refus_reception
+    ADD CONSTRAINT uq_patient_refus_reception UNIQUE (dossier_id, rang);
 
 
 --
@@ -31330,6 +31788,13 @@ CREATE INDEX ix_patient_refus_compte_pseudonyme ON public.patient_refus_compte U
 
 
 --
+-- Name: ix_patient_refus_reception_officine; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_patient_refus_reception_officine ON public.patient_refus_reception USING btree (officine_id, refuse_le);
+
+
+--
 -- Name: ix_patient_reglage_editeur_active_par; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -31439,6 +31904,20 @@ CREATE INDEX ix_patient_signalement_etat ON public.patient_signalement USING btr
 --
 
 CREATE INDEX ix_patient_signalement_officine ON public.patient_signalement USING btree (officine_id, etat, decision_le);
+
+
+--
+-- Name: ix_patient_stat_jour_jour; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_patient_stat_jour_jour ON public.patient_stat_jour USING btree (jour, indicateur);
+
+
+--
+-- Name: ix_patient_stat_jour_wilaya; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_patient_stat_jour_wilaya ON public.patient_stat_jour USING btree (wilaya_code, jour);
 
 
 --
@@ -33122,6 +33601,13 @@ CREATE TRIGGER trg_patient_charte_ajout_seul BEFORE DELETE OR UPDATE ON public.p
 
 
 --
+-- Name: patient_dossier_choix trg_patient_dossier_choix_stat; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_dossier_choix_stat AFTER UPDATE OF etat ON public.patient_dossier_choix FOR EACH ROW EXECUTE FUNCTION public.cloud_patient_stat_evenement();
+
+
+--
 -- Name: patient_dossier trg_patient_dossier_garde; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -33136,10 +33622,52 @@ CREATE TRIGGER trg_patient_jugement_ajout_seul BEFORE DELETE OR UPDATE ON public
 
 
 --
+-- Name: patient_jugement trg_patient_jugement_stat; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_jugement_stat AFTER INSERT ON public.patient_jugement FOR EACH ROW EXECUTE FUNCTION public.cloud_patient_stat_evenement();
+
+
+--
+-- Name: patient_refus_reception trg_patient_refus_reception_stat; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_refus_reception_stat AFTER INSERT ON public.patient_refus_reception FOR EACH ROW EXECUTE FUNCTION public.cloud_patient_stat_evenement();
+
+
+--
 -- Name: patient_reservation trg_patient_reservation_code_fin; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER trg_patient_reservation_code_fin BEFORE INSERT OR UPDATE ON public.patient_reservation FOR EACH ROW EXECUTE FUNCTION public.cloud_patient_reservation_code_fin();
+
+
+--
+-- Name: patient_reservation trg_patient_reservation_fin; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_reservation_fin BEFORE UPDATE ON public.patient_reservation FOR EACH ROW EXECUTE FUNCTION public.cloud_patient_reservation_fin();
+
+
+--
+-- Name: patient_reservation_ligne trg_patient_reservation_ligne_stat; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_reservation_ligne_stat AFTER INSERT ON public.patient_reservation_ligne FOR EACH ROW EXECUTE FUNCTION public.cloud_patient_stat_reservation_ligne();
+
+
+--
+-- Name: patient_reservation trg_patient_reservation_stat; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_reservation_stat AFTER INSERT OR UPDATE OF etat ON public.patient_reservation FOR EACH ROW EXECUTE FUNCTION public.cloud_patient_stat_reservation();
+
+
+--
+-- Name: patient_signalement trg_patient_signalement_stat; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_signalement_stat AFTER INSERT ON public.patient_signalement FOR EACH ROW EXECUTE FUNCTION public.cloud_patient_stat_evenement();
 
 
 --
@@ -33799,6 +34327,22 @@ ALTER TABLE ONLY public.patient_recours
 
 ALTER TABLE ONLY public.patient_recours
     ADD CONSTRAINT patient_recours_sanction_id_fkey FOREIGN KEY (sanction_id) REFERENCES public.patient_sanction(id) ON DELETE CASCADE;
+
+
+--
+-- Name: patient_refus_reception patient_refus_reception_dossier_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_refus_reception
+    ADD CONSTRAINT patient_refus_reception_dossier_id_fkey FOREIGN KEY (dossier_id) REFERENCES public.patient_dossier(id) ON DELETE CASCADE;
+
+
+--
+-- Name: patient_refus_reception patient_refus_reception_officine_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_refus_reception
+    ADD CONSTRAINT patient_refus_reception_officine_id_fkey FOREIGN KEY (officine_id) REFERENCES public.officine(id);
 
 
 --
@@ -37842,6 +38386,14 @@ GRANT ALL ON FUNCTION public.cloud_ecran_patient_signalements(p_empreinte_jeton 
 
 
 --
+-- Name: FUNCTION cloud_ecran_patient_statistiques(p_empreinte_jeton text, p_du date, p_au date, p_wilaya text, p_grain text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_patient_statistiques(p_empreinte_jeton text, p_du date, p_au date, p_wilaya text, p_grain text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_patient_statistiques(p_empreinte_jeton text, p_du date, p_au date, p_wilaya text, p_grain text) TO pharma_cloud_ecrans;
+
+
+--
 -- Name: FUNCTION cloud_ecran_provisoire_duree_enregistrer(p_empreinte_jeton text, p_empreinte_code text, p_jours integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -39438,6 +39990,13 @@ REVOKE ALL ON FUNCTION public.cloud_patient_reservation_code_fin() FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION cloud_patient_reservation_fin(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_patient_reservation_fin() FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION cloud_patient_reserve_boites(p_officine uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -39449,6 +40008,41 @@ REVOKE ALL ON FUNCTION public.cloud_patient_reserve_boites(p_officine uuid) FROM
 --
 
 REVOKE ALL ON FUNCTION public.cloud_patient_sanction_active(p_pseudonyme text, OUT sanction_id bigint, OUT type text, OUT fin timestamp with time zone) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_patient_stat_ajouter(p_officine uuid, p_indicateur text, p_motif text, p_nombre bigint, p_montant numeric, p_quand timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_patient_stat_ajouter(p_officine uuid, p_indicateur text, p_motif text, p_nombre bigint, p_montant numeric, p_quand timestamp with time zone) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_patient_stat_evenement(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_patient_stat_evenement() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_patient_stat_lire(p_du date, p_au date, p_wilaya text, p_grain text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_patient_stat_lire(p_du date, p_au date, p_wilaya text, p_grain text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_patient_stat_reservation(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_patient_stat_reservation() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_patient_stat_reservation_ligne(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_patient_stat_reservation_ligne() FROM PUBLIC;
 
 
 --
@@ -39563,6 +40157,14 @@ GRANT ALL ON FUNCTION public.cloud_poste_patient_complements(p_certificat text) 
 
 
 --
+-- Name: FUNCTION cloud_poste_patient_decliner(p_certificat text, p_dossier uuid, p_motif text, p_employe bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_patient_decliner(p_certificat text, p_dossier uuid, p_motif text, p_employe bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_patient_decliner(p_certificat text, p_dossier uuid, p_motif text, p_employe bigint) TO pharma_cloud_api;
+
+
+--
 -- Name: FUNCTION cloud_poste_patient_designer_lignes(p_certificat text, p_dossier uuid, p_lignes jsonb, p_employe bigint); Type: ACL; Schema: public; Owner: -
 --
 
@@ -39656,6 +40258,14 @@ GRANT ALL ON FUNCTION public.cloud_poste_patient_reservation_annuler(p_certifica
 
 REVOKE ALL ON FUNCTION public.cloud_poste_patient_reservations(p_certificat text, p_dossier uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cloud_poste_patient_reservations(p_certificat text, p_dossier uuid) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_poste_patient_reservations_terminees(p_certificat text, p_depuis timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_patient_reservations_terminees(p_certificat text, p_depuis timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_patient_reservations_terminees(p_certificat text, p_depuis timestamp with time zone) TO pharma_cloud_api;
 
 
 --

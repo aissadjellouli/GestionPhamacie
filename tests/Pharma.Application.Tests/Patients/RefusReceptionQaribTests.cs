@@ -1,0 +1,279 @@
+using System.Reflection;
+using Pharma.Application.Caisse;
+using Pharma.Application.Commun;
+using Pharma.Application.Notifications;
+using Pharma.Application.Patients.Qarib;
+using Pharma.Application.Securite;
+using Pharma.Application.Synchronisation;
+using Pharma.Domain.Commun;
+using Pharma.Shared;
+
+namespace Pharma.Application.Tests.Patients;
+
+/// <summary>
+/// Refus d'une ordonnance Tracodex Qarib à la réception sans ouvrir la photo (scripts central 099 et officine 216, « go C » du 2026-12-05) :
+/// raison obligatoire, droit de juger, photo déjà ouverte refusée, central injoignable sans écriture, journal, et alerte au titulaire au
+/// franchissement des seuils par employé (une fois par période).
+/// </summary>
+public class RefusReceptionQaribTests
+{
+    private const long Pharmacien = 7, Vendeur = 9;
+    private const string Dossier = "D-001";
+
+    // ---------------------------------------------------------------- Faux (proxys : seules les méthodes utiles répondent)
+
+    public class Proxy : DispatchProxy
+    {
+        public Func<MethodInfo, object?[]?, object?> Reponse { get; set; } = (m, _) => throw new NotSupportedException(m.Name);
+        protected override object? Invoke(MethodInfo? m, object?[]? args) => Reponse(m!, args);
+        public static T Creer<T>(Func<MethodInfo, object?[]?, object?> reponse) where T : class
+        {
+            var p = DispatchProxy.Create<T, Proxy>();
+            ((Proxy)(object)p).Reponse = reponse;
+            return p;
+        }
+    }
+
+    private sealed class Horloge : IHorloge
+    {
+        public DateTime MaintenantUtc => new(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc);
+        public DateOnly Aujourdhui => new(2026, 12, 5);
+    }
+
+    private sealed class Droits : IPermissionService
+    {
+        public Task<bool> APermissionAsync(long u, string permission, CancellationToken ct = default) => Task.FromResult(u != Vendeur);
+        public Task<IReadOnlyList<string>> ListerAsync(long u, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<decimal> RemiseMaxAsync(long u, CancellationToken ct = default) => Task.FromResult(0m);
+        public Task<bool> EstTitulaireAsync(long u, CancellationToken ct = default) => Task.FromResult(false);
+    }
+
+    private sealed class Certificat : ICertificatSync
+    {
+        public CertificatSyncInfo? Lire() => new("e".PadRight(64, 'e'), DateTime.UtcNow.AddYears(1), "a".PadRight(64, 'a'));
+        public string NouvelleDemande() => throw new NotSupportedException();
+        public void Installer(string certificatPem, string autoritePem, string? epinglage) => throw new NotSupportedException();
+        public System.Security.Cryptography.X509Certificates.X509Certificate2? CertificatClient() => null;
+        public System.Security.Cryptography.X509Certificates.X509Certificate2? Autorite() => null;
+    }
+
+    private sealed class Central : IClientQaribRefus
+    {
+        public string Statut { get; set; } = "ok";
+        public bool Panne { get; set; }
+        public List<(string Dossier, string Motif, long Employe)> Appels { get; } = [];
+        public Task<string> DeclinerAsync(string adresse, string dossierId, string motif, long employeId, CancellationToken ct = default)
+        {
+            if (Panne) throw new HttpRequestException("central injoignable");
+            Appels.Add((dossierId, motif, employeId));
+            return Task.FromResult(Statut);
+        }
+    }
+
+    private sealed class Refus : IRefusReceptionQaribDepot
+    {
+        public List<(string Dossier, long Employe, string Motif, string? Commentaire)> Lignes { get; } = [];
+        public List<string> JournalTransaction { get; } = [];
+        public bool Panne { get; set; }
+        public int AvantJour { get; set; }
+        public int AvantSemaine { get; set; }
+        public Task EnregistrerAsync(string dossierId, long u, string? poste, string motif, string? commentaire, JournalDansTransaction journal, CancellationToken ct = default)
+        {
+            if (Panne) throw new InvalidOperationException("base indisponible");
+            Lignes.Add((dossierId, u, motif, commentaire));
+            JournalTransaction.Add(journal.Action);
+            return Task.CompletedTask;
+        }
+        public Task<(string Employe, int Jour, int Semaine)> CompterAsync(long u, CancellationToken ct = default) =>
+            Task.FromResult(("Pharmacien Essai", AvantJour + Lignes.Count, AvantSemaine + Lignes.Count));
+        public Task<IReadOnlyList<SuiviRefusQarib>> SuiviAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<SuiviRefusQarib>>([]);
+        public Task<Page<RefusReceptionQarib>> ListerAsync(DemandePage page, CancellationToken ct = default) =>
+            Task.FromResult(new Page<RefusReceptionQarib>([], 0, page.Page, page.Taille));
+    }
+
+    private sealed class Journal : IJournal
+    {
+        public List<string> Actions { get; } = [];
+        public Task EcrireAsync(long u, string action, string? table, long? id, IReadOnlyDictionary<string, object?> details, string? droit, CancellationToken ct = default)
+        {
+            Actions.Add(action);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class Alertes : IAlertesTitulaire
+    {
+        public List<(string Employe, int Refus, int Seuil, string Periode)> Refus { get; } = [];
+        public Task RefusQaribAsync(string employe, int refus, int seuil, string periode, CancellationToken ct = default)
+        {
+            Refus.Add((employe, refus, seuil, periode));
+            return Task.CompletedTask;
+        }
+        public Task EcartCaisseAsync(string e, string p, decimal ec, decimal s, CancellationToken ct = default, bool r = false) => throw new NotSupportedException();
+        public Task LotBloqueAsync(string p, string n, int s, int v, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SauvegardeEnEchecAsync(bool d, string x, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task EcartsInventaireAsync(string r, int l, int b, decimal v, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task AnnulationsAsync(string p, int a, int s, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task LotDelaisseAsync(string m, bool u, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SurveillanceAsync(string m, bool u, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    private sealed class Monde
+    {
+        public string Etat { get; set; } = RegleQarib.EtatAJuger;
+        public bool Synchro { get; set; } = true;
+        public Central Central { get; } = new();
+        public Refus Refus { get; } = new();
+        public Journal Journal { get; } = new();
+        public Alertes Alertes { get; } = new();
+        public List<string> Signaux { get; } = [];
+        public List<string> Accuses { get; } = [];
+        public ParametresCaisse Parametres { get; set; } = new(false, 0, 0, 0) { SeuilRefusQaribJour = 2, SeuilRefusQaribSemaine = 5 };
+
+        public DeclinerDemandeQarib Cas()
+        {
+            var depot = Proxy.Creer<IQaribDepot>((m, a) => m.Name == nameof(IQaribDepot.LireAsync)
+                ? Task.FromResult<DemandeQarib?>(new DemandeQarib(Dossier, 1, "Patient 4F2A", "Fatima", Etat, DateTime.UtcNow, null, DateTime.UtcNow.AddDays(2),
+                    null, null, null, null))
+                : throw new NotSupportedException(m.Name));
+            var sync = Proxy.Creer<IEnvoiSyncDepot>((m, a) => m.Name == nameof(IEnvoiSyncDepot.ParametresAsync)
+                ? Task.FromResult(new ParametresEnvoiSync(Synchro, Guid.NewGuid(), 1, ContratSync.VersionV1, 0, 0, "https://central.exemple:5090",
+                    DateTime.UtcNow.AddDays(-1), null, null, null, null, "filtres", false, 0, 0))
+                : throw new NotSupportedException(m.Name));
+            var sessions = Proxy.Creer<ISessionsCaisse>((m, a) => m.Name == nameof(ISessionsCaisse.ParametresAsync) ? Task.FromResult(Parametres) : throw new NotSupportedException(m.Name));
+            var signaux = Proxy.Creer<ISignauxCaisse>((m, a) => { Signaux.Add((string)a![0]!); return null; });
+            var central = Proxy.Creer<IClientQaribCentral>((m, a) => { Accuses.Add((string)a![1]!); return Task.FromResult("ok"); });
+            return new DeclinerDemandeQarib(depot, Refus, Central, central, sync, new Certificat(), sessions, new Droits(), new Horloge(), Journal, Alertes, signaux);
+        }
+    }
+
+    // ---------------------------------------------------------------- Règle
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("inconnu", null)]
+    [InlineData("autre", null)]
+    [InlineData("autre", "  ")]
+    [InlineData("surcharge", "<b>x</b>")]
+    [InlineData("surcharge", "ab")]
+    public void La_raison_est_obligatoire_et_controlee(string? motif, string? commentaire) =>
+        Assert.Throws<RegleMetierException>(() => RegleRefusQarib.Verifier(motif, commentaire));
+
+    [Fact]
+    public void Un_motif_de_la_liste_suffit_sauf_autre()
+    {
+        Assert.Equal(("surcharge", null), RegleRefusQarib.Verifier("surcharge", " "));
+        Assert.Equal(("autre", "Rupture du logiciel"), RegleRefusQarib.Verifier("autre", "  Rupture du logiciel "));
+    }
+
+    [Theory]
+    [InlineData(2, 2, false)]
+    [InlineData(3, 2, true)]
+    [InlineData(4, 2, false)]
+    [InlineData(1, 0, false)]
+    public void L_alerte_part_une_seule_fois_au_franchissement(int nombre, int seuil, bool attendu) =>
+        Assert.Equal(attendu, RegleRefusQarib.Franchit(nombre, seuil));
+
+    // ---------------------------------------------------------------- Cas
+
+    [Fact]
+    public async Task Le_refus_passe_au_central_puis_est_enregistre_journalise_et_signale()
+    {
+        var m = new Monde();
+        var r = await m.Cas().ExecuterAsync(Dossier, "pas_de_pharmacien", null, Pharmacien, "POSTE1");
+        Assert.Equal(ResultatRefusQarib.Ok, r.Statut);
+        Assert.Equal((Dossier, "pas_de_pharmacien", Pharmacien), Assert.Single(m.Central.Appels));
+        Assert.Equal((Dossier, Pharmacien, "pas_de_pharmacien", (string?)null), Assert.Single(m.Refus.Lignes));
+        Assert.Equal(DeclinerDemandeQarib.Action, Assert.Single(m.Refus.JournalTransaction));
+        Assert.Empty(m.Journal.Actions);
+        Assert.Equal(Dossier, Assert.Single(m.Accuses));
+        Assert.Contains("qarib_file", m.Signaux);
+        Assert.Empty(m.Alertes.Refus);
+    }
+
+    [Fact]
+    public async Task Echec_local_apres_le_central_message_clair_et_anomalie_journalisee()
+    {
+        var m = new Monde();
+        m.Refus.Panne = true;
+        var r = await m.Cas().ExecuterAsync(Dossier, "surcharge", null, Pharmacien, null);
+        Assert.Equal(ResultatRefusQarib.NonEnregistre, r.Statut);
+        Assert.Equal(DeclinerDemandeQarib.MessageNonEnregistre, r.Message);
+        Assert.Equal(DeclinerDemandeQarib.ActionNonEnregistre, Assert.Single(m.Journal.Actions));
+        Assert.Empty(m.Accuses);
+        Assert.Empty(m.Alertes.Refus);
+    }
+
+    [Fact]
+    public async Task Sans_droit_de_juger_rien_ne_part()
+    {
+        var m = new Monde();
+        await Assert.ThrowsAnyAsync<Exception>(() => m.Cas().ExecuterAsync(Dossier, "surcharge", null, Vendeur, null));
+        Assert.Empty(m.Central.Appels);
+        Assert.Empty(m.Refus.Lignes);
+    }
+
+    [Fact]
+    public async Task Une_photo_deja_ouverte_ne_se_decline_plus()
+    {
+        var m = new Monde { Etat = RegleQarib.EtatPrise };
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => m.Cas().ExecuterAsync(Dossier, "surcharge", null, Pharmacien, null));
+        Assert.Equal(DeclinerDemandeQarib.MessageOuverte, e.Message);
+        Assert.Empty(m.Central.Appels);
+    }
+
+    [Fact]
+    public async Task Le_central_qui_voit_la_photo_ouverte_l_emporte()
+    {
+        var m = new Monde();
+        m.Central.Statut = "ouverte";
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => m.Cas().ExecuterAsync(Dossier, "surcharge", null, Pharmacien, null));
+        Assert.Equal(DeclinerDemandeQarib.MessageOuverte, e.Message);
+        Assert.Empty(m.Refus.Lignes);
+    }
+
+    [Fact]
+    public async Task Central_injoignable_message_clair_et_aucune_ecriture()
+    {
+        var m = new Monde();
+        m.Central.Panne = true;
+        var r = await m.Cas().ExecuterAsync(Dossier, "surcharge", null, Pharmacien, null);
+        Assert.Equal(ResultatRefusQarib.CentralIndisponible, r.Statut);
+        Assert.False(string.IsNullOrWhiteSpace(r.Message));
+        Assert.Empty(m.Refus.Lignes);
+        Assert.Empty(m.Journal.Actions);
+        Assert.Empty(m.Accuses);
+    }
+
+    [Fact]
+    public async Task Le_troisieme_refus_du_jour_alerte_le_titulaire()
+    {
+        var m = new Monde();
+        m.Refus.AvantJour = 2;
+        m.Refus.AvantSemaine = 2;
+        await m.Cas().ExecuterAsync(Dossier, "fermeture", null, Pharmacien, null);
+        var a = Assert.Single(m.Alertes.Refus);
+        Assert.Equal(("Pharmacien Essai", 3, 2), (a.Employe, a.Refus, a.Seuil));
+    }
+
+    [Fact]
+    public async Task Le_sixieme_refus_de_la_semaine_alerte_le_titulaire()
+    {
+        var m = new Monde();
+        m.Refus.AvantJour = 0;
+        m.Refus.AvantSemaine = 5;
+        await m.Cas().ExecuterAsync(Dossier, "fermeture", null, Pharmacien, null);
+        var a = Assert.Single(m.Alertes.Refus);
+        Assert.Equal((6, 5, "7 derniers jours"), (a.Refus, a.Seuil, a.Periode));
+    }
+
+    [Fact]
+    public async Task Seuils_a_zero_aucune_alerte()
+    {
+        var m = new Monde { Parametres = new ParametresCaisse(false, 0, 0, 0) { SeuilRefusQaribJour = 0, SeuilRefusQaribSemaine = 0 } };
+        m.Refus.AvantJour = 10;
+        m.Refus.AvantSemaine = 10;
+        await m.Cas().ExecuterAsync(Dossier, "fermeture", null, Pharmacien, null);
+        Assert.Empty(m.Alertes.Refus);
+    }
+}

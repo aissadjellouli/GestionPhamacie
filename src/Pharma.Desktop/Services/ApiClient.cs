@@ -951,6 +951,9 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
 
     public Task<(EtatDroitsDto?, string?)> DroitsAsync() => GetAsync<EtatDroitsDto?>("api/admin/droits", null);
 
+    public Task<(PageDto<UtilisateurAdminDto>?, string?)> UtilisateursPageAsync(string? texte, long? role, string? etat, int page, int taille) =>
+        GetAsync<PageDto<UtilisateurAdminDto>?>("api/admin/utilisateurs/page?" + Requete(("q", texte), ("role", role), ("etat", etat), ("page", page), ("taille", taille)), null);
+
     public async Task<string?> EnregistrerDroitsAsync(List<DroitsRoleDto> droits, string motDePasse) =>
         (await EnvoyerCorpsAsync<EnregistrementDroitsDto, object>(HttpMethod.Put, "api/admin/droits", new(droits, motDePasse))).Item2;
 
@@ -1168,6 +1171,12 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         PostAsync<ControleLignesQaribRequete, ControleLignesQaribDto>($"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}/lignes/controle", new(lignes));
     public Task<(ResultatJugementQaribDto?, string?)> JugerDemandeQaribAsync(string id, JugementQaribRequete d) =>
         PostAsync<JugementQaribRequete, ResultatJugementQaribDto>($"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}/juger", d);
+    /// <summary>Refus à la réception sans ouvrir la photo (script 216) : raison obligatoire.</summary>
+    public Task<(ResultatRefusQaribDto?, string?)> DeclinerDemandeQaribAsync(string id, RefusQaribLocalRequete d) =>
+        PostAsync<RefusQaribLocalRequete, ResultatRefusQaribDto>($"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}/decliner", d);
+    /// <summary>Suivi des refus à la réception (par employé, par motif) et derniers refus paginés.</summary>
+    public Task<(RefusQaribPageDto?, string?)> RefusQaribAsync(int page, int taille) =>
+        GetAsync<RefusQaribPageDto?>($"api/patients/qarib/refus?page={page}&taille={taille}", null);
     public Task<(ResultatJugementQaribDto?, string?)> SignalerDemandeQaribAsync(string id, SignalementQaribRequete d) =>
         PostAsync<SignalementQaribRequete, ResultatJugementQaribDto>($"api/patients/qarib/demandes/{Uri.EscapeDataString(id)}/signaler", d);
 
@@ -1724,8 +1733,8 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         (await EnvoyerCorpsAsync<ChifaInfosSaisie, object>(HttpMethod.Put, $"api/ventes/{venteId}/chifa", s)).Item2;
     public async Task<string?> ExclureVenteChifaAsync(long venteId, string motifCode, string? texte) =>
         (await PostAsync<ExclusionChifaRequete, object>($"api/ventes/{venteId}/chifa/exclusion", new(motifCode, texte))).Item2;
-    public Task<(List<ConflitFactureDto>, string?)> ConflitsFactureChifaAsync(bool aTrancher) =>
-        GetAsync<List<ConflitFactureDto>>($"api/chifa/conflits-facture?aTrancher={(aTrancher ? "true" : "false")}", []);
+    public Task<(PageDto<ConflitFactureDto>?, string?)> ConflitsFactureChifaAsync(string? etat, DateOnly? du, DateOnly? au, string? texte, int page, int taille) =>
+        GetAsync<PageDto<ConflitFactureDto>?>("api/chifa/conflits-facture?" + Requete(("etat", etat), ("du", du), ("au", au), ("q", texte), ("page", page), ("taille", taille)), null);
     public async Task<string?> TrancherConflitFactureAsync(long venteId, string valeurRetenue) =>
         (await PostAsync<TrancherConflitFactureRequete, object>($"api/chifa/conflits-facture/{venteId}", new(valeurRetenue))).Item2;
     public async Task<string?> RetablirVenteChifaAsync(long venteId) =>

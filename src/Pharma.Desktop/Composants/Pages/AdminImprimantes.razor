@@ -151,7 +151,7 @@
             }
             @if (ModeAfficheur != "aucun")
             {
-                <div><button type="button" class="btn" @onclick="EssaiAfficheurAsync">Essayer l’afficheur</button></div>
+                <div><button type="button" class="btn" disabled="@essaiAfficheurEnCours" @onclick="EssaiAfficheurAsync">Essayer l’afficheur</button></div>
             }
         </section>
         }
@@ -342,8 +342,12 @@
     /// Essai avec la saisie affichée : accueil, puis un panier fictif, puis le paiement. Comme les essais de ticket et d'étiquette,
     /// la saisie n'est appliquée que le temps de l'essai : les réglages enregistrés sont remis ensuite, et l'afficheur avec.
     /// </summary>
+    private bool essaiAfficheurEnCours;
+
     private async Task EssaiAfficheurAsync()
     {
+        if (essaiAfficheurEnCours) return;   // double clic : l'essai en cours garde les réglages d'origine à restaurer
+        essaiAfficheurEnCours = true;
         (erreur, message) = (null, null);
         var avant = Reglages.Actuelles;
         try
@@ -362,6 +366,7 @@
         {
             Reglages.Appliquer(avant);
             Afficheur.Reappliquer();
+            essaiAfficheurEnCours = false;
         }
     }
 }

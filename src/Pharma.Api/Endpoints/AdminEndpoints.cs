@@ -21,7 +21,7 @@ internal static class AdminEndpoints
                     p.SeuilAnnulations, p.AutorisationParCode, p.SeuilEcartChifa, DelaiVoletChifaJours: p.DelaiVoletChifaJours, SeuilSortieTiroir: p.SeuilSortieTiroir,
                     JoursAlerteFinDroit: p.JoursAlerteFinDroit, DelaiDepotChifaJours: p.DelaiDepotChifaJours,
                     DelaiPaiementBordereauJours: p.DelaiPaiementBordereauJours, ExigerProduitsRepriseHistorique: p.ExigerProduitsRepriseHistorique,
-                    FaeChifa: p.FaeChifa));
+                    FaeChifa: p.FaeChifa, SeuilRefusQaribJour: p.SeuilRefusQaribJour, SeuilRefusQaribSemaine: p.SeuilRefusQaribSemaine));
             })
            .ExigerPermission(Permissions.AdminParametres);
 
@@ -31,7 +31,7 @@ internal static class AdminEndpoints
                     req.SeuilAnnulations, req.AutorisationParCode, req.SeuilEcartChifa, DelaiVoletChifaJours: req.DelaiVoletChifaJours, SeuilSortieTiroir: req.SeuilSortieTiroir,
                     JoursAlerteFinDroit: req.JoursAlerteFinDroit, DelaiDepotChifaJours: req.DelaiDepotChifaJours,
                     DelaiPaiementBordereauJours: req.DelaiPaiementBordereauJours, ExigerProduitsRepriseHistorique: req.ExigerProduitsRepriseHistorique,
-                    FaeChifa: req.FaeChifa),
+                    FaeChifa: req.FaeChifa, SeuilRefusQaribJour: req.SeuilRefusQaribJour, SeuilRefusQaribSemaine: req.SeuilRefusQaribSemaine),
                     user.UtilisateurId(), ct);
                 return Results.NoContent();
             })
@@ -103,6 +103,15 @@ internal static class AdminEndpoints
                         u.PeutDonner, u.RemiseMaxPct, u.GereRemisesAuto)).ToList(),
                     e.Roles.Select(r => new RoleAdminDto(r.Id, r.Code, r.Nom, r.Systeme, r.Permissions)).ToList(),
                     e.Permissions.Select(p => new PermissionAdminDto(p.Code, p.Module, p.Libelle, p.Sensible, p.ParPersonne)).ToList()));
+            })
+           .ExigerPermission(Permissions.AdminUtilisateurs);
+
+        // Employés filtrés et paginés par le serveur : q = nom, identifiant, téléphone ou e-mail ; role = id du rôle ; etat = actif | inactif
+        admin.MapGet("/utilisateurs/page", async (string? q, long? role, string? etat, int? page, int? taille, ListerUtilisateurs lister, CancellationToken ct) =>
+            {
+                var p = await lister.PageAsync(q, role, etat, Pharma.Application.Commun.DemandePage.Lire(page, taille), ct);
+                return Results.Ok(new PageDto<UtilisateurAdminDto>(p.Lignes.Select(u => new UtilisateurAdminDto(u.Id, u.NomComplet, u.Identifiant, u.RoleId, u.Role, u.RoleSysteme,
+                    u.Actif, u.DerniereConnexion, u.CodeComptoir, u.Telephone, u.Email, u.PeutDonner, u.RemiseMaxPct, u.GereRemisesAuto)).ToList(), p.Total, p.Numero, p.Taille));
             })
            .ExigerPermission(Permissions.AdminUtilisateurs);
 

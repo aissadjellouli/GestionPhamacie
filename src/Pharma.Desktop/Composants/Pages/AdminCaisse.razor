@@ -47,6 +47,15 @@
                         <label for="annul">Alerte au-delà de N annulations par session</label>
                         <input id="annul" data-champ="seuil_annulations" type="number" min="0" max="100" @bind="parametres.SeuilAnnulations" />
                     </div>
+                    @* Script 216 (2026-12-05) : ordonnances Tracodex Qarib déclinées à la réception, par employé, comme les annulations *@
+                    <div class="champ" title="0 : pas d’alerte. Au-delà, le titulaire est prévenu (journal et notification), employé par employé.">
+                        <label for="refus-jour">Alerte au-delà de N refus Qarib par jour (par employé)</label>
+                        <input id="refus-jour" data-champ="seuil_refus_qarib_jour" type="number" min="0" max="50" @bind="parametres.SeuilRefusQaribJour" />
+                    </div>
+                    <div class="champ" title="0 : pas d’alerte. Sur 7 jours glissants, employé par employé.">
+                        <label for="refus-semaine">Alerte au-delà de N refus Qarib par semaine (par employé)</label>
+                        <input id="refus-semaine" data-champ="seuil_refus_qarib_semaine" type="number" min="0" max="200" @bind="parametres.SeuilRefusQaribSemaine" />
+                    </div>
                     <div class="champ" title="F8 : une sortie d’argent par le tiroir au-delà de ce montant est validée par un employé qui a le droit de faire la relève et de clôturer (son code comptoir). 0 : toute sortie est validée.">
                         <label for="seuil-sortie">Sortie du tiroir validée au-delà de (DA)</label>
                         <input id="seuil-sortie" data-champ="seuil_sortie_tiroir" type="number" min="0" step="0.01" @bind="parametres.SeuilSortieTiroir" />
@@ -194,6 +203,8 @@
         public decimal SeuilSortieTiroir { get; set; } = 2000;
         public bool ExigerProduitsRepriseHistorique { get; set; } = true;
         public decimal FaeChifa { get; set; } = 5;
+        public int SeuilRefusQaribJour { get; set; } = 2;
+        public int SeuilRefusQaribSemaine { get; set; } = 5;
     }
 
     private Saisie? parametres;
@@ -268,7 +279,8 @@
                 SeuilAnnulations = p.SeuilAnnulations, AutorisationParCode = p.AutorisationParCode, SeuilEcartChifa = p.SeuilEcartChifa,
                 DelaiVoletChifaJours = p.DelaiVoletChifaJours, SeuilSortieTiroir = p.SeuilSortieTiroir, JoursAlerteFinDroit = p.JoursAlerteFinDroit,
                 DelaiDepotChifaJours = p.DelaiDepotChifaJours, DelaiPaiementBordereauJours = p.DelaiPaiementBordereauJours,
-                ExigerProduitsRepriseHistorique = p.ExigerProduitsRepriseHistorique, FaeChifa = p.FaeChifa
+                ExigerProduitsRepriseHistorique = p.ExigerProduitsRepriseHistorique, FaeChifa = p.FaeChifa,
+                SeuilRefusQaribJour = p.SeuilRefusQaribJour, SeuilRefusQaribSemaine = p.SeuilRefusQaribSemaine
             };
         var (taches, errTaches) = await Api.ReglageTachesLaisseesAsync();
         erreur ??= errTaches;
@@ -293,7 +305,7 @@
             parametres.SeuilAnnulations, parametres.AutorisationParCode, parametres.SeuilEcartChifa, DelaiVoletChifaJours: parametres.DelaiVoletChifaJours, SeuilSortieTiroir: parametres.SeuilSortieTiroir,
             JoursAlerteFinDroit: parametres.JoursAlerteFinDroit, DelaiDepotChifaJours: parametres.DelaiDepotChifaJours,
             DelaiPaiementBordereauJours: parametres.DelaiPaiementBordereauJours, ExigerProduitsRepriseHistorique: parametres.ExigerProduitsRepriseHistorique,
-            FaeChifa: parametres.FaeChifa));
+            FaeChifa: parametres.FaeChifa, SeuilRefusQaribJour: parametres.SeuilRefusQaribJour, SeuilRefusQaribSemaine: parametres.SeuilRefusQaribSemaine));
         // Facture et retour laissés : titulaire seul, enregistré seulement s'il a changé (le serveur revérifie le rôle)
         var tachesChangees = erreur is null && Titulaire && tachesLaissees is not null && tachesLaissees != tachesLaisseesEnregistre;
         if (tachesChangees)

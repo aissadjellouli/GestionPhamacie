@@ -137,6 +137,15 @@ public static class PatientsPoste
             return new DesignerLignesQaribCentralDto(r.GetString(0), Texte(r, 1), Lire<int>(r, 2), Lire<int>(r, 3), Lire<int>(r, 4));
         }, ct);
 
+    public static Task<DeclinerQaribCentralDto> DeclinerAsync(NpgsqlDataSource db, Guid officine, string certificat, Guid dossier, DeclinerQaribRequete d, CancellationToken ct) =>
+        DansOfficineAsync(db, officine, async (c, t) =>
+        {
+            await using var cmd = Commande(c, t, "SELECT statut FROM cloud_poste_patient_decliner($1, $2, $3, $4)", certificat, dossier, d.Motif, d.Employe);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) throw new Reception.ReponseCentraleVideException("refus à la réception Qarib");
+            return new DeclinerQaribCentralDto(r.GetString(0));
+        }, ct);
+
     public static Task<SignalerQaribCentralDto> SignalerAsync(NpgsqlDataSource db, Guid officine, string certificat, Guid dossier, SignalerQaribRequete d, CancellationToken ct) =>
         DansOfficineAsync(db, officine, async (c, t) =>
         {
@@ -274,6 +283,18 @@ public static class PatientsPoste
                 if (!r.IsDBNull(7)) e.Lignes.Add(new LigneRetraitQaribCentralDto(r.GetInt16(7), r.GetInt64(8), r.GetInt32(9), r.GetDecimal(10)));
             }
             return new ReservationsQaribCentralDto(statut, ordre.Select(i => parId[i]).ToList());
+        }, ct);
+
+    /// <summary>Réservations annulées ou échues de CETTE officine depuis une date (script 101) : auteur de la fin et employé ; jamais de donnée du patient.</summary>
+    public static Task<ReservationsTermineesQaribCentralDto> ReservationsTermineesAsync(NpgsqlDataSource db, Guid officine, string certificat, DateTimeOffset? depuis, CancellationToken ct) =>
+        DansOfficineAsync(db, officine, async (c, t) =>
+        {
+            var lignes = new List<ReservationTermineeQaribCentralDto>();
+            await using var cmd = Commande(c, t, "SELECT reservation_id, dossier_id, etat, fin_auteur, fin_employe, fin_le FROM cloud_poste_patient_reservations_terminees($1, $2::timestamptz)", certificat, depuis?.UtcDateTime is { } debut ? DateTime.SpecifyKind(debut, DateTimeKind.Utc) : null);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                lignes.Add(new ReservationTermineeQaribCentralDto(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), Lire<long>(r, 4), r.GetFieldValue<DateTimeOffset>(5)));
+            return new ReservationsTermineesQaribCentralDto(lignes);
         }, ct);
 
     /// <summary>Annule une réservation non encaissée (le patient n'est pas venu) : statut, état du dossier ensuite, suite du compteur des non retirées (aucune, rappel, suspension).</summary>

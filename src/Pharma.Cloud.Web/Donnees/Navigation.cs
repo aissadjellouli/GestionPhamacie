@@ -28,7 +28,7 @@ public static class Navigation
         // Lot C7 : l'étape « ordonnance et réservation » est rangée sous Tracodex Qarib (le domaine reste unique : l'en-tête garde cinq domaines)
         new("vitrine", "Tracodex Qarib", "vitrine",
             [new EcranDomaine("Annuaire public", "vitrine"), new EcranDomaine("Ordonnance et réservation", "patients"), new EcranDomaine("Délais et seuils", "patients/delais"),
-             new EcranDomaine("Charte Qarib", "patients/charte"), new EcranDomaine("Signalements", "patients/signalements"), new EcranDomaine("Recours", "patients/recours"),
+             new EcranDomaine("Charte Qarib", "patients/charte"), new EcranDomaine("Signalements", "patients/signalements"), new EcranDomaine("Statistiques", "patients/statistiques"), new EcranDomaine("Recours", "patients/recours"),
              new EcranDomaine("Sanctions", "patients/sanctions"), new EcranDomaine("Journal du relais", "patients/relais")],
             ["vitrine", "patients"]),
         new("journal", "Journal", "mon-journal", [new EcranDomaine("Mon journal des accès", "mon-journal")], ["mon-journal"]),

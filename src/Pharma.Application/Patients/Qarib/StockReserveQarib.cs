@@ -15,23 +15,38 @@ namespace Pharma.Application.Patients.Qarib;
 public sealed record LigneAMettreDeCote(long ProduitId, int Quantite);
 
 /// <summary>Réservation lue au central, réduite à ce que l'officine garde : identifiants, date limite, produits et quantités.</summary>
-public sealed record ReservationAMiroiter(string ReservationId, string DossierId, DateTime ExpireLeUtc, IReadOnlyList<LigneAMettreDeCote> Lignes);
+/// <param name="MontantAnnonce">Montant annoncé au patient (somme prix par boîte x quantité, SHP inclus) : indicatif, pour les statistiques ; nul si inconnu.</param>
+public sealed record ReservationAMiroiter(string ReservationId, string DossierId, DateTime ExpireLeUtc, IReadOnlyList<LigneAMettreDeCote> Lignes, decimal? MontantAnnonce = null);
+
+/// <summary>Fin d'une réservation pour le journal statistique : Evenement « annulee » ou « echue », Auteur (patient, employe, central, signalement, compte_supprime, inconnu, echeance), employé éventuel.</summary>
+public sealed record FinReservationQarib(string Evenement, string Auteur, long? UtilisateurId, DateTime? SurvenuLeUtc);
 
 public interface IStockReserveQarib
 {
     /// <summary>Stock libre (vendable moins les quantités déjà réservées) de chaque produit demandé ; produit sans lot : 0.</summary>
     Task<IReadOnlyDictionary<long, int>> StockLibreAsync(IReadOnlyCollection<long> produits, CancellationToken ct = default);
 
-    /// <summary>Met de côté les lignes d'une ordonnance jugée conforme (date limite provisoire jusqu'à la lecture de la réservation du central).</summary>
-    Task MettreDeCoteAsync(string dossierId, IReadOnlyList<LigneAMettreDeCote> lignes, DateTime expireLeUtc, CancellationToken ct = default);
+    /// <summary>
+    /// Met de côté les lignes d'une ordonnance jugée conforme, AVANT de prévenir le central (décision du titulaire du 2026-12-05), date limite
+    /// provisoire jusqu'à la lecture de la réservation du central. Par produit, tout ou rien : la quantité entière si le stock libre la couvre
+    /// (sa propre réservation active comptant comme libre), sinon rien ; une réservation active du dossier pour un produit non retenu est annulée.
+    /// Retourne les quantités réellement mises de côté par produit.
+    /// </summary>
+    Task<IReadOnlyDictionary<long, int>> MettreDeCoteAsync(string dossierId, IReadOnlyList<LigneAMettreDeCote> lignes, DateTime expireLeUtc, CancellationToken ct = default);
+
+    /// <summary>Jugement non transmis au central : la mise de côté de ce dossier pas encore reliée à une réservation du central est annulée.</summary>
+    Task LibererNonTransmiseAsync(string dossierId, CancellationToken ct = default);
 
     /// <summary>Copie locale des réservations lues au central : identifiant de réservation et date limite reliés ; une réservation déjà
     /// retirée ou annulée ici n'est jamais rouverte. listeComplete (toutes les réservations actives de l'officine) : une mise de côté reliée à
     /// une réservation absente de la liste (retirée, annulée ou échue au central) est annulée ici.</summary>
-    Task MiroiterAsync(IReadOnlyList<ReservationAMiroiter> reservations, bool listeComplete, CancellationToken ct = default);
+    /// <param name="terminees">Lecture (paresseuse : appelée seulement si une mise de côté locale est annulée) des réservations terminées du central, cause de fin ; sans elle ou en échec, l'heuristique de <see cref="RegleStockReserveQarib.ClasserFin"/>.</param>
+    Task MiroiterAsync(IReadOnlyList<ReservationAMiroiter> reservations, bool listeComplete, CancellationToken ct = default,
+        Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null);
 
     /// <summary>Réservation annulée (« le patient n'est pas venu », ou plus valable au central) : le stock redevient vendable.</summary>
-    Task AnnulerAsync(string reservationId, CancellationToken ct = default);
+    /// <param name="utilisateurId">Employé qui annule (statistiques) : renseigné seulement quand le central a confirmé l'annulation par l'officine.</param>
+    Task AnnulerAsync(string reservationId, CancellationToken ct = default, long? utilisateurId = null);
 }
 
 /// <summary>Règles du stock réservé, sans base (testées seules).</summary>
@@ -60,8 +75,30 @@ public static class RegleStockReserveQarib
     public static IReadOnlyList<ReservationAMiroiter> Miroir(IReadOnlyList<ReservationCentrale> lues) =>
         lues.Where(r => RegleRetraitQarib.ReservationIdValide(r.ReservationId) && RegleQarib.DossierIdValide(r.DossierId))
             .Select(r => new ReservationAMiroiter(r.ReservationId, r.DossierId, r.ExpireLeUtc,
-                r.Lignes.Where(l => l.Quantite > 0).GroupBy(l => l.ProduitId).Select(g => new LigneAMettreDeCote(g.Key, g.Sum(l => l.Quantite))).ToList()))
+                r.Lignes.Where(l => l.Quantite > 0).GroupBy(l => l.ProduitId).Select(g => new LigneAMettreDeCote(g.Key, g.Sum(l => l.Quantite))).ToList(),
+                r.Lignes.Where(l => l.Quantite > 0).Sum(l => l.Prix * l.Quantite)))
             .ToList();
+
+    /// <summary>
+    /// Classe la fin d'une réservation disparue de la liste active du central. Cause lue au central (réservation terminée) : employé (identifiant requis, sinon
+    /// inconnu), signalement et compte supprimé gardés distincts, échéance = « echue ». Sans cause : date limite dépassée = « echue », sinon « inconnu »
+    /// (décision du titulaire du 2026-12-06).
+    /// </summary>
+    public static FinReservationQarib ClasserFin(DateTime expireLeUtc, DateTime maintenantUtc, ReservationTerminee? terminee)
+    {
+        if (terminee is null)
+            return expireLeUtc <= maintenantUtc ? new("echue", "echeance", null, null) : new("annulee", "inconnu", null, null);
+        return terminee.FinAuteur switch
+        {
+            "echeance" => new("echue", "echeance", null, terminee.FinLeUtc),
+            "patient" => new("annulee", "patient", null, terminee.FinLeUtc),
+            "employe" when terminee.FinEmploye is { } e => new("annulee", "employe", e, terminee.FinLeUtc),
+            "signalement" => new("annulee", "signalement", null, terminee.FinLeUtc),
+            "compte_supprime" => new("annulee", "compte_supprime", null, terminee.FinLeUtc),
+            "central" => new("annulee", "central", null, terminee.FinLeUtc),
+            _ => new("annulee", "inconnu", null, terminee.FinLeUtc)
+        };
+    }
 
     /// <summary>Lignes à mettre de côté : celles « J'ai », regroupées par produit.</summary>
     public static IReadOnlyList<LigneAMettreDeCote> AMettreDeCote(IReadOnlyList<LigneProposee> lignes) =>
@@ -73,7 +110,8 @@ public static class RegleStockReserveQarib
 /// annulée ou échue là-bas libère le stock ici (décision du titulaire du 2026-12-05 : « si le patient annule, on libère la réservation »).
 /// Central injoignable : rien ne change (la date limite libère de toute façon le stock).
 /// </summary>
-public sealed class SynchroniserStockReserveQarib(IStockReserveQarib stock, IEnvoiSyncDepot sync, ICertificatSync certificat, IClientQaribReservations client, IHorloge horloge)
+public sealed class SynchroniserStockReserveQarib(IStockReserveQarib stock, IEnvoiSyncDepot sync, ICertificatSync certificat, IClientQaribReservations client, IHorloge horloge,
+    IClientQaribReservationsTerminees? terminees = null)
 {
     public async Task<bool> ExecuterAsync(CancellationToken ct = default)
     {
@@ -82,7 +120,21 @@ public sealed class SynchroniserStockReserveQarib(IStockReserveQarib stock, IEnv
         try { lues = await client.ReservationsAsync(adresse, null, ct); }
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is not null) { return false; }
         // Au plus 200 réservations rendues par le central : au-delà, la liste n'est pas complète et rien n'est annulé ici
-        await stock.MiroiterAsync(RegleStockReserveQarib.Miroir(lues), listeComplete: lues.Count < 200, ct);
+        var complete = lues.Count < 200;
+        await stock.MiroiterAsync(RegleStockReserveQarib.Miroir(lues), listeComplete: complete, ct,
+            complete && terminees is not null ? c => LireTermineesAsync(terminees, adresse, horloge, c) : null);
         return true;
+    }
+
+    /// <summary>Réservations terminées des 8 derniers jours, par identifiant : cause des annulations vues à la relève. Central sans cette route ou injoignable : rien (l'heuristique prend le relais).</summary>
+    internal static async Task<IReadOnlyDictionary<string, ReservationTerminee>?> LireTermineesAsync(IClientQaribReservationsTerminees client, string adresse, IHorloge horloge, CancellationToken ct)
+    {
+        try
+        {
+            var lues = await client.ReservationsTermineesAsync(adresse, horloge.MaintenantUtc.AddDays(-8), ct);
+            return lues.GroupBy(t => t.ReservationId).ToDictionary(g => g.Key, g => g.Last());
+        }
+        catch (Exception e) when (CentralVitrine.Motif(e, ct) is not null) { return null; }
+        catch (NotSupportedException) { return null; }
     }
 }

@@ -77,7 +77,7 @@
                                     <td class="nombre">@Libelles.Dinars(c.Compte, 2)</td>
                                     @if (e.PeutVoirEcart)
                                     {
-                                        <td class="nombre" style="color: @(c.Ecart < 0 ? "var(--urgent)" : "var(--accent-texte)")">@(c.Ecart > 0 ? "+" : "")@Libelles.Dinars(c.Ecart ?? 0, 2)</td>
+                                        <td class="nombre @(c.Ecart < 0 ? "ecart-negatif" : "ecart-positif")">@(c.Ecart > 0 ? "+" : "")@Libelles.Dinars(c.Ecart ?? 0, 2)</td>
                                     }
                                 </tr>
                             }

@@ -12,7 +12,7 @@ namespace Pharma.Api.Synchronisation;
 // « statut » stable pour tout résultat métier ; une autre réponse (401, 404, 503…) devient une ServeurCentralException (le poste affiche « central indisponible » ou
 // « service absent » pour un 404). Aucune donnée de santé ni jeton d'activation dans les messages d'erreur.
 
-public sealed partial class ClientServeurCentralHttp : IClientQaribCentral, IClientQaribReservations
+public sealed partial class ClientServeurCentralHttp : IClientQaribCentral, IClientQaribReservations, IClientQaribReservationsTerminees, IClientQaribRefus
 {
     private const string Racine = "api/v1/patients";
 
@@ -69,6 +69,10 @@ public sealed partial class ClientServeurCentralHttp : IClientQaribCentral, ICli
         var lignesDejaFaites = d.Statut == "etat" && d.EtatDossier is not (null or "juge_conforme");
         if (d.Statut != "ok" && !lignesDejaFaites) throw new RegleMetierException(MessageLignes(d.Statut));
     }
+
+    /// <summary>Refus à la réception sans ouvrir la photo (script central 099) : rend le statut du central (ok, format, inconnu, ouverte).</summary>
+    public async Task<string> DeclinerAsync(string adresse, string dossierId, string motif, long employeId, CancellationToken ct = default) =>
+        (await PosterAsync<DeclinerQaribRequete, DeclinerQaribCentralDto>(adresse, $"{Racine}/dossiers/{Uri.EscapeDataString(dossierId)}/decliner", new(motif, employeId), ct)).Statut;
 
     public async Task SignalerAsync(string adresse, string dossierId, string motif, string? commentaire, long employeId, CancellationToken ct = default)
     {
@@ -166,6 +170,15 @@ public sealed partial class ClientServeurCentralHttp : IClientQaribCentral, ICli
             ?? throw new ServeurCentralException("réponse du serveur central vide (réservations Tracodex Qarib)");
         return (r.Reservations ?? []).Select(x => new ReservationCentrale(x.ReservationId.ToString("D"), x.DossierId.ToString("D"), x.Role, x.Prenom, x.CodeFin, x.ExpireLe.UtcDateTime,
             (x.Lignes ?? []).Select(l => new LigneRetraitCentrale(l.Ligne, l.ProduitId, l.Quantite, l.Prix)).ToList())).ToList();
+    }
+
+    /// <summary>Réservations annulées ou échues (script central 101) : l'auteur de la fin pour le journal statistique ; le central ancien répond 404 (ServeurCentralException).</summary>
+    public async Task<IReadOnlyList<ReservationTerminee>> ReservationsTermineesAsync(string adresse, DateTime? depuisUtc, CancellationToken ct = default)
+    {
+        var chemin = depuisUtc is { } d ? $"{Racine}/reservations/terminees?depuis={Uri.EscapeDataString(DateTime.SpecifyKind(d, DateTimeKind.Utc).ToString("O", System.Globalization.CultureInfo.InvariantCulture))}" : $"{Racine}/reservations/terminees";
+        var r = await LireGetAsync<ReservationsTermineesQaribCentralDto>(adresse, chemin, ct)
+            ?? throw new ServeurCentralException("réponse du serveur central vide (réservations terminées Tracodex Qarib)");
+        return (r.Reservations ?? []).Select(x => new ReservationTerminee(x.ReservationId.ToString("D"), x.DossierId.ToString("D"), x.Etat, x.FinAuteur, x.FinEmploye, x.FinLe.UtcDateTime)).ToList();
     }
 
     public async Task<ResultatAnnulationCentral> AnnulerReservationAsync(string adresse, string reservationId, long employeId, CancellationToken ct = default)

@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 215 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 218 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/officine/03_seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 215 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 218 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -25,7 +25,7 @@ SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gse
 -- PostgreSQL database dump
 --
 
-\restrict fTUFERgmCu8qUUE1lnFcAmqFTv63fV61dT9NVgnP12InHXPWcOrfLGxlPCXIaWU
+\restrict h0XJZXHBts3O7aYlxIv590j31tebm1REOHhO4eblDs6UNuHR4rXuSwvGtyMrz78
 
 -- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.6
@@ -2718,6 +2718,142 @@ END $$;
 --
 
 COMMENT ON FUNCTION public.patient_ordonnance_purger(p_maintenant timestamp with time zone) IS 'Tracodex Qarib (script 212) : efface les enveloppes échues (7 jours au plus) et supprime les lignes effacées depuis plus de 30 jours ; appelée chaque heure par l''API';
+
+
+--
+-- Name: patient_qarib_empreinte(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.patient_qarib_empreinte(p_identifiant text) RETURNS text
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_sel text;
+BEGIN
+    SELECT sel INTO v_sel FROM patient_qarib_sel WHERE id = 1;
+    IF v_sel IS NULL THEN
+        RAISE EXCEPTION 'Tracodex Qarib : sel des empreintes absent (appeler patient_qarib_sel_assurer).' USING ERRCODE = 'P0001';
+    END IF;
+    RETURN encode(sha256(convert_to(v_sel || ':' || p_identifiant, 'UTF8')), 'hex');
+END $$;
+
+
+--
+-- Name: FUNCTION patient_qarib_empreinte(p_identifiant text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.patient_qarib_empreinte(p_identifiant text) IS 'Tracodex Qarib (script 217) : empreinte salée (sha256 hexadécimal) d''un identifiant de dossier ou de réservation du central';
+
+
+--
+-- Name: patient_qarib_evenement_ajout_seul(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.patient_qarib_evenement_ajout_seul() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF TG_OP = 'DELETE'
+       AND current_setting('pharma.qarib_purge', true) = 'on'
+       AND OLD.survenu_le < date_trunc('year', now()) - interval '6 years' THEN
+        RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'Tracodex Qarib : le journal des événements statistiques est en ajout seul (suppression permise seulement par la purge de plus de 6 ans civils).' USING ERRCODE = 'P0001';
+END $$;
+
+
+--
+-- Name: patient_qarib_evenement_noter(text, text, text, text, text, bigint, bigint, numeric, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.patient_qarib_evenement_noter(p_dossier_id text, p_reservation_id text, p_evenement text, p_motif text DEFAULT NULL::text, p_auteur text DEFAULT NULL::text, p_utilisateur_id bigint DEFAULT NULL::bigint, p_vente_id bigint DEFAULT NULL::bigint, p_montant numeric DEFAULT NULL::numeric, p_survenu_le timestamp with time zone DEFAULT now()) RETURNS bigint
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE v_id bigint;
+BEGIN
+    IF p_dossier_id IS NULL OR p_dossier_id !~ '^[A-Za-z0-9_-]{1,64}$' THEN
+        RAISE EXCEPTION 'Tracodex Qarib : identifiant de dossier invalide pour le journal statistique.' USING ERRCODE = '22023';
+    END IF;
+    IF p_reservation_id IS NOT NULL AND p_reservation_id !~ '^[A-Za-z0-9_-]{1,64}$' THEN
+        RAISE EXCEPTION 'Tracodex Qarib : identifiant de réservation invalide pour le journal statistique.' USING ERRCODE = '22023';
+    END IF;
+    PERFORM patient_qarib_sel_assurer();
+    INSERT INTO patient_qarib_evenement (dossier_cle, reservation_cle, evenement, motif, auteur, utilisateur_id, vente_id, montant_annonce, survenu_le)
+    VALUES (patient_qarib_empreinte(p_dossier_id), CASE WHEN p_reservation_id IS NULL THEN NULL ELSE patient_qarib_empreinte(p_reservation_id) END,
+            p_evenement, p_motif, p_auteur, p_utilisateur_id, p_vente_id, p_montant, COALESCE(p_survenu_le, now()))
+    RETURNING id INTO v_id;
+    RETURN v_id;
+END $_$;
+
+
+--
+-- Name: FUNCTION patient_qarib_evenement_noter(p_dossier_id text, p_reservation_id text, p_evenement text, p_motif text, p_auteur text, p_utilisateur_id bigint, p_vente_id bigint, p_montant numeric, p_survenu_le timestamp with time zone); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.patient_qarib_evenement_noter(p_dossier_id text, p_reservation_id text, p_evenement text, p_motif text, p_auteur text, p_utilisateur_id bigint, p_vente_id bigint, p_montant numeric, p_survenu_le timestamp with time zone) IS 'Tracodex Qarib (script 217) : écrit une étape d''un dossier dans le journal statistique (empreintes calculées ici, contraintes de la table appliquées) ; renvoie l''identifiant';
+
+
+--
+-- Name: patient_qarib_evenement_purger(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.patient_qarib_evenement_purger(p_lot integer DEFAULT 5000) RETURNS integer
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE n integer;
+BEGIN
+    IF p_lot IS NULL OR p_lot < 1 OR p_lot > 100000 THEN
+        RAISE EXCEPTION 'Tracodex Qarib : taille de lot de purge invalide (1 à 100000).' USING ERRCODE = '22023';
+    END IF;
+    PERFORM set_config('pharma.qarib_purge', 'on', true);
+    DELETE FROM patient_qarib_evenement
+    WHERE id IN (SELECT id FROM patient_qarib_evenement
+                 WHERE survenu_le < date_trunc('year', now()) - interval '6 years'
+                 ORDER BY id LIMIT p_lot);
+    GET DIAGNOSTICS n = ROW_COUNT;
+    PERFORM set_config('pharma.qarib_purge', 'off', true);
+    RETURN n;
+END $$;
+
+
+--
+-- Name: FUNCTION patient_qarib_evenement_purger(p_lot integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.patient_qarib_evenement_purger(p_lot integer) IS 'Tracodex Qarib (script 217) : supprime par lots les événements dont l''année civile + 6 ans est terminée ; appelée par l''API ; renvoie le nombre supprimé';
+
+
+--
+-- Name: patient_qarib_sel_assurer(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.patient_qarib_sel_assurer() RETURNS void
+    LANGUAGE sql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    INSERT INTO patient_qarib_sel (id, sel) VALUES (1, gen_random_uuid()::text || gen_random_uuid()::text) ON CONFLICT (id) DO NOTHING
+$$;
+
+
+--
+-- Name: FUNCTION patient_qarib_sel_assurer(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.patient_qarib_sel_assurer() IS 'Tracodex Qarib (script 217) : crée le sel local des empreintes s''il n''existe pas';
+
+
+--
+-- Name: patient_qarib_sel_immuable(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.patient_qarib_sel_immuable() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    RAISE EXCEPTION 'Tracodex Qarib : le sel des empreintes du journal statistique ne peut ni changer ni être supprimé.' USING ERRCODE = 'P0001';
+END $$;
 
 
 --
@@ -10713,6 +10849,8 @@ CREATE TABLE public.parametre_caisse (
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     taches_laissees_poste text DEFAULT 'chiffre'::text NOT NULL,
     chifa_fae numeric(12,2) DEFAULT 5 NOT NULL,
+    seuil_refus_qarib_jour integer DEFAULT 2 NOT NULL,
+    seuil_refus_qarib_semaine integer DEFAULT 5 NOT NULL,
     CONSTRAINT ck_delai_alerte_dette CHECK (((delai_alerte_dette_jours >= 1) AND (delai_alerte_dette_jours <= 365))),
     CONSTRAINT ck_parametre_caisse_chifa_delai_depot CHECK (((chifa_delai_depot_jours >= 1) AND (chifa_delai_depot_jours <= 365))),
     CONSTRAINT ck_parametre_caisse_chifa_delai_paiement CHECK (((chifa_delai_paiement_jours >= 1) AND (chifa_delai_paiement_jours <= 365))),
@@ -10724,6 +10862,8 @@ CREATE TABLE public.parametre_caisse (
     CONSTRAINT ck_plafond_credit_defaut CHECK ((plafond_credit_defaut >= (0)::numeric)),
     CONSTRAINT ck_seuil_annulations CHECK (((seuil_annulations >= 0) AND (seuil_annulations <= 100))),
     CONSTRAINT ck_seuil_ecart_chifa CHECK ((seuil_ecart_chifa >= (0)::numeric)),
+    CONSTRAINT ck_seuil_refus_qarib_jour CHECK (((seuil_refus_qarib_jour >= 0) AND (seuil_refus_qarib_jour <= 50))),
+    CONSTRAINT ck_seuil_refus_qarib_semaine CHECK (((seuil_refus_qarib_semaine >= 0) AND (seuil_refus_qarib_semaine <= 200))),
     CONSTRAINT ck_versement_cloture CHECK ((versement_cloture = ANY (ARRAY['manuel'::text, 'automatique'::text]))),
     CONSTRAINT parametre_caisse_deconnexion_minutes_check CHECK ((deconnexion_minutes >= 0)),
     CONSTRAINT parametre_caisse_fond_caisse_defaut_check CHECK ((fond_caisse_defaut >= (0)::numeric)),
@@ -10821,6 +10961,20 @@ COMMENT ON COLUMN public.parametre_caisse.taches_laissees_poste IS 'Facture et r
 --
 
 COMMENT ON COLUMN public.parametre_caisse.chifa_fae IS 'FAE (sens du sigle non connu) par facture Chifa CNAS ou CASNOS, payé par l''organisme ; 5 DA par défaut (script 203)';
+
+
+--
+-- Name: COLUMN parametre_caisse.seuil_refus_qarib_jour; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_caisse.seuil_refus_qarib_jour IS 'Alerte au titulaire au-delà de ce nombre d''ordonnances Qarib déclinées par un employé dans la journée (0 : pas d''alerte), script 216';
+
+
+--
+-- Name: COLUMN parametre_caisse.seuil_refus_qarib_semaine; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_caisse.seuil_refus_qarib_semaine IS 'Alerte au titulaire au-delà de ce nombre d''ordonnances Qarib déclinées par un employé sur 7 jours glissants (0 : pas d''alerte), script 216';
 
 
 --
@@ -11539,6 +11693,158 @@ COMMENT ON TABLE public.patient_ordonnance_ouverture IS 'Tracodex Qarib (script 
 
 ALTER TABLE public.patient_ordonnance_ouverture ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     SEQUENCE NAME public.patient_ordonnance_ouverture_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: patient_qarib_evenement; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.patient_qarib_evenement (
+    id bigint NOT NULL,
+    dossier_cle text NOT NULL,
+    reservation_cle text,
+    evenement text NOT NULL,
+    motif text,
+    auteur text,
+    utilisateur_id bigint,
+    vente_id bigint,
+    montant_annonce numeric(12,2),
+    survenu_le timestamp with time zone DEFAULT now() NOT NULL,
+    origine text DEFAULT 'direct'::text NOT NULL,
+    source_table text,
+    source_id bigint,
+    CONSTRAINT ck_patient_qarib_evenement_auteur CHECK ((((evenement = ANY (ARRAY['recue'::text, 'reservee'::text])) AND (auteur IS NULL) AND (utilisateur_id IS NULL)) OR ((evenement = ANY (ARRAY['conforme'::text, 'non_conforme'::text, 'signalee'::text, 'declinee'::text, 'retiree'::text])) AND (auteur IS NOT NULL) AND (auteur = 'employe'::text) AND (utilisateur_id IS NOT NULL)) OR ((evenement = 'annulee'::text) AND (auteur IS NOT NULL) AND (auteur = ANY (ARRAY['patient'::text, 'employe'::text, 'central'::text, 'signalement'::text, 'compte_supprime'::text, 'inconnu'::text])) AND ((auteur = 'employe'::text) = (utilisateur_id IS NOT NULL))) OR ((evenement = 'echue'::text) AND (auteur IS NOT NULL) AND (auteur = 'echeance'::text) AND (utilisateur_id IS NULL)))),
+    CONSTRAINT ck_patient_qarib_evenement_dossier CHECK ((dossier_cle ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT ck_patient_qarib_evenement_evenement CHECK ((evenement = ANY (ARRAY['recue'::text, 'conforme'::text, 'non_conforme'::text, 'signalee'::text, 'declinee'::text, 'reservee'::text, 'retiree'::text, 'annulee'::text, 'echue'::text]))),
+    CONSTRAINT ck_patient_qarib_evenement_montant CHECK (((montant_annonce IS NULL) OR ((evenement = ANY (ARRAY['reservee'::text, 'annulee'::text, 'echue'::text])) AND (montant_annonce >= (0)::numeric)))),
+    CONSTRAINT ck_patient_qarib_evenement_motif CHECK ((((evenement = 'non_conforme'::text) AND ((motif IS NULL) OR (motif = ANY (ARRAY['illisible'::text, 'expiree'::text, 'incomplete'::text, 'psychotrope_sensible'::text, 'falsification'::text])))) OR ((evenement = 'declinee'::text) AND (motif IS NOT NULL) AND (motif = ANY (ARRAY['pas_de_pharmacien'::text, 'fermeture'::text, 'surcharge'::text, 'autre'::text]))) OR ((evenement <> ALL (ARRAY['non_conforme'::text, 'declinee'::text])) AND (motif IS NULL)))),
+    CONSTRAINT ck_patient_qarib_evenement_origine CHECK ((((origine = 'direct'::text) AND (source_table IS NULL) AND (source_id IS NULL)) OR ((origine = 'reprise'::text) AND (source_table IS NOT NULL) AND (source_id IS NOT NULL)))),
+    CONSTRAINT ck_patient_qarib_evenement_reservation CHECK (((reservation_cle IS NULL) OR (reservation_cle ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT ck_patient_qarib_evenement_vente CHECK (((vente_id IS NULL) OR (evenement = 'retiree'::text)))
+);
+
+
+--
+-- Name: TABLE patient_qarib_evenement; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.patient_qarib_evenement IS 'Tracodex Qarib (script 217) : journal en ajout seul des étapes d''un dossier Qarib pour les statistiques (reçue, jugée, signalée, déclinée, réservée, retirée, annulée, échue) ; empreintes salées à la place des identifiants du central ; aucune donnée du patient ; conservé 6 ans (fin d''année civile) ; jamais synchronisé, sauvegardé avec la base';
+
+
+--
+-- Name: COLUMN patient_qarib_evenement.dossier_cle; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_qarib_evenement.dossier_cle IS 'Empreinte salée du dossier (patient_qarib_empreinte) : relie les étapes d''un même dossier sans permettre de retrouver l''identifiant du central';
+
+
+--
+-- Name: COLUMN patient_qarib_evenement.reservation_cle; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_qarib_evenement.reservation_cle IS 'Empreinte salée de la réservation (réservation principale ou complément), si l''étape la concerne';
+
+
+--
+-- Name: COLUMN patient_qarib_evenement.motif; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_qarib_evenement.motif IS 'non_conforme : motif de jugement (liste du poste) ; declinee : motif de déclin (liste du poste) ; jamais le commentaire libre';
+
+
+--
+-- Name: COLUMN patient_qarib_evenement.auteur; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_qarib_evenement.auteur IS 'employe (avec utilisateur_id), patient, central, signalement, compte_supprime ou inconnu pour une annulation ; echeance pour une réservation échue ; employe pour les étapes faites par un employé ; NULL pour reçue et réservée';
+
+
+--
+-- Name: COLUMN patient_qarib_evenement.montant_annonce; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_qarib_evenement.montant_annonce IS 'Montant annoncé au patient (indicatif) : « montant annoncé non vendu » pour une réservation annulée ou échue ; jamais une perte, la boîte reste en stock';
+
+
+--
+-- Name: COLUMN patient_qarib_evenement.origine; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_qarib_evenement.origine IS 'direct : écrit par l''application ; reprise : reconstitué par le script 217 depuis une table locale encore présente (source_table, source_id)';
+
+
+--
+-- Name: patient_qarib_evenement_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.patient_qarib_evenement ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.patient_qarib_evenement_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: patient_qarib_sel; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.patient_qarib_sel (
+    id smallint NOT NULL,
+    sel text NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_patient_qarib_sel_longueur CHECK ((char_length(sel) >= 64)),
+    CONSTRAINT ck_patient_qarib_sel_unique CHECK ((id = 1))
+);
+
+
+--
+-- Name: TABLE patient_qarib_sel; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.patient_qarib_sel IS 'Tracodex Qarib (script 217) : sel local de l''empreinte des dossiers du journal statistique ; une ligne créée à la première utilisation ; jamais synchronisée ni modifiée';
+
+
+--
+-- Name: patient_refus_reception_locale; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.patient_refus_reception_locale (
+    id bigint NOT NULL,
+    dossier_id text NOT NULL,
+    utilisateur_id bigint NOT NULL,
+    poste text,
+    motif text NOT NULL,
+    commentaire text,
+    refuse_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_patient_refus_reception_locale_commentaire CHECK ((((motif <> 'autre'::text) OR ((commentaire IS NOT NULL) AND ((char_length(btrim(commentaire)) >= 3) AND (char_length(btrim(commentaire)) <= 300)))) AND ((commentaire IS NULL) OR ((char_length(commentaire) <= 300) AND (commentaire !~ '[<>[:cntrl:]]'::text))))),
+    CONSTRAINT ck_patient_refus_reception_locale_dossier CHECK ((dossier_id ~ '^[A-Za-z0-9_-]{1,64}$'::text)),
+    CONSTRAINT ck_patient_refus_reception_locale_motif CHECK ((motif = ANY (ARRAY['pas_de_pharmacien'::text, 'fermeture'::text, 'surcharge'::text, 'autre'::text]))),
+    CONSTRAINT ck_patient_refus_reception_locale_poste CHECK (((poste IS NULL) OR ((char_length(poste) >= 1) AND (char_length(poste) <= 64))))
+);
+
+
+--
+-- Name: TABLE patient_refus_reception_locale; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.patient_refus_reception_locale IS 'Tracodex Qarib (script 216) : ordonnances déclinées à la réception sans ouvrir la photo (motif, commentaire pour « autre ») ; suivi du vendeur ; jamais synchronisée';
+
+
+--
+-- Name: patient_refus_reception_locale_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.patient_refus_reception_locale ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.patient_refus_reception_locale_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -17701,6 +18007,30 @@ ALTER TABLE ONLY public.patient
 
 
 --
+-- Name: patient_qarib_evenement patient_qarib_evenement_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_qarib_evenement
+    ADD CONSTRAINT patient_qarib_evenement_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: patient_qarib_sel patient_qarib_sel_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_qarib_sel
+    ADD CONSTRAINT patient_qarib_sel_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: patient_refus_reception_locale patient_refus_reception_locale_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_refus_reception_locale
+    ADD CONSTRAINT patient_refus_reception_locale_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: patient_reglage patient_reglage_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19689,6 +20019,48 @@ CREATE INDEX ix_patient_prenom_minuscule ON public.patient USING btree (lower(pr
 
 
 --
+-- Name: ix_patient_qarib_evenement_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_patient_qarib_evenement_date ON public.patient_qarib_evenement USING btree (survenu_le);
+
+
+--
+-- Name: ix_patient_qarib_evenement_dossier; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_patient_qarib_evenement_dossier ON public.patient_qarib_evenement USING btree (dossier_cle, survenu_le);
+
+
+--
+-- Name: ix_patient_qarib_evenement_type; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_patient_qarib_evenement_type ON public.patient_qarib_evenement USING btree (evenement, survenu_le);
+
+
+--
+-- Name: ix_patient_qarib_evenement_utilisateur; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_patient_qarib_evenement_utilisateur ON public.patient_qarib_evenement USING btree (utilisateur_id, survenu_le) WHERE (utilisateur_id IS NOT NULL);
+
+
+--
+-- Name: ix_patient_qarib_evenement_vente; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_patient_qarib_evenement_vente ON public.patient_qarib_evenement USING btree (vente_id) WHERE (vente_id IS NOT NULL);
+
+
+--
+-- Name: ix_patient_refus_reception_locale_utilisateur; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_patient_refus_reception_locale_utilisateur ON public.patient_refus_reception_locale USING btree (utilisateur_id, refuse_le);
+
+
+--
 -- Name: ix_patient_reglage_accord_par; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20218,6 +20590,13 @@ CREATE UNIQUE INDEX ux_panier_attente_cle_idempotence ON public.panier_attente U
 --
 
 CREATE UNIQUE INDEX ux_patient_num_assure ON public.patient USING btree (regexp_replace(num_assure, '\D'::text, ''::text, 'g'::text)) WHERE ((num_assure IS NOT NULL) AND (regexp_replace(num_assure, '\D'::text, ''::text, 'g'::text) <> ''::text));
+
+
+--
+-- Name: ux_patient_qarib_evenement_reprise; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_patient_qarib_evenement_reprise ON public.patient_qarib_evenement USING btree (source_table, source_id, evenement) WHERE (origine = 'reprise'::text);
 
 
 --
@@ -21025,6 +21404,34 @@ CREATE TRIGGER trg_patient_ordonnance_ouverture_ajout_seul BEFORE DELETE OR UPDA
 --
 
 CREATE TRIGGER trg_patient_ordonnance_ouverture_vidage BEFORE TRUNCATE ON public.patient_ordonnance_ouverture FOR EACH STATEMENT EXECUTE FUNCTION public.patient_ordonnance_ouverture_ajout_seul();
+
+
+--
+-- Name: patient_qarib_evenement trg_patient_qarib_evenement_ajout_seul; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_qarib_evenement_ajout_seul BEFORE DELETE OR UPDATE ON public.patient_qarib_evenement FOR EACH ROW EXECUTE FUNCTION public.patient_qarib_evenement_ajout_seul();
+
+
+--
+-- Name: patient_qarib_evenement trg_patient_qarib_evenement_vidage; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_qarib_evenement_vidage BEFORE TRUNCATE ON public.patient_qarib_evenement FOR EACH STATEMENT EXECUTE FUNCTION public.patient_qarib_evenement_ajout_seul();
+
+
+--
+-- Name: patient_qarib_sel trg_patient_qarib_sel_immuable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_qarib_sel_immuable BEFORE DELETE OR UPDATE ON public.patient_qarib_sel FOR EACH ROW EXECUTE FUNCTION public.patient_qarib_sel_immuable();
+
+
+--
+-- Name: patient_qarib_sel trg_patient_qarib_sel_vidage; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_qarib_sel_vidage BEFORE TRUNCATE ON public.patient_qarib_sel FOR EACH STATEMENT EXECUTE FUNCTION public.patient_qarib_sel_immuable();
 
 
 --
@@ -22496,6 +22903,30 @@ ALTER TABLE ONLY public.patient_ordonnance_locale
 
 ALTER TABLE ONLY public.patient_ordonnance_ouverture
     ADD CONSTRAINT fk_patient_ordonnance_ouverture_utilisateur FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: patient_qarib_evenement fk_patient_qarib_evenement_utilisateur; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_qarib_evenement
+    ADD CONSTRAINT fk_patient_qarib_evenement_utilisateur FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: patient_qarib_evenement fk_patient_qarib_evenement_vente; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_qarib_evenement
+    ADD CONSTRAINT fk_patient_qarib_evenement_vente FOREIGN KEY (vente_id) REFERENCES public.vente(id);
+
+
+--
+-- Name: patient_refus_reception_locale fk_patient_refus_reception_locale_utilisateur; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.patient_refus_reception_locale
+    ADD CONSTRAINT fk_patient_refus_reception_locale_utilisateur FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
 
 
 --
@@ -24358,5 +24789,5 @@ ALTER TABLE ONLY public.zone_psychotrope_wilaya
 -- PostgreSQL database dump complete
 --
 
-\unrestrict fTUFERgmCu8qUUE1lnFcAmqFTv63fV61dT9NVgnP12InHXPWcOrfLGxlPCXIaWU
+\unrestrict h0XJZXHBts3O7aYlxIv590j31tebm1REOHhO4eblDs6UNuHR4rXuSwvGtyMrz78
 

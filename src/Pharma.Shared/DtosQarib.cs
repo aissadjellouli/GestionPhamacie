@@ -62,6 +62,13 @@ public sealed record ResultatJugementQaribDto(string Statut, bool PhotoEffacee, 
 /// <summary>POST …/signaler : motif (falsification, trafic, usurpation, autre) et commentaire de 500 caractères au plus, sans donnée de santé.</summary>
 public sealed record SignalementQaribRequete(string? Motif, string? Commentaire);
 
+/// <summary>Refus à la réception sans ouvrir la photo (script 216) : motif de la liste fermée, commentaire obligatoire pour « autre ».</summary>
+public sealed record RefusQaribLocalRequete(string? Motif, string? Commentaire);
+public sealed record ResultatRefusQaribDto(string Statut, string? Message);
+public sealed record SuiviRefusQaribDto(long UtilisateurId, string Employe, int Jour, int Semaine, int Mois, Dictionary<string, int> ParMotif);
+public sealed record RefusQaribDto(long Id, string DossierId, string Employe, string? Poste, string Motif, string? Commentaire, DateTimeOffset RefuseLe);
+public sealed record RefusQaribPageDto(List<SuiviRefusQaribDto> Suivi, List<RefusQaribDto> Derniers, int Total, int Numero, int Taille, int SeuilJour, int SeuilSemaine);
+
 // ---- Proposition d'officine, compléments à confirmer, activation d'un compte au comptoir (lots E1 et E3 du poste ; DTO déplacés de Pharma.Desktop) ----
 // Aucune donnée de santé : prénom, pseudonyme, produits manquants identifiés. Wilaya toujours avec son code ET son nom.
 

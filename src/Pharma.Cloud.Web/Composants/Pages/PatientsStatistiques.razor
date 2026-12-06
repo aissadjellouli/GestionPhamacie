@@ -1,0 +1,215 @@
+@page "/patients/statistiques"
+@using System.Globalization
+@inject DepotEcrans Depot
+@inject NavigationManager Navigation
+
+<PageTitle>Statistiques Qarib · écrans du central</PageTitle>
+
+@* Script central 100 (éditeur, lot 4 des statistiques Qarib) : agrégats de toutes les officines, jamais le détail d'un dossier, jamais un employé ni un pseudonyme.
+   Seuil d'anonymat de 5 officines appliqué par la base : en dessous, tout est masqué. Les tuiles ne mènent à aucun détail (il n'existe pas au central) ;
+   la ligne d'une wilaya filtre la page sur cette wilaya. « Montant annoncé non vendu » : indicatif, la boîte reste en stock, ce n'est pas une perte. Éditeur seulement. *@
+<div class="page page-serree">
+    <div class="titre-page titre-actions-cote">
+        <div>
+            <h1>Statistiques Qarib</h1>
+            <p class="sous-titre">Toutes les officines, sans détail de dossier · résultats masqués sous 5 officines@(Lues is { DonneesDepuis: { } d } ? $" · données depuis le {d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}" : "").</p>
+        </div>
+        <div class="actions">
+        </div>
+    </div>
+    <Message Erreur="@Erreur" />
+    <form method="get" action="patients/statistiques" class="filtres-liste panneau" role="search">
+        <div class="champ">
+            <label for="s-du">Du</label>
+            <input id="s-du" type="date" name="du" value="@Du" />
+        </div>
+        <div class="champ">
+            <label for="s-au">Au</label>
+            <input id="s-au" type="date" name="au" value="@Au" />
+        </div>
+        <div class="champ">
+            <label for="s-wilaya">Code de la wilaya (2 chiffres)</label>
+            <input id="s-wilaya" type="text" name="wilaya" value="@WilayaSaisie" inputmode="numeric" maxlength="2" pattern="[0-9]{2}" />
+        </div>
+        <fieldset class="vitrine-conditions">
+            <legend>Regroupement</legend>
+            <label class="case"><input type="radio" name="grain" value="semaine" checked="@(GrainChoisi == "semaine")" /> Semaine</label>
+            <label class="case"><input type="radio" name="grain" value="mois" checked="@(GrainChoisi == "mois")" /> Mois</label>
+        </fieldset>
+        <button type="submit" class="btn btn-contour">Afficher</button>
+    </form>
+    @if (Lues is null)
+    {
+        <p class="sous-titre">Aucune statistique à afficher : corrigez la période ou le filtre.</p>
+    }
+    else if (Lues.Masquee)
+    {
+        <section class="panneau" aria-label="Données insuffisantes">
+            <p><strong>Données insuffisantes.</strong> Moins de 5 officines ont de l'activité Qarib sur cette période@(WilayaSaisie.Length > 0 ? " dans cette wilaya" : ""), les chiffres sont masqués pour qu'aucune officine ne puisse être reconnue.</p>
+        </section>
+    }
+    else
+    {
+        <section class="groupe-tuiles" aria-label="Entonnoir des ordonnances">
+            <div class="tuiles tuiles-compactes">
+                @foreach (var (cle, libelle) in StatistiquesQaribLues.IndicateursEntonnoir)
+                {
+                    var c = Lues.Compte(cle);
+                    <TuileTableau Libelle="@libelle" Valeur="@(c?.Nombre.ToString("N0", CultureInfo.GetCultureInfo("fr-FR")) ?? "0")"
+                                  Note="@(cle is "annulee" or "echue" && c is { Montant: > 0 } ? $"montant annoncé non vendu : {c.Montant.ToString("N0", CultureInfo.GetCultureInfo("fr-FR"))} DA" : null)" Petite="true" />
+                }
+            </div>
+        </section>
+        <div class="patients-groupes">
+            <section class="panneau" aria-labelledby="s-annul">
+                <h2 id="s-annul">Qui a mis fin à la réservation</h2>
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre">
+                        <thead><tr><th scope="col">Auteur</th><th scope="col" class="nombre">Réservations</th><th scope="col" class="nombre" title="Montant annoncé au patient, indicatif : la boîte reste en stock">Montant annoncé non vendu</th></tr></thead>
+                        <tbody>
+                            @foreach (var a in Lues.Annulations)
+                            {
+                                <tr><td>@PatientsLibelles.LibelleAuteurAnnulation(a.Cle)</td><td class="nombre">@a.Nombre</td><td class="nombre">@a.Montant.ToString("N0", CultureInfo.GetCultureInfo("fr-FR")) DA</td></tr>
+                            }
+                            @if (Lues.Annulations.Count == 0)
+                            {
+                                <tr><td colspan="3">Aucune annulation sur la période.</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="panneau" aria-labelledby="s-rejets">
+                <h2 id="s-rejets">Rejets et déclins par motif</h2>
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre">
+                        <thead><tr><th scope="col">Motif</th><th scope="col">Étape</th><th scope="col" class="nombre">Nombre</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in Lues.Rejets)
+                            {
+                                <tr><td>@PatientsLibelles.LibelleMotifRejet(r.Cle)</td><td>@(r.Libelle == "declinee" ? "Déclinée à la réception" : "Non conforme")</td><td class="nombre">@r.Nombre</td></tr>
+                            }
+                            @if (Lues.Rejets.Count == 0)
+                            {
+                                <tr><td colspan="3">Aucun rejet sur la période.</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            @if (WilayaSaisie.Length == 0)
+            {
+                <section class="panneau" aria-labelledby="s-wilaya-t">
+                    <h2 id="s-wilaya-t">Par wilaya</h2>
+                    <div class="tableau-cadre">
+                        <table class="tableau tableau-serre">
+                            <thead><tr><th scope="col">Wilaya</th><th scope="col" class="nombre">Officines</th><th scope="col" class="nombre">Reçues</th><th scope="col" class="nombre">Retirées</th><th scope="col" class="nombre">Annulées</th></tr></thead>
+                            <tbody>
+                                @foreach (var w in Lues.Wilayas)
+                                {
+                                    <tr>
+                                        <td>
+                                            @if (w.Code.Length > 0)
+                                            {
+                                                <a href="@LienWilaya(w.Code)" title="Filtre la page sur cette wilaya">@w.Affichage</a>
+                                            }
+                                            else
+                                            {
+                                                @w.Affichage
+                                            }
+                                        </td>
+                                        <td class="nombre">@w.Officines</td><td class="nombre">@w.Recues</td><td class="nombre">@w.Retirees</td><td class="nombre">@w.Annulees</td>
+                                    </tr>
+                                }
+                                @if (Lues.Wilayas.Count == 0)
+                                {
+                                    <tr><td colspan="5">Aucune wilaya n'atteint 5 officines : voir le total ci-dessus.</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            }
+            else
+            {
+                <section class="panneau" aria-label="Wilaya filtrée">
+                    <p>Wilaya filtrée : <strong>@WilayaSaisie</strong> · <a href="@LienWilaya("")">Voir toutes les wilayas</a></p>
+                </section>
+            }
+            <section class="panneau" aria-labelledby="s-evol">
+                <h2 id="s-evol">Évolution par @(GrainChoisi == "mois" ? "mois" : "semaine")</h2>
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre">
+                        <thead><tr><th scope="col">@(GrainChoisi == "mois" ? "Mois" : "Semaine du")</th><th scope="col" class="nombre">Reçues</th><th scope="col" class="nombre">Réservées</th><th scope="col" class="nombre">Retirées</th><th scope="col" class="nombre">Annulées</th><th scope="col" class="nombre">Échues</th></tr></thead>
+                        <tbody>
+                            @foreach (var debut in Lues.Evolution.Select(p => p.Debut).Distinct().Order())
+                            {
+                                <tr>
+                                    <td>@(GrainChoisi == "mois" ? debut.ToString("MM/yyyy", CultureInfo.InvariantCulture) : debut.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture))</td>
+                                    @foreach (var ind in new[] { "recue", "reservee", "retiree", "annulee", "echue" })
+                                    {
+                                        <td class="nombre">@Lues.Evolution.Where(p => p.Debut == debut && p.Indicateur == ind).Sum(p => p.Nombre)</td>
+                                    }
+                                </tr>
+                            }
+                            @if (Lues.Evolution.Count == 0)
+                            {
+                                <tr><td colspan="6">Pas assez d'officines par @(GrainChoisi == "mois" ? "mois" : "semaine") pour afficher une évolution.</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "du")] private string? DuTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "au")] private string? AuTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "wilaya")] private string? Wilaya { get; set; }
+    [SupplyParameterFromQuery(Name = "grain")] private string? Grain { get; set; }
+
+    private StatistiquesQaribLues? Lues { get; set; }
+    private string? Erreur { get; set; }
+
+    // Algérie : UTC+1 sans changement d'heure ; 30 derniers jours par défaut. Les saisies restent affichées même si la période est refusée.
+    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
+    private string Du => DuTexte is { Length: > 0 } ? DuTexte : Aujourdhui.AddDays(-29).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string Au => AuTexte is { Length: > 0 } ? AuTexte : Aujourdhui.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string WilayaSaisie => Wilaya?.Trim() ?? "";
+    private string GrainChoisi => Grain is "mois" ? "mois" : "semaine";
+
+    private string LienWilaya(string code) =>
+        $"patients/statistiques?du={Uri.EscapeDataString(Du)}&au={Uri.EscapeDataString(Au)}&grain={GrainChoisi}" + (code.Length > 0 ? $"&wilaya={Uri.EscapeDataString(code)}" : "");
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        if (!DateOnly.TryParseExact(Du, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var du) ||
+            !DateOnly.TryParseExact(Au, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var au))
+        {
+            Erreur = "Les dates se saisissent au format année-mois-jour.";
+            return;
+        }
+        if (FiltreStatistiquesQarib.Valider(du, au, WilayaSaisie, GrainChoisi) is { } refus)
+        {
+            Erreur = refus;
+            return;
+        }
+        var r = await Depot.PatientsStatistiquesAsync(jeton, du, au, WilayaSaisie, GrainChoisi, Contexte.RequestAborted);
+        switch (r.Etat)
+        {
+            case ResultatStatistiquesQarib.SessionAbsente:
+                Navigation.NavigateTo("connexion", forceLoad: true);
+                break;
+            case ResultatStatistiquesQarib.ParametresInvalides:
+                Erreur = r.Message;
+                break;
+            default:
+                Lues = r.Lues;
+                break;
+        }
+    }
+}

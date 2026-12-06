@@ -72,8 +72,8 @@
                     <div class="champ" style="flex: 1 1 140px"><label for="nc-ai">AI</label><input id="nc-ai" type="text" @bind="nc.Ai" /></div>
                 </div>
                 <div class="filtres">
-                    <button type="button" class="btn btn-principal" @onclick="CreerClientAsync">Enregistrer le client</button>
-                    <button type="button" class="btn" @onclick="() => nouveauClient = null">Annuler</button>
+                    <button type="button" class="btn btn-principal" disabled="@creationEnCours" aria-busy="@creationEnCours" @onclick="CreerClientAsync">@(creationEnCours ? "Enregistrement…" : "Enregistrer le client")</button>
+                    <button type="button" class="btn" disabled="@creationEnCours" @onclick="() => nouveauClient = null">Annuler</button>
                 </div>
             </div>
         }
@@ -101,7 +101,7 @@
             <button type="button" class="lien-bouton" @onclick="ToutCocher">Tout cocher</button>
             <button type="button" class="lien-bouton" @onclick="() => ventes.Clear()">Tout décocher</button>
         </div>
-        <div class="tableau-cadre" style="max-height: 420px; overflow: auto">
+        <div class="tableau-cadre cadre-facture-ventes">
             <table class="tableau">
                 <thead><tr><th scope="col"><span class="visuellement-cache">Choisir</span></th><th scope="col">Vente</th><th scope="col">Date</th><th scope="col">Patient</th><th scope="col">Produits</th><th scope="col" class="nombre">Montant</th></tr></thead>
                 <tbody>
@@ -235,7 +235,7 @@
     /// <summary>Ventes de la facture d'origine : disponibles bien que déjà facturées (par elle).</summary>
     private readonly HashSet<long> ventesOrigine = [];
     private readonly List<Libre> libres = [];
-    private bool charge, enCours;
+    private bool charge, enCours, creationEnCours;
 
     private string Titre => Mode switch
     {
@@ -327,12 +327,20 @@
 
     private async Task CreerClientAsync()
     {
-        if (nouveauClient is not { } c) return;
-        var (id, e) = await Api.EnregistrerClientFactureAsync(new ClientFactureDto(null, c.RaisonSociale, c.Adresse, c.Telephone, c.Nif, c.Rc, c.Nis, c.Ai, true, c.Email, c.DelaiPaiementJours));
-        if (e is not null) { erreur = e; return; }
-        (clients, _) = await Api.ClientsFactureAsync();
-        (clientId, nouveauClient, erreur) = (id!.Id, null, null);
-        SuivreEcheance();
+        // Un second clic pendant l'enregistrement est ignoré (le serveur refuse de toute façon un doublon de raison sociale)
+        if (creationEnCours || nouveauClient is not { } c) return;
+        creationEnCours = true;
+        try
+        {
+            var (id, e) = await Api.EnregistrerClientFactureAsync(new ClientFactureDto(null, c.RaisonSociale, c.Adresse, c.Telephone, c.Nif, c.Rc, c.Nis, c.Ai, true, c.Email, c.DelaiPaiementJours));
+            if (e is not null) { erreur = e; return; }
+            var (liste, erreurListe) = await Api.ClientsFactureAsync();
+            // Le client est créé même si la relecture échoue : on garde la liste connue et on affiche l'erreur
+            if (erreurListe is null) clients = liste;
+            (clientId, nouveauClient, erreur) = (id!.Id, null, erreurListe);
+            SuivreEcheance();
+        }
+        finally { creationEnCours = false; }
     }
 
     private Task ChercherVentesAsync() => ChercherVentesAsync(Origine?.PatientId);
@@ -364,27 +372,31 @@
 
     private async Task ValiderAsync()
     {
+        if (enCours) return;
         (enCours, erreur) = (true, null);
-        var demande = new DemandeFactureDto(destinataire, patient?.Id ?? Origine?.PatientId, clientId > 0 ? clientId : null, organismeId > 0 ? organismeId : null,
-            dateFacture, ventes.Count > 0 ? du : null, ventes.Count > 0 ? au : null, ventes.ToList(),
-            libres.Select(l => new LigneLibreDto(l.Designation, l.Quantite, l.Prix, l.Tva)).ToList(), commentaire, motif, dateEcheance);
         (long Id, string Numero)? resultat = null;
-        switch (Mode)
+        try
         {
-            case "correction":
-                erreur = await Api.CorrigerFactureAsync(Origine!.Resume.Id, demande);
-                if (erreur is null) resultat = (Origine.Resume.Id, Origine.Resume.Numero);
-                break;
-            case "remplacement":
-                var (r, e1) = await Api.RemplacerFactureAsync(Origine!.Resume.Id, demande);
-                (erreur, resultat) = (e1, r is null ? null : (r.Id, r.Numero));
-                break;
-            default:
-                var (n, e2) = await Api.EmettreFactureAsync(demande);
-                (erreur, resultat) = (e2, n is null ? null : (n.Id, n.Numero));
-                break;
+            var demande = new DemandeFactureDto(destinataire, patient?.Id ?? Origine?.PatientId, clientId > 0 ? clientId : null, organismeId > 0 ? organismeId : null,
+                dateFacture, ventes.Count > 0 ? du : null, ventes.Count > 0 ? au : null, ventes.ToList(),
+                libres.Select(l => new LigneLibreDto(l.Designation, l.Quantite, l.Prix, l.Tva)).ToList(), commentaire, motif, dateEcheance);
+            switch (Mode)
+            {
+                case "correction":
+                    erreur = await Api.CorrigerFactureAsync(Origine!.Resume.Id, demande);
+                    if (erreur is null) resultat = (Origine.Resume.Id, Origine.Resume.Numero);
+                    break;
+                case "remplacement":
+                    var (r, e1) = await Api.RemplacerFactureAsync(Origine!.Resume.Id, demande);
+                    (erreur, resultat) = (e1, r is null ? null : (r.Id, r.Numero));
+                    break;
+                default:
+                    var (n, e2) = await Api.EmettreFactureAsync(demande);
+                    (erreur, resultat) = (e2, n is null ? null : (n.Id, n.Numero));
+                    break;
+            }
         }
-        enCours = false;
+        finally { enCours = false; }
         if (resultat is { } ok) await OnTermine.InvokeAsync(ok);
     }
 }

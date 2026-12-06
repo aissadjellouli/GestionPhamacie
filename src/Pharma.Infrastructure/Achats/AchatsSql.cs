@@ -662,6 +662,19 @@ public sealed class AchatsSql(NpgsqlDataSource db) : IAchats
             (id, numero) = (r.GetInt64(0), r.GetString(1));
         }
 
+        // Produits puis lots rendus verrouillés (id croissant), même ordre que la vente : pas d'interblocage avec un poste qui vend (revue du 2026-12-05)
+        var lotsRendus = n.Lignes.Select(l => l.Item1.LotId).Distinct().Order().ToArray();
+        await using (var verrou = new NpgsqlCommand("SELECT p.id FROM produit p WHERE p.id IN (SELECT produit_id FROM lot WHERE id = ANY($1)) ORDER BY p.id FOR UPDATE OF p", cnx, tx))
+        {
+            verrou.Parameters.AddWithValue(lotsRendus);
+            await verrou.ExecuteNonQueryAsync(ct);
+        }
+        await using (var verrou = new NpgsqlCommand("SELECT id FROM lot WHERE id = ANY($1) ORDER BY id FOR UPDATE", cnx, tx))
+        {
+            verrou.Parameters.AddWithValue(lotsRendus);
+            await verrou.ExecuteNonQueryAsync(ct);
+        }
+
         foreach (var (lot, quantite, boiteIds) in n.Lignes)
         {
             await Executer(cnx, tx, "INSERT INTO ligne_retour_fournisseur (retour_id, lot_id, quantite) VALUES ($1, $2, $3)",

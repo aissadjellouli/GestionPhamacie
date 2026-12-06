@@ -82,7 +82,7 @@
             @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
             else if (Session.MotifDeconnexion is { } motif) { <div class="info-bandeau" role="status">@motif</div> }
             <button class="btn btn-principal" type="submit" disabled="@enCours">Reprendre la caisse</button>
-            <p class="sous-titre" style="margin: 0; font-size: 13px">Avec le code, seuls les écrans du comptoir sont accessibles (caisse, stock, crédit).</p>
+            <p class="sous-titre sous-titre-petit">Avec le code, seuls les écrans du comptoir sont accessibles (caisse, stock, crédit).</p>
         </form>
     }
     else
@@ -115,7 +115,7 @@
 
     @if (!superAdmin)
     {
-        <button type="button" class="lien-bouton" style="align-self: center; font-size: 13px" @onclick="() => BasculerSuperAdmin(true)">Connexion super admin</button>
+        <button type="button" class="lien-bouton lien-centre" @onclick="() => BasculerSuperAdmin(true)">Connexion super admin</button>
     }
     }
 </div>

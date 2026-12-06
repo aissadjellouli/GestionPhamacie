@@ -1,5 +1,6 @@
 using Pharma.Application.Caisse;
 using Pharma.Application.Chifa;
+using Pharma.Application.Commun;
 using Pharma.Domain.Commun;
 using Pharma.Domain.Securite;
 using Pharma.Domain.Ventes;
@@ -76,14 +77,51 @@ public class FusionFactureChifaTests
         Assert.Equal("valeur_retenue", ex.Champ);
     }
 
+    [Theory]
+    [InlineData(null, "a_trancher")]
+    [InlineData("", "a_trancher")]
+    [InlineData("n'importe quoi", "a_trancher")]
+    [InlineData("tranches", "tranches")]
+    [InlineData("tous", "tous")]
+    public void Etat_inconnu_ramene_aux_conflits_a_trancher(string? etat, string attendu) =>
+        Assert.Equal(attendu, new FiltreConflitsFacture(etat).EtatNormalise);
+
+    [Fact]
+    public void Periode_inversee_remise_dans_l_ordre_et_texte_vide_ignore()
+    {
+        var f = FiltreConflitsFacture.Lire("tous", new DateOnly(2026, 12, 5), new DateOnly(2026, 11, 1), "   ");
+        Assert.Equal((new DateOnly(2026, 11, 1), new DateOnly(2026, 12, 5)), (f.Du, f.Au));
+        Assert.Null(f.RechercheNormalisee);
+        Assert.Equal("0693", FiltreConflitsFacture.Lire(null, null, null, " 0693 ").RechercheNormalisee);
+    }
+
+    [Fact]
+    public async Task Lister_transmet_filtre_et_page_et_exige_le_droit()
+    {
+        var depot = new FauxConflits();
+        var filtre = new FiltreConflitsFacture("tous", null, null, "T-7");
+        var page = await new ConflitsFactureChifa(depot, new DroitsFactices(Permissions.AdminParametres), new JournalEspion())
+            .ListerAsync(filtre, new DemandePage(2, 20), 1);
+        Assert.Equal(filtre, depot.FiltreRecu);
+        Assert.Equal(new DemandePage(2, 20), depot.PageRecue);
+        Assert.Equal(1, page.Total);
+        await Assert.ThrowsAnyAsync<Exception>(() => new ConflitsFactureChifa(depot, new DroitsFactices(), new JournalEspion())
+            .ListerAsync(new FiltreConflitsFacture(), new DemandePage(), 1));
+    }
+
     private sealed class FauxConflits : IConflitsFactureChifa
     {
         public (long, string)? Ecrit;
         public IssueTrancheFacture Issue = IssueTrancheFacture.Ecrit;
         private readonly ConflitFactureChifa conflit = new(7, "T-000007", new DateTime(2026, 11, 15), "06931126", "06931127", null);
 
-        public Task<IReadOnlyList<ConflitFactureChifa>> ListerAsync(bool aTrancher, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<ConflitFactureChifa>>([conflit]);
+        public FiltreConflitsFacture? FiltreRecu;
+        public DemandePage? PageRecue;
+        public Task<Page<ConflitFactureChifa>> ListerAsync(FiltreConflitsFacture filtre, DemandePage page, CancellationToken ct = default)
+        {
+            (FiltreRecu, PageRecue) = (filtre, page);
+            return Task.FromResult(new Page<ConflitFactureChifa>([conflit], 1, page.Page, page.Taille));
+        }
         public Task<ConflitFactureChifa?> LireAsync(long venteId, CancellationToken ct = default) =>
             Task.FromResult(venteId == conflit.VenteId ? conflit : null);
         public Task<IssueTrancheFacture> TrancherAsync(long venteId, string valeurRetenue, long utilisateurId, CancellationToken ct = default)

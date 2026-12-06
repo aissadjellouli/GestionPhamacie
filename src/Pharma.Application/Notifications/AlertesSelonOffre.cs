@@ -27,6 +27,9 @@ public sealed class AlertesTitulaireSelonOffre(IAlertesTitulaire alertes, IPacks
     public Task AnnulationsAsync(string poste, int annulations, int seuil, CancellationToken ct = default) =>
         SiAsync(PacksOffre.Pilotage, () => alertes.AnnulationsAsync(poste, annulations, seuil, ct), ct);
 
+    public Task RefusQaribAsync(string employe, int refus, int seuil, string periode, CancellationToken ct = default) =>
+        SiAsync(PacksOffre.Pilotage, () => alertes.RefusQaribAsync(employe, refus, seuil, periode, ct), ct);
+
     public Task LotDelaisseAsync(string message, bool urgent, CancellationToken ct = default) =>
         SiAsync(PacksOffre.ControleFraude, () => alertes.LotDelaisseAsync(message, urgent, ct), ct);
 

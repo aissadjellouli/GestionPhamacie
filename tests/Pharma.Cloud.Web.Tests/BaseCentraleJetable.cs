@@ -75,7 +75,7 @@ internal sealed class BaseCentraleJetable : IDisposable
         var base_ = new BaseCentraleJetable(administration, nom, new NpgsqlConnectionStringBuilder(modele.ConnectionString) { Database = nom }.ConnectionString);
         try
         {
-            foreach (var script in Directory.GetFiles(Path.Combine(racine, "database", "migration", "cloud"), "0*.sql").Order(StringComparer.Ordinal))
+            foreach (var script in Directory.GetFiles(Path.Combine(racine, "database", "migration", "cloud"), "???_*.sql").Order(StringComparer.Ordinal))
                 Psql(psql, modele, nom, script);
         }
         catch

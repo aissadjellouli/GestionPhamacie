@@ -22,6 +22,7 @@
     <!-- Outil des scripts livrés en officine (décision du 2026-11-29) : analyse des paramètres, refus, appels externes simulés, droits des dossiers -->
     <ProjectReference Include="..\..\src\Pharma.Outils\Pharma.Outils.csproj" />
     <!-- Saisie de la remise au poste (fichiers sans dépendance à l'interface), testée sans référencer le projet du poste -->
+    <Compile Include="..\..\src\Pharma.Desktop\Services\DelaiAnnulable.cs" Link="Poste\DelaiAnnulable.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\SaisieRemise.cs" Link="Poste\SaisieRemise.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\CodeComptoirSaisie.cs" Link="Poste\CodeComptoirSaisie.cs" />
     <!-- Fichier des tâches laissées du poste (chiffré DPAPI utilisateur) : écriture, relecture, purge, fichier abîmé -->

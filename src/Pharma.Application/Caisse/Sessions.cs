@@ -13,7 +13,8 @@ public sealed record ParametresCaisse(bool ComptageAveugle, decimal FondCaisseDe
     int DelaiVoletChifaJours = RapprocherVoletChifa.DelaiParDefaut, int JoursAlerteFinDroit = 30,
     int DelaiDepotChifaJours = Pharma.Domain.Ventes.RegleBordereau.DelaiDepotParDefaut,
     int DelaiPaiementBordereauJours = Pharma.Domain.Ventes.RegleBordereau.DelaiPaiementParDefaut,
-    bool ExigerProduitsRepriseHistorique = true, decimal FaeChifa = Pharma.Domain.Ventes.RegleFaeChifa.ParDefaut);
+    bool ExigerProduitsRepriseHistorique = true, decimal FaeChifa = Pharma.Domain.Ventes.RegleFaeChifa.ParDefaut,
+    int SeuilRefusQaribJour = 2, int SeuilRefusQaribSemaine = 5);   // script 216 : alerte au-delà de ces refus Qarib par employé (0 : pas d'alerte)
 
 /// <summary>Données d'une session pour l'écran et le rapport.</summary>
 public sealed record DetailSession(
@@ -230,6 +231,8 @@ public sealed class ModifierParametresCaisse(ISessionsCaisse sessions, IJournal 
     {
         if (p.FondCaisseDefaut < 0 || p.SeuilEcart < 0)
             throw new RegleMetierException("Le fond de caisse et le seuil d’écart ne peuvent pas être négatifs.", "fond_caisse");
+        if (p.SeuilRefusQaribJour is < 0 or > 50 || p.SeuilRefusQaribSemaine is < 0 or > 200)
+            throw new RegleMetierException("Les seuils de refus Tracodex Qarib vont de 0 (pas d’alerte) à 50 par jour et 200 par semaine.", "seuil_refus_qarib_jour");
         if (p.SeuilAnnulations is < 0 or > 100)
             throw new RegleMetierException("Le seuil d’annulations doit être compris entre 0 (pas d’alerte) et 100.", "seuil_annulations");
         if (p.PlafondCreditDefaut < 0)

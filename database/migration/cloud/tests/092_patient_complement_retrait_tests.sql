@@ -269,7 +269,7 @@ BEGIN
     ASSERT (SELECT statut FROM cloud_poste_patient_retrait_consommer(ca, r1, 'ticket-x', 7)) = 'expiree', 'encaissement d''une réservation échue refusé';
     PERFORM pg_temp.moi(NULL);
     ASSERT pg_temp.minuteurs('reservations_echues') >= 1 AND pg_temp.etat(d) = 'expire', 'minuteur : réservation expirée, dossier expiré';
-    ASSERT (SELECT motif_fin = 'expire' FROM patient_dossier WHERE id = d), 'motif de fin : expire';
+    ASSERT (SELECT motif_fin IN ('expire', 'non_retiree') FROM patient_dossier WHERE id = d), 'motif de fin : expire (non_retiree depuis le 096)';
     ASSERT (SELECT count(*) FROM patient_enveloppe WHERE dossier_id = d AND contenu IS NOT NULL) = 0, 'photos effacées à l''expiration';
     -- Annulation de la réservation par le patient : le code ne marche plus
     d := pg_temp.dossier('psAnnule001', NULL, '[{"libelle":"Médicament A","quantite":1,"produit_id":200,"disponible":true,"prix":50}]');

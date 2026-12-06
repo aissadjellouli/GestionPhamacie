@@ -1,0 +1,84 @@
+@inject ApiClient Api
+@inject HistoriqueNavigation Historique
+
+@* Tracodex Qarib (script 216, « go C » du 2026-12-05) : suivi des ordonnances déclinées à la réception, par employé (aujourd'hui, 7 jours, 30 jours)
+   et par motif, avec les derniers refus (tableau paginé). Les seuils d'alerte se règlent dans Administration › Caisse. *@
+@if (erreur is not null) { <div class="erreur" role="alert">@erreur <button type="button" class="lien-bouton" @onclick="() => ChargerAsync(numero, taille)">Réessayer</button></div> }
+@if (donnees is null && erreur is null) { <Chargement Texte="Lecture des refus…" /> }
+else if (donnees is not null)
+{
+    <p class="detail qarib-refus-seuils" data-champ="seuils_refus">Alerte au titulaire au-delà de
+        @(donnees.SeuilJour > 0 ? $"{donnees.SeuilJour} refus par jour" : "— (pas d’alerte par jour)") et de
+        @(donnees.SeuilSemaine > 0 ? $"{donnees.SeuilSemaine} refus sur 7 jours" : "— (pas d’alerte par semaine)") par employé.</p>
+    @if (donnees.Suivi.Count == 0)
+    {
+        <p class="detail" role="status" data-champ="refus_vide">Aucune ordonnance déclinée sur les 30 derniers jours.</p>
+    }
+    else
+    {
+        <div class="tableau-cadre" data-hauteur-min="90">
+            <table class="tableau qarib-refus-tableau">
+                <caption class="visuellement-cache">Refus par employé</caption>
+                <thead><tr><th scope="col">Employé</th><th scope="col">Aujourd’hui</th><th scope="col">7 jours</th><th scope="col">30 jours</th><th scope="col">Raisons (30 jours)</th></tr></thead>
+                <tbody>
+                    @foreach (var s in donnees.Suivi)
+                    {
+                        <tr @key="s.UtilisateurId">
+                            <td><strong>@s.Employe</strong></td>
+                            <td><span class="pastille @(Depasse(s.Jour, donnees.SeuilJour) ? "attention" : "info")">@s.Jour</span></td>
+                            <td><span class="pastille @(Depasse(s.Semaine, donnees.SeuilSemaine) ? "attention" : "info")">@s.Semaine</span></td>
+                            <td>@s.Mois</td>
+                            <td class="detail">@string.Join(" · ", s.ParMotif.OrderByDescending(m => m.Value).Select(m => $"{Libelle(m.Key)} : {m.Value}"))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <h2 class="titre-section">Derniers refus</h2>
+        <div class="tableau-cadre" data-hauteur-min="120">
+            <table class="tableau qarib-refus-tableau">
+                <caption class="visuellement-cache">Derniers refus</caption>
+                <thead><tr><th scope="col">Date</th><th scope="col">Employé</th><th scope="col">Poste</th><th scope="col">N°</th><th scope="col">Raison</th></tr></thead>
+                <tbody>
+                    @foreach (var r in donnees.Derniers)
+                    {
+                        <tr @key="r.Id">
+                            <td>@r.RefuseLe.ToLocalTime().ToString("dd/MM HH:mm")</td>
+                            <td>@r.Employe</td>
+                            <td>@(r.Poste ?? "—")</td>
+                            <td class="qarib-numero">@RegleQaribPoste.NumeroCourt(r.DossierId)</td>
+                            <td>@Libelle(r.Motif)@if (r.Commentaire is { Length: > 0 } c) { <span class="detail"> · @c</span> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <Pagination Total="donnees.Total" Numero="donnees.Numero" Taille="donnees.Taille" Libelle="Pages des refus" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+    }
+}
+
+@code {
+    private RefusQaribPageDto? donnees;
+    private string? erreur;
+    private int numero = 1, taille = Pagination.TailleParDefaut;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // « ← Retour » : la page et la taille du tableau des refus sont retrouvées (règle des tableaux paginés)
+        Historique.Suivre("qarib/refus", e => { e.Mettre("page", numero); e.Mettre("taille", taille); });
+        if (Historique.Restaurer("qarib/refus") is { } h) (numero, taille) = (h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        await ChargerAsync(numero, taille);
+    }
+
+    private async Task ChargerAsync(int n, int t)
+    {
+        (numero, taille) = (n, t);
+        var (d, e) = await Api.RefusQaribAsync(n, t);
+        erreur = e;
+        if (d is not null) donnees = d;
+    }
+
+    private static bool Depasse(int nombre, int seuil) => seuil > 0 && nombre > seuil;
+
+    private static string Libelle(string code) => FenetreDeclinerQarib.Motifs.FirstOrDefault(m => m.Code == code).Libelle ?? code;
+}

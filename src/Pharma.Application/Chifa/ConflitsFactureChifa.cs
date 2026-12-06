@@ -18,10 +18,29 @@ public sealed record ConflitFactureChifa(long VenteId, string NumeroVente, DateT
 /// <summary>Résultat de l'écriture d'une valeur tranchée.</summary>
 public enum IssueTrancheFacture { Ecrit, Introuvable, DejaTranche, NumeroDejaPris }
 
+/// <summary>
+/// Filtres de la liste des conflits (appliqués par le serveur) : état (a_trancher par défaut, tranches, tous), période sur la date de la
+/// vente (bornes comprises) et texte cherché dans le n° de vente et les deux n° de facture.
+/// </summary>
+public sealed record FiltreConflitsFacture(string? Etat = null, DateOnly? Du = null, DateOnly? Au = null, string? Recherche = null)
+{
+    public const string ATrancher = "a_trancher", Tranches = "tranches", Tous = "tous";
+
+    /// <summary>État reconnu ; toute autre valeur (ou vide) : conflits à trancher.</summary>
+    public string EtatNormalise => Etat is Tranches or Tous ? Etat : ATrancher;
+
+    /// <summary>Texte cherché, espaces retirés ; null si vide.</summary>
+    public string? RechercheNormalisee => string.IsNullOrWhiteSpace(Recherche) ? null : Recherche.Trim();
+
+    /// <summary>Filtre à partir des paramètres de la route : période inversée remise dans l'ordre.</summary>
+    public static FiltreConflitsFacture Lire(string? etat, DateOnly? du, DateOnly? au, string? recherche) =>
+        du is { } d && au is { } a && a < d ? new(etat, a, d, recherche) : new(etat, du, au, recherche);
+}
+
 public interface IConflitsFactureChifa
 {
-    /// <summary>Conflits du script 101 (aTrancher : seulement ceux encore à trancher), du plus ancien au plus récent.</summary>
-    Task<IReadOnlyList<ConflitFactureChifa>> ListerAsync(bool aTrancher, CancellationToken ct = default);
+    /// <summary>Conflits du script 101 filtrés et paginés, du plus ancien au plus récent.</summary>
+    Task<Page<ConflitFactureChifa>> ListerAsync(FiltreConflitsFacture filtre, DemandePage page, CancellationToken ct = default);
     Task<ConflitFactureChifa?> LireAsync(long venteId, CancellationToken ct = default);
     /// <summary>Écrit la valeur retenue dans vente.chifa_facture et marque le conflit tranché, en une transaction.</summary>
     Task<IssueTrancheFacture> TrancherAsync(long venteId, string valeurRetenue, long utilisateurId, CancellationToken ct = default);
@@ -49,10 +68,10 @@ public sealed class ConflitsFactureChifa(IConflitsFactureChifa conflits, IPermis
 {
     public const string ActionTrancher = "facture_chifa_conflit_tranche";
 
-    public async Task<IReadOnlyList<ConflitFactureChifa>> ListerAsync(bool aTrancher, long utilisateurId, CancellationToken ct = default)
+    public async Task<Page<ConflitFactureChifa>> ListerAsync(FiltreConflitsFacture filtre, DemandePage page, long utilisateurId, CancellationToken ct = default)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.AdminParametres, "consulter les conflits de n° de facture Chifa", ct);
-        return await conflits.ListerAsync(aTrancher, ct);
+        return await conflits.ListerAsync(filtre, page, ct);
     }
 
     /// <summary>Faux si la vente n'a pas de conflit (404).</summary>

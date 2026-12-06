@@ -32,13 +32,13 @@ public sealed class EnvoiNotifications(IServiceProvider services, ILogger<EnvoiN
                 // (alertes de sécurité comprises)
                 if (await scope.ServiceProvider.GetRequiredService<Pharma.Application.Offre.IPacksOffre>()
                         .InclusAsync(Pharma.Application.Offre.PacksOffre.Pilotage, stoppingToken)
-                    && await scope.ServiceProvider.GetRequiredService<EnvoyerRapportQuotidien>().ExecuterAsync(DateTime.Now, stoppingToken))
+                    && await scope.ServiceProvider.GetRequiredService<EnvoyerRapportQuotidien>().ExecuterAsync(scope.ServiceProvider.GetRequiredService<Pharma.Application.Commun.IHorloge>().MaintenantLocal, stoppingToken))
                     logger.LogInformation("Rapport quotidien mis en file");
                 // Rappels de fin d'offre (90, 60, 30, 15, 7, 1 jours, délai de grâce ; une fois chacun) : une vérification par jour,
                 // jamais bloquant pour la file ; refaite au jour suivant ou au redémarrage de l'API
                 try
                 {
-                    var jour = DateOnly.FromDateTime(DateTime.Now);
+                    var jour = scope.ServiceProvider.GetRequiredService<Pharma.Application.Commun.IHorloge>().Aujourdhui;
                     if (rappelsOffreVerifiesLe != jour)
                     {
                         if (await scope.ServiceProvider.GetRequiredService<Pharma.Application.Offre.RappelsOffre>().ExecuterAsync(stoppingToken) is { } rappel)
@@ -73,7 +73,7 @@ public sealed class SauvegardesAutomatiques(IServiceProvider services, ILogger<S
             try
             {
                 using var scope = services.CreateScope();
-                if (await scope.ServiceProvider.GetRequiredService<SauvegardeAutomatique>().ExecuterAsync(DateTime.Now, stoppingToken) is { } r)
+                if (await scope.ServiceProvider.GetRequiredService<SauvegardeAutomatique>().ExecuterAsync(scope.ServiceProvider.GetRequiredService<Pharma.Application.Commun.IHorloge>().MaintenantLocal, stoppingToken) is { } r)
                     logger.Log(r.Statut == "reussie" ? LogLevel.Information : LogLevel.Error, "Sauvegarde automatique : {Statut} · {Message}", r.Statut, r.Message);
                 // Copie de secours trop ancienne : titulaire prévenu (une alerte par période réglée)
                 if (await scope.ServiceProvider.GetRequiredService<SurveillerCopieSecours>().ExecuterAsync(stoppingToken))

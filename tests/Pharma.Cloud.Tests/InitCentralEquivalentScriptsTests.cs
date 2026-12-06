@@ -73,7 +73,7 @@ public class InitCentralEquivalentScriptsTests
     public void L_init_du_central_annonce_le_dernier_script()
     {
         var cloud = Path.Combine(Depot.Racine(), "database", "migration", "cloud");
-        var dernier = Directory.GetFiles(cloud, "0*.sql").Select(Path.GetFileName).Order(StringComparer.Ordinal).Last()![..3];
+        var dernier = Directory.GetFiles(cloud, "???_*.sql").Select(Path.GetFileName).Order(StringComparer.Ordinal).Last()![..3];
         var entete = File.ReadLines(Path.Combine(Depot.Racine(), "database", "init", "cloud", "02_schema_central.sql")).Take(20);
         Assert.Contains(entete, l => l.Contains($"001 à {dernier}"));
     }

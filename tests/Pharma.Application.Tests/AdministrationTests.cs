@@ -66,6 +66,41 @@ public class AdministrationTests
     private static ReglagesSeuils Reglages(int orange, int rouge, params SeuilGrossiste[] grossistes) =>
         new(new ParametresAlerte(orange, rouge, 365, 2, 7, 30, 90), grossistes, []);
 
+    private static List<UtilisateurAdmin> Employes() =>
+    [
+        new(1, "Dr Amina Titulaire", "amina.t", 1, "Pharmacien titulaire", true, true, null),
+        new(2, "Élodie Vendeuse", "elodie", 3, "Vendeur", false, true, null, Telephone: "0550 11 22 33"),
+        new(3, "Karim Vendeur", "karim", 3, "Vendeur", false, false, null, Email: "karim@exemple.dz"),
+        new(4, "Sofia Préparatrice", "sofia", 2, "Préparateur", false, true, null)
+    ];
+
+    [Fact]
+    public void Utilisateurs_filtres_par_texte_sans_accents_role_et_etat()
+    {
+        var liste = Employes();
+        Assert.Equal([2L], ListerUtilisateurs.Filtrer(liste, "elodie", null, null).Select(u => u.Id));      // accent et majuscule ignorés
+        Assert.Equal([2L], ListerUtilisateurs.Filtrer(liste, "0550", null, null).Select(u => u.Id));         // téléphone
+        Assert.Equal([3L], ListerUtilisateurs.Filtrer(liste, "exemple.dz", null, null).Select(u => u.Id));   // e-mail
+        Assert.Equal([2L, 3L], ListerUtilisateurs.Filtrer(liste, null, 3, null).Select(u => u.Id));           // rôle
+        Assert.Equal([3L], ListerUtilisateurs.Filtrer(liste, null, null, "inactif").Select(u => u.Id));
+        Assert.Equal([1L, 2L, 4L], ListerUtilisateurs.Filtrer(liste, null, null, "actif").Select(u => u.Id));
+        Assert.Equal([2L], ListerUtilisateurs.Filtrer(liste, "vend", 3, "actif").Select(u => u.Id));         // filtres cumulés
+        Assert.Equal(4, ListerUtilisateurs.Filtrer(liste, "  ", null, "n'importe quoi").Count);               // vide ou inconnu : tout
+    }
+
+    [Fact]
+    public async Task Utilisateurs_pagines_par_le_serveur_total_sur_toutes_les_pages()
+    {
+        var depot = new UtilisateursEnMemoire();
+        var p1 = await new ListerUtilisateurs(depot).PageAsync(null, null, null, new DemandePage(1, 5));
+        Assert.Equal((2, 2, 1, 5), (p1.Lignes.Count, p1.Total, p1.Numero, p1.Taille));
+        // page au-delà de la fin : ramenée à la dernière, jamais vide
+        var p9 = await new ListerUtilisateurs(depot).PageAsync("vendeur", null, null, new DemandePage(9, 5));
+        Assert.Equal((1, 1, 1), (p9.Lignes.Count, p9.Total, p9.Numero));
+        // la taille demandée est plafonnée comme ailleurs
+        Assert.Equal(DemandePage.TailleMax, DemandePage.Lire(1, 100000).Taille);
+    }
+
     [Fact]
     public async Task Seuils_enregistres_alertes_recalculees_et_journal()
     {

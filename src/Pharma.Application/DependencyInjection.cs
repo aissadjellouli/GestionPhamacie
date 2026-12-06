@@ -88,6 +88,7 @@ public static class DependencyInjection
         services.AddScoped<Administration.ConsulterCompteursBarre>();
         services.AddScoped<Administration.EnregistrerSeuils>();
         services.AddScoped<Administration.ObtenirDroits>();
+        services.AddScoped<Administration.ListerUtilisateurs>();
         services.AddScoped<Administration.CreerUtilisateur>();
         services.AddScoped<Administration.ModifierUtilisateur>();
         services.AddScoped<Administration.EnregistrerDroits>();
@@ -425,7 +426,12 @@ public static class DependencyInjection
         services.AddScoped<Patients.Qarib.ListerReservationsQarib>();
         services.AddScoped<Patients.Qarib.AnnulerReservationQarib>();
         services.AddScoped<Patients.Qarib.EntretenirQarib>();
+        services.AddScoped<Patients.Qarib.ObtenirStatistiquesQarib>();   // statistiques Qarib du poste (journal du script 217)
+        services.AddScoped<Patients.Qarib.ListerDetailStatistiquesQarib>();
+        services.AddScoped<Patients.Qarib.PurgerStatistiquesQarib>();
         services.AddScoped<Patients.Qarib.SynchroniserStockReserveQarib>();   // script 215 : stock mis de côté suivi à la relève
+        services.AddScoped<Patients.Qarib.DeclinerDemandeQarib>();   // script 216 : refus à la réception
+        services.AddScoped<Patients.Qarib.SuivreRefusQarib>();
         // Synchronisation, lot S6 : chargement complet (activation, demande, réactivation, lots manquants)
         services.AddSingleton<Synchronisation.SuiviChargementSync>();
         services.AddScoped<Synchronisation.ChargementCompletSync>();

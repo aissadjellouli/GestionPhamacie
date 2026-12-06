@@ -57,7 +57,8 @@ public interface IQaribDepot
     /// <summary>Jugement conforme : état « jugee_conforme » (la photo reste jusqu'à l'échéance). Journal dans la même transaction.</summary>
     Task<bool> MarquerConformeAsync(string dossierId, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default);
     /// <summary>Jugement non conforme : photo effacée, jugement et motif gardés. Journal dans la même transaction.</summary>
-    Task<bool> RefuserAsync(string dossierId, long utilisateurId, string motif, JournalDansTransaction journal, CancellationToken ct = default);
+    /// <param name="parSignalement">Vrai pour un signalement (statistiques : événement « signalee » seul) ; faux pour un refus de jugement (« non_conforme » avec son motif).</param>
+    Task<bool> RefuserAsync(string dossierId, long utilisateurId, string motif, JournalDansTransaction journal, CancellationToken ct = default, bool parSignalement = false);
     Task<bool> EffacerAsync(string dossierId, CancellationToken ct = default);
     Task<int> PurgerAsync(DateTime maintenantUtc, CancellationToken ct = default);
 }

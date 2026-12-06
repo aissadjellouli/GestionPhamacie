@@ -476,6 +476,18 @@ async function vueTexte(cle, sections) {
     h('div', { class: 'panneau texte' }, sections.map((x) => [h('h2', null, t(`${cle}.${typeof x === 'string' ? x : x.cle}_t`)), corps(x)])));
 }
 
+/** Routes de l'envoi d'ordonnance quand le service patient est fermé ou injoignable : message explicite, jamais « page inexistante ». */
+const ROUTES_PATIENT = ['/compte', '/ordonnance', '/suivi', '/simulation'];
+function estRoutePatientConnue(chemin) { return ROUTES_PATIENT.includes(chemin) || chemin.startsWith('/suivi/'); }
+function vuePatientIndisponible() {
+  monter(t('patient.indisponible_t'),
+    h('h1', null, t('patient.indisponible_t')),
+    h('p', { class: 'bandeau-erreur', role: 'alert' }, t('patient.indisponible')),
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'btn btn-principal', onclick: async () => { patientOuvert = await serviceOuvert(); router(); } }, t('reessayer')),
+      h('a', { class: 'btn', href: '#/' }, t('patient.indisponible_accueil'))));
+}
+
 function vueIntrouvable() {
   monter('', h('h1', null, t('accueil.titre')), blocErreur(new ErreurApi('introuvable', 404)));
 }
@@ -544,6 +556,7 @@ async function router() {
   else if (chemin === '/apropos') vueApropos();
   else if (chemin === '/mentions') vueTexte('mentions', SECTIONS_MENTIONS);
   else if (chemin === '/confidentialite') vueTexte('confidentialite', sectionsConfidentialite());
+  else if (!patientOuvert && estRoutePatientConnue(chemin)) vuePatientIndisponible();
   else if (!(patientOuvert && await vuePatient(chemin))) vueIntrouvable();
   if (!premierAffichage) principal.querySelector('h1')?.focus({ preventScroll: true });   // lecteur d'écran : on annonce la nouvelle vue ; pas au premier affichage
   premierAffichage = false;

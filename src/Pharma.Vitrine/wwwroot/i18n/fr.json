@@ -404,5 +404,8 @@
   "pat.msg.rappel_non_retiree": "Rappel à l'ordre : encore {restants} réservation non retirée et vos réservations seront suspendues. Retirez ce que vous réservez, ou annulez-le.",
   "pat.msg.reservations_suspendues": "Vos réservations sont suspendues jusqu'au {date} : trop de réservations non retirées. Votre compte reste ouvert et vous pouvez toujours vous rendre à la pharmacie.",
   "pat.compte.reservations_suspendues": "Vos réservations sont suspendues jusqu'au {date} : trop de réservations non retirées. Votre compte reste ouvert ; vous ne pouvez pas envoyer d'ordonnance pour réservation pendant ce temps, mais vous pouvez vous rendre à la pharmacie.",
-  "pat.err.reservations_suspendues": "Vos réservations sont suspendues jusqu'au {date} : vous ne pouvez pas envoyer d'ordonnance pour réservation. Votre compte reste ouvert."
+  "pat.err.reservations_suspendues": "Vos réservations sont suspendues jusqu'au {date} : vous ne pouvez pas envoyer d'ordonnance pour réservation. Votre compte reste ouvert.",
+  "patient.indisponible_t": "Envoi d'ordonnance indisponible",
+  "patient.indisponible": "L'envoi d'ordonnances et le suivi de vos demandes ne sont pas disponibles pour le moment (service fermé ou en maintenance). Vos demandes déjà envoyées sont conservées. Réessayez plus tard ; vous pouvez toujours chercher une pharmacie et voir les gardes.",
+  "patient.indisponible_accueil": "Chercher une pharmacie"
 }

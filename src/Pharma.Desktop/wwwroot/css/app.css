@@ -526,6 +526,17 @@ select, .panneau input[type="date"] { height: 44px; padding: 0 10px; border-radi
 .pagination-taille { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
 /* Barre de filtres au-dessus d'un tableau paginé */
 .filtres-liste { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+/* Largeurs des champs d'une barre de filtres (à la place d'un style en ligne) */
+.filtres-liste .filtre-large { flex: 1 1 260px; }
+.filtres-liste .filtre-moyen { flex: 0 0 200px; }
+.filtres-liste .filtre-date { flex: 0 0 170px; }
+/* Administration › Utilisateurs et droits (liste des employés, matrice des droits) : sans style en ligne */
+.tableau.tableau-utilisateurs { min-width: 760px; }
+.tableau.matrice { min-width: 720px; }
+.matrice th.colonne-role, .matrice td.cellule-droit { text-align: center; }
+.matrice th[scope="row"].libelle-droit { font-weight: 400; }
+.lien-bouton.decale { margin-left: 8px; }
+.entete-panneau { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 /* Listes déroulantes et calendriers, partout (2026-11-30, décision du titulaire) : même rendu que les propositions pendant la frappe
    (.suggestions). Liste ouverte stylée par le moteur (appearance: base-select : WebView2 du poste, Edge et Chrome récents) : fond du
    thème, bordure et coins arrondis, ligne survolée ou choisie sur --accent-clair, choisie en gras avec liseré ; jamais blanc sur blanc.
@@ -1930,3 +1941,35 @@ a.btn[href^="patients/qarib"] { text-decoration: none; }
 .avis-qarib.reduit.proche { background: var(--rendu-fond); color: var(--rendu-texte); box-shadow: 0 0 0 2px var(--rendu-trait); }
 /* Jugement Qarib (script 215) : la pastille du stock libre passe à la ligne au lieu d'élargir le tableau */
 .qarib-lignes [data-champ="stock_libre"] { white-space: normal; display: inline-block; max-width: 100%; }
+/* Décliner une ordonnance Qarib à la réception (script 216) */
+.fenetre-decliner-qarib { width: min(560px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; }
+.fenetre-decliner-qarib fieldset { border: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+
+/* Tracodex Qarib : suivi des refus à la réception (QaribRefusSuivi) */
+.qarib-refus-seuils { margin: 0; }
+.tableau.qarib-refus-tableau { min-width: 0; }
+
+/* Remplacement des styles en ligne (charte : aucun font-size, color ni height dans un écran) */
+.etiquette-champ.etiquette-herite { font-size: inherit; color: inherit; }
+.selection.selection-compacte { font-size: 12px; margin-top: 4px; }
+.selection.selection-compacte.selection-compacte-bloc { display: block; }
+.panneau.panneau-facture-chifa { width: min(1040px, 96vw); max-height: 92vh; display: flex; flex-direction: column; gap: 10px; }
+.cadre-defilant.cadre-facture-chifa { flex: 1 1 auto; min-height: 120px; overflow: auto; }
+.panneau.panneau-rapprochement { width: min(1240px, 96vw); max-height: 88vh; display: flex; flex-direction: column; gap: 10px; }
+.rapprochement-colonnes { display: flex; gap: 16px; min-height: 0; flex: 1 1 auto; }
+.rapprochement-candidates { flex: 0 0 300px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 56vh; }
+.tableau-cadre.rapprochement-tableau { max-height: 40vh; overflow-y: auto; }
+.tableau-cadre.cadre-facture-ventes { max-height: 420px; overflow: auto; }
+.cadre-defilant.cadre-contenances { max-height: 320px; }
+.sous-titre.sous-titre-petit { margin: 0; font-size: 13px; }
+.tracabilite-filtres { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 14px; }
+.lien-bouton.lien-centre { align-self: center; font-size: 13px; }
+.total-compte { font-size: 16px; }
+.seuil-jours { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.seuil-jours-saisie { width: 100px; }
+td.mouvement-sortie { white-space: nowrap; color: var(--urgent); }
+td.mouvement-entree { white-space: nowrap; color: var(--accent); }
+td.nombre.ecart-negatif { color: var(--urgent); }
+td.nombre.ecart-positif { color: var(--accent-texte); }
+.icone-sensible { vertical-align: -2px; color: var(--attention); }
+.texte-danger { color: var(--urgent); }

@@ -1,24 +1,46 @@
 using Npgsql;
+using NpgsqlTypes;
 using Pharma.Application.Chifa;
+using Pharma.Application.Commun;
+using Pharma.Infrastructure.Lecture;
 
 namespace Pharma.Infrastructure.Chifa;
 
 /// <summary>Conflits de n° de facture Chifa (table vente_chifa_facture_conflit, script 101) ; seule chifa_facture est écrite.</summary>
 public sealed class ConflitsFactureChifaSql(NpgsqlDataSource db) : IConflitsFactureChifa
 {
-    private const string Requete = """
-        SELECT c.vente_id, v.numero, v.date_vente, c.num_facture_chifa, c.chifa_facture, c.valeur_retenue, c.tranche_le, u.nom_complet
+    private const string Colonnes = "c.vente_id, v.numero, v.date_vente, c.num_facture_chifa, c.chifa_facture, c.valeur_retenue, c.tranche_le, u.nom_complet";
+    private const string Depuis = """
         FROM vente_chifa_facture_conflit c
         JOIN vente v ON v.id = c.vente_id
         LEFT JOIN utilisateur u ON u.id = c.tranche_par
         """;
+    private const string Requete = "SELECT " + Colonnes + "\n" + Depuis;
 
-    public async Task<IReadOnlyList<ConflitFactureChifa>> ListerAsync(bool aTrancher, CancellationToken ct = default)
+    /// <summary>Filtres appliqués par la base ($1 état, $2 et $3 période sur la date de vente, $4 texte) ; total sur la même requête.</summary>
+    public async Task<Page<ConflitFactureChifa>> ListerAsync(FiltreConflitsFacture filtre, DemandePage page, CancellationToken ct = default)
     {
-        await using var cmd = db.CreateCommand(Requete + " WHERE NOT $1 OR c.tranche_le IS NULL ORDER BY c.constate_le, c.vente_id");
-        cmd.Parameters.AddWithValue(aTrancher);
-        return await LireAsync(cmd, ct);
+        await using var cmd = db.CreateCommand($"""
+            SELECT {Colonnes}, {PaginationSql.Total}
+            {Depuis}
+            WHERE ($1 = 'tous' OR ($1 = 'a_trancher' AND c.tranche_le IS NULL) OR ($1 = 'tranches' AND c.tranche_le IS NOT NULL))
+              AND ($2::date IS NULL OR v.date_vente >= $2::date)
+              AND ($3::date IS NULL OR v.date_vente < $3::date + 1)
+              AND ($4::text IS NULL OR v.numero ILIKE '%' || $4 || '%' OR c.num_facture_chifa ILIKE '%' || $4 || '%'
+                   OR c.chifa_facture ILIKE '%' || $4 || '%')
+            ORDER BY c.constate_le, c.vente_id
+            {PaginationSql.Limite(5)}
+            """);
+        cmd.Parameters.AddWithValue(filtre.EtatNormalise);
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)filtre.Du ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Date });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)filtre.Au ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Date });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)EchapperLike(filtre.RechercheNormalisee) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+        PaginationSql.Parametres(cmd, page);
+        return await PaginationSql.LireAsync(cmd, page, 8, Lire, ct);
     }
+
+    /// <summary>Le texte cherché est littéral : % et _ ne jouent pas le rôle de jokers.</summary>
+    private static string? EchapperLike(string? texte) => texte?.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
     public async Task<ConflitFactureChifa?> LireAsync(long venteId, CancellationToken ct = default)
     {
@@ -67,10 +89,11 @@ public sealed class ConflitsFactureChifaSql(NpgsqlDataSource db) : IConflitsFact
     {
         var liste = new List<ConflitFactureChifa>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct))
-            liste.Add(new ConflitFactureChifa(r.GetInt64(0), r.GetString(1), r.GetDateTime(2), r.GetString(3),
-                r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5),
-                r.IsDBNull(6) ? null : r.GetDateTime(6), r.IsDBNull(7) ? null : r.GetString(7)));
+        while (await r.ReadAsync(ct)) liste.Add(Lire(r));
         return liste;
     }
+
+    private static ConflitFactureChifa Lire(NpgsqlDataReader r) => new(r.GetInt64(0), r.GetString(1), r.GetDateTime(2), r.GetString(3),
+        r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5),
+        r.IsDBNull(6) ? null : r.GetDateTime(6), r.IsDBNull(7) ? null : r.GetString(7));
 }

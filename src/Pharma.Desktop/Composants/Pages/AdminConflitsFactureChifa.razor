@@ -1,5 +1,6 @@
 @page "/admin/conflits-facture-chifa"
 @inject ApiClient Api
+@inject HistoriqueNavigation Historique
 
 @* Fusion du n° de facture Chifa (script 101, 2026-11-15) : ventes dont l'ancienne colonne et chifa_facture différaient.
    Le titulaire retient un n° (8 chiffres), écrit dans chifa_facture ; décision inscrite au journal. *@
@@ -12,29 +13,41 @@
                 <h1>Conflits de n° de facture Chifa</h1>
                 <p class="sous-titre">Réservé au titulaire · deux n° différents pour une même vente : choisissez celui à garder · chaque décision est inscrite au journal</p>
             </div>
-            <label class="case"><input type="checkbox" @bind="tous" @bind:after="ChargerAsync" /><span>Afficher aussi les conflits tranchés</span></label>
         </div>
 
         @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
         @if (message is not null) { <div class="succes" role="status">@message</div> }
 
-        @if (conflits is null)
-        {
-            <p class="sous-titre">Chargement…</p>
-        }
-        else if (conflits.Count == 0)
-        {
-            <p class="vide">Aucun conflit @(tous ? "" : "à trancher") : le n° de facture Chifa est unique pour chaque vente.</p>
-        }
-        else
-        {
-            <div class="tableau-cadre">
-                <table class="tableau">
-                    <thead>
-                        <tr><th>Vente</th><th>Date</th><th>Ancien n°</th><th>N° actuel</th><th>N° retenu</th><th></th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var c in conflits)
+        @* Règle des listes : filtres appliqués par le serveur, tableau paginé, taille de page toujours visible en bas *@
+        <div class="filtres-liste" role="search" aria-label="Filtrer les conflits de n° de facture Chifa">
+            <div class="champ filtre-large"><label for="cf-texte">N° de vente ou de facture</label>
+                <input id="cf-texte" type="search" autocomplete="off" @bind="fTexte" @bind:event="oninput" @bind:after="() => frappe.Puis(PremierePageAsync)" /></div>
+            <div class="champ filtre-moyen"><label for="cf-etat">État</label>
+                <select id="cf-etat" @bind="fEtat" @bind:after="PremierePageAsync">
+                    <option value="a_trancher">À trancher</option>
+                    <option value="tranches">Tranchés</option>
+                    <option value="tous">Tous</option>
+                </select></div>
+            <div class="champ filtre-date"><label for="cf-du">Vente du</label>
+                <input id="cf-du" type="date" @bind="fDu" @bind:after="PremierePageAsync" /></div>
+            <div class="champ filtre-date"><label for="cf-au">Au</label>
+                <input id="cf-au" type="date" @bind="fAu" @bind:after="PremierePageAsync" /></div>
+            @if (FiltreActif) { <button type="button" class="btn" @onclick="ToutAfficherAsync">Tout afficher</button> }
+        </div>
+
+        <section class="tableau-cadre" aria-label="Conflits de n° de facture Chifa">
+            <table class="tableau">
+                <thead>
+                    <tr><th scope="col">Vente</th><th scope="col">Date</th><th scope="col">Ancien n°</th><th scope="col">N° actuel</th><th scope="col">N° retenu</th><th scope="col"><span class="visuellement-cache">Action</span></th></tr>
+                </thead>
+                <tbody>
+                    @if (conflits is null)
+                    {
+                        <tr><td colspan="6"><Chargement /></td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var c in conflits.Lignes)
                         {
                             <tr>
                                 <td>@c.NumeroVente</td>
@@ -61,20 +74,54 @@
                                 }
                             </tr>
                         }
-                    </tbody>
-                </table>
-            </div>
-        }
+                        @if (conflits.Lignes.Count == 0 && erreur is null)
+                        {
+                            <tr><td colspan="6" class="vide">@(FiltreActif ? "Aucun conflit pour ces filtres." : "Aucun conflit à trancher : le n° de facture Chifa est unique pour chaque vente.")</td></tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </section>
+        <Pagination Total="@(conflits?.Total ?? 0)" Numero="@(conflits?.Numero ?? 1)" Taille="taille" Occupe="chargement" Libelle="Pages des conflits de n° de facture Chifa"
+                    OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
     </div>
 </div>
 
 @code {
-    private List<ConflitFactureDto>? conflits;
+    // Recherche lancée 250 ms après la dernière touche (charte) ; seule la réponse de la dernière demande s'affiche
+    private readonly Frappe frappe = new();
+    private int demandeListe;
+
+    private PageDto<ConflitFactureDto>? conflits;
     private readonly Dictionary<long, string> saisies = [];
-    private bool tous, enCours;
+    private string fTexte = "", fEtat = FiltreEtatParDefaut;
+    private DateOnly? fDu, fAu;
+    private int taille = Pagination.TailleParDefaut;
+    private bool enCours, chargement;
     private string? erreur, message;
 
-    protected override Task OnInitializedAsync() => ChargerAsync();
+    private const string FiltreEtatParDefaut = "a_trancher";
+    private bool FiltreActif => fTexte.Trim() != "" || fEtat != FiltreEtatParDefaut || fDu is not null || fAu is not null;
+
+    protected override Task OnInitializedAsync()
+    {
+        // « ← Retour » : filtres et page retrouvés
+        Historique.Suivre("conflits-facture-chifa", e => { e.Mettre("texte", fTexte); e.Mettre("etat", fEtat); e.Mettre("du", fDu); e.Mettre("au", fAu);
+            e.Mettre("page", conflits?.Numero ?? 1); e.Mettre("taille", taille); });
+        var numero = 1;
+        if (Historique.Restaurer("conflits-facture-chifa") is { } h)
+            (fTexte, fEtat, fDu, fAu, numero, taille) = (h.Texte("texte") ?? "", h.Texte("etat") ?? FiltreEtatParDefaut, h.Date("du"), h.Date("au"), h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        return ChargerAsync(numero, taille);
+    }
+
+    private Task PremierePageAsync() => ChargerAsync(1, taille);
+    private Task ChargerAsync() => ChargerAsync(conflits?.Numero ?? 1, taille);
+
+    private Task ToutAfficherAsync()
+    {
+        (fTexte, fEtat, fDu, fAu) = ("", FiltreEtatParDefaut, null, null);
+        return PremierePageAsync();
+    }
 
     private void Saisir(ConflitFactureDto c, ChangeEventArgs e) => saisies[c.VenteId] = e.Value?.ToString() ?? "";
 
@@ -82,9 +129,18 @@
     private string Saisie(ConflitFactureDto c) => saisies.TryGetValue(c.VenteId, out var s) ? s
         : SaisieFactureChifa.EstValide(c.NumeroActuel) ? c.NumeroActuel! : c.AncienNumero;
 
-    private async Task ChargerAsync()
+    private async Task ChargerAsync(int numero, int nouvelleTaille)
     {
-        (conflits, erreur) = await Api.ConflitsFactureChifaAsync(!tous);
+        var demande = ++demandeListe;
+        (chargement, taille) = (true, nouvelleTaille);
+        var (p, e) = await Api.ConflitsFactureChifaAsync(fEtat, fDu, fAu, fTexte.Trim(), numero, nouvelleTaille);
+        if (demande != demandeListe) return;
+        chargement = false;
+        if (p is null) { erreur = e; return; }
+        erreur = null;
+        // Dernière ligne de la page traitée (ou filtre) : on revient à la première page plutôt que d'afficher une page vide
+        if (p.Lignes.Count == 0 && numero > 1) { await ChargerAsync(1, nouvelleTaille); return; }
+        conflits = p;
     }
 
     private async Task TrancherAsync(ConflitFactureDto c)

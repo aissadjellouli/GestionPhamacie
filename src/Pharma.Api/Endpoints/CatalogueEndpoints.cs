@@ -66,9 +66,9 @@ internal static class CatalogueEndpoints
                 Results.Ok((await lister.ExecuterAsync(ct)).Select(c => new CategorieProduitDto(c.Code, c.Libelle, c.Medicament)).ToList()))
            .ExigerConnexion();
         // Remises automatiques : liste ouverte à qui consulte le stock ; création, modification et arrêt : droit caisse.remises_auto (réglé sur l'employé)
-        api.MapGet("/remises-automatiques", async (Pharma.Application.Caisse.ListerRemisesAutomatiques lister, CancellationToken ct) =>
+        api.MapGet("/remises-automatiques", async (Pharma.Application.Caisse.ListerRemisesAutomatiques lister, Pharma.Application.Commun.IHorloge horloge, CancellationToken ct) =>
             {
-                var jour = DateOnly.FromDateTime(DateTime.Today);
+                var jour = horloge.Aujourdhui;
                 return Results.Ok((await lister.ExecuterAsync(ct)).Select(r => new RemiseAutomatiqueDto(r.Id, r.ProduitId, r.Produit, r.Categorie, r.CategorieLibelle,
                     r.Pourcentage, r.Debut, r.Fin, r.Motif, r.CreePar, r.CreeLe, r.ArreteeLe, r.ArreteePar,
                     r.ArreteeLe is not null ? "arretee" : r.Fin < jour ? "terminee" : r.Debut > jour ? "a_venir" : "en_cours", r.ModeleCle is not null)).ToList());

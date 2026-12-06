@@ -42,6 +42,7 @@
     <File Path="docs/notifications.md" />
     <File Path="docs/poste-de-developpement.md" />
     <File Path="docs/regles-metier.md" />
+    <File Path="docs/sauvegarde-complete-bases.md" />
     <File Path="docs/scanner-mobile.md" />
     <File Path="docs/securite-et-droits.md" />
     <File Path="docs/tracabilite.md" />
@@ -355,6 +356,9 @@
     <File Path="database/migration/officine/212_ordonnances_patients_reception_locale.sql" />
     <File Path="database/migration/officine/214_droit_retrait_vendeur_stagiaire.sql" />
     <File Path="database/migration/officine/215_qarib_stock_reserve.sql" />
+    <File Path="database/migration/officine/216_qarib_refus_reception.sql" />
+    <File Path="database/migration/officine/217_qarib_statistiques.sql" />
+    <File Path="database/migration/officine/218_qarib_auteurs_annulation.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/retour/">
     <File Path="database/migration/officine/retour/162_deconnexion_inactivite_defaut_15_minutes_retour.sql" />
@@ -412,6 +416,9 @@
     <File Path="database/migration/officine/retour/212_ordonnances_patients_reception_locale_retour.sql" />
     <File Path="database/migration/officine/retour/214_droit_retrait_vendeur_stagiaire_retour.sql" />
     <File Path="database/migration/officine/retour/215_qarib_stock_reserve_retour.sql" />
+    <File Path="database/migration/officine/retour/216_qarib_refus_reception_retour.sql" />
+    <File Path="database/migration/officine/retour/217_qarib_statistiques_retour.sql" />
+    <File Path="database/migration/officine/retour/218_qarib_auteurs_annulation_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/tests/">
     <File Path="database/migration/officine/tests/101b_suppression_num_facture_chifa_tests.sql" />
@@ -507,6 +514,9 @@
     <File Path="database/migration/officine/tests/212_ordonnances_patients_reception_locale_tests.sql" />
     <File Path="database/migration/officine/tests/214_droit_retrait_vendeur_stagiaire_tests.sql" />
     <File Path="database/migration/officine/tests/215_qarib_stock_reserve_tests.sql" />
+    <File Path="database/migration/officine/tests/216_qarib_refus_reception_tests.sql" />
+    <File Path="database/migration/officine/tests/217_qarib_statistiques_tests.sql" />
+    <File Path="database/migration/officine/tests/218_qarib_auteurs_annulation_tests.sql" />
     <File Path="database/migration/officine/tests/rejeu_complet.ps1" />
   </Folder>
   <Folder Name="/database/migration/cloud/">
@@ -608,6 +618,9 @@
     <File Path="database/migration/cloud/096_patient_ticket_non_retiree.sql" />
     <File Path="database/migration/cloud/097_patient_effacement_choix_expire.sql" />
     <File Path="database/migration/cloud/098_patient_limites_envoi.sql" />
+    <File Path="database/migration/cloud/099_patient_refus_reception.sql" />
+    <File Path="database/migration/cloud/100_patient_statistiques.sql" />
+    <File Path="database/migration/cloud/101_patient_reservations_terminees.sql" />
     <File Path="database/migration/cloud/README.md" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
@@ -665,6 +678,9 @@
     <File Path="database/migration/cloud/retour/096_patient_ticket_non_retiree_retour.sql" />
     <File Path="database/migration/cloud/retour/097_patient_effacement_choix_expire_retour.sql" />
     <File Path="database/migration/cloud/retour/098_patient_limites_envoi_retour.sql" />
+    <File Path="database/migration/cloud/retour/099_patient_refus_reception_retour.sql" />
+    <File Path="database/migration/cloud/retour/100_patient_statistiques_retour.sql" />
+    <File Path="database/migration/cloud/retour/101_patient_reservations_terminees_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -764,6 +780,9 @@
     <File Path="database/migration/cloud/tests/096_patient_ticket_non_retiree_tests.sql" />
     <File Path="database/migration/cloud/tests/097_patient_effacement_choix_expire_tests.sql" />
     <File Path="database/migration/cloud/tests/098_patient_limites_envoi_tests.sql" />
+    <File Path="database/migration/cloud/tests/099_patient_refus_reception_tests.sql" />
+    <File Path="database/migration/cloud/tests/100_patient_statistiques_tests.sql" />
+    <File Path="database/migration/cloud/tests/101_patient_reservations_terminees_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />

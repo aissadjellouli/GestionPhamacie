@@ -32,6 +32,10 @@
                 {
                     <a class="btn @(rubrique == "reservations" ? "btn-principal" : null)" href="patients/qarib?rubrique=reservations" aria-current="@(rubrique == "reservations" ? "page" : null)">Réservations à retirer</a>
                 }
+                @if (Session.A("patients.juger"))
+                {
+                    <a class="btn @(rubrique == "refus" ? "btn-principal" : null)" href="patients/qarib?rubrique=refus" aria-current="@(rubrique == "refus" ? "page" : null)">Refus à la réception</a>
+                }
                 @if (Session.A("patients.activer"))
                 {
                     <a class="btn @(rubrique == "activation" ? "btn-principal" : null)" href="patients/qarib?rubrique=activation" aria-current="@(rubrique == "activation" ? "page" : null)">Activer un compte</a>
@@ -45,6 +49,7 @@
         }
         else if (rubrique == "complements") { <QaribComplements /> }
         else if (rubrique == "activation") { <QaribActivation /> }
+        else if (rubrique == "refus") { <QaribRefusSuivi /> }
         else if (rubrique == "reservations")
         {
             <p class="detail" style="margin: 0">Produits mis de côté pour les patients : imprimez le ticket de préparation de l'ordonnance ; si le patient ne vient pas, annulez la réservation sans encaissement.</p>
@@ -70,6 +75,8 @@
                 }
             </div>
 
+            @if (annonce is not null) { <div class="succes" role="status" data-champ="refus_fait">@annonce</div> }
+            @if (aDecliner is { } ad) { <FenetreDeclinerQarib DossierId="@ad.DossierId" Prenom="@ad.Prenom" OnFini="ApresRefusAsync" /> }
             @if (erreur is not null)
             {
                 <div class="erreur" role="alert">@erreur <button type="button" class="lien-bouton" @onclick="() => ChargerAsync(numero, taille)">Réessayer</button></div>
@@ -120,10 +127,20 @@
         "complements" when Session.A("patients.completer") => "complements",
         "activation" when Session.A("patients.activer") => "activation",
         "reservations" when Session.A("patients.retirer") => "reservations",
+        "refus" when Session.A("patients.juger") => "refus",
         _ => Session.A("patients.consulter") ? "file" : Session.A("patients.completer") ? "complements" : Session.A("patients.activer") ? "activation" : "reservations"
     };
 
     private PageDto<DemandeQaribDto>? page;
+    private DemandeQaribDto? aDecliner;   // fenêtre « Décliner » ouverte pour cette ordonnance
+    private string? annonce;
+
+    private async Task ApresRefusAsync(bool decline)
+    {
+        if (decline && aDecliner is { } d) annonce = $"Ordonnance de {d.Prenom} déclinée : elle passe au choix suivant du patient.";
+        aDecliner = null;
+        if (decline) await ChargerAsync(numero, taille);
+    }
     private EtatQaribDto? etat;
     private string? filtre, erreur;
     private int numero = 1, taille = Pagination.TailleParDefaut;
@@ -176,6 +193,8 @@
         else if (RegleQaribPoste.Prenable(d, DateTimeOffset.Now))
         {
             <a class="btn btn-principal" href="@($"patients/qarib/{Uri.EscapeDataString(d.DossierId)}")" aria-label="@($"Juger l’ordonnance de {d.Pseudonyme}")">@(d.Etat == RegleQaribPoste.EtatPrise ? "Reprendre" : "Juger")</a>
+            @* Refus à la réception sans ouvrir la photo (script 216) : seulement avant toute ouverture *@
+            @if (d.Etat == RegleQaribPoste.EtatAJuger) { <button type="button" class="btn" data-champ="decliner" aria-label="@($"Décliner l’ordonnance de {d.Pseudonyme}")" @onclick="() => aDecliner = d">Décliner</button> }
         }
         else if (d.Etat == RegleQaribPoste.EtatPrise) { <span class="detail">Prise@(d.PriseJusqua is { } j ? $" jusqu’à {j.ToLocalTime():HH:mm}" : "")</span> }
         else { <span class="detail">—</span> }</text>;

@@ -1,4 +1,5 @@
 using Pharma.Application.Alertes;
+using Pharma.Application.Commun;
 
 namespace Pharma.Api.Taches;
 
@@ -12,7 +13,7 @@ public sealed class AlertesQuotidiennes(IServiceProvider services, ILogger<Alert
         await GenererAsync(stoppingToken);
         while (!stoppingToken.IsCancellationRequested)
         {
-            var maintenant = DateTime.Now;
+            var maintenant = services.GetRequiredService<IHorloge>().MaintenantLocal;
             var prochain = maintenant.Date + HeureQuotidienne;
             if (prochain <= maintenant) prochain = prochain.AddDays(1);
             await Task.Delay(prochain - maintenant, stoppingToken);

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using NpgsqlTypes;
 using Pharma.Application.Caisse;
@@ -12,7 +13,8 @@ namespace Pharma.Infrastructure.Caisse;
 /// Enregistre une vente en une transaction. Les déclencheurs restent le filet de sécurité :
 /// lot périmé ou bloqué (verifier_lot_vendable), patient obligatoire (verifier_tracabilite_vente).
 /// </summary>
-public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Securite.AutorisationCourante? autorisation = null) : IVentesEcriture
+public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Securite.AutorisationCourante? autorisation = null,
+    ILogger<VentesEcritureSql>? log = null) : IVentesEcriture
 {
     public async Task<(long Id, string Numero)> EnregistrerAsync(VenteAEnregistrer a, CancellationToken ct = default)
     {
@@ -107,6 +109,14 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
             {
                 throw new RegleMetierException("Cette réservation Tracodex Qarib a déjà été encaissée à la caisse.", "reservation");
             }
+            // Statistiques (script 217) : « retiree » dans la transaction de la vente (annulé avec elle) ; dossier lu dans la mise de côté, à défaut la réservation
+            string dossierRetrait = reservation;
+            await using (var dossier = new NpgsqlCommand("SELECT dossier_id FROM patient_stock_reserve WHERE reservation_id = $1 ORDER BY id LIMIT 1", cx, tx))
+            {
+                dossier.Parameters.AddWithValue(reservation);
+                if (await dossier.ExecuteScalarAsync(ct) is string d) dossierRetrait = d;
+            }
+            await Pharma.Infrastructure.Patients.Qarib.JournalQaribSql.NoterAsync(cx, tx, log, dossierRetrait, reservation, "retiree", null, "employe", v.UtilisateurId, venteId, null, ct);
         }
 
         // Script 215 : la vente du retrait consomme la mise de côté locale de cette réservation (même transaction), avant le contrôle du stock libre
@@ -191,6 +201,14 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
         }
 
         // 3. Lignes, stock, mouvements, registre
+        // Produits du panier verrouillés d'abord (id croissant), puis leurs lots : le contrôle du stock réservé Tracodex Qarib (3 bis) porte sur
+        // tout le produit, deux ventes de lots différents du même produit ne peuvent plus passer ensemble sur la dernière boîte libre
+        // (revue du 2026-12-05). Même ordre produit puis lot que la mise de côté Qarib (StockReserveQaribSql).
+        await using (var cmd = new NpgsqlCommand("SELECT id FROM produit WHERE id = ANY($1) ORDER BY id FOR UPDATE", cx, tx))
+        {
+            cmd.Parameters.AddWithValue(v.Lignes.Where(l => l.ProduitId is not null).Select(l => l.ProduitId!.Value).Distinct().Order().ToArray());
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
         // Lots du panier verrouillés d'emblée, toujours dans le même ordre (id croissant) : deux postes qui vendent les mêmes lots
         // s'attendent au lieu de s'interbloquer
         await using (var cmd = new NpgsqlCommand("SELECT id FROM lot WHERE id = ANY($1) ORDER BY id FOR UPDATE", cx, tx))

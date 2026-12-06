@@ -361,7 +361,7 @@ else
         {
             <div class="tableau-cadre">
                 <table class="tableau" style="min-width: @(Comptage ? "0" : "1400px")">
-                    <thead><tr><th scope="col">Produit</th><th scope="col"><span class="etiquette-champ requis" style="font-size: inherit; color: inherit">N° de lot</span></th><th scope="col"><span class="etiquette-champ requis" style="font-size: inherit; color: inherit">Péremption</span></th>
+                    <thead><tr><th scope="col">Produit</th><th scope="col"><span class="etiquette-champ requis etiquette-herite">N° de lot</span></th><th scope="col"><span class="etiquette-champ requis etiquette-herite">Péremption</span></th>
                         <th scope="col">@(Comptage ? "Boîtes comptées" : aFacturer is not null ? "Boîtes facturées" : "Boîtes reçues")</th>
                         @if (!Comptage)
                         {
@@ -388,7 +388,7 @@ else
                                     @if (l.EcartPpa is { } prixCatalogue)
                                     {
                                         <br /><span class="texte-attention">PPA facturé @Libelles.Dinars(l.Ppa!.Value, 2) ≠ prix public du catalogue @Libelles.Dinars(prixCatalogue, 2)</span>
-                                        <br /><select class="selection" style="font-size: 12px; margin-top: 4px" aria-label="Prix de vente de @l.Nom" @bind="l.RemplacerPrixCatalogue">
+                                        <br /><select class="selection selection-compacte" aria-label="Prix de vente de @l.Nom" @bind="l.RemplacerPrixCatalogue">
                                             <option value="False">Garder ce PPA sur le lot (vendu à ce prix)</option>
                                             @if (Session.A("prix.modifier"))
                                             {
@@ -407,7 +407,7 @@ else
                                     <input type="number" min="0" style="width: 60px" aria-label="Unités gratuites de @l.Nom" @bind="l.Ug" />
                                     @if (l.Ug > 0)
                                     {
-                                        <select class="selection" style="display: block; margin-top: 4px; font-size: 12px" aria-label="Coût des unités gratuites de @l.Nom" @bind="l.UgCoutReparti">
+                                        <select class="selection selection-compacte selection-compacte-bloc" aria-label="Coût des unités gratuites de @l.Nom" @bind="l.UgCoutReparti">
                                             <option value="False">UG à 0 DA</option>
                                             <option value="True">Coût réparti</option>
                                         </select>

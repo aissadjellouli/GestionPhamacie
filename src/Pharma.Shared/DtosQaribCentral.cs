@@ -48,6 +48,10 @@ public sealed record SignalerQaribRequete(string Motif, string? Commentaire, lon
 
 public sealed record SignalerQaribCentralDto(string Statut, long? SignalementId);
 
+/// <summary>Refus à la réception sans ouvrir la photo (script central 099) : motif de la liste fermée, employé local. Statuts : ok, format, inconnu, ouverte.</summary>
+public sealed record DeclinerQaribRequete(string Motif, long Employe);
+public sealed record DeclinerQaribCentralDto(string Statut);
+
 /// <summary>Ligne manquante : numéro, libellé de l'ordonnance, quantité, clé produit commune.</summary>
 public sealed record LigneManquanteQaribCentralDto(int Ligne, string Libelle, int Quantite, string? Cle);
 
@@ -107,3 +111,10 @@ public sealed record AnnulerReservationQaribRequete(long Employe);
 /// <summary>Statut : ok, format, inconnu, deja_retiree, annulee, expiree. EtatDossier : état du dossier après l'annulation ; Suite : aucune, rappel ou suspension (compteur des non retirées).</summary>
 public sealed record AnnulerReservationQaribCentralDto(string Statut, string? EtatDossier, string? Suite);
 
+// ---- Réservations terminées (script central 101, 2026-12-06) : pourquoi une réservation n'est plus active ----
+
+/// <summary>Réservation annulée ou échue de l'officine : Etat « annulee » ou « expiree » ; FinAuteur : patient, employe, echeance, signalement, compte_supprime, central ou inconnu ; FinEmploye : identifiant local de l'employé (employe ou signalement) ; jamais le prénom, le code ni les lignes.</summary>
+public sealed record ReservationTermineeQaribCentralDto(Guid ReservationId, Guid DossierId, string Etat, string FinAuteur, long? FinEmploye, DateTimeOffset FinLe);
+
+/// <summary>GET /api/v1/patients/reservations/terminees?depuis= : réservations de CETTE officine terminées depuis la date (8 jours par défaut, 31 au plus, 200 au plus), les plus anciennes d'abord.</summary>
+public sealed record ReservationsTermineesQaribCentralDto(List<ReservationTermineeQaribCentralDto> Reservations);

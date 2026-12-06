@@ -18,7 +18,7 @@ public class PatientsEcransTests
     private static SessionEcran S(string role) => new(1, Guid.NewGuid(), "a.b", "A", role, "ouverte", DateTime.UtcNow.AddHours(1), false);
 
     private static readonly string[] Ecrans =
-        ["/patients", "/patients/charte", "/patients/delais", "/patients/recours", "/patients/relais", "/patients/sanctions", "/patients/signalements"];
+        ["/patients", "/patients/charte", "/patients/delais", "/patients/recours", "/patients/relais", "/patients/sanctions", "/patients/signalements", "/patients/statistiques"];
 
     private static readonly string[] Actions =
         ["/actions/patients/charte", "/actions/patients/couper", "/actions/patients/delais", "/actions/patients/recours/decider", "/actions/patients/regler", "/actions/patients/signalements/decider"];
@@ -98,7 +98,7 @@ public class PatientsEcransTests
     {
         Assert.Equal(5, Navigation.Editeur.Count);
         var qarib = Navigation.Editeur.Single(d => d.Cle == "vitrine");
-        Assert.Equal(["vitrine", "patients", "patients/delais", "patients/charte", "patients/signalements", "patients/recours", "patients/sanctions", "patients/relais"], qarib.Rubriques.Select(r => r.Adresse));
+        Assert.Equal(["vitrine", "patients", "patients/delais", "patients/charte", "patients/signalements", "patients/statistiques", "patients/recours", "patients/sanctions", "patients/relais"], qarib.Rubriques.Select(r => r.Adresse));
         foreach (var e in Ecrans) Assert.Equal("vitrine", Navigation.DomaineEditeur(e)?.Cle);
         foreach (var e in Ecrans) Assert.True(Navigation.MenuLateral(Navigation.DomaineEditeur(e), e), e);
         Assert.True(Navigation.MenuLateral(Navigation.DomaineEditeur("vitrine"), "vitrine"));
@@ -375,8 +375,8 @@ public class PatientsEcransTests
     {
         var depot = File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Donnees", "DepotEcrans.cs"));
         var appels = Regex.Matches(depot, @"cloud_ecran_patient_[a-z_]+").Select(m => m.Value).Distinct().Order().ToList();
-        Assert.Equal(12, appels.Count);   // 11 du script 091 + cloud_ecran_patient_couper (script 094)
-        var sql = Sql("091_patient_ordonnance_reservation.sql") + Sql("094_patient_coupure_motif.sql");
+        Assert.Equal(13, appels.Count);   // 11 du script 091 + cloud_ecran_patient_couper (script 094) + cloud_ecran_patient_statistiques (script 100)
+        var sql = Sql("091_patient_ordonnance_reservation.sql") + Sql("094_patient_coupure_motif.sql") + Sql("100_patient_statistiques.sql");
         foreach (var f in appels)
         {
             Assert.Matches(@"FUNCTION " + f + @"\(", sql);

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using NpgsqlTypes;
 using Pharma.Application.Commun;
@@ -12,7 +13,7 @@ namespace Pharma.Infrastructure.Patients.Qarib;
 /// sauvegardes) et journal des ouvertures (patient_ordonnance_ouverture, en ajout seul). Chaque écriture porte son entrée du journal des actions dans
 /// la même transaction.
 /// </summary>
-public sealed class QaribSql(NpgsqlDataSource db) : IQaribDepot
+public sealed class QaribSql(NpgsqlDataSource db, ILogger<QaribSql>? log = null) : IQaribDepot
 {
     // ---- Réglage et accord ----
     public async Task<ReglageQarib> LireReglageAsync(CancellationToken ct = default)
@@ -148,11 +149,13 @@ public sealed class QaribSql(NpgsqlDataSource db) : IQaribDepot
     // ---- Ordonnances reçues ----
     public async Task<bool> RecevoirAsync(DemandeRecue d, CancellationToken ct = default)
     {
-        await using var cmd = db.CreateCommand("""
+        await using var cx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cx.BeginTransactionAsync(ct);
+        await using var cmd = new NpgsqlCommand("""
             INSERT INTO patient_ordonnance_locale (dossier_id, rang_choix, cle_id, pseudonyme, prenom, enveloppe, enveloppe_empreinte, taille_octets, recu_le, efface_avant, echeance_reponse)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             ON CONFLICT (dossier_id) DO NOTHING
-            """);
+            """, cx, tx);
         cmd.Parameters.AddWithValue(d.DossierId);
         cmd.Parameters.Add(new NpgsqlParameter { Value = (short)d.RangChoix, NpgsqlDbType = NpgsqlDbType.Smallint });
         cmd.Parameters.AddWithValue(d.CleId);
@@ -164,7 +167,11 @@ public sealed class QaribSql(NpgsqlDataSource db) : IQaribDepot
         cmd.Parameters.Add(new NpgsqlParameter { Value = Utc(d.RecueLeUtc), NpgsqlDbType = NpgsqlDbType.TimestampTz });
         cmd.Parameters.Add(new NpgsqlParameter { Value = Utc(d.EffacerAvantUtc), NpgsqlDbType = NpgsqlDbType.TimestampTz });
         cmd.Parameters.Add(new NpgsqlParameter { Value = d.EcheanceReponseUtc is { } e ? Utc(e) : DBNull.Value, NpgsqlDbType = NpgsqlDbType.TimestampTz });
-        return await cmd.ExecuteNonQueryAsync(ct) == 1;
+        var inseree = await cmd.ExecuteNonQueryAsync(ct) == 1;
+        // Statistiques (script 217) : une seule fois par dossier (un rejeu après accusé perdu n'insère rien)
+        if (inseree) await JournalQaribSql.NoterAsync(cx, tx, log, d.DossierId, null, "recue", null, null, null, null, null, ct);
+        await tx.CommitAsync(ct);
+        return inseree;
     }
 
     private const string ColonnesDemande = """
@@ -293,11 +300,12 @@ public sealed class QaribSql(NpgsqlDataSource db) : IQaribDepot
         }
         await EcrireOuvertureAsync(cx, tx, dossierId, utilisateurId, "jugement", ct);
         await EcrireJournalAsync(cx, tx, utilisateurId, journal, ct);
+        await JournalQaribSql.NoterAsync(cx, tx, log, dossierId, null, "conforme", null, "employe", utilisateurId, null, null, ct);
         await tx.CommitAsync(ct);
         return true;
     }
 
-    public async Task<bool> RefuserAsync(string dossierId, long utilisateurId, string motif, JournalDansTransaction journal, CancellationToken ct = default)
+    public async Task<bool> RefuserAsync(string dossierId, long utilisateurId, string motif, JournalDansTransaction journal, CancellationToken ct = default, bool parSignalement = false)
     {
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
@@ -320,6 +328,8 @@ public sealed class QaribSql(NpgsqlDataSource db) : IQaribDepot
         await EcrireOuvertureAsync(cx, tx, dossierId, utilisateurId, "jugement", ct);
         await EcrireOuvertureAsync(cx, tx, dossierId, utilisateurId, "effacement", ct);
         await EcrireJournalAsync(cx, tx, utilisateurId, journal, ct);
+        // Statistiques (script 217) : un signalement s'écrit « signalee » seul, un refus « non_conforme » avec son motif de liste
+        await JournalQaribSql.NoterAsync(cx, tx, log, dossierId, null, parSignalement ? "signalee" : "non_conforme", parSignalement ? null : motif, "employe", utilisateurId, null, null, ct);
         await tx.CommitAsync(ct);
         return true;
     }

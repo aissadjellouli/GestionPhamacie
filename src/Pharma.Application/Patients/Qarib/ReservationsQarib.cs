@@ -42,7 +42,7 @@ public sealed record ResultatReservationsQarib(string Statut, string? Message, I
 
 /// <summary>Réservations actives de l'officine pour un dossier (ou toutes, filtrées par rôle) : de quoi imprimer le ticket de préparation ou annuler. Rien n'est écrit, rien n'est journalisé.</summary>
 public sealed class ListerReservationsQarib(IClasseProduitsQarib classes, IEnvoiSyncDepot sync, ICertificatSync certificat, IClientQaribReservations client, IPermissionService droits,
-    IHorloge horloge, IStockReserveQarib? stock = null)
+    IHorloge horloge, IStockReserveQarib? stock = null, IClientQaribReservationsTerminees? terminees = null)
 {
     public async Task<ResultatReservationsQarib> ExecuterAsync(string? dossierId, string? role, long utilisateurId, CancellationToken ct = default)
     {
@@ -56,7 +56,9 @@ public sealed class ListerReservationsQarib(IClasseProduitsQarib classes, IEnvoi
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } motif) { return new(ResultatReservationsQarib.CentralIndisponible, CentralVitrine.Message(motif), []); }
 
         // Script 215 : copie locale du stock mis de côté tenue à jour à chaque lecture (liste complète : réservations disparues annulées ici)
-        if (stock is not null) await stock.MiroiterAsync(RegleStockReserveQarib.Miroir(lues), listeComplete: dossierId is null, ct);
+        if (stock is not null)
+            await stock.MiroiterAsync(RegleStockReserveQarib.Miroir(lues), listeComplete: dossierId is null, ct,
+                dossierId is null && terminees is not null ? c => SynchroniserStockReserveQarib.LireTermineesAsync(terminees, adresse, horloge, c) : null);
         var noms = (await classes.LireAsync(lues.SelectMany(r => r.Lignes).Select(l => l.ProduitId).Distinct().ToList(), ct)).ToDictionary(p => p.Id, p => p.Nom);
         var reservations = lues.Where(r => RegleRetraitQarib.ReservationIdValide(r.ReservationId) && (role is null || r.Role == role))
             .Select(r => new ReservationQarib(r.ReservationId, r.DossierId, r.Role, RegleQarib.TexteAffichable(r.Prenom, 60), CodeFinValide(r.CodeFin), r.ExpireLeUtc,
@@ -102,7 +104,7 @@ public sealed class AnnulerReservationQarib(IEnvoiSyncDepot sync, ICertificatSyn
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } motif) { return new(ResultatAnnulationReservationQarib.CentralIndisponible, CentralVitrine.Message(motif), null); }
 
         // Script 215 : annulée, déjà annulée ou échue au central : le stock mis de côté redevient vendable ici
-        if (stock is not null && r.Statut is "ok" or "annulee" or "expiree" or "inconnu") await stock.AnnulerAsync(reservationId, ct);
+        if (stock is not null && r.Statut is "ok" or "annulee" or "expiree" or "inconnu") await stock.AnnulerAsync(reservationId, ct, r.Statut == "ok" ? utilisateurId : null);
         switch (r.Statut)
         {
             case "ok":

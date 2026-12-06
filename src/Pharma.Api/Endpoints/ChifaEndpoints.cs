@@ -104,10 +104,15 @@ internal static class ChifaEndpoints
            .GererErreursMetier();
 
         // Conflits de n° de facture Chifa (script 101, fusion vers chifa_facture) : titulaire
-        api.MapGet("/chifa/conflits-facture", async (bool? aTrancher, ConflitsFactureChifa conflits, ClaimsPrincipal user, CancellationToken ct) =>
-                Results.Ok((await conflits.ListerAsync(aTrancher ?? true, user.UtilisateurId(), ct))
-                    .Select(c => new ConflitFactureDto(c.VenteId, c.NumeroVente, c.DateVente, c.AncienNumero, c.NumeroActuel, c.ValeurRetenue,
-                        c.TrancheLe, c.TranchePar)).ToList()))
+        // Filtré et paginé par le serveur : etat = a_trancher (défaut), tranches, tous ; période sur la date de vente ; q = n° de vente ou de facture
+        api.MapGet("/chifa/conflits-facture", async (string? etat, DateOnly? du, DateOnly? au, string? q, int? page, int? taille,
+                ConflitsFactureChifa conflits, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var p = await conflits.ListerAsync(Pharma.Application.Chifa.FiltreConflitsFacture.Lire(etat, du, au, q),
+                    Pharma.Application.Commun.DemandePage.Lire(page, taille), user.UtilisateurId(), ct);
+                return Results.Ok(new PageDto<ConflitFactureDto>(p.Lignes.Select(c => new ConflitFactureDto(c.VenteId, c.NumeroVente, c.DateVente,
+                    c.AncienNumero, c.NumeroActuel, c.ValeurRetenue, c.TrancheLe, c.TranchePar)).ToList(), p.Total, p.Numero, p.Taille));
+            })
            .ExigerTitulaire()
            .GererErreursMetier();
 

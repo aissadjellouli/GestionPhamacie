@@ -114,8 +114,8 @@
                 {
                     <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--bordure-2)">
                         <span style="flex: 999 1 240px; font-weight: 500">@e.Nom</span>
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 14px">Orange <input type="number" min="1" style="width: 100px" @bind="e.JoursOrange" /></label>
-                        <label style="display: flex; align-items: center; gap: 6px; font-size: 14px">Rouge <input type="number" min="1" style="width: 100px" @bind="e.JoursRouge" /></label>
+                        <label class="seuil-jours">Orange <input type="number" min="1" class="seuil-jours-saisie" @bind="e.JoursOrange" /></label>
+                        <label class="seuil-jours">Rouge <input type="number" min="1" class="seuil-jours-saisie" @bind="e.JoursRouge" /></label>
                         <button type="button" class="btn" @onclick="() => exceptions.Remove(e)">Retirer</button>
                     </div>
                 }

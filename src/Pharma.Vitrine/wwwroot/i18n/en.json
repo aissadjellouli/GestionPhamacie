@@ -404,5 +404,8 @@
   "pat.msg.rappel_non_retiree": "Reminder: {restants} more uncollected reservation and your reservations will be suspended. Collect what you reserve, or cancel it.",
   "pat.msg.reservations_suspendues": "Your reservations are suspended until {date}: too many uncollected reservations. Your account stays open and you can still go to the pharmacy.",
   "pat.compte.reservations_suspendues": "Your reservations are suspended until {date}: too many uncollected reservations. Your account stays open; you cannot send a prescription for reservation in the meantime, but you can still go to the pharmacy.",
-  "pat.err.reservations_suspendues": "Your reservations are suspended until {date}: you cannot send a prescription for reservation. Your account stays open."
+  "pat.err.reservations_suspendues": "Your reservations are suspended until {date}: you cannot send a prescription for reservation. Your account stays open.",
+  "patient.indisponible_t": "Prescription sending unavailable",
+  "patient.indisponible": "Sending prescriptions and following your requests is not available right now (service closed or under maintenance). Requests already sent are kept. Try again later; you can still find a pharmacy and see on-duty pharmacies.",
+  "patient.indisponible_accueil": "Find a pharmacy"
 }

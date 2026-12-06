@@ -162,7 +162,7 @@ public class DescendantsMutuV1Tests
         }
 
         public static BaseCentraleJetable? Creer() =>
-            Creer(Directory.GetFiles(Path.Combine(Depot.Racine(), "database", "migration", "cloud"), "0*.sql").Order(StringComparer.Ordinal));
+            Creer(Directory.GetFiles(Path.Combine(Depot.Racine(), "database", "migration", "cloud"), "???_*.sql").Order(StringComparer.Ordinal));
 
         /// <summary>Base centrale neuve créée par l'init (database/init/cloud : rôles, schéma, compléments), comme 00_creer_base_centrale.ps1.</summary>
         public static BaseCentraleJetable? CreerParInit()

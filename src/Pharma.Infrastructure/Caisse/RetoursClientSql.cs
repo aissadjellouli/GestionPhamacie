@@ -195,6 +195,21 @@ public sealed class RetoursClientSql(NpgsqlDataSource db) : IRetoursClient
         if (rendu > 0 || parts.Count == 0) parts.Add((a.Mode == "credit" && rendu == 0 ? "credit" : modeRendu, rendu));
         // Les lignes rendues sont rattachées à la première écriture
         // Dette ajoutée par la retenue (script 159) : portée par la première écriture, celle qui porte les lignes
+        // Même ordre de verrous que la vente (produits, puis lots, id croissant) AVANT l'avoir du patient : un retour et une vente au même patient
+        // sur le même lot s'attendent au lieu de s'interbloquer (revue du 2026-12-05)
+        var lotsRendus = a.Lignes.Select(l => l.LotId).Distinct().Order().ToArray();
+        await using (var verrou = new NpgsqlCommand("""
+            SELECT p.id FROM produit p WHERE p.id IN (SELECT produit_id FROM lot WHERE id = ANY($1)) ORDER BY p.id FOR UPDATE OF p
+            """, cx, tx))
+        {
+            verrou.Parameters.AddWithValue(lotsRendus);
+            await verrou.ExecuteNonQueryAsync(ct);
+        }
+        await using (var verrou = new NpgsqlCommand("SELECT id FROM lot WHERE id = ANY($1) ORDER BY id FOR UPDATE", cx, tx))
+        {
+            verrou.Parameters.AddWithValue(lotsRendus);
+            await verrou.ExecuteNonQueryAsync(ct);
+        }
         var retourId = await InsererRetourAsync(cx, tx, a, parts[0].Mode, parts[0].Montant, ct, a.DetteAvoirRetenu);
         foreach (var (mode, montant) in parts.Skip(1))
             await InsererRetourAsync(cx, tx, a, mode, montant, ct);
