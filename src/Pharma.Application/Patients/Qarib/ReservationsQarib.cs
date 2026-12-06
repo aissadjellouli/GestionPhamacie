@@ -58,7 +58,7 @@ public sealed class ListerReservationsQarib(IClasseProduitsQarib classes, IEnvoi
         // Script 215 : copie locale du stock mis de côté tenue à jour à chaque lecture (liste complète : réservations disparues annulées ici)
         if (stock is not null)
             await stock.MiroiterAsync(RegleStockReserveQarib.Miroir(lues), listeComplete: dossierId is null, ct,
-                dossierId is null && terminees is not null ? c => SynchroniserStockReserveQarib.LireTermineesAsync(terminees, adresse, horloge, c) : null);
+                dossierId is null && terminees is not null ? c => SynchroniserStockReserveQarib.LireTermineesAsync(terminees, adresse, horloge, c) : null, horloge.MaintenantUtc);
         var noms = (await classes.LireAsync(lues.SelectMany(r => r.Lignes).Select(l => l.ProduitId).Distinct().ToList(), ct)).ToDictionary(p => p.Id, p => p.Nom);
         var reservations = lues.Where(r => RegleRetraitQarib.ReservationIdValide(r.ReservationId) && (role is null || r.Role == role))
             .Select(r => new ReservationQarib(r.ReservationId, r.DossierId, r.Role, RegleQarib.TexteAffichable(r.Prenom, 60), CodeFinValide(r.CodeFin), r.ExpireLeUtc,

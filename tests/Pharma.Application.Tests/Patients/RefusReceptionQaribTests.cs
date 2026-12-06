@@ -77,13 +77,17 @@ public class RefusReceptionQaribTests
         public bool Panne { get; set; }
         public int AvantJour { get; set; }
         public int AvantSemaine { get; set; }
-        public Task EnregistrerAsync(string dossierId, long u, string? poste, string motif, string? commentaire, JournalDansTransaction journal, CancellationToken ct = default)
+        public Task<(string Employe, int Jour, int Semaine)> EnregistrerAsync(string dossierId, long u, string? poste, string motif, string? commentaire, JournalDansTransaction journal, CancellationToken ct = default)
         {
             if (Panne) throw new InvalidOperationException("base indisponible");
             Lignes.Add((dossierId, u, motif, commentaire));
             JournalTransaction.Add(journal.Action);
-            return Task.CompletedTask;
+            return CompterAsync(u, ct);
         }
+        public bool PriseParUnAutre { get; set; }
+        public List<string> Rendues { get; } = [];
+        public Task<bool> RetenirPourRefusAsync(string dossierId, long u, CancellationToken ct = default) => Task.FromResult(!PriseParUnAutre);
+        public Task RendreApresRefusAsync(string dossierId, long u, CancellationToken ct = default) { Rendues.Add(dossierId); return Task.CompletedTask; }
         public Task<(string Employe, int Jour, int Semaine)> CompterAsync(long u, CancellationToken ct = default) =>
             Task.FromResult(("Pharmacien Essai", AvantJour + Lignes.Count, AvantSemaine + Lignes.Count));
         public Task<IReadOnlyList<SuiviRefusQarib>> SuiviAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<SuiviRefusQarib>>([]);
@@ -192,6 +196,25 @@ public class RefusReceptionQaribTests
     }
 
     [Fact]
+    public async Task Ordonnance_prise_par_un_collegue_le_central_n_est_pas_appele()
+    {
+        var m = new Monde();
+        m.Refus.PriseParUnAutre = true;
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => m.Cas().ExecuterAsync(Dossier, "surcharge", null, Pharmacien, null));
+        Assert.Equal(DeclinerDemandeQarib.MessageOuverte, e.Message);
+        Assert.Empty(m.Central.Appels);
+        Assert.Empty(m.Refus.Lignes);
+    }
+
+    [Fact]
+    public async Task Refus_accepte_l_ordonnance_retenue_n_est_pas_rendue()
+    {
+        var m = new Monde();
+        await m.Cas().ExecuterAsync(Dossier, "surcharge", null, Pharmacien, null);
+        Assert.Empty(m.Refus.Rendues);
+    }
+
+    [Fact]
     public async Task Echec_local_apres_le_central_message_clair_et_anomalie_journalisee()
     {
         var m = new Monde();
@@ -275,5 +298,24 @@ public class RefusReceptionQaribTests
         m.Refus.AvantSemaine = 10;
         await m.Cas().ExecuterAsync(Dossier, "fermeture", null, Pharmacien, null);
         Assert.Empty(m.Alertes.Refus);
+    }
+}
+
+/// <summary>Point A de la revue : la mise de côté n'est rendue que si le central n'a certainement pas reçu le jugement.</summary>
+public sealed class JugementNonRecuTests
+{
+    [Fact]
+    public void Refus_du_central_ou_connexion_impossible_le_jugement_n_est_pas_recu()
+    {
+        Assert.True(JugerDemandeQarib.JugementCertainementNonRecu(new ServeurCentralException("refus", 409)));
+        Assert.True(JugerDemandeQarib.JugementCertainementNonRecu(new System.Net.Http.HttpRequestException(System.Net.Http.HttpRequestError.ConnectionError)));
+    }
+
+    [Fact]
+    public void Delai_depasse_ou_erreur_du_central_la_reception_est_incertaine()
+    {
+        Assert.False(JugerDemandeQarib.JugementCertainementNonRecu(new TaskCanceledException()));
+        Assert.False(JugerDemandeQarib.JugementCertainementNonRecu(new ServeurCentralException("panne", 503)));
+        Assert.False(JugerDemandeQarib.JugementCertainementNonRecu(new System.Net.Http.HttpRequestException(System.Net.Http.HttpRequestError.ResponseEnded)));
     }
 }

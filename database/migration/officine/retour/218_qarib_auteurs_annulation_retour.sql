@@ -4,6 +4,8 @@
 -- =====================================================================
 SET client_encoding = 'UTF8';
 
+BEGIN;
+LOCK TABLE patient_qarib_evenement IN SHARE ROW EXCLUSIVE MODE;
 ALTER TABLE patient_qarib_evenement DROP CONSTRAINT IF EXISTS ck_patient_qarib_evenement_auteur;
 ALTER TABLE patient_qarib_evenement DISABLE TRIGGER trg_patient_qarib_evenement_ajout_seul;
 UPDATE patient_qarib_evenement SET auteur = 'central' WHERE evenement = 'annulee' AND auteur = 'signalement';
@@ -15,3 +17,4 @@ ALTER TABLE patient_qarib_evenement ADD CONSTRAINT ck_patient_qarib_evenement_au
     OR (evenement = 'annulee' AND auteur IS NOT NULL AND auteur IN ('patient', 'employe', 'central', 'inconnu') AND ((auteur = 'employe') = (utilisateur_id IS NOT NULL)))
     OR (evenement = 'echue' AND auteur IS NOT NULL AND auteur = 'echeance' AND utilisateur_id IS NULL));
 COMMENT ON COLUMN patient_qarib_evenement.auteur IS 'employe (avec utilisateur_id), patient, central ou inconnu pour une annulation ; echeance pour une réservation échue ; employe pour les étapes faites par un employé ; NULL pour reçue et réservée';
+COMMIT;

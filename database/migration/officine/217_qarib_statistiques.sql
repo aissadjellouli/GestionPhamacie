@@ -206,7 +206,8 @@ INSERT INTO sync_table (nom_table, sens, colonnes_exclues, colonnes_patient, por
 ON CONFLICT (nom_table) DO NOTHING;
 
 -- ---------------------------------------------------------------------
--- Reprise de l'existant (lecture seule des tables sources ; rejouable : index unique ux_patient_qarib_evenement_reprise)
+-- Reprise de l'existant (lecture seule des tables sources ; rejouable : index unique ux_patient_qarib_evenement_reprise).
+-- Une seule fois : dès que l'application a écrit un événement en direct, un rejeu ne reprend plus rien (sinon une étape notée en direct serait comptée deux fois)
 -- ---------------------------------------------------------------------
 DO $reprise$
 DECLARE
@@ -220,6 +221,9 @@ BEGIN
          OR EXISTS (SELECT 1 FROM patient_retrait_local)
          OR EXISTS (SELECT 1 FROM journal_audit WHERE action = 'patient_reservation_annulee')) THEN
         RETURN;   -- rien à reprendre : aucun sel créé sur une base sans historique
+    END IF;
+    IF EXISTS (SELECT 1 FROM patient_qarib_evenement WHERE origine = 'direct') THEN
+        RETURN;   -- le poste a déjà noté en direct : la reprise a eu lieu au premier passage, la rejouer compterait deux fois
     END IF;
     PERFORM patient_qarib_sel_assurer();
 

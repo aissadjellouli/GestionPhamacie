@@ -87,8 +87,14 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
     }
 
     public async Task MiroiterAsync(IReadOnlyList<ReservationAMiroiter> reservations, bool listeComplete, CancellationToken ct = default,
-        Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null)
+        Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null, DateTime? maintenantUtc = null)
     {
+        // Cause des fins lue AVANT la transaction : jamais d'appel au central pendant que des verrous sont tenus (caisse bloquée si le central est lent)
+        IReadOnlyDictionary<string, ReservationTerminee>? causes = null;
+        if (listeComplete && terminees is not null && await AnnulationAVenirAsync(reservations, ct))
+        {
+            try { causes = await terminees(ct); } catch (Exception e) when (e is not OperationCanceledException) { causes = null; }
+        }
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
         // Statistiques (script 217) : réservations du central jamais encore notées « reservee » (une requête ; l'écriture revérifie sous verrou)
@@ -132,17 +138,23 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
                     if (!rd.IsDBNull(1)) fins.TryAdd(rd.GetString(1), (rd.GetString(0), DateTime.SpecifyKind(rd.GetDateTime(2), DateTimeKind.Utc)));
             // Statistiques : une fin par réservation (pas par produit), jamais deux fois ; la mise de côté jamais reliée n'a pas de réservation
             var deja = await JournalQaribSql.DejaNoteesAsync(cx, tx, fins.Keys.ToList(), ["annulee", "echue", "retiree"], ct);
-            IReadOnlyDictionary<string, ReservationTerminee>? causes = null;
-            if (terminees is not null && fins.Keys.Any(k => !deja.Contains(k))) causes = await terminees(ct);   // une seule lecture au central, seulement si une fin est à noter
             foreach (var (reservation, f) in fins)
             {
                 if (deja.Contains(reservation) || await JournalQaribSql.ADejaAsync(cx, tx, reservation, ["annulee", "echue", "retiree"], ct)) continue;
-                var fin = RegleStockReserveQarib.ClasserFin(f.Expire, DateTime.UtcNow, causes is not null && causes.TryGetValue(reservation, out var t) ? t : null);
+                var fin = RegleStockReserveQarib.ClasserFin(f.Expire, maintenantUtc ?? DateTime.UtcNow, causes is not null && causes.TryGetValue(reservation, out var t) ? t : null);
                 var montant = await JournalQaribSql.MontantAnnonceAsync(cx, tx, reservation, ct);
                 await JournalQaribSql.NoterAsync(cx, tx, log, f.Dossier, reservation, fin.Evenement, null, fin.Auteur, fin.UtilisateurId, null, montant, ct, fin.SurvenuLeUtc);
             }
         }
         await tx.CommitAsync(ct);
+    }
+
+    /// <summary>Vrai si une mise de côté active reliée n'est plus dans la liste du central (une fin sera à noter) : évite d'appeler le central pour rien.</summary>
+    private async Task<bool> AnnulationAVenirAsync(IReadOnlyList<ReservationAMiroiter> reservations, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT EXISTS (SELECT 1 FROM patient_stock_reserve WHERE etat = 'active' AND reservation_id IS NOT NULL AND NOT (reservation_id = ANY($1)))");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = reservations.Select(r => r.ReservationId).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
+        return await cmd.ExecuteScalarAsync(ct) is true;
     }
 
     public async Task AnnulerAsync(string reservationId, CancellationToken ct = default, long? utilisateurId = null)

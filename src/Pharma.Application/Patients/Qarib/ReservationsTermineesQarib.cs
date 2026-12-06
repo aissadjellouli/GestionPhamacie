@@ -11,7 +11,7 @@ public sealed record ReservationTerminee(string ReservationId, string DossierId,
 /// <summary>Lecture des réservations terminées de l'officine (route <c>/api/v1/patients/reservations/terminees</c>).</summary>
 public interface IClientQaribReservationsTerminees
 {
-    /// <summary>cloud_poste_patient_reservations_terminees : réservations de CETTE officine annulées ou échues depuis <paramref name="depuisUtc"/> (8 jours par défaut, 31 au plus, 200 au plus), les plus anciennes d'abord.
+    /// <summary>cloud_poste_patient_reservations_terminees : réservations de CETTE officine annulées ou échues depuis <paramref name="depuisUtc"/> (8 jours par défaut, 31 au plus, 200 au plus), les plus récentes d'abord.
     /// Un central sans cette route (script 101 non passé) lève une <c>ServeurCentralException</c> : l'appelant retombe sur l'auteur « inconnu ».</summary>
     Task<IReadOnlyList<ReservationTerminee>> ReservationsTermineesAsync(string adresse, DateTime? depuisUtc, CancellationToken ct = default);
 }

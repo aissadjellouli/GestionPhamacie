@@ -178,8 +178,14 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
             }
             catch (Exception e)
             {
-                // Jugement non transmis : la mise de côté est rendue à la vente
-                if (stock is not null) await stock.LibererNonTransmiseAsync(dossierId, CancellationToken.None);
+                // Jugement certainement NON reçu (central qui refuse, connexion impossible) : la mise de côté est rendue à la vente.
+                // Réception incertaine (délai dépassé, réponse coupée) : le central a pu accepter et annoncer « en stock » au patient ;
+                // la mise de côté provisoire est gardée (reliée à la prochaine lecture des réservations, ou rendue à sa date limite provisoire).
+                if (stock is not null && JugementCertainementNonRecu(e))
+                {
+                    try { await stock.LibererNonTransmiseAsync(dossierId, CancellationToken.None); }
+                    catch (Exception) { /* base indisponible : la date limite provisoire rendra la boîte ; l'erreur du central reste celle rapportée */ }
+                }
                 if (CentralVitrine.Motif(e, ct) is { } m) return new(ResultatJugementQarib.CentralIndisponible, false, false, m);
                 throw;
             }
@@ -191,6 +197,15 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
 
         return await RefuserAsync(dossierId, motif, confirme, utilisateurId, d, ct);
     }
+
+    /// <summary>Vrai seulement si le central n'a certainement pas reçu le jugement : il a répondu par un refus (code 4xx), ou la connexion n'a pas pu s'établir.</summary>
+    public static bool JugementCertainementNonRecu(Exception e) => e switch
+    {
+        ServeurCentralException { CodeHttp: >= 400 and < 500 } => true,
+        RegleMetierException => true,
+        System.Net.Http.HttpRequestException { HttpRequestError: System.Net.Http.HttpRequestError.ConnectionError or System.Net.Http.HttpRequestError.NameResolutionError } => true,
+        _ => false
+    };
 
     /// <summary>Script 215 : ce que le pharmacien a est retiré de la vente tout de suite (date limite provisoire), puis relié à la réservation
     /// du central (code et vraie date limite) ; si le central ne répond pas, la liaison se fait à la prochaine lecture des réservations.</summary>

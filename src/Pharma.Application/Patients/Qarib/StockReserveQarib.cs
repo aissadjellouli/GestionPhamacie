@@ -42,7 +42,7 @@ public interface IStockReserveQarib
     /// une réservation absente de la liste (retirée, annulée ou échue au central) est annulée ici.</summary>
     /// <param name="terminees">Lecture (paresseuse : appelée seulement si une mise de côté locale est annulée) des réservations terminées du central, cause de fin ; sans elle ou en échec, l'heuristique de <see cref="RegleStockReserveQarib.ClasserFin"/>.</param>
     Task MiroiterAsync(IReadOnlyList<ReservationAMiroiter> reservations, bool listeComplete, CancellationToken ct = default,
-        Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null);
+        Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null, DateTime? maintenantUtc = null);
 
     /// <summary>Réservation annulée (« le patient n'est pas venu », ou plus valable au central) : le stock redevient vendable.</summary>
     /// <param name="utilisateurId">Employé qui annule (statistiques) : renseigné seulement quand le central a confirmé l'annulation par l'officine.</param>

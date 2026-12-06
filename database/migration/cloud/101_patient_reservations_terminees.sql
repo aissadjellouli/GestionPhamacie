@@ -30,10 +30,10 @@ BEGIN
         SELECT x.id, x.dossier_id, x.etat, COALESCE(x.fin_auteur, 'inconnu'), x.fin_employe, COALESCE(x.fin_le, x.cree_le)
         FROM patient_reservation x
         WHERE x.officine_id = v_off AND x.etat IN ('annulee', 'expiree') AND COALESCE(x.fin_le, x.cree_le) >= v_depuis
-        ORDER BY COALESCE(x.fin_le, x.cree_le), x.id
-        LIMIT 200;
+        ORDER BY COALESCE(x.fin_le, x.cree_le) DESC, x.id
+        LIMIT 200;   -- les 200 plus récentes : celles que le poste vient de voir disparaître
 END $$;
-COMMENT ON FUNCTION cloud_poste_patient_reservations_terminees(text, timestamptz) IS 'Tracodex Qarib (script 101) : réservations annulées ou échues de l''officine depuis une date (8 jours par défaut, 31 au plus, 200 au plus) avec l''auteur de la fin (patient, employe, echeance, signalement, compte_supprime, central, inconnu) et l''employé (identifiant local) ; jamais le prénom, le code, les lignes ni les prix.';
+COMMENT ON FUNCTION cloud_poste_patient_reservations_terminees(text, timestamptz) IS 'Tracodex Qarib (script 101) : réservations annulées ou échues de l''officine depuis une date (8 jours par défaut, 31 au plus, 200 au plus, les plus récentes) avec l''auteur de la fin (patient, employe, echeance, signalement, compte_supprime, central, inconnu) et l''employé (identifiant local) ; jamais le prénom, le code, les lignes ni les prix.';
 
 REVOKE ALL ON FUNCTION cloud_poste_patient_reservations_terminees(text, timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cloud_poste_patient_reservations_terminees(text, timestamptz) TO pharma_cloud_api;

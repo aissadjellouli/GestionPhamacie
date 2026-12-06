@@ -12,11 +12,17 @@ namespace Pharma.Infrastructure.Patients.Qarib;
 /// </summary>
 public sealed class RefusReceptionQaribSql(NpgsqlDataSource db, ILogger<RefusReceptionQaribSql>? log = null) : IRefusReceptionQaribDepot
 {
-    public async Task EnregistrerAsync(string dossierId, long utilisateurId, string? poste, string motif, string? commentaire, JournalDansTransaction journal,
-        CancellationToken ct = default)
+    public async Task<(string Employe, int Jour, int Semaine)> EnregistrerAsync(string dossierId, long utilisateurId, string? poste, string motif, string? commentaire,
+        JournalDansTransaction journal, CancellationToken ct = default)
     {
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
+        // Un employé à la fois : deux refus simultanés du même employé (deux postes) sont comptés l'un après l'autre, l'alerte de seuil n'est jamais perdue
+        await using (var verrou = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext('patient_refus_reception_locale'), $1)", cx, tx))
+        {
+            verrou.Parameters.AddWithValue(unchecked((int)utilisateurId));
+            await verrou.ExecuteNonQueryAsync(ct);
+        }
         await using (var cmd = new NpgsqlCommand("""
             INSERT INTO patient_refus_reception_locale (dossier_id, utilisateur_id, poste, motif, commentaire) VALUES ($1, $2, $3, $4, $5)
             """, cx, tx))
@@ -34,10 +40,11 @@ public sealed class RefusReceptionQaribSql(NpgsqlDataSource db, ILogger<RefusRec
         int effacees;
         await using (var cmd = new NpgsqlCommand("""
             UPDATE patient_ordonnance_locale SET enveloppe = NULL, etat = 'effacee', efface_le = now(), pris_par = NULL, pris_le = NULL, prise_jusqua = NULL
-            WHERE dossier_id = $1 AND enveloppe IS NOT NULL
+            WHERE dossier_id = $1 AND enveloppe IS NOT NULL AND (pris_par IS NULL OR pris_par = $2)
             """, cx, tx))
         {
             cmd.Parameters.AddWithValue(dossierId);
+            cmd.Parameters.AddWithValue(utilisateurId);
             effacees = await cmd.ExecuteNonQueryAsync(ct);
         }
         if (effacees == 1)
@@ -48,7 +55,46 @@ public sealed class RefusReceptionQaribSql(NpgsqlDataSource db, ILogger<RefusRec
             await cmd.ExecuteNonQueryAsync(ct);
         }
         await Securite.JournalSql.EcrireAsync(cx, tx, utilisateurId, journal.Action, journal.TableCible, journal.EnregistrementId, journal.Details, journal.PermissionCode, ct);
+        // Compte lu sous le verrou, refus compris : le refus qui franchit le seuil est toujours vu comme tel
+        (string, int, int) compte;
+        await using (var cmd = new NpgsqlCommand(Comptage, cx, tx))
+        {
+            cmd.Parameters.AddWithValue(utilisateurId);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            compte = await r.ReadAsync(ct) ? (r.GetString(0), r.GetInt32(1), r.GetInt32(2)) : ("employé", 0, 0);
+        }
         await tx.CommitAsync(ct);
+        return compte;
+    }
+
+    private const string Comptage = """
+        SELECT u.nom_complet,
+               (SELECT count(*)::int FROM patient_refus_reception_locale r WHERE r.utilisateur_id = u.id AND r.refuse_le >= date_trunc('day', now())),
+               (SELECT count(*)::int FROM patient_refus_reception_locale r WHERE r.utilisateur_id = u.id AND r.refuse_le > now() - interval '7 days')
+        FROM utilisateur u WHERE u.id = $1
+        """;
+
+    public async Task<bool> RetenirPourRefusAsync(string dossierId, long utilisateurId, CancellationToken ct = default)
+    {
+        // L'état reste « à juger » : seule la prise (2 minutes) empêche un collègue de l'ouvrir pendant l'appel au central
+        await using var cmd = db.CreateCommand("""
+            UPDATE patient_ordonnance_locale SET pris_par = $2, pris_le = now(), prise_jusqua = now() + interval '2 minutes'
+            WHERE dossier_id = $1 AND enveloppe IS NOT NULL AND etat = 'a_juger' AND (pris_par IS NULL OR pris_par = $2 OR prise_jusqua <= now())
+            """);
+        cmd.Parameters.AddWithValue(dossierId);
+        cmd.Parameters.AddWithValue(utilisateurId);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    public async Task RendreApresRefusAsync(string dossierId, long utilisateurId, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("""
+            UPDATE patient_ordonnance_locale SET pris_par = NULL, pris_le = NULL, prise_jusqua = NULL
+            WHERE dossier_id = $1 AND etat = 'a_juger' AND pris_par = $2
+            """);
+        cmd.Parameters.AddWithValue(dossierId);
+        cmd.Parameters.AddWithValue(utilisateurId);
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     public async Task<(string Employe, int Jour, int Semaine)> CompterAsync(long utilisateurId, CancellationToken ct = default)

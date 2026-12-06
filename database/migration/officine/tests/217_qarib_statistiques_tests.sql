@@ -103,6 +103,10 @@ DECLARE
     u bigint;
 BEGIN
     SELECT id INTO u FROM utilisateur ORDER BY id LIMIT 1;
+    -- Les événements « direct » des tests précédents empêcheraient la reprise (elle ne se fait qu'au premier passage) : retirés ici (transaction annulée)
+    ALTER TABLE patient_qarib_evenement DISABLE TRIGGER trg_patient_qarib_evenement_ajout_seul;
+    DELETE FROM patient_qarib_evenement WHERE origine = 'direct';
+    ALTER TABLE patient_qarib_evenement ENABLE TRIGGER trg_patient_qarib_evenement_ajout_seul;
     INSERT INTO patient_refus_reception_locale (dossier_id, utilisateur_id, motif) VALUES ('rep-217-a', u, 'fermeture');
     INSERT INTO patient_ordonnance_ouverture (dossier_id, utilisateur_id, action) VALUES ('rep-217-b', u, 'signalement');
     INSERT INTO patient_stock_reserve (dossier_id, reservation_id, produit_id, quantite, expire_le, etat)
@@ -140,4 +144,21 @@ BEGIN
         RAISE EXCEPTION '217 : reprise en double'; END IF;
     RAISE NOTICE 'Tests 217 (reprise) : OK';
 END $r2$;
+
+-- Rejeu après une écriture directe : la reprise n'ajoute plus rien (une étape notée en direct ne doit jamais être comptée deux fois)
+DO $r3$
+DECLARE u bigint;
+BEGIN
+    SELECT id INTO u FROM utilisateur ORDER BY id LIMIT 1;
+    PERFORM patient_qarib_evenement_noter('rep-217-f', NULL, 'recue');
+    INSERT INTO patient_refus_reception_locale (dossier_id, utilisateur_id, motif) VALUES ('rep-217-g', u, 'fermeture');
+    CREATE TEMP TABLE t217_rejeu ON COMMIT DROP AS SELECT count(*) AS n FROM patient_qarib_evenement;
+END $r3$;
+\ir ../217_qarib_statistiques.sql
+DO $r4$
+BEGIN
+    IF (SELECT n FROM t217_rejeu) <> (SELECT count(*) FROM patient_qarib_evenement) THEN
+        RAISE EXCEPTION '217 : le rejeu a repris des étapes alors que le poste écrit déjà en direct'; END IF;
+    RAISE NOTICE 'Tests 217 (rejeu sans double compte) : OK';
+END $r4$;
 ROLLBACK;
