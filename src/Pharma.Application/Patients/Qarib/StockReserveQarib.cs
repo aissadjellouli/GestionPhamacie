@@ -34,8 +34,12 @@ public interface IStockReserveQarib
     /// </summary>
     Task<IReadOnlyDictionary<long, int>> MettreDeCoteAsync(string dossierId, IReadOnlyList<LigneAMettreDeCote> lignes, DateTime expireLeUtc, CancellationToken ct = default);
 
-    /// <summary>Jugement non transmis au central : la mise de côté de ce dossier pas encore reliée à une réservation du central est annulée.</summary>
+    /// <summary>Mise de côté de ce dossier jamais reliée à une réservation du central (active, ou déjà annulée par la relève) : supprimée, pour que le stock libre
+    /// ne la compte plus et qu'un nouvel essai puisse mettre de côté à nouveau. Une ligne reliée à une réservation n'est jamais touchée.</summary>
     Task LibererNonTransmiseAsync(string dossierId, CancellationToken ct = default);
+
+    /// <summary>Réception incertaine du jugement : la mise de côté provisoire non reliée de ce dossier reçoit une date limite plus proche (jamais prolongée).</summary>
+    Task RaccourcirProvisoireAsync(string dossierId, DateTime expireLeUtc, CancellationToken ct = default);
 
     /// <summary>Copie locale des réservations lues au central : identifiant de réservation et date limite reliés ; une réservation déjà
     /// retirée ou annulée ici n'est jamais rouverte. listeComplete (toutes les réservations actives de l'officine) : une mise de côté reliée à
@@ -52,8 +56,17 @@ public interface IStockReserveQarib
 /// <summary>Règles du stock réservé, sans base (testées seules).</summary>
 public static class RegleStockReserveQarib
 {
-    /// <summary>Date limite provisoire d'une mise de côté tant que le central n'a pas donné celle de la réservation (24 h, comme la réservation).</summary>
+    /// <summary>Nombre maximal de réservations rendues par le central en une lecture sans filtre : à ce nombre ou au-delà, la liste peut être tronquée.</summary>
+    public const int ReservationsMaxCentral = 200;
+
+    /// <summary>Date limite provisoire d'une mise de côté tant que le central n'a pas donné celle de la réservation (24 h, comme la réservation) :
+    /// couvre l'appel au central et la liaison qui suit.</summary>
     public static readonly TimeSpan DelaiProvisoire = TimeSpan.FromHours(24);
+
+    /// <summary>Date limite d'une mise de côté provisoire gardée après un échec « incertain » (le central a peut-être reçu le jugement) : courte, pour que les boîtes
+    /// ne restent pas bloquées à la caisse sans réservation. 15 minutes : largement plus que l'intervalle de la relève (15 secondes par défaut, 5 minutes au plus), qui relie la mise
+    /// de côté à la réservation du central ou l'annule (au bout de 2 minutes) ; la date limite ne joue que si le central reste injoignable. Bien moins que 24 h.</summary>
+    public static readonly TimeSpan DelaiProvisoireIncertain = TimeSpan.FromMinutes(15);
 
     /// <summary>« J'ai » est décidé par le serveur : vrai seulement si le pharmacien l'a coché ET si le stock libre couvre la quantité.
     /// Les quantités des lignes précédentes du même produit sont déduites (même produit désigné deux fois).</summary>
@@ -120,7 +133,7 @@ public sealed class SynchroniserStockReserveQarib(IStockReserveQarib stock, IEnv
         try { lues = await client.ReservationsAsync(adresse, null, ct); }
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is not null) { return false; }
         // Au plus 200 réservations rendues par le central : au-delà, la liste n'est pas complète et rien n'est annulé ici
-        var complete = lues.Count < 200;
+        var complete = lues.Count < RegleStockReserveQarib.ReservationsMaxCentral;
         await stock.MiroiterAsync(RegleStockReserveQarib.Miroir(lues), listeComplete: complete, ct,
             complete && terminees is not null ? c => LireTermineesAsync(terminees, adresse, horloge, c) : null);
         return true;

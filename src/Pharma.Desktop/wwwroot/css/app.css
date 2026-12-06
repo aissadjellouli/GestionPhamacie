@@ -1975,7 +1975,8 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 .texte-danger { color: var(--urgent); }
 
 /* ---- Statistiques Tracodex Qarib (lot 5, 2026-12-06) : page sans défilement, seul le tableau de détail défile ---- */
-.page.qarib-stat { max-width: none; height: calc(100vh - 150px); min-height: 0; padding: 10px 24px 0; gap: 8px; overflow: hidden; }
+.page.qarib-stat { max-width: none; height: calc(100vh - 112px); min-height: 0; padding: 10px 24px 0 0; align-items: stretch; overflow: hidden; }
+.qarib-stat-contenu { gap: 8px; min-height: 0; }
 .qarib-stat .titre-page h1 { font-size: 20px; }
 .qarib-stat-barre { align-items: center; justify-content: flex-start; gap: 16px; }
 .qarib-stat-barre .filtres { align-items: center; }
@@ -2007,6 +2008,8 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 .qarib-stat-comparaison { overflow: hidden; }
 .qarib-stat-comparaison .tableau { min-width: 0; font-size: 13px; }
 .qarib-stat-comparaison .tableau th, .qarib-stat-comparaison .tableau td { padding: 4px 8px; }
+.qarib-stat-comparaison .tableau tbody th, .qarib-stat-comparaison .tableau tbody td { white-space: nowrap; }
+.qarib-stat-comparaison .tableau th[scope="row"] { text-align: left; }
 .qarib-stat-detail { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
 .qarib-stat-detail-titre { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .qarib-stat-detail-titre h2 { font-size: 15px; margin: 0; }
@@ -2015,3 +2018,19 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 .qarib-stat-detail-cadre .tableau { min-width: 0; font-size: 13px; }
 .qarib-stat-detail-cadre .tableau th, .qarib-stat-detail-cadre .tableau td { padding: 3px 8px; }
 .qarib-stat-detail .pagination { padding: 0; }
+/* Écrans bas (1366×768) : blocs du milieu resserrés pour laisser plus de lignes au tableau de détail */
+@media (max-height: 820px) {
+    .page.qarib-stat { padding-top: 6px; }
+    .qarib-stat-contenu { gap: 6px; }
+    .qarib-stat .titre-page h1 { font-size: 18px; }
+    .qarib-stat-tuile { padding: 3px 8px; }
+    .qarib-stat-tuile .tuile-libelle { font-size: 11px; }
+    .qarib-stat-tuile .tuile-valeur { font-size: 16px; }
+    .qarib-stat-bloc { padding: 4px 10px; gap: 2px; }
+    .qarib-stat-bloc h2 { font-size: 13px; }
+    .qarib-stat-liste li { font-size: 12px; line-height: 1.2; }
+    .qarib-stat-graphique { height: 44px; }
+    .qarib-stat-comparaison .tableau { font-size: 12px; }
+    .qarib-stat-comparaison .tableau th, .qarib-stat-comparaison .tableau td { padding: 2px 6px; }
+    .qarib-stat-detail-cadre .tableau th, .qarib-stat-detail-cadre .tableau td { padding: 2px 6px; }
+}

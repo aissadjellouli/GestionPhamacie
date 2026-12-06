@@ -5,238 +5,241 @@
 @inject HistoriqueNavigation Historique
 
 @* Statistiques Tracodex Qarib du poste (lot 5, 2026-12-06) : pack Pilotage, droit « rapports.ventes ». Lecture seule, aucune donnée du patient
-   (aucune identité du patient). Noms d'employés rendus par l'API seulement au titulaire. Page sans défilement à 1536×890 et
+   (aucune identité du patient). Noms d'employés rendus par l'API seulement au titulaire. Menu du domaine Pilotage à gauche ; page sans défilement à 1536×890 et
    1366×768 : seul le tableau de détail (10 lignes par page) défile. Aucun style en ligne : classes « qarib-stat-* » de app.css. *@
-<div class="page page-serree qarib-stat">
-    <div class="titre-page">
-        <div>
-            <h1>Tracodex Qarib · statistiques</h1>
-            <OptionNonIncluse Pack="E" LectureSeule />
+<div class="page avec-menu qarib-stat">
+    <NavDomaine Libelle="Écrans du pilotage" />
+    <div class="contenu-rubrique qarib-stat-contenu">
+        <div class="titre-page">
+            <div>
+                <h1>Tracodex Qarib · statistiques</h1>
+                <OptionNonIncluse Pack="E" />
+            </div>
         </div>
-    </div>
 
-    <form class="rapport-filtres qarib-stat-barre" @onsubmit="ChargerAsync" @onsubmit:preventDefault="true">
-        <div class="filtres dates-rapport" role="group" aria-label="Période">
-            <label for="qs-du">Du</label>
-            <input id="qs-du" type="date" max="@Aujourdhui.ToString("yyyy-MM-dd")" @bind="du" />
-            <label for="qs-au">au</label>
-            <input id="qs-au" type="date" max="@Aujourdhui.ToString("yyyy-MM-dd")" @bind="au" />
-        </div>
-        <div class="filtres" role="group" aria-label="Regroupement de l’évolution">
-            <button type="button" class="puce" aria-pressed="@(grain == "semaine" ? "true" : "false")" @onclick='() => ChangerGrainAsync("semaine")'>Par semaine</button>
-            <button type="button" class="puce" aria-pressed="@(grain == "mois" ? "true" : "false")" @onclick='() => ChangerGrainAsync("mois")'>Par mois</button>
-        </div>
-        @if (Session.A("role.titulaire"))
+        <form class="rapport-filtres qarib-stat-barre" @onsubmit="() => ChargerAsync()" @onsubmit:preventDefault="true">
+            <div class="filtres dates-rapport" role="group" aria-label="Période">
+                <label for="qs-du">Du</label>
+                <input id="qs-du" type="date" max="@Aujourdhui.ToString("yyyy-MM-dd")" @bind="du" />
+                <label for="qs-au">au</label>
+                <input id="qs-au" type="date" max="@Aujourdhui.ToString("yyyy-MM-dd")" @bind="au" />
+            </div>
+            <div class="filtres" role="group" aria-label="Regroupement de l’évolution">
+                <button type="button" class="puce" aria-pressed="@(grain == "semaine" ? "true" : "false")" @onclick='() => ChargerAsync("semaine")'>Par semaine</button>
+                <button type="button" class="puce" aria-pressed="@(grain == "mois" ? "true" : "false")" @onclick='() => ChargerAsync("mois")'>Par mois</button>
+            </div>
+            @if (Session.A("role.titulaire"))
+            {
+                <div class="filtres" role="group" aria-label="Employé">
+                    <label for="qs-employe">Employé</label>
+                    <select id="qs-employe" @bind="utilisateurId">
+                        <option value="">Tous les employés</option>
+                        @foreach (var e in employes)
+                        {
+                            <option value="@e.Id">@e.NomComplet</option>
+                        }
+                    </select>
+                </div>
+            }
+            <button type="submit" class="btn" disabled="@enCours">Actualiser</button>
+        </form>
+
+        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+
+        @if (stats is { } s)
         {
-            <div class="filtres" role="group" aria-label="Employé">
-                <label for="qs-employe">Employé</label>
-                <select id="qs-employe" @bind="utilisateurId">
-                    <option value="">Tous les employés</option>
-                    @foreach (var e in employes)
-                    {
-                        <option value="@e.Id">@e.NomComplet</option>
-                    }
-                </select>
+            <p class="qarib-stat-info" role="note">
+                @if (s.DonneesDepuis is { } depuis)
+                {
+                    <span>Suivi des étapes depuis le @depuis.ToString("dd/MM/yyyy", Fr)@(depuis > s.Du ? " : avant cette date, seules les ventes sont comptées." : ".")</span>
+                }
+                else
+                {
+                    <span>Aucune étape suivie pour le moment : seules les ventes sont comptées.</span>
+                }
+                @if (s.AttributionPartielle)
+                {
+                    <span> Employé choisi : les ordonnances reçues, réservées, échues et annulées par le patient ou le central n’ont pas d’employé et ne sont pas comptées (0).</span>
+                }
+                @if (s.RejetsNominatifsMasques)
+                {
+                    <span> Les noms d’employés sont réservés au titulaire.</span>
+                }
+            </p>
+
+            <div class="qarib-stat-entonnoir" role="group" aria-label="Parcours des ordonnances Qarib : cliquer pour voir le détail">
+                @foreach (var (code, libelle, valeur) in Etapes(s.Entonnoir))
+                {
+                    <button type="button" class="tuile tuile-lien qarib-stat-tuile @(filtre?.Indicateur == code && filtre.Motif is null && filtre.Auteur is null ? "actif" : null)"
+                            aria-pressed="@(filtre?.Indicateur == code && filtre.Motif is null && filtre.Auteur is null ? "true" : "false")"
+                            title="@($"Affiche le détail : {libelle}")" @onclick='() => OuvrirAsync(new FiltreDetail(code, libelle))'>
+                        <span class="tuile-libelle">@libelle</span>
+                        <span class="tuile-valeur">@valeur</span>
+                    </button>
+                }
             </div>
-        }
-        <button type="submit" class="btn" disabled="@enCours">Actualiser</button>
-    </form>
 
-    @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
-
-    @if (stats is { } s)
-    {
-        <p class="qarib-stat-info" role="note">
-            @if (s.DonneesDepuis is { } depuis)
-            {
-                <span>Suivi des étapes depuis le @depuis.ToString("dd/MM/yyyy", Fr)@(depuis > s.Du ? " : avant cette date, seules les ventes sont comptées." : ".")</span>
-            }
-            else
-            {
-                <span>Aucune étape suivie pour le moment : seules les ventes sont comptées.</span>
-            }
-            @if (s.AttributionPartielle)
-            {
-                <span> Employé choisi : les ordonnances reçues, réservées, échues et annulées par le patient ou le central n’ont pas d’employé et ne sont pas comptées (0).</span>
-            }
-            @if (s.RejetsNominatifsMasques)
-            {
-                <span> Les noms d’employés sont réservés au titulaire.</span>
-            }
-        </p>
-
-        <div class="qarib-stat-entonnoir" role="group" aria-label="Parcours des ordonnances Qarib : cliquer pour voir le détail">
-            @foreach (var (code, libelle, valeur) in Etapes(s.Entonnoir))
-            {
-                <button type="button" class="tuile tuile-lien qarib-stat-tuile @(filtre?.Indicateur == code && filtre.Motif is null && filtre.Auteur is null ? "actif" : null)"
-                        aria-pressed="@(filtre?.Indicateur == code && filtre.Motif is null && filtre.Auteur is null ? "true" : "false")"
-                        title="@($"Affiche le détail : {libelle}")" @onclick='() => OuvrirAsync(new FiltreDetail(code, libelle))'>
-                    <span class="tuile-libelle">@libelle</span>
-                    <span class="tuile-valeur">@valeur</span>
-                </button>
-            }
-        </div>
-
-        <div class="qarib-stat-grille">
-            <section class="panneau qarib-stat-bloc" aria-labelledby="qs-nh">
-                <h2 id="qs-nh">Réservations non honorées</h2>
-                <ul class="qarib-stat-liste">
-                    <li><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail("annulees", "Réservations annulées"))'>Annulées</button><strong>@s.ReservationsNonHonorees.Annulees</strong></li>
-                    <li><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail("echues", "Réservations échues"))'>Échues</button><strong>@s.ReservationsNonHonorees.Echues</strong></li>
-                    <li><span>Montant annoncé non vendu</span><strong>@Libelles.Dinars(s.ReservationsNonHonorees.MontantAnnonceNonVendu)</strong></li>
-                </ul>
-                <p class="detail">Indicatif : la boîte reste en stock, pas une perte.</p>
-            </section>
-
-            <section class="panneau qarib-stat-bloc" aria-labelledby="qs-rej">
-                <h2 id="qs-rej">Rejets par motif</h2>
-                @if (s.RejetsParMotif.Count == 0) { <p class="vide">Aucun rejet sur la période.</p> }
-                else
-                {
+            <div class="qarib-stat-grille">
+                <section class="panneau qarib-stat-bloc" aria-labelledby="qs-nh">
+                    <h2 id="qs-nh">Réservations non honorées</h2>
                     <ul class="qarib-stat-liste">
-                        @foreach (var m in s.RejetsParMotif.Take(MaxLignes))
-                        {
-                            <li><button type="button" class="qarib-stat-lien" @onclick="() => OuvrirMotifAsync(m)">@m.Libelle</button><strong>@m.Nombre</strong></li>
-                        }
+                        <li><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail("annulees", "Réservations annulées"))'>Annulées</button><strong>@s.ReservationsNonHonorees.Annulees</strong></li>
+                        <li><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail("echues", "Réservations échues"))'>Échues</button><strong>@s.ReservationsNonHonorees.Echues</strong></li>
+                        <li><span>Montant annoncé non vendu</span><strong>@Libelles.Dinars(s.ReservationsNonHonorees.MontantAnnonceNonVendu)</strong></li>
                     </ul>
-                    @if (s.RejetsParMotif.Count > MaxLignes) { <p class="detail">+ @(s.RejetsParMotif.Count - MaxLignes) autre(s) motif(s)</p> }
-                }
-                @if (s.RejetsParEmploye.Count > 0)
-                {
-                    <p class="qarib-stat-sous-titre">Par employé</p>
-                    <ul class="qarib-stat-liste">
-                        @foreach (var e in s.RejetsParEmploye.Take(MaxEmployes))
-                        {
-                            <li><span>@e.Nom</span><strong>@e.Nombre</strong></li>
-                        }
-                    </ul>
-                }
-            </section>
+                    <p class="detail">Indicatif : la boîte reste en stock, pas une perte.</p>
+                </section>
 
-            <section class="panneau qarib-stat-bloc" aria-labelledby="qs-ann">
-                <h2 id="qs-ann">Annulations par auteur</h2>
-                @if (s.AnnulationsParAuteur.Count == 0) { <p class="vide">Aucune annulation sur la période.</p> }
-                else
-                {
-                    <ul class="qarib-stat-liste">
-                        @foreach (var a in s.AnnulationsParAuteur.Take(MaxLignes))
-                        {
-                            <li><button type="button" class="qarib-stat-lien" @onclick="() => OuvrirAuteurAsync(a)">@a.Libelle</button><strong>@a.Nombre</strong></li>
-                        }
-                    </ul>
-                }
-                @if (s.AnnulationsParEmploye.Count > 0)
-                {
-                    <p class="qarib-stat-sous-titre">Par employé</p>
-                    <ul class="qarib-stat-liste">
-                        @foreach (var e in s.AnnulationsParEmploye.Take(MaxEmployes))
-                        {
-                            <li><button type="button" class="qarib-stat-lien" @onclick="() => OuvrirEmployeAsync(e)">@e.Nom</button><strong>@e.Nombre</strong></li>
-                        }
-                    </ul>
-                }
-            </section>
-
-            <section class="panneau qarib-stat-bloc" aria-labelledby="qs-evo">
-                <h2 id="qs-evo">Évolution des ventes (@(grain == "mois" ? "par mois" : "par semaine"))</h2>
-                @if (s.Evolution.Count == 0) { <p class="vide">Aucune vente sur la période.</p> }
-                else
-                {
-                    @* Deux séries, chacune à sa propre échelle : les ordonnances Qarib sont bien moins nombreuses que les autres. *@
-                    var maxQ = Math.Max(1, s.Evolution.Max(p => p.Qarib));
-                    var maxA = Math.Max(1, s.Evolution.Max(p => p.AutresOrdonnances));
-                    <svg class="qarib-stat-graphique" viewBox="0 0 @Largeur @(2 * Hauteur + 6)" role="img" preserveAspectRatio="none"
-                         aria-label="@($"Nombre de ventes par {(grain == "mois" ? "mois" : "semaine")} : Qarib, maximum {maxQ} ; autres ordonnances, maximum {maxA}")">
-                        @for (var i = 0; i < s.Evolution.Count; i++)
-                        {
-                            var p = s.Evolution[i];
-                            var pas = (double)Largeur / s.Evolution.Count;
-                            var l = pas * 0.7;
-                            var x = pas * i + (pas - l) / 2;
-                            var hq = Math.Max(p.Qarib > 0 ? 1 : 0, (double)p.Qarib / maxQ * Hauteur);
-                            var ha = Math.Max(p.AutresOrdonnances > 0 ? 1 : 0, (double)p.AutresOrdonnances / maxA * Hauteur);
-                            <rect class="qarib-stat-barre-qarib" x="@Nb(x)" y="@Nb(Hauteur - hq)" width="@Nb(l)" height="@Nb(hq)"><title>@($"{p.Debut:dd/MM/yyyy} : {p.Qarib} vente(s) Qarib, {Libelles.Dinars(p.CaQarib)}")</title></rect>
-                            <rect class="qarib-stat-barre-autres" x="@Nb(x)" y="@Nb(2 * Hauteur + 6 - ha)" width="@Nb(l)" height="@Nb(ha)"><title>@($"{p.Debut:dd/MM/yyyy} : {p.AutresOrdonnances} vente(s) autres ordonnances, {Libelles.Dinars(p.CaAutres)}")</title></rect>
-                        }
-                        <line class="qarib-stat-axe-trait" x1="0" y1="@Hauteur" x2="@Largeur" y2="@Hauteur" />
-                    </svg>
-                    <p class="detail qarib-stat-legende">
-                        <span class="qarib-stat-pastille qarib-stat-pastille-qarib" aria-hidden="true"></span>Qarib (max @maxQ)
-                        <span class="qarib-stat-pastille qarib-stat-pastille-autres" aria-hidden="true"></span>Autres (max @maxA)
-                        · du @s.Evolution[0].Debut.ToString("dd/MM", Fr) au @s.Evolution[^1].Debut.ToString("dd/MM", Fr)
-                    </p>
-                }
-            </section>
-        </div>
-
-        <section class="qarib-stat-comparaison tableau-cadre" aria-label="Comparaison des ordonnances Qarib et des autres ordonnances">
-            <table class="tableau">
-                <thead>
-                    <tr><th scope="col">Famille</th><th scope="col">Ventes</th><th scope="col">Chiffre d’affaires</th><th scope="col">Panier moyen</th><th scope="col">Part du CA</th>
-                        <th scope="col">Annulées</th><th scope="col">Taux d’annulation</th><th scope="col">Part tiers payant</th><th scope="col">Retours</th>
-                        <th scope="col">Montant rendu</th><th scope="col">Perte (détruit)</th></tr>
-                </thead>
-                <tbody>
-                    @foreach (var (famille, libelle, v, indicateurVentes) in Familles(s))
+                <section class="panneau qarib-stat-bloc" aria-labelledby="qs-rej">
+                    <h2 id="qs-rej">Rejets par motif</h2>
+                    @if (s.RejetsParMotif.Count == 0) { <p class="vide">Aucun rejet sur la période.</p> }
+                    else
                     {
-                        <tr>
-                            <th scope="row">@libelle</th>
-                            <td><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail(indicateurVentes, $"Ventes : {libelle}"))'>@v.Nombre</button></td>
-                            <td>@Libelles.Dinars(v.ChiffreAffaires)</td>
-                            <td>@Libelles.Dinars(v.PanierMoyen)</td>
-                            <td>@v.PartCaPct.ToString("0.0", Fr) %</td>
-                            <td><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail("ventes_annulees", $"Ventes annulées : {libelle}", Famille: famille))'>@v.Annulees</button></td>
-                            <td>@v.TauxAnnulationPct.ToString("0.0", Fr) %</td>
-                            <td>@v.PartTiersPayantPct.ToString("0.0", Fr) %</td>
-                            <td><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail("retours", $"Retours : {libelle}", Famille: famille))'>@v.Retours</button></td>
-                            <td>@Libelles.Dinars(v.MontantRendu)</td>
-                            <td><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail("pertes", $"Pertes détruites : {libelle}", Famille: famille))'>@Libelles.Dinars(v.PerteDetruite)</button></td>
-                        </tr>
+                        <ul class="qarib-stat-liste">
+                            @foreach (var m in s.RejetsParMotif.Take(MaxLignes))
+                            {
+                                <li><button type="button" class="qarib-stat-lien" @onclick="() => OuvrirMotifAsync(m)">@m.Libelle</button><strong>@m.Nombre</strong></li>
+                            }
+                        </ul>
+                        @if (s.RejetsParMotif.Count > MaxLignes) { <p class="detail">+ @(s.RejetsParMotif.Count - MaxLignes) autre(s) motif(s)</p> }
                     }
-                </tbody>
-            </table>
-        </section>
+                    @if (s.RejetsParEmploye.Count > 0)
+                    {
+                        <p class="qarib-stat-sous-titre">Par employé</p>
+                        <ul class="qarib-stat-liste">
+                            @foreach (var e in s.RejetsParEmploye.Take(MaxEmployes))
+                            {
+                                <li><span>@e.Nom</span><strong>@e.Nombre</strong></li>
+                            }
+                        </ul>
+                    }
+                </section>
 
-        <section class="qarib-stat-detail" aria-labelledby="qs-detail">
-            <div class="qarib-stat-detail-titre">
-                <h2 id="qs-detail">Détail : @(filtre?.Titre ?? "choisir un chiffre ci-dessus")</h2>
-                <p class="detail">Montants en DA ; aucune donnée d’identité du patient.</p>
+                <section class="panneau qarib-stat-bloc" aria-labelledby="qs-ann">
+                    <h2 id="qs-ann">Annulations par auteur</h2>
+                    @if (s.AnnulationsParAuteur.Count == 0) { <p class="vide">Aucune annulation sur la période.</p> }
+                    else
+                    {
+                        <ul class="qarib-stat-liste">
+                            @foreach (var a in s.AnnulationsParAuteur.Take(MaxLignes))
+                            {
+                                <li><button type="button" class="qarib-stat-lien" @onclick="() => OuvrirAuteurAsync(a)">@a.Libelle</button><strong>@a.Nombre</strong></li>
+                            }
+                        </ul>
+                    }
+                    @if (s.AnnulationsParEmploye.Count > 0)
+                    {
+                        <p class="qarib-stat-sous-titre">Par employé</p>
+                        <ul class="qarib-stat-liste">
+                            @foreach (var e in s.AnnulationsParEmploye.Take(MaxEmployes))
+                            {
+                                <li><button type="button" class="qarib-stat-lien" @onclick="() => OuvrirEmployeAsync(e)">@e.Nom</button><strong>@e.Nombre</strong></li>
+                            }
+                        </ul>
+                    }
+                </section>
+
+                <section class="panneau qarib-stat-bloc" aria-labelledby="qs-evo">
+                    <h2 id="qs-evo">Évolution des ventes (@(grain == "mois" ? "par mois" : "par semaine"))</h2>
+                    @if (s.Evolution.Count == 0 || s.Evolution.All(p => p.Qarib == 0 && p.AutresOrdonnances == 0)) { <p class="vide">Aucune vente sur la période.</p> }
+                    else
+                    {
+                        @* Deux séries, chacune à sa propre échelle : les ordonnances Qarib sont bien moins nombreuses que les autres. *@
+                        var maxQ = Math.Max(1, s.Evolution.Max(p => p.Qarib));
+                        var maxA = Math.Max(1, s.Evolution.Max(p => p.AutresOrdonnances));
+                        <svg class="qarib-stat-graphique" viewBox="0 0 @Largeur @(2 * Hauteur + 6)" role="img" preserveAspectRatio="none"
+                             aria-label="@($"Nombre de ventes par {(grain == "mois" ? "mois" : "semaine")} : Qarib, maximum {maxQ} ; autres ordonnances, maximum {maxA}")">
+                            @for (var i = 0; i < s.Evolution.Count; i++)
+                            {
+                                var p = s.Evolution[i];
+                                var pas = (double)Largeur / s.Evolution.Count;
+                                var l = pas * 0.7;
+                                var x = pas * i + (pas - l) / 2;
+                                var hq = Math.Max(p.Qarib > 0 ? 1 : 0, (double)p.Qarib / maxQ * Hauteur);
+                                var ha = Math.Max(p.AutresOrdonnances > 0 ? 1 : 0, (double)p.AutresOrdonnances / maxA * Hauteur);
+                                <rect class="qarib-stat-barre-qarib" x="@Nb(x)" y="@Nb(Hauteur - hq)" width="@Nb(l)" height="@Nb(hq)"><title>@($"{p.Debut:dd/MM/yyyy} : {p.Qarib} vente(s) Qarib, {Libelles.Dinars(p.CaQarib)}")</title></rect>
+                                <rect class="qarib-stat-barre-autres" x="@Nb(x)" y="@Nb(2 * Hauteur + 6 - ha)" width="@Nb(l)" height="@Nb(ha)"><title>@($"{p.Debut:dd/MM/yyyy} : {p.AutresOrdonnances} vente(s) autres ordonnances, {Libelles.Dinars(p.CaAutres)}")</title></rect>
+                            }
+                            <line class="qarib-stat-axe-trait" x1="0" y1="@Hauteur" x2="@Largeur" y2="@Hauteur" />
+                        </svg>
+                        <p class="detail qarib-stat-legende">
+                            <span class="qarib-stat-pastille qarib-stat-pastille-qarib" aria-hidden="true"></span>Qarib (max @maxQ)
+                            <span class="qarib-stat-pastille qarib-stat-pastille-autres" aria-hidden="true"></span>Autres (max @maxA)
+                            · du @s.Evolution[0].Debut.ToString("dd/MM", Fr) au @s.Evolution[^1].Debut.ToString("dd/MM", Fr)
+                        </p>
+                    }
+                </section>
             </div>
-            <div class="tableau-cadre qarib-stat-detail-cadre">
+
+            <section class="qarib-stat-comparaison tableau-cadre" aria-label="Comparaison des ordonnances Qarib et des autres ordonnances">
                 <table class="tableau">
                     <thead>
-                        <tr><th scope="col">Date</th><th scope="col">Événement</th><th scope="col">Motif</th><th scope="col">Auteur</th>
-                            @if (!s.RejetsNominatifsMasques) { <th scope="col">Employé</th> }
-                            <th scope="col">N° de vente</th><th scope="col">Montant</th></tr>
+                        <tr><th scope="col">Famille</th><th scope="col">Ventes</th><th scope="col">Chiffre d’affaires</th><th scope="col">Panier moyen</th><th scope="col">Part du CA</th>
+                            <th scope="col">Annulées</th><th scope="col">Taux d’annulation</th><th scope="col">Part tiers payant</th><th scope="col">Retours</th>
+                            <th scope="col">Montant rendu</th><th scope="col">Perte (détruit)</th></tr>
                     </thead>
                     <tbody>
-                        @foreach (var l in detail?.Lignes ?? [])
+                        @foreach (var (famille, libelle, v, indicateurVentes) in Familles(s))
                         {
                             <tr>
-                                <td>@l.Le.ToLocalTime().ToString("dd/MM/yyyy HH:mm", Fr)</td>
-                                <td>@Evenement(l.Evenement)</td>
-                                <td>@Code(l.Motif)</td>
-                                <td>@Code(l.Auteur)</td>
-                                @if (!s.RejetsNominatifsMasques) { <td>@(l.Employe ?? "—")</td> }
-                                <td>@(l.VenteNumero ?? "—")</td>
-                                <td>@(l.Montant is { } m ? Libelles.Dinars(m, 2) : "—")</td>
+                                <th scope="row">@libelle</th>
+                                <td><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail(indicateurVentes, $"Ventes : {libelle}"))'>@v.Nombre</button></td>
+                                <td>@Libelles.Dinars(v.ChiffreAffaires)</td>
+                                <td>@Libelles.Dinars(v.PanierMoyen)</td>
+                                <td>@v.PartCaPct.ToString("0.0", Fr) %</td>
+                                <td><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail("ventes_annulees", $"Ventes annulées : {libelle}", Famille: famille))'>@v.Annulees</button></td>
+                                <td>@v.TauxAnnulationPct.ToString("0.0", Fr) %</td>
+                                <td>@v.PartTiersPayantPct.ToString("0.0", Fr) %</td>
+                                <td><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail("retours", $"Retours : {libelle}", Famille: famille))'>@v.Retours</button></td>
+                                <td>@Libelles.Dinars(v.MontantRendu)</td>
+                                <td><button type="button" class="qarib-stat-lien" @onclick='() => OuvrirAsync(new FiltreDetail("pertes", $"Pertes détruites : {libelle}", Famille: famille))'>@Libelles.Dinars(v.PerteDetruite)</button></td>
                             </tr>
-                        }
-                        @if ((detail?.Lignes.Count ?? 0) == 0)
-                        {
-                            <tr><td colspan="@(s.RejetsNominatifsMasques ? 6 : 7)" class="vide">@(detail is null ? "Chargement…" : "Aucune ligne pour ce chiffre.")</td></tr>
                         }
                     </tbody>
                 </table>
-            </div>
-            <Pagination Total="detail?.Total ?? 0" Numero="pageDetail" Taille="tailleDetail" Occupe="enCoursDetail" Libelle="Pages du détail Qarib"
-                        OnChange="p => ChargerDetailAsync(p.Numero, p.Taille)" />
-        </section>
-    }
-    else if (erreur is null)
-    {
-        <p class="vide" role="status">Chargement…</p>
-    }
+            </section>
+
+            <section class="qarib-stat-detail" aria-labelledby="qs-detail">
+                <div class="qarib-stat-detail-titre">
+                    <h2 id="qs-detail">Détail : @(filtre?.Titre ?? "choisir un chiffre ci-dessus")</h2>
+                    <p class="detail">Montants en DA ; aucune donnée d’identité du patient.</p>
+                </div>
+                <div class="tableau-cadre qarib-stat-detail-cadre">
+                    <table class="tableau">
+                        <thead>
+                            <tr><th scope="col">Date</th><th scope="col">Événement</th><th scope="col">Motif</th><th scope="col">Auteur</th>
+                                @if (!s.RejetsNominatifsMasques) { <th scope="col">Employé</th> }
+                                <th scope="col">N° de vente</th><th scope="col">Montant</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in detail?.Lignes ?? [])
+                            {
+                                <tr>
+                                    <td>@l.Le.ToLocalTime().ToString("dd/MM/yyyy HH:mm", Fr)</td>
+                                    <td>@Evenement(l.Evenement)</td>
+                                    <td>@Code(l.Motif)</td>
+                                    <td>@Code(l.Auteur)</td>
+                                    @if (!s.RejetsNominatifsMasques) { <td>@(l.Employe ?? "—")</td> }
+                                    <td>@(l.VenteNumero ?? "—")</td>
+                                    <td>@(l.Montant is { } m ? Libelles.Dinars(m, 2) : "—")</td>
+                                </tr>
+                            }
+                            @if ((detail?.Lignes.Count ?? 0) == 0)
+                            {
+                                <tr><td colspan="@(s.RejetsNominatifsMasques ? 6 : 7)" class="vide">@(detail is null ? (detailEchec ? "Détail indisponible : voir le message ci-dessus." : "Chargement…") : "Aucune ligne pour ce chiffre.")</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <Pagination Total="detail?.Total ?? 0" Numero="pageDetail" Taille="tailleDetail" Occupe="enCoursDetail" Libelle="Pages du détail Qarib"
+                            OnChange="p => ChargerDetailAsync(p.Numero, p.Taille)" />
+            </section>
+        }
+        else if (erreur is null)
+        {
+            <p class="vide" role="status">Chargement…</p>
+        }
+    </div>
 </div>
 
 @code {
@@ -249,13 +252,14 @@
     private StatistiquesQaribDto? stats;
     private PageDto<LigneStatQaribDto>? detail;
     private FiltreDetail? filtre;
+    private Criteres? criteres;
     private List<UtilisateurAdminDto> employes = [];
     private string grain = "semaine";
     private string? erreur;
     private DateOnly du = Aujourdhui.AddDays(-29), au = Aujourdhui;
     private long? utilisateurId;
     private int pageDetail = 1, tailleDetail = Pagination.TailleParDefaut, demandeDetail;
-    private bool enCours, enCoursDetail;
+    private bool enCours, enCoursDetail, detailEchec;
 
     private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.Now);
 
@@ -272,9 +276,10 @@
         await ChargerAsync();
     }
 
-    private Task ChangerGrainAsync(string valeur) { grain = valeur; return ChargerAsync(); }
+    /// <summary>Critères du dernier chargement réussi : le détail et la pagination les reprennent, pas la barre (modifiable sans « Actualiser »).</summary>
+    private sealed record Criteres(DateOnly Du, DateOnly Au, long? UtilisateurId);
 
-    private async Task ChargerAsync()
+    private async Task ChargerAsync(string? grainDemande = null)
     {
         // Saisie gardée : période et employé restent tels quels après un refus (message sous la barre)
         if (au < du) { erreur = "La date de fin doit être après la date de début."; return; }
@@ -282,10 +287,14 @@
         enCours = true;
         try
         {
-            var (s, e) = await Api.StatistiquesQaribAsync(du, au, utilisateurId, grain);
-            erreur = e;
-            if (s is null) return;
-            stats = s;
+            // Jamais de filtre employé pour un non-titulaire (l'API le refuse) ; le regroupement n'est retenu qu'après un chargement réussi
+            var nouveaux = new Criteres(du, au, Session.A("role.titulaire") ? utilisateurId : null);
+            var (s, e) = await Api.StatistiquesQaribAsync(nouveaux.Du, nouveaux.Au, nouveaux.UtilisateurId, grainDemande ?? grain);
+            if (s is null) { erreur = e; return; }
+            if (grainDemande is not null) grain = grainDemande;
+            // Barre modifiée : on repart sans la ligne « par employé » ouverte avant
+            if (criteres is not null && criteres != nouveaux && filtre?.Employe is not null) filtre = null;
+            (stats, criteres, erreur, detail, detailEchec) = (s, nouveaux, null, null, false);
             await ChargerDetailAsync(1, tailleDetail, filtre ?? new FiltreDetail("recues", "Ordonnances reçues"));
         }
         finally { enCours = false; }
@@ -312,16 +321,16 @@
     private async Task ChargerDetailAsync(int numero, int taille, FiltreDetail? f = null)
     {
         f ??= filtre;
-        if (f is null) return;
+        if (f is null || criteres is null) return;
         var demande = ++demandeDetail;
         enCoursDetail = true;
         try
         {
-            // Dernière demande seulement (clics rapprochés) ; l'employé du filtre de la barre sert sauf pour une ligne « par employé »
-            var (p, e) = await Api.DetailStatQaribAsync(f.Indicateur, du, au, f.Employe ?? utilisateurId, f.Motif, f.Auteur, f.Famille, numero, taille);
+            // Dernière demande seulement (clics rapprochés) ; l'employé des critères sert sauf pour une ligne « par employé »
+            var (p, e) = await Api.DetailStatQaribAsync(f.Indicateur, criteres.Du, criteres.Au, f.Employe ?? criteres.UtilisateurId, f.Motif, f.Auteur, f.Famille, numero, taille);
             if (demande != demandeDetail) return;
-            if (p is null) { erreur = e; return; }
-            (filtre, detail, pageDetail, tailleDetail) = (f, p, p.Numero, p.Taille);
+            if (p is null) { erreur = e; detailEchec = detail is null; return; }
+            (filtre, detail, pageDetail, tailleDetail, detailEchec, erreur) = (f, p, p.Numero, p.Taille, false, null);
         }
         finally { if (demande == demandeDetail) enCoursDetail = false; }
     }

@@ -158,14 +158,36 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
         {
             var verifiees = ControlerLignesQarib.Verifier(lignes);
             var controle = await ControlerLignesQarib.ControlerAsync(verifiees, classes, ct);
-            // Script 215 : « J'ai » décidé ici d'après le stock LIBRE (vendable moins ce qui est déjà réservé), jamais d'après le seul poste ;
-            // une ligne sans stock suffisant part « à compléter dans une autre officine »
-            if (stock is not null) verifiees = RegleStockReserveQarib.AppliquerStock(verifiees, await stock.StockLibreAsync(verifiees.Select(l => l.ProduitId).ToList(), ct));
             if (controle.Basculer) throw new RegleMetierException(RefusBascule, "lignes");
             var noms = (controle.Lues ?? []).ToDictionary(p => p.Id, p => p.Nom);
             // Prix annoncé au patient SHP INCLUS (décision du titulaire du 2026-12-05) : le pharmacien saisit le prix hors SHP, le SHP du produit est ajouté ici
             var shp = (controle.Lues ?? []).ToDictionary(p => p.Id, p => Pharma.Domain.Achats.RegleShp.ParBoite(p.Classe));
             if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse) return new(ResultatJugementQarib.CentralIndisponible, false, false, CentralVitrine.NonActivee);
+
+            // Nouvel essai après un échec : le central a peut-être déjà accepté le jugement (patient prévenu). Sa réservation pour ce dossier est lue AVANT toute écriture :
+            // si elle existe, elle est reliée à la mise de côté et le jugement se termine comme un succès (jamais renvoyé) ; sinon la mise de côté provisoire non reliée
+            // d'un essai précédent est supprimée, pour que le stock libre ne la compte plus contre son propre dossier. Lecture en échec : rien n'est libéré.
+            if (stock is not null && reservations is not null)
+            {
+                IReadOnlyList<ReservationAMiroiter> existantes;
+                try
+                {
+                    existantes = RegleStockReserveQarib.Miroir((await reservations.ReservationsAsync(adresse, dossierId, ct)).Where(r => r.DossierId == dossierId).ToList());
+                }
+                catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } m) { return new(ResultatJugementQarib.CentralIndisponible, false, false, m); }
+                if (existantes.Count > 0)
+                {
+                    await stock.MiroiterAsync(existantes, listeComplete: false, ct);
+                    await depot.MarquerConformeAsync(dossierId, utilisateurId, Journal(dossierId, d, RegleQarib.Conforme, null, verifiees.Count), ct);
+                    signaux?.Signaler(SortesSignal.QaribFile);
+                    return new(ResultatJugementQarib.Ok, false, true);
+                }
+                await stock.LibererNonTransmiseAsync(dossierId, ct);
+            }
+
+            // Script 215 : « J'ai » décidé ici d'après le stock LIBRE (vendable moins ce qui est déjà réservé), jamais d'après le seul poste ;
+            // une ligne sans stock suffisant part « à compléter dans une autre officine »
+            if (stock is not null) verifiees = RegleStockReserveQarib.AppliquerStock(verifiees, await stock.StockLibreAsync(verifiees.Select(l => l.ProduitId).ToList(), ct));
             // Mise de côté AVANT de prévenir le central (décision du titulaire du 2026-12-05) : le patient n'est jamais annoncé « en stock » pour une
             // boîte vendue entre-temps au comptoir. Produit non couvert par le stock libre : la ligne part « à compléter dans une autre officine ».
             if (stock is not null && RegleStockReserveQarib.AMettreDeCote(verifiees) is { Count: > 0 } aMettre)
@@ -178,12 +200,17 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
             }
             catch (Exception e)
             {
-                // Jugement certainement NON reçu (central qui refuse, connexion impossible) : la mise de côté est rendue à la vente.
-                // Réception incertaine (délai dépassé, réponse coupée) : le central a pu accepter et annoncer « en stock » au patient ;
-                // la mise de côté provisoire est gardée (reliée à la prochaine lecture des réservations, ou rendue à sa date limite provisoire).
-                if (stock is not null && JugementCertainementNonRecu(e))
+                // Jugement certainement NON reçu (central qui refuse, connexion ou TLS impossibles) : la mise de côté est rendue à la vente. Le central n'avait
+                // pas de réservation pour ce dossier au début de cet essai (lue plus haut) : rien de déjà accepté n'est libéré.
+                // Réception incertaine (délai dépassé, réponse coupée) : le central a pu accepter et annoncer « en stock » au patient ; la mise de côté provisoire est
+                // gardée (reliée à la prochaine lecture des réservations, ou à la relève), avec une date limite COURTE pour ne pas bloquer les boîtes à la caisse.
+                if (stock is not null)
                 {
-                    try { await stock.LibererNonTransmiseAsync(dossierId, CancellationToken.None); }
+                    try
+                    {
+                        if (JugementCertainementNonRecu(e)) await stock.LibererNonTransmiseAsync(dossierId, CancellationToken.None);
+                        else await stock.RaccourcirProvisoireAsync(dossierId, horloge.MaintenantUtc + RegleStockReserveQarib.DelaiProvisoireIncertain, CancellationToken.None);
+                    }
                     catch (Exception) { /* base indisponible : la date limite provisoire rendra la boîte ; l'erreur du central reste celle rapportée */ }
                 }
                 if (CentralVitrine.Motif(e, ct) is { } m) return new(ResultatJugementQarib.CentralIndisponible, false, false, m);
@@ -198,12 +225,18 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
         return await RefuserAsync(dossierId, motif, confirme, utilisateurId, d, ct);
     }
 
-    /// <summary>Vrai seulement si le central n'a certainement pas reçu le jugement : il a répondu par un refus (code 4xx), ou la connexion n'a pas pu s'établir.</summary>
+    /// <summary>
+    /// Vrai seulement si le central n'a certainement pas reçu le jugement : il a répondu par un refus (code 4xx), ou la connexion n'a pas pu s'établir
+    /// (nom introuvable, connexion refusée, négociation TLS échouée : tout cela précède l'envoi de la requête). Une erreur de connexion qui enveloppe une
+    /// erreur d'entrée-sortie (coupure en cours d'écriture) reste incertaine. Un délai de connexion dépassé n'est PAS classé ici : .NET le rend comme un délai de
+    /// requête (annulation avec délai dépassé), indiscernable du délai total de la requête ; il reste « incertain » (mise de côté gardée à date limite courte).
+    /// </summary>
     public static bool JugementCertainementNonRecu(Exception e) => e switch
     {
         ServeurCentralException { CodeHttp: >= 400 and < 500 } => true,
         RegleMetierException => true,
-        System.Net.Http.HttpRequestException { HttpRequestError: System.Net.Http.HttpRequestError.ConnectionError or System.Net.Http.HttpRequestError.NameResolutionError } => true,
+        System.Net.Http.HttpRequestException { HttpRequestError: System.Net.Http.HttpRequestError.SecureConnectionError or System.Net.Http.HttpRequestError.NameResolutionError } => true,
+        System.Net.Http.HttpRequestException { HttpRequestError: System.Net.Http.HttpRequestError.ConnectionError, InnerException: not System.IO.IOException } => true,
         _ => false
     };
 

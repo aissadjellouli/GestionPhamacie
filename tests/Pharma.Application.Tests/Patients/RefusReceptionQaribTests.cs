@@ -269,6 +269,27 @@ public class RefusReceptionQaribTests
     }
 
     [Fact]
+    public async Task Central_en_panne_l_ordonnance_retenue_est_rendue_aux_collegues()
+    {
+        var m = new Monde();
+        m.Central.Panne = true;
+        await m.Cas().ExecuterAsync(Dossier, "surcharge", null, Pharmacien, null);
+        Assert.Equal(Dossier, Assert.Single(m.Refus.Rendues));
+    }
+
+    [Theory]
+    [InlineData("ouverte")]
+    [InlineData("inconnu")]
+    public async Task Refus_non_accepte_par_le_central_l_ordonnance_retenue_est_rendue(string statut)
+    {
+        var m = new Monde();
+        m.Central.Statut = statut;
+        await Assert.ThrowsAsync<RegleMetierException>(() => m.Cas().ExecuterAsync(Dossier, "surcharge", null, Pharmacien, null));
+        Assert.Equal(Dossier, Assert.Single(m.Refus.Rendues));
+        Assert.Empty(m.Refus.Lignes);
+    }
+
+    [Fact]
     public async Task Le_troisieme_refus_du_jour_alerte_le_titulaire()
     {
         var m = new Monde();

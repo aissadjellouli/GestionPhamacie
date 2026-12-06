@@ -142,8 +142,23 @@ public class StatistiquesQaribTests
         await Assert.ThrowsAsync<RegleMetierException>(() => s.ExecuterAsync("inconnu", Du, Au, null, null, null, null, 1, 20, Titulaire));
         await Assert.ThrowsAsync<RegleMetierException>(() => s.ExecuterAsync("retours", Du, Au, null, null, null, "zzz", 1, 20, Titulaire));
         await Assert.ThrowsAsync<RegleMetierException>(() => s.ExecuterAsync("recues", Du, Au, null, "x'; DROP", null, null, 1, 20, Titulaire));
-        await s.ExecuterAsync("retours", Du, Au, 7, "illisible", null, "Qarib", 1, 20, Assistant);
+        await s.ExecuterAsync("retours", Du, Au, null, "illisible", null, "Qarib", 1, 20, Assistant);
         Assert.Equal(("retours", "illisible", "qarib", false), (d.Detail!.Indicateur, d.Detail.Motif, d.Detail.Famille, d.Detail.NomsVisibles));
+    }
+
+    [Fact]
+    public async Task Le_filtre_par_employe_est_reserve_au_titulaire_pour_la_synthese_et_le_detail()
+    {
+        var d = new Depot();
+        await Assert.ThrowsAsync<DroitRefuseException>(() => Service(d).ExecuterAsync(Du, Au, 7, null, Assistant));
+        await Assert.ThrowsAsync<DroitRefuseException>(() => new ListerDetailStatistiquesQarib(d, new Droits()).ExecuterAsync("retours", Du, Au, 7, null, null, null, 1, 20, Assistant));
+        Assert.Null(d.AvecNoms);   // refusé avant toute lecture
+        Assert.Null(d.Detail);
+        // Le titulaire filtre ; sans filtre, l'assistant garde l'accès
+        Assert.True((await Service(d).ExecuterAsync(Du, Au, 7, null, Titulaire)).AttributionPartielle);
+        await new ListerDetailStatistiquesQarib(d, new Droits()).ExecuterAsync("retours", Du, Au, 7, null, null, null, 1, 20, Titulaire);
+        Assert.Equal(7, d.Detail!.UtilisateurId);
+        await Service(d).ExecuterAsync(Du, Au, null, null, Assistant);
     }
 
     [Fact]
@@ -196,6 +211,7 @@ public class StatistiquesQaribTests
         public Task<IReadOnlyDictionary<long, int>> StockLibreAsync(IReadOnlyCollection<long> produits, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyDictionary<long, int>> MettreDeCoteAsync(string dossierId, IReadOnlyList<LigneAMettreDeCote> lignes, DateTime expireLeUtc, CancellationToken ct = default) => throw new NotSupportedException();
         public Task LibererNonTransmiseAsync(string dossierId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task RaccourcirProvisoireAsync(string dossierId, DateTime expireLeUtc, CancellationToken ct = default) => throw new NotSupportedException();
         public Task MiroiterAsync(IReadOnlyList<ReservationAMiroiter> reservations, bool listeComplete, CancellationToken ct = default, Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null, DateTime? maintenantUtc = null) => throw new NotSupportedException();
         public Task AnnulerAsync(string reservationId, CancellationToken ct = default, long? utilisateurId = null) { Annulations.Add((reservationId, utilisateurId)); return Task.CompletedTask; }
     }

@@ -55,6 +55,7 @@ public interface IStatistiquesQaribDepot
 public static class RegleStatistiquesQarib
 {
     public const int PeriodeMaxJours = 366;
+    public const string ActionFiltreEmploye = "filtrer les statistiques Tracodex Qarib par employé";
     public static readonly string[] Grains = ["semaine", "mois"];
     public static readonly string[] Indicateurs =
     [
@@ -111,8 +112,10 @@ public sealed class ObtenirStatistiquesQarib(IStatistiquesQaribDepot depot, IPer
     public async Task<StatistiquesQaribResultat> ExecuterAsync(DateOnly du, DateOnly au, long? utilisateurId, string? grain, long appelantId, CancellationToken ct = default)
     {
         await droits.ExigerAsync(appelantId, Permissions.RapportsVentes, "consulter les statistiques Tracodex Qarib", ct);
+        // Filtre par employé : titulaire seul (sinon un autre appelant retrouverait par déduction les chiffres d'un collègue ; 403 clair)
+        if (utilisateurId is not null) await droits.ExigerTitulaireAsync(appelantId, RegleStatistiquesQarib.ActionFiltreEmploye, ct);
         RegleStatistiquesQarib.ControlerPeriode(du, au);
-        var g = string.IsNullOrWhiteSpace(grain) ? "semaine" : grain.Trim().ToLowerInvariant();
+        var g =string.IsNullOrWhiteSpace(grain) ? "semaine" : grain.Trim().ToLowerInvariant();
         if (!RegleStatistiquesQarib.Grains.Contains(g)) throw new RegleMetierException("Le regroupement est « semaine » ou « mois ».");
         var titulaire = await droits.EstTitulaireAsync(appelantId, ct);
         var l = await depot.LireAsync(new FiltreStatistiquesQarib(du, au, utilisateurId, g), titulaire, ct);
@@ -164,8 +167,9 @@ public sealed class ListerDetailStatistiquesQarib(IStatistiquesQaribDepot depot,
         int? page, int? taille, long appelantId, CancellationToken ct = default)
     {
         await droits.ExigerAsync(appelantId, Permissions.RapportsVentes, "consulter les statistiques Tracodex Qarib", ct);
+        if (utilisateurId is not null) await droits.ExigerTitulaireAsync(appelantId, RegleStatistiquesQarib.ActionFiltreEmploye, ct);
         RegleStatistiquesQarib.ControlerPeriode(du, au);
-        var i = indicateur?.Trim().ToLowerInvariant();
+        var i =indicateur?.Trim().ToLowerInvariant();
         if (i is null || !RegleStatistiquesQarib.Indicateurs.Contains(i)) throw new RegleMetierException("Indicateur inconnu.");
         var f = string.IsNullOrWhiteSpace(famille) ? null : famille.Trim().ToLowerInvariant();
         if (f is not null && !RegleStatistiquesQarib.Familles.Contains(f)) throw new RegleMetierException("La famille est « qarib » ou « autres ».");

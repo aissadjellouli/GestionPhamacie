@@ -22,8 +22,12 @@ public class PilotageQaribEcranTests
         Assert.Contains("new(\"Tracodex Qarib\", \"pilotage-qarib\", [\"pilotage-qarib\"], [\"role.titulaire\", \"rapports.ventes\"])", pilotage);
         Assert.Contains("(\"pilotage-qarib\", [\"role.titulaire\", \"rapports.ventes\"])", Lire("Composants", "Mise", "AccesEcrans.cs"));
         Assert.Contains("\"pilotage-qarib\" => \"Tracodex Qarib\"", Lire("Services", "HistoriqueNavigation.cs"));
-        // Pack Pilotage : option signalée (lecture seule) ; la route de l'API l'exige aussi
-        Assert.Contains("<OptionNonIncluse Pack=\"E\" LectureSeule />", Page());
+        // Pack Pilotage : option signalée sans lecture seule (l'API refuse sans le pack) ; la route de l'API l'exige aussi
+        Assert.Contains("<OptionNonIncluse Pack=\"E\" />", Page());
+        Assert.DoesNotContain("LectureSeule", Page());
+        // Menu de gauche du domaine Pilotage
+        Assert.Contains("<div class=\"page avec-menu qarib-stat\">", Page());
+        Assert.Contains("<NavDomaine ", Page());
         Assert.Contains("PacksOffre.Pilotage", File.ReadAllText(Path.Combine(BaseJetableM4.RacineDepot(), "src", "Pharma.Api", "Endpoints", "PilotageQaribEndpoints.cs")));
     }
 
@@ -103,7 +107,11 @@ public class PilotageQaribEcranTests
         var page = Page();
         // Période invalide ou refus de l'API : message sous la barre, champs et statistiques déjà affichées conservés
         Assert.Contains("if (au < du) { erreur =", page);
-        Assert.Contains("if (s is null) return;", page);
+        Assert.Contains("if (s is null) { erreur = e; return; }", page);
+        // Détail et pagination reprennent les critères du dernier chargement réussi, jamais la barre ; employé jamais envoyé au non-titulaire
+        Assert.Contains("criteres.Du, criteres.Au, f.Employe ?? criteres.UtilisateurId", page);
+        Assert.Contains("Session.A(\"role.titulaire\") ? utilisateurId : null", page);
+        Assert.Contains("if (grainDemande is not null) grain = grainDemande;", page);
         Assert.DoesNotContain("du = default", page);
         Assert.Contains("if (demande != demandeDetail) return;", page);
         // Les codes de motif et d'auteur envoyés à l'API sont des codes courts (sans « : »)

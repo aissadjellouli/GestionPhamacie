@@ -42,6 +42,41 @@ public sealed class StockReserveQaribSqlTests(CopieSql copie) : IClassFixture<Co
         Assert.Equal(3, (await stock.StockLibreAsync([produit]))[produit]);
     }
 
+    // Revue du 2026-12-06 : nouvel essai d'un jugement dont la mise de côté provisoire n'a jamais été reliée au central
+    [FactSql]
+    public async Task Mise_de_cote_provisoire_non_reliee_supprimee_meme_annulee_par_la_releve_et_date_limite_raccourcie()
+    {
+        var stock = new StockReserveQaribSql(copie.Source);
+        var produit = await copie.Donnees.ProduitAsync();
+        await copie.Donnees.LotAsync(produit, 4);
+        var dossier = Guid.NewGuid().ToString("D");
+
+        // Provisoire gardée : compte contre le stock libre ; date limite raccourcie (jamais prolongée)
+        await stock.MettreDeCoteAsync(dossier, [new LigneAMettreDeCote(produit, 3)], DateTime.UtcNow.AddHours(24));
+        Assert.Equal(1, (await stock.StockLibreAsync([produit]))[produit]);
+        await stock.RaccourcirProvisoireAsync(dossier, DateTime.UtcNow.AddMinutes(15));
+        Assert.True(await copie.Donnees.LireAsync<bool>("SELECT expire_le < now() + interval '16 minutes' FROM patient_stock_reserve WHERE dossier_id = @d", ("d", dossier)));
+        await stock.RaccourcirProvisoireAsync(dossier, DateTime.UtcNow.AddHours(2));
+        Assert.True(await copie.Donnees.LireAsync<bool>("SELECT expire_le < now() + interval '16 minutes' FROM patient_stock_reserve WHERE dossier_id = @d", ("d", dossier)));
+
+        // La relève l'annule (le central n'a aucune réservation pour ce dossier) : elle n'est jamais rouverte, le nouvel essai ne pourrait rien mettre de côté
+        await copie.Donnees.ExecuterAsync("UPDATE patient_stock_reserve SET cree_le = now() - interval '10 minutes' WHERE dossier_id = @d", ("d", dossier));
+        await stock.MiroiterAsync([], listeComplete: true);
+        Assert.Equal("annulee", await copie.Donnees.LireAsync<string>("SELECT etat FROM patient_stock_reserve WHERE dossier_id = @d", ("d", dossier)));
+        Assert.Empty(await stock.MettreDeCoteAsync(dossier, [new LigneAMettreDeCote(produit, 3)], DateTime.UtcNow.AddHours(24)));
+
+        // Suppression de la provisoire non reliée (active ou annulée) : le nouvel essai met de côté normalement
+        await stock.LibererNonTransmiseAsync(dossier);
+        Assert.Equal(0, await copie.Donnees.LireAsync<long>("SELECT count(*) FROM patient_stock_reserve WHERE dossier_id = @d", ("d", dossier)));
+        Assert.Equal(3, (await stock.MettreDeCoteAsync(dossier, [new LigneAMettreDeCote(produit, 3)], DateTime.UtcNow.AddHours(24)))[produit]);
+
+        // Reliée à une réservation du central : ni supprimée ni raccourcie
+        await stock.MiroiterAsync([new ReservationAMiroiter(Guid.NewGuid().ToString("D"), dossier, DateTime.UtcNow.AddHours(20), [new LigneAMettreDeCote(produit, 3)])], listeComplete: false);
+        await stock.RaccourcirProvisoireAsync(dossier, DateTime.UtcNow.AddMinutes(15));
+        await stock.LibererNonTransmiseAsync(dossier);
+        Assert.Equal(1, await copie.Donnees.LireAsync<long>("SELECT count(*) FROM patient_stock_reserve WHERE dossier_id = @d AND etat = 'active' AND expire_le > now() + interval '19 hours'", ("d", dossier)));
+    }
+
     [FactSql]
     public async Task Annulation_par_le_pharmacien_et_date_limite_liberent_le_stock()
     {

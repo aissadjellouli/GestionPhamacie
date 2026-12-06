@@ -80,9 +80,20 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
 
     public async Task LibererNonTransmiseAsync(string dossierId, CancellationToken ct = default)
     {
-        // Provisoire, jamais vue par le central : supprimée (un nouveau jugement du dossier pourra mettre de côté à nouveau)
-        await using var cmd = db.CreateCommand("DELETE FROM patient_stock_reserve WHERE dossier_id = $1 AND etat = 'active' AND reservation_id IS NULL");
+        // Provisoire, jamais reliée à une réservation du central : supprimée, qu'elle soit encore active (le stock libre ne la compte plus contre son propre dossier)
+        // ou déjà annulée par la relève (« annulee » sans réservation : jamais rouverte, elle empêcherait toute nouvelle mise de côté du dossier).
+        // Une ligne reliée à une réservation, retirée ou annulée au central, n'est jamais touchée.
+        await using var cmd = db.CreateCommand("DELETE FROM patient_stock_reserve WHERE dossier_id = $1 AND etat IN ('active', 'annulee') AND reservation_id IS NULL");
         cmd.Parameters.AddWithValue(dossierId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task RaccourcirProvisoireAsync(string dossierId, DateTime expireLeUtc, CancellationToken ct = default)
+    {
+        // Seulement vers une date plus proche : jamais prolongée
+        await using var cmd = db.CreateCommand("UPDATE patient_stock_reserve SET expire_le = $2, maj_le = now() WHERE dossier_id = $1 AND etat = 'active' AND reservation_id IS NULL AND expire_le > $2");
+        cmd.Parameters.AddWithValue(dossierId);
+        cmd.Parameters.Add(new NpgsqlParameter { Value = DateTime.SpecifyKind(expireLeUtc, DateTimeKind.Utc), NpgsqlDbType = NpgsqlDbType.TimestampTz });
         await cmd.ExecuteNonQueryAsync(ct);
     }
 

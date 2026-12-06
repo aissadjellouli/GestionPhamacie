@@ -9,7 +9,7 @@ namespace Pharma.Api.Endpoints;
 
 /// <summary>
 /// Statistiques Tracodex Qarib du poste (pack Pilotage, droit « rapports.ventes ») : lecture seule, aucune donnée du patient. Les noms d'employés
-/// ne sont rendus qu'au titulaire. Paramètre invalide : 422 ProblemDetails (gestionnaire d'erreurs commun).
+/// ne sont rendus qu'au titulaire, et le filtre « utilisateurId » lui est réservé (403 sinon, refusé par le cas d'usage). Paramètre invalide : 422 ProblemDetails (gestionnaire d'erreurs commun).
 /// </summary>
 internal static class PilotageQaribEndpoints
 {
