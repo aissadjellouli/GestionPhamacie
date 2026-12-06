@@ -1921,6 +1921,15 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(byte[]?, string?, string?)> ExporterTableauFinancierAsync(string periode, DateOnly date, DateOnly du, DateOnly au, int? dormant, string format) =>
         FichierAsync(HttpMethod.Get, $"api/pilotage/financier/export?{FiltreRapport(periode, date, du, au)}{Dormant(dormant)}&format={format}",
             $"tableau_financier.{(format == "excel" ? "xlsx" : "pdf")}");
+
+    // Statistiques Tracodex Qarib (lot 5) : lecture seule, aucune donnée du patient ; noms d'employés rendus seulement au titulaire
+    public Task<(StatistiquesQaribDto?, string?)> StatistiquesQaribAsync(DateOnly du, DateOnly au, long? utilisateurId, string? grain) =>
+        GetAsync<StatistiquesQaribDto?>("api/pilotage/qarib?" + Requete(("du", du), ("au", au), ("utilisateurId", utilisateurId), ("grain", grain)), null);
+    public Task<(PageDto<LigneStatQaribDto>?, string?)> DetailStatQaribAsync(string indicateur, DateOnly du, DateOnly au, long? utilisateurId,
+        string? motif, string? auteur, string? famille, int page, int taille) =>
+        GetAsync<PageDto<LigneStatQaribDto>?>("api/pilotage/qarib/detail?" + Requete(("indicateur", indicateur), ("du", du), ("au", au), ("utilisateurId", utilisateurId),
+            ("motif", motif), ("auteur", auteur), ("famille", famille), ("page", page), ("taille", taille)), null);
+
     public async Task<string?> EnregistrerAvoirAsync(long id, decimal montant) => (await PostAsync<AvoirRequete, object>($"api/achats/retours/{id}/avoir", new(montant))).Item2;
     public async Task<string?> RefuserRetourAsync(long id, string? motif) => (await PostAsync<RefusRetourRequete, object>($"api/achats/retours/{id}/refuser", new(motif))).Item2;
 

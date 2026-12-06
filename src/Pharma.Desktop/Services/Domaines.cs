@@ -81,6 +81,8 @@ public static class Domaines
             new("Rapports", "rapports", ["rapports"], ["rapports.ventes"]),
             // Tableau de bord financier (lot 11) : titulaire ou droit de voir prix d'achat et marges
             new("Tableau de bord financier", "pilotage-financier", ["pilotage-financier"], ["role.titulaire", "rapports.marges"]),
+            // Statistiques Tracodex Qarib (lot 5, 2026-12-06) : pack Pilotage (vérifié par l'API), droit de voir les rapports
+            new("Tracodex Qarib", "pilotage-qarib", ["pilotage-qarib"], ["role.titulaire", "rapports.ventes"]),
             new("Contrôle interne", "surveillance", ["surveillance"], ["role.titulaire"]),
         ]),
     ];

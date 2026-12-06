@@ -215,6 +215,7 @@ Corrigés ce jour : Accueil (27 px), Administration › Contrôle interne (29 px
 ligne), Trésorerie › Chèques à remettre (4 632 px, liste en cadre défilant) et › Caisses à verser (10 px), Achats ›
 Réceptions › En attente (272 px : pastilles dès qu’il y a des livraisons comptées), Achats › À commander avec un produit
 choisi (33 px : produit, bouton et note sur une ligne).
+**Écran ajouté le 2026-12-06 (lot 5, statistiques Tracodex Qarib), conçu fixe** : `/pilotage-qarib` (barre de période, neuf tuiles cliquables, quatre blocs, tableau de comparaison de deux lignes, détail paginé à 10 lignes, seul à défiler). Mesuré le 2026-12-06 (titulaire puis compte non titulaire, clair et sombre, 1 536 × 890 et 1 366 × 768) : 0 px de défilement de page, ni vertical ni horizontal ; seul le tableau de détail défile (57 px cachés à 1 536 × 890, 200 px à 1 366 × 768).
 **Reprise de données mesurée et corrigée le 2026-11-16** (1 536 × 890, super admin, thèmes clair et sombre, 0 px après
 correction, ni vertical ni horizontal) : étape 1 Source (393 px avant : « Où est l’ancienne base ? » à gauche, liste des
 sources en `.cadre-defilant` ; à droite « Connexion » en cadre défilant quand un pilote est choisi, puis le tableau des

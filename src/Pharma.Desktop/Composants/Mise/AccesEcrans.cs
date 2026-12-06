@@ -12,7 +12,7 @@ public static class AccesEcrans
     /// <summary>Écrans réservés à un droit (comme le menu) : sans l'un de ces droits, la mise en page renvoie à l'accueil.</summary>
     public static readonly (string Chemin, string[] Droits)[] Reserves =
     [
-        ("rapports", ["rapports.ventes"]), ("pilotage-financier", ["role.titulaire", "rapports.marges"]), ("surveillance",["role.titulaire"]), ("financements", ["role.titulaire"]),("factures", ["factures.gerer"]), ("tresorerie", ["tresorerie.gerer"]), ("dettes", ["tresorerie.gerer"]),
+        ("rapports", ["rapports.ventes"]), ("pilotage-financier", ["role.titulaire", "rapports.marges"]), ("pilotage-qarib", ["role.titulaire", "rapports.ventes"]), ("surveillance",["role.titulaire"]), ("financements", ["role.titulaire"]),("factures", ["factures.gerer"]), ("tresorerie", ["tresorerie.gerer"]), ("dettes", ["tresorerie.gerer"]),
         ("achats", ["achats.commander", "achats.receptionner", "achats.retour_fournisseur"]), ("stock/registre", ["psychotropes.registre"]),
         ("stock/etiquettes", ["stock.consulter", "achats.receptionner"]),
         // Domaine Patients (fichier, droits Chifa, patients en attente) : droit de vendre, comme les routes de l'API

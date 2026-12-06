@@ -1973,3 +1973,45 @@ td.nombre.ecart-negatif { color: var(--urgent); }
 td.nombre.ecart-positif { color: var(--accent-texte); }
 .icone-sensible { vertical-align: -2px; color: var(--attention); }
 .texte-danger { color: var(--urgent); }
+
+/* ---- Statistiques Tracodex Qarib (lot 5, 2026-12-06) : page sans défilement, seul le tableau de détail défile ---- */
+.page.qarib-stat { max-width: none; height: calc(100vh - 150px); min-height: 0; padding: 10px 24px 0; gap: 8px; overflow: hidden; }
+.qarib-stat .titre-page h1 { font-size: 20px; }
+.qarib-stat-barre { align-items: center; justify-content: flex-start; gap: 16px; }
+.qarib-stat-barre .filtres { align-items: center; }
+.qarib-stat-barre .puce { height: 36px; }
+.qarib-stat-info { margin: 0; font-size: 12px; line-height: 1.35; color: var(--texte-2); }
+.qarib-stat-entonnoir { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; }
+.qarib-stat-tuile { padding: 6px 10px; gap: 0; cursor: pointer; text-align: left; font: inherit; }
+.qarib-stat-tuile .tuile-libelle { font-size: 12px; }
+.qarib-stat-tuile .tuile-valeur { font-size: 20px; }
+.qarib-stat-tuile.actif { border-color: var(--accent-texte); border-width: 2px; }
+.qarib-stat-grille { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.qarib-stat-bloc { padding: 8px 12px; gap: 4px; min-width: 0; }
+.qarib-stat-bloc h2 { font-size: 14px; margin: 0; }
+.qarib-stat-bloc .detail, .qarib-stat-bloc .vide { margin: 0; font-size: 12px; }
+.qarib-stat-sous-titre { margin: 2px 0 0; font-size: 12px; font-weight: 600; color: var(--texte-2); }
+.qarib-stat-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.qarib-stat-liste li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.3; }
+.qarib-stat-liste li > span, .qarib-stat-liste li > button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qarib-stat-lien { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-texte); text-decoration: underline; cursor: pointer; text-align: left; }
+.qarib-stat-lien:hover, .qarib-stat-lien:focus-visible { text-decoration-thickness: 2px; }
+.qarib-stat-graphique { width: 100%; height: 72px; display: block; }
+.qarib-stat-barre-qarib { fill: var(--accent); }
+.qarib-stat-barre-autres { fill: var(--texte-2); }
+.qarib-stat-axe-trait { stroke: var(--bordure); stroke-width: 1; }
+.qarib-stat-legende { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.qarib-stat-pastille { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
+.qarib-stat-pastille-qarib { background: var(--accent); }
+.qarib-stat-pastille-autres { background: var(--texte-2); }
+.qarib-stat-comparaison { overflow: hidden; }
+.qarib-stat-comparaison .tableau { min-width: 0; font-size: 13px; }
+.qarib-stat-comparaison .tableau th, .qarib-stat-comparaison .tableau td { padding: 4px 8px; }
+.qarib-stat-detail { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.qarib-stat-detail-titre { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.qarib-stat-detail-titre h2 { font-size: 15px; margin: 0; }
+.qarib-stat-detail-titre .detail { margin: 0; font-size: 12px; }
+.qarib-stat-detail-cadre { flex: 1 1 0; min-height: 0; overflow: auto; }
+.qarib-stat-detail-cadre .tableau { min-width: 0; font-size: 13px; }
+.qarib-stat-detail-cadre .tableau th, .qarib-stat-detail-cadre .tableau td { padding: 3px 8px; }
+.qarib-stat-detail .pagination { padding: 0; }

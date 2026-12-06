@@ -210,6 +210,7 @@ public sealed class HistoriqueNavigation(NavigationManager nav, FichesContact fi
         "patients/gardes" => "Pharmacies de garde",
         "rapports" => "Rapports",
         "pilotage-financier" => "Tableau de bord financier",
+        "pilotage-qarib" => "Tracodex Qarib",
         "factures" => "Factures",
         "tresorerie" => "Trésorerie",
         "dettes" => "Dettes et créances",
