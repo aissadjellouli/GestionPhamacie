@@ -88,6 +88,43 @@ public class StatistiquesQaribEcransTests
     public void Validation_des_parametres_comme_la_base(string du, string au, string? wilaya, string grain, bool refus) =>
         Assert.Equal(refus, FiltreStatistiquesQarib.Valider(DateOnly.Parse(du), DateOnly.Parse(au), wilaya, grain) is not null);
 
+    private static string Page() => File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "Composants", "Pages", "PatientsStatistiques.razor"));
+
+    [Fact]
+    public void L_ecran_n_a_aucun_style_en_ligne_ni_couleur_ecrite_en_dur()
+    {
+        var page = Page();
+        Assert.DoesNotContain("style=", page, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("#", System.Text.RegularExpressions.Regex.Replace(page, @"@\*.*?\*@", "", System.Text.RegularExpressions.RegexOptions.Singleline).Replace("&#", ""), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Wilaya_filtree_affiche_le_nom_jamais_le_code_seul_et_la_ligne_de_wilaya_filtre()
+    {
+        var page = Page();
+        Assert.DoesNotContain("<strong>@WilayaSaisie</strong>", page);
+        Assert.Contains("NomWilayaFiltree", page);
+        Assert.Contains("LienWilaya(w.Code)", page);
+    }
+
+    [Fact]
+    public void Montant_annonce_non_vendu_est_marque_indicatif_et_session_absente_renvoie_a_la_connexion()
+    {
+        var page = Page();
+        Assert.Contains("indicatif", page);
+        Assert.Contains("Navigation.NavigateTo(\"connexion\", forceLoad: true)", page);
+        Assert.Contains("Données insuffisantes", page);
+        Assert.Contains("value=\"@Du\"", page);   // saisie gardée après un refus 22023
+        Assert.Contains("value=\"@WilayaSaisie\"", page);
+    }
+
+    [Fact]
+    public void Wilaya_sans_nom_connu_garde_le_code_et_les_autres_wilayas_sont_nommees()
+    {
+        Assert.Equal("16", new LigneWilayaStatQarib("16", "", 5, 1, 1, 1).Affichage);
+        Assert.Equal("Autres wilayas", new LigneWilayaStatQarib("", "", 5, 1, 1, 1).Affichage);
+    }
+
     [FactBaseCentrale]
     public async Task Base_reelle_seuil_5_officines_code_et_nom_de_wilaya_et_erreurs()
     {

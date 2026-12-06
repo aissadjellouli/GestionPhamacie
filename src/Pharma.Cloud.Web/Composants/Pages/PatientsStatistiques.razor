@@ -45,7 +45,7 @@
     else if (Lues.Masquee)
     {
         <section class="panneau" aria-label="Données insuffisantes">
-            <p><strong>Données insuffisantes.</strong> Moins de 5 officines ont de l'activité Qarib sur cette période@(WilayaSaisie.Length > 0 ? " dans cette wilaya" : ""), les chiffres sont masqués pour qu'aucune officine ne puisse être reconnue.</p>
+            <p><strong>Données insuffisantes.</strong> Moins de 5 officines ont de l'activité Qarib sur cette période@(WilayaSaisie.Length > 0 ? " dans cette wilaya" : ""), les chiffres sont masqués pour qu'aucune officine ne puisse être reconnue.@if (WilayaSaisie.Length > 0) { @(" ")<a href="@LienWilaya("")">Voir toutes les wilayas</a> }</p>
         </section>
     }
     else
@@ -56,10 +56,11 @@
                 {
                     var c = Lues.Compte(cle);
                     <TuileTableau Libelle="@libelle" Valeur="@(c?.Nombre.ToString("N0", CultureInfo.GetCultureInfo("fr-FR")) ?? "0")"
-                                  Note="@(cle is "annulee" or "echue" && c is { Montant: > 0 } ? $"montant annoncé non vendu : {c.Montant.ToString("N0", CultureInfo.GetCultureInfo("fr-FR"))} DA" : null)" Petite="true" />
+                                  Note="@(cle is "annulee" or "echue" && c is { Montant: > 0 } ? $"indicatif : {c.Montant.ToString("N0", CultureInfo.GetCultureInfo("fr-FR"))} DA" : null)" Petite="true" />
                 }
             </div>
         </section>
+        <p class="sous-titre">Pour les réservations annulées et échues, le « montant annoncé non vendu » est indicatif : la boîte reste en stock.</p>
         <div class="patients-groupes">
             <section class="panneau" aria-labelledby="s-annul">
                 <h2 id="s-annul">Qui a mis fin à la réservation</h2>
@@ -133,7 +134,7 @@
             else
             {
                 <section class="panneau" aria-label="Wilaya filtrée">
-                    <p>Wilaya filtrée : <strong>@WilayaSaisie</strong> · <a href="@LienWilaya("")">Voir toutes les wilayas</a></p>
+                    <p>Wilaya filtrée : <strong>@NomWilayaFiltree</strong> · <a href="@LienWilaya("")">Voir toutes les wilayas</a></p>
                 </section>
             }
             <section class="panneau" aria-labelledby="s-evol">
@@ -181,6 +182,9 @@
     private string WilayaSaisie => Wilaya?.Trim() ?? "";
     private string GrainChoisi => Grain is "mois" ? "mois" : "semaine";
 
+    private string? NomWilayaFiltre { get; set; }
+    private string NomWilayaFiltree => NomWilayaFiltre ?? WilayaSaisie;
+
     private string LienWilaya(string code) =>
         $"patients/statistiques?du={Uri.EscapeDataString(Du)}&au={Uri.EscapeDataString(Au)}&grain={GrainChoisi}" + (code.Length > 0 ? $"&wilaya={Uri.EscapeDataString(code)}" : "");
 
@@ -209,6 +213,12 @@
                 break;
             default:
                 Lues = r.Lues;
+                // Filtrée, la base ne rend plus la ligne des wilayas : le nom vient d'une seconde lecture sans filtre (jamais le code seul quand le nom est connu).
+                if (WilayaSaisie.Length > 0 && Lues is { Masquee: false })
+                {
+                    var toutes = await Depot.PatientsStatistiquesAsync(jeton, du, au, null, GrainChoisi, Contexte.RequestAborted);
+                    NomWilayaFiltre = toutes.Lues?.Wilayas.FirstOrDefault(w => w.Code == WilayaSaisie)?.Affichage;
+                }
                 break;
         }
     }
