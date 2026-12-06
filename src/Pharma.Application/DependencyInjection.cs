@@ -426,6 +426,7 @@ public static class DependencyInjection
         services.AddScoped<Patients.Qarib.ListerReservationsQarib>();
         services.AddScoped<Patients.Qarib.AnnulerReservationQarib>();
         services.AddScoped<Patients.Qarib.EntretenirQarib>();
+        services.AddScoped<Patients.Qarib.LibererRefusInterrompusQarib>();
         services.AddScoped<Patients.Qarib.ObtenirStatistiquesQarib>();   // statistiques Qarib du poste (journal du script 217)
         services.AddScoped<Patients.Qarib.ListerDetailStatistiquesQarib>();
         services.AddScoped<Patients.Qarib.PurgerStatistiquesQarib>();

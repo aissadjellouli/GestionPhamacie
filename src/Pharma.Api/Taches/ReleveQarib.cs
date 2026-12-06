@@ -30,6 +30,9 @@ public sealed class ReleveQaribTache(IServiceProvider services, IConfiguration c
             {
                 using var scope = services.CreateScope();
                 var maintenant = scope.ServiceProvider.GetRequiredService<IHorloge>().MaintenantUtc;
+                // Filet des refus interrompus : à chaque passage, avant la relève (qui peut s'arrêter si le central ne répond pas)
+                var liberees = await scope.ServiceProvider.GetRequiredService<LibererRefusInterrompusQarib>().ExecuterAsync(stoppingToken);
+                if (liberees > 0) logger.LogWarning("Qarib : {Nombre} refus interrompu(s), ordonnance(s) remise(s) à juger", liberees);
                 var r = await scope.ServiceProvider.GetRequiredService<ReleverQarib>().ExecuterAsync(stoppingToken);
                 if (r.Recues > 0 || r.Refusees > 0) logger.LogInformation("Qarib : relève, {Recues} demande(s) reçue(s), {Refusees} refusée(s)", r.Recues, r.Refusees);
                 if (r.Arret != dernierArret && r.Arret is not (null or ResultatReleveQarib.Inactif))

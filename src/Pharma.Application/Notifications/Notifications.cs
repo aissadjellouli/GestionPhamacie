@@ -413,6 +413,13 @@ public interface IAlertesTitulaire
     Task AnnulationsAsync(string poste, int annulations, int seuil, CancellationToken ct = default);
     /// <summary>Ordonnances Tracodex Qarib déclinées à la réception au-delà du seuil (par jour ou par semaine) pour un employé (script officine 216).</summary>
     Task RefusQaribAsync(string employe, int refus, int seuil, string periode, CancellationToken ct = default) => Task.CompletedTask;
+    /// <summary>
+    /// Refus Tracodex Qarib interrompu (poste planté pendant l'appel au central) : l'ordonnance retenue a été remise à juger. Alerte de sécurité : toujours
+    /// envoyée, quels que soient les packs (une ordonnance qui reste bloquée ou un refus perdu ne doit jamais passer inaperçu). Aucune donnée de patient.
+    /// </summary>
+    /// <param name="nombre">Nombre d'ordonnances remises à juger au passage (une seule alerte par passage ; aucun nom ni identifiant).</param>
+    Task RefusQaribInterrompuAsync(int nombre, CancellationToken ct = default) =>
+        SecuriteAsync($"Refus Tracodex Qarib interrompu : {nombre} ordonnance{(nombre > 1 ? "s remises" : " remise")} à juger", false, ct);
     /// <summary>Ancien lot délaissé au profit d'un lot plus récent (le message nomme le vendeur) : inventaire du produit à faire.</summary>
     Task LotDelaisseAsync(string message, bool urgent, CancellationToken ct = default);
     /// <summary>Point du contrôle interne (caisse, stock, réception, retours) : texte court, employé et chiffres, aucune donnée de patient.</summary>

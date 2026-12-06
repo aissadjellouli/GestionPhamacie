@@ -104,6 +104,30 @@ public sealed class ReleverQarib(IQaribDepot depot, IMagasinCleQarib magasin, IE
 }
 
 /// <summary>
+/// Filet des refus interrompus (à chaque passage de la relève, central joint ou non) : un refus à la réception retient l'ordonnance 10 minutes pendant l'appel au
+/// central ; si le poste plante pendant l'appel, la retenue n'est jamais levée. Une ordonnance « à juger » dont la retenue est échue est remise à juger (sans retenue),
+/// avec une entrée au journal d'audit, un signal de la file et une alerte au titulaire (sans donnée de patient). Si le central avait accepté le refus, son ordre
+/// d'effacement, rendu à la relève, efface la photo comme avant. Une seule écriture côté base : un seul poste libère (et alerte) chaque ordonnance.
+/// </summary>
+public sealed class LibererRefusInterrompusQarib(IQaribDepot depot, IHorloge horloge, Notifications.IAlertesTitulaire? alertes = null,
+    ISignauxCaisse? signaux = null, ITraceErreurs? trace = null)
+{
+    public const string Action = "patient_refus_interrompu_libere";
+
+    public async Task<int> ExecuterAsync(CancellationToken ct = default)
+    {
+        // Libération et journal d'audit dans la même transaction (base) ; signal et alerte (une seule par passage, avec le nombre) après le commit
+        var liberees = await depot.LibererRefusEchusAsync(horloge.MaintenantUtc, Action, ct);
+        var n = liberees.Count;
+        if (n == 0) return 0;
+        signaux?.Signaler(SortesSignal.QaribFile);
+        if (alertes is not null)
+            await Notifications.AlerteNonEnvoyeeSignalee.SansBlocageAsync(() => alertes.RefusQaribInterrompuAsync(n, ct), "refus Qarib interrompu", trace);
+        return n;
+    }
+}
+
+/// <summary>
 /// Entretien (chaque heure) : efface les enveloppes échues (7 jours au plus), supprime les lignes effacées depuis plus de 30 jours, retire du
 /// serveur les clés privées de clés RETIRÉES dont plus aucune enveloppe n'est gardée. Renvoie le nombre d'enveloppes effacées.
 /// </summary>

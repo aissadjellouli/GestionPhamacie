@@ -226,6 +226,7 @@
                 await ChargerAsync();
                 erreur = demande is { Etat: EtatPrise, PrisPar: { Length: > 0 } par }
                     ? $"Cette ordonnance est déjà ouverte par {par}{(demande.PriseJusqua is { } j ? $" jusqu’à {j.ToLocalTime():HH:mm}" : "")}."
+                    : demande is { DeclinaisonEnCours: true } ? "Un collègue est en train de décliner cette ordonnance."
                     : e ?? "Cette ordonnance ne peut pas être ouverte.";
                 return;
             }

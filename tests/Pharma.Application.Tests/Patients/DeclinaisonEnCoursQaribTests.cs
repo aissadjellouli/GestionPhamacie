@@ -2,7 +2,7 @@ using Pharma.Application.Patients.Qarib;
 
 namespace Pharma.Application.Tests.Patients;
 
-/// <summary>File Qarib : « Refus en cours par un collègue » seulement pour les AUTRES postes, tant que la retenue de 2 minutes n'est pas échue.</summary>
+/// <summary>File Qarib : « Refus en cours par un collègue » seulement pour les AUTRES postes, tant que la retenue de refus de 10 minutes n'est pas échue.</summary>
 public class DeclinaisonEnCoursQaribTests
 {
     private static readonly DateTime Maintenant = new(2026, 12, 6, 10, 0, 0, DateTimeKind.Utc);

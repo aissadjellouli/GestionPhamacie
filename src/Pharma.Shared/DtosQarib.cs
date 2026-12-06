@@ -28,7 +28,7 @@ public sealed record CharteQaribDto(int Version, string Langue, string Texte, st
 /// <summary>POST /api/patients/qarib/accord (titulaire) : version et empreinte de la charte lue, mot de passe ressaisi.</summary>
 public sealed record AccordQaribRequete(int Version, string? Empreinte, string? Langue, string? MotDePasse);
 
-/// <summary>Une ligne de la file (DeclinaisonEnCours : un collègue la décline en ce moment, retenue de 2 minutes) : état « a_juger », « prise », « jugee_conforme » ou « effacee » ; rang du choix du patient (1 à 3) ; échéance de réponse (compte à rebours).</summary>
+/// <summary>Une ligne de la file (DeclinaisonEnCours : un collègue la décline en ce moment, retenue de refus de 10 minutes) : état « a_juger », « prise », « jugee_conforme » ou « effacee » ; rang du choix du patient (1 à 3) ; échéance de réponse (compte à rebours).</summary>
 public sealed record DemandeQaribDto(string DossierId, int RangChoix, string Pseudonyme, string Prenom, string Etat, DateTimeOffset RecueLe, DateTimeOffset? EcheanceReponse,
     DateTimeOffset EffacerAvant, string? PrisPar, DateTimeOffset? PriseJusqua, string? Jugement, string? MotifRefus, bool DeclinaisonEnCours = false);
 

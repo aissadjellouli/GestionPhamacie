@@ -24,7 +24,7 @@ public sealed class ListerFileQarib(IQaribDepot depot, IPermissionService droits
     }
 
     /// <summary>
-    /// Vrai si un AUTRE employé est en train de décliner cette ordonnance (retenue de 2 minutes non échue) : la file n'offre alors ni « Juger » ni « Décliner ».
+    /// Vrai si un AUTRE employé est en train de décliner cette ordonnance (retenue de refus de 10 minutes non échue) : la file n'offre alors ni « Juger » ni « Décliner ».
     /// Celui qui décline garde son écran normal. Calculé ici avec l'horloge, sans rien changer en base.
     /// </summary>
     public static bool DeclineParUnCollegue(DemandeQarib d, long utilisateurId, DateTime maintenantUtc) =>

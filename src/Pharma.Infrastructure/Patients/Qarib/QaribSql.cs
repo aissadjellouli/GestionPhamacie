@@ -348,6 +348,35 @@ public sealed class QaribSql(NpgsqlDataSource db, ILogger<QaribSql>? log = null)
         return (int)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
+    public async Task<IReadOnlyList<RefusInterrompuQarib>> LibererRefusEchusAsync(DateTime maintenantUtc, string actionJournal, CancellationToken ct = default)
+    {
+        // Une retenue de refus = état « a_juger » avec une prise (une vraie prise passe l'état à « prise »). FOR UPDATE + recontrôle : deux postes qui passent en
+        // même temps ne libèrent jamais la même ligne, donc une seule alerte.
+        await using var cx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cx.BeginTransactionAsync(ct);
+        var liberees = new List<RefusInterrompuQarib>();
+        await using (var cmd = new NpgsqlCommand("""
+            WITH echues AS (
+                SELECT id, pris_par FROM patient_ordonnance_locale
+                WHERE etat = 'a_juger' AND enveloppe IS NOT NULL AND pris_par IS NOT NULL AND prise_jusqua <= $1
+                FOR UPDATE)
+            UPDATE patient_ordonnance_locale o SET pris_par = NULL, pris_le = NULL, prise_jusqua = NULL
+            FROM echues e WHERE o.id = e.id
+            RETURNING o.dossier_id, e.pris_par
+            """, cx, tx))
+        {
+            cmd.Parameters.Add(new NpgsqlParameter { Value = Utc(maintenantUtc), NpgsqlDbType = NpgsqlDbType.TimestampTz });
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) liberees.Add(new RefusInterrompuQarib(r.GetString(0), r.GetInt64(1)));
+        }
+        // Journal dans la même transaction : pas de libération sans trace, pas de trace sans libération
+        foreach (var l in liberees)
+            await Securite.JournalSql.EcrireAsync(cx, tx, l.UtilisateurId, actionJournal, "patient_ordonnance_locale", null,
+                new Dictionary<string, object?> { ["dossier"] = l.DossierId }, null, ct);
+        await tx.CommitAsync(ct);
+        return liberees;
+    }
+
     // ---- Utilitaires ----
     private static async Task EcrireOuvertureAsync(NpgsqlConnection cx, NpgsqlTransaction tx, string dossierId, long utilisateurId, string action, CancellationToken ct)
     {

@@ -76,9 +76,9 @@ public sealed class RefusReceptionQaribSql(NpgsqlDataSource db, ILogger<RefusRec
 
     public async Task<bool> RetenirPourRefusAsync(string dossierId, long utilisateurId, CancellationToken ct = default)
     {
-        // L'état reste « à juger » : seule la prise (2 minutes) empêche un collègue de l'ouvrir pendant l'appel au central
+        // L'état reste « à juger » : seule la retenue (10 minutes, filet : levée dès la réponse du central, sinon libérée par la relève) empêche un collègue de l'ouvrir pendant l'appel au central
         await using var cmd = db.CreateCommand("""
-            UPDATE patient_ordonnance_locale SET pris_par = $2, pris_le = now(), prise_jusqua = now() + interval '2 minutes'
+            UPDATE patient_ordonnance_locale SET pris_par = $2, pris_le = now(), prise_jusqua = now() + interval '10 minutes'
             WHERE dossier_id = $1 AND enveloppe IS NOT NULL AND etat = 'a_juger' AND (pris_par IS NULL OR pris_par = $2 OR prise_jusqua <= now())
             """);
         cmd.Parameters.AddWithValue(dossierId);

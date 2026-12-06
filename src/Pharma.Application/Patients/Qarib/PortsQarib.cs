@@ -61,7 +61,16 @@ public interface IQaribDepot
     Task<bool> RefuserAsync(string dossierId, long utilisateurId, string motif, JournalDansTransaction journal, CancellationToken ct = default, bool parSignalement = false);
     Task<bool> EffacerAsync(string dossierId, CancellationToken ct = default);
     Task<int> PurgerAsync(DateTime maintenantUtc, CancellationToken ct = default);
+    /// <summary>
+    /// Filet des refus interrompus : en une seule écriture (UPDATE ... RETURNING, un seul poste obtient chaque ligne), libère les ordonnances « à juger » dont la
+    /// retenue de refus est échue (une prise ordinaire passe l'état à « prise » : elle n'est jamais touchée) et rend leur dossier et l'employé qui les retenait.
+    /// Une entrée du journal d'audit (<paramref name="actionJournal"/>, au nom de l'employé qui retenait, dossier en détail) est écrite par ligne dans la même transaction.
+    /// </summary>
+    Task<IReadOnlyList<RefusInterrompuQarib>> LibererRefusEchusAsync(DateTime maintenantUtc, string actionJournal, CancellationToken ct = default);
 }
+
+/// <summary>Ordonnance remise à juger parce que son refus à la réception n'a jamais abouti (poste planté pendant l'appel au central).</summary>
+public sealed record RefusInterrompuQarib(string DossierId, long UtilisateurId);
 
 /// <summary>Magasin de la clé privée Qarib de l'officine (fichier protégé du PC serveur, jamais la base). Seule la clé publique sort.</summary>
 public interface IMagasinCleQarib

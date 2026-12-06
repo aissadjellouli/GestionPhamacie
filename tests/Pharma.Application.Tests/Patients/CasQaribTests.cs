@@ -168,6 +168,18 @@ public class CasQaribTests
             foreach (var l in Lignes.Values.Where(l => l.Enveloppe is not null && l.EffacerAvant <= maintenant)) { l.Enveloppe = null; l.Etat = RegleQarib.EtatEffacee; n++; }
             return Task.FromResult(n);
         }
+        public Task<IReadOnlyList<RefusInterrompuQarib>> LibererRefusEchusAsync(DateTime maintenant, string actionJournal, CancellationToken ct = default)
+        {
+            var liberees = new List<RefusInterrompuQarib>();
+            foreach (var l in Lignes.Values.Where(l => l.Etat == RegleQarib.EtatAJuger && l.Enveloppe is not null && l.PrisPar is not null && l.PriseJusqua <= maintenant))
+            {
+                liberees.Add(new RefusInterrompuQarib(l.Dossier, l.PrisPar!.Value));
+                Journal.Add(actionJournal + ":" + l.PrisPar + ":" + l.Dossier);
+                l.PrisPar = null;
+                l.PriseJusqua = null;
+            }
+            return Task.FromResult<IReadOnlyList<RefusInterrompuQarib>>(liberees);
+        }
     }
 
     /// <summary>Magasin de clés : la clé des vecteurs, déchiffrement réel ; l'identifiant déclaré est celui des vecteurs.</summary>
@@ -310,6 +322,26 @@ public class CasQaribTests
             Actions.Add(action);
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class AlertesRefusInterrompu : Notifications.IAlertesTitulaire
+    {
+        public int Interrompus => Appels.Count;
+        public List<int> Appels { get; } = [];
+        public bool Panne { get; set; }
+        public Task RefusQaribInterrompuAsync(int nombre, CancellationToken ct = default)
+        {
+            if (Panne) throw new InvalidOperationException("messagerie indisponible");
+            Appels.Add(nombre);
+            return Task.CompletedTask;
+        }
+        public Task EcartCaisseAsync(string e, string p, decimal ec, decimal s, CancellationToken ct = default, bool r = false) => throw new NotSupportedException();
+        public Task LotBloqueAsync(string p, string n, int s, int v, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SauvegardeEnEchecAsync(bool d, string x, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task EcartsInventaireAsync(string r, int l, int b, decimal v, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task AnnulationsAsync(string p, int a, int s, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task LotDelaisseAsync(string m, bool u, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SurveillanceAsync(string m, bool u, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private static string CleId => EnveloppeQaribTests.Vecteurs().GetProperty("officine").GetProperty("cle_id").GetString()!;
@@ -812,6 +844,131 @@ public class CasQaribTests
         Assert.Null(m.Depot.Lignes["D-A"].Enveloppe);
         Assert.Equal([CleId], m.Magasin.Supprimees);                              // plus aucune enveloppe : la clé privée disparaît du serveur
         Assert.Equal(2, m.Signaux.Envoyes.Count);
+    }
+
+    // ---------------------------------------------------------------- Filet des refus interrompus (retenue de refus de 10 minutes)
+
+    /// <summary>Une ordonnance reçue puis retenue pour un refus (état « à juger » + prise) par <paramref name="employe"/>, jusqu'à <paramref name="jusqua"/>.</summary>
+    private static async Task<Monde> RetenuePourRefusAsync(DateTime jusqua, long employe = Assistant)
+    {
+        var m = new Monde();
+        m.Annoncer();
+        await m.Releve().ExecuterAsync();
+        m.Depot.Lignes["D-001"].PrisPar = employe;
+        m.Depot.Lignes["D-001"].PriseJusqua = jusqua;
+        m.Signaux.Envoyes.Clear();
+        return m;
+    }
+
+    private static LibererRefusInterrompusQarib Filet(Monde m, AlertesRefusInterrompu alertes) => new(m.Depot, m.Horloge, alertes, m.Signaux);
+
+    [Fact]
+    public async Task Retenue_de_refus_echuee_l_ordonnance_est_remise_a_juger_journalisee_signalee_et_le_titulaire_alerte()
+    {
+        var m = await RetenuePourRefusAsync(Maintenant.AddMinutes(10));
+        m.Horloge.MaintenantUtc = Maintenant.AddMinutes(10).AddSeconds(1);
+        var alertes = new AlertesRefusInterrompu();
+        Assert.Equal(1, await Filet(m, alertes).ExecuterAsync());
+        var l = m.Depot.Lignes["D-001"];
+        Assert.Equal((RegleQarib.EtatAJuger, (long?)null, (DateTime?)null), (l.Etat, l.PrisPar, l.PriseJusqua));
+        Assert.Equal(LibererRefusInterrompusQarib.Action + ":" + Assistant + ":D-001", Assert.Single(m.Depot.Journal.Where(j => j.StartsWith(LibererRefusInterrompusQarib.Action))));
+        Assert.Equal([SortesSignal.QaribFile], m.Signaux.Envoyes);
+        Assert.Equal([1], alertes.Appels);
+        // Passage suivant : plus rien à libérer, aucune seconde alerte
+        Assert.Equal(0, await Filet(m, alertes).ExecuterAsync());
+        Assert.Equal(1, alertes.Interrompus);
+    }
+
+    [Fact]
+    public async Task Plusieurs_refus_interrompus_au_meme_passage_une_seule_alerte_avec_le_nombre()
+    {
+        var m = await RetenuePourRefusAsync(Maintenant.AddMinutes(10));
+        m.Annoncer("D-002");
+        await m.Releve().ExecuterAsync();
+        m.Depot.Lignes["D-002"].PrisPar = Titulaire;
+        m.Depot.Lignes["D-002"].PriseJusqua = Maintenant.AddMinutes(9);
+        m.Horloge.MaintenantUtc = Maintenant.AddMinutes(11);
+        m.Signaux.Envoyes.Clear();
+        var alertes = new AlertesRefusInterrompu();
+        Assert.Equal(2, await Filet(m, alertes).ExecuterAsync());
+        Assert.Equal([2], alertes.Appels);
+        Assert.Equal(2, m.Depot.Journal.Count(j => j.StartsWith(LibererRefusInterrompusQarib.Action)));
+        Assert.Equal([SortesSignal.QaribFile], m.Signaux.Envoyes);
+    }
+
+    [Theory]
+    [InlineData(1, "Refus Tracodex Qarib interrompu : 1 ordonnance remise à juger")]
+    [InlineData(3, "Refus Tracodex Qarib interrompu : 3 ordonnances remises à juger")]
+    public async Task Le_texte_de_l_alerte_donne_le_nombre_au_singulier_ou_au_pluriel(int n, string attendu)
+    {
+        var alertes = new AlertesTexte();
+        await ((Notifications.IAlertesTitulaire)alertes).RefusQaribInterrompuAsync(n);
+        Assert.Equal(attendu, alertes.Message);
+    }
+
+    private sealed class AlertesTexte : Notifications.IAlertesTitulaire
+    {
+        public string? Message { get; private set; }
+        public Task SecuriteAsync(string message, bool urgent, CancellationToken ct = default) { Message = message; return Task.CompletedTask; }
+        public Task EcartCaisseAsync(string e, string p, decimal ec, decimal s, CancellationToken ct = default, bool r = false) => throw new NotSupportedException();
+        public Task LotBloqueAsync(string p, string n, int s, int v, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SauvegardeEnEchecAsync(bool d, string x, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task EcartsInventaireAsync(string r, int l, int b, decimal v, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task AnnulationsAsync(string p, int a, int s, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task LotDelaisseAsync(string m, bool u, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SurveillanceAsync(string m, bool u, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task Rien_d_echu_aucune_alerte_aucun_signal_aucun_journal()
+    {
+        var m = await RetenuePourRefusAsync(Maintenant.AddMinutes(10));
+        var alertes = new AlertesRefusInterrompu();
+        Assert.Equal(0, await Filet(m, alertes).ExecuterAsync());
+        Assert.Equal(Assistant, m.Depot.Lignes["D-001"].PrisPar);
+        Assert.Equal(0, alertes.Interrompus);
+        Assert.Empty(m.Depot.Journal);
+        Assert.Empty(m.Signaux.Envoyes);
+    }
+
+    [Fact]
+    public async Task Une_prise_ordinaire_echue_n_est_pas_un_refus_interrompu()
+    {
+        var m = await RetenuePourRefusAsync(Maintenant.AddMinutes(15));
+        m.Depot.Lignes["D-001"].Etat = RegleQarib.EtatPrise;
+        m.Horloge.MaintenantUtc = Maintenant.AddMinutes(20);
+        var alertes = new AlertesRefusInterrompu();
+        Assert.Equal(0, await Filet(m, alertes).ExecuterAsync());
+        Assert.Equal(Assistant, m.Depot.Lignes["D-001"].PrisPar);
+        Assert.Equal(0, alertes.Interrompus);
+    }
+
+    [Fact]
+    public async Task Alerte_impossible_l_ordonnance_est_quand_meme_remise_a_juger()
+    {
+        var m = await RetenuePourRefusAsync(Maintenant.AddMinutes(10));
+        m.Horloge.MaintenantUtc = Maintenant.AddMinutes(11);
+        var alertes = new AlertesRefusInterrompu { Panne = true };
+        Assert.Equal(1, await Filet(m, alertes).ExecuterAsync());
+        Assert.Null(m.Depot.Lignes["D-001"].PrisPar);
+        Assert.Equal([SortesSignal.QaribFile], m.Signaux.Envoyes);
+    }
+
+    [Fact]
+    public async Task Retenue_d_un_collegue_non_echue_ouvrir_juger_signaler_et_prendre_sont_refuses()
+    {
+        var m = await RetenuePourRefusAsync(Maintenant.AddMinutes(10), Assistant);
+        m.Horloge.MaintenantUtc = Maintenant.AddMinutes(5);
+        var message = PrendreDemandeQarib.RefusDeclinaisonEnCours;
+        Assert.Equal(message, (await Assert.ThrowsAsync<RegleMetierException>(() => m.Ouvrir().ExecuterAsync("D-001", null, Titulaire))).Message);
+        Assert.Equal(message, (await Assert.ThrowsAsync<RegleMetierException>(() => m.Juger().ExecuterAsync("D-001", false, "illisible", null, true, Titulaire))).Message);
+        Assert.Equal(message, (await Assert.ThrowsAsync<RegleMetierException>(() => m.Signaler().ExecuterAsync("D-001", "trafic", null, Titulaire))).Message);
+        Assert.False((await m.Prendre().ExecuterAsync("D-001", Titulaire)).Accordee);
+        Assert.Equal(Assistant, m.Depot.Lignes["D-001"].PrisPar);
+        // Une fois la retenue échue et libérée par le filet, le collègue peut de nouveau prendre l'ordonnance
+        m.Horloge.MaintenantUtc = Maintenant.AddMinutes(11);
+        await Filet(m, new AlertesRefusInterrompu()).ExecuterAsync();
+        Assert.True((await m.Prendre().ExecuterAsync("D-001", Titulaire)).Accordee);
     }
 
     [Fact]

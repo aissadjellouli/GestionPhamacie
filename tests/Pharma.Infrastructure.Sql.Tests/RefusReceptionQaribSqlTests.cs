@@ -7,7 +7,7 @@ using Pharma.Infrastructure.Securite;
 namespace Pharma.Infrastructure.Sql.Tests;
 
 /// <summary>
-/// Refus à la réception (script 216) sur une vraie base : l'ordonnance est retenue pour le refus (état « à juger » conservé, prise de 2 minutes), rendue si le
+/// Refus à la réception (script 216) sur une vraie base : l'ordonnance est retenue pour le refus (état « à juger » conservé, retenue de 10 minutes), rendue si le
 /// central refuse ; l'effacement de la photo ne touche que celle d'un dossier libre ou tenu par le même employé, et le refus le dit à l'appelant.
 /// </summary>
 [Trait("Categorie", "Sql")]
@@ -79,6 +79,46 @@ public sealed class RefusReceptionQaribSqlTests(CopieSql copie) : IClassFixture<
         Assert.False(await refus.RetenirPourRefusAsync("RR-2", a));
         Assert.False(await refus.RetenirPourRefusAsync("RR-2", b));
         Assert.Equal("prise", await Etat("RR-2"));
+    }
+
+    [FactSql]
+    public async Task La_retenue_de_refus_dure_dix_minutes()
+    {
+        var (_, a, _) = await PreparerAsync("RD-1");
+        Assert.True(await new RefusReceptionQaribSql(copie.Source).RetenirPourRefusAsync("RD-1", a));
+        var minutes = await copie.Donnees.LireAsync<double>("SELECT (extract(epoch FROM prise_jusqua - now()) / 60)::float8 FROM patient_ordonnance_locale WHERE dossier_id = 'RD-1'");
+        Assert.InRange(minutes, 9.0, 10.0);
+    }
+
+    [FactSql]
+    public async Task Le_filet_libere_seulement_les_retenues_de_refus_echues_et_une_seule_fois()
+    {
+        var (sql, a, b) = await PreparerAsync("LF-1", "LF-2", "LF-3", "LF-4");
+        var refus = new RefusReceptionQaribSql(copie.Source);
+        Assert.True(await refus.RetenirPourRefusAsync("LF-1", a));     // retenue de refus échue : à libérer
+        Assert.True(await refus.RetenirPourRefusAsync("LF-2", b));     // retenue de refus non échue : intacte
+        Assert.True((await sql.PrendreAsync("LF-3", b, 15, DateTime.UtcNow)).Accordee);   // vraie prise (état « prise ») échue : jamais touchée
+        await copie.Donnees.ExecuterAsync("UPDATE patient_ordonnance_locale SET prise_jusqua = now() - interval '1 minute' WHERE dossier_id IN ('LF-1', 'LF-3')");
+
+        var liberees = (await sql.LibererRefusEchusAsync(DateTime.UtcNow, "patient_refus_interrompu_libere")).Where(l => l.DossierId.StartsWith("LF-")).ToList();
+        Assert.Equal([new RefusInterrompuQarib("LF-1", a)], liberees);
+        Assert.Equal("a_juger", await Etat("LF-1"));
+        Assert.Equal(0, await PrisPar("LF-1"));
+        Assert.True(await Enveloppe("LF-1"));
+        Assert.Equal(b, await PrisPar("LF-2"));
+        Assert.Equal("prise", await Etat("LF-3"));
+        Assert.Equal(b, await PrisPar("LF-3"));
+        Assert.Equal(0, await PrisPar("LF-4"));
+        Assert.Equal(1, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM patient_ordonnance_locale WHERE dossier_id = 'LF-1' AND pris_le IS NULL AND prise_jusqua IS NULL"));
+
+        // Journal d'audit écrit avec la libération (même transaction), au nom de l'employé qui retenait, une seule entrée
+        Assert.Equal(1, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM journal_audit WHERE action = 'patient_refus_interrompu_libere' AND details ->> 'dossier' = 'LF-1' AND utilisateur_id = " + a));
+        Assert.Equal(0, await copie.Donnees.LireAsync<int>("SELECT count(*)::int FROM journal_audit WHERE action = 'patient_refus_interrompu_libere' AND details ->> 'dossier' IN ('LF-2', 'LF-3', 'LF-4')"));
+
+        // Deuxième passage (autre poste) : rien à libérer, donc aucune seconde alerte
+        Assert.DoesNotContain(await sql.LibererRefusEchusAsync(DateTime.UtcNow, "patient_refus_interrompu_libere"), l => l.DossierId.StartsWith("LF-"));
+        // Libérée : un collègue peut de nouveau la retenir
+        Assert.True(await refus.RetenirPourRefusAsync("LF-1", b));
     }
 
     [FactSql]
