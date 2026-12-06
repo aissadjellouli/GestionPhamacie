@@ -20,7 +20,7 @@ public sealed record DemandeRecue(string DossierId, int RangChoix, string CleId,
 
 /// <summary>Une ligne de la file des ordonnances (aucune enveloppe).</summary>
 public sealed record DemandeQarib(string DossierId, int RangChoix, string Pseudonyme, string Prenom, string Etat, DateTime RecueLeUtc, DateTime? EcheanceReponseUtc,
-    DateTime EffacerAvantUtc, string? PrisParNom, DateTime? PriseJusquaUtc, string? Jugement, string? MotifRefus);
+    DateTime EffacerAvantUtc, string? PrisParNom, DateTime? PriseJusquaUtc, string? Jugement, string? MotifRefus, long? PrisParId = null);
 
 /// <summary>Résultat d'une prise (verrou) : accordée, ou déjà prise par un autre jusqu'à une heure donnée.</summary>
 public sealed record ResultatPrise(bool Accordee, string? PrisParNom, DateTime? PriseJusquaUtc);

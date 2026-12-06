@@ -190,6 +190,7 @@
     private RenderFragment Action(DemandeQaribDto d) =>
         @<text>@if (!Session.A("patients.juger")) { <span class="detail">—</span> }
         else if (d.Etat == RegleQaribPoste.EtatConforme) { <a class="btn" href="@($"patients/qarib/{Uri.EscapeDataString(d.DossierId)}")" aria-label="@($"Compléter l’ordonnance de {d.Pseudonyme}")">Compléter</a> }
+        else if (d.DeclinaisonEnCours) { <span class="detail" data-champ="declinaison_en_cours" role="status">Refus en cours par un collègue</span> }
         else if (RegleQaribPoste.Prenable(d, DateTimeOffset.Now))
         {
             <a class="btn btn-principal" href="@($"patients/qarib/{Uri.EscapeDataString(d.DossierId)}")" aria-label="@($"Juger l’ordonnance de {d.Pseudonyme}")">@(d.Etat == RegleQaribPoste.EtatPrise ? "Reprendre" : "Juger")</a>

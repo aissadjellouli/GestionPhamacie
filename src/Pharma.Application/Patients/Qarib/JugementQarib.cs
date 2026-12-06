@@ -22,6 +22,13 @@ public sealed class ListerFileQarib(IQaribDepot depot, IPermissionService droits
         return await depot.ListerAsync(etat, page, ct);
     }
 
+    /// <summary>
+    /// Vrai si un AUTRE employé est en train de décliner cette ordonnance (retenue de 2 minutes non échue) : la file n'offre alors ni « Juger » ni « Décliner ».
+    /// Celui qui décline garde son écran normal. Calculé ici avec l'horloge, sans rien changer en base.
+    /// </summary>
+    public static bool DeclineParUnCollegue(DemandeQarib d, long utilisateurId, DateTime maintenantUtc) =>
+        PrendreDemandeQarib.DeclinaisonEnCours(d, maintenantUtc) && d.PrisParId != utilisateurId;
+
     public async Task<DemandeQarib?> LireAsync(string dossierId, long utilisateurId, CancellationToken ct = default)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.PatientsConsulter, "voir les ordonnances Tracodex Qarib", ct);

@@ -95,16 +95,16 @@ internal static class PatientsQaribEndpoints
            .ExigerPermission(Permissions.PatientsConsulter);
 
         // ---- File et jugement ----
-        g.MapGet("/demandes", async (string? etat, int? page, int? taille, ListerFileQarib l, ClaimsPrincipal user, CancellationToken ct) =>
+        g.MapGet("/demandes", async (string? etat, int? page, int? taille, ListerFileQarib l, IHorloge horloge, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 var p = await l.ExecuterAsync(string.IsNullOrWhiteSpace(etat) ? null : etat.Trim(), DemandePage.Lire(page, taille), user.UtilisateurId(), ct);
-                return Results.Ok(new PageDto<DemandeQaribDto>(p.Lignes.Select(VersDto).ToList(), p.Total, p.Numero, p.Taille));
+                return Results.Ok(new PageDto<DemandeQaribDto>(p.Lignes.Select(x => VersDto(x, ListerFileQarib.DeclineParUnCollegue(x, user.UtilisateurId(), horloge.MaintenantUtc))).ToList(), p.Total, p.Numero, p.Taille));
             })
            .ExigerPermission(Permissions.PatientsConsulter);
 
-        g.MapGet($"/demandes/{IdDossier}", async (string id, ListerFileQarib l, ClaimsPrincipal user, CancellationToken ct) =>
+        g.MapGet($"/demandes/{IdDossier}", async (string id, ListerFileQarib l, IHorloge horloge, ClaimsPrincipal user, CancellationToken ct) =>
                 await l.LireAsync(id, user.UtilisateurId(), ct) is { } d
-                    ? Results.Ok(VersDto(d))
+                    ? Results.Ok(VersDto(d, ListerFileQarib.DeclineParUnCollegue(d, user.UtilisateurId(), horloge.MaintenantUtc)))
                     : Results.Json(new ErreurDto(PrendreDemandeQarib.RefusInconnue), statusCode: StatusCodes.Status404NotFound))
            .ExigerPermission(Permissions.PatientsConsulter);
 
@@ -269,8 +269,8 @@ internal static class PatientsQaribEndpoints
     private static ReglageQaribDto VersDto(ReglageQarib r) => new(r.Active, r.DelaiRetraitMinutes, r.ReserveBoites, r.Accord, r.CharteVersion,
         r.AccordLeUtc is { } a ? Utc(a) : null, r.AccordParNom, r.RetraitLeUtc is { } t ? Utc(t) : null);
 
-    private static DemandeQaribDto VersDto(DemandeQarib d) => new(d.DossierId, d.RangChoix, d.Pseudonyme, d.Prenom, d.Etat, Utc(d.RecueLeUtc),
-        d.EcheanceReponseUtc is { } e ? Utc(e) : null, Utc(d.EffacerAvantUtc), d.PrisParNom, d.PriseJusquaUtc is { } p ? Utc(p) : null, d.Jugement, d.MotifRefus);
+    private static DemandeQaribDto VersDto(DemandeQarib d, bool declinaisonEnCours) => new(d.DossierId, d.RangChoix, d.Pseudonyme, d.Prenom, d.Etat, Utc(d.RecueLeUtc),
+        d.EcheanceReponseUtc is { } e ? Utc(e) : null, Utc(d.EffacerAvantUtc), d.PrisParNom, d.PriseJusquaUtc is { } p ? Utc(p) : null, d.Jugement, d.MotifRefus, declinaisonEnCours);
 
     private static PropositionsQaribDto VersDto(PropositionCentrale p) => new(
         p.Officines.Select(o => new OfficineProposableQaribDto(o.OfficineId, o.Nom, o.Commune ?? "", int.Parse(o.WilayaCode!, CultureInfo.InvariantCulture), o.WilayaNom!,

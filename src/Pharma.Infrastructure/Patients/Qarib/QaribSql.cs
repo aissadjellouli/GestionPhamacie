@@ -175,7 +175,7 @@ public sealed class QaribSql(NpgsqlDataSource db, ILogger<QaribSql>? log = null)
     }
 
     private const string ColonnesDemande = """
-        o.dossier_id, o.rang_choix, o.pseudonyme, o.prenom, o.etat, o.recu_le, o.echeance_reponse, o.efface_avant, u.nom_complet, o.prise_jusqua, o.jugement, o.motif_refus
+        o.dossier_id, o.rang_choix, o.pseudonyme, o.prenom, o.etat, o.recu_le, o.echeance_reponse, o.efface_avant, u.nom_complet, o.prise_jusqua, o.jugement, o.motif_refus, o.pris_par
         """;
 
     public async Task<Page<DemandeQarib>> ListerAsync(string? etat, DemandePage page, CancellationToken ct = default)
@@ -362,7 +362,8 @@ public sealed class QaribSql(NpgsqlDataSource db, ILogger<QaribSql>? log = null)
         Securite.JournalSql.EcrireAsync(cx, tx, utilisateurId, j.Action, j.TableCible, j.EnregistrementId, j.Details, j.PermissionCode, ct);
 
     private static DemandeQarib Lire(NpgsqlDataReader r) => new(r.GetString(0), r.GetInt16(1), r.GetString(2), r.GetString(3), r.GetString(4), Utc(r.GetDateTime(5)),
-        Date(r, 6), Utc(r.GetDateTime(7)), r.IsDBNull(8) ? null : r.GetString(8), Date(r, 9), r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetString(11));
+        Date(r, 6), Utc(r.GetDateTime(7)), r.IsDBNull(8) ? null : r.GetString(8), Date(r, 9), r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetString(11),
+        r.IsDBNull(12) ? null : r.GetInt64(12));
 
     private static DateTime Utc(DateTime d) => d.Kind == DateTimeKind.Utc ? d : DateTime.SpecifyKind(d, DateTimeKind.Utc);
     private static DateTime? Date(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : Utc(r.GetDateTime(i));

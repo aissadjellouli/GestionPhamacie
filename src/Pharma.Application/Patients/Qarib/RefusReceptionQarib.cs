@@ -102,6 +102,8 @@ public sealed class DeclinerDemandeQarib(IQaribDepot depot, IRefusReceptionQarib
             var apres = await depot.LireAsync(dossierId, ct);
             throw new RegleMetierException(apres is not null && PrendreDemandeQarib.DeclinaisonEnCours(apres, horloge.MaintenantUtc) ? PrendreDemandeQarib.RefusDeclinaisonEnCours : MessageOuverte, "dossier");
         }
+        // Les autres postes voient aussitôt « Refus en cours par un collègue » (sinon jusqu'à 60 s plus tard)
+        signaux?.Signaler(SortesSignal.QaribFile);
         string statut;
         try { statut = await client.DeclinerAsync(adresse, dossierId, m, utilisateurId, ct); }
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } motifCentral)
