@@ -472,7 +472,13 @@ $$;
 -- la commune 1384 a un espace en tête dans nom_ar au 2026-12-01) pour que le contrôle strict de la vitrine ne refuse jamais l'instantané entier. numero = 0 et genereLe = maintenant : C2 pose le numéro
 -- (cloud_vitrine_numero_suivant), canonicalise, signe et envoie. L'empreinte de détection de changement se calcule en C2 avec
 -- numero et genereLe fixes. Interrupteur coupé : état « fermee », aucune officine, aucune garde (référentiel et fériés restent).
-CREATE OR REPLACE FUNCTION cloud_vitrine_instantane() RETURNS jsonb
+-- Rejeu protégé : les scripts 085 et 087 redéfinissent cette fonction : rejouer le 080 seul ne doit jamais l'écraser (version en place reconnue à son commentaire, qui nomme les scripts qui l'ont définie)
+DO $garde$
+BEGIN
+    IF (coalesce(obj_description(to_regprocedure('cloud_vitrine_instantane()'), 'pg_proc'), '') LIKE '%085%' OR coalesce(obj_description(to_regprocedure('cloud_vitrine_instantane()'), 'pg_proc'), '') LIKE '%087%') THEN
+        RAISE NOTICE '080 : cloud_vitrine_instantane déjà redéfinie par un script plus récent, gardée telle quelle';
+    ELSE
+        EXECUTE $fn$CREATE OR REPLACE FUNCTION cloud_vitrine_instantane() RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
     v_active boolean; v_officines jsonb := '[]'::jsonb; v_gardes jsonb := '[]'::jsonb; v_referentiel jsonb; v_feries jsonb; v_version int;
@@ -519,7 +525,9 @@ BEGIN
     RETURN jsonb_build_object('format', 'vitrine-v1', 'numero', 0, 'genereLe', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
                               'etat', CASE WHEN coalesce(v_active, false) THEN 'ouverte' ELSE 'fermee' END, 'fuseau', 'Africa/Algiers',
                               'referentiel', v_referentiel, 'feries', v_feries, 'officines', v_officines, 'gardes', v_gardes);
-END $$;
+END $$$fn$;
+    END IF;
+END $garde$;
 
 -- Numéro d'envoi suivant (séquence : croissant, des trous sont permis)
 CREATE OR REPLACE FUNCTION cloud_vitrine_numero_suivant() RETURNS bigint
@@ -976,6 +984,6 @@ GRANT EXECUTE ON FUNCTION cloud_ecran_vitrine_etat(text), cloud_ecran_vitrine_mo
     cloud_ecran_vitrine_ferie_ajouter(text, date, text, text, text, text), cloud_ecran_vitrine_ferie_retirer(text, date, text),
     cloud_ecran_vitrine_chartes(text), cloud_ecran_vitrine_charte_publier(text, text, text, text, boolean, text), cloud_ecran_vitrine_envois(text, int, int) TO pharma_cloud_ecrans;
 
-COMMENT ON FUNCTION cloud_vitrine_instantane() IS 'Tracodex Qarib (script 080) : instantané vitrine-v1 en jsonb à liste fermée de colonnes ; numero = 0 (C2 le pose) ; interrupteur coupé : etat fermee sans officine ni garde ; lecture seule.';
+DO $garde$ BEGIN IF NOT ((coalesce(obj_description(to_regprocedure('cloud_vitrine_instantane()'), 'pg_proc'), '') LIKE '%085%' OR coalesce(obj_description(to_regprocedure('cloud_vitrine_instantane()'), 'pg_proc'), '') LIKE '%087%')) THEN EXECUTE $c$COMMENT ON FUNCTION cloud_vitrine_instantane() IS 'Tracodex Qarib (script 080) : instantané vitrine-v1 en jsonb à liste fermée de colonnes ; numero = 0 (C2 le pose) ; interrupteur coupé : etat fermee sans officine ni garde ; lecture seule.'$c$; END IF; END $garde$;
 COMMENT ON FUNCTION cloud_vitrine_evaluer(uuid) IS 'Tracodex Qarib (script 080) : motif de publication d''une officine (ok, resiliee, exclue, sans_accord, charte_ancienne, charte_incoherente, fiche_incomplete, sans_commune, donnees_invalides, silencieuse) et fiche publiée ; interne.';
 COMMENT ON FUNCTION cloud_poste_vitrine_etat(text) IS 'Tracodex Qarib (script 080) : état de publication de l''officine du certificat (service ouvert, publiée ou motif, charte exigée, dernier envoi) pour le poste.';

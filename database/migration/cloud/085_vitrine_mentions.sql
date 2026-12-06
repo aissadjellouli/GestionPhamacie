@@ -143,7 +143,13 @@ BEGIN
 END $$;
 
 -- ---- 3. Instantané « vitrine-v1 » : objet « mentions » (reprise de la fonction du script 080, plus cet objet) ----
-CREATE OR REPLACE FUNCTION cloud_vitrine_instantane() RETURNS jsonb
+-- Rejeu protégé : le script 087 redéfinit cette fonction (nom arabe des wilayas) : rejouer le 085 seul ne doit jamais l'écraser (version en place reconnue à son commentaire, qui nomme les scripts qui l'ont définie)
+DO $garde$
+BEGIN
+    IF coalesce(obj_description(to_regprocedure('cloud_vitrine_instantane()'), 'pg_proc'), '') LIKE '%087%' THEN
+        RAISE NOTICE '085 : cloud_vitrine_instantane déjà redéfinie par un script plus récent, gardée telle quelle';
+    ELSE
+        EXECUTE $fn$CREATE OR REPLACE FUNCTION cloud_vitrine_instantane() RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
     v_active boolean; v_officines jsonb := '[]'::jsonb; v_gardes jsonb := '[]'::jsonb; v_referentiel jsonb; v_feries jsonb; v_version int;
@@ -204,7 +210,9 @@ BEGIN
                               'etat', CASE WHEN coalesce(v_active, false) THEN 'ouverte' ELSE 'fermee' END, 'fuseau', 'Africa/Algiers',
                               'referentiel', v_referentiel, 'feries', v_feries, 'officines', v_officines, 'gardes', v_gardes,
                               'mentions', v_mentions);
-END $$;
+END $$$fn$;
+    END IF;
+END $garde$;
 
 REVOKE ALL ON FUNCTION cloud_vitrine_mention_normaliser(text), cloud_vitrine_mention_valide(text, int, boolean) FROM PUBLIC;
 REVOKE ALL ON FUNCTION cloud_ecran_vitrine_mentions(text), cloud_ecran_vitrine_mentions_regler(text, jsonb, text) FROM PUBLIC;
@@ -212,4 +220,4 @@ GRANT EXECUTE ON FUNCTION cloud_ecran_vitrine_mentions(text), cloud_ecran_vitrin
 
 COMMENT ON FUNCTION cloud_ecran_vitrine_mentions(text) IS 'Tracodex Qarib (script 085) : mentions légales (une ligne) ; éditeur seulement.';
 COMMENT ON FUNCTION cloud_ecran_vitrine_mentions_regler(text, jsonb, text) IS 'Tracodex Qarib (script 085) : règle les mentions légales (valeurs JSON à clés fermées, toutes facultatives) ; contrôles de forme avant le code de confirmation ; éditeur seulement.';
-COMMENT ON FUNCTION cloud_vitrine_instantane() IS 'Tracodex Qarib (scripts 080 et 085) : instantané vitrine-v1 en jsonb à liste fermée de colonnes, avec l''objet mentions ; numero = 0 (C2 le pose) ; interrupteur coupé : etat fermee sans officine ni garde ; lecture seule.';
+DO $garde$ BEGIN IF NOT (coalesce(obj_description(to_regprocedure('cloud_vitrine_instantane()'), 'pg_proc'), '') LIKE '%087%') THEN EXECUTE $c$COMMENT ON FUNCTION cloud_vitrine_instantane() IS 'Tracodex Qarib (scripts 080 et 085) : instantané vitrine-v1 en jsonb à liste fermée de colonnes, avec l''objet mentions ; numero = 0 (C2 le pose) ; interrupteur coupé : etat fermee sans officine ni garde ; lecture seule.'$c$; END IF; END $garde$;
