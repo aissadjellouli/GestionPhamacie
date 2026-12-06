@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using NpgsqlTypes;
+using Pharma.Application.Notifications;
 using Pharma.Application.Patients.Qarib;
 
 namespace Pharma.Infrastructure.Patients.Qarib;
@@ -9,7 +10,7 @@ namespace Pharma.Infrastructure.Patients.Qarib;
 /// Stock mis de côté pour une ordonnance Tracodex Qarib (table patient_stock_reserve, script 215). Une ligne par dossier et produit ;
 /// « active » tant qu'elle n'est ni retirée (encaissement, VentesEcritureSql) ni annulée ; échue, elle ne compte plus (qarib_quantite_reservee).
 /// </summary>
-public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReserveQaribSql>? log = null) : IStockReserveQarib
+public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReserveQaribSql>? log = null, IAlertesTitulaire? alertes = null) : IStockReserveQarib
 {
     public async Task<IReadOnlyDictionary<long, int>> StockLibreAsync(IReadOnlyCollection<long> produits, CancellationToken ct = default)
     {
@@ -94,6 +95,36 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    public async Task LibererNonTransmiseSaufRecenteAsync(string dossierId, TimeSpan recente, CancellationToken ct = default)
+    {
+        // Comme LibererNonTransmiseAsync, mais une provisoire ACTIVE modifiée depuis moins de « recente » reste : le central peut encore traiter l'envoi de l'essai précédent,
+        // le nouvel essai la met à jour (MettreDeCoteAsync remplace la ligne active). Une provisoire annulée par la relève est toujours supprimée.
+        await using var cmd = db.CreateCommand("""
+            DELETE FROM patient_stock_reserve
+            WHERE dossier_id = $1 AND reservation_id IS NULL AND (etat = 'annulee' OR (etat = 'active' AND maj_le <= now() - $2))
+            """);
+        cmd.Parameters.AddWithValue(dossierId);
+        cmd.Parameters.Add(new NpgsqlParameter { Value = recente, NpgsqlDbType = NpgsqlDbType.Interval });
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<bool> MiseDeCoteExisteAsync(string dossierId, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT EXISTS (SELECT 1 FROM patient_stock_reserve WHERE dossier_id = $1)");
+        cmd.Parameters.AddWithValue(dossierId);
+        return await cmd.ExecuteScalarAsync(ct) is true;
+    }
+
+    public async Task<IReadOnlyCollection<long>> ProduitsReliesActifsAsync(string dossierId, CancellationToken ct = default)
+    {
+        var produits = new List<long>();
+        await using var cmd = db.CreateCommand("SELECT produit_id FROM patient_stock_reserve WHERE dossier_id = $1 AND etat = 'active' AND reservation_id IS NOT NULL");
+        cmd.Parameters.AddWithValue(dossierId);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) produits.Add(r.GetInt64(0));
+        return produits;
+    }
+
     public async Task RaccourcirProvisoireAsync(string dossierId, DateTime expireLeUtc, CancellationToken ct = default)
     {
         // Seulement vers une date plus proche : jamais prolongée
@@ -122,23 +153,62 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
         await using var tx = await cx.BeginTransactionAsync(ct);
         // Statistiques (script 217) : réservations du central jamais encore notées « reservee » (une requête ; l'écriture revérifie sous verrou)
         var vues = await JournalQaribSql.DejaNoteesAsync(cx, tx, reservations.Where(r => r.Lignes.Count > 0).Select(r => r.ReservationId).Distinct().ToList(), ["reservee"], ct);
+        var repriseRefusee = 0;   // lignes provisoires échues non reprises faute de stock (alerte après la transaction)
         foreach (var r in reservations)
         {
             if (r.Lignes.Count == 0) continue;
-            // Réservation du central (principale ou complément confirmé ici) : reliée par dossier + produit ; jamais rouverte si retirée ou annulée
-            await using var cmd = new NpgsqlCommand("""
+            var produitsReservation = r.Lignes.Select(l => l.ProduitId).ToArray();
+            // Mise de côté provisoire ÉCHUE (délai incertain dépassé) du même dossier : elle ne comptait plus contre le stock libre, la rouvrir sans revérifier pourrait vendre deux fois
+            // la dernière boîte. Produits verrouillés (id croissant, comme la vente) puis stock libre relu dans le même ordre d'écriture que MettreDeCoteAsync.
+            var echues = new List<long>();
+            await using (var pre = new NpgsqlCommand("""
+                SELECT produit_id FROM patient_stock_reserve
+                WHERE dossier_id = $1 AND etat = 'active' AND reservation_id IS NULL AND expire_le <= now() AND produit_id = ANY($2)
+                """, cx, tx))
+            {
+                pre.Parameters.AddWithValue(r.DossierId);
+                pre.Parameters.Add(new NpgsqlParameter { Value = produitsReservation, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Bigint });
+                await using var rd = await pre.ExecuteReaderAsync(ct);
+                while (await rd.ReadAsync(ct)) echues.Add(rd.GetInt64(0));
+            }
+            if (echues.Count > 0)
+            {
+                await using var verrou = new NpgsqlCommand("SELECT id FROM produit WHERE id = ANY($1) ORDER BY id FOR UPDATE", cx, tx);
+                verrou.Parameters.Add(new NpgsqlParameter { Value = echues.Order().ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Bigint });
+                await verrou.ExecuteNonQueryAsync(ct);
+            }
+            // Réservation du central (principale ou complément confirmé ici) : reliée par dossier + produit ; jamais rouverte si retirée ou annulée ;
+            // une provisoire échue n'est reprise que si le stock libre couvre sa quantité
+            var reliees = new HashSet<long>();
+            await using (var cmd = new NpgsqlCommand("""
                 INSERT INTO patient_stock_reserve (dossier_id, reservation_id, produit_id, quantite, expire_le)
                 SELECT $1, $2, l.produit, l.quantite, $5 FROM unnest($3::bigint[], $4::int[]) AS l(produit, quantite)
                 ON CONFLICT (dossier_id, produit_id) DO UPDATE
                     SET reservation_id = EXCLUDED.reservation_id, quantite = EXCLUDED.quantite, expire_le = EXCLUDED.expire_le, maj_le = now()
                     WHERE patient_stock_reserve.etat = 'active'
-                """, cx, tx);
-            cmd.Parameters.AddWithValue(r.DossierId);
-            cmd.Parameters.AddWithValue(r.ReservationId);
-            cmd.Parameters.Add(new NpgsqlParameter { Value = r.Lignes.Select(l => l.ProduitId).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Bigint });
-            cmd.Parameters.Add(new NpgsqlParameter { Value = r.Lignes.Select(l => l.Quantite).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Integer });
-            cmd.Parameters.Add(new NpgsqlParameter { Value = DateTime.SpecifyKind(r.ExpireLeUtc, DateTimeKind.Utc), NpgsqlDbType = NpgsqlDbType.TimestampTz });
-            await cmd.ExecuteNonQueryAsync(ct);
+                      AND (patient_stock_reserve.reservation_id IS NOT NULL OR patient_stock_reserve.expire_le > now()
+                           OR qarib_stock_libre(patient_stock_reserve.produit_id) >= EXCLUDED.quantite)
+                RETURNING produit_id
+                """, cx, tx))
+            {
+                cmd.Parameters.AddWithValue(r.DossierId);
+                cmd.Parameters.AddWithValue(r.ReservationId);
+                cmd.Parameters.Add(new NpgsqlParameter { Value = produitsReservation, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Bigint });
+                cmd.Parameters.Add(new NpgsqlParameter { Value = r.Lignes.Select(l => l.Quantite).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Integer });
+                cmd.Parameters.Add(new NpgsqlParameter { Value = DateTime.SpecifyKind(r.ExpireLeUtc, DateTimeKind.Utc), NpgsqlDbType = NpgsqlDbType.TimestampTz });
+                await using var rd = await cmd.ExecuteReaderAsync(ct);
+                while (await rd.ReadAsync(ct)) reliees.Add(rd.GetInt64(0));
+            }
+            var refusees = echues.Where(p => !reliees.Contains(p)).ToArray();
+            if (refusees.Length > 0)
+            {
+                // Non reprise : annulée (jamais rouverte), sinon chaque relève la présenterait de nouveau ; le titulaire est prévenu après la transaction
+                await using var annule = new NpgsqlCommand("UPDATE patient_stock_reserve SET etat = 'annulee', maj_le = now() WHERE dossier_id = $1 AND etat = 'active' AND reservation_id IS NULL AND produit_id = ANY($2)", cx, tx);
+                annule.Parameters.AddWithValue(r.DossierId);
+                annule.Parameters.Add(new NpgsqlParameter { Value = refusees, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Bigint });
+                await annule.ExecuteNonQueryAsync(ct);
+                repriseRefusee += refusees.Length;
+            }
             if (!vues.Contains(r.ReservationId) && !await JournalQaribSql.ADejaAsync(cx, tx, r.ReservationId, ["reservee"], ct))
                 await JournalQaribSql.NoterAsync(cx, tx, log, r.DossierId, r.ReservationId, "reservee", null, null, null, null, r.MontantAnnonce, ct);
         }
@@ -152,12 +222,14 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
                            -- reliée (ou modifiée) après le début de la lecture de la liste : la liste lue ne pouvait pas la connaître
                            AND ($3::timestamptz IS NULL OR maj_le < $3))
                        -- pas encore reliée (central injoignable au jugement) : son dossier n'a plus de réservation active au central
-                       OR (reservation_id IS NULL AND NOT (dossier_id = ANY($2)) AND cree_le < now() - interval '2 minutes'))
+                       -- et rien ne l'a modifiée depuis le délai d'un envoi incertain : le central peut encore traiter l'envoi d'un jugement
+                       OR (reservation_id IS NULL AND NOT (dossier_id = ANY($2)) AND maj_le < now() - $4))
                 RETURNING dossier_id, reservation_id, expire_le
                 """, cx, tx);
             cmd.Parameters.Add(new NpgsqlParameter { Value = reservations.Select(r => r.ReservationId).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
             cmd.Parameters.Add(new NpgsqlParameter { Value = reservations.Select(r => r.DossierId).Distinct().ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
             cmd.Parameters.Add(new NpgsqlParameter { Value = lectureDebutUtc is { } debut ? DateTime.SpecifyKind(debut, DateTimeKind.Utc) : DBNull.Value, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = RegleStockReserveQarib.DelaiProvisoireIncertain, NpgsqlDbType = NpgsqlDbType.Interval });
             var fins =new Dictionary<string, (string Dossier, DateTime Expire)>();
             await using (var rd = await cmd.ExecuteReaderAsync(ct))
                 while (await rd.ReadAsync(ct))
@@ -173,6 +245,16 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
             }
         }
         await tx.CommitAsync(ct);
+        if (repriseRefusee > 0) await AlerterAsync(repriseRefusee);
+    }
+
+    /// <summary>Alerte au titulaire, jamais bloquante ni porteuse de donnée de patient ; un échec d'envoi est seulement tracé.</summary>
+    private async Task AlerterAsync(int produits)
+    {
+        log?.LogWarning("Mise de côté Qarib provisoire échue non reprise faute de stock ({Produits} produit(s))", produits);
+        if (alertes is null) return;
+        try { await alertes.SurveillanceAsync(RegleStockReserveQarib.AlerteStockInsuffisant(produits), true, CancellationToken.None); }
+        catch (Exception e) when (e is not OperationCanceledException) { log?.LogWarning(e, "Alerte Qarib (stock insuffisant à la liaison) non envoyée ({Type})", e.GetType().Name); }
     }
 
     /// <summary>Vrai si une mise de côté active reliée n'est plus dans la liste du central (une fin sera à noter) : évite d'appeler le central pour rien.</summary>

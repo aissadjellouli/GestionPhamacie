@@ -212,6 +212,9 @@ public class StatistiquesQaribTests
         public Task<IReadOnlyDictionary<long, int>> MettreDeCoteAsync(string dossierId, IReadOnlyList<LigneAMettreDeCote> lignes, DateTime expireLeUtc, CancellationToken ct = default) => throw new NotSupportedException();
         public Task LibererNonTransmiseAsync(string dossierId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task RaccourcirProvisoireAsync(string dossierId, DateTime expireLeUtc, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task LibererNonTransmiseSaufRecenteAsync(string dossierId, TimeSpan recente, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<bool> MiseDeCoteExisteAsync(string dossierId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyCollection<long>> ProduitsReliesActifsAsync(string dossierId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task MiroiterAsync(IReadOnlyList<ReservationAMiroiter> reservations, bool listeComplete, CancellationToken ct = default, Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null, DateTime? maintenantUtc = null, DateTime? lectureDebutUtc = null) => throw new NotSupportedException();
         public Task AnnulerAsync(string reservationId, CancellationToken ct = default, long? utilisateurId = null) { Annulations.Add((reservationId, utilisateurId)); return Task.CompletedTask; }
     }

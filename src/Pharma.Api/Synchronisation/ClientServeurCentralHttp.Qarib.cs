@@ -59,7 +59,11 @@ public sealed partial class ClientServeurCentralHttp : IClientQaribCentral, ICli
         var commentaire = jugement.Commentaire ?? (jugement.Motif == RegleQarib.MotifFalsification ? "Falsification suspectée par le pharmacien (jugement)." : null);
         var j = await PosterAsync<JugerQaribRequete, JugerQaribCentralDto>(adresse, $"{Racine}/dossiers/{dossier}/juger",
             new(conforme ? "conforme" : "non_conforme", conforme ? null : jugement.Motif, jugement.EmployeId, false, commentaire), ct);
-        var dejaFait = j.Statut == "etat" && (conforme ? j.EtatDossier == "juge_conforme" : j.EtatDossier is "refuse_illisible" or "refuse_motif" or "refuse_psychotrope" or "signale");
+        // Un jugement déjà enregistré répond « etat » (HTTP 200, jamais une erreur) avec l'état du dossier. Conforme : « juge_conforme » (lignes encore à désigner) ou, si les lignes
+        // ont déjà été désignées par un essai précédent, l'état qui en découle (réservé, réservé en partie, complément en proposition) : succès, jamais « n'est plus à juger »
+        // (qui serait classé « certainement non reçu » et libérerait la mise de côté d'un jugement pourtant accepté).
+        var dejaFait = j.Statut == "etat" && (conforme ? j.EtatDossier is "juge_conforme" or "reserve" or "reserve_partiel" or "complement_en_proposition"
+            : j.EtatDossier is "refuse_illisible" or "refuse_motif" or "refuse_psychotrope" or "signale");
         if (j.Statut != "ok" && !dejaFait) throw new RegleMetierException(MessageJugement(j.Statut));
         if (!conforme) return;
 

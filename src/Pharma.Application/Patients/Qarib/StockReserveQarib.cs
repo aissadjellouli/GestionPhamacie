@@ -37,6 +37,18 @@ public interface IStockReserveQarib
     /// <summary>Mise de côté de ce dossier jamais reliée à une réservation du central (active, ou déjà annulée par la relève) : supprimée, pour que le stock libre
     /// ne la compte plus et qu'un nouvel essai puisse mettre de côté à nouveau. Une ligne reliée à une réservation n'est jamais touchée.</summary>
     Task LibererNonTransmiseAsync(string dossierId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Comme <see cref="LibererNonTransmiseAsync"/>, mais une mise de côté provisoire ACTIVE modifiée depuis moins de <paramref name="recente"/> est gardée : le central peut encore
+    /// traiter l'envoi d'un essai précédent (le nouvel essai la met à jour au lieu de la supprimer). Une provisoire annulée par la relève est toujours supprimée.
+    /// </summary>
+    Task LibererNonTransmiseSaufRecenteAsync(string dossierId, TimeSpan recente, CancellationToken ct = default);
+
+    /// <summary>Vrai si une mise de côté existe déjà pour ce dossier (quel que soit son état) : trace d'un essai précédent, seul cas où le central est interrogé avant un jugement.</summary>
+    Task<bool> MiseDeCoteExisteAsync(string dossierId, CancellationToken ct = default);
+
+    /// <summary>Produits de ce dossier dont la mise de côté est ACTIVE et reliée à une réservation du central.</summary>
+    Task<IReadOnlyCollection<long>> ProduitsReliesActifsAsync(string dossierId, CancellationToken ct = default);
     /// <summary>Heure de la base (même horloge que maj_le) : début de lecture comparé sans écart d'horloge entre l'application et la base.</summary>
     Task<DateTime> HeureBaseUtcAsync(CancellationToken ct = default) => Task.FromResult(DateTime.UtcNow);
 
@@ -68,8 +80,14 @@ public static class RegleStockReserveQarib
 
     /// <summary>Date limite d'une mise de côté provisoire gardée après un échec « incertain » (le central a peut-être reçu le jugement) : courte, pour que les boîtes
     /// ne restent pas bloquées à la caisse sans réservation. 15 minutes : largement plus que l'intervalle de la relève (15 secondes par défaut, 5 minutes au plus), qui relie la mise
-    /// de côté à la réservation du central ou l'annule (au bout de 2 minutes) ; la date limite ne joue que si le central reste injoignable. Bien moins que 24 h.</summary>
+    /// de côté à la réservation du central ou l'annule (si elle n'a pas été modifiée depuis 15 minutes, jamais pendant que le central peut encore traiter l'envoi) ; la date limite
+    /// ne joue que si le central reste injoignable. Bien moins que 24 h.</summary>
     public static readonly TimeSpan DelaiProvisoireIncertain = TimeSpan.FromMinutes(15);
+
+    /// <summary>Alerte au titulaire (sans donnée de patient) : une réservation que le central a annoncée au patient n'a pas pu être mise de côté ici faute de stock.</summary>
+    public static string AlerteStockInsuffisant(int produits) =>
+        $"Tracodex Qarib : {produits} produit(s) d'une réservation déjà annoncée « en stock » au patient ne sont plus couverts par le stock (boîtes vendues entre-temps) : "
+        + "la mise de côté n'a pas été reprise. Vérifiez les réservations Qarib à la caisse.";
 
     /// <summary>« J'ai » est décidé par le serveur : vrai seulement si le pharmacien l'a coché ET si le stock libre couvre la quantité.
     /// Les quantités des lignes précédentes du même produit sont déduites (même produit désigné deux fois).</summary>

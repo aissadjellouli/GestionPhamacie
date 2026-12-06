@@ -158,7 +158,7 @@ public sealed class StatistiquesQaribSql(NpgsqlDataSource db) : IStatistiquesQar
                     LEFT JOIN utilisateur u ON u.id = e.utilisateur_id AND $6::boolean
                     LEFT JOIN vente v ON v.id = e.vente_id
                     """;
-                condition = $"e.evenement = '{type}' AND e.survenu_le >= $1::date AND e.survenu_le < ($2::date + 1) AND ($3::bigint IS NULL OR e.utilisateur_id = $3) AND ($4::text IS NULL OR e.motif = $4 OR ($4 = 'sans_motif' AND e.motif IS NULL)) AND ($5::text IS NULL OR e.auteur = $5)";
+                condition = $"e.evenement = '{type}' AND e.survenu_le >= $1::date AND e.survenu_le < ($2::date + 1) AND ($3::bigint IS NULL OR e.utilisateur_id = $3) AND ($4::text IS NULL OR e.motif = $4 OR ($4 = $8 AND e.motif IS NULL)) AND ($5::text IS NULL OR e.auteur = $5)";
                 break;
             case "ventes_qarib" or "ventes_autres" or "ventes_annulees":
                 var fam = f.Indicateur == "ventes_qarib" ? "'qarib'" : f.Indicateur == "ventes_autres" ? "'autres'" : null;
@@ -197,10 +197,12 @@ public sealed class StatistiquesQaribSql(NpgsqlDataSource db) : IStatistiquesQar
             c.Parameters.Add(new NpgsqlParameter { Value = (object?)f.Auteur ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
             c.Parameters.AddWithValue(f.NomsVisibles);
             c.Parameters.Add(new NpgsqlParameter { Value = (object?)f.Famille ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            c.Parameters.Add(new NpgsqlParameter { Value = RegleStatistiquesQarib.MotifAbsent, NpgsqlDbType = NpgsqlDbType.Text });
         }
-        // Un paramètre non utilisé par une requête est refusé par PostgreSQL : le décompte et la page déclarent les mêmes sept
+        // Un paramètre non utilisé par une requête est refusé par PostgreSQL : le décompte et la page déclarent les mêmes huit
         var utilise7 = source.Contains("$7") || condition.Contains("$7");
-        string Fixer(string sql) => utilise7 ? sql : sql + " AND ($7::text IS NULL OR true)";
+        var utilise8 = source.Contains("$8") || condition.Contains("$8");
+        string Fixer(string sql) => (utilise7 ? sql : sql + " AND ($7::text IS NULL OR true)") + (utilise8 ? "" : " AND ($8::text IS NULL OR true)");
         int total;
         await using (var c = new NpgsqlCommand(Fixer($"SELECT count(*)::int {source} WHERE {condition}"), cx))
         {
@@ -208,7 +210,7 @@ public sealed class StatistiquesQaribSql(NpgsqlDataSource db) : IStatistiquesQar
             total = (int)(await c.ExecuteScalarAsync(ct))!;
         }
         var lignes = new List<LigneStatQarib>();
-        await using (var c = new NpgsqlCommand(Fixer($"SELECT {colonnes} {source} WHERE {condition}") + " ORDER BY 1 DESC, 8 DESC LIMIT $8 OFFSET $9", cx))
+        await using (var c = new NpgsqlCommand(Fixer($"SELECT {colonnes} {source} WHERE {condition}") + " ORDER BY 1 DESC, 8 DESC LIMIT $9 OFFSET $10", cx))
         {
             Params(c);
             c.Parameters.AddWithValue(page.Taille);

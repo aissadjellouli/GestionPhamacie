@@ -1,5 +1,6 @@
 using Pharma.Application.Caisse;
 using Pharma.Application.Commun;
+using Pharma.Application.Notifications;
 using Pharma.Application.Securite;
 using Pharma.Application.Synchronisation;
 using Pharma.Application.Vitrine;
@@ -159,7 +160,7 @@ public sealed record ResultatJugementQarib(string Statut, bool PhotoEffacee, boo
 /// </summary>
 public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib classes, IEnvoiSyncDepot sync, ICertificatSync certificat, IClientQaribCentral client,
     IPermissionService droits, IHorloge horloge, ISignauxCaisse? signaux = null, IStockReserveQarib? stock = null, IClientQaribReservations? reservations = null,
-    ITraceErreurs? trace = null)
+    ITraceErreurs? trace = null, IAlertesTitulaire? alertes = null)
 {
     public const string Action = "patient_jugement";
     public const string RefusConfirmation = "Confirmez le refus « psychotrope ou sensible » : la photo sera effacée tout de suite.";
@@ -181,10 +182,12 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
             var shp = (controle.Lues ?? []).ToDictionary(p => p.Id, p => Pharma.Domain.Achats.RegleShp.ParBoite(p.Classe));
             if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse) return new(ResultatJugementQarib.CentralIndisponible, false, false, CentralVitrine.NonActivee);
 
-            // Nouvel essai après un échec : le central a peut-être déjà accepté le jugement (patient prévenu). Sa réservation pour ce dossier est lue AVANT toute écriture :
-            // si elle existe, elle est reliée à la mise de côté et le jugement se termine comme un succès (jamais renvoyé) ; sinon la mise de côté provisoire non reliée
-            // d'un essai précédent est supprimée, pour que le stock libre ne la compte plus contre son propre dossier. Lecture en échec : rien n'est libéré.
-            if (stock is not null && reservations is not null)
+            // Nouvel essai après un échec : le central a peut-être déjà accepté le jugement (patient prévenu). S'il reste une trace d'un essai précédent (une mise de côté de ce
+            // dossier, quel que soit son état), sa réservation pour ce dossier est lue AVANT toute écriture : si elle existe, elle est reliée à la mise de côté (reprise si la relève
+            // l'avait annulée, avec contrôle du stock libre) et le jugement se termine comme un succès (jamais renvoyé) ; sinon la mise de côté provisoire non reliée d'un essai
+            // précédent est supprimée, SAUF si elle a été modifiée depuis moins de 15 minutes (le central peut encore traiter l'envoi : le nouvel essai la met à jour).
+            // Sans trace d'essai précédent, le central n'est pas interrogé. Lecture en échec : rien n'est libéré.
+            if (stock is not null && reservations is not null && await stock.MiseDeCoteExisteAsync(dossierId, ct))
             {
                 IReadOnlyList<ReservationAMiroiter> existantes;
                 try
@@ -195,18 +198,17 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
                 if (existantes.Count > 0)
                 {
                     await stock.MiroiterAsync(existantes, listeComplete: false, ct);
+                    await VerifierReliureAsync(stock, existantes, dossierId, ct);
                     await depot.MarquerConformeAsync(dossierId, utilisateurId, Journal(dossierId, d, RegleQarib.Conforme, null, verifiees.Count), ct);
                     signaux?.Signaler(SortesSignal.QaribFile);
                     return new(ResultatJugementQarib.Ok, false, true);
                 }
-                await stock.LibererNonTransmiseAsync(dossierId, ct);
+                await stock.LibererNonTransmiseSaufRecenteAsync(dossierId, RegleStockReserveQarib.DelaiProvisoireIncertain, ct);
             }
 
-            // Script 215 : « J'ai » décidé ici d'après le stock LIBRE (vendable moins ce qui est déjà réservé), jamais d'après le seul poste ;
-            // une ligne sans stock suffisant part « à compléter dans une autre officine »
-            if (stock is not null) verifiees = RegleStockReserveQarib.AppliquerStock(verifiees, await stock.StockLibreAsync(verifiees.Select(l => l.ProduitId).ToList(), ct));
-            // Mise de côté AVANT de prévenir le central (décision du titulaire du 2026-12-05) : le patient n'est jamais annoncé « en stock » pour une
-            // boîte vendue entre-temps au comptoir. Produit non couvert par le stock libre : la ligne part « à compléter dans une autre officine ».
+            // Script 215 : « J'ai » est décidé ici par le stock LIBRE, jamais d'après le seul poste. Mise de côté AVANT de prévenir le central (décision du titulaire du
+            // 2026-12-05) : le patient n'est jamais annoncé « en stock » pour une boîte vendue entre-temps au comptoir. MettreDeCoteAsync relit le stock libre sous verrou
+            // (sa propre mise de côté active comptant comme libre) et rend les quantités réellement retenues ; une ligne non couverte part « à compléter dans une autre officine ».
             if (stock is not null && RegleStockReserveQarib.AMettreDeCote(verifiees) is { Count: > 0 } aMettre)
                 verifiees = RegleStockReserveQarib.AppliquerStock(verifiees,
                     await stock.MettreDeCoteAsync(dossierId, aMettre, horloge.MaintenantUtc + RegleStockReserveQarib.DelaiProvisoire, ct));
@@ -261,6 +263,28 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
         System.Net.Http.HttpRequestException { HttpRequestError: System.Net.Http.HttpRequestError.ConnectionError, InnerException: not System.IO.IOException } => true,
         _ => false
     };
+
+    /// <summary>
+    /// Après la liaison d'une réservation déjà acceptée par le central : chaque produit doit avoir une mise de côté ACTIVE reliée. Sinon (provisoire annulée par la relève, ou jamais
+    /// créée), les mises de côté non reliées annulées sont supprimées et le dossier est remis de côté avec contrôle du stock libre ; un produit que le stock ne couvre plus est
+    /// signalé au titulaire (aucune donnée de patient). Le jugement reste un succès : le central l'a accepté et le patient est prévenu.
+    /// </summary>
+    private async Task VerifierReliureAsync(IStockReserveQarib stock, IReadOnlyList<ReservationAMiroiter> existantes, string dossierId, CancellationToken ct)
+    {
+        var reliees = await stock.ProduitsReliesActifsAsync(dossierId, ct);
+        var lignes = existantes.SelectMany(r => r.Lignes).GroupBy(l => l.ProduitId).Select(g => new LigneAMettreDeCote(g.Key, g.Sum(l => l.Quantite))).ToList();
+        if (lignes.All(l => reliees.Contains(l.ProduitId))) return;
+        await stock.LibererNonTransmiseSaufRecenteAsync(dossierId, RegleStockReserveQarib.DelaiProvisoireIncertain, ct);
+        // Toutes les lignes de la réservation (jamais seulement les manquantes : un produit absent de la liste rendue serait annulé), puis liaison à la vraie date limite
+        var retenues = await stock.MettreDeCoteAsync(dossierId, lignes, horloge.MaintenantUtc + RegleStockReserveQarib.DelaiProvisoire, ct);
+        await stock.MiroiterAsync(existantes, listeComplete: false, ct);
+        var nonCouverts = lignes.Count(l => !retenues.ContainsKey(l.ProduitId));
+        if (nonCouverts > 0 && alertes is not null)
+        {
+            try { await alertes.SurveillanceAsync(RegleStockReserveQarib.AlerteStockInsuffisant(nonCouverts), true, CancellationToken.None); }
+            catch (Exception e) when (e is not OperationCanceledException) { trace?.Erreur("Alerte Qarib (stock insuffisant au nouvel essai) non envoyée", e); }
+        }
+    }
 
     /// <summary>Script 215 : ce que le pharmacien a est retiré de la vente tout de suite (date limite provisoire), puis relié à la réservation
     /// du central (code et vraie date limite) ; si le central ne répond pas, la liaison se fait à la prochaine lecture des réservations.</summary>

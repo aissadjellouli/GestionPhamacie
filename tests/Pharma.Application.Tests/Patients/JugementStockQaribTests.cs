@@ -1,6 +1,7 @@
 using System.Reflection;
 using Pharma.Application.Caisse;
 using Pharma.Application.Commun;
+using Pharma.Application.Notifications;
 using Pharma.Application.Patients.Qarib;
 using Pharma.Application.Securite;
 using Pharma.Application.Synchronisation;
@@ -51,11 +52,17 @@ public class JugementStockQaribTests
             Task.FromResult<IReadOnlyList<ClasseProduitQarib>>(ids.Select(i => new ClasseProduitQarib(i, $"PRODUIT {i}", "libre", false)).ToList());
     }
 
-    /// <summary>Stock local simulé : 5 boîtes du produit 1 ; une mise de côté provisoire est comptée contre le stock libre tant qu'elle n'est pas supprimée.</summary>
+    /// <summary>
+    /// Stock local simulé : 5 boîtes du produit 1 ; la mise de côté provisoire de CE dossier compte comme libre pour lui (comme en base) ; une provisoire annulée par la relève
+    /// n'est jamais rouverte ; une provisoire récente (moins de 15 minutes) n'est pas supprimée par le nouvel essai.
+    /// </summary>
     private sealed class Stock : IStockReserveQarib
     {
         public int Boites { get; set; } = 5;
         public int Provisoire { get; set; }
+        public bool Annulee { get; set; }
+        public bool Recente { get; set; }
+        public HashSet<long> Relies { get; } = [];
         public List<string> Appels { get; } = [];
         public DateTime? DateLimiteProvisoire { get; private set; }
         public List<ReservationAMiroiter> Miroirs { get; } = [];
@@ -69,8 +76,8 @@ public class JugementStockQaribTests
         public Task<IReadOnlyDictionary<long, int>> MettreDeCoteAsync(string dossierId, IReadOnlyList<LigneAMettreDeCote> lignes, DateTime expireLeUtc, CancellationToken ct = default)
         {
             Appels.Add("mettre");
-            var retenues = lignes.Where(l => Boites - Provisoire >= l.Quantite).ToDictionary(l => l.ProduitId, l => l.Quantite);
-            Provisoire += retenues.Values.Sum();
+            var retenues = Annulee ? [] : lignes.Where(l => Boites >= l.Quantite).ToDictionary(l => l.ProduitId, l => l.Quantite);
+            if (!Annulee) Provisoire = retenues.Values.Sum();   // la ligne active du dossier est REMPLACÉE, jamais doublée
             DateLimiteProvisoire = expireLeUtc;
             return Task.FromResult<IReadOnlyDictionary<long, int>>(retenues);
         }
@@ -79,7 +86,28 @@ public class JugementStockQaribTests
         {
             Appels.Add("liberer");
             Provisoire = 0;
+            Annulee = false;
             return Task.CompletedTask;
+        }
+
+        public Task LibererNonTransmiseSaufRecenteAsync(string dossierId, TimeSpan recente, CancellationToken ct = default)
+        {
+            Appels.Add("liberer_sauf_recente");
+            Annulee = false;
+            if (!Recente) Provisoire = 0;
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> MiseDeCoteExisteAsync(string dossierId, CancellationToken ct = default)
+        {
+            Appels.Add("existe");
+            return Task.FromResult(Provisoire > 0 || Annulee || Relies.Count > 0);
+        }
+
+        public Task<IReadOnlyCollection<long>> ProduitsReliesActifsAsync(string dossierId, CancellationToken ct = default)
+        {
+            Appels.Add("relies");
+            return Task.FromResult<IReadOnlyCollection<long>>(Relies.ToList());
         }
 
         public Task RaccourcirProvisoireAsync(string dossierId, DateTime expireLeUtc, CancellationToken ct = default)
@@ -94,6 +122,8 @@ public class JugementStockQaribTests
         {
             Appels.Add(listeComplete ? "miroir_complet" : "miroir");
             Miroirs.AddRange(reservations);
+            if (!Annulee)   // une mise de côté annulée n'est jamais rouverte : la liaison n'aboutit pas
+                foreach (var l in reservations.SelectMany(r => r.Lignes)) Relies.Add(l.ProduitId);
             return Task.CompletedTask;
         }
 
@@ -122,6 +152,7 @@ public class JugementStockQaribTests
         public List<JugementCentral> Jugements { get; } = [];
         public List<string> Conformes { get; } = [];
         public List<string> Signaux { get; } = [];
+        public List<string> Alertes { get; } = [];
 
         public JugerDemandeQarib Cas()
         {
@@ -143,7 +174,13 @@ public class JugementStockQaribTests
                 return Task.CompletedTask;
             });
             var signaux = RefusReceptionQaribTests.Proxy.Creer<ISignauxCaisse>((m, a) => { Signaux.Add((string)a![0]!); return null; });
-            return new JugerDemandeQarib(depot, new Classes(), sync, new Certificat(), central, new Droits(), new Horloge(), signaux, Stock, Reservations);
+            var alertes = RefusReceptionQaribTests.Proxy.Creer<IAlertesTitulaire>((m, a) =>
+            {
+                if (m.Name != nameof(IAlertesTitulaire.SurveillanceAsync)) throw new NotSupportedException(m.Name);
+                Alertes.Add((string)a![0]!);
+                return Task.CompletedTask;
+            });
+            return new JugerDemandeQarib(depot, new Classes(), sync, new Certificat(), central, new Droits(), new Horloge(), signaux, Stock, Reservations, alertes: alertes);
         }
 
         private Task<bool> Conforme(string dossier) { Conformes.Add(dossier); return Task.FromResult(true); }
@@ -169,7 +206,7 @@ public class JugementStockQaribTests
         Assert.Equal(Dossier, Assert.Single(m.Conformes));
         var miroir = Assert.Single(m.Stock.Miroirs);
         Assert.Equal((ReservationId, Dossier), (miroir.ReservationId, miroir.DossierId));
-        Assert.Equal(new[] { "miroir" }, m.Stock.Appels);   // rien n'est libéré, rien n'est remis de côté
+        Assert.Equal(new[] { "existe", "miroir", "relies" }, m.Stock.Appels);   // rien n'est libéré, rien n'est remis de côté : la ligne est reliée et active
         Assert.Contains("qarib_file", m.Signaux);
     }
 
@@ -181,7 +218,7 @@ public class JugementStockQaribTests
         var r = await m.JugerAsync();
 
         Assert.Equal(ResultatJugementQarib.Ok, r.Statut);
-        Assert.Equal(new[] { "liberer", "libre", "mettre", "miroir" }, m.Stock.Appels);   // supprimée AVANT de lire le stock libre ; "miroir" : liaison habituelle après succès
+        Assert.Equal(new[] { "existe", "liberer_sauf_recente", "mettre", "miroir" }, m.Stock.Appels);   // supprimée AVANT la mise de côté ; "miroir" : liaison habituelle après succès
         var lignes = Assert.Single(m.Jugements).Lignes!;
         Assert.True(Assert.Single(lignes).EnStock);
         Assert.Equal(2, m.Stock.Provisoire);
@@ -197,7 +234,7 @@ public class JugementStockQaribTests
 
         Assert.Equal(ResultatJugementQarib.CentralIndisponible, r.Statut);
         Assert.False(r.CentralPrevenu);
-        Assert.Empty(m.Stock.Appels);
+        Assert.Equal(new[] { "existe" }, m.Stock.Appels);   // seule la trace locale est lue
         Assert.Equal(2, m.Stock.Provisoire);
         Assert.Empty(m.Jugements);
         Assert.Empty(m.Conformes);
@@ -211,7 +248,7 @@ public class JugementStockQaribTests
         var r = await m.JugerAsync();
 
         Assert.Equal(ResultatJugementQarib.CentralIndisponible, r.Statut);
-        Assert.Equal(new[] { "liberer", "libre", "mettre", "raccourcir" }, m.Stock.Appels);
+        Assert.Equal(new[] { "existe", "mettre", "raccourcir" }, m.Stock.Appels);
         Assert.Equal(2, m.Stock.Provisoire);   // gardée : le central a peut-être accepté
         Assert.Equal(Maintenant + RegleStockReserveQarib.DelaiProvisoireIncertain, m.Stock.DateLimiteProvisoire);
         Assert.True(RegleStockReserveQarib.DelaiProvisoireIncertain < TimeSpan.FromHours(1));
@@ -226,7 +263,7 @@ public class JugementStockQaribTests
         var r = await m.JugerAsync();
 
         Assert.Equal(ResultatJugementQarib.CentralIndisponible, r.Statut);
-        Assert.Equal(new[] { "liberer", "libre", "mettre", "liberer" }, m.Stock.Appels);
+        Assert.Equal(new[] { "existe", "mettre", "liberer" }, m.Stock.Appels);
         Assert.Equal(0, m.Stock.Provisoire);
     }
 
@@ -244,6 +281,75 @@ public class JugementStockQaribTests
         Assert.Empty(m.Jugements);
         Assert.Equal(2, m.Stock.Provisoire);   // la mise de côté de l'essai précédent est reliée, jamais libérée
         Assert.Equal(Dossier, Assert.Single(m.Conformes));
+    }
+
+    // ---- Revue du 2026-12-06 (corrections 3 et 4) ----
+
+    [Fact]
+    public async Task Nouvel_essai_avec_provisoire_annulee_par_la_releve_le_central_a_deja_accepte_la_mise_de_cote_est_reprise_sans_renvoi()
+    {
+        var m = new Monde { Stock = { Annulee = true } };   // la relève a annulé la provisoire du premier essai (jamais rouverte)
+        m.Reservations.Actives.Add(Monde.ReservationDuCentral());
+
+        var r = await m.JugerAsync();
+
+        Assert.Equal(ResultatJugementQarib.Ok, r.Statut);
+        Assert.Empty(m.Jugements);   // pas de double envoi
+        Assert.Equal(Dossier, Assert.Single(m.Conformes));
+        // la liaison n'a pas abouti (ligne annulée) : supprimée, remise de côté AVEC contrôle du libre, puis reliée
+        Assert.Equal(new[] { "existe", "miroir", "relies", "liberer_sauf_recente", "mettre", "miroir" }, m.Stock.Appels);
+        Assert.Contains(1L, m.Stock.Relies);
+        Assert.Equal(2, m.Stock.Provisoire);
+        Assert.Empty(m.Alertes);
+    }
+
+    [Fact]
+    public async Task Nouvel_essai_provisoire_annulee_et_stock_epuise_le_titulaire_est_alerte_sans_donnee_de_patient()
+    {
+        var m = new Monde { Stock = { Annulee = true, Boites = 1 } };   // la dernière boîte a été vendue entre-temps
+        m.Reservations.Actives.Add(Monde.ReservationDuCentral());
+
+        var r = await m.JugerAsync();
+
+        Assert.Equal(ResultatJugementQarib.Ok, r.Statut);   // le central a accepté : le jugement reste un succès
+        Assert.Empty(m.Jugements);
+        var alerte = Assert.Single(m.Alertes);
+        Assert.DoesNotContain(Dossier, alerte);
+        Assert.DoesNotContain("Fatima", alerte);
+        Assert.Equal(0, m.Stock.Provisoire);   // rien n'a été mis de côté faute de stock
+    }
+
+    [Fact]
+    public async Task Nouvel_essai_pendant_que_le_central_traite_le_premier_envoi_la_mise_de_cote_recente_est_mise_a_jour_pas_supprimee()
+    {
+        var m = new Monde { Stock = { Boites = 2, Provisoire = 2, Recente = true } };   // aucune réservation au central pour l'instant : l'envoi précédent est peut-être en cours
+
+        var r = await m.JugerAsync();
+
+        Assert.Equal(ResultatJugementQarib.Ok, r.Statut);
+        Assert.Equal(new[] { "existe", "liberer_sauf_recente", "mettre", "miroir" }, m.Stock.Appels);
+        Assert.DoesNotContain("liberer", m.Stock.Appels);   // jamais la suppression complète
+        Assert.Equal(2, m.Stock.Provisoire);                // mise à jour (remplacée), jamais doublée
+        Assert.True(Assert.Single(Assert.Single(m.Jugements).Lignes!).EnStock);   // la boîte compte pour son propre dossier : toujours « en stock »
+    }
+
+    [Fact]
+    public async Task Sans_trace_d_un_essai_precedent_le_central_n_est_pas_interroge()
+    {
+        var m = new Monde();
+
+        await m.JugerAsync();
+
+        Assert.Equal(1, m.Reservations.Lectures);   // une seule lecture : la liaison qui suit le succès, jamais avant l'envoi
+        Assert.DoesNotContain("liberer_sauf_recente", m.Stock.Appels);
+    }
+
+    [Fact]
+    public void Alerte_stock_insuffisant_sans_donnee_de_patient()
+    {
+        var texte = RegleStockReserveQarib.AlerteStockInsuffisant(2);
+        Assert.Contains("2 produit(s)", texte);
+        Assert.DoesNotContain("Dossier", texte, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
