@@ -116,5 +116,5 @@ public sealed record AnnulerReservationQaribCentralDto(string Statut, string? Et
 /// <summary>Réservation annulée ou échue de l'officine : Etat « annulee » ou « expiree » ; FinAuteur : patient, employe, echeance, signalement, compte_supprime, central ou inconnu ; FinEmploye : identifiant local de l'employé (employe ou signalement) ; jamais le prénom, le code ni les lignes.</summary>
 public sealed record ReservationTermineeQaribCentralDto(Guid ReservationId, Guid DossierId, string Etat, string FinAuteur, long? FinEmploye, DateTimeOffset FinLe);
 
-/// <summary>GET /api/v1/patients/reservations/terminees?depuis= : réservations de CETTE officine terminées depuis la date (8 jours par défaut, 31 au plus, 200 au plus), les plus anciennes d'abord.</summary>
+/// <summary>GET /api/v1/patients/reservations/terminees?depuis= : réservations de CETTE officine terminées depuis la date (8 jours par défaut, 31 au plus, 200 au plus), les plus récentes d'abord.</summary>
 public sealed record ReservationsTermineesQaribCentralDto(List<ReservationTermineeQaribCentralDto> Reservations);

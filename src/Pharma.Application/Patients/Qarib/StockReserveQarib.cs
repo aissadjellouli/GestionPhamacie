@@ -37,6 +37,8 @@ public interface IStockReserveQarib
     /// <summary>Mise de côté de ce dossier jamais reliée à une réservation du central (active, ou déjà annulée par la relève) : supprimée, pour que le stock libre
     /// ne la compte plus et qu'un nouvel essai puisse mettre de côté à nouveau. Une ligne reliée à une réservation n'est jamais touchée.</summary>
     Task LibererNonTransmiseAsync(string dossierId, CancellationToken ct = default);
+    /// <summary>Heure de la base (même horloge que maj_le) : début de lecture comparé sans écart d'horloge entre l'application et la base.</summary>
+    Task<DateTime> HeureBaseUtcAsync(CancellationToken ct = default) => Task.FromResult(DateTime.UtcNow);
 
     /// <summary>Réception incertaine du jugement : la mise de côté provisoire non reliée de ce dossier reçoit une date limite plus proche (jamais prolongée).</summary>
     Task RaccourcirProvisoireAsync(string dossierId, DateTime expireLeUtc, CancellationToken ct = default);
@@ -45,8 +47,9 @@ public interface IStockReserveQarib
     /// retirée ou annulée ici n'est jamais rouverte. listeComplete (toutes les réservations actives de l'officine) : une mise de côté reliée à
     /// une réservation absente de la liste (retirée, annulée ou échue au central) est annulée ici.</summary>
     /// <param name="terminees">Lecture (paresseuse : appelée seulement si une mise de côté locale est annulée) des réservations terminées du central, cause de fin ; sans elle ou en échec, l'heuristique de <see cref="RegleStockReserveQarib.ClasserFin"/>.</param>
+    /// <param name="lectureDebutUtc">Instant où la lecture de la liste au central a commencé : une mise de côté reliée ou modifiée après cet instant (une réservation créée pendant la lecture) n'est pas annulée par cette liste. Sans lui, aucune protection.</param>
     Task MiroiterAsync(IReadOnlyList<ReservationAMiroiter> reservations, bool listeComplete, CancellationToken ct = default,
-        Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null, DateTime? maintenantUtc = null);
+        Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null, DateTime? maintenantUtc = null, DateTime? lectureDebutUtc = null);
 
     /// <summary>Réservation annulée (« le patient n'est pas venu », ou plus valable au central) : le stock redevient vendable.</summary>
     /// <param name="utilisateurId">Employé qui annule (statistiques) : renseigné seulement quand le central a confirmé l'annulation par l'officine.</param>
@@ -130,12 +133,13 @@ public sealed class SynchroniserStockReserveQarib(IStockReserveQarib stock, IEnv
     {
         if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse) return false;
         IReadOnlyList<ReservationCentrale> lues;
+        var debutLecture = await stock.HeureBaseUtcAsync(ct);   // horloge de la base (comme maj_le) ; une mise de côté reliée après cet instant n'est pas dans la liste lue : elle n'est pas annulée à tort
         try { lues = await client.ReservationsAsync(adresse, null, ct); }
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is not null) { return false; }
         // Au plus 200 réservations rendues par le central : au-delà, la liste n'est pas complète et rien n'est annulé ici
         var complete = lues.Count < RegleStockReserveQarib.ReservationsMaxCentral;
         await stock.MiroiterAsync(RegleStockReserveQarib.Miroir(lues), listeComplete: complete, ct,
-            complete && terminees is not null ? c => LireTermineesAsync(terminees, adresse, horloge, c) : null);
+            complete && terminees is not null ? c => LireTermineesAsync(terminees, adresse, horloge, c) : null, lectureDebutUtc: debutLecture);
         return true;
     }
 

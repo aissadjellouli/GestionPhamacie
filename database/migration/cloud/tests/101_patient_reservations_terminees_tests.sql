@@ -45,9 +45,10 @@ BEGIN
         IF x.nom = 'signalement' AND (x.fin_auteur <> 'signalement' OR x.fin_employe <> 9) THEN RAISE EXCEPTION '101 : signalement mal rendu'; END IF;
         IF x.nom = 'patient' AND (x.fin_auteur <> 'patient' OR x.fin_employe IS NOT NULL) THEN RAISE EXCEPTION '101 : patient mal rendu'; END IF;
     END LOOP;
-    -- Ordre chronologique
-    IF (SELECT array_agg(t.nom ORDER BY f.fin_le) FROM pg_temp.term(c1) f JOIN t101 t ON t.id = f.reservation_id) <> ARRAY['patient', 'signalement', 'echeance', 'employe'] THEN
-        RAISE EXCEPTION '101 : ordre inattendu'; END IF;
+    -- Ordre rendu par la fonction : les plus récentes d'abord (rang d'apparition de WITH ORDINALITY, sans retrier les lignes)
+    IF (SELECT array_agg(t.nom ORDER BY f.rang) FROM pg_temp.term(c1) WITH ORDINALITY AS f(reservation_id, dossier_id, etat, fin_auteur, fin_employe, fin_le, rang)
+        JOIN t101 t ON t.id = f.reservation_id) <> ARRAY['employe', 'echeance', 'signalement', 'patient'] THEN
+        RAISE EXCEPTION '101 : ordre inattendu (les plus récentes d''abord attendu)'; END IF;
     -- Fenêtre explicite : 25 jours en arrière rend aussi l'ancienne
     SELECT count(*) INTO n FROM pg_temp.term(c1, now() - interval '25 days');
     IF n <> 5 THEN RAISE EXCEPTION '101 : fenêtre de 25 jours : % (attendu 5)', n; END IF;

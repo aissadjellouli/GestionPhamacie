@@ -77,12 +77,13 @@ public class RefusReceptionQaribTests
         public bool Panne { get; set; }
         public int AvantJour { get; set; }
         public int AvantSemaine { get; set; }
-        public Task<(string Employe, int Jour, int Semaine)> EnregistrerAsync(string dossierId, long u, string? poste, string motif, string? commentaire, JournalDansTransaction journal, CancellationToken ct = default)
+        public bool PhotoNonEffacee { get; set; }
+        public Task<(string Employe, int Jour, int Semaine, bool Effacee)> EnregistrerAsync(string dossierId, long u, string? poste, string motif, string? commentaire, JournalDansTransaction journal, CancellationToken ct = default)
         {
             if (Panne) throw new InvalidOperationException("base indisponible");
             Lignes.Add((dossierId, u, motif, commentaire));
             JournalTransaction.Add(journal.Action);
-            return CompterAsync(u, ct);
+            return Task.FromResult(("Pharmacien Essai", AvantJour + Lignes.Count, AvantSemaine + Lignes.Count, !PhotoNonEffacee));
         }
         public bool PriseParUnAutre { get; set; }
         public List<string> Rendues { get; } = [];
@@ -126,6 +127,7 @@ public class RefusReceptionQaribTests
     {
         public string Etat { get; set; } = RegleQarib.EtatAJuger;
         public bool Synchro { get; set; } = true;
+        public DateTime? PriseJusqua { get; set; }
         public Central Central { get; } = new();
         public Refus Refus { get; } = new();
         public Journal Journal { get; } = new();
@@ -138,7 +140,7 @@ public class RefusReceptionQaribTests
         {
             var depot = Proxy.Creer<IQaribDepot>((m, a) => m.Name == nameof(IQaribDepot.LireAsync)
                 ? Task.FromResult<DemandeQarib?>(new DemandeQarib(Dossier, 1, "Patient 4F2A", "Fatima", Etat, DateTime.UtcNow, null, DateTime.UtcNow.AddDays(2),
-                    null, null, null, null))
+                    PriseJusqua is null ? null : "Collègue", PriseJusqua, null, null))
                 : throw new NotSupportedException(m.Name));
             var sync = Proxy.Creer<IEnvoiSyncDepot>((m, a) => m.Name == nameof(IEnvoiSyncDepot.ParametresAsync)
                 ? Task.FromResult(new ParametresEnvoiSync(Synchro, Guid.NewGuid(), 1, ContratSync.VersionV1, 0, 0, "https://central.exemple:5090",
@@ -204,6 +206,26 @@ public class RefusReceptionQaribTests
         Assert.Equal(DeclinerDemandeQarib.MessageOuverte, e.Message);
         Assert.Empty(m.Central.Appels);
         Assert.Empty(m.Refus.Lignes);
+    }
+
+    [Fact]
+    public async Task Ordonnance_retenue_par_un_collegue_qui_decline_message_propre()
+    {
+        var m = new Monde { PriseJusqua = new DateTime(2026, 12, 5, 10, 1, 0, DateTimeKind.Utc) };
+        m.Refus.PriseParUnAutre = true;
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => m.Cas().ExecuterAsync(Dossier, "surcharge", null, Pharmacien, null));
+        Assert.Equal("Un collègue est en train de décliner cette ordonnance.", e.Message);
+        Assert.Empty(m.Central.Appels);
+    }
+
+    [Fact]
+    public async Task Photo_non_effacee_par_le_refus_aucun_accuse_d_effacement_au_central()
+    {
+        var m = new Monde();
+        m.Refus.PhotoNonEffacee = true;
+        var r = await m.Cas().ExecuterAsync(Dossier, "surcharge", null, Pharmacien, null);
+        Assert.Equal(ResultatRefusQarib.Ok, r.Statut);
+        Assert.Empty(m.Accuses);
     }
 
     [Fact]

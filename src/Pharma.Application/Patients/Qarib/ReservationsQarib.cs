@@ -52,6 +52,7 @@ public sealed class ListerReservationsQarib(IClasseProduitsQarib classes, IEnvoi
         if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse)
             return new(ResultatReservationsQarib.CentralIndisponible, CentralVitrine.MessageNonActivee, []);
         IReadOnlyList<ReservationCentrale> lues;
+        var debutLecture = stock is not null ? await stock.HeureBaseUtcAsync(ct) : horloge.MaintenantUtc;   // horloge de la base (comme maj_le) ; une mise de côté reliée pendant la lecture n'est pas annulée à tort par la liste lue
         try { lues = await client.ReservationsAsync(adresse, dossierId, ct); }
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } motif) { return new(ResultatReservationsQarib.CentralIndisponible, CentralVitrine.Message(motif), []); }
 
@@ -61,7 +62,7 @@ public sealed class ListerReservationsQarib(IClasseProduitsQarib classes, IEnvoi
             // Liste complète seulement sans filtre de dossier ET sous le plafond de 200 du central (même garde que la relève) : sinon rien n'est annulé ici
             var complete = dossierId is null && lues.Count < RegleStockReserveQarib.ReservationsMaxCentral;
             await stock.MiroiterAsync(RegleStockReserveQarib.Miroir(lues), listeComplete: complete, ct,
-                complete && terminees is not null ? c => SynchroniserStockReserveQarib.LireTermineesAsync(terminees, adresse, horloge, c) : null, horloge.MaintenantUtc);
+                complete && terminees is not null ? c => SynchroniserStockReserveQarib.LireTermineesAsync(terminees, adresse, horloge, c) : null, horloge.MaintenantUtc, debutLecture);
         }
         var noms = (await classes.LireAsync(lues.SelectMany(r => r.Lignes).Select(l => l.ProduitId).Distinct().ToList(), ct)).ToDictionary(p => p.Id, p => p.Nom);
         var reservations = lues.Where(r => RegleRetraitQarib.ReservationIdValide(r.ReservationId) && (role is null || r.Role == role))

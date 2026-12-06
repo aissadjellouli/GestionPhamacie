@@ -13,7 +13,7 @@ public sealed record EntonnoirQaribDto(int Recues, int Conformes, int NonConform
 /// <summary>Réservations non honorées : annulées ou échues sans retrait. Le montant est « annoncé non vendu » (indicatif, la boîte reste en stock), jamais une perte.</summary>
 public sealed record ReservationsNonHonoreesDto(int Annulees, int Echues, decimal MontantAnnonceNonVendu);
 
-/// <summary>Code : « non_conforme:&lt;motif&gt;», « declinee:&lt;motif&gt;» pour les rejets ; patient, employe, central, signalement, compte_supprime, echeance ou inconnu pour les annulations.</summary>
+/// <summary>Code : « non_conforme:&lt;motif&gt;», « declinee:&lt;motif&gt;» pour les rejets (« sans_motif » quand le motif est absent) ; patient, employe, central, signalement, compte_supprime, echeance ou inconnu pour les annulations.</summary>
 public sealed record CompteMotifDto(string Code, string Libelle, int Nombre);
 
 public sealed record CompteEmployeDto(long UtilisateurId, string Nom, int Nombre);

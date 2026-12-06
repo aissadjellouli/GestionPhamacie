@@ -90,7 +90,7 @@ public class JugementStockQaribTests
         }
 
         public Task MiroiterAsync(IReadOnlyList<ReservationAMiroiter> reservations, bool listeComplete, CancellationToken ct = default,
-            Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null, DateTime? maintenantUtc = null)
+            Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null, DateTime? maintenantUtc = null, DateTime? lectureDebutUtc = null)
         {
             Appels.Add(listeComplete ? "miroir_complet" : "miroir");
             Miroirs.AddRange(reservations);

@@ -42,6 +42,32 @@ public sealed class StockReserveQaribSqlTests(CopieSql copie) : IClassFixture<Co
         Assert.Equal(3, (await stock.StockLibreAsync([produit]))[produit]);
     }
 
+    // Revue du 2026-12-06 : une mise de côté reliée à une réservation PENDANT la lecture de la liste du central n'est pas annulée à tort
+    [FactSql]
+    public async Task Liste_complete_n_annule_pas_une_mise_de_cote_reliee_apres_le_debut_de_la_lecture()
+    {
+        var stock = new StockReserveQaribSql(copie.Source);
+        var produit = await copie.Donnees.ProduitAsync();
+        await copie.Donnees.LotAsync(produit, 6);
+        var (dossier1, dossier2) = (Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D"));
+        string etat(string d) => $"SELECT etat FROM patient_stock_reserve WHERE dossier_id = '{d}'";
+        foreach (var d in new[] { dossier1, dossier2 })
+        {
+            await stock.MettreDeCoteAsync(d, [new LigneAMettreDeCote(produit, 2)], DateTime.UtcNow.AddHours(24));
+            await stock.MiroiterAsync([new ReservationAMiroiter(Guid.NewGuid().ToString("D"), d, DateTime.UtcNow.AddHours(23), [new LigneAMettreDeCote(produit, 2)])], listeComplete: false);
+        }
+
+        // Lecture commencée avant la liaison (début dans le passé, liaison faite après) : la liste ne pouvait pas la connaître, elle reste active
+        await stock.MiroiterAsync([], listeComplete: true, lectureDebutUtc: DateTime.UtcNow.AddMinutes(-1));
+        Assert.Equal("active", await copie.Donnees.LireAsync<string>(etat(dossier1)));
+        Assert.Equal("active", await copie.Donnees.LireAsync<string>(etat(dossier2)));
+
+        // Lecture commencée après la liaison (début dans le futur proche) : absente de la liste, elle est annulée comme avant
+        await stock.MiroiterAsync([], listeComplete: true, lectureDebutUtc: DateTime.UtcNow.AddMinutes(1));
+        Assert.Equal("annulee", await copie.Donnees.LireAsync<string>(etat(dossier1)));
+        Assert.Equal("annulee", await copie.Donnees.LireAsync<string>(etat(dossier2)));
+    }
+
     // Revue du 2026-12-06 : nouvel essai d'un jugement dont la mise de côté provisoire n'a jamais été reliée au central
     [FactSql]
     public async Task Mise_de_cote_provisoire_non_reliee_supprimee_meme_annulee_par_la_releve_et_date_limite_raccourcie()

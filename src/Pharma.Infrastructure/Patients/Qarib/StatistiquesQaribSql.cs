@@ -158,7 +158,7 @@ public sealed class StatistiquesQaribSql(NpgsqlDataSource db) : IStatistiquesQar
                     LEFT JOIN utilisateur u ON u.id = e.utilisateur_id AND $6::boolean
                     LEFT JOIN vente v ON v.id = e.vente_id
                     """;
-                condition = $"e.evenement = '{type}' AND e.survenu_le >= $1::date AND e.survenu_le < ($2::date + 1) AND ($3::bigint IS NULL OR e.utilisateur_id = $3) AND ($4::text IS NULL OR e.motif = $4) AND ($5::text IS NULL OR e.auteur = $5)";
+                condition = $"e.evenement = '{type}' AND e.survenu_le >= $1::date AND e.survenu_le < ($2::date + 1) AND ($3::bigint IS NULL OR e.utilisateur_id = $3) AND ($4::text IS NULL OR e.motif = $4 OR ($4 = 'sans_motif' AND e.motif IS NULL)) AND ($5::text IS NULL OR e.auteur = $5)";
                 break;
             case "ventes_qarib" or "ventes_autres" or "ventes_annulees":
                 var fam = f.Indicateur == "ventes_qarib" ? "'qarib'" : f.Indicateur == "ventes_autres" ? "'autres'" : null;
@@ -184,7 +184,7 @@ public sealed class StatistiquesQaribSql(NpgsqlDataSource db) : IStatistiquesQar
             "recues" or "conformes" or "non_conformes" or "signalees" or "declinees" or "reservees" or "retirees" or "annulees" or "echues"
                 => "e.survenu_le AS le, e.evenement, e.motif, e.auteur, u.nom_complet, v.numero, e.montant_annonce, e.id AS cle",
             "ventes_qarib" or "ventes_autres" or "ventes_annulees" => "v.date_vente AS le, 'vente', NULL::text, NULL::text, u.nom_complet, v.numero, v.montant_total, v.id AS cle",
-            "retours" => "rc.cree_le AS le, 'retour', rc.motif_code, rc.mode, u.nom_complet, v.numero, rc.montant_rembourse, rc.id AS cle",
+            "retours" => "rc.cree_le AS le, 'retour', rc.motif_code, NULL::text, u.nom_complet, v.numero, rc.montant_rembourse, rc.id AS cle",
             _ => "rc.cree_le AS le, 'perte', NULL::text, NULL::text, u.nom_complet, v.numero, rl.quantite * l.prix_achat_ht, rl.id AS cle"
         };
         var utilisateur = f.UtilisateurId;

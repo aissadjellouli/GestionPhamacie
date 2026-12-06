@@ -12,7 +12,7 @@ namespace Pharma.Infrastructure.Patients.Qarib;
 /// </summary>
 public sealed class RefusReceptionQaribSql(NpgsqlDataSource db, ILogger<RefusReceptionQaribSql>? log = null) : IRefusReceptionQaribDepot
 {
-    public async Task<(string Employe, int Jour, int Semaine)> EnregistrerAsync(string dossierId, long utilisateurId, string? poste, string motif, string? commentaire,
+    public async Task<(string Employe, int Jour, int Semaine, bool Effacee)> EnregistrerAsync(string dossierId, long utilisateurId, string? poste, string motif, string? commentaire,
         JournalDansTransaction journal, CancellationToken ct = default)
     {
         await using var cx = await db.OpenConnectionAsync(ct);
@@ -64,7 +64,7 @@ public sealed class RefusReceptionQaribSql(NpgsqlDataSource db, ILogger<RefusRec
             compte = await r.ReadAsync(ct) ? (r.GetString(0), r.GetInt32(1), r.GetInt32(2)) : ("employé", 0, 0);
         }
         await tx.CommitAsync(ct);
-        return compte;
+        return (compte.Item1, compte.Item2, compte.Item3, effacees == 1);
     }
 
     private const string Comptage = """

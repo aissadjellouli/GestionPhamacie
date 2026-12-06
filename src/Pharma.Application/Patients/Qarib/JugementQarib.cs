@@ -33,6 +33,14 @@ public sealed class ListerFileQarib(IQaribDepot depot, IPermissionService droits
 public sealed class PrendreDemandeQarib(IQaribDepot depot, IPermissionService droits, IHorloge horloge, ISignauxCaisse? signaux = null)
 {
     public const string RefusInconnue = "Demande introuvable (déjà effacée ?).";
+    public const string RefusDeclinaisonEnCours = "Un collègue est en train de décliner cette ordonnance.";
+
+    /// <summary>
+    /// Vrai si la demande est retenue par un refus à la réception (<see cref="DeclinerDemandeQarib"/>) : l'état stocké reste « à juger » mais une prise non échue est posée
+    /// (une vraie prise passe l'état à « prise »). Sert seulement à choisir le message montré à un collègue.
+    /// </summary>
+    public static bool DeclinaisonEnCours(DemandeQarib d, DateTime maintenantUtc) =>
+        d.Etat == RegleQarib.EtatAJuger && d.PriseJusquaUtc is { } jusqua && jusqua > maintenantUtc;
 
     public async Task<ResultatPrise> ExecuterAsync(string dossierId, long utilisateurId, CancellationToken ct = default)
     {
@@ -71,7 +79,8 @@ public sealed class OuvrirOrdonnanceQarib(IQaribDepot depot, IMagasinCleQarib ma
     {
         await droits.ExigerAsync(utilisateurId, Permissions.PatientsJuger, "ouvrir une ordonnance Tracodex Qarib", ct);
         if (!RegleQarib.DossierIdValide(dossierId) || await depot.LireAsync(dossierId, ct) is not { } d) throw new RegleMetierException(PrendreDemandeQarib.RefusInconnue);
-        if (!await depot.PriseParAsync(dossierId, utilisateurId, horloge.MaintenantUtc, ct)) throw new RegleMetierException(RefusPrise);
+        if (!await depot.PriseParAsync(dossierId, utilisateurId, horloge.MaintenantUtc, ct))
+            throw new RegleMetierException(PrendreDemandeQarib.DeclinaisonEnCours(d, horloge.MaintenantUtc) ? PrendreDemandeQarib.RefusDeclinaisonEnCours : RefusPrise);
         if (await depot.LireEnveloppeAsync(dossierId, ct) is not { } e) throw new RegleMetierException(RefusEffacee);
         if (!magasin.Existe(e.CleId)) throw new RegleMetierException(RefusCle);
         ContenuOrdonnance contenu;
@@ -142,7 +151,8 @@ public sealed record ResultatJugementQarib(string Statut, bool PhotoEffacee, boo
 /// le central est prévenu d'abord (rien ne change ici s'il ne répond pas), puis la photo est effacée. Journal « patient_jugement » sans produit.
 /// </summary>
 public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib classes, IEnvoiSyncDepot sync, ICertificatSync certificat, IClientQaribCentral client,
-    IPermissionService droits, IHorloge horloge, ISignauxCaisse? signaux = null, IStockReserveQarib? stock = null, IClientQaribReservations? reservations = null)
+    IPermissionService droits, IHorloge horloge, ISignauxCaisse? signaux = null, IStockReserveQarib? stock = null, IClientQaribReservations? reservations = null,
+    ITraceErreurs? trace = null)
 {
     public const string Action = "patient_jugement";
     public const string RefusConfirmation = "Confirmez le refus « psychotrope ou sensible » : la photo sera effacée tout de suite.";
@@ -200,8 +210,9 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
             }
             catch (Exception e)
             {
-                // Jugement certainement NON reçu (central qui refuse, connexion ou TLS impossibles) : la mise de côté est rendue à la vente. Le central n'avait
-                // pas de réservation pour ce dossier au début de cet essai (lue plus haut) : rien de déjà accepté n'est libéré.
+                // Jugement certainement NON reçu (central qui refuse, connexion ou TLS impossibles) : la mise de côté provisoire non reliée est rendue à la vente.
+                // Quand la lecture des réservations est branchée, elle a été faite plus haut et le central n'avait pas de réservation pour ce dossier au début de cet
+                // essai : rien de déjà accepté n'est libéré (une ligne reliée à une réservation n'est jamais touchée, de toute façon).
                 // Réception incertaine (délai dépassé, réponse coupée) : le central a pu accepter et annoncer « en stock » au patient ; la mise de côté provisoire est
                 // gardée (reliée à la prochaine lecture des réservations, ou à la relève), avec une date limite COURTE pour ne pas bloquer les boîtes à la caisse.
                 if (stock is not null)
@@ -211,7 +222,11 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
                         if (JugementCertainementNonRecu(e)) await stock.LibererNonTransmiseAsync(dossierId, CancellationToken.None);
                         else await stock.RaccourcirProvisoireAsync(dossierId, horloge.MaintenantUtc + RegleStockReserveQarib.DelaiProvisoireIncertain, CancellationToken.None);
                     }
-                    catch (Exception) { /* base indisponible : la date limite provisoire rendra la boîte ; l'erreur du central reste celle rapportée */ }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // Base indisponible : la date limite provisoire rendra la boîte ; l'erreur du central reste celle rapportée
+                        trace?.Erreur("Mise de côté Qarib non libérée ou non raccourcie après un échec du jugement (la date limite la rendra)", ex);
+                    }
                 }
                 if (CentralVitrine.Motif(e, ct) is { } m) return new(ResultatJugementQarib.CentralIndisponible, false, false, m);
                 throw;
@@ -242,12 +257,15 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
 
     /// <summary>Script 215 : ce que le pharmacien a est retiré de la vente tout de suite (date limite provisoire), puis relié à la réservation
     /// du central (code et vraie date limite) ; si le central ne répond pas, la liaison se fait à la prochaine lecture des réservations.</summary>
-    // Réservation du central lue aussitôt : identifiant et date limite reliés à la mise de côté locale
     private async Task RelierReservationAsync(string adresse, string dossierId, CancellationToken ct)
     {
         if (stock is null || reservations is null) return;
         try { await stock.MiroiterAsync(RegleStockReserveQarib.Miroir(await reservations.ReservationsAsync(adresse, dossierId, ct)), listeComplete: false, ct); }
-        catch (Exception e) when (CentralVitrine.Motif(e, ct) is not null) { }
+        catch (Exception e) when (CentralVitrine.Motif(e, ct) is not null)
+        {
+            // Central injoignable : la liaison se fera à la prochaine lecture ou à la relève
+            trace?.Erreur("Réservation Qarib non reliée à la mise de côté après le jugement (liaison à la relève)", e);
+        }
     }
 
     private async Task<ResultatJugementQarib> RefuserAsync(string dossierId, string? motif, bool confirme, long utilisateurId, DemandeQarib d, CancellationToken ct)
@@ -288,7 +306,8 @@ public sealed class JugerDemandeQarib(IQaribDepot depot, IClasseProduitsQarib cl
     {
         if (!RegleQarib.DossierIdValide(dossierId) || await depot.LireAsync(dossierId, ct) is not { } d || d.Etat == RegleQarib.EtatEffacee)
             throw new RegleMetierException(PrendreDemandeQarib.RefusInconnue);
-        if (!await depot.PriseParAsync(dossierId, utilisateurId, horloge.MaintenantUtc, ct)) throw new RegleMetierException(OuvrirOrdonnanceQarib.RefusPrise);
+        if (!await depot.PriseParAsync(dossierId, utilisateurId, horloge.MaintenantUtc, ct))
+            throw new RegleMetierException(PrendreDemandeQarib.DeclinaisonEnCours(d, horloge.MaintenantUtc) ? PrendreDemandeQarib.RefusDeclinaisonEnCours : OuvrirOrdonnanceQarib.RefusPrise);
         return d;
     }
 

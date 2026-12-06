@@ -57,15 +57,16 @@ public interface IRefusReceptionQaribDepot
 {
     /// <summary>
     /// Dans une seule transaction : le refus, l'effacement de la photo (la ligne quitte la file de tous les postes) et l'entrée du journal ;
-    /// rend le nom de l'employé et ses refus du jour et des 7 jours, refus compris, comptés sous verrou de l'employé (alerte de seuil jamais perdue).
+    /// rend le nom de l'employé et ses refus du jour et des 7 jours, refus compris, comptés sous verrou de l'employé (alerte de seuil jamais perdue),
+    /// et si la photo a bien été effacée par ce refus (faux si un collègue la tenait : elle reste alors à la relève du central).
     /// </summary>
-    Task<(string Employe, int Jour, int Semaine)> EnregistrerAsync(string dossierId, long utilisateurId, string? poste, string motif, string? commentaire, JournalDansTransaction journal, CancellationToken ct = default);
-    /// <summary>Nom de l'employé et ses refus depuis le début du jour (fuseau de l'officine, calculé par la base) et sur 7 jours glissants.</summary>
+    Task<(string Employe, int Jour, int Semaine, bool Effacee)> EnregistrerAsync(string dossierId, long utilisateurId, string? poste, string motif, string? commentaire, JournalDansTransaction journal, CancellationToken ct = default);
     /// <summary>Retient l'ordonnance pour ce refus, en une seule écriture : seulement si elle est « à juger » et que personne ne l'a prise
     /// (ou que sa prise est échue). Pendant l'appel au central, aucun collègue ne peut l'ouvrir. Faux si un autre l'a déjà prise.</summary>
     Task<bool> RetenirPourRefusAsync(string dossierId, long utilisateurId, CancellationToken ct = default);
     /// <summary>Rend l'ordonnance retenue par <see cref="RetenirPourRefusAsync"/> quand le central n'a pas accepté le refus.</summary>
     Task RendreApresRefusAsync(string dossierId, long utilisateurId, CancellationToken ct = default);
+    /// <summary>Nom de l'employé et ses refus depuis le début du jour (fuseau de l'officine, calculé par la base) et sur 7 jours glissants.</summary>
     Task<(string Employe, int Jour, int Semaine)> CompterAsync(long utilisateurId, CancellationToken ct = default);
     Task<IReadOnlyList<SuiviRefusQarib>> SuiviAsync(CancellationToken ct = default);
     Task<Page<RefusReceptionQarib>> ListerAsync(DemandePage page, CancellationToken ct = default);
@@ -95,7 +96,12 @@ public sealed class DeclinerDemandeQarib(IQaribDepot depot, IRefusReceptionQarib
         if (d.Etat != RegleQarib.EtatAJuger) throw new RegleMetierException(d.Etat == RegleQarib.EtatPrise ? MessageOuverte : MessageInconnue, "dossier");
         if (await CentralVitrine.AdresseAsync(sync, certificat, horloge, ct) is not { } adresse) return new(ResultatRefusQarib.CentralIndisponible, CentralVitrine.MessageNonActivee);
         // Ordonnance retenue AVANT d'appeler le central : un collègue ne peut plus l'ouvrir pendant le refus (photo jamais effacée sous ses yeux)
-        if (!await refus.RetenirPourRefusAsync(dossierId, utilisateurId, ct)) throw new RegleMetierException(MessageOuverte, "dossier");
+        if (!await refus.RetenirPourRefusAsync(dossierId, utilisateurId, ct))
+        {
+            // Retenue par un collègue qui décline (état « à juger » conservé, prise non échue) : message propre ; sinon quelqu'un l'a vraiment ouverte
+            var apres = await depot.LireAsync(dossierId, ct);
+            throw new RegleMetierException(apres is not null && PrendreDemandeQarib.DeclinaisonEnCours(apres, horloge.MaintenantUtc) ? PrendreDemandeQarib.RefusDeclinaisonEnCours : MessageOuverte, "dossier");
+        }
         string statut;
         try { statut = await client.DeclinerAsync(adresse, dossierId, m, utilisateurId, ct); }
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } motifCentral)
@@ -110,7 +116,7 @@ public sealed class DeclinerDemandeQarib(IQaribDepot depot, IRefusReceptionQarib
 
         // Refus, effacement de la photo et journal : tout ou rien. Le central a déjà accepté : un échec ici est tracé à part, jamais silencieux.
         var details = new Dictionary<string, object?> { ["dossier"] = dossierId, ["motif"] = m, ["poste"] = poste };
-        (string Employe, int Jour, int Semaine) compte;
+        (string Employe, int Jour, int Semaine, bool Effacee) compte;
         try
         {
             compte = await refus.EnregistrerAsync(dossierId, utilisateurId, poste, m, c,
@@ -124,11 +130,12 @@ public sealed class DeclinerDemandeQarib(IQaribDepot depot, IRefusReceptionQarib
             return new(ResultatRefusQarib.NonEnregistre, MessageNonEnregistre);
         }
         signaux?.Signaler(SortesSignal.QaribFile);
-        await AccuserEffacementAsync(dossierId, ct);
+        // Accusé seulement si la photo a été effacée ici : sinon un collègue la tenait, et l'ordre d'effacement sera rendu par le central à la relève
+        if (compte.Effacee) await AccuserEffacementAsync(dossierId, ct);
 
         // Alerte au titulaire au franchissement des seuils (par employé), comme les annulations de la caisse ; jamais bloquante
         var p = await sessions.ParametresAsync(ct);
-        var (employe, jour, semaine) = compte;
+        var (employe, jour, semaine, _) = compte;
         if (alertes is not null)
         {
             if (RegleRefusQarib.Franchit(jour, p.SeuilRefusQaribJour))

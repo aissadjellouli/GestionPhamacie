@@ -64,6 +64,9 @@ public static class RegleStatistiquesQarib
     ];
     public static readonly string[] Familles = ["qarib", "autres"];
 
+    /// <summary>Code explicite du filtre « motif » pour les événements sans motif (colonne nulle) : l'API le lit comme « motif absent », jamais comme « pas de filtre ».</summary>
+    public const string MotifAbsent = "sans_motif";
+
     public static string LibelleMotif(string? evenement, string? motif) => (evenement, motif) switch
     {
         (_, null) => "Sans motif",
@@ -127,7 +130,7 @@ public sealed class ObtenirStatistiquesQarib(IStatistiquesQaribDepot depot, IPer
 
         var rejets = l.Evenements.Where(e => e.Evenement is "non_conforme" or "declinee")
             .GroupBy(e => (e.Evenement, e.Motif))
-            .Select(x => new CompteMotif($"{x.Key.Evenement}:{x.Key.Motif}", RegleStatistiquesQarib.LibelleMotif(x.Key.Evenement, x.Key.Motif), x.Sum(e => e.Nombre)))
+            .Select(x => new CompteMotif($"{x.Key.Evenement}:{x.Key.Motif ?? RegleStatistiquesQarib.MotifAbsent}", RegleStatistiquesQarib.LibelleMotif(x.Key.Evenement, x.Key.Motif), x.Sum(e => e.Nombre)))
             .OrderByDescending(c => c.Nombre).ThenBy(c => c.Code).ToList();
         var annulations = l.Evenements.Where(e => e.Evenement is "annulee" or "echue")
             .GroupBy(e => e.Evenement == "echue" ? "echeance" : e.Auteur ?? "inconnu")

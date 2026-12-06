@@ -78,6 +78,12 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
         return retenues;
     }
 
+    public async Task<DateTime> HeureBaseUtcAsync(CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT now()");
+        return DateTime.SpecifyKind(((DateTime)(await cmd.ExecuteScalarAsync(ct))!).ToUniversalTime(), DateTimeKind.Utc);
+    }
+
     public async Task LibererNonTransmiseAsync(string dossierId, CancellationToken ct = default)
     {
         // Provisoire, jamais reliée à une réservation du central : supprimée, qu'elle soit encore active (le stock libre ne la compte plus contre son propre dossier)
@@ -98,13 +104,19 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
     }
 
     public async Task MiroiterAsync(IReadOnlyList<ReservationAMiroiter> reservations, bool listeComplete, CancellationToken ct = default,
-        Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null, DateTime? maintenantUtc = null)
+        Func<CancellationToken, Task<IReadOnlyDictionary<string, ReservationTerminee>?>>? terminees = null, DateTime? maintenantUtc = null, DateTime? lectureDebutUtc = null)
     {
         // Cause des fins lue AVANT la transaction : jamais d'appel au central pendant que des verrous sont tenus (caisse bloquée si le central est lent)
         IReadOnlyDictionary<string, ReservationTerminee>? causes = null;
         if (listeComplete && terminees is not null && await AnnulationAVenirAsync(reservations, ct))
         {
-            try { causes = await terminees(ct); } catch (Exception e) when (e is not OperationCanceledException) { causes = null; }
+            try { causes = await terminees(ct); }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // Sans la cause lue au central, l'heuristique classe les fins ; aucune donnée de patient dans la trace
+                causes = null;
+                log?.LogWarning(e, "Causes de fin des réservations Qarib non lues au central : classement par défaut ({Type})", e.GetType().Name);
+            }
         }
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
@@ -136,14 +148,17 @@ public sealed class StockReserveQaribSql(NpgsqlDataSource db, ILogger<StockReser
             await using var cmd = new NpgsqlCommand("""
                 UPDATE patient_stock_reserve SET etat = 'annulee', maj_le = now()
                 WHERE etat = 'active'
-                  AND (   (reservation_id IS NOT NULL AND NOT (reservation_id = ANY($1)))
+                  AND (   (reservation_id IS NOT NULL AND NOT (reservation_id = ANY($1))
+                           -- reliée (ou modifiée) après le début de la lecture de la liste : la liste lue ne pouvait pas la connaître
+                           AND ($3::timestamptz IS NULL OR maj_le < $3))
                        -- pas encore reliée (central injoignable au jugement) : son dossier n'a plus de réservation active au central
                        OR (reservation_id IS NULL AND NOT (dossier_id = ANY($2)) AND cree_le < now() - interval '2 minutes'))
                 RETURNING dossier_id, reservation_id, expire_le
                 """, cx, tx);
             cmd.Parameters.Add(new NpgsqlParameter { Value = reservations.Select(r => r.ReservationId).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
             cmd.Parameters.Add(new NpgsqlParameter { Value = reservations.Select(r => r.DossierId).Distinct().ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
-            var fins = new Dictionary<string, (string Dossier, DateTime Expire)>();
+            cmd.Parameters.Add(new NpgsqlParameter { Value = lectureDebutUtc is { } debut ? DateTime.SpecifyKind(debut, DateTimeKind.Utc) : DBNull.Value, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+            var fins =new Dictionary<string, (string Dossier, DateTime Expire)>();
             await using (var rd = await cmd.ExecuteReaderAsync(ct))
                 while (await rd.ReadAsync(ct))
                     if (!rd.IsDBNull(1)) fins.TryAdd(rd.GetString(1), (rd.GetString(0), DateTime.SpecifyKind(rd.GetDateTime(2), DateTimeKind.Utc)));
