@@ -60,9 +60,10 @@ public static class RegleDiffusionVitrine
         return new QrTicketVitrine(AdresseQarib.Url(d.AdresseOfficielle, d.IdPublic), d.TexteFr, d.TexteAr);
     }
 
-    /// <summary>Adresse du QR de l'affiche : la fiche de l'officine si elle est publiée, sinon l'accueil de Qarib ; null si l'adresse officielle n'est pas réglée.</summary>
+    /// <summary>Adresse du QR de l'affiche : TOUJOURS la fiche de l'officine sur Qarib (décision du titulaire du 2026-12-06) ; null si l'adresse officielle
+    /// n'est pas réglée ou si l'officine n'est pas publiée (jamais l'accueil de Qarib).</summary>
     public static string? AdresseAffiche(DiffusionVitrine? d) =>
-        d?.AdresseOfficielle is { } a && AdresseQarib.Valide(a) ? AdresseQarib.Url(a, d.Publiee ? d.IdPublic : null) : null;
+        d?.AdresseOfficielle is { } a && AdresseQarib.Valide(a) && d.Publiee && d.IdPublic is { Length: > 0 } id ? AdresseQarib.Url(a, id) : null;
 }
 
 /// <summary>
@@ -87,12 +88,13 @@ public sealed class ActualiserDiffusionVitrine(IEnvoiSyncDepot sync, ICertificat
 
 /// <summary>
 /// Affiche A4 personnalisée de l'officine (droit « vitrine.regler », titulaire par défaut), sans aucune saisie : nom, adresse et téléphones de la
-/// fiche publique, horaires publics, adresse du QR (fiche sur Qarib si publiée, sinon accueil). Indisponible tant que l'adresse officielle n'est
+/// fiche publique, horaires publics, adresse du QR (toujours la fiche de l'officine sur Qarib ; non publiée : indisponible). Indisponible tant que l'adresse officielle n'est
 /// pas réglée au central (ou jamais reçue) : la raison est rendue.
 /// </summary>
 public sealed class ConsulterAfficheVitrine(IVitrineDepot vitrine, IDiffusionVitrineDepot diffusion, ActualiserDiffusionVitrine actualiser, IPermissionService droits, IHorloge horloge)
 {
-    public const string AdresseAbsente = "adresse_absente", NonRecue = "non_recue";
+    public const string AdresseAbsente = "adresse_absente", NonRecue = "non_recue", NonPubliee = "non_publiee";
+    public const string MessageNonPubliee = "Votre officine n'est pas encore publiée sur Tracodex Qarib : l'affiche porte le QR de votre fiche, elle s'imprimera dès la publication.";
 
     public const string MessageAdresseAbsente = "L'adresse publique officielle de Tracodex Qarib n'est pas encore réglée au serveur central : l'affiche ne peut pas être imprimée.";
     public const string MessageNonRecue = "Adresse publique officielle non reçue : serveur central injoignable ou synchronisation non activée. Réessayez dans un instant.";
@@ -110,7 +112,7 @@ public sealed class ConsulterAfficheVitrine(IVitrineDepot vitrine, IDiffusionVit
         var publication = await vitrine.LirePublicationAsync(ct);
         var horaires = await vitrine.LireHorairesAsync(ct);
         var qr = RegleDiffusionVitrine.AdresseAffiche(d);
-        var raison = qr is not null ? null : d is null ? NonRecue : AdresseAbsente;
+        var raison = qr is not null ? null : d is null ? NonRecue : d.AdresseOfficielle is { } a && AdresseQarib.Valide(a) ? NonPubliee : AdresseAbsente;
         return new AfficheVitrine(qr, raison, qr is null ? null : d!.AdresseOfficielle, d?.Publiee == true, publication.Fiche, horaires, publication.Feries);
     }
 }

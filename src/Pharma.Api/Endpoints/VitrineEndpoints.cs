@@ -100,6 +100,7 @@ internal static class VitrineEndpoints
                 {
                     ConsulterAfficheVitrine.AdresseAbsente => ConsulterAfficheVitrine.MessageAdresseAbsente,
                     ConsulterAfficheVitrine.NonRecue => ConsulterAfficheVitrine.MessageNonRecue,
+                    ConsulterAfficheVitrine.NonPubliee => ConsulterAfficheVitrine.MessageNonPubliee,
                     _ => null
                 };
                 return Results.Ok(new AfficheVitrineDto(a.AdresseQr is not null, a.Raison, message, a.AdresseQr, a.AdresseOfficielle, a.Publiee, VersDto(a.Fiche),

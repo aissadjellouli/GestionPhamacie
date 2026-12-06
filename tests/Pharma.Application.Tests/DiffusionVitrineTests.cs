@@ -142,11 +142,11 @@ public class DiffusionVitrineTests
     }
 
     [Fact]
-    public void Le_QR_de_l_affiche_mene_a_la_fiche_si_publiee_sinon_a_l_accueil()
+    public void Le_QR_de_l_affiche_mene_toujours_a_la_fiche_de_l_officine()
     {
         Assert.Equal($"{Adresse}/#/officine/{Id}", RegleDiffusionVitrine.AdresseAffiche(Diff()));
-        Assert.Equal(Adresse + "/", RegleDiffusionVitrine.AdresseAffiche(Diff(publiee: false, id: null)));
-        Assert.Equal(Adresse + "/", RegleDiffusionVitrine.AdresseAffiche(Diff(qr: false, ouvert: false, publiee: false, id: null)));   // l'option des tickets ne change rien à l'affiche
+        Assert.Equal($"{Adresse}/#/officine/{Id}", RegleDiffusionVitrine.AdresseAffiche(Diff(qr: false, ouvert: false)));   // l'option des tickets ne change rien à l'affiche
+        Assert.Null(RegleDiffusionVitrine.AdresseAffiche(Diff(publiee: false, id: null)));   // non publiée : jamais l'accueil de Qarib
         Assert.Null(RegleDiffusionVitrine.AdresseAffiche(Diff(adresse: null)));
         Assert.Null(RegleDiffusionVitrine.AdresseAffiche(null));
     }
@@ -281,7 +281,8 @@ public class DiffusionVitrineTests
         var c = new ConsulterAfficheVitrine(new DepotVitrine(), garde, new ActualiserDiffusionVitrine(Sync(), new Certificat(), central, garde, horloge),
             new DroitsFactices(Permissions.VitrineRegler), horloge);
         var a = await c.ExecuterAsync(7);
-        Assert.Equal(Adresse + "/", a.AdresseQr);   // valeur ancienne : accueil de Qarib (officine non publiée)
+        Assert.Null(a.AdresseQr);   // valeur ancienne gardée : officine non publiée, pas de QR (jamais l'accueil de Qarib)
+        Assert.Equal(ConsulterAfficheVitrine.NonPubliee, a.Raison);
         Assert.Equal(1, central.Appels);
         // Valeur récente : aucune relecture
         garde.Valeur = garde.Valeur with { RecuLeUtc = Maintenant.AddMinutes(-2) };
