@@ -291,6 +291,23 @@ public sealed record FinDroitDto(DateOnly? DateFinDroit);
 public sealed record SuiviDroitChifaDto(long PatientId, string Nom, string? NumAssure, string? Rang, string? Organisme, DateOnly DateFinDroit,
     string Etat, DateTime? DerniereVente);
 
+/// <summary>Produit (ou prestation) d'une vente de l'historique d'un patient : boîtes vendues, boîtes rendues depuis, produit sous registre.</summary>
+public sealed record ProduitHistoriqueDto(string Nom, int Quantite, int QuantiteRendue, bool SousRegistre);
+
+/// <summary>
+/// Vente de l'historique d'un patient (script 219). AchetePar : patient de la vente quand ce n'est pas le bénéficiaire ; PourAutre : nom libre
+/// « Pour » ; ProduitsMasques : produits sous registre non envoyés (droit « psychotropes.registre » absent).
+/// </summary>
+public sealed record VenteHistoriqueDto(long VenteId, string Numero, DateTime Date, string Type, long BeneficiaireId, string Beneficiaire,
+    string? AchetePar, string? PourAutre, string? Medecin, DateOnly? DatePrescription, string? NumeroOrdonnance, bool OrdonnanceScannee,
+    List<ProduitHistoriqueDto> Produits, int ProduitsMasques);
+
+/// <summary>GET /patients/{id}/historique : une page de ventes, le nom du patient, le nombre de proches inclus, registre masqué ou non.</summary>
+public sealed record HistoriquePatientDto(PageDto<VenteHistoriqueDto> Ventes, string Patient, int Proches, bool RegistreMasque);
+
+/// <summary>GET /patients/{id}/historique/{vente}/ordonnance : image de l'ordonnance scannée (base64), réponse « no-store ».</summary>
+public sealed record OrdonnanceVenteDto(string TypeMime, string Donnees);
+
 /// <summary>
 /// Ligne de Patients › « Fichier des patients ». EtatDroits : expires, bientot (CNAS/CASNOS, comme la liste de suivi) ou null.
 /// SoldeCredit : dette non soldée, null sans le droit qui montre les crédits des patients.

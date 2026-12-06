@@ -162,6 +162,7 @@ Code : `src/Pharma.Desktop/Services/HistoriqueNavigation.cs` (historique), `Comp
 | Administration › Notifications | `notifications` | objet, statut, période, page de la file d'attente |
 | Patients › Fichier des patients | `patients` | texte (nom, prénom, n° d'assuré, téléphone), organisme, chronique, crédit, droits Chifa, accord SMS, page, taille ; liste filtrée et paginée par le serveur |
 | Patients › Droits expirés ou bientôt expirés | `patients/droits-chifa` | état, organisme, période, page, taille |
+| Fiche d'un patient › Historique des achats | `patients/historique` | période, famille, page, taille (le patient est dans l'adresse : `?patient=`) |
 | Patients › Patients en attente | `patients-attente` | état des demandes, recherche (patient ou produit), page, taille (pas en fenêtre de la Caisse) |
 
 ## La Caisse

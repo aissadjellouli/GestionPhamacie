@@ -406,6 +406,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "officine", "officine", "{4E
 		database\migration\officine\216_qarib_refus_reception.sql = database\migration\officine\216_qarib_refus_reception.sql
 		database\migration\officine\217_qarib_statistiques.sql = database\migration\officine\217_qarib_statistiques.sql
 		database\migration\officine\218_qarib_auteurs_annulation.sql = database\migration\officine\218_qarib_auteurs_annulation.sql
+		database\migration\officine\219_droit_historique_patient.sql = database\migration\officine\219_droit_historique_patient.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{B36F8688-D590-41DC-A48D-7E852540A344}"
@@ -468,6 +469,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{B36F86
 		database\migration\officine\retour\216_qarib_refus_reception_retour.sql = database\migration\officine\retour\216_qarib_refus_reception_retour.sql
 		database\migration\officine\retour\217_qarib_statistiques_retour.sql = database\migration\officine\retour\217_qarib_statistiques_retour.sql
 		database\migration\officine\retour\218_qarib_auteurs_annulation_retour.sql = database\migration\officine\retour\218_qarib_auteurs_annulation_retour.sql
+		database\migration\officine\retour\219_droit_historique_patient_retour.sql = database\migration\officine\retour\219_droit_historique_patient_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E42B2EF4-F561-4F9E-B1D4-E89DFFECEC22}"
@@ -568,6 +570,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E42B2EF4
 		database\migration\officine\tests\216_qarib_refus_reception_tests.sql = database\migration\officine\tests\216_qarib_refus_reception_tests.sql
 		database\migration\officine\tests\217_qarib_statistiques_tests.sql = database\migration\officine\tests\217_qarib_statistiques_tests.sql
 		database\migration\officine\tests\218_qarib_auteurs_annulation_tests.sql = database\migration\officine\tests\218_qarib_auteurs_annulation_tests.sql
+		database\migration\officine\tests\219_droit_historique_patient_tests.sql = database\migration\officine\tests\219_droit_historique_patient_tests.sql
 		database\migration\officine\tests\rejeu_complet.ps1 = database\migration\officine\tests\rejeu_complet.ps1
 	EndProjectSection
 EndProject

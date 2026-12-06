@@ -359,6 +359,7 @@
     <File Path="database/migration/officine/216_qarib_refus_reception.sql" />
     <File Path="database/migration/officine/217_qarib_statistiques.sql" />
     <File Path="database/migration/officine/218_qarib_auteurs_annulation.sql" />
+    <File Path="database/migration/officine/219_droit_historique_patient.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/retour/">
     <File Path="database/migration/officine/retour/162_deconnexion_inactivite_defaut_15_minutes_retour.sql" />
@@ -419,6 +420,7 @@
     <File Path="database/migration/officine/retour/216_qarib_refus_reception_retour.sql" />
     <File Path="database/migration/officine/retour/217_qarib_statistiques_retour.sql" />
     <File Path="database/migration/officine/retour/218_qarib_auteurs_annulation_retour.sql" />
+    <File Path="database/migration/officine/retour/219_droit_historique_patient_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/tests/">
     <File Path="database/migration/officine/tests/101b_suppression_num_facture_chifa_tests.sql" />
@@ -517,6 +519,7 @@
     <File Path="database/migration/officine/tests/216_qarib_refus_reception_tests.sql" />
     <File Path="database/migration/officine/tests/217_qarib_statistiques_tests.sql" />
     <File Path="database/migration/officine/tests/218_qarib_auteurs_annulation_tests.sql" />
+    <File Path="database/migration/officine/tests/219_droit_historique_patient_tests.sql" />
     <File Path="database/migration/officine/tests/rejeu_complet.ps1" />
   </Folder>
   <Folder Name="/database/migration/cloud/">

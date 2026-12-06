@@ -200,6 +200,7 @@ Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux
 | Fiche contact (patient, grossiste, entreprise, organisme, employé) | Fait | Partout |
 | Prévenir un patient quand un produit redevient disponible (SMS avec accord enregistré, formulaire papier d’accord) | Fait (à essayer avec le vrai modem) | Patients › Patients en attente (déplacé d’Achats le 2026-11-18) ; aussi en fenêtre depuis la Caisse et par le lien « Patients en attente » de la colonne de la Caisse ; accessible avec le seul `caisse.vendre` (produit choisi par la recherche du comptoir, 2026-11-20) |
 | Fidélisation parapharmacie | En attente (V2) | a-faire.md « Questions pour la V2 » |
+| Historique des achats d’un patient (2026-12-06, script 219) : ventes validées de l’officine où le patient est le bénéficiaire, la plus récente d’abord, filtrées par période et paginées par le serveur ; « Avec la famille » ajoute l’assuré principal et les ayants droit de la même carte ; boîtes rendues signalées ; ordonnance scannée de la vente rouverte en fenêtre ; droit « patients.historique » (titulaire seul au départ, délégable) ; produits sous registre et leur ordonnance réservés au droit « psychotropes.registre » ; consultations inscrites au journal | Codé, compilé et testé sans base (2026-12-06) ; script 219 passé sur `pharmacie_dev` et `pharmacie_test` ; **requêtes jamais lancées sur une base, écran jamais lancé ni mesuré** | Fiche du patient › Historique des achats ; regles-metier.md « Historique des achats d’un patient » |
 
 ## Chifa / tiers payant
 

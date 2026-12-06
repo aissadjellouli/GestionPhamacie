@@ -81,4 +81,11 @@ public static class Permissions
     public const string PatientsRetirer = "patients.retirer";
     /// <summary>Activer un compte patient Qarib au comptoir (lot E1).</summary>
     public const string PatientsActiver = "patients.activer";
+
+    /// <summary>
+    /// Consulter l'historique des achats d'un patient et de ses ayants droit dans l'officine, et rouvrir l'ordonnance scannée d'une vente
+    /// (script 219 ; réservé au titulaire et aux ayants droit : titulaire seul par défaut, délégable). Donnée de santé : chaque consultation est journalisée ;
+    /// les produits sous registre restent réservés au droit « psychotropes.registre ».
+    /// </summary>
+    public const string PatientsHistorique = "patients.historique";
 }

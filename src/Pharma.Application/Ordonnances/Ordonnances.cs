@@ -25,6 +25,12 @@ public interface IStockageOrdonnances
     /// <summary>Enregistre l'image et renvoie son jeton (nom de fichier généré, jamais fourni par le poste).</summary>
     Task<string> EnregistrerAsync(byte[] contenu, string extension, CancellationToken ct = default);
     bool Existe(string jeton);
+
+    /// <summary>
+    /// Contenu de l'image désignée par son jeton (historique d'un patient, script 219) ; null si le jeton n'a pas la forme attendue ou si
+    /// le fichier n'est plus sur le serveur. Sans implémentation (doublures de tests) : null.
+    /// </summary>
+    Task<byte[]?> LireAsync(string jeton, CancellationToken ct = default) => Task.FromResult<byte[]?>(null);
 }
 
 /// <summary>

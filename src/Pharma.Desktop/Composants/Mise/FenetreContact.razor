@@ -475,6 +475,8 @@
             {
                 case "patient":
                     if (Session.A("caisse.vendre")) liste.Add(("Relevé de dette", $"caisse?credit={fiche.Id}"));
+                    // Historique des achats (script 219) : droit propre, donnée de santé
+                    if (Session.A("patients.historique")) liste.Add(("Historique des achats", $"patients/historique?patient={fiche.Id}"));
                     if (Session.A("factures.gerer")) liste.Add(("Factures", $"factures?q={nom}"));
                     break;
                 case "grossiste":

@@ -237,6 +237,7 @@ public static class DependencyInjection
         services.AddScoped<Patients.ModifierPatient>();
         services.AddScoped<Patients.MettreAJourFinDroit>();
         services.AddScoped<Patients.ListerSuiviDroitsChifa>();
+        services.AddScoped<Patients.ConsulterHistoriquePatient>();
         services.AddScoped<Patients.ListerFichierPatients>();
         services.AddScoped<Patients.LireFichePatient>();
         services.AddScoped<Contacts.ModifierCoordonneesContact>();

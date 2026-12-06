@@ -842,6 +842,13 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         GetAsync<PageDto<SuiviDroitChifaDto>?>($"api/patients/droits-chifa?page={page}&taille={taille}"
             + (etat is null ? "" : $"&etat={etat}") + (organisme is null ? "" : $"&organisme={organisme}")
             + (du is { } d ? $"&du={d:yyyy-MM-dd}" : "") + (au is { } a ? $"&au={a:yyyy-MM-dd}" : ""), null);
+    /// <summary>Historique des achats d'un patient (droit « patients.historique ») ; famille : proches de la même carte inclus.</summary>
+    public Task<(HistoriquePatientDto?, string?)> HistoriquePatientAsync(long patientId, bool famille, DateOnly? du, DateOnly? au, int page, int taille) =>
+        GetAsync<HistoriquePatientDto?>($"api/patients/{patientId}/historique?" + Requete(("famille", famille ? "true" : null), ("du", du), ("au", au),
+            ("page", page), ("taille", taille)), null);
+    /// <summary>Image de l'ordonnance scannée d'une vente de l'historique (jamais enregistrée sur le poste).</summary>
+    public Task<(OrdonnanceVenteDto?, string?)> OrdonnanceHistoriqueAsync(long patientId, long venteId) =>
+        GetAsync<OrdonnanceVenteDto?>($"api/patients/{patientId}/historique/{venteId}/ordonnance", null);
     /// <summary>Patients › « Fichier des patients » ; organisme : id ou « aucun » ; droits : expires_ou_bientot, expires, bientot.</summary>
     public Task<(PageDto<PatientFichierDto>?, string?)> FichierPatientsAsync(string? texte, string? organisme, bool? chronique, bool? credit,
         string? droits, bool? sms, int page, int taille) =>

@@ -1,0 +1,165 @@
+@page "/patients/historique"
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject HistoriqueNavigation Historique
+
+@* Historique des achats d'un patient dans l'officine (2026-12-06, script 219), ouvert depuis sa fiche : ventes validées où il est le
+   bénéficiaire, la plus récente d'abord, avec ses proches de la même carte si la case est cochée. Droit « patients.historique » (vérifié
+   par le serveur) ; produits sous registre montrés seulement avec le droit de consulter le registre ; chaque consultation est journalisée.
+   Liste filtrée et paginée par le serveur ; écran fixe, seul le tableau défile. L'ordonnance scannée s'ouvre dans une fenêtre, en mémoire
+   seulement (jamais enregistrée sur le poste). *@
+<div class="page avec-menu">
+    <NavDomaine Libelle="Écrans des patients" />
+    <div class="contenu-rubrique">
+        <div class="titre-page">
+            <div>
+                <h1>Historique des achats<AideEcran Cle="patients/historique" /></h1>
+                <p class="sous-titre">
+                    @if (Patient is { } id && historique is not null) { <LienContact Type="patient" Id="id" Nom="@historique.Patient" /> <text> · </text> }
+                    Ventes de cette officine où le patient a été saisi. Chaque consultation est inscrite au journal.
+                </p>
+            </div>
+        </div>
+
+        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+
+        @if (Patient is null)
+        {
+            <p class="vide">Ouvrez l’historique depuis la fiche d’un patient (bouton « Historique des achats »).</p>
+        }
+        else
+        {
+            <div class="filtres-liste" role="search" aria-label="Filtrer l’historique">
+                <div class="champ" style="flex: 0 1 170px"><label for="hp-du">Ventes du</label>
+                    <input id="hp-du" data-champ="du" type="date" @bind="du" @bind:after="() => ChargerAsync(1, taille)" /></div>
+                <div class="champ" style="flex: 0 1 170px"><label for="hp-au">au</label>
+                    <input id="hp-au" data-champ="au" type="date" @bind="au" @bind:after="() => ChargerAsync(1, taille)" /></div>
+                <label class="case"><input type="checkbox" data-champ="famille" @bind="famille" @bind:after="() => ChargerAsync(1, taille)" /> Avec la famille (même carte)</label>
+                @if (historique is { Proches: > 0 }) { <span class="detail">@historique.Proches proche(s) inclus</span> }
+            </div>
+            @if (historique is { RegistreMasque: true })
+            {
+                <p class="detail" data-champ="registre_masque">Les produits sous registre (psychotropes, stupéfiants) ne sont pas affichés : ils demandent le droit de consulter le registre.</p>
+            }
+
+            <div class="tableau-cadre">
+                <table class="tableau" style="min-width: 900px">
+                    <thead><tr><th scope="col">Date</th><th scope="col">Vente</th><th scope="col">Patient</th><th scope="col">Produits</th><th scope="col">Ordonnance</th></tr></thead>
+                    <tbody>
+                        @if (historique is null) { <tr><td colspan="5">@if (erreur is null) { <Chargement /> }</td></tr> }
+                        else
+                        {
+                            @foreach (var v in historique.Ventes.Lignes)
+                            {
+                                <tr>
+                                    <td>@Libelles.DateHeureLocale(v.Date)</td>
+                                    <td>@v.Numero<br /><span class="detail">@(v.Type == "tiers_payant" ? "Tiers payant" : "Vente libre")</span></td>
+                                    <td>
+                                        @v.Beneficiaire
+                                        @if (v.AchetePar is not null) { <br /><span class="detail">acheté par @v.AchetePar</span> }
+                                        @if (v.PourAutre is not null) { <br /><span class="detail">pour @v.PourAutre</span> }
+                                    </td>
+                                    <td>
+                                        @foreach (var p in v.Produits)
+                                        {
+                                            <div>@p.Nom × @(p.Quantite) @if (p.QuantiteRendue > 0) { <span class="detail">(@p.QuantiteRendue rendue(s))</span> } @if (p.SousRegistre) { <span class="mention-registre" title="Psychotrope ou stupéfiant : inscrit au registre">Registre</span> }</div>
+                                        }
+                                        @if (v.ProduitsMasques > 0) { <div class="detail">@v.ProduitsMasques produit(s) sous registre non affiché(s)</div> }
+                                    </td>
+                                    <td>
+                                        @if (v.Medecin is null && v.DatePrescription is null && v.NumeroOrdonnance is null) { <text>—</text> }
+                                        else
+                                        {
+                                            @(v.Medecin ?? "Médecin non renseigné")
+                                            <br /><span class="detail">@(v.DatePrescription is { } dp ? Libelles.Date(dp) : "date non renseignée")@(v.NumeroOrdonnance is { } n ? $" · n° {n}" : "")</span>
+                                        }
+                                        @if (v.OrdonnanceScannee)
+                                        {
+                                            <br /><button type="button" class="lien-bouton" disabled="@enCours" @onclick="() => OuvrirOrdonnanceAsync(v)">Voir l’ordonnance</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            @if (historique.Ventes.Lignes.Count == 0) { <tr><td colspan="5" class="vide">Aucune vente enregistrée pour ce patient sur cette période.</td></tr> }
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <Pagination Total="@(historique?.Ventes.Total ?? 0)" Numero="@(historique?.Ventes.Numero ?? 1)" Taille="taille" Occupe="enCours"
+                        Libelle="Pages de l’historique des achats" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+        }
+    </div>
+</div>
+
+@if (ordonnance is not null)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-ordonnance-historique" tabindex="-1" @onkeydown="ToucheOrdonnance">
+        <section class="panneau fenetre-contact fenetre-contact-large">
+            <div class="titre-fenetre">
+                <div><h2 id="t-ordonnance-historique">Ordonnance de la vente @ordonnance.Pseudonyme</h2></div>
+                <button type="button" class="btn" @onclick="() => ordonnance = null">Fermer</button>
+            </div>
+            <QaribPhoto Ordonnance="ordonnance" Pharmacien="@Session.NomComplet" />
+        </section>
+    </div>
+}
+
+@code {
+    /// <summary>Patient dont on lit l'historique (adresse « patients/historique?patient=12 », posée par la fiche du patient).</summary>
+    [SupplyParameterFromQuery(Name = "patient")] public long? Patient { get; set; }
+
+    private HistoriquePatientDto? historique;
+    private DateOnly? du, au;
+    private bool famille, enCours;
+    private int taille = Pagination.TailleParDefaut;
+    private string? erreur;
+    private long? charge;
+    /// <summary>Ordonnance ouverte : lue par la visionneuse des ordonnances (zoom, rotation, filigrane au n° de la vente), jamais gardée.</summary>
+    private OrdonnanceOuverteQaribDto? ordonnance;
+
+    protected override void OnInitialized() =>
+        Historique.Suivre("patients/historique", e =>
+        {
+            e.Mettre("du", du); e.Mettre("au", au); e.Mettre("famille", famille);
+            e.Mettre("page", historique?.Ventes.Numero ?? 1); e.Mettre("taille", taille);
+        });
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Patient is not { } id || charge == id) return;
+        charge = id;
+        (historique, ordonnance) = (null, null);
+        var numero = 1;
+        if (Historique.Restaurer("patients/historique") is { } h)
+        {
+            (du, au, famille) = (h.Date("du"), h.Date("au"), h.Oui("famille"));
+            (numero, taille) = (h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        }
+        await ChargerAsync(numero, taille);
+    }
+
+    private async Task ChargerAsync(int numero, int t)
+    {
+        if (Patient is not { } id) return;
+        enCours = true;
+        taille = t;
+        var (h, e) = await Api.HistoriquePatientAsync(id, famille, du, au, numero, t);
+        // Refus (période invalide, droit retiré) : la dernière liste lue reste affichée sous le message
+        (historique, erreur) = (h ?? historique, e);
+        enCours = false;
+    }
+
+    private async Task OuvrirOrdonnanceAsync(VenteHistoriqueDto v)
+    {
+        if (Patient is not { } id) return;
+        enCours = true;
+        var (o, e) = await Api.OrdonnanceHistoriqueAsync(id, v.VenteId);
+        enCours = false;
+        erreur = e;
+        if (o is not null)
+            ordonnance = new OrdonnanceOuverteQaribDto(v.VenteId.ToString(System.Globalization.CultureInfo.InvariantCulture), v.Numero, "",
+                [new PageOrdonnanceQaribDto(o.TypeMime, o.Donnees)]);
+    }
+
+    private void ToucheOrdonnance(KeyboardEventArgs e) { if (e.Key == "Escape") ordonnance = null; }
+}

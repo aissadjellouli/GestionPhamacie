@@ -172,6 +172,7 @@ public static class DependencyInjection
         services.AddScoped<IMedecins>(sp => sp.GetRequiredService<PatientsSql>());
         services.AddScoped<IOrganismes>(sp => sp.GetRequiredService<PatientsSql>());
         services.AddScoped<ISuiviDroitsChifa, SuiviDroitsChifaSql>();
+        services.AddScoped<IHistoriquePatient, HistoriquePatientSql>();
         services.AddScoped<IFichierPatients, FichierPatientsSql>();
         services.AddScoped<IPreparationVente, PreparationVenteSql>();
         services.AddScoped<IVentesEcriture, VentesEcritureSql>();

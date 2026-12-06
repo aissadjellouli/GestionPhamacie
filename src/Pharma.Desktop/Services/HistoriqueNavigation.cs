@@ -206,6 +206,7 @@ public sealed class HistoriqueNavigation(NavigationManager nav, FichesContact fi
         "achats" => "Achats",
         "patients" => "Fichier des patients",
         "patients/droits-chifa" => "Droits expirés",
+        "patients/historique" => "Historique des achats",
         "patients/attente" => "Patients en attente",
         "patients/gardes" => "Pharmacies de garde",
         "rapports" => "Rapports",

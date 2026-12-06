@@ -18,6 +18,8 @@ public static class AccesEcrans
         // Domaine Patients (fichier, droits Chifa, patients en attente) : droit de vendre, comme les routes de l'API
         // Ordonnances Qarib : droits « patients.* » (avant la règle générale du domaine, qui exige le droit de vendre)
         ("patients/qarib", ["patients.consulter", "patients.completer", "patients.activer"]),
+        // Historique des achats d'un patient (script 219) : droit propre « patients.historique », ouvert depuis la fiche du patient
+        ("patients/historique", ["patients.historique"]),
         ("patients", ["caisse.vendre"]),
         .. NavAdmin.Accessibles.Select(a => (a.Lien, new[] { a.Permission }))
     ];

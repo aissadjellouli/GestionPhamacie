@@ -94,6 +94,33 @@ internal static class PatientsEndpoints
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
+        // Historique des achats d'un patient (2026-12-06, script 219) : droit « patients.historique », revérifié par le cas d'usage ; ventes
+        // validées du patient (et de ses proches avec famille=true), paginées, filtrées par période ; produits sous registre réservés au
+        // droit « psychotropes.registre » ; chaque consultation est journalisée. Donnée de santé : réponses jamais gardées en cache.
+        api.MapGet("/patients/{id:long}/historique", async (long id, bool? famille, DateOnly? du, DateOnly? au, int? page, int? taille,
+                ConsulterHistoriquePatient consulter, ClaimsPrincipal user, HttpContext http, CancellationToken ct) =>
+            {
+                var h = await consulter.ExecuterAsync(id, famille == true, du, au, Pharma.Application.Commun.DemandePage.Lire(page, taille), user.UtilisateurId(), ct);
+                http.Response.Headers.CacheControl = "no-store";
+                return Results.Ok(new HistoriquePatientDto(new PageDto<VenteHistoriqueDto>(h.Ventes.Lignes.Select(v => new VenteHistoriqueDto(
+                        v.VenteId, v.Numero, v.Date, v.Type, v.BeneficiaireId, v.Beneficiaire, v.AchetePar, v.PourAutre, v.Medecin, v.DatePrescription,
+                        v.NumeroOrdonnance, v.OrdonnanceScannee,
+                        v.Produits.Select(p => new ProduitHistoriqueDto(p.Nom, p.Quantite, p.QuantiteRendue, p.SousRegistre)).ToList(), v.ProduitsMasques)).ToList(),
+                    h.Ventes.Total, h.Ventes.Numero, h.Ventes.Taille), h.Patient, h.Proches, h.RegistreMasque));
+            })
+           .ExigerPermission(Permissions.PatientsHistorique)
+           .GererErreursMetier();
+
+        api.MapGet("/patients/{id:long}/historique/{venteId:long}/ordonnance", async (long id, long venteId, ConsulterHistoriquePatient consulter,
+                ClaimsPrincipal user, HttpContext http, CancellationToken ct) =>
+            {
+                var (contenu, type) = await consulter.OuvrirOrdonnanceAsync(id, venteId, user.UtilisateurId(), ct);
+                http.Response.Headers.CacheControl = "no-store";
+                return Results.Ok(new OrdonnanceVenteDto(type, Convert.ToBase64String(contenu)));
+            })
+           .ExigerPermission(Permissions.PatientsHistorique)
+           .GererErreursMetier();
+
         // Patients › « Fichier des patients » (2026-11-18) : liste paginée et filtrée par le serveur (la recherche rapide GET /patients?q= reste
         // inchangée). organisme : id ou « aucun » ; droits : expires_ou_bientot, expires, bientot ; dette : selon le droit qui la montre déjà
         api.MapGet("/patients/fichier", async (string? texte, string? organisme, bool? chronique, bool? credit, string? droits, bool? sms,
