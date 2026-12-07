@@ -401,7 +401,15 @@ et 20 %, non-cumul avec la substitution) ; reprise de l'historique détaillé du
 
 ## 1. En cours
 
+### Études du 2026-12-07 (aucun code)
+
+- **Service matériel et installation** : [service-materiel-etude.md](service-materiel-etude.md). Décisions du titulaire notées (trois modes de vente, marge souple, garantie portée par le fournisseur) ; découpage en lots proposé. **Ouvert** : mentions des factures du central, nature de la marge en mise en relation et déclaration de l'activité de revente (comptable) ; données des contacts professionnels (juriste) ; nombre de techniciens et wilayas couvertes. Code seulement sur « go » par lot.
+- **Version légère pour une officine équipée d'un autre logiciel** : [version-legere-etude.md](version-legere-etude.md). Faisable, quatre blocages à lever ; rien n'a été essayé. **Ouvert** : règles de publicité (juriste), hébergement du central en production. Code seulement sur « go ».
+- Les deux documents sont rattachés aux deux solutions (2026-12-07), non commités.
+
 ### Revue des 3 derniers commits (2026-12-07) : reste
+
+**Commité le 2026-12-07 (`6b856261`, non poussé)** : tout ce qui est marqué « non commité » dans cette section, avec les chèques à remettre paginés, l'attente du serveur au lancement et la campagne des rubriques sans défilement.
 
 Corrigés et testés le 2026-12-07 (non commités) : constats 1 à 7 et 9 à 15 de la revue (le 15 : doublon `database/init/166b_droit_promotion_base.sql` supprimé sur accord du titulaire), plus la pointe d'affluence comparée avant l'arrondi, la puce « Année » marquée seulement si elle a été choisie, et la note de la grille d'affluence remontée au-dessus du tableau (la page défilait de 38 px sur l'année) (rapports, script 219, durées de service, Qarib, historique du patient). Scripts 219 et 220 décrits dans `docs/scripts-base-de-donnees.md`.
 
