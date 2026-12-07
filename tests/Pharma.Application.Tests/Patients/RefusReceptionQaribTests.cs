@@ -61,10 +61,13 @@ public class RefusReceptionQaribTests
     {
         public string Statut { get; set; } = "ok";
         public bool Panne { get; set; }
+        public Exception? Erreur { get; set; }
         public List<(string Dossier, string Motif, long Employe)> Appels { get; } = [];
         public Task<string> DeclinerAsync(string adresse, string dossierId, string motif, long employeId, CancellationToken ct = default)
         {
-            if (Panne) throw new HttpRequestException("central injoignable");
+            // Panne : connexion impossible, le central n'a certainement rien reçu ; Erreur : toute autre panne (délai dépassé…)
+            if (Erreur is not null) throw Erreur;
+            if (Panne) throw new HttpRequestException(HttpRequestError.ConnectionError, "central injoignable");
             Appels.Add((dossierId, motif, employeId));
             return Task.FromResult(Statut);
         }
@@ -87,7 +90,15 @@ public class RefusReceptionQaribTests
         }
         public bool PriseParUnAutre { get; set; }
         public List<string> Rendues { get; } = [];
-        public Task<bool> RetenirPourRefusAsync(string dossierId, long u, CancellationToken ct = default) => Task.FromResult(!PriseParUnAutre);
+        public List<(string Dossier, long Employe, string Motif, string? Commentaire, string? Poste)> Retenues { get; } = [];
+        public Task<bool> RetenirPourRefusAsync(string dossierId, long u, string motif, string? commentaire, string? poste, CancellationToken ct = default)
+        {
+            if (PriseParUnAutre) return Task.FromResult(false);
+            Retenues.Add((dossierId, u, motif, commentaire, poste));
+            return Task.FromResult(true);
+        }
+        public Task<RefusConfirmeQarib?> ConfirmerRetenuAsync(string dossierId, Func<string, string?, JournalDansTransaction> journal, CancellationToken ct = default) =>
+            throw new NotSupportedException();
         public Task RendreApresRefusAsync(string dossierId, long u, CancellationToken ct = default) { Rendues.Add(dossierId); return Task.CompletedTask; }
         public Task<(string Employe, int Jour, int Semaine)> CompterAsync(long u, CancellationToken ct = default) =>
             Task.FromResult(("Pharmacien Essai", AvantJour + Lignes.Count, AvantSemaine + Lignes.Count));
@@ -190,6 +201,8 @@ public class RefusReceptionQaribTests
         Assert.Equal(ResultatRefusQarib.Ok, r.Statut);
         Assert.Equal((Dossier, "pas_de_pharmacien", Pharmacien), Assert.Single(m.Central.Appels));
         Assert.Equal((Dossier, Pharmacien, "pas_de_pharmacien", (string?)null), Assert.Single(m.Refus.Lignes));
+        // Script 221 : raison et poste gardés avec la retenue, avant l'appel au central
+        Assert.Equal((Dossier, Pharmacien, "pas_de_pharmacien", (string?)null, (string?)"POSTE1"), Assert.Single(m.Refus.Retenues));
         Assert.Equal(DeclinerDemandeQarib.Action, Assert.Single(m.Refus.JournalTransaction));
         Assert.Empty(m.Journal.Actions);
         Assert.Equal(Dossier, Assert.Single(m.Accuses));
@@ -247,6 +260,17 @@ public class RefusReceptionQaribTests
         Assert.Equal(DeclinerDemandeQarib.ActionNonEnregistre, Assert.Single(m.Journal.Actions));
         Assert.Empty(m.Accuses);
         Assert.Empty(m.Alertes.Refus);
+        // Script 221 : la retenue garde la raison et n'est pas rendue, la relève enregistrera le refus à l'ordre d'effacement du central
+        Assert.Equal((Dossier, Pharmacien, "surcharge", (string?)null, (string?)null), Assert.Single(m.Refus.Retenues));
+        Assert.Empty(m.Refus.Rendues);
+    }
+
+    [Fact]
+    public async Task Le_commentaire_d_un_refus_autre_est_garde_avec_la_retenue()
+    {
+        var m = new Monde();
+        await m.Cas().ExecuterAsync(Dossier, "autre", "  Panne de courant ", Pharmacien, "POSTE2");
+        Assert.Equal((Dossier, Pharmacien, "autre", (string?)"Panne de courant", (string?)"POSTE2"), Assert.Single(m.Refus.Retenues));
     }
 
     [Fact]
@@ -297,6 +321,25 @@ public class RefusReceptionQaribTests
         m.Central.Panne = true;
         await m.Cas().ExecuterAsync(Dossier, "surcharge", null, Pharmacien, null);
         Assert.Equal(Dossier, Assert.Single(m.Refus.Rendues));
+    }
+
+    [Fact]
+    public async Task Central_sans_reponse_la_retenue_et_sa_raison_sont_gardees_et_le_message_le_dit()
+    {
+        // Délai dépassé, erreur 503, connexion coupée en cours de réponse : le central a peut-être enregistré le refus
+        foreach (var erreur in new Exception[] { new TaskCanceledException(), new ServeurCentralException("panne", 503),
+                     new HttpRequestException(HttpRequestError.ResponseEnded) })
+        {
+            var m = new Monde();
+            m.Central.Erreur = erreur;
+            var r = await m.Cas().ExecuterAsync(Dossier, "surcharge", null, Pharmacien, "POSTE1");
+            Assert.Equal(ResultatRefusQarib.CentralIndisponible, r.Statut);
+            Assert.Equal(DeclinerDemandeQarib.MessageReponseIncertaine, r.Message);
+            Assert.Empty(m.Refus.Rendues);
+            Assert.Equal((Dossier, Pharmacien, "surcharge", (string?)null, (string?)"POSTE1"), Assert.Single(m.Refus.Retenues));
+            Assert.Empty(m.Refus.Lignes);   // rien n'est compté tant que l'ordre d'effacement n'est pas arrivé
+            Assert.Empty(m.Journal.Actions);
+        }
     }
 
     [Theory]

@@ -3,7 +3,7 @@
 --   Retire le droit à tous les rôles. Le droit lui-même est supprimé seulement si le journal des actions ne le cite pas (journal en ajout
 --   seul : une consultation déjà journalisée garde sa référence) ; sinon il reste dans la liste, sans aucun rôle.
 --   PERDU : les attributions du droit faites à la main (à refaire dans Administration › Utilisateurs et droits après un nouveau passage du 219,
---   qui ne recrée le droit, avec le titulaire, que s'il a été supprimé).
+--   qui rend le droit au titulaire seul, que le droit ait été supprimé ou gardé).
 --   A faire avec une API qui ne propose plus l'historique, ou en acceptant que l'écran soit refusé à tous. Sans effet si le 219 n'est pas passé.
 --   Un seul bloc DO, sans BEGIN ni COMMIT. Rejouable sans erreur. A lancer seul, hors de la suite numérotée.
 -- =====================================================================

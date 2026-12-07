@@ -97,6 +97,23 @@ public class AffluenceTests
     }
 
     [Fact]
+    public void Pointe_et_creux_compares_avant_l_arrondi_sur_une_longue_periode()
+    {
+        // 50 lundis : 10 h = 51 ventes (1,02), 11 h = 52 ventes (1,04), 12 h = 50 ventes (1,00) : toutes affichées « 1 » après arrondi
+        var ventes = new List<VentesHeure>();
+        for (var s = 0; s < 50; s++)
+        {
+            var lundi = Lundi7.AddDays(-7 * s);
+            ventes.Add(new(lundi, 10, s == 0 ? 2 : 1));
+            ventes.Add(new(lundi, 11, s == 0 ? 3 : 1));
+            ventes.Add(new(lundi, 12, 1));
+        }
+        var jour = ObtenirAffluence.Calculer(Mois, ventes).Jours[0];
+        Assert.All(jour.Moyennes, m => Assert.Equal(1.0m, m));
+        Assert.Equal((11, 12), (jour.HeurePointe, jour.HeureCreuse));   // sans cela : 10 h (la première) et aucun creux
+    }
+
+    [Fact]
     public void Pas_de_creux_si_l_activite_du_jour_couvre_moins_de_trois_heures_ou_est_uniforme()
     {
         var court = ObtenirAffluence.Calculer(Mois, [new(Lundi7, 9, 2), new(Lundi7, 10, 5)]);

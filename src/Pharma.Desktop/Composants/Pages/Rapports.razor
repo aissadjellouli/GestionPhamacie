@@ -39,17 +39,16 @@
         <div class="filtres" role="group" aria-label="Période">
             @foreach (var (code, libelle) in Periodes)
             {
-                @* « Dates choisies » n'est pas marquée quand les dates sont celles d'une puce « 7 jours » ou « 30 jours » (une seule puce choisie) *@
-                var choisie = periode == code && !(code == "dates" && PeriodeRapideChoisie);
+                @* « Dates choisies » n'est pas marquée quand « Année » l'est (une seule puce choisie) *@
+                var choisie = periode == code && !(code == "dates" && AnneeChoisie);
                 <button type="button" class="puce" aria-pressed="@(choisie ? "true" : "false")" @onclick="() => ChoisirAsync(code)">@libelle</button>
-                @* Périodes rapides (ergonomie 2026-11-27, proposition 29), même calcul que les autres écrans ; « Aujourd'hui » et
-                   « Mois en cours » existent déjà ici (« Jour » ou « Mois » avec « Aujourd'hui ») *@
+                @* Périodes du calendrier seulement (décision du titulaire du 2026-12-07) : « 7 jours » et « 30 jours » retirées des rapports,
+                   elles faisaient double emploi avec « Semaine » et « Mois » ; des jours glissants se choisissent dans « Dates choisies » *@
                 @if (code == "mois")
                 {
-                    <PeriodeRapide Du="du" Au="au" Actif="@(periode == "dates")" Choix="ChoixRapides" OnChoisie="ChoisirPeriodeRapideAsync" />
                     @* Année en cours (2026-12-07) : du 1er janvier à aujourd'hui, en « Dates choisies » (une autre année : changer les dates) *@
                     <button type="button" class="puce" data-champ="annee" aria-pressed="@(AnneeChoisie ? "true" : "false")"
-                            @onclick="() => ChoisirPeriodeRapideAsync((DebutAnnee, Aujourdhui))">Année</button>
+                            @onclick="ChoisirAnneeAsync">Année</button>
                 }
             }
         </div>
@@ -84,7 +83,7 @@
         @if (rubrique == "synthese")
         {
         @* Tuiles navigables (2026-11-21) : chacune ouvre la rubrique ou l'écran qui la détaille (période de cet écran gardée dans les rubriques) *@
-        <div class="tuiles">
+        <div class="tuiles tuiles-synthese">
             <TuileLien Lien="rapports?rubrique=ventes" Infobulle="Ouvre la rubrique Ventes">
                 <span class="tuile-libelle">Chiffre d’affaires</span>
                 <span class="tuile-valeur">@Libelles.Dinars(r.Synthese.ChiffreAffaires)</span>
@@ -228,6 +227,8 @@
                 else
                 {
                     var maxQ = r.TopProduits.Max(p => p.Quantite);
+                    @* Liste dans un cadre défilant (2026-12-07) : sur 30 jours ou une année, elle faisait défiler la page à 1 366 × 768 *@
+                    <div class="cadre-defilant" data-hauteur-min="140">
                     <ol class="classement">
                         @foreach (var p in r.TopProduits)
                         {
@@ -238,6 +239,7 @@
                             </li>
                         }
                     </ol>
+                    </div>
                     <p class="detail" style="margin: 0">Nombre de boîtes vendues.</p>
                 }
             </section>
@@ -249,8 +251,10 @@
         @* Horaires d'affluence (2026-12-06) : sept lignes, une colonne par heure d'activité ; le nombre est écrit dans chaque case, la teinte
            (un seul ton, du clair au soutenu) ne fait que le souligner. *@
         <section class="panneau" aria-labelledby="t-affluence">
+            @* Titre et filtres sur une ligne, note d'explication repliée (2026-12-07) : à 1 366 × 768 le tableau ne montrait qu'un jour *@
+            <div class="affluence-entete">
             <h2 id="t-affluence">Affluence par jour et par heure</h2>
-            @if (affluence is null) { <Chargement /> }
+            @if (affluence is null) { @if (erreur is null) { <Chargement /> } }
             else
             {
                 <div class="filtres-liste" role="search" aria-label="Filtrer l’affluence">
@@ -273,12 +277,16 @@
                     @if (affluence.NomsReserves) { <span class="detail">Le détail par caissier est réservé au titulaire.</span> }
                 </div>
             }
+            </div>
             @if (affluence is null) { }
             else if (affluence.Ventes == 0) { <p class="vide">Aucune vente sur cette période@(affEmploye != "" || affPoste != "" ? " pour ce filtre" : "").</p> }
             else
             {
-                <p class="detail">Nombre moyen de ventes encaissées par heure pour un jour type de la période (@affluence.Ventes vente(s) au total). Un jour sans aucune vente ne compte pas dans la moyenne. L’heure est celle de l’encaissement, pas celle de l’arrivée du patient.</p>
-                <div class="tableau-cadre">
+                <details class="note-calcul affluence-note">
+                    <summary>Nombre moyen de ventes encaissées par heure, pour un jour type de la période (@affluence.Ventes vente(s) au total). Comment lire ce tableau ?</summary>
+                    <p class="detail">Un jour sans aucune vente ne compte pas dans la moyenne. L’heure est celle de l’encaissement, pas celle de l’arrivée du patient. Pointe : heure la plus chargée du jour. Creux : heure la moins chargée entre la première et la dernière vente du jour (non indiqué si l’activité du jour couvre moins de trois heures).</p>
+                </details>
+                <div class="tableau-cadre" data-hauteur-min="140">
                 <table class="tableau affluence" style="min-width: 0">
                     <thead>
                         <tr>
@@ -306,7 +314,6 @@
                     </tbody>
                 </table>
                 </div>
-                <p class="detail">Pointe : heure la plus chargée du jour. Creux : heure la moins chargée entre la première et la dernière vente du jour (non indiqué si l’activité du jour couvre moins de trois heures).</p>
             }
         </section>
         }
@@ -317,13 +324,13 @@
            vendeur. Tableau borné par l'équipe. *@
         <section class="panneau" aria-labelledby="t-vendeurs">
             <h2 id="t-vendeurs">Ventes, remises, dons et annulations par vendeur</h2>
-            @if (vendeurs is null) { <Chargement /> }
+            @if (vendeurs is null) { @if (erreur is null) { <Chargement /> } }
             else if (vendeurs.Vendeurs.Count == 0) { <p class="vide">Aucune vente ni annulation sur cette période.</p> }
             else
             {
                 var t = vendeurs.Total;
                 <p class="detail">Chiffre d’affaires : ventes validées du vendeur, retours clients non déduits. « Ses ventes annulées » : ventes qu’il avait faites, annulées par lui ou par un autre. « Annulées par lui » : ventes qu’il a annulées pendant la période, de n’importe quel vendeur.</p>
-                <div class="tableau-cadre">
+                <div class="tableau-cadre" data-hauteur-min="140">
                 <table class="tableau" style="min-width: 980px">
                     <thead><tr><th scope="col">Vendeur</th><th scope="col">Ventes</th><th scope="col">Chiffre d’affaires</th><th scope="col">Remises</th><th scope="col">Dons</th>
                         <th scope="col">Patients bénéficiaires</th><th scope="col">Ses ventes annulées</th><th scope="col">Annulées par lui</th></tr></thead>
@@ -364,7 +371,7 @@
            sur un médicament. Tableaux bornés par l'équipe et par les postes. *@
         <section class="panneau" aria-labelledby="t-remises">
             <h2 id="t-remises">Remises et dons par caissier et par poste</h2>
-            @if (remisesDons is null) { <Chargement /> }
+            @if (remisesDons is null) { @if (erreur is null) { <Chargement /> } }
             else if (remisesDons.Total.Ventes == 0) { <p class="vide">Aucune vente sur cette période.</p> }
             else
             {
@@ -378,7 +385,7 @@
                             @if (lignes is null) { <p class="vide">Le détail par caissier est réservé au titulaire.</p> }
                             else
                             {
-                                <div class="tableau-cadre">
+                                <div class="tableau-cadre" data-hauteur-min="140">
                                 <table class="tableau" style="min-width: 0">
                                     <thead><tr><th scope="col">@entete</th><th scope="col">Ventes</th><th scope="col">Remises</th><th scope="col">Dons</th></tr></thead>
                                     <tbody>
@@ -408,7 +415,7 @@
            et la liste des motifs de mise en attente. *@
         <section class="panneau" aria-labelledby="t-durees">
             <h2 id="t-durees">Durées de service à la caisse</h2>
-            @if (durees is null) { <Chargement /> }
+            @if (durees is null) { @if (erreur is null) { <Chargement /> } }
             else if (durees.Total.Mesurees == 0 && durees.Total.VentesAttente == 0) { <p class="vide">Aucune durée mesurée sur cette période. Les durées sont notées pour les ventes encaissées depuis la mise à jour (script 220).</p> }
             else
             {
@@ -481,7 +488,7 @@
                 }
                 @if (beneficiaires is { VentesSansPatient: > 0 }) { <span class="detail">@beneficiaires.VentesSansPatient vente(s) avec remise ou don sans patient saisi : absentes de cette liste.</span> }
             </div>
-            <div class="tableau-cadre">
+            <div class="tableau-cadre" data-hauteur-min="140">
                 <table class="tableau" style="min-width: 980px">
                     <thead><tr><th scope="col">Patient</th><th scope="col">Dernière remise ou don</th><th scope="col">Remises</th><th scope="col">Dons</th>
                         <th scope="col">Achats de la période</th><th scope="col">Produits concernés</th>@if (beneficiaires is { NomsReserves: false }) { <th scope="col">Caissiers</th> }</tr></thead>
@@ -540,7 +547,7 @@
                     @if (FiltreCloturesActif) { <button type="button" class="btn" style="align-self: end" @onclick="ToutesLesCloturesAsync">Tout afficher</button> }
                 </div>
             </div>
-            <div class="tableau-cadre">
+            <div class="tableau-cadre" data-hauteur-min="140">
                 <table class="tableau" style="min-width: 0">
                     <thead>
                         <tr>
@@ -568,14 +575,14 @@
                                 <td>@c.Retours</td>
                             </tr>
                         }
-                        @if ((clotures?.Page.Total ?? 0) == 0)
+                        @if (clotures is { Page.Total: 0 })
                         {
                             <tr><td colspan="@(r.EcartsVisibles ? 8 : 6)" class="vide">@(FiltreCloturesActif ? "Aucune clôture pour ces filtres." : "Aucune clôture de caisse sur la période.")</td></tr>
                         }
                     </tbody>
                 </table>
             </div>
-            <Pagination Total="clotures?.Page.Total ?? 0" Numero="clotPage" Taille="clotTaille" Libelle="Pages des clôtures" OnChange="p => ChargerCloturesAsync(p.Numero, p.Taille)" />
+            <Pagination Total="clotures?.Page.Total ?? 0" Numero="clotPage" Taille="clotTaille" Libelle="Pages des clôtures" OnChange="p => PageCloturesAsync(p.Numero, p.Taille)" />
             @if (!r.EcartsVisibles)
             {
                 <p class="detail" style="margin: 0">L’attendu et l’écart sont réservés au droit « Voir les écarts de caisse ».</p>
@@ -589,7 +596,7 @@
             <section class="panneau" aria-labelledby="t-retours">
                 <h2 id="t-retours">Retours clients</h2>
                 <p class="detail" style="margin: 0 0 8px">Un retour diminue le chiffre du jour où il est enregistré. La recette du jour de la vente ne change pas : le retour y figure pour information.</p>
-                <div class="tableau-cadre">
+                <div class="tableau-cadre" data-hauteur-min="140">
                     <table class="tableau" style="min-width: 760px">
                         <thead><tr><th scope="col">Vente</th><th scope="col">Produits rendus</th><th scope="col">Retour</th><th scope="col">Montant</th><th scope="col">Effet sur le chiffre</th></tr></thead>
                         <tbody>
@@ -631,7 +638,7 @@
                     {
                         <div>
                             <h3 id="@id">@titre</h3>
-                            <div class="tableau-cadre">
+                            <div class="tableau-cadre" data-hauteur-min="140">
                                 <table class="tableau" style="min-width: 0" aria-labelledby="@id">
                                     <thead><tr><th scope="col">@(titre == "Par employé" ? "Employé" : "Produit")</th><th scope="col">Périmés</th><th scope="col">Casses</th><th scope="col">Dons</th>@if (valeur) { <th scope="col">Valeur HT</th> }</tr></thead>
                                     <tbody>
@@ -649,7 +656,7 @@
                 else
                 {
                 <h3 id="t-sorties-detail" class="visuellement-cache">Détail</h3>
-                <div class="tableau-cadre">
+                <div class="tableau-cadre" data-hauteur-min="140">
                     <table class="tableau" style="min-width: 760px" aria-labelledby="t-sorties-detail">
                         <thead><tr><th scope="col">Date</th><th scope="col">Produit</th><th scope="col">Motif</th><th scope="col">Boîtes</th>@if (valeur) { <th scope="col">Valeur HT</th> }<th scope="col">Employé et raison</th></tr></thead>
                         <tbody>
@@ -752,12 +759,58 @@
 
     private RubriqueRapport Courante => Rubriques.FirstOrDefault(x => x.Groupe is null && x.Id == rubrique)
         ?? (LibellesPertes.TryGetValue(rubrique, out var l) ? new RubriqueRapport(rubrique, l) : Rubriques[1]);
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
         // Changer de rubrique efface le message de la précédente (« Rapport rangé… », recette 2026-11-15)
         var avant = rubrique;
         ChoisirRubrique();
-        if (avant != rubrique) (erreur, message) = (null, null);
+        if (avant == rubrique) return;
+        (erreur, message) = (null, null);
+        // Pendant un changement de période, c'est ce chargement qui lit la rubrique affichée à son arrivée
+        if (rapport is null || periodeEnCours) return;
+        enCours = true;
+        try { erreur = await ChargerRubriqueAsync(); }
+        finally { if (!periodeEnCours) enCours = false; }   // un changement de période en cours garde la main
+    }
+
+    // Numéro du dernier chargement de période : la réponse d'un chargement plus ancien est ignorée (jamais les chiffres d'une période sous le
+    // libellé d'une autre). demandeAff et demandeBen : même règle pour les filtres de l'affluence et des patients bénéficiaires.
+    private int chargement, demandeAff, demandeBen;
+    private bool periodeEnCours;
+
+    /// <summary>
+    /// Chiffres de la rubrique affichée, lus à son ouverture et après un changement de période, jamais d'avance : la liste nominative des
+    /// patients bénéficiaires n'est transmise, et sa consultation inscrite au journal, que si la rubrique est réellement ouverte. Une rubrique
+    /// dont la lecture a échoué (chiffres absents) est relue à sa prochaine ouverture, avec son message.
+    /// </summary>
+    private async Task<string?> ChargerRubriqueAsync()
+    {
+        var n = chargement;
+        switch (rubrique)
+        {
+            case "affluence" when affluence is null: return await ChargerAffluenceAsync();
+            case "clotures" when clotures is null: return await ChargerCloturesAsync(1, clotTaille);
+            case "beneficiaires" when beneficiaires is null && Session.A("patients.historique"): return await ChargerBeneficiairesAsync(1, benTaille);
+            case "remises" when remisesDons is null:
+            {
+                var (d, e) = await Api.RemisesDonsAsync(periode, reference, du, au);
+                if (n == chargement) remisesDons = d;
+                return n == chargement ? e : null;
+            }
+            case "vendeurs" when vendeurs is null && Session.A("role.titulaire"):
+            {
+                var (d, e) = await Api.VendeursAsync(periode, reference, du, au);
+                if (n == chargement) vendeurs = d;
+                return n == chargement ? e : null;
+            }
+            case "durees" when durees is null:
+            {
+                var (d, e) = await Api.DureesServiceAsync(periode, reference, du, au);
+                if (n == chargement) durees = d;
+                return n == chargement ? e : null;
+            }
+            default: return null;
+        }
     }
     private void ChoisirRubrique() => rubrique = Rubrique is { } v && Rubriques.Any(x => x.Groupe is null && x.Id == v) ? v
         : rapport is null && Rubrique is "pertes" or "pertes-detail" or "tva" ? Rubrique : "synthese";
@@ -794,16 +847,23 @@
     private string affEmploye = "", affPoste = "";
     private async Task<string?> ChargerAffluenceAsync()
     {
+        var n = (chargement, ++demandeAff);
         var (a, e) = await Api.AffluenceAsync(periode, reference, du, au, long.TryParse(affEmploye, out var id) ? id : null, affPoste);
+        if (n != (chargement, demandeAff)) return null;   // réponse dépassée par une demande plus récente
+        affluence = a;   // échec : rien d'affiché sous le message, plutôt que la grille d'une autre demande
         if (a is null) return e;
-        affluence = a;
         // Caissier ou poste absent de la nouvelle période : le filtre retombe sur toute l'officine
         var (avantE, avantP) = (affEmploye, affPoste);
         if (affEmploye != "" && a.Caissiers.All(c => c.Id.ToString() != affEmploye)) affEmploye = "";
         if (affPoste != "" && !a.Postes.Contains(affPoste)) affPoste = "";
         return (avantE, avantP) != (affEmploye, affPoste) ? await ChargerAffluenceAsync() : null;
     }
-    private async Task FiltrerAffluenceAsync() { enCours = true; erreur = await ChargerAffluenceAsync(); enCours = false; }
+    private async Task FiltrerAffluenceAsync()
+    {
+        enCours = true;
+        try { erreur = await ChargerAffluenceAsync(); }
+        finally { if (!periodeEnCours) enCours = false; }   // un changement de période en cours garde la main
+    }
 
     // Remises et dons par caissier et par poste ; patients bénéficiaires paginés et filtrés par le serveur
     private RemisesDonsDto? remisesDons;
@@ -824,13 +884,26 @@
     private int benTaille = Pagination.TailleParDefaut;
     private async Task<string?> ChargerBeneficiairesAsync(int numero, int taille)
     {
+        var n = (chargement, ++demandeBen);
         var (b, e) = await Api.BeneficiairesRemisesAsync(periode, reference, du, au, benType, long.TryParse(benEmploye, out var id) ? id : null, numero, taille);
-        if (b is null) return e;
+        if (n != (chargement, demandeBen)) return null;   // réponse dépassée par une demande plus récente
+        if (b is null) { beneficiaires = null; return e; }   // échec : rien d'affiché sous le message, plutôt que la liste d'une autre demande
+        // Caissier sans remise ni don sur cette période (absent de la liste déroulante) : le filtre retombe sur tous les caissiers
+        if (benEmploye != "" && b.Caissiers.All(c => c.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) != benEmploye))
+        {
+            benEmploye = "";
+            return await ChargerBeneficiairesAsync(1, taille);
+        }
         if (b.Page.Lignes.Count == 0 && numero > 1) return await ChargerBeneficiairesAsync(1, taille);
         (beneficiaires, benTaille) = (b, b.Page.Taille);
         return null;
     }
-    private async Task PageBeneficiairesAsync(int numero, int taille) { enCours = true; erreur = await ChargerBeneficiairesAsync(numero, taille); enCours = false; }
+    private async Task PageBeneficiairesAsync(int numero, int taille)
+    {
+        enCours = true;
+        try { erreur = await ChargerBeneficiairesAsync(numero, taille); }
+        finally { if (!periodeEnCours) enCours = false; }   // un changement de période en cours garde la main
+    }
     private static string Categorie(PatientBeneficiaireDto b) => string.Join(" · ", new[]
     {
         b.Lien switch { null or "" => null, "assure" => "Assuré", "conjoint" => "Ayant droit (conjoint)", "enfant" => "Ayant droit (enfant)",
@@ -847,45 +920,37 @@
         // « ← Retour » : période, date et tableau par jour retrouvés tels qu'ils étaient
         Historique.Suivre("rapports", e =>
         {
-            e.Mettre("periode", periode); e.Mettre("reference", reference); e.Mettre("du", du); e.Mettre("au", au); e.Mettre("jours", tableauJours);
+            e.Mettre("periode", periode); e.Mettre("reference", reference); e.Mettre("du", du); e.Mettre("au", au); e.Mettre("jours", tableauJours); e.Mettre("annee", anneeDemandee);
         });
         if (Historique.Restaurer("rapports") is { } r)
-            (periode, reference, du, au, tableauJours) = (r.Texte("periode") ?? periode, r.Date("reference") ?? reference, r.Date("du") ?? du, r.Date("au") ?? au, r.Oui("jours"));
+            (periode, reference, du, au, tableauJours, anneeDemandee) = (r.Texte("periode") ?? periode, r.Date("reference") ?? reference, r.Date("du") ?? du, r.Date("au") ?? au, r.Oui("jours"), r.Oui("annee"));
         return ChargerAsync();
     }
 
     private async Task ChargerAsync()
     {
-        enCours = true;
+        var n = ++chargement;
+        (enCours, periodeEnCours) = (true, true);
         try
         {
             var (r, e) = await Api.RapportAsync(periode, reference, du, au);
+            if (n != chargement) return;   // une autre période a été demandée entre-temps : cette réponse est ignorée
             // Dates refusées (fin avant début, futur, plus d'un an) : le message s'affiche, le rapport précédent reste
-            if (r is not null)
-            {
-                rapport = r;
-                (pageRetours, pageSorties) = (1, 1);
-                ChoisirRubrique();   // pertes et dons : rubriques connues une fois le rapport chargé (droit)
-                if (r.Tva is { } t) (tvaPerime, tvaCasse, tvaDon) = (t.Perime, t.Casse, t.Don);
-                await ChargerCloturesAsync(1, clotTaille);
-                e ??= await ChargerAffluenceAsync();
-                var (rd, erd) = await Api.RemisesDonsAsync(periode, reference, du, au);
-                if (rd is not null) remisesDons = rd;
-                e ??= erd;
-                if (Session.A("role.titulaire"))
-                {
-                    var (vd, evd) = await Api.VendeursAsync(periode, reference, du, au);
-                    if (vd is not null) vendeurs = vd;
-                    e ??= evd;
-                }
-                var (ds, eds) = await Api.DureesServiceAsync(periode, reference, du, au);
-                if (ds is not null) durees = ds;
-                e ??= eds;
-                if (Session.A("patients.historique")) e ??= await ChargerBeneficiairesAsync(1, benTaille);
-            }
-            erreur = e;
+            if (r is null) { erreur = e; return; }
+            rapport = r;
+            (pageRetours, pageSorties) = (1, 1);
+            // Nouvelle période : les chiffres des rubriques repartent de zéro, ils ne restent jamais sous le libellé d'une autre période
+            (clotures, affluence, remisesDons, vendeurs, durees, beneficiaires) = (null, null, null, null, null, null);
+            ChoisirRubrique();   // pertes et dons : rubriques connues une fois le rapport chargé (droit)
+            if (r.Tva is { } t) (tvaPerime, tvaCasse, tvaDon) = (t.Perime, t.Casse, t.Don);
+            // Clôtures : toujours lues, leur nombre est affiché au menu ; les autres rubriques seulement quand elles sont ouvertes
+            e = await ChargerCloturesAsync(1, clotTaille);
+            if (n != chargement) return;
+            var er = await ChargerRubriqueAsync();
+            if (n != chargement) return;
+            erreur = e ?? er;
         }
-        finally { enCours = false; }
+        finally { if (n == chargement) (enCours, periodeEnCours) = (false, false); }
     }
 
     // ---- Clôtures de caisse de la période : paginées et filtrées par le serveur (employé, poste, avec un écart seulement) ----
@@ -895,15 +960,19 @@
     private int clotPage = 1, clotTaille = Pagination.TailleParDefaut;
     private bool FiltreCloturesActif => clotEmploye != "" || clotPoste != "" || clotEcart;
 
-    private async Task ChargerCloturesAsync(int numero, int taille)
+    private async Task<string?> ChargerCloturesAsync(int numero, int taille)
     {
+        var n = chargement;
         var (c, e) = await Api.CloturesRapportAsync(periode, reference, du, au, clotEmploye, clotPoste, clotEcart, numero, taille);
-        if (e is not null) { erreur ??= e; return; }
-        if (c!.Page.Lignes.Count == 0 && numero > 1) { await ChargerCloturesAsync(1, taille); return; }
+        if (n != chargement) return null;   // réponse d'une période quittée entre-temps
+        if (c is null) { clotures = null; return e; }   // échec : rien d'affiché sous le message, plutôt que les clôtures d'une autre demande
+        if (c.Page.Lignes.Count == 0 && numero > 1) return await ChargerCloturesAsync(1, taille);
         (clotures, clotPage, clotTaille) = (c, c.Page.Numero, c.Page.Taille);
+        return null;
     }
+    private async Task PageCloturesAsync(int numero, int taille) => erreur = await ChargerCloturesAsync(numero, taille);
 
-    private Task FiltrerCloturesAsync() => ChargerCloturesAsync(1, clotTaille);
+    private Task FiltrerCloturesAsync() => PageCloturesAsync(1, clotTaille);
     private Task ToutesLesCloturesAsync() { (clotEmploye, clotPoste, clotEcart) = ("", "", false); return FiltrerCloturesAsync(); }
 
     private bool tvaPerime, tvaCasse, tvaDon;
@@ -917,27 +986,25 @@
         message = "Réglage de la TVA à reverser enregistré : la marge après pertes et dons est recalculée.";
     }
 
-    private Task ChoisirAsync(string code) { (periode, message) = (code, null); return ChargerAsync(); }
+    private Task ChoisirAsync(string code) { (periode, message, anneeDemandee) = (code, null, false); return ChargerAsync(); }
 
     /// <summary>SHP en clair (docs/regles-metier.md « SHP » ; total des lignes des ventes validées, RapportsSql.SyntheseAsync).</summary>
     private const string InfobulleShp = "Supplément d’honoraire du pharmacien : montant par boîte selon la liste du médicament (liste I, liste II, stupéfiant ; 0 hors liste), "
         + "compris dans le prix de la boîte et jamais réduit par une remise ; total des boîtes des ventes validées de la période.";
 
-    private static readonly PeriodeRapide.Periode[] ChoixRapides = [PeriodeRapide.Periode.SeptJours, PeriodeRapide.Periode.TrenteJours];
-    private bool PeriodeRapideChoisie => AnneeChoisie
-        || PeriodeRapide.Reconnaitre(du, au, Aujourdhui) is PeriodeRapide.Periode.SeptJours or PeriodeRapide.Periode.TrenteJours;
     private static DateOnly DebutAnnee => new(Aujourdhui.Year, 1, 1);
-    private bool AnneeChoisie => periode == "dates" && (du, au) == (DebutAnnee, Aujourdhui);
-
-    /// <summary>« 7 jours » ou « 30 jours » : période « Dates choisies » avec les bornes communes à tous les écrans.</summary>
-    private Task ChoisirPeriodeRapideAsync((DateOnly Du, DateOnly Au) p)
+    // « Année » n'est marquée que si elle a été demandée : ses dates peuvent aussi venir d'une saisie à la main dans « Dates choisies ».
+    private bool anneeDemandee;
+    private bool AnneeChoisie => periode == "dates" && anneeDemandee && (du, au) == (DebutAnnee, Aujourdhui);
+    private Task ChoisirAnneeAsync()
     {
-        (periode, du, au, message) = ("dates", p.Du, p.Au, null);
+        (periode, du, au, message, anneeDemandee) = ("dates", DebutAnnee, Aujourdhui, null, true);
         return ChargerAsync();
     }
+
     private Task AujourdhuiAsync()
     {
-        (reference, message) = (Aujourdhui, null);
+        (reference, message, anneeDemandee) = (Aujourdhui, null, false);
         if (periode == "dates") (du, au) = (Aujourdhui, Aujourdhui);
         return ChargerAsync();
     }

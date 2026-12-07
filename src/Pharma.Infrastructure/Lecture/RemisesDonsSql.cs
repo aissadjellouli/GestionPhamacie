@@ -49,12 +49,15 @@ public sealed class RemisesDonsSql(NpgsqlDataSource db) : IRemisesDons
         return (int)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
-    // $1, $2 : période ; $3 : type (null, 'remise', 'don') ; $4 : caissier (null : tous)
+    // $1, $2 : période ; $3 : type (null, 'remise', 'don') ; $4 : caissier (null : tous).
+    // Caissier choisi : seules SES ventes sont lues. Le type demandé, les montants, les achats, la date et les catégories affichés sont donc
+    // ceux de ce caissier : jamais une remise ou un don accordé par un collègue ne lui est attribué.
     private const string Beneficiaires = $"""
         WITH b AS (
             SELECT COALESCE(v.pour_patient_id, v.patient_id) AS pid, v.id, v.utilisateur_id, v.date_vente, v.montant_total, v.montant_remise, v.montant_don
             FROM vente v
             WHERE v.statut = 'validee' AND {Periode} AND COALESCE(v.pour_patient_id, v.patient_id) IS NOT NULL
+              AND ($4::bigint IS NULL OR v.utilisateur_id = $4)
         ), g AS (
             SELECT b.pid, count(*)::int AS ventes, COALESCE(SUM(b.montant_total), 0) AS achats,
                    (count(*) FILTER (WHERE b.montant_remise > 0))::int AS ventes_remise, COALESCE(SUM(b.montant_remise), 0) AS remises,
@@ -64,7 +67,6 @@ public sealed class RemisesDonsSql(NpgsqlDataSource db) : IRemisesDons
             GROUP BY b.pid
             HAVING (CASE $3::text WHEN 'remise' THEN SUM(b.montant_remise) > 0 WHEN 'don' THEN SUM(b.montant_don) > 0
                                   ELSE SUM(b.montant_remise) > 0 OR SUM(b.montant_don) > 0 END)
-               AND ($4::bigint IS NULL OR bool_or(b.utilisateur_id = $4 AND (b.montant_remise > 0 OR b.montant_don > 0)))
         )
         """;
 

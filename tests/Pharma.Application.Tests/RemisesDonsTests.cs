@@ -95,6 +95,7 @@ public class RemisesDonsTests
         var (depot, journal) = (Depot(), new JournalEspion());
         depot.Patients.Add(Patient());
         depot.SansPatient = 6;
+        depot.Lignes.Add(new(4, "Zohra", "Caisse 2", 12, 0, 0, 0, 0));   // a vendu, mais sans remise ni don : jamais proposée dans le filtre
         var cas = new ListerBeneficiairesRemises(depot, new DroitsFactices(Permissions.RapportsVentes, Permissions.PatientsHistorique) { Titulaire = true }, journal);
 
         var r = await cas.ExecuterAsync(Mois, " DON ", 3, new DemandePage(), 7);
@@ -102,10 +103,14 @@ public class RemisesDonsTests
 
         Assert.Equal(new FiltreBeneficiaires(Mois.Du, Mois.Au, "don", 3), depot.Filtre);
         Assert.Equal("Amel, Samir", r.Page.Lignes[0].Caissiers);
-        Assert.Equal(["Amel", "Samir"], r.Caissiers.Select(c => c.Nom));   // seuls ceux qui ont accordé une remise ou un don
+        // Seuls ceux qui ont accordé une remise ou un don, une fois chacun même sur deux caisses (les nombres par caissier viennent de la
+        // base : RemisesDonsSqlTests)
+        Assert.Equal(["Amel", "Samir"], r.Caissiers.Select(c => c.Nom));
         Assert.Equal(6, r.VentesSansPatient);
-        Assert.Equal([ListerBeneficiairesRemises.ActionConsultation], journal.Actions);   // pas la page 2
-        Assert.Equal(["au", "du", "patients", "type"], journal.Details[0].Keys.Order());
+        // Chaque page lue est journalisée, avec son numéro : aucune partie de la liste ne se lit sans trace
+        Assert.Equal([ListerBeneficiairesRemises.ActionConsultation, ListerBeneficiairesRemises.ActionConsultation], journal.Actions);
+        Assert.Equal(["au", "du", "page", "patients", "type"], journal.Details[0].Keys.Order());
+        Assert.Equal([1, 2], journal.Details.Select(d => d["page"]));
     }
 
     [Fact]

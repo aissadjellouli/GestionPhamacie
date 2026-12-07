@@ -155,6 +155,34 @@ lignes : répartition médicaments · parapharmacie · prestations et retours cl
 (répartition) et « Retours clients » à part, affichées seulement quand elles ont une valeur. Mesuré 0 px en Jour, Semaine et Mois,
 1 366 × 768 et 1 536 × 890, clair et sombre. Écrans de la parapharmacie (Nomenclature › Produits à classer et Version et
 catégories, Stock › Produits avec la pastille Parapharmacie, Nouveau produit) : 0 px aux deux tailles, clair et sombre.
+**Rapports, campagne du 2026-12-07 à 1 366 × 768** (titulaire, période « Année », clair et sombre) : cinq rubriques faisaient défiler la
+page (Affluence 91 px, Clôtures de caisse 52 px, Patients bénéficiaires 52 px, Synthèse 29 px, Remises et dons 11 px). Corrections : cadres
+de tableau acceptant 140 px (`data-hauteur-min="140"` : Affluence, Remises et dons, Patients bénéficiaires, Clôtures de caisse) ; tuiles de
+la Synthèse resserrées en fenêtre basse (`.tuiles-synthese`, ≤ 800 px de haut : marges 10 × 16 px, écart 10 px, pied en 12 px). Aucune
+information retirée. Remesuré à 0 px, vertical et horizontal, à 1 366 × 768 et à 1 536 × 890, clair et sombre : Synthèse, Affluence, Par
+vendeur, Remises et dons, Durées de service, Clôtures de caisse, Patients bénéficiaires (avec et sans filtre caissier), Historique des
+achats et sa fenêtre d'ordonnance.
+**Bandeau du bas : place réservée (2026-12-07, décision du titulaire)** : le bandeau posé au-dessus de la barre d'état (« Synchronisation
+en attente », bascule vers le second serveur ; classe `.bandeau-bas`) ne couvre plus le bas de l'écran. `poste.js` réserve sa hauteur sous
+la page (marge basse du corps = barre d'état + bandeau), en tient compte dans la hauteur des cadres et de la Caisse, et pose
+`body.avec-bandeau-bas` : la marge basse de la page passe alors à 4 px (le bandeau sépare déjà la page de la barre d'état).
+**Rapports › Affluence (2026-12-07)** : titre et filtres Caissier et Poste sur une ligne (`.affluence-entete`, libellé à gauche de sa liste),
+note d'explication repliée (`details.note-calcul.affluence-note`, la phrase d'introduction et le total restent visibles), détail du jour
+sur une ligne, cases moins hautes en fenêtre basse. À 1 366 × 768 le cadre du tableau passe de 140 à 217 px (trois jours visibles au lieu
+d'un). Autres corrections de la même campagne : cadres à 140 px au moins pour Par vendeur, Retours clients et Détail des sorties ;
+« Produits les plus vendus » dans un `.cadre-defilant`.
+**Campagne du 2026-12-07 avec le bandeau affiché** (titulaire, clair et sombre) : les 12 rubriques des Rapports sur six périodes (Jour,
+Semaine, Mois, 7 jours, 30 jours, Année) : 0 px, vertical et horizontal, à 1 366 × 768 et à 1 536 × 890, note de l'Affluence dépliée
+comprise. 55 écrans du poste à l'arrivée (une rubrique par écran, formulaires fermés) : six défilaient à 1 366 × 768 avec le bandeau,
+corrigés le même jour : `/surveillance/risques` (cadres à 140 px au moins), `/pilotage-qarib` et le menu de gauche (hauteurs calculées
+sur la fenêtre : la hauteur du bandeau en est retirée, variable `--bandeau-bas` posée par `poste.js` ; le menu faisait défiler
+`/admin/synchronisation` de 5 px), `/admin/imprimantes` (les deux panneaux de « Tickets et afficheur » dans un
+`.cadre-defilant.cadre-empile`), `/admin/sauvegardes` (panneau des réglages dans un `.cadre-defilant.cadre-empile`), `/admin/offre`
+(`.offre-grille` en `.cadre-defilant.cadre-unique`). Aucune information retirée. **Remesuré : 0 px, vertical et horizontal, sur les
+55 écrans, à 1 366 × 768 et à 1 536 × 890, clair et sombre, avec le bandeau puis sans le bandeau** ; les 12 rubriques des Rapports sur
+six périodes aussi sans le bandeau, aux deux tailles. Méthode sans bandeau : le bandeau est écarté par le script de mesure (classe
+retirée, masqué), le serveur central n'étant pas joint sur le poste d'essai. Non mesuré : les autres rubriques de chaque écran hors
+Rapports, le bandeau de bascule (même classe, jamais affiché pendant les mesures), un bandeau sur deux lignes.
 **Caisse et contrôle › Règles, mesuré le 2026-11-21** après l'ajout du réglage « Facture et retour fournisseur laissés »
 (script 156) : 36 px de défilement à 1 366 × 768 ; intitulé et deux choix sur une ligne (libellés courts, détail dans la bulle),
 puis les deux choix du versement au coffre côte à côte de la même façon : 0 px à 1 366 × 768 et 1 536 × 890, clair et sombre,
@@ -215,6 +243,12 @@ Corrigés ce jour : Accueil (27 px), Administration › Contrôle interne (29 px
 ligne), Trésorerie › Chèques à remettre (4 632 px, liste en cadre défilant) et › Caisses à verser (10 px), Achats ›
 Réceptions › En attente (272 px : pastilles dès qu’il y a des livraisons comptées), Achats › À commander avec un produit
 choisi (33 px : produit, bouton et note sur une ligne).
+
+Trésorerie › Chèques à remettre (2026-12-07) : la liste de cases devient un tableau paginé et filtré (`.filtres-liste`, `.tableau-cadre` à hauteur minimale 140, `<Pagination>`) ; banque, n° de bordereau et bouton « Remettre » sur une seule ligne, rappel des chèques cochés hors de la page à droite du titre. Mesuré à 0 px à 1 366 × 768 et 1 536 × 890, clair et sombre.
+
+Lancement du poste (2026-12-07) : pendant « Connexion au serveur… », la barre du bas affiche le même texte sans voyant rouge ; « Serveur injoignable » ne s’affiche qu’après le délai ou « Ouvrir sans attendre ».
+
+Campagne des rubriques (2026-12-07) : toutes les rubriques des écrans du poste (70 à 76 selon les données) mesurées à 1 366 × 768 et 1 536 × 890, clair et sombre, avec et sans bandeau du bas. Sans bandeau : 0 px partout. Avec bandeau à 1 366 × 768, quatre rubriques dépassaient de 11 à 21 px ; corrigées : Trésorerie › Saisir un mouvement, Administration › Synchronisation › Réglages et Vitrine › Affiche (panneau placé dans un `.cadre-defilant.cadre-empile`, hauteur minimale 200 : le formulaire défile dans son cadre quand la place manque), Trésorerie › Caisses à verser (hauteur minimale du cadre ramenée de 240 à 140). Remesurées à 0 px aux deux tailles, avec et sans bandeau. Campagne complète rejouée ensuite : seul Bordereaux Chifa › Ventes à déposer dépassait à 1 366 × 768 (4 px sans bandeau, 32 px avec) ; hauteur minimale du tableau ramenée à 140, 0 px. Trésorerie › Saisir un mouvement : référence et bouton « Enregistrer » sur une ligne, le formulaire de dépense tient sans défiler à 1 366 × 768 avec bandeau.
 **Écran ajouté le 2026-12-06 (lot 5, statistiques Tracodex Qarib), conçu fixe** : `/pilotage-qarib` (barre de période, neuf tuiles cliquables, quatre blocs, tableau de comparaison de deux lignes, détail paginé à 10 lignes, seul à défiler). Mesuré le 2026-12-06 (titulaire puis compte non titulaire, clair et sombre, 1 536 × 890 et 1 366 × 768) : 0 px de défilement de page, ni vertical ni horizontal ; seul le tableau de détail défile (57 px cachés à 1 536 × 890, 200 px à 1 366 × 768).
 
 **Écran ajouté le 2026-12-06 (historique des achats d'un patient, script 219), conçu fixe** : `/patients/historique` (filtres de période et case « Avec la famille », tableau paginé à 10 lignes, seul à défiler ; l'ordonnance scannée s'ouvre dans une fenêtre au-dessus de l'écran, dans le cadre défilant de la visionneuse). **NON MESURÉ** : écran écrit sans être lancé ; à mesurer à 1 536 × 890 et 1 366 × 768, thèmes clair et sombre, fenêtre de l'ordonnance comprise, avant de le tenir pour vérifié.

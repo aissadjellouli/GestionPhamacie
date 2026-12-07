@@ -67,7 +67,8 @@
                                         @if (v.ProduitsMasques > 0) { <div class="detail">@v.ProduitsMasques produit(s) sous registre non affiché(s)</div> }
                                     </td>
                                     <td>
-                                        @if (v.Medecin is null && v.DatePrescription is null && v.NumeroOrdonnance is null) { <text>—</text> }
+                                        @if (v.ProduitsMasques > 0) { <span class="detail">Ordonnance sous registre non affichée</span> }
+                                        else if (v.Medecin is null && v.DatePrescription is null && v.NumeroOrdonnance is null) { <text>—</text> }
                                         else
                                         {
                                             @(v.Medecin ?? "Médecin non renseigné")
@@ -93,13 +94,13 @@
 
 @if (ordonnance is not null)
 {
-    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-ordonnance-historique" tabindex="-1" @onkeydown="ToucheOrdonnance">
-        <section class="panneau fenetre-contact fenetre-contact-large">
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-ordonnance-historique" tabindex="-1" @ref="fenetreOrdonnance" @onkeydown="ToucheOrdonnance">
+        <section class="panneau fenetre-contact fenetre-contact-large fenetre-ordonnance-vente">
             <div class="titre-fenetre">
                 <div><h2 id="t-ordonnance-historique">Ordonnance de la vente @ordonnance.Pseudonyme</h2></div>
                 <button type="button" class="btn" @onclick="() => ordonnance = null">Fermer</button>
             </div>
-            <QaribPhoto Ordonnance="ordonnance" Pharmacien="@Session.NomComplet" />
+            <QaribPhoto Ordonnance="ordonnance" Pharmacien="@Session.NomComplet" Marque="Vente" />
         </section>
     </div>
 }
@@ -114,7 +115,7 @@
     private int taille = Pagination.TailleParDefaut;
     private string? erreur;
     private long? charge;
-    /// <summary>Ordonnance ouverte : lue par la visionneuse des ordonnances (zoom, rotation, filigrane au n° de la vente), jamais gardée.</summary>
+    /// <summary>Ordonnance ouverte : lue par la visionneuse des ordonnances (zoom, rotation, filigrane « Vente · n° · employé »), jamais gardée.</summary>
     private OrdonnanceOuverteQaribDto? ordonnance;
 
     protected override void OnInitialized() =>
@@ -129,6 +130,8 @@
         if (Patient is not { } id || charge == id) return;
         charge = id;
         (historique, ordonnance) = (null, null);
+        // Autre patient sans quitter l'écran (recherche, fiche d'un proche) : filtres de départ, jamais ceux du patient précédent
+        (du, au, famille, erreur) = (null, null, false, null);
         var numero = 1;
         if (Historique.Restaurer("patients/historique") is { } h)
         {
@@ -141,24 +144,41 @@
     private async Task ChargerAsync(int numero, int t)
     {
         if (Patient is not { } id) return;
+        var n = ++demande;
         enCours = true;
         taille = t;
         var (h, e) = await Api.HistoriquePatientAsync(id, famille, du, au, numero, t);
+        if (n != demande) return;   // réponse dépassée (autre patient, autre filtre, autre page) : jamais affichée à la place de la dernière
         // Refus (période invalide, droit retiré) : la dernière liste lue reste affichée sous le message
         (historique, erreur) = (h ?? historique, e);
         enCours = false;
     }
 
+    // Numéro de la dernière demande (liste ou ordonnance) : une réponse plus ancienne est ignorée
+    private int demande;
+    // Fenêtre de l'ordonnance : le focus y va à l'ouverture, pour que la touche Échap y arrive (et pas Entrée sur le bouton resté derrière)
+    private ElementReference fenetreOrdonnance;
+    private bool donnerFocus;
+
+    protected override async Task OnAfterRenderAsync(bool premierAffichage)
+    {
+        if (!donnerFocus || ordonnance is null) return;
+        donnerFocus = false;
+        await fenetreOrdonnance.FocusAsync();
+    }
+
     private async Task OuvrirOrdonnanceAsync(VenteHistoriqueDto v)
     {
         if (Patient is not { } id) return;
+        var n = ++demande;
         enCours = true;
         var (o, e) = await Api.OrdonnanceHistoriqueAsync(id, v.VenteId);
+        if (n != demande) return;   // patient, filtre ou page changés entre-temps : l'image n'est pas ouverte sur une autre liste
         enCours = false;
         erreur = e;
         if (o is not null)
-            ordonnance = new OrdonnanceOuverteQaribDto(v.VenteId.ToString(System.Globalization.CultureInfo.InvariantCulture), v.Numero, "",
-                [new PageOrdonnanceQaribDto(o.TypeMime, o.Donnees)]);
+            (donnerFocus, ordonnance) = (true, new OrdonnanceOuverteQaribDto(v.VenteId.ToString(System.Globalization.CultureInfo.InvariantCulture), v.Numero, "",
+                [new PageOrdonnanceQaribDto(o.TypeMime, o.Donnees)]));
     }
 
     private void ToucheOrdonnance(KeyboardEventArgs e) { if (e.Key == "Escape") ordonnance = null; }

@@ -260,6 +260,9 @@ public sealed class HorlogePoste
 
     public long Decalage => Interlocked.Read(ref decalage);
 
+    /// <summary>Heure du serveur (UTC) vue du poste : heure du PC corrigée du décalage connu. Écart résiduel possible : 5 secondes.</summary>
+    public DateTime Maintenant => DateTime.UtcNow.AddSeconds(Interlocked.Read(ref decalage));
+
     /// <summary>Heure du serveur connue : le décalage est corrigé s'il dépasse 5 secondes (l'en-tête Date est à la seconde près).</summary>
     public void Corriger(long serveurUnix)
     {

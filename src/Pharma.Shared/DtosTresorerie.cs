@@ -21,7 +21,13 @@ public sealed record BordereauEnvoyeDto(long Id, long OrganismeId, string Organi
 
 /// <summary>Part d'un versement d'organisme imputée à un bordereau (script 110).</summary>
 public sealed record ImputationBordereauDto(long BordereauId, decimal Montant);
-public sealed record AVerserDto(IReadOnlyList<ChequeARemettreDto> Cheques, IReadOnlyList<CaisseAVerserDto> Caisses, IReadOnlyList<BordereauEnvoyeDto> Bordereaux);
+public sealed record AVerserDto(int ChequesEnAttente, IReadOnlyList<CaisseAVerserDto> Caisses, IReadOnlyList<BordereauEnvoyeDto> Bordereaux);
+/// <summary>GET /tresorerie/cheques-a-remettre : une page de chèques à remettre ; Montant : somme de tout le filtre (toutes les pages).</summary>
+public sealed record ChequesARemettrePageDto(PageDto<ChequeARemettreDto> Page, decimal Montant);
+/// <summary>POST /tresorerie/cheques-a-remettre/selection : chèques cochés au poste, à relire en base.</summary>
+public sealed record SelectionChequesRequete(IReadOnlyList<long> Paiements);
+/// <summary>Chèque coché encore à remettre, avec son montant relu en base.</summary>
+public sealed record ChequeChoisiDto(long PaiementId, decimal Montant);
 
 /// <summary>
 /// Nature : depense, encaissement ou versement_organisme. Bordereaux : parts du versement imputées aux bordereaux Chifa / MDN (script 110) ;

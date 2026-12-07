@@ -101,7 +101,9 @@ public class CaisseMaquetteATests
     {
         var js = Lire("Pharma.Desktop", "wwwroot", "js", "poste.js");
         Assert.Contains("const caisse = document.querySelector(\".caisse-a\");", js);
-        Assert.Contains("const bas = (page ? parseFloat(getComputedStyle(page).paddingBottom) || 0 : 0) + BARRE_ETAT;", js);
+        Assert.Contains("const bas = (page ? parseFloat(getComputedStyle(page).paddingBottom) || 0 : 0) + BAS;", js);
+        // BAS : barre d'état, plus le bandeau du bas quand il est affiché (sa place est réservée, il ne couvre plus l'écran)
+        Assert.Contains("const BAS = BARRE_ETAT + (bandeauBas ? Math.ceil(bandeauBas.offsetHeight) : 0);", js);
         var css = Css();
         Assert.Contains(".caisse-a > .caisse-corps { flex: 1 1 auto; min-height: 0;", css);
         Assert.Contains("overflow-x: hidden; overflow-y: auto; gap: 7px;", css);   // colonne Paiement : jamais de défilement horizontal

@@ -322,6 +322,11 @@ public class CasQaribTests
             Actions.Add(action);
             return Task.CompletedTask;
         }
+        public Task EcrireSansUtilisateurAsync(string action, string? table, long? id, IReadOnlyDictionary<string, object?> details, CancellationToken ct = default)
+        {
+            Actions.Add(action);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class AlertesRefusInterrompu : Notifications.IAlertesTitulaire
@@ -662,6 +667,88 @@ public class CasQaribTests
         Assert.Equal(RegleQarib.EtatEffacee, l.Etat);
         Assert.Equal(["D-001", "D-inconnu"], m.Central.AccusesEffacement);   // dossier inconnu ici : accusé quand même (rien à effacer, ordre à solder)
         Assert.Contains(SortesSignal.QaribFile, m.Signaux.Envoyes);
+    }
+
+    // ---- Script 221 : refus resté en cours (API arrêtée après l'accord du central), enregistré par la relève à l'ordre d'effacement ----
+
+    private sealed class RefusRetenus : IRefusReceptionQaribDepot
+    {
+        public Dictionary<string, RefusConfirmeQarib> Retenus { get; } = [];
+        public List<(string Dossier, JournalDansTransaction Journal)> Confirmes { get; } = [];
+        public bool Panne { get; set; }
+        public Task<RefusConfirmeQarib?> ConfirmerRetenuAsync(string dossierId, Func<string, string?, JournalDansTransaction> journal, CancellationToken ct = default)
+        {
+            if (Panne) throw new InvalidOperationException("base indisponible");
+            if (!Retenus.Remove(dossierId, out var r)) return Task.FromResult<RefusConfirmeQarib?>(null);
+            Confirmes.Add((dossierId, journal("surcharge", "POSTE1")));
+            return Task.FromResult<RefusConfirmeQarib?>(r);
+        }
+        public Task<(string Employe, int Jour, int Semaine, bool Effacee)> EnregistrerAsync(string dossierId, long u, string? poste, string motif, string? commentaire, JournalDansTransaction journal, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<bool> RetenirPourRefusAsync(string dossierId, long u, string motif, string? commentaire, string? poste, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task RendreApresRefusAsync(string dossierId, long u, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<(string Employe, int Jour, int Semaine)> CompterAsync(long u, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<SuiviRefusQarib>> SuiviAsync(CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<Page<RefusReceptionQarib>> ListerAsync(DemandePage page, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    private sealed class AlertesSeuilRefus : Notifications.IAlertesTitulaire
+    {
+        public List<(string Employe, int Refus, int Seuil, string Periode)> Refus { get; } = [];
+        public Task RefusQaribAsync(string employe, int refus, int seuil, string periode, CancellationToken ct = default)
+        {
+            Refus.Add((employe, refus, seuil, periode));
+            return Task.CompletedTask;
+        }
+        public Task EcartCaisseAsync(string e, string p, decimal ec, decimal s, CancellationToken ct = default, bool r = false) => throw new NotSupportedException();
+        public Task LotBloqueAsync(string p, string n, int s, int v, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SauvegardeEnEchecAsync(bool d, string x, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task EcartsInventaireAsync(string r, int l, int b, decimal v, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task AnnulationsAsync(string p, int a, int s, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task LotDelaisseAsync(string m, bool u, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SurveillanceAsync(string m, bool u, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    private static ReleverQarib ReleveAvecRefus(Monde m, RefusRetenus refus, AlertesSeuilRefus alertes, JournalEspion journal)
+    {
+        var sessions = RefusReceptionQaribTests.Proxy.Creer<ISessionsCaisse>((x, _) => x.Name == nameof(ISessionsCaisse.ParametresAsync)
+            ? Task.FromResult(new ParametresCaisse(false, 0, 0, 0) { SeuilRefusQaribJour = 2, SeuilRefusQaribSemaine = 5 })
+            : throw new NotSupportedException(x.Name));
+        return new ReleverQarib(m.Depot, m.Magasin, m.Sync, m.Certificat, m.Central, m.Horloge, m.Signaux, journal, refus, sessions, alertes);
+    }
+
+    [Fact]
+    public async Task Un_ordre_d_effacement_sur_une_ordonnance_retenue_pour_refus_enregistre_le_refus_et_alerte_au_seuil()
+    {
+        var m = new Monde();
+        var (refus, alertes, journal) = (new RefusRetenus(), new AlertesSeuilRefus(), new JournalEspion());
+        // Troisième refus du jour de l'employé (seuil 2) : l'alerte part comme pour un refus enregistré tout de suite
+        refus.Retenus["D-001"] = new RefusConfirmeQarib(Titulaire, "Titulaire Essai", 3, 3);
+        m.Central.Ordres.AddRange(["D-001", "D-002"]);
+        var r = await ReleveAvecRefus(m, refus, alertes, journal).ExecuterAsync();
+        Assert.Equal(2, r.Effacees);
+        var c = Assert.Single(refus.Confirmes);
+        Assert.Equal("D-001", c.Dossier);
+        // Même action de journal que le refus direct, marquée « relève », avec la raison et le poste gardés
+        Assert.Equal(DeclinerDemandeQarib.Action, c.Journal.Action);
+        Assert.Equal(("surcharge", "POSTE1", "releve"), (c.Journal.Details["motif"], c.Journal.Details["poste"], c.Journal.Details["enregistre_par"]));
+        Assert.Equal(("Titulaire Essai", 3, 2, "aujourd’hui"), Assert.Single(alertes.Refus));
+        // L'ordre est soldé pour les deux dossiers, retenu pour refus ou non
+        Assert.Equal(["D-001", "D-002"], m.Central.AccusesEffacement);
+    }
+
+    [Fact]
+    public async Task Refus_retenu_impossible_a_enregistrer_la_photo_est_quand_meme_effacee_et_l_echec_journalise()
+    {
+        var m = new Monde();
+        await m.RecevoirEtPrendreAsync();
+        var (refus, alertes, journal) = (new RefusRetenus { Panne = true }, new AlertesSeuilRefus(), new JournalEspion());
+        m.Central.Ordres.Add("D-001");
+        var r = await ReleveAvecRefus(m, refus, alertes, journal).ExecuterAsync();
+        Assert.Equal(1, r.Effacees);
+        Assert.Null(m.Depot.Lignes["D-001"].Enveloppe);
+        Assert.Contains(DeclinerDemandeQarib.ActionNonEnregistre, journal.Actions);
+        Assert.Equal(["D-001"], m.Central.AccusesEffacement);
+        Assert.Empty(alertes.Refus);
     }
 
     [Fact]

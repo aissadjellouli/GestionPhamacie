@@ -48,7 +48,7 @@
                 }
                 @* 1366 × 768 (2026-11-18) : titre du panneau pour les lecteurs d'écran seulement (le titre de la page et la période le
                    disent déjà), cellules resserrées (11 colonnes sans défilement horizontal), cadre de 200 px au moins : écran à 0 px *@
-                <div class="tableau-cadre" data-hauteur-min="200">
+                <div class="tableau-cadre" data-hauteur-min="140">
                     <table class="tableau tableau-serre" style="min-width: 0">
                         <thead><tr><th scope="col">Employé</th><th scope="col">Jours présent</th><th scope="col">Jours avec perte</th><th scope="col">Perte moyenne présent / absent</th><th scope="col">Manque à ses clôtures</th><th scope="col">Anomalies</th><th scope="col">Annulations · retours</th><th scope="col">Remises</th><th scope="col">Crédits accordés</th><th scope="col">Codes demandés · donnés</th><th scope="col">Casses · dons · ajustées</th></tr></thead>
                         <tbody>
@@ -88,7 +88,7 @@
                     <p class="sous-titre">Journées d’activité de la période, de la plus récente à la plus ancienne. Total des pertes : @Libelles.Dinars(t.Jours.Sum(j => j.Manque + j.PerteStock), 2).</p>
                 </div>
                 @* 1366 × 768 (2026-11-18) : titre pour les lecteurs d'écran seulement (le titre de la page le dit), cadre de 200 px au moins *@
-                <div class="tableau-cadre" data-hauteur-min="200">
+                <div class="tableau-cadre" data-hauteur-min="140">
                     <table class="tableau">
                         <thead><tr><th scope="col">Jour</th><th scope="col">Perte</th><th scope="col">Écart de caisse</th><th scope="col">Boîtes manquantes ajustées</th><th scope="col">Boîtes fantômes</th><th scope="col">Anomalies</th><th scope="col">Présents</th><th scope="col">Postes</th></tr></thead>
                         <tbody>

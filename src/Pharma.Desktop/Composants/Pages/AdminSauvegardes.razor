@@ -32,6 +32,8 @@
                     <button type="button" class="btn btn-contour" @onclick="ChoisirDisqueAsync">Choisir le disque</button>
                 </div>
             }
+            @* Panneau dans un cadre défilant (2026-12-07) : avec l'avertissement du disque et le bandeau du bas, la page défilait à 1 366 × 768 *@
+            <div class="cadre-defilant cadre-empile" data-hauteur-min="200">
             <section class="panneau" aria-labelledby="t-reg">
                 <h2 id="t-reg">Réglages</h2>
                 <div class="achats-ligne">
@@ -63,6 +65,7 @@
                         @if (dossierGed is { } dg) { <text>Copie de la base dans la GED du serveur : @dg\Sauvegardes.</text> }</p>
                 </details>
             </section>
+            </div>
             }
         }
 

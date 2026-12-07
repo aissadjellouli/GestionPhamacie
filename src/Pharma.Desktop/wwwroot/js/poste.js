@@ -491,13 +491,24 @@ window.pharma.tableaux = (function () {
   function ajusterCadres() {
     const zoom = parseFloat(document.documentElement.style.zoom) || 1;
     const fenetre = window.innerHeight / zoom;
+    // Bandeau posé au-dessus de la barre d'état (synchronisation en attente, bascule ; 2026-12-07) : sa hauteur est réservée sous la
+    // page, comme celle de la barre d'état ; il ne couvre plus le bas de l'écran
+    const bandeauBas = document.querySelector(".bandeau-bas");
+    const BAS = BARRE_ETAT + (bandeauBas ? Math.ceil(bandeauBas.offsetHeight) : 0);
+    const reserve = bandeauBas ? BAS + "px" : "";
+    if (document.body.style.paddingBottom !== reserve) document.body.style.paddingBottom = reserve;
+    const hauteurBandeau = bandeauBas ? (BAS - BARRE_ETAT) + "px" : "";
+    if (document.documentElement.style.getPropertyValue("--bandeau-bas") !== hauteurBandeau) {
+      if (bandeauBas) document.documentElement.style.setProperty("--bandeau-bas", hauteurBandeau); else document.documentElement.style.removeProperty("--bandeau-bas");
+    }
+    if (document.body.classList.contains("avec-bandeau-bas") !== !!bandeauBas) document.body.classList.toggle("avec-bandeau-bas", !!bandeauBas);
     // Caisse, maquette A (2026-12-01) : l'ensemble (ligne patient, panier, paiement, ligne d'informations) prend toute la hauteur
     // sous l'en-tête, au-dessus de la barre d'état ; seul le panier défile, dans son cadre (règle de hauteur en CSS, flex)
     const caisse = document.querySelector(".caisse-a");
     if (caisse) {
       const page = caisse.closest(".page");
       // sous la page : sa marge basse, puis la place de la barre d'état réservée dans le corps du document
-      const bas = (page ? parseFloat(getComputedStyle(page).paddingBottom) || 0 : 0) + BARRE_ETAT;
+      const bas = (page ? parseFloat(getComputedStyle(page).paddingBottom) || 0 : 0) + BAS;
       const h = Math.max(380, Math.floor(fenetre - hautDansPage(caisse) - bas));
       if (caisse.style.height !== h + "px") caisse.style.height = h + "px";
     }
@@ -507,7 +518,7 @@ window.pharma.tableaux = (function () {
     });
     document.querySelectorAll(".tableau-cadre, .cadre-defilant").forEach(function (c) {
       if (c.closest(".voile, .suggestions") || interieur(c)) return;   // fenêtres au-dessus de l'écran : leur propre défilement
-      const h = Math.max(minimum(c), Math.floor(fenetre - hautDansPage(c) - dessous(c) - BARRE_ETAT - MARGE));
+      const h = Math.max(minimum(c), Math.floor(fenetre - hautDansPage(c) - dessous(c) - BAS - MARGE));
       poser(c, h);
     });
     // Correction : tant qu'il reste un débordement de l'écran (marges, notes, ligne de filtres ajoutée…), le plus grand cadre le reprend
@@ -536,7 +547,7 @@ window.pharma.tableaux = (function () {
     }
     // Panier de la caisse : il descend jusqu'au-dessus de la barre d'état (écran fixe, rien d'autre ne défile)
     const prioritaire = document.querySelector('.cadre-prioritaire');
-    const barre = document.querySelector('.barre-etat');
+    const barre = bandeauBas || document.querySelector('.barre-etat');
     const colonne = prioritaire && prioritaire.closest('.colonnes');
     if (prioritaire && barre && colonne && !prioritaire.closest('.voile')) {
       const libre = Math.floor((barre.getBoundingClientRect().top - colonne.getBoundingClientRect().bottom) / zoom) - MARGE;

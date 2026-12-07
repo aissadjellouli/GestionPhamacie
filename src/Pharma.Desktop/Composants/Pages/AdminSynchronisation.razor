@@ -115,6 +115,8 @@
 
         @if (t is not null && rubrique == "reglages")
         {
+            @* Écran fixe (2026-12-07, campagne des rubriques) : le panneau défile dans son cadre quand la place manque (bandeau du bas à 1 366 × 768) *@
+            <div class="cadre-defilant cadre-empile" data-hauteur-min="200">
             <section class="panneau" aria-labelledby="s-reglages">
                 <h2 id="s-reglages">Réglages</h2>
                 <div class="achats-ligne">
@@ -149,6 +151,7 @@
                     Lecture seule : le réglage se fait au serveur central et descend par la synchronisation ; une donnée non envoyée ne quitte jamais l’officine.
                 </p>
             </section>
+            </div>
         }
 
         @if (t is { Supervision: { } sv } && rubrique == "supervision")

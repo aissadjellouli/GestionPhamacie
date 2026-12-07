@@ -30,10 +30,25 @@ public sealed class ReleveQaribTache(IServiceProvider services, IConfiguration c
             {
                 using var scope = services.CreateScope();
                 var maintenant = scope.ServiceProvider.GetRequiredService<IHorloge>().MaintenantUtc;
-                // Filet des refus interrompus : à chaque passage, avant la relève (qui peut s'arrêter si le central ne répond pas)
-                var liberees = await scope.ServiceProvider.GetRequiredService<LibererRefusInterrompusQarib>().ExecuterAsync(stoppingToken);
-                if (liberees > 0) logger.LogWarning("Qarib : {Nombre} refus interrompu(s), ordonnance(s) remise(s) à juger", liberees);
-                var r = await scope.ServiceProvider.GetRequiredService<ReleverQarib>().ExecuterAsync(stoppingToken);
+                // Relève d'abord (script 221) : un ordre d'effacement du central confirme un refus resté en cours AVANT que le filet ne libère
+                // l'ordonnance (et ne vide la raison gardée), même après un arrêt de l'API de plus de 10 minutes.
+                ResultatReleveQarib? r = null;
+                Exception? echecReleve = null;
+                try { r = await scope.ServiceProvider.GetRequiredService<ReleverQarib>().ExecuterAsync(stoppingToken); }
+                catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested) { echecReleve = ex; }
+                // Filet des refus interrompus : à chaque passage, que la relève ait abouti ou non (central muet, erreur).
+                // Isolé : son échec ne fait sauter ni le stock mis de côté, ni l'entretien.
+                try
+                {
+                    var liberees = await scope.ServiceProvider.GetRequiredService<LibererRefusInterrompusQarib>().ExecuterAsync(stoppingToken);
+                    if (liberees > 0) logger.LogWarning("Qarib : {Nombre} refus interrompu(s), ordonnance(s) remise(s) à juger", liberees);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+                {
+                    logger.LogWarning(ex, "Qarib : filet des refus interrompus impossible, nouvel essai au prochain passage");
+                }
+                if (echecReleve is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(echecReleve);
+                if (r is null) throw new InvalidOperationException("Relève Qarib sans résultat.");
                 if (r.Recues > 0 || r.Refusees > 0) logger.LogInformation("Qarib : relève, {Recues} demande(s) reçue(s), {Refusees} refusée(s)", r.Recues, r.Refusees);
                 if (r.Arret != dernierArret && r.Arret is not (null or ResultatReleveQarib.Inactif))
                     logger.LogWarning("Qarib : relève interrompue ({Motif}), nouvel essai plus tard", r.Arret);

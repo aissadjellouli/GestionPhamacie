@@ -112,6 +112,8 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
 
         // Script 220 : durées de service (début donné par le poste, borné ici ; attente et motif de la vente en attente reprise).
         // Reste dans l'officine. Début dans le futur (horloge du poste) ou vieux de plus de 7 jours : ignoré.
+        // Écriture statistique, isolée par un point de sauvegarde : elle ne fait jamais échouer une vente (table absente tant que le script
+        // 220 n'est pas passé, valeur refusée par une contrainte). La durée est alors perdue, avec un avertissement.
         if (a.DebutLe is not null || attente is not null)
         {
             await using var duree = new NpgsqlCommand("""
@@ -125,7 +127,17 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
             duree.Parameters.AddWithValue(attente?.Mises ?? 0);
             duree.Parameters.Add(Valeur(attente?.Code, NpgsqlDbType.Text));
             duree.Parameters.Add(Valeur(string.IsNullOrWhiteSpace(attente?.Texte) ? null : attente?.Texte, NpgsqlDbType.Text));
-            await duree.ExecuteNonQueryAsync(ct);
+            await tx.SaveAsync("vente_duree", ct);
+            try
+            {
+                await duree.ExecuteNonQueryAsync(ct);
+                await tx.ReleaseAsync("vente_duree", ct);
+            }
+            catch (PostgresException e)
+            {
+                await tx.RollbackAsync("vente_duree", ct);
+                log?.LogWarning(e, "Durée de service non enregistrée pour la vente {VenteId} (erreur {CodeSql}) : la vente est gardée", venteId, e.SqlState);
+            }
         }
 
         // Retrait d'une réservation Tracodex Qarib (lot E3) : la file de rattrapage est écrite AVEC la vente, dans la même transaction (jamais une vente sans sa ligne,

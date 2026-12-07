@@ -19,6 +19,16 @@ public class AttenteServeurTests
     }
 
     [Fact]
+    public void Pendant_l_attente_un_serveur_muet_n_est_pas_annonce_injoignable()
+    {
+        Assert.Null(AttenteServeur.EtatAffiche(joignable: false, demarragePret: false));    // « Connexion au serveur… », pas de rouge
+        Assert.False(AttenteServeur.EtatAffiche(joignable: false, demarragePret: true));    // délai passé ou « Ouvrir sans attendre »
+        Assert.True(AttenteServeur.EtatAffiche(joignable: true, demarragePret: false));
+        Assert.True(AttenteServeur.EtatAffiche(joignable: true, demarragePret: true));
+        Assert.Equal(TimeSpan.FromMinutes(3), AttenteServeur.DelaiParDefaut);
+    }
+
+    [Fact]
     public async Task Abandonne_apres_le_delai_sans_reponse()
     {
         var ecoules = new List<TimeSpan>();
@@ -39,7 +49,7 @@ public class AttenteServeurTests
     }
 
     [Theory]
-    [InlineData(null, 90)]
+    [InlineData(null, 180)]
     [InlineData(5, 10)]
     [InlineData(120, 120)]
     [InlineData(5000, 600)]

@@ -52,15 +52,22 @@ public class RapportsAffluenceTests
         Assert.True(File.Exists(Path.Combine(racine, "migration", "officine", "retour", "220_durees_vente_attente_retour.sql")));
 
         var caisse = Lire("Pharma.Desktop", "Composants", "Pages", "Caisse.razor");
-        Assert.Contains("if (lignes.Count == 0) debutVente = null; else debutVente ??= DateTime.UtcNow;", caisse);
+        // Début à l'heure du serveur vue du poste (la fin est notée par le serveur) ; panier repris sans début : inconnu, jamais l'heure de la reprise
+        Assert.Contains("if (lignes.Count == 0) (debutVente, debutInconnu) = (null, false); else if (!debutInconnu) debutVente ??= HorlogeServeur.Maintenant;", caisse);
+        Assert.Contains("@inject HorlogePoste HorlogeServeur", caisse);
+        Assert.DoesNotContain("debutVente ??= DateTime.UtcNow", caisse);
         Assert.Contains("DebutVente: debutVente,   // script 220", caisse);   // envoyé à l'encaissement
         Assert.Contains("DebutVente: debutVente);", caisse);                                        // gardé par la mise en attente
-        Assert.Contains("debutVente = p.DebutVente ?? debutVente;", caisse);                        // rendu à la reprise
+        Assert.Contains("(debutVente, debutInconnu) = (p.DebutVente, p.DebutVente is null && lignes.Count > 0);", caisse);   // rendu à la reprise
 
         var attente = Lire("Pharma.Infrastructure", "Caisse", "VentesEnAttenteSql.cs");
         Assert.Contains("attente_depuis = now(), mises_en_attente = mises_en_attente + 1", attente);   // remise en attente
         Assert.Contains("attente_depuis = NULL", attente);                                             // reprise : attente close et cumulée
-        Assert.Contains("INSERT INTO vente_duree", Lire("Pharma.Infrastructure", "Caisse", "VentesEcritureSql.cs"));
+        var ecriture = Lire("Pharma.Infrastructure", "Caisse", "VentesEcritureSql.cs");
+        Assert.Contains("INSERT INTO vente_duree", ecriture);
+        // Écriture statistique isolée : elle ne fait jamais échouer la vente (script 220 pas encore passé, contrainte)
+        Assert.Contains("await tx.SaveAsync(@vente_duree@, ct);".Replace('@', '"'), ecriture);
+        Assert.Contains("await tx.RollbackAsync(@vente_duree@, ct);".Replace('@', '"'), ecriture);
 
         var api = Lire("Pharma.Api", "Endpoints", "RapportsEndpoints.cs");
         var corps = api[api.IndexOf("@/durees@".Replace('@', '"'), StringComparison.Ordinal)..];
@@ -81,6 +88,38 @@ public class RapportsAffluenceTests
         Assert.Contains("@if (v.Beneficiaires > 0 && Session.A(#patients.historique#))".Replace('#', '"'), ecran);
         // Auteur d'une annulation : lu au journal des actions
         Assert.Contains("j.action = 'vente_annulee' AND j.table_cible = 'vente'", Lire("Pharma.Infrastructure", "Lecture", "VentesParVendeurSql.cs"));
+    }
+
+    [Fact]
+    public void Les_rubriques_sont_lues_a_leur_ouverture_et_une_reponse_depassee_est_ignoree()
+    {
+        var ecran = Lire("Pharma.Desktop", "Composants", "Pages", "Rapports.razor");
+        // Changement de période : rapport et clôtures (nombre affiché au menu), puis la seule rubrique affichée. La liste nominative des
+        // patients bénéficiaires n'est donc ni transmise ni inscrite au journal tant que sa rubrique n'est pas ouverte.
+        var debut = ecran.IndexOf("private async Task ChargerAsync()", StringComparison.Ordinal);
+        var periode = ecran[debut..ecran.IndexOf("// ---- Clôtures de caisse", debut, StringComparison.Ordinal)];
+        foreach (var appel in new[] { "ChargerBeneficiairesAsync", "ChargerAffluenceAsync", "Api.RemisesDonsAsync", "Api.VendeursAsync", "Api.DureesServiceAsync" })
+            Assert.DoesNotContain(appel, periode);
+        Assert.Contains("var er = await ChargerRubriqueAsync();", periode);
+        // Les chiffres d'une autre période ne restent jamais sous le nouveau libellé, et une réponse plus ancienne est ignorée
+        Assert.Contains("(clotures, affluence, remisesDons, vendeurs, durees, beneficiaires) = (null, null, null, null, null, null);", periode);
+        Assert.Contains("var n = ++chargement;", periode);
+        Assert.Contains("if (n != chargement) return;", periode);
+        Assert.Contains("case @beneficiaires@ when beneficiaires is null && Session.A(@patients.historique@): return await ChargerBeneficiairesAsync(1, benTaille);".Replace('@', '"'), ecran);
+        Assert.Contains("erreur = await ChargerRubriqueAsync();", ecran);   // ouverture d'une rubrique
+        // Caissier absent de la nouvelle période : le filtre des patients bénéficiaires retombe sur tous les caissiers
+        var texte = ecran.Replace("\r\n", "\n");
+        Assert.Contains("benEmploye = @@;\n            return await ChargerBeneficiairesAsync(1, taille);".Replace('@', '"'), texte);
+        // Jamais d'indicateur de chargement sans fin à côté d'un message d'erreur
+        Assert.DoesNotContain("is null) { <Chargement /> }\n", texte);
+    }
+
+    [Fact]
+    public void Le_filtre_par_caissier_des_patients_beneficiaires_ne_lit_que_ses_ventes()
+    {
+        var sql = Lire("Pharma.Infrastructure", "Lecture", "RemisesDonsSql.cs");
+        Assert.Contains("AND ($4::bigint IS NULL OR v.utilisateur_id = $4)", sql);
+        Assert.DoesNotContain("bool_or(", sql);
     }
 
     private static string RacineDepot()

@@ -6,18 +6,25 @@ namespace Pharma.Desktop.Services;
 /// Attente du serveur au lancement du poste (2026-12-02, « le poste attend l'API ») : tant que l'API de l'officine ne répond pas (PC serveur
 /// encore en démarrage, service relancé), le poste affiche « Connexion au serveur… » au lieu d'ouvrir ses écrans sur des erreurs.
 /// Il interroge /api/healthcheck chaque seconde ; toute réponse HTTP (même 503 « serveur écarté » ou « restauration ») veut dire que
-/// l'API est démarrée : la suite (bascule, message) est l'affaire des écrans. Au-delà du délai (90 s par défaut, réglable dans poste.json,
+/// l'API est démarrée : la suite (bascule, message) est l'affaire des écrans. Au-delà du délai (3 minutes par défaut depuis le 2026-12-07, réglable dans poste.json,
 /// DelaiAttenteServeurSecondes), ou sur « Ouvrir sans attendre », le poste ouvre ses écrans comme avant : bandeau « Serveur injoignable »
 /// et bascule sur le 2e serveur si elle est réglée.
 /// </summary>
 public sealed class AttenteServeur
 {
-    public static readonly TimeSpan DelaiParDefaut = TimeSpan.FromSeconds(90);
+    public static readonly TimeSpan DelaiParDefaut = TimeSpan.FromMinutes(3);
     public static readonly TimeSpan Pas = TimeSpan.FromSeconds(1);
 
-    /// <summary>Délai d'attente réglé (10 à 600 s), ou 90 s.</summary>
+    /// <summary>Délai d'attente réglé (10 à 600 s), ou 3 minutes.</summary>
     public static TimeSpan Delai(ReglagesPoste.Valeurs v) =>
         v.DelaiAttenteServeurSecondes is int s ? TimeSpan.FromSeconds(Math.Clamp(s, 10, 600)) : DelaiParDefaut;
+
+    /// <summary>
+    /// État du serveur montré par la barre du bas pendant l'attente (2026-12-07, demande du titulaire) : tant que le poste attend encore l'API (« Connexion au serveur… »),
+    /// un serveur qui ne répond pas n'est pas annoncé « injoignable » : l'état reste indéterminé. Le rouge ne vient qu'après le délai ou
+    /// « Ouvrir sans attendre ».
+    /// </summary>
+    public static bool? EtatAffiche(bool joignable, bool demarragePret) => joignable ? true : demarragePret ? false : null;
 
     /// <summary>
     /// Règle pure : interroge la sonde jusqu'à une réponse, l'abandon demandé ou la fin du délai. Vrai si le serveur a répondu.

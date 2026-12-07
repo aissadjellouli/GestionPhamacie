@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 220 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 221 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/officine/03_seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 220 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 221 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -2681,6 +2681,31 @@ END $$;
 --
 
 COMMENT ON FUNCTION public.patient_ordonnance_effacer(p_dossier_id text) IS 'Tracodex Qarib (script 212) : efface tout de suite l''enveloppe d''un dossier ; vrai si une enveloppe a été effacée';
+
+
+--
+-- Name: patient_ordonnance_locale_refus_retenu(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.patient_ordonnance_locale_refus_retenu() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+    IF NEW.pris_par IS NULL OR NEW.etat <> 'a_juger' THEN
+        NEW.refus_motif := NULL;
+        NEW.refus_commentaire := NULL;
+        NEW.refus_poste := NULL;
+    END IF;
+    RETURN NEW;
+END $$;
+
+
+--
+-- Name: FUNCTION patient_ordonnance_locale_refus_retenu(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.patient_ordonnance_locale_refus_retenu() IS 'Tracodex Qarib (script 221) : vide la raison du refus en cours dès que l''ordonnance n''est plus retenue (pris_par vide ou état autre que « a_juger »)';
 
 
 --
@@ -11615,6 +11640,9 @@ CREATE TABLE public.patient_ordonnance_locale (
     jugement text,
     motif_refus text,
     efface_le timestamp with time zone,
+    refus_motif text,
+    refus_commentaire text,
+    refus_poste text,
     CONSTRAINT ck_patient_ordonnance_locale_7_jours CHECK (((efface_avant > recu_le) AND (EXTRACT(epoch FROM (efface_avant - recu_le)) <= (604800)::numeric))),
     CONSTRAINT ck_patient_ordonnance_locale_dossier CHECK ((dossier_id ~ '^[A-Za-z0-9_-]{1,64}$'::text)),
     CONSTRAINT ck_patient_ordonnance_locale_efface_le CHECK (((etat = 'effacee'::text) = (efface_le IS NOT NULL))),
@@ -11629,6 +11657,10 @@ CREATE TABLE public.patient_ordonnance_locale (
     CONSTRAINT ck_patient_ordonnance_locale_prise CHECK ((((pris_par IS NULL) = (pris_le IS NULL)) AND ((pris_par IS NULL) = (prise_jusqua IS NULL)))),
     CONSTRAINT ck_patient_ordonnance_locale_pseudonyme CHECK (((char_length(pseudonyme) >= 1) AND (char_length(pseudonyme) <= 64) AND (pseudonyme !~ '[<>[:cntrl:]]'::text))),
     CONSTRAINT ck_patient_ordonnance_locale_rang CHECK (((rang_choix >= 1) AND (rang_choix <= 3))),
+    CONSTRAINT ck_patient_ordonnance_locale_refus_commentaire CHECK ((((COALESCE(refus_motif, ''::text) <> 'autre'::text) OR ((refus_commentaire IS NOT NULL) AND ((char_length(btrim(refus_commentaire)) >= 3) AND (char_length(btrim(refus_commentaire)) <= 300)))) AND ((refus_commentaire IS NULL) OR ((char_length(refus_commentaire) <= 300) AND (refus_commentaire !~ '[<>[:cntrl:]]'::text))))),
+    CONSTRAINT ck_patient_ordonnance_locale_refus_motif CHECK (((refus_motif IS NULL) OR (refus_motif = ANY (ARRAY['pas_de_pharmacien'::text, 'fermeture'::text, 'surcharge'::text, 'autre'::text])))),
+    CONSTRAINT ck_patient_ordonnance_locale_refus_poste CHECK (((refus_poste IS NULL) OR ((char_length(refus_poste) >= 1) AND (char_length(refus_poste) <= 64)))),
+    CONSTRAINT ck_patient_ordonnance_locale_refus_retenu CHECK ((((refus_motif IS NULL) AND (refus_commentaire IS NULL) AND (refus_poste IS NULL)) OR ((refus_motif IS NOT NULL) AND (pris_par IS NOT NULL) AND (etat = 'a_juger'::text)))),
     CONSTRAINT ck_patient_ordonnance_locale_taille CHECK (((taille_octets >= 100) AND (taille_octets <= 40000000)))
 );
 
@@ -11673,6 +11705,27 @@ COMMENT ON COLUMN public.patient_ordonnance_locale.efface_avant IS 'Échéance d
 --
 
 COMMENT ON COLUMN public.patient_ordonnance_locale.echeance_reponse IS 'Fin du délai de réponse du pharmacien (30 min en horaire d''ouverture, fixé par le central) : compte à rebours de la file';
+
+
+--
+-- Name: COLUMN patient_ordonnance_locale.refus_motif; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_ordonnance_locale.refus_motif IS 'Script 221 : raison du refus à la réception EN COURS (liste fermée du script 216), gardée pendant la retenue ; vide hors retenue';
+
+
+--
+-- Name: COLUMN patient_ordonnance_locale.refus_commentaire; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_ordonnance_locale.refus_commentaire IS 'Script 221 : commentaire du refus en cours (obligatoire pour « autre ») ; vide hors retenue';
+
+
+--
+-- Name: COLUMN patient_ordonnance_locale.refus_poste; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.patient_ordonnance_locale.refus_poste IS 'Script 221 : poste d''où le refus en cours a été demandé ; vide hors retenue';
 
 
 --
@@ -21492,6 +21545,13 @@ CREATE TRIGGER trg_mouvement_registre AFTER INSERT ON public.mouvement_stock FOR
 --
 
 CREATE TRIGGER trg_patient_credit AFTER INSERT OR UPDATE OF solde_credit ON public.patient FOR EACH ROW EXECUTE FUNCTION public.tracer_credit_patient();
+
+
+--
+-- Name: patient_ordonnance_locale trg_patient_ordonnance_locale_refus_retenu; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_patient_ordonnance_locale_refus_retenu BEFORE INSERT OR UPDATE ON public.patient_ordonnance_locale FOR EACH ROW EXECUTE FUNCTION public.patient_ordonnance_locale_refus_retenu();
 
 
 --

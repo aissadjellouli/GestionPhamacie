@@ -39,7 +39,7 @@ internal static class TresorerieEndpoints
             {
                 var a = await c.AVerserAsync(user.UtilisateurId(), ct);
                 return Results.Ok(new AVerserDto(
-                    a.Cheques.Select(x => new ChequeARemettreDto(x.PaiementId, x.Date, x.Montant, x.Origine, x.Patient, x.PatientId)).ToList(),
+                    a.ChequesEnAttente,
                     a.Caisses.Select(x => new CaisseAVerserDto(x.SessionId, x.Poste, x.FermeeLe, x.OuvertePar, x.Compte, x.Propose)).ToList(),
                     a.Bordereaux.Select(x => new BordereauEnvoyeDto(x.Id, x.OrganismeId, x.Organisme, x.Numero, x.Montant, x.Attendu, x.Verse,
                         x.Rejete, x.DateDepot, x.Centre)).ToList()));
@@ -58,6 +58,19 @@ internal static class TresorerieEndpoints
 
         t.MapPost("/transferts", async (TransfertRequete r, TransfererTresorerie s, ClaimsPrincipal user, CancellationToken ct) =>
             Results.Ok(new IdentifiantDto(await s.ExecuterAsync(r.De, r.Vers, r.Date, r.Montant, r.Reference, user.UtilisateurId(), ct))));
+
+        // Chèques reçus à remettre : paginés et filtrés par le serveur (texte : patient ou origine ; jours de réception)
+        t.MapGet("/cheques-a-remettre", async (string? q, DateOnly? du, DateOnly? au, int? page, int? taille,
+            ConsulterTresorerie c, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var r = await c.PageChequesAsync(q, du, au, DemandePage.Lire(page, taille), user.UtilisateurId(), ct);
+                var p = r.Page.Vers(x => new ChequeARemettreDto(x.PaiementId, x.Date, x.Montant, x.Origine, x.Patient, x.PatientId));
+                return Results.Ok(new ChequesARemettrePageDto(new PageDto<ChequeARemettreDto>(p.Lignes, p.Total, p.Numero, p.Taille), r.Montant));
+            });
+
+        // Sélection du poste relue en base : seuls les chèques encore à remettre reviennent, avec leur montant (lecture seule)
+        t.MapPost("/cheques-a-remettre/selection", async (SelectionChequesRequete r, ConsulterTresorerie c, ClaimsPrincipal user, CancellationToken ct) =>
+            Results.Ok((await c.SelectionChequesAsync(r.Paiements, user.UtilisateurId(), ct)).Select(x => new ChequeChoisiDto(x.PaiementId, x.Montant)).ToList()));
 
         t.MapPost("/remises-cheques", async (RemiseChequesRequete r, RemettreCheques s, ClaimsPrincipal user, CancellationToken ct) =>
             Results.Ok(new IdentifiantDto(await s.ExecuterAsync(r.CompteId, r.Date, r.Reference, r.Paiements, user.UtilisateurId(), ct))));

@@ -35,11 +35,13 @@
 @code {
     [Parameter, EditorRequired] public OrdonnanceOuverteQaribDto Ordonnance { get; set; } = null!;
     [Parameter] public string? Pharmacien { get; set; }
+    /// <summary>Premier mot du filigrane : « Qarib » par défaut ; « Vente » pour l'ordonnance scannée d'une vente au comptoir (historique du patient).</summary>
+    [Parameter] public string Marque { get; set; } = "Qarib";
 
     private int page, zoom = 100, rotation;
 
     private PageOrdonnanceQaribDto? Courante =>
         Ordonnance.Pages.Count == 0 ? null : Ordonnance.Pages[RegleQaribPoste.PageBornee(page, Ordonnance.Pages.Count)];
 
-    private string Filigrane => RegleQaribPoste.Filigrane(Ordonnance.Pseudonyme, Pharmacien);
+    private string Filigrane => RegleQaribPoste.Filigrane(Ordonnance.Pseudonyme, Pharmacien, Marque);
 }

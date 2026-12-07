@@ -171,7 +171,7 @@
                 <div class="champ" style="flex: 1 1 240px"><label for="bc-q">@(onglet == "bordereaux" ? "N° de bordereau, de vente ou de facture Chifa" : "N° de vente, de facture Chifa ou patient")</label>
                     <input id="bc-q" type="search" autocomplete="off" @bind="recherche" @bind:event="oninput" @bind:after="() => ChargerAsync(1, taille)" /></div>
             </div>
-            <div class="tableau-cadre">
+            <div class="tableau-cadre" data-hauteur-min="140">
                 @if (onglet == "bordereaux")
                 {
                     <table class="tableau" style="min-width: 1100px">

@@ -51,7 +51,8 @@ public interface IQaribDepot
     /// <summary>Prend le dossier pour <paramref name="minutes"/> minutes s'il est libre, déjà pris par cet employé, ou si la prise d'un autre est échue.</summary>
     Task<ResultatPrise> PrendreAsync(string dossierId, long utilisateurId, int minutes, DateTime maintenantUtc, CancellationToken ct = default);
     Task<bool> RelacherAsync(string dossierId, long utilisateurId, CancellationToken ct = default);
-    /// <summary>Vrai si l'employé tient la prise (non échue) de ce dossier non effacé.</summary>
+    /// <summary>Vrai si l'employé tient la prise (non échue) de ce dossier non effacé, état « prise ». La retenue d'un refus à la réception
+    /// (état resté « à juger ») ne compte pas : celui qui décline sans ouvrir ne peut pas ouvrir la photo.</summary>
     Task<bool> PriseParAsync(string dossierId, long utilisateurId, DateTime maintenantUtc, CancellationToken ct = default);
     Task EcrireOuvertureAsync(string dossierId, long utilisateurId, string? poste, string action, CancellationToken ct = default);
     /// <summary>Jugement conforme : état « jugee_conforme » (la photo reste jusqu'à l'échéance). Journal dans la même transaction.</summary>

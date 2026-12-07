@@ -27,7 +27,14 @@ public sealed record CaisseAVerser(long SessionId, string Poste, DateTime Fermee
 public sealed record BordereauEnvoye(long Id, long OrganismeId, string Organisme, string Numero, decimal Montant,
     decimal Attendu = 0, decimal Verse = 0, decimal Rejete = 0, DateOnly? DateDepot = null, string? Centre = null);
 
-public sealed record AVerser(IReadOnlyList<ChequeARemettre> Cheques, IReadOnlyList<CaisseAVerser> Caisses, IReadOnlyList<BordereauEnvoye> Bordereaux);
+/// <summary>ChequesEnAttente : nombre de chèques reçus à remettre (la liste se lit par page, <see cref="ITresorerie.ChequesARemettreAsync"/>).</summary>
+public sealed record AVerser(int ChequesEnAttente, IReadOnlyList<CaisseAVerser> Caisses, IReadOnlyList<BordereauEnvoye> Bordereaux);
+/// <summary>Filtres des chèques à remettre : texte cherché dans le patient ou l'origine (n° de vente), jours de réception (bornes comprises).</summary>
+public sealed record FiltreCheques(string? Recherche, DateOnly? Du, DateOnly? Au);
+/// <summary>Une page de chèques à remettre ; Montant : somme de tous les chèques du filtre (toutes les pages).</summary>
+public sealed record PageChequesARemettre(Page<ChequeARemettre> Page, decimal Montant);
+/// <summary>Chèque coché encore à remettre, avec son montant relu en base.</summary>
+public sealed record ChequeChoisi(long PaiementId, decimal Montant);
 
 public sealed record CompteAEcrire(long? Id, string Nom, string? Banque, string? NumeroCompte, bool RecoitCarte, decimal SoldeInitial,
     DateOnly DateInitiale, bool Actif);
@@ -45,6 +52,10 @@ public interface ITresorerie
     Task<IReadOnlyList<CompteTresorerie>> ComptesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<MouvementTresorerie>> MouvementsAsync(long compteId, DateOnly du, DateOnly au, CancellationToken ct = default);
     Task<AVerser> AVerserAsync(CancellationToken ct = default);
+    /// <summary>Chèques reçus à remettre, filtrés et paginés par la base, du plus ancien au plus récent.</summary>
+    Task<PageChequesARemettre> ChequesARemettreAsync(FiltreCheques filtre, DemandePage page, CancellationToken ct = default);
+    /// <summary>Parmi ces paiements, ceux qui sont encore des chèques à remettre, avec leur montant.</summary>
+    Task<IReadOnlyList<ChequeChoisi>> ChequesChoisisAsync(IReadOnlyList<long> paiements, CancellationToken ct = default);
     /// <summary>Crée une banque (Id null) ou modifie un compte ; une seule banque reçoit les cartes.</summary>
     Task<long> EnregistrerCompteAsync(CompteAEcrire c, CancellationToken ct = default);
     Task<long> AjouterMouvementAsync(MouvementAEcrire m, CancellationToken ct = default);
@@ -91,6 +102,33 @@ public sealed class ConsulterTresorerie(ITresorerie tresorerie, IPermissionServi
     {
         await droits.ExigerAsync(utilisateurId, Permissions.TresorerieGerer, "consulter la trésorerie", ct);
         return await tresorerie.AVerserAsync(ct);
+    }
+
+    public const int RechercheChequesMax = 100;
+    public const int SelectionChequesMax = 1000;
+
+    /// <summary>Chèques reçus à remettre : tableau paginé et filtré par le serveur (recherche sur le patient ou l'origine, jours de réception).</summary>
+    public async Task<PageChequesARemettre> PageChequesAsync(string? recherche, DateOnly? du, DateOnly? au, DemandePage page, long utilisateurId,
+        CancellationToken ct = default)
+    {
+        await droits.ExigerAsync(utilisateurId, Permissions.TresorerieGerer, "consulter la trésorerie", ct);
+        if (du is { } d && au is { } a && a < d) throw new RegleMetierException("La date de fin précède la date de début.");
+        recherche = string.IsNullOrWhiteSpace(recherche) ? null : recherche.Trim();
+        if (recherche is { Length: > RechercheChequesMax }) throw new RegleMetierException($"Recherche trop longue ({RechercheChequesMax} caractères au plus).", "recherche_cheques");
+        return await tresorerie.ChequesARemettreAsync(new FiltreCheques(recherche, du, au), page, ct);
+    }
+
+    /// <summary>
+    /// Chèques cochés au poste, relus en base : seuls ceux qui sont encore à remettre reviennent, avec leur montant. Le poste y ramène sa
+    /// sélection à chaque rechargement (chèque remis depuis un autre poste, vente annulée entre-temps).
+    /// </summary>
+    public async Task<IReadOnlyList<ChequeChoisi>> SelectionChequesAsync(IReadOnlyList<long>? paiements, long utilisateurId, CancellationToken ct = default)
+    {
+        await droits.ExigerAsync(utilisateurId, Permissions.TresorerieGerer, "consulter la trésorerie", ct);
+        var ids = (paiements ?? []).Distinct().ToList();
+        if (ids.Count == 0) return [];
+        if (ids.Count > SelectionChequesMax) throw new RegleMetierException($"Trop de chèques cochés ({SelectionChequesMax} au plus par remise).");
+        return await tresorerie.ChequesChoisisAsync(ids, ct);
     }
 }
 

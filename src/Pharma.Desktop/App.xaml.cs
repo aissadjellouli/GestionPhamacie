@@ -122,7 +122,7 @@ public partial class App : Application
             args.Handled = true;
         };
 
-        // Attente du serveur au lancement (2026-12-02) : « Connexion au serveur… » tant que l'API ne répond pas (90 s au plus, poste.json :
+        // Attente du serveur au lancement (2026-12-02) : « Connexion au serveur… » tant que l'API ne répond pas (3 minutes au plus par défaut, poste.json :
         // DelaiAttenteServeurSecondes) ; l'écoute de la caisse (flux continu vers l'API) ne démarre qu'à l'ouverture des écrans
         var demarrage = new DemarragePoste(
             AttenteServeur.SondeHttp(new HttpClient(new HttpClientHandler()) { Timeout = Timeout.InfiniteTimeSpan }, adresseCourante),

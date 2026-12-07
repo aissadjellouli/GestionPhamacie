@@ -416,6 +416,7 @@ public interface IAlertesTitulaire
     /// <summary>
     /// Refus Tracodex Qarib interrompu (poste planté pendant l'appel au central) : l'ordonnance retenue a été remise à juger. Alerte de sécurité : toujours
     /// envoyée, quels que soient les packs (une ordonnance qui reste bloquée ou un refus perdu ne doit jamais passer inaperçu). Aucune donnée de patient.
+    /// L'envoi réel (AlertesTitulaire) a son propre texte, qui renvoie à la file des ordonnances et au journal ; ce repli sert aux autres implémentations.
     /// </summary>
     /// <param name="nombre">Nombre d'ordonnances remises à juger au passage (une seule alerte par passage ; aucun nom ni identifiant).</param>
     Task RefusQaribInterrompuAsync(int nombre, CancellationToken ct = default) =>
@@ -664,6 +665,26 @@ public sealed class AlertesTitulaire(INotificationsDepot depot, INotificationSer
                 $"{refus} ordonnances Qarib déclinées par {employe} ({periode})",
                 $"Ordonnances Tracodex Qarib déclinées à la réception sans être ouvertes.\n\nEmployé : {employe}\nRefus : {refus} ({periode})\nSeuil d’alerte : {seuil}\n\nDétail : journal des actions.",
                 null, $"{refus} ordonnances Qarib declinees par {employe} ({periode}, seuil {seuil})."), ct));
+
+    /// <summary>
+    /// Refus Tracodex Qarib interrompu : même envoi qu'une alerte de sécurité (toujours faite, quels que soient les packs), mais avec son propre
+    /// texte : le renvoi vers « Contrôle interne » n'y montrait rien. Aucune donnée de patient.
+    /// </summary>
+    public Task RefusQaribInterrompuAsync(int nombre, CancellationToken ct = default)
+    {
+        var objet = $"Refus Tracodex Qarib interrompu : {nombre} ordonnance{(nombre > 1 ? "s remises" : " remise")} à juger";
+        return ProtegerAsync(TypeNotification.Surveillance, objet, async () =>
+        {
+            var r = await depot.ReglagesAsync(ct);
+            return await notifications.MettreEnFileAsync(new ContenuNotification(TypeNotification.Surveillance, objet,
+                "Un refus à la réception a été interrompu avant la réponse du serveur central (poste ou serveur arrêté) : "
+                + "l’ordonnance retenue a été remise à juger.\n\n"
+                + $"Ordonnances remises à juger : {nombre}\n\n"
+                + "À faire : la juger ou la décliner de nouveau dans Patients › Ordonnances Qarib.\n"
+                + "Détail : journal des actions (« patient_refus_interrompu_libere », avec l’employé).",
+                null, r.SmsLotBloque ? $"{objet}." : null), ct);
+        });
+    }
 
     /// <summary>Annulations de vente au-delà du seuil sur une même session de caisse (envoyé avec les alertes d'écart de caisse).</summary>
     public Task AnnulationsAsync(string poste, int annulations, int seuil, CancellationToken ct = default) =>

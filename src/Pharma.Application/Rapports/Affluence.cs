@@ -61,19 +61,24 @@ public sealed class ObtenirAffluence(IRapports rapports, IRemisesDons activite, 
             var duJour = utiles.Where(v => JourSemaine(v.Jour) == jour).ToList();
             var comptes = duJour.Select(v => v.Jour).Distinct().Count();
             var moyennes = new decimal[fin - debut + 1];
+            // Moyennes exactes : la pointe et le creux se comparent avant l'arrondi au dixième, qui ne sert qu'à l'affichage
+            var exactes = new decimal[fin - debut + 1];
             if (comptes == 0) { jours.Add(new JourAffluence(jour, 0, 0, moyennes, null, null)); continue; }
 
             foreach (var h in duJour.GroupBy(v => v.Heure))
-                moyennes[h.Key - debut] = Math.Round((decimal)h.Sum(v => v.Ventes) / comptes, 1, MidpointRounding.AwayFromZero);
+            {
+                exactes[h.Key - debut] = (decimal)h.Sum(v => v.Ventes) / comptes;
+                moyennes[h.Key - debut] = Math.Round(exactes[h.Key - debut], 1, MidpointRounding.AwayFromZero);
+            }
 
             var (premiere, derniere) = (duJour.Min(v => v.Heure), duJour.Max(v => v.Heure));
             int pointe = premiere, creuse = premiere;
             for (var h = premiere; h <= derniere; h++)
             {
-                if (moyennes[h - debut] > moyennes[pointe - debut]) pointe = h;
-                if (moyennes[h - debut] < moyennes[creuse - debut]) creuse = h;
+                if (exactes[h - debut] > exactes[pointe - debut]) pointe = h;
+                if (exactes[h - debut] < exactes[creuse - debut]) creuse = h;
             }
-            var aUnCreux = derniere - premiere + 1 >= HeuresMinPourCreux && moyennes[creuse - debut] < moyennes[pointe - debut];
+            var aUnCreux = derniere - premiere + 1 >= HeuresMinPourCreux && exactes[creuse - debut] < exactes[pointe - debut];
             jours.Add(new JourAffluence(jour, comptes, duJour.Sum(v => v.Ventes), moyennes, pointe, aUnCreux ? creuse : null));
         }
         return new Affluence(p, debut, fin, jours, jours.Max(j => j.Moyennes.Max()), utiles.Sum(v => v.Ventes));

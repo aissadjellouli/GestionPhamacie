@@ -4,6 +4,7 @@
 @inject NavigationManager Nav
 @inject ReglagesPoste Reglages
 @inject VigiePoste Bascule
+@inject DemarragePoste Demarrage
 @inject ConfigurationPoste Configuration
 @inject IdentitePoste IdentiteDuPoste
 @inject ImprimanteTickets Tickets
@@ -58,8 +59,7 @@ else if (Bascule.Situation != SituationBascule.Normale && Bascule.Message is { }
 {
     @* Vigie du poste (lot V2-6) : attente, relais, indécis, isolé (ventes suspendues), bascule faite. Classe de la charte « bandeau-attention » ;
        isolé et indécis : alerte (lue tout de suite), les autres : état. Un seul bandeau à la fois (prioritaire sur « Serveur injoignable »). *@
-    <div class="bandeau-attention" role="@(Bascule.Situation is SituationBascule.Isole or SituationBascule.Indecis ? "alert" : "status")" data-zone="bascule-@Bascule.Situation.ToString().ToLowerInvariant()"
-         style="position: fixed; left: 0; right: 0; bottom: 32px; z-index: 50; margin: 0">
+    <div class="bandeau-attention bandeau-bas" role="@(Bascule.Situation is SituationBascule.Isole or SituationBascule.Indecis ? "alert" : "status")" data-zone="bascule-@Bascule.Situation.ToString().ToLowerInvariant()">
         @messageBascule
     </div>
 }
@@ -68,7 +68,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
     @* Synchronisation en attente (conception § 8) : même emplacement que « Serveur injoignable », jamais bloquant (aucun bouton, rien ne
        couvre l'écran de travail au-delà de cette ligne) ; titulaire et rôles ayant le droit « sync.suivre » ; seuil réglé dans
        Administration › Synchronisation › Supervision *@
-    <div class="bandeau-attention" role="status" data-zone="synchronisation-attente" style="position: fixed; left: 0; right: 0; bottom: 32px; z-index: 50; margin: 0">
+    <div class="bandeau-attention bandeau-bas" role="status" data-zone="synchronisation-attente">
         Synchronisation en attente depuis @QuandSync(Local(depuisSync)) (@attenteSync.Operations opération@(attenteSync.Operations > 1 ? "s" : "")). Le travail n’est pas affecté ; les opérations partent dès que le serveur central répond.
     </div>
 }
@@ -79,7 +79,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
             @onclick="VerifierServeurAsync">
         <span class="voyant @(serveurJoignable switch { true => "ok", false => "ko", _ => null })" aria-hidden="true"></span>
         @* Pied de page allégé (2026-12-05) : liaison normale = voyant vert seul (texte dans l'infobulle) ; texte affiché seulement si anormal ou relais *@
-        <span class="@(serveurJoignable == true && !Bascule.EnRelais && !Bascule.SurSecours ? "texte-masque" : null)">@(serveurJoignable switch { true => Bascule.EnRelais ? "Connecté · par le 2e serveur (relais)" : Bascule.SurSecours ? "Connecté · 2e serveur" : "Connecté", false => "Serveur injoignable", _ => "Serveur…" })</span>
+        <span class="@(serveurJoignable == true && !Bascule.EnRelais && !Bascule.SurSecours ? "texte-masque" : null)">@(serveurJoignable switch { true => Bascule.EnRelais ? "Connecté · par le 2e serveur (relais)" : Bascule.SurSecours ? "Connecté · 2e serveur" : "Connecté", false => "Serveur injoignable", _ => Demarrage.Pret ? "Serveur…" : "Connexion au serveur…" })</span>
     </button>
     @if (Identite is { Length: > 0 } identite)
     {
@@ -337,6 +337,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
         Session.CaisseChangee += SurSession;
         Tickets.EtatChange += SurImprimante;
         Bascule.Change += SurBascule;
+        Demarrage.Change += SurDemarrage;
         // Poste renommé par le titulaire : « poste · vendeur » reprend le nouveau nom tout de suite
         IdentiteDuPoste.Changee += SurIdentite;
         // Flux du serveur (2026-11-29) : tout signal (vente en attente, produit redevenu disponible, compteur) relit les compteurs aussitôt
@@ -371,6 +372,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
         Session.CaisseChangee -= SurSession;
         Tickets.EtatChange -= SurImprimante;
         Bascule.Change -= SurBascule;
+        Demarrage.Change -= SurDemarrage;
         IdentiteDuPoste.Changee -= SurIdentite;
         Ecoute.Signal -= SurSignal;
         minuterie?.Dispose();
@@ -399,7 +401,7 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
     private async Task ActualiserAsync(bool complet)
     {
         maintenant = DateTime.Now;
-        serveurJoignable = await Api.ServeurJoignableAsync();
+        serveurJoignable = AttenteServeur.EtatAffiche(await Api.ServeurJoignableAsync(), Demarrage.Pret);
         injoignableDepuis = serveurJoignable == false ? injoignableDepuis ?? DateTime.Now : null;
         // Mode démonstration : relu à chaque tour complet (une erreur garde l'état connu : la mention ne disparaît pas sur un incident)
         if (serveurJoignable == true && (complet || demo is null) && await Api.EtatDemoAsync() is ({ } d, null)) demo = d;
@@ -451,6 +453,15 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
 
     // La vigie change depuis un autre fil : le rendu se refait sur le fil de l'écran
     private void SurBascule() => _ = InvokeAsync(StateHasChanged);
+
+    // Fin de l'attente (réponse, délai passé ou « Ouvrir sans attendre ») : l'état du serveur est relu tout de suite
+    private bool demarragePretVu;
+    private void SurDemarrage()
+    {
+        if (!Demarrage.Pret || demarragePretVu) return;
+        demarragePretVu = true;
+        _ = InvokeAsync(async () => { await ActualiserAsync(complet: true); StateHasChanged(); });
+    }
 
     private async Task VerifierServeurAsync()
     {

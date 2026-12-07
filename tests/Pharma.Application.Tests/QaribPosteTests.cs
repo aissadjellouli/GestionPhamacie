@@ -184,6 +184,8 @@ public class QaribPosteTests
     {
         Assert.Equal("Qarib · Patient 4F2A · Karim B.", RegleQaribPoste.Filigrane("Patient 4F2A", "Karim B."));
         Assert.Equal("Qarib · Patient 4F2A", RegleQaribPoste.Filigrane("Patient 4F2A", " "));
+        // Ordonnance scannée d'une vente au comptoir (historique du patient) : jamais « Qarib »
+        Assert.Equal("Vente · V-2026-000123 · Karim B.", RegleQaribPoste.Filigrane("V-2026-000123", "Karim B.", "Vente"));
     }
 
     // ---- État de l'officine et indisponibilité du central ----

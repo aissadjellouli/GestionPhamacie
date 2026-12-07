@@ -14,6 +14,7 @@
 @inject PanierBascule Panier
 @inject EcouteCaisse Ecoute
 @inject FichesContact Fiches
+@inject HorlogePoste HorlogeServeur
 
 @* Écran fixe (docs/charte-graphique.md) : colonne d'actions de caisse à gauche (NavCaisse), une partie à la fois dans l'adresse :
    la vente (caisse), l'annulation ou le retour (caisse?rubrique=annulation), le règlement d'un crédit (caisse?rubrique=credit).
@@ -4371,8 +4372,10 @@
 
     private async Task RecalculerAsync()
     {
-        // Script 220 : heure du premier produit du panier (durées de service) ; gardée par la mise en attente, oubliée avec le panier
-        if (lignes.Count == 0) debutVente = null; else debutVente ??= DateTime.UtcNow;
+        // Script 220 : heure du premier produit du panier (durées de service) ; gardée par la mise en attente, oubliée avec le panier.
+        // Heure du SERVEUR vue du poste, jamais l'heure brute du PC : la fin de la vente est notée par le serveur, et l'écart d'horloge
+        // d'un poste fausserait toutes ses durées. Panier repris sans début connu : le début reste inconnu, jamais l'heure de la reprise.
+        if (lignes.Count == 0) (debutVente, debutInconnu) = (null, false); else if (!debutInconnu) debutVente ??= HorlogeServeur.Maintenant;
         remiseNonCalculee = false;
         await ChargerEmployesChifaAsync();
         var numero = ++requeteCalcul;
@@ -4908,6 +4911,8 @@
     private long? repriseAttenteId;
     /// <summary>Heure (UTC) du premier produit ajouté au panier en cours (script 220) ; null : panier vide.</summary>
     private DateTime? debutVente;
+    /// <summary>Panier repris dont le contenu ne porte pas de début (vente mise en attente avant le script 220 ou par un poste pas encore à jour).</summary>
+    private bool debutInconnu;
 
     /// <summary>Prolongation de la réservation tant que la vente reprise est ouverte (bien avant ses 15 minutes).</summary>
     public static readonly TimeSpan IntervalleProlongationReprise = TimeSpan.FromMinutes(5);
@@ -5020,7 +5025,7 @@
         (resteSaisi, porteurAutre, porteurNom, porteurAdresse, porteurPiece) = (p.ResteSaisi, p.PorteurAutre, p.PorteurNom, p.PorteurAdresse, p.PorteurPiece);
         remiseAdditionnee = p.RemiseAdditionnee;
         dureeTraitement = p.DureeTraitementJours;   // durée du traitement gardée avec la vente (2026-11-16)
-        debutVente = p.DebutVente ?? debutVente;   // script 220 : début de la vente gardé avec la vente en attente
+        (debutVente, debutInconnu) = (p.DebutVente, p.DebutVente is null && lignes.Count > 0);   // script 220 : début gardé avec la vente en attente ; absent : inconnu
         // Retrait Tracodex Qarib (lot E3) : la liaison avec la réservation suit la vente en attente ou rendue après une panne (le serveur la revérifie à l'encaissement)
         (reservationQarib, prenomRetraitQarib, lignesRetraitQarib) = (p.ReservationQarib, p.PrenomRetraitQarib, []);
         (remiseProcheId, remiseProcheNom, remiseAutre, remiseNom) = (p.RemiseProcheId, p.RemiseProcheNom, p.RemiseNom is not null, p.RemiseNom);
@@ -5067,7 +5072,7 @@
         OublierRetraitQarib();   // lot E3 : le retrait lié à ce panier est terminé (encaissé, vidé ou mis en attente)
         (panneauCaisse, infosOuvertes) = (null, false);   // revue : nouvelle vente, aucun panneau ni détail resté ouvert
         repriseAttenteId = null;   // panier vidé après un encaissement ou une mise en attente : plus de vente reprise ouverte
-        debutVente = null;   // script 220 : la vente suivante aura son propre début
+        (debutVente, debutInconnu) = (null, false);   // script 220 : la vente suivante aura son propre début
         cleEncaissement = Guid.NewGuid();
         cleEnDoute = false;
         OublierConsigneEnDoute();

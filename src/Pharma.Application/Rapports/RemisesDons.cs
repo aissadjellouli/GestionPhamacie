@@ -21,12 +21,16 @@ public sealed record RapportRemisesDons(PeriodeRapport Periode, IReadOnlyList<Li
 
 public sealed record CaissierPeriode(long Id, string Nom);
 
-/// <summary>Type : null (remise ou don), "remise" ou "don". EmployeId : patients servis avec une remise ou un don par ce caissier.</summary>
+/// <summary>
+/// Type : null (remise ou don), "remise" ou "don". EmployeId : seules les ventes de ce caissier sont lues ; le type, les montants, les achats et
+/// la date rendus sont alors les siens (un patient n'est listé que si CE caissier lui a accordé le type demandé).
+/// </summary>
 public sealed record FiltreBeneficiaires(DateOnly Du, DateOnly Au, string? Type, long? EmployeId);
 
 /// <summary>
 /// Patient bénéficiaire d'au moins une remise ou un don pendant la période (bénéficiaire de la vente : la personne « Pour » si elle a une
-/// fiche, sinon le patient de la vente). Ventes et Achats : toutes ses ventes validées de la période. Caissiers : ceux qui lui ont accordé une
+/// fiche, sinon le patient de la vente). Ventes et Achats : toutes ses ventes validées de la période (celles du caissier choisi si le filtre
+/// par caissier est posé). Caissiers : ceux qui lui ont accordé une
 /// remise ou un don (null si les noms sont réservés). TypesRemises / TypesDons : catégories des produits réduits, jamais leurs noms.
 /// </summary>
 public sealed record PatientBeneficiaire(long PatientId, string Patient, bool Chronique, string? Lien, string? Organisme, int Ventes, decimal Achats,
@@ -75,7 +79,7 @@ public sealed class ObtenirRemisesDons(IRemisesDons depot, IPermissionService dr
 
 /// <summary>
 /// Patients bénéficiaires de remises ou de dons (2026-12-07) : liste nominative, donc droit des rapports ET droit de l'historique des
-/// patients ; consultation inscrite au journal (première page), sans nom ni produit. Noms et filtre des caissiers : titulaire seul.
+/// patients ; consultation inscrite au journal (chaque page lue, numéro de page noté), sans nom ni produit. Noms et filtre des caissiers : titulaire seul.
 /// </summary>
 public sealed class ListerBeneficiairesRemises(IRemisesDons depot, IPermissionService droits, IJournal journal)
 {
@@ -103,11 +107,12 @@ public sealed class ListerBeneficiairesRemises(IRemisesDons depot, IPermissionSe
             (await depot.ParCaissierEtPosteAsync(p.Du, p.Au, ct)).Where(l => l.VentesRemise + l.VentesDon > 0)
                 .Select(l => new CaissierPeriode(l.EmployeId, l.Employe)).Distinct().OrderBy(c => c.Nom, StringComparer.CurrentCulture).ToList();
 
-        if (page.Page <= 1)
-            await journal.EcrireAsync(utilisateurId, ActionConsultation, null, null, new Dictionary<string, object?>
-            {
-                ["du"] = p.Du.ToString("yyyy-MM-dd"), ["au"] = p.Au.ToString("yyyy-MM-dd"), ["type"] = type ?? "tous", ["patients"] = resultat.Total
-            }, Permissions.PatientsHistorique, ct);
+        // Toute page lue est journalisée : aucune partie de la liste nominative ne se lit sans trace
+        await journal.EcrireAsync(utilisateurId, ActionConsultation, null, null, new Dictionary<string, object?>
+        {
+            ["du"] = p.Du.ToString("yyyy-MM-dd"), ["au"] = p.Au.ToString("yyyy-MM-dd"), ["type"] = type ?? "tous", ["patients"] = resultat.Total,
+            ["page"] = resultat.Numero
+        }, Permissions.PatientsHistorique, ct);
         return new PageBeneficiaires(resultat, caissiers, !titulaire, await depot.VentesReduitesSansPatientAsync(p.Du, p.Au, ct));
     }
 }

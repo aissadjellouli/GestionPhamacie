@@ -261,8 +261,10 @@ public sealed class QaribSql(NpgsqlDataSource db, ILogger<QaribSql>? log = null)
 
     public async Task<bool> PriseParAsync(string dossierId, long utilisateurId, DateTime maintenantUtc, CancellationToken ct = default)
     {
+        // État « prise » exigé : la retenue d'un refus à la réception (état resté « à juger ») ne donne jamais accès à la photo
         await using var cmd = db.CreateCommand("""
-            SELECT 1 FROM patient_ordonnance_locale WHERE dossier_id = $1 AND pris_par = $2 AND prise_jusqua > $3 AND enveloppe IS NOT NULL
+            SELECT 1 FROM patient_ordonnance_locale
+            WHERE dossier_id = $1 AND pris_par = $2 AND etat = 'prise' AND prise_jusqua > $3 AND enveloppe IS NOT NULL
             """);
         cmd.Parameters.AddWithValue(dossierId);
         cmd.Parameters.AddWithValue(utilisateurId);
@@ -351,21 +353,21 @@ public sealed class QaribSql(NpgsqlDataSource db, ILogger<QaribSql>? log = null)
     public async Task<IReadOnlyList<RefusInterrompuQarib>> LibererRefusEchusAsync(DateTime maintenantUtc, string actionJournal, CancellationToken ct = default)
     {
         // Une retenue de refus = état « a_juger » avec une prise (une vraie prise passe l'état à « prise »). FOR UPDATE + recontrôle : deux postes qui passent en
-        // même temps ne libèrent jamais la même ligne, donc une seule alerte.
+        // même temps ne libèrent jamais la même ligne, donc une seule alerte. L'échéance est comparée à l'horloge de la BASE, celle qui a posé la
+        // retenue (now() + 10 minutes) : un serveur d'API en avance ne libère plus une retenue en cours. maintenantUtc ne sert qu'aux doublures de tests.
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
         var liberees = new List<RefusInterrompuQarib>();
         await using (var cmd = new NpgsqlCommand("""
             WITH echues AS (
                 SELECT id, pris_par FROM patient_ordonnance_locale
-                WHERE etat = 'a_juger' AND enveloppe IS NOT NULL AND pris_par IS NOT NULL AND prise_jusqua <= $1
+                WHERE etat = 'a_juger' AND enveloppe IS NOT NULL AND pris_par IS NOT NULL AND prise_jusqua <= now()
                 FOR UPDATE)
             UPDATE patient_ordonnance_locale o SET pris_par = NULL, pris_le = NULL, prise_jusqua = NULL
             FROM echues e WHERE o.id = e.id
             RETURNING o.dossier_id, e.pris_par
             """, cx, tx))
         {
-            cmd.Parameters.Add(new NpgsqlParameter { Value = Utc(maintenantUtc), NpgsqlDbType = NpgsqlDbType.TimestampTz });
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) liberees.Add(new RefusInterrompuQarib(r.GetString(0), r.GetInt64(1)));
         }

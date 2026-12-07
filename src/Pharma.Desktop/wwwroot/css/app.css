@@ -619,6 +619,22 @@ input.champ-invalide, select.champ-invalide { border-color: var(--urgent-vif); b
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--urgent-vif); background: var(--urgent-fond); box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.15); }
 /* Barre d'état en bas de la fenêtre (BarreEtat.razor) : information secondaire, seuls les états anormaux ressortent */
 body { padding-bottom: 32px; }
+/* Bandeau posé au-dessus de la barre d'état (synchronisation en attente, bascule) : sa place est réservée sous la page par poste.js
+   (2026-12-07), il ne couvre plus le bas de l'écran */
+.bandeau-bas { position: fixed; left: 0; right: 0; bottom: 32px; z-index: 50; margin: 0; }
+/* Bandeau affiché : il sépare déjà la page de la barre d'état, la marge basse de la page (48, 36 ou 20 px) est ramenée à 4 px */
+body.avec-bandeau-bas .page, body.avec-bandeau-bas .page.admin, body.avec-bandeau-bas .page.avec-menu { padding-bottom: 4px; }
+body.avec-bandeau-bas .page.qarib-stat { padding-bottom: 0; }
+/* --bandeau-bas (hauteur du bandeau, posée par poste.js) : retirée des hauteurs calculées sur la fenêtre (menu de gauche, Pilotage Qarib) */
+/* Rapports › Affluence : titre et filtres sur une ligne, libellé à gauche de sa liste */
+.affluence-entete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.affluence-entete .filtres-liste { align-items: center; flex-wrap: nowrap; flex: 0 1 auto; min-width: 0; }
+/* jour et son détail (« 13 jours, 474 ventes ») : détail sur une ligne, lignes moins hautes, plus de jours visibles en fenêtre basse */
+.tableau.affluence th[scope=row] .detail { white-space: nowrap; }
+@media (max-height: 800px) { .tableau.affluence :is(th, td) { padding-top: 6px; padding-bottom: 6px; } }
+.affluence-entete .champ { flex-direction: row; align-items: center; gap: 8px; }
+.affluence-entete .champ select { flex: 1 1 auto; min-width: 0; }
+.affluence-note > summary { font-weight: 400; font-size: 13px; }
 .barre-etat { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: 32px; box-sizing: border-box; display: flex; align-items: center; gap: 4px;
   padding: 0 16px; background: var(--surface); border-top: 1px solid var(--bordure); font-size: 13px; color: var(--texte-2); white-space: nowrap;
   overflow-x: clip; overflow-y: visible; }
@@ -701,6 +717,13 @@ label.requis::after, .etiquette-champ.requis::after { content: " *"; color: var(
 /* Synthèse du tableau de bord financier : histogramme abaissé en fenêtre basse (1366 × 768, 2026-11-20), l’écran ne défile pas */
 .histogramme-synthese { height: 200px; }
 @media (max-height: 800px) { .histogramme-synthese { height: 76px; } }   /* 1 366 × 768 : 90 px faisait défiler la synthèse de 9 px (2026-11-21) */
+/* Rapports › Synthèse en fenêtre basse (1 366 × 768, 2026-12-07) : huit tuiles sur deux rangées faisaient défiler la page de 29 px sur une
+   année ; tuiles resserrées, aucune information retirée */
+@media (max-height: 800px) {
+  .tuiles-synthese { gap: 10px; }
+  .tuiles-synthese .tuile { padding: 10px 16px; gap: 3px; }
+  .tuiles-synthese .tuile-pied { font-size: 12px; line-height: 1.35; }
+}
 .histogramme-echelle { display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; color: var(--texte-2); padding-bottom: 22px; text-align: right; white-space: nowrap; }
 .histogramme-barres { flex: 1; display: grid; grid-template-columns: repeat(var(--colonnes), minmax(0, 1fr)); gap: 2px; min-width: 0; }
 .histogramme-colonne { display: flex; flex-direction: column; align-items: center; min-width: 0; cursor: default; }
@@ -896,6 +919,11 @@ button.tuile.tuile-lien[aria-pressed="true"] { border-color: var(--accent-texte)
 .fenetre-contact { width: min(560px, 100%); display: flex; flex-direction: column; gap: 12px; }
 /* Modification de la fiche du patient (2026-11-16) : fenêtre élargie, les champs tiennent sur quatre lignes et les boutons restent visibles à 1 536 × 890 */
 .fenetre-contact-large { width: min(1000px, 100%); }
+/* Ordonnance d'une vente (historique du patient, 2026-12-07) : la fenêtre ne dépasse jamais le voile (donc l'écran, quel que soit le zoom
+   de l'interface) ; titre et outils restent visibles, seule la photo défile dans son cadre */
+.panneau.fenetre-ordonnance-vente { max-height: calc(100% - 44px); box-sizing: border-box; }   /* 44 px : le bas reste au-dessus de la barre d'état et du bandeau de synchronisation */
+.fenetre-ordonnance-vente > .qarib-image-cadre { flex: 1 1 auto; min-height: 160px; }
+.fenetre-ordonnance-vente > .titre-fenetre, .fenetre-ordonnance-vente > .qarib-photo-barre { flex: 0 0 auto; }
 .titre-fenetre { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .pied-facture-achat { display: flex; flex-wrap: wrap; gap: 12px 48px; align-items: flex-start; justify-content: flex-end; }
 .pied-facture-achat .fiche-infos { min-width: 280px; }
@@ -1278,7 +1306,7 @@ input.nombre-court { width: 9ch; }
 
 /* Écran fixe (recette 2026-11-15) : un menu de gauche plus haut que la fenêtre défile dans son propre cadre, jamais l'écran
    (haut du menu ~101 px + marge basse de la page 36 px + barre d'état 32 px) */
-.page.avec-menu > .nav-laterale, .page.admin > .admin-nav { max-height: calc(100vh - 170px); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.page.avec-menu > .nav-laterale, .page.admin > .admin-nav { max-height: calc(100vh - 170px - var(--bandeau-bas, 0px)); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
 /* Résumé du menu (Dettes et créances) : libellé et montant sur une même ligne */
 .nav-laterale .nav-resume.compact { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 2px; align-items: baseline; margin-top: 8px; padding-top: 8px; }
 .nav-laterale .nav-resume.compact strong { text-align: right; }
@@ -1982,7 +2010,7 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 .texte-danger { color: var(--urgent); }
 
 /* ---- Statistiques Tracodex Qarib (lot 5, 2026-12-06) : page sans défilement, seul le tableau de détail défile ---- */
-.page.qarib-stat { max-width: none; height: calc(100vh - 112px); min-height: 0; padding: 10px 24px 0 0; align-items: stretch; overflow: hidden; }
+.page.qarib-stat { max-width: none; height: calc(100vh - 112px - var(--bandeau-bas, 0px)); min-height: 0; padding: 10px 24px 0 0; align-items: stretch; overflow: hidden; }
 .qarib-stat-contenu { gap: 8px; min-height: 0; }
 .qarib-stat .titre-page h1 { font-size: 20px; }
 .qarib-stat-barre { align-items: center; justify-content: flex-start; gap: 16px; }

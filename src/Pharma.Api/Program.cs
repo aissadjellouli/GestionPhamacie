@@ -265,7 +265,9 @@ TacheSuspendueSiEcarte.Envelopper(builder.Services, typeof(Pharma.Api.Taches.Env
     typeof(VerificationIntegriteNocturne), typeof(ScellementMensuelRegistre), typeof(ClotureFiscaleMensuelle), typeof(SerialisationHorsLigne),
     // Revue : tâches qui appellent le central ou écrivent, suspendues elles aussi sur un serveur écarté (regles-metier « tâches de fond »)
     typeof(Pharma.Api.Taches.EmpreintesReferentiels), typeof(Pharma.Api.Taches.ActualisationGardes), typeof(Pharma.Api.Taches.RappelsSaisonsQuotidiens),
-    typeof(Pharma.Api.Taches.PurgeStatistiquesQaribTache));
+    typeof(Pharma.Api.Taches.PurgeStatistiquesQaribTache),
+    // Relève Qarib : elle écrit (demandes reçues, filet des refus interrompus, stock mis de côté) et appelle le central
+    typeof(Pharma.Api.Taches.ReleveQaribTache));
 builder.Services.AddProblemDetails();
 // Vigie du 2e serveur (V2-3) : rapports des postes, décision de promotion (verdict seulement). Mode veille = IVeilleServeur (lot V2-1)
 builder.Services.AjouterVigieSecondServeur(builder.Configuration, dossierDecisions);

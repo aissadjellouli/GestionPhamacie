@@ -76,7 +76,8 @@ public class BasculePosteCablageTests
     {
         var barre = Lire("Composants", "Mise", "BarreEtat.razor");
         Assert.Contains("@inject VigiePoste Bascule", barre);
-        Assert.Contains("class=\"bandeau-attention\"", barre);
+        // « bandeau-bas » : posé au-dessus de la barre d'état, place réservée sous la page par poste.js
+        Assert.Contains("class=\"bandeau-attention bandeau-bas\"", barre);
         Assert.Contains("Bascule.BasculerManuellementAsync()", barre);
         Assert.DoesNotContain("fermez puis rouvrez", barre);
         Assert.Contains("Connecté · par le 2e serveur (relais)", barre);

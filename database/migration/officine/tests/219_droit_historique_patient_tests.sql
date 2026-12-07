@@ -3,7 +3,8 @@
 -- où les scripts 001 à 218 sont passés :
 --   psql -U pharma_app -d <base> -v ON_ERROR_STOP=1 -f database/migration/officine/tests/219_droit_historique_patient_tests.sql
 -- Premier passage : droit créé (module Patients, sensible), donné au titulaire seul, aucun autre droit touché ; rejeu sans effet ; un droit
--- retiré ou donné ensuite n'est PAS changé par une réexécution ; retour (aucun rôle, droit supprimé) deux fois ; aller de nouveau.
+-- retiré ou donné ensuite n'est PAS changé par une réexécution ; retour (aucun rôle, droit supprimé) deux fois ; aller de nouveau ;
+-- droit cité au journal : le retour le garde sans aucun rôle, l'aller suivant le rend au titulaire seul.
 -- =====================================================================
 \set ON_ERROR_STOP 1
 SET client_encoding = 'UTF8';
@@ -60,6 +61,24 @@ DO $$
 BEGIN
     ASSERT (SELECT array_agg(r.code ORDER BY r.code) FROM role_permission rp JOIN role r ON r.id = rp.role_id
             WHERE rp.permission_code = 'patients.historique') = ARRAY['titulaire'], 'aller après retour : titulaire seul';
+END $$;
+
+-- Droit déjà cité au journal (une consultation a eu lieu) : le retour garde le droit, sans aucun rôle ; l'aller suivant le rend au titulaire
+INSERT INTO role_permission (role_id, permission_code) SELECT id, 'patients.historique' FROM role WHERE code = 'assistant';
+INSERT INTO journal_audit (action, permission_code) VALUES ('patient_historique_consulte', 'patients.historique');
+\ir ../retour/219_droit_historique_patient_retour.sql
+DO $$
+BEGIN
+    ASSERT EXISTS (SELECT 1 FROM permission WHERE code = 'patients.historique'), 'retour : droit gardé (cité au journal)';
+    ASSERT NOT EXISTS (SELECT 1 FROM role_permission WHERE permission_code = 'patients.historique'), 'retour : plus aucun rôle';
+END $$;
+\ir ../219_droit_historique_patient.sql
+\ir ../219_droit_historique_patient.sql
+DO $$
+BEGIN
+    ASSERT (SELECT array_agg(r.code ORDER BY r.code) FROM role_permission rp JOIN role r ON r.id = rp.role_id
+            WHERE rp.permission_code = 'patients.historique') = ARRAY['titulaire'], 'aller après un retour qui a gardé le droit : titulaire seul';
+    ASSERT (SELECT count(*) FROM permission WHERE code = 'patients.historique') = 1, 'droit toujours unique';
 END $$;
 
 \echo 'Tests 219 : OK (transaction annulée)'

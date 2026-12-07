@@ -41,7 +41,12 @@ public class HistoriquePatientTests
         public Dictionary<string, byte[]> Fichiers { get; } = [];
         public Task<string> EnregistrerAsync(byte[] contenu, string extension, CancellationToken ct = default) => throw new NotSupportedException();
         public bool Existe(string jeton) => Fichiers.ContainsKey(jeton);
-        public Task<byte[]?> LireAsync(string jeton, CancellationToken ct = default) => Task.FromResult(Fichiers.GetValueOrDefault(jeton));
+        public List<string> Lectures { get; } = [];
+        public Task<byte[]?> LireAsync(string jeton, CancellationToken ct = default)
+        {
+            Lectures.Add(jeton);
+            return Task.FromResult(Fichiers.GetValueOrDefault(jeton));
+        }
     }
 
     private static VenteHistorique Vente(long id, long beneficiaire, params ProduitHistorique[] produits) =>
@@ -86,8 +91,9 @@ public class HistoriquePatientTests
     {
         var (cas, ventes, _, _) = Monter(Permissions.PatientsHistorique);
         ventes.Liste.AddRange([
-            Vente(10, 1, new ProduitHistorique("Doliprane 1 g", 2, 0, false), new ProduitHistorique("Rivotril 2 mg", 1, 0, true)),
-            Vente(11, 1, new ProduitHistorique("Amoxicilline 1 g", 1, 1, false))]);
+            Vente(10, 1, new ProduitHistorique("Doliprane 1 g", 2, 0, false), new ProduitHistorique("Rivotril 2 mg", 1, 0, true))
+                with { DatePrescription = new DateOnly(2026, 11, 28), NumeroOrdonnance = "A-12" },
+            Vente(11, 1, new ProduitHistorique("Amoxicilline 1 g", 1, 1, false)) with { DatePrescription = new DateOnly(2026, 11, 30), NumeroOrdonnance = "B-7" }]);
 
         var h = await cas.ExecuterAsync(1, false, null, null, new DemandePage(), Employe);
 
@@ -96,7 +102,10 @@ public class HistoriquePatientTests
         Assert.Equal(["Doliprane 1 g"], masquee.Produits.Select(p => p.Nom));
         Assert.Equal(1, masquee.ProduitsMasques);
         Assert.False(masquee.OrdonnanceScannee);
+        // Médecin, date et n° de l'ordonnance d'un produit sous registre : jamais transmis sans le droit du registre
+        Assert.Equal(((string?)null, (DateOnly?)null, (string?)null), (masquee.Medecin, masquee.DatePrescription, masquee.NumeroOrdonnance));
         var intacte = h.Ventes.Lignes.Single(v => v.VenteId == 11);
+        Assert.Equal(("Dr Azzouz", new DateOnly(2026, 11, 30), "B-7"), (intacte.Medecin, intacte.DatePrescription!.Value, intacte.NumeroOrdonnance));
         Assert.Equal(0, intacte.ProduitsMasques);
         Assert.True(intacte.OrdonnanceScannee);
         Assert.Equal(1, intacte.Produits[0].QuantiteRendue);
@@ -118,7 +127,7 @@ public class HistoriquePatientTests
     }
 
     [Fact]
-    public async Task Consultation_journalisee_a_l_ouverture_sans_donnee_de_sante_et_pas_aux_pages_suivantes()
+    public async Task Consultation_journalisee_a_chaque_page_lue_sans_donnee_de_sante()
     {
         var (cas, ventes, _, journal) = Monter(Permissions.PatientsHistorique);
         ventes.Liste.Add(Vente(10, 1, new ProduitHistorique("Doliprane 1 g", 2, 0, false)));
@@ -126,9 +135,11 @@ public class HistoriquePatientTests
         await cas.ExecuterAsync(1, true, new DateOnly(2026, 11, 1), null, new DemandePage(1), Employe);
         await cas.ExecuterAsync(1, true, new DateOnly(2026, 11, 1), null, new DemandePage(2), Employe);
 
-        Assert.Equal([ConsulterHistoriquePatient.ActionConsultation], journal.Actions);
-        var details = Assert.Single(journal.Details);
-        Assert.Equal(["au", "du", "famille", "proches"], details.Keys.Order());
+        // La page 2 demandée directement est tracée comme la première
+        Assert.Equal([ConsulterHistoriquePatient.ActionConsultation, ConsulterHistoriquePatient.ActionConsultation], journal.Actions);
+        Assert.Equal([1, 2], journal.Details.Select(d => d["page"]));
+        var details = journal.Details[0];
+        Assert.Equal(["au", "du", "famille", "page", "proches"], details.Keys.Order());
         Assert.Equal(true, details["famille"]);
         Assert.Equal(1, details["proches"]);
     }
@@ -173,6 +184,31 @@ public class HistoriquePatientTests
         Assert.Equal("Vente introuvable.", e.Message);
         Assert.Equal("Vente introuvable.", (await Assert.ThrowsAsync<RegleMetierException>(() => cas.OuvrirOrdonnanceAsync(1, 404, Employe))).Message);
         Assert.Empty(journal.Actions);
+        Assert.Empty(images.Lectures);   // « rien n'est lu » : l'image n'est jamais demandée au stockage
+    }
+
+    [Fact]
+    public async Task Depuis_un_ayant_droit_sans_numero_la_famille_est_celle_de_son_assure_principal()
+    {
+        // Enfant rattaché à l'assuré principal, sans n° d'assuré : ses seuls proches directs sont l'assuré ; la conjointe est trouvée par l'assuré
+        var enfant = new FichePatient(4, "Benali", "Yanis", null, null, null, null, null, false, 0, Lien: "enfant", AssurePrincipalId: 1);
+        var (ventes, images, journal) = (new Ventes(), new Images(), new JournalEspion());
+        var cas = new ConsulterHistoriquePatient(ventes, new FichesFamille(Ali, Fatima, Autre, enfant), images, new DroitsFactices(Permissions.PatientsHistorique), journal);
+        ventes.Liste.AddRange([Vente(10, 1), Vente(11, 2), Vente(12, 3), Vente(13, 4)]);
+
+        var famille = await cas.ExecuterAsync(4, true, null, null, new DemandePage(), Employe);
+        Assert.Equal([1L, 2L, 4L], ventes.DernierFiltre!.PatientIds.Order());
+        Assert.Equal([10L, 11L, 13L], famille.Ventes.Lignes.Select(v => v.VenteId).Order());   // jamais le patient d'une autre carte
+        Assert.Equal(2, famille.Proches);
+
+        // Une vente de la conjointe, montrée dans la liste, s'ouvre depuis la fiche de l'enfant ; celle d'une autre carte reste introuvable
+        ventes.Ordonnances[11] = new OrdonnanceDeVente(2, "bb.jpg", false);
+        ventes.Ordonnances[12] = new OrdonnanceDeVente(3, "cc.png", false);
+        images.Fichiers["bb.jpg"] = [4];
+        images.Fichiers["cc.png"] = [9];
+        Assert.Equal("image/jpeg", (await cas.OuvrirOrdonnanceAsync(4, 11, Employe)).TypeMime);
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.OuvrirOrdonnanceAsync(4, 12, Employe));
+        Assert.Equal(["bb.jpg"], images.Lectures);
     }
 
     [Fact]

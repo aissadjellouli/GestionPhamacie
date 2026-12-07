@@ -17,21 +17,75 @@ public sealed class RefusReceptionQaribSql(NpgsqlDataSource db, ILogger<RefusRec
     {
         await using var cx = await db.OpenConnectionAsync(ct);
         await using var tx = await cx.BeginTransactionAsync(ct);
-        // Un employé à la fois : deux refus simultanés du même employé (deux postes) sont comptés l'un après l'autre, l'alerte de seuil n'est jamais perdue
-        await using (var verrou = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext('patient_refus_reception_locale'), $1)", cx, tx))
+        await VerrouillerEmployeAsync(cx, tx, utilisateurId, ct);
+        var r = await EcrireRefusAsync(cx, tx, dossierId, utilisateurId, poste, motif, commentaire, null, journal, ct);
+        await tx.CommitAsync(ct);
+        return r;
+    }
+
+    public async Task<RefusConfirmeQarib?> ConfirmerRetenuAsync(string dossierId, Func<string, string?, JournalDansTransaction> journal, CancellationToken ct = default)
+    {
+        await using var cx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cx.BeginTransactionAsync(ct);
+        // Même ordre de verrous que l'enregistrement direct (employé, puis ligne) : l'employé est lu sans verrou, puis la ligne est relue sous verrou
+        long? employe;
+        await using (var cmd = new NpgsqlCommand(RetenuePourRefus, cx, tx))
         {
-            verrou.Parameters.AddWithValue(unchecked((int)utilisateurId));
-            await verrou.ExecuteNonQueryAsync(ct);
+            cmd.Parameters.AddWithValue(dossierId);
+            employe = await cmd.ExecuteScalarAsync(ct) as long?;
         }
+        if (employe is not { } utilisateurId) return null;
+        await VerrouillerEmployeAsync(cx, tx, utilisateurId, ct);
+        string motif; string? commentaire, poste; DateTime refuseLe;
         await using (var cmd = new NpgsqlCommand("""
-            INSERT INTO patient_refus_reception_locale (dossier_id, utilisateur_id, poste, motif, commentaire) VALUES ($1, $2, $3, $4, $5)
+            SELECT refus_motif, refus_commentaire, refus_poste, pris_le FROM patient_ordonnance_locale
+            WHERE dossier_id = $1 AND etat = 'a_juger' AND enveloppe IS NOT NULL AND pris_par = $2 AND refus_motif IS NOT NULL
+            FOR UPDATE
             """, cx, tx))
         {
             cmd.Parameters.AddWithValue(dossierId);
             cmd.Parameters.AddWithValue(utilisateurId);
-            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)(poste is { Length: > 0 } p ? p[..Math.Min(p.Length, 64)] : null) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            await using var l = await cmd.ExecuteReaderAsync(ct);
+            // Enregistré, rendu ou repris entre-temps par un autre passage : rien à confirmer
+            if (!await l.ReadAsync(ct)) return null;
+            (motif, commentaire, poste, refuseLe) = (l.GetString(0), l.IsDBNull(1) ? null : l.GetString(1), l.IsDBNull(2) ? null : l.GetString(2), l.GetDateTime(3));
+        }
+        var r = await EcrireRefusAsync(cx, tx, dossierId, utilisateurId, poste, motif, commentaire, refuseLe, journal(motif, poste), ct);
+        await tx.CommitAsync(ct);
+        return new RefusConfirmeQarib(utilisateurId, r.Employe, r.Jour, r.Semaine);
+    }
+
+    // Retenue de refus (script 221) : état « à juger », photo présente, employé qui retient et raison gardée
+    private const string RetenuePourRefus = """
+        SELECT pris_par FROM patient_ordonnance_locale
+        WHERE dossier_id = $1 AND etat = 'a_juger' AND enveloppe IS NOT NULL AND pris_par IS NOT NULL AND refus_motif IS NOT NULL
+        """;
+
+    // Un employé à la fois : deux refus simultanés du même employé (deux postes) sont comptés l'un après l'autre, l'alerte de seuil n'est jamais perdue
+    private static async Task VerrouillerEmployeAsync(NpgsqlConnection cx, NpgsqlTransaction tx, long utilisateurId, CancellationToken ct)
+    {
+        await using var verrou = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext('patient_refus_reception_locale'), $1)", cx, tx);
+        verrou.Parameters.AddWithValue(unchecked((int)utilisateurId));
+        await verrou.ExecuteNonQueryAsync(ct);
+    }
+
+    private static string? Poste(string? poste) => poste is { Length: > 0 } p ? p[..Math.Min(p.Length, 64)] : null;
+
+    /// <summary>Refus, statistique, photo effacée, journal et compte, dans la transaction ouverte (verrou de l'employé déjà pris). refuseLe : heure
+    /// de la retenue pour un refus enregistré par la relève ; null : maintenant.</summary>
+    private async Task<(string Employe, int Jour, int Semaine, bool Effacee)> EcrireRefusAsync(NpgsqlConnection cx, NpgsqlTransaction tx, string dossierId, long utilisateurId,
+        string? poste, string motif, string? commentaire, DateTime? refuseLe, JournalDansTransaction journal, CancellationToken ct)
+    {
+        await using (var cmd = new NpgsqlCommand("""
+            INSERT INTO patient_refus_reception_locale (dossier_id, utilisateur_id, poste, motif, commentaire, refuse_le) VALUES ($1, $2, $3, $4, $5, COALESCE($6, now()))
+            """, cx, tx))
+        {
+            cmd.Parameters.AddWithValue(dossierId);
+            cmd.Parameters.AddWithValue(utilisateurId);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Poste(poste) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
             cmd.Parameters.AddWithValue(motif);
             cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)commentaire ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = refuseLe is { } le ? DateTime.SpecifyKind(le, DateTimeKind.Utc) : DBNull.Value, NpgsqlDbType = NpgsqlDbType.TimestampTz });
             await cmd.ExecuteNonQueryAsync(ct);
         }
         // Statistiques (script 217) : motif de la liste seulement, jamais le commentaire libre
@@ -63,7 +117,6 @@ public sealed class RefusReceptionQaribSql(NpgsqlDataSource db, ILogger<RefusRec
             await using var r = await cmd.ExecuteReaderAsync(ct);
             compte = await r.ReadAsync(ct) ? (r.GetString(0), r.GetInt32(1), r.GetInt32(2)) : ("employé", 0, 0);
         }
-        await tx.CommitAsync(ct);
         return (compte.Item1, compte.Item2, compte.Item3, effacees == 1);
     }
 
@@ -74,15 +127,20 @@ public sealed class RefusReceptionQaribSql(NpgsqlDataSource db, ILogger<RefusRec
         FROM utilisateur u WHERE u.id = $1
         """;
 
-    public async Task<bool> RetenirPourRefusAsync(string dossierId, long utilisateurId, CancellationToken ct = default)
+    public async Task<bool> RetenirPourRefusAsync(string dossierId, long utilisateurId, string motif, string? commentaire, string? poste, CancellationToken ct = default)
     {
-        // L'état reste « à juger » : seule la retenue (10 minutes, filet : levée dès la réponse du central, sinon libérée par la relève) empêche un collègue de l'ouvrir pendant l'appel au central
+        // L'état reste « à juger » : seule la retenue (10 minutes, filet : levée dès la réponse du central, sinon libérée par la relève) empêche un collègue de l'ouvrir pendant l'appel au central.
+        // Raison, commentaire et poste gardés avec la retenue (script 221) ; la base les vide dès que la retenue est levée ou que l'état change.
         await using var cmd = db.CreateCommand("""
-            UPDATE patient_ordonnance_locale SET pris_par = $2, pris_le = now(), prise_jusqua = now() + interval '10 minutes'
+            UPDATE patient_ordonnance_locale SET pris_par = $2, pris_le = now(), prise_jusqua = now() + interval '10 minutes',
+                   refus_motif = $3, refus_commentaire = $4, refus_poste = $5
             WHERE dossier_id = $1 AND enveloppe IS NOT NULL AND etat = 'a_juger' AND (pris_par IS NULL OR pris_par = $2 OR prise_jusqua <= now())
             """);
         cmd.Parameters.AddWithValue(dossierId);
         cmd.Parameters.AddWithValue(utilisateurId);
+        cmd.Parameters.AddWithValue(motif);
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)commentaire ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)Poste(poste) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
         return await cmd.ExecuteNonQueryAsync(ct) == 1;
     }
 

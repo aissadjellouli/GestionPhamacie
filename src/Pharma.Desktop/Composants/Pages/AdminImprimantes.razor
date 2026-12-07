@@ -28,6 +28,8 @@
 
         @if (rubrique == "tickets")
         {
+        @* Les deux panneaux dans un seul cadre défilant (2026-12-07) : avec un avertissement ou le bandeau du bas, la page défilait à 1 366 × 768 *@
+        <div class="cadre-defilant cadre-empile" data-hauteur-min="200">
         <section class="panneau" aria-labelledby="t-tickets">
             <h2 id="t-tickets">Tickets de caisse</h2>
             <div class="achats-ligne">
@@ -87,27 +89,6 @@
                 <p class="detail" style="margin: 0">Aucune imprimante trouvée dans Windows : installez le pilote de l’imprimante de tickets (fourni par le fabricant).</p>
             }
         </section>
-        }
-
-        @if (rubrique == "etiquettes")
-        {
-        <section class="panneau" aria-labelledby="t-etiq">
-            <h2 id="t-etiq">Étiquettes internes (imprimante thermique réseau)</h2>
-            <div class="achats-ligne">
-                <div class="champ" style="flex: 0 1 280px">
-                    <label for="i-etiq">Adresse IP de l’imprimante d’étiquettes</label>
-                    <input id="i-etiq" data-champ="ip_etiquettes" type="text" inputmode="decimal" placeholder="ex. 192.168.1.50" @bind="v.ImprimanteEtiquettes" @bind:event="oninput" />
-                </div>
-            </div>
-            <p class="detail" style="margin: 0">Envoi direct en ZPL (port 9100). Laissez vide pour n’utiliser que la planche PDF à imprimer.</p>
-            <div>
-                <button type="button" class="btn" disabled="@(enCours || string.IsNullOrWhiteSpace(v.ImprimanteEtiquettes))" @onclick="EssaiEtiquetteAsync">Imprimer une étiquette d’essai</button>
-            </div>
-        </section>
-        }
-
-        @if (rubrique == "tickets")
-        {
         <section class="panneau" aria-labelledby="t-afficheur">
             <h2 id="t-afficheur">Afficheur client</h2>
             <div class="filtres" role="radiogroup" aria-label="Afficheur client">
@@ -153,6 +134,24 @@
             {
                 <div><button type="button" class="btn" disabled="@essaiAfficheurEnCours" @onclick="EssaiAfficheurAsync">Essayer l’afficheur</button></div>
             }
+        </section>
+        </div>
+        }
+
+        @if (rubrique == "etiquettes")
+        {
+        <section class="panneau" aria-labelledby="t-etiq">
+            <h2 id="t-etiq">Étiquettes internes (imprimante thermique réseau)</h2>
+            <div class="achats-ligne">
+                <div class="champ" style="flex: 0 1 280px">
+                    <label for="i-etiq">Adresse IP de l’imprimante d’étiquettes</label>
+                    <input id="i-etiq" data-champ="ip_etiquettes" type="text" inputmode="decimal" placeholder="ex. 192.168.1.50" @bind="v.ImprimanteEtiquettes" @bind:event="oninput" />
+                </div>
+            </div>
+            <p class="detail" style="margin: 0">Envoi direct en ZPL (port 9100). Laissez vide pour n’utiliser que la planche PDF à imprimer.</p>
+            <div>
+                <button type="button" class="btn" disabled="@(enCours || string.IsNullOrWhiteSpace(v.ImprimanteEtiquettes))" @onclick="EssaiEtiquetteAsync">Imprimer une étiquette d’essai</button>
+            </div>
         </section>
         }
 

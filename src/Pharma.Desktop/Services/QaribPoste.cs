@@ -156,9 +156,10 @@ public static class RegleQaribPoste
     /// <summary>Rotation de la photo : quarts de tour dans le sens des aiguilles d'une montre (0, 90, 180, 270).</summary>
     public static int RotationSuivante(int degres, int sens) => ((degres + (sens >= 0 ? 90 : -90)) % 360 + 360) % 360;
 
-    /// <summary>Texte du filigrane posé sur la photo (dissuade la capture d'écran) : pseudonyme du patient et nom du pharmacien.</summary>
-    public static string Filigrane(string pseudonyme, string? pharmacien) =>
-        string.IsNullOrWhiteSpace(pharmacien) ? $"Qarib · {pseudonyme}" : $"Qarib · {pseudonyme} · {pharmacien}";
+    /// <summary>Texte du filigrane posé sur la photo (dissuade la capture d'écran) : pseudonyme du patient et nom du pharmacien.
+    /// <paramref name="marque"/> : « Qarib » pour une ordonnance reçue par Tracodex Qarib, « Vente » pour l'ordonnance scannée d'une vente au comptoir.</summary>
+    public static string Filigrane(string pseudonyme, string? pharmacien, string marque = "Qarib") =>
+        string.IsNullOrWhiteSpace(pharmacien) ? $"{marque} · {pseudonyme}" : $"{marque} · {pseudonyme} · {pharmacien}";
 
     /// <summary>
     /// Message du bandeau d'état Qarib : l'officine n'accepte pas encore d'ordonnances (réglage coupé ou accord absent), ou prête. Le serveur

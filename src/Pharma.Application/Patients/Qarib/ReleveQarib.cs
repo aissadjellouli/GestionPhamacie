@@ -22,9 +22,33 @@ public sealed record ResultatReleveQarib(int Recues, int Refusees, string? Arret
 /// déjà rangée n'est pas téléchargée de nouveau (seul son accusé est renvoyé).
 /// </summary>
 public sealed class ReleverQarib(IQaribDepot depot, IMagasinCleQarib magasin, IEnvoiSyncDepot sync, ICertificatSync certificat, IClientQaribCentral client, IHorloge horloge,
-    ISignauxCaisse? signaux = null, IJournal? journal = null)
+    ISignauxCaisse? signaux = null, IJournal? journal = null, IRefusReceptionQaribDepot? refus = null, ISessionsCaisse? sessions = null,
+    Notifications.IAlertesTitulaire? alertes = null)
 {
     public const string ActionEffacementOrdre = "patient_effacement_ordre";
+
+    /// <summary>
+    /// Refus resté en cours (script 221) : l'ordre d'effacement arrive pour une ordonnance encore retenue pour un refus, donc l'API s'est arrêtée
+    /// (ou la base a refusé l'écriture) entre l'accord du central et l'enregistrement. Le refus est enregistré avec l'employé, la raison et le
+    /// poste gardés, seuils et alerte compris. Le central ne dit pas la cause de son ordre : une annulation par le patient pendant la retenue
+    /// (10 minutes au plus) serait comptée comme un refus (approximation acceptée par le titulaire le 2026-12-07). Jamais bloquant : la photo
+    /// est effacée dans tous les cas ; un échec est écrit au journal.
+    /// </summary>
+    private async Task ConfirmerRefusRetenuAsync(string dossierId, CancellationToken ct)
+    {
+        if (refus is null) return;
+        try
+        {
+            if (await refus.ConfirmerRetenuAsync(dossierId, (motif, poste) => DeclinerDemandeQarib.JournalRefus(dossierId, motif, poste, parLaReleve: true), ct) is not { } confirme) return;
+            if (sessions is not null) await AlerteSeuilRefusQarib.EnvoyerAsync(sessions, alertes, confirme.Employe, confirme.Jour, confirme.Semaine, ct);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            if (journal is null) return;
+            try { await journal.EcrireSansUtilisateurAsync(DeclinerDemandeQarib.ActionNonEnregistre, "patient_ordonnance_locale", null, new Dictionary<string, object?> { ["dossier"] = dossierId, ["enregistre_par"] = "releve" }, ct); }
+            catch (Exception) when (!ct.IsCancellationRequested) { /* base indisponible : l'effacement qui suit échouera aussi, l'ordre sera rendu à la relève suivante */ }
+        }
+    }
 
     /// <summary>
     /// Ordres d'effacement du central (délivrance, refus, 7 jours, annulation) : la photo locale est effacée (sans effet si elle l'est déjà), puis l'accusé part.
@@ -37,6 +61,8 @@ public sealed class ReleverQarib(IQaribDepot depot, IMagasinCleQarib magasin, IE
         foreach (var id in (await client.OrdresEffacementAsync(adresse, ct)).Where(RegleQarib.DossierIdValide).Distinct().Take(100))
         {
             ct.ThrowIfCancellationRequested();
+            // Avant l'effacement : un refus resté en cours est enregistré (et efface lui-même la photo) ; sinon l'effacement vide la raison gardée
+            await ConfirmerRefusRetenuAsync(id, ct);
             var etaitPresente = await depot.EffacerAsync(id, ct);
             if (etaitPresente && journal is not null)
                 await journal.EcrireSansUtilisateurAsync(ActionEffacementOrdre, "patient_ordonnance_locale", null, new Dictionary<string, object?> { ["dossier"] = id }, ct);
@@ -107,7 +133,8 @@ public sealed class ReleverQarib(IQaribDepot depot, IMagasinCleQarib magasin, IE
 /// Filet des refus interrompus (à chaque passage de la relève, central joint ou non) : un refus à la réception retient l'ordonnance 10 minutes pendant l'appel au
 /// central ; si le poste plante pendant l'appel, la retenue n'est jamais levée. Une ordonnance « à juger » dont la retenue est échue est remise à juger (sans retenue),
 /// avec une entrée au journal d'audit, un signal de la file et une alerte au titulaire (sans donnée de patient). Si le central avait accepté le refus, son ordre
-/// d'effacement, rendu à la relève, efface la photo comme avant. Une seule écriture côté base : un seul poste libère (et alerte) chaque ordonnance.
+/// d'effacement arrive à la relève, qui passe AVANT ce filet : le refus est alors enregistré avec la raison gardée (script 221) et la photo effacée. Le filet ne
+/// libère donc que les retenues sans ordre (la raison gardée est vidée avec la retenue). Une seule écriture côté base : un seul poste libère (et alerte) chaque ordonnance.
 /// </summary>
 public sealed class LibererRefusInterrompusQarib(IQaribDepot depot, IHorloge horloge, Notifications.IAlertesTitulaire? alertes = null,
     ISignauxCaisse? signaux = null, ITraceErreurs? trace = null)

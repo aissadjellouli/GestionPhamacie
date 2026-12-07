@@ -21,7 +21,21 @@ internal sealed class TresorerieEnMemoire : ITresorerie
     public Task<IReadOnlyList<CompteTresorerie>> ComptesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CompteTresorerie>>(Comptes);
     public Task<IReadOnlyList<MouvementTresorerie>> MouvementsAsync(long c, DateOnly du, DateOnly au, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<MouvementTresorerie>>(Lus);
-    public Task<AVerser> AVerserAsync(CancellationToken ct = default) => Task.FromResult(new AVerser([], Caisses, []));
+    public Task<AVerser> AVerserAsync(CancellationToken ct = default) => Task.FromResult(new AVerser(Cheques.Count, Caisses, []));
+    public List<ChequeARemettre> Cheques { get; } = [];
+    public FiltreCheques? FiltreChequesLu { get; private set; }
+    public DemandePage? PageChequesLue { get; private set; }
+    public IReadOnlyList<long>? SelectionLue { get; private set; }
+    public Task<PageChequesARemettre> ChequesARemettreAsync(FiltreCheques filtre, DemandePage page, CancellationToken ct = default)
+    {
+        (FiltreChequesLu, PageChequesLue) = (filtre, page);
+        return Task.FromResult(new PageChequesARemettre(PageEnMemoire.Paginer(Cheques, page), Cheques.Sum(c => c.Montant)));
+    }
+    public Task<IReadOnlyList<ChequeChoisi>> ChequesChoisisAsync(IReadOnlyList<long> paiements, CancellationToken ct = default)
+    {
+        SelectionLue = paiements;
+        return Task.FromResult<IReadOnlyList<ChequeChoisi>>(Cheques.Where(c => paiements.Contains(c.PaiementId)).Select(c => new ChequeChoisi(c.PaiementId, c.Montant)).ToList());
+    }
     public Task<long> EnregistrerCompteAsync(CompteAEcrire c, CancellationToken ct = default) => Task.FromResult(3L);
     public Task<long> AjouterMouvementAsync(MouvementAEcrire m, CancellationToken ct = default) { Mouvements.Add(m); return Task.FromResult(10L); }
     public Task<long> TransfererAsync(long de, long vers, DateOnly d, decimal m, string l, string? r, long u, CancellationToken ct = default)
@@ -61,6 +75,55 @@ public class TresorerieTests
 
         await Assert.ThrowsAsync<DroitRefuseException>(() =>
             new ConsulterTresorerie(t, new DroitsFactices("caisse.vendre")).PageMouvementsAsync(1, jour, jour, null, new DemandePage(), 9));
+    }
+
+    [Fact]
+    public async Task Cheques_a_remettre_page_filtree_par_le_depot_avec_le_droit_de_la_tresorerie()
+    {
+        var t = new TresorerieEnMemoire();
+        for (var i = 1; i <= 5; i++) t.Cheques.Add(new ChequeARemettre(i, DateTime.UtcNow, 100 * i, "T-00000" + i, "Benali Ali", 7));
+        var cas = new ConsulterTresorerie(t, new DroitsFactices("tresorerie.gerer"));
+        var (du, au) = (new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 7));
+
+        var r = await cas.PageChequesAsync("  benali ", du, au, new DemandePage(2, 2), 9);
+
+        Assert.Equal(new FiltreCheques("benali", du, au), t.FiltreChequesLu);   // texte nettoyé, filtre transmis tel quel au dépôt
+        Assert.Equal(new DemandePage(2, 2), t.PageChequesLue);
+        Assert.Equal((5, 2, 1500m), (r.Page.Total, r.Page.Numero, r.Montant));
+        Assert.Equal([3L, 4L], r.Page.Lignes.Select(c => c.PaiementId));
+
+        await cas.PageChequesAsync("   ", null, null, new DemandePage(), 9);
+        Assert.Equal(new FiltreCheques(null, null, null), t.FiltreChequesLu);
+        Assert.Equal(5, (await cas.AVerserAsync(9)).ChequesEnAttente);
+
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.PageChequesAsync(null, au, du, new DemandePage(), 9));
+        await Assert.ThrowsAsync<RegleMetierException>(() => cas.PageChequesAsync(new string('a', ConsulterTresorerie.RechercheChequesMax + 1), null, null, new DemandePage(), 9));
+        await Assert.ThrowsAsync<DroitRefuseException>(() =>
+            new ConsulterTresorerie(t, new DroitsFactices("caisse.vendre")).PageChequesAsync(null, null, null, new DemandePage(), 9));
+    }
+
+    [Fact]
+    public async Task Selection_de_cheques_relue_sans_doublon_et_bornee()
+    {
+        var t = new TresorerieEnMemoire();
+        t.Cheques.Add(new ChequeARemettre(1, DateTime.UtcNow, 100, "T-000001", null));
+        t.Cheques.Add(new ChequeARemettre(2, DateTime.UtcNow, 250, "T-000002", null));
+        var cas = new ConsulterTresorerie(t, new DroitsFactices("tresorerie.gerer"));
+
+        // Le chèque 3 n'est plus à remettre (remis depuis un autre poste) : il ne revient pas
+        var choisis = await cas.SelectionChequesAsync([2, 2, 3, 1], 9);
+        Assert.Equal([2L, 3L, 1L], t.SelectionLue);
+        Assert.Equal([new ChequeChoisi(1, 100), new ChequeChoisi(2, 250)], choisis);
+
+        // Rien de coché : la base n'est pas lue
+        var vide = new TresorerieEnMemoire();
+        Assert.Empty(await new ConsulterTresorerie(vide, new DroitsFactices("tresorerie.gerer")).SelectionChequesAsync([], 9));
+        Assert.Null(vide.SelectionLue);
+
+        await Assert.ThrowsAsync<RegleMetierException>(() =>
+            cas.SelectionChequesAsync(Enumerable.Range(1, ConsulterTresorerie.SelectionChequesMax + 1).Select(i => (long)i).ToList(), 9));
+        await Assert.ThrowsAsync<DroitRefuseException>(() =>
+            new ConsulterTresorerie(t, new DroitsFactices("caisse.vendre")).SelectionChequesAsync([1], 9));
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using Npgsql;
 using NpgsqlTypes;
+using Pharma.Application.Commun;
 using Pharma.Application.Tresorerie;
 using Pharma.Domain.Commun;
 
@@ -42,17 +43,67 @@ public sealed class TresorerieSql(NpgsqlDataSource db) : ITresorerie
         return liste;
     }
 
-    public async Task<AVerser> AVerserAsync(CancellationToken ct = default)
+    // Filtre des chèques à remettre : jours de réception dans le fuseau de la base (celui de l'officine), texte cherché dans le patient
+    // ou l'origine (n° de vente, « Encaissement de dette »), sans tenir compte de la casse
+    private const string FiltreCheques = """
+        ($1::date IS NULL OR c.cree_le >= $1::date) AND ($2::date IS NULL OR c.cree_le < ($2::date + 1))
+        AND ($3::text IS NULL OR c.origine ILIKE $3 ESCAPE '\' OR c.patient ILIKE $3 ESCAPE '\')
+        """;
+
+    private static void ParametresCheques(NpgsqlCommand cmd, FiltreCheques f)
     {
-        var cheques = new List<ChequeARemettre>();
-        await using (var cmd = db.CreateCommand("""
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)f.Du ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Date });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)f.Au ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Date });
+        var motif = f.Recherche is { Length: > 0 } q ? "%" + q.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%" : null;
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)motif ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+    }
+
+    public async Task<PageChequesARemettre> ChequesARemettreAsync(FiltreCheques filtre, DemandePage page, CancellationToken ct = default)
+    {
+        int total; decimal montant;
+        await using (var cmd = db.CreateCommand($"SELECT count(*)::int, COALESCE(SUM(c.montant), 0) FROM v_cheque_a_remettre c WHERE {FiltreCheques}"))
+        {
+            ParametresCheques(cmd, filtre);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            await r.ReadAsync(ct);
+            (total, montant) = (r.GetInt32(0), r.GetDecimal(1));
+        }
+        // Page au-delà de la fin (chèques remis entre-temps) : ramenée à la dernière
+        var numero = Math.Min(page.Page, Math.Max(1, (total + page.Taille - 1) / page.Taille));
+        var lignes = new List<ChequeARemettre>();
+        await using (var cmd = db.CreateCommand($"""
             SELECT c.paiement_id, c.cree_le, c.montant, c.origine, c.patient, COALESCE(v.patient_id, p.patient_id)
             FROM v_cheque_a_remettre c JOIN paiement p ON p.id = c.paiement_id LEFT JOIN vente v ON v.id = p.vente_id
-            ORDER BY c.cree_le
+            WHERE {FiltreCheques}
+            ORDER BY c.cree_le, c.paiement_id LIMIT $4 OFFSET $5
             """))
-        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            ParametresCheques(cmd, filtre);
+            cmd.Parameters.AddWithValue(page.Taille);
+            cmd.Parameters.AddWithValue((numero - 1) * page.Taille);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
-                cheques.Add(new ChequeARemettre(r.GetInt64(0), r.GetDateTime(1), r.GetDecimal(2), r.GetString(3), Txt(r, 4), r.IsDBNull(5) ? null : r.GetInt64(5)));
+                lignes.Add(new ChequeARemettre(r.GetInt64(0), r.GetDateTime(1), r.GetDecimal(2), r.GetString(3), Txt(r, 4), r.IsDBNull(5) ? null : r.GetInt64(5)));
+        }
+        return new PageChequesARemettre(new Page<ChequeARemettre>(lignes, total, numero, page.Taille), montant);
+    }
+
+    public async Task<IReadOnlyList<ChequeChoisi>> ChequesChoisisAsync(IReadOnlyList<long> paiements, CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT paiement_id, montant FROM v_cheque_a_remettre WHERE paiement_id = ANY($1) ORDER BY paiement_id");
+        cmd.Parameters.AddWithValue(paiements.ToArray());
+        var liste = new List<ChequeChoisi>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) liste.Add(new ChequeChoisi(r.GetInt64(0), r.GetDecimal(1)));
+        return liste;
+    }
+
+    public async Task<AVerser> AVerserAsync(CancellationToken ct = default)
+    {
+        // Nombre seulement : la liste des chèques se lit par page (ChequesARemettreAsync)
+        int cheques;
+        await using (var cmd = db.CreateCommand("SELECT count(*)::int FROM v_cheque_a_remettre"))
+            cheques = (int)(await cmd.ExecuteScalarAsync(ct))!;
 
         var caisses = new List<CaisseAVerser>();
         await using (var cmd = db.CreateCommand("SELECT session_caisse_id, poste, fermee_le, ouverte_par, compte, propose FROM v_caisse_a_verser ORDER BY fermee_le"))
