@@ -21,6 +21,14 @@ internal sealed class RapportsEnMemoire : IRapports
     }
     public Task<IReadOnlyList<VentesJour>> ParJourAsync(DateOnly du, DateOnly au, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<VentesJour>>([new(du, 12, 15400.50m)]);
+    public List<VentesHeure> ParHeure { get; } = [];
+    public (long? Employe, string? Poste) FiltreHeures { get; private set; }
+    public Task<IReadOnlyList<VentesHeure>> VentesParHeureAsync(DateOnly du, DateOnly au, long? employeId, string? poste, CancellationToken ct = default)
+    {
+        Demande = (du, au);
+        FiltreHeures = (employeId, poste);
+        return Task.FromResult<IReadOnlyList<VentesHeure>>(ParHeure);
+    }
     public Task<IReadOnlyList<ProduitVendu>> TopProduitsAsync(DateOnly du, DateOnly au, int limite, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<ProduitVendu>>([new("=HYPERLINK(\"x\")", 3, 840), new("Paracétamol 500 mg cp", 20, 1200)]);
     public Task<MargeBrute> MargeAsync(DateOnly du, DateOnly au, CancellationToken ct = default) => Task.FromResult(new MargeBrute(15000, 11000));

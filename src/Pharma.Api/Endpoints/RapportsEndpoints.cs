@@ -21,6 +21,68 @@ internal static class RapportsEndpoints
                 Results.Ok(VersDto(await obtenir.ExecuterAsync(Periode(periode, date, du, au, horloge), user.UtilisateurId(), ct))))
            .ExigerPermission(Permissions.RapportsVentes);
 
+        // Horaires d'affluence : ventes encaissées par heure et par jour de la semaine, sur la même période que le rapport
+        // ?employe=<id> (titulaire seul, ignoré sinon) et ?poste=<nom> : affluence d'un caissier ou d'un poste
+        rapports.MapGet("/affluence", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, long? employe, string? poste,
+                ObtenirAffluence obtenir, IHorloge horloge, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var a = await obtenir.ExecuterAsync(Periode(periode, date, du, au, horloge), employe, poste, user.UtilisateurId(), ct);
+                return Results.Ok(new AffluenceDto(a.Periode.Du, a.Periode.Au, a.HeureDebut, a.HeureFin,
+                    a.Jours.Select(j => new JourAffluenceDto(j.Jour, j.JoursComptes, j.Ventes, j.Moyennes, j.HeurePointe, j.HeureCreuse)).ToList(), a.Max, a.Ventes,
+                    (a.Caissiers ?? []).Select(c => new CaissierPeriodeDto(c.Id, c.Nom)).ToList(), (a.Postes ?? []).ToList(), a.NomsReserves));
+            })
+           .ExigerPermission(Permissions.RapportsVentes)
+           .GererErreursMetier();
+
+        // Remises et dons de la période par caissier (titulaire seul) et par poste
+        rapports.MapGet("/remises-dons", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, ObtenirRemisesDons obtenir, IHorloge horloge,
+                ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var r = await obtenir.ExecuterAsync(Periode(periode, date, du, au, horloge), user.UtilisateurId(), ct);
+                return Results.Ok(new RemisesDonsDto(r.ParCaissier?.Select(VersDto).ToList(), r.ParPoste.Select(VersDto).ToList(), VersDto(r.Total), r.NomsReserves));
+            })
+           .ExigerPermission(Permissions.RapportsVentes)
+           .GererErreursMetier();
+
+        // Par vendeur : chiffre d'affaires, remises, dons, bénéficiaires et ventes annulées (nominatif : titulaire seul)
+        rapports.MapGet("/vendeurs", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, ObtenirVentesParVendeur obtenir, IHorloge horloge,
+                ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var r = await obtenir.ExecuterAsync(Periode(periode, date, du, au, horloge), user.UtilisateurId(), ct);
+                return Results.Ok(new VendeursDto(r.Vendeurs.Select(VersDto).ToList(), VersDto(r.Total)));
+            })
+           .ExigerPermission(Permissions.RapportsVentes)
+           .ExigerTitulaire()
+           .GererErreursMetier();
+
+        // Durées de service à la caisse (script 220) : totale, sans attente, attente ; par caissier (titulaire seul), par poste et par motif
+        rapports.MapGet("/durees", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, ObtenirDureesService obtenir, IHorloge horloge,
+                ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var r = await obtenir.ExecuterAsync(Periode(periode, date, du, au, horloge), user.UtilisateurId(), ct);
+                return Results.Ok(new DureesServiceDto(r.ParCaissier?.Select(VersDto).ToList(), r.ParPoste.Select(VersDto).ToList(), VersDto(r.Total),
+                    r.ParMotif.Select(m => new LigneMotifAttenteDto(m.Motif, m.Ventes, m.MoyenneAttente)).ToList(), r.NomsReserves));
+            })
+           .ExigerPermission(Permissions.RapportsVentes)
+           .GererErreursMetier();
+
+        // Patients bénéficiaires de remises ou de dons : liste nominative, droit de l'historique des patients en plus ; jamais gardée en cache
+        rapports.MapGet("/remises-dons/patients", async (string? periode, DateOnly? date, DateOnly? du, DateOnly? au, string? type, long? employe,
+                int? page, int? taille, ListerBeneficiairesRemises lister, IHorloge horloge, ClaimsPrincipal user, HttpContext http, CancellationToken ct) =>
+            {
+                var r = await lister.ExecuterAsync(Periode(periode, date, du, au, horloge), type, employe,
+                    Pharma.Application.Commun.DemandePage.Lire(page, taille), user.UtilisateurId(), ct);
+                http.Response.Headers.CacheControl = "no-store";
+                return Results.Ok(new BeneficiairesDto(new PageDto<PatientBeneficiaireDto>(
+                    r.Page.Lignes.Select(b => new PatientBeneficiaireDto(b.PatientId, b.Patient, b.Chronique, b.Lien, b.Organisme, b.Ventes, b.Achats,
+                        b.VentesRemise, b.Remises, b.VentesDon, b.Dons, b.Derniere, b.Caissiers, b.TypesRemises, b.TypesDons, b.Age)).ToList(),
+                    r.Page.Total, r.Page.Numero, r.Page.Taille),
+                    r.Caissiers.Select(c => new CaissierPeriodeDto(c.Id, c.Nom)).ToList(), r.NomsReserves, r.VentesSansPatient));
+            })
+           .ExigerPermission(Permissions.RapportsVentes)
+           .ExigerPermission(Permissions.PatientsHistorique)
+           .GererErreursMetier();
+
         // Accueil : ventes du jour comparées au même jour de la semaine précédente, arrêté à la même heure
         rapports.MapGet("/jour", async (ObtenirVentesDuJour obtenir, ClaimsPrincipal user, CancellationToken ct) =>
             {
@@ -82,6 +144,15 @@ internal static class RapportsEndpoints
         "mois" => TypePeriode.Mois,
         _ => TypePeriode.Semaine
     };
+
+    private static ActiviteVendeurDto VersDto(ActiviteVendeur v) =>
+        new(v.EmployeId, v.Employe, v.Ventes, v.ChiffreAffaires, v.VentesRemise, v.Remises, v.VentesDon, v.Dons, v.Beneficiaires, v.AnnuleesVendues,
+            v.MontantAnnuleesVendues, v.AnnuleesParLui, v.MontantAnnuleesParLui);
+
+    private static LigneDureesDto VersDto(LigneDurees l) =>
+        new(l.Libelle, l.EmployeId, l.Mesurees, l.MoyenneTotale, l.MoyenneSansAttente, l.VentesAttente, l.MoyenneAttente);
+
+    private static LigneRemisesDonsDto VersDto(LigneRemisesDons l) => new(l.Libelle, l.EmployeId, l.Ventes, l.VentesRemise, l.Remises, l.VentesDon, l.Dons);
 
     private static SyntheseVentesDto VersDto(SyntheseVentes s) =>
         new(s.NombreVentes, s.ChiffreAffaires, s.PartOrganismes, s.CreditsAccordes, s.Remises, s.Annulations, s.Retours, s.MontantRetours,

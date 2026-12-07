@@ -1904,6 +1904,29 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(RapportActiviteDto?, string?)> RapportAsync(string periode, DateOnly date, DateOnly du, DateOnly au) =>
         GetAsync<RapportActiviteDto?>($"api/rapports?{FiltreRapport(periode, date, du, au)}", null);
 
+    /// <summary>Horaires d'affluence de la période : ventes par heure et par jour de la semaine.</summary>
+    public Task<(AffluenceDto?, string?)> AffluenceAsync(string periode, DateOnly date, DateOnly du, DateOnly au, long? employe, string? poste) =>
+        GetAsync<AffluenceDto?>($"api/rapports/affluence?{FiltreRapport(periode, date, du, au)}"
+            + (employe is { } e ? $"&employe={e}" : "") + (string.IsNullOrWhiteSpace(poste) ? "" : $"&poste={Uri.EscapeDataString(poste)}"), null);
+
+    /// <summary>Remises et dons de la période par caissier (titulaire) et par poste.</summary>
+    public Task<(RemisesDonsDto?, string?)> RemisesDonsAsync(string periode, DateOnly date, DateOnly du, DateOnly au) =>
+        GetAsync<RemisesDonsDto?>($"api/rapports/remises-dons?{FiltreRapport(periode, date, du, au)}", null);
+
+    /// <summary>Activité par vendeur sur la période (titulaire seul).</summary>
+    public Task<(VendeursDto?, string?)> VendeursAsync(string periode, DateOnly date, DateOnly du, DateOnly au) =>
+        GetAsync<VendeursDto?>($"api/rapports/vendeurs?{FiltreRapport(periode, date, du, au)}", null);
+
+    /// <summary>Durées de service à la caisse sur la période (script 220).</summary>
+    public Task<(DureesServiceDto?, string?)> DureesServiceAsync(string periode, DateOnly date, DateOnly du, DateOnly au) =>
+        GetAsync<DureesServiceDto?>($"api/rapports/durees?{FiltreRapport(periode, date, du, au)}", null);
+
+    /// <summary>Patients bénéficiaires de remises ou de dons, paginés par le serveur (type : "", "remise" ou "don").</summary>
+    public Task<(BeneficiairesDto?, string?)> BeneficiairesRemisesAsync(string periode, DateOnly date, DateOnly du, DateOnly au, string? type, long? employe,
+        int page, int taille) =>
+        GetAsync<BeneficiairesDto?>($"api/rapports/remises-dons/patients?{FiltreRapport(periode, date, du, au)}&page={page}&taille={taille}"
+            + (string.IsNullOrWhiteSpace(type) ? "" : $"&type={Uri.EscapeDataString(type)}") + (employe is { } e ? $"&employe={e}" : ""), null);
+
     /// <summary>Clôtures de la période, paginées et filtrées par le serveur (employé, poste, avec un écart seulement).</summary>
     public Task<(CloturesPageDto?, string?)> CloturesRapportAsync(string periode, DateOnly date, DateOnly du, DateOnly au, string? employe, string? poste,
         bool avecEcart, int page, int taille) =>

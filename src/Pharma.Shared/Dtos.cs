@@ -175,7 +175,8 @@ public sealed record CommandeVenteDto(
     IReadOnlyList<ChoixPrixChifaDto>? ChoixChifa = null, bool FactureeParChifa = false, string? NumeroFactureChifa = null,
     PersonneVenteDto? RemisA = null, PersonneVenteDto? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
     decimal MontantAvoir = 0, long? RepriseAttenteId = null, bool Majoration10 = false, long? SaisieChifaParId = null,
-    DateOnly? FinDroit = null, string? ReservationQarib = null);
+    DateOnly? FinDroit = null, string? ReservationQarib = null,
+    DateTime? DebutVente = null);   // script 220 : heure (UTC) du premier produit ajouté au panier, pour les durées de service
 
 /// <summary>
 /// Majoration et FAE Chifa calculés (script 203) : type retenu (local_20, dix, aucune) et libellé, montant retenu, montants 20 % et 10 %
@@ -742,6 +743,34 @@ public sealed record VentesDuJourDto(DateOnly Jour, TimeOnly Heure, SyntheseVent
 /// <summary>Taux en % ; null si le chiffre d'affaires HT est nul.</summary>
 public sealed record MargeBruteDto(decimal ChiffreAffairesHt, decimal CoutAchat, decimal Montant, decimal? Taux);
 public sealed record VentesJourDto(DateOnly Date, int NombreVentes, decimal ChiffreAffaires);
+/// <summary>Affluence d'un jour de la semaine (1 = lundi … 7 = dimanche) : moyennes de ventes par heure, de HeureDebut à HeureFin de la grille.</summary>
+public sealed record JourAffluenceDto(int Jour, int JoursComptes, int Ventes, IReadOnlyList<decimal> Moyennes, int? HeurePointe, int? HeureCreuse);
+/// <summary>Horaires d'affluence de la période des rapports : ventes encaissées par heure pour un jour type (jours sans vente non comptés).</summary>
+public sealed record AffluenceDto(DateOnly Du, DateOnly Au, int HeureDebut, int HeureFin, IReadOnlyList<JourAffluenceDto> Jours, decimal Max, int Ventes,
+    IReadOnlyList<CaissierPeriodeDto> Caissiers, IReadOnlyList<string> Postes, bool NomsReserves);
+/// <summary>Caissier ayant vendu pendant la période (filtres des rapports ; donné au titulaire seul).</summary>
+public sealed record CaissierPeriodeDto(long Id, string Nom);
+/// <summary>Remises (hors médicaments) et dons partiels (médicaments) d'un caissier ou d'un poste sur la période.</summary>
+public sealed record LigneRemisesDonsDto(string Libelle, long? EmployeId, int Ventes, int VentesRemise, decimal Remises, int VentesDon, decimal Dons);
+/// <summary>ParCaissier : null quand les noms sont réservés au titulaire.</summary>
+public sealed record RemisesDonsDto(IReadOnlyList<LigneRemisesDonsDto>? ParCaissier, IReadOnlyList<LigneRemisesDonsDto> ParPoste, LigneRemisesDonsDto Total, bool NomsReserves);
+/// <summary>Patient bénéficiaire de remises ou de dons sur la période ; Caissiers : null quand les noms sont réservés au titulaire.</summary>
+public sealed record PatientBeneficiaireDto(long PatientId, string Patient, bool Chronique, string? Lien, string? Organisme, int Ventes, decimal Achats,
+    int VentesRemise, decimal Remises, int VentesDon, decimal Dons, DateTime Derniere, string? Caissiers, string? TypesRemises, string? TypesDons, int? Age);
+/// <summary>Durées de service (script 220), moyennes en secondes ; null : rien de mesuré. Totale : avec attente.</summary>
+public sealed record LigneDureesDto(string Libelle, long? EmployeId, int Mesurees, int? MoyenneTotale, int? MoyenneSansAttente, int VentesAttente, int? MoyenneAttente);
+public sealed record LigneMotifAttenteDto(string Motif, int Ventes, int MoyenneAttente);
+/// <summary>ParCaissier : null quand les noms sont réservés au titulaire.</summary>
+public sealed record DureesServiceDto(IReadOnlyList<LigneDureesDto>? ParCaissier, IReadOnlyList<LigneDureesDto> ParPoste, LigneDureesDto Total,
+    IReadOnlyList<LigneMotifAttenteDto> ParMotif, bool NomsReserves);
+/// <summary>
+/// Activité d'un vendeur sur la période (titulaire seul). AnnuleesVendues : ses ventes annulées, par qui que ce soit ; AnnuleesParLui : ventes
+/// qu'il a annulées pendant la période, de n'importe quel vendeur.
+/// </summary>
+public sealed record ActiviteVendeurDto(long EmployeId, string Employe, int Ventes, decimal ChiffreAffaires, int VentesRemise, decimal Remises,
+    int VentesDon, decimal Dons, int Beneficiaires, int AnnuleesVendues, decimal MontantAnnuleesVendues, int AnnuleesParLui, decimal MontantAnnuleesParLui);
+public sealed record VendeursDto(IReadOnlyList<ActiviteVendeurDto> Vendeurs, ActiviteVendeurDto Total);
+public sealed record BeneficiairesDto(PageDto<PatientBeneficiaireDto> Page, IReadOnlyList<CaissierPeriodeDto> Caissiers, bool NomsReserves, int VentesSansPatient);
 public sealed record ProduitVenduDto(string Produit, int Quantite, decimal ChiffreAffaires);
 /// <summary>
 /// Retour client lié à la période : enregistré pendant la période (DeduitDansLaPeriode : son montant diminue le chiffre de la période),
@@ -963,7 +992,8 @@ public sealed record PanierAttenteDto(
     IReadOnlyList<ChoixChifaAttenteDto>? ChoixChifa = null,
     int? DureeTraitementJours = null,   // durée du traitement saisie (2026-11-16) : gardée avec la vente, rendue à la reprise ; format ancien : vide
     string? ReservationQarib = null,   // retrait d'une réservation Tracodex Qarib (lot E3) : gardé avec la vente en attente ; format ancien : vide
-    string? PrenomRetraitQarib = null);
+    string? PrenomRetraitQarib = null,
+    DateTime? DebutVente = null);   // script 220 : heure (UTC) du premier produit, gardée avec la vente en attente ; format ancien : vide
 
 /// <summary>Choix de prix d'une ligne du volet Chifa gardé avec la vente en attente (2026-11-15) : aligne, garde ou plus_eleve.</summary>
 public sealed record ChoixChifaAttenteDto(long ProduitId, string Choix);

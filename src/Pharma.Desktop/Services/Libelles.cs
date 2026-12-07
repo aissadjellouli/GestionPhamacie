@@ -233,6 +233,7 @@ public static class Libelles
         "patient_modifie" => "Fiche patient modifiée",
         "patient_historique_consulte" => "Historique d’un patient consulté",
         "patient_ordonnance_ouverte" => "Ordonnance d’une vente ouverte (historique)",
+        "remises_dons_patients_consultes" => "Liste des patients bénéficiaires de remises ou de dons consultée",
         "patient_cree" => "Patient créé",
         "droits_chifa_expires" => "Vente Chifa, droits expirés",
         "droits_chifa_expires_credit" => "Vente à crédit, droits Chifa expirés",

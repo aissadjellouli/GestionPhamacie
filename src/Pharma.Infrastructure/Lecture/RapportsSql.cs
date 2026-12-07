@@ -110,6 +110,25 @@ public sealed class RapportsSql(NpgsqlDataSource db) : IRapports
         return liste;
     }
 
+    /// <summary>Affluence : l'heure est celle du fuseau de la base (Africa/Algiers, script 083), comme le découpage par jour ci-dessus.</summary>
+    public async Task<IReadOnlyList<VentesHeure>> VentesParHeureAsync(DateOnly du, DateOnly au, long? employeId, string? poste, CancellationToken ct = default)
+    {
+        await using var cmd = Commande($"""
+            SELECT v.date_vente::date, EXTRACT(HOUR FROM v.date_vente)::int, count(*)::int
+            FROM vente v
+            WHERE v.statut = 'validee' AND {Periode}
+              AND ($3::bigint IS NULL OR v.utilisateur_id = $3)
+              AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM session_caisse s WHERE s.id = v.session_caisse_id AND s.poste = $4))
+            GROUP BY 1, 2 ORDER BY 1, 2
+            """, du, au);
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)employeId ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Bigint });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)poste ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Text });
+        var liste = new List<VentesHeure>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) liste.Add(new VentesHeure(DateOnly.FromDateTime(r.GetDateTime(0)), r.GetInt32(1), r.GetInt32(2)));
+        return liste;
+    }
+
     public async Task<IReadOnlyList<ProduitVendu>> TopProduitsAsync(DateOnly du, DateOnly au, int limite, CancellationToken ct = default)
     {
         await using var cmd = Commande($"""

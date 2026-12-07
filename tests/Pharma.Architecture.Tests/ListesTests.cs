@@ -55,7 +55,7 @@ public class ListesTests
         ["Qarib/QaribComplements.razor"] = (1, "produits manquants d'UN complément à confirmer (quelques lignes, détail d'une ligne de la liste paginée), lot E1 (2026-12-04) ; la liste des compléments, elle, est paginée"),
         ["Qarib/QaribRefusSuivi.razor"] = (1, "refus par employé : une ligne par employé ayant décliné sur 30 jours, borné par l'équipe ; les derniers refus sont paginés (script 216, 2026-12-05)"),
         ["Mise/VitrineHoraires.razor"] = (1,"semaine type de Tracodex Qarib : sept jours fixes (dimanche à samedi), bornés par nature, dans leur cadre défilant (lot V2, 2026-12-01) ; les exceptions, elles, sont paginées et filtrées"),
-        ["Pages/Rapports.razor"] =(2, "ventes par jour d'une période (un an au plus) et récapitulatifs des pertes et dons (synthèses de la période)"),
+        ["Pages/Rapports.razor"] =(9, "ventes par jour d'une période (un an au plus), récapitulatifs des pertes et dons (synthèses de la période), grille d'affluence : sept jours fixes (lundi à dimanche), bornés par nature (2026-12-06), remises et dons par caissier et par poste : une ligne par caissier et par poste, bornés par l'équipe (2026-12-07), durées de service par caissier, par poste et par motif de mise en attente : bornés par l'équipe, les postes et la liste des motifs (script 220), activité par vendeur : une ligne par employé (2026-12-07) ; les patients bénéficiaires, eux, sont paginés"),
     };
 
     [Fact]

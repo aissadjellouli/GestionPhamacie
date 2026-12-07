@@ -142,6 +142,11 @@ public interface IRapports
     Task<SyntheseVentes> SyntheseJusquAAsync(DateOnly jour, TimeSpan heure, CancellationToken ct = default);
     /// <summary>Un élément par jour de la période, y compris les jours sans vente.</summary>
     Task<IReadOnlyList<VentesJour>> ParJourAsync(DateOnly du, DateOnly au, CancellationToken ct = default);
+    /// <summary>
+    /// Ventes validées de la période par jour et par heure locale (affluence) ; seuls les créneaux avec au moins une vente.
+    /// employeId, poste : null pour toutes les ventes, sinon celles de ce caissier, de ce poste (session de caisse).
+    /// </summary>
+    Task<IReadOnlyList<VentesHeure>> VentesParHeureAsync(DateOnly du, DateOnly au, long? employeId, string? poste, CancellationToken ct = default);
     Task<IReadOnlyList<ProduitVendu>> TopProduitsAsync(DateOnly du, DateOnly au, int limite, CancellationToken ct = default);
     Task<MargeBrute> MargeAsync(DateOnly du, DateOnly au, CancellationToken ct = default);
     /// <summary>Sessions clôturées pendant la période.</summary>

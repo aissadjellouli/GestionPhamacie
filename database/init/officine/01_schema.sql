@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 218 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 220 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/officine/03_seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 218 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 220 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -10717,6 +10717,11 @@ CREATE TABLE public.panier_attente (
     reprise_jusqua timestamp with time zone,
     reprise_depuis timestamp with time zone,
     cle_idempotence uuid,
+    attente_secondes integer DEFAULT 0 NOT NULL,
+    attente_depuis timestamp with time zone DEFAULT now(),
+    mises_en_attente integer DEFAULT 1 NOT NULL,
+    CONSTRAINT ck_panier_attente_attente_secondes CHECK ((attente_secondes >= 0)),
+    CONSTRAINT ck_panier_attente_mises_en_attente CHECK ((mises_en_attente >= 1)),
     CONSTRAINT panier_attente_lignes_check CHECK ((lignes > 0))
 );
 
@@ -10768,6 +10773,27 @@ COMMENT ON COLUMN public.panier_attente.reprise_depuis IS 'Heure de la reprise (
 --
 
 COMMENT ON COLUMN public.panier_attente.cle_idempotence IS 'Clé de la mise en attente créée par le poste, gardée pour tout nouvel essai du même panier : une seule vente en attente (script 201, revue n° 17).';
+
+
+--
+-- Name: COLUMN panier_attente.attente_secondes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.panier_attente.attente_secondes IS 'Script 220 : secondes passées en attente lors des mises en attente précédentes (closes à chaque reprise)';
+
+
+--
+-- Name: COLUMN panier_attente.attente_depuis; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.panier_attente.attente_depuis IS 'Script 220 : début de l''attente en cours ; vide pendant une reprise';
+
+
+--
+-- Name: COLUMN panier_attente.mises_en_attente; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.panier_attente.mises_en_attente IS 'Script 220 : nombre de mises en attente de cette vente (1 à la première)';
 
 
 --
@@ -16426,6 +16452,67 @@ COMMENT ON COLUMN public.vente_chifa_facture_conflit.valeur_retenue IS 'N° rete
 
 
 --
+-- Name: vente_duree; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.vente_duree (
+    vente_id bigint NOT NULL,
+    debut_le timestamp with time zone,
+    attente_secondes integer DEFAULT 0 NOT NULL,
+    mises_en_attente integer DEFAULT 0 NOT NULL,
+    attente_motif_code text,
+    attente_motif_texte text,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_vente_duree_attente CHECK (((attente_secondes >= 0) AND (mises_en_attente >= 0))),
+    CONSTRAINT ck_vente_duree_motif_code CHECK (((attente_motif_code IS NULL) OR (attente_motif_code ~ '^[a-z0-9_]{1,40}$'::text))),
+    CONSTRAINT ck_vente_duree_motif_texte CHECK (((attente_motif_texte IS NULL) OR ((char_length(btrim(attente_motif_texte)) >= 1) AND (char_length(btrim(attente_motif_texte)) <= 200)))),
+    CONSTRAINT ck_vente_duree_sans_attente CHECK (((mises_en_attente > 0) OR ((attente_secondes = 0) AND (attente_motif_code IS NULL) AND (attente_motif_texte IS NULL))))
+);
+
+
+--
+-- Name: TABLE vente_duree; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.vente_duree IS 'Script 220 : durées de service d''une vente encaissée (début, attente cumulée, motif de mise en attente) ; reste dans l''officine, jamais synchronisée';
+
+
+--
+-- Name: COLUMN vente_duree.debut_le; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vente_duree.debut_le IS 'Heure du premier produit ajouté au panier, donnée par le poste et bornée par le serveur ; vide si inconnue';
+
+
+--
+-- Name: COLUMN vente_duree.attente_secondes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vente_duree.attente_secondes IS 'Secondes passées en attente, toutes mises en attente confondues ; 0 si la vente n''a jamais été mise en attente';
+
+
+--
+-- Name: COLUMN vente_duree.mises_en_attente; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vente_duree.mises_en_attente IS 'Nombre de mises en attente de la vente avant son encaissement';
+
+
+--
+-- Name: COLUMN vente_duree.attente_motif_code; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vente_duree.attente_motif_code IS 'Dernier motif de mise en attente (motif_reglable, liste « attente ») ; le libellé est lu au moment du rapport';
+
+
+--
+-- Name: COLUMN vente_duree.attente_motif_texte; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.vente_duree.attente_motif_texte IS 'Texte du motif « Autre » de la dernière mise en attente';
+
+
+--
 -- Name: vente_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -18783,6 +18870,14 @@ ALTER TABLE ONLY public.vente_chifa_facture_conflit
 
 
 --
+-- Name: vente_duree vente_duree_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_duree
+    ADD CONSTRAINT vente_duree_pkey PRIMARY KEY (vente_id);
+
+
+--
 -- Name: vente vente_numero_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20324,6 +20419,13 @@ CREATE INDEX ix_vente_chifa_exclue ON public.vente USING btree (chifa_exclue_le 
 --
 
 CREATE INDEX ix_vente_chifa_facture_conflit_a_trancher ON public.vente_chifa_facture_conflit USING btree (constate_le) WHERE (tranche_le IS NULL);
+
+
+--
+-- Name: ix_vente_duree_motif; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_vente_duree_motif ON public.vente_duree USING btree (attente_motif_code) WHERE (attente_motif_code IS NOT NULL);
 
 
 --
@@ -23015,6 +23117,14 @@ ALTER TABLE ONLY public.retour_client
 
 ALTER TABLE ONLY public.sync_sortie
     ADD CONSTRAINT fk_sync_sortie_lot FOREIGN KEY (epoque, lot_numero) REFERENCES public.sync_lot(epoque, numero);
+
+
+--
+-- Name: vente_duree fk_vente_duree_vente; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_duree
+    ADD CONSTRAINT fk_vente_duree_vente FOREIGN KEY (vente_id) REFERENCES public.vente(id) ON DELETE CASCADE;
 
 
 --

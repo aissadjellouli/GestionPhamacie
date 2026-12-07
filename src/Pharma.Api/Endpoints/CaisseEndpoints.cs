@@ -442,6 +442,7 @@ internal static class CaisseEndpoints
             d.RemisA is { } ra ? new PersonneVente(ra.PatientId, ra.Nom) : null, d.Pour is { } po ? new PersonneVente(po.PatientId, po.Nom) : null,
             d.MotifSansVoletCode, d.MotifSansVoletTexte, d.MontantAvoir, d.RepriseAttenteId, d.Majoration10, d.SaisieChifaParId, d.FinDroit);
         // Retrait d'une réservation Tracodex Qarib (lot E3) : droit et forme revérifiés par Encaisser ; aucun autre contrôle n'en dépend
-        return commande with { ReservationQarib = d.ReservationQarib };
+        // Script 220 : heure du premier produit notée par le poste (durées de service), bornée à l'enregistrement de la vente
+        return commande with { ReservationQarib = d.ReservationQarib, DebutVente = d.DebutVente };
     }
 }

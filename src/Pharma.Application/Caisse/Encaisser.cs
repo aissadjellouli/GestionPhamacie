@@ -65,7 +65,9 @@ public sealed record CommandeVente(
     IReadOnlyList<ChoixPrixChifa>? ChoixChifa = null, bool FactureeParChifa = false, string? NumeroFactureChifa = null,
     PersonneVente? RemisA = null, PersonneVente? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
     decimal MontantAvoir = 0, long? RepriseAttenteId = null, bool Majoration10 = false, long? SaisieChifaParId = null,
-    DateOnly? FinDroit = null, string? ReservationQarib = null);
+    DateOnly? FinDroit = null, string? ReservationQarib = null,
+    // Script 220 : heure du premier produit ajouté au panier, notée par le poste (durées de service) ; bornée à l'enregistrement
+    DateTime? DebutVente = null);
 
 /// <summary>
 /// Volet Chifa, écart de prix d'au moins le seuil : choix du vendeur pour un produit (« aligne » : prix Chifa ; « garde » : notre prix,
@@ -179,7 +181,7 @@ public sealed record VenteAEnregistrer(
     string CanalOrganisme = Caisse.CanalOrganisme.Logiciel, string? FactureChifa = null,
     PersonneVente? RemisA = null, PersonneVente? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
     IReadOnlyList<JournalAEcrire>? Journaux = null, long? RepriseAttenteId = null, string? Poste = null, long? SaisieChifaPar = null,
-    long? ValideurSansImageId = null, string? ReservationQarib = null);
+    long? ValideurSansImageId = null, string? ReservationQarib = null, DateTime? DebutLe = null);
 
 /// <summary>
 /// Plafond de crédit revérifié dans la transaction d'encaissement (patient verrouillé, solde relu) : deux ventes à crédit simultanées
@@ -756,7 +758,7 @@ public sealed class Encaisser(
             (id, numero) = await ventes.EnregistrerAsync(
                 new VenteAEnregistrer(vente, reglement, commande.Ordonnance, sousRegistre, credit, BoitesParLot(commande), volet,
                     commande.CleEncaissement, peutDepasser, canal, factureChifa, remisA, pour, motifSansVolet?.Code, motifSansVolet?.Texte, journaux,
-                    commande.RepriseAttenteId, PosteCaisse.Exiger(poste), saisieChifaPar, valideSansImage, commande.ReservationQarib), ct);
+                    commande.RepriseAttenteId, PosteCaisse.Exiger(poste), saisieChifaPar, valideSansImage, commande.ReservationQarib, commande.DebutVente), ct);
         }
         catch (EncaissementDejaEnregistreException e)
         {

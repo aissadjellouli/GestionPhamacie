@@ -35,8 +35,22 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
 
         // Vente en attente reprise par ce poste (script 176) : supprimée dans la même transaction que la vente, jamais encaissée deux fois.
         // Tenue par un autre poste (réservation passée puis reprise ailleurs) : encaissement refusé ; déjà supprimée : rien à faire.
+        // Script 220 : attente cumulée et dernier motif lus avant la suppression, pour les durées de service de la vente
+        (int Secondes, int Mises, string? Code, string? Texte)? attente = null;
         if (a.RepriseAttenteId is { } reprise)
+        {
+            await using (var lire = new NpgsqlCommand("""
+                SELECT attente_secondes + COALESCE(GREATEST(0, EXTRACT(EPOCH FROM now() - attente_depuis))::integer, 0), mises_en_attente, motif_code, motif_texte
+                FROM panier_attente WHERE id = $1
+                """, cx, tx))
+            {
+                lire.Parameters.AddWithValue(reprise);
+                await using var r = await lire.ExecuteReaderAsync(ct);
+                if (await r.ReadAsync(ct))
+                    attente = (r.GetInt32(0), r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3));
+            }
             await TerminerRepriseAsync(cx, tx, reprise, a.Poste, ct);
+        }
 
         var numero = (string)(await Scalaire(cx, tx, "SELECT prochain_numero_vente()", ct))!;
 
@@ -94,6 +108,24 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
             {
                 throw new EncaissementDejaEnregistreException(cle);
             }
+        }
+
+        // Script 220 : durées de service (début donné par le poste, borné ici ; attente et motif de la vente en attente reprise).
+        // Reste dans l'officine. Début dans le futur (horloge du poste) ou vieux de plus de 7 jours : ignoré.
+        if (a.DebutLe is not null || attente is not null)
+        {
+            await using var duree = new NpgsqlCommand("""
+                INSERT INTO vente_duree (vente_id, debut_le, attente_secondes, mises_en_attente, attente_motif_code, attente_motif_texte)
+                VALUES ($1, CASE WHEN $2::timestamptz <= now() + interval '2 minutes' AND $2::timestamptz >= now() - interval '7 days'
+                                 THEN LEAST($2::timestamptz, now()) END, $3, $4, $5, $6)
+                """, cx, tx);
+            duree.Parameters.AddWithValue(venteId);
+            duree.Parameters.Add(new NpgsqlParameter { Value = (object?)a.DebutLe?.ToUniversalTime() ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+            duree.Parameters.AddWithValue(attente?.Secondes ?? 0);
+            duree.Parameters.AddWithValue(attente?.Mises ?? 0);
+            duree.Parameters.Add(Valeur(attente?.Code, NpgsqlDbType.Text));
+            duree.Parameters.Add(Valeur(string.IsNullOrWhiteSpace(attente?.Texte) ? null : attente?.Texte, NpgsqlDbType.Text));
+            await duree.ExecuteNonQueryAsync(ct);
         }
 
         // Retrait d'une réservation Tracodex Qarib (lot E3) : la file de rattrapage est écrite AVEC la vente, dans la même transaction (jamais une vente sans sa ligne,

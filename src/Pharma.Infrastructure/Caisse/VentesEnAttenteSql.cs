@@ -100,6 +100,7 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
                        motif_texte = CASE WHEN $6::text IS NULL THEN motif_texte ELSE $7 END,
                        produits_dus = CASE WHEN $6::text IS NULL THEN produits_dus ELSE $8 END,
                        reprise_poste = NULL, reprise_jusqua = NULL, reprise_depuis = NULL,
+                       attente_depuis = now(), mises_en_attente = mises_en_attente + 1,
                        cle_idempotence = COALESCE($9::uuid, cle_idempotence)
                 WHERE id = $1 AND reprise_poste = $2 RETURNING id
                 """, cx, tx);
@@ -149,7 +150,11 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
         // Réservée en une seule requête (script 176) : deux employés (de n'importe quel poste) ne peuvent pas reprendre le même panier ;
         // une réservation passée (poste fermé ou planté) se reprend. Fin de réservation comptée par l'horloge de la base.
         await using var cmd = db.CreateCommand("""
-            UPDATE panier_attente a SET reprise_poste = $2, reprise_jusqua = now() + $3, reprise_depuis = now()
+            UPDATE panier_attente a SET reprise_poste = $2, reprise_jusqua = now() + $3, reprise_depuis = now(),
+                   -- Script 220 : l'attente en cours est close et cumulée (réservation passée d'un poste planté : comptée depuis sa fin)
+                   attente_secondes = a.attente_secondes
+                       + GREATEST(0, EXTRACT(EPOCH FROM now() - COALESCE(a.attente_depuis, a.reprise_jusqua, now())))::integer,
+                   attente_depuis = NULL
             WHERE a.id = $1 AND (a.reprise_jusqua IS NULL OR a.reprise_jusqua < now()) RETURNING a.contenu::text
             """);
         cmd.Parameters.AddWithValue(id);
@@ -179,7 +184,7 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
     {
         // Seulement si la réservation court encore ET est toujours celle de ce poste (un autre poste n'a pas pu la prendre entre-temps)
         await using var cmd = db.CreateCommand("""
-            UPDATE panier_attente a SET reprise_poste = NULL, reprise_jusqua = NULL, reprise_depuis = NULL
+            UPDATE panier_attente a SET reprise_poste = NULL, reprise_jusqua = NULL, reprise_depuis = NULL, attente_depuis = now()
             WHERE a.id = $1 AND a.reprise_poste = $2 AND a.reprise_jusqua >= now() RETURNING COALESCE(a.total, 0)
             """);
         cmd.Parameters.AddWithValue(id);

@@ -709,6 +709,13 @@ label.requis::after, .etiquette-champ.requis::after { content: " *"; color: var(
 .histogramme-barre { width: min(24px, 80%); min-height: 1px; background: var(--graphique); border-radius: 4px 4px 0 0; }
 .histogramme-colonne:hover .histogramme-barre { filter: brightness(0.85); }
 .histogramme-jour { font-size: 12px; color: var(--texte-2); height: 22px; line-height: 22px; overflow: hidden; }
+/* Affluence (rapports) : grille jours × heures ; un seul ton, du clair au soutenu ; le nombre reste écrit dans la case, à l'encre du texte */
+.affluence :is(td, thead th) { text-align: center; font-variant-numeric: tabular-nums; }
+.affluence th[scope="row"] { text-align: left; font-weight: 600; }
+.affluence-1 { background: color-mix(in srgb, var(--graphique) 12%, transparent); }
+.affluence-2 { background: color-mix(in srgb, var(--graphique) 24%, transparent); }
+.affluence-3 { background: color-mix(in srgb, var(--graphique) 36%, transparent); }
+.affluence-4 { background: color-mix(in srgb, var(--graphique) 48%, transparent); font-weight: 600; }
 /* Classement horizontal : nom, piste, valeur en bout de barre */
 .classement { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .classement li { display: grid; grid-template-columns: minmax(120px, 1.2fr) 2fr auto; gap: 10px; align-items: center; }

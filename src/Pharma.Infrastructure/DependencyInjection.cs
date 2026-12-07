@@ -231,6 +231,9 @@ public static class DependencyInjection
         services.AddScoped<Pharma.Application.Financements.IFinancements, Financements.FinancementsSql>();
         services.AddSingleton<Pharma.Application.Financements.ILecteurTableau, Financements.LecteurTableau>();
         services.AddScoped<Pharma.Application.Rapports.IRapports, RapportsSql>();
+        services.AddScoped<Pharma.Application.Rapports.IRemisesDons, RemisesDonsSql>();
+        services.AddScoped<Pharma.Application.Rapports.IDureesService, DureesServiceSql>();
+        services.AddScoped<Pharma.Application.Rapports.IVentesParVendeur, VentesParVendeurSql>();
         services.AddSingleton<Pharma.Application.Reprise.ISourceReprise, Reprise.SourceOdbc>();
         services.AddScoped<Pharma.Application.Reprise.IRepriseImport, Reprise.RepriseSql>();
         services.AddScoped<Pharma.Application.Reprise.IRapportsReprise, Reprise.RapportsRepriseSql>();

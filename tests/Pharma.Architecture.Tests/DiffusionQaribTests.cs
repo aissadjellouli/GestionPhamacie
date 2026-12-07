@@ -223,7 +223,7 @@ public partial class DiffusionQaribTests
         var schema = Lire("database", "init", "officine", "01_schema.sql");
         Assert.Contains("CREATE TABLE public.vitrine_diffusion_locale", schema);
         Assert.Contains("vitrine_diffusion_locale_pkey", schema);
-        Assert.Matches(@"001 à (209|21\d)", schema);   // l'en-tête suit le dernier script numéroté (210 le 2026-12-01)
+        Assert.Matches(@"001 à (209|2[12]\d)", schema);   // l'en-tête suit le dernier script numéroté (210 le 2026-12-01)
         Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "officine", "retour", "209_vitrine_diffusion_locale_retour.sql")));
         Assert.True(File.Exists(Path.Combine(BaseJetableM4.RacineDepot(), "database", "migration", "officine", "tests", "209_vitrine_diffusion_locale_tests.sql")));
         foreach (var sln in new[] { "PharmaOfficine.sln", "PharmaOfficine.slnx" })

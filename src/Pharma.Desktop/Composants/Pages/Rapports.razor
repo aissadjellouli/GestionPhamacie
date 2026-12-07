@@ -2,6 +2,7 @@
 @inject ApiClient Api
 @inject SessionPoste Session
 @inject HistoriqueNavigation Historique
+@inject NavigationManager Nav
 
 @* Écran fixe : une rubrique à la fois, menu vertical à gauche (docs/charte-graphique.md) ; la rubrique est dans l'adresse
    (rapports?rubrique=…). La période choisie reste la même d'une rubrique à l'autre. *@
@@ -46,6 +47,9 @@
                 @if (code == "mois")
                 {
                     <PeriodeRapide Du="du" Au="au" Actif="@(periode == "dates")" Choix="ChoixRapides" OnChoisie="ChoisirPeriodeRapideAsync" />
+                    @* Année en cours (2026-12-07) : du 1er janvier à aujourd'hui, en « Dates choisies » (une autre année : changer les dates) *@
+                    <button type="button" class="puce" data-champ="annee" aria-pressed="@(AnneeChoisie ? "true" : "false")"
+                            @onclick="() => ChoisirPeriodeRapideAsync((DebutAnnee, Aujourdhui))">Année</button>
                 }
             }
         </div>
@@ -238,6 +242,278 @@
                 }
             </section>
         </div>
+        }
+
+        @if (rubrique == "affluence")
+        {
+        @* Horaires d'affluence (2026-12-06) : sept lignes, une colonne par heure d'activité ; le nombre est écrit dans chaque case, la teinte
+           (un seul ton, du clair au soutenu) ne fait que le souligner. *@
+        <section class="panneau" aria-labelledby="t-affluence">
+            <h2 id="t-affluence">Affluence par jour et par heure</h2>
+            @if (affluence is null) { <Chargement /> }
+            else
+            {
+                <div class="filtres-liste" role="search" aria-label="Filtrer l’affluence">
+                    @if (affluence.Caissiers.Count > 0)
+                    {
+                        <div class="champ" style="flex: 0 1 240px"><label for="aff-employe">Caissier</label>
+                            <select id="aff-employe" data-champ="employe" @bind="affEmploye" @bind:after="FiltrerAffluenceAsync">
+                                <option value="">Tous les caissiers</option>
+                                @foreach (var c in affluence.Caissiers) { <option value="@c.Id">@c.Nom</option> }
+                            </select></div>
+                    }
+                    @if (affluence.Postes.Count > 0)
+                    {
+                        <div class="champ" style="flex: 0 1 240px"><label for="aff-poste">Poste</label>
+                            <select id="aff-poste" data-champ="poste" @bind="affPoste" @bind:after="FiltrerAffluenceAsync">
+                                <option value="">Tous les postes</option>
+                                @foreach (var p in affluence.Postes) { <option value="@p">@p</option> }
+                            </select></div>
+                    }
+                    @if (affluence.NomsReserves) { <span class="detail">Le détail par caissier est réservé au titulaire.</span> }
+                </div>
+            }
+            @if (affluence is null) { }
+            else if (affluence.Ventes == 0) { <p class="vide">Aucune vente sur cette période@(affEmploye != "" || affPoste != "" ? " pour ce filtre" : "").</p> }
+            else
+            {
+                <p class="detail">Nombre moyen de ventes encaissées par heure pour un jour type de la période (@affluence.Ventes vente(s) au total). Un jour sans aucune vente ne compte pas dans la moyenne. L’heure est celle de l’encaissement, pas celle de l’arrivée du patient.</p>
+                <div class="tableau-cadre">
+                <table class="tableau affluence" style="min-width: 0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Jour</th>
+                            @for (var h = affluence.HeureDebut; h <= affluence.HeureFin; h++) { <th scope="col">@(h) h</th> }
+                            <th scope="col">Pointe</th><th scope="col">Creux</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var j in affluence.Jours)
+                        {
+                            var nom = JoursSemaine[j.Jour - 1];
+                            <tr>
+                                <th scope="row">@nom<br /><span class="detail">@(j.JoursComptes == 0 ? "aucune vente" : $"{j.JoursComptes} jour(s), {j.Ventes} vente(s)")</span></th>
+                                @for (var i = 0; i <= affluence.HeureFin - affluence.HeureDebut; i++)
+                                {
+                                    var m = i < j.Moyennes.Count ? j.Moyennes[i] : 0;
+                                    var h = affluence.HeureDebut + i;
+                                    <td class="affluence-@NiveauAffluence(m)" title="@($"{nom}, de {h} h à {h + 1} h : {Moyenne(m)} vente(s) en moyenne")">@(m > 0 ? Moyenne(m) : "")</td>
+                                }
+                                <td>@(j.HeurePointe is { } p ? $"{p} h" : "—")</td>
+                                <td>@(j.HeureCreuse is { } c ? $"{c} h" : "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+                <p class="detail">Pointe : heure la plus chargée du jour. Creux : heure la moins chargée entre la première et la dernière vente du jour (non indiqué si l’activité du jour couvre moins de trois heures).</p>
+            }
+        </section>
+        }
+
+        @if (rubrique == "vendeurs")
+        {
+        @* Par vendeur (2026-12-07, titulaire seul) : chiffre d'affaires, remises, dons, patients bénéficiaires et ventes annulées de chaque
+           vendeur. Tableau borné par l'équipe. *@
+        <section class="panneau" aria-labelledby="t-vendeurs">
+            <h2 id="t-vendeurs">Ventes, remises, dons et annulations par vendeur</h2>
+            @if (vendeurs is null) { <Chargement /> }
+            else if (vendeurs.Vendeurs.Count == 0) { <p class="vide">Aucune vente ni annulation sur cette période.</p> }
+            else
+            {
+                var t = vendeurs.Total;
+                <p class="detail">Chiffre d’affaires : ventes validées du vendeur, retours clients non déduits. « Ses ventes annulées » : ventes qu’il avait faites, annulées par lui ou par un autre. « Annulées par lui » : ventes qu’il a annulées pendant la période, de n’importe quel vendeur.</p>
+                <div class="tableau-cadre">
+                <table class="tableau" style="min-width: 980px">
+                    <thead><tr><th scope="col">Vendeur</th><th scope="col">Ventes</th><th scope="col">Chiffre d’affaires</th><th scope="col">Remises</th><th scope="col">Dons</th>
+                        <th scope="col">Patients bénéficiaires</th><th scope="col">Ses ventes annulées</th><th scope="col">Annulées par lui</th></tr></thead>
+                    <tbody>
+                        @foreach (var v in vendeurs.Vendeurs)
+                        {
+                            <tr>
+                                <td class="nom"><LienContact Type="employe" Id="v.EmployeId" Nom="@v.Employe" /></td>
+                                <td>@v.Ventes</td>
+                                <td>@Libelles.Dinars(v.ChiffreAffaires)</td>
+                                <td>@Libelles.Dinars(v.Remises)<br /><span class="detail">@v.VentesRemise vente(s)</span></td>
+                                <td>@Libelles.Dinars(v.Dons)<br /><span class="detail">@v.VentesDon vente(s)</span></td>
+                                <td>
+                                    @v.Beneficiaires
+                                    @if (v.Beneficiaires > 0 && Session.A("patients.historique"))
+                                    {
+                                        <br /><button type="button" class="lien-bouton" disabled="@enCours" @onclick="() => VoirBeneficiairesAsync(v.EmployeId)">Voir les patients</button>
+                                    }
+                                </td>
+                                <td>@v.AnnuleesVendues@if (v.AnnuleesVendues > 0) { <br /><span class="detail">@Libelles.Dinars(v.MontantAnnuleesVendues)</span> }</td>
+                                <td>@v.AnnuleesParLui@if (v.AnnuleesParLui > 0) { <br /><span class="detail">@Libelles.Dinars(v.MontantAnnuleesParLui)</span> }</td>
+                            </tr>
+                        }
+                        <tr>
+                            <th scope="row">Total</th><td>@t.Ventes</td><td>@Libelles.Dinars(t.ChiffreAffaires)</td><td>@Libelles.Dinars(t.Remises)</td><td>@Libelles.Dinars(t.Dons)</td>
+                            <td>—</td><td>@t.AnnuleesVendues</td><td>@t.AnnuleesParLui</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            }
+        </section>
+        }
+
+        @if (rubrique == "remises")
+        {
+        @* Remises et dons par caissier et par poste (2026-12-07) : remise = réduction hors médicaments, don = don partiel du reste à charge
+           sur un médicament. Tableaux bornés par l'équipe et par les postes. *@
+        <section class="panneau" aria-labelledby="t-remises">
+            <h2 id="t-remises">Remises et dons par caissier et par poste</h2>
+            @if (remisesDons is null) { <Chargement /> }
+            else if (remisesDons.Total.Ventes == 0) { <p class="vide">Aucune vente sur cette période.</p> }
+            else
+            {
+                var t = remisesDons.Total;
+                <p class="detail">Sur @t.Ventes vente(s) : @t.VentesRemise avec remise (@Libelles.Dinars(t.Remises)) et @t.VentesDon avec don (@Libelles.Dinars(t.Dons)). Remise : réduction sur un produit hors médicaments, automatique comprise. Don : don partiel du reste à charge sur un médicament. Les échantillons et gratuités sortis du stock sont dans « Pertes et dons ».</p>
+                <div class="rapport-colonnes">
+                    @foreach (var (titre, entete, lignes) in new[] { ("Par caissier", "Caissier", remisesDons.ParCaissier), ("Par poste", "Poste", (IReadOnlyList<LigneRemisesDonsDto>?)remisesDons.ParPoste) })
+                    {
+                        <div>
+                            <h3>@titre</h3>
+                            @if (lignes is null) { <p class="vide">Le détail par caissier est réservé au titulaire.</p> }
+                            else
+                            {
+                                <div class="tableau-cadre">
+                                <table class="tableau" style="min-width: 0">
+                                    <thead><tr><th scope="col">@entete</th><th scope="col">Ventes</th><th scope="col">Remises</th><th scope="col">Dons</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var l in lignes)
+                                        {
+                                            <tr>
+                                                <td class="nom">@if (l.EmployeId is { } id) { <LienContact Type="employe" Id="id" Nom="@l.Libelle" /> } else { @l.Libelle }</td>
+                                                <td>@l.Ventes</td>
+                                                <td>@Libelles.Dinars(l.Remises)<br /><span class="detail">@l.VentesRemise vente(s)</span></td>
+                                                <td>@Libelles.Dinars(l.Dons)<br /><span class="detail">@l.VentesDon vente(s)</span></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+        }
+
+        @if (rubrique == "durees")
+        {
+        @* Durées de service à la caisse (2026-12-07, script 220) : du premier produit à l'encaissement. Tableaux bornés par l'équipe, les postes
+           et la liste des motifs de mise en attente. *@
+        <section class="panneau" aria-labelledby="t-durees">
+            <h2 id="t-durees">Durées de service à la caisse</h2>
+            @if (durees is null) { <Chargement /> }
+            else if (durees.Total.Mesurees == 0 && durees.Total.VentesAttente == 0) { <p class="vide">Aucune durée mesurée sur cette période. Les durées sont notées pour les ventes encaissées depuis la mise à jour (script 220).</p> }
+            else
+            {
+                var t = durees.Total;
+                <p class="detail">@t.Mesurees vente(s) mesurée(s) : @Duree(t.MoyenneTotale) en moyenne avec attente, @Duree(t.MoyenneSansAttente) sans attente. @t.VentesAttente vente(s) mise(s) en attente, @Duree(t.MoyenneAttente) d’attente en moyenne. La durée court du premier produit ajouté au panier jusqu’à l’encaissement ; l’attente est le temps passé dans la liste « En attente ».</p>
+                <div class="rapport-colonnes">
+                    @foreach (var (titre, entete, lignes) in new[] { ("Par caissier", "Caissier", durees.ParCaissier), ("Par poste", "Poste", (IReadOnlyList<LigneDureesDto>?)durees.ParPoste) })
+                    {
+                        <div>
+                            <h3>@titre</h3>
+                            @if (lignes is null) { <p class="vide">Le détail par caissier est réservé au titulaire.</p> }
+                            else
+                            {
+                                <div class="tableau-cadre">
+                                <table class="tableau" style="min-width: 0">
+                                    <thead><tr><th scope="col">@entete</th><th scope="col">Ventes mesurées</th><th scope="col">Durée totale (avec attente)</th><th scope="col">Durée sans attente</th><th scope="col">Mises en attente</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var l in lignes)
+                                        {
+                                            <tr>
+                                                <td class="nom">@if (l.EmployeId is { } id) { <LienContact Type="employe" Id="id" Nom="@l.Libelle" /> } else { @l.Libelle }</td>
+                                                <td>@l.Mesurees</td>
+                                                <td>@Duree(l.MoyenneTotale)</td>
+                                                <td>@Duree(l.MoyenneSansAttente)</td>
+                                                <td>@l.VentesAttente@if (l.VentesAttente > 0) { <br /><span class="detail">@Duree(l.MoyenneAttente) d’attente en moyenne</span> }</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+                <h3>Mises en attente par motif</h3>
+                @if (durees.ParMotif.Count == 0) { <p class="vide">Aucune vente mise en attente puis encaissée sur cette période.</p> }
+                else
+                {
+                    <div class="tableau-cadre">
+                    <table class="tableau" style="min-width: 0">
+                        <thead><tr><th scope="col">Motif de mise en attente</th><th scope="col">Ventes</th><th scope="col">Durée moyenne d’attente</th></tr></thead>
+                        <tbody>
+                            @foreach (var m in durees.ParMotif) { <tr><td class="nom">@m.Motif</td><td>@m.Ventes</td><td>@Duree(m.MoyenneAttente)</td></tr> }
+                        </tbody>
+                    </table>
+                    </div>
+                }
+            }
+        </section>
+        }
+
+        @if (rubrique == "beneficiaires")
+        {
+        @* Patients bénéficiaires de remises ou de dons (2026-12-07) : liste nominative (droit de l'historique des patients), filtrée et
+           paginée par le serveur, consultation inscrite au journal. « MC » : patient suivi pour une maladie chronique. *@
+        <section class="panneau" aria-labelledby="t-beneficiaires">
+            <h2 id="t-beneficiaires">Patients bénéficiaires de remises ou de dons</h2>
+            <div class="filtres-liste" role="search" aria-label="Filtrer les patients bénéficiaires">
+                <div class="champ" style="flex: 0 1 200px"><label for="ben-type">Type</label>
+                    <select id="ben-type" data-champ="type" @bind="benType" @bind:after="() => PageBeneficiairesAsync(1, benTaille)">
+                        <option value="">Remises et dons</option><option value="remise">Remises</option><option value="don">Dons</option>
+                    </select></div>
+                @if (beneficiaires is { Caissiers.Count: > 0 })
+                {
+                    <div class="champ" style="flex: 0 1 240px"><label for="ben-employe">Caissier</label>
+                        <select id="ben-employe" data-champ="employe" @bind="benEmploye" @bind:after="() => PageBeneficiairesAsync(1, benTaille)">
+                            <option value="">Tous les caissiers</option>
+                            @foreach (var c in beneficiaires.Caissiers) { <option value="@c.Id">@c.Nom</option> }
+                        </select></div>
+                }
+                @if (beneficiaires is { VentesSansPatient: > 0 }) { <span class="detail">@beneficiaires.VentesSansPatient vente(s) avec remise ou don sans patient saisi : absentes de cette liste.</span> }
+            </div>
+            <div class="tableau-cadre">
+                <table class="tableau" style="min-width: 980px">
+                    <thead><tr><th scope="col">Patient</th><th scope="col">Dernière remise ou don</th><th scope="col">Remises</th><th scope="col">Dons</th>
+                        <th scope="col">Achats de la période</th><th scope="col">Produits concernés</th>@if (beneficiaires is { NomsReserves: false }) { <th scope="col">Caissiers</th> }</tr></thead>
+                    <tbody>
+                        @if (beneficiaires is null) { <tr><td colspan="7">@if (erreur is null) { <Chargement /> }</td></tr> }
+                        else
+                        {
+                            @foreach (var b in beneficiaires.Page.Lignes)
+                            {
+                                <tr>
+                                    <td class="nom"><LienContact Type="patient" Id="b.PatientId" Nom="@b.Patient" /> @if (b.Chronique) { <span class="mention-registre" title="Maladie chronique">MC</span> }
+                                        <br /><span class="detail">@Categorie(b)</span></td>
+                                    <td>@Libelles.DateHeureLocale(b.Derniere)</td>
+                                    <td>@if (b.VentesRemise > 0) { @Libelles.Dinars(b.Remises)<br /><span class="detail">@b.VentesRemise vente(s)</span> } else { <text>—</text> }</td>
+                                    <td>@if (b.VentesDon > 0) { @Libelles.Dinars(b.Dons)<br /><span class="detail">@b.VentesDon vente(s)</span> } else { <text>—</text> }</td>
+                                    <td>@Libelles.Dinars(b.Achats)<br /><span class="detail">@b.Ventes vente(s)</span></td>
+                                    <td>
+                                        @if (b.TypesRemises is not null) { <div><span class="detail">Remisés :</span> @b.TypesRemises</div> }
+                                        @if (b.TypesDons is not null) { <div><span class="detail">Donnés :</span> @b.TypesDons</div> }
+                                        @if (b.TypesRemises is null && b.TypesDons is null) { <text>—</text> }
+                                    </td>
+                                    @if (!beneficiaires.NomsReserves) { <td>@(b.Caissiers ?? "—")</td> }
+                                </tr>
+                            }
+                            @if (beneficiaires.Page.Lignes.Count == 0) { <tr><td colspan="7" class="vide">Aucun patient bénéficiaire sur cette période.</td></tr> }
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <Pagination Total="@(beneficiaires?.Page.Total ?? 0)" Numero="@(beneficiaires?.Page.Numero ?? 1)" Taille="benTaille" Occupe="enCours"
+                        Libelle="Pages des patients bénéficiaires" OnChange="p => PageBeneficiairesAsync(p.Numero, p.Taille)" />
+        </section>
         }
 
         @if (rubrique == "clotures")
@@ -441,6 +717,11 @@
         new("", "", "Activité"),
         new("synthese", "Synthèse"),
         new("ventes", "Ventes"),
+        new("affluence", "Affluence"),
+        .. Session.A("role.titulaire") ? [new RubriqueRapport("vendeurs", "Par vendeur")] : Array.Empty<RubriqueRapport>(),
+        new("remises", "Remises et dons"),
+        new("durees", "Durées de service"),
+        .. Session.A("patients.historique") ? [new RubriqueRapport("beneficiaires", "Patients bénéficiaires")] : Array.Empty<RubriqueRapport>(),
         new("clotures", "Clôtures de caisse"),
         new("retours", "Retours clients"),
         .. rapport?.Sorties is null ? Array.Empty<RubriqueRapport>() :
@@ -502,6 +783,60 @@
     // Dates choisies : par défaut, du début du mois à aujourd'hui
     private DateOnly du = new(DateTime.Now.Year, DateTime.Now.Month, 1), au = DateOnly.FromDateTime(DateTime.Now);
     private bool enCours, tableauJours;
+    // Affluence : grille jours de la semaine × heures de la période affichée
+    private AffluenceDto? affluence;
+    private static readonly string[] JoursSemaine = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+    /// <summary>Teinte de la case : 0 (aucune vente) à 4 (proche de la plus forte moyenne de la grille).</summary>
+    private int NiveauAffluence(decimal moyenne) =>
+        moyenne <= 0 || affluence is not { Max: > 0 } a ? 0 : Math.Clamp((int)Math.Ceiling(moyenne / a.Max * 4), 1, 4);
+    private static string Moyenne(decimal m) => m.ToString("0.#", Fr);
+    // Filtres de l'affluence : caissier (titulaire seul, liste vide sinon) et poste ; "" : toute l'officine
+    private string affEmploye = "", affPoste = "";
+    private async Task<string?> ChargerAffluenceAsync()
+    {
+        var (a, e) = await Api.AffluenceAsync(periode, reference, du, au, long.TryParse(affEmploye, out var id) ? id : null, affPoste);
+        if (a is null) return e;
+        affluence = a;
+        // Caissier ou poste absent de la nouvelle période : le filtre retombe sur toute l'officine
+        var (avantE, avantP) = (affEmploye, affPoste);
+        if (affEmploye != "" && a.Caissiers.All(c => c.Id.ToString() != affEmploye)) affEmploye = "";
+        if (affPoste != "" && !a.Postes.Contains(affPoste)) affPoste = "";
+        return (avantE, avantP) != (affEmploye, affPoste) ? await ChargerAffluenceAsync() : null;
+    }
+    private async Task FiltrerAffluenceAsync() { enCours = true; erreur = await ChargerAffluenceAsync(); enCours = false; }
+
+    // Remises et dons par caissier et par poste ; patients bénéficiaires paginés et filtrés par le serveur
+    private RemisesDonsDto? remisesDons;
+    // Par vendeur (titulaire seul) ; « Voir les patients » ouvre les patients bénéficiaires filtrés sur ce vendeur
+    private VendeursDto? vendeurs;
+    private async Task VoirBeneficiairesAsync(long employeId)
+    {
+        (benType, benEmploye) = ("", employeId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await PageBeneficiairesAsync(1, benTaille);
+        Nav.NavigateTo("rapports?rubrique=beneficiaires");
+    }
+    // Durées de service (script 220) : moyennes en secondes, affichées en minutes et secondes
+    private DureesServiceDto? durees;
+    private static string Duree(int? secondes) => secondes is not { } s ? "—"
+        : s >= 3600 ? $"{s / 3600} h {s % 3600 / 60:00} min" : s >= 60 ? $"{s / 60} min {s % 60:00} s" : $"{s} s";
+    private BeneficiairesDto? beneficiaires;
+    private string benType = "", benEmploye = "";
+    private int benTaille = Pagination.TailleParDefaut;
+    private async Task<string?> ChargerBeneficiairesAsync(int numero, int taille)
+    {
+        var (b, e) = await Api.BeneficiairesRemisesAsync(periode, reference, du, au, benType, long.TryParse(benEmploye, out var id) ? id : null, numero, taille);
+        if (b is null) return e;
+        if (b.Page.Lignes.Count == 0 && numero > 1) return await ChargerBeneficiairesAsync(1, taille);
+        (beneficiaires, benTaille) = (b, b.Page.Taille);
+        return null;
+    }
+    private async Task PageBeneficiairesAsync(int numero, int taille) { enCours = true; erreur = await ChargerBeneficiairesAsync(numero, taille); enCours = false; }
+    private static string Categorie(PatientBeneficiaireDto b) => string.Join(" · ", new[]
+    {
+        b.Lien switch { null or "" => null, "assure" => "Assuré", "conjoint" => "Ayant droit (conjoint)", "enfant" => "Ayant droit (enfant)",
+            "ascendant" => "Ayant droit (ascendant)", _ => "Ayant droit" },
+        b.Organisme, b.Age is { } a ? $"{a} ans" : null
+    }.Where(x => !string.IsNullOrEmpty(x)));
     private string? erreur, message;
 
     private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.Now);
@@ -533,6 +868,20 @@
                 ChoisirRubrique();   // pertes et dons : rubriques connues une fois le rapport chargé (droit)
                 if (r.Tva is { } t) (tvaPerime, tvaCasse, tvaDon) = (t.Perime, t.Casse, t.Don);
                 await ChargerCloturesAsync(1, clotTaille);
+                e ??= await ChargerAffluenceAsync();
+                var (rd, erd) = await Api.RemisesDonsAsync(periode, reference, du, au);
+                if (rd is not null) remisesDons = rd;
+                e ??= erd;
+                if (Session.A("role.titulaire"))
+                {
+                    var (vd, evd) = await Api.VendeursAsync(periode, reference, du, au);
+                    if (vd is not null) vendeurs = vd;
+                    e ??= evd;
+                }
+                var (ds, eds) = await Api.DureesServiceAsync(periode, reference, du, au);
+                if (ds is not null) durees = ds;
+                e ??= eds;
+                if (Session.A("patients.historique")) e ??= await ChargerBeneficiairesAsync(1, benTaille);
             }
             erreur = e;
         }
@@ -575,7 +924,10 @@
         + "compris dans le prix de la boîte et jamais réduit par une remise ; total des boîtes des ventes validées de la période.";
 
     private static readonly PeriodeRapide.Periode[] ChoixRapides = [PeriodeRapide.Periode.SeptJours, PeriodeRapide.Periode.TrenteJours];
-    private bool PeriodeRapideChoisie => PeriodeRapide.Reconnaitre(du, au, Aujourdhui) is PeriodeRapide.Periode.SeptJours or PeriodeRapide.Periode.TrenteJours;
+    private bool PeriodeRapideChoisie => AnneeChoisie
+        || PeriodeRapide.Reconnaitre(du, au, Aujourdhui) is PeriodeRapide.Periode.SeptJours or PeriodeRapide.Periode.TrenteJours;
+    private static DateOnly DebutAnnee => new(Aujourdhui.Year, 1, 1);
+    private bool AnneeChoisie => periode == "dates" && (du, au) == (DebutAnnee, Aujourdhui);
 
     /// <summary>« 7 jours » ou « 30 jours » : période « Dates choisies » avec les bornes communes à tous les écrans.</summary>
     private Task ChoisirPeriodeRapideAsync((DateOnly Du, DateOnly Au) p)

@@ -271,6 +271,11 @@ public static class DependencyInjection
         services.AddScoped<Pilotage.ObtenirPilotageFinancier>();
         services.AddScoped<Pilotage.ExporterPilotageFinancier>();
         services.AddScoped<Rapports.ObtenirRapport>();
+        services.AddScoped<Rapports.ObtenirAffluence>();
+        services.AddScoped<Rapports.ObtenirRemisesDons>();
+        services.AddScoped<Rapports.ObtenirDureesService>();
+        services.AddScoped<Rapports.ObtenirVentesParVendeur>();
+        services.AddScoped<Rapports.ListerBeneficiairesRemises>();
         services.AddScoped<Rapports.ObtenirVentesDuJour>();
         services.AddScoped<Rapports.ExporterRapport>();
         services.AddScoped<Reprise.ListerSourcesReprise>();
