@@ -405,7 +405,7 @@ et 20 %, non-cumul avec la substitution) ; reprise de l'historique détaillé du
 
 - **Service matériel et installation** : [service-materiel-etude.md](service-materiel-etude.md). Décisions du titulaire notées (trois modes de vente, marge souple, garantie portée par le fournisseur) ; découpage en lots proposé. **Ouvert** : mentions des factures du central, nature de la marge en mise en relation et déclaration de l'activité de revente (comptable) ; données des contacts professionnels (juriste) ; nombre de techniciens et wilayas couvertes. Code seulement sur « go » par lot.
 - **Version légère pour une officine équipée d'un autre logiciel** : [version-legere-etude.md](version-legere-etude.md). Faisable, quatre blocages à lever ; rien n'a été essayé. **Ouvert** : règles de publicité (juriste), hébergement du central en production. Code seulement sur « go ».
-- Les deux documents sont rattachés aux deux solutions (2026-12-07), non commités.
+- Les deux documents sont rattachés aux deux solutions et commités le 2026-12-07 (`65eeaa5d`, non poussé).
 
 ### Revue des 3 derniers commits (2026-12-07) : reste
 
