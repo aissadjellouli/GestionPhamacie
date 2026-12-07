@@ -260,3 +260,18 @@ Plan : `docs/taches/2026-11-24-postes-autorises/plan.md` ; contrat : `contrat-ap
   idempotent, relu après écriture), seul ou avec `--creer-cle-serveur` ; retrait par `--retirer-cle-serveur`. Un groupe ou un compte large (Tout le monde, Utilisateurs,
   Utilisateurs authentifiés, Invités, Anonyme, Utilisateurs du domaine) est refusé ; SYSTEM et Administrateurs ne se retirent jamais. `passer-api-compte-service.ps1` l'appelle avant
   le changement de compte et le retire avec `-Annuler`. **Non essayé sur une vraie clé de machine ni sur TPM.**
+
+## Commandes de matériel au central (2026-12-07, script central 103)
+
+- Tables `materiel_commande`, `materiel_commande_ligne`, `materiel_commande_piece` : sécurité par ligne activée, **aucun droit direct** ; le rôle des écrans n'appelle que les treize fonctions `cloud_ecran_matcommande_*` (`SECURITY DEFINER`, `search_path` fixé), toutes réservées à une session `editeur`. La fonction interne de date d'étape n'est accordée à personne.
+- **Code de confirmation réservé à l'action pour toute écriture**, sans exception (création, devis, ligne, formule, installation, étape, pièce, annulation).
+- Journaux : création, étape franchie et annulation (compte, date, identifiant de la commande, officine) ; **jamais de prix, de marge, de montant ni le motif** d'annulation.
+- Recherche d'officine : nom seulement, officines non résiliées, 20 résultats au plus.
+- Prix d'achat et marges des commandes : lus par tout compte `editeur`, comme le catalogue ; le droit séparé reste prévu au lot 4.
+
+## Service matériel au central (2026-12-07, script central 102)
+
+- Tables `materiel_*` : sécurité par ligne activée, **aucun droit direct** ; le rôle des écrans (`pharma_cloud_ecrans`) n'appelle que les treize fonctions `cloud_ecran_materiel_*` (`SECURITY DEFINER`, `search_path` fixé), toutes réservées à une session `editeur`.
+- Code de confirmation réservé à l'action pour toute écriture, sauf la note de suivi.
+- Le contact d'un fournisseur (nom, fonction, téléphone, e-mail professionnels) n'est jamais écrit dans les journaux ; les journaux gardent l'événement et l'identifiant de l'objet.
+- Prix d'achat et marges : lus par tout compte `editeur`. **Pas encore de droit séparé** : aucune fonction ne rend le catalogue sans les prix ; elle sera ajoutée avec le compte du technicien (lot 4) et la demande depuis le poste (lot 5).

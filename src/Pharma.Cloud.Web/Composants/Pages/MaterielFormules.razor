@@ -1,0 +1,226 @@
+@page "/materiel/formules"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Service matériel, lot 1 (script central 102), ÉDITEUR seulement : formules proposées au pharmacien (poste de caisse, poste de gestion, serveur de
+   l'officine), composées d'articles du catalogue avec leur quantité. Le prix d'une formule est la somme de ses lignes, calculée par la base.
+   Code de confirmation pour créer ou modifier une formule et pour chaque ligne (quantité 0 = retirer). *@
+<PageTitle>Formules de matériel · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Formules de matériel</h1>
+            <p class="sous-titre">Postes clés en main composés à partir du catalogue : le prix d'une formule est la somme de ses articles. Montants en DA.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-principal" href="@($"materiel/formules?action=creer{Suite}")" aria-current="@(Creation ? "page" : null)">Ajouter une formule</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <div class="comptes-contact" data-hauteur-restante>
+        <div class="colonne-comptes">
+            <form method="get" action="materiel/formules" class="filtres-liste" role="search">
+                <div class="champ">
+                    <label for="filtre-type">Type</label>
+                    <select id="filtre-type" name="type">
+                        <option value="" selected="@(Type is null)">Tous</option>
+                        @foreach (var (cle, libelle) in MaterielLibelles.TypesFormule)
+                        {
+                            <option value="@cle" selected="@(Type == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-contour">Filtrer</button>
+                @if (Type is not null)
+                {
+                    <a class="btn btn-contour" href="materiel/formules">Effacer</a>
+                }
+            </form>
+            @if (Table.Lignes.Count == 0)
+            {
+                <p class="vide">@(Type is not null ? "Aucune formule de ce type." : "Aucune formule : « Ajouter une formule ».")</p>
+            }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central tableau-materiel">
+                        <thead>
+                            <tr>
+                                <th scope="col">Formule</th>
+                                <th scope="col">Proposée</th>
+                                <th scope="col">Articles</th>
+                                <th scope="col">Prix d'achat</th>
+                                <th scope="col">Prix de vente</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Table.Lignes)
+                            {
+                                <tr>
+                                    <td><a class="lien" href="@($"materiel/formules?formule={Table.Valeur(l, "id")}&page={PageCourante}{Suite}&action=composition")">@Table.Valeur(l, "libelle")</a>
+                                        <span class="detail">@MaterielLibelles.Libelle(MaterielLibelles.TypesFormule, Table.Valeur(l, "type_formule"))</span></td>
+                                    <td>@(Table.Valeur(l, "active") is true ? "oui" : "non")</td>
+                                    <td class="nombre">@Table.Valeur(l, "nb_articles")</td>
+                                    <td class="nombre">@MaterielLibelles.Montant(Table.Valeur(l, "prix_achat_total"))</td>
+                                    <td class="nombre">@MaterielLibelles.Montant(Table.Valeur(l, "prix_vente_total"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("materiel/formules" + (Type is null ? "" : "?type=" + Type))" />
+        </div>
+        <section class="panneau colonne-compte" aria-labelledby="t-fiche">
+            @if (!Creation && Choisi is null)
+            {
+                <h2 id="t-fiche">Fiche de la formule</h2>
+                <p class="detail">Choisissez une formule dans le tableau, ou « Ajouter une formule ».</p>
+            }
+            else
+            {
+                <h2 id="t-fiche">@(Creation ? "Ajouter une formule" : Val("libelle"))</h2>
+                @if (!Creation)
+                {
+                    <nav class="choix-action-compte" aria-label="Rubrique de la formule">
+                        <a class="btn @(Composition ? "btn-principal" : "btn-contour")" href="@($"materiel/formules?formule={Formule}&page={PageCourante}{Suite}&action=composition")" aria-current="@(Composition ? "page" : null)">Composition</a>
+                        <a class="btn @(Composition ? "btn-contour" : "btn-principal")" href="@($"materiel/formules?formule={Formule}&page={PageCourante}{Suite}")" aria-current="@(Composition ? null : "page")">Formule</a>
+                    </nav>
+                }
+                @if (Composition && !Creation)
+                {
+                    @if (Lignes.Lignes.Count == 0)
+                    {
+                        <p class="detail">Formule vide : ajoutez un premier article du catalogue.</p>
+                    }
+                    else
+                    {
+                        <dl class="fiche-infos">
+                            @foreach (var l in Lignes.Lignes)
+                            {
+                                <dt>@Lignes.Valeur(l, "quantite") × @Lignes.Valeur(l, "marque") @Lignes.Valeur(l, "modele")@(Lignes.Valeur(l, "article_actif") is false ? " (retiré du catalogue)" : "")</dt>
+                                <dd>@MaterielLibelles.Montant(Lignes.Valeur(l, "prix_vente_ligne"))</dd>
+                            }
+                            <dt><strong>Prix de vente de la formule</strong></dt>
+                            <dd><strong>@MaterielLibelles.Montant(Ligne("prix_vente_total"))</strong></dd>
+                        </dl>
+                    }
+                    @if (Articles.Lignes.Count == 0 && Lignes.Lignes.Count == 0)
+                    {
+                        <p class="detail">Le catalogue ne propose aucun article : <a class="lien" href="materiel/catalogue?action=creer">ajoutez un article</a>.</p>
+                    }
+                    else
+                    {
+                        <form method="post" action="actions/materiel/formules/ligne" class="formulaire-contact">
+                            <AntiforgeryToken />
+                            <SoumissionParDefaut />
+                            <input type="hidden" name="formule" value="@Formule" />
+                            <input type="hidden" name="page" value="@PageCourante" />
+                            <div class="champ champ-large">
+                                <label for="article" class="requis">Article</label>
+                                <select id="article" name="article" required>
+                                    @foreach (var (ida, libelle) in ArticlesProposes)
+                                    {
+                                        <option value="@ida" selected="@Saisie.Choisi(FLigne, "article", ida)">@libelle</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="quantite" class="requis">Quantité (0 = retirer)</label>
+                                <input id="quantite" name="quantite" inputmode="numeric" maxlength="2" autocomplete="off" required value="@(Saisie.Texte(FLigne, "quantite") ?? "1")" />
+                            </div>
+                            <ChampCode Action="editeur" Id="code-ligne" Formulaire="@FLigne" Retour="@($"/materiel/formules?formule={Formule}&page={PageCourante}{Suite}&action=composition")" Saisie="@Saisie" />
+                            <div class="actions">
+                                <button type="submit" class="btn btn-principal">Enregistrer la ligne</button>
+                            </div>
+                        </form>
+                    }
+                }
+                else
+                {
+                    <form method="post" action="actions/materiel/formules/enregistrer" class="formulaire-contact">
+                        <AntiforgeryToken />
+                        <SoumissionParDefaut />
+                        @if (!Creation)
+                        {
+                            <input type="hidden" name="formule" value="@Formule" />
+                        }
+                        <input type="hidden" name="page" value="@PageCourante" />
+                        <div class="champ">
+                            <label for="type" class="requis">Type de formule</label>
+                            <select id="type" name="type_formule" required>
+                                @foreach (var (cle, libelle) in MaterielLibelles.TypesFormule)
+                                {
+                                    <option value="@cle" selected="@(Saisie.Formulaire == F ? Saisie.Choisi(F, "type_formule", cle) : (Val("type_formule") ?? "poste_caisse") == cle)">@libelle</option>
+                                }
+                            </select>
+                        </div>
+                        <label class="case">
+                            <input type="checkbox" name="active" value="oui" checked="@(Saisie.Formulaire == F ? Saisie.Choisi(F, "active", "oui") : Creation || Ligne("active") is true)" />
+                            <span>Proposée aux officines</span>
+                        </label>
+                        <div class="champ champ-large">
+                            <label for="libelle" class="requis">Libellé</label>
+                            <input id="libelle" name="libelle" maxlength="80" autocomplete="off" required value="@(Saisie.Formulaire == F ? Saisie.Texte(F, "libelle") : Val("libelle"))" />
+                        </div>
+                        <ChampCode Action="editeur" Id="code-formule" Formulaire="@F" Retour="@(Creation ? "/materiel/formules?action=creer" : $"/materiel/formules?formule={Formule}&page={PageCourante}{Suite}")" Saisie="@Saisie" />
+                        <div class="actions">
+                            <button type="submit" class="btn btn-principal">@(Creation ? "Créer la formule" : "Enregistrer la formule")</button>
+                        </div>
+                    </form>
+                }
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    private const int Taille = 20;
+    private const string F = "materiel-formule";
+    private const string FLigne = "materiel-formule-ligne";
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "formule")] private long? Formule { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "type")] private string? FiltreType { get; set; }
+    [SupplyParameterFromQuery(Name = "action")] private string? Action { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Lignes { get; set; } = TableEcran.Vide;
+    private TableEcran Articles { get; set; } = TableEcran.Vide;
+
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private bool Creation => Action == "creer";
+    private bool Composition => Action == "composition";
+    private string? Type => MaterielLibelles.Parmi(MaterielLibelles.TypesFormule, FiltreType);
+    private string Suite => Type is null ? "" : "&type=" + Type;
+
+    /// <summary>Formule choisie par l'adresse, cherchée dans la page affichée.</summary>
+    private object?[]? Choisi => !Creation && Formule is { } f ? Table.Lignes.FirstOrDefault(l => Table.Valeur(l, "id") is long g && g == f) : null;
+    private object? Ligne(string colonne) => Choisi is { } l ? Table.Valeur(l, colonne) : null;
+    private string? Val(string colonne) => Ligne(colonne) as string;
+
+    /// <summary>Articles proposés pour une ligne : ceux du catalogue, puis ceux déjà dans la formule mais retirés du catalogue (pour pouvoir les retirer).</summary>
+    private IEnumerable<(string Id, string Libelle)> ArticlesProposes =>
+        Articles.Lignes.Select(a => (Id(Articles.Valeur(a, "id")), $"{MaterielLibelles.Libelle(MaterielLibelles.Types, Articles.Valeur(a, "type_materiel"))} · {Articles.Valeur(a, "marque")} {Articles.Valeur(a, "modele")} · {MaterielLibelles.Montant(Articles.Valeur(a, "prix_vente"))}"))
+            .Concat(Lignes.Lignes.Where(l => Lignes.Valeur(l, "article_actif") is false)
+                .Select(l => (Id(Lignes.Valeur(l, "article_id")), $"{Lignes.Valeur(l, "marque")} {Lignes.Valeur(l, "modele")} (retiré du catalogue)")));
+
+    private static string Id(object? valeur) => Convert.ToString(valeur, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Table = await Depot.MaterielFormulesAsync(jeton, Type, PageCourante, Taille, ct);
+        if (Choisi is null || !Composition || Formule is not { } id) return;
+        Lignes = await Depot.MaterielFormuleLignesAsync(jeton, id, ct);
+        Articles = await Depot.MaterielArticlesChoixAsync(jeton, ct);
+    }
+}

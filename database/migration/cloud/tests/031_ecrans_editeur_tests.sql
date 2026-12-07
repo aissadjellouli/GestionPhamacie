@@ -67,6 +67,10 @@ DO $$ BEGIN
             AND p.proname NOT LIKE 'cloud\_ecran\_vitrine\_%'
             -- Tracodex Qarib « ordonnance et réservation » (script 091) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_patient\_%'
+            -- Service matériel (script 102) : comptées par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_materiel\_%'
+            -- Service matériel, commandes (script 103) : comptées par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_matcommande\_%'
             -- Listes filtrées (script 089) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_%\_filtre'
             -- Référentiel des wilayas (script 090) : compté par son propre test

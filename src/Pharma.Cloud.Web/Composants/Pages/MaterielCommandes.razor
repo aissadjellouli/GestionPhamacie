@@ -1,0 +1,623 @@
+@page "/materiel/commandes"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Service matériel, lot 2 (script central 103), ÉDITEUR seulement : devis et commandes de matériel des officines. Lignes copiées du catalogue à
+   l'ajout (prix figés), marge ajustable ligne par ligne jusqu'à zéro, formule dépliée en ses articles ; étapes en ordre strict (envoyé, accepté,
+   payé, commandé au fournisseur, livré, installé), règlement comptant unique, installation, pièces SUIVIES (références seulement, jamais produites
+   ni jointes), annulation avant la livraison. Le central n'envoie pas le devis : l'éditeur note la date d'envoi. Montants en DA, sans mention de
+   taxe. Code de confirmation pour toute écriture. *@
+<PageTitle>Commandes de matériel · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Commandes de matériel</h1>
+            <p class="sous-titre">Devis puis commandes des officines : lignes du catalogue, étapes dans l'ordre, règlement comptant, installation et pièces suivies. Montants en DA.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-principal" href="@($"materiel/commandes?action=creer&page={PageCourante}{Suite}")" aria-current="@(Creation ? "page" : null)">Nouveau devis</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <div class="comptes-contact" data-hauteur-restante>
+        <div class="colonne-comptes">
+            <form method="get" action="materiel/commandes" class="filtres-liste" role="search">
+                <div class="champ">
+                    <label for="filtre-texte">Numéro ou officine</label>
+                    <input id="filtre-texte" name="texte" maxlength="60" value="@Texte" />
+                </div>
+                <div class="champ">
+                    <label for="filtre-etape">Étape</label>
+                    <select id="filtre-etape" name="etape">
+                        <option value="" selected="@(Etape is null)">Toutes</option>
+                        @foreach (var (cle, libelle) in MaterielLibelles.Etapes)
+                        {
+                            <option value="@cle" selected="@(Etape == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <div class="champ">
+                    <label for="filtre-mode">Mode</label>
+                    <select id="filtre-mode" name="mode">
+                        <option value="" selected="@(Mode is null)">Tous</option>
+                        @foreach (var (cle, libelle) in MaterielLibelles.Modes)
+                        {
+                            <option value="@cle" selected="@(Mode == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-contour">Filtrer</button>
+                @if (Filtres.Length > 0)
+                {
+                    <a class="btn btn-contour" href="materiel/commandes">Effacer</a>
+                }
+            </form>
+            @if (Table.Lignes.Count == 0)
+            {
+                <p class="vide">@(Filtres.Length > 0 ? "Aucune commande ne correspond à ces filtres." : "Aucun devis : « Nouveau devis ».")</p>
+            }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central tableau-materiel">
+                        <thead>
+                            <tr>
+                                <th scope="col">Devis</th>
+                                <th scope="col">Étape</th>
+                                <th scope="col">Mode</th>
+                                <th scope="col" class="nombre">Lignes</th>
+                                <th scope="col" class="nombre">Vente (DA)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Table.Lignes)
+                            {
+                                <tr>
+                                    <td><a class="lien" href="@($"materiel/commandes?commande={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "numero")</a>
+                                        <span class="detail">@Table.Valeur(l, "officine")</span></td>
+                                    <td>@MaterielLibelles.Libelle(MaterielLibelles.Etapes, Table.Valeur(l, "etape"))</td>
+                                    <td>@MaterielLibelles.Libelle(MaterielLibelles.Modes, Table.Valeur(l, "mode_vente"))</td>
+                                    <td class="nombre">@Table.Valeur(l, "nb_lignes")</td>
+                                    <td class="nombre">@MaterielLibelles.Nombre(Table.Valeur(l, "total_vente"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("materiel/commandes" + (Filtres.Length > 0 ? "?" + Filtres : ""))" />
+        </div>
+        <section class="panneau colonne-compte" aria-labelledby="t-fiche">
+            @if (Creation)
+            {
+                <h2 id="t-fiche">Nouveau devis</h2>
+                <form method="get" action="materiel/commandes" class="formulaire-contact" role="search">
+                    <input type="hidden" name="action" value="creer" />
+                    <input type="hidden" name="page" value="@PageCourante" />
+                    @if (Texte is not null) { <input type="hidden" name="texte" value="@Texte" /> }
+                    @if (Etape is not null) { <input type="hidden" name="etape" value="@Etape" /> }
+                    @if (Mode is not null) { <input type="hidden" name="mode" value="@Mode" /> }
+                    <div class="champ">
+                        <label for="officine-texte">Officine (nom)</label>
+                        <input id="officine-texte" name="officine_texte" maxlength="60" autocomplete="off" value="@OfficineTexte" />
+                    </div>
+                    <div class="actions">
+                        <button type="submit" class="btn btn-contour">Chercher</button>
+                    </div>
+                </form>
+                @if (OfficineTexte is null)
+                {
+                    <p class="detail">Cherchez d'abord l'officine par son nom : seules les officines en service sont proposées.</p>
+                }
+                else if (Officines.Lignes.Count == 0)
+                {
+                    <p class="detail">Aucune officine en service ne porte ce nom.</p>
+                }
+                else
+                {
+                    <form method="post" action="actions/materiel/commandes/creer" class="formulaire-contact formulaire-commande">
+                        <AntiforgeryToken />
+                        <SoumissionParDefaut />
+                        <div class="champ champ-large">
+                            <label for="officine" class="requis">Officine</label>
+                            <select id="officine" name="officine" required>
+                                @foreach (var o in Officines.Lignes)
+                                {
+                                    var ido = Id(Officines.Valeur(o, "id"));
+                                    <option value="@ido" selected="@Saisie.Choisi(FCreer, "officine", ido)">@Officines.Valeur(o, "libelle")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ">
+                            <label for="mode-creer" class="requis">Mode de vente</label>
+                            <select id="mode-creer" name="mode_vente" required>
+                                @foreach (var (cle, libelle) in MaterielLibelles.Modes)
+                                {
+                                    <option value="@cle" selected="@(Saisie.Formulaire == FCreer ? Saisie.Choisi(FCreer, "mode_vente", cle) : cle == "revente")">@libelle</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ">
+                            <label for="validite-creer" class="requis">Valide jusqu'au</label>
+                            <input id="validite-creer" name="valide_jusqu_au" type="date" required value="@(Saisie.Formulaire == FCreer ? Saisie.Texte(FCreer, "valide_jusqu_au") : Champ(Aujourdhui.AddDays(30)))" />
+                        </div>
+                        <ChampCode Action="editeur" Id="code-creer" Formulaire="@FCreer" Retour="@AdresseCreation" Saisie="@Saisie" />
+                        <div class="actions">
+                            <button type="submit" class="btn btn-principal">Créer le devis</button>
+                        </div>
+                    </form>
+                }
+            }
+            else if (Fiche.Lignes.Count == 0)
+            {
+                <h2 id="t-fiche">Fiche de la commande</h2>
+                <p class="detail">@(Commande is null ? "Choisissez un devis dans le tableau, ou « Nouveau devis »." : "Commande introuvable.")</p>
+            }
+            else
+            {
+                <h2 id="t-fiche">@F("numero") · @F("officine")</h2>
+                <nav class="choix-action-compte choix-multiple" aria-label="Rubrique de la commande">
+                    @foreach (var (cle, libelle) in Rubriques)
+                    {
+                        <a class="btn @(Rubrique == cle ? "btn-principal" : "btn-contour")" href="@($"materiel/commandes?commande={Commande}&page={PageCourante}{Suite}&action={cle}")" aria-current="@(Rubrique == cle ? "page" : null)">@libelle</a>
+                    }
+                </nav>
+                @switch (Rubrique)
+                {
+                    case "lignes":
+                        @if (Lignes.Lignes.Count == 0)
+                        {
+                            <p class="detail">Devis vide : ajoutez un article ou une formule.</p>
+                        }
+                        else
+                        {
+                            <dl class="fiche-infos fiche-lignes">
+                                @foreach (var l in Lignes.Lignes)
+                                {
+                                    <dt>@Lignes.Valeur(l, "quantite") × @Lignes.Valeur(l, "designation")
+                                        <span class="detail">@Lignes.Valeur(l, "fournisseur") · achat @MaterielLibelles.Montant(Lignes.Valeur(l, "prix_achat")) · marge @MaterielLibelles.Marge(Lignes.Valeur(l, "marge_type"), Lignes.Valeur(l, "marge_valeur"))</span></dt>
+                                    <dd>@MaterielLibelles.Montant(Lignes.Valeur(l, "total_vente"))</dd>
+                                }
+                                <dt><strong>Total de vente</strong></dt>
+                                <dd><strong>@MaterielLibelles.Montant(Fv("total_vente"))</strong></dd>
+                            </dl>
+                        }
+                        @if (!Modifiable)
+                        {
+                            <p class="detail">Devis accepté ou annulé : ses lignes ne se modifient plus.</p>
+                        }
+                        else
+                        {
+                            <form method="post" action="actions/materiel/commandes/ligne" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="commande" value="@Commande" />
+                                <div class="champ champ-large">
+                                    <label for="article" class="requis">Article</label>
+                                    <select id="article" name="article" required>
+                                        @foreach (var (ida, libelle) in ArticlesProposes)
+                                        {
+                                            <option value="@ida" selected="@Saisie.Choisi(FLigne, "article", ida)">@libelle</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="champ">
+                                    <label for="quantite" class="requis">Quantité (0 = retirer)</label>
+                                    <input id="quantite" name="quantite" inputmode="numeric" maxlength="2" autocomplete="off" required value="@(Saisie.Texte(FLigne, "quantite") ?? "1")" />
+                                </div>
+                                <div class="champ">
+                                    <label for="marge-type">Marge</label>
+                                    <select id="marge-type" name="marge_type">
+                                        <option value="" selected="@(Saisie.Formulaire != FLigne || Saisie.Choisi(FLigne, "marge_type", ""))">Sans changement</option>
+                                        @foreach (var (cle, libelle) in MaterielLibelles.TypesMarge)
+                                        {
+                                            <option value="@cle" selected="@Saisie.Choisi(FLigne, "marge_type", cle)">@libelle</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="champ">
+                                    <label for="marge-valeur">Valeur de la marge</label>
+                                    <input id="marge-valeur" name="marge_valeur" inputmode="decimal" maxlength="16" autocomplete="off" value="@Saisie.Texte(FLigne, "marge_valeur")" />
+                                </div>
+                                <p class="detail champ-large">« Sans changement » : marge du catalogue pour un nouvel article, marge actuelle pour une ligne du devis. Une marge peut descendre à zéro.</p>
+                                <ChampCode Action="editeur" Id="code-ligne" Formulaire="@FLigne" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Enregistrer la ligne</button>
+                                </div>
+                            </form>
+                            @if (FormulesProposees.Any())
+                            {
+                                <form method="post" action="actions/materiel/commandes/formule" class="formulaire-contact formulaire-commande">
+                                    <AntiforgeryToken />
+                                    <SoumissionParDefaut />
+                                    <input type="hidden" name="commande" value="@Commande" />
+                                    <div class="champ champ-large">
+                                        <label for="formule" class="requis">Ajouter une formule (une ligne par article)</label>
+                                        <select id="formule" name="formule" required>
+                                            @foreach (var (idf, libelle) in FormulesProposees)
+                                            {
+                                                <option value="@idf" selected="@Saisie.Choisi(FFormule, "formule", idf)">@libelle</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <ChampCode Action="editeur" Id="code-formule" Formulaire="@FFormule" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                    <div class="actions">
+                                        <button type="submit" class="btn btn-principal">Ajouter la formule</button>
+                                    </div>
+                                </form>
+                            }
+                        }
+                        break;
+                    case "etapes":
+                        <dl class="fiche-infos">
+                            @foreach (var (cle, colonne) in DatesEtapes)
+                            {
+                                <dt>@MaterielLibelles.Libelle(MaterielLibelles.Etapes, cle)</dt>
+                                <dd>@MaterielLibelles.Jour(Fv(colonne))@(cle == "paye" && Fv("reglement_mode") is { } rm ? $" · {MaterielLibelles.Libelle(MaterielLibelles.Reglements, rm)}" : "")</dd>
+                            }
+                            @if (F("etape") == "annule")
+                            {
+                                <dt>Annulée</dt>
+                                <dd>@MaterielLibelles.Jour(Fv("annule_le")) · @F("annule_motif")</dd>
+                            }
+                        </dl>
+                        @if (Suivante is null)
+                        {
+                            <p class="detail">@(F("etape") == "annule" ? "Commande annulée : plus aucune étape." : "Commande installée : toutes les étapes sont faites.")</p>
+                        }
+                        else if (Suivante == "envoye" && Fv("nb_lignes") is 0L)
+                        {
+                            <p class="detail">Devis vide : ajoutez au moins une ligne avant de l'envoyer (rubrique « Lignes »).</p>
+                        }
+                        else if (Suivante == "installe" && Fv("monteur") is null)
+                        {
+                            <p class="detail">Indiquez d'abord qui monte le matériel (rubrique « Installation »).</p>
+                        }
+                        else
+                        {
+                            <form method="post" action="actions/materiel/commandes/avancer" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="commande" value="@Commande" />
+                                <input type="hidden" name="etape" value="@Suivante" />
+                                <div class="champ">
+                                    <label for="date-etape" class="requis">Date : @MaterielLibelles.Libelle(MaterielLibelles.Etapes, Suivante)</label>
+                                    <input id="date-etape" name="date_etape" type="date" required max="@Champ(Aujourdhui)" value="@(Saisie.Texte(FEtape, "date_etape") ?? Champ(Aujourdhui))" />
+                                </div>
+                                @if (Suivante == "paye")
+                                {
+                                    <div class="champ">
+                                        <label for="reglement" class="requis">Mode de règlement</label>
+                                        <select id="reglement" name="reglement" required>
+                                            @foreach (var (cle, libelle) in MaterielLibelles.Reglements)
+                                            {
+                                                <option value="@cle" selected="@Saisie.Choisi(FEtape, "reglement", cle)">@libelle</option>
+                                            }
+                                        </select>
+                                    </div>
+                                }
+                                @if (Suivante == "envoye")
+                                {
+                                    <p class="detail champ-large">Le central n'envoie pas le devis : notez la date à laquelle vous l'avez envoyé au pharmacien.</p>
+                                }
+                                <ChampCode Action="editeur" Id="code-etape" Formulaire="@FEtape" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Enregistrer l'étape</button>
+                                </div>
+                            </form>
+                        }
+                        break;
+                    case "installation":
+                        <dl class="fiche-infos">
+                            <dt>Qui monte</dt>
+                            <dd>@MaterielLibelles.Libelle(MaterielLibelles.Monteurs, Fv("monteur"))</dd>
+                            <dt>Date prévue</dt>
+                            <dd>@MaterielLibelles.Jour(Fv("installation_prevue_le"))</dd>
+                            <dt>Installé le</dt>
+                            <dd>@MaterielLibelles.Jour(Fv("installe_le"))</dd>
+                        </dl>
+                        @if (F("etape") is "installe" or "annule")
+                        {
+                            <p class="detail">Commande installée ou annulée : l'installation ne se modifie plus.</p>
+                        }
+                        else
+                        {
+                            <form method="post" action="actions/materiel/commandes/installation" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="commande" value="@Commande" />
+                                <div class="champ">
+                                    <label for="monteur" class="requis">Qui monte</label>
+                                    <select id="monteur" name="monteur" required>
+                                        @foreach (var (cle, libelle) in MaterielLibelles.Monteurs)
+                                        {
+                                            <option value="@cle" selected="@(Saisie.Formulaire == FInstall ? Saisie.Choisi(FInstall, "monteur", cle) : (F("monteur") ?? "technicien") == cle)">@libelle</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="champ">
+                                    <label for="prevue-le">Date prévue</label>
+                                    <input id="prevue-le" name="prevue_le" type="date" value="@(Saisie.Formulaire == FInstall ? Saisie.Texte(FInstall, "prevue_le") : MaterielLibelles.JourChamp(Fv("installation_prevue_le")))" />
+                                </div>
+                                <ChampCode Action="editeur" Id="code-install" Formulaire="@FInstall" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Enregistrer l'installation</button>
+                                </div>
+                            </form>
+                        }
+                        break;
+                    case "pieces":
+                        @if (Pieces.Lignes.Count == 0)
+                        {
+                            <p class="detail">Aucune pièce suivie.</p>
+                        }
+                        else
+                        {
+                            <dl class="fiche-infos">
+                                @foreach (var p in Pieces.Lignes)
+                                {
+                                    <dt>@MaterielLibelles.Libelle(MaterielLibelles.Pieces, Pieces.Valeur(p, "type_piece")) n° @Pieces.Valeur(p, "numero")
+                                        <span class="detail">@MaterielLibelles.Jour(Pieces.Valeur(p, "date_piece"))@(Pieces.Valeur(p, "etat") is { } ep ? $" · {MaterielLibelles.Libelle(MaterielLibelles.EtatsReversement, ep)}" : "")@if (Ouvertes)
+                                            {<text> · </text><a class="lien" href="@($"materiel/commandes?commande={Commande}&page={PageCourante}{Suite}&action=pieces&piece={Pieces.Valeur(p, "id")}")">Corriger</a>}</span></dt>
+                                    <dd>@MaterielLibelles.Montant(Pieces.Valeur(p, "montant"))</dd>
+                                }
+                            </dl>
+                        }
+                        @if (!Ouvertes)
+                        {
+                            <p class="detail">@(F("etape") == "annule" ? "Commande annulée : plus de pièce." : "Les pièces se suivent à partir du devis accepté.")</p>
+                        }
+                        else
+                        {
+                            <form method="post" action="actions/materiel/commandes/piece" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="commande" value="@Commande" />
+                                @if (PieceChoisie is not null)
+                                {
+                                    <input type="hidden" name="piece" value="@Piece" />
+                                }
+                                <div class="champ champ-large">
+                                    <label for="type-piece" class="requis">@(PieceChoisie is null ? "Nouvelle pièce" : "Pièce à corriger")</label>
+                                    <select id="type-piece" name="type_piece" required>
+                                        @foreach (var (cle, libelle) in MaterielLibelles.PiecesDuMode(F("mode_vente")))
+                                        {
+                                            <option value="@cle" selected="@(Saisie.Formulaire == FPiece ? Saisie.Choisi(FPiece, "type_piece", cle) : P("type_piece") == cle)">@libelle</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="champ">
+                                    <label for="numero-piece" class="requis">Numéro</label>
+                                    <input id="numero-piece" name="numero" maxlength="60" autocomplete="off" required value="@(Saisie.Formulaire == FPiece ? Saisie.Texte(FPiece, "numero") : P("numero"))" />
+                                </div>
+                                <div class="champ">
+                                    <label for="date-piece" class="requis">Date</label>
+                                    <input id="date-piece" name="date_piece" type="date" required max="@Champ(Aujourdhui)" value="@(Saisie.Formulaire == FPiece ? Saisie.Texte(FPiece, "date_piece") : MaterielLibelles.JourChamp(PieceVal("date_piece")) ?? Champ(Aujourdhui))" />
+                                </div>
+                                <div class="champ">
+                                    <label for="montant-piece" class="requis">Montant (DA)</label>
+                                    <input id="montant-piece" name="montant" inputmode="decimal" maxlength="16" autocomplete="off" required value="@(Saisie.Formulaire == FPiece ? Saisie.Texte(FPiece, "montant") : MaterielLibelles.Saisie(PieceVal("montant")))" />
+                                </div>
+                                @if (F("mode_vente") == "mise_en_relation")
+                                {
+                                    <div class="champ">
+                                        <label for="etat-piece">Reversement</label>
+                                        <select id="etat-piece" name="etat_piece">
+                                            <option value="" selected="@(Saisie.Formulaire == FPiece ? Saisie.Choisi(FPiece, "etat_piece", "") : P("etat") is null)">— (facture)</option>
+                                            @foreach (var (cle, libelle) in MaterielLibelles.EtatsReversement)
+                                            {
+                                                <option value="@cle" selected="@(Saisie.Formulaire == FPiece ? Saisie.Choisi(FPiece, "etat_piece", cle) : P("etat") == cle)">@libelle</option>
+                                            }
+                                        </select>
+                                    </div>
+                                }
+                                <p class="detail champ-large">Le central suit les pièces (numéro, date, montant) ; il ne les produit pas et ne garde aucun fichier.</p>
+                                <ChampCode Action="editeur" Id="code-piece" Formulaire="@FPiece" Retour="@AdressePiece" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">@(PieceChoisie is null ? "Enregistrer la pièce" : "Corriger la pièce")</button>
+                                    @if (PieceChoisie is not null)
+                                    {
+                                        <a class="btn btn-contour" href="@($"materiel/commandes?commande={Commande}&page={PageCourante}{Suite}&action=pieces")">Nouvelle pièce</a>
+                                    }
+                                </div>
+                            </form>
+                        }
+                        break;
+                    case "annuler":
+                        @if (!MaterielLibelles.Annulable(F("etape")))
+                        {
+                            <p class="detail">Annulation impossible : la commande est déjà livrée, installée ou annulée.</p>
+                        }
+                        else
+                        {
+                            <form method="post" action="actions/materiel/commandes/annuler" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="commande" value="@Commande" />
+                                <div class="champ champ-large">
+                                    <label for="motif" class="requis">Motif de l'annulation (3 à 300 caractères)</label>
+                                    <ZoneTexte Id="motif" Nom="motif" Min="3" Max="300" Requis="true" Valeur="@Saisie.Texte(FAnnuler, "motif")" />
+                                </div>
+                                <p class="detail champ-large">Une commande annulée ne se rouvre pas : il faudra refaire un devis.</p>
+                                <ChampCode Action="editeur" Id="code-annuler" Formulaire="@FAnnuler" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Annuler la commande</button>
+                                </div>
+                            </form>
+                        }
+                        break;
+                    default:
+                        <dl class="fiche-infos">
+                            <dt>Officine</dt>
+                            <dd>@F("officine")</dd>
+                            <dt>Étape</dt>
+                            <dd>@MaterielLibelles.Libelle(MaterielLibelles.Etapes, F("etape"))</dd>
+                            <dt>Mode de vente</dt>
+                            <dd>@MaterielLibelles.Libelle(MaterielLibelles.Modes, F("mode_vente"))</dd>
+                            <dt>Valide jusqu'au</dt>
+                            <dd>@MaterielLibelles.Jour(Fv("valide_jusqu_au"))</dd>
+                            <dt>Lignes</dt>
+                            <dd>@Fv("nb_lignes")</dd>
+                            <dt>Total d'achat</dt>
+                            <dd>@MaterielLibelles.Montant(Fv("total_achat"))</dd>
+                            <dt>Total de vente</dt>
+                            <dd><strong>@MaterielLibelles.Montant(Fv("total_vente"))</strong></dd>
+                        </dl>
+                        @if (Modifiable)
+                        {
+                            <form method="post" action="actions/materiel/commandes/entete" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="commande" value="@Commande" />
+                                <div class="champ">
+                                    <label for="mode-entete" class="requis">Mode de vente</label>
+                                    <select id="mode-entete" name="mode_vente" required>
+                                        @foreach (var (cle, libelle) in MaterielLibelles.Modes)
+                                        {
+                                            <option value="@cle" selected="@(Saisie.Formulaire == FEntete ? Saisie.Choisi(FEntete, "mode_vente", cle) : F("mode_vente") == cle)">@libelle</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="champ">
+                                    <label for="validite-entete" class="requis">Valide jusqu'au</label>
+                                    <input id="validite-entete" name="valide_jusqu_au" type="date" required value="@(Saisie.Formulaire == FEntete ? Saisie.Texte(FEntete, "valide_jusqu_au") : MaterielLibelles.JourChamp(Fv("valide_jusqu_au")))" />
+                                </div>
+                                <ChampCode Action="editeur" Id="code-entete" Formulaire="@FEntete" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Enregistrer le devis</button>
+                                </div>
+                            </form>
+                        }
+                        else
+                        {
+                            <p class="detail">Devis accepté ou annulé : son mode et sa validité ne se modifient plus.</p>
+                        }
+                        break;
+                }
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    private const int Taille = 20;
+    private const string FCreer = "materiel-commande";
+    private const string FEntete = "materiel-cmd-entete";
+    private const string FLigne = "materiel-cmd-ligne";
+    private const string FFormule = "materiel-cmd-formule";
+    private const string FEtape = "materiel-cmd-etape";
+    private const string FInstall = "materiel-cmd-installation";
+    private const string FPiece = "materiel-cmd-piece";
+    private const string FAnnuler = "materiel-cmd-annuler";
+
+    /// <summary>Rubriques de la fiche d'une commande (« devis » par défaut).</summary>
+    private static readonly IReadOnlyList<(string Cle, string Libelle)> Rubriques =
+        [("devis", "Devis"), ("lignes", "Lignes"), ("etapes", "Étapes"), ("installation", "Installation"), ("pieces", "Pièces"), ("annuler", "Annuler")];
+
+    private static readonly IReadOnlyList<(string Cle, string Colonne)> DatesEtapes =
+        [("envoye", "envoye_le"), ("accepte", "accepte_le"), ("paye", "paye_le"), ("commande", "commande_le"), ("livre", "livre_le"), ("installe", "installe_le")];
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "commande")] private long? Commande { get; set; }
+    [SupplyParameterFromQuery(Name = "piece")] private long? Piece { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "texte")] private string? FiltreTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "etape")] private string? FiltreEtape { get; set; }
+    [SupplyParameterFromQuery(Name = "mode")] private string? FiltreMode { get; set; }
+    [SupplyParameterFromQuery(Name = "officine_texte")] private string? FiltreOfficine { get; set; }
+    [SupplyParameterFromQuery(Name = "action")] private string? Action { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Fiche { get; set; } = TableEcran.Vide;
+    private TableEcran Lignes { get; set; } = TableEcran.Vide;
+    private TableEcran Articles { get; set; } = TableEcran.Vide;
+    private TableEcran Formules { get; set; } = TableEcran.Vide;
+    private TableEcran Pieces { get; set; } = TableEcran.Vide;
+    private TableEcran Officines { get; set; } = TableEcran.Vide;
+
+    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.Today);
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private bool Creation => Action == "creer";
+    private string Rubrique => Rubriques.Any(r => r.Cle == Action) ? Action! : "devis";
+    private string? Texte => FiltreListe.Recherche(FiltreTexte);
+    private string? OfficineTexte => FiltreListe.Recherche(FiltreOfficine);
+    private string? Etape => MaterielLibelles.Parmi(MaterielLibelles.Etapes, FiltreEtape);
+    private string? Mode => MaterielLibelles.Parmi(MaterielLibelles.Modes, FiltreMode);
+    private string Filtres => string.Join("&", new[]
+    {
+        Texte is null ? null : "texte=" + Uri.EscapeDataString(Texte), Etape is null ? null : "etape=" + Etape, Mode is null ? null : "mode=" + Mode,
+    }.Where(x => x is not null));
+    private string Suite => Filtres.Length > 0 ? "&" + Filtres : "";
+
+    /// <summary>Adresses de retour (ChampCode) : la page telle qu'elle est affichée, sans texte saisi dans un formulaire.</summary>
+    private string AdresseFiche => $"/materiel/commandes?commande={Commande}&page={PageCourante}{Suite}&action={Rubrique}";
+    private string AdressePiece => AdresseFiche + (PieceChoisie is null ? "" : $"&piece={Piece}");
+    private string AdresseCreation => $"/materiel/commandes?action=creer&page={PageCourante}{Suite}"
+        + (OfficineTexte is null ? "" : "&officine_texte=" + Uri.EscapeDataString(OfficineTexte));
+
+    private object? Fv(string colonne) => Fiche.Lignes.Count == 0 ? null : Fiche.Valeur(Fiche.Lignes[0], colonne);
+    private string? F(string colonne) => Fv(colonne) as string;
+    private bool Modifiable => MaterielLibelles.DevisModifiable(F("etape"));
+    private bool Ouvertes => MaterielLibelles.PiecesOuvertes(F("etape"));
+    private string? Suivante => MaterielLibelles.EtapeSuivante(F("etape"));
+
+    /// <summary>Pièce à corriger, choisie par l'adresse parmi celles de la commande.</summary>
+    private object?[]? PieceChoisie => Piece is { } p ? Pieces.Lignes.FirstOrDefault(l => Pieces.Valeur(l, "id") is long q && q == p) : null;
+    private object? PieceVal(string colonne) => PieceChoisie is { } l ? Pieces.Valeur(l, colonne) : null;
+    private string? P(string colonne) => PieceVal(colonne) as string;
+
+    /// <summary>Articles proposés : ceux déjà au devis d'abord (pour changer la quantité ou la marge, ou retirer), puis le reste du catalogue.</summary>
+    private IEnumerable<(string Id, string Libelle)> ArticlesProposes
+    {
+        get
+        {
+            var auDevis = Lignes.Lignes.Select(l => Id(Lignes.Valeur(l, "article_id"))).ToHashSet();
+            return Lignes.Lignes.Select(l => (Id(Lignes.Valeur(l, "article_id")), $"Au devis : {Lignes.Valeur(l, "quantite")} × {Lignes.Valeur(l, "designation")}"))
+                .Concat(Articles.Lignes.Where(a => !auDevis.Contains(Id(Articles.Valeur(a, "id"))))
+                    .Select(a => (Id(Articles.Valeur(a, "id")), $"{MaterielLibelles.Libelle(MaterielLibelles.Types, Articles.Valeur(a, "type_materiel"))} · {Articles.Valeur(a, "marque")} {Articles.Valeur(a, "modele")} · {MaterielLibelles.Montant(Articles.Valeur(a, "prix_vente"))}")));
+        }
+    }
+
+    /// <summary>Formules proposées aux officines, non vides.</summary>
+    private IEnumerable<(string Id, string Libelle)> FormulesProposees =>
+        Formules.Lignes.Where(f => Formules.Valeur(f, "active") is true && Formules.Valeur(f, "nb_articles") is long n && n > 0)
+            .Select(f => (Id(Formules.Valeur(f, "id")), $"{Formules.Valeur(f, "libelle")} · {MaterielLibelles.Montant(Formules.Valeur(f, "prix_vente_total"))}"));
+
+    private static string Id(object? valeur) => Convert.ToString(valeur, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    private static string Champ(DateOnly jour) => jour.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Table = await Depot.MatCommandesAsync(jeton, Texte, Etape, Mode, PageCourante, Taille, ct);
+        if (Creation)
+        {
+            if (OfficineTexte is not null) Officines = await Depot.MatCommandeOfficinesAsync(jeton, OfficineTexte, ct);
+            return;
+        }
+        if (Commande is not { } id) return;
+        Fiche = await Depot.MatCommandeAsync(jeton, id, ct);
+        if (Fiche.Lignes.Count == 0) return;
+        switch (Rubrique)
+        {
+            case "lignes":
+                Lignes = await Depot.MatCommandeLignesAsync(jeton, id, ct);
+                if (Modifiable)
+                {
+                    Articles = await Depot.MaterielArticlesChoixAsync(jeton, ct);
+                    Formules = await Depot.MaterielFormulesAsync(jeton, null, 1, 100, ct);
+                }
+                break;
+            case "pieces":
+                Pieces = await Depot.MatCommandePiecesAsync(jeton, id, ct);
+                break;
+        }
+    }
+}

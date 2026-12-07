@@ -18,7 +18,7 @@
 
     Étapes :
       1. création de la base (propriétaire = -Proprietaire, UTF8) par -CompteAdmin si elle n'existe pas ;
-      2. init (01_roles_central.sql, 02_schema_central.sql, 03_complements_central.sql), ou avec -ParScripts les scripts 001 au dernier (090 à ce
+      2. init (01_roles_central.sql, 02_schema_central.sql, 03_complements_central.sql), ou avec -ParScripts les scripts 001 au dernier (103 à ce
          jour) de database\migration\cloud un par un, avec le compte propriétaire. Le script 001 crée le rôle
          applicatif pharma_cloud_api SANS connexion (non propriétaire des tables : la sécurité au niveau des lignes s'applique) ;
          le script 029 crée le rôle de lecture technique pharma_cloud_etat SANS connexion (aucune connexion créée ici) ; le script 030

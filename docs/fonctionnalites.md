@@ -25,13 +25,13 @@ Légende des états :
 
 | État | Nombre de fonctions |
 | --- | --- |
-| Fait | 326 |
+| Fait | 330 |
 | En cours | 1 |
-| En attente | 41 |
+| En attente | 42 |
 | Bloqué | 10 |
 | Non proposé | 2 |
 | À vérifier | 0 |
-| **Total** | **380** |
+| **Total** | **385** |
 
 Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux « Fonction | État » : les compteurs précédents, 307 « Fait » sur 359, étaient en retard de plusieurs lignes ; dont la ligne du retour à la caisse et du message de reprise fermable, et celles du lot Chifa et de l'équivalent en stock (script 202) ; une ligne sans état lisible, hors total ; « Fait en local » compté dans « Fait » ; « Non proposé » compte aussi la ligne « Abandonné ») ; « En cours » : démonstration cloud (Docker absent du poste).
 
@@ -627,3 +627,13 @@ La liste des prochaines étapes est dans [feuille-de-route.md](feuille-de-route.
 | Relecture des textes arabe et anglais des réservations non retirées ; confirmation de la fin du code gardée au central (20 bits restants) ; réservations d'un même dossier comptées chacune ; essai au comptoir avec une imprimante de tickets réelle (largeur du rouleau) | **En attente (À VÉRIFIER)** |
 | Statistiques Qarib du poste, écran **Pilotage › Tracodex Qarib** (`/pilotage-qarib`, pack Pilotage, droit `rapports.ventes`, titulaire toujours admis ; noms d'employés au titulaire seul) : entonnoir des ordonnances (reçues → échues), rejets par motif et par employé, réservations non honorées (montant annoncé non vendu, indicatif), annulations par auteur, ventes Qarib comparées aux autres ordonnances (CA, taux d'annulation, tiers payant, retours, montant rendu, perte à la valeur d'achat du lot), évolution en barres, détail paginé de chaque tuile ; API `GET /api/pilotage/qarib` et `/detail` ; journal des étapes sans donnée patient (scripts 217 et 218), purge à 6 ans civils ; « données depuis le … » affiché | Fait (API : `b4f58270`, écran : `67ebeb15`) ; reste : tableau de détail à 1 366 × 768 (2 lignes, RAF) |
 | Statistiques Qarib de l'éditeur, écran central **Tracodex Qarib › Statistiques** (`/patients/statistiques`) : entonnoir, rejets par motif, auteur de la fin des réservations, wilaya « code · nom », évolution par semaine ou par mois ; seuil de 5 officines distinctes (tout masqué en dessous), jamais d'employé ni de pseudonyme ; lecture par `cloud_ecran_patient_statistiques` ; compteurs par officine et par jour (script central 100) ; auteur de fin renvoyé au poste par la route 101 (script central 101 : passage sur `pharmacie_cloud_dev` **À VÉRIFIER**, sans lui le poste note « inconnu ») | Fait (écran et lecture) ; script 101 : À VÉRIFIER |
+
+## Service matériel et installation (étude du 2026-12-07)
+
+| Fonctionnalité | État |
+|---|---|
+| Central, écran **Fournisseurs de matériel** (`/materiel/fournisseurs`, éditeur seul, script central 102) : raison sociale, contact professionnel, wilayas couvertes « code · nom », délai, montage, mode de vente par défaut, statut, notes de suivi datées en ajout seul ; code de confirmation | Fait |
+| Central, écran **Catalogue du matériel** (`/materiel/catalogue`) : neuf types, marque, modèle, fournisseur, prix d'achat, marge par défaut en montant ou en pourcentage, prix de vente calculé, garantie du fournisseur, date de l'essai avec le logiciel, retrait du catalogue | Fait |
+| Central, écran **Formules de matériel** (`/materiel/formules`) : poste de caisse, poste de gestion, serveur ; composition à partir du catalogue, prix = somme des articles | Fait |
+| Central, écran **Commandes de matériel** (`/materiel/commandes`, éditeur seul, script central 103) : devis D-AAAA-NNNN pour une officine en service, articles du catalogue ou formules dépliées (prix copiés à l'ajout), marge ajustable ligne par ligne jusqu'à zéro, mode de vente, validité ; étapes en ordre strict (envoyé, accepté, payé, commandé, livré, installé) ; règlement comptant unique (espèces, chèque, virement) ; installation (qui monte, date prévue) ; pièces suivies selon le mode (références seulement) ; annulation avec motif avant la livraison ; code de confirmation à chaque écriture | Fait |
+| Service matériel, lots 3 à 5 : garantie et pannes, compte du technicien et droit séparé sur les prix d'achat, demande depuis le poste | En attente (« go » par lot ; service-materiel-etude.md) |

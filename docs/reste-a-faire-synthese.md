@@ -401,7 +401,20 @@ et 20 %, non-cumul avec la substitution) ; reprise de l'historique détaillé du
 
 ## 1. En cours
 
-### Études du 2026-12-07 (aucun code)
+### Service matériel, lot 1 (2026-12-07, non commité)
+
+- **Fait** (« GO ALL » du titulaire) : script central 102 (six tables, treize fonctions), écrans `/materiel/fournisseurs`, `/materiel/catalogue`, `/materiel/formules` sous « Officines », tests SQL et C#. Script passé deux fois sur `pharmacie_cloud_dev` après sauvegarde ; init central régénéré (001 à 102).
+- **Choix pris sans question posée, à confirmer** : écrans rangés sous « Officines » ; tout compte éditeur voit les prix d'achat et les marges (droit séparé au lot 4) ; prix de vente calculé, jamais saisi ; trois types de formule fixes ; pas de type « autre » ; mode de vente C non ouvert ; montants sans mention de taxe.
+- **Reste** : lots 3 à 5 de l'étude, chacun sur « go » ; points ouverts du comptable et du juriste inchangés.
+
+### Service matériel, lot 2 (2026-12-07, non commité)
+
+- **Fait** (« go plan lot 2 » du titulaire) : script central 103 (trois tables, treize fonctions), écran `/materiel/commandes` sous « Officines » (liste filtrée et paginée, fiche en six rubriques : Devis, Lignes, Étapes, Installation, Pièces, Annuler), tests SQL et C#. Script passé deux fois sur `pharmacie_cloud_dev` après sauvegarde ; init central régénéré (001 à 103).
+- **Réponses du titulaire appliquées** : pièces en références seulement (pas de pièce jointe) ; étapes en ordre strict ; envoi du devis suivi seulement (le central n'envoie ni ne produit rien).
+- **Choix par défaut annoncés, à confirmer** : formule dépliée en ses articles ; numéro D-AAAA-NNNN ; code de confirmation pour toute écriture ; montants sans mention de taxe ; devis accepté non modifiable (annuler et refaire) ; annulation possible jusqu'à « commandé » (pas après la livraison) ; pièces ouvertes à partir du devis accepté.
+- **Constaté, non corrigé** : le tableau de l'écran Comptes (`/comptes`) déborde en largeur dans son cadre (435 px à 1 536 × 890 et à 1 366 × 768, mesuré le 2026-12-07) : règle voulue de la refonte (cellules sur une ligne), à revoir sur décision.
+
+### Études du 2026-12-07
 
 - **Service matériel et installation** : [service-materiel-etude.md](service-materiel-etude.md). Décisions du titulaire notées (trois modes de vente, marge souple, garantie portée par le fournisseur) ; découpage en lots proposé. **Ouvert** : mentions des factures du central, nature de la marge en mise en relation et déclaration de l'activité de revente (comptable) ; données des contacts professionnels (juriste) ; nombre de techniciens et wilayas couvertes. Code seulement sur « go » par lot.
 - **Version légère pour une officine équipée d'un autre logiciel** : [version-legere-etude.md](version-legere-etude.md). Faisable, quatre blocages à lever ; rien n'a été essayé. **Ouvert** : règles de publicité (juriste), hébergement du central en production. Code seulement sur « go ».

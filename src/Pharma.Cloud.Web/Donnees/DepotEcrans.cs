@@ -1224,6 +1224,216 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         return table?.Lignes.FirstOrDefault()?[0] as string;
     }
 
+    // ------------------------------------------------------------------ éditeur : service matériel, lot 1 (script central 102)
+    // Fournisseurs, catalogue et formules : noms de fonctions fixés ici ; session de l'ÉDITEUR revérifiée par la base ; contrôles de forme AVANT le code
+    // de confirmation, dont seule l'empreinte part. Prix d'achat et marges : rendus à l'éditeur seulement.
+
+    /// <summary>Fournisseurs de matériel filtrés (raison sociale, statut, wilaya couverte), page par page.</summary>
+    public Task<TableEcran> MaterielFournisseursAsync(string empreinteJeton, string? texte, string? statut, string? wilaya, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_materiel_fournisseurs($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Texte(texte), Texte(statut), Texte(wilaya), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Fiche d'un fournisseur (contact professionnel, wilayas couvertes) : une ligne, aucune si le fournisseur est inconnu.</summary>
+    public Task<TableEcran> MaterielFournisseurAsync(string empreinteJeton, long fournisseur, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_materiel_fournisseur($1, $2)", [Texte(empreinteJeton), Bigint(fournisseur)], ct);
+
+    /// <summary>Notes de suivi d'un fournisseur, les plus récentes d'abord (50 au plus).</summary>
+    public Task<TableEcran> MaterielFournisseurNotesAsync(string empreinteJeton, long fournisseur, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_materiel_fournisseur_notes($1, $2)", [Texte(empreinteJeton), Bigint(fournisseur)], ct);
+
+    /// <summary>Tous les fournisseurs (liste déroulante de la fiche d'un article et filtre du catalogue).</summary>
+    public Task<TableEcran> MaterielFournisseursChoixAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_materiel_fournisseurs_choix($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Création (fournisseur null) ou modification d'un fournisseur et de ses wilayas couvertes (code de confirmation) ; statut et n° du fournisseur.</summary>
+    public async Task<(string Statut, long? Fournisseur)> MaterielFournisseurEnregistrerAsync(string empreinteJeton, long? fournisseur, string? raisonSociale, string? contactNom,
+        string? contactFonction, string? contactTelephone, string? contactEmail, int? delaiJours, bool montage, string? modeVente, string? statut,
+        IReadOnlyCollection<string> wilayas, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, fournisseur FROM cloud_ecran_materiel_fournisseur_enregistrer($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(BigintNul(fournisseur));
+        cmd.Parameters.Add(Texte(Borne(raisonSociale, 200)));
+        cmd.Parameters.Add(Texte(Borne(contactNom, 200)));
+        cmd.Parameters.Add(Texte(Borne(contactFonction, 200)));
+        cmd.Parameters.Add(Texte(Borne(contactTelephone, 40)));
+        cmd.Parameters.Add(Texte(Borne(contactEmail, 300)));
+        cmd.Parameters.Add(EntierNul(delaiJours));
+        cmd.Parameters.Add(Booleen(montage));
+        cmd.Parameters.Add(Texte(Borne(modeVente, 30)));
+        cmd.Parameters.Add(Texte(Borne(statut, 30)));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = wilayas.Take(100).Select(w => w.Length <= 4 ? w : w[..4]).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
+        cmd.Parameters.Add(Texte(empreinteCode));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetInt64(1));
+    }
+
+    /// <summary>Note de suivi ajoutée à un fournisseur (ajout seul, sans code de confirmation) ; rend le statut.</summary>
+    public async Task<string> MaterielFournisseurNoterAsync(string empreinteJeton, long fournisseur, string? texte, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_materiel_fournisseur_noter($1, $2, $3)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Bigint(fournisseur));
+        cmd.Parameters.Add(Texte(Borne(texte, 600)));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Catalogue du matériel filtré (marque ou modèle, type, fournisseur, état), page par page ; prix de vente calculé par la base.</summary>
+    public Task<TableEcran> MaterielArticlesAsync(string empreinteJeton, string? texte, string? type, long? fournisseur, string? etat, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_materiel_articles($1, $2, $3, $4, $5, $6, $7)",
+            [Texte(empreinteJeton), Texte(texte), Texte(type), BigintNul(fournisseur), Texte(etat), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Articles actifs proposés dans une formule : désignation et prix de vente, sans prix d'achat ni marge.</summary>
+    public Task<TableEcran> MaterielArticlesChoixAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_materiel_articles_choix($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Création (article null) ou modification d'un article du catalogue (code de confirmation) ; une valeur illisible part en null : la base
+    /// la refuse avec le statut du champ. Statut et n° de l'article.</summary>
+    public async Task<(string Statut, long? Article)> MaterielArticleEnregistrerAsync(string empreinteJeton, long? article, string? type, string? marque, string? modele,
+        long? fournisseur, decimal? prixAchat, string? margeType, decimal? margeValeur, int? garantieMois, DateOnly? essayeLe, bool actif, string? empreinteCode,
+        CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, article FROM cloud_ecran_materiel_article_enregistrer($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(BigintNul(article));
+        cmd.Parameters.Add(Texte(Borne(type, 40)));
+        cmd.Parameters.Add(Texte(Borne(marque, 120)));
+        cmd.Parameters.Add(Texte(Borne(modele, 160)));
+        cmd.Parameters.Add(BigintNul(fournisseur));
+        cmd.Parameters.Add(Numerique(prixAchat));
+        cmd.Parameters.Add(Texte(Borne(margeType, 20)));
+        cmd.Parameters.Add(Numerique(margeValeur));
+        cmd.Parameters.Add(EntierNul(garantieMois));
+        cmd.Parameters.Add(Date(essayeLe));
+        cmd.Parameters.Add(Booleen(actif));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetInt64(1));
+    }
+
+    /// <summary>Formules de matériel (type facultatif), page par page, avec le nombre d'articles et les totaux d'achat et de vente.</summary>
+    public Task<TableEcran> MaterielFormulesAsync(string empreinteJeton, string? type, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_materiel_formules($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(type), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Lignes d'une formule : article, quantité, prix de vente unitaire et de la ligne.</summary>
+    public Task<TableEcran> MaterielFormuleLignesAsync(string empreinteJeton, long formule, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_materiel_formule_lignes($1, $2)", [Texte(empreinteJeton), Bigint(formule)], ct);
+
+    /// <summary>Création (formule null) ou modification d'une formule (code de confirmation) ; statut et n° de la formule.</summary>
+    public async Task<(string Statut, long? Formule)> MaterielFormuleEnregistrerAsync(string empreinteJeton, long? formule, string? type, string? libelle, bool active,
+        string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, formule FROM cloud_ecran_materiel_formule_enregistrer($1, $2, $3, $4, $5, $6)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(BigintNul(formule));
+        cmd.Parameters.Add(Texte(Borne(type, 30)));
+        cmd.Parameters.Add(Texte(Borne(libelle, 160)));
+        cmd.Parameters.Add(Booleen(active));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetInt64(1));
+    }
+
+    /// <summary>Ligne d'une formule : quantité de 1 à 20, 0 pour la retirer (code de confirmation) ; une quantité illisible part en null (statut « quantite »).</summary>
+    public async Task<string> MaterielFormuleLigneAsync(string empreinteJeton, long formule, long article, int? quantite, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_materiel_formule_ligne($1, $2, $3, $4, $5)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(Bigint(formule));
+        cmd.Parameters.Add(Bigint(article));
+        cmd.Parameters.Add(EntierNul(quantite));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    // ---- Service matériel, lot 2 (script central 103) : commandes des officines ----
+
+    /// <summary>Devis et commandes de matériel (texte : numéro ou officine ; étape ; mode), page par page, avec leurs totaux.</summary>
+    public Task<TableEcran> MatCommandesAsync(string empreinteJeton, string? texte, string? etape, string? mode, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matcommande_liste($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Texte(texte), Texte(etape), Texte(mode), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Fiche d'une commande : étape, dates, règlement, installation, totaux (une ligne, ou aucune si elle n'existe pas).</summary>
+    public Task<TableEcran> MatCommandeAsync(string empreinteJeton, long commande, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matcommande_fiche($1, $2)", [Texte(empreinteJeton), Bigint(commande)], ct);
+
+    /// <summary>Lignes d'une commande : prix copiés à l'ajout, prix de vente calculé.</summary>
+    public Task<TableEcran> MatCommandeLignesAsync(string empreinteJeton, long commande, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matcommande_lignes($1, $2)", [Texte(empreinteJeton), Bigint(commande)], ct);
+
+    /// <summary>Pièces suivies d'une commande (référence, date, montant ; reversement dû ou reçu).</summary>
+    public Task<TableEcran> MatCommandePiecesAsync(string empreinteJeton, long commande, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matcommande_pieces($1, $2)", [Texte(empreinteJeton), Bigint(commande)], ct);
+
+    /// <summary>Officines proposées à la création d'un devis : non résiliées, filtrées par leur libellé (20 au plus ; rien sans texte).</summary>
+    public Task<TableEcran> MatCommandeOfficinesAsync(string empreinteJeton, string? texte, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matcommande_officines($1, $2)", [Texte(empreinteJeton), Texte(texte)], ct);
+
+    /// <summary>Création d'un devis (code de confirmation) ; statut et n° interne de la commande.</summary>
+    public async Task<(string Statut, long? Commande)> MatCommandeCreerAsync(string empreinteJeton, Guid? officine, string? mode, DateOnly? valideJusquAu,
+        string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, commande FROM cloud_ecran_matcommande_creer($1, $2, $3, $4, $5)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)officine ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+        cmd.Parameters.Add(Texte(Borne(mode, 30)));
+        cmd.Parameters.Add(Date(valideJusquAu));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetInt64(1));
+    }
+
+    /// <summary>Mode de vente et validité d'un devis pas encore accepté (code de confirmation).</summary>
+    public Task<string> MatCommandeEnteteAsync(string empreinteJeton, long commande, string? mode, DateOnly? valideJusquAu, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matcommande_entete($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Bigint(commande), Texte(Borne(mode, 30)), Date(valideJusquAu), Texte(empreinteCode)], ct);
+
+    /// <summary>Ligne d'un devis : ajout, quantité, marge (absente : celle du catalogue à l'ajout, inchangée ensuite), 0 pour retirer (code de confirmation).</summary>
+    public Task<string> MatCommandeLigneAsync(string empreinteJeton, long commande, long article, int? quantite, string? margeType, decimal? margeValeur,
+        string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matcommande_ligne($1, $2, $3, $4, $5, $6, $7)",
+            [Texte(empreinteJeton), Bigint(commande), Bigint(article), EntierNul(quantite), Texte(Borne(margeType, 30)), Numerique(margeValeur), Texte(empreinteCode)], ct);
+
+    /// <summary>Formule dépliée dans un devis : une ligne par article (code de confirmation).</summary>
+    public Task<string> MatCommandeFormuleAsync(string empreinteJeton, long commande, long formule, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matcommande_formule($1, $2, $3, $4)", [Texte(empreinteJeton), Bigint(commande), Bigint(formule), Texte(empreinteCode)], ct);
+
+    /// <summary>Installation : qui monte et date prévue (code de confirmation).</summary>
+    public Task<string> MatCommandeInstallationAsync(string empreinteJeton, long commande, string? monteur, DateOnly? prevueLe, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matcommande_installation($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Bigint(commande), Texte(Borne(monteur, 30)), Date(prevueLe), Texte(empreinteCode)], ct);
+
+    /// <summary>Passage à l'étape suivante, en ordre strict, avec sa date ; mode de règlement pour l'étape « paye » (code de confirmation).</summary>
+    public Task<string> MatCommandeAvancerAsync(string empreinteJeton, long commande, string? etape, DateOnly? date, string? reglement, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matcommande_avancer($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Bigint(commande), Texte(Borne(etape, 30)), Date(date), Texte(Borne(reglement, 30)), Texte(empreinteCode)], ct);
+
+    /// <summary>Annulation d'une commande avant sa livraison, avec son motif (code de confirmation).</summary>
+    public Task<string> MatCommandeAnnulerAsync(string empreinteJeton, long commande, string? motif, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matcommande_annuler($1, $2, $3, $4)", [Texte(empreinteJeton), Bigint(commande), Texte(Borne(motif, 600)), Texte(empreinteCode)], ct);
+
+    /// <summary>Pièce suivie : ajout (pièce null) ou correction (code de confirmation).</summary>
+    public Task<string> MatCommandePieceAsync(string empreinteJeton, long commande, long? piece, string? type, string? numero, DateOnly? date, decimal? montant, string? etat,
+        string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matcommande_piece($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            [Texte(empreinteJeton), Bigint(commande), BigintNul(piece), Texte(Borne(type, 30)), Texte(Borne(numero, 120)), Date(date), Numerique(montant), Texte(Borne(etat, 30)),
+             Texte(empreinteCode)], ct);
+
+    private async Task<string> StatutAsync(string sql, NpgsqlParameter[] parametres, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand(sql);
+        cmd.Parameters.AddRange(parametres);
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Texte borné avant l'envoi : coupé à une longueur toujours supérieure à celle que la base accepte, qui le refuse donc avec le statut
+    /// du champ (jamais un champ facultatif vidé en silence).</summary>
+    private static string? Borne(string? v, int max) => v is { } t && t.Length > max ? t[..max] : v;
+
     private async Task<TableEcran?> LireOuvertAsync(string jeton, Guid officine, (string Sql, NpgsqlParameter[] Parametres) requete, CancellationToken ct)
     {
         await using var cnx = await db.OpenConnectionAsync(ct);
@@ -1282,6 +1492,14 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     private static NpgsqlParameter Uuid(Guid v) => new() { Value = v, NpgsqlDbType = NpgsqlDbType.Uuid };
 
     private static NpgsqlParameter Bigint(long v) => new() { Value = v, NpgsqlDbType = NpgsqlDbType.Bigint };
+
+    private static NpgsqlParameter BigintNul(long? v) => new() { Value = (object?)v ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Bigint };
+
+    private static NpgsqlParameter EntierNul(int? v) => new() { Value = (object?)v ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer };
+
+    private static NpgsqlParameter Numerique(decimal? v) => new() { Value = (object?)v ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Numeric };
+
+    private static NpgsqlParameter Booleen(bool v) => new() { Value = v, NpgsqlDbType = NpgsqlDbType.Boolean };
 
     private static NpgsqlParameter Date(DateOnly? v) => new() { Value = (object?)v ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Date };
 }

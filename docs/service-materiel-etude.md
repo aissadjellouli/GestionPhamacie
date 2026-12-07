@@ -73,6 +73,8 @@ Chaque lot est livrable seul et demande un « go ». Les lots 1 à 4 sont au ser
 
 ### Lot 1 — Fournisseurs et catalogue (central)
 
+**Fait le 2026-12-07** (script central 102, écrans `/materiel/fournisseurs`, `/materiel/catalogue`, `/materiel/formules` ; détail dans [ecrans-central.md](ecrans-central.md) et [regles-metier.md](regles-metier.md)). Choix retenus : prix d'achat et marge enregistrés, prix de vente calculé ; trois types de formule fixes ; code de confirmation à chaque écriture sauf la note de suivi ; **le droit séparé sur les prix d'achat et les marges est reporté au lot 4** (à ce lot, tout compte éditeur les voit) ; écrans rangés sous « Officines » ; mode C non ouvert.
+
 - Fournisseurs : raison sociale, contact, wilayas couvertes, délai de livraison, montage assuré ou non, mode de vente par défaut, notes de suivi datées, statut (en discussion, actif, arrêté).
 - Catalogue : type de matériel, marque, modèle, fournisseur, prix d'achat, prix de vente, marge par défaut, durée de garantie du fournisseur, mention « essayé avec le logiciel » et date de l'essai.
 - Formules : poste de caisse, poste de gestion, serveur, composées à partir du catalogue.
@@ -80,6 +82,8 @@ Chaque lot est livrable seul et demande un « go ». Les lots 1 à 4 sont au ser
 - Écrans : liste et fiche des fournisseurs, liste et fiche du catalogue.
 
 ### Lot 2 — Commandes des officines (central)
+
+**Fait le 2026-12-07** (script central 103, écran `/materiel/commandes` ; détail dans [ecrans-central.md](ecrans-central.md) et [regles-metier.md](regles-metier.md)). Réponses du titulaire : pièces en **références seulement** (pas de pièce jointe, contrairement à la ligne ci-dessous), étapes en **ordre strict**, envoi du devis **suivi seulement**. Choix par défaut : formule dépliée en ses articles, numéro D-AAAA-NNNN, code de confirmation à chaque écriture, devis accepté non modifiable.
 
 - Devis pour une officine : formules ou matériel à l'unité, prix, date de validité.
 - Mode de vente choisi à la commande ; marge ajustable ligne par ligne.

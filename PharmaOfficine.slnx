@@ -632,6 +632,8 @@
     <File Path="database/migration/cloud/099_patient_refus_reception.sql" />
     <File Path="database/migration/cloud/100_patient_statistiques.sql" />
     <File Path="database/migration/cloud/101_patient_reservations_terminees.sql" />
+    <File Path="database/migration/cloud/102_materiel_fournisseurs_catalogue.sql" />
+    <File Path="database/migration/cloud/103_materiel_commandes.sql" />
     <File Path="database/migration/cloud/README.md" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
@@ -692,6 +694,8 @@
     <File Path="database/migration/cloud/retour/099_patient_refus_reception_retour.sql" />
     <File Path="database/migration/cloud/retour/100_patient_statistiques_retour.sql" />
     <File Path="database/migration/cloud/retour/101_patient_reservations_terminees_retour.sql" />
+    <File Path="database/migration/cloud/retour/102_materiel_fournisseurs_catalogue_retour.sql" />
+    <File Path="database/migration/cloud/retour/103_materiel_commandes_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -794,6 +798,8 @@
     <File Path="database/migration/cloud/tests/099_patient_refus_reception_tests.sql" />
     <File Path="database/migration/cloud/tests/100_patient_statistiques_tests.sql" />
     <File Path="database/migration/cloud/tests/101_patient_reservations_terminees_tests.sql" />
+    <File Path="database/migration/cloud/tests/102_materiel_fournisseurs_catalogue_tests.sql" />
+    <File Path="database/migration/cloud/tests/103_materiel_commandes_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />

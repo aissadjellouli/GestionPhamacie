@@ -18,7 +18,10 @@ public static class Navigation
     public static readonly IReadOnlyList<Domaine> Editeur =
     [
         new("officines", "Officines", "officines",
-            [new EcranDomaine("Officines", "officines"), new EcranDomaine("Pharmacies de garde", "gardes")], ["officines", "gardes"]),
+            // Script central 102 : le service matériel est rangé sous « Officines » (l'en-tête garde cinq domaines)
+            [new EcranDomaine("Officines", "officines"), new EcranDomaine("Pharmacies de garde", "gardes"),
+             new EcranDomaine("Fournisseurs de matériel", "materiel/fournisseurs"), new EcranDomaine("Catalogue du matériel", "materiel/catalogue"),
+             new EcranDomaine("Formules de matériel", "materiel/formules"), new EcranDomaine("Commandes de matériel", "materiel/commandes")], ["officines", "gardes", "materiel"]),
         new("comptes", "Comptes et codes", "comptes",
             [new EcranDomaine("Comptes", "comptes"), new EcranDomaine("Envoi des codes", "envoi-codes")], ["comptes", "envoi-codes"]),
         new("reseaux", "Réseaux", "recherche-reseaux",

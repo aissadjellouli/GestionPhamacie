@@ -1089,3 +1089,19 @@ textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; 
 .patients-motifs { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: none; min-width: 0; }
 .patients-motifs > legend { padding: 0; margin-bottom: 6px; font-size: 14px; color: var(--texte-2); }
 .patients-motifs .case { align-items: flex-start; }
+/* Service matériel (script central 102) : fournisseurs, catalogue et formules. Les textes passent à la ligne et le détail (type, garantie, essai,
+   montage) se range sous le nom, pour que les prix restent visibles sans défilement en largeur ; les nombres restent sur une ligne. */
+.cadre-domaine .comptes-contact .tableau-cadre:not(#apercu-import) .tableau-central.tableau-materiel td { white-space: normal; overflow-wrap: break-word; }
+.cadre-domaine .comptes-contact .tableau-cadre:not(#apercu-import) .tableau-central.tableau-materiel td.nombre { white-space: nowrap; overflow-wrap: normal; }
+.tableau-materiel td > .detail { display: block; }
+.tableau-materiel td:first-child { min-width: 175px; }
+/* Fiche ouverte : un élément caché en position absolue (.visuellement-cache) sortait de la fiche qui défile et allongeait la page ;
+   le tableau voisin était alors réduit d'autant. La fiche devient son repère : l'élément reste dedans, la page ne défile plus. */
+.comptes-contact > .colonne-compte { position: relative; }
+/* Commandes de matériel (script central 103) : cinq rubriques dans la fiche, qui passent à la ligne plutôt que de déborder */
+.comptes-contact .choix-action-compte.choix-multiple { flex-wrap: wrap; }
+/* Commandes de matériel (lot 2) : dans la fiche étroite, le code et son bouton prennent toute la largeur ; lignes du devis : montant à droite sur une ligne */
+.comptes-contact .formulaire-commande > .champ-code { grid-column: 1 / -1; }
+.fiche-infos.fiche-lignes { grid-template-columns: minmax(0, 1fr) auto; }
+.fiche-infos.fiche-lignes dd { white-space: nowrap; text-align: right; overflow-wrap: normal; }
+.fiche-infos.fiche-lignes dt .detail { display: block; }

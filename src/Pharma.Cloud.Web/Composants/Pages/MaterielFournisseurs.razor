@@ -1,0 +1,273 @@
+@page "/materiel/fournisseurs"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Service matériel, lot 1 (script central 102), ÉDITEUR seulement : fournisseurs de matériel (raison sociale, contact professionnel facultatif,
+   wilayas couvertes, délai de livraison, montage, mode de vente par défaut, statut) et leurs notes de suivi datées (ajout seul, sans code).
+   Créer ou modifier un fournisseur exige un code de confirmation ; le contact n'est jamais écrit dans un journal. *@
+<PageTitle>Fournisseurs de matériel · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Fournisseurs de matériel</h1>
+            <p class="sous-titre">Sous-traitants qui livrent ou montent le matériel vendu aux officines : wilayas couvertes, délai, mode de vente par défaut, notes de suivi.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-principal" href="materiel/fournisseurs?action=creer" aria-current="@(Creation ? "page" : null)">Ajouter un fournisseur</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <div class="comptes-contact" data-hauteur-restante>
+        <div class="colonne-comptes">
+            <form method="get" action="materiel/fournisseurs" class="filtres-liste" role="search">
+                <div class="champ">
+                    <label for="filtre-texte">Raison sociale</label>
+                    <input id="filtre-texte" name="texte" maxlength="60" value="@Texte" />
+                </div>
+                <div class="champ">
+                    <label for="filtre-statut">Statut</label>
+                    <select id="filtre-statut" name="statut">
+                        <option value="" selected="@(Statut is null)">Tous</option>
+                        @foreach (var (cle, libelle) in MaterielLibelles.Statuts)
+                        {
+                            <option value="@cle" selected="@(Statut == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <div class="champ">
+                    <label for="filtre-wilaya">Wilaya couverte</label>
+                    <select id="filtre-wilaya" name="wilaya">
+                        <option value="" selected="@(Wilaya is null)">Toutes</option>
+                        @foreach (var (wc, wn) in Wilayas.OrderBy(w => w.Key, StringComparer.Ordinal))
+                        {
+                            <option value="@wc" selected="@(Wilaya == wc)">@wc · @wn</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-contour">Filtrer</button>
+                @if (Filtres.Length > 0)
+                {
+                    <a class="btn btn-contour" href="materiel/fournisseurs">Effacer</a>
+                }
+            </form>
+            @if (Table.Lignes.Count == 0)
+            {
+                <p class="vide">@(Filtres.Length > 0 ? "Aucun fournisseur ne correspond à ces filtres." : "Aucun fournisseur : « Ajouter un fournisseur ».")</p>
+            }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central tableau-materiel">
+                        <thead>
+                            <tr>
+                                <th scope="col">Raison sociale</th>
+                                <th scope="col">Statut</th>
+                                <th scope="col">Mode de vente</th>
+                                <th scope="col">Délai</th>
+                                <th scope="col">Wilayas</th>
+                                <th scope="col">Articles</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Table.Lignes)
+                            {
+                                <tr>
+                                    <td><a class="lien" href="@($"materiel/fournisseurs?fournisseur={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "raison_sociale")</a></td>
+                                    <td>@MaterielLibelles.Libelle(MaterielLibelles.Statuts, Table.Valeur(l, "statut"))</td>
+                                    <td>@MaterielLibelles.Libelle(MaterielLibelles.Modes, Table.Valeur(l, "mode_vente"))
+                                        <span class="detail">@(Table.Valeur(l, "montage") is true ? "avec montage" : "sans montage")</span></td>
+                                    <td class="nombre">@(Table.Valeur(l, "delai_livraison_jours") is int j ? $"{j} j" : "—")</td>
+                                    <td class="nombre">@Table.Valeur(l, "nb_wilayas")</td>
+                                    <td class="nombre">@Table.Valeur(l, "nb_articles")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("materiel/fournisseurs" + (Filtres.Length > 0 ? "?" + Filtres : ""))" />
+        </div>
+        <section class="panneau colonne-compte" aria-labelledby="t-fiche">
+            @if (!Creation && Fiche is null)
+            {
+                <h2 id="t-fiche">Fiche du fournisseur</h2>
+                <p class="detail">Choisissez un fournisseur dans le tableau (sa raison sociale), ou « Ajouter un fournisseur ».</p>
+            }
+            else
+            {
+                <h2 id="t-fiche">@(Creation ? "Ajouter un fournisseur" : Val("raison_sociale"))</h2>
+                @if (!Creation)
+                {
+                    <nav class="choix-action-compte" aria-label="Rubrique du fournisseur">
+                        <a class="btn @(Notes ? "btn-contour" : "btn-principal")" href="@($"materiel/fournisseurs?fournisseur={Fournisseur}&page={PageCourante}{Suite}")" aria-current="@(Notes ? null : "page")">Fiche</a>
+                        <a class="btn @(Notes ? "btn-principal" : "btn-contour")" href="@($"materiel/fournisseurs?fournisseur={Fournisseur}&page={PageCourante}{Suite}&action=notes")" aria-current="@(Notes ? "page" : null)">Notes de suivi</a>
+                    </nav>
+                }
+                @if (Notes && !Creation)
+                {
+                    <form method="post" action="actions/materiel/fournisseurs/noter" class="formulaire-contact">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="formulaire" value="@FNote" />
+                        <input type="hidden" name="fournisseur" value="@Fournisseur" />
+                        <input type="hidden" name="page" value="@PageCourante" />
+                        <div class="champ champ-large">
+                            <label for="note" class="requis">Nouvelle note (3 à 500 caractères)</label>
+                            <ZoneTexte Id="note" Nom="texte" Min="3" Max="500" Requis="true" Valeur="@Saisie.Texte(FNote, "texte")" />
+                        </div>
+                        <div class="actions">
+                            <button type="submit" class="btn btn-principal">Ajouter la note</button>
+                        </div>
+                    </form>
+                    @if (ListeNotes.Lignes.Count == 0)
+                    {
+                        <p class="detail">Aucune note de suivi. Une note ajoutée n'est ni modifiée ni supprimée.</p>
+                    }
+                    else
+                    {
+                        <dl class="fiche-infos">
+                            @foreach (var n in ListeNotes.Lignes)
+                            {
+                                <dt>@Rubriques.Afficher("le", ListeNotes.Valeur(n, "le"))<br />@ListeNotes.Valeur(n, "par")</dt>
+                                <dd>@ListeNotes.Valeur(n, "texte")</dd>
+                            }
+                        </dl>
+                    }
+                }
+                else
+                {
+                    <form method="post" action="actions/materiel/fournisseurs/enregistrer" class="formulaire-contact">
+                        <AntiforgeryToken />
+                        <SoumissionParDefaut />
+                        @if (!Creation)
+                        {
+                            <input type="hidden" name="fournisseur" value="@Fournisseur" />
+                        }
+                        <input type="hidden" name="page" value="@PageCourante" />
+                        <div class="champ champ-large">
+                            <label for="raison" class="requis">Raison sociale</label>
+                            <input id="raison" name="raison_sociale" maxlength="120" autocomplete="off" required value="@Champ("raison_sociale")" />
+                        </div>
+                        <div class="champ">
+                            <label for="statut" class="requis">Statut</label>
+                            <select id="statut" name="statut" required>
+                                @foreach (var (cle, libelle) in MaterielLibelles.Statuts)
+                                {
+                                    <option value="@cle" selected="@Choix("statut", cle, "discussion")">@libelle</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ">
+                            <label for="mode" class="requis">Mode de vente par défaut</label>
+                            <select id="mode" name="mode_vente" required>
+                                @foreach (var (cle, libelle) in MaterielLibelles.Modes)
+                                {
+                                    <option value="@cle" selected="@Choix("mode_vente", cle, "revente")">@libelle</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ">
+                            <label for="delai">Délai de livraison (jours)</label>
+                            <input id="delai" name="delai" inputmode="numeric" maxlength="3" autocomplete="off" value="@(Saisie.Formulaire == F ? Saisie.Texte(F, "delai") : Val("delai_livraison_jours"))" />
+                        </div>
+                        <label class="case">
+                            <input type="checkbox" name="montage" value="oui" checked="@(Saisie.Formulaire == F ? Saisie.Choisi(F, "montage", "oui") : Ligne("montage") is true)" />
+                            <span>Montage assuré par le fournisseur</span>
+                        </label>
+                        <div class="champ champ-large">
+                            <label for="wilayas">Wilayas couvertes (Ctrl + clic pour en choisir plusieurs)</label>
+                            <select id="wilayas" name="wilayas" multiple size="5">
+                                @foreach (var (wc, wn) in Wilayas.OrderBy(w => w.Key, StringComparer.Ordinal))
+                                {
+                                    <option value="@wc" selected="@(Saisie.Formulaire == F ? Saisie.Choisi(F, "wilayas", wc) : Couvertes.Contains(wc))">@wc · @wn</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ">
+                            <label for="contact-nom">Contact : nom</label>
+                            <input id="contact-nom" name="contact_nom" maxlength="120" autocomplete="off" value="@Champ("contact_nom")" />
+                        </div>
+                        <div class="champ">
+                            <label for="contact-fonction">Contact : fonction</label>
+                            <input id="contact-fonction" name="contact_fonction" maxlength="80" autocomplete="off" value="@Champ("contact_fonction")" />
+                        </div>
+                        <div class="champ">
+                            <label for="contact-telephone">Téléphone professionnel</label>
+                            <input id="contact-telephone" name="contact_telephone" maxlength="20" inputmode="tel" autocomplete="off" value="@Champ("contact_telephone")" />
+                        </div>
+                        <div class="champ">
+                            <label for="contact-email">E-mail professionnel</label>
+                            <input id="contact-email" name="contact_email" type="email" maxlength="254" autocomplete="off" value="@Champ("contact_email")" />
+                        </div>
+                        <ChampCode Action="editeur" Id="code-fournisseur" Formulaire="@F" Retour="@RetourFiche" Saisie="@Saisie" />
+                        <div class="actions">
+                            <button type="submit" class="btn btn-principal">@(Creation ? "Créer le fournisseur" : "Enregistrer le fournisseur")</button>
+                        </div>
+                    </form>
+                }
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    private const int Taille = 20;
+    private const string F = "materiel-fournisseur";
+    private const string FNote = "materiel-note";
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "fournisseur")] private long? Fournisseur { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "texte")] private string? FiltreTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "statut")] private string? FiltreStatut { get; set; }
+    [SupplyParameterFromQuery(Name = "wilaya")] private string? FiltreWilaya { get; set; }
+    [SupplyParameterFromQuery(Name = "action")] private string? Action { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran FicheLue { get; set; } = TableEcran.Vide;
+    private TableEcran ListeNotes { get; set; } = TableEcran.Vide;
+    private IReadOnlyDictionary<string, string> Wilayas { get; set; } = new Dictionary<string, string>();
+
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private bool Creation => Action == "creer";
+    private bool Notes => Action == "notes";
+    private string? Texte => FiltreListe.Recherche(FiltreTexte);
+    private string? Statut => MaterielLibelles.Parmi(MaterielLibelles.Statuts, FiltreStatut);
+    private string? Wilaya => FiltreWilaya is { Length: 2 } w && w.All(char.IsAsciiDigit) ? w : null;
+
+    /// <summary>Filtres de l'adresse (pagination et liens qui les gardent) ; valeurs de listes fermées ou encodées.</summary>
+    private string Filtres => string.Join("&", new[]
+    {
+        Texte is null ? null : "texte=" + Uri.EscapeDataString(Texte), Statut is null ? null : "statut=" + Statut, Wilaya is null ? null : "wilaya=" + Wilaya,
+    }.Where(x => x is not null));
+    private string Suite => Filtres.Length > 0 ? "&" + Filtres : "";
+
+    private object?[]? Fiche => !Creation && FicheLue.Lignes.Count > 0 ? FicheLue.Lignes[0] : null;
+    private object? Ligne(string colonne) => Fiche is { } l ? FicheLue.Valeur(l, colonne) : null;
+    private string? Val(string colonne) => Ligne(colonne) is { } v ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
+    private HashSet<string> Couvertes => (Val("wilayas") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Valeur d'un champ texte : la saisie refusée revenue du serveur, sinon la fiche.</summary>
+    private string? Champ(string nom) => Saisie.Formulaire == F ? Saisie.Texte(F, nom) : Val(nom);
+
+    /// <summary>Choix d'une liste : la saisie refusée, sinon la fiche, sinon la valeur de départ d'une création.</summary>
+    private bool Choix(string nom, string cle, string depart) => Saisie.Formulaire == F ? Saisie.Choisi(F, nom, cle) : (Val(nom) ?? depart) == cle;
+
+    private string RetourFiche => Creation ? "/materiel/fournisseurs?action=creer" : $"/materiel/fournisseurs?fournisseur={Fournisseur}&page={PageCourante}{Suite}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Wilayas = await Depot.WilayasAsync(jeton, ct);
+        Table = await Depot.MaterielFournisseursAsync(jeton, Texte, Statut, Wilaya, PageCourante, Taille, ct);
+        if (Creation || Fournisseur is not { } id) return;
+        FicheLue = await Depot.MaterielFournisseurAsync(jeton, id, ct);
+        if (Notes && FicheLue.Lignes.Count > 0) ListeNotes = await Depot.MaterielFournisseurNotesAsync(jeton, id, ct);
+    }
+}

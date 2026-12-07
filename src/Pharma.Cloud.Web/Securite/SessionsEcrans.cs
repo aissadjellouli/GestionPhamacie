@@ -82,7 +82,14 @@ public static class ControleAcces
         "/actions/vitrine/regler", "/actions/vitrine/seuils", "/actions/vitrine/diffusion", "/actions/vitrine/mentions", "/actions/vitrine/exclure", "/actions/vitrine/lever", "/actions/vitrine/ferie/ajouter", "/actions/vitrine/ferie/retirer",
         // Scripts centraux 091 et 092 (lot C7) : Tracodex Qarib « ordonnance et réservation », écrans de l'éditeur seulement
         "/patients", "/patients/delais", "/patients/charte", "/patients/signalements", "/patients/statistiques", "/patients/recours", "/patients/sanctions", "/patients/relais",
-        "/actions/patients/regler", "/actions/patients/couper", "/actions/patients/delais", "/actions/patients/charte", "/actions/patients/signalements/decider", "/actions/patients/recours/decider"];
+        "/actions/patients/regler", "/actions/patients/couper", "/actions/patients/delais", "/actions/patients/charte", "/actions/patients/signalements/decider", "/actions/patients/recours/decider",
+        // Script central 102 : service matériel, lot 1 (fournisseurs, catalogue, formules), écrans de l'éditeur seulement
+        "/materiel/fournisseurs", "/materiel/catalogue", "/materiel/formules",
+        "/actions/materiel/fournisseurs/enregistrer", "/actions/materiel/fournisseurs/noter", "/actions/materiel/catalogue/enregistrer",
+        "/actions/materiel/formules/enregistrer", "/actions/materiel/formules/ligne",
+        "/materiel/commandes", "/actions/materiel/commandes/creer", "/actions/materiel/commandes/entete", "/actions/materiel/commandes/ligne",
+        "/actions/materiel/commandes/formule", "/actions/materiel/commandes/installation", "/actions/materiel/commandes/avancer",
+        "/actions/materiel/commandes/annuler", "/actions/materiel/commandes/piece"];
 
     /// <summary>Écran d'une officine pour l'éditeur : /officines/{uuid}, …/code-affiche, …/nouveau-code, …/revoquer-certificat, …/revoquer-serveur.</summary>
     public static bool EcranOfficineEditeur(string chemin)

@@ -1,0 +1,250 @@
+@page "/materiel/catalogue"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Service matériel, lot 1 (script central 102), ÉDITEUR seulement : catalogue du matériel validé (type en liste fermée, marque, modèle, fournisseur,
+   prix d'achat, marge par défaut en montant ou en pourcentage, garantie du fournisseur, date de l'essai avec le logiciel). Le prix de vente est
+   calculé par la base, jamais saisi. Prix d'achat et marges : comptes de l'éditeur seulement. Code de confirmation pour créer ou modifier. *@
+<PageTitle>Catalogue du matériel · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Catalogue du matériel</h1>
+            <p class="sous-titre">Matériel proposé aux officines : prix d'achat et marge par défaut (le prix de vente est calculé), garantie du fournisseur, essai avec le logiciel. Montants en DA.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-principal" href="@($"materiel/catalogue?action=creer&page={PageCourante}{Suite}")" aria-current="@(Creation ? "page" : null)">Ajouter un article</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <div class="comptes-contact" data-hauteur-restante>
+        <div class="colonne-comptes">
+            <form method="get" action="materiel/catalogue" class="filtres-liste" role="search">
+                <div class="champ">
+                    <label for="filtre-texte">Marque ou modèle</label>
+                    <input id="filtre-texte" name="texte" maxlength="60" value="@Texte" />
+                </div>
+                <div class="champ">
+                    <label for="filtre-type">Type</label>
+                    <select id="filtre-type" name="type">
+                        <option value="" selected="@(Type is null)">Tous</option>
+                        @foreach (var (cle, libelle) in MaterielLibelles.Types)
+                        {
+                            <option value="@cle" selected="@(Type == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <div class="champ">
+                    <label for="filtre-fournisseur">Fournisseur</label>
+                    <select id="filtre-fournisseur" name="fournisseur">
+                        <option value="" selected="@(FournisseurFiltre is null)">Tous</option>
+                        @foreach (var f in Fournisseurs.Lignes)
+                        {
+                            <option value="@Fournisseurs.Valeur(f, "id")" selected="@(Fournisseurs.Valeur(f, "id") is long i && i == FournisseurFiltre)">@Fournisseurs.Valeur(f, "raison_sociale")</option>
+                        }
+                    </select>
+                </div>
+                <div class="champ">
+                    <label for="filtre-etat">État</label>
+                    <select id="filtre-etat" name="etat">
+                        <option value="" selected="@(Etat is null)">Tous</option>
+                        @foreach (var (cle, libelle) in MaterielLibelles.EtatsArticle)
+                        {
+                            <option value="@cle" selected="@(Etat == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-contour">Filtrer</button>
+                @if (Filtres.Length > 0)
+                {
+                    <a class="btn btn-contour" href="materiel/catalogue">Effacer</a>
+                }
+            </form>
+            @if (Table.Lignes.Count == 0)
+            {
+                <p class="vide">@(Filtres.Length > 0 ? "Aucun article ne correspond à ces filtres." : Fournisseurs.Lignes.Count == 0 ? "Aucun article : créez d'abord un fournisseur (« Fournisseurs de matériel »)." : "Aucun article : « Ajouter un article ».")</p>
+            }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central tableau-materiel">
+                        <thead>
+                            <tr>
+                                <th scope="col">Article</th>
+                                <th scope="col">Fournisseur</th>
+                                <th scope="col" class="nombre">Achat (DA)</th>
+                                <th scope="col" class="nombre">Marge</th>
+                                <th scope="col" class="nombre">Vente (DA)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Table.Lignes)
+                            {
+                                <tr>
+                                    <td><a class="lien" href="@($"materiel/catalogue?article={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "marque") @Table.Valeur(l, "modele")</a>
+                                        <span class="detail">@MaterielLibelles.Libelle(MaterielLibelles.Types, Table.Valeur(l, "type_materiel")) · @(Table.Valeur(l, "garantie_mois") is int g and > 0 ? $"garantie {g} mois" : "garantie non renseignée") · @(Table.Valeur(l, "essaye_le") is null ? "non essayé" : $"essayé le {MaterielLibelles.Jour(Table.Valeur(l, "essaye_le"))}")@(Table.Valeur(l, "actif") is true ? "" : " · retiré du catalogue")</span></td>
+                                    <td>@Table.Valeur(l, "fournisseur")</td>
+                                    <td class="nombre">@MaterielLibelles.Nombre(Table.Valeur(l, "prix_achat"))</td>
+                                    <td class="nombre">@MaterielLibelles.Marge(Table.Valeur(l, "marge_type"), Table.Valeur(l, "marge_valeur"))</td>
+                                    <td class="nombre">@MaterielLibelles.Nombre(Table.Valeur(l, "prix_vente"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("materiel/catalogue" + (Filtres.Length > 0 ? "?" + Filtres : ""))" />
+        </div>
+        <section class="panneau colonne-compte" aria-labelledby="t-fiche">
+            @if (!Creation && Choisi is null)
+            {
+                <h2 id="t-fiche">Fiche de l'article</h2>
+                <p class="detail">Choisissez un article dans le tableau, ou « Ajouter un article ».</p>
+            }
+            else if (Fournisseurs.Lignes.Count == 0)
+            {
+                <h2 id="t-fiche">Ajouter un article</h2>
+                <p class="detail">Aucun fournisseur n'existe encore : <a class="lien" href="materiel/fournisseurs?action=creer">ajoutez un fournisseur</a> avant le premier article.</p>
+            }
+            else
+            {
+                <h2 id="t-fiche">@(Creation ? "Ajouter un article" : $"{Val("marque")} {Val("modele")}")</h2>
+                @if (!Creation)
+                {
+                    <p class="detail">Prix de vente calculé : <strong>@MaterielLibelles.Montant(Ligne("prix_vente"))</strong></p>
+                }
+                <form method="post" action="actions/materiel/catalogue/enregistrer" class="formulaire-contact">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    @if (!Creation)
+                    {
+                        <input type="hidden" name="article" value="@Article" />
+                    }
+                    <div class="champ">
+                        <label for="type" class="requis">Type de matériel</label>
+                        <select id="type" name="type_materiel" required>
+                            @foreach (var (cle, libelle) in MaterielLibelles.Types)
+                            {
+                                <option value="@cle" selected="@Choix("type_materiel", cle, "ordinateur")">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="fournisseur" class="requis">Fournisseur</label>
+                        <select id="fournisseur" name="fournisseur" required>
+                            @foreach (var f in Fournisseurs.Lignes)
+                            {
+                                var idf = Convert.ToString(Fournisseurs.Valeur(f, "id"), System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                                @* Un fournisseur arrêté reste proposé seulement s'il est déjà celui de l'article *@
+                                @if (Fournisseurs.Valeur(f, "statut") as string != "arrete" || Val("fournisseur_id") == idf)
+                                {
+                                    <option value="@idf" selected="@Choix("fournisseur", idf, "", "fournisseur_id")">@Fournisseurs.Valeur(f, "raison_sociale")</option>
+                                }
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="marque" class="requis">Marque</label>
+                        <input id="marque" name="marque" maxlength="60" autocomplete="off" required value="@Champ("marque")" />
+                    </div>
+                    <div class="champ">
+                        <label for="modele" class="requis">Modèle</label>
+                        <input id="modele" name="modele" maxlength="80" autocomplete="off" required value="@Champ("modele")" />
+                    </div>
+                    <div class="champ">
+                        <label for="prix-achat" class="requis">Prix d'achat (DA)</label>
+                        <input id="prix-achat" name="prix_achat" inputmode="decimal" maxlength="16" autocomplete="off" required value="@(Saisie.Formulaire == F ? Saisie.Texte(F, "prix_achat") : MaterielLibelles.Saisie(Ligne("prix_achat")))" />
+                    </div>
+                    <div class="champ">
+                        <label for="garantie" class="requis">Garantie du fournisseur (mois)</label>
+                        <input id="garantie" name="garantie_mois" inputmode="numeric" maxlength="3" autocomplete="off" required value="@(Champ("garantie_mois") ?? (Creation && Saisie.Formulaire != F ? "12" : null))" />
+                    </div>
+                    <div class="champ">
+                        <label for="marge-type" class="requis">Marge par défaut</label>
+                        <select id="marge-type" name="marge_type" required>
+                            @foreach (var (cle, libelle) in MaterielLibelles.TypesMarge)
+                            {
+                                <option value="@cle" selected="@Choix("marge_type", cle, "pourcentage")">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="marge-valeur" class="requis">Valeur de la marge (0 = sans marge)</label>
+                        <input id="marge-valeur" name="marge_valeur" inputmode="decimal" maxlength="16" autocomplete="off" required value="@(Saisie.Formulaire == F ? Saisie.Texte(F, "marge_valeur") : MaterielLibelles.Saisie(Ligne("marge_valeur")) ?? "0")" />
+                    </div>
+                    <div class="champ">
+                        <label for="essaye-le">Essayé avec le logiciel le</label>
+                        <input id="essaye-le" name="essaye_le" type="date" value="@(Saisie.Formulaire == F ? Saisie.Texte(F, "essaye_le") : MaterielLibelles.JourChamp(Ligne("essaye_le")))" />
+                    </div>
+                    <label class="case">
+                        <input type="checkbox" name="actif" value="oui" checked="@(Saisie.Formulaire == F ? Saisie.Choisi(F, "actif", "oui") : Creation || Ligne("actif") is true)" />
+                        <span>Proposé au catalogue</span>
+                    </label>
+                    <ChampCode Action="editeur" Id="code-article" Formulaire="@F" Retour="@RetourFiche" Saisie="@Saisie" />
+                    <div class="actions">
+                        <button type="submit" class="btn btn-principal">@(Creation ? "Ajouter l'article" : "Enregistrer l'article")</button>
+                    </div>
+                </form>
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    private const int Taille = 20;
+    private const string F = "materiel-article";
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "article")] private long? Article { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "texte")] private string? FiltreTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "type")] private string? FiltreType { get; set; }
+    [SupplyParameterFromQuery(Name = "fournisseur")] private long? FournisseurFiltre { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? FiltreEtat { get; set; }
+    [SupplyParameterFromQuery(Name = "action")] private string? Action { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Fournisseurs { get; set; } = TableEcran.Vide;
+
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private bool Creation => Action == "creer";
+    private string? Texte => FiltreListe.Recherche(FiltreTexte);
+    private string? Type => MaterielLibelles.Parmi(MaterielLibelles.Types, FiltreType);
+    private string? Etat => MaterielLibelles.Parmi(MaterielLibelles.EtatsArticle, FiltreEtat);
+
+    /// <summary>Filtres de l'adresse (pagination et liens qui les gardent) ; valeurs de listes fermées, nombre ou texte encodé.</summary>
+    private string Filtres => string.Join("&", new[]
+    {
+        Texte is null ? null : "texte=" + Uri.EscapeDataString(Texte), Type is null ? null : "type=" + Type,
+        FournisseurFiltre is { } f ? "fournisseur=" + f.ToString(System.Globalization.CultureInfo.InvariantCulture) : null, Etat is null ? null : "etat=" + Etat,
+    }.Where(x => x is not null));
+    private string Suite => Filtres.Length > 0 ? "&" + Filtres : "";
+
+    /// <summary>Article choisi par l'adresse, cherché dans la page affichée.</summary>
+    private object?[]? Choisi => !Creation && Article is { } a ? Table.Lignes.FirstOrDefault(l => Table.Valeur(l, "id") is long g && g == a) : null;
+    private object? Ligne(string colonne) => Choisi is { } l ? Table.Valeur(l, colonne) : null;
+    private string? Val(string colonne) => Ligne(colonne) is { } v ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
+
+    /// <summary>Valeur d'un champ texte : la saisie refusée revenue du serveur, sinon l'article choisi.</summary>
+    private string? Champ(string nom) => Saisie.Formulaire == F ? Saisie.Texte(F, nom) : Val(nom);
+
+    /// <summary>Choix d'une liste : la saisie refusée, sinon l'article choisi (colonne de la base), sinon la valeur de départ d'une création.</summary>
+    private bool Choix(string nom, string cle, string depart, string? colonne = null) =>
+        Saisie.Formulaire == F ? Saisie.Choisi(F, nom, cle) : (Val(colonne ?? nom) ?? depart) == cle;
+
+    private string RetourFiche => $"/materiel/catalogue?page={PageCourante}{Suite}{(Creation ? "&action=creer" : $"&article={Article}")}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Fournisseurs = await Depot.MaterielFournisseursChoixAsync(jeton, ct);
+        Table = await Depot.MaterielArticlesAsync(jeton, Texte, Type, FournisseurFiltre, Etat, PageCourante, Taille, ct);
+    }
+}
