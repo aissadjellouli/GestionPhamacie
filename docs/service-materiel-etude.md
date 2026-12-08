@@ -81,6 +81,8 @@ Chaque lot est livrable seul et demande un « go ». Les lots 1 à 4 sont au ser
 - Droit « voir les prix d'achat et les marges » : éditeur et ayants droit.
 - Écrans : liste et fiche des fournisseurs, liste et fiche du catalogue.
 
+**Complément du 2026-12-08** (script central 104) : référentiel des marques et modèles par type (liste de départ de 144 modèles courants), marque et modèle d'un article choisis dans ce référentiel, « Autre » pour en ajouter ; détail dans [regles-metier.md](regles-metier.md).
+
 ### Lot 2 — Commandes des officines (central)
 
 **Fait le 2026-12-07** (script central 103, écran `/materiel/commandes` ; détail dans [ecrans-central.md](ecrans-central.md) et [regles-metier.md](regles-metier.md)). Réponses du titulaire : pièces en **références seulement** (pas de pièce jointe, contrairement à la ligne ci-dessous), étapes en **ordre strict**, envoi du devis **suivi seulement**. Choix par défaut : formule dépliée en ses articles, numéro D-AAAA-NNNN, code de confirmation à chaque écriture, devis accepté non modifiable.

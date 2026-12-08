@@ -113,7 +113,8 @@ public class MaterielEcransTests
     {
         var source = Source("Points", "ActionsMateriel.cs");
         // Clés complètes seulement : le préfixe passé à Cle("matfourn_", …) n'a aucune lettre après le tiret bas
-        var cles = Regex.Matches(source, @"\b(mat(?:fourn|note|article|formule|ligne)_[a-z]+)\b").Select(m => m.Groups[1].Value).Distinct().ToList();
+        var cles = Regex.Matches(source, @"\b(mat(?:fourn|note|article|formule|ligne)_[a-z]+)\b").Select(m => m.Groups[1].Value).Distinct()
+            .Where(c => !Messages.Erreurs.ContainsKey(c)).ToList();   // refus envoyés par l'action elle-même (matarticle_reference)
         Assert.Equal(9, cles.Count);
         foreach (var c in cles) Assert.NotNull(Messages.Reussite(c));
     }
@@ -167,6 +168,29 @@ public class MaterielEcransTests
         Assert.Equal(12, MaterielLibelles.EntierSaisi(" 12 "));
         Assert.Equal("/materiel/catalogue?page=2&type=onduleur", ActionsMateriel.SansChoix("/materiel/catalogue?page=2&type=onduleur&article=7"));
         Assert.Equal("/materiel/catalogue?page=1", ActionsMateriel.SansChoix("/materiel/catalogue?action=creer"));
+        Assert.Equal("/materiel/catalogue?page=3", ActionsMateriel.SansChoix("/materiel/catalogue?page=3&action=creer&type_article=onduleur"));
+    }
+
+    // ------------------------------------------------------------------ référentiel des marques et modèles (script 104)
+
+    [Fact]
+    public void Le_formulaire_de_l_article_choisit_le_modele_dans_le_referentiel_du_type()
+    {
+        var page = Source("Composants", "Pages", "MaterielCatalogue.razor");
+        Assert.Contains("name=\"type_article\" data-envoyer-au-changement>", page);
+        // Mise à jour dès que le type change (script des écrans) ; le bouton n'est là que sans script
+        Assert.Contains("select[data-envoyer-au-changement]", File.ReadAllText(Racine("src", "Pharma.Cloud.Web", "wwwroot", "js", "ecrans.js")));
+        Assert.Matches(@"<noscript>\s*<div class=""actions"">\s*<button type=""submit"" class=""btn btn-contour"">Afficher ses modèles</button>", page);
+        Assert.Contains("<select id=\"modele-ref\" name=\"modele_ref\" required>", page);
+        Assert.Contains("value=\"autre\"", page);
+        Assert.Contains("<optgroup label=", page);
+        Assert.Contains("list=\"marques-connues\"", page);
+        // Le type part caché : la liste des modèles affichée est toujours celle du type enregistré
+        Assert.Contains("<input type=\"hidden\" name=\"type_materiel\" value=\"@TypeArticle\" />", page);
+        Assert.NotNull(Messages.Erreurs["matarticle_reference"]);
+        var action = Source("Points", "ActionsMateriel.cs");
+        Assert.Contains("MatRefModelesAsync", action);
+        Assert.Contains("erreur=matarticle_reference", action);
     }
 
     // ------------------------------------------------------------------ navigation
@@ -277,6 +301,15 @@ public class MaterielEcransTests
         Assert.Equal("ok", (await depot.MaterielArticleEnregistrerAsync(jeton, a1, "imprimante_ticket", "Epson", "TM-T20", f1, 30000m, "montant", 0m, 12, null, true, await Code(), ct)).Statut);
         articles = await depot.MaterielArticlesAsync(jeton, null, null, null, "non_essaye", 1, 20, ct);
         Assert.Equal(30000.00m, articles.Valeur(articles.Lignes[0], "prix_vente"));
+        // Référentiel (script 104) : l'article saisi en texte est relié ; marque et modèle ajoutés au référentiel du type
+        var modeles = await depot.MatRefModelesAsync(jeton, "imprimante_ticket", ct);
+        Assert.Contains(modeles.Lignes, l => modeles.Valeur(l, "marque") as string == "Epson" && modeles.Valeur(l, "modele") as string == "TM-T20");
+        Assert.DoesNotContain("nom", modeles.Colonnes);
+        Assert.DoesNotContain(modeles.Lignes, l => modeles.Valeur(l, "id") is long id && id <= 0);
+        Assert.Empty((await depot.MatRefModelesAsync(jeton, "inconnu", ct)).Lignes);
+        var marques = await depot.MatRefMarquesAsync(jeton, ct);
+        Assert.Single(marques.Lignes, l => marques.Valeur(l, "marque") as string == "Epson");
+        Assert.DoesNotContain("nom", marques.Colonnes);
         var choix = await depot.MaterielArticlesChoixAsync(jeton, ct);
         Assert.Single(choix.Lignes);
         Assert.DoesNotContain("prix_achat", choix.Colonnes);
@@ -308,6 +341,8 @@ public class MaterielEcransTests
         var refus = await Assert.ThrowsAsync<PostgresException>(() => depotT.MaterielArticlesAsync(jetonT, null, null, null, null, 1, 20, ct));
         Assert.Equal("42501", refus.SqlState);
         refus = await Assert.ThrowsAsync<PostgresException>(() => depotT.MaterielFournisseurNoterAsync(jetonT, f1.Value, "Note d'un titulaire", ct));
+        Assert.Equal("42501", refus.SqlState);
+        refus = await Assert.ThrowsAsync<PostgresException>(() => depotT.MatRefModelesAsync(jetonT, "onduleur", ct));
         Assert.Equal("42501", refus.SqlState);
     }
 }

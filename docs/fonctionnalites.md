@@ -25,13 +25,13 @@ Légende des états :
 
 | État | Nombre de fonctions |
 | --- | --- |
-| Fait | 330 |
+| Fait | 331 |
 | En cours | 1 |
 | En attente | 42 |
 | Bloqué | 10 |
 | Non proposé | 2 |
 | À vérifier | 0 |
-| **Total** | **385** |
+| **Total** | **386** |
 
 Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux « Fonction | État » : les compteurs précédents, 307 « Fait » sur 359, étaient en retard de plusieurs lignes ; dont la ligne du retour à la caisse et du message de reprise fermable, et celles du lot Chifa et de l'équivalent en stock (script 202) ; une ligne sans état lisible, hors total ; « Fait en local » compté dans « Fait » ; « Non proposé » compte aussi la ligne « Abandonné ») ; « En cours » : démonstration cloud (Docker absent du poste).
 
@@ -636,4 +636,5 @@ La liste des prochaines étapes est dans [feuille-de-route.md](feuille-de-route.
 | Central, écran **Catalogue du matériel** (`/materiel/catalogue`) : neuf types, marque, modèle, fournisseur, prix d'achat, marge par défaut en montant ou en pourcentage, prix de vente calculé, garantie du fournisseur, date de l'essai avec le logiciel, retrait du catalogue | Fait |
 | Central, écran **Formules de matériel** (`/materiel/formules`) : poste de caisse, poste de gestion, serveur ; composition à partir du catalogue, prix = somme des articles | Fait |
 | Central, écran **Commandes de matériel** (`/materiel/commandes`, éditeur seul, script central 103) : devis D-AAAA-NNNN pour une officine en service, articles du catalogue ou formules dépliées (prix copiés à l'ajout), marge ajustable ligne par ligne jusqu'à zéro, mode de vente, validité ; étapes en ordre strict (envoyé, accepté, payé, commandé, livré, installé) ; règlement comptant unique (espèces, chèque, virement) ; installation (qui monte, date prévue) ; pièces suivies selon le mode (références seulement) ; annulation avec motif avant la livraison ; code de confirmation à chaque écriture | Fait |
+| Central, **Catalogue du matériel › Ajouter un article** (script central 104) : type choisi d'abord, marque et modèle choisis dans la liste du référentiel de ce type (regroupée par marque, 144 modèles courants au départ), « Autre » pour une nouvelle marque ou un nouveau modèle ajoutés au référentiel à l'enregistrement ; article toujours relié à son modèle | Fait |
 | Service matériel, lots 3 à 5 : garantie et pannes, compte du technicien et droit séparé sur les prix d'achat, demande depuis le poste | En attente (« go » par lot ; service-materiel-etude.md) |

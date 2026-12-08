@@ -331,6 +331,7 @@ public static class Messages
         ["matarticle_type"] = "Choisissez le type de matériel dans la liste.",
         ["matarticle_marque"] = "Marque invalide : de 1 à 60 caractères, sans balise (< >).",
         ["matarticle_modele"] = "Modèle invalide : de 1 à 80 caractères, sans balise (< >).",
+        ["matarticle_reference"] = "Choisissez un modèle de la liste du type de matériel, ou « Autre » avec la marque et le modèle.",
         ["matarticle_fournisseur"] = "Choisissez un fournisseur de la liste ; un fournisseur arrêté ne reçoit pas de nouvel article.",
         ["matarticle_prix"] = "Prix d'achat invalide : nombre positif ou nul, deux décimales au plus.",
         ["matarticle_marge"] = "Marge invalide : nombre positif ou nul, deux décimales au plus ; 1 000 % au plus en pourcentage.",

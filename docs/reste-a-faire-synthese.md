@@ -407,7 +407,13 @@ et 20 %, non-cumul avec la substitution) ; reprise de l'historique détaillé du
 - **Choix pris sans question posée, à confirmer** : écrans rangés sous « Officines » ; tout compte éditeur voit les prix d'achat et les marges (droit séparé au lot 4) ; prix de vente calculé, jamais saisi ; trois types de formule fixes ; pas de type « autre » ; mode de vente C non ouvert ; montants sans mention de taxe.
 - **Reste** : lots 3 à 5 de l'étude, chacun sur « go » ; points ouverts du comptable et du juriste inchangés.
 
-### Service matériel, lot 2 (2026-12-07, non commité)
+### Service matériel, référentiel des marques et modèles (2026-12-08, non commité)
+
+- **Fait** (demande du titulaire : liste depuis la base pour chaque type, liste de départ depuis internet, création si absent) : script central 104 (deux tables, 144 modèles de départ, lien obligatoire de l'article, déclencheur, deux fonctions de lecture), formulaire « Ajouter un article » (type, liste regroupée par marque, « Autre »), tests SQL et C#. Passé deux fois sur `pharmacie_cloud_dev` après sauvegarde ; init central régénéré (001 à 104).
+- **Réponses du titulaire appliquées** : modèles courants (il ne vérifie pas la liste), ordinateurs par gamme, lien obligatoire, création depuis le formulaire.
+- **À savoir** : liste mondiale, non vérifiée pour l'Algérie ; terminaux de paiement surtout fournis par les banques (modèles agréés non vérifiés) ; quelques modèles vus seulement chez des revendeurs ou déjà remplacés par le fabricant.
+
+### Service matériel, lot 2 (2026-12-07, commité 63c838fc)
 
 - **Fait** (« go plan lot 2 » du titulaire) : script central 103 (trois tables, treize fonctions), écran `/materiel/commandes` sous « Officines » (liste filtrée et paginée, fiche en six rubriques : Devis, Lignes, Étapes, Installation, Pièces, Annuler), tests SQL et C#. Script passé deux fois sur `pharmacie_cloud_dev` après sauvegarde ; init central régénéré (001 à 103).
 - **Réponses du titulaire appliquées** : pièces en références seulement (pas de pièce jointe) ; étapes en ordre strict ; envoi du devis suivi seulement (le central n'envoie ni ne produit rien).

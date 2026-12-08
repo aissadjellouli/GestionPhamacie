@@ -4323,6 +4323,15 @@ Trois compléments de Pilotage › Rapports, sur la période choisie à l'écran
 - **Prix d'achat et marges** : vus par tout compte `editeur` à ce lot ; le droit séparé « voir les prix d'achat et les marges » est reporté au lot 4 (compte du technicien).
 - Fichiers : `database/migration/cloud/102_materiel_fournisseurs_catalogue.sql`, `src/Pharma.Cloud.Web/Composants/Pages/Materiel*.razor`, `src/Pharma.Cloud.Web/Points/ActionsMateriel.cs`.
 
+## Service matériel : référentiel des marques et modèles (2026-12-08, script central 104 ; demande du titulaire)
+
+- **Référentiel** : marques (nom unique sans casse) et modèles **par type de matériel** (unique sans casse pour une marque et un type) ; une marque peut servir pour plusieurs types. Ordinateurs : **gamme ou série** (ex. « ThinkCentre M70q »), le détail de la configuration restant dans l'article.
+- **Liste de départ** : 36 marques et 144 modèles courants des neuf types, relevés sur internet le 2026-12-08 (origine « référentiel ») ; elle n'est pas présentée comme la liste des modèles vendus en Algérie.
+- **Article relié** : tout article du catalogue pointe vers un modèle du référentiel **du même type** ; sa marque et son modèle sont écrits avec l'orthographe du référentiel. Les articles saisis avant le script y ont été versés.
+- **Ajouter un article** : le type se choisit d'abord, puis le modèle dans la liste de ce type (regroupée par marque). **« Autre »** : marque (connue ou nouvelle) et modèle saisis ; absents, ils sont **ajoutés au référentiel** (origine « éditeur ») à l'enregistrement de l'article, avec le même code de confirmation ; présents (sans tenir compte de la casse), ils sont réutilisés, jamais doublés.
+- Aucune suppression ni modification d'une marque ou d'un modèle à ce stade (pas d'écran dédié, choix du titulaire).
+- Fichiers : `database/migration/cloud/104_materiel_marques_modeles.sql`, `src/Pharma.Cloud.Web/Composants/Pages/MaterielCatalogue.razor`, `src/Pharma.Cloud.Web/Points/ActionsMateriel.cs`.
+
 ## Service matériel : commandes des officines (2026-12-07, lot 2, script central 103 ; « go plan lot 2 » du titulaire)
 
 - **Qui** : l'éditeur seul, sur l'écran central « Commandes de matériel ». Le pharmacien ne voit rien à ce lot (sa demande depuis le poste viendra au lot 5).

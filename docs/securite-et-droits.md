@@ -261,6 +261,11 @@ Plan : `docs/taches/2026-11-24-postes-autorises/plan.md` ; contrat : `contrat-ap
   Utilisateurs authentifiés, Invités, Anonyme, Utilisateurs du domaine) est refusé ; SYSTEM et Administrateurs ne se retirent jamais. `passer-api-compte-service.ps1` l'appelle avant
   le changement de compte et le retire avec `-Annuler`. **Non essayé sur une vraie clé de machine ni sur TPM.**
 
+## Référentiel des marques et modèles du matériel (2026-12-08, script central 104)
+
+- Tables `materiel_marque`, `materiel_modele` : sécurité par ligne activée, **aucun droit direct** ; lues par `cloud_ecran_matref_marques` et `cloud_ecran_matref_modeles` (session `editeur`, `SECURITY DEFINER`, `search_path` fixé) ; écrites seulement par l'enregistrement d'un article (code de confirmation) ou par le déclencheur de la table des articles (fonction interne accordée à personne).
+- Ajout d'une marque ou d'un modèle : journal des accès (compte, identifiant de l'objet).
+
 ## Commandes de matériel au central (2026-12-07, script central 103)
 
 - Tables `materiel_commande`, `materiel_commande_ligne`, `materiel_commande_piece` : sécurité par ligne activée, **aucun droit direct** ; le rôle des écrans n'appelle que les treize fonctions `cloud_ecran_matcommande_*` (`SECURITY DEFINER`, `search_path` fixé), toutes réservées à une session `editeur`. La fonction interne de date d'étape n'est accordée à personne.

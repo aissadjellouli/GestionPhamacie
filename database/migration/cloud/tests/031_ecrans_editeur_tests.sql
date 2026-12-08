@@ -71,6 +71,8 @@ DO $$ BEGIN
             AND p.proname NOT LIKE 'cloud\_ecran\_materiel\_%'
             -- Service matériel, commandes (script 103) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_matcommande\_%'
+            -- Service matériel, référentiel des marques et modèles (script 104) : comptées par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_matref\_%'
             -- Listes filtrées (script 089) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_%\_filtre'
             -- Référentiel des wilayas (script 090) : compté par son propre test

@@ -106,7 +106,7 @@
                 }
                 @if (Notes && !Creation)
                 {
-                    <form method="post" action="actions/materiel/fournisseurs/noter" class="formulaire-contact">
+                    <form method="post" action="actions/materiel/fournisseurs/noter" class="formulaire-contact formulaire-materiel">
                         <AntiforgeryToken />
                         <input type="hidden" name="formulaire" value="@FNote" />
                         <input type="hidden" name="fournisseur" value="@Fournisseur" />
@@ -136,7 +136,7 @@
                 }
                 else
                 {
-                    <form method="post" action="actions/materiel/fournisseurs/enregistrer" class="formulaire-contact">
+                    <form method="post" action="actions/materiel/fournisseurs/enregistrer" class="formulaire-contact formulaire-materiel">
                         <AntiforgeryToken />
                         <SoumissionParDefaut />
                         @if (!Creation)

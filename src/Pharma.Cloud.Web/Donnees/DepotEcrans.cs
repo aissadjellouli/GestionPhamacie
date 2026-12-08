@@ -1288,6 +1288,14 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> MaterielArticlesChoixAsync(string empreinteJeton, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_materiel_articles_choix($1)", [Texte(empreinteJeton)], ct);
 
+    /// <summary>Référentiel du matériel (script 104) : modèles d'un type avec leur marque (id, marque, modele, origine), triés par marque.</summary>
+    public Task<TableEcran> MatRefModelesAsync(string empreinteJeton, string? type, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matref_modeles($1, $2)", [Texte(empreinteJeton), Texte(type)], ct);
+
+    /// <summary>Référentiel du matériel (script 104) : toutes les marques (id, marque).</summary>
+    public Task<TableEcran> MatRefMarquesAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matref_marques($1)", [Texte(empreinteJeton)], ct);
+
     /// <summary>Création (article null) ou modification d'un article du catalogue (code de confirmation) ; une valeur illisible part en null : la base
     /// la refuse avec le statut du champ. Statut et n° de l'article.</summary>
     public async Task<(string Statut, long? Article)> MaterielArticleEnregistrerAsync(string empreinteJeton, long? article, string? type, string? marque, string? modele,

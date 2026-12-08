@@ -685,6 +685,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{FACF3DDD
 		database\migration\cloud\101_patient_reservations_terminees.sql = database\migration\cloud\101_patient_reservations_terminees.sql
 		database\migration\cloud\102_materiel_fournisseurs_catalogue.sql = database\migration\cloud\102_materiel_fournisseurs_catalogue.sql
 		database\migration\cloud\103_materiel_commandes.sql = database\migration\cloud\103_materiel_commandes.sql
+		database\migration\cloud\104_materiel_marques_modeles.sql = database\migration\cloud\104_materiel_marques_modeles.sql
 		database\migration\cloud\README.md = database\migration\cloud\README.md
 	EndProjectSection
 EndProject
@@ -749,6 +750,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA
 		database\migration\cloud\retour\101_patient_reservations_terminees_retour.sql = database\migration\cloud\retour\101_patient_reservations_terminees_retour.sql
 		database\migration\cloud\retour\102_materiel_fournisseurs_catalogue_retour.sql = database\migration\cloud\retour\102_materiel_fournisseurs_catalogue_retour.sql
 		database\migration\cloud\retour\103_materiel_commandes_retour.sql = database\migration\cloud\retour\103_materiel_commandes_retour.sql
+		database\migration\cloud\retour\104_materiel_marques_modeles_retour.sql = database\migration\cloud\retour\104_materiel_marques_modeles_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D-E31E-4DDA-8C62-85440C5C48CA}"
@@ -855,6 +857,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D
 		database\migration\cloud\tests\101_patient_reservations_terminees_tests.sql = database\migration\cloud\tests\101_patient_reservations_terminees_tests.sql
 		database\migration\cloud\tests\102_materiel_fournisseurs_catalogue_tests.sql = database\migration\cloud\tests\102_materiel_fournisseurs_catalogue_tests.sql
 		database\migration\cloud\tests\103_materiel_commandes_tests.sql = database\migration\cloud\tests\103_materiel_commandes_tests.sql
+		database\migration\cloud\tests\104_materiel_marques_modeles_tests.sql = database\migration\cloud\tests\104_materiel_marques_modeles_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{D02A7C61-3075-4023-A76A-9799DC3665EC}"

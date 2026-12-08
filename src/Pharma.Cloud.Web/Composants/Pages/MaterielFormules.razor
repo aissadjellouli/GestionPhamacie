@@ -112,7 +112,7 @@
                     }
                     else
                     {
-                        <form method="post" action="actions/materiel/formules/ligne" class="formulaire-contact">
+                        <form method="post" action="actions/materiel/formules/ligne" class="formulaire-contact formulaire-materiel">
                             <AntiforgeryToken />
                             <SoumissionParDefaut />
                             <input type="hidden" name="formule" value="@Formule" />
@@ -139,7 +139,7 @@
                 }
                 else
                 {
-                    <form method="post" action="actions/materiel/formules/enregistrer" class="formulaire-contact">
+                    <form method="post" action="actions/materiel/formules/enregistrer" class="formulaire-contact formulaire-materiel">
                         <AntiforgeryToken />
                         <SoumissionParDefaut />
                         @if (!Creation)

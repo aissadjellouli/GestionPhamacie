@@ -49,18 +49,31 @@ public static class ActionsMateriel
             [FromForm] string? modele, [FromForm(Name = "fournisseur")] long? fournisseur, [FromForm(Name = "prix_achat")] string? prixAchat,
             [FromForm(Name = "marge_type")] string? margeType, [FromForm(Name = "marge_valeur")] string? margeValeur, [FromForm(Name = "garantie_mois")] string? garantie,
             [FromForm(Name = "essaye_le")] string? essayeLe, [FromForm] string? actif, [FromForm] string? code, [FromForm] string? retour,
-            HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+            [FromForm(Name = "modele_ref")] string? modeleRef, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
         {
             if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
+            var origine = SansChoix(RetourEcran.Origine(retour, MaterielLibelles.PageCatalogue, $"{MaterielLibelles.PageCatalogue}?page=1"));
+            // Refus : la fiche revient sur le même type, pour que la liste des modèles corresponde à la saisie gardée
+            var refus = $"{origine}{(article is { } a ? $"&article={a}" : "&action=creer")}"
+                + (MaterielLibelles.Parmi(MaterielLibelles.Types, type) is { } t ? $"&type_article={t}" : "");
+            // Modèle choisi dans la liste du référentiel (script 104) : marque et modèle repris du référentiel ; « autre » : marque et modèle saisis,
+            // ajoutés au référentiel par la base s'ils y manquent
+            if (long.TryParse(modeleRef, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var idModele))
+            {
+                var liste = await depot.MatRefModelesAsync(ctx.EmpreinteJeton()!, type, ctx.RequestAborted);
+                var choisi = liste.Lignes.FirstOrDefault(l => liste.Valeur(l, "id") is long v && v == idModele);
+                if (choisi is null) return Results.Redirect($"{refus}&erreur=matarticle_reference");
+                marque = liste.Valeur(choisi, "marque") as string;
+                modele = liste.Valeur(choisi, "modele") as string;
+            }
             // Date d'essai vide : pas encore essayé ; date illisible : date future impossible, refusée par la base (« essai »)
             DateOnly? essai = string.IsNullOrWhiteSpace(essayeLe) ? null : FiltreListe.Jour(essayeLe) ?? DateOnly.MaxValue;
             var (resultat, id) = await depot.MaterielArticleEnregistrerAsync(ctx.EmpreinteJeton()!, article, type, marque, modele, fournisseur,
                 MaterielLibelles.MontantSaisi(prixAchat), margeType, MaterielLibelles.MontantSaisi(margeValeur), MaterielLibelles.EntierSaisi(garantie), essai,
                 actif == "oui", codes.EmpreinteAction(ActionsCode.Editeur, code), ctx.RequestAborted);
-            var origine = SansChoix(RetourEcran.Origine(retour, MaterielLibelles.PageCatalogue, $"{MaterielLibelles.PageCatalogue}?page=1"));
             return Results.Redirect(resultat == "ok"
                 ? $"{origine}&article={id}&ok={(article is null ? "matarticle_cree" : "matarticle_modifie")}"
-                : $"{origine}{(article is { } a ? $"&article={a}" : "&action=creer")}&erreur={Cle("matarticle_", resultat)}");
+                : $"{refus}&erreur={Cle("matarticle_", resultat)}");
         }).RequireRateLimiting("code");
 
         // Formule : type, libellé, proposée ou non
@@ -93,7 +106,8 @@ public static class ActionsMateriel
     {
         var morceaux = adresse.Split('?', 2);
         var gardes = morceaux.Length < 2 ? [] : morceaux[1].Split('&', StringSplitOptions.RemoveEmptyEntries)
-            .Where(x => !x.StartsWith("article=", StringComparison.Ordinal) && !x.StartsWith("action=", StringComparison.Ordinal)).ToArray();
+            .Where(x => !x.StartsWith("article=", StringComparison.Ordinal) && !x.StartsWith("action=", StringComparison.Ordinal)
+                && !x.StartsWith("type_article=", StringComparison.Ordinal)).ToArray();
         return morceaux[0] + "?" + (gardes.Length == 0 ? "page=1" : string.Join("&", gardes));
     }
 

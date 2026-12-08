@@ -114,22 +114,45 @@
                 {
                     <p class="detail">Prix de vente calculé : <strong>@MaterielLibelles.Montant(Ligne("prix_vente"))</strong></p>
                 }
-                <form method="post" action="actions/materiel/catalogue/enregistrer" class="formulaire-contact">
+                @* Le type se choisit d'abord : la liste des modèles du référentiel (script 104) est celle de ce type ; elle se met à jour dès que le
+                   type change (js/ecrans.js, data-envoyer-au-changement) ; le bouton ne sert qu'à un navigateur sans script *@
+                <form method="get" action="materiel/catalogue" class="formulaire-contact formulaire-type-article">
+                    @if (Creation)
+                    {
+                        <input type="hidden" name="action" value="creer" />
+                    }
+                    else
+                    {
+                        <input type="hidden" name="article" value="@Article" />
+                    }
+                    <input type="hidden" name="page" value="@PageCourante" />
+                    @if (Texte is not null) { <input type="hidden" name="texte" value="@Texte" /> }
+                    @if (Type is not null) { <input type="hidden" name="type" value="@Type" /> }
+                    @if (FournisseurFiltre is { } ff) { <input type="hidden" name="fournisseur" value="@ff" /> }
+                    @if (Etat is not null) { <input type="hidden" name="etat" value="@Etat" /> }
+                    <div class="champ">
+                        <label for="type-article" class="requis">Type de matériel</label>
+                        <select id="type-article" name="type_article" data-envoyer-au-changement>
+                            @foreach (var (cle, libelle) in MaterielLibelles.Types)
+                            {
+                                <option value="@cle" selected="@(TypeArticle == cle)">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <noscript>
+                        <div class="actions">
+                            <button type="submit" class="btn btn-contour">Afficher ses modèles</button>
+                        </div>
+                    </noscript>
+                </form>
+                <form method="post" action="actions/materiel/catalogue/enregistrer" class="formulaire-contact formulaire-materiel">
                     <AntiforgeryToken />
                     <SoumissionParDefaut />
                     @if (!Creation)
                     {
                         <input type="hidden" name="article" value="@Article" />
                     }
-                    <div class="champ">
-                        <label for="type" class="requis">Type de matériel</label>
-                        <select id="type" name="type_materiel" required>
-                            @foreach (var (cle, libelle) in MaterielLibelles.Types)
-                            {
-                                <option value="@cle" selected="@Choix("type_materiel", cle, "ordinateur")">@libelle</option>
-                            }
-                        </select>
-                    </div>
+                    <input type="hidden" name="type_materiel" value="@TypeArticle" />
                     <div class="champ">
                         <label for="fournisseur" class="requis">Fournisseur</label>
                         <select id="fournisseur" name="fournisseur" required>
@@ -144,13 +167,38 @@
                             }
                         </select>
                     </div>
-                    <div class="champ">
-                        <label for="marque" class="requis">Marque</label>
-                        <input id="marque" name="marque" maxlength="60" autocomplete="off" required value="@Champ("marque")" />
+                    <div class="champ champ-large">
+                        <label for="modele-ref" class="requis">Marque et modèle (@MaterielLibelles.Libelle(MaterielLibelles.Types, TypeArticle))</label>
+                        <select id="modele-ref" name="modele_ref" required>
+                            <option value="" selected="@(ModeleChoisi is null)">— Choisir dans la liste —</option>
+                            @foreach (var marque in ModelesParMarque)
+                            {
+                                <optgroup label="@marque.Key">
+                                    @foreach (var (idm, nom) in marque)
+                                    {
+                                        <option value="@idm" selected="@(ModeleChoisi == idm)">@marque.Key @nom</option>
+                                    }
+                                </optgroup>
+                            }
+                            <option value="autre" selected="@(ModeleChoisi == "autre")">Autre : nouvelle marque ou nouveau modèle…</option>
+                        </select>
                     </div>
-                    <div class="champ">
-                        <label for="modele" class="requis">Modèle</label>
-                        <input id="modele" name="modele" maxlength="80" autocomplete="off" required value="@Champ("modele")" />
+                    <div class="bloc-autre-modele">
+                        <div class="champ">
+                            <label for="marque">Marque (connue ou nouvelle)</label>
+                            <input id="marque" name="marque" maxlength="60" autocomplete="off" list="marques-connues" value="@(Saisie.Formulaire == F ? Saisie.Texte(F, "marque") : null)" />
+                            <datalist id="marques-connues">
+                                @foreach (var m in Marques.Lignes)
+                                {
+                                    <option value="@Marques.Valeur(m, "marque")"></option>
+                                }
+                            </datalist>
+                        </div>
+                        <div class="champ">
+                            <label for="modele">Nouveau modèle</label>
+                            <input id="modele" name="modele" maxlength="80" autocomplete="off" value="@(Saisie.Formulaire == F ? Saisie.Texte(F, "modele") : null)" />
+                        </div>
+                        <p class="detail champ-large">Avec « Autre » : la marque et le modèle absents sont ajoutés au référentiel de ce type à l'enregistrement de l'article.</p>
                     </div>
                     <div class="champ">
                         <label for="prix-achat" class="requis">Prix d'achat (DA)</label>
@@ -203,6 +251,7 @@
     [SupplyParameterFromQuery(Name = "fournisseur")] private long? FournisseurFiltre { get; set; }
     [SupplyParameterFromQuery(Name = "etat")] private string? FiltreEtat { get; set; }
     [SupplyParameterFromQuery(Name = "action")] private string? Action { get; set; }
+    [SupplyParameterFromQuery(Name = "type_article")] private string? FiltreTypeArticle { get; set; }
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
     [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
@@ -210,6 +259,33 @@
     private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
     private TableEcran Table { get; set; } = TableEcran.Vide;
     private TableEcran Fournisseurs { get; set; } = TableEcran.Vide;
+    private TableEcran Modeles { get; set; } = TableEcran.Vide;
+    private TableEcran Marques { get; set; } = TableEcran.Vide;
+
+    /// <summary>Type de l'article dans la fiche : celui choisi par l'adresse, sinon la saisie refusée, sinon l'article, sinon « ordinateur ».</summary>
+    private string TypeArticle => MaterielLibelles.Parmi(MaterielLibelles.Types, FiltreTypeArticle)
+        ?? MaterielLibelles.Parmi(MaterielLibelles.Types, Saisie.Formulaire == F ? Saisie.Texte(F, "type_materiel") : null)
+        ?? MaterielLibelles.Parmi(MaterielLibelles.Types, Val("type_materiel")) ?? "ordinateur";
+
+    /// <summary>Modèles du référentiel du type, regroupés par marque (id, nom du modèle).</summary>
+    private IEnumerable<IGrouping<string, (string Id, string Nom)>> ModelesParMarque =>
+        Modeles.Lignes.Select(l => (Marque: Modeles.Valeur(l, "marque") as string ?? "", Id: Ch(Modeles.Valeur(l, "id")), Nom: Modeles.Valeur(l, "modele") as string ?? ""))
+            .GroupBy(x => x.Marque, x => (x.Id, x.Nom));
+
+    /// <summary>Modèle choisi : la saisie refusée, sinon celui de l'article (même marque et même modèle, sans casse), sinon aucun.</summary>
+    private string? ModeleChoisi
+    {
+        get
+        {
+            if (Saisie.Formulaire == F) return Saisie.Texte(F, "modele_ref");
+            if (Val("marque") is not { } ma || Val("modele") is not { } mo) return null;
+            var l = Modeles.Lignes.FirstOrDefault(x => string.Equals(Modeles.Valeur(x, "marque") as string, ma, StringComparison.OrdinalIgnoreCase)
+                                                   && string.Equals(Modeles.Valeur(x, "modele") as string, mo, StringComparison.OrdinalIgnoreCase));
+            return l is null ? null : Ch(Modeles.Valeur(l, "id"));
+        }
+    }
+
+    private static string Ch(object? valeur) => Convert.ToString(valeur, System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
     private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
     private bool Creation => Action == "creer";
@@ -237,7 +313,7 @@
     private bool Choix(string nom, string cle, string depart, string? colonne = null) =>
         Saisie.Formulaire == F ? Saisie.Choisi(F, nom, cle) : (Val(colonne ?? nom) ?? depart) == cle;
 
-    private string RetourFiche => $"/materiel/catalogue?page={PageCourante}{Suite}{(Creation ? "&action=creer" : $"&article={Article}")}";
+    private string RetourFiche => $"/materiel/catalogue?page={PageCourante}{Suite}{(Creation ? "&action=creer" : $"&article={Article}")}&type_article={TypeArticle}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -246,5 +322,10 @@
         var ct = Contexte.RequestAborted;
         Fournisseurs = await Depot.MaterielFournisseursChoixAsync(jeton, ct);
         Table = await Depot.MaterielArticlesAsync(jeton, Texte, Type, FournisseurFiltre, Etat, PageCourante, Taille, ct);
+        if (Creation || Choisi is not null)
+        {
+            Modeles = await Depot.MatRefModelesAsync(jeton, TypeArticle, ct);
+            Marques = await Depot.MatRefMarquesAsync(jeton, ct);
+        }
     }
 }

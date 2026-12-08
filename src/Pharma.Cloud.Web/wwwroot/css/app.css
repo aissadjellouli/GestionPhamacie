@@ -1100,8 +1100,16 @@ textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; 
 .comptes-contact > .colonne-compte { position: relative; }
 /* Commandes de matériel (script central 103) : cinq rubriques dans la fiche, qui passent à la ligne plutôt que de déborder */
 .comptes-contact .choix-action-compte.choix-multiple { flex-wrap: wrap; }
-/* Commandes de matériel (lot 2) : dans la fiche étroite, le code et son bouton prennent toute la largeur ; lignes du devis : montant à droite sur une ligne */
-.comptes-contact .formulaire-commande > .champ-code { grid-column: 1 / -1; }
+/* Service matériel (catalogue, fournisseurs, formules, commandes) : dans la fiche étroite, le code et son bouton prennent toute la largeur ; lignes du devis : montant à droite sur une ligne */
+.comptes-contact :is(.formulaire-commande, .formulaire-materiel) > .champ-code { grid-column: 1 / -1; }
 .fiche-infos.fiche-lignes { grid-template-columns: minmax(0, 1fr) auto; }
 .fiche-infos.fiche-lignes dd { white-space: nowrap; text-align: right; overflow-wrap: normal; }
 .fiche-infos.fiche-lignes dt .detail { display: block; }
+/* Catalogue du matériel (script 104) : type choisi d'abord ; marque et modèle libres seulement avec « Autre » (montrés partout si :has est inconnu) */
+.comptes-contact .formulaire-type-article { margin-bottom: 12px; }
+.comptes-contact .formulaire-contact > .bloc-autre-modele { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.comptes-contact .formulaire-contact > .bloc-autre-modele .champ input { width: 100%; }
+.comptes-contact .formulaire-contact > .bloc-autre-modele > .champ-large { grid-column: 1 / -1; margin: 0; }
+@supports selector(:has(*)) {
+    .comptes-contact .formulaire-contact:not(:has(#modele-ref option[value="autre"]:checked)) > .bloc-autre-modele { display: none; }
+}

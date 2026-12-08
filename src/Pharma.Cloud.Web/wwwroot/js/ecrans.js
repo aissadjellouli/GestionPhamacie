@@ -616,3 +616,11 @@
     if (bouton) { e.preventDefault(); window.print(); }
   });
 })();
+// Liste qui recharge l'écran dès qu'elle change (2026-12-08, Catalogue du matériel : le type de l'article met à jour la liste des marques et
+// modèles) : select[data-envoyer-au-changement] envoie son formulaire (GET) ; sans script, le bouton placé dans <noscript> le remplace.
+(function () {
+  document.addEventListener("change", function (e) {
+    const liste = e.target.closest ? e.target.closest("select[data-envoyer-au-changement]") : null;
+    if (liste && liste.form) liste.form.requestSubmit ? liste.form.requestSubmit() : liste.form.submit();
+  });
+})();
