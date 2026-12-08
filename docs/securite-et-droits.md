@@ -261,6 +261,22 @@ Plan : `docs/taches/2026-11-24-postes-autorises/plan.md` ; contrat : `contrat-ap
   Utilisateurs authentifiés, Invités, Anonyme, Utilisateurs du domaine) est refusé ; SYSTEM et Administrateurs ne se retirent jamais. `passer-api-compte-service.ps1` l'appelle avant
   le changement de compte et le retire avec `-Annuler`. **Non essayé sur une vraie clé de machine ni sur TPM.**
 
+## Droit sur les prix d'achat au central (2026-12-08, script central 107)
+
+- Le masquage est fait **par la base** : les fonctions d'origine (`cloud_materiel_brut_*`) ne sont accordées à personne ; celles des écrans
+  rendent `NULL` à la place du prix d'achat, de la marge et du total d'achat quand le compte n'a pas le droit (`cloud_materiel_voit_prix`,
+  interne : éditeur actif avec la case). Les écrans cachent en plus les colonnes et les champs.
+- Réglage : `cloud_ecran_prixachat_regler` (éditeur avec le droit, cible éditeur, code de confirmation, jamais le dernier) ; journalisé.
+
+## Interventions et compte technicien au central (2026-12-08, script central 106)
+
+- **Rôle `technicien`** : contrainte `ck_compte_distant_role` (éditeur, titulaire, technicien). Session vérifiée par `cloud_ecran_technicien` (42501 sinon) ; le technicien n'appelle que les trois fonctions `cloud_ecran_techinter_*` et **ne voit que les interventions qui lui sont affectées** (une autre : aucune ligne, ou « inconnu ») ; aucune fonction de l'éditeur ne lui répond (42501). Côté écrans : liste fermée (`/interventions`, `/actions/interventions/rapport`, écrans communs).
+- **Aucun prix** n'est rendu au technicien (ni catalogue, ni commande, ni parc).
+- Tables `materiel_intervention`, `materiel_intervention_suivi` : sécurité par ligne activée, **aucun droit direct** ; fonctions internes (`cloud_materiel_intervention_suivre`, `cloud_materiel_parc_libelle`, `cloud_materiel_rapport_refus`, `cloud_materiel_rapport_ecrire`, `cloud_ecran_technicien`) jamais accordées.
+- **Code de confirmation réservé à l'action pour toute écriture de l'éditeur** ; contrôles de forme avant le code. **Rapport du technicien sans code** (décision par défaut annoncée : sa session a déjà le second facteur), limité à ses interventions prises en charge.
+- `cloud_ecran_matinter_techniciens` rend le nom des comptes techniciens actifs (éditeur seulement) : exception ajoutée au test 031.
+- Journaux : consultation d'une fiche, chaque décision et chaque refus (compte, identifiant de l'intervention, officine) ; **jamais la description, le contact, le rapport ni le numéro de série**.
+
 ## Parc installé et garanties au central (2026-12-08, script central 105)
 
 - Table `materiel_parc` : sécurité par ligne activée, **aucun droit direct** ; le rôle des écrans n'appelle que les sept fonctions `cloud_ecran_matparc_*` (session de l'éditeur exigée, jamais PUBLIC). La fonction de calcul des fins de garantie n'est accordée à personne.

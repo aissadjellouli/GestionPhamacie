@@ -4364,3 +4364,42 @@ Trois compléments de Pilotage › Rapports, sur la période choisie à l'écran
 - **États** : en service, en panne, **retiré** (avec sa date, pas avant la pose ; **définitif**). Un matériel retiré ne se modifie plus.
 - **Code de confirmation** : exigé pour **toute** écriture ; les contrôles de forme passent avant le code. Journaux sans numéro de série.
 - Fichiers : `database/migration/cloud/105_materiel_parc_garanties.sql`, `src/Pharma.Cloud.Web/Composants/Pages/MaterielParc.razor`, `src/Pharma.Cloud.Web/Points/ActionsMaterielParc.cs`.
+## Service matériel : droit sur les prix d'achat (2026-12-08, lot 4, script central 107 ; « go 107 » du titulaire)
+
+- **Décision du titulaire** : « Oui, case par compte » : chaque compte éditeur a une case « voit les prix d'achat et marges » ; **les comptes
+  existants la gardent cochée**, et un compte créé l'a aussi (à décocher ensuite).
+- **Sans la case** : prix d'achat, marge (type et valeur) et total d'achat ne sont plus envoyés à l'écran (catalogue, formules, commandes et
+  leurs lignes) ; le **prix de vente reste visible**. L'ajout d'un article est refusé (il demande un prix d'achat) ; la modification d'un
+  article garde son prix d'achat et sa marge ; la marge d'une ligne de devis ne se change pas (« Sans changement » seulement).
+- **Qui change la case** : un éditeur qui a lui-même la case, à l'écran « Comptes » (rubrique « Prix d'achat » d'un compte éditeur), avec
+  un code de confirmation. **Jamais le dernier** compte éditeur actif qui l'a. Le technicien et le titulaire n'ont jamais les prix d'achat.
+- Journal : chaque réglage et chaque refus (compte, sens) ; jamais un prix.
+
+## Service matériel : interventions et compte technicien (2026-12-08, lot 4, script central 106 ; « go lot 4 » du titulaire)
+
+- **Compte technicien** : nouveau rôle des écrans du central, créé par l'éditeur à l'écran « Comptes » (comme un compte éditeur ou titulaire :
+  mot de passe provisoire, code de confirmation à chaque connexion). Le technicien ne voit **que les interventions que l'éditeur lui affecte**
+  (écran « Mes interventions ») et son journal : ni officines, ni parc, ni catalogue, ni **prix**, ni comptes. L'import CSV de comptes reste
+  limité aux rôles éditeur et titulaire. Déconnexion après inactivité : la durée réglée pour le titulaire.
+- **Affectation** (décision du titulaire : « affectées par l'éditeur ») : l'éditeur affecte chaque intervention à un compte technicien actif, ou
+  la prend en charge lui-même ; il peut changer de technicien tant qu'elle n'est pas finie.
+- **Intervention** : n° `I-AAAA-NNNN`, officine en service, matériel du parc de cette officine (facultatif, sauf remplacement), nature
+  (**panne**, **remplacement d'un ordinateur**, **réinstallation de nos logiciels**), description (3 à 500 caractères), contact sur place
+  facultatif (2 à 120 caractères). Statuts : ouverte → prise en charge → (chez le fournisseur → prise en charge) → terminée ; annulée avec motif
+  (3 à 300 caractères). Terminée et annulée sont définitives.
+- **Rapport** : constat et travail fait (3 à 500 caractères), pièce changée, durée (1 à 1 440 minutes), essais (même liste que la mise en
+  service), case « travail fini ». Rempli par le technicien affecté **sans code de confirmation** (sa session a déjà le second facteur), ou par
+  l'éditeur avec son code ; seulement quand l'intervention est prise en charge.
+- **Garantie** (décision du titulaire : « avertir sans bloquer ») : le renvoi au fournisseur reste **permis** quand sa garantie est finie ;
+  l'écran avertit avant, le message de réussite le rappelle, et la date de fin et la mention « hors garantie » sont gardées et notées à l'historique.
+- **Changement d'ordinateur** (décision du titulaire) : une intervention « remplacement d'un ordinateur » porte sur l'ancien ordinateur du parc ;
+  elle ne se termine que si **toutes** les étapes sont faites : rapport fini ; **nos logiciels installés sur le nouvel ordinateur** et
+  **retirés de l'ancien** (deux cases du rapport) ; **ancien ordinateur retiré au parc installé** ; **nouvel ordinateur ajouté au parc** de la
+  même officine et choisi dans l'intervention (un ordinateur, pas l'ancien). Chaque étape manquante a son propre message de refus.
+- **Fin** : par l'éditeur seulement (le technicien ne termine pas), avec code de confirmation.
+- **Historique** : chaque étape (ouverture, affectation, renvoi, retour, rapport, nouvel ordinateur, fin, annulation) est notée avec sa date et
+  son auteur ; la fiche du parc mène aux interventions de son matériel.
+- **Code de confirmation** pour toute écriture de l'éditeur ; contrôles de forme avant le code ; journaux sans texte saisi ni numéro de série.
+- Fichiers : `database/migration/cloud/106_materiel_interventions.sql`, `src/Pharma.Cloud.Web/Composants/Pages/MaterielInterventions.razor`,
+  `src/Pharma.Cloud.Web/Composants/Pages/InterventionsTechnicien.razor`, `src/Pharma.Cloud.Web/Points/ActionsMaterielInterventions.cs`.
+

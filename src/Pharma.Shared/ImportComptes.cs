@@ -208,7 +208,7 @@ public static class MessageIdentifiant
         {(remise ? "Le mot de passe de votre compte des écrans du serveur central a été remis à zéro par l'éditeur." : "Un compte vous a été ouvert sur les écrans du serveur central.")}
 
         Identifiant : {identifiant}
-        Rôle : {(role == "editeur" ? "éditeur (administrateur)" : "titulaire")}
+        Rôle : {role switch { "editeur" => "éditeur (administrateur)", "technicien" => "technicien (interventions sur le matériel)", _ => "titulaire" }}
         Adresse des écrans : {Adresse(adresseEcrans) ?? AdresseInconnue}
 
         {PhraseMotDePasse}. Il est à changer à la première connexion et n'est valable que quelques jours : passé ce délai, demandez à l'éditeur d'en régénérer un.

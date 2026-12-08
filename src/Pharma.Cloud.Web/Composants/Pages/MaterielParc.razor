@@ -293,6 +293,9 @@
                             <dd>@FinGarantie(Fv("fin_fournisseur"))</dd>
                             <dt>Commande d'origine</dt>
                             <dd>@(F("commande") ?? "Aucune (posé sans commande)")</dd>
+                            @* Script central 106 : historique des interventions de ce matériel *@
+                            <dt>Interventions</dt>
+                            <dd><a class="lien" href="@($"materiel/interventions?parc={Parc}")">Voir ses interventions</a></dd>
                         </dl>
                         break;
                 }

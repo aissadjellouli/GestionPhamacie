@@ -145,6 +145,8 @@ BEGIN
 END $$;
 
 -- ---- Retour (deux fois) puis aller (deux fois) ----
+\ir ../retour/107_materiel_droit_prix_achat_retour.sql
+\ir ../retour/106_materiel_interventions_retour.sql
 \ir ../retour/105_materiel_parc_garanties_retour.sql
 \ir ../retour/105_materiel_parc_garanties_retour.sql
 DO $$ BEGIN

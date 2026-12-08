@@ -25,13 +25,13 @@ Légende des états :
 
 | État | Nombre de fonctions |
 | --- | --- |
-| Fait | 333 |
+| Fait | 336 |
 | En cours | 1 |
 | En attente | 42 |
 | Bloqué | 10 |
 | Non proposé | 2 |
 | À vérifier | 0 |
-| **Total** | **388** |
+| **Total** | **391** |
 
 Recompté le 2026-12-01 à partir des lignes ci-dessous (375 lignes des tableaux « Fonction | État » : les compteurs précédents, 307 « Fait » sur 359, étaient en retard de plusieurs lignes ; dont la ligne du retour à la caisse et du message de reprise fermable, et celles du lot Chifa et de l'équivalent en stock (script 202) ; une ligne sans état lisible, hors total ; « Fait en local » compté dans « Fait » ; « Non proposé » compte aussi la ligne « Abandonné ») ; « En cours » : démonstration cloud (Docker absent du poste).
 
@@ -639,4 +639,7 @@ La liste des prochaines étapes est dans [feuille-de-route.md](feuille-de-route.
 | Central, **Catalogue du matériel › Ajouter un article** (script central 104) : type choisi d'abord, marque et modèle choisis dans la liste du référentiel de ce type (regroupée par marque, 144 modèles courants au départ), « Autre » pour une nouvelle marque ou un nouveau modèle ajoutés au référentiel à l'enregistrement ; article toujours relié à son modèle | Fait |
 | Central, écran **Parc installé** (`/materiel/parc`, éditeur seul, script central 105) : matériel posé par officine (emplacement en texte, modèle du référentiel, n° de série unique par modèle, date de pose), lignes des commandes livrées proposées, deux garanties (due au pharmacien, garant fournisseur par défaut ; reçue du fournisseur) comptées depuis la pose, alerte des 30 jours, mise en service (essais, technicien, accord du pharmacien), états en service / en panne / retiré | Fait |
 | Central, **design mis à jour** (2026-12-08) : menu latéral collé à gauche sur toute la hauteur, contenu en pleine largeur, fiches et formulaires en fenêtre flottante (plus de colonne à droite), choix multiples en cases à cocher (wilayas couvertes d'un fournisseur, compteur, « Toutes », « Aucune »), tableaux lisibles sans défilement en largeur | Fait |
-| Service matériel, lots 4 et 5 : pannes et interventions, compte du technicien et droit séparé sur les prix d'achat, demande depuis le poste | En attente (« go » par lot ; service-materiel-etude.md) |
+| Central, écran **Interventions** (`/materiel/interventions`, éditeur seul, script central 106) : panne, remplacement d'ordinateur, réinstallation ; ouverture sur une officine et un matériel du parc, affectation à un technicien, rapport, renvoi au fournisseur (garantie finie : avertissement sans blocage), fin contrôlée (remplacement : nos logiciels installés sur le nouveau et retirés de l'ancien, ancien retiré au parc, nouveau ajouté), annulation, historique ; lien depuis la fiche du parc | Fait | Central |
+| Central, **compte technicien** (script central 106) : rôle créé à l'écran Comptes, écran « Mes interventions » limité aux interventions affectées par l'éditeur, rapport sans code de confirmation, aucun prix ni autre écran | Fait | Central |
+| Central, **droit « voit les prix d'achat et marges »** par compte éditeur (script central 107) : rubrique « Prix d'achat » de l'écran Comptes, prix d'achat, marges et total d'achat masqués par la base sans le droit, prix de vente gardé, jamais le dernier éditeur avec le droit | Fait | Central |
+| Service matériel, lot 5 : demande depuis le poste | En attente (« go » par lot ; service-materiel-etude.md) |

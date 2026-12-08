@@ -35,7 +35,9 @@ DO $$ BEGIN
                                 'cloud_ecran_vitrine_officines', 'cloud_ecran_vitrine_motifs',
                                 -- Script 083 (Tracodex Qarib, lot C3) : exclusions pour l'ÉDITEUR seulement : nom de l'officine et motif saisi par l'éditeur (3 à 300
                                 -- caractères, une ligne, sans balise) ; aucun patient, employé ni compte
-                                'cloud_ecran_vitrine_exclusions')
+                                'cloud_ecran_vitrine_exclusions',
+                                -- Script 106 (service matériel, lot 4) : comptes techniciens actifs (id et nom), ÉDITEUR seulement, pour affecter une intervention
+                                'cloud_ecran_matinter_techniciens')
           AND p.proargmodes IS NOT NULL AND p.proargmodes[a.n] IN ('o', 't')
           AND a.nom IN ('donnees', 'contenu', 'attendu', 'trouve', 'cle_ligne', 'empreinte_code', 'code', 'empreinte', 'motif_revocation',
                         'motif', 'cible', 'auteur', 'fins_chaine', 'titulaire_id', 'montant_ttc', 'telephone', 'email', 'nom',
@@ -75,6 +77,11 @@ DO $$ BEGIN
             AND p.proname NOT LIKE 'cloud\_ecran\_matref\_%'
             -- Service matériel, parc installé et garanties (script 105) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_matparc\_%'
+            -- Service matériel, interventions et compte technicien (script 106) : comptées par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_matinter\_%' AND p.proname NOT LIKE 'cloud\_ecran\_techinter\_%'
+            AND p.proname <> 'cloud_ecran_technicien'
+            -- Droit sur les prix d'achat (script 107) : comptées par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_prixachat\_%'
             -- Listes filtrées (script 089) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_%\_filtre'
             -- Référentiel des wilayas (script 090) : compté par son propre test

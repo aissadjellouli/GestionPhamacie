@@ -27,9 +27,10 @@ public class MaterielEcransTests
     private static string Racine(params string[] chemin) => Path.Combine([Depot.Racine(), .. chemin]);
     private static string Source(params string[] chemin) => File.ReadAllText(Racine(["src", "Pharma.Cloud.Web", .. chemin]));
     private static string Script => File.ReadAllText(Racine("database", "migration", "cloud", "102_materiel_fournisseurs_catalogue.sql"));
-    // Pages du lot 1 seulement : les commandes (lot 2, script 103) ont leur propre test (MaterielCommandesEcransTests)
+    // Pages du lot 1 seulement : commandes (lot 2), parc (lot 3) et interventions (lot 4) ont leur propre test
     private static IEnumerable<string> Pages() => Directory.GetFiles(Racine("src", "Pharma.Cloud.Web", "Composants", "Pages"), "Materiel*.razor")
-        .Where(f => !Path.GetFileName(f).StartsWith("MaterielCommandes", StringComparison.Ordinal) && !Path.GetFileName(f).StartsWith("MaterielParc", StringComparison.Ordinal));
+        .Where(f => !Path.GetFileName(f).StartsWith("MaterielCommandes", StringComparison.Ordinal) && !Path.GetFileName(f).StartsWith("MaterielParc", StringComparison.Ordinal)
+                    && !Path.GetFileName(f).StartsWith("MaterielInterventions", StringComparison.Ordinal));
 
     // ------------------------------------------------------------------ accès : éditeur seulement
 

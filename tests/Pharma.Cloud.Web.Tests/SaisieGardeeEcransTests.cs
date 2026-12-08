@@ -500,7 +500,9 @@ public class SaisieGardeeEcransTests
 
     private static bool DuTitulaire(string chemin) =>
         chemin.StartsWith("/mes-officines", StringComparison.OrdinalIgnoreCase) || chemin.StartsWith("/actions/mes-officines", StringComparison.OrdinalIgnoreCase)
-        || chemin is "/rattacher" or "/reseaux" or "/actions/rattacher";
+        || chemin is "/rattacher" or "/reseaux" or "/actions/rattacher"
+        // Script central 106 : écran et rapport du technicien, refusés à l'éditeur
+        || chemin is "/interventions" or "/actions/interventions/rapport";
 
     [Fact]
     public void Toute_page_de_l_editeur_est_dans_la_liste_fermee_et_celles_du_titulaire_lui_sont_refusees()

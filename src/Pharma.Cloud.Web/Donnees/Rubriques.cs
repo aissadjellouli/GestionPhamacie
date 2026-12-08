@@ -119,7 +119,7 @@ public static class Rubriques
         string s when colonne == "type" && s == Pharma.Domain.Reglages.MessagePostes.TypeOrdre => "Message sur les postes",
         string s when colonne == "type" && s == Pharma.Domain.Reseau.MessageReseau.TypeOrdre => "Notification du réseau d'officines",
         string s when colonne == "statut" && StatutsOrdre.TryGetValue(s, out var so) => so,
-        string s when colonne == "role" => s switch { "editeur" => "Éditeur", "titulaire" => "Titulaire", _ => s },
+        string s when colonne == "role" => s switch { "editeur" => "Éditeur", "titulaire" => "Titulaire", "technicien" => "Technicien", _ => s },
         string s when colonne == "acteur" => s switch { "vous" => "Vous", "editeur" => "Éditeur (support)", "titulaire" => "Autre titulaire", "poste" => "Poste de l’officine", "console" => "Console du central", _ => s },
         _ => Convert.ToString(valeur, CultureInfo.GetCultureInfo("fr-FR")) ?? "—",
     };

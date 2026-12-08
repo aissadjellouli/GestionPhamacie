@@ -1,0 +1,78 @@
+@* Script central 106 : rapport d'une intervention, commun à l'éditeur (avec code de confirmation) et au technicien (sans code). Constat, travail
+   fait, pièce changée, durée, essais (liste fermée de la mise en service), travail fini ; pour un remplacement d'ordinateur, nos logiciels
+   installés sur le nouveau et retirés de l'ancien. La saisie refusée revient du serveur (SaisiesGardees). *@
+<form method="post" action="@Action" class="formulaire-contact formulaire-commande">
+    <AntiforgeryToken />
+    <SoumissionParDefaut />
+    <input type="hidden" name="intervention" value="@Intervention" />
+    @if (!AvecCode)
+    {
+        <input type="hidden" name="formulaire" value="@Formulaire" />
+        <input type="hidden" name="retour" value="@Retour" />
+    }
+    <div class="champ champ-large">
+        <label for="@($"{Prefixe}-constat")" class="requis">Constat</label>
+        <textarea id="@($"{Prefixe}-constat")" name="constat" class="zone-texte" rows="2" maxlength="500" required>@V("constat", Valeur("rapport_constat") as string)</textarea>
+    </div>
+    <div class="champ champ-large">
+        <label for="@($"{Prefixe}-travail")" class="requis">Travail fait</label>
+        <textarea id="@($"{Prefixe}-travail")" name="travail" class="zone-texte" rows="2" maxlength="500" required>@V("travail", Valeur("rapport_travail") as string)</textarea>
+    </div>
+    <div class="champ">
+        <label for="@($"{Prefixe}-piece")">Pièce changée</label>
+        <input id="@($"{Prefixe}-piece")" name="piece" maxlength="120" value="@V("piece", Valeur("rapport_piece") as string)" />
+    </div>
+    <div class="champ">
+        <label for="@($"{Prefixe}-duree")">Durée (minutes)</label>
+        <input id="@($"{Prefixe}-duree")" name="duree" inputmode="numeric" maxlength="4" value="@V("duree", Valeur("rapport_duree_minutes")?.ToString())" />
+    </div>
+    <fieldset class="champ-large cases-essais">
+        <legend>Essais faits</legend>
+        @foreach (var (cle, libelle) in MaterielLibelles.Essais)
+        {
+            <label class="case">
+                <input type="checkbox" name="essais" value="@cle" checked="@(Garde ? Saisie.Choisi(Formulaire, "essais", cle) : Valeur("rapport_essais") is string[] e && e.Contains(cle))" />
+                <span>@libelle</span>
+            </label>
+        }
+    </fieldset>
+    @if (Remplacement)
+    {
+        <label class="case champ-large">
+            <input type="checkbox" name="installes" value="oui" checked="@(Garde ? Saisie.Choisi(Formulaire, "installes", "oui") : Valeur("composants_installes") is true)" />
+            <span>Nos logiciels sont installés sur le nouvel ordinateur</span>
+        </label>
+        <label class="case champ-large">
+            <input type="checkbox" name="retires" value="oui" checked="@(Garde ? Saisie.Choisi(Formulaire, "retires", "oui") : Valeur("composants_retires") is true)" />
+            <span>Nos logiciels sont retirés de l'ancien ordinateur</span>
+        </label>
+    }
+    <label class="case champ-large">
+        <input type="checkbox" name="fini" value="oui" checked="@(Garde ? Saisie.Choisi(Formulaire, "fini", "oui") : Valeur("rapport_fini") is true)" />
+        <span>Travail fini</span>
+    </label>
+    @if (AvecCode)
+    {
+        <ChampCode Action="editeur" Id="@($"{Prefixe}-code")" Formulaire="@Formulaire" Retour="@Retour" Saisie="@Saisie" />
+    }
+    <div class="actions">
+        <button type="submit" class="btn btn-principal">Enregistrer le rapport</button>
+    </div>
+</form>
+
+@code {
+    /// <summary>Adresse de l'action (« actions/materiel/interventions/rapport » ou « actions/interventions/rapport »).</summary>
+    [Parameter, EditorRequired] public string Action { get; set; } = "";
+    [Parameter, EditorRequired] public long Intervention { get; set; }
+    [Parameter, EditorRequired] public string Formulaire { get; set; } = "";
+    [Parameter, EditorRequired] public string Retour { get; set; } = "";
+    /// <summary>Valeur d'une colonne de la fiche (rapport déjà rempli).</summary>
+    [Parameter, EditorRequired] public Func<string, object?> Valeur { get; set; } = _ => null;
+    [Parameter] public SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    [Parameter] public bool Remplacement { get; set; }
+    [Parameter] public bool AvecCode { get; set; }
+    [Parameter] public string Prefixe { get; set; } = "rapport";
+
+    private bool Garde => Saisie.Formulaire == Formulaire;
+    private string? V(string nom, string? defaut) => Garde ? Saisie.Texte(Formulaire, nom) : defaut;
+}

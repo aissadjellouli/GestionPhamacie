@@ -22,7 +22,7 @@ public static class Navigation
             [new EcranDomaine("Officines", "officines"), new EcranDomaine("Pharmacies de garde", "gardes"),
              new EcranDomaine("Fournisseurs de matériel", "materiel/fournisseurs"), new EcranDomaine("Catalogue du matériel", "materiel/catalogue"),
              new EcranDomaine("Formules de matériel", "materiel/formules"), new EcranDomaine("Commandes de matériel", "materiel/commandes"),
-             new EcranDomaine("Parc installé", "materiel/parc")], ["officines", "gardes", "materiel"]),
+             new EcranDomaine("Parc installé", "materiel/parc"), new EcranDomaine("Interventions", "materiel/interventions")], ["officines", "gardes", "materiel"]),
         new("comptes", "Comptes et codes", "comptes",
             [new EcranDomaine("Comptes", "comptes"), new EcranDomaine("Envoi des codes", "envoi-codes")], ["comptes", "envoi-codes"]),
         new("reseaux", "Réseaux", "recherche-reseaux",
@@ -46,6 +46,16 @@ public static class Navigation
         new("reglages", "Réglages communs", "mes-officines/reglages", [], ["mes-officines/reglages"]),
         new("journal", "Journal", "mon-journal", [], ["mon-journal"]),
     ];
+
+    /// <summary>Script central 106 : le technicien n'a que ses interventions et son journal.</summary>
+    public static readonly IReadOnlyList<Domaine> Technicien =
+    [
+        new("interventions", "Mes interventions", "interventions", [], ["interventions"]),
+        new("journal", "Journal", "mon-journal", [], ["mon-journal"]),
+    ];
+
+    /// <summary>Domaine du chemin pour le technicien ; null hors domaine.</summary>
+    public static Domaine? DomaineTechnicien(string? chemin) => Chercher(Technicien, Chemin(chemin) is { Length: 0 } ? "interventions" : Chemin(chemin));
 
     /// <summary>Domaine du chemin pour l'éditeur ; null hors domaine (mot de passe, connexion…). Le plus long début de chemin gagne.</summary>
     public static Domaine? DomaineEditeur(string? chemin) => Chercher(Editeur, Chemin(chemin) is { Length: 0 } ? "officines" : Chemin(chemin));

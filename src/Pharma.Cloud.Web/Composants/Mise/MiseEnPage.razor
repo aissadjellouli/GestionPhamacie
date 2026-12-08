@@ -11,14 +11,14 @@
             <img class="logo" src="img/logo.svg" alt="" aria-hidden="true" />
             <div class="marque-textes">
                 <span class="marque-nom">Tracodex Réseau</span>
-                <span class="marque-poste">Écrans du central@(Session is { Editeur: true } ? " · éditeur" : Session is { Titulaire: true } ? " · titulaire" : "")</span>
+                <span class="marque-poste">Écrans du central@(Session is { Editeur: true } ? " · éditeur" : Session is { Titulaire: true } ? " · titulaire" : Session is { Technicien: true } ? " · technicien" : "")</span>
             </div>
         </a>
         @* Refonte du central, lot 2 (2026-12-02) : cinq domaines pour chaque rôle (Donnees/Navigation.cs) ; l'éditeur en avait neuf,
            l'en-tête débordait à 1 280 px. Les écrans d'un domaine sont dans le menu latéral, sous le fil d'Ariane. *@
-        @if (Ouverte && (Session!.Editeur || Session.Titulaire))
+        @if (Ouverte && (Session!.Editeur || Session.Titulaire || Session.Technicien))
         {
-            <nav class="nav" aria-label="@(Session.Editeur ? "Navigation des écrans du central" : "Navigation des écrans du titulaire")">
+            <nav class="nav" aria-label="@(Session.Editeur ? "Navigation des écrans du central" : Session.Technicien ? "Navigation des écrans du technicien" : "Navigation des écrans du titulaire")">
                 @foreach (var d in Domaines)
                 {
                     <a href="@d.Adresse" class="@(d == DomaineCourant ? "active" : null)" aria-current="@(d == DomaineCourant ? "page" : null)">@d.Libelle</a>
@@ -138,14 +138,15 @@ else
     private SessionEcran? Session => Contexte?.Session();
     private bool Ouverte => Session is { Ouverte: true };
     private string Chemin => Contexte?.Request.Path.Value?.Trim('/') ?? "";
-    private string Accueil => Session is { Titulaire: true } ? "mes-officines" : "officines";
+    private string Accueil => Session is { Titulaire: true } ? "mes-officines" : Session is { Technicien: true } ? "interventions" : "officines";
     private string Retour => Contexte is null ? "/" + Accueil : Contexte.Request.Path + Contexte.Request.QueryString;
     private string? Theme => Contexte?.Request.Cookies[Jetons.CookieTheme] is "clair" or "sombre" ? Contexte.Request.Cookies[Jetons.CookieTheme] : null;
 
     private IReadOnlyList<Miette> Miettes { get; set; } = [];
 
-    private IReadOnlyList<Domaine> Domaines => Session is { Editeur: true } ? Navigation.Editeur : Navigation.Titulaire;
-    private Domaine? DomaineCourant => Session is { Editeur: true } ? Navigation.DomaineEditeur(Chemin) : Navigation.DomaineTitulaire(Chemin);
+    private IReadOnlyList<Domaine> Domaines => Session is { Editeur: true } ? Navigation.Editeur : Session is { Technicien: true } ? Navigation.Technicien : Navigation.Titulaire;
+    private Domaine? DomaineCourant => Session is { Editeur: true } ? Navigation.DomaineEditeur(Chemin)
+        : Session is { Technicien: true } ? Navigation.DomaineTechnicien(Chemin) : Navigation.DomaineTitulaire(Chemin);
 
     protected override async Task OnInitializedAsync()
     {

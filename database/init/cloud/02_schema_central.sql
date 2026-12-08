@@ -1,14 +1,14 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DE LA BASE CENTRALE (installation neuve)
 --
--- Équivaut aux scripts database/migration/cloud/001 à 105 appliqués dans l'ordre (vérifié par le test
+-- Équivaut aux scripts database/migration/cloud/001 à 107 appliqués dans l'ordre (vérifié par le test
 -- InitCentralEquivalentScriptsTests : même structure, mêmes droits, mêmes données de référence). Pour une base centrale déjà
 -- installée, rejouer les scripts database/migration/cloud numérotés à partir du premier non passé, jamais ce fichier.
 --
 -- Base vide uniquement. S'arrête sans rien faire si la base contient déjà le schéma central.
 -- Ordre (00_creer_base_centrale.ps1) : 01_roles_central.sql, 02_schema_central.sql, 03_complements_central.sql, avec le compte propriétaire.
 --
--- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à 105,
+-- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à 107,
 -- partitions mensuelles de lot_recu et journalières de reseau_consultation_detail, clés vitrine_cle_id_public et patient_cle_code exclues) ; à régénérer à chaque nouveau script central. Ne pas modifier à la main.
 -- =====================================================================
 
@@ -1437,7 +1437,7 @@ BEGIN
     r := CASE WHEN v_ident !~ '^[a-z0-9][a-z0-9._-]{2,59}$' THEN 'identifiant'
               WHEN EXISTS (SELECT 1 FROM compte_distant x WHERE x.identifiant = v_ident) THEN 'existe'
               WHEN length(v_nom) NOT BETWEEN 1 AND 120 THEN 'nom'
-              WHEN p_role IS NULL OR p_role NOT IN ('editeur', 'titulaire') THEN 'role'
+              WHEN p_role IS NULL OR p_role NOT IN ('editeur', 'titulaire', 'technicien') THEN 'role'
               WHEN v_tel IS NULL AND v_email IS NULL THEN 'contact'
               WHEN v_email IS NOT NULL AND (length(v_email) > 254 OR v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$') THEN 'email'
               WHEN v_tel IS NOT NULL AND v_tel !~ '^\+?[0-9]{8,15}$' THEN 'telephone' END;
@@ -1455,7 +1455,6 @@ BEGIN
         VALUES (v_ident, v_nom, p_role, p_empreinte_mdp, v_tel, v_email, 'écran : éditeur n° ' || left(v.compte_id::text, 8))
         RETURNING id INTO v_id;
     EXCEPTION WHEN unique_violation THEN
-        -- Créé entre le contrôle et l'insertion (deux éditeurs en même temps) : le code est consommé, rien n'est créé
         RETURN QUERY SELECT 'existe'::text, NULL::uuid; RETURN;
     END;
     PERFORM cloud_ecran_journaliser(v_id, NULL, NULL, 'compte_cree', 'ok', 'editeur:' || p_role);
@@ -1469,7 +1468,7 @@ END $_$;
 -- Name: FUNCTION cloud_ecran_compte_creer(p_empreinte_jeton text, p_empreinte_code text, p_identifiant text, p_nom text, p_role text, p_telephone text, p_email text, p_empreinte_mdp text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.cloud_ecran_compte_creer(p_empreinte_jeton text, p_empreinte_code text, p_identifiant text, p_nom text, p_role text, p_telephone text, p_email text, p_empreinte_mdp text) IS 'Compte distant (éditeur ou titulaire) créé par l''éditeur depuis l''écran « Comptes » (mot de passe provisoire, code de confirmation), script 039.';
+COMMENT ON FUNCTION public.cloud_ecran_compte_creer(p_empreinte_jeton text, p_empreinte_code text, p_identifiant text, p_nom text, p_role text, p_telephone text, p_email text, p_empreinte_mdp text) IS 'Compte distant (éditeur, titulaire ou technicien) créé par l''éditeur depuis l''écran « Comptes » (mot de passe provisoire, code de confirmation), scripts 039 et 106.';
 
 
 --
@@ -1597,7 +1596,7 @@ CREATE FUNCTION public.cloud_ecran_comptes_liste_filtre(p_empreinte_jeton text, 
 #variable_conflict use_column
 DECLARE v record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := least(greatest(coalesce(p_page, 1), 1), 10000);
         v_motif text := cloud_ecran_motif_contient(p_texte);
-        v_role text := CASE WHEN p_role IN ('titulaire', 'editeur') THEN p_role END;
+        v_role text := CASE WHEN p_role IN ('titulaire', 'editeur', 'technicien') THEN p_role END;
         v_etat text := CASE WHEN p_etat IN ('actif', 'inactif', 'provisoire', 'provisoire_expire') THEN p_etat END;
 BEGIN
     SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
@@ -3217,19 +3216,12 @@ CREATE FUNCTION public.cloud_ecran_matcommande_fiche(p_empreinte_jeton text, p_c
     SET search_path TO 'public', 'pg_temp'
     AS $$
 #variable_conflict use_column
-DECLARE v record;
+DECLARE v record; v_voit boolean;
 BEGIN
     SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
-    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_commande_fiche', 'ok', 'commande:' || coalesce(p_commande, 0));
-    RETURN QUERY
-        SELECT c.id, c.numero, o.libelle, c.mode_vente, c.valide_jusqu_au, c.etape, c.envoye_le, c.accepte_le, c.paye_le, c.reglement_mode,
-               c.commande_le, c.livre_le, c.installe_le, c.monteur, c.installation_prevue_le, c.annule_le, c.annule_motif,
-               (SELECT count(*) FROM materiel_commande_ligne l WHERE l.commande_id = c.id),
-               (SELECT coalesce(sum(l.quantite * l.prix_achat), 0) FROM materiel_commande_ligne l WHERE l.commande_id = c.id),
-               (SELECT coalesce(sum(l.quantite * cloud_materiel_prix_vente(l.prix_achat, l.marge_type, l.marge_valeur)), 0)
-                FROM materiel_commande_ligne l WHERE l.commande_id = c.id),
-               c.cree_le
-        FROM materiel_commande c JOIN officine o ON o.id = c.officine_id WHERE c.id = p_commande;
+    v_voit := cloud_materiel_voit_prix(v.compte_id);
+    RETURN QUERY SELECT b.id, b.numero, b.officine, b.mode_vente, b.valide_jusqu_au, b.etape, b.envoye_le, b.accepte_le, b.paye_le, b.reglement_mode, b.commande_le, b.livre_le, b.installe_le, b.monteur, b.installation_prevue_le, b.annule_le, b.annule_motif, b.nb_lignes, CASE WHEN v_voit THEN b.total_achat END, b.total_vente, b.cree_le
+        FROM cloud_materiel_brut_commande_fiche(p_empreinte_jeton, p_commande) b;
 END $$;
 
 
@@ -3311,51 +3303,16 @@ CREATE FUNCTION public.cloud_ecran_matcommande_ligne(p_empreinte_jeton text, p_c
     SET search_path TO 'public', 'pg_temp'
     AS $$
 #variable_conflict use_variable
-DECLARE v record; r text; c record; a record; v_existe boolean;
+DECLARE v record;
 BEGIN
     SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
-    SELECT m.id, m.etape, m.officine_id INTO c FROM materiel_commande m WHERE m.id = p_commande FOR UPDATE;
-    SELECT x.id, x.actif, x.fournisseur_id, x.type_materiel, x.marque, x.modele, x.prix_achat, x.marge_type, x.marge_valeur, x.garantie_mois
-    INTO a FROM materiel_article x WHERE x.id = p_article;
-    v_existe := EXISTS (SELECT 1 FROM materiel_commande_ligne l WHERE l.commande_id = p_commande AND l.article_id = p_article);
-    r := CASE WHEN c.id IS NULL THEN 'inconnu'
-              WHEN c.etape NOT IN ('brouillon', 'envoye') THEN 'fige'
-              WHEN a.id IS NULL OR (NOT v_existe AND NOT a.actif) THEN 'article'
-              WHEN p_quantite IS NULL OR p_quantite NOT BETWEEN 0 AND 99 THEN 'quantite'
-              WHEN p_quantite = 0 AND NOT v_existe THEN 'absent'
-              WHEN (p_marge_type IS NULL) <> (p_marge_valeur IS NULL) THEN 'marge'
-              WHEN p_marge_type IS NOT NULL AND (p_marge_type NOT IN ('montant', 'pourcentage') OR p_marge_valeur < 0 OR p_marge_valeur > 9999999999.99
-                   OR (p_marge_type = 'pourcentage' AND p_marge_valeur > 1000)) THEN 'marge' END;
-    IF r IS NULL THEN
-        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
+    IF (p_marge_type IS NOT NULL OR p_marge_valeur IS NOT NULL) AND NOT cloud_materiel_voit_prix(v.compte_id) THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_commande', 'refus', 'ligne:prix_droit');
+        RETURN QUERY SELECT 'prix_droit'::text; RETURN;
     END IF;
-    IF r IS NOT NULL THEN
-        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_commande', 'refus', 'ligne:' || r);
-        RETURN QUERY SELECT r; RETURN;
-    END IF;
-    IF p_quantite = 0 THEN
-        DELETE FROM materiel_commande_ligne l WHERE l.commande_id = p_commande AND l.article_id = p_article;
-    ELSIF v_existe THEN
-        UPDATE materiel_commande_ligne l SET quantite = p_quantite, marge_type = coalesce(p_marge_type, l.marge_type),
-            marge_valeur = coalesce(p_marge_valeur, l.marge_valeur)
-        WHERE l.commande_id = p_commande AND l.article_id = p_article;
-    ELSE
-        INSERT INTO materiel_commande_ligne (commande_id, article_id, fournisseur_id, designation, quantite, prix_achat, marge_type, marge_valeur, garantie_mois)
-        VALUES (p_commande, p_article, a.fournisseur_id, left(a.marque || ' ' || a.modele, 200), p_quantite, a.prix_achat,
-                coalesce(p_marge_type, a.marge_type), coalesce(p_marge_valeur, a.marge_valeur), a.garantie_mois);
-    END IF;
-    UPDATE materiel_commande m SET modifie_le = now(), modifie_par = v.compte_id WHERE m.id = p_commande;
-    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, c.officine_id, 'materiel_commande', 'ok',
-        CASE WHEN p_quantite = 0 THEN 'ligne-retiree:' ELSE 'ligne:' END || p_commande || '.' || p_article);
-    RETURN QUERY SELECT 'ok'::text;
+    RETURN QUERY SELECT * FROM cloud_materiel_brut_commande_ligne(p_empreinte_jeton, p_commande, p_article, p_quantite, p_marge_type, p_marge_valeur,
+        p_empreinte_code);
 END $$;
-
-
---
--- Name: FUNCTION cloud_ecran_matcommande_ligne(p_empreinte_jeton text, p_commande bigint, p_article bigint, p_quantite integer, p_marge_type text, p_marge_valeur numeric, p_empreinte_code text); Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON FUNCTION public.cloud_ecran_matcommande_ligne(p_empreinte_jeton text, p_commande bigint, p_article bigint, p_quantite integer, p_marge_type text, p_marge_valeur numeric, p_empreinte_code text) IS 'Service matériel (script 103) : ligne d''un devis pas encore accepté (prix copiés du catalogue à l''ajout, marge ajustable, quantité 0 = retirer) ; éditeur, code de confirmation.';
 
 
 --
@@ -3367,15 +3324,12 @@ CREATE FUNCTION public.cloud_ecran_matcommande_lignes(p_empreinte_jeton text, p_
     SET search_path TO 'public', 'pg_temp'
     AS $$
 #variable_conflict use_column
-DECLARE v record;
+DECLARE v record; v_voit boolean;
 BEGIN
     SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
-    RETURN QUERY
-        SELECT l.article_id, l.designation, f.raison_sociale, l.quantite, l.prix_achat, l.marge_type, l.marge_valeur,
-               cloud_materiel_prix_vente(l.prix_achat, l.marge_type, l.marge_valeur),
-               l.quantite * cloud_materiel_prix_vente(l.prix_achat, l.marge_type, l.marge_valeur), l.garantie_mois
-        FROM materiel_commande_ligne l JOIN materiel_fournisseur f ON f.id = l.fournisseur_id
-        WHERE l.commande_id = p_commande ORDER BY l.id;
+    v_voit := cloud_materiel_voit_prix(v.compte_id);
+    RETURN QUERY SELECT b.article_id, b.designation, b.fournisseur, b.quantite, CASE WHEN v_voit THEN b.prix_achat END, CASE WHEN v_voit THEN b.marge_type END, CASE WHEN v_voit THEN b.marge_valeur END, b.prix_vente, b.total_vente, b.garantie_mois
+        FROM cloud_materiel_brut_commande_lignes(p_empreinte_jeton, p_commande) b;
 END $$;
 
 
@@ -3388,24 +3342,12 @@ CREATE FUNCTION public.cloud_ecran_matcommande_liste(p_empreinte_jeton text, p_t
     SET search_path TO 'public', 'pg_temp'
     AS $$
 #variable_conflict use_column
-DECLARE v record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := least(greatest(coalesce(p_page, 1), 1), 10000);
-        v_motif text := cloud_ecran_motif_contient(p_texte);
-        v_etape text := CASE WHEN p_etape IN ('brouillon', 'envoye', 'accepte', 'paye', 'commande', 'livre', 'installe', 'annule') THEN p_etape END;
-        v_mode text := CASE WHEN p_mode IN ('revente', 'mise_en_relation') THEN p_mode END;
+DECLARE v record; v_voit boolean;
 BEGIN
     SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
-    RETURN QUERY
-        SELECT count(*) OVER (), c.id, c.numero, o.libelle, c.mode_vente, c.etape, c.valide_jusqu_au,
-               (SELECT count(*) FROM materiel_commande_ligne l WHERE l.commande_id = c.id),
-               (SELECT coalesce(sum(l.quantite * l.prix_achat), 0) FROM materiel_commande_ligne l WHERE l.commande_id = c.id),
-               (SELECT coalesce(sum(l.quantite * cloud_materiel_prix_vente(l.prix_achat, l.marge_type, l.marge_valeur)), 0)
-                FROM materiel_commande_ligne l WHERE l.commande_id = c.id),
-               c.cree_le
-        FROM materiel_commande c JOIN officine o ON o.id = c.officine_id
-        WHERE (v_motif IS NULL OR c.numero ILIKE v_motif ESCAPE '\' OR o.libelle ILIKE v_motif ESCAPE '\')
-          AND (v_etape IS NULL OR c.etape = v_etape)
-          AND (v_mode IS NULL OR c.mode_vente = v_mode)
-        ORDER BY c.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+    v_voit := cloud_materiel_voit_prix(v.compte_id);
+    RETURN QUERY SELECT b.total, b.id, b.numero, b.officine, b.mode_vente, b.etape, b.valide_jusqu_au, b.nb_lignes, CASE WHEN v_voit THEN b.total_achat END, b.total_vente, b.cree_le
+        FROM cloud_materiel_brut_commandes(p_empreinte_jeton, p_texte, p_etape, p_mode, p_page, p_taille) b;
 END $$;
 
 
@@ -3505,77 +3447,22 @@ CREATE FUNCTION public.cloud_ecran_materiel_article_enregistrer(p_empreinte_jeto
     SET search_path TO 'public', 'pg_temp'
     AS $$
 #variable_conflict use_variable
-DECLARE v record; r text; v_id bigint := p_article; v_marque text := cloud_materiel_texte(p_marque); v_modele text := cloud_materiel_texte(p_modele);
-        v_ancien materiel_article; v_marque_id bigint; v_modele_id bigint; v_nom text;
+DECLARE v record; a record;
 BEGIN
     SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
-    PERFORM pg_advisory_xact_lock(hashtextextended('materiel_article', 0));
-    SELECT * INTO v_ancien FROM materiel_article a WHERE a.id = p_article;
-    r := CASE WHEN p_article IS NOT NULL AND v_ancien.id IS NULL THEN 'inconnu'
-              WHEN p_type IS NULL OR p_type NOT IN ('ordinateur', 'imprimante_ticket', 'imprimante_etiquettes', 'scanner_douchette', 'tiroir_caisse',
-                                                    'afficheur_client', 'onduleur', 'monnayeur', 'lecteur_carte') THEN 'type'
-              WHEN v_marque IS NULL OR length(v_marque) > 60 OR v_marque ~ '[<>[:cntrl:]]' THEN 'marque'
-              WHEN v_modele IS NULL OR length(v_modele) > 80 OR v_modele ~ '[<>[:cntrl:]]' THEN 'modele'
-              WHEN p_fournisseur IS NULL OR NOT EXISTS (SELECT 1 FROM materiel_fournisseur f WHERE f.id = p_fournisseur) THEN 'fournisseur'
-              WHEN p_fournisseur IS DISTINCT FROM v_ancien.fournisseur_id
-                   AND EXISTS (SELECT 1 FROM materiel_fournisseur f WHERE f.id = p_fournisseur AND f.statut = 'arrete') THEN 'fournisseur'
-              WHEN p_prix_achat IS NULL OR p_prix_achat < 0 OR p_prix_achat > 9999999999.99 OR p_prix_achat <> round(p_prix_achat, 2) THEN 'prix'
-              WHEN p_marge_type IS NULL OR p_marge_type NOT IN ('montant', 'pourcentage') OR p_marge_valeur IS NULL OR p_marge_valeur < 0
-                   OR p_marge_valeur > 9999999999.99 OR p_marge_valeur <> round(p_marge_valeur, 2)
-                   OR (p_marge_type = 'pourcentage' AND p_marge_valeur > 1000) THEN 'marge'
-              WHEN p_garantie_mois IS NULL OR p_garantie_mois NOT BETWEEN 0 AND 120 THEN 'garantie'
-              WHEN p_essaye_le IS NOT NULL AND p_essaye_le > (now() AT TIME ZONE 'Africa/Algiers')::date THEN 'essai'
-              WHEN EXISTS (SELECT 1 FROM materiel_article a WHERE a.fournisseur_id = p_fournisseur AND a.type_materiel = p_type
-                           AND lower(a.marque) = lower(v_marque) AND lower(a.modele) = lower(v_modele) AND a.id IS DISTINCT FROM p_article) THEN 'existe' END;
-    IF r IS NULL THEN
-        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
-    END IF;
-    IF r IS NOT NULL THEN
-        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_article', 'refus', 'enregistrer:' || r);
-        RETURN QUERY SELECT r, NULL::bigint; RETURN;
-    END IF;
-    -- Référentiel : marque, puis modèle du type ; ajoutés s'ils manquent (le verrou ci-dessus sérialise les écritures du catalogue)
-    SELECT m.id, m.nom INTO v_marque_id, v_nom FROM materiel_marque m WHERE lower(m.nom) = lower(v_marque) ORDER BY m.id LIMIT 1;
-    IF v_marque_id IS NOT NULL THEN
-        v_marque := v_nom;
-    ELSE
-        INSERT INTO materiel_marque (nom, origine, cree_par) VALUES (v_marque, 'editeur', v.compte_id) RETURNING materiel_marque.id INTO v_marque_id;
-        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_marque', 'ok', 'cree:' || v_marque_id);
-    END IF;
-    SELECT x.id, x.nom INTO v_modele_id, v_nom FROM materiel_modele x
-    WHERE x.marque_id = v_marque_id AND x.type_materiel = p_type AND lower(x.nom) = lower(v_modele) ORDER BY x.id LIMIT 1;
-    IF v_modele_id IS NOT NULL THEN
-        v_modele := v_nom;
-    ELSE
-        INSERT INTO materiel_modele (marque_id, type_materiel, nom, origine, cree_par) VALUES (v_marque_id, p_type, v_modele, 'editeur', v.compte_id)
-        RETURNING materiel_modele.id INTO v_modele_id;
-        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_modele', 'ok', 'cree:' || v_modele_id);
+    IF cloud_materiel_voit_prix(v.compte_id) THEN
+        RETURN QUERY SELECT * FROM cloud_materiel_brut_article_enregistrer(p_empreinte_jeton, p_article, p_type, p_marque, p_modele, p_fournisseur, p_prix_achat,
+            p_marge_type, p_marge_valeur, p_garantie_mois, p_essaye_le, p_actif, p_empreinte_code);
+        RETURN;
     END IF;
     IF p_article IS NULL THEN
-        INSERT INTO materiel_article (type_materiel, marque, modele, modele_id, fournisseur_id, prix_achat, marge_type, marge_valeur, garantie_mois, essaye_le, actif, cree_par)
-        VALUES (p_type, v_marque, v_modele, v_modele_id, p_fournisseur, p_prix_achat, p_marge_type, p_marge_valeur, p_garantie_mois, p_essaye_le, coalesce(p_actif, true), v.compte_id)
-        RETURNING materiel_article.id INTO v_id;
-    ELSE
-        UPDATE materiel_article a SET type_materiel = p_type, marque = v_marque, modele = v_modele, modele_id = v_modele_id, fournisseur_id = p_fournisseur,
-            prix_achat = p_prix_achat, marge_type = p_marge_type, marge_valeur = p_marge_valeur, garantie_mois = p_garantie_mois, essaye_le = p_essaye_le,
-            actif = coalesce(p_actif, true), modifie_le = now(), modifie_par = v.compte_id
-        WHERE a.id = p_article;
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_catalogue', 'refus', 'article:prix_droit');
+        RETURN QUERY SELECT 'prix_droit'::text, NULL::bigint; RETURN;
     END IF;
-    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_article', 'ok', CASE WHEN p_article IS NULL THEN 'cree:' ELSE 'modifie:' END || v_id);
-    -- Journal de sécurité : jamais un prix ni une marge, seulement le fait qu'ils ont changé
-    PERFORM cloud_journaliser(NULL, NULL, CASE WHEN p_article IS NULL THEN 'materiel_article_cree' ELSE 'materiel_article_modifie' END,
-        format('article du catalogue de matériel n° %s (%s)%s', v_id, p_type,
-               CASE WHEN p_article IS NOT NULL AND (v_ancien.prix_achat, v_ancien.marge_type, v_ancien.marge_valeur) IS DISTINCT FROM (p_prix_achat, p_marge_type, p_marge_valeur)
-                    THEN ' : prix d''achat ou marge modifié' ELSE '' END));
-    RETURN QUERY SELECT 'ok'::text, v_id;
+    SELECT x.prix_achat, x.marge_type, x.marge_valeur INTO a FROM materiel_article x WHERE x.id = p_article;
+    RETURN QUERY SELECT * FROM cloud_materiel_brut_article_enregistrer(p_empreinte_jeton, p_article, p_type, p_marque, p_modele, p_fournisseur, a.prix_achat,
+        a.marge_type, a.marge_valeur, p_garantie_mois, p_essaye_le, p_actif, p_empreinte_code);
 END $$;
-
-
---
--- Name: FUNCTION cloud_ecran_materiel_article_enregistrer(p_empreinte_jeton text, p_article bigint, p_type text, p_marque text, p_modele text, p_fournisseur bigint, p_prix_achat numeric, p_marge_type text, p_marge_valeur numeric, p_garantie_mois integer, p_essaye_le date, p_actif boolean, p_empreinte_code text); Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON FUNCTION public.cloud_ecran_materiel_article_enregistrer(p_empreinte_jeton text, p_article bigint, p_type text, p_marque text, p_modele text, p_fournisseur bigint, p_prix_achat numeric, p_marge_type text, p_marge_valeur numeric, p_garantie_mois integer, p_essaye_le date, p_actif boolean, p_empreinte_code text) IS 'Service matériel (scripts 102 et 104) : création ou modification d''un article du catalogue relié au référentiel des marques et modèles (ajoutés s''ils manquent) ; éditeur, contrôles avant le code de confirmation, journalisée sans prix ni marge.';
 
 
 --
@@ -3587,22 +3474,12 @@ CREATE FUNCTION public.cloud_ecran_materiel_articles(p_empreinte_jeton text, p_t
     SET search_path TO 'public', 'pg_temp'
     AS $$
 #variable_conflict use_column
-DECLARE v record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := least(greatest(coalesce(p_page, 1), 1), 10000);
-        v_motif text := cloud_ecran_motif_contient(p_texte);
-        v_etat text := CASE WHEN p_etat IN ('actif', 'inactif', 'essaye', 'non_essaye') THEN p_etat END;
+DECLARE v record; v_voit boolean;
 BEGIN
     SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
-    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_catalogue', 'ok', NULL);
-    RETURN QUERY
-        SELECT count(*) OVER (), a.id, a.type_materiel, a.marque, a.modele, a.fournisseur_id, f.raison_sociale, a.prix_achat, a.marge_type, a.marge_valeur,
-               cloud_materiel_prix_vente(a.prix_achat, a.marge_type, a.marge_valeur), a.garantie_mois, a.essaye_le, a.actif
-        FROM materiel_article a JOIN materiel_fournisseur f ON f.id = a.fournisseur_id
-        WHERE (v_motif IS NULL OR a.marque ILIKE v_motif ESCAPE '\' OR a.modele ILIKE v_motif ESCAPE '\')
-          AND (p_type IS NULL OR p_type = '' OR a.type_materiel = p_type)
-          AND (p_fournisseur IS NULL OR a.fournisseur_id = p_fournisseur)
-          AND (v_etat IS NULL OR (v_etat = 'actif' AND a.actif) OR (v_etat = 'inactif' AND NOT a.actif)
-               OR (v_etat = 'essaye' AND a.essaye_le IS NOT NULL) OR (v_etat = 'non_essaye' AND a.essaye_le IS NULL))
-        ORDER BY a.type_materiel, lower(a.marque), lower(a.modele), a.id OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+    v_voit := cloud_materiel_voit_prix(v.compte_id);
+    RETURN QUERY SELECT b.total, b.id, b.type_materiel, b.marque, b.modele, b.fournisseur_id, b.fournisseur, CASE WHEN v_voit THEN b.prix_achat END, CASE WHEN v_voit THEN b.marge_type END, CASE WHEN v_voit THEN b.marge_valeur END, b.prix_vente, b.garantie_mois, b.essaye_le, b.actif
+        FROM cloud_materiel_brut_articles(p_empreinte_jeton, p_texte, p_type, p_fournisseur, p_etat, p_page, p_taille) b;
 END $$;
 
 
@@ -3736,19 +3613,12 @@ CREATE FUNCTION public.cloud_ecran_materiel_formules(p_empreinte_jeton text, p_t
     SET search_path TO 'public', 'pg_temp'
     AS $$
 #variable_conflict use_column
-DECLARE v record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := least(greatest(coalesce(p_page, 1), 1), 10000);
-        v_type text := CASE WHEN p_type IN ('poste_caisse', 'poste_gestion', 'serveur') THEN p_type END;
+DECLARE v record; v_voit boolean;
 BEGIN
     SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
-    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_formules', 'ok', NULL);
-    RETURN QUERY
-        SELECT count(*) OVER (), m.id, m.type_formule, m.libelle, m.active, coalesce(s.nb, 0), coalesce(s.achat, 0), coalesce(s.vente, 0)
-        FROM materiel_formule m
-        LEFT JOIN LATERAL (SELECT sum(l.quantite)::bigint AS nb, sum(l.quantite * a.prix_achat) AS achat,
-                                  sum(l.quantite * cloud_materiel_prix_vente(a.prix_achat, a.marge_type, a.marge_valeur)) AS vente
-                           FROM materiel_formule_ligne l JOIN materiel_article a ON a.id = l.article_id WHERE l.formule_id = m.id) s ON true
-        WHERE v_type IS NULL OR m.type_formule = v_type
-        ORDER BY m.type_formule, lower(m.libelle), m.id OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+    v_voit := cloud_materiel_voit_prix(v.compte_id);
+    RETURN QUERY SELECT b.total, b.id, b.type_formule, b.libelle, b.active, b.nb_articles, CASE WHEN v_voit THEN b.prix_achat_total END, b.prix_vente_total
+        FROM cloud_materiel_brut_formules(p_empreinte_jeton, p_type, p_page, p_taille) b;
 END $$;
 
 
@@ -3919,6 +3789,391 @@ DECLARE v record;
 BEGIN
     SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
     RETURN QUERY SELECT f.id, f.raison_sociale, f.statut FROM materiel_fournisseur f ORDER BY lower(f.raison_sociale), f.id LIMIT 500;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_affecter(text, bigint, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_affecter(p_empreinte_jeton text, p_intervention bigint, p_technicien uuid, p_empreinte_code text) RETURNS TABLE(statut text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_variable
+DECLARE v record; r text; x record; v_nom text;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    SELECT i.id, i.statut, i.officine_id INTO x FROM materiel_intervention i WHERE i.id = p_intervention FOR UPDATE;
+    IF p_technicien IS NOT NULL THEN SELECT c.nom INTO v_nom FROM compte_distant c WHERE c.id = p_technicien AND c.role = 'technicien' AND c.actif; END IF;
+    r := CASE WHEN x.id IS NULL THEN 'inconnu'
+              WHEN x.statut IN ('terminee', 'annulee') THEN 'fige'
+              WHEN p_technicien IS NOT NULL AND v_nom IS NULL THEN 'technicien' END;
+    IF r IS NULL THEN
+        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_intervention', 'refus', 'affecter:' || r);
+        RETURN QUERY SELECT r; RETURN;
+    END IF;
+    UPDATE materiel_intervention i SET technicien_id = p_technicien, statut = CASE WHEN i.statut = 'ouverte' THEN 'prise_en_charge' ELSE i.statut END,
+           pris_le = coalesce(i.pris_le, now()), modifie_le = now()
+    WHERE i.id = p_intervention;
+    PERFORM cloud_materiel_intervention_suivre(p_intervention, v.compte_id, 'affectee',
+        CASE WHEN v_nom IS NULL THEN 'prise en charge par l''éditeur' ELSE 'affectée à ' || v_nom END);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, x.officine_id, 'materiel_intervention', 'ok', 'affectee:' || p_intervention);
+    RETURN QUERY SELECT 'ok'::text;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_annuler(text, bigint, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_annuler(p_empreinte_jeton text, p_intervention bigint, p_motif text, p_empreinte_code text) RETURNS TABLE(statut text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_variable
+DECLARE v record; r text; x record;
+        v_motif text := btrim(coalesce(p_motif, ''));
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    SELECT i.id, i.statut, i.officine_id INTO x FROM materiel_intervention i WHERE i.id = p_intervention FOR UPDATE;
+    r := CASE WHEN x.id IS NULL THEN 'inconnu'
+              WHEN x.statut IN ('terminee', 'annulee') THEN 'fige'
+              WHEN length(v_motif) NOT BETWEEN 3 AND 300 OR v_motif ~ '[[:cntrl:]<>]' THEN 'motif' END;
+    IF r IS NULL THEN
+        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_intervention', 'refus', 'annuler:' || r);
+        RETURN QUERY SELECT r; RETURN;
+    END IF;
+    UPDATE materiel_intervention i SET statut = 'annulee', annulee_le = now(), annule_motif = v_motif, modifie_le = now() WHERE i.id = p_intervention;
+    PERFORM cloud_materiel_intervention_suivre(p_intervention, v.compte_id, 'annulee', v_motif);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, x.officine_id, 'materiel_intervention', 'ok', 'annulee:' || p_intervention);
+    RETURN QUERY SELECT 'ok'::text;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_fiche(text, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_fiche(p_empreinte_jeton text, p_intervention bigint) RETURNS TABLE(id bigint, numero text, officine_id uuid, officine text, parc_id bigint, materiel text, type_materiel text, parc_etat text, nature text, description text, contact text, statut text, technicien_id uuid, technicien text, pris_le timestamp with time zone, fournisseur text, fin_garantie_fournisseur date, renvoye_le timestamp with time zone, renvoi_fin_garantie date, renvoi_hors_garantie boolean, rapport_constat text, rapport_travail text, rapport_piece text, rapport_duree_minutes integer, rapport_essais text[], rapport_fini boolean, rapport_le timestamp with time zone, rapport_par text, composants_installes boolean, composants_retires boolean, nouveau_parc_id bigint, nouveau_materiel text, terminee_le timestamp with time zone, annulee_le timestamp with time zone, annule_motif text, cree_le timestamp with time zone)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_intervention_fiche', 'ok', 'intervention:' || coalesce(p_intervention, 0));
+    RETURN QUERY
+        SELECT i.id, i.numero, i.officine_id, o.libelle, i.parc_id, cloud_materiel_parc_libelle(i.parc_id), mo.type_materiel, x.etat, i.nature,
+               i.description, i.contact, i.statut, i.technicien_id, t.nom, i.pris_le, f.raison_sociale,
+               cloud_materiel_fin_garantie(x.pose_le, x.garantie_fournisseur_mois), i.renvoye_le, i.renvoi_fin_garantie, i.renvoi_hors_garantie,
+               i.rapport_constat, i.rapport_travail, i.rapport_piece, i.rapport_duree_minutes, i.rapport_essais, i.rapport_fini, i.rapport_le, rp.nom,
+               i.composants_installes, i.composants_retires, i.nouveau_parc_id, cloud_materiel_parc_libelle(i.nouveau_parc_id),
+               i.terminee_le, i.annulee_le, i.annule_motif, i.cree_le
+        FROM materiel_intervention i JOIN officine o ON o.id = i.officine_id
+             LEFT JOIN materiel_parc x ON x.id = i.parc_id LEFT JOIN materiel_modele mo ON mo.id = x.modele_id
+             LEFT JOIN materiel_fournisseur f ON f.id = x.fournisseur_id
+             LEFT JOIN compte_distant t ON t.id = i.technicien_id LEFT JOIN compte_distant rp ON rp.id = i.rapport_par
+        WHERE i.id = p_intervention;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_liste(text, text, text, text, uuid, bigint, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_liste(p_empreinte_jeton text, p_texte text, p_statut text, p_nature text, p_officine uuid, p_parc bigint, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id bigint, numero text, officine text, nature text, statut text, materiel text, technicien text, cree_le timestamp with time zone, terminee_le timestamp with time zone, rapport_fini boolean)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := least(greatest(coalesce(p_page, 1), 1), 10000);
+        v_motif text := cloud_ecran_motif_contient(p_texte);
+        v_statut text := CASE WHEN p_statut IN ('en_cours', 'ouverte', 'prise_en_charge', 'chez_fournisseur', 'terminee', 'annulee') THEN p_statut END;
+        v_nature text := CASE WHEN p_nature IN ('panne', 'remplacement_poste', 'reinstallation') THEN p_nature END;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY
+        SELECT count(*) OVER (), i.id, i.numero, o.libelle, i.nature, i.statut, cloud_materiel_parc_libelle(i.parc_id), t.nom, i.cree_le, i.terminee_le, i.rapport_fini
+        FROM materiel_intervention i JOIN officine o ON o.id = i.officine_id LEFT JOIN compte_distant t ON t.id = i.technicien_id
+        WHERE (v_motif IS NULL OR i.numero ILIKE v_motif ESCAPE '\' OR o.libelle ILIKE v_motif ESCAPE '\' OR t.nom ILIKE v_motif ESCAPE '\')
+          AND (v_statut IS NULL OR (v_statut = 'en_cours' AND i.statut NOT IN ('terminee', 'annulee')) OR i.statut = v_statut)
+          AND (v_nature IS NULL OR i.nature = v_nature)
+          AND (p_officine IS NULL OR i.officine_id = p_officine)
+          AND (p_parc IS NULL OR i.parc_id = p_parc OR i.nouveau_parc_id = p_parc)
+        ORDER BY i.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_nouveau_poste(text, bigint, bigint, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_nouveau_poste(p_empreinte_jeton text, p_intervention bigint, p_nouveau bigint, p_empreinte_code text) RETURNS TABLE(statut text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_variable
+DECLARE v record; r text; x record; n record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    SELECT i.id, i.statut, i.nature, i.officine_id, i.parc_id INTO x FROM materiel_intervention i WHERE i.id = p_intervention FOR UPDATE;
+    IF p_nouveau IS NOT NULL THEN
+        SELECT m.id, m.officine_id, m.etat, mo.type_materiel INTO n FROM materiel_parc m JOIN materiel_modele mo ON mo.id = m.modele_id WHERE m.id = p_nouveau;
+    END IF;
+    r := CASE WHEN x.id IS NULL THEN 'inconnu'
+              WHEN x.nature <> 'remplacement_poste' THEN 'nature'
+              WHEN x.statut IN ('terminee', 'annulee') THEN 'fige'
+              WHEN p_nouveau IS NOT NULL AND (n.id IS NULL OR n.officine_id <> x.officine_id OR n.etat = 'retire' OR n.id = x.parc_id
+                                               OR n.type_materiel <> 'ordinateur') THEN 'parc' END;
+    IF r IS NULL THEN
+        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_intervention', 'refus', 'nouveau_poste:' || r);
+        RETURN QUERY SELECT r; RETURN;
+    END IF;
+    UPDATE materiel_intervention i SET nouveau_parc_id = p_nouveau, modifie_le = now() WHERE i.id = p_intervention;
+    PERFORM cloud_materiel_intervention_suivre(p_intervention, v.compte_id, 'parc',
+        CASE WHEN p_nouveau IS NULL THEN 'nouvel ordinateur retiré de l''intervention' ELSE 'nouvel ordinateur : ' || cloud_materiel_parc_libelle(p_nouveau) END);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, x.officine_id, 'materiel_intervention', 'ok', 'nouveau_poste:' || p_intervention);
+    RETURN QUERY SELECT 'ok'::text;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_ouvrir(text, uuid, bigint, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_ouvrir(p_empreinte_jeton text, p_officine uuid, p_parc bigint, p_nature text, p_description text, p_contact text, p_empreinte_code text) RETURNS TABLE(statut text, id bigint)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_variable
+DECLARE v record; r text; x record; v_id bigint; v_annee text := to_char(current_date, 'YYYY'); v_rang int;
+        v_description text := btrim(coalesce(p_description, ''));
+        v_contact text := nullif(btrim(coalesce(p_contact, '')), '');
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    IF p_parc IS NOT NULL THEN
+        SELECT m.id, m.officine_id, m.etat, mo.type_materiel INTO x FROM materiel_parc m JOIN materiel_modele mo ON mo.id = m.modele_id WHERE m.id = p_parc;
+    END IF;
+    r := CASE WHEN p_officine IS NULL OR NOT EXISTS (SELECT 1 FROM officine o WHERE o.id = p_officine AND o.resiliee_le IS NULL) THEN 'officine'
+              WHEN p_nature IS NULL OR p_nature NOT IN ('panne', 'remplacement_poste', 'reinstallation') THEN 'nature'
+              WHEN p_parc IS NOT NULL AND (x.id IS NULL OR x.officine_id <> p_officine OR x.etat = 'retire') THEN 'parc'
+              WHEN p_nature = 'remplacement_poste' AND (p_parc IS NULL OR x.type_materiel <> 'ordinateur') THEN 'parc'
+              WHEN length(v_description) NOT BETWEEN 3 AND 500 OR v_description ~ '[[:cntrl:]<>]' THEN 'description'
+              WHEN v_contact IS NOT NULL AND (length(v_contact) NOT BETWEEN 2 AND 120 OR v_contact ~ '[[:cntrl:]<>]') THEN 'contact' END;
+    IF r IS NULL THEN
+        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_intervention', 'refus', 'ouvrir:' || r);
+        RETURN QUERY SELECT r, NULL::bigint; RETURN;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtext('materiel_intervention_numero'));
+    SELECT coalesce(max(substring(i.numero FROM 8)::int), 0) + 1 INTO v_rang FROM materiel_intervention i WHERE i.numero LIKE 'I-' || v_annee || '-%';
+    INSERT INTO materiel_intervention (numero, officine_id, parc_id, nature, description, contact, cree_par)
+    VALUES ('I-' || v_annee || '-' || lpad(v_rang::text, 4, '0'), p_officine, p_parc, p_nature, v_description, v_contact, v.compte_id)
+    RETURNING materiel_intervention.id INTO v_id;
+    PERFORM cloud_materiel_intervention_suivre(v_id, v.compte_id, 'ouverte', NULL);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, p_officine, 'materiel_intervention', 'ok', 'ouverte:' || v_id);
+    RETURN QUERY SELECT 'ok'::text, v_id;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_parc_officine(text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_parc_officine(p_empreinte_jeton text, p_officine uuid) RETURNS TABLE(id bigint, type_materiel text, materiel text, emplacement text, etat text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+BEGIN
+    PERFORM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY SELECT x.id, mo.type_materiel, cloud_materiel_parc_libelle(x.id), x.emplacement, x.etat
+                 FROM materiel_parc x JOIN materiel_modele mo ON mo.id = x.modele_id
+                 WHERE x.officine_id = p_officine AND x.etat <> 'retire' ORDER BY mo.type_materiel, x.id LIMIT 200;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_rapport(text, bigint, text, text, text, integer, text[], boolean, boolean, boolean, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_rapport(p_empreinte_jeton text, p_intervention bigint, p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[], p_fini boolean, p_installes boolean, p_retires boolean, p_empreinte_code text) RETURNS TABLE(statut text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_variable
+DECLARE v record; r text; x record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    SELECT i.id, i.statut, i.officine_id INTO x FROM materiel_intervention i WHERE i.id = p_intervention FOR UPDATE;
+    r := CASE WHEN x.id IS NULL THEN 'inconnu'
+              WHEN x.statut NOT IN ('prise_en_charge', 'chez_fournisseur') THEN 'etape'
+              ELSE cloud_materiel_rapport_refus(p_constat, p_travail, p_piece, p_duree, p_essais) END;
+    IF r IS NULL THEN
+        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_intervention', 'refus', 'rapport:' || r);
+        RETURN QUERY SELECT r; RETURN;
+    END IF;
+    PERFORM cloud_materiel_rapport_ecrire(p_intervention, v.compte_id, p_constat, p_travail, p_piece, p_duree, p_essais, p_fini, p_installes, p_retires);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, x.officine_id, 'materiel_intervention', 'ok', 'rapport:' || p_intervention);
+    RETURN QUERY SELECT 'ok'::text;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_renvoyer(text, bigint, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_renvoyer(p_empreinte_jeton text, p_intervention bigint, p_note text, p_empreinte_code text) RETURNS TABLE(statut text, hors_garantie boolean, fin_garantie date)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_variable
+DECLARE v record; r text; x record; v_fin date; v_hors boolean;
+        v_note text := nullif(btrim(coalesce(p_note, '')), '');
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    SELECT i.id, i.statut, i.officine_id, i.parc_id, m.fournisseur_id, m.pose_le, m.garantie_fournisseur_mois, f.raison_sociale INTO x
+    FROM materiel_intervention i LEFT JOIN materiel_parc m ON m.id = i.parc_id LEFT JOIN materiel_fournisseur f ON f.id = m.fournisseur_id
+    WHERE i.id = p_intervention FOR UPDATE OF i;
+    r := CASE WHEN x.id IS NULL THEN 'inconnu'
+              WHEN x.statut NOT IN ('ouverte', 'prise_en_charge') THEN 'etape'
+              WHEN x.parc_id IS NULL THEN 'parc'
+              WHEN x.fournisseur_id IS NULL THEN 'fournisseur'
+              WHEN v_note IS NOT NULL AND (length(v_note) > 300 OR v_note ~ '[[:cntrl:]<>]') THEN 'note' END;
+    IF r IS NULL THEN
+        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_intervention', 'refus', 'renvoyer:' || r);
+        RETURN QUERY SELECT r, NULL::boolean, NULL::date; RETURN;
+    END IF;
+    v_fin := cloud_materiel_fin_garantie(x.pose_le, x.garantie_fournisseur_mois);
+    v_hors := v_fin IS NULL OR v_fin < current_date;
+    UPDATE materiel_intervention i SET statut = 'chez_fournisseur', renvoye_le = now(), renvoi_fin_garantie = v_fin, renvoi_hors_garantie = v_hors,
+           pris_le = coalesce(i.pris_le, now()), modifie_le = now()
+    WHERE i.id = p_intervention;
+    PERFORM cloud_materiel_intervention_suivre(p_intervention, v.compte_id, 'renvoyee',
+        'renvoyée à ' || x.raison_sociale || CASE WHEN v_fin IS NULL THEN ' ; aucune garantie du fournisseur'
+                                                   WHEN v_hors THEN ' ; garantie du fournisseur finie le ' || to_char(v_fin, 'DD/MM/YYYY')
+                                                   ELSE ' ; sous garantie jusqu''au ' || to_char(v_fin, 'DD/MM/YYYY') END
+        || coalesce(' ; ' || v_note, ''));
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, x.officine_id, 'materiel_intervention', 'ok',
+        'renvoyee:' || p_intervention || CASE WHEN v_hors THEN ':hors_garantie' ELSE '' END);
+    RETURN QUERY SELECT 'ok'::text, v_hors, v_fin;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_retour(text, bigint, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_retour(p_empreinte_jeton text, p_intervention bigint, p_note text, p_empreinte_code text) RETURNS TABLE(statut text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_variable
+DECLARE v record; r text; x record;
+        v_note text := nullif(btrim(coalesce(p_note, '')), '');
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    SELECT i.id, i.statut, i.officine_id INTO x FROM materiel_intervention i WHERE i.id = p_intervention FOR UPDATE;
+    r := CASE WHEN x.id IS NULL THEN 'inconnu'
+              WHEN x.statut <> 'chez_fournisseur' THEN 'etape'
+              WHEN v_note IS NOT NULL AND (length(v_note) > 300 OR v_note ~ '[[:cntrl:]<>]') THEN 'note' END;
+    IF r IS NULL THEN
+        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_intervention', 'refus', 'retour:' || r);
+        RETURN QUERY SELECT r; RETURN;
+    END IF;
+    UPDATE materiel_intervention i SET statut = 'prise_en_charge', modifie_le = now() WHERE i.id = p_intervention;
+    PERFORM cloud_materiel_intervention_suivre(p_intervention, v.compte_id, 'retour', coalesce('retour du fournisseur ; ' || v_note, 'retour du fournisseur'));
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, x.officine_id, 'materiel_intervention', 'ok', 'retour:' || p_intervention);
+    RETURN QUERY SELECT 'ok'::text;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_suivi(text, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_suivi(p_empreinte_jeton text, p_intervention bigint) RETURNS TABLE(le timestamp with time zone, par text, evenement text, detail text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+BEGIN
+    PERFORM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY SELECT s.le, c.nom, s.evenement, s.detail FROM materiel_intervention_suivi s LEFT JOIN compte_distant c ON c.id = s.par
+                 WHERE s.intervention_id = p_intervention ORDER BY s.id;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_techniciens(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_techniciens(p_empreinte_jeton text) RETURNS TABLE(id uuid, nom text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+BEGIN
+    PERFORM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY SELECT c.id, c.nom FROM compte_distant c WHERE c.role = 'technicien' AND c.actif ORDER BY lower(c.nom), c.id;
+END $$;
+
+
+--
+-- Name: cloud_ecran_matinter_terminer(text, bigint, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_matinter_terminer(p_empreinte_jeton text, p_intervention bigint, p_empreinte_code text) RETURNS TABLE(statut text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_variable
+DECLARE v record; r text; x record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    SELECT i.*, a.etat AS ancien_etat, n.etat AS nouveau_etat INTO x
+    FROM materiel_intervention i LEFT JOIN materiel_parc a ON a.id = i.parc_id LEFT JOIN materiel_parc n ON n.id = i.nouveau_parc_id
+    WHERE i.id = p_intervention FOR UPDATE OF i;
+    r := CASE WHEN x.id IS NULL THEN 'inconnu'
+              WHEN x.statut <> 'prise_en_charge' THEN 'etape'
+              WHEN x.rapport_le IS NULL OR NOT x.rapport_fini THEN 'rapport'
+              WHEN x.nature IN ('remplacement_poste', 'reinstallation') AND NOT x.composants_installes THEN 'installes'
+              WHEN x.nature = 'remplacement_poste' AND NOT x.composants_retires THEN 'retires'
+              WHEN x.nature = 'remplacement_poste' AND x.ancien_etat IS DISTINCT FROM 'retire' THEN 'ancien'
+              WHEN x.nature = 'remplacement_poste' AND (x.nouveau_parc_id IS NULL OR x.nouveau_etat = 'retire') THEN 'nouveau' END;
+    IF r IS NULL THEN
+        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_intervention', 'refus', 'terminer:' || r);
+        RETURN QUERY SELECT r; RETURN;
+    END IF;
+    UPDATE materiel_intervention i SET statut = 'terminee', terminee_le = now(), modifie_le = now() WHERE i.id = p_intervention;
+    PERFORM cloud_materiel_intervention_suivre(p_intervention, v.compte_id, 'terminee', NULL);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, x.officine_id, 'materiel_intervention', 'ok', 'terminee:' || p_intervention);
+    RETURN QUERY SELECT 'ok'::text;
 END $$;
 
 
@@ -4990,6 +5245,77 @@ COMMENT ON FUNCTION public.cloud_ecran_patient_statistiques(p_empreinte_jeton te
 
 
 --
+-- Name: cloud_ecran_prixachat_lire(text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_prixachat_lire(p_empreinte_jeton text, p_compte uuid) RETURNS TABLE(role text, voit_prix_achat boolean)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY SELECT c.role, c.voit_prix_achat FROM compte_distant c WHERE c.id = p_compte;
+END $$;
+
+
+--
+-- Name: cloud_ecran_prixachat_regler(text, uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_prixachat_regler(p_empreinte_jeton text, p_compte uuid, p_voit boolean, p_empreinte_code text) RETURNS TABLE(statut text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_variable
+DECLARE v record; c record; r text;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    SELECT x.id, x.role, x.actif, x.voit_prix_achat INTO c FROM compte_distant x WHERE x.id = p_compte FOR UPDATE;
+    PERFORM 1 FROM compte_distant x WHERE x.role = 'editeur' FOR UPDATE;
+    r := CASE WHEN c.id IS NULL THEN 'inconnu'
+              WHEN c.role <> 'editeur' THEN 'role'
+              WHEN NOT cloud_materiel_voit_prix(v.compte_id) THEN 'droit'
+              WHEN NOT coalesce(p_voit, false) AND NOT EXISTS (SELECT 1 FROM compte_distant x WHERE x.role = 'editeur' AND x.actif AND x.voit_prix_achat
+                                                              AND x.id <> p_compte) THEN 'dernier' END;
+    IF r IS NULL THEN
+        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'compte_droit_prix', 'refus', 'compte:' || r);
+        RETURN QUERY SELECT r; RETURN;
+    END IF;
+    UPDATE compte_distant x SET voit_prix_achat = coalesce(p_voit, false) WHERE x.id = p_compte;
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'compte_droit_prix', 'ok',
+        'compte:' || p_compte || CASE WHEN coalesce(p_voit, false) THEN ':donne' ELSE ':retire' END);
+    RETURN QUERY SELECT 'ok'::text;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_prixachat_regler(p_empreinte_jeton text, p_compte uuid, p_voit boolean, p_empreinte_code text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_prixachat_regler(p_empreinte_jeton text, p_compte uuid, p_voit boolean, p_empreinte_code text) IS 'Service matériel (script 107) : donne ou retire à un compte éditeur le droit de voir les prix d''achat et marges ; éditeur qui a le droit, code de confirmation, jamais le dernier.';
+
+
+--
+-- Name: cloud_ecran_prixachat_voit(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_prixachat_voit(p_empreinte_jeton text) RETURNS boolean
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN cloud_materiel_voit_prix(v.compte_id);
+END $$;
+
+
+--
 -- Name: cloud_ecran_provisoire_duree_enregistrer(text, text, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5351,6 +5677,103 @@ END $_$;
 --
 
 COMMENT ON FUNCTION public.cloud_ecran_session_valable(p_empreinte_jeton text, OUT session_id bigint, OUT compte_id uuid, OUT role text, OUT etape text) IS 'Session valable (030) ; script 040 : session ouverte fermée après l''inactivité réglée par rôle, échéance glissante.';
+
+
+--
+-- Name: cloud_ecran_techinter_fiche(text, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_techinter_fiche(p_empreinte_jeton text, p_intervention bigint) RETURNS TABLE(id bigint, numero text, officine text, materiel text, type_materiel text, emplacement text, nature text, description text, contact text, statut text, rapport_constat text, rapport_travail text, rapport_piece text, rapport_duree_minutes integer, rapport_essais text[], rapport_fini boolean, rapport_le timestamp with time zone, composants_installes boolean, composants_retires boolean, cree_le timestamp with time zone)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_technicien(p_empreinte_jeton);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'technicien_intervention_fiche', 'ok', 'intervention:' || coalesce(p_intervention, 0));
+    RETURN QUERY
+        SELECT i.id, i.numero, o.libelle, cloud_materiel_parc_libelle(i.parc_id), mo.type_materiel, x.emplacement, i.nature, i.description, i.contact,
+               i.statut, i.rapport_constat, i.rapport_travail, i.rapport_piece, i.rapport_duree_minutes, i.rapport_essais, i.rapport_fini, i.rapport_le,
+               i.composants_installes, i.composants_retires, i.cree_le
+        FROM materiel_intervention i JOIN officine o ON o.id = i.officine_id
+             LEFT JOIN materiel_parc x ON x.id = i.parc_id LEFT JOIN materiel_modele mo ON mo.id = x.modele_id
+        WHERE i.id = p_intervention AND i.technicien_id = v.compte_id;
+END $$;
+
+
+--
+-- Name: cloud_ecran_techinter_liste(text, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_techinter_liste(p_empreinte_jeton text, p_statut text, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id bigint, numero text, officine text, nature text, statut text, materiel text, cree_le timestamp with time zone, rapport_fini boolean)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := least(greatest(coalesce(p_page, 1), 1), 10000);
+        v_finies boolean := p_statut = 'terminee';
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_technicien(p_empreinte_jeton);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'technicien_interventions', 'ok', NULL);
+    RETURN QUERY
+        SELECT count(*) OVER (), i.id, i.numero, o.libelle, i.nature, i.statut, cloud_materiel_parc_libelle(i.parc_id), i.cree_le, i.rapport_fini
+        FROM materiel_intervention i JOIN officine o ON o.id = i.officine_id
+        WHERE i.technicien_id = v.compte_id
+          AND (CASE WHEN v_finies THEN i.statut IN ('terminee', 'annulee') ELSE i.statut NOT IN ('terminee', 'annulee') END)
+        ORDER BY i.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: cloud_ecran_techinter_rapport(text, bigint, text, text, text, integer, text[], boolean, boolean, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_techinter_rapport(p_empreinte_jeton text, p_intervention bigint, p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[], p_fini boolean, p_installes boolean, p_retires boolean) RETURNS TABLE(statut text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_variable
+DECLARE v record; r text; x record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_technicien(p_empreinte_jeton);
+    SELECT i.id, i.statut, i.officine_id INTO x FROM materiel_intervention i WHERE i.id = p_intervention AND i.technicien_id = v.compte_id FOR UPDATE;
+    r := CASE WHEN x.id IS NULL THEN 'inconnu'
+              WHEN x.statut <> 'prise_en_charge' THEN 'etape'
+              ELSE cloud_materiel_rapport_refus(p_constat, p_travail, p_piece, p_duree, p_essais) END;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'technicien_rapport', 'refus', r);
+        RETURN QUERY SELECT r; RETURN;
+    END IF;
+    PERFORM cloud_materiel_rapport_ecrire(p_intervention, v.compte_id, p_constat, p_travail, p_piece, p_duree, p_essais, p_fini, p_installes, p_retires);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, x.officine_id, 'technicien_rapport', 'ok', 'intervention:' || p_intervention);
+    RETURN QUERY SELECT 'ok'::text;
+END $$;
+
+
+--
+-- Name: cloud_ecran_technicien(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_technicien(p_empreinte_jeton text, OUT session_id bigint, OUT compte_id uuid) RETURNS record
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_session_ouverte(p_empreinte_jeton);
+    IF v.role <> 'technicien' THEN
+        RAISE EXCEPTION 'écran réservé au technicien' USING ERRCODE = '42501';
+    END IF;
+    session_id := v.session_id; compte_id := v.compte_id;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_technicien(p_empreinte_jeton text, OUT session_id bigint, OUT compte_id uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_technicien(p_empreinte_jeton text, OUT session_id bigint, OUT compte_id uuid) IS 'Session ouverte d''un compte technicien (script 106), sinon erreur 42501.';
 
 
 --
@@ -10013,6 +10436,273 @@ END $$;
 
 
 --
+-- Name: cloud_materiel_brut_article_enregistrer(text, bigint, text, text, text, bigint, numeric, text, numeric, integer, date, boolean, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_materiel_brut_article_enregistrer(p_empreinte_jeton text, p_article bigint, p_type text, p_marque text, p_modele text, p_fournisseur bigint, p_prix_achat numeric, p_marge_type text, p_marge_valeur numeric, p_garantie_mois integer, p_essaye_le date, p_actif boolean, p_empreinte_code text) RETURNS TABLE(statut text, article bigint)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_variable
+DECLARE v record; r text; v_id bigint := p_article; v_marque text := cloud_materiel_texte(p_marque); v_modele text := cloud_materiel_texte(p_modele);
+        v_ancien materiel_article; v_marque_id bigint; v_modele_id bigint; v_nom text;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    PERFORM pg_advisory_xact_lock(hashtextextended('materiel_article', 0));
+    SELECT * INTO v_ancien FROM materiel_article a WHERE a.id = p_article;
+    r := CASE WHEN p_article IS NOT NULL AND v_ancien.id IS NULL THEN 'inconnu'
+              WHEN p_type IS NULL OR p_type NOT IN ('ordinateur', 'imprimante_ticket', 'imprimante_etiquettes', 'scanner_douchette', 'tiroir_caisse',
+                                                    'afficheur_client', 'onduleur', 'monnayeur', 'lecteur_carte') THEN 'type'
+              WHEN v_marque IS NULL OR length(v_marque) > 60 OR v_marque ~ '[<>[:cntrl:]]' THEN 'marque'
+              WHEN v_modele IS NULL OR length(v_modele) > 80 OR v_modele ~ '[<>[:cntrl:]]' THEN 'modele'
+              WHEN p_fournisseur IS NULL OR NOT EXISTS (SELECT 1 FROM materiel_fournisseur f WHERE f.id = p_fournisseur) THEN 'fournisseur'
+              WHEN p_fournisseur IS DISTINCT FROM v_ancien.fournisseur_id
+                   AND EXISTS (SELECT 1 FROM materiel_fournisseur f WHERE f.id = p_fournisseur AND f.statut = 'arrete') THEN 'fournisseur'
+              WHEN p_prix_achat IS NULL OR p_prix_achat < 0 OR p_prix_achat > 9999999999.99 OR p_prix_achat <> round(p_prix_achat, 2) THEN 'prix'
+              WHEN p_marge_type IS NULL OR p_marge_type NOT IN ('montant', 'pourcentage') OR p_marge_valeur IS NULL OR p_marge_valeur < 0
+                   OR p_marge_valeur > 9999999999.99 OR p_marge_valeur <> round(p_marge_valeur, 2)
+                   OR (p_marge_type = 'pourcentage' AND p_marge_valeur > 1000) THEN 'marge'
+              WHEN p_garantie_mois IS NULL OR p_garantie_mois NOT BETWEEN 0 AND 120 THEN 'garantie'
+              WHEN p_essaye_le IS NOT NULL AND p_essaye_le > (now() AT TIME ZONE 'Africa/Algiers')::date THEN 'essai'
+              WHEN EXISTS (SELECT 1 FROM materiel_article a WHERE a.fournisseur_id = p_fournisseur AND a.type_materiel = p_type
+                           AND lower(a.marque) = lower(v_marque) AND lower(a.modele) = lower(v_modele) AND a.id IS DISTINCT FROM p_article) THEN 'existe' END;
+    IF r IS NULL THEN
+        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_article', 'refus', 'enregistrer:' || r);
+        RETURN QUERY SELECT r, NULL::bigint; RETURN;
+    END IF;
+    -- Référentiel : marque, puis modèle du type ; ajoutés s'ils manquent (le verrou ci-dessus sérialise les écritures du catalogue)
+    SELECT m.id, m.nom INTO v_marque_id, v_nom FROM materiel_marque m WHERE lower(m.nom) = lower(v_marque) ORDER BY m.id LIMIT 1;
+    IF v_marque_id IS NOT NULL THEN
+        v_marque := v_nom;
+    ELSE
+        INSERT INTO materiel_marque (nom, origine, cree_par) VALUES (v_marque, 'editeur', v.compte_id) RETURNING materiel_marque.id INTO v_marque_id;
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_marque', 'ok', 'cree:' || v_marque_id);
+    END IF;
+    SELECT x.id, x.nom INTO v_modele_id, v_nom FROM materiel_modele x
+    WHERE x.marque_id = v_marque_id AND x.type_materiel = p_type AND lower(x.nom) = lower(v_modele) ORDER BY x.id LIMIT 1;
+    IF v_modele_id IS NOT NULL THEN
+        v_modele := v_nom;
+    ELSE
+        INSERT INTO materiel_modele (marque_id, type_materiel, nom, origine, cree_par) VALUES (v_marque_id, p_type, v_modele, 'editeur', v.compte_id)
+        RETURNING materiel_modele.id INTO v_modele_id;
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_modele', 'ok', 'cree:' || v_modele_id);
+    END IF;
+    IF p_article IS NULL THEN
+        INSERT INTO materiel_article (type_materiel, marque, modele, modele_id, fournisseur_id, prix_achat, marge_type, marge_valeur, garantie_mois, essaye_le, actif, cree_par)
+        VALUES (p_type, v_marque, v_modele, v_modele_id, p_fournisseur, p_prix_achat, p_marge_type, p_marge_valeur, p_garantie_mois, p_essaye_le, coalesce(p_actif, true), v.compte_id)
+        RETURNING materiel_article.id INTO v_id;
+    ELSE
+        UPDATE materiel_article a SET type_materiel = p_type, marque = v_marque, modele = v_modele, modele_id = v_modele_id, fournisseur_id = p_fournisseur,
+            prix_achat = p_prix_achat, marge_type = p_marge_type, marge_valeur = p_marge_valeur, garantie_mois = p_garantie_mois, essaye_le = p_essaye_le,
+            actif = coalesce(p_actif, true), modifie_le = now(), modifie_par = v.compte_id
+        WHERE a.id = p_article;
+    END IF;
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_article', 'ok', CASE WHEN p_article IS NULL THEN 'cree:' ELSE 'modifie:' END || v_id);
+    -- Journal de sécurité : jamais un prix ni une marge, seulement le fait qu'ils ont changé
+    PERFORM cloud_journaliser(NULL, NULL, CASE WHEN p_article IS NULL THEN 'materiel_article_cree' ELSE 'materiel_article_modifie' END,
+        format('article du catalogue de matériel n° %s (%s)%s', v_id, p_type,
+               CASE WHEN p_article IS NOT NULL AND (v_ancien.prix_achat, v_ancien.marge_type, v_ancien.marge_valeur) IS DISTINCT FROM (p_prix_achat, p_marge_type, p_marge_valeur)
+                    THEN ' : prix d''achat ou marge modifié' ELSE '' END));
+    RETURN QUERY SELECT 'ok'::text, v_id;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_materiel_brut_article_enregistrer(p_empreinte_jeton text, p_article bigint, p_type text, p_marque text, p_modele text, p_fournisseur bigint, p_prix_achat numeric, p_marge_type text, p_marge_valeur numeric, p_garantie_mois integer, p_essaye_le date, p_actif boolean, p_empreinte_code text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_materiel_brut_article_enregistrer(p_empreinte_jeton text, p_article bigint, p_type text, p_marque text, p_modele text, p_fournisseur bigint, p_prix_achat numeric, p_marge_type text, p_marge_valeur numeric, p_garantie_mois integer, p_essaye_le date, p_actif boolean, p_empreinte_code text) IS 'Service matériel (scripts 102 et 104) : création ou modification d''un article du catalogue relié au référentiel des marques et modèles (ajoutés s''ils manquent) ; éditeur, contrôles avant le code de confirmation, journalisée sans prix ni marge.';
+
+
+--
+-- Name: cloud_materiel_brut_articles(text, text, text, bigint, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_materiel_brut_articles(p_empreinte_jeton text, p_texte text, p_type text, p_fournisseur bigint, p_etat text, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id bigint, type_materiel text, marque text, modele text, fournisseur_id bigint, fournisseur text, prix_achat numeric, marge_type text, marge_valeur numeric, prix_vente numeric, garantie_mois integer, essaye_le date, actif boolean)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := least(greatest(coalesce(p_page, 1), 1), 10000);
+        v_motif text := cloud_ecran_motif_contient(p_texte);
+        v_etat text := CASE WHEN p_etat IN ('actif', 'inactif', 'essaye', 'non_essaye') THEN p_etat END;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_catalogue', 'ok', NULL);
+    RETURN QUERY
+        SELECT count(*) OVER (), a.id, a.type_materiel, a.marque, a.modele, a.fournisseur_id, f.raison_sociale, a.prix_achat, a.marge_type, a.marge_valeur,
+               cloud_materiel_prix_vente(a.prix_achat, a.marge_type, a.marge_valeur), a.garantie_mois, a.essaye_le, a.actif
+        FROM materiel_article a JOIN materiel_fournisseur f ON f.id = a.fournisseur_id
+        WHERE (v_motif IS NULL OR a.marque ILIKE v_motif ESCAPE '\' OR a.modele ILIKE v_motif ESCAPE '\')
+          AND (p_type IS NULL OR p_type = '' OR a.type_materiel = p_type)
+          AND (p_fournisseur IS NULL OR a.fournisseur_id = p_fournisseur)
+          AND (v_etat IS NULL OR (v_etat = 'actif' AND a.actif) OR (v_etat = 'inactif' AND NOT a.actif)
+               OR (v_etat = 'essaye' AND a.essaye_le IS NOT NULL) OR (v_etat = 'non_essaye' AND a.essaye_le IS NULL))
+        ORDER BY a.type_materiel, lower(a.marque), lower(a.modele), a.id OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: cloud_materiel_brut_commande_fiche(text, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_materiel_brut_commande_fiche(p_empreinte_jeton text, p_commande bigint) RETURNS TABLE(id bigint, numero text, officine text, mode_vente text, valide_jusqu_au date, etape text, envoye_le date, accepte_le date, paye_le date, reglement_mode text, commande_le date, livre_le date, installe_le date, monteur text, installation_prevue_le date, annule_le timestamp with time zone, annule_motif text, nb_lignes bigint, total_achat numeric, total_vente numeric, cree_le timestamp with time zone)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_commande_fiche', 'ok', 'commande:' || coalesce(p_commande, 0));
+    RETURN QUERY
+        SELECT c.id, c.numero, o.libelle, c.mode_vente, c.valide_jusqu_au, c.etape, c.envoye_le, c.accepte_le, c.paye_le, c.reglement_mode,
+               c.commande_le, c.livre_le, c.installe_le, c.monteur, c.installation_prevue_le, c.annule_le, c.annule_motif,
+               (SELECT count(*) FROM materiel_commande_ligne l WHERE l.commande_id = c.id),
+               (SELECT coalesce(sum(l.quantite * l.prix_achat), 0) FROM materiel_commande_ligne l WHERE l.commande_id = c.id),
+               (SELECT coalesce(sum(l.quantite * cloud_materiel_prix_vente(l.prix_achat, l.marge_type, l.marge_valeur)), 0)
+                FROM materiel_commande_ligne l WHERE l.commande_id = c.id),
+               c.cree_le
+        FROM materiel_commande c JOIN officine o ON o.id = c.officine_id WHERE c.id = p_commande;
+END $$;
+
+
+--
+-- Name: cloud_materiel_brut_commande_ligne(text, bigint, bigint, integer, text, numeric, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_materiel_brut_commande_ligne(p_empreinte_jeton text, p_commande bigint, p_article bigint, p_quantite integer, p_marge_type text, p_marge_valeur numeric, p_empreinte_code text) RETURNS TABLE(statut text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_variable
+DECLARE v record; r text; c record; a record; v_existe boolean;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    SELECT m.id, m.etape, m.officine_id INTO c FROM materiel_commande m WHERE m.id = p_commande FOR UPDATE;
+    SELECT x.id, x.actif, x.fournisseur_id, x.type_materiel, x.marque, x.modele, x.prix_achat, x.marge_type, x.marge_valeur, x.garantie_mois
+    INTO a FROM materiel_article x WHERE x.id = p_article;
+    v_existe := EXISTS (SELECT 1 FROM materiel_commande_ligne l WHERE l.commande_id = p_commande AND l.article_id = p_article);
+    r := CASE WHEN c.id IS NULL THEN 'inconnu'
+              WHEN c.etape NOT IN ('brouillon', 'envoye') THEN 'fige'
+              WHEN a.id IS NULL OR (NOT v_existe AND NOT a.actif) THEN 'article'
+              WHEN p_quantite IS NULL OR p_quantite NOT BETWEEN 0 AND 99 THEN 'quantite'
+              WHEN p_quantite = 0 AND NOT v_existe THEN 'absent'
+              WHEN (p_marge_type IS NULL) <> (p_marge_valeur IS NULL) THEN 'marge'
+              WHEN p_marge_type IS NOT NULL AND (p_marge_type NOT IN ('montant', 'pourcentage') OR p_marge_valeur < 0 OR p_marge_valeur > 9999999999.99
+                   OR (p_marge_type = 'pourcentage' AND p_marge_valeur > 1000)) THEN 'marge' END;
+    IF r IS NULL THEN
+        r := nullif(cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code), 'ok');
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_commande', 'refus', 'ligne:' || r);
+        RETURN QUERY SELECT r; RETURN;
+    END IF;
+    IF p_quantite = 0 THEN
+        DELETE FROM materiel_commande_ligne l WHERE l.commande_id = p_commande AND l.article_id = p_article;
+    ELSIF v_existe THEN
+        UPDATE materiel_commande_ligne l SET quantite = p_quantite, marge_type = coalesce(p_marge_type, l.marge_type),
+            marge_valeur = coalesce(p_marge_valeur, l.marge_valeur)
+        WHERE l.commande_id = p_commande AND l.article_id = p_article;
+    ELSE
+        INSERT INTO materiel_commande_ligne (commande_id, article_id, fournisseur_id, designation, quantite, prix_achat, marge_type, marge_valeur, garantie_mois)
+        VALUES (p_commande, p_article, a.fournisseur_id, left(a.marque || ' ' || a.modele, 200), p_quantite, a.prix_achat,
+                coalesce(p_marge_type, a.marge_type), coalesce(p_marge_valeur, a.marge_valeur), a.garantie_mois);
+    END IF;
+    UPDATE materiel_commande m SET modifie_le = now(), modifie_par = v.compte_id WHERE m.id = p_commande;
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, c.officine_id, 'materiel_commande', 'ok',
+        CASE WHEN p_quantite = 0 THEN 'ligne-retiree:' ELSE 'ligne:' END || p_commande || '.' || p_article);
+    RETURN QUERY SELECT 'ok'::text;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_materiel_brut_commande_ligne(p_empreinte_jeton text, p_commande bigint, p_article bigint, p_quantite integer, p_marge_type text, p_marge_valeur numeric, p_empreinte_code text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_materiel_brut_commande_ligne(p_empreinte_jeton text, p_commande bigint, p_article bigint, p_quantite integer, p_marge_type text, p_marge_valeur numeric, p_empreinte_code text) IS 'Service matériel (script 103) : ligne d''un devis pas encore accepté (prix copiés du catalogue à l''ajout, marge ajustable, quantité 0 = retirer) ; éditeur, code de confirmation.';
+
+
+--
+-- Name: cloud_materiel_brut_commande_lignes(text, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_materiel_brut_commande_lignes(p_empreinte_jeton text, p_commande bigint) RETURNS TABLE(article_id bigint, designation text, fournisseur text, quantite integer, prix_achat numeric, marge_type text, marge_valeur numeric, prix_vente numeric, total_vente numeric, garantie_mois integer)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY
+        SELECT l.article_id, l.designation, f.raison_sociale, l.quantite, l.prix_achat, l.marge_type, l.marge_valeur,
+               cloud_materiel_prix_vente(l.prix_achat, l.marge_type, l.marge_valeur),
+               l.quantite * cloud_materiel_prix_vente(l.prix_achat, l.marge_type, l.marge_valeur), l.garantie_mois
+        FROM materiel_commande_ligne l JOIN materiel_fournisseur f ON f.id = l.fournisseur_id
+        WHERE l.commande_id = p_commande ORDER BY l.id;
+END $$;
+
+
+--
+-- Name: cloud_materiel_brut_commandes(text, text, text, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_materiel_brut_commandes(p_empreinte_jeton text, p_texte text, p_etape text, p_mode text, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id bigint, numero text, officine text, mode_vente text, etape text, valide_jusqu_au date, nb_lignes bigint, total_achat numeric, total_vente numeric, cree_le timestamp with time zone)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := least(greatest(coalesce(p_page, 1), 1), 10000);
+        v_motif text := cloud_ecran_motif_contient(p_texte);
+        v_etape text := CASE WHEN p_etape IN ('brouillon', 'envoye', 'accepte', 'paye', 'commande', 'livre', 'installe', 'annule') THEN p_etape END;
+        v_mode text := CASE WHEN p_mode IN ('revente', 'mise_en_relation') THEN p_mode END;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY
+        SELECT count(*) OVER (), c.id, c.numero, o.libelle, c.mode_vente, c.etape, c.valide_jusqu_au,
+               (SELECT count(*) FROM materiel_commande_ligne l WHERE l.commande_id = c.id),
+               (SELECT coalesce(sum(l.quantite * l.prix_achat), 0) FROM materiel_commande_ligne l WHERE l.commande_id = c.id),
+               (SELECT coalesce(sum(l.quantite * cloud_materiel_prix_vente(l.prix_achat, l.marge_type, l.marge_valeur)), 0)
+                FROM materiel_commande_ligne l WHERE l.commande_id = c.id),
+               c.cree_le
+        FROM materiel_commande c JOIN officine o ON o.id = c.officine_id
+        WHERE (v_motif IS NULL OR c.numero ILIKE v_motif ESCAPE '\' OR o.libelle ILIKE v_motif ESCAPE '\')
+          AND (v_etape IS NULL OR c.etape = v_etape)
+          AND (v_mode IS NULL OR c.mode_vente = v_mode)
+        ORDER BY c.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: cloud_materiel_brut_formules(text, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_materiel_brut_formules(p_empreinte_jeton text, p_type text, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id bigint, type_formule text, libelle text, active boolean, nb_articles bigint, prix_achat_total numeric, prix_vente_total numeric)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := least(greatest(coalesce(p_page, 1), 1), 10000);
+        v_type text := CASE WHEN p_type IN ('poste_caisse', 'poste_gestion', 'serveur') THEN p_type END;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'materiel_formules', 'ok', NULL);
+    RETURN QUERY
+        SELECT count(*) OVER (), m.id, m.type_formule, m.libelle, m.active, coalesce(s.nb, 0), coalesce(s.achat, 0), coalesce(s.vente, 0)
+        FROM materiel_formule m
+        LEFT JOIN LATERAL (SELECT sum(l.quantite)::bigint AS nb, sum(l.quantite * a.prix_achat) AS achat,
+                                  sum(l.quantite * cloud_materiel_prix_vente(a.prix_achat, a.marge_type, a.marge_valeur)) AS vente
+                           FROM materiel_formule_ligne l JOIN materiel_article a ON a.id = l.article_id WHERE l.formule_id = m.id) s ON true
+        WHERE v_type IS NULL OR m.type_formule = v_type
+        ORDER BY m.type_formule, lower(m.libelle), m.id OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
 -- Name: cloud_materiel_commande_date_etape(bigint); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10039,6 +10729,18 @@ $$;
 
 
 --
+-- Name: cloud_materiel_intervention_suivre(bigint, uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_materiel_intervention_suivre(p_intervention bigint, p_par uuid, p_evenement text, p_detail text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    INSERT INTO materiel_intervention_suivi (intervention_id, par, evenement, detail) VALUES (p_intervention, p_par, p_evenement, left(p_detail, 300))
+$$;
+
+
+--
 -- Name: cloud_materiel_note_ajout_seul(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10049,6 +10751,19 @@ CREATE FUNCTION public.cloud_materiel_note_ajout_seul() RETURNS trigger
 BEGIN
     RAISE EXCEPTION 'materiel_fournisseur_note : ajout seul (% refusé).', TG_OP USING ERRCODE = 'insufficient_privilege';
 END $$;
+
+
+--
+-- Name: cloud_materiel_parc_libelle(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_materiel_parc_libelle(p_parc bigint) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT ma.nom || ' ' || mo.nom || ' · n° ' || x.numero_serie
+    FROM materiel_parc x JOIN materiel_modele mo ON mo.id = x.modele_id JOIN materiel_marque ma ON ma.id = mo.marque_id WHERE x.id = p_parc
+$$;
 
 
 --
@@ -10071,6 +10786,41 @@ COMMENT ON FUNCTION public.cloud_materiel_prix_vente(p_prix_achat numeric, p_mar
 
 
 --
+-- Name: cloud_materiel_rapport_ecrire(bigint, uuid, text, text, text, integer, text[], boolean, boolean, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_materiel_rapport_ecrire(p_intervention bigint, p_par uuid, p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[], p_fini boolean, p_installes boolean, p_retires boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+    UPDATE materiel_intervention i SET rapport_constat = btrim(p_constat), rapport_travail = btrim(p_travail), rapport_piece = nullif(btrim(coalesce(p_piece, '')), ''),
+           rapport_duree_minutes = p_duree, rapport_essais = ARRAY(SELECT DISTINCT e FROM unnest(coalesce(p_essais, '{}'::text[])) e ORDER BY e),
+           rapport_fini = coalesce(p_fini, false), rapport_le = now(), rapport_par = p_par,
+           composants_installes = coalesce(p_installes, false), composants_retires = coalesce(p_retires, false), modifie_le = now()
+    WHERE i.id = p_intervention;
+    PERFORM cloud_materiel_intervention_suivre(p_intervention, p_par, 'rapport',
+        CASE WHEN coalesce(p_fini, false) THEN 'rapport rempli, travail fini' ELSE 'rapport rempli, travail en cours' END);
+END $$;
+
+
+--
+-- Name: cloud_materiel_rapport_refus(text, text, text, integer, text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_materiel_rapport_refus(p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[]) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT CASE WHEN length(btrim(coalesce(p_constat, ''))) NOT BETWEEN 3 AND 500 OR p_constat ~ '[[:cntrl:]<>]' THEN 'constat'
+                WHEN length(btrim(coalesce(p_travail, ''))) NOT BETWEEN 3 AND 500 OR p_travail ~ '[[:cntrl:]<>]' THEN 'travail'
+                WHEN nullif(btrim(coalesce(p_piece, '')), '') IS NOT NULL AND (length(btrim(p_piece)) NOT BETWEEN 2 AND 120 OR p_piece ~ '[[:cntrl:]<>]') THEN 'piece'
+                WHEN p_duree IS NOT NULL AND p_duree NOT BETWEEN 1 AND 1440 THEN 'duree'
+                WHEN NOT (coalesce(p_essais, '{}'::text[]) <@ ARRAY['logiciel', 'impression', 'tiroir', 'lecteur', 'reseau', 'onduleur']::text[]) THEN 'essais' END
+$$;
+
+
+--
 -- Name: cloud_materiel_texte(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10079,6 +10829,18 @@ CREATE FUNCTION public.cloud_materiel_texte(p_texte text) RETURNS text
     SET search_path TO 'public', 'pg_temp'
     AS $$
     SELECT nullif(btrim(regexp_replace(coalesce(p_texte, ''), '\s+', ' ', 'g')), '')
+$$;
+
+
+--
+-- Name: cloud_materiel_voit_prix(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_materiel_voit_prix(p_compte uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT coalesce((SELECT c.voit_prix_achat FROM compte_distant c WHERE c.id = p_compte AND c.role = 'editeur' AND c.actif), false)
 $$;
 
 
@@ -18942,17 +19704,25 @@ CREATE TABLE public.compte_distant (
     verrouillages integer DEFAULT 0 NOT NULL,
     verrouille_jusqu_au timestamp with time zone,
     derniere_connexion_le timestamp with time zone,
+    voit_prix_achat boolean DEFAULT true NOT NULL,
     CONSTRAINT ck_compte_distant_contact CHECK (((telephone IS NOT NULL) OR (email IS NOT NULL))),
+    CONSTRAINT ck_compte_distant_role CHECK ((role = ANY (ARRAY['editeur'::text, 'titulaire'::text, 'technicien'::text]))),
     CONSTRAINT compte_distant_cree_par_check CHECK (((length(btrim(cree_par)) >= 1) AND (length(btrim(cree_par)) <= 100))),
     CONSTRAINT compte_distant_echecs_check CHECK ((echecs >= 0)),
     CONSTRAINT compte_distant_email_check CHECK (((length(email) <= 254) AND (email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'::text))),
     CONSTRAINT compte_distant_empreinte_mot_de_passe_check CHECK ((empreinte_mot_de_passe ~ '^\$2[aby]\$1[2-9]\$[./A-Za-z0-9]{53}$'::text)),
     CONSTRAINT compte_distant_identifiant_check CHECK ((identifiant ~ '^[a-z0-9][a-z0-9._-]{2,59}$'::text)),
     CONSTRAINT compte_distant_nom_check CHECK (((length(btrim(nom)) >= 1) AND (length(btrim(nom)) <= 120))),
-    CONSTRAINT compte_distant_role_check CHECK ((role = ANY (ARRAY['editeur'::text, 'titulaire'::text]))),
     CONSTRAINT compte_distant_telephone_check CHECK ((telephone ~ '^\+?[0-9]{8,15}$'::text)),
     CONSTRAINT compte_distant_verrouillages_check CHECK ((verrouillages >= 0))
 );
+
+
+--
+-- Name: COLUMN compte_distant.voit_prix_achat; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.compte_distant.voit_prix_achat IS 'Script 107 : le compte éditeur voit les prix d''achat et les marges du service matériel (vrai par défaut).';
 
 
 --
@@ -20582,6 +21352,118 @@ CREATE TABLE public.materiel_fournisseur_wilaya (
 --
 
 COMMENT ON TABLE public.materiel_fournisseur_wilaya IS 'Service matériel (script 102) : wilayas couvertes par un fournisseur ; aucun droit direct.';
+
+
+--
+-- Name: materiel_intervention; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.materiel_intervention (
+    id bigint NOT NULL,
+    numero text NOT NULL,
+    officine_id uuid NOT NULL,
+    parc_id bigint,
+    nature text NOT NULL,
+    description text NOT NULL,
+    contact text,
+    statut text DEFAULT 'ouverte'::text NOT NULL,
+    technicien_id uuid,
+    pris_le timestamp with time zone,
+    renvoye_le timestamp with time zone,
+    renvoi_fin_garantie date,
+    renvoi_hors_garantie boolean,
+    rapport_constat text,
+    rapport_travail text,
+    rapport_piece text,
+    rapport_duree_minutes integer,
+    rapport_essais text[] DEFAULT '{}'::text[] NOT NULL,
+    rapport_fini boolean DEFAULT false NOT NULL,
+    rapport_le timestamp with time zone,
+    rapport_par uuid,
+    composants_installes boolean DEFAULT false NOT NULL,
+    composants_retires boolean DEFAULT false NOT NULL,
+    nouveau_parc_id bigint,
+    terminee_le timestamp with time zone,
+    annulee_le timestamp with time zone,
+    annule_motif text,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    cree_par uuid,
+    modifie_le timestamp with time zone,
+    CONSTRAINT ck_materiel_intervention_annulee CHECK (((statut = 'annulee'::text) = ((annulee_le IS NOT NULL) AND (annule_motif IS NOT NULL)))),
+    CONSTRAINT ck_materiel_intervention_constat CHECK ((((length(rapport_constat) >= 3) AND (length(rapport_constat) <= 500)) AND (rapport_constat !~ '[[:cntrl:]<>]'::text))),
+    CONSTRAINT ck_materiel_intervention_contact CHECK ((((length(contact) >= 2) AND (length(contact) <= 120)) AND (contact = btrim(contact)) AND (contact !~ '[[:cntrl:]<>]'::text))),
+    CONSTRAINT ck_materiel_intervention_description CHECK ((((length(description) >= 3) AND (length(description) <= 500)) AND (description = btrim(description)) AND (description !~ '[[:cntrl:]<>]'::text))),
+    CONSTRAINT ck_materiel_intervention_duree CHECK (((rapport_duree_minutes >= 1) AND (rapport_duree_minutes <= 1440))),
+    CONSTRAINT ck_materiel_intervention_essais CHECK ((rapport_essais <@ ARRAY['logiciel'::text, 'impression'::text, 'tiroir'::text, 'lecteur'::text, 'reseau'::text, 'onduleur'::text])),
+    CONSTRAINT ck_materiel_intervention_motif CHECK ((((length(annule_motif) >= 3) AND (length(annule_motif) <= 300)) AND (annule_motif !~ '[[:cntrl:]<>]'::text))),
+    CONSTRAINT ck_materiel_intervention_nature CHECK ((nature = ANY (ARRAY['panne'::text, 'remplacement_poste'::text, 'reinstallation'::text]))),
+    CONSTRAINT ck_materiel_intervention_nouveau CHECK (((nouveau_parc_id IS NULL) OR (nouveau_parc_id IS DISTINCT FROM parc_id))),
+    CONSTRAINT ck_materiel_intervention_numero CHECK ((numero ~ '^I-[0-9]{4}-[0-9]{4,}$'::text)),
+    CONSTRAINT ck_materiel_intervention_piece CHECK ((((length(rapport_piece) >= 2) AND (length(rapport_piece) <= 120)) AND (rapport_piece !~ '[[:cntrl:]<>]'::text))),
+    CONSTRAINT ck_materiel_intervention_poste CHECK (((nature <> 'remplacement_poste'::text) OR (parc_id IS NOT NULL))),
+    CONSTRAINT ck_materiel_intervention_rapport CHECK ((((rapport_le IS NULL) = (rapport_constat IS NULL)) AND ((rapport_le IS NULL) = (rapport_travail IS NULL)))),
+    CONSTRAINT ck_materiel_intervention_statut CHECK ((statut = ANY (ARRAY['ouverte'::text, 'prise_en_charge'::text, 'chez_fournisseur'::text, 'terminee'::text, 'annulee'::text]))),
+    CONSTRAINT ck_materiel_intervention_terminee CHECK (((statut = 'terminee'::text) = (terminee_le IS NOT NULL))),
+    CONSTRAINT ck_materiel_intervention_travail CHECK ((((length(rapport_travail) >= 3) AND (length(rapport_travail) <= 500)) AND (rapport_travail !~ '[[:cntrl:]<>]'::text)))
+);
+
+
+--
+-- Name: TABLE materiel_intervention; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.materiel_intervention IS 'Service matériel (script 106) : interventions (panne, remplacement d''un ordinateur, réinstallation), rapport du technicien ; aucun droit direct.';
+
+
+--
+-- Name: materiel_intervention_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.materiel_intervention ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.materiel_intervention_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: materiel_intervention_suivi; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.materiel_intervention_suivi (
+    id bigint NOT NULL,
+    intervention_id bigint NOT NULL,
+    le timestamp with time zone DEFAULT now() NOT NULL,
+    par uuid,
+    evenement text NOT NULL,
+    detail text,
+    CONSTRAINT ck_materiel_intervention_suivi_detail CHECK ((((length(detail) >= 1) AND (length(detail) <= 300)) AND (detail !~ '[[:cntrl:]<>]'::text))),
+    CONSTRAINT ck_materiel_intervention_suivi_evenement CHECK ((evenement = ANY (ARRAY['ouverte'::text, 'affectee'::text, 'renvoyee'::text, 'retour'::text, 'rapport'::text, 'parc'::text, 'terminee'::text, 'annulee'::text])))
+);
+
+
+--
+-- Name: TABLE materiel_intervention_suivi; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.materiel_intervention_suivi IS 'Service matériel (script 106) : historique de chaque intervention ; aucun droit direct.';
+
+
+--
+-- Name: materiel_intervention_suivi_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.materiel_intervention_suivi ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.materiel_intervention_suivi_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
 
 
 --
@@ -25664,12 +26546,12 @@ COPY public.cloud_epoque_changement (id, officine_id, ancienne_epoque, nouvelle_
 --
 
 COPY public.cloud_famille (famille, libelle, envoyee, modifie_le) FROM stdin;
-employes	Noms et identifiants du personnel	f	2026-12-08 10:02:49.04891+01
-fournisseurs	Coordonnées des fournisseurs	t	2026-12-08 10:02:49.04891+01
-courriel_commandes	Adresse courriel des commandes envoyées	t	2026-12-08 10:02:49.04891+01
-clients_factures	Adresse des clients facturés	f	2026-12-08 10:02:50.309553+01
-pharmacie	Nom, titulaire, identifiants fiscaux et coordonnées de la pharmacie	t	2026-12-08 10:02:49.04891+01
-banque	Coordonnées bancaires (n° de compte, banque, références, prêteur)	f	2026-12-08 10:02:50.309553+01
+employes	Noms et identifiants du personnel	f	2026-12-08 14:03:52.1398+01
+fournisseurs	Coordonnées des fournisseurs	t	2026-12-08 14:03:52.1398+01
+courriel_commandes	Adresse courriel des commandes envoyées	t	2026-12-08 14:03:52.1398+01
+clients_factures	Adresse des clients facturés	f	2026-12-08 14:03:53.379992+01
+pharmacie	Nom, titulaire, identifiants fiscaux et coordonnées de la pharmacie	t	2026-12-08 14:03:52.1398+01
+banque	Coordonnées bancaires (n° de compte, banque, références, prêteur)	f	2026-12-08 14:03:53.379992+01
 \.
 
 
@@ -25799,17 +26681,17 @@ COPY public.cloud_parametre (id, quota_octets_jour, renouveler_avant_j, conserva
 --
 
 COPY public.cloud_reglage_modele (perimetre, nom_table, mode, valeur, version_modele, ajouts_locaux, modifie_le, modifie_par) FROM stdin;
-tous	parametre_fiscal	impose	\N	0	t	2026-12-08 10:02:51.548162+01	script 010
-tous	regle_alerte_psychotrope	propose	\N	0	t	2026-12-08 10:02:51.548162+01	script 010
-tous	parametre_tracabilite	impose	\N	0	t	2026-12-08 10:02:51.548162+01	script 010
-tous	parametre_serialisation	impose	\N	0	t	2026-12-08 10:02:51.548162+01	script 010
-tous	parametre_substitution	propose	\N	0	t	2026-12-08 10:02:51.548162+01	script 010
-tous	motif_reglable	propose	\N	0	t	2026-12-08 10:02:51.548162+01	script 010
-tous	parametre_formulaire_sms	propose	\N	0	t	2026-12-08 10:02:51.548162+01	script 010
-tous	parametre_surveillance	propose	\N	0	t	2026-12-08 10:02:51.548162+01	script 010
-tous	parametre_alerte	propose	\N	0	t	2026-12-08 10:02:51.548162+01	script 010
-tous	parametre_inventaire	propose	\N	0	t	2026-12-08 10:02:51.548162+01	script 010
-tous	remise_automatique	propose	\N	0	t	2026-12-08 10:02:51.548162+01	script 010
+tous	parametre_fiscal	impose	\N	0	t	2026-12-08 14:03:54.595928+01	script 010
+tous	regle_alerte_psychotrope	propose	\N	0	t	2026-12-08 14:03:54.595928+01	script 010
+tous	parametre_tracabilite	impose	\N	0	t	2026-12-08 14:03:54.595928+01	script 010
+tous	parametre_serialisation	impose	\N	0	t	2026-12-08 14:03:54.595928+01	script 010
+tous	parametre_substitution	propose	\N	0	t	2026-12-08 14:03:54.595928+01	script 010
+tous	motif_reglable	propose	\N	0	t	2026-12-08 14:03:54.595928+01	script 010
+tous	parametre_formulaire_sms	propose	\N	0	t	2026-12-08 14:03:54.595928+01	script 010
+tous	parametre_surveillance	propose	\N	0	t	2026-12-08 14:03:54.595928+01	script 010
+tous	parametre_alerte	propose	\N	0	t	2026-12-08 14:03:54.595928+01	script 010
+tous	parametre_inventaire	propose	\N	0	t	2026-12-08 14:03:54.595928+01	script 010
+tous	remise_automatique	propose	\N	0	t	2026-12-08 14:03:54.595928+01	script 010
 \.
 
 
@@ -26031,7 +26913,7 @@ COPY public.compte_carte_periode (officine_id, id, sync_epoque, sync_numero, syn
 -- Data for Name: compte_distant; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.compte_distant (id, identifiant, nom, role, empreinte_mot_de_passe, mot_de_passe_provisoire, mot_de_passe_change_le, telephone, email, actif, cree_le, cree_par, desactive_le, echecs, verrouillages, verrouille_jusqu_au, derniere_connexion_le) FROM stdin;
+COPY public.compte_distant (id, identifiant, nom, role, empreinte_mot_de_passe, mot_de_passe_provisoire, mot_de_passe_change_le, telephone, email, actif, cree_le, cree_par, desactive_le, echecs, verrouillages, verrouille_jusqu_au, derniere_connexion_le, voit_prix_achat) FROM stdin;
 \.
 
 
@@ -26304,7 +27186,7 @@ COPY public.journal_sauvegarde (officine_id, id, sync_epoque, sync_numero, sync_
 --
 
 COPY public.journal_securite (id, le, officine_id, certificat_empreinte, evenement, detail) FROM stdin;
-1	2026-12-08 10:03:16.992171+01	\N	\N	reseau_journal_reprise	journal des consultations converti (script 069) : 0 ligne(s) reprise(s) dans reseau_consultation_detail
+1	2026-12-08 14:04:19.960589+01	\N	\N	reseau_journal_reprise	journal des consultations converti (script 069) : 0 ligne(s) reprise(s) dans reseau_consultation_detail
 \.
 
 
@@ -26445,46 +27327,62 @@ COPY public.materiel_fournisseur_wilaya (fournisseur_id, wilaya_code) FROM stdin
 
 
 --
+-- Data for Name: materiel_intervention; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.materiel_intervention (id, numero, officine_id, parc_id, nature, description, contact, statut, technicien_id, pris_le, renvoye_le, renvoi_fin_garantie, renvoi_hors_garantie, rapport_constat, rapport_travail, rapport_piece, rapport_duree_minutes, rapport_essais, rapport_fini, rapport_le, rapport_par, composants_installes, composants_retires, nouveau_parc_id, terminee_le, annulee_le, annule_motif, cree_le, cree_par, modifie_le) FROM stdin;
+\.
+
+
+--
+-- Data for Name: materiel_intervention_suivi; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.materiel_intervention_suivi (id, intervention_id, le, par, evenement, detail) FROM stdin;
+\.
+
+
+--
 -- Data for Name: materiel_marque; Type: TABLE DATA; Schema: public; Owner: -
 --
 
 COPY public.materiel_marque (id, nom, origine, cree_le, cree_par) FROM stdin;
-1	Acer	referentiel	2026-12-08 10:03:32.496635+01	\N
-2	APC	referentiel	2026-12-08 10:03:32.496635+01	\N
-3	APG	referentiel	2026-12-08 10:03:32.496635+01	\N
-4	ASUS	referentiel	2026-12-08 10:03:32.496635+01	\N
-5	Azkoyen	referentiel	2026-12-08 10:03:32.496635+01	\N
-6	Bixolon	referentiel	2026-12-08 10:03:32.496635+01	\N
-7	Brother	referentiel	2026-12-08 10:03:32.496635+01	\N
-8	CashDro	referentiel	2026-12-08 10:03:32.496635+01	\N
-9	Castles Technology	referentiel	2026-12-08 10:03:32.496635+01	\N
-10	Citizen	referentiel	2026-12-08 10:03:32.496635+01	\N
-11	CyberPower	referentiel	2026-12-08 10:03:32.496635+01	\N
-12	Datalogic	referentiel	2026-12-08 10:03:32.496635+01	\N
-13	Dell	referentiel	2026-12-08 10:03:32.496635+01	\N
-14	Eaton	referentiel	2026-12-08 10:03:32.496635+01	\N
-15	Epson	referentiel	2026-12-08 10:03:32.496635+01	\N
-16	Glory	referentiel	2026-12-08 10:03:32.496635+01	\N
-17	Godex	referentiel	2026-12-08 10:03:32.496635+01	\N
-18	Honeywell	referentiel	2026-12-08 10:03:32.496635+01	\N
-19	HP	referentiel	2026-12-08 10:03:32.496635+01	\N
-20	HPRT	referentiel	2026-12-08 10:03:32.496635+01	\N
-21	Ingenico	referentiel	2026-12-08 10:03:32.496635+01	\N
-22	Legrand	referentiel	2026-12-08 10:03:32.496635+01	\N
-23	Lenovo	referentiel	2026-12-08 10:03:32.496635+01	\N
-24	Newland	referentiel	2026-12-08 10:03:32.496635+01	\N
-25	Partner Tech	referentiel	2026-12-08 10:03:32.496635+01	\N
-26	PAX	referentiel	2026-12-08 10:03:32.496635+01	\N
-27	Posiflex	referentiel	2026-12-08 10:03:32.496635+01	\N
-28	Riello	referentiel	2026-12-08 10:03:32.496635+01	\N
-29	Rongta	referentiel	2026-12-08 10:03:32.496635+01	\N
-30	Safescan	referentiel	2026-12-08 10:03:32.496635+01	\N
-31	Star Micronics	referentiel	2026-12-08 10:03:32.496635+01	\N
-32	Strongpoint	referentiel	2026-12-08 10:03:32.496635+01	\N
-33	TSC	referentiel	2026-12-08 10:03:32.496635+01	\N
-34	Verifone	referentiel	2026-12-08 10:03:32.496635+01	\N
-35	Xprinter	referentiel	2026-12-08 10:03:32.496635+01	\N
-36	Zebra	referentiel	2026-12-08 10:03:32.496635+01	\N
+1	Acer	referentiel	2026-12-08 14:04:34.831596+01	\N
+2	APC	referentiel	2026-12-08 14:04:34.831596+01	\N
+3	APG	referentiel	2026-12-08 14:04:34.831596+01	\N
+4	ASUS	referentiel	2026-12-08 14:04:34.831596+01	\N
+5	Azkoyen	referentiel	2026-12-08 14:04:34.831596+01	\N
+6	Bixolon	referentiel	2026-12-08 14:04:34.831596+01	\N
+7	Brother	referentiel	2026-12-08 14:04:34.831596+01	\N
+8	CashDro	referentiel	2026-12-08 14:04:34.831596+01	\N
+9	Castles Technology	referentiel	2026-12-08 14:04:34.831596+01	\N
+10	Citizen	referentiel	2026-12-08 14:04:34.831596+01	\N
+11	CyberPower	referentiel	2026-12-08 14:04:34.831596+01	\N
+12	Datalogic	referentiel	2026-12-08 14:04:34.831596+01	\N
+13	Dell	referentiel	2026-12-08 14:04:34.831596+01	\N
+14	Eaton	referentiel	2026-12-08 14:04:34.831596+01	\N
+15	Epson	referentiel	2026-12-08 14:04:34.831596+01	\N
+16	Glory	referentiel	2026-12-08 14:04:34.831596+01	\N
+17	Godex	referentiel	2026-12-08 14:04:34.831596+01	\N
+18	Honeywell	referentiel	2026-12-08 14:04:34.831596+01	\N
+19	HP	referentiel	2026-12-08 14:04:34.831596+01	\N
+20	HPRT	referentiel	2026-12-08 14:04:34.831596+01	\N
+21	Ingenico	referentiel	2026-12-08 14:04:34.831596+01	\N
+22	Legrand	referentiel	2026-12-08 14:04:34.831596+01	\N
+23	Lenovo	referentiel	2026-12-08 14:04:34.831596+01	\N
+24	Newland	referentiel	2026-12-08 14:04:34.831596+01	\N
+25	Partner Tech	referentiel	2026-12-08 14:04:34.831596+01	\N
+26	PAX	referentiel	2026-12-08 14:04:34.831596+01	\N
+27	Posiflex	referentiel	2026-12-08 14:04:34.831596+01	\N
+28	Riello	referentiel	2026-12-08 14:04:34.831596+01	\N
+29	Rongta	referentiel	2026-12-08 14:04:34.831596+01	\N
+30	Safescan	referentiel	2026-12-08 14:04:34.831596+01	\N
+31	Star Micronics	referentiel	2026-12-08 14:04:34.831596+01	\N
+32	Strongpoint	referentiel	2026-12-08 14:04:34.831596+01	\N
+33	TSC	referentiel	2026-12-08 14:04:34.831596+01	\N
+34	Verifone	referentiel	2026-12-08 14:04:34.831596+01	\N
+35	Xprinter	referentiel	2026-12-08 14:04:34.831596+01	\N
+36	Zebra	referentiel	2026-12-08 14:04:34.831596+01	\N
 \.
 
 
@@ -26493,150 +27391,150 @@ COPY public.materiel_marque (id, nom, origine, cree_le, cree_par) FROM stdin;
 --
 
 COPY public.materiel_modele (id, marque_id, type_materiel, nom, origine, cree_le, cree_par) FROM stdin;
-1	1	ordinateur	Veriton N2590G	referentiel	2026-12-08 10:03:32.499174+01	\N
-2	1	ordinateur	Veriton N4710GT	referentiel	2026-12-08 10:03:32.499174+01	\N
-3	2	onduleur	Back-UPS 1200	referentiel	2026-12-08 10:03:32.499174+01	\N
-4	2	onduleur	Back-UPS 700	referentiel	2026-12-08 10:03:32.499174+01	\N
-5	2	onduleur	Easy UPS BVX 1200	referentiel	2026-12-08 10:03:32.499174+01	\N
-6	2	onduleur	Easy UPS BVX 700	referentiel	2026-12-08 10:03:32.499174+01	\N
-7	3	tiroir_caisse	Series 100	referentiel	2026-12-08 10:03:32.499174+01	\N
-8	3	tiroir_caisse	Series 4000	referentiel	2026-12-08 10:03:32.499174+01	\N
-9	3	tiroir_caisse	Vasario 1616	referentiel	2026-12-08 10:03:32.499174+01	\N
-10	4	ordinateur	ExpertCenter PN54	referentiel	2026-12-08 10:03:32.499174+01	\N
-11	4	ordinateur	ExpertCenter PN64	referentiel	2026-12-08 10:03:32.499174+01	\N
-12	4	ordinateur	ExpertCenter PN65	referentiel	2026-12-08 10:03:32.499174+01	\N
-13	5	monnayeur	Cashlogy POS 1000	referentiel	2026-12-08 10:03:32.499174+01	\N
-14	5	monnayeur	Cashlogy POS 1500	referentiel	2026-12-08 10:03:32.499174+01	\N
-15	5	monnayeur	Cashlogy POSafe	referentiel	2026-12-08 10:03:32.499174+01	\N
-16	6	afficheur_client	BCD-2000	referentiel	2026-12-08 10:03:32.499174+01	\N
-17	6	afficheur_client	BCD-3000	referentiel	2026-12-08 10:03:32.499174+01	\N
-18	6	imprimante_ticket	SRP-330III	referentiel	2026-12-08 10:03:32.499174+01	\N
-19	6	imprimante_ticket	SRP-350plusV	referentiel	2026-12-08 10:03:32.499174+01	\N
-20	6	imprimante_ticket	SRP-E300	referentiel	2026-12-08 10:03:32.499174+01	\N
-21	7	imprimante_etiquettes	QL-800	referentiel	2026-12-08 10:03:32.499174+01	\N
-22	7	imprimante_etiquettes	QL-820NWBc	referentiel	2026-12-08 10:03:32.499174+01	\N
-23	7	imprimante_etiquettes	TD-4420DN	referentiel	2026-12-08 10:03:32.499174+01	\N
-24	8	monnayeur	CashDro 3	referentiel	2026-12-08 10:03:32.499174+01	\N
-25	8	monnayeur	CashDro 5	referentiel	2026-12-08 10:03:32.499174+01	\N
-26	8	monnayeur	CashDro 7	referentiel	2026-12-08 10:03:32.499174+01	\N
-27	9	lecteur_carte	Saturn 1000F2	referentiel	2026-12-08 10:03:32.499174+01	\N
-28	9	lecteur_carte	VEGA3000	referentiel	2026-12-08 10:03:32.499174+01	\N
-29	10	imprimante_ticket	CT-E301	referentiel	2026-12-08 10:03:32.499174+01	\N
-30	10	imprimante_ticket	CT-E351	referentiel	2026-12-08 10:03:32.499174+01	\N
-31	10	imprimante_ticket	CT-E601	referentiel	2026-12-08 10:03:32.499174+01	\N
-32	10	imprimante_ticket	CT-S801III	referentiel	2026-12-08 10:03:32.499174+01	\N
-33	11	onduleur	UT1000EG	referentiel	2026-12-08 10:03:32.499174+01	\N
-34	11	onduleur	Value 1000EILCD	referentiel	2026-12-08 10:03:32.499174+01	\N
-35	11	onduleur	Value Pro VP1000ELCD	referentiel	2026-12-08 10:03:32.499174+01	\N
-36	12	scanner_douchette	Gryphon GD4590	referentiel	2026-12-08 10:03:32.499174+01	\N
-37	12	scanner_douchette	Magellan 1500i	referentiel	2026-12-08 10:03:32.499174+01	\N
-38	12	scanner_douchette	QuickScan QD2590	referentiel	2026-12-08 10:03:32.499174+01	\N
-39	13	ordinateur	Dell Pro Micro	referentiel	2026-12-08 10:03:32.499174+01	\N
-40	13	ordinateur	Dell Pro Slim	referentiel	2026-12-08 10:03:32.499174+01	\N
-41	13	ordinateur	OptiPlex 7010 Micro	referentiel	2026-12-08 10:03:32.499174+01	\N
-42	13	ordinateur	OptiPlex 7020 Micro	referentiel	2026-12-08 10:03:32.499174+01	\N
-43	13	ordinateur	OptiPlex 7020 Small Form Factor	referentiel	2026-12-08 10:03:32.499174+01	\N
-44	14	onduleur	3S 700	referentiel	2026-12-08 10:03:32.499174+01	\N
-45	14	onduleur	5E Gen2 700	referentiel	2026-12-08 10:03:32.499174+01	\N
-46	14	onduleur	5P 650	referentiel	2026-12-08 10:03:32.499174+01	\N
-47	14	onduleur	Ellipse PRO 650	referentiel	2026-12-08 10:03:32.499174+01	\N
-48	15	afficheur_client	DM-D30	referentiel	2026-12-08 10:03:32.499174+01	\N
-49	15	afficheur_client	DM-D70	referentiel	2026-12-08 10:03:32.499174+01	\N
-50	15	imprimante_ticket	TM-m30III	referentiel	2026-12-08 10:03:32.499174+01	\N
-51	15	imprimante_ticket	TM-T20III	referentiel	2026-12-08 10:03:32.499174+01	\N
-52	15	imprimante_ticket	TM-T20IV	referentiel	2026-12-08 10:03:32.499174+01	\N
-53	15	imprimante_ticket	TM-T82III	referentiel	2026-12-08 10:03:32.499174+01	\N
-54	15	imprimante_ticket	TM-T82IV	referentiel	2026-12-08 10:03:32.499174+01	\N
-55	15	imprimante_ticket	TM-T88VII	referentiel	2026-12-08 10:03:32.499174+01	\N
-56	16	monnayeur	CI-10X	referentiel	2026-12-08 10:03:32.499174+01	\N
-57	16	monnayeur	CI-300X	referentiel	2026-12-08 10:03:32.499174+01	\N
-58	16	monnayeur	CI-5	referentiel	2026-12-08 10:03:32.499174+01	\N
-59	17	imprimante_etiquettes	DT2x	referentiel	2026-12-08 10:03:32.499174+01	\N
-60	17	imprimante_etiquettes	DT4x	referentiel	2026-12-08 10:03:32.499174+01	\N
-61	17	imprimante_etiquettes	G500	referentiel	2026-12-08 10:03:32.499174+01	\N
-62	17	imprimante_etiquettes	GE300	referentiel	2026-12-08 10:03:32.499174+01	\N
-63	17	imprimante_etiquettes	RT200i	referentiel	2026-12-08 10:03:32.499174+01	\N
-64	18	imprimante_etiquettes	PC42d	referentiel	2026-12-08 10:03:32.499174+01	\N
-65	18	imprimante_etiquettes	PC42t Plus	referentiel	2026-12-08 10:03:32.499174+01	\N
-66	18	imprimante_etiquettes	PC45d	referentiel	2026-12-08 10:03:32.499174+01	\N
-67	18	imprimante_etiquettes	PC45t	referentiel	2026-12-08 10:03:32.499174+01	\N
-68	18	scanner_douchette	Genesis XP 7680g	referentiel	2026-12-08 10:03:32.499174+01	\N
-69	18	scanner_douchette	Voyager XP 1470g	referentiel	2026-12-08 10:03:32.499174+01	\N
-70	18	scanner_douchette	Voyager XP 1472g	referentiel	2026-12-08 10:03:32.499174+01	\N
-71	18	scanner_douchette	Xenon Ultra 1960g	referentiel	2026-12-08 10:03:32.499174+01	\N
-72	19	ordinateur	Elite Mini 600 G9	referentiel	2026-12-08 10:03:32.499174+01	\N
-73	19	ordinateur	Elite Mini 800 G9	referentiel	2026-12-08 10:03:32.499174+01	\N
-74	19	ordinateur	Pro Mini 400 G9	referentiel	2026-12-08 10:03:32.499174+01	\N
-75	19	ordinateur	Pro Tower 400 G9	referentiel	2026-12-08 10:03:32.499174+01	\N
-76	20	imprimante_ticket	TP809	referentiel	2026-12-08 10:03:32.499174+01	\N
-77	20	imprimante_ticket	TP80K	referentiel	2026-12-08 10:03:32.499174+01	\N
-78	20	imprimante_ticket	TP80N	referentiel	2026-12-08 10:03:32.499174+01	\N
-79	21	lecteur_carte	AXIUM DX4000	referentiel	2026-12-08 10:03:32.499174+01	\N
-80	21	lecteur_carte	AXIUM DX8000	referentiel	2026-12-08 10:03:32.499174+01	\N
-81	21	lecteur_carte	Desk/3500	referentiel	2026-12-08 10:03:32.499174+01	\N
-82	21	lecteur_carte	Desk/5000	referentiel	2026-12-08 10:03:32.499174+01	\N
-83	21	lecteur_carte	Lane/5000	referentiel	2026-12-08 10:03:32.499174+01	\N
-84	21	lecteur_carte	Move/5000	referentiel	2026-12-08 10:03:32.499174+01	\N
-85	22	onduleur	Keor Multiplug 600	referentiel	2026-12-08 10:03:32.499174+01	\N
-86	22	onduleur	Keor SP 1000	referentiel	2026-12-08 10:03:32.499174+01	\N
-87	22	onduleur	Keor SPE Tower 1000	referentiel	2026-12-08 10:03:32.499174+01	\N
-88	23	ordinateur	ThinkCentre M70q Gen 5	referentiel	2026-12-08 10:03:32.499174+01	\N
-89	23	ordinateur	ThinkCentre M70s Gen 5	referentiel	2026-12-08 10:03:32.499174+01	\N
-90	23	ordinateur	ThinkCentre M90q Gen 5	referentiel	2026-12-08 10:03:32.499174+01	\N
-91	23	ordinateur	ThinkCentre neo 50q Gen 4	referentiel	2026-12-08 10:03:32.499174+01	\N
-92	23	ordinateur	ThinkCentre neo 50q Gen 5	referentiel	2026-12-08 10:03:32.499174+01	\N
-93	24	lecteur_carte	N910	referentiel	2026-12-08 10:03:32.499174+01	\N
-94	24	lecteur_carte	N950	referentiel	2026-12-08 10:03:32.499174+01	\N
-95	24	scanner_douchette	HR22 Dorada II	referentiel	2026-12-08 10:03:32.499174+01	\N
-96	24	scanner_douchette	HR23 Dorada	referentiel	2026-12-08 10:03:32.499174+01	\N
-97	24	scanner_douchette	HR32 Marlin	referentiel	2026-12-08 10:03:32.499174+01	\N
-98	25	afficheur_client	CD-7220	referentiel	2026-12-08 10:03:32.499174+01	\N
-99	26	lecteur_carte	A35	referentiel	2026-12-08 10:03:32.499174+01	\N
-100	26	lecteur_carte	A80	referentiel	2026-12-08 10:03:32.499174+01	\N
-101	26	lecteur_carte	A920Pro	referentiel	2026-12-08 10:03:32.499174+01	\N
-102	27	afficheur_client	PD-2600	referentiel	2026-12-08 10:03:32.499174+01	\N
-103	27	afficheur_client	PD-2800UE	referentiel	2026-12-08 10:03:32.499174+01	\N
-104	27	tiroir_caisse	CR-2200	referentiel	2026-12-08 10:03:32.499174+01	\N
-105	27	tiroir_caisse	CR-3100	referentiel	2026-12-08 10:03:32.499174+01	\N
-106	27	tiroir_caisse	CR-4000	referentiel	2026-12-08 10:03:32.499174+01	\N
-107	28	onduleur	iPlug 600	referentiel	2026-12-08 10:03:32.499174+01	\N
-108	28	onduleur	Vision Dual VSD 1100	referentiel	2026-12-08 10:03:32.499174+01	\N
-109	29	imprimante_etiquettes	RP310D	referentiel	2026-12-08 10:03:32.499174+01	\N
-110	29	imprimante_etiquettes	RP400A	referentiel	2026-12-08 10:03:32.499174+01	\N
-111	29	imprimante_etiquettes	RP400H	referentiel	2026-12-08 10:03:32.499174+01	\N
-112	29	imprimante_ticket	ACE H2	referentiel	2026-12-08 10:03:32.499174+01	\N
-113	29	imprimante_ticket	RP326	referentiel	2026-12-08 10:03:32.499174+01	\N
-114	29	imprimante_ticket	RP331	referentiel	2026-12-08 10:03:32.499174+01	\N
-115	30	tiroir_caisse	LD-3336	referentiel	2026-12-08 10:03:32.499174+01	\N
-116	30	tiroir_caisse	LD-4141	referentiel	2026-12-08 10:03:32.499174+01	\N
-117	30	tiroir_caisse	SD-4141	referentiel	2026-12-08 10:03:32.499174+01	\N
-118	31	afficheur_client	SCD222U	referentiel	2026-12-08 10:03:32.499174+01	\N
-119	31	imprimante_ticket	mC-Print3	referentiel	2026-12-08 10:03:32.499174+01	\N
-120	31	imprimante_ticket	TSP143IV	referentiel	2026-12-08 10:03:32.499174+01	\N
-121	31	imprimante_ticket	TSP654II	referentiel	2026-12-08 10:03:32.499174+01	\N
-122	31	tiroir_caisse	CD3-1616	referentiel	2026-12-08 10:03:32.499174+01	\N
-123	32	monnayeur	CashGuard Core	referentiel	2026-12-08 10:03:32.499174+01	\N
-124	32	monnayeur	CashGuard Premium	referentiel	2026-12-08 10:03:32.499174+01	\N
-125	32	monnayeur	CashGuard Uni	referentiel	2026-12-08 10:03:32.499174+01	\N
-126	33	imprimante_etiquettes	DA210	referentiel	2026-12-08 10:03:32.499174+01	\N
-127	33	imprimante_etiquettes	TE210	referentiel	2026-12-08 10:03:32.499174+01	\N
-128	33	imprimante_etiquettes	TE310	referentiel	2026-12-08 10:03:32.499174+01	\N
-129	33	imprimante_etiquettes	TX210	referentiel	2026-12-08 10:03:32.499174+01	\N
-130	34	lecteur_carte	P400 Plus	referentiel	2026-12-08 10:03:32.499174+01	\N
-131	34	lecteur_carte	V200c Plus	referentiel	2026-12-08 10:03:32.499174+01	\N
-132	34	lecteur_carte	V400c Plus	referentiel	2026-12-08 10:03:32.499174+01	\N
-133	34	lecteur_carte	V400m	referentiel	2026-12-08 10:03:32.499174+01	\N
-134	35	imprimante_ticket	XP-80T	referentiel	2026-12-08 10:03:32.499174+01	\N
-135	35	imprimante_ticket	XP-Q200	referentiel	2026-12-08 10:03:32.499174+01	\N
-136	36	imprimante_etiquettes	ZD230	referentiel	2026-12-08 10:03:32.499174+01	\N
-137	36	imprimante_etiquettes	ZD411	referentiel	2026-12-08 10:03:32.499174+01	\N
-138	36	imprimante_etiquettes	ZD421	referentiel	2026-12-08 10:03:32.499174+01	\N
-139	36	imprimante_etiquettes	ZD621	referentiel	2026-12-08 10:03:32.499174+01	\N
-140	36	scanner_douchette	DS2208	referentiel	2026-12-08 10:03:32.499174+01	\N
-141	36	scanner_douchette	DS2278	referentiel	2026-12-08 10:03:32.499174+01	\N
-142	36	scanner_douchette	DS4608	referentiel	2026-12-08 10:03:32.499174+01	\N
-143	36	scanner_douchette	DS4678	referentiel	2026-12-08 10:03:32.499174+01	\N
-144	36	scanner_douchette	DS9308	referentiel	2026-12-08 10:03:32.499174+01	\N
+1	1	ordinateur	Veriton N2590G	referentiel	2026-12-08 14:04:34.834058+01	\N
+2	1	ordinateur	Veriton N4710GT	referentiel	2026-12-08 14:04:34.834058+01	\N
+3	2	onduleur	Back-UPS 1200	referentiel	2026-12-08 14:04:34.834058+01	\N
+4	2	onduleur	Back-UPS 700	referentiel	2026-12-08 14:04:34.834058+01	\N
+5	2	onduleur	Easy UPS BVX 1200	referentiel	2026-12-08 14:04:34.834058+01	\N
+6	2	onduleur	Easy UPS BVX 700	referentiel	2026-12-08 14:04:34.834058+01	\N
+7	3	tiroir_caisse	Series 100	referentiel	2026-12-08 14:04:34.834058+01	\N
+8	3	tiroir_caisse	Series 4000	referentiel	2026-12-08 14:04:34.834058+01	\N
+9	3	tiroir_caisse	Vasario 1616	referentiel	2026-12-08 14:04:34.834058+01	\N
+10	4	ordinateur	ExpertCenter PN54	referentiel	2026-12-08 14:04:34.834058+01	\N
+11	4	ordinateur	ExpertCenter PN64	referentiel	2026-12-08 14:04:34.834058+01	\N
+12	4	ordinateur	ExpertCenter PN65	referentiel	2026-12-08 14:04:34.834058+01	\N
+13	5	monnayeur	Cashlogy POS 1000	referentiel	2026-12-08 14:04:34.834058+01	\N
+14	5	monnayeur	Cashlogy POS 1500	referentiel	2026-12-08 14:04:34.834058+01	\N
+15	5	monnayeur	Cashlogy POSafe	referentiel	2026-12-08 14:04:34.834058+01	\N
+16	6	afficheur_client	BCD-2000	referentiel	2026-12-08 14:04:34.834058+01	\N
+17	6	afficheur_client	BCD-3000	referentiel	2026-12-08 14:04:34.834058+01	\N
+18	6	imprimante_ticket	SRP-330III	referentiel	2026-12-08 14:04:34.834058+01	\N
+19	6	imprimante_ticket	SRP-350plusV	referentiel	2026-12-08 14:04:34.834058+01	\N
+20	6	imprimante_ticket	SRP-E300	referentiel	2026-12-08 14:04:34.834058+01	\N
+21	7	imprimante_etiquettes	QL-800	referentiel	2026-12-08 14:04:34.834058+01	\N
+22	7	imprimante_etiquettes	QL-820NWBc	referentiel	2026-12-08 14:04:34.834058+01	\N
+23	7	imprimante_etiquettes	TD-4420DN	referentiel	2026-12-08 14:04:34.834058+01	\N
+24	8	monnayeur	CashDro 3	referentiel	2026-12-08 14:04:34.834058+01	\N
+25	8	monnayeur	CashDro 5	referentiel	2026-12-08 14:04:34.834058+01	\N
+26	8	monnayeur	CashDro 7	referentiel	2026-12-08 14:04:34.834058+01	\N
+27	9	lecteur_carte	Saturn 1000F2	referentiel	2026-12-08 14:04:34.834058+01	\N
+28	9	lecteur_carte	VEGA3000	referentiel	2026-12-08 14:04:34.834058+01	\N
+29	10	imprimante_ticket	CT-E301	referentiel	2026-12-08 14:04:34.834058+01	\N
+30	10	imprimante_ticket	CT-E351	referentiel	2026-12-08 14:04:34.834058+01	\N
+31	10	imprimante_ticket	CT-E601	referentiel	2026-12-08 14:04:34.834058+01	\N
+32	10	imprimante_ticket	CT-S801III	referentiel	2026-12-08 14:04:34.834058+01	\N
+33	11	onduleur	UT1000EG	referentiel	2026-12-08 14:04:34.834058+01	\N
+34	11	onduleur	Value 1000EILCD	referentiel	2026-12-08 14:04:34.834058+01	\N
+35	11	onduleur	Value Pro VP1000ELCD	referentiel	2026-12-08 14:04:34.834058+01	\N
+36	12	scanner_douchette	Gryphon GD4590	referentiel	2026-12-08 14:04:34.834058+01	\N
+37	12	scanner_douchette	Magellan 1500i	referentiel	2026-12-08 14:04:34.834058+01	\N
+38	12	scanner_douchette	QuickScan QD2590	referentiel	2026-12-08 14:04:34.834058+01	\N
+39	13	ordinateur	Dell Pro Micro	referentiel	2026-12-08 14:04:34.834058+01	\N
+40	13	ordinateur	Dell Pro Slim	referentiel	2026-12-08 14:04:34.834058+01	\N
+41	13	ordinateur	OptiPlex 7010 Micro	referentiel	2026-12-08 14:04:34.834058+01	\N
+42	13	ordinateur	OptiPlex 7020 Micro	referentiel	2026-12-08 14:04:34.834058+01	\N
+43	13	ordinateur	OptiPlex 7020 Small Form Factor	referentiel	2026-12-08 14:04:34.834058+01	\N
+44	14	onduleur	3S 700	referentiel	2026-12-08 14:04:34.834058+01	\N
+45	14	onduleur	5E Gen2 700	referentiel	2026-12-08 14:04:34.834058+01	\N
+46	14	onduleur	5P 650	referentiel	2026-12-08 14:04:34.834058+01	\N
+47	14	onduleur	Ellipse PRO 650	referentiel	2026-12-08 14:04:34.834058+01	\N
+48	15	afficheur_client	DM-D30	referentiel	2026-12-08 14:04:34.834058+01	\N
+49	15	afficheur_client	DM-D70	referentiel	2026-12-08 14:04:34.834058+01	\N
+50	15	imprimante_ticket	TM-m30III	referentiel	2026-12-08 14:04:34.834058+01	\N
+51	15	imprimante_ticket	TM-T20III	referentiel	2026-12-08 14:04:34.834058+01	\N
+52	15	imprimante_ticket	TM-T20IV	referentiel	2026-12-08 14:04:34.834058+01	\N
+53	15	imprimante_ticket	TM-T82III	referentiel	2026-12-08 14:04:34.834058+01	\N
+54	15	imprimante_ticket	TM-T82IV	referentiel	2026-12-08 14:04:34.834058+01	\N
+55	15	imprimante_ticket	TM-T88VII	referentiel	2026-12-08 14:04:34.834058+01	\N
+56	16	monnayeur	CI-10X	referentiel	2026-12-08 14:04:34.834058+01	\N
+57	16	monnayeur	CI-300X	referentiel	2026-12-08 14:04:34.834058+01	\N
+58	16	monnayeur	CI-5	referentiel	2026-12-08 14:04:34.834058+01	\N
+59	17	imprimante_etiquettes	DT2x	referentiel	2026-12-08 14:04:34.834058+01	\N
+60	17	imprimante_etiquettes	DT4x	referentiel	2026-12-08 14:04:34.834058+01	\N
+61	17	imprimante_etiquettes	G500	referentiel	2026-12-08 14:04:34.834058+01	\N
+62	17	imprimante_etiquettes	GE300	referentiel	2026-12-08 14:04:34.834058+01	\N
+63	17	imprimante_etiquettes	RT200i	referentiel	2026-12-08 14:04:34.834058+01	\N
+64	18	imprimante_etiquettes	PC42d	referentiel	2026-12-08 14:04:34.834058+01	\N
+65	18	imprimante_etiquettes	PC42t Plus	referentiel	2026-12-08 14:04:34.834058+01	\N
+66	18	imprimante_etiquettes	PC45d	referentiel	2026-12-08 14:04:34.834058+01	\N
+67	18	imprimante_etiquettes	PC45t	referentiel	2026-12-08 14:04:34.834058+01	\N
+68	18	scanner_douchette	Genesis XP 7680g	referentiel	2026-12-08 14:04:34.834058+01	\N
+69	18	scanner_douchette	Voyager XP 1470g	referentiel	2026-12-08 14:04:34.834058+01	\N
+70	18	scanner_douchette	Voyager XP 1472g	referentiel	2026-12-08 14:04:34.834058+01	\N
+71	18	scanner_douchette	Xenon Ultra 1960g	referentiel	2026-12-08 14:04:34.834058+01	\N
+72	19	ordinateur	Elite Mini 600 G9	referentiel	2026-12-08 14:04:34.834058+01	\N
+73	19	ordinateur	Elite Mini 800 G9	referentiel	2026-12-08 14:04:34.834058+01	\N
+74	19	ordinateur	Pro Mini 400 G9	referentiel	2026-12-08 14:04:34.834058+01	\N
+75	19	ordinateur	Pro Tower 400 G9	referentiel	2026-12-08 14:04:34.834058+01	\N
+76	20	imprimante_ticket	TP809	referentiel	2026-12-08 14:04:34.834058+01	\N
+77	20	imprimante_ticket	TP80K	referentiel	2026-12-08 14:04:34.834058+01	\N
+78	20	imprimante_ticket	TP80N	referentiel	2026-12-08 14:04:34.834058+01	\N
+79	21	lecteur_carte	AXIUM DX4000	referentiel	2026-12-08 14:04:34.834058+01	\N
+80	21	lecteur_carte	AXIUM DX8000	referentiel	2026-12-08 14:04:34.834058+01	\N
+81	21	lecteur_carte	Desk/3500	referentiel	2026-12-08 14:04:34.834058+01	\N
+82	21	lecteur_carte	Desk/5000	referentiel	2026-12-08 14:04:34.834058+01	\N
+83	21	lecteur_carte	Lane/5000	referentiel	2026-12-08 14:04:34.834058+01	\N
+84	21	lecteur_carte	Move/5000	referentiel	2026-12-08 14:04:34.834058+01	\N
+85	22	onduleur	Keor Multiplug 600	referentiel	2026-12-08 14:04:34.834058+01	\N
+86	22	onduleur	Keor SP 1000	referentiel	2026-12-08 14:04:34.834058+01	\N
+87	22	onduleur	Keor SPE Tower 1000	referentiel	2026-12-08 14:04:34.834058+01	\N
+88	23	ordinateur	ThinkCentre M70q Gen 5	referentiel	2026-12-08 14:04:34.834058+01	\N
+89	23	ordinateur	ThinkCentre M70s Gen 5	referentiel	2026-12-08 14:04:34.834058+01	\N
+90	23	ordinateur	ThinkCentre M90q Gen 5	referentiel	2026-12-08 14:04:34.834058+01	\N
+91	23	ordinateur	ThinkCentre neo 50q Gen 4	referentiel	2026-12-08 14:04:34.834058+01	\N
+92	23	ordinateur	ThinkCentre neo 50q Gen 5	referentiel	2026-12-08 14:04:34.834058+01	\N
+93	24	lecteur_carte	N910	referentiel	2026-12-08 14:04:34.834058+01	\N
+94	24	lecteur_carte	N950	referentiel	2026-12-08 14:04:34.834058+01	\N
+95	24	scanner_douchette	HR22 Dorada II	referentiel	2026-12-08 14:04:34.834058+01	\N
+96	24	scanner_douchette	HR23 Dorada	referentiel	2026-12-08 14:04:34.834058+01	\N
+97	24	scanner_douchette	HR32 Marlin	referentiel	2026-12-08 14:04:34.834058+01	\N
+98	25	afficheur_client	CD-7220	referentiel	2026-12-08 14:04:34.834058+01	\N
+99	26	lecteur_carte	A35	referentiel	2026-12-08 14:04:34.834058+01	\N
+100	26	lecteur_carte	A80	referentiel	2026-12-08 14:04:34.834058+01	\N
+101	26	lecteur_carte	A920Pro	referentiel	2026-12-08 14:04:34.834058+01	\N
+102	27	afficheur_client	PD-2600	referentiel	2026-12-08 14:04:34.834058+01	\N
+103	27	afficheur_client	PD-2800UE	referentiel	2026-12-08 14:04:34.834058+01	\N
+104	27	tiroir_caisse	CR-2200	referentiel	2026-12-08 14:04:34.834058+01	\N
+105	27	tiroir_caisse	CR-3100	referentiel	2026-12-08 14:04:34.834058+01	\N
+106	27	tiroir_caisse	CR-4000	referentiel	2026-12-08 14:04:34.834058+01	\N
+107	28	onduleur	iPlug 600	referentiel	2026-12-08 14:04:34.834058+01	\N
+108	28	onduleur	Vision Dual VSD 1100	referentiel	2026-12-08 14:04:34.834058+01	\N
+109	29	imprimante_etiquettes	RP310D	referentiel	2026-12-08 14:04:34.834058+01	\N
+110	29	imprimante_etiquettes	RP400A	referentiel	2026-12-08 14:04:34.834058+01	\N
+111	29	imprimante_etiquettes	RP400H	referentiel	2026-12-08 14:04:34.834058+01	\N
+112	29	imprimante_ticket	ACE H2	referentiel	2026-12-08 14:04:34.834058+01	\N
+113	29	imprimante_ticket	RP326	referentiel	2026-12-08 14:04:34.834058+01	\N
+114	29	imprimante_ticket	RP331	referentiel	2026-12-08 14:04:34.834058+01	\N
+115	30	tiroir_caisse	LD-3336	referentiel	2026-12-08 14:04:34.834058+01	\N
+116	30	tiroir_caisse	LD-4141	referentiel	2026-12-08 14:04:34.834058+01	\N
+117	30	tiroir_caisse	SD-4141	referentiel	2026-12-08 14:04:34.834058+01	\N
+118	31	afficheur_client	SCD222U	referentiel	2026-12-08 14:04:34.834058+01	\N
+119	31	imprimante_ticket	mC-Print3	referentiel	2026-12-08 14:04:34.834058+01	\N
+120	31	imprimante_ticket	TSP143IV	referentiel	2026-12-08 14:04:34.834058+01	\N
+121	31	imprimante_ticket	TSP654II	referentiel	2026-12-08 14:04:34.834058+01	\N
+122	31	tiroir_caisse	CD3-1616	referentiel	2026-12-08 14:04:34.834058+01	\N
+123	32	monnayeur	CashGuard Core	referentiel	2026-12-08 14:04:34.834058+01	\N
+124	32	monnayeur	CashGuard Premium	referentiel	2026-12-08 14:04:34.834058+01	\N
+125	32	monnayeur	CashGuard Uni	referentiel	2026-12-08 14:04:34.834058+01	\N
+126	33	imprimante_etiquettes	DA210	referentiel	2026-12-08 14:04:34.834058+01	\N
+127	33	imprimante_etiquettes	TE210	referentiel	2026-12-08 14:04:34.834058+01	\N
+128	33	imprimante_etiquettes	TE310	referentiel	2026-12-08 14:04:34.834058+01	\N
+129	33	imprimante_etiquettes	TX210	referentiel	2026-12-08 14:04:34.834058+01	\N
+130	34	lecteur_carte	P400 Plus	referentiel	2026-12-08 14:04:34.834058+01	\N
+131	34	lecteur_carte	V200c Plus	referentiel	2026-12-08 14:04:34.834058+01	\N
+132	34	lecteur_carte	V400c Plus	referentiel	2026-12-08 14:04:34.834058+01	\N
+133	34	lecteur_carte	V400m	referentiel	2026-12-08 14:04:34.834058+01	\N
+134	35	imprimante_ticket	XP-80T	referentiel	2026-12-08 14:04:34.834058+01	\N
+135	35	imprimante_ticket	XP-Q200	referentiel	2026-12-08 14:04:34.834058+01	\N
+136	36	imprimante_etiquettes	ZD230	referentiel	2026-12-08 14:04:34.834058+01	\N
+137	36	imprimante_etiquettes	ZD411	referentiel	2026-12-08 14:04:34.834058+01	\N
+138	36	imprimante_etiquettes	ZD421	referentiel	2026-12-08 14:04:34.834058+01	\N
+139	36	imprimante_etiquettes	ZD621	referentiel	2026-12-08 14:04:34.834058+01	\N
+140	36	scanner_douchette	DS2208	referentiel	2026-12-08 14:04:34.834058+01	\N
+141	36	scanner_douchette	DS2278	referentiel	2026-12-08 14:04:34.834058+01	\N
+142	36	scanner_douchette	DS4608	referentiel	2026-12-08 14:04:34.834058+01	\N
+143	36	scanner_douchette	DS4678	referentiel	2026-12-08 14:04:34.834058+01	\N
+144	36	scanner_douchette	DS9308	referentiel	2026-12-08 14:04:34.834058+01	\N
 \.
 
 
@@ -26789,7 +27687,7 @@ COPY public.parametre_caisse (officine_id, id, sync_epoque, sync_numero, sync_re
 --
 
 COPY public.parametre_envoi_codes (id, canal, smtp_serveur, smtp_port, smtp_tls, smtp_identifiant, smtp_expediteur, smtp_mot_de_passe_chiffre, modifie_par, modifie_le, duree_provisoire_jours, inactivite_editeur_minutes, inactivite_titulaire_minutes, provisoire_controle_depuis) FROM stdin;
-1	courriel	\N	\N	starttls	\N	\N	\N	\N	\N	7	15	30	2026-12-08 10:03:04.786147+01
+1	courriel	\N	\N	starttls	\N	\N	\N	\N	\N	7	15	30	2026-12-08 14:04:07.871067+01
 \.
 
 
@@ -27083,7 +27981,7 @@ COPY public.patient_reglage (officine_id, id, sync_epoque, sync_numero, sync_rec
 --
 
 COPY public.patient_reglage_editeur (id, active, case_r1, case_r4, case_r7, case_juriste, case_anpdp, active_le, active_par, charte_version_exigee, delai_choix_minutes, delai_proposition_minutes, delai_confirmation_minutes, delai_accord_minutes, refus_confirmation_max, refus_seuil_cloture, refus_periode_jours, blocage_signalement_jours, blocage_cloture_jours, infirmes_seuil, infirmes_jours, recours_jours, renvois_max, photo_jours_max, horaire_defaut_debut_min, horaire_defaut_fin_min, conservation_dossier_jours, code_faux_max, code_faux_minutes, modifie_le, modifie_par, non_retiree_seuil_rappel, non_retiree_seuil_suspension, non_retiree_periode_jours, non_retiree_suspension_jours, ordonnances_actives_max, ordonnances_jour_max) FROM stdin;
-1	f	f	f	f	f	f	\N	\N	\N	30	15	30	30	3	5	30	730	365	3	90	7	2	7	480	1200	30	10	15	2026-12-08 10:03:26.729375+01	\N	3	5	30	30	3	10
+1	f	f	f	f	f	f	\N	\N	\N	30	15	30	30	3	5	30	730	365	3	90	7	2	7	480	1200	30	10	15	2026-12-08 14:04:29.22139+01	\N	3	5	30	30	3	10
 \.
 
 
@@ -27140,7 +28038,7 @@ COPY public.patient_stat_jour (officine_id, jour, indicateur, motif, wilaya_code
 --
 
 COPY public.patient_stat_meta (cle, valeur, pose_le) FROM stdin;
-reprise_100	faite	2026-12-08 10:03:30.6907+01
+reprise_100	faite	2026-12-08 14:04:33.00842+01
 \.
 
 
@@ -29416,7 +30314,7 @@ COPY public.referentiel_reception (officine_id, referentiel, recue_le, colonnes,
 --
 
 COPY public.referentiel_version (id, version, source, publiee_le) FROM stdin;
-1	1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-08 10:03:09.118484+01
+1	1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-08 14:04:12.132446+01
 \.
 
 
@@ -29425,7 +30323,7 @@ COPY public.referentiel_version (id, version, source, publiee_le) FROM stdin;
 --
 
 COPY public.referentiel_version_historique (version, source, publiee_le, compte_id) FROM stdin;
-1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-08 10:03:09.118484+01	\N
+1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-08 14:04:12.132446+01	\N
 \.
 
 
@@ -29546,8 +30444,8 @@ COPY public.reseau_cercle (officine_id, cercle, actif, niveau, exclure_psychotro
 --
 
 COPY public.reseau_charte (version, texte, publiee_le, signatures_anterieures_valables) FROM stdin;
-1	Charte d'entraide des réseaux d'officines — version 1\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n7) Respecter la réciprocité : celui qui consulte accepte d'être consultable.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés, consultation sans réciprocité. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; tant qu'elle n'est pas signée, aucune nouvelle recherche ni adhésion. Le texte signé reste consultable à tout moment.	2026-12-08 10:03:07.358506+01	f
-2	Charte d'entraide des réseaux d'officines — version 2\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; si elle ajoute une obligation, aucune nouvelle recherche ni adhésion tant qu'elle n'est pas signée ; si elle ne fait qu'en retirer, aucune nouvelle signature n'est exigée. Le texte signé reste consultable à tout moment.	2026-12-08 10:03:20.921084+01	t
+1	Charte d'entraide des réseaux d'officines — version 1\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n7) Respecter la réciprocité : celui qui consulte accepte d'être consultable.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés, consultation sans réciprocité. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; tant qu'elle n'est pas signée, aucune nouvelle recherche ni adhésion. Le texte signé reste consultable à tout moment.	2026-12-08 14:04:10.457113+01	f
+2	Charte d'entraide des réseaux d'officines — version 2\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; si elle ajoute une obligation, aucune nouvelle recherche ni adhésion tant qu'elle n'est pas signée ; si elle ne fait qu'en retirer, aucune nouvelle signature n'est exigée. Le texte signé reste consultable à tout moment.	2026-12-08 14:04:23.782658+01	t
 \.
 
 
@@ -29564,7 +30462,7 @@ COPY public.reseau_charte_lecture (officine_id, version, compte_id, partie, affi
 --
 
 COPY public.reseau_charte_reglage (id, lecture_minimale_secondes, exige_depuis, relecture_anterieures, lecture_partie_secondes) FROM stdin;
-t	120	2026-12-08 10:03:11.847605+01	f	15
+t	120	2026-12-08 14:04:14.735984+01	f	15
 \.
 
 
@@ -29798,7 +30696,7 @@ COPY public.reseau_recherche_jour (officine_cherche, jour, recherches, recherche
 --
 
 COPY public.reseau_rs4_reglage (id, active, limite_jour, limite_minute, essais_quantites, plafond_defaut, resultats_max, modifie_le, modifie_par) FROM stdin;
-1	f	50	10	3	5	20	2026-12-08 10:03:14.017121+01	\N
+1	f	50	10	3	5	20	2026-12-08 14:04:16.939522+01	\N
 \.
 
 
@@ -30016,7 +30914,7 @@ COPY public.vitrine_alerte (id, publication_active, pouls_le, alerte_depuis, cou
 --
 
 COPY public.vitrine_charte (version, texte_fr, texte_ar, texte_en, empreinte_fr, empreinte_ar, empreinte_en, ajoute_obligation, publiee_le, publiee_par) FROM stdin;
-1	Charte de publication de Tracodex Qarib (version 1, texte provisoire à relire par le juriste avant toute ouverture au public).\n\n1. Objet. Tracodex Qarib montre au public le nom, l'adresse, les numéros de téléphone, les horaires et l'état (ouverte, fermée, de garde) des officines qui l'ont accepté. Rien d'autre n'est publié : aucune donnée de patient, de stock, de prix ni de comptabilité.\n\n2. Accord. Seul le pharmacien titulaire donne l'accord, après avoir lu cette charte en entier. L'accord est daté et conservé avec la version lue.\n\n3. Exactitude. L'officine s'engage à publier des informations exactes et à les tenir à jour : horaires, fermetures exceptionnelles, téléphones.\n\n4. Retrait. L'officine peut retirer son accord à tout moment depuis son logiciel ; elle disparaît de Tracodex Qarib en quelques minutes.\n\n5. Données publiques. Les informations publiées sont visibles de tous et peuvent être recopiées par des tiers que l'éditeur ne contrôle pas.\n\n6. Aucune publicité. Tracodex Qarib ne contient aucune publicité et ne classe pas les officines contre rémunération.\n\n7. Gardes. Les pharmacies de garde figurent dans les gardes avec leur nom, leur adresse, leur téléphone et leurs horaires de garde, même sans accord de publication.\n\n8. Retrait par l'éditeur. L'éditeur peut retirer une officine dont les informations sont fausses ou abusives, et masque une officine qui n'a plus de contact avec le serveur depuis plusieurs jours (15 jours par défaut).	ميثاق النشر في «تراكودكس قريب» (الإصدار 1، نص مؤقت يراجعه المستشار القانوني قبل أي فتح للجمهور).\n\n1. الغرض. يعرض «تراكودكس قريب» للجمهور اسم الصيدلية وعنوانها وأرقام هاتفها ومواقيت عملها وحالتها (مفتوحة، مغلقة، مناوبة) متى وافقت على ذلك. لا يُنشر أي شيء آخر: لا معطيات المرضى ولا المخزون ولا الأسعار ولا المحاسبة.\n\n2. الموافقة. لا يعطي الموافقة إلا الصيدلي المالك بعد قراءة هذا الميثاق كاملاً. تُسجَّل الموافقة بتاريخها ومعها الإصدار الذي قُرئ.\n\n3. الدقة. تلتزم الصيدلية بنشر معلومات صحيحة وتحديثها: مواقيت العمل وحالات الغلق الاستثنائي وأرقام الهاتف.\n\n4. السحب. يمكن للصيدلية سحب موافقتها في أي وقت من برنامجها، وتختفي من «تراكودكس قريب» في دقائق.\n\n5. معطيات عمومية. المعلومات المنشورة مرئية للجميع ويمكن لأطراف لا يتحكم فيها الناشر نسخها.\n\n6. لا إشهار. لا يتضمن «تراكودكس قريب» أي إشهار ولا يرتّب الصيدليات مقابل مال.\n\n7. المناوبات. تظهر الصيدليات المناوبة في قائمة المناوبات باسمها وعنوانها وهاتفها ومواقيت مناوبتها، حتى دون موافقة على النشر.\n\n8. السحب من الناشر. يمكن للناشر سحب صيدلية تكون معلوماتها خاطئة أو مسيئة، ويُخفي الصيدلية التي انقطع اتصالها بالخادم منذ عدة أيام (15 يوماً افتراضياً).	Tracodex Qarib publication charter (version 1, provisional text to be reviewed by the legal adviser before any opening to the public).\n\n1. Purpose. Tracodex Qarib shows the public the name, address, phone numbers, opening hours and status (open, closed, on duty) of the pharmacies that have agreed to it. Nothing else is published: no patient data, no stock, no prices, no accounting.\n\n2. Agreement. Only the owner pharmacist gives the agreement, after reading this charter in full. The agreement is dated and kept together with the version that was read.\n\n3. Accuracy. The pharmacy undertakes to publish accurate information and to keep it up to date: opening hours, exceptional closures, phone numbers.\n\n4. Withdrawal. The pharmacy may withdraw its agreement at any time from its software; it disappears from Tracodex Qarib within minutes.\n\n5. Public data. Published information is visible to everyone and may be copied by third parties that the publisher does not control.\n\n6. No advertising. Tracodex Qarib contains no advertising and does not rank pharmacies for payment.\n\n7. Duty pharmacies. Pharmacies on duty appear in the duty list with their name, address, phone number and duty hours, even without a publication agreement.\n\n8. Withdrawal by the publisher. The publisher may remove a pharmacy whose information is false or abusive, and hides a pharmacy that has had no contact with the server for several days (15 days by default).	458358c2efce7c034a7915ca3cfc2850af2dc9fcaa2a68ecfa6e6ff21e8cadad	e319a5dc068fc44c254af8bd8240f4eadbe0ed3a4d79f2b50287fc228e252ece	6a1e1dc3d8257f5fd3bb910b9feb81cdfe7fb8874d7f32187998775d47dcc721	f	2026-12-08 10:03:21.774187+01	\N
+1	Charte de publication de Tracodex Qarib (version 1, texte provisoire à relire par le juriste avant toute ouverture au public).\n\n1. Objet. Tracodex Qarib montre au public le nom, l'adresse, les numéros de téléphone, les horaires et l'état (ouverte, fermée, de garde) des officines qui l'ont accepté. Rien d'autre n'est publié : aucune donnée de patient, de stock, de prix ni de comptabilité.\n\n2. Accord. Seul le pharmacien titulaire donne l'accord, après avoir lu cette charte en entier. L'accord est daté et conservé avec la version lue.\n\n3. Exactitude. L'officine s'engage à publier des informations exactes et à les tenir à jour : horaires, fermetures exceptionnelles, téléphones.\n\n4. Retrait. L'officine peut retirer son accord à tout moment depuis son logiciel ; elle disparaît de Tracodex Qarib en quelques minutes.\n\n5. Données publiques. Les informations publiées sont visibles de tous et peuvent être recopiées par des tiers que l'éditeur ne contrôle pas.\n\n6. Aucune publicité. Tracodex Qarib ne contient aucune publicité et ne classe pas les officines contre rémunération.\n\n7. Gardes. Les pharmacies de garde figurent dans les gardes avec leur nom, leur adresse, leur téléphone et leurs horaires de garde, même sans accord de publication.\n\n8. Retrait par l'éditeur. L'éditeur peut retirer une officine dont les informations sont fausses ou abusives, et masque une officine qui n'a plus de contact avec le serveur depuis plusieurs jours (15 jours par défaut).	ميثاق النشر في «تراكودكس قريب» (الإصدار 1، نص مؤقت يراجعه المستشار القانوني قبل أي فتح للجمهور).\n\n1. الغرض. يعرض «تراكودكس قريب» للجمهور اسم الصيدلية وعنوانها وأرقام هاتفها ومواقيت عملها وحالتها (مفتوحة، مغلقة، مناوبة) متى وافقت على ذلك. لا يُنشر أي شيء آخر: لا معطيات المرضى ولا المخزون ولا الأسعار ولا المحاسبة.\n\n2. الموافقة. لا يعطي الموافقة إلا الصيدلي المالك بعد قراءة هذا الميثاق كاملاً. تُسجَّل الموافقة بتاريخها ومعها الإصدار الذي قُرئ.\n\n3. الدقة. تلتزم الصيدلية بنشر معلومات صحيحة وتحديثها: مواقيت العمل وحالات الغلق الاستثنائي وأرقام الهاتف.\n\n4. السحب. يمكن للصيدلية سحب موافقتها في أي وقت من برنامجها، وتختفي من «تراكودكس قريب» في دقائق.\n\n5. معطيات عمومية. المعلومات المنشورة مرئية للجميع ويمكن لأطراف لا يتحكم فيها الناشر نسخها.\n\n6. لا إشهار. لا يتضمن «تراكودكس قريب» أي إشهار ولا يرتّب الصيدليات مقابل مال.\n\n7. المناوبات. تظهر الصيدليات المناوبة في قائمة المناوبات باسمها وعنوانها وهاتفها ومواقيت مناوبتها، حتى دون موافقة على النشر.\n\n8. السحب من الناشر. يمكن للناشر سحب صيدلية تكون معلوماتها خاطئة أو مسيئة، ويُخفي الصيدلية التي انقطع اتصالها بالخادم منذ عدة أيام (15 يوماً افتراضياً).	Tracodex Qarib publication charter (version 1, provisional text to be reviewed by the legal adviser before any opening to the public).\n\n1. Purpose. Tracodex Qarib shows the public the name, address, phone numbers, opening hours and status (open, closed, on duty) of the pharmacies that have agreed to it. Nothing else is published: no patient data, no stock, no prices, no accounting.\n\n2. Agreement. Only the owner pharmacist gives the agreement, after reading this charter in full. The agreement is dated and kept together with the version that was read.\n\n3. Accuracy. The pharmacy undertakes to publish accurate information and to keep it up to date: opening hours, exceptional closures, phone numbers.\n\n4. Withdrawal. The pharmacy may withdraw its agreement at any time from its software; it disappears from Tracodex Qarib within minutes.\n\n5. Public data. Published information is visible to everyone and may be copied by third parties that the publisher does not control.\n\n6. No advertising. Tracodex Qarib contains no advertising and does not rank pharmacies for payment.\n\n7. Duty pharmacies. Pharmacies on duty appear in the duty list with their name, address, phone number and duty hours, even without a publication agreement.\n\n8. Withdrawal by the publisher. The publisher may remove a pharmacy whose information is false or abusive, and hides a pharmacy that has had no contact with the server for several days (15 days by default).	458358c2efce7c034a7915ca3cfc2850af2dc9fcaa2a68ecfa6e6ff21e8cadad	e319a5dc068fc44c254af8bd8240f4eadbe0ed3a4d79f2b50287fc228e252ece	6a1e1dc3d8257f5fd3bb910b9feb81cdfe7fb8874d7f32187998775d47dcc721	f	2026-12-08 14:04:24.597214+01	\N
 \.
 
 
@@ -30033,7 +30931,7 @@ COPY public.vitrine_cle_publique (cle_id, alg, cle_publique, role, ajoutee_le, r
 --
 
 COPY public.vitrine_diffusion (id, adresse_officielle, qr_ticket, texte_fr, texte_ar, modifie_le, modifie_par) FROM stdin;
-1	\N	f	Pharmacies ouvertes et de garde près de chez vous	الصيدليات المفتوحة والمناوبة بالقرب منك	2026-12-08 10:03:23.629799+01	\N
+1	\N	f	Pharmacies ouvertes et de garde près de chez vous	الصيدليات المفتوحة والمناوبة بالقرب منك	2026-12-08 14:04:26.24721+01	\N
 \.
 
 
@@ -30090,7 +30988,7 @@ COPY public.vitrine_jour_ferie (jour, libelle_fr, libelle_ar, libelle_en, ajoute
 --
 
 COPY public.vitrine_mentions (id, ed_raison_sociale, ed_forme_juridique, ed_adresse, ed_rc, ed_nif, ed_directeur, ed_telephone, ed_courriel, heb_nom, heb_adresse, heb_telephone, droits_adresse, droits_courriel, journal_proxy_jours, modifie_le, modifie_par) FROM stdin;
-1	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	2026-12-08 10:03:24.054178+01	\N
+1	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	2026-12-08 14:04:26.658431+01	\N
 \.
 
 
@@ -30107,7 +31005,7 @@ COPY public.vitrine_publication (officine_id, id, sync_epoque, sync_numero, sync
 --
 
 COPY public.vitrine_reglage (id, active, conditions_levees, active_le, active_par, charte_version_exigee, gardes_validite_heures, officine_silence_jours, modifie_le, modifie_par) FROM stdin;
-1	f	f	\N	\N	1	6	15	2026-12-08 10:03:21.785401+01	\N
+1	f	f	\N	\N	1	6	15	2026-12-08 14:04:24.606805+01	\N
 \.
 
 
@@ -30263,6 +31161,20 @@ SELECT pg_catalog.setval('public.materiel_fournisseur_id_seq', 1, false);
 --
 
 SELECT pg_catalog.setval('public.materiel_fournisseur_note_id_seq', 1, false);
+
+
+--
+-- Name: materiel_intervention_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.materiel_intervention_id_seq', 1, false);
+
+
+--
+-- Name: materiel_intervention_suivi_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.materiel_intervention_suivi_id_seq', 1, false);
 
 
 --
@@ -31296,6 +32208,30 @@ ALTER TABLE ONLY public.materiel_fournisseur
 
 ALTER TABLE ONLY public.materiel_fournisseur_wilaya
     ADD CONSTRAINT materiel_fournisseur_wilaya_pkey PRIMARY KEY (fournisseur_id, wilaya_code);
+
+
+--
+-- Name: materiel_intervention materiel_intervention_numero_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.materiel_intervention
+    ADD CONSTRAINT materiel_intervention_numero_key UNIQUE (numero);
+
+
+--
+-- Name: materiel_intervention materiel_intervention_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.materiel_intervention
+    ADD CONSTRAINT materiel_intervention_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: materiel_intervention_suivi materiel_intervention_suivi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.materiel_intervention_suivi
+    ADD CONSTRAINT materiel_intervention_suivi_pkey PRIMARY KEY (id);
 
 
 --
@@ -33835,6 +34771,34 @@ CREATE INDEX ix_materiel_commande_officine ON public.materiel_commande USING btr
 --
 
 CREATE INDEX ix_materiel_fournisseur_note_fournisseur ON public.materiel_fournisseur_note USING btree (fournisseur_id, id DESC);
+
+
+--
+-- Name: ix_materiel_intervention_officine; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_materiel_intervention_officine ON public.materiel_intervention USING btree (officine_id, id DESC);
+
+
+--
+-- Name: ix_materiel_intervention_parc; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_materiel_intervention_parc ON public.materiel_intervention USING btree (parc_id) WHERE (parc_id IS NOT NULL);
+
+
+--
+-- Name: ix_materiel_intervention_suivi; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_materiel_intervention_suivi ON public.materiel_intervention_suivi USING btree (intervention_id, id);
+
+
+--
+-- Name: ix_materiel_intervention_technicien; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_materiel_intervention_technicien ON public.materiel_intervention USING btree (technicien_id, id DESC) WHERE (technicien_id IS NOT NULL);
 
 
 --
@@ -36654,6 +37618,70 @@ ALTER TABLE ONLY public.materiel_fournisseur_wilaya
 
 
 --
+-- Name: materiel_intervention materiel_intervention_cree_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.materiel_intervention
+    ADD CONSTRAINT materiel_intervention_cree_par_fkey FOREIGN KEY (cree_par) REFERENCES public.compte_distant(id);
+
+
+--
+-- Name: materiel_intervention materiel_intervention_nouveau_parc_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.materiel_intervention
+    ADD CONSTRAINT materiel_intervention_nouveau_parc_id_fkey FOREIGN KEY (nouveau_parc_id) REFERENCES public.materiel_parc(id);
+
+
+--
+-- Name: materiel_intervention materiel_intervention_officine_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.materiel_intervention
+    ADD CONSTRAINT materiel_intervention_officine_id_fkey FOREIGN KEY (officine_id) REFERENCES public.officine(id);
+
+
+--
+-- Name: materiel_intervention materiel_intervention_parc_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.materiel_intervention
+    ADD CONSTRAINT materiel_intervention_parc_id_fkey FOREIGN KEY (parc_id) REFERENCES public.materiel_parc(id);
+
+
+--
+-- Name: materiel_intervention materiel_intervention_rapport_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.materiel_intervention
+    ADD CONSTRAINT materiel_intervention_rapport_par_fkey FOREIGN KEY (rapport_par) REFERENCES public.compte_distant(id);
+
+
+--
+-- Name: materiel_intervention_suivi materiel_intervention_suivi_intervention_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.materiel_intervention_suivi
+    ADD CONSTRAINT materiel_intervention_suivi_intervention_id_fkey FOREIGN KEY (intervention_id) REFERENCES public.materiel_intervention(id);
+
+
+--
+-- Name: materiel_intervention_suivi materiel_intervention_suivi_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.materiel_intervention_suivi
+    ADD CONSTRAINT materiel_intervention_suivi_par_fkey FOREIGN KEY (par) REFERENCES public.compte_distant(id);
+
+
+--
+-- Name: materiel_intervention materiel_intervention_technicien_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.materiel_intervention
+    ADD CONSTRAINT materiel_intervention_technicien_id_fkey FOREIGN KEY (technicien_id) REFERENCES public.compte_distant(id);
+
+
+--
 -- Name: materiel_marque materiel_marque_cree_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -39148,6 +40176,18 @@ ALTER TABLE public.materiel_fournisseur_note ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.materiel_fournisseur_wilaya ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: materiel_intervention; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.materiel_intervention ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: materiel_intervention_suivi; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.materiel_intervention_suivi ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: materiel_marque; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -41036,6 +42076,110 @@ GRANT ALL ON FUNCTION public.cloud_ecran_materiel_fournisseurs_choix(p_empreinte
 
 
 --
+-- Name: FUNCTION cloud_ecran_matinter_affecter(p_empreinte_jeton text, p_intervention bigint, p_technicien uuid, p_empreinte_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_affecter(p_empreinte_jeton text, p_intervention bigint, p_technicien uuid, p_empreinte_code text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_affecter(p_empreinte_jeton text, p_intervention bigint, p_technicien uuid, p_empreinte_code text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_matinter_annuler(p_empreinte_jeton text, p_intervention bigint, p_motif text, p_empreinte_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_annuler(p_empreinte_jeton text, p_intervention bigint, p_motif text, p_empreinte_code text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_annuler(p_empreinte_jeton text, p_intervention bigint, p_motif text, p_empreinte_code text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_matinter_fiche(p_empreinte_jeton text, p_intervention bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_fiche(p_empreinte_jeton text, p_intervention bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_fiche(p_empreinte_jeton text, p_intervention bigint) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_matinter_liste(p_empreinte_jeton text, p_texte text, p_statut text, p_nature text, p_officine uuid, p_parc bigint, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_liste(p_empreinte_jeton text, p_texte text, p_statut text, p_nature text, p_officine uuid, p_parc bigint, p_page integer, p_taille integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_liste(p_empreinte_jeton text, p_texte text, p_statut text, p_nature text, p_officine uuid, p_parc bigint, p_page integer, p_taille integer) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_matinter_nouveau_poste(p_empreinte_jeton text, p_intervention bigint, p_nouveau bigint, p_empreinte_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_nouveau_poste(p_empreinte_jeton text, p_intervention bigint, p_nouveau bigint, p_empreinte_code text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_nouveau_poste(p_empreinte_jeton text, p_intervention bigint, p_nouveau bigint, p_empreinte_code text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_matinter_ouvrir(p_empreinte_jeton text, p_officine uuid, p_parc bigint, p_nature text, p_description text, p_contact text, p_empreinte_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_ouvrir(p_empreinte_jeton text, p_officine uuid, p_parc bigint, p_nature text, p_description text, p_contact text, p_empreinte_code text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_ouvrir(p_empreinte_jeton text, p_officine uuid, p_parc bigint, p_nature text, p_description text, p_contact text, p_empreinte_code text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_matinter_parc_officine(p_empreinte_jeton text, p_officine uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_parc_officine(p_empreinte_jeton text, p_officine uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_parc_officine(p_empreinte_jeton text, p_officine uuid) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_matinter_rapport(p_empreinte_jeton text, p_intervention bigint, p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[], p_fini boolean, p_installes boolean, p_retires boolean, p_empreinte_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_rapport(p_empreinte_jeton text, p_intervention bigint, p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[], p_fini boolean, p_installes boolean, p_retires boolean, p_empreinte_code text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_rapport(p_empreinte_jeton text, p_intervention bigint, p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[], p_fini boolean, p_installes boolean, p_retires boolean, p_empreinte_code text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_matinter_renvoyer(p_empreinte_jeton text, p_intervention bigint, p_note text, p_empreinte_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_renvoyer(p_empreinte_jeton text, p_intervention bigint, p_note text, p_empreinte_code text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_renvoyer(p_empreinte_jeton text, p_intervention bigint, p_note text, p_empreinte_code text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_matinter_retour(p_empreinte_jeton text, p_intervention bigint, p_note text, p_empreinte_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_retour(p_empreinte_jeton text, p_intervention bigint, p_note text, p_empreinte_code text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_retour(p_empreinte_jeton text, p_intervention bigint, p_note text, p_empreinte_code text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_matinter_suivi(p_empreinte_jeton text, p_intervention bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_suivi(p_empreinte_jeton text, p_intervention bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_suivi(p_empreinte_jeton text, p_intervention bigint) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_matinter_techniciens(p_empreinte_jeton text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_techniciens(p_empreinte_jeton text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_techniciens(p_empreinte_jeton text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_matinter_terminer(p_empreinte_jeton text, p_intervention bigint, p_empreinte_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_matinter_terminer(p_empreinte_jeton text, p_intervention bigint, p_empreinte_code text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_matinter_terminer(p_empreinte_jeton text, p_intervention bigint, p_empreinte_code text) TO pharma_cloud_ecrans;
+
+
+--
 -- Name: FUNCTION cloud_ecran_matparc_a_poser(p_empreinte_jeton text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -41326,6 +42470,30 @@ GRANT ALL ON FUNCTION public.cloud_ecran_patient_statistiques(p_empreinte_jeton 
 
 
 --
+-- Name: FUNCTION cloud_ecran_prixachat_lire(p_empreinte_jeton text, p_compte uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_prixachat_lire(p_empreinte_jeton text, p_compte uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_prixachat_lire(p_empreinte_jeton text, p_compte uuid) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_prixachat_regler(p_empreinte_jeton text, p_compte uuid, p_voit boolean, p_empreinte_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_prixachat_regler(p_empreinte_jeton text, p_compte uuid, p_voit boolean, p_empreinte_code text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_prixachat_regler(p_empreinte_jeton text, p_compte uuid, p_voit boolean, p_empreinte_code text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_prixachat_voit(p_empreinte_jeton text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_prixachat_voit(p_empreinte_jeton text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_prixachat_voit(p_empreinte_jeton text) TO pharma_cloud_ecrans;
+
+
+--
 -- Name: FUNCTION cloud_ecran_provisoire_duree_enregistrer(p_empreinte_jeton text, p_empreinte_code text, p_jours integer); Type: ACL; Schema: public; Owner: -
 --
 
@@ -41417,6 +42585,37 @@ REVOKE ALL ON FUNCTION public.cloud_ecran_session_ouverte(p_empreinte_jeton text
 --
 
 REVOKE ALL ON FUNCTION public.cloud_ecran_session_valable(p_empreinte_jeton text, OUT session_id bigint, OUT compte_id uuid, OUT role text, OUT etape text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_ecran_techinter_fiche(p_empreinte_jeton text, p_intervention bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_techinter_fiche(p_empreinte_jeton text, p_intervention bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_techinter_fiche(p_empreinte_jeton text, p_intervention bigint) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_techinter_liste(p_empreinte_jeton text, p_statut text, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_techinter_liste(p_empreinte_jeton text, p_statut text, p_page integer, p_taille integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_techinter_liste(p_empreinte_jeton text, p_statut text, p_page integer, p_taille integer) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_techinter_rapport(p_empreinte_jeton text, p_intervention bigint, p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[], p_fini boolean, p_installes boolean, p_retires boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_techinter_rapport(p_empreinte_jeton text, p_intervention bigint, p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[], p_fini boolean, p_installes boolean, p_retires boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_techinter_rapport(p_empreinte_jeton text, p_intervention bigint, p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[], p_fini boolean, p_installes boolean, p_retires boolean) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_technicien(p_empreinte_jeton text, OUT session_id bigint, OUT compte_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_technicien(p_empreinte_jeton text, OUT session_id bigint, OUT compte_id uuid) FROM PUBLIC;
 
 
 --
@@ -42437,6 +43636,55 @@ REVOKE ALL ON FUNCTION public.cloud_materiel_article_modele() FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION cloud_materiel_brut_article_enregistrer(p_empreinte_jeton text, p_article bigint, p_type text, p_marque text, p_modele text, p_fournisseur bigint, p_prix_achat numeric, p_marge_type text, p_marge_valeur numeric, p_garantie_mois integer, p_essaye_le date, p_actif boolean, p_empreinte_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_materiel_brut_article_enregistrer(p_empreinte_jeton text, p_article bigint, p_type text, p_marque text, p_modele text, p_fournisseur bigint, p_prix_achat numeric, p_marge_type text, p_marge_valeur numeric, p_garantie_mois integer, p_essaye_le date, p_actif boolean, p_empreinte_code text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_materiel_brut_articles(p_empreinte_jeton text, p_texte text, p_type text, p_fournisseur bigint, p_etat text, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_materiel_brut_articles(p_empreinte_jeton text, p_texte text, p_type text, p_fournisseur bigint, p_etat text, p_page integer, p_taille integer) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_materiel_brut_commande_fiche(p_empreinte_jeton text, p_commande bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_materiel_brut_commande_fiche(p_empreinte_jeton text, p_commande bigint) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_materiel_brut_commande_ligne(p_empreinte_jeton text, p_commande bigint, p_article bigint, p_quantite integer, p_marge_type text, p_marge_valeur numeric, p_empreinte_code text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_materiel_brut_commande_ligne(p_empreinte_jeton text, p_commande bigint, p_article bigint, p_quantite integer, p_marge_type text, p_marge_valeur numeric, p_empreinte_code text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_materiel_brut_commande_lignes(p_empreinte_jeton text, p_commande bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_materiel_brut_commande_lignes(p_empreinte_jeton text, p_commande bigint) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_materiel_brut_commandes(p_empreinte_jeton text, p_texte text, p_etape text, p_mode text, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_materiel_brut_commandes(p_empreinte_jeton text, p_texte text, p_etape text, p_mode text, p_page integer, p_taille integer) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_materiel_brut_formules(p_empreinte_jeton text, p_type text, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_materiel_brut_formules(p_empreinte_jeton text, p_type text, p_page integer, p_taille integer) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION cloud_materiel_commande_date_etape(p_commande bigint); Type: ACL; Schema: public; Owner: -
 --
 
@@ -42451,10 +43699,24 @@ REVOKE ALL ON FUNCTION public.cloud_materiel_fin_garantie(p_pose date, p_mois in
 
 
 --
+-- Name: FUNCTION cloud_materiel_intervention_suivre(p_intervention bigint, p_par uuid, p_evenement text, p_detail text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_materiel_intervention_suivre(p_intervention bigint, p_par uuid, p_evenement text, p_detail text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION cloud_materiel_note_ajout_seul(); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.cloud_materiel_note_ajout_seul() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_materiel_parc_libelle(p_parc bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_materiel_parc_libelle(p_parc bigint) FROM PUBLIC;
 
 
 --
@@ -42465,10 +43727,31 @@ REVOKE ALL ON FUNCTION public.cloud_materiel_prix_vente(p_prix_achat numeric, p_
 
 
 --
+-- Name: FUNCTION cloud_materiel_rapport_ecrire(p_intervention bigint, p_par uuid, p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[], p_fini boolean, p_installes boolean, p_retires boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_materiel_rapport_ecrire(p_intervention bigint, p_par uuid, p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[], p_fini boolean, p_installes boolean, p_retires boolean) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_materiel_rapport_refus(p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_materiel_rapport_refus(p_constat text, p_travail text, p_piece text, p_duree integer, p_essais text[]) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION cloud_materiel_texte(p_texte text); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.cloud_materiel_texte(p_texte text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_materiel_voit_prix(p_compte uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_materiel_voit_prix(p_compte uuid) FROM PUBLIC;
 
 
 --

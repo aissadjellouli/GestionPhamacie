@@ -129,6 +129,19 @@ public static class ActionsEnvoiCodes
                 ? $"{PageComptes}?compte={compte}{page}&ok=contact_modifie"
                 : $"{PageComptes}?compte={compte}{page}&erreur={Cle("contact_", statut)}");
         }).RequireRateLimiting("code");
+
+        // Script central 107 : droit « voit les prix d'achat et marges » d'un compte éditeur (auteur qui a le droit, code, jamais le dernier)
+        g.MapPost("/comptes/{compte:guid}/prix-achat", async (Guid compte, HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
+            var f = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
+            var statut = await depot.PrixAchatReglerAsync(ctx.EmpreinteJeton()!, compte, f["voit"].ToString() == "oui",
+                codes.EmpreinteAction(ActionsCode.Editeur, f["code"].ToString()), ctx.RequestAborted);
+            var page = PageRetour(f["page"].ToString());
+            return Results.Redirect(statut == "ok"
+                ? $"{PageComptes}?compte={compte}{page}&action=prix&ok=compteprix_change"
+                : $"{PageComptes}?compte={compte}{page}&action=prix&erreur={Cle("compteprix_", statut)}");
+        }).RequireRateLimiting("code");
     }
 
     /// <summary>

@@ -1,0 +1,525 @@
+@page "/materiel/interventions"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Service matériel, lot 4 (script central 106), ÉDITEUR seulement : interventions (panne, remplacement d'un ordinateur, réinstallation de nos
+   logiciels). Ouverture (officine, matériel du parc, description, contact), affectation à un compte technicien (ou prise en charge par l'éditeur),
+   rapport, renvoi au fournisseur (hors garantie : permis, signalé), nouvel ordinateur d'un remplacement, fin (contrôles : rapport fini ; pour un
+   remplacement, nos logiciels installés sur le nouveau et retirés de l'ancien, ancien retiré au parc, nouveau ajouté), annulation, historique.
+   Code de confirmation pour toute écriture. *@
+<PageTitle>Interventions · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Interventions</h1>
+            <p class="sous-titre">Pannes, remplacements d'ordinateur et réinstallations : affectation, rapport, fournisseur et fin.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-principal" href="@($"materiel/interventions?action=creer&page={PageCourante}{Suite}")" aria-current="@(Creation ? "page" : null)">Ouvrir une intervention</a>
+        </div>
+    </div>
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
+    <div class="comptes-contact" data-hauteur-restante>
+        <div class="colonne-comptes">
+            <form method="get" action="materiel/interventions" class="filtres-liste" role="search">
+                @if (ParcFiltre is not null) { <input type="hidden" name="parc" value="@ParcFiltre" /> }
+                <div class="champ">
+                    <label for="filtre-texte">N°, officine ou technicien</label>
+                    <input id="filtre-texte" name="texte" maxlength="60" value="@Texte" />
+                </div>
+                <div class="champ">
+                    <label for="filtre-statut">Statut</label>
+                    <select id="filtre-statut" name="statut">
+                        <option value="" selected="@(Statut is null)">Tous</option>
+                        @foreach (var (cle, libelle) in MaterielLibelles.FiltresIntervention)
+                        {
+                            <option value="@cle" selected="@(Statut == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <div class="champ">
+                    <label for="filtre-nature">Nature</label>
+                    <select id="filtre-nature" name="nature">
+                        <option value="" selected="@(Nature is null)">Toutes</option>
+                        @foreach (var (cle, libelle) in MaterielLibelles.NaturesIntervention)
+                        {
+                            <option value="@cle" selected="@(Nature == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-contour">Filtrer</button>
+                @if (Filtres.Length > 0)
+                {
+                    <a class="btn btn-contour" href="materiel/interventions">Effacer</a>
+                }
+            </form>
+            @if (ParcFiltre is not null)
+            {
+                <p class="detail">Interventions d'un seul matériel du parc (le nouvel ordinateur d'un remplacement compte aussi).</p>
+            }
+            @if (Table.Lignes.Count == 0)
+            {
+                <p class="vide">@(Filtres.Length > 0 ? "Aucune intervention ne correspond à ces filtres." : "Aucune intervention : « Ouvrir une intervention ».")</p>
+            }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central tableau-materiel">
+                        <thead>
+                            <tr>
+                                <th scope="col">Intervention</th>
+                                <th scope="col">Matériel</th>
+                                <th scope="col">Statut</th>
+                                <th scope="col">Ouverte le</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Table.Lignes)
+                            {
+                                <tr>
+                                    <td><a class="lien" href="@($"materiel/interventions?intervention={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "numero")</a>
+                                        <span class="detail">@Table.Valeur(l, "officine")</span></td>
+                                    <td>@MaterielLibelles.Libelle(MaterielLibelles.NaturesIntervention, Table.Valeur(l, "nature"))
+                                        <span class="detail">@(Table.Valeur(l, "materiel") as string ?? "Sans matériel précisé")</span></td>
+                                    <td>@MaterielLibelles.Libelle(MaterielLibelles.StatutsIntervention, Table.Valeur(l, "statut"))
+                                        <span class="detail">@(Table.Valeur(l, "technicien") as string ?? (Table.Valeur(l, "statut") as string == "ouverte" ? "À affecter" : "Éditeur"))@(Table.Valeur(l, "rapport_fini") is true ? " · travail fini" : "")</span></td>
+                                    <td class="dates">@MaterielLibelles.Moment(Table.Valeur(l, "cree_le"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("materiel/interventions" + (Filtres.Length > 0 ? "?" + Filtres : ""))" />
+        </div>
+        @if (FenetreOuverte)
+        {
+        <FenetreFiche Titre="t-fiche" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))" Large="true">
+            @if (Creation)
+            {
+                <h2 id="t-fiche">Ouvrir une intervention</h2>
+                <form method="get" action="materiel/interventions" class="formulaire-contact" role="search">
+                    <input type="hidden" name="action" value="creer" />
+                    <input type="hidden" name="page" value="@PageCourante" />
+                    @if (Texte is not null) { <input type="hidden" name="texte" value="@Texte" /> }
+                    @if (Statut is not null) { <input type="hidden" name="statut" value="@Statut" /> }
+                    @if (Nature is not null) { <input type="hidden" name="nature" value="@Nature" /> }
+                    @if (ParcFiltre is not null) { <input type="hidden" name="parc" value="@ParcFiltre" /> }
+                    <div class="champ">
+                        <label for="officine-texte">Officine (nom)</label>
+                        <input id="officine-texte" name="officine_texte" maxlength="60" autocomplete="off" value="@OfficineTexte" />
+                    </div>
+                    <div class="actions">
+                        <button type="submit" class="btn btn-contour">Chercher</button>
+                    </div>
+                </form>
+                @if (OfficineTexte is null && Choix is null)
+                {
+                    <p class="detail">Cherchez l'officine par son nom.</p>
+                }
+                else if (Choix is null)
+                {
+                    @if (Officines.Lignes.Count == 0)
+                    {
+                        <p class="detail">Aucune officine en service ne porte ce nom.</p>
+                    }
+                    else
+                    {
+                        <dl class="fiche-infos fiche-lignes">
+                            @foreach (var o in Officines.Lignes)
+                            {
+                                <dt><a class="lien" href="@($"{AdresseCreationSans}&officine_texte={Uri.EscapeDataString(OfficineTexte ?? "")}&choix={Officines.Valeur(o, "id")}")">@Officines.Valeur(o, "libelle")</a></dt>
+                                <dd>Choisir</dd>
+                            }
+                        </dl>
+                    }
+                }
+                else
+                {
+                    <form method="post" action="actions/materiel/interventions/ouvrir" class="formulaire-contact formulaire-commande">
+                        <AntiforgeryToken />
+                        <SoumissionParDefaut />
+                        <input type="hidden" name="officine" value="@Choix" />
+                        <div class="champ">
+                            <label for="nature" class="requis">Nature</label>
+                            <select id="nature" name="nature" required>
+                                @foreach (var (cle, libelle) in MaterielLibelles.NaturesIntervention)
+                                {
+                                    <option value="@cle" selected="@Saisie.Choisi(FOuvrir, "nature", cle)">@libelle</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ champ-large">
+                            <label for="parc">Matériel concerné (un ordinateur pour un remplacement)</label>
+                            <select id="parc" name="parc">
+                                <option value="" selected="@Saisie.Choisi(FOuvrir, "parc", "")">Aucun en particulier</option>
+                                @foreach (var p in ParcOfficine.Lignes)
+                                {
+                                    var idp = Id(ParcOfficine.Valeur(p, "id"));
+                                    <option value="@idp" selected="@Saisie.Choisi(FOuvrir, "parc", idp)">@MaterielLibelles.Libelle(MaterielLibelles.Types, ParcOfficine.Valeur(p, "type_materiel")) · @ParcOfficine.Valeur(p, "materiel")@(ParcOfficine.Valeur(p, "emplacement") is string e ? " · " + e : "")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ champ-large">
+                            <label for="description" class="requis">Description</label>
+                            <textarea id="description" name="description" class="zone-texte" rows="3" maxlength="500" required>@Saisie.Texte(FOuvrir, "description")</textarea>
+                        </div>
+                        <div class="champ champ-large">
+                            <label for="contact">Contact sur place (facultatif)</label>
+                            <input id="contact" name="contact" maxlength="120" value="@Saisie.Texte(FOuvrir, "contact")" />
+                        </div>
+                        <ChampCode Action="editeur" Id="code-ouvrir" Formulaire="@FOuvrir" Retour="@AdresseCreation" Saisie="@Saisie" />
+                        <div class="actions">
+                            <button type="submit" class="btn btn-principal">Ouvrir l'intervention</button>
+                        </div>
+                    </form>
+                }
+            }
+            else if (Fiche.Lignes.Count == 0)
+            {
+                <h2 id="t-fiche">Intervention</h2>
+                <p class="detail">Intervention introuvable.</p>
+            }
+            else
+            {
+                <h2 id="t-fiche">@F("numero") · @F("officine")</h2>
+                <nav class="choix-action-compte choix-multiple" aria-label="Rubrique de l'intervention">
+                    @foreach (var (cle, libelle) in Rubriques)
+                    {
+                        <a class="btn @(Rubrique == cle ? "btn-principal" : "btn-contour")" href="@($"materiel/interventions?intervention={IdIntervention}&page={PageCourante}{Suite}&action={cle}")" aria-current="@(Rubrique == cle ? "page" : null)">@libelle</a>
+                    }
+                </nav>
+                @switch (Rubrique)
+                {
+                    case "rapport":
+                        @if (Fige)
+                        {
+                            <dl class="fiche-infos">
+                                <dt>Constat</dt><dd>@(F("rapport_constat") ?? "—")</dd>
+                                <dt>Travail fait</dt><dd>@(F("rapport_travail") ?? "—")</dd>
+                                <dt>Pièce changée</dt><dd>@(F("rapport_piece") ?? "—")</dd>
+                                <dt>Rempli par</dt><dd>@(F("rapport_par") ?? "—") · @MaterielLibelles.Moment(Fv("rapport_le"))</dd>
+                            </dl>
+                        }
+                        else if (F("statut") != "prise_en_charge")
+                        {
+                            <p class="detail">Le rapport se remplit une fois l'intervention prise en charge (affectée, et revenue du fournisseur).</p>
+                        }
+                        else
+                        {
+                            @if (Fv("rapport_le") is not null)
+                            {
+                                <p class="detail">Dernier rapport : @(F("rapport_par") ?? "—") · @MaterielLibelles.Moment(Fv("rapport_le"))</p>
+                            }
+                            <RapportInterventionFormulaire Action="actions/materiel/interventions/rapport" Intervention="@IdIntervention" Formulaire="@FRapport"
+                                                           Retour="@AdresseFiche" Valeur="@Fv" Saisie="@Saisie" Remplacement="@Remplacement" AvecCode="true" />
+                        }
+                        break;
+                    case "fournisseur":
+                        <dl class="fiche-infos">
+                            <dt>Fournisseur</dt>
+                            <dd>@(F("fournisseur") ?? "Aucun fournisseur noté au parc")</dd>
+                            <dt>Fin de sa garantie</dt>
+                            <dd>@FinGarantie(Fv("fin_garantie_fournisseur"))</dd>
+                            @if (Fv("renvoye_le") is not null)
+                            {
+                                <dt>Renvoyé le</dt>
+                                <dd>@MaterielLibelles.Moment(Fv("renvoye_le"))@(Fv("renvoi_hors_garantie") is true ? " · hors garantie" : "")</dd>
+                            }
+                        </dl>
+                        @if (F("statut") is "ouverte" or "prise_en_charge" && Fv("parc_id") is not null)
+                        {
+                            @if (HorsGarantie)
+                            {
+                                <p class="avertissement" role="status">La garantie du fournisseur est finie : le renvoi reste permis, mais il peut être payant.</p>
+                            }
+                            <form method="post" action="actions/materiel/interventions/renvoyer" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="intervention" value="@IdIntervention" />
+                                <div class="champ champ-large">
+                                    <label for="note-renvoi">Note (facultative : transporteur, bon de retour…)</label>
+                                    <textarea id="note-renvoi" name="note" class="zone-texte" rows="2" maxlength="300">@Saisie.Texte(FRenvoi, "note")</textarea>
+                                </div>
+                                <ChampCode Action="editeur" Id="code-renvoi" Formulaire="@FRenvoi" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Renvoyer au fournisseur</button>
+                                </div>
+                            </form>
+                        }
+                        else if (F("statut") == "chez_fournisseur")
+                        {
+                            <form method="post" action="actions/materiel/interventions/retour" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="intervention" value="@IdIntervention" />
+                                <div class="champ champ-large">
+                                    <label for="note-retour">Note (facultative : réparé, échangé…)</label>
+                                    <textarea id="note-retour" name="note" class="zone-texte" rows="2" maxlength="300">@Saisie.Texte(FRetour, "note")</textarea>
+                                </div>
+                                <ChampCode Action="editeur" Id="code-retour" Formulaire="@FRetour" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Noter le retour du fournisseur</button>
+                                </div>
+                            </form>
+                        }
+                        else if (Fv("parc_id") is null)
+                        {
+                            <p class="detail">Aucun matériel du parc n'est lié à cette intervention : pas de renvoi au fournisseur.</p>
+                        }
+                        break;
+                    case "fin":
+                        @if (Fige)
+                        {
+                            <dl class="fiche-infos">
+                                <dt>@(F("statut") == "terminee" ? "Terminée le" : "Annulée le")</dt>
+                                <dd>@MaterielLibelles.Moment(Fv(F("statut") == "terminee" ? "terminee_le" : "annulee_le"))</dd>
+                                @if (F("annule_motif") is { } motif) { <dt>Motif</dt><dd>@motif</dd> }
+                                @if (Remplacement) { <dt>Nouvel ordinateur</dt><dd>@(F("nouveau_materiel") ?? "—")</dd> }
+                            </dl>
+                        }
+                        else
+                        {
+                            <ul class="liste-controles">
+                                <li>@Coche(F("statut") == "prise_en_charge") Prise en charge (pas chez le fournisseur)</li>
+                                <li>@Coche(Fv("rapport_fini") is true) Rapport rempli, travail fini</li>
+                                @if (Remplacement)
+                                {
+                                    <li>@Coche(Fv("composants_installes") is true) Nos logiciels installés sur le nouvel ordinateur</li>
+                                    <li>@Coche(Fv("composants_retires") is true) Nos logiciels retirés de l'ancien ordinateur</li>
+                                    <li>@Coche(F("parc_etat") == "retire") Ancien ordinateur retiré au <a class="lien" href="@($"materiel/parc?parc={Fv("parc_id")}&action=etat")">parc installé</a></li>
+                                    <li>@Coche(Fv("nouveau_parc_id") is not null) Nouvel ordinateur au parc : @(F("nouveau_materiel") ?? "pas encore choisi")</li>
+                                }
+                            </ul>
+                            @if (Remplacement && !NouveauxPossibles.Any())
+                            {
+                                <p class="detail">Aucun autre ordinateur au parc de cette officine : <a class="lien" href="materiel/parc?action=creer">ajoutez le nouvel ordinateur au parc</a>, puis revenez ici.</p>
+                            }
+                            else if (Remplacement)
+                            {
+                                <form method="post" action="actions/materiel/interventions/nouveau-poste" class="formulaire-contact formulaire-commande">
+                                    <AntiforgeryToken />
+                                    <SoumissionParDefaut />
+                                    <input type="hidden" name="intervention" value="@IdIntervention" />
+                                    <div class="champ champ-large">
+                                        <label for="nouveau" class="requis">Nouvel ordinateur (ajouté au parc de l'officine)</label>
+                                        <select id="nouveau" name="nouveau_parc" required>
+                                            @foreach (var p in NouveauxPossibles)
+                                            {
+                                                var idp = Id(ParcOfficine.Valeur(p, "id"));
+                                                <option value="@idp" selected="@(idp == Id(Fv("nouveau_parc_id")))">@ParcOfficine.Valeur(p, "materiel")@(ParcOfficine.Valeur(p, "emplacement") is string e ? " · " + e : "")</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <ChampCode Action="editeur" Id="code-nouveau" Formulaire="@FNouveau" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                    <div class="actions">
+                                        <button type="submit" class="btn btn-contour">Noter le nouvel ordinateur</button>
+                                        <a class="btn btn-contour" href="materiel/parc?action=creer">Ajouter un ordinateur au parc</a>
+                                    </div>
+                                </form>
+                            }
+                            <form method="post" action="actions/materiel/interventions/terminer" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="intervention" value="@IdIntervention" />
+                                <ChampCode Action="editeur" Id="code-terminer" Formulaire="@FTerminer" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Terminer l'intervention</button>
+                                </div>
+                            </form>
+                            <form method="post" action="actions/materiel/interventions/annuler" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="intervention" value="@IdIntervention" />
+                                <div class="champ champ-large">
+                                    <label for="motif" class="requis">Motif de l'annulation</label>
+                                    <textarea id="motif" name="motif" class="zone-texte" rows="2" maxlength="300" required>@Saisie.Texte(FAnnuler, "motif")</textarea>
+                                </div>
+                                <ChampCode Action="editeur" Id="code-annuler" Formulaire="@FAnnuler" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-contour">Annuler l'intervention</button>
+                                </div>
+                            </form>
+                        }
+                        break;
+                    case "suivi":
+                        @if (Suivi.Lignes.Count == 0)
+                        {
+                            <p class="detail">Aucun événement.</p>
+                        }
+                        else
+                        {
+                            <dl class="fiche-infos fiche-lignes">
+                                @foreach (var s in Suivi.Lignes)
+                                {
+                                    <dt>@MaterielLibelles.Moment(Suivi.Valeur(s, "le")) · @MaterielLibelles.Libelle(MaterielLibelles.EvenementsIntervention, Suivi.Valeur(s, "evenement"))
+                                        <span class="detail">@Suivi.Valeur(s, "par")</span></dt>
+                                    <dd>@(Suivi.Valeur(s, "detail") as string ?? "")</dd>
+                                }
+                            </dl>
+                        }
+                        break;
+                    default:
+                        <dl class="fiche-infos">
+                            <dt>Nature</dt>
+                            <dd>@MaterielLibelles.Libelle(MaterielLibelles.NaturesIntervention, Fv("nature")) · @MaterielLibelles.Libelle(MaterielLibelles.StatutsIntervention, Fv("statut"))</dd>
+                            <dt>Matériel</dt>
+                            <dd>@if (Fv("parc_id") is not null)
+                                {
+                                    <a class="lien" href="@($"materiel/parc?parc={Fv("parc_id")}")">@F("materiel")</a>
+                                }
+                                else
+                                {
+                                    <span>Aucun en particulier</span>
+                                }</dd>
+                            <dt>Description</dt>
+                            <dd>@F("description")</dd>
+                            <dt>Contact sur place</dt>
+                            <dd>@(F("contact") ?? "—")</dd>
+                            <dt>Ouverte le</dt>
+                            <dd>@MaterielLibelles.Moment(Fv("cree_le"))</dd>
+                            <dt>Technicien</dt>
+                            <dd>@(F("technicien") ?? (F("statut") == "ouverte" ? "À affecter" : "Éditeur"))@(Fv("pris_le") is not null ? " · pris le " + MaterielLibelles.Moment(Fv("pris_le")) : "")</dd>
+                        </dl>
+                        @if (!Fige)
+                        {
+                            <form method="post" action="actions/materiel/interventions/affecter" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="intervention" value="@IdIntervention" />
+                                <div class="champ champ-large">
+                                    <label for="technicien">Affecter à</label>
+                                    <select id="technicien" name="technicien">
+                                        <option value="" selected="@(Fv("technicien_id") is null)">Moi (l'éditeur)</option>
+                                        @foreach (var t in Techniciens.Lignes)
+                                        {
+                                            var idt = Id(Techniciens.Valeur(t, "id"));
+                                            <option value="@idt" selected="@(Saisie.Formulaire == FAffecter ? Saisie.Choisi(FAffecter, "technicien", idt) : idt == Id(Fv("technicien_id")))">@Techniciens.Valeur(t, "nom")</option>
+                                        }
+                                    </select>
+                                </div>
+                                <ChampCode Action="editeur" Id="code-affecter" Formulaire="@FAffecter" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Affecter</button>
+                                </div>
+                            </form>
+                        }
+                        break;
+                }
+            }
+        </FenetreFiche>
+        }
+    </div>
+</div>
+
+@code {
+    private const int Taille = 20;
+    private const string FOuvrir = "materiel-intervention-ouvrir";
+    private const string FAffecter = "materiel-intervention-affecter";
+    private const string FRapport = "materiel-intervention-rapport";
+    private const string FRenvoi = "materiel-intervention-renvoi";
+    private const string FRetour = "materiel-intervention-retour";
+    private const string FNouveau = "materiel-intervention-nouveau";
+    private const string FTerminer = "materiel-intervention-terminer";
+    private const string FAnnuler = "materiel-intervention-annuler";
+
+    /// <summary>Rubriques de la fiche d'une intervention (« fiche » par défaut).</summary>
+    private static readonly IReadOnlyList<(string Cle, string Libelle)> Rubriques =
+        [("fiche", "Fiche"), ("rapport", "Rapport"), ("fournisseur", "Fournisseur"), ("fin", "Fin"), ("suivi", "Historique")];
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "intervention")] private long? Intervention { get; set; }
+    [SupplyParameterFromQuery(Name = "parc")] private long? ParcFiltre { get; set; }
+    [SupplyParameterFromQuery(Name = "officine")] private Guid? OfficineFiltre { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "texte")] private string? FiltreTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "statut")] private string? FiltreStatut { get; set; }
+    [SupplyParameterFromQuery(Name = "nature")] private string? FiltreNature { get; set; }
+    [SupplyParameterFromQuery(Name = "officine_texte")] private string? FiltreOfficine { get; set; }
+    [SupplyParameterFromQuery(Name = "choix")] private Guid? Choix { get; set; }
+    [SupplyParameterFromQuery(Name = "action")] private string? Action { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Fiche { get; set; } = TableEcran.Vide;
+    private TableEcran Suivi { get; set; } = TableEcran.Vide;
+    private TableEcran Officines { get; set; } = TableEcran.Vide;
+    private TableEcran ParcOfficine { get; set; } = TableEcran.Vide;
+    private TableEcran Techniciens { get; set; } = TableEcran.Vide;
+
+    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.Today);
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private bool Creation => Action == "creer";
+    private string Rubrique => Rubriques.Any(r => r.Cle == Action) ? Action! : "fiche";
+    private long IdIntervention => Intervention ?? 0;
+    private string? Texte => FiltreListe.Recherche(FiltreTexte);
+    private string? OfficineTexte => FiltreListe.Recherche(FiltreOfficine);
+    private string? Statut => MaterielLibelles.Parmi(MaterielLibelles.FiltresIntervention, FiltreStatut);
+    private string? Nature => MaterielLibelles.Parmi(MaterielLibelles.NaturesIntervention, FiltreNature);
+    private string Filtres => string.Join("&", new[]
+    {
+        Texte is null ? null : "texte=" + Uri.EscapeDataString(Texte), Statut is null ? null : "statut=" + Statut, Nature is null ? null : "nature=" + Nature,
+        ParcFiltre is null ? null : "parc=" + ParcFiltre, OfficineFiltre is null ? null : "officine=" + OfficineFiltre,
+    }.Where(x => x is not null));
+    private string Suite => Filtres.Length > 0 ? "&" + Filtres : "";
+
+    private string AdresseFiche => $"/materiel/interventions?intervention={IdIntervention}&page={PageCourante}{Suite}&action={Rubrique}";
+    private string AdresseCreationSans => $"materiel/interventions?action=creer&page={PageCourante}{Suite}";
+    private string AdresseCreation => $"/{AdresseCreationSans}" + (OfficineTexte is null ? "" : "&officine_texte=" + Uri.EscapeDataString(OfficineTexte))
+        + (Choix is null ? "" : $"&choix={Choix}");
+    /// <summary>Fenêtre ouverte : ouverture ou intervention choisie.</summary>
+    private bool FenetreOuverte => Creation || Intervention is not null;
+    private string AdresseListe => $"/materiel/interventions?page={PageCourante}{Suite}";
+
+    private object? Fv(string colonne) => Fiche.Lignes.Count == 0 ? null : Fiche.Valeur(Fiche.Lignes[0], colonne);
+    private string? F(string colonne) => Fv(colonne) as string;
+    private bool Fige => F("statut") is "terminee" or "annulee";
+    private bool Remplacement => F("nature") == "remplacement_poste";
+    private bool HorsGarantie => Fv("fin_garantie_fournisseur") switch
+    {
+        DateOnly d => d < Aujourdhui,
+        DateTime d => DateOnly.FromDateTime(d) < Aujourdhui,
+        _ => true,
+    };
+
+    /// <summary>Ordinateurs de l'officine qui peuvent être le nouveau (pas l'ancien).</summary>
+    private IEnumerable<object?[]> NouveauxPossibles => ParcOfficine.Lignes.Where(p => ParcOfficine.Valeur(p, "type_materiel") as string == "ordinateur"
+                                                                                       && Id(ParcOfficine.Valeur(p, "id")) != Id(Fv("parc_id")));
+
+    private static string Coche(bool fait) => fait ? "✓" : "○";
+
+    private static string FinGarantie(object? fin)
+    {
+        DateOnly? jour = fin switch { DateOnly j => j, DateTime j => DateOnly.FromDateTime(j), _ => null };
+        if (jour is not { } d) return "Aucune garantie";
+        var texte = MaterielLibelles.Jour(d);
+        return d < Aujourdhui ? texte + " · finie" : texte;
+    }
+
+    private static string Id(object? valeur) => Convert.ToString(valeur, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Table = await Depot.MatInterAsync(jeton, Texte, Statut, Nature, OfficineFiltre, ParcFiltre, PageCourante, Taille, ct);
+        if (Creation)
+        {
+            if (Choix is { } o) ParcOfficine = await Depot.MatInterParcOfficineAsync(jeton, o, ct);
+            else if (OfficineTexte is not null) Officines = await Depot.MatCommandeOfficinesAsync(jeton, OfficineTexte, ct);
+        }
+        else if (Intervention is { } id)
+        {
+            Fiche = await Depot.MatInterFicheAsync(jeton, id, ct);
+            if (Fiche.Lignes.Count == 0) return;
+            if (Rubrique == "suivi") Suivi = await Depot.MatInterSuiviAsync(jeton, id, ct);
+            if (Rubrique == "fiche" && !Fige) Techniciens = await Depot.MatInterTechniciensAsync(jeton, ct);
+            if (Rubrique == "fin" && Remplacement && !Fige && Fv("officine_id") is Guid oid) ParcOfficine = await Depot.MatInterParcOfficineAsync(jeton, oid, ct);
+        }
+    }
+}

@@ -636,6 +636,8 @@
     <File Path="database/migration/cloud/103_materiel_commandes.sql" />
     <File Path="database/migration/cloud/104_materiel_marques_modeles.sql" />
     <File Path="database/migration/cloud/105_materiel_parc_garanties.sql" />
+    <File Path="database/migration/cloud/106_materiel_interventions.sql" />
+    <File Path="database/migration/cloud/107_materiel_droit_prix_achat.sql" />
     <File Path="database/migration/cloud/README.md" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
@@ -700,6 +702,8 @@
     <File Path="database/migration/cloud/retour/103_materiel_commandes_retour.sql" />
     <File Path="database/migration/cloud/retour/104_materiel_marques_modeles_retour.sql" />
     <File Path="database/migration/cloud/retour/105_materiel_parc_garanties_retour.sql" />
+    <File Path="database/migration/cloud/retour/106_materiel_interventions_retour.sql" />
+    <File Path="database/migration/cloud/retour/107_materiel_droit_prix_achat_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -806,6 +810,8 @@
     <File Path="database/migration/cloud/tests/103_materiel_commandes_tests.sql" />
     <File Path="database/migration/cloud/tests/104_materiel_marques_modeles_tests.sql" />
     <File Path="database/migration/cloud/tests/105_materiel_parc_garanties_tests.sql" />
+    <File Path="database/migration/cloud/tests/106_materiel_interventions_tests.sql" />
+    <File Path="database/migration/cloud/tests/107_materiel_droit_prix_achat_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />

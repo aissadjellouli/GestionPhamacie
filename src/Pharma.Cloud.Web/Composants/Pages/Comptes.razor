@@ -6,7 +6,7 @@
 @* Lot S7.6 (script central 037) : contacts du second facteur des comptes distants, ÉDITEUR seulement. Contact affiché MASQUÉ ;
    e-mail ET téléphone possibles, au moins un ; modifier exige un code de confirmation (noté au journal de sécurité).
    Script central 038 : remise à zéro du mot de passe d'un AUTRE compte (motif, identifiant ressaisi, code de confirmation).
-   Script central 039 : création d'un compte éditeur ou titulaire (code de confirmation, mot de passe provisoire montré une fois).
+   Script central 039 : création d'un compte éditeur ou titulaire (code de confirmation, mot de passe provisoire montré une fois) ; script 106 : technicien.
    Script central 040 : état du mot de passe (provisoire jusqu'au…, provisoire expiré) et « Régénérer le mot de passe » ; import de
    comptes par fichier CSV (aperçu sans code gardé en mémoire, puis UN code pour tout le fichier, tout ou rien) ; case « Envoyer
    l'identifiant par e-mail » (jamais le mot de passe). *@
@@ -38,6 +38,7 @@
                         <option value="" selected="@(Filtre.Role is null)">Tous</option>
                         <option value="titulaire" selected="@(Filtre.Role == "titulaire")">Titulaire</option>
                         <option value="editeur" selected="@(Filtre.Role == "editeur")">Éditeur</option>
+                        <option value="technicien" selected="@(Filtre.Role == "technicien")">Technicien</option>
                     </select>
                 </div>
                 <div class="champ">
@@ -158,8 +159,10 @@
                     <div class="champ">
                         <label for="role" class="requis">Rôle</label>
                         <select id="role" name="role" required>
-                            <option value="titulaire" selected="@(Saisie.Texte("compte-creer", "role") != "editeur")">Titulaire</option>
+                            <option value="titulaire" selected="@(Saisie.Texte("compte-creer", "role") is not ("editeur" or "technicien"))">Titulaire</option>
                             <option value="editeur" selected="@(Saisie.Texte("compte-creer", "role") == "editeur")">Éditeur (administrateur)</option>
+                            @* Script central 106 : technicien, limité aux interventions que l'éditeur lui affecte *@
+                            <option value="technicien" selected="@(Saisie.Texte("compte-creer", "role") == "technicien")">Technicien (interventions)</option>
                         </select>
                     </div>
                     <div class="champ">
@@ -197,12 +200,45 @@
             {
                 <h2 id="t-contact">@Table.Valeur(Choisi, "identifiant") (@Rubriques.Afficher("role", Table.Valeur(Choisi, "role")))</h2>
                 <nav class="choix-action-compte" aria-label="Action sur le compte">
-                    <a class="btn @(RemiseMotDePasse ? "btn-contour" : "btn-principal")" href="@($"comptes?compte={Compte}&page={PageCourante}")"
-                       aria-current="@(RemiseMotDePasse ? null : "page")">Contact</a>
+                    <a class="btn @(RemiseMotDePasse || RubriquePrix ? "btn-contour" : "btn-principal")" href="@($"comptes?compte={Compte}&page={PageCourante}")"
+                       aria-current="@(RemiseMotDePasse || RubriquePrix ? null : "page")">Contact</a>
                     <a class="btn @(RemiseMotDePasse ? "btn-principal" : "btn-contour")" href="@($"comptes?compte={Compte}&page={PageCourante}&action=mot-de-passe")"
                        aria-current="@(RemiseMotDePasse ? "page" : null)">Mot de passe</a>
+                    @if (Table.Valeur(Choisi, "role") as string == "editeur")
+                    {
+                        <a class="btn @(RubriquePrix ? "btn-principal" : "btn-contour")" href="@($"comptes?compte={Compte}&page={PageCourante}&action=prix")"
+                           aria-current="@(RubriquePrix ? "page" : null)">Prix d'achat</a>
+                    }
                 </nav>
-                @if (!RemiseMotDePasse)
+                @if (RubriquePrix)
+                {
+                    @* Script central 107 : droit « voit les prix d'achat et marges » du service matériel, par compte éditeur *@
+                    @if (DroitPrix is not { Role: "editeur" } droit)
+                    {
+                        <p class="detail">Ce droit ne concerne que les comptes éditeur.</p>
+                    }
+                    else
+                    {
+                        <dl class="fiche-infos">
+                            <dt>Prix d'achat et marges du matériel</dt>
+                            <dd>@(droit.Voit ? "Visibles" : "Masqués (seul le prix de vente est montré)")</dd>
+                        </dl>
+                        <form method="post" action="@($"actions/comptes/{Compte}/prix-achat")" class="formulaire-contact">
+                            <AntiforgeryToken />
+                            <SoumissionParDefaut />
+                            <input type="hidden" name="page" value="@PageCourante" />
+                            <label class="case champ-large">
+                                <input type="checkbox" name="voit" value="oui" checked="@(Saisie.Formulaire == "compte-prix" ? Saisie.Choisi("compte-prix", "voit", "oui") : droit.Voit)" />
+                                <span>Voit les prix d'achat et marges (catalogue, formules, commandes)</span>
+                            </label>
+                            <ChampCode Action="editeur" Id="code-prix" Formulaire="compte-prix" Retour="@($"/comptes?compte={Compte}&page={PageCourante}&action=prix")" Saisie="@Saisie" />
+                            <div class="actions">
+                                <button type="submit" class="btn btn-principal">Enregistrer le droit</button>
+                            </div>
+                        </form>
+                    }
+                }
+                else if (!RemiseMotDePasse)
                 {
                     <dl class="fiche-infos">
                         <dt>E-mail actuel</dt>
@@ -282,7 +318,7 @@
     [SupplyParameterFromQuery(Name = "role")] private string? FiltreRole { get; set; }
     [SupplyParameterFromQuery(Name = "etat")] private string? FiltreEtat { get; set; }
 
-    private FiltreListe Filtre => new(Texte: FiltreListe.Recherche(FiltreTexte), Role: FiltreListe.Parmi(FiltreRole, "titulaire", "editeur"),
+    private FiltreListe Filtre => new(Texte: FiltreListe.Recherche(FiltreTexte), Role: FiltreListe.Parmi(FiltreRole, "titulaire", "editeur", "technicien"),
         Etat: FiltreListe.Parmi(FiltreEtat, "actif", "inactif", "provisoire", "provisoire_expire"));
     [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
@@ -298,6 +334,9 @@
     private IReadOnlyList<Pharma.Shared.LigneCompteImport>? Apercu { get; set; }
     private int PageCourante => Math.Clamp(Numero ?? 1, 1, 100_000);
     private bool RemiseMotDePasse => Action == "mot-de-passe";
+    /// <summary>Script central 107 : rubrique « Prix d'achat » d'un compte éditeur.</summary>
+    private bool RubriquePrix => Action == "prix";
+    private (string Role, bool Voit)? DroitPrix { get; set; }
     private bool Creation => Action == "creer";
     private bool Import => Action == "importer";
     private bool SonPropreCompte => Compte is { } c && Contexte?.Session() is { } s && s.Compte == c;
@@ -312,6 +351,7 @@
     {
         if (Contexte?.EmpreinteJeton() is { } jeton) Table = EtatMotDePasse.Presenter(await Depot.ComptesAsync(jeton, PageCourante, Taille, Contexte.RequestAborted, Filtre));
         if (Import && Contexte?.Session() is { } s) Apercu = Apercus.Lire(ApercuRef, s.Id);
+        if (RubriquePrix && Compte is { } c && Contexte?.EmpreinteJeton() is { } j) DroitPrix = await Depot.PrixAchatLireAsync(j, c, Contexte.RequestAborted);
     }
     /// <summary>Fenêtre de la fiche ouverte (design du central, 2026-12-08) : ajout, ligne choisie ou rubrique.</summary>
     private bool FenetreOuverte => Import || Creation || Compte is not null;

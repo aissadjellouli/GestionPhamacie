@@ -480,6 +480,23 @@ Lance sur le PC de développement une officine d'essai et un serveur central d'e
 - Passé le 2026-12-07 sur `pharmacie_cloud_dev`, deux fois de suite (second passage sans effet : 13 fonctions, 0 commande), après sauvegarde `pharmacie_cloud_dev-avant103-20261207.dump` dans `C:\MesAtlassian\sauvegardes-bd` ; tests 103 « tous réussis » sur cette base (transaction annulée).
 - Init central régénéré : `database/init/cloud/02_schema_central.sql` couvre 001 à 103. Test 031 : les fonctions `cloud_ecran_matcommande_*` sont exclues de son compteur.
 
+## Script du service matériel, lot 4 (suite) : droit sur les prix d'achat (2026-12-08)
+
+- **Central 107** `107_materiel_droit_prix_achat.sql` (prérequis : 102 à 106) : colonne `compte_distant.voit_prix_achat` (vraie par défaut) ; fonctions d'origine des scripts 102 à 104 renommées `cloud_materiel_brut_*` (jamais accordées) et remplacées, même nom et même signature, par des fonctions qui masquent prix d'achat, marges et total d'achat sans le droit ; `cloud_ecran_prixachat_voit`, `cloud_ecran_prixachat_lire`, `cloud_ecran_prixachat_regler` ; `cloud_materiel_voit_prix` interne.
+- **À savoir** : rejouer un script 102, 103 ou 104 après le 107 remettrait la fonction d'origine sous son nom, sans masquage ; passer d'abord le retour 107.
+- Retour : `retour/107_materiel_droit_prix_achat_retour.sql` (noms et droits d'origine rendus ; **réglages perdus**). Les tests 102 à 105 passent maintenant le retour 107 d'abord.
+- Tests : `tests/107_materiel_droit_prix_achat_tests.sql` ; tests 030, 031 (fonctions `cloud_ecran_prixachat_*` exclues de son compteur), 039, 102 à 106 rejoués, réussis.
+- Passé le 2026-12-08 sur `pharmacie_cloud_dev`, deux fois (7 fonctions renommées, 5 comptes éditeurs sur 5 gardent le droit), après sauvegarde `C:\MesAtlassian\sauvegardes-bd\pharmacie_cloud_dev-avant107-20261208.dump` ; tests 107 « tous réussis » sur cette base.
+- Init central régénéré : `database/init/cloud/02_schema_central.sql` couvre 001 à 107.
+
+## Script du service matériel, lot 4 : interventions et compte technicien (2026-12-08)
+
+- **Central 106** `106_materiel_interventions.sql` (prérequis : 105) : rôle `technicien` (contrainte `ck_compte_distant_role` à la place de `compte_distant_role_check` ; `cloud_ecran_compte_creer` et `cloud_ecran_comptes_liste_filtre` redéfinies), tables `materiel_intervention` et `materiel_intervention_suivi` (sécurité par ligne, aucun droit direct), fonctions `cloud_ecran_matinter_*` (13, éditeur) et `cloud_ecran_techinter_*` (3, technicien), `cloud_ecran_technicien` et fonctions internes (`cloud_materiel_intervention_suivre`, `cloud_materiel_parc_libelle`, `cloud_materiel_rapport_refus`, `cloud_materiel_rapport_ecrire`) jamais accordées.
+- Retour : `retour/106_materiel_interventions_retour.sql` (tables et fonctions supprimées, **interventions perdues** ; **refusé s'il reste un compte technicien** ; versions 039 et 089 des deux fonctions de comptes remises ; parc 105 intact). Les tests 102 à 105 passent maintenant le retour 106 d'abord.
+- Tests : `tests/106_materiel_interventions_tests.sql` (en transaction annulée) ; tests 030, 031 (`cloud_ecran_matinter_techniciens` ajoutée aux exceptions : nom des techniciens, éditeur seulement), 032, 039, 040, 089, 102 à 105 rejoués, réussis.
+- Passé le 2026-12-08 sur `pharmacie_cloud_dev`, deux fois de suite (16 fonctions, 0 intervention), après sauvegarde `C:\MesAtlassian\sauvegardes-bd\pharmacie_cloud_dev-avant106-20261208.dump` (avec `--enable-row-security`) ; tests 106 « tous réussis » sur cette base.
+- Init central régénéré : couvrait 001 à 106 (puis 107, voir plus haut).
+
 ## Script du service matériel, lot 3 : parc installé et garanties (2026-12-08)
 
 - **Central 105** `105_materiel_parc_garanties.sql` (prérequis : 103 et 104) : table `materiel_parc` (officine, emplacement en texte libre, modèle du référentiel, numéro de série unique par modèle sans casse, date de pose, état en service / en panne / retiré avec sa date, article et commande d'origine, deux garanties : due au pharmacien avec son garant, reçue du fournisseur ; fiche de mise en service) ; fonction interne `cloud_materiel_fin_garantie` (jamais accordée) ; sept fonctions `cloud_ecran_matparc_*` pour `pharma_cloud_ecrans` seulement.

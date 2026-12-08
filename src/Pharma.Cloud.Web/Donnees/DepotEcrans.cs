@@ -10,6 +10,8 @@ public sealed record SessionEcran(long Id, Guid Compte, string Identifiant, stri
     public bool Ouverte => Etape == "ouverte";
     public bool Editeur => Role == "editeur";
     public bool Titulaire => Role == "titulaire";
+    /// <summary>Script central 106 : technicien, limité aux interventions que l'éditeur lui affecte.</summary>
+    public bool Technicien => Role == "technicien";
 }
 
 /// <summary>Résultat tabulaire d'une fonction cloud_ecran_* : noms de colonnes (ceux de la base) et valeurs.</summary>
@@ -1491,6 +1493,127 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         StatutAsync("SELECT statut FROM cloud_ecran_matparc_etat($1, $2, $3, $4, $5)",
             [Texte(empreinteJeton), Bigint(parc), Texte(Borne(etat, 30)), Date(retireLe), Texte(empreinteCode)], ct);
 
+    // ---- Service matériel, lot 4 (script central 107) : droit « voit les prix d'achat et marges » par compte éditeur ----
+
+    /// <summary>L'éditeur connecté voit-il les prix d'achat et marges ?</summary>
+    public async Task<bool> PrixAchatVoitAsync(string empreinteJeton, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT cloud_ecran_prixachat_voit($1)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        return await cmd.ExecuteScalarAsync(ct) is true;
+    }
+
+    /// <summary>Rôle et droit d'un compte (écran « Comptes ») ; null si le compte est inconnu.</summary>
+    public async Task<(string Role, bool Voit)?> PrixAchatLireAsync(string empreinteJeton, Guid compte, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT role, voit_prix_achat FROM cloud_ecran_prixachat_lire($1, $2)");
+        cmd.Parameters.AddRange(new[] { Texte(empreinteJeton), Uuid(compte) });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? (r.GetString(0), r.GetBoolean(1)) : null;
+    }
+
+    /// <summary>Donne ou retire le droit à un compte éditeur (code de confirmation).</summary>
+    public Task<string> PrixAchatReglerAsync(string empreinteJeton, Guid compte, bool voit, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_prixachat_regler($1, $2, $3, $4)", [Texte(empreinteJeton), Uuid(compte), Booleen(voit), Texte(empreinteCode)], ct);
+
+    // ---- Service matériel, lot 4 (script central 106) : interventions (éditeur) et écran du technicien ----
+
+    private static NpgsqlParameter UuidNul(Guid? v) => new() { Value = (object?)v ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid };
+    private static NpgsqlParameter Essais(string[] essais) =>
+        new() { Value = essais.Take(20).Select(e => Borne(e, 30)!).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text };
+
+    /// <summary>Interventions filtrées (texte, statut ou « en_cours », nature, officine, matériel du parc) et paginées.</summary>
+    public Task<TableEcran> MatInterAsync(string empreinteJeton, string? texte, string? statut, string? nature, Guid? officine, long? parc, int page, int taille,
+        CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matinter_liste($1, $2, $3, $4, $5, $6, $7, $8)",
+            [Texte(empreinteJeton), Texte(Borne(texte, 60)), Texte(Borne(statut, 30)), Texte(Borne(nature, 30)), UuidNul(officine), BigintNul(parc), Entier(page),
+             Entier(taille)], ct);
+
+    /// <summary>Fiche d'une intervention (journalisée).</summary>
+    public Task<TableEcran> MatInterFicheAsync(string empreinteJeton, long intervention, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matinter_fiche($1, $2)", [Texte(empreinteJeton), Bigint(intervention)], ct);
+
+    /// <summary>Historique d'une intervention.</summary>
+    public Task<TableEcran> MatInterSuiviAsync(string empreinteJeton, long intervention, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matinter_suivi($1, $2)", [Texte(empreinteJeton), Bigint(intervention)], ct);
+
+    /// <summary>Comptes techniciens actifs (affectation).</summary>
+    public Task<TableEcran> MatInterTechniciensAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matinter_techniciens($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Matériel non retiré d'une officine (matériel concerné, nouvel ordinateur).</summary>
+    public Task<TableEcran> MatInterParcOfficineAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matinter_parc_officine($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    /// <summary>Ouverture d'une intervention (code de confirmation) ; statut et n° de l'intervention.</summary>
+    public async Task<(string Statut, long? Intervention)> MatInterOuvrirAsync(string empreinteJeton, Guid? officine, long? parc, string? nature, string? description,
+        string? contact, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, id FROM cloud_ecran_matinter_ouvrir($1, $2, $3, $4, $5, $6, $7)");
+        cmd.Parameters.AddRange(new[] { Texte(empreinteJeton), UuidNul(officine), BigintNul(parc), Texte(Borne(nature, 30)), Texte(Borne(description, 1000)),
+            Texte(Borne(contact, 240)), Texte(empreinteCode) });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetInt64(1));
+    }
+
+    /// <summary>Affectation à un technicien, ou prise en charge par l'éditeur (technicien null) (code de confirmation).</summary>
+    public Task<string> MatInterAffecterAsync(string empreinteJeton, long intervention, Guid? technicien, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matinter_affecter($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Bigint(intervention), UuidNul(technicien), Texte(empreinteCode)], ct);
+
+    /// <summary>Renvoi au fournisseur (code de confirmation) ; hors garantie : permis, signalé.</summary>
+    public async Task<(string Statut, bool HorsGarantie)> MatInterRenvoyerAsync(string empreinteJeton, long intervention, string? note, string? empreinteCode,
+        CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, hors_garantie FROM cloud_ecran_matinter_renvoyer($1, $2, $3, $4)");
+        cmd.Parameters.AddRange(new[] { Texte(empreinteJeton), Bigint(intervention), Texte(Borne(note, 600)), Texte(empreinteCode) });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), !r.IsDBNull(1) && r.GetBoolean(1));
+    }
+
+    /// <summary>Retour du fournisseur (code de confirmation).</summary>
+    public Task<string> MatInterRetourAsync(string empreinteJeton, long intervention, string? note, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matinter_retour($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Bigint(intervention), Texte(Borne(note, 600)), Texte(empreinteCode)], ct);
+
+    /// <summary>Rapport rempli par l'éditeur (code de confirmation).</summary>
+    public Task<string> MatInterRapportAsync(string empreinteJeton, long intervention, RapportIntervention rapport, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matinter_rapport($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            [Texte(empreinteJeton), Bigint(intervention), Texte(Borne(rapport.Constat, 1000)), Texte(Borne(rapport.Travail, 1000)), Texte(Borne(rapport.Piece, 240)),
+             EntierNul(rapport.DureeMinutes), Essais(rapport.Essais), Booleen(rapport.Fini), Booleen(rapport.Installes), Booleen(rapport.Retires),
+             Texte(empreinteCode)], ct);
+
+    /// <summary>Nouvel ordinateur d'un remplacement (null pour l'enlever) (code de confirmation).</summary>
+    public Task<string> MatInterNouveauPosteAsync(string empreinteJeton, long intervention, long? nouveau, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matinter_nouveau_poste($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Bigint(intervention), BigintNul(nouveau), Texte(empreinteCode)], ct);
+
+    /// <summary>Fin de l'intervention, contrôles compris (code de confirmation).</summary>
+    public Task<string> MatInterTerminerAsync(string empreinteJeton, long intervention, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matinter_terminer($1, $2, $3)", [Texte(empreinteJeton), Bigint(intervention), Texte(empreinteCode)], ct);
+
+    /// <summary>Annulation avec motif (code de confirmation).</summary>
+    public Task<string> MatInterAnnulerAsync(string empreinteJeton, long intervention, string? motif, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matinter_annuler($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Bigint(intervention), Texte(Borne(motif, 600)), Texte(empreinteCode)], ct);
+
+    /// <summary>Interventions du technicien connecté : en cours (par défaut) ou finies (« terminee »).</summary>
+    public Task<TableEcran> TechInterAsync(string empreinteJeton, string? statut, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_techinter_liste($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Texte(Borne(statut, 30)), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Fiche d'une intervention du technicien connecté (aucune ligne si elle n'est pas à lui).</summary>
+    public Task<TableEcran> TechInterFicheAsync(string empreinteJeton, long intervention, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_techinter_fiche($1, $2)", [Texte(empreinteJeton), Bigint(intervention)], ct);
+
+    /// <summary>Rapport du technicien connecté (sans code de confirmation : la session a déjà le second facteur).</summary>
+    public Task<string> TechInterRapportAsync(string empreinteJeton, long intervention, RapportIntervention rapport, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_techinter_rapport($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+            [Texte(empreinteJeton), Bigint(intervention), Texte(Borne(rapport.Constat, 1000)), Texte(Borne(rapport.Travail, 1000)), Texte(Borne(rapport.Piece, 240)),
+             EntierNul(rapport.DureeMinutes), Essais(rapport.Essais), Booleen(rapport.Fini), Booleen(rapport.Installes), Booleen(rapport.Retires)], ct);
+
     private async Task<string> StatutAsync(string sql, NpgsqlParameter[] parametres, CancellationToken ct)
     {
         await using var cmd = db.CreateCommand(sql);
@@ -1571,3 +1694,7 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
 
     private static NpgsqlParameter Date(DateOnly? v) => new() { Value = (object?)v ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Date };
 }
+
+/// <summary>Rapport d'une intervention (script central 106) : constat, travail fait, pièce changée, durée, essais, travail fini, composants installés
+/// sur le nouvel ordinateur et retirés de l'ancien.</summary>
+public sealed record RapportIntervention(string? Constat, string? Travail, string? Piece, int? DureeMinutes, string[] Essais, bool Fini, bool Installes, bool Retires);

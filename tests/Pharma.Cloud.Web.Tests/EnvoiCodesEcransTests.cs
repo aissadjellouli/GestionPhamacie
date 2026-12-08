@@ -200,7 +200,8 @@ public class EnvoiCodesEcransTests
             Assert.Equal("", Pharma.Cloud.Web.Points.ActionsEnvoiCodes.PageRetour(faux));
         Assert.Equal("&page=5", Pharma.Cloud.Web.Points.ActionsEnvoiCodes.PageRetour(5));
         var comptes = File.ReadAllText(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants", "Pages", "Comptes.razor"));
-        Assert.Equal(2, Regex.Matches(comptes, "<input type=\"hidden\" name=\"page\" value=\"@PageCourante\" />").Count);
+        // Contact, mot de passe et, script central 107, droit sur les prix d'achat
+        Assert.Equal(3, Regex.Matches(comptes, "<input type=\"hidden\" name=\"page\" value=\"@PageCourante\" />").Count);
 
         // « E-mail » (ou « les deux » ramené à l'e-mail sans fournisseur SMS) et compte sans adresse : message précis
         Assert.Equal("sans_email", Pharma.Cloud.Web.Points.ActionsEcrans.CleRefusCode("sans_contact", "email"));

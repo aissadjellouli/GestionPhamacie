@@ -50,7 +50,7 @@
                                 <th scope="col">Formule</th>
                                 <th scope="col">Proposée</th>
                                 <th scope="col">Articles</th>
-                                <th scope="col">Prix d'achat</th>
+                                @if (VoitPrix) { <th scope="col">Prix d'achat</th> }
                                 <th scope="col">Prix de vente</th>
                             </tr>
                         </thead>
@@ -62,7 +62,7 @@
                                         <span class="detail">@MaterielLibelles.Libelle(MaterielLibelles.TypesFormule, Table.Valeur(l, "type_formule"))</span></td>
                                     <td>@(Table.Valeur(l, "active") is true ? "oui" : "non")</td>
                                     <td class="nombre">@Table.Valeur(l, "nb_articles")</td>
-                                    <td class="nombre">@MaterielLibelles.Montant(Table.Valeur(l, "prix_achat_total"))</td>
+                                    @if (VoitPrix) { <td class="nombre">@MaterielLibelles.Montant(Table.Valeur(l, "prix_achat_total"))</td> }
                                     <td class="nombre">@MaterielLibelles.Montant(Table.Valeur(l, "prix_vente_total"))</td>
                                 </tr>
                             }
@@ -217,11 +217,15 @@
 
     private static string Id(object? valeur) => Convert.ToString(valeur, System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
+    /// <summary>Script central 107 : l'éditeur connecté voit les prix d'achat et marges (sinon la base les rend vides).</summary>
+    private bool VoitPrix { get; set; } = true;
+
     protected override async Task OnInitializedAsync()
     {
         Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         var ct = Contexte.RequestAborted;
+        VoitPrix = await Depot.PrixAchatVoitAsync(jeton, ct);   // script central 107 : prix d'achat et marges masqués sans le droit
         Table = await Depot.MaterielFormulesAsync(jeton, Type, PageCourante, Taille, ct);
         if (Choisi is null || !Composition || Formule is not { } id) return;
         Lignes = await Depot.MaterielFormuleLignesAsync(jeton, id, ct);

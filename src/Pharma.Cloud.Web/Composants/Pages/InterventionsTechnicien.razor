@@ -1,0 +1,133 @@
+@page "/interventions"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Script central 106 : écran du TECHNICIEN. Ses interventions seulement (celles que l'éditeur lui affecte), en cours ou finies ; fiche (officine,
+   matériel, emplacement, description, contact) et rapport, sans code de confirmation. Ni prix, ni autres officines, ni autres écrans. *@
+<PageTitle>Mes interventions · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Mes interventions</h1>
+            <p class="sous-titre">Interventions que l'éditeur vous a affectées : remplissez le rapport sur place.</p>
+        </div>
+    </div>
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
+    <div class="comptes-contact" data-hauteur-restante>
+        <div class="colonne-comptes">
+            <nav class="choix-action-compte choix-multiple" aria-label="Interventions en cours ou finies">
+                <a class="btn @(Finies ? "btn-contour" : "btn-principal")" href="interventions" aria-current="@(Finies ? null : "page")">En cours</a>
+                <a class="btn @(Finies ? "btn-principal" : "btn-contour")" href="interventions?statut=terminee" aria-current="@(Finies ? "page" : null)">Terminées</a>
+            </nav>
+            @if (Table.Lignes.Count == 0)
+            {
+                <p class="vide">@(Finies ? "Aucune intervention terminée." : "Aucune intervention en cours ne vous est affectée.")</p>
+            }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central tableau-materiel">
+                        <thead>
+                            <tr>
+                                <th scope="col">Intervention</th>
+                                <th scope="col">Matériel</th>
+                                <th scope="col">Statut</th>
+                                <th scope="col">Ouverte le</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Table.Lignes)
+                            {
+                                <tr>
+                                    <td><a class="lien" href="@($"interventions?intervention={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "numero")</a>
+                                        <span class="detail">@Table.Valeur(l, "officine")</span></td>
+                                    <td>@MaterielLibelles.Libelle(MaterielLibelles.NaturesIntervention, Table.Valeur(l, "nature"))
+                                        <span class="detail">@(Table.Valeur(l, "materiel") as string ?? "Sans matériel précisé")</span></td>
+                                    <td>@MaterielLibelles.Libelle(MaterielLibelles.StatutsIntervention, Table.Valeur(l, "statut"))
+                                        @if (Table.Valeur(l, "rapport_fini") is true) { <span class="detail">Travail fini</span> }</td>
+                                    <td class="dates">@MaterielLibelles.Moment(Table.Valeur(l, "cree_le"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("interventions" + (Finies ? "?statut=terminee" : ""))" />
+        </div>
+        @if (FenetreOuverte)
+        {
+        <FenetreFiche Titre="t-fiche" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))" Large="true">
+            @if (Fiche.Lignes.Count == 0)
+            {
+                <h2 id="t-fiche">Intervention</h2>
+                <p class="detail">Intervention introuvable.</p>
+            }
+            else
+            {
+                <h2 id="t-fiche">@F("numero") · @F("officine")</h2>
+                <dl class="fiche-infos">
+                    <dt>Nature</dt>
+                    <dd>@MaterielLibelles.Libelle(MaterielLibelles.NaturesIntervention, Fv("nature")) · @MaterielLibelles.Libelle(MaterielLibelles.StatutsIntervention, Fv("statut"))</dd>
+                    <dt>Matériel</dt>
+                    <dd>@(F("materiel") ?? "Aucun en particulier")@(F("emplacement") is { } e ? " · " + e : "")</dd>
+                    <dt>Description</dt>
+                    <dd>@F("description")</dd>
+                    <dt>Contact sur place</dt>
+                    <dd>@(F("contact") ?? "—")</dd>
+                </dl>
+                @if (F("statut") == "prise_en_charge")
+                {
+                    <RapportInterventionFormulaire Action="actions/interventions/rapport" Intervention="@IdIntervention" Formulaire="@FRapport"
+                                                   Retour="@AdresseFiche" Valeur="@Fv" Saisie="@Saisie" Remplacement="@(F("nature") == "remplacement_poste")" />
+                }
+                else
+                {
+                    <dl class="fiche-infos">
+                        <dt>Constat</dt><dd>@(F("rapport_constat") ?? "—")</dd>
+                        <dt>Travail fait</dt><dd>@(F("rapport_travail") ?? "—")</dd>
+                    </dl>
+                    <p class="detail">@(F("statut") == "chez_fournisseur" ? "Matériel chez le fournisseur : le rapport reprend à son retour." : "Intervention finie : le rapport ne change plus.")</p>
+                }
+            }
+        </FenetreFiche>
+        }
+    </div>
+</div>
+
+@code {
+    private const int Taille = 20;
+    private const string FRapport = "technicien-rapport";
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "intervention")] private long? Intervention { get; set; }
+    [SupplyParameterFromQuery(Name = "statut")] private string? FiltreStatut { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Fiche { get; set; } = TableEcran.Vide;
+
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private bool Finies => FiltreStatut == "terminee";
+    private string Suite => Finies ? "&statut=terminee" : "";
+    private long IdIntervention => Intervention ?? 0;
+    private bool FenetreOuverte => Intervention is not null;
+    private string AdresseListe => $"/interventions?page={PageCourante}{Suite}";
+    private string AdresseFiche => $"/interventions?intervention={IdIntervention}&page={PageCourante}{Suite}";
+
+    private object? Fv(string colonne) => Fiche.Lignes.Count == 0 ? null : Fiche.Valeur(Fiche.Lignes[0], colonne);
+    private string? F(string colonne) => Fv(colonne) as string;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Table = await Depot.TechInterAsync(jeton, Finies ? "terminee" : null, PageCourante, Taille, ct);
+        if (Intervention is { } id) Fiche = await Depot.TechInterFicheAsync(jeton, id, ct);
+    }
+}

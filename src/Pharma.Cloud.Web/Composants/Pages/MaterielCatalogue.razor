@@ -14,7 +14,11 @@
             <p class="sous-titre">Matériel proposé aux officines : prix d'achat et marge par défaut (le prix de vente est calculé), garantie du fournisseur, essai avec le logiciel. Montants en DA.</p>
         </div>
         <div class="actions">
-            <a class="btn btn-principal" href="@($"materiel/catalogue?action=creer&page={PageCourante}{Suite}")" aria-current="@(Creation ? "page" : null)">Ajouter un article</a>
+            @* Script central 107 : l'ajout d'un article demande le prix d'achat, donc le droit de le voir *@
+            @if (VoitPrix)
+            {
+                <a class="btn btn-principal" href="@($"materiel/catalogue?action=creer&page={PageCourante}{Suite}")" aria-current="@(Creation ? "page" : null)">Ajouter un article</a>
+            }
         </div>
     </div>
     <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
@@ -73,8 +77,11 @@
                             <tr>
                                 <th scope="col">Article</th>
                                 <th scope="col">Fournisseur</th>
-                                <th scope="col" class="nombre">Achat (DA)</th>
-                                <th scope="col" class="nombre">Marge</th>
+                                @if (VoitPrix)
+                                {
+                                    <th scope="col" class="nombre">Achat (DA)</th>
+                                    <th scope="col" class="nombre">Marge</th>
+                                }
                                 <th scope="col" class="nombre">Vente (DA)</th>
                             </tr>
                         </thead>
@@ -85,8 +92,11 @@
                                     <td><a class="lien" href="@($"materiel/catalogue?article={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "marque") @Table.Valeur(l, "modele")</a>
                                         <span class="detail">@MaterielLibelles.Libelle(MaterielLibelles.Types, Table.Valeur(l, "type_materiel")) · @(Table.Valeur(l, "garantie_mois") is int g and > 0 ? $"garantie {g} mois" : "garantie non renseignée") · @(Table.Valeur(l, "essaye_le") is null ? "non essayé" : $"essayé le {MaterielLibelles.Jour(Table.Valeur(l, "essaye_le"))}")@(Table.Valeur(l, "actif") is true ? "" : " · retiré du catalogue")</span></td>
                                     <td>@Table.Valeur(l, "fournisseur")</td>
-                                    <td class="nombre">@MaterielLibelles.Nombre(Table.Valeur(l, "prix_achat"))</td>
-                                    <td class="nombre">@MaterielLibelles.Marge(Table.Valeur(l, "marge_type"), Table.Valeur(l, "marge_valeur"))</td>
+                                    @if (VoitPrix)
+                                    {
+                                        <td class="nombre">@MaterielLibelles.Nombre(Table.Valeur(l, "prix_achat"))</td>
+                                        <td class="nombre">@MaterielLibelles.Marge(Table.Valeur(l, "marge_type"), Table.Valeur(l, "marge_valeur"))</td>
+                                    }
                                     <td class="nombre">@MaterielLibelles.Nombre(Table.Valeur(l, "prix_vente"))</td>
                                 </tr>
                             }
@@ -203,14 +213,23 @@
                         </div>
                         <p class="detail champ-large">Avec « Autre » : la marque et le modèle absents sont ajoutés au référentiel de ce type à l'enregistrement de l'article.</p>
                     </div>
+                    @if (VoitPrix)
+                    {
                     <div class="champ">
                         <label for="prix-achat" class="requis">Prix d'achat (DA)</label>
                         <input id="prix-achat" name="prix_achat" inputmode="decimal" maxlength="16" autocomplete="off" required value="@(Saisie.Formulaire == F ? Saisie.Texte(F, "prix_achat") : MaterielLibelles.Saisie(Ligne("prix_achat")))" />
                     </div>
+                    }
+                    else
+                    {
+                        <p class="detail champ-large">Prix d'achat et marge : masqués pour votre compte ; ils restent inchangés à l'enregistrement.</p>
+                    }
                     <div class="champ">
                         <label for="garantie" class="requis">Garantie du fournisseur (mois)</label>
                         <input id="garantie" name="garantie_mois" inputmode="numeric" maxlength="3" autocomplete="off" required value="@(Champ("garantie_mois") ?? (Creation && Saisie.Formulaire != F ? "12" : null))" />
                     </div>
+                    @if (VoitPrix)
+                    {
                     <div class="champ">
                         <label for="marge-type" class="requis">Marge par défaut</label>
                         <select id="marge-type" name="marge_type" required>
@@ -224,6 +243,7 @@
                         <label for="marge-valeur" class="requis">Valeur de la marge (0 = sans marge)</label>
                         <input id="marge-valeur" name="marge_valeur" inputmode="decimal" maxlength="16" autocomplete="off" required value="@(Saisie.Formulaire == F ? Saisie.Texte(F, "marge_valeur") : MaterielLibelles.Saisie(Ligne("marge_valeur")) ?? "0")" />
                     </div>
+                    }
                     <div class="champ">
                         <label for="essaye-le">Essayé avec le logiciel le</label>
                         <input id="essaye-le" name="essaye_le" type="date" value="@(Saisie.Formulaire == F ? Saisie.Texte(F, "essaye_le") : MaterielLibelles.JourChamp(Ligne("essaye_le")))" />
@@ -319,11 +339,15 @@
 
     private string RetourFiche => $"/materiel/catalogue?page={PageCourante}{Suite}{(Creation ? "&action=creer" : $"&article={Article}")}&type_article={TypeArticle}";
 
+    /// <summary>Script central 107 : l'éditeur connecté voit les prix d'achat et marges (sinon la base les rend vides).</summary>
+    private bool VoitPrix { get; set; } = true;
+
     protected override async Task OnInitializedAsync()
     {
         Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         var ct = Contexte.RequestAborted;
+        VoitPrix = await Depot.PrixAchatVoitAsync(jeton, ct);   // script central 107 : prix d'achat et marges masqués sans le droit
         Fournisseurs = await Depot.MaterielFournisseursChoixAsync(jeton, ct);
         Table = await Depot.MaterielArticlesAsync(jeton, Texte, Type, FournisseurFiltre, Etat, PageCourante, Taille, ct);
         if (Creation || Choisi is not null)

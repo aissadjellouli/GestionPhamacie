@@ -407,6 +407,19 @@ et 20 %, non-cumul avec la substitution) ; reprise de l'historique détaillé du
 - **Choix pris sans question posée, à confirmer** : écrans rangés sous « Officines » ; tout compte éditeur voit les prix d'achat et les marges (droit séparé au lot 4) ; prix de vente calculé, jamais saisi ; trois types de formule fixes ; pas de type « autre » ; mode de vente C non ouvert ; montants sans mention de taxe.
 - **Reste** : lots 3 à 5 de l'étude, chacun sur « go » ; points ouverts du comptable et du juriste inchangés.
 
+### Service matériel, lot 4 : interventions et compte technicien (2026-12-08, non commité)
+
+- **Fait** (« go lot 4 » du titulaire) : script central 106 (rôle technicien, deux tables, 13 fonctions de l'éditeur, 3 du technicien),
+  écran `/materiel/interventions` sous « Officines », écran du technicien `/interventions`, rôle « Technicien » à l'écran Comptes, lien
+  depuis la fiche du parc. Passé sur `pharmacie_cloud_dev` (sauvegarde avant) et sur la copie d'essai ; init 001 à 106.
+- **Réponses du titulaire appliquées** : interventions affectées par l'éditeur ; renvoi hors garantie : avertir sans bloquer ; changement
+  d'ordinateur : étape obligatoire, ancien retiré et nouveau ajouté au parc, nos logiciels installés sur le nouveau et retirés de l'ancien.
+- **Choix par défaut annoncés, à confirmer** : rapport du technicien sans code de confirmation ; seul l'éditeur termine ; contact sur place
+  en texte libre ; import CSV de comptes toujours limité à éditeur et titulaire ; inactivité du technicien = durée du titulaire.
+- **Droit sur les prix d'achat** (« go 107 ») : script central 107, case par compte éditeur (comptes existants et nouveaux cochés),
+  rubrique « Prix d'achat » de l'écran Comptes, colonnes et champs cachés sans le droit ; jamais le dernier éditeur avec le droit.
+  Passé sur dev (sauvegarde avant) et sur la copie d'essai ; init 001 à 107.
+
 ### Design du central mis à jour (2026-12-08, non commité)
 
 - **Fait** (« go design central ») : menu latéral collé au bord gauche (208 px), contenu en pleine largeur (plus de page centrée de

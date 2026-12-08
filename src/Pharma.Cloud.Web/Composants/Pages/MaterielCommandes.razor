@@ -179,7 +179,7 @@
                                 @foreach (var l in Lignes.Lignes)
                                 {
                                     <dt>@Lignes.Valeur(l, "quantite") × @Lignes.Valeur(l, "designation")
-                                        <span class="detail">@Lignes.Valeur(l, "fournisseur") · achat @MaterielLibelles.Montant(Lignes.Valeur(l, "prix_achat")) · marge @MaterielLibelles.Marge(Lignes.Valeur(l, "marge_type"), Lignes.Valeur(l, "marge_valeur"))</span></dt>
+                                        <span class="detail">@Lignes.Valeur(l, "fournisseur")@(VoitPrix ? $" · achat {MaterielLibelles.Montant(Lignes.Valeur(l, "prix_achat"))} · marge {MaterielLibelles.Marge(Lignes.Valeur(l, "marge_type"), Lignes.Valeur(l, "marge_valeur"))}" : "")</span></dt>
                                     <dd>@MaterielLibelles.Montant(Lignes.Valeur(l, "total_vente"))</dd>
                                 }
                                 <dt><strong>Total de vente</strong></dt>
@@ -209,6 +209,8 @@
                                     <label for="quantite" class="requis">Quantité (0 = retirer)</label>
                                     <input id="quantite" name="quantite" inputmode="numeric" maxlength="2" autocomplete="off" required value="@(Saisie.Texte(FLigne, "quantite") ?? "1")" />
                                 </div>
+                                @if (VoitPrix)
+                                {
                                 <div class="champ">
                                     <label for="marge-type">Marge</label>
                                     <select id="marge-type" name="marge_type">
@@ -224,6 +226,7 @@
                                     <input id="marge-valeur" name="marge_valeur" inputmode="decimal" maxlength="16" autocomplete="off" value="@Saisie.Texte(FLigne, "marge_valeur")" />
                                 </div>
                                 <p class="detail champ-large">« Sans changement » : marge du catalogue pour un nouvel article, marge actuelle pour une ligne du devis. Une marge peut descendre à zéro.</p>
+                                }
                                 <ChampCode Action="editeur" Id="code-ligne" Formulaire="@FLigne" Retour="@AdresseFiche" Saisie="@Saisie" />
                                 <div class="actions">
                                     <button type="submit" class="btn btn-principal">Enregistrer la ligne</button>
@@ -466,8 +469,11 @@
                             <dd>@MaterielLibelles.Jour(Fv("valide_jusqu_au"))</dd>
                             <dt>Lignes</dt>
                             <dd>@Fv("nb_lignes")</dd>
-                            <dt>Total d'achat</dt>
-                            <dd>@MaterielLibelles.Montant(Fv("total_achat"))</dd>
+                            @if (VoitPrix)
+                            {
+                                <dt>Total d'achat</dt>
+                                <dd>@MaterielLibelles.Montant(Fv("total_achat"))</dd>
+                            }
                             <dt>Total de vente</dt>
                             <dd><strong>@MaterielLibelles.Montant(Fv("total_vente"))</strong></dd>
                         </dl>
@@ -599,11 +605,15 @@
     private static string Id(object? valeur) => Convert.ToString(valeur, System.Globalization.CultureInfo.InvariantCulture) ?? "";
     private static string Champ(DateOnly jour) => jour.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>Script central 107 : l'éditeur connecté voit les prix d'achat et marges (sinon la base les rend vides).</summary>
+    private bool VoitPrix { get; set; } = true;
+
     protected override async Task OnInitializedAsync()
     {
         Saisie = Saisies.Lire(Sref, Contexte);
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         var ct = Contexte.RequestAborted;
+        VoitPrix = await Depot.PrixAchatVoitAsync(jeton, ct);   // script central 107 : prix d'achat et marges masqués sans le droit
         Table = await Depot.MatCommandesAsync(jeton, Texte, Etape, Mode, PageCourante, Taille, ct);
         if (Creation)
         {

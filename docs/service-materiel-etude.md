@@ -114,6 +114,8 @@ Chaque lot est livrable seul et demande un « go ». Les lots 1 à 4 sont au ser
 - Changement d'ordinateur : étape obligatoire « logiciel réinstallé par l'éditeur », avec mise à jour du parc.
 - Historique par officine et par matériel.
 
+**Fait le 2026-12-08** (script central 106, écrans `/materiel/interventions` et `/interventions` ; détail dans [ecrans-central.md](ecrans-central.md) et [regles-metier.md](regles-metier.md)). Réponses du titulaire : interventions affectées par l'éditeur ; renvoi hors garantie averti sans blocage ; changement d'ordinateur : nos logiciels installés sur le nouveau **et retirés de l'ancien**, ancien retiré et nouveau ajouté au parc. Droit « voit les prix d'achat et marges » par compte éditeur : fait aussi (script 107).
+
 ### Lot 5 — Écran « Matériel et service » (poste de l'officine)
 
 - Voir les formules et le matériel validé, avec les prix de vente.

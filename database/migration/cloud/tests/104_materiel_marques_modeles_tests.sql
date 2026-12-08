@@ -93,6 +93,8 @@ BEGIN
 END $$;
 
 -- Retour (deux fois) : référentiel retiré, articles gardés en texte, fonction du 102 rendue
+\ir ../retour/107_materiel_droit_prix_achat_retour.sql
+\ir ../retour/106_materiel_interventions_retour.sql
 \ir ../retour/105_materiel_parc_garanties_retour.sql
 \ir ../retour/104_materiel_marques_modeles_retour.sql
 \ir ../retour/104_materiel_marques_modeles_retour.sql

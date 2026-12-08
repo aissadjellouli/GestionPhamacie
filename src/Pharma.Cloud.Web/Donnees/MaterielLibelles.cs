@@ -13,6 +13,8 @@ public static class MaterielLibelles
     public const string PageFormules = "/materiel/formules";
     public const string PageCommandes = "/materiel/commandes";
     public const string PageParc = "/materiel/parc";
+    public const string PageInterventions = "/materiel/interventions";
+    public const string PageTechnicien = "/interventions";
 
     private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
 
@@ -71,6 +73,26 @@ public static class MaterielLibelles
         ("reseau", "Liaison au serveur"), ("onduleur", "Bascule sur l'onduleur"),
     ];
 
+    // ---- Lot 4 (script central 106) : interventions ----
+    public static readonly IReadOnlyList<(string Cle, string Libelle)> NaturesIntervention =
+        [("panne", "Panne"), ("remplacement_poste", "Remplacement d'un ordinateur"), ("reinstallation", "Réinstallation de nos logiciels")];
+
+    public static readonly IReadOnlyList<(string Cle, string Libelle)> StatutsIntervention =
+    [
+        ("ouverte", "Ouverte"), ("prise_en_charge", "Prise en charge"), ("chez_fournisseur", "Chez le fournisseur"), ("terminee", "Terminée"),
+        ("annulee", "Annulée"),
+    ];
+
+    /// <summary>Filtre du statut : « en cours » (ni terminée ni annulée) puis chaque statut.</summary>
+    public static readonly IReadOnlyList<(string Cle, string Libelle)> FiltresIntervention = [("en_cours", "En cours"), .. StatutsIntervention];
+
+    /// <summary>Historique d'une intervention.</summary>
+    public static readonly IReadOnlyList<(string Cle, string Libelle)> EvenementsIntervention =
+    [
+        ("ouverte", "Ouverte"), ("affectee", "Affectée"), ("renvoyee", "Renvoyée au fournisseur"), ("retour", "Retour du fournisseur"),
+        ("rapport", "Rapport"), ("parc", "Nouvel ordinateur"), ("terminee", "Terminée"), ("annulee", "Annulée"),
+    ];
+
     /// <summary>Filtre des garanties de la liste du parc.</summary>
     public static readonly IReadOnlyList<(string Cle, string Libelle)> FiltresGarantie = [("30j", "Finit dans les 30 jours"), ("echue", "Échues")];
 
@@ -118,6 +140,9 @@ public static class MaterielLibelles
         DateTime j => j.ToString("dd/MM/yyyy", Fr),
         _ => "—",
     };
+
+    /// <summary>Date et heure d'Algérie (« 08/12/2026 14:05 ») ; « — » si absente.</summary>
+    public static string Moment(object? valeur) => HeureAlger.Texte(valeur);
 
     /// <summary>Date au format des champs de type date (« aaaa-mm-jj ») ; null si absente.</summary>
     public static string? JourChamp(object? valeur) => valeur switch

@@ -259,6 +259,8 @@ END $$;
 
 -- ---- Retour arrière du 103 puis aller de nouveau ----
 -- Le script 104 (référentiel des marques et modèles) suit le 103 : son retour passe d'abord (transaction annulée : rien à rejouer)
+\ir ../retour/107_materiel_droit_prix_achat_retour.sql
+\ir ../retour/106_materiel_interventions_retour.sql
 \ir ../retour/105_materiel_parc_garanties_retour.sql
 \ir ../retour/104_materiel_marques_modeles_retour.sql
 \ir ../retour/103_materiel_commandes_retour.sql

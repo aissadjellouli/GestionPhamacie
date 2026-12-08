@@ -91,7 +91,15 @@ public static class ControleAcces
         "/actions/materiel/commandes/formule", "/actions/materiel/commandes/installation", "/actions/materiel/commandes/avancer",
         "/actions/materiel/commandes/annuler", "/actions/materiel/commandes/piece",
         // Script central 105 : service matériel, lot 3 (parc installé et garanties)
-        "/materiel/parc", "/actions/materiel/parc/enregistrer", "/actions/materiel/parc/service", "/actions/materiel/parc/etat"];
+        "/materiel/parc", "/actions/materiel/parc/enregistrer", "/actions/materiel/parc/service", "/actions/materiel/parc/etat",
+        // Script central 106 : service matériel, lot 4 (interventions)
+        "/materiel/interventions", "/actions/materiel/interventions/ouvrir", "/actions/materiel/interventions/affecter",
+        "/actions/materiel/interventions/renvoyer", "/actions/materiel/interventions/retour", "/actions/materiel/interventions/rapport",
+        "/actions/materiel/interventions/nouveau-poste", "/actions/materiel/interventions/terminer", "/actions/materiel/interventions/annuler"];
+
+    /// <summary>Script central 106 : écrans du technicien (liste fermée) : ses interventions et son rapport ; rien d'autre (ni officines, ni prix,
+    /// ni code de confirmation : son rapport n'en demande pas).</summary>
+    private static readonly string[] Technicien = ["/interventions", "/actions/interventions/rapport"];
 
     /// <summary>Écran d'une officine pour l'éditeur : /officines/{uuid}, …/code-affiche, …/nouveau-code, …/revoquer-certificat, …/revoquer-serveur.</summary>
     public static bool EcranOfficineEditeur(string chemin)
@@ -112,7 +120,7 @@ public static class ControleAcces
         return m[1].ToLowerInvariant() switch
         {
             "officines" => Guid.TryParseExact(m[2], "D", out _) && fin is "nouveau-code" or "revoquer-certificat" or "revoquer-serveur",
-            "comptes" => Guid.TryParseExact(m[2], "D", out _) && fin is "contact" or "mot-de-passe",
+            "comptes" => Guid.TryParseExact(m[2], "D", out _) && fin is "contact" or "mot-de-passe" or "prix-achat",
             "dossiers-reseau" or "fautes-reseau" => long.TryParse(m[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _) && fin == "decision",
             _ => false,
         };
@@ -178,6 +186,9 @@ public static class ControleAcces
             // mène à « accès refusé ». L'éditeur garde le code de confirmation de ses propres actions (/actions/code-action).
             _ when session.Editeur => c is "/connexion" or "/code" ? "/officines"
                 : Parmi(Communs) || Parmi(Editeur) || EcranOfficineEditeur(c) || ActionEditeur(c) ? null : "/acces-refuse",
+            // Script central 106 : le technicien arrive sur ses interventions ; tout autre écran mène à « accès refusé »
+            _ when session.Technicien => c is "/" or "/connexion" or "/code" ? "/interventions"
+                : Parmi(Communs) || Parmi(Technicien) ? null : "/acces-refuse",
             _ => Parmi(Communs) ? null : "/acces-refuse",
         };
     }

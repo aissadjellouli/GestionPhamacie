@@ -1021,6 +1021,39 @@ Filtres des listes (script central 089, 2026-12-02) : `comptes` (texte, rôle, �
 - **Tests** : `tests/Pharma.Cloud.Web.Tests/MaterielCommandesEcransTests.cs` (accès, routes, huit formulaires avec code, listes fermées comparées aux contraintes du script 103, étapes dans l'ordre de la base, messages par statut, navigation, et un test sur base jetable qui parcourt devis, lignes, étapes, installation, pièces et annulation avec de vrais codes).
 - — `src/Pharma.Cloud.Web/Composants/Pages/MaterielCommandes.razor`, `Points/ActionsMaterielCommandes.cs`, `Donnees/MaterielLibelles.cs`, `DepotEcrans.cs` (méthodes `MatCommande*`)
 
+## Comptes › Prix d'achat ; catalogue, formules et commandes sans le droit (2026-12-08, script central 107)
+
+- **Comptes** : rubrique « Prix d'achat » (compte éditeur seulement) : état (« Visibles » ou « Masqués »), case « Voit les prix d'achat
+  et marges », code ; action `POST /comptes/{compte}/prix-achat` (session de l'éditeur, débit limité). Saisie gardée (`compte-prix`).
+- **Sans le droit** : catalogue sans colonnes « Achat » et « Marge », sans bouton « Ajouter un article », formulaire sans prix d'achat ni
+  marge (note « masqués pour votre compte ; inchangés ») ; formules sans colonne « Prix d'achat » ; commandes sans « achat · marge » sur les
+  lignes, sans champs de marge, sans « Total d'achat ».
+- **Tests** : `tests/Pharma.Cloud.Web.Tests/MaterielPrixAchatEcransTests.cs`.
+
+## Service matériel › Interventions et écran du technicien (2026-12-08, lot 4, script central 106)
+
+« go lot 4 » du titulaire. Écran de l'éditeur `/materiel/interventions`, rangé sous **Officines** (menu latéral : … Parc installé, Interventions) ;
+écran du technicien `/interventions` (« Mes interventions »). Fiches et formulaires en fenêtre flottante (`FenetreFiche`, large).
+
+| Partie | Contenu |
+|---|---|
+| En-tête | « Ouvrir une intervention » |
+| Liste (pleine largeur) | paginée (20), filtrée par texte (n°, officine, technicien), statut (« en cours » ou un statut), nature ; `?parc=N` : interventions d'un matériel (lien de la fiche du parc) ; colonnes Intervention (n°, officine), Matériel (nature, matériel), Statut (technicien, « travail fini »), Ouverte le |
+| Ouvrir | officine cherchée par son nom puis choisie ; nature, matériel du parc de l'officine (non retiré ; « aucun en particulier » sauf remplacement), description, contact sur place, code |
+| Fiche › Fiche | nature et statut, matériel (lien vers le parc), description, contact, date, technicien ; « Affecter à » (comptes techniciens actifs ou « Moi (l'éditeur) ») |
+| Fiche › Rapport | formulaire commun (`RapportInterventionFormulaire`) : constat, travail fait, pièce, durée, essais, nos logiciels installés et retirés (remplacement), travail fini ; code |
+| Fiche › Fournisseur | fournisseur et fin de sa garantie ; « Renvoyer au fournisseur » (avertissement si la garantie est finie, sans blocage) ou « Noter le retour du fournisseur » |
+| Fiche › Fin | liste des contrôles (✓ / ○) ; remplacement : choix du nouvel ordinateur (ordinateurs de l'officine sauf l'ancien) et lien pour l'ajouter au parc ; « Terminer l'intervention » ; « Annuler l'intervention » avec motif |
+| Fiche › Historique | événements datés avec leur auteur |
+| Écran du technicien | onglets « En cours » / « Terminées » ; fiche (officine, matériel, emplacement, description, contact) et rapport sans code tant que l'intervention est prise en charge |
+
+- **Actions** (`Points/ActionsMaterielInterventions.cs`) : `POST /materiel/interventions/ouvrir|affecter|renvoyer|retour|rapport|nouveau-poste|terminer|annuler` (session de l'éditeur, débit limité, code de confirmation) ; `POST /interventions/rapport` (session du technicien, débit limité, sans code).
+- **Accès** : le technicien a une liste fermée (`/interventions`, `/actions/interventions/rapport` et les écrans communs : mot de passe, journal) ; « / » le mène à ses interventions ; tout le reste : « accès refusé ». Menu : « Mes interventions », « Journal ».
+- **Comptes** : rôle « Technicien (interventions) » à la création et dans le filtre de la liste ; le message d'identifiant envoyé nomme le rôle.
+- **Saisie gardée** après un refus (neuf formulaires distincts) ; seul le code est à ressaisir.
+- **Tests** : `tests/Pharma.Cloud.Web.Tests/MaterielInterventionsEcransTests.cs` (accès des trois rôles, routes, code exigé, un message par statut de la base, listes fermées comparées aux contraintes, navigation, comptes, parcours complet sur base jetable : remplacement d'un ordinateur jusqu'à la fin, cloisonnement du technicien).
+- — `src/Pharma.Cloud.Web/Composants/Pages/MaterielInterventions.razor`, `Composants/Pages/InterventionsTechnicien.razor`, `Composants/Partages/RapportInterventionFormulaire.razor`, `Points/ActionsMaterielInterventions.cs`, `Securite/SessionsEcrans.cs`, `Donnees/Navigation.cs`.
+
 ## Service matériel › Parc installé (2026-12-08, lot 3, script central 105)
 
 « go lot 3 » du titulaire. Écran de l'éditeur `/materiel/parc`, rangé sous **Officines** (menu latéral : … Commandes de matériel, Parc installé). Choix retenus : emplacement saisi en texte libre, garant dû au pharmacien = le fournisseur par défaut, garanties comptées depuis la date de pose.
