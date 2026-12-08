@@ -407,6 +407,30 @@ et 20 %, non-cumul avec la substitution) ; reprise de l'historique détaillé du
 - **Choix pris sans question posée, à confirmer** : écrans rangés sous « Officines » ; tout compte éditeur voit les prix d'achat et les marges (droit séparé au lot 4) ; prix de vente calculé, jamais saisi ; trois types de formule fixes ; pas de type « autre » ; mode de vente C non ouvert ; montants sans mention de taxe.
 - **Reste** : lots 3 à 5 de l'étude, chacun sur « go » ; points ouverts du comptable et du juriste inchangés.
 
+### Design du central mis à jour (2026-12-08, non commité)
+
+- **Fait** (« go design central ») : menu latéral collé au bord gauche (208 px), contenu en pleine largeur (plus de page centrée de
+  1 280 px) ; wilayas couvertes d'un fournisseur en **cases à cocher** « 16 · Alger » avec compteur, « Toutes » et « Aucune » (plus de
+  Ctrl + clic) ; textes secondaires plus grands ; tableaux Officines, Comptes et Référence des référentiels sans défilement en largeur
+  (texte à la ligne entre les mots, e-mail coupé avant « @ »). Charte (`docs/charte-graphique.md`) et tests `DesignEcransTests` à jour.
+- **Fenêtres flottantes** (« go fenêtres A ») : plus de colonne à droite du tableau ; fiche, « Ajouter… » et rubriques en fenêtre centrée
+  (composant `FenetreFiche`) sur Comptes (aperçu d'import compris), Fournisseurs, Catalogue, Formules, Commandes et Parc du matériel.
+  Menu latéral sur toute la hauteur de la colonne gauche (fixé sous l'en-tête).
+- **Contrôle** : 44 adresses de l'éditeur (fenêtres ouvertes comprises), 1 366 × 768 et 1 536 × 890, clair et sombre (176 mesures) :
+  aucun défilement de page ni en largeur.
+- **Date de fin de garantie** (Parc installé, demande du titulaire) : colonne « Fin de garantie » de la liste, lignes « Fin de la
+  garantie… » de la fiche, et « Fin de garantie : jj/mm/aaaa » sous chaque durée pendant la saisie (même calcul que la base).
+- **Tests** : suite du central 500/500.
+- **Non mesuré** : les écrans du **titulaire** (aucun compte titulaire dans la copie d'essai) ; leur page passe de 1 280 à 1 600 px au plus, centrée.
+
+### Service matériel, lot 3 : parc installé et garanties (2026-12-08, non commité)
+
+- **Fait** (« go lot 3 » du titulaire) : script central 105 (une table, sept fonctions des écrans, une fonction interne), écran `/materiel/parc` sous « Officines » (liste filtrée, alerte des 30 jours, ajout depuis une commande livrée ou sans commande, deux garanties, mise en service, états), lien depuis la rubrique Installation d'une commande. Passé sur `pharmacie_cloud_dev`, init central régénéré (001 à 105).
+- **Choix par défaut annoncés, à confirmer** : emplacement saisi en texte libre ; garant dû au pharmacien = le fournisseur par défaut (« éditeur » réservé au mode C) ; garanties comptées depuis la date de pose ; modèle, officine et commande non modifiables après l'ajout (retirer puis ajouter de nouveau) ; durées proposées = celle de la ligne de commande, 12 mois sans commande.
+- **Corrigé pendant le lot** : un paramètre de formulaire en tableau faisait tomber toutes les routes du central au démarrage ; test `RoutesEcransTests` ajouté.
+- **À savoir** : la sauvegarde de `pharmacie_cloud_dev` prise avant le 105 est incomplète (sécurité par ligne de la table `alerte`) ; une sauvegarde complète a été prise juste après le passage. Les prochaines sauvegardes se font avec `--enable-row-security`.
+- **Suite** : lots 4 (interventions, compte technicien, droit séparé sur les prix) et 5 (écran du poste), sur « go » par lot.
+
 ### Service matériel, référentiel des marques et modèles (2026-12-08, non commité)
 
 - **Fait** (demande du titulaire : liste depuis la base pour chaque type, liste de départ depuis internet, création si absent) : script central 104 (deux tables, 144 modèles de départ, lien obligatoire de l'article, déclencheur, deux fonctions de lecture), formulaire « Ajouter un article » (type, liste regroupée par marque, « Autre »), tests SQL et C#. Passé deux fois sur `pharmacie_cloud_dev` après sauvegarde ; init central régénéré (001 à 104).

@@ -17,7 +17,7 @@
             <a class="btn btn-principal" href="materiel/fournisseurs?action=creer" aria-current="@(Creation ? "page" : null)">Ajouter un fournisseur</a>
         </div>
     </div>
-    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
     <div class="comptes-contact" data-hauteur-restante>
         <div class="colonne-comptes">
             <form method="get" action="materiel/fournisseurs" class="filtres-liste" role="search">
@@ -88,11 +88,14 @@
             }
             <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("materiel/fournisseurs" + (Filtres.Length > 0 ? "?" + Filtres : ""))" />
         </div>
-        <section class="panneau colonne-compte" aria-labelledby="t-fiche">
+        @* Design du central (2026-12-08, « go fenêtres A ») : fiche et formulaires dans une fenêtre flottante, le tableau prend toute la largeur *@
+        @if (FenetreOuverte)
+        {
+        <FenetreFiche Titre="t-fiche" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
             @if (!Creation && Fiche is null)
             {
                 <h2 id="t-fiche">Fiche du fournisseur</h2>
-                <p class="detail">Choisissez un fournisseur dans le tableau (sa raison sociale), ou « Ajouter un fournisseur ».</p>
+                <p class="detail">Fournisseur introuvable.</p>
             }
             else
             {
@@ -174,15 +177,21 @@
                             <input type="checkbox" name="montage" value="oui" checked="@(Saisie.Formulaire == F ? Saisie.Choisi(F, "montage", "oui") : Ligne("montage") is true)" />
                             <span>Montage assuré par le fournisseur</span>
                         </label>
-                        <div class="champ champ-large">
-                            <label for="wilayas">Wilayas couvertes (Ctrl + clic pour en choisir plusieurs)</label>
-                            <select id="wilayas" name="wilayas" multiple size="5">
+                        @* Design du central (2026-12-08) : cases à cocher au lieu d'une liste à choix multiple (illisible, choix au clavier peu pratique) ;
+                           « Toutes » et « Aucune » et le compteur viennent d'ecrans.js (sans script : les cases seules) *@
+                        <fieldset class="champ-large cases-groupe" data-cases-groupe>
+                            <legend>Wilayas couvertes <span class="detail" data-cases-compte>@WilayasCochees choisie(s)</span></legend>
+                            <div class="cases-outils" hidden data-cases-outils>
+                                <button type="button" class="btn btn-contour" data-cocher="tout">Toutes</button>
+                                <button type="button" class="btn btn-contour" data-cocher="rien">Aucune</button>
+                            </div>
+                            <div class="cases-liste">
                                 @foreach (var (wc, wn) in Wilayas.OrderBy(w => w.Key, StringComparer.Ordinal))
                                 {
-                                    <option value="@wc" selected="@(Saisie.Formulaire == F ? Saisie.Choisi(F, "wilayas", wc) : Couvertes.Contains(wc))">@wc · @wn</option>
+                                    <label class="case"><input type="checkbox" name="wilayas" value="@wc" checked="@WilayaCochee(wc)" /><span>@wc · @wn</span></label>
                                 }
-                            </select>
-                        </div>
+                            </div>
+                        </fieldset>
                         <div class="champ">
                             <label for="contact-nom">Contact : nom</label>
                             <input id="contact-nom" name="contact_nom" maxlength="120" autocomplete="off" value="@Champ("contact_nom")" />
@@ -206,7 +215,8 @@
                     </form>
                 }
             }
-        </section>
+        </FenetreFiche>
+        }
     </div>
 </div>
 
@@ -249,6 +259,8 @@
     private object?[]? Fiche => !Creation && FicheLue.Lignes.Count > 0 ? FicheLue.Lignes[0] : null;
     private object? Ligne(string colonne) => Fiche is { } l ? FicheLue.Valeur(l, colonne) : null;
     private string? Val(string colonne) => Ligne(colonne) is { } v ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
+    private bool WilayaCochee(string code) => Saisie.Formulaire == F ? Saisie.Choisi(F, "wilayas", code) : Couvertes.Contains(code);
+    private int WilayasCochees => Wilayas.Keys.Count(WilayaCochee);
     private HashSet<string> Couvertes => (Val("wilayas") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Valeur d'un champ texte : la saisie refusée revenue du serveur, sinon la fiche.</summary>
@@ -270,4 +282,8 @@
         FicheLue = await Depot.MaterielFournisseurAsync(jeton, id, ct);
         if (Notes && FicheLue.Lignes.Count > 0) ListeNotes = await Depot.MaterielFournisseurNotesAsync(jeton, id, ct);
     }
+    /// <summary>Fenêtre de la fiche ouverte (design du central, 2026-12-08) : ajout, ligne choisie ou rubrique.</summary>
+    private bool FenetreOuverte => Creation || Fournisseur is not null;
+    /// <summary>Adresse de la liste sans la fenêtre (page et filtres gardés).</summary>
+    private string AdresseListe => $"/materiel/fournisseurs?page={PageCourante}{Suite}";
 }

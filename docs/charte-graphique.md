@@ -1059,12 +1059,34 @@ Maquettes validées (planche « Refonte écrans du central »), contrôle du 202
   poste retirées, 1 447 → ~1 000 lignes) ; après un changement de la charte du poste, reporter les **tokens**, ne plus recopier le fichier.
 - Champs de 44 px, texte des tableaux à 15 px, onglets en **pastilles** (.puce, composant Onglets, onglet courant ria-current).
 - Liens soulignés, sauf boutons (.btn), pastilles, menus latéraux et tuiles-liens.
-- Domaines de l'en-tête en casse normale ; menu latéral d'un domaine (.cadre-domaine, 220 px, même largeur que le fil d'Ariane) ;
+- Domaines de l'en-tête en casse normale ; menu latéral d'un domaine (.cadre-domaine ; largeur et position revues le 2026-12-08, voir plus bas) ;
   « Retirer l'officine » en rouge, isolé en bas du menu des rubriques.
 - Tuiles groupées par thème (.groupe-tuiles, titre en petites capitales), grilles régulières (.tuiles-4, -5, -6), flèche « › »
   qui signale le lien, montants jamais coupés ; libellé et note sur une ligne (texte entier au survol).
 - Grille de formulaire générique (.grille-formulaire) ; champ du code et bouton « Envoyer un code » toujours sur une ligne.
 - Liste vide : cadre en pointillés centré.
+
+### Mise à jour du design du central (2026-12-08)
+
+Contrôle du 2026-12-08 : 39 écrans de l'éditeur (dont fiches et formulaires ouverts), 1 366 × 768 et 1 536 × 890, clair et sombre
+(156 mesures) : **aucun défilement de page, aucun défilement en largeur** des tableaux, sauf un tableau trop long qui défile en hauteur.
+
+- **Pleine largeur** : la page n'est plus centrée dans 1 280 px. Le menu latéral d'un domaine (.nav-domaine, 208 px) est **collé au
+  bord gauche** de la fenêtre ; le contenu prend toute la
+  largeur restante (fenêtre jusqu'à 1 920 px). Le fil d'Ariane s'aligne sur le contenu. Écrans sans menu latéral : 1 600 px au plus, centrés.
+- **Choix multiple** : jamais de liste à choix multiple (Ctrl + clic). Une **grille de cases à cocher** (fieldset .cases-groupe, cadre
+  qui défile, colonnes de 150 px au moins), avec le **nombre de cases cochées** dans le titre et les boutons **« Toutes »** et
+  **« Aucune »** (ecrans.js, cachés sans script). Exemple : wilayas couvertes d'un fournisseur, « 16 · Alger ».
+- **Lisibilité** : textes secondaires (.detail) à 13,5 px. Dans un tableau générique, le texte passe à la ligne **entre les mots**,
+  jamais au milieu d'un mot, plutôt que d'élargir le tableau : première colonne (le nom), états, dates, en-têtes longs. Une adresse e-mail
+  passe à la ligne avant « @ » seulement.
+- **Fiche en fenêtre flottante** (« go fenêtres A », 2026-12-08) : jamais de colonne fixe à droite d'un tableau. La fiche d'une ligne,
+  « Ajouter… » et les rubriques s'ouvrent dans une **fenêtre centrée** sur l'écran assombri (composant FenetreFiche, 980 px au plus,
+  formulaire sur trois colonnes), qui défile seule si elle est longue ; « Fermer » en haut à droite ou Échap revient à la liste (page et
+  filtres gardés). Refus et réussites s'affichent en tête de la fenêtre. Écrans : Comptes (aperçu d'un import dans la fenêtre, 1 180 px),
+  Fournisseurs, Catalogue, Formules, Commandes et Parc du matériel.
+- **Menu latéral sur toute la hauteur** : sa couleur de fond occupe toute la colonne gauche, de l'en-tête au bas de la fenêtre ; il
+  défile seul s'il est long (au-dessus de 1 100 px de large ; en dessous, il passe au-dessus du contenu).
 
 ## Caisse et bascule : retour du relecteur (2026-12-03)
 

@@ -19,7 +19,7 @@
             <a class="btn btn-principal" href="@($"materiel/commandes?action=creer&page={PageCourante}{Suite}")" aria-current="@(Creation ? "page" : null)">Nouveau devis</a>
         </div>
     </div>
-    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
     <div class="comptes-contact" data-hauteur-restante>
         <div class="colonne-comptes">
             <form method="get" action="materiel/commandes" class="filtres-liste" role="search">
@@ -88,7 +88,10 @@
             }
             <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("materiel/commandes" + (Filtres.Length > 0 ? "?" + Filtres : ""))" />
         </div>
-        <section class="panneau colonne-compte" aria-labelledby="t-fiche">
+        @* Design du central (2026-12-08, « go fenêtres A ») : fiche et formulaires dans une fenêtre flottante, le tableau prend toute la largeur *@
+        @if (FenetreOuverte)
+        {
+        <FenetreFiche Titre="t-fiche" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
             @if (Creation)
             {
                 <h2 id="t-fiche">Nouveau devis</h2>
@@ -152,7 +155,7 @@
             else if (Fiche.Lignes.Count == 0)
             {
                 <h2 id="t-fiche">Fiche de la commande</h2>
-                <p class="detail">@(Commande is null ? "Choisissez un devis dans le tableau, ou « Nouveau devis »." : "Commande introuvable.")</p>
+                <p class="detail">Commande introuvable.</p>
             }
             else
             {
@@ -317,6 +320,10 @@
                             <dt>Installé le</dt>
                             <dd>@MaterielLibelles.Jour(Fv("installe_le"))</dd>
                         </dl>
+                        @if (F("etape") is "livre" or "installe")
+                        {
+                            <p class="detail">Matériel livré : <a class="lien" href="@($"materiel/parc?action=creer&commande={Commande}")">le poser au parc installé</a> (numéro de série, emplacement, garanties).</p>
+                        }
                         @if (F("etape") is "installe" or "annule")
                         {
                             <p class="detail">Commande installée ou annulée : l'installation ne se modifie plus.</p>
@@ -496,7 +503,8 @@
                         break;
                 }
             }
-        </section>
+        </FenetreFiche>
+        }
     </div>
 </div>
 
@@ -620,4 +628,8 @@
                 break;
         }
     }
+    /// <summary>Fenêtre de la fiche ouverte (design du central, 2026-12-08) : ajout, ligne choisie ou rubrique.</summary>
+    private bool FenetreOuverte => Creation || Commande is not null;
+    /// <summary>Adresse de la liste sans la fenêtre (page et filtres gardés).</summary>
+    private string AdresseListe => $"/materiel/commandes?page={PageCourante}{Suite}";
 }

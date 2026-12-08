@@ -12,6 +12,7 @@ public static class MaterielLibelles
     public const string PageCatalogue = "/materiel/catalogue";
     public const string PageFormules = "/materiel/formules";
     public const string PageCommandes = "/materiel/commandes";
+    public const string PageParc = "/materiel/parc";
 
     private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
 
@@ -56,6 +57,22 @@ public static class MaterielLibelles
     ];
 
     public static readonly IReadOnlyList<(string Cle, string Libelle)> EtatsReversement = [("du", "Dû"), ("recu", "Reçu")];
+
+    // ---- Lot 3 (script central 105) : parc installé et garanties ----
+    public static readonly IReadOnlyList<(string Cle, string Libelle)> EtatsParc = [("en_service", "En service"), ("en_panne", "En panne"), ("retire", "Retiré")];
+
+    /// <summary>Qui doit la garantie au pharmacien : le fournisseur (par défaut) ou l'éditeur (mode « tout par le central », plus tard).</summary>
+    public static readonly IReadOnlyList<(string Cle, string Libelle)> Garants = [("fournisseur", "Le fournisseur"), ("editeur", "L'éditeur")];
+
+    /// <summary>Essais faits à la mise en service.</summary>
+    public static readonly IReadOnlyList<(string Cle, string Libelle)> Essais =
+    [
+        ("logiciel", "Logiciel lancé"), ("impression", "Impression"), ("tiroir", "Ouverture du tiroir"), ("lecteur", "Lecture d'un code"),
+        ("reseau", "Liaison au serveur"), ("onduleur", "Bascule sur l'onduleur"),
+    ];
+
+    /// <summary>Filtre des garanties de la liste du parc.</summary>
+    public static readonly IReadOnlyList<(string Cle, string Libelle)> FiltresGarantie = [("30j", "Finit dans les 30 jours"), ("echue", "Échues")];
 
     /// <summary>Étape qui suit, en ordre strict ; null après « installe » ou « annule ».</summary>
     public static string? EtapeSuivante(string? etape) => etape switch

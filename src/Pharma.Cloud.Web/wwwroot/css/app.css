@@ -1051,7 +1051,7 @@ a.tuile-lien, a.tuile-lien * { text-decoration: none; }
 .patients-delais { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; align-items: start; }
 .patients-delais > .champ { min-width: 0; align-self: stretch; justify-content: flex-end; }
 .patients-delais .champ input { width: 100%; box-sizing: border-box; }
-.patients-delais > .champ-code { grid-column: span 3; align-self: end; }
+.patients-delais > .champ-code { grid-column: span 2; align-self: end; }   /* 2026-12-08 : code et « Enregistrer » sur la ligne du dernier champ (25 champs) */
 .patients-delais > .actions { grid-column: auto; align-self: end; }
 @media (max-width: 900px) { .patients-delais { grid-template-columns: repeat(2, minmax(0, 1fr)); } .patients-delais > .champ-code { grid-column: 1 / -1; } }
 @media (max-width: 560px) { .patients-delais { grid-template-columns: minmax(0, 1fr); } }
@@ -1094,6 +1094,11 @@ textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; 
 .cadre-domaine .comptes-contact .tableau-cadre:not(#apercu-import) .tableau-central.tableau-materiel td { white-space: normal; overflow-wrap: break-word; }
 .cadre-domaine .comptes-contact .tableau-cadre:not(#apercu-import) .tableau-central.tableau-materiel td.nombre { white-space: nowrap; overflow-wrap: normal; }
 .tableau-materiel td > .detail { display: block; }
+/* Parc installé (script central 105) : fins de garantie sur une ligne, pour garder des rangées basses */
+.cadre-domaine .comptes-contact .tableau-cadre:not(#apercu-import) .tableau-central.tableau-materiel td.dates { white-space: nowrap; overflow-wrap: normal; }
+/* Parc installé : essais faits à la mise en service, cases sur deux colonnes (jamais la classe « champ », qui donnerait aux cases la taille d'un champ) */
+.comptes-contact .formulaire-contact .cases-essais { border: none; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+.cases-essais legend { padding: 0; margin-bottom: 4px; font-size: 13px; color: var(--texte-2); }
 .tableau-materiel td:first-child { min-width: 175px; }
 /* Fiche ouverte : un élément caché en position absolue (.visuellement-cache) sortait de la fiche qui défile et allongeait la page ;
    le tableau voisin était alors réduit d'autant. La fiche devient son repère : l'élément reste dedans, la page ne défile plus. */
@@ -1113,3 +1118,56 @@ textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; 
 @supports selector(:has(*)) {
     .comptes-contact .formulaire-contact:not(:has(#modele-ref option[value="autre"]:checked)) > .bloc-autre-modele { display: none; }
 }
+
+/* ==== Design du central, 2026-12-08 (« go design central ») ====
+   1. Pleine largeur : plus de page centrée de 1 280 px. Le menu latéral d'un domaine est collé au bord gauche de la fenêtre, le contenu
+      prend toute la largeur restante (jusqu'à 1 920 px de fenêtre ; au-delà, la place libre reste à droite). Le fil d'Ariane s'aligne sur le contenu.
+   2. Lisibilité : textes secondaires un peu plus grands, première colonne des tableaux génériques à la ligne (plus de défilement en largeur).
+   3. Groupe de cases à cocher en grille qui défile (wilayas couvertes), au lieu d'une liste à choix multiple.
+   4. « go fenêtres A » : fiches et formulaires des écrans à tableau (Comptes, matériel) en fenêtre flottante (FenetreFiche), plus de
+      colonne à droite ; le menu latéral occupe toute la hauteur de la colonne gauche, sous l'en-tête. */
+.cadre-domaine { max-width: 1920px; margin: 0; padding: 0 24px 0 0; gap: 28px; }
+.cadre-domaine > .nav-domaine { flex: 0 0 208px; border-radius: 0 12px 12px 0; padding: 12px 10px 12px 12px; position: sticky; top: 12px; }
+.fil-ariane { max-width: 1600px; }
+.fil-ariane:has(+ .cadre-domaine) { max-width: 1920px; margin: 0; padding: 10px 24px 0 260px; }
+.page { max-width: 1600px; }
+.detail, .tableau .detail { font-size: 13.5px; }
+/* Officines (2026-12-08) : l'état, les dates et les en-têtes longs passent à la ligne entre les mots : onze colonnes sans défilement en largeur */
+.page-officines .tableau.tableau-central td:is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(9)) { white-space: normal; }
+.page-officines .tableau.tableau-central th { white-space: normal; }
+/* Référence des référentiels : la source (texte libre) passe à la ligne */
+.page-reference-referentiels .tableau.tableau-central td:nth-child(2) { white-space: normal; }
+/* Tableaux génériques : la première colonne (le nom, lien vers la fiche) passe à la ligne plutôt que d'élargir le tableau */
+.tableau.tableau-central td:first-child { white-space: normal; min-width: 14ch; }
+.comptes-contact .formulaire-contact .cases-groupe { border: none; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.cases-groupe legend { padding: 0; margin-bottom: 4px; font-size: 13px; color: var(--texte-2); }
+.cases-groupe legend .detail { margin-left: 6px; font-weight: 600; color: var(--accent-texte); }
+.cases-outils { display: flex; gap: 8px; }
+.cases-outils .btn { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.cases-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 4px; max-height: 236px; overflow-y: auto;
+               border: 1px solid var(--bordure-champ); border-radius: 8px; padding: 6px; background: var(--surface); }
+.cases-liste .case { font-size: 13.5px; min-height: 30px; padding: 3px 6px; }
+@media (max-width: 1100px) {
+    .cadre-domaine { padding: 0 16px; }
+    .fil-ariane:has(+ .cadre-domaine) { padding-left: 16px; }
+    .cadre-domaine > .nav-domaine { position: static; border-radius: 12px; }
+}
+/* « go fenêtres A » (2026-12-08) : plus de colonne à droite, le tableau prend toute la largeur ; la fiche s'ouvre en fenêtre flottante */
+.comptes-contact, .cadre-domaine .comptes-contact { grid-template-columns: minmax(0, 1fr); }
+.fenetre-fiche { position: relative; width: min(980px, 100%); }
+.fenetre-fiche.fenetre-large { width: min(1180px, 100%); }
+.fenetre-fiche > .fenetre-fermer { position: absolute; top: 16px; right: 16px; z-index: 1; }
+.fenetre-fiche > h2:first-of-type, .fenetre-fiche > .message + h2 { padding-right: 110px; margin: 0; }
+.fenetre-fiche > :is(.message, .alerte):first-of-type { margin-right: 110px; }
+.comptes-contact .fenetre-fiche .formulaire-contact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.comptes-contact .fenetre-fiche .formulaire-contact .cases-essais { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fenetre-fiche #apercu-import { max-height: 40vh !important; overflow: auto; }
+/* Menu latéral sur toute la hauteur de la colonne gauche : fixé sous l'en-tête (73 px, filet compris) jusqu'en bas de la fenêtre, il défile seul s'il est long */
+@media (min-width: 1101px) {
+    .cadre-domaine { padding-left: 236px; }
+    .cadre-domaine > .nav-domaine, .fil-ariane + .cadre-domaine > .nav-domaine { position: fixed; top: 73px; bottom: 0; left: 0; width: 208px; margin: 0; border-radius: 0; overflow-y: auto; z-index: 5; }
+    .fil-ariane:has(+ .cadre-domaine) { padding-left: 236px; }
+}
+/* Parc installé (2026-12-08) : date de fin de garantie sous le nombre de mois, calculée pendant la saisie (ecrans.js) */
+.fin-garantie { display: block; margin-top: 2px; font-weight: 600; color: var(--accent-texte); }
+.comptes-contact .formulaire-contact:has(.fin-garantie) { align-items: start; }   /* champs alignés par le haut : la date sous les mois ne décale pas les voisins */

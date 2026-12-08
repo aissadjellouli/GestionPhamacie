@@ -1,0 +1,26 @@
+@* Fenêtre flottante d'une fiche ou d'un formulaire d'ajout (design du central, 2026-12-08, « go fenêtres A ») : remplace la colonne fixe
+   à droite du tableau (Comptes, Fournisseurs, Catalogue, Formules, Commandes et Parc du matériel). Le tableau prend toute la largeur ;
+   la fenêtre s'ouvre par-dessus l'écran quand une ligne, « Ajouter… » ou une rubrique est choisie (adresse de la page), défile seule si
+   elle est longue, et se ferme par « Fermer » ou Échap (ecrans.js), vers l'adresse de la liste (page et filtres gardés). Le contenu
+   garde son propre titre h2 (Titre = son id). Messages du serveur (refus, réussite) affichés en tête de la fenêtre. *@
+<div class="voile voile-formulaire" role="dialog" aria-modal="true" aria-labelledby="@Titre" data-fenetre-formulaire>
+    <section class="panneau fenetre-formulaire fenetre-fiche @(Large ? "fenetre-large" : null)">
+        <a class="btn btn-contour fenetre-fermer" href="@Fermer" data-fermer-fenetre>Fermer</a>
+        <Message Erreur="@Erreur" Ok="@Ok" />
+        @ChildContent
+    </section>
+</div>
+
+@code {
+    /// <summary>Id du titre h2 du contenu (aria-labelledby).</summary>
+    [Parameter, EditorRequired] public string Titre { get; set; } = "";
+    /// <summary>Adresse de la liste sans la fenêtre (page et filtres gardés).</summary>
+    [Parameter, EditorRequired] public string Fermer { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Clé d'erreur de l'adresse (?erreur=), texte fixe de Messages.</summary>
+    [Parameter] public string? Erreur { get; set; }
+    /// <summary>Clé de réussite de l'adresse (?ok=).</summary>
+    [Parameter] public string? Ok { get; set; }
+    /// <summary>Fenêtre plus large (aperçu d'un fichier importé).</summary>
+    [Parameter] public bool Large { get; set; }
+}

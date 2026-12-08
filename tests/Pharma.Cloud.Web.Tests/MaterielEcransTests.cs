@@ -29,7 +29,7 @@ public class MaterielEcransTests
     private static string Script => File.ReadAllText(Racine("database", "migration", "cloud", "102_materiel_fournisseurs_catalogue.sql"));
     // Pages du lot 1 seulement : les commandes (lot 2, script 103) ont leur propre test (MaterielCommandesEcransTests)
     private static IEnumerable<string> Pages() => Directory.GetFiles(Racine("src", "Pharma.Cloud.Web", "Composants", "Pages"), "Materiel*.razor")
-        .Where(f => !Path.GetFileName(f).StartsWith("MaterielCommandes", StringComparison.Ordinal));
+        .Where(f => !Path.GetFileName(f).StartsWith("MaterielCommandes", StringComparison.Ordinal) && !Path.GetFileName(f).StartsWith("MaterielParc", StringComparison.Ordinal));
 
     // ------------------------------------------------------------------ accès : éditeur seulement
 

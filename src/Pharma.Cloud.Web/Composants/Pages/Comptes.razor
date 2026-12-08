@@ -23,88 +23,54 @@
             <a class="btn btn-contour" href="comptes?action=importer" aria-current="@(Import ? "page" : null)">Importer des comptes</a>
         </div>
     </div>
-    <Message Erreur="@Erreur" Ok="@Ok" />
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Ok)" />
     <div class="comptes-contact" data-hauteur-restante>
         <div class="colonne-comptes">
-            @if (Import && Apercu is { } lignes)
-            {
-                <h2 class="titre-apercu">Aperçu du fichier · @lignes.Count ligne(s), @lignes.Count(l => !l.Valable) erreur(s)</h2>
-                <div class="tableau-cadre" id="apercu-import">
-                    <table class="tableau tableau-serre tableau-central">
-                        <thead>
-                            <tr>
-                                <th scope="col">Ligne</th>
-                                <th scope="col">Rôle</th>
-                                <th scope="col">Identifiant</th>
-                                <th scope="col">Nom</th>
-                                <th scope="col">E-mail</th>
-                                <th scope="col">Téléphone</th>
-                                <th scope="col">Contrôle</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @* Lignes refusées en premier : visibles sans faire défiler un fichier de 200 lignes *@
-                            @foreach (var l in lignes.OrderBy(l => l.Valable).ThenBy(l => l.Numero))
-                            {
-                                <tr class="@(l.Valable ? null : "ligne-refusee")">
-                                    <td class="nombre">@l.Numero</td>
-                                    <td>@Rubriques.Afficher("role", l.Role)</td>
-                                    <td>@l.Identifiant</td>
-                                    <td>@l.Nom</td>
-                                    <td>@(l.Email ?? "—")</td>
-                                    <td>@(l.Telephone ?? "—")</td>
-                                    <td class="@(l.Valable ? null : "texte-urgent")">@(l.Valable ? "prêt" : Messages.LignesImport.GetValueOrDefault(l.Statut!, l.Statut!))</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+            @* Script central 089 (refonte du central) : filtres de la liste (texte, rôle, état) ; la pagination les garde *@
+            <form method="get" action="comptes" class="filtres-liste filtres-comptes" role="search">
+                <div class="champ">
+                    <label for="filtre-texte">Identifiant ou nom</label>
+                    <input id="filtre-texte" name="texte" maxlength="60" value="@Filtre.Texte" />
                 </div>
-            }
-            else
-            {
-                @* Script central 089 (refonte du central) : filtres de la liste (texte, rôle, état) ; la pagination les garde *@
-                <form method="get" action="comptes" class="filtres-liste filtres-comptes" role="search">
-                    <div class="champ">
-                        <label for="filtre-texte">Identifiant ou nom</label>
-                        <input id="filtre-texte" name="texte" maxlength="60" value="@Filtre.Texte" />
-                    </div>
-                    <div class="champ">
-                        <label for="filtre-role">Rôle</label>
-                        <select id="filtre-role" name="role">
-                            <option value="" selected="@(Filtre.Role is null)">Tous</option>
-                            <option value="titulaire" selected="@(Filtre.Role == "titulaire")">Titulaire</option>
-                            <option value="editeur" selected="@(Filtre.Role == "editeur")">Éditeur</option>
-                        </select>
-                    </div>
-                    <div class="champ">
-                        <label for="filtre-etat">État</label>
-                        <select id="filtre-etat" name="etat">
-                            <option value="" selected="@(Filtre.Etat is null)">Tous</option>
-                            <option value="actif" selected="@(Filtre.Etat == "actif")">Actif</option>
-                            <option value="inactif" selected="@(Filtre.Etat == "inactif")">Inactif</option>
-                            <option value="provisoire" selected="@(Filtre.Etat == "provisoire")">Mot de passe provisoire</option>
-                            <option value="provisoire_expire" selected="@(Filtre.Etat == "provisoire_expire")">Provisoire expiré</option>
-                        </select>
-                    </div>
-                    <button type="submit" class="btn btn-contour">Filtrer</button>
-                    @if (Filtre.Adresse().Length > 0)
+                <div class="champ">
+                    <label for="filtre-role">Rôle</label>
+                    <select id="filtre-role" name="role">
+                        <option value="" selected="@(Filtre.Role is null)">Tous</option>
+                        <option value="titulaire" selected="@(Filtre.Role == "titulaire")">Titulaire</option>
+                        <option value="editeur" selected="@(Filtre.Role == "editeur")">Éditeur</option>
+                    </select>
+                </div>
+                <div class="champ">
+                    <label for="filtre-etat">État</label>
+                    <select id="filtre-etat" name="etat">
+                        <option value="" selected="@(Filtre.Etat is null)">Tous</option>
+                        <option value="actif" selected="@(Filtre.Etat == "actif")">Actif</option>
+                        <option value="inactif" selected="@(Filtre.Etat == "inactif")">Inactif</option>
+                        <option value="provisoire" selected="@(Filtre.Etat == "provisoire")">Mot de passe provisoire</option>
+                        <option value="provisoire_expire" selected="@(Filtre.Etat == "provisoire_expire")">Provisoire expiré</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-contour">Filtrer</button>
+                @if (Filtre.Adresse().Length > 0)
+                {
+                    <a class="btn btn-contour" href="comptes">Effacer</a>
+                }
+            </form>
+            <TableauEcran Table="@Table" Vide="Aucun compte distant : « Ajouter un compte », « Importer des comptes » (ou la console du central).">
+                <Action Context="ligne">
+                    <a class="lien" href="@($"comptes?compte={Table.Valeur(ligne, "id")}&page={PageCourante}")">Modifier</a>
+                    @if (EtatMotDePasse.Regenerable(Table, ligne))
                     {
-                        <a class="btn btn-contour" href="comptes">Effacer</a>
+                        <a class="lien lien-regenerer" href="@($"comptes?compte={Table.Valeur(ligne, "id")}&page={PageCourante}&action=mot-de-passe&motif={EtatMotDePasse.CleMotifExpire}")">Régénérer le mot de passe</a>
                     }
-                </form>
-                <TableauEcran Table="@Table" Vide="Aucun compte distant : « Ajouter un compte », « Importer des comptes » (ou la console du central).">
-                    <Action Context="ligne">
-                        <a class="lien" href="@($"comptes?compte={Table.Valeur(ligne, "id")}&page={PageCourante}")">Modifier</a>
-                        @if (EtatMotDePasse.Regenerable(Table, ligne))
-                        {
-                            <a class="lien lien-regenerer" href="@($"comptes?compte={Table.Valeur(ligne, "id")}&page={PageCourante}&action=mot-de-passe&motif={EtatMotDePasse.CleMotifExpire}")">Régénérer le mot de passe</a>
-                        }
-                    </Action>
-                </TableauEcran>
-                <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("comptes" + (Filtre.Adresse() is { Length: > 0 } f ? "?" + f : ""))" />
-            }
+                </Action>
+            </TableauEcran>
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("comptes" + (Filtre.Adresse() is { Length: > 0 } f ? "?" + f : ""))" />
         </div>
-        <section class="panneau colonne-compte" aria-labelledby="t-contact">
+        @* Design du central (2026-12-08, « go fenêtres A ») : fiche et formulaires dans une fenêtre flottante, le tableau prend toute la largeur *@
+        @if (FenetreOuverte)
+        {
+        <FenetreFiche Titre="t-contact" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Ok)" Large="@(Import && Apercu is not null)">
             @if (Import)
             {
                 <h2 id="t-contact">Importer des comptes</h2>
@@ -123,6 +89,37 @@
                 </form>
                 @if (Apercu is { } a)
                 {
+                    <h2 class="titre-apercu">Aperçu du fichier · @a.Count ligne(s), @a.Count(l => !l.Valable) erreur(s)</h2>
+                    <div class="tableau-cadre" id="apercu-import">
+                        <table class="tableau tableau-serre tableau-central">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Ligne</th>
+                                    <th scope="col">Rôle</th>
+                                    <th scope="col">Identifiant</th>
+                                    <th scope="col">Nom</th>
+                                    <th scope="col">E-mail</th>
+                                    <th scope="col">Téléphone</th>
+                                    <th scope="col">Contrôle</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @* Lignes refusées en premier : visibles sans faire défiler un fichier de 200 lignes *@
+                                @foreach (var l in a.OrderBy(l => l.Valable).ThenBy(l => l.Numero))
+                                {
+                                    <tr class="@(l.Valable ? null : "ligne-refusee")">
+                                        <td class="nombre">@l.Numero</td>
+                                        <td>@Rubriques.Afficher("role", l.Role)</td>
+                                        <td>@l.Identifiant</td>
+                                        <td>@l.Nom</td>
+                                        <td>@(l.Email ?? "—")</td>
+                                        <td>@(l.Telephone ?? "—")</td>
+                                        <td class="@(l.Valable ? null : "texte-urgent")">@(l.Valable ? "prêt" : Messages.LignesImport.GetValueOrDefault(l.Statut!, l.Statut!))</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                     @if (a.All(l => l.Valable))
                     {
                         <p class="detail">Toutes les lignes sont prêtes. Un mot de passe provisoire est tiré pour chaque compte et affiché <strong>une seule fois</strong>
@@ -194,7 +191,7 @@
             else if (Choisi is null)
             {
                 <h2 id="t-contact">Modifier un contact</h2>
-                <p class="detail">Choisissez un compte dans le tableau (« Modifier ») : contact ou remise à zéro du mot de passe ; ou « Ajouter un compte ».</p>
+                <p class="detail">Compte introuvable dans cette page du tableau.</p>
             }
             else
             {
@@ -270,7 +267,8 @@
                     </form>
                 }
             }
-        </section>
+        </FenetreFiche>
+        }
     </div>
 </div>
 
@@ -315,4 +313,8 @@
         if (Contexte?.EmpreinteJeton() is { } jeton) Table = EtatMotDePasse.Presenter(await Depot.ComptesAsync(jeton, PageCourante, Taille, Contexte.RequestAborted, Filtre));
         if (Import && Contexte?.Session() is { } s) Apercu = Apercus.Lire(ApercuRef, s.Id);
     }
+    /// <summary>Fenêtre de la fiche ouverte (design du central, 2026-12-08) : ajout, ligne choisie ou rubrique.</summary>
+    private bool FenetreOuverte => Import || Creation || Compte is not null;
+    /// <summary>Adresse de la liste sans la fenêtre (page et filtres gardés).</summary>
+    private string AdresseListe => $"/comptes?page={PageCourante}" + (Filtre.Adresse() is { Length: > 0 } f ? "&" + f : "");
 }

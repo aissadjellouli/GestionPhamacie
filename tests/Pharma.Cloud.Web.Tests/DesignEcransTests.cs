@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -354,6 +354,88 @@ public class DesignEcransTests
             [nameof(TableauEcran.Table)] = new TableEcran(["libelle"], [["Oliviers"]], 1),
         });
         Assert.Contains("<th scope=\"col\">", plein);
+    }
+
+    // ---- Design du central (2026-12-08) : pleine largeur, cases à cocher au lieu des listes à choix multiple, lisibilité ----
+
+    [Fact]
+    public void Aucune_liste_a_choix_multiple_dans_les_ecrans_du_central()
+    {
+        foreach (var f in Directory.GetFiles(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Web", "Composants"), "*.razor", SearchOption.AllDirectories))
+        {
+            var texte = File.ReadAllText(f);
+            Assert.False(Regex.IsMatch(texte, @"<select[^>]*\smultiple"), $"{Path.GetFileName(f)} : liste à choix multiple (charte : cases à cocher)");
+            Assert.DoesNotContain("Ctrl + clic", texte);
+        }
+    }
+
+    [Fact]
+    public void Wilayas_couvertes_d_un_fournisseur_en_cases_a_cocher_avec_compteur_toutes_et_aucune()
+    {
+        var page = Page("MaterielFournisseurs");
+        Assert.Contains("<fieldset class=\"champ-large cases-groupe\" data-cases-groupe>", page);
+        Assert.Contains("type=\"checkbox\" name=\"wilayas\" value=\"@wc\"", page);
+        Assert.Contains("<span>@wc · @wn</span>", page);   // code et nom de la wilaya, jamais le code seul
+        Assert.Contains("data-cases-compte", page);
+        Assert.Contains("data-cocher=\"tout\"", page);
+        Assert.Contains("data-cocher=\"rien\"", page);
+        Assert.Contains("hidden data-cases-outils", page);   // sans script, les boutons restent cachés
+        var js = Fichier("src", "Pharma.Cloud.Web", "wwwroot", "js", "ecrans.js");
+        Assert.Contains("[data-cases-groupe]", js);
+        Assert.Contains("[data-cocher]", js);
+    }
+
+    [Fact]
+    public void Menu_lateral_colle_a_gauche_et_contenu_en_pleine_largeur()
+    {
+        var css = Fichier("src", "Pharma.Cloud.Web", "wwwroot", "css", "app.css");
+        var design = css[css.IndexOf("Design du central, 2026-12-08", StringComparison.Ordinal)..];
+        Assert.Contains(".cadre-domaine { max-width: 1920px; margin: 0;", design);
+        Assert.Contains(".cadre-domaine > .nav-domaine { flex: 0 0 208px;", design);
+        Assert.Contains(".fil-ariane:has(+ .cadre-domaine)", design);
+        Assert.Contains(".cases-liste {", design);
+    }
+
+    [Theory]
+    [InlineData("Comptes")]
+    [InlineData("MaterielFournisseurs")]
+    [InlineData("MaterielCatalogue")]
+    [InlineData("MaterielFormules")]
+    [InlineData("MaterielCommandes")]
+    [InlineData("MaterielParc")]
+    public void Fiche_en_fenetre_flottante_et_tableau_en_pleine_largeur(string nom)
+    {
+        var page = Page(nom);
+        Assert.DoesNotContain("class=\"panneau colonne-compte\"", page);   // plus de colonne fixe à droite du tableau
+        Assert.Contains("@if (FenetreOuverte)", page);
+        Assert.Contains("<FenetreFiche Titre=", page);
+        Assert.Contains("Fermer=\"@AdresseListe\"", page);
+        Assert.Contains("<Message Erreur=\"@(FenetreOuverte ? null : Erreur)\"", page);   // message montré dans la fenêtre quand elle est ouverte
+        Assert.DoesNotContain("Choisissez un", page);   // plus de panneau d'attente
+    }
+
+    [Fact]
+    public void Fenetre_fiche_fermable_par_echap_et_menu_sur_toute_la_hauteur()
+    {
+        var fenetre = Fichier("src", "Pharma.Cloud.Web", "Composants", "Partages", "FenetreFiche.razor");
+        Assert.Contains("data-fenetre-formulaire", fenetre);
+        Assert.Contains("data-fermer-fenetre", fenetre);
+        Assert.Contains("aria-modal=\"true\"", fenetre);
+        var css = Fichier("src", "Pharma.Cloud.Web", "wwwroot", "css", "app.css");
+        Assert.Contains("position: fixed; top: 73px; bottom: 0; left: 0; width: 208px;", css);
+        // L'aperçu d'un import de comptes est dans la fenêtre (pas caché derrière elle)
+        var comptes = Page("Comptes");
+        Assert.True(comptes.IndexOf("id=\"apercu-import\"", StringComparison.Ordinal) > comptes.IndexOf("<FenetreFiche", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Adresse_email_d_un_tableau_coupee_seulement_avant_l_arobase()
+    {
+        var html = await Rendre<TableauEcran>(new()
+        {
+            [nameof(TableauEcran.Table)] = new TableEcran(["identifiant", "email_masque"], [["a.b", "m***@exemple.invalid"]], 1),
+        });
+        Assert.Matches(@"m\*\*\*<wbr\s*/?>@exemple\.invalid", html);
     }
 
     [Fact]

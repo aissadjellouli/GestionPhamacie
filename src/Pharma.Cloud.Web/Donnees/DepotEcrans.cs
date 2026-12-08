@@ -1431,6 +1431,66 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
             [Texte(empreinteJeton), Bigint(commande), BigintNul(piece), Texte(Borne(type, 30)), Texte(Borne(numero, 120)), Date(date), Numerique(montant), Texte(Borne(etat, 30)),
              Texte(empreinteCode)], ct);
 
+    // ---- Script central 105 : service matériel, lot 3 (parc installé et garanties), éditeur seulement ----
+
+    /// <summary>Parc installé : liste filtrée (texte, type, état, garantie « 30j » ou « echue ») et paginée.</summary>
+    public Task<TableEcran> MatParcAsync(string empreinteJeton, string? texte, string? type, string? etat, string? garantie, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matparc_liste($1, $2, $3, $4, $5, $6, $7)",
+            [Texte(empreinteJeton), Texte(Borne(texte, 60)), Texte(Borne(type, 30)), Texte(Borne(etat, 30)), Texte(Borne(garantie, 10)), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Nombre de matériels non retirés dont une garantie finit dans les 30 jours.</summary>
+    public async Task<long> MatParcAlerteAsync(string empreinteJeton, CancellationToken ct)
+    {
+        var t = await LireAsync(null, null, "SELECT * FROM cloud_ecran_matparc_alerte($1)", [Texte(empreinteJeton)], ct);
+        return t.Lignes.Count == 0 ? 0 : t.Valeur(t.Lignes[0], "garanties_30j") is long n ? n : 0;
+    }
+
+    /// <summary>Fiche d'un matériel posé (journalisée).</summary>
+    public Task<TableEcran> MatParcFicheAsync(string empreinteJeton, long parc, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matparc_fiche($1, $2)", [Texte(empreinteJeton), Bigint(parc)], ct);
+
+    /// <summary>Lignes des commandes livrées ou installées pas encore toutes posées (lot 2).</summary>
+    public Task<TableEcran> MatParcAPoserAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matparc_a_poser($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Création (parc null) ou modification d'un matériel posé (code de confirmation) ; statut et n° du matériel.</summary>
+    public async Task<(string Statut, long? Parc)> MatParcEnregistrerAsync(string empreinteJeton, long? parc, Guid? officine, string? emplacement, long? modele,
+        string? numeroSerie, DateOnly? poseLe, string? garant, int? garantiePharmacienMois, long? fournisseur, int? garantieFournisseurMois, long? article,
+        long? commande, string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, id FROM cloud_ecran_matparc_enregistrer($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(BigintNul(parc));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)officine ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+        cmd.Parameters.Add(Texte(Borne(emplacement, 120)));
+        cmd.Parameters.Add(BigintNul(modele));
+        cmd.Parameters.Add(Texte(Borne(numeroSerie, 120)));
+        cmd.Parameters.Add(Date(poseLe));
+        cmd.Parameters.Add(Texte(Borne(garant, 30)));
+        cmd.Parameters.Add(EntierNul(garantiePharmacienMois));
+        cmd.Parameters.Add(BigintNul(fournisseur));
+        cmd.Parameters.Add(EntierNul(garantieFournisseurMois));
+        cmd.Parameters.Add(BigintNul(article));
+        cmd.Parameters.Add(BigintNul(commande));
+        cmd.Parameters.Add(Texte(empreinteCode));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetInt64(1));
+    }
+
+    /// <summary>Fiche de mise en service : date, technicien, essais faits (liste fermée), accord du pharmacien, note (code de confirmation).</summary>
+    public Task<string> MatParcServiceAsync(string empreinteJeton, long parc, DateOnly? le, string? technicien, string[] essais, bool accord, string? note,
+        string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matparc_service($1, $2, $3, $4, $5, $6, $7, $8)",
+            [Texte(empreinteJeton), Bigint(parc), Date(le), Texte(Borne(technicien, 160)),
+             new NpgsqlParameter { Value = essais.Take(20).Select(e => Borne(e, 30)!).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text },
+             Booleen(accord), Texte(Borne(note, 600)), Texte(empreinteCode)], ct);
+
+    /// <summary>État d'un matériel posé : en service, en panne, retiré avec sa date (définitif) (code de confirmation).</summary>
+    public Task<string> MatParcEtatAsync(string empreinteJeton, long parc, string? etat, DateOnly? retireLe, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matparc_etat($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Bigint(parc), Texte(Borne(etat, 30)), Date(retireLe), Texte(empreinteCode)], ct);
+
     private async Task<string> StatutAsync(string sql, NpgsqlParameter[] parametres, CancellationToken ct)
     {
         await using var cmd = db.CreateCommand(sql);

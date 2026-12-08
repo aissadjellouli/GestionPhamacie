@@ -17,7 +17,7 @@
             <a class="btn btn-principal" href="@($"materiel/formules?action=creer{Suite}")" aria-current="@(Creation ? "page" : null)">Ajouter une formule</a>
         </div>
     </div>
-    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
     <div class="comptes-contact" data-hauteur-restante>
         <div class="colonne-comptes">
             <form method="get" action="materiel/formules" class="filtres-liste" role="search">
@@ -72,11 +72,14 @@
             }
             <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("materiel/formules" + (Type is null ? "" : "?type=" + Type))" />
         </div>
-        <section class="panneau colonne-compte" aria-labelledby="t-fiche">
+        @* Design du central (2026-12-08, « go fenêtres A ») : fiche et formulaires dans une fenêtre flottante, le tableau prend toute la largeur *@
+        @if (FenetreOuverte)
+        {
+        <FenetreFiche Titre="t-fiche" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
             @if (!Creation && Choisi is null)
             {
                 <h2 id="t-fiche">Fiche de la formule</h2>
-                <p class="detail">Choisissez une formule dans le tableau, ou « Ajouter une formule ».</p>
+                <p class="detail">Formule introuvable dans cette page du tableau.</p>
             }
             else
             {
@@ -171,7 +174,8 @@
                     </form>
                 }
             }
-        </section>
+        </FenetreFiche>
+        }
     </div>
 </div>
 
@@ -223,4 +227,8 @@
         Lignes = await Depot.MaterielFormuleLignesAsync(jeton, id, ct);
         Articles = await Depot.MaterielArticlesChoixAsync(jeton, ct);
     }
+    /// <summary>Fenêtre de la fiche ouverte (design du central, 2026-12-08) : ajout, ligne choisie ou rubrique.</summary>
+    private bool FenetreOuverte => Creation || Formule is not null;
+    /// <summary>Adresse de la liste sans la fenêtre (page et filtres gardés).</summary>
+    private string AdresseListe => $"/materiel/formules?page={PageCourante}{Suite}";
 }

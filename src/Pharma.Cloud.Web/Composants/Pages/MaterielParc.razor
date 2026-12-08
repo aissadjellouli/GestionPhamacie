@@ -1,0 +1,527 @@
+@page "/materiel/parc"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Service matériel, lot 3 (script central 105), ÉDITEUR seulement : parc installé dans les officines et garanties. Chaque matériel posé : officine,
+   emplacement (texte libre), modèle du référentiel, numéro de série (unique par modèle), date de pose, état ; DEUX garanties comptées depuis la pose :
+   celle due au pharmacien (garant : le fournisseur par défaut, l'éditeur plus tard) et celle reçue du fournisseur. Fiche de mise en service (essais,
+   technicien, accord du pharmacien). Les lignes des commandes livrées (lot 2) sont proposées pour entrer dans le parc. Alerte des garanties qui
+   finissent dans les 30 jours. Code de confirmation pour toute écriture. *@
+<PageTitle>Parc installé · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Parc installé</h1>
+            <p class="sous-titre">Matériel posé dans les officines : série, emplacement, mise en service et deux garanties.</p>
+        </div>
+        <div class="actions">
+            @if (Alerte > 0 && Garantie != "30j")
+            {
+                <a class="btn btn-contour" href="materiel/parc?garantie=30j" role="status">@(Alerte == 1 ? "1 garantie finit" : $"{Alerte} garanties finissent") dans 30 jours</a>
+            }
+            <a class="btn btn-principal" href="@($"materiel/parc?action=creer&page={PageCourante}{Suite}")" aria-current="@(Creation ? "page" : null)">Ajouter un matériel</a>
+        </div>
+    </div>
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
+    <div class="comptes-contact" data-hauteur-restante>
+        <div class="colonne-comptes">
+            <form method="get" action="materiel/parc" class="filtres-liste" role="search">
+                <div class="champ">
+                    <label for="filtre-texte">Officine, série, marque ou modèle</label>
+                    <input id="filtre-texte" name="texte" maxlength="60" value="@Texte" />
+                </div>
+                <div class="champ">
+                    <label for="filtre-type">Type</label>
+                    <select id="filtre-type" name="type">
+                        <option value="" selected="@(Type is null)">Tous</option>
+                        @foreach (var (cle, libelle) in MaterielLibelles.Types)
+                        {
+                            <option value="@cle" selected="@(Type == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <div class="champ">
+                    <label for="filtre-etat">État</label>
+                    <select id="filtre-etat" name="etat">
+                        <option value="" selected="@(Etat is null)">Tous</option>
+                        @foreach (var (cle, libelle) in MaterielLibelles.EtatsParc)
+                        {
+                            <option value="@cle" selected="@(Etat == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <div class="champ">
+                    <label for="filtre-garantie">Garantie</label>
+                    <select id="filtre-garantie" name="garantie">
+                        <option value="" selected="@(Garantie is null)">Toutes</option>
+                        @foreach (var (cle, libelle) in MaterielLibelles.FiltresGarantie)
+                        {
+                            <option value="@cle" selected="@(Garantie == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-contour">Filtrer</button>
+                @if (Filtres.Length > 0)
+                {
+                    <a class="btn btn-contour" href="materiel/parc">Effacer</a>
+                }
+            </form>
+            @if (Table.Lignes.Count == 0)
+            {
+                <p class="vide">@(Filtres.Length > 0 ? "Aucun matériel ne correspond à ces filtres." : "Aucun matériel au parc : « Ajouter un matériel ».")</p>
+            }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central tableau-materiel">
+                        <thead>
+                            <tr>
+                                <th scope="col">Matériel</th>
+                                <th scope="col">Officine</th>
+                                <th scope="col">État</th>
+                                <th scope="col">Fin de garantie</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Table.Lignes)
+                            {
+                                <tr>
+                                    <td><a class="lien" href="@($"materiel/parc?parc={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "marque") @Table.Valeur(l, "modele")</a>
+                                        <span class="detail">@MaterielLibelles.Libelle(MaterielLibelles.Types, Table.Valeur(l, "type_materiel")) · n° @Table.Valeur(l, "numero_serie")</span></td>
+                                    <td>@Table.Valeur(l, "officine")
+                                        <span class="detail">@(Table.Valeur(l, "emplacement") as string ?? "Emplacement non précisé")</span></td>
+                                    <td>@MaterielLibelles.Libelle(MaterielLibelles.EtatsParc, Table.Valeur(l, "etat"))
+                                        @if (Table.Valeur(l, "mis_en_service") is not true && Table.Valeur(l, "etat") as string != "retire")
+                                        {
+                                            <span class="detail">À mettre en service</span>
+                                        }</td>
+                                    <td class="dates">Pharmacien @FinCourte(Table.Valeur(l, "fin_pharmacien"))
+                                        <span class="detail">Fournisseur @FinCourte(Table.Valeur(l, "fin_fournisseur"))</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("materiel/parc" + (Filtres.Length > 0 ? "?" + Filtres : ""))" />
+        </div>
+        @* Design du central (2026-12-08, « go fenêtres A ») : fiche et formulaires dans une fenêtre flottante, le tableau prend toute la largeur *@
+        @if (FenetreOuverte)
+        {
+        <FenetreFiche Titre="t-fiche" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
+            @if (Creation)
+            {
+                <h2 id="t-fiche">Ajouter un matériel</h2>
+                @if (LigneAPoser is null)
+                {
+                    @if (APoserProposees.Any())
+                    {
+                        <p class="detail">Matériel livré pas encore posé :</p>
+                        <dl class="fiche-infos fiche-lignes">
+                            @foreach (var a in APoserProposees)
+                            {
+                                <dt><a class="lien" href="@($"materiel/parc?action=creer&commande={APoser.Valeur(a, "commande_id")}&article={APoser.Valeur(a, "article_id")}&page={PageCourante}{Suite}")">@APoser.Valeur(a, "marque") @APoser.Valeur(a, "modele")</a>
+                                    <span class="detail">@APoser.Valeur(a, "commande") · @APoser.Valeur(a, "officine")</span></dt>
+                                <dd>@APoser.Valeur(a, "poses") / @APoser.Valeur(a, "quantite")</dd>
+                            }
+                        </dl>
+                    }
+                    else if (Commande is not null)
+                    {
+                        <p class="detail">Tout le matériel de cette commande est déjà au parc, ou la commande n'est pas encore livrée.</p>
+                    }
+                    <form method="get" action="materiel/parc" class="formulaire-contact" role="search">
+                        <input type="hidden" name="action" value="creer" />
+                        <input type="hidden" name="page" value="@PageCourante" />
+                        @if (Texte is not null) { <input type="hidden" name="texte" value="@Texte" /> }
+                        @if (Type is not null) { <input type="hidden" name="type" value="@Type" /> }
+                        @if (Etat is not null) { <input type="hidden" name="etat" value="@Etat" /> }
+                        @if (Garantie is not null) { <input type="hidden" name="garantie" value="@Garantie" /> }
+                        <div class="champ">
+                            <label for="officine-texte">Officine (nom)</label>
+                            <input id="officine-texte" name="officine_texte" maxlength="60" autocomplete="off" value="@OfficineTexte" />
+                        </div>
+                        <div class="champ">
+                            <label for="type-pose">Type de matériel</label>
+                            <select id="type-pose" name="type_pose">
+                                @foreach (var (cle, libelle) in MaterielLibelles.Types)
+                                {
+                                    <option value="@cle" selected="@(TypePose == cle)">@libelle</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="actions">
+                            <button type="submit" class="btn btn-contour">Chercher</button>
+                        </div>
+                    </form>
+                    @if (OfficineTexte is null || TypePose is null)
+                    {
+                        <p class="detail">Sans commande : cherchez l'officine par son nom et choisissez le type de matériel.</p>
+                    }
+                    else if (Officines.Lignes.Count == 0)
+                    {
+                        <p class="detail">Aucune officine en service ne porte ce nom.</p>
+                    }
+                    else if (Modeles.Lignes.Count == 0)
+                    {
+                        <p class="detail">Aucun modèle de ce type au référentiel : ajoutez-le d'abord avec un article du catalogue.</p>
+                    }
+                }
+                else
+                {
+                    <p class="detail">Commande @APoser.Valeur(LigneAPoser, "commande") · @APoser.Valeur(LigneAPoser, "officine") · @APoser.Valeur(LigneAPoser, "marque") @APoser.Valeur(LigneAPoser, "modele")
+                        (@APoser.Valeur(LigneAPoser, "poses") posé(s) sur @APoser.Valeur(LigneAPoser, "quantite"))</p>
+                }
+            }
+            else if (Fiche.Lignes.Count == 0)
+            {
+                <h2 id="t-fiche">Fiche du matériel</h2>
+                <p class="detail">Matériel introuvable.</p>
+            }
+            else
+            {
+                <h2 id="t-fiche">@F("marque") @F("modele") · @F("officine")</h2>
+                <nav class="choix-action-compte choix-multiple" aria-label="Rubrique du matériel">
+                    @foreach (var (cle, libelle) in Rubriques)
+                    {
+                        <a class="btn @(Rubrique == cle ? "btn-principal" : "btn-contour")" href="@($"materiel/parc?parc={Parc}&page={PageCourante}{Suite}&action={cle}")" aria-current="@(Rubrique == cle ? "page" : null)">@libelle</a>
+                    }
+                </nav>
+                @switch (Rubrique)
+                {
+                    case "service":
+                        <dl class="fiche-infos">
+                            <dt>Mis en service le</dt>
+                            <dd>@MaterielLibelles.Jour(Fv("service_le"))</dd>
+                            <dt>Essais faits</dt>
+                            <dd>@(Fv("service_essais") is string[] { Length: > 0 } e ? string.Join(", ", e.Select(x => MaterielLibelles.Libelle(MaterielLibelles.Essais, x))) : "—")</dd>
+                            <dt>Accord du pharmacien</dt>
+                            <dd>@(Fv("service_le") is null ? "—" : Fv("service_accord") is true ? "Donné" : "Pas encore")</dd>
+                        </dl>
+                        @if (F("etat") == "retire")
+                        {
+                            <p class="detail">Matériel retiré : sa mise en service ne se modifie plus.</p>
+                        }
+                        else
+                        {
+                            <form method="post" action="actions/materiel/parc/service" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="parc" value="@Parc" />
+                                <div class="champ">
+                                    <label for="service-le" class="requis">Mis en service le</label>
+                                    <input id="service-le" name="service_le" type="date" required value="@(Saisie.Formulaire == FService ? Saisie.Texte(FService, "service_le") : MaterielLibelles.JourChamp(Fv("service_le")) ?? Champ(Aujourdhui))" />
+                                </div>
+                                <div class="champ">
+                                    <label for="technicien" class="requis">Technicien</label>
+                                    <input id="technicien" name="technicien" maxlength="80" required value="@(Saisie.Formulaire == FService ? Saisie.Texte(FService, "technicien") : F("service_technicien"))" />
+                                </div>
+                                <fieldset class="champ-large cases-essais">
+                                    <legend>Essais faits</legend>
+                                    @foreach (var (cle, libelle) in MaterielLibelles.Essais)
+                                    {
+                                        <label class="case">
+                                            <input type="checkbox" name="essais" value="@cle" checked="@(Saisie.Formulaire == FService ? Saisie.Choisi(FService, "essais", cle) : EssaiFait(cle))" />
+                                            <span>@libelle</span>
+                                        </label>
+                                    }
+                                </fieldset>
+                                <label class="case champ-large">
+                                    <input type="checkbox" name="accord" value="oui" checked="@(Saisie.Formulaire == FService ? Saisie.Choisi(FService, "accord", "oui") : Fv("service_accord") is true)" />
+                                    <span>Le pharmacien a donné son accord (matériel en état de marche)</span>
+                                </label>
+                                <div class="champ champ-large">
+                                    <label for="note-service">Note (facultative)</label>
+                                    <textarea id="note-service" name="note" class="zone-texte" rows="3" maxlength="300">@(Saisie.Formulaire == FService ? Saisie.Texte(FService, "note") : F("service_note"))</textarea>
+                                </div>
+                                <ChampCode Action="editeur" Id="code-service" Formulaire="@FService" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Enregistrer la mise en service</button>
+                                </div>
+                            </form>
+                        }
+                        break;
+                    case "etat":
+                        <dl class="fiche-infos">
+                            <dt>État</dt>
+                            <dd>@MaterielLibelles.Libelle(MaterielLibelles.EtatsParc, Fv("etat"))@(F("etat") == "retire" ? " le " + MaterielLibelles.Jour(Fv("retire_le")) : "")</dd>
+                        </dl>
+                        @if (F("etat") == "retire")
+                        {
+                            <p class="detail">Matériel retiré : le retrait est définitif.</p>
+                        }
+                        else
+                        {
+                            <form method="post" action="actions/materiel/parc/etat" class="formulaire-contact formulaire-commande">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="parc" value="@Parc" />
+                                <div class="champ">
+                                    <label for="etat-parc" class="requis">Nouvel état</label>
+                                    <select id="etat-parc" name="etat_parc" required>
+                                        @foreach (var (cle, libelle) in MaterielLibelles.EtatsParc.Where(x => x.Cle != F("etat")))
+                                        {
+                                            <option value="@cle" selected="@Saisie.Choisi(FEtat, "etat_parc", cle)">@libelle</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="champ">
+                                    <label for="retire-le">Retiré le (pour un retrait)</label>
+                                    <input id="retire-le" name="retire_le" type="date" value="@(Saisie.Formulaire == FEtat ? Saisie.Texte(FEtat, "retire_le") : null)" />
+                                </div>
+                                <ChampCode Action="editeur" Id="code-etat" Formulaire="@FEtat" Retour="@AdresseFiche" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Changer l'état</button>
+                                </div>
+                            </form>
+                        }
+                        break;
+                    default:
+                        <dl class="fiche-infos">
+                            <dt>Type</dt>
+                            <dd>@MaterielLibelles.Libelle(MaterielLibelles.Types, Fv("type_materiel")) · n° @F("numero_serie")</dd>
+                            <dt>Posé le</dt>
+                            <dd>@MaterielLibelles.Jour(Fv("pose_le")) · @(F("emplacement") ?? "emplacement non précisé")</dd>
+                            <dt>Garantie due au pharmacien</dt>
+                            <dd>@Duree(Fv("garantie_pharmacien_mois")) par @MaterielLibelles.Libelle(MaterielLibelles.Garants, Fv("garant_pharmacien")).ToLowerInvariant()</dd>
+                            <dt>Fin de la garantie due au pharmacien</dt>
+                            <dd>@FinGarantie(Fv("fin_pharmacien"))</dd>
+                            <dt>Garantie du fournisseur</dt>
+                            <dd>@Duree(Fv("garantie_fournisseur_mois")) · @(F("fournisseur") ?? "fournisseur non précisé")</dd>
+                            <dt>Fin de la garantie du fournisseur</dt>
+                            <dd>@FinGarantie(Fv("fin_fournisseur"))</dd>
+                            <dt>Commande d'origine</dt>
+                            <dd>@(F("commande") ?? "Aucune (posé sans commande)")</dd>
+                        </dl>
+                        break;
+                }
+            }
+            @if (FormulaireParc)
+            {
+                <form method="post" action="actions/materiel/parc/enregistrer" class="formulaire-contact formulaire-commande">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    @if (Modification)
+                    {
+                        <input type="hidden" name="parc" value="@Parc" />
+                        <input type="hidden" name="officine" value="@Id(Fv("officine_id"))" />
+                        <input type="hidden" name="modele" value="@Id(Fv("modele_id"))" />
+                        @if (Fv("article_id") is not null) { <input type="hidden" name="article" value="@Id(Fv("article_id"))" /> }
+                        @if (Fv("commande_id") is not null) { <input type="hidden" name="commande" value="@Id(Fv("commande_id"))" /> }
+                    }
+                    else if (LigneAPoser is { } lp)
+                    {
+                        <input type="hidden" name="officine" value="@Id(APoser.Valeur(lp, "officine_id"))" />
+                        <input type="hidden" name="modele" value="@Id(APoser.Valeur(lp, "modele_id"))" />
+                        <input type="hidden" name="article" value="@Id(APoser.Valeur(lp, "article_id"))" />
+                        <input type="hidden" name="commande" value="@Id(APoser.Valeur(lp, "commande_id"))" />
+                    }
+                    else
+                    {
+                        <div class="champ champ-large">
+                            <label for="officine" class="requis">Officine</label>
+                            <select id="officine" name="officine" required>
+                                @foreach (var o in Officines.Lignes)
+                                {
+                                    var ido = Id(Officines.Valeur(o, "id"));
+                                    <option value="@ido" selected="@Saisie.Choisi(FParc, "officine", ido)">@Officines.Valeur(o, "libelle")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ champ-large">
+                            <label for="modele" class="requis">Modèle</label>
+                            <select id="modele" name="modele" required>
+                                @foreach (var m in Modeles.Lignes)
+                                {
+                                    var idm = Id(Modeles.Valeur(m, "id"));
+                                    <option value="@idm" selected="@Saisie.Choisi(FParc, "modele", idm)">@Modeles.Valeur(m, "marque") @Modeles.Valeur(m, "modele")</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    <div class="champ">
+                        <label for="numero-serie" class="requis">Numéro de série</label>
+                        <input id="numero-serie" name="numero_serie" maxlength="60" required autocomplete="off" value="@V("numero_serie", F("numero_serie"))" />
+                    </div>
+                    <div class="champ">
+                        <label for="emplacement">Emplacement</label>
+                        <input id="emplacement" name="emplacement" maxlength="60" placeholder="Caisse 1" value="@V("emplacement", F("emplacement"))" />
+                    </div>
+                    <div class="champ">
+                        <label for="pose-le" class="requis">Posé le</label>
+                        <input id="pose-le" name="pose_le" type="date" required value="@V("pose_le", MaterielLibelles.JourChamp(Fv("pose_le")) ?? Champ(Aujourdhui))" />
+                    </div>
+                    <div class="champ">
+                        <label for="garant" class="requis">Garantie due par</label>
+                        <select id="garant" name="garant" required>
+                            @foreach (var (cle, libelle) in MaterielLibelles.Garants)
+                            {
+                                <option value="@cle" selected="@(V("garant", F("garant_pharmacien") ?? "fournisseur") == cle)">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="garantie-pharmacien" class="requis">Garantie due (mois)</label>
+                        <input id="garantie-pharmacien" name="garantie_pharmacien" inputmode="numeric" maxlength="3" required value="@V("garantie_pharmacien", Id(Fv("garantie_pharmacien_mois") ?? GarantieProposee))" />
+                        <span class="detail fin-garantie" data-fin-garantie data-pose="pose-le" data-mois="garantie-pharmacien">@FinSaisie(V("pose_le", MaterielLibelles.JourChamp(Fv("pose_le")) ?? Champ(Aujourdhui)), V("garantie_pharmacien", Id(Fv("garantie_pharmacien_mois") ?? GarantieProposee)))</span>
+                    </div>
+                    <div class="champ">
+                        <label for="fournisseur">Fournisseur</label>
+                        <select id="fournisseur" name="fournisseur">
+                            <option value="" selected="@(V("fournisseur", FournisseurPropose) is null or "")">Aucun</option>
+                            @foreach (var f in Fournisseurs.Lignes)
+                            {
+                                var idf = Id(Fournisseurs.Valeur(f, "id"));
+                                <option value="@idf" selected="@(V("fournisseur", FournisseurPropose) == idf)">@Fournisseurs.Valeur(f, "raison_sociale")</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="garantie-fournisseur" class="requis">Garantie du fournisseur (mois)</label>
+                        <input id="garantie-fournisseur" name="garantie_fournisseur" inputmode="numeric" maxlength="3" required value="@V("garantie_fournisseur", Id(Fv("garantie_fournisseur_mois") ?? GarantieProposee))" />
+                        <span class="detail fin-garantie" data-fin-garantie data-pose="pose-le" data-mois="garantie-fournisseur">@FinSaisie(V("pose_le", MaterielLibelles.JourChamp(Fv("pose_le")) ?? Champ(Aujourdhui)), V("garantie_fournisseur", Id(Fv("garantie_fournisseur_mois") ?? GarantieProposee)))</span>
+                    </div>
+                    <ChampCode Action="editeur" Id="code-parc" Formulaire="@FParc" Retour="@(Modification ? AdresseFiche : AdresseCreation)" Saisie="@Saisie" />
+                    <div class="actions">
+                        <button type="submit" class="btn btn-principal">@(Modification ? "Enregistrer le matériel" : "Ajouter au parc")</button>
+                    </div>
+                </form>
+            }
+        </FenetreFiche>
+        }
+    </div>
+</div>
+
+@code {
+    private const int Taille = 20;
+    private const string FParc = "materiel-parc";
+    private const string FService = "materiel-parc-service";
+    private const string FEtat = "materiel-parc-etat";
+
+    /// <summary>Rubriques de la fiche d'un matériel (« fiche » par défaut).</summary>
+    private static readonly IReadOnlyList<(string Cle, string Libelle)> Rubriques = [("fiche", "Fiche"), ("service", "Mise en service"), ("etat", "État")];
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "parc")] private long? Parc { get; set; }
+    [SupplyParameterFromQuery(Name = "commande")] private long? Commande { get; set; }
+    [SupplyParameterFromQuery(Name = "article")] private long? Article { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "texte")] private string? FiltreTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "type")] private string? FiltreType { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? FiltreEtat { get; set; }
+    [SupplyParameterFromQuery(Name = "garantie")] private string? FiltreGarantie { get; set; }
+    [SupplyParameterFromQuery(Name = "officine_texte")] private string? FiltreOfficine { get; set; }
+    [SupplyParameterFromQuery(Name = "type_pose")] private string? FiltreTypePose { get; set; }
+    [SupplyParameterFromQuery(Name = "action")] private string? Action { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Fiche { get; set; } = TableEcran.Vide;
+    private TableEcran APoser { get; set; } = TableEcran.Vide;
+    private TableEcran Officines { get; set; } = TableEcran.Vide;
+    private TableEcran Modeles { get; set; } = TableEcran.Vide;
+    private TableEcran Fournisseurs { get; set; } = TableEcran.Vide;
+    private long Alerte { get; set; }
+
+    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.Today);
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private bool Creation => Action == "creer";
+    private string Rubrique => Rubriques.Any(r => r.Cle == Action) ? Action! : "fiche";
+    private bool Modification => !Creation && Fiche.Lignes.Count > 0 && Rubrique == "fiche" && F("etat") != "retire";
+    private bool FormulaireParc => Modification
+        || (Creation && (LigneAPoser is not null || (Officines.Lignes.Count > 0 && Modeles.Lignes.Count > 0)));
+    private string? Texte => FiltreListe.Recherche(FiltreTexte);
+    private string? OfficineTexte => FiltreListe.Recherche(FiltreOfficine);
+    private string? Type => MaterielLibelles.Parmi(MaterielLibelles.Types, FiltreType);
+    private string? TypePose => MaterielLibelles.Parmi(MaterielLibelles.Types, FiltreTypePose);
+    private string? Etat => MaterielLibelles.Parmi(MaterielLibelles.EtatsParc, FiltreEtat);
+    private string? Garantie => MaterielLibelles.Parmi(MaterielLibelles.FiltresGarantie, FiltreGarantie);
+    private string Filtres => string.Join("&", new[]
+    {
+        Texte is null ? null : "texte=" + Uri.EscapeDataString(Texte), Type is null ? null : "type=" + Type, Etat is null ? null : "etat=" + Etat,
+        Garantie is null ? null : "garantie=" + Garantie,
+    }.Where(x => x is not null));
+    private string Suite => Filtres.Length > 0 ? "&" + Filtres : "";
+
+    /// <summary>Adresses de retour (ChampCode) : la page telle qu'elle est affichée, sans texte saisi dans un formulaire.</summary>
+    private string AdresseFiche => $"/materiel/parc?parc={Parc}&page={PageCourante}{Suite}&action={Rubrique}";
+    private string AdresseCreation => $"/materiel/parc?action=creer&page={PageCourante}{Suite}"
+        + (Commande is null ? "" : $"&commande={Commande}") + (Article is null ? "" : $"&article={Article}")
+        + (OfficineTexte is null ? "" : "&officine_texte=" + Uri.EscapeDataString(OfficineTexte)) + (TypePose is null ? "" : "&type_pose=" + TypePose);
+
+    private object? Fv(string colonne) => Fiche.Lignes.Count == 0 ? null : Fiche.Valeur(Fiche.Lignes[0], colonne);
+    private string? F(string colonne) => Fv(colonne) as string;
+    private bool EssaiFait(string cle) => Fv("service_essais") is string[] e && e.Contains(cle);
+
+    /// <summary>Lignes de commandes livrées proposées : toutes, ou celles de la commande choisie.</summary>
+    private IEnumerable<object?[]> APoserProposees => APoser.Lignes.Where(a => Commande is null || APoser.Valeur(a, "commande_id") is long c && c == Commande);
+
+    /// <summary>Ligne de commande choisie (commande et article donnés par l'adresse).</summary>
+    private object?[]? LigneAPoser => Commande is { } c && Article is { } a
+        ? APoser.Lignes.FirstOrDefault(l => APoser.Valeur(l, "commande_id") is long x && x == c && APoser.Valeur(l, "article_id") is long y && y == a)
+        : null;
+
+    private object? GarantieProposee => LigneAPoser is { } l ? APoser.Valeur(l, "garantie_mois") : 12;
+    private string? FournisseurPropose => Modification ? Id(Fv("fournisseur_id")) : LigneAPoser is { } l ? Id(APoser.Valeur(l, "fournisseur_id")) : null;
+
+    /// <summary>Valeur d'un champ du formulaire du parc : la saisie refusée d'abord, sinon la valeur proposée.</summary>
+    private string? V(string nom, string? defaut) => Saisie.Formulaire == FParc ? Saisie.Texte(FParc, nom) : defaut;
+
+    private static string Duree(object? mois) => mois is int n && n > 0 ? $"{n} mois" : "Aucune";
+
+    /// <summary>Fin d'une garantie : date, « finie » ou « finit bientôt » (dans les 30 jours).</summary>
+    private static string FinGarantie(object? fin)
+    {
+        DateOnly? jour = fin switch { DateOnly j => j, DateTime j => DateOnly.FromDateTime(j), _ => null };
+        if (jour is not { } d) return "Aucune garantie";
+        var texte = MaterielLibelles.Jour(d);
+        return d < Aujourdhui ? texte + " · finie" : d <= Aujourdhui.AddDays(30) ? texte + " · finit bientôt" : texte;
+    }
+
+    /// <summary>
+    /// Fin de garantie montrée sous le nombre de mois pendant la saisie (2026-12-08) : date de pose + mois, même calcul que la base
+    /// (cloud_materiel_fin_garantie : fin du mois si le jour n'existe pas, ex. 31/01 + 1 mois = 28/02) ; ecrans.js la recalcule à chaque frappe.
+    /// </summary>
+    public static string FinSaisie(string? pose, string? mois) =>
+        DateOnly.TryParseExact(pose, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+        && int.TryParse(mois, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n is > 0 and <= 120
+            ? "Fin de garantie : " + MaterielLibelles.Jour(d.AddMonths(n))
+            : "Fin de garantie : aucune";
+
+    /// <summary>Fin d'une garantie dans la liste : la date seule (colonne étroite) ; « finie » et « bientôt » sont dans la fiche et les filtres.</summary>
+    private static string FinCourte(object? fin) => fin is DateOnly or DateTime ? MaterielLibelles.Jour(fin) : "aucune";
+
+    private static string Id(object? valeur) => Convert.ToString(valeur, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    private static string Champ(DateOnly jour) => jour.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Table = await Depot.MatParcAsync(jeton, Texte, Type, Etat, Garantie, PageCourante, Taille, ct);
+        Alerte = await Depot.MatParcAlerteAsync(jeton, ct);
+        if (Creation)
+        {
+            APoser = await Depot.MatParcAPoserAsync(jeton, ct);
+            if (LigneAPoser is null && OfficineTexte is not null && TypePose is not null)
+            {
+                Officines = await Depot.MatCommandeOfficinesAsync(jeton, OfficineTexte, ct);
+                Modeles = await Depot.MatRefModelesAsync(jeton, TypePose, ct);
+            }
+        }
+        else if (Parc is { } id)
+        {
+            Fiche = await Depot.MatParcFicheAsync(jeton, id, ct);
+        }
+        if (FormulaireParc) Fournisseurs = await Depot.MaterielFournisseursChoixAsync(jeton, ct);
+    }
+    /// <summary>Fenêtre de la fiche ouverte (design du central, 2026-12-08) : ajout, ligne choisie ou rubrique.</summary>
+    private bool FenetreOuverte => Creation || Parc is not null;
+    /// <summary>Adresse de la liste sans la fenêtre (page et filtres gardés).</summary>
+    private string AdresseListe => $"/materiel/parc?page={PageCourante}{Suite}";
+}

@@ -624,3 +624,56 @@
     if (liste && liste.form) liste.form.requestSubmit ? liste.form.requestSubmit() : liste.form.submit();
   });
 })();
+// Groupe de cases à cocher (2026-12-08, design du central : wilayas couvertes d'un fournisseur) : fieldset[data-cases-groupe] ; les boutons
+// [data-cocher="tout"|"rien"] (cachés sans script) cochent ou décochent toutes les cases, [data-cases-compte] dit combien sont cochées.
+(function () {
+  function compter(groupe) {
+    const compte = groupe.querySelector("[data-cases-compte]");
+    if (!compte) return;
+    const n = groupe.querySelectorAll("input[type=checkbox]:checked").length;
+    compte.textContent = n + (n > 1 ? " choisies" : " choisie");
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-cases-groupe]"), function (groupe) {
+    const outils = groupe.querySelector("[data-cases-outils]");
+    if (outils) outils.hidden = false;
+    compter(groupe);
+  });
+  document.addEventListener("click", function (e) {
+    const bouton = e.target.closest ? e.target.closest("[data-cocher]") : null;
+    const groupe = bouton ? bouton.closest("[data-cases-groupe]") : null;
+    if (!groupe) return;
+    const cocher = bouton.getAttribute("data-cocher") === "tout";
+    Array.prototype.forEach.call(groupe.querySelectorAll("input[type=checkbox]"), function (c) { c.checked = cocher; });
+    compter(groupe);
+  });
+  document.addEventListener("change", function (e) {
+    const groupe = e.target.closest ? e.target.closest("[data-cases-groupe]") : null;
+    if (groupe) compter(groupe);
+  });
+})();
+// Fin de garantie pendant la saisie (2026-12-08, Parc installé) : [data-fin-garantie] montre date de pose (data-pose = id du champ date)
+// + nombre de mois (data-mois = id du champ), même calcul que la base : fin du mois si le jour n'existe pas (31/01 + 1 mois = 28/02).
+(function () {
+  function deux(n) { return (n < 10 ? "0" : "") + n; }
+  function calculer(zone) {
+    const pose = document.getElementById(zone.getAttribute("data-pose"));
+    const mois = document.getElementById(zone.getAttribute("data-mois"));
+    if (!pose || !mois) return;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(pose.value);
+    const n = /^\d{1,3}$/.test(mois.value) ? parseInt(mois.value, 10) : 0;
+    if (!m || n < 1 || n > 120) { zone.textContent = "Fin de garantie : aucune"; return; }
+    const total = parseInt(m[2], 10) - 1 + n;
+    const an = parseInt(m[1], 10) + Math.floor(total / 12), moisFin = total % 12 + 1;
+    const dernier = new Date(Date.UTC(an, moisFin, 0)).getUTCDate();
+    const jour = Math.min(parseInt(m[3], 10), dernier);
+    zone.textContent = "Fin de garantie : " + deux(jour) + "/" + deux(moisFin) + "/" + an;
+  }
+  const zones = document.querySelectorAll("[data-fin-garantie]");
+  if (!zones.length) return;
+  Array.prototype.forEach.call(zones, calculer);
+  document.addEventListener("input", function (e) {
+    const id = e.target && e.target.id;
+    if (!id) return;
+    Array.prototype.forEach.call(zones, function (z) { if (z.getAttribute("data-pose") === id || z.getAttribute("data-mois") === id) calculer(z); });
+  });
+})();

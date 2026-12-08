@@ -89,7 +89,9 @@ public static class ControleAcces
         "/actions/materiel/formules/enregistrer", "/actions/materiel/formules/ligne",
         "/materiel/commandes", "/actions/materiel/commandes/creer", "/actions/materiel/commandes/entete", "/actions/materiel/commandes/ligne",
         "/actions/materiel/commandes/formule", "/actions/materiel/commandes/installation", "/actions/materiel/commandes/avancer",
-        "/actions/materiel/commandes/annuler", "/actions/materiel/commandes/piece"];
+        "/actions/materiel/commandes/annuler", "/actions/materiel/commandes/piece",
+        // Script central 105 : service matériel, lot 3 (parc installé et garanties)
+        "/materiel/parc", "/actions/materiel/parc/enregistrer", "/actions/materiel/parc/service", "/actions/materiel/parc/etat"];
 
     /// <summary>Écran d'une officine pour l'éditeur : /officines/{uuid}, …/code-affiche, …/nouveau-code, …/revoquer-certificat, …/revoquer-serveur.</summary>
     public static bool EcranOfficineEditeur(string chemin)

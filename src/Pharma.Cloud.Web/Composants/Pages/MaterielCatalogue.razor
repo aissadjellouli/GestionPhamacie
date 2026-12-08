@@ -17,7 +17,7 @@
             <a class="btn btn-principal" href="@($"materiel/catalogue?action=creer&page={PageCourante}{Suite}")" aria-current="@(Creation ? "page" : null)">Ajouter un article</a>
         </div>
     </div>
-    <Message Erreur="@Erreur" Ok="@Saisie.OkAffiche(Ok)" />
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
     <div class="comptes-contact" data-hauteur-restante>
         <div class="colonne-comptes">
             <form method="get" action="materiel/catalogue" class="filtres-liste" role="search">
@@ -96,11 +96,14 @@
             }
             <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("materiel/catalogue" + (Filtres.Length > 0 ? "?" + Filtres : ""))" />
         </div>
-        <section class="panneau colonne-compte" aria-labelledby="t-fiche">
+        @* Design du central (2026-12-08, « go fenêtres A ») : fiche et formulaires dans une fenêtre flottante, le tableau prend toute la largeur *@
+        @if (FenetreOuverte)
+        {
+        <FenetreFiche Titre="t-fiche" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
             @if (!Creation && Choisi is null)
             {
                 <h2 id="t-fiche">Fiche de l'article</h2>
-                <p class="detail">Choisissez un article dans le tableau, ou « Ajouter un article ».</p>
+                <p class="detail">Article introuvable dans cette page du tableau.</p>
             }
             else if (Fournisseurs.Lignes.Count == 0)
             {
@@ -235,7 +238,8 @@
                     </div>
                 </form>
             }
-        </section>
+        </FenetreFiche>
+        }
     </div>
 </div>
 
@@ -328,4 +332,8 @@
             Marques = await Depot.MatRefMarquesAsync(jeton, ct);
         }
     }
+    /// <summary>Fenêtre de la fiche ouverte (design du central, 2026-12-08) : ajout, ligne choisie ou rubrique.</summary>
+    private bool FenetreOuverte => Creation || Article is not null;
+    /// <summary>Adresse de la liste sans la fenêtre (page et filtres gardés).</summary>
+    private string AdresseListe => $"/materiel/catalogue?page={PageCourante}{Suite}";
 }

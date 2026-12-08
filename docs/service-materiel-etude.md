@@ -99,6 +99,8 @@ Chaque lot est livrable seul et demande un « go ». Les lots 1 à 4 sont au ser
 
 ### Lot 3 — Parc installé et garantie (central)
 
+**Fait le 2026-12-08** (script central 105, écran `/materiel/parc` ; détail dans [ecrans-central.md](ecrans-central.md) et [regles-metier.md](regles-metier.md)). Choix retenus : emplacement saisi en texte libre (pas de liste des postes au central), garant dû au pharmacien = le fournisseur par défaut, garanties comptées depuis la date de pose.
+
 - Parc par officine et par poste : matériel, numéro de série, date de pose, fin de garantie calculée, garant.
 - Deux garanties prévues dès la conception : celle due au pharmacien et celle reçue du fournisseur (prépare le mode C sans refonte).
 - Fiche de mise en service : essais faits, technicien, accord du pharmacien.

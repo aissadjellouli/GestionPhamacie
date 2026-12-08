@@ -143,7 +143,7 @@ public class ComptesDistantsConsoleTests
                      "069_reseau_journal_consultations_tests.sql", "074_reseau_votes_objet_demandeur_tests.sql", "075_reseau_adresse_regle_unique_tests.sql",
                      "076_reseau_appartenance_seule_tests.sql", "077_reseau_sans_reciprocite_retiree_tests.sql", "078_charte_v2_sans_reciprocite_tests.sql",
                      "079_charte_v2_articles_5_et_9_tests.sql", "080_vitrine_publique_tests.sql", "081_referentiel_commune_1384_espace_tests.sql", "083_vitrine_ecrans_exclusions_cles_tests.sql", "084_vitrine_diffusion_tests.sql", "085_vitrine_mentions_tests.sql", "086_derniers_numeros_jamais_purges_tests.sql", "087_ref_wilaya_nom_arabe_tests.sql", "088_vitrine_alerte_cle_secours_tests.sql", "089_filtres_listes_ecrans_tests.sql", "090_ecrans_wilayas_nom_tests.sql",
-                     "102_materiel_fournisseurs_catalogue_tests.sql", "103_materiel_commandes_tests.sql", "104_materiel_marques_modeles_tests.sql" })
+                     "102_materiel_fournisseurs_catalogue_tests.sql", "103_materiel_commandes_tests.sql", "104_materiel_marques_modeles_tests.sql", "105_materiel_parc_garanties_tests.sql" })
             base_.Rejouer(Path.Combine(Depot.Racine(), "database", "migration", "cloud", "tests", t));
     }
 

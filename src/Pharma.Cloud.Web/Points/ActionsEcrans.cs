@@ -395,6 +395,31 @@ public static class Messages
         ["matcmdpiece_etat"] = "État invalide : « dû » ou « reçu » pour un reversement, rien pour une facture.",
         ["matcmdpiece_absent"] = "Pièce introuvable : rien n'est changé.",
         ["matcmdpiece_existe"] = "Une pièce de ce type porte déjà ce numéro dans cette commande.",
+        ["matparc_refuse"] = "Refusé : action réservée à l'éditeur.",
+        ["matparc_inconnu"] = "Matériel introuvable : rien n'est changé.",
+        ["matparc_officine"] = "Choisissez une officine en service.",
+        ["matparc_modele"] = "Choisissez un modèle du référentiel des marques et modèles.",
+        ["matparc_serie"] = "Numéro de série invalide : de 1 à 60 caractères, sans balise (< >).",
+        ["matparc_doublon"] = "Ce numéro de série est déjà au parc pour ce modèle.",
+        ["matparc_emplacement"] = "Emplacement invalide : 60 caractères au plus, sans balise (< >).",
+        ["matparc_date"] = "Date de pose invalide : ni dans le futur, ni de plus de vingt ans.",
+        ["matparc_garant"] = "Choisissez qui doit la garantie au pharmacien.",
+        ["matparc_garantie"] = "Durée de garantie invalide : de 0 à 120 mois.",
+        ["matparc_fournisseur"] = "Choisissez le fournisseur : il est obligatoire quand il doit la garantie au pharmacien.",
+        ["matparc_article"] = "L'article du catalogue doit être du même modèle.",
+        ["matparc_commande"] = "Commande refusée : elle doit être livrée, de la même officine, et ne change plus une fois le matériel posé.",
+        ["matparcservice_refuse"] = "Refusé : action réservée à l'éditeur.",
+        ["matparcservice_inconnu"] = "Matériel introuvable : rien n'est changé.",
+        ["matparcservice_retire"] = "Matériel retiré : sa mise en service ne se modifie plus.",
+        ["matparcservice_date"] = "Date de mise en service invalide : ni dans le futur, ni avant la pose.",
+        ["matparcservice_technicien"] = "Technicien invalide : de 2 à 80 caractères, sans balise (< >).",
+        ["matparcservice_essais"] = "Choisissez les essais dans la liste.",
+        ["matparcservice_note"] = "Note invalide : 300 caractères au plus, sans balise (< >).",
+        ["matparcetat_refuse"] = "Refusé : action réservée à l'éditeur.",
+        ["matparcetat_inconnu"] = "Matériel introuvable : rien n'est changé.",
+        ["matparcetat_etat"] = "Choisissez un nouvel état, différent de l'état actuel.",
+        ["matparcetat_fige"] = "Matériel retiré : le retrait est définitif.",
+        ["matparcetat_date"] = "Date de retrait invalide : obligatoire, ni dans le futur, ni avant la pose.",
         ["patientsignal_refuse"] = "Refusé : décision réservée à l'éditeur.",
         ["patientsignal_format"] = "Choisissez « confirmer » ou « infirmer » et motivez la décision (3 à 500 caractères sur une ligne, sans balise < >).",
         ["patientsignal_inconnu"] = "Signalement introuvable.",
@@ -514,6 +539,10 @@ public static class Messages
         ["matcmdetape_franchie"] = "Étape enregistrée.",
         ["matcmdannul_annulee"] = "Commande annulée.",
         ["matcmdpiece_enregistree"] = "Pièce enregistrée.",
+        ["matparc_cree"] = "Matériel ajouté au parc : remplissez sa mise en service.",
+        ["matparc_modifie"] = "Matériel enregistré.",
+        ["matparcservice_enregistree"] = "Mise en service enregistrée.",
+        ["matparcetat_change"] = "État enregistré.",
         ["patient_signalement_confirme"] = "Signalement confirmé : compte du patient bloqué pour la durée réglée, recours possible.",
         ["patient_signalement_infirme"] = "Signalement infirmé : compte rétabli, signalement compté contre l'officine.",
         ["patient_recours_accepte"] = "Recours accepté : sanction levée, le patient est informé avec votre réponse.",
@@ -1019,6 +1048,7 @@ public static class ActionsEcrans
         // Script central 102 : service matériel, lot 1 (fournisseurs, catalogue, formules), écrans de l'éditeur
         ActionsMateriel.Mapper(g);
         ActionsMaterielCommandes.Mapper(g);
+        ActionsMaterielParc.Mapper(g);
         // Scripts centraux 063 et 064 : pharmacies de garde (responsable de zone ou éditeur ; confirmation par le titulaire de l'officine)
         ActionsGardes.Mapper(g);
         // Script central 038 : remise à zéro du mot de passe d'un autre compte, éditeur seulement

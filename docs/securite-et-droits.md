@@ -261,6 +261,12 @@ Plan : `docs/taches/2026-11-24-postes-autorises/plan.md` ; contrat : `contrat-ap
   Utilisateurs authentifiés, Invités, Anonyme, Utilisateurs du domaine) est refusé ; SYSTEM et Administrateurs ne se retirent jamais. `passer-api-compte-service.ps1` l'appelle avant
   le changement de compte et le retire avec `-Annuler`. **Non essayé sur une vraie clé de machine ni sur TPM.**
 
+## Parc installé et garanties au central (2026-12-08, script central 105)
+
+- Table `materiel_parc` : sécurité par ligne activée, **aucun droit direct** ; le rôle des écrans n'appelle que les sept fonctions `cloud_ecran_matparc_*` (session de l'éditeur exigée, jamais PUBLIC). La fonction de calcul des fins de garantie n'est accordée à personne.
+- **Code de confirmation réservé à l'action pour toute écriture** (ajout ou modification d'un matériel, mise en service, état) ; contrôles de forme faits avant le code (une saisie mal formée ne consomme pas le code).
+- Journaux : consultation d'une fiche, chaque décision et chaque refus (compte, date, identifiant du matériel, officine) ; **jamais le numéro de série**, l'emplacement ni le nom du technicien.
+
 ## Référentiel des marques et modèles du matériel (2026-12-08, script central 104)
 
 - Tables `materiel_marque`, `materiel_modele` : sécurité par ligne activée, **aucun droit direct** ; lues par `cloud_ecran_matref_marques` et `cloud_ecran_matref_modeles` (session `editeur`, `SECURITY DEFINER`, `search_path` fixé) ; écrites seulement par l'enregistrement d'un article (code de confirmation) ou par le déclencheur de la table des articles (fonction interne accordée à personne).

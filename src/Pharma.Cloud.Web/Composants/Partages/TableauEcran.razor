@@ -41,6 +41,11 @@ else
                             {
                                 <td class="@Classe(c, v)"><a class="lien" href="@lien">@Rubriques.Afficher(c, v)</a></td>
                             }
+                            else if (c == "email_masque" && Rubriques.Afficher(c, v) is var email && email.IndexOf('@') is > 0 and var arobase)
+                            {
+                                @* Design du central (2026-12-08) : une adresse trop longue passe à la ligne avant « @ », jamais au milieu d'un mot *@
+                                <td class="@Classe(c, v)">@email[..arobase]<wbr />@email[arobase..]</td>
+                            }
                             else
                             {
                                 <td class="@Classe(c, v)">@Rubriques.Afficher(c, v)</td>

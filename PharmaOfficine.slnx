@@ -635,6 +635,7 @@
     <File Path="database/migration/cloud/102_materiel_fournisseurs_catalogue.sql" />
     <File Path="database/migration/cloud/103_materiel_commandes.sql" />
     <File Path="database/migration/cloud/104_materiel_marques_modeles.sql" />
+    <File Path="database/migration/cloud/105_materiel_parc_garanties.sql" />
     <File Path="database/migration/cloud/README.md" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
@@ -698,6 +699,7 @@
     <File Path="database/migration/cloud/retour/102_materiel_fournisseurs_catalogue_retour.sql" />
     <File Path="database/migration/cloud/retour/103_materiel_commandes_retour.sql" />
     <File Path="database/migration/cloud/retour/104_materiel_marques_modeles_retour.sql" />
+    <File Path="database/migration/cloud/retour/105_materiel_parc_garanties_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -803,6 +805,7 @@
     <File Path="database/migration/cloud/tests/102_materiel_fournisseurs_catalogue_tests.sql" />
     <File Path="database/migration/cloud/tests/103_materiel_commandes_tests.sql" />
     <File Path="database/migration/cloud/tests/104_materiel_marques_modeles_tests.sql" />
+    <File Path="database/migration/cloud/tests/105_materiel_parc_garanties_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />
