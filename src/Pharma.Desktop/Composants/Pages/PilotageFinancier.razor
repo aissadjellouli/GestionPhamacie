@@ -112,12 +112,15 @@
                         <h2 id="pf-jours">Chiffre d’affaires par jour <span class="detail" style="font-weight: 400">· CA et marge : mêmes calculs que les rapports, comparés à la même durée de la période précédente</span></h2>
                         <div class="histogramme histogramme-synthese" role="img" aria-label="@($"Chiffre d’affaires par jour, maximum {Libelles.Dinars(max)}")">
                             <div class="histogramme-echelle" aria-hidden="true"><span>@Libelles.Dinars(max)</span><span>0</span></div>
+                            @{ var etiquettesJ = EtiquettesHistogramme.Jours(t.ParJour.Select(x => x.Date).ToList()); var rangJ = 0; }
                             <div class="histogramme-barres" style="--colonnes: @t.ParJour.Count">
                                 @foreach (var j in t.ParJour)
                                 {
+                                    var etiquette = etiquettesJ[rangJ++];
                                     <div class="histogramme-colonne" title="@($"{j.Date:dd/MM/yyyy} : {Libelles.Dinars(j.ChiffreAffaires)}, {j.NombreVentes} vente(s)")">
                                         <div class="histogramme-zone"><div class="histogramme-barre" style="height: @Pourcent(j.ChiffreAffaires, max)"></div></div>
-                                        <span class="histogramme-jour">@j.Date.Day</span>
+                                        @* Longue période : nom du mois sous son premier jour seulement (les numéros se chevauchaient, 2026-12-09) *@
+                                        <span class="histogramme-jour @(t.ParJour.Count > EtiquettesHistogramme.JoursMaxNumerotes ? "histogramme-mois" : null)">@etiquette</span>
                                     </div>
                                 }
                             </div>

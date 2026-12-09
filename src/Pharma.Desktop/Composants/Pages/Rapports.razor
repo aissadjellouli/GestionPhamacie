@@ -203,14 +203,18 @@
                     {
                         <div class="histogramme" role="img" aria-label="@($"Chiffre d’affaires par {(r.ParSemaine ? "semaine" : "jour")}, maximum {Libelles.Dinars(max)}. Le détail est disponible en tableau.")">
                             <div class="histogramme-echelle" aria-hidden="true"><span>@Libelles.Dinars(max)</span><span>0</span></div>
+                            @{ var etiquettes = r.ParSemaine ? EtiquettesHistogramme.Semaines(r.ParJour.Select(x => x.Date).ToList()) : null; var rangJ = 0; }
                             <div class="histogramme-barres" style="--colonnes: @r.ParJour.Count">
                                 @foreach (var j in r.ParJour)
                                 {
+                                    var etiquette = etiquettes is null ? Jour(j.Date, false) : etiquettes[rangJ];
+                                    rangJ++;
                                     <div class="histogramme-colonne" title="@($"{Jour(j.Date, true)} : {Libelles.Dinars(j.ChiffreAffaires)}, {j.NombreVentes} vente(s)")">
                                         <div class="histogramme-zone">
                                             <div class="histogramme-barre" style="height: @Pourcent(j.ChiffreAffaires, max)"></div>
                                         </div>
-                                        <span class="histogramme-jour">@Jour(j.Date, false)</span>
+                                        @* Sur l'année, nom du mois sous sa première semaine seulement, débordant à droite (les dates se chevauchaient, 2026-12-09) *@
+                                        <span class="histogramme-jour @(etiquettes is { Count: > EtiquettesHistogramme.SemainesMaxDatees } ? "histogramme-mois" : null)">@etiquette</span>
                                     </div>
                                 }
                             </div>
