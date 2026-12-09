@@ -604,6 +604,7 @@ La liste des prochaines étapes est dans [feuille-de-route.md](feuille-de-route.
 | Poste : dernière diffusion reçue **gardée en base** (script 209), relue toutes les 30 minutes et à chaque lecture de l'état | Faite |
 | **Ticket de caisse** : QR en bas (rouleaux 57, 58, 80 mm) si option + interrupteur ouvert + officine publiée ; texte fr et ar ; version PDF avec texte français | Faite |
 | Poste, Administration › Tracodex Qarib › **Affiche** : affiche A4 personnalisée sans saisie, bouton désactivé avec la raison sans adresse officielle | Faite |
+| **QR pour installer Qarib** (affiche et ticket, décision du 2026-12-09) : fiche de l'officine ouverte avec le bandeau « Installez Tracodex Qarib » (bouton Installer sur Android, consigne « Partager › Sur l'écran d'accueil » sur iPhone, « Plus tard »), officine scannée en « Ma pharmacie » à l'accueil, première ouverture de l'application installée sur sa fiche ; « Scannez pour installer Tracodex Qarib (gratuit) » en français et en arabe à côté du code de l'affiche | Faite (essai sur un vrai téléphone et relecture de l'arabe à faire) |
 | Qarib prend le **logo Tracodex** (icônes, favicon, en-tête ; cache de l'application `qarib-v3`) | Fait |
 | Lecture du QR avec des téléphones réels, relecture de l'arabe par un arabophone, impression sur une vraie imprimante de tickets | **En attente (À VÉRIFIER)** |
 

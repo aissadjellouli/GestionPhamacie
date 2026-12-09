@@ -255,7 +255,7 @@ public class ApplicationWebTests
         Assert.DoesNotContain("M256 92C190 92", File.ReadAllText(Path.Combine(icones, "icone.svg")));
         // L'en-tête de l'application montre ce logo ; le cache de l'application change de version (les anciennes icônes sont remplacées)
         Assert.Contains("src=\"/icones/icone.svg\"", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "index.html")));
-        Assert.Contains("const VERSION = 'qarib-v10';", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "sw.js")));
+        Assert.Contains("const VERSION = 'qarib-v11';", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "sw.js")));
     }
 
     [Fact]
@@ -265,6 +265,31 @@ public class ApplicationWebTests
         var js = File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "js", "app.js"));
         Assert.Contains("`#/officine/${", js);
         Assert.Contains(@"/^\/officine\/[a-z2-7]{12}$/.test(chemin)", js);   // identifiant public de 12 caractères a-z, 2-7
+    }
+
+    [Fact]
+    public async Task Le_QR_ouvre_la_fiche_avec_l_invitation_a_installer_Qarib_dans_les_trois_langues()
+    {
+        // Décision du titulaire du 2026-12-09 : le QR de l'affiche et du ticket sert à faire installer Qarib
+        var racine = ApplicationWeb.Racine();
+        var js = File.ReadAllText(Path.Combine(racine, "js", "app.js"));
+        Assert.Contains("await vueFiche(chemin.slice('/officine/'.length), params);", js);
+        Assert.Contains("const parQr = params.get('via') === 'qr';", js);
+        Assert.Contains("if (parQr) ecrire(CLES.officine, id);", js);                          // « Ma pharmacie »
+        Assert.Contains("parQr ? bandeauInstallation() : null,", js);
+        Assert.Contains("if (estInstallee() || lire(CLES.plusTard)) return null;", js);        // déjà installée ou « Plus tard » : rien
+        Assert.Contains("t(estApple() ? 'installer.apple' : 'installer.navigateur')", js);    // iPhone : consigne « Partager »
+        Assert.Contains("surInvitation?.();", js);                                              // invitation du navigateur arrivée après l'affichage
+        Assert.Contains("history.replaceState(null, '', `#/officine/${maPharmacie}`);", js);   // première ouverture de l'application installée
+        Assert.Contains("'data-champ': 'ma_pharmacie'", js);
+        foreach (var l in new[] { "fr", "ar", "en" })
+        {
+            var d = JsonSerializer.Deserialize<Dictionary<string, string>>(await File.ReadAllTextAsync(Path.Combine(racine, "i18n", l + ".json")))!;
+            foreach (var cle in new[] { "installer.titre", "installer.texte", "installer.bouton", "installer.apple", "installer.navigateur", "installer.plus_tard",
+                         "accueil.ma_pharmacie", "accueil.ma_pharmacie_aide" })
+                Assert.False(string.IsNullOrWhiteSpace(d.GetValueOrDefault(cle)), $"{l} : {cle}");
+        }
+        Assert.Contains(".bandeau-installer {", File.ReadAllText(Path.Combine(racine, "css", "qarib.css")));
     }
 
     [Fact]

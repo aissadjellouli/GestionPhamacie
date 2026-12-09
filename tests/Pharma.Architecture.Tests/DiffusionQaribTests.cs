@@ -242,6 +242,11 @@ public partial class DiffusionQaribTests
         Assert.Contains("disabled=\"@(affiche is not { Disponible: true })\"", affiche);   // bouton désactivé sans adresse officielle
         Assert.Contains("Imprimer l’affiche", affiche);
         Assert.DoesNotContain("<input", affiche);   // aucune saisie
+        // Le QR sert à faire installer Qarib (décision du 2026-12-09) : consigne en français et en arabe au-dessus du code, adresse marquée « via=qr »
+        Assert.Contains("Scannez pour installer Tracodex Qarib (gratuit)", affiche);
+        Assert.Contains("امسحوا الرمز لتثبيت تراكودكس قريب (مجاناً)", affiche);
+        Assert.Equal("https://qarib.dz/#/officine/abcdefghij23?via=qr", Pharma.Shared.Qr.AdresseQarib.Url("https://qarib.dz", "abcdefghij23"));
+        Assert.Equal(Pharma.Domain.Vitrine.AdresseQarib.MarqueQr, Pharma.Shared.Qr.AdresseQarib.MarqueQr);
         Assert.DoesNotContain("<textarea", affiche);
     }
 }

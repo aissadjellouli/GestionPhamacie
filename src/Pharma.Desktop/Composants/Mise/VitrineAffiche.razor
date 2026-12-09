@@ -67,7 +67,15 @@ else
                         </ul>
                     </div>
                     <div class="affiche-bloc">
-                        <div class="affiche-qr" role="img" aria-label="@(affiche.Publiee ? "Code QR vers la fiche de l’officine sur Tracodex Qarib" : "Code QR vers Tracodex Qarib")">@((MarkupString)qr)</div>
+                        @* Le QR sert à faire installer Qarib (décision du titulaire du 2026-12-09) : il ouvre la fiche de l'officine avec l'invitation à installer *@
+                        @* Consigne à côté du code, pas au-dessus : la feuille la plus chargée (7 jours à 2 plages) n'a aucune hauteur libre *@
+                        <div class="affiche-qr-ligne">
+                            <div class="affiche-scanner-textes">
+                                <p class="affiche-scanner" lang="fr" data-champ="scanner_installer">Scannez pour installer Tracodex Qarib (gratuit)</p>
+                                <p class="affiche-scanner" dir="rtl" lang="ar">امسحوا الرمز لتثبيت تراكودكس قريب (مجاناً)</p>
+                            </div>
+                            <div class="affiche-qr" role="img" aria-label="@(affiche.Publiee ? "Code QR vers la fiche de l’officine sur Tracodex Qarib" : "Code QR vers Tracodex Qarib")">@((MarkupString)qr)</div>
+                        </div>
                         <p class="affiche-adresse">@(affiche.AdresseOfficielle)</p>
                     </div>
                 </div>

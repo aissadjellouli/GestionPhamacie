@@ -109,6 +109,14 @@ legend { padding: 0 6px; font-weight: 600; font-size: 15px; }
 .carte-garde strong { font-size: 16px; display: block; }
 .carte-garde span { font-size: 13px; }
 .carte-garde .fleche { font-size: 22px; flex: none; }
+/* « Ma pharmacie » (pharmacie du QR scanné) et invitation à installer Qarib (décision du 2026-12-09) : couleurs de la marque */
+.carte-garde.carte-ma-pharmacie { background: var(--accent-clair); border-color: var(--accent-trait); color: var(--accent-texte); }
+.carte-garde.carte-ma-pharmacie:hover { color: var(--accent-texte); }
+.bandeau-installer { background: var(--accent-clair); border-color: var(--accent-trait); }
+.bandeau-installer h2 { margin: 0; font-size: 17px; color: var(--accent-texte); }
+.bandeau-installer p { margin: 0; }
+.actions-installer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.actions-installer > p { flex: 1 1 220px; }
 [dir="rtl"] .fleche { transform: scaleX(-1); }
 .liste-communes { list-style: none; margin: 0; padding: 0; border: 1px solid var(--bordure); border-radius: 8px; max-height: 38vh; overflow-y: auto; background: var(--surface); }
 .liste-communes li + li { border-top: 1px solid var(--bordure-2); }

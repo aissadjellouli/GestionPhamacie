@@ -107,7 +107,7 @@ public class DiffusionVitrineTests
     {
         var qr = RegleDiffusionVitrine.QrTicket(Diff(option, ouvert, publiee));
         Assert.Equal(attendu, qr is not null);
-        if (qr is not null) Assert.Equal($"{Adresse}/#/officine/{Id}", qr.Adresse);   // fiche de l'officine sur Qarib (route de l'application patient)
+        if (qr is not null) Assert.Equal($"{Adresse}/#/officine/{Id}?via=qr", qr.Adresse);   // fiche de l'officine sur Qarib (route de l'application patient)
     }
 
     [Fact]
@@ -144,8 +144,8 @@ public class DiffusionVitrineTests
     [Fact]
     public void Le_QR_de_l_affiche_mene_toujours_a_la_fiche_de_l_officine()
     {
-        Assert.Equal($"{Adresse}/#/officine/{Id}", RegleDiffusionVitrine.AdresseAffiche(Diff()));
-        Assert.Equal($"{Adresse}/#/officine/{Id}", RegleDiffusionVitrine.AdresseAffiche(Diff(qr: false, ouvert: false)));   // l'option des tickets ne change rien à l'affiche
+        Assert.Equal($"{Adresse}/#/officine/{Id}?via=qr", RegleDiffusionVitrine.AdresseAffiche(Diff()));
+        Assert.Equal($"{Adresse}/#/officine/{Id}?via=qr", RegleDiffusionVitrine.AdresseAffiche(Diff(qr: false, ouvert: false)));   // l'option des tickets ne change rien à l'affiche
         Assert.Null(RegleDiffusionVitrine.AdresseAffiche(Diff(publiee: false, id: null)));   // non publiée : jamais l'accueil de Qarib
         Assert.Null(RegleDiffusionVitrine.AdresseAffiche(Diff(adresse: null)));
         Assert.Null(RegleDiffusionVitrine.AdresseAffiche(null));
@@ -174,7 +174,7 @@ public class DiffusionVitrineTests
         var garde = new Garde { Valeur = Diff() };
         var obtenir = new ObtenirTicket(new TicketsEnMemoire(Vente()), new PharmacieFactice(), null, null, garde);
         var t = await obtenir.ExecuterAsync(1);
-        Assert.Equal(new QrTicketVitrine($"{Adresse}/#/officine/{Id}", "Texte fr", "نص عربي"), t.Qr);
+        Assert.Equal(new QrTicketVitrine($"{Adresse}/#/officine/{Id}?via=qr", "Texte fr", "نص عربي"), t.Qr);
         garde.Valeur = Diff(qr: false);
         Assert.Null((await obtenir.ExecuterAsync(1)).Qr);
         garde.Valeur = Diff(publiee: false, id: null);
@@ -247,7 +247,7 @@ public class DiffusionVitrineTests
             new DroitsFactices(Permissions.VitrineRegler), new Horloge());
         var a = await c.ExecuterAsync(7);
         Assert.Null(a.Raison);
-        Assert.Equal($"{Adresse}/#/officine/{Id}", a.AdresseQr);
+        Assert.Equal($"{Adresse}/#/officine/{Id}?via=qr", a.AdresseQr);
         Assert.Equal(("Pharmacie Aube", "12 rue de la Paix, Alger", "0210000001"), (a.Fiche.Nom, a.Fiche.Adresse, a.Fiche.Telephone1));
         Assert.Single(a.Horaires);
         Assert.True(a.Publiee);

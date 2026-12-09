@@ -1859,6 +1859,9 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
 .affiche-semaine .affiche-jour { font-weight: 600; text-align: start; }
 .affiche-semaine .affiche-jour:last-child { text-align: end; }
 .affiche-semaine .affiche-heures { text-align: center; }
+.affiche-qr-ligne { display: flex; align-items: center; gap: calc(var(--u) * 4); }
+.affiche-scanner-textes { width: calc(var(--u) * 40); display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
+.affiche-contenu .affiche-scanner { font-size: calc(var(--u) * 3.6); font-weight: 700; color: #0F766E; line-height: 1.25; text-align: start; }
 .affiche-contenu .affiche-qr { width: calc(var(--u) * 31); height: calc(var(--u) * 31); }
 .affiche-contenu .affiche-qr svg { width: 100%; height: 100%; display: block; }
 .affiche-contenu .affiche-adresse { font-size: calc(var(--u) * 3); font-weight: 600; direction: ltr; unicode-bidi: isolate; }

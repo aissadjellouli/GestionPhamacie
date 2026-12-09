@@ -8,7 +8,11 @@ import { get, ErreurApi } from './api.js';
 import { PATIENT } from './config.js';   // interrupteur « Ordonnance et réservation » : coupé = vitrine du lot P0 inchangée
 
 const principal = document.getElementById('principal');
-const CLES = { langue: 'qarib.langue', theme: 'qarib.theme', commune: 'qarib.commune' };
+// officine : pharmacie de l'affiche ou du ticket scanné (« Ma pharmacie ») ; plusTard : invitation à installer refusée ; ouverture : première
+// ouverture de l'application installée faite sur cette pharmacie
+const CLES = { langue: 'qarib.langue', theme: 'qarib.theme', commune: 'qarib.commune', officine: 'qarib.officine', plusTard: 'qarib.installer_plus_tard',
+  ouverture: 'qarib.ouverture_officine' };
+const ID_PUBLIC = /^[a-z2-7]{12}$/;
 const STATUTS = ['ouverte', 'fermee', 'de_garde', 'fermee_exceptionnellement', 'inconnu'];
 const QUAND = ['maintenant', 'aujourdhui', 'demain'];
 const HEURES_GARDES_VALIDES = 6;       // même valeur que Vitrine:Fraicheur:GardesHeures par défaut (À VÉRIFIER : l'API ne la donne pas)
@@ -171,9 +175,14 @@ function blocLieu(cible) {
 async function vueAccueil() {
   const derniere = lire(CLES.commune);
   const lienGardes = derniere && /^\d{1,9}$/.test(derniere) ? `#/gardes?autour=${derniere}&quand=maintenant` : '#/gardes';
+  const maPharmacie = lire(CLES.officine);
   const noeuds = [
     h('h1', null, t('accueil.titre')),
     h('p', { class: 'sous-titre' }, t('accroche')),
+    // Pharmacie de l'affiche ou du ticket scanné (QR) : accès direct à sa fiche
+    maPharmacie && ID_PUBLIC.test(maPharmacie) ? h('a', { class: 'carte-garde carte-ma-pharmacie', href: `#/officine/${maPharmacie}`, 'data-champ': 'ma_pharmacie' },
+      h('div', null, h('strong', null, t('accueil.ma_pharmacie')), h('span', null, t('accueil.ma_pharmacie_aide'))),
+      h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›')) : null,
     h('a', { class: 'carte-garde', href: lienGardes },
       h('div', null, h('strong', null, t('accueil.garde_titre')), h('span', null, t('accueil.garde_aide'))),
       h('span', { class: 'fleche', 'aria-hidden': 'true' }, '›')),
@@ -186,7 +195,7 @@ async function vueAccueil() {
       const r = await referentiel();
       const c = r.parId.get(Number(derniere));
       if (c && jeton === generation) {
-        principal.querySelector('.carte-garde')?.after(h('a', { class: 'btn', href: `#/liste?autour=${c.id}` }, t('accueil.derniere', { lieu: nomCommune(c) })));
+        principal.querySelector('.carte-garde:not(.carte-ma-pharmacie)')?.after(h('a', { class: 'btn', href: `#/liste?autour=${c.id}` }, t('accueil.derniere', { lieu: nomCommune(c) })));
       }
     } catch { /* la liste de communes affiche déjà l'erreur */ }
   }
@@ -266,8 +275,44 @@ function texteException(e) {
   return [quand, ' : ', h('bdi', null, quoi)];
 }
 
-async function vueFiche(id) {
+// ---------------------------------------------------------------- invitation à installer (QR de l'affiche et du ticket, décision du 2026-12-09)
+
+const estInstallee = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// iPhone et iPad (iPadOS se présente comme un Mac tactile) : pas d'invitation du navigateur, seulement « Partager › Sur l'écran d'accueil »
+const estApple = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let surInvitation = null;   // redessine le bandeau quand l'invitation du navigateur arrive après l'affichage
+
+/** Bandeau « Installez Tracodex Qarib » en haut de la fiche ouverte par un QR ; rien si l'application est installée ou si le patient a dit « Plus tard ». */
+function bandeauInstallation() {
+  if (estInstallee() || lire(CLES.plusTard)) return null;
+  const zone = h('section', { class: 'panneau bandeau-installer', 'aria-labelledby': 'titre-installer', 'data-champ': 'installer' });
+  const remplir = () => {
+    let action;
+    if (invitationInstall) {
+      action = h('button', { type: 'button', class: 'btn btn-principal', onclick: async () => {
+        const invitation = invitationInstall;
+        invitationInstall = null;   // une invitation ne sert qu'une fois
+        await invitation.prompt();
+        const choix = await invitation.userChoice.catch(() => null);
+        if (choix?.outcome === 'accepted') zone.remove(); else remplir();
+      } }, t('installer.bouton'));
+    } else action = h('p', null, t(estApple() ? 'installer.apple' : 'installer.navigateur'));
+    zone.replaceChildren(
+      h('h2', { id: 'titre-installer' }, t('installer.titre')),
+      h('p', null, t('installer.texte')),
+      h('div', { class: 'actions-installer' }, action,
+        h('button', { type: 'button', class: 'btn', onclick: () => { ecrire(CLES.plusTard, '1'); surInvitation = null; zone.remove(); } }, t('installer.plus_tard'))));
+  };
+  remplir();
+  surInvitation = () => { if (zone.isConnected) remplir(); };
+  return zone;
+}
+
+async function vueFiche(id, params = new URLSearchParams()) {
   const jeton = generation;
+  // Arrivée par le QR de l'affiche ou du ticket : cette pharmacie devient « Ma pharmacie » et l'invitation à installer s'affiche
+  const parQr = params.get('via') === 'qr';
+  if (parQr) ecrire(CLES.officine, id);
   monter('', h('h1', null, t('fiche.titre')), chargement());
   let reponse;
   try { reponse = await get('/officines/' + encodeURIComponent(id), { langue: langue() }); }
@@ -285,6 +330,7 @@ async function vueFiche(id) {
   } }, t('fiche.partager')) : null;
   monter(f.nom,
     h('h1', { dir: 'auto' }, f.nom),
+    parQr ? bandeauInstallation() : null,
     reponse.horsLigne ? bandeauHorsLigne(reponse.copieLe, f.majLe) : null,
     pastilleStatut(f.statut),
     h('div', { class: 'panneau' },
@@ -550,7 +596,7 @@ async function router() {
   window.scrollTo(0, 0);
   if (chemin === '/') await vueAccueil();
   else if (chemin === '/liste') await vueListe(params);
-  else if (/^\/officine\/[a-z2-7]{12}$/.test(chemin)) await vueFiche(chemin.slice('/officine/'.length));
+  else if (/^\/officine\/[a-z2-7]{12}$/.test(chemin)) await vueFiche(chemin.slice('/officine/'.length), params);
   else if (chemin === '/gardes') await vueGardes(params);
   else if (chemin === '/reglages') vueReglages();
   else if (chemin === '/apropos') vueApropos();
@@ -571,8 +617,8 @@ function habillerPage() {
   document.getElementById('onglets').setAttribute('aria-label', t('nav.principale'));
 }
 
-window.addEventListener('beforeinstallprompt', (evenement) => { evenement.preventDefault(); invitationInstall = evenement; });
-window.addEventListener('appinstalled', () => { invitationInstall = null; });
+window.addEventListener('beforeinstallprompt', (evenement) => { evenement.preventDefault(); invitationInstall = evenement; surInvitation?.(); });
+window.addEventListener('appinstalled', () => { invitationInstall = null; document.querySelector('.bandeau-installer')?.remove(); });
 window.addEventListener('hashchange', async () => { await router(); majPastille(); });
 window.addEventListener('online', () => { if (document.querySelector('.bandeau-hors-ligne, .bandeau-erreur')) router(); });
 
@@ -584,6 +630,13 @@ async function demarrer() {
   patientOuvert = await serviceOuvert();
   if (patientOuvert) ajouterOngletPatient();
   habillerPage();
+  // Première ouverture de l'application installée : elle s'ouvre sur la pharmacie de l'affiche (une seule fois ; ensuite « Ma pharmacie » à l'accueil).
+  // Sur iPhone, l'application installée a son propre stockage : la pharmacie n'y est pas connue, l'accueil s'ouvre.
+  const maPharmacie = lire(CLES.officine);
+  if (estInstallee() && !lire(CLES.ouverture) && maPharmacie && ID_PUBLIC.test(maPharmacie) && (location.hash === '' || location.hash === '#/')) {
+    ecrire(CLES.ouverture, '1');
+    history.replaceState(null, '', `#/officine/${maPharmacie}`);
+  }
   await router();
   majPastille();
   if (patientOuvert) {

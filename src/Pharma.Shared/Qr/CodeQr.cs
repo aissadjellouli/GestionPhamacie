@@ -70,9 +70,11 @@ public static class AdresseQarib
 
     public static bool IdPublicValide(string? id) => id is { Length: 12 } && id.All(c => c is >= 'a' and <= 'z' or >= '2' and <= '7');
 
+    public const string MarqueQr = "?via=qr";
+
     public static string Url(string adresseOfficielle, string? idPublic)
     {
         var racine = adresseOfficielle.TrimEnd('/');
-        return IdPublicValide(idPublic) ? $"{racine}/#/officine/{idPublic}" : racine + "/";
+        return IdPublicValide(idPublic) ? $"{racine}/#/officine/{idPublic}{MarqueQr}" : racine + "/";
     }
 }
