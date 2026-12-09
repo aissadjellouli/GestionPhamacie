@@ -82,6 +82,14 @@ public class CompteursBarreTests
     }
 
     [Fact]
+    public void Demandes_servies_par_le_confrere_pour_qui_vend_seulement()
+    {
+        var bruts = new CompteursBarre(0, 0, 0, 0, 0, false, DemandesConfrereExpirees: 1, DemandesConfrereServies: 3);
+        Assert.Equal(3, RegleCompteursBarre.Filtrer(bruts, [Permissions.CaisseVendre], false).DemandesConfrereServies);
+        Assert.Equal(0, RegleCompteursBarre.Filtrer(bruts, ["stock.consulter", Permissions.StockEchanger], false).DemandesConfrereServies);
+    }
+
+    [Fact]
     public async Task Vendeur_seulement_les_compteurs_du_comptoir()
     {
         var m = Creer(new DroitsFactices(Permissions.CaisseVendre));

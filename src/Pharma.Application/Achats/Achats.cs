@@ -9,8 +9,9 @@ namespace Pharma.Application.Achats;
 
 // ---- Modèles ----------------------------------------------------------------
 
+/// <summary>Confrere (script 223) : fiche fournisseur d'un confrère (achat d'un produit demandé), jamais proposée aux commandes.</summary>
 public sealed record Fournisseur(long Id, string RaisonSociale, string? Telephone, decimal Solde, int? DelaiRepriseJours, string? Email = null,
-    string? Adresse = null, string? Nif = null, string? Rc = null, bool Actif = true);
+    string? Adresse = null, string? Nif = null, string? Rc = null, bool Actif = true, bool Confrere = false);
 
 /// <summary>Fiche d'un grossiste, telle qu'on la crée ou la modifie (Id null : création).</summary>
 public sealed record FicheGrossiste(long? Id, string RaisonSociale, string? Telephone, string? Email, string? Adresse, string? Nif, string? Rc,
@@ -301,6 +302,8 @@ public sealed class AjouterACommande(IAchats achats, IPermissionService droits)
         if (await achats.FournisseurAsync(fournisseurId, ct) is not { } grossiste)
             throw new RegleMetierException("Grossiste introuvable.", "grossiste");
         if (!grossiste.Actif) throw new RegleMetierException($"{grossiste.RaisonSociale} est désactivé : réactivez-le dans l’onglet Grossistes.", "grossiste");
+        if (grossiste.Confrere)
+            throw new RegleMetierException($"{grossiste.RaisonSociale} est un confrère : on ne lui passe pas de commande (achat d’un produit demandé seulement).", "grossiste");
         var prix = prixHt ?? (await achats.DernierAchatAsync(produitId, fournisseurId, ct))?.PrixAchatHt
             ?? throw new RegleMetierException($"{nom} : aucun achat précédent, saisissez le prix d’achat.");
         RegleAchats.VerifierCommande([new LigneCommandeSaisie(produitId, nom, quantite, prix)]);
@@ -431,6 +434,14 @@ public sealed class Receptionner(IAchats achats, IPermissionService droits, IHor
     }
 
     /// <summary>
+    /// Achat d'un produit demandé à un confrère (script 223, décisions du titulaire du 2026-12-09 : réception directe ; prix proposé modifiable
+    /// avec le droit de modifier un prix) : entre sans comptage préalable, même en réception à l'aveugle. Les droits (échanger ou vendre à la
+    /// caisse, modifier le prix proposé) sont vérifiés par l'appelant, <see cref="Stock.GererDemandesConfrere"/>.
+    /// </summary>
+    public Task<ReceptionEnregistree> ExecuterAchatConfrereAsync(SaisieReception s, long utilisateurId, CancellationToken ct = default) =>
+        EntrerAsync(s, utilisateurId, ct, droitsVerifies: true);
+
+    /// <summary>
     /// Prix facturés (prix HT, remise, timbre) : saisis seulement par un ayant droit prix.modifier (un seul droit pour toute saisie de
     /// prix, titulaire compris, décision du 2026-11-15) ; la visibilité des prix d'achat reste liée à rapports.marges. Sans le droit, l'employé compte les boîtes (CompterLivraison) et la facture est saisie par un ayant droit ;
     /// le refus (DroitRefuseException) permet l'autorisation sur place par code comptoir. Exigé quel que soit le prix saisi (revue
@@ -449,9 +460,9 @@ public sealed class Receptionner(IAchats achats, IPermissionService droits, IHor
         EntrerAsync(s, utilisateurId, ct, comptageId, manquants);
 
     private async Task<ReceptionEnregistree> EntrerAsync(SaisieReception s, long utilisateurId, CancellationToken ct,
-        long? comptageId = null, IReadOnlyList<LigneManquante>? manquants = null)
+        long? comptageId = null, IReadOnlyList<LigneManquante>? manquants = null, bool droitsVerifies = false)
     {
-        await droits.ExigerAsync(utilisateurId, Permissions.AchatsReceptionner, "réceptionner une livraison", ct);
+        if (!droitsVerifies) await droits.ExigerAsync(utilisateurId, Permissions.AchatsReceptionner, "réceptionner une livraison", ct);
         if (await achats.FournisseurAsync(s.FournisseurId, ct) is not { } grossiste)
             throw new RegleMetierException("Grossiste introuvable.", "grossiste");
         if (!grossiste.Actif) throw new RegleMetierException($"{grossiste.RaisonSociale} est désactivé : réactivez-le dans l’onglet Grossistes.", "grossiste");

@@ -37,7 +37,10 @@ DO $$ BEGIN
                                 -- caractères, une ligne, sans balise) ; aucun patient, employé ni compte
                                 'cloud_ecran_vitrine_exclusions',
                                 -- Script 106 (service matériel, lot 4) : comptes techniciens actifs (id et nom), ÉDITEUR seulement, pour affecter une intervention
-                                'cloud_ecran_matinter_techniciens')
+                                'cloud_ecran_matinter_techniciens',
+                                -- Script 108 (service matériel, lot 5) : demandes des postes, ÉDITEUR seulement ; motif saisi par l'éditeur en classant une
+                                -- demande sans suite (3 à 300 caractères, une ligne, sans balise), vu aussi par l'officine ; aucun patient, employé ni compte
+                                'cloud_ecran_matdemande_liste')
           AND p.proargmodes IS NOT NULL AND p.proargmodes[a.n] IN ('o', 't')
           AND a.nom IN ('donnees', 'contenu', 'attendu', 'trouve', 'cle_ligne', 'empreinte_code', 'code', 'empreinte', 'motif_revocation',
                         'motif', 'cible', 'auteur', 'fins_chaine', 'titulaire_id', 'montant_ttc', 'telephone', 'email', 'nom',
@@ -79,6 +82,8 @@ DO $$ BEGIN
             AND p.proname NOT LIKE 'cloud\_ecran\_matparc\_%'
             -- Service matériel, interventions et compte technicien (script 106) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_matinter\_%' AND p.proname NOT LIKE 'cloud\_ecran\_techinter\_%'
+            -- Service matériel, demandes des postes (script 108) : comptées par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_matdemande\_%'
             AND p.proname <> 'cloud_ecran_technicien'
             -- Droit sur les prix d'achat (script 107) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_prixachat\_%'

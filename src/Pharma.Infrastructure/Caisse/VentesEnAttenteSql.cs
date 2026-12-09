@@ -17,9 +17,15 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
                     ELSE COALESCE(m.libelle, a.motif_code) END,
                a.produits_dus::text, a.poste,
                CASE WHEN a.reprise_jusqua >= now() THEN a.reprise_poste END,
-               CASE WHEN a.reprise_jusqua >= now() THEN a.reprise_depuis END
+               CASE WHEN a.reprise_jusqua >= now() THEN a.reprise_depuis END,
+               dc.numero, dc.confrere, dc.patient_attend, dc.expire_le, dc.statut, dc.id, dc.servie
         FROM panier_attente a JOIN utilisateur u ON u.id = a.utilisateur_id
         LEFT JOIN motif_reglable m ON m.liste = 'attente' AND m.code = a.motif_code
+        -- Script 223 : dernière demande à un confrère de la vente en attente
+        LEFT JOIN LATERAL (SELECT d.id, d.numero, c.nom AS confrere, d.patient_attend, d.expire_le, d.statut,
+                                  (d.statut = 'ouverte' AND d.canal = 'reseau' AND d.central_etat = 'remise') AS servie
+                           FROM demande_confrere d JOIN confrere c ON c.id = d.confrere_id
+                           WHERE d.panier_attente_id = a.id ORDER BY d.id DESC LIMIT 1) dc ON true
         """;
 
     /// <summary>Vente en attente visible de tous les postes : pas reprise, ou réservation de la reprise passée (script 176).</summary>
@@ -50,7 +56,8 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
                 r.IsDBNull(7) ? null : JsonSerializer.Deserialize<List<ProduitDu>>(r.GetString(7)),
                 r.GetString(8),
                 r.IsDBNull(9) ? null : r.GetString(9),
-                r.IsDBNull(10) ? null : r.GetDateTime(10)));
+                r.IsDBNull(10) ? null : r.GetDateTime(10),
+                r.IsDBNull(11) ? null : new DemandeDeLaVente(r.GetString(11), r.GetString(12), r.GetBoolean(13), r.GetDateTime(14), r.GetString(15), r.GetInt64(16), r.GetBoolean(17))));
         return liste;
     }
 
@@ -88,7 +95,7 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
             compte.Parameters.AddWithValue(poste);
             compte.Parameters.Add(new NpgsqlParameter { Value = (object?)repriseDe ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Bigint });
             if ((long)(await compte.ExecuteScalarAsync(ct))! >= maxParPoste)
-                throw new RegleMetierException(GererVentesEnAttente.MessageTropDAttente);
+                throw new RegleMetierException(GererVentesEnAttente.MessageTropDAttente(maxParPoste));
         }
         if (repriseDe is { } reprise)
         {
@@ -113,6 +120,7 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
             maj.Parameters.Add(new NpgsqlParameter { Value = (object?)cle ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
             if (await maj.ExecuteScalarAsync(ct) is long remise)
             {
+                await CreerDemandeAsync(cx, tx, remise, libelle, utilisateurId, motif, ct);
                 await tx.CommitAsync(ct);
                 return remise;
             }
@@ -131,8 +139,58 @@ public sealed class VentesEnAttenteSql(NpgsqlDataSource db) : IVentesEnAttente
         AjouterMotif(cmd, motif);
         cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)cle ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
         var id = (long)(await cmd.ExecuteScalarAsync(ct))!;
+        await CreerDemandeAsync(cx, tx, id, libelle, utilisateurId, motif, ct);
         await tx.CommitAsync(ct);
         return id;
+    }
+
+    /// <summary>
+    /// Script 223 : motif « Demandé à un confrère » : demande de 24 heures (horloge de la base) au confrère choisi, produits dus demandés,
+    /// journal, dans la transaction de la mise en attente. Une demande déjà ouverte pour cette vente (remise en attente) est gardée telle
+    /// quelle : aucune seconde demande. Script 225 : confrère relié à une officine du groupe : demande « réseau », envoyée au central par la relève.
+    /// </summary>
+    private static async Task CreerDemandeAsync(NpgsqlConnection cx, NpgsqlTransaction tx, long panierId, string libelle, long utilisateurId,
+        MotifAttente? motif, CancellationToken ct)
+    {
+        if (motif?.Demande is not { } demande || motif.ProduitsDus is not { Count: > 0 } dus) return;
+        long demandeId;
+        string numero;
+        await using (var cmd = new NpgsqlCommand("""
+            INSERT INTO demande_confrere (panier_attente_id, vente_libelle, confrere_id, patient_attend, expire_le, utilisateur_id, raison_malgre_stock, stock_vu,
+                                          canal, central_etat)
+            SELECT $1, $2, $3, $4, now() + $5, $6, $7, $8,
+                   CASE WHEN c.officine_reseau IS NULL THEN 'local' ELSE 'reseau' END, CASE WHEN c.officine_reseau IS NULL THEN NULL ELSE 'a_envoyer' END
+            FROM confrere c
+            WHERE c.id = $3 AND NOT EXISTS (SELECT 1 FROM demande_confrere WHERE panier_attente_id = $1 AND statut = 'ouverte')
+            RETURNING id, numero
+            """, cx, tx))
+        {
+            cmd.Parameters.AddWithValue(panierId);
+            cmd.Parameters.AddWithValue(libelle.Length > 80 ? libelle[..80] : libelle);
+            cmd.Parameters.AddWithValue(demande.ConfrereId);
+            cmd.Parameters.AddWithValue(demande.PatientAttend);
+            cmd.Parameters.AddWithValue(Pharma.Application.Stock.RegleDemandesConfrere.Validite);
+            cmd.Parameters.AddWithValue(utilisateurId);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)demande.RaisonMalgreStock ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)demande.StockVu ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) return;
+            (demandeId, numero) = (r.GetInt64(0), r.GetString(1));
+        }
+        foreach (var g in dus.GroupBy(d => d.ProduitId))
+        {
+            await using var ligne = new NpgsqlCommand("INSERT INTO demande_confrere_ligne (demande_id, produit_id, quantite) VALUES ($1, $2, $3)", cx, tx);
+            ligne.Parameters.AddWithValue(demandeId);
+            ligne.Parameters.AddWithValue(g.Key);
+            ligne.Parameters.AddWithValue(Math.Min(g.Sum(d => d.Quantite), 100_000));
+            await ligne.ExecuteNonQueryAsync(ct);
+        }
+        await Securite.JournalSql.EcrireAsync(cx, tx, utilisateurId, "demande_confrere_creee", "demande_confrere", demandeId,
+            new Dictionary<string, object?>
+            {
+                ["numero"] = numero, ["confrere_id"] = demande.ConfrereId, ["patient_attend"] = demande.PatientAttend, ["produits"] = dus.Count,
+                ["panier_attente_id"] = panierId, ["raison_malgre_stock"] = demande.RaisonMalgreStock, ["stock_vu"] = demande.StockVu
+            }, Pharma.Domain.Securite.Permissions.CaisseVendre, ct);
     }
 
     private static void AjouterMotif(NpgsqlCommand cmd, MotifAttente? motif)

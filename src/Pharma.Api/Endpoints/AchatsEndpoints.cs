@@ -25,7 +25,7 @@ internal static class AchatsEndpoints
             {
                 var v = await VisibiliteAchats.LireAsync(droits, user.UtilisateurId(), ct);
                 return Results.Ok((await lister.ExecuterAsync(ct)).Select(f => new FournisseurDto(f.Id, f.RaisonSociale, f.Telephone, v.Dette(f.Solde),
-                    f.DelaiRepriseJours, f.Email, f.Adresse, f.Nif, f.Rc, f.Actif)));
+                    f.DelaiRepriseJours, f.Email, f.Adresse, f.Nif, f.Rc, f.Actif, f.Confrere)));
             })
            .ExigerPermission(Lecture);
 

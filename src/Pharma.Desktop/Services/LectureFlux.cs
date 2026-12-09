@@ -22,7 +22,7 @@ public static class RegleEcoute
 /// </summary>
 public sealed class LectureFlux
 {
-    private static readonly HashSet<string> Sortes = new(StringComparer.Ordinal) { "attentes", "dispo", "compteurs", "reseau_dispo", "qarib_file", "qarib_relance" };
+    private static readonly HashSet<string> Sortes = new(StringComparer.Ordinal) { "attentes", "dispo", "compteurs", "reseau_dispo", "qarib_file", "qarib_relance", "confreres" };
     private string? evenement;
 
     public string? Lire(string ligne)

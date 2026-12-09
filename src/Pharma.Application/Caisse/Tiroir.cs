@@ -203,6 +203,9 @@ public static class DroitReglementGrossiste
 /// </summary>
 public sealed class CorrigerMouvementTiroir(ITiroir tiroir, ISessionsCaisse sessions, IPermissionService droits, IJournal journal)
 {
+    /// <summary>Motif des bons du tiroir d'un règlement de confrère en espèces (script 223).</summary>
+    public const string MotifReglementConfrere = "reglement_confrere";
+
     public async Task<MouvementTiroirEcrit> ExecuterAsync(long id, string? motif, long utilisateurId, string? poste, CancellationToken ct = default)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.CaisseCloturer, "corriger une sortie ou une entrée du tiroir", ct);
@@ -213,6 +216,9 @@ public sealed class CorrigerMouvementTiroir(ITiroir tiroir, ISessionsCaisse sess
         if (original.Corrigee) throw new RegleMetierException("Ce mouvement est déjà corrigé.");
         if (original.ReglementFournisseurId is not null)
             throw new RegleMetierException("Le paiement d’un grossiste a réglé ses factures : il ne se corrige pas depuis la caisse (voyez le titulaire, Achats › Règlements).");
+        // Script 223 : le règlement d'un confrère s'annule avec son solde, depuis Stock › Échanges › Règlements
+        if (original.MotifCode == MotifReglementConfrere)
+            throw new RegleMetierException("Règlement d’un confrère : annulez-le depuis Stock › Échanges entre officines › Règlements (le solde du confrère suit).");
         var nomPoste = PosteCaisse.Exiger(poste);
         var session = await sessions.SessionDuPosteAsync(nomPoste, ct) ?? throw new RegleMetierException("Ouvrez la caisse du poste pour corriger.");
         // L'inverse d'une entrée sort de l'argent : pas plus que le tiroir n'en contient

@@ -350,6 +350,7 @@ public static class PointsEntree
 
         // Service matériel, lot 5 (script central 108) : écran « Matériel et service » du poste sous /api/v1/materiel (certificat et jeton de l'officine)
         Materiel.MaterielRoutes.Mapper(v1, AppelantAsync);
+        Confreres.ConfreresRoutes.Mapper(v1, AppelantAsync);   // lot 2c, script central 109 : demandes entre officines du groupe
 
         v1.MapPost("/reseau/groupe/confirmation", async (DemandeConfirmationGroupeDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
         {

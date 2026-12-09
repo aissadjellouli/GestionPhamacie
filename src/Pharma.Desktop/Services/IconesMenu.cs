@@ -65,7 +65,7 @@ public static class IconesMenu
     {
         // Écrans des domaines (Services/Domaines)
         [""] = Cloche, ["stock"] = Cartons, ["inventaire"] = Inventaire, ["stock/registre"] = Registre, ["stock/etiquettes"] = Etiquette,
-        ["tracabilite"] = Loupe, ["reseau"] = Reseau, ["achats"] = Camion,
+        ["tracabilite"] = Loupe, ["reseau"] = Reseau, ["achats"] = Camion, ["echanges"] = Synchro,
         ["factures"] = Document, ["tresorerie"] = Billets, ["dettes"] = Balance, ["financements"] = Banque, ["chifa"] = Carte, ["bordereaux-chifa"] = Liasse,
         ["patients"] = Patient, ["patients/droits-chifa"] = Horloge, ["patients/attente"] = Sablier, ["patients/gardes"] = Lune, ["patients/qarib"] = Ordonnance,
         ["rapports"] = Barres, ["pilotage-financier"] = Courbe, ["pilotage-qarib"] = Telephone, ["surveillance"] = Bouclier,

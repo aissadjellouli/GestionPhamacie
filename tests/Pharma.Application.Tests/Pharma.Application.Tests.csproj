@@ -30,6 +30,7 @@
     <Compile Include="..\..\src\Pharma.Desktop\Services\JournauxPoste.cs" Link="Poste\JournauxPoste.cs" />
     <!-- Règles d'affichage de la barre d'état du poste (pastilles, regroupement, serveur injoignable) -->
     <Compile Include="..\..\src\Pharma.Desktop\Services\PastillesBarre.cs" Link="Poste\PastillesBarre.cs" />
+    <Compile Include="..\..\src\Pharma.Desktop\Services\AffluenceGraphe.cs" Link="Poste\AffluenceGraphe.cs" />
     <!-- Tracodex Qarib au poste (lots E1 et E3) : états, motifs, compte à rebours, pastille, saisie des lignes et du réglage ; routes pas encore servies -->
     <Compile Include="..\..\src\Pharma.Desktop\Services\QaribPoste.cs" Link="Poste\QaribPoste.cs" />
     <Compile Include="..\..\src\Pharma.Desktop\Services\QaribComplements.cs" Link="Poste\QaribComplements.cs" />

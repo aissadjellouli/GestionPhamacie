@@ -1,0 +1,1561 @@
+@page "/echanges"
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject HistoriqueNavigation Historique
+@inject NavigationManager Nav
+@inject EcouteCaisse Ecoute
+@implements IDisposable
+
+@* Échanges entre officines (script 222, décisions du titulaire du 2026-12-09, E1 à E5, H1) : donner des produits à un confrère ou en
+   recevoir, solde par confrère (au jour, au mois, à l'année ou sur une période), règlements en argent, fiches des confrères (équipés de
+   Tracodex ou non), réglages du titulaire (psychotropes, valeur proposée). Droit « stock.echanger ». Rien ne se modifie ni ne se supprime :
+   une erreur se corrige par un échange en sens inverse. Écran fixe ; seul le tableau défile, paginé et filtré (règle des listes) ;
+   saisies dans une fenêtre au-dessus de l'écran. *@
+<div class="page page-serree avec-menu">
+    <NavDomaine Libelle="Écrans du stock" />
+    <div class="contenu-rubrique page-echanges">
+        <div class="titre-page">
+            <div>
+                <h1>Échanges entre officines<AideEcran Cle="echanges" /></h1>
+                <p class="sous-titre">Produits donnés à un confrère ou reçus d’un confrère, et solde de chacun</p>
+            </div>
+            <div class="actions" role="group" aria-label="Rubriques">
+                @foreach (var (id, libelle) in Rubriques.Where(r => r.Id != "reglages" || Session.A("role.titulaire")).Select(r => (r.Id, r.Libelle)))
+                {
+                    <button type="button" class="btn @(rubrique == id ? "btn-principal" : null)" data-champ="@($"rubrique_{id}")" @onclick="() => OuvrirAsync(id)">@libelle</button>
+                }
+            </div>
+        </div>
+
+        @if (!Session.A("stock.echanger"))
+        {
+            <div class="erreur" role="alert">Le droit « Échanges entre officines » est nécessaire pour cet écran.</div>
+        }
+        else
+        {
+            @if (erreur is not null && fenetre is null) { <div class="erreur" role="alert">@erreur</div> }
+            @if (message is not null) { <div class="succes" role="status">@message</div> }
+
+            @if (rubrique == "echanges")
+            {
+                <div class="filtres-liste" role="search" aria-label="Filtrer les échanges">
+                    <div class="champ" style="flex: 1 1 200px"><label for="ec-confrere">Confrère</label>
+                        <select id="ec-confrere" @bind="filtreConfrere" @bind:after="() => ChargerEchangesAsync(1, taille)">
+                            <option value="0">Tous</option>
+                            @foreach (var c in confreresListe) { <option value="@c.Id">@c.Nom</option> }
+                        </select></div>
+                    <div class="champ" style="flex: 0 0 130px"><label for="ec-sens">Sens</label>
+                        <select id="ec-sens" @bind="filtreSens" @bind:after="() => ChargerEchangesAsync(1, taille)">
+                            <option value="">Tous</option><option value="donne">Donnés</option><option value="recu">Reçus</option>
+                        </select></div>
+                    <div class="champ" style="flex: 0 0 145px"><label for="ec-du">Du</label><input id="ec-du" type="date" @bind="du" @bind:after="() => ChargerEchangesAsync(1, taille)" /></div>
+                    <div class="champ" style="flex: 0 0 145px"><label for="ec-au">Au</label><input id="ec-au" type="date" @bind="au" @bind:after="() => ChargerEchangesAsync(1, taille)" /></div>
+                    <div class="champ" style="flex: 1 1 160px"><label for="ec-produit">Produit</label>
+                        <input id="ec-produit" type="search" maxlength="80" @bind="filtreProduit" @bind:after="() => ChargerEchangesAsync(1, taille)" /></div>
+                    <label class="case" style="align-self: flex-end"><input type="checkbox" @bind="aNotifier" @bind:after="() => ChargerEchangesAsync(1, taille)" /> Psychotropes à notifier</label>
+                    <button type="button" class="btn btn-principal" style="align-self: flex-end" data-champ="nouvel_echange" @onclick="OuvrirEchange">Nouvel échange</button>
+                </div>
+                <section class="tableau-cadre" aria-label="Échanges">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">N°</th><th scope="col">Date</th><th scope="col">Confrère</th><th scope="col">Sens</th><th scope="col">Produits</th>
+                            <th scope="col" class="nombre">Boîtes</th><th scope="col" class="nombre">Valeur</th><th scope="col">Employé</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var e in echanges?.Lignes ?? [])
+                            {
+                                <tr>
+                                    <td>@e.Numero</td>
+                                    <td>@Libelles.DateHeureLocale(e.Le)</td>
+                                    <td>@e.Confrere</td>
+                                    <td><span class="pastille @(e.Sens == "donne" ? "attention" : "info")">@(e.Sens == "donne" ? "Donné" : "Reçu")</span></td>
+                                    <td class="detail">@string.Join(" · ", e.Lignes.Select(l => $"{l.Produit} ({l.Quantite})"))
+                                        @if (e.SousRegistre)
+                                        {
+                                            <br /><span class="pastille @(e.NotifieLe is null ? "danger" : "succes")">@(e.NotifieLe is { } n ? $"notifié le {Libelles.Date(n)}" : "psychotrope : à notifier")</span>
+                                        }
+                                    </td>
+                                    <td class="nombre">@e.Boites</td>
+                                    <td class="nombre">@Libelles.Dinars(e.Valeur, 2)<br /><span class="detail">@Valorisation(e.Valorisation)</span></td>
+                                    <td>@e.Employe</td>
+                                    <td style="white-space: nowrap"><span style="display: inline-flex; gap: 16px">
+                                        <button type="button" class="lien-bouton" disabled="@enCours" aria-label="@($"Imprimer la décharge de l’échange {e.Numero}")" @onclick="() => BonAsync(e)">Imprimer la décharge</button>
+                                        @if (e.SousRegistre && e.NotifieLe is null)
+                                        {
+                                            <button type="button" class="lien-bouton" @onclick="() => OuvrirNotification(e)">Notifié</button>
+                                        }
+                                    </span></td>
+                                </tr>
+                            }
+                            @if ((echanges?.Lignes.Count ?? 0) == 0 && erreur is null) { <tr><td colspan="9" class="vide">Aucun échange pour ces filtres.</td></tr> }
+                        </tbody>
+                        @if (totauxEchanges is { Nombre: > 0 } te)
+                        {
+                            @* Point 1 du 2026-12-09 : totaux de tout le filtre (toutes les pages) *@
+                            <tfoot><tr><td colspan="9" data-zone="totaux-echanges"><strong>@te.Nombre échange(s) du filtre</strong> · donnés : @te.BoitesDonnees boîte(s), @Libelles.Dinars(te.ValeurDonnee, 2)
+                                · reçus : @te.BoitesRecues boîte(s), @Libelles.Dinars(te.ValeurRecue, 2) · donnés − reçus : <strong class="@ClasseSolde(te.Ecart)" title="@EcartProduits(te.Ecart)">@Signe(te.Ecart)</strong></td></tr></tfoot>
+                        }
+                    </table>
+                </section>
+                <Pagination Total="echanges?.Total ?? 0" Numero="page" Taille="taille" Libelle="Pages des échanges" OnChange="p => ChargerEchangesAsync(p.Numero, p.Taille)" />
+            }
+            else if (rubrique == "demandes")
+            {
+                @* Script 223 : produits demandés à un confrère pour honorer une vente en attente (créés à la Caisse, bouton Attente) ;
+                   24 heures, puis expirée (la vente reste en attente) ; arrivée par échange reçu ou par achat selon le réglage du titulaire *@
+                <div class="filtres-liste" role="search" aria-label="Filtrer les demandes">
+                    <div class="champ" style="flex: 0 0 170px"><label for="dm-etat">État</label>
+                        <select id="dm-etat" data-champ="etat" @bind="etatDemandes" @bind:after="() => ChargerDemandesAsync(1, taille)">
+                            <option value="">Toutes</option><option value="ouvertes">En cours</option><option value="expirees">Expirées</option>
+                            <option value="recues">Reçues</option><option value="annulees">Annulées</option>
+                        </select></div>
+                    <div class="champ" style="flex: 1 1 200px"><label for="dm-confrere">Confrère</label>
+                        <select id="dm-confrere" @bind="filtreConfrere" @bind:after="() => ChargerDemandesAsync(1, taille)">
+                            <option value="0">Tous</option>
+                            @foreach (var c in confreresListe) { <option value="@c.Id">@c.Nom</option> }
+                        </select></div>
+                    <div class="champ" style="flex: 0 0 145px"><label for="dm-du">Du</label><input id="dm-du" data-champ="periode" type="date" @bind="duDemandes" @bind:after="() => ChargerDemandesAsync(1, taille)" /></div>
+                    <div class="champ" style="flex: 0 0 145px"><label for="dm-au">Au</label><input id="dm-au" type="date" @bind="auDemandes" @bind:after="() => ChargerDemandesAsync(1, taille)" /></div>
+                    <p class="detail" style="align-self: flex-end; margin: 0; flex: 1 1 220px">Créées à la Caisse (bouton Attente, motif « Demandé à un confrère »). Valables 24 heures.</p>
+                </div>
+                <section class="tableau-cadre" aria-label="Demandes à un confrère">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">N°</th><th scope="col">Vente en attente</th><th scope="col">Confrère</th><th scope="col">Produits</th>
+                            <th scope="col">Patient</th><th scope="col">État</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var d in demandes?.Lignes ?? [])
+                            {
+                                <tr>
+                                    <td>@d.Numero<br /><span class="detail">@Libelles.DateHeureLocale(d.CreeLe)</span></td>
+                                    <td>@d.VenteLibelle<br /><span class="detail">par @d.Employe</span></td>
+                                    <td>@d.Confrere@if (d.ConfrereTelephone is { } tel) { <br /><span class="detail">@tel</span> }</td>
+                                    <td class="detail">@string.Join(" · ", d.Lignes.Select(l => $"{l.Produit} ({l.Quantite})"))
+                                        @* Décision du 2026-12-09 : demandé malgré le stock vendable, raison donnée par le vendeur *@
+                                        @if (d.RaisonMalgreStock is { } rms) { <span class="malgre-stock" title="@($"Stock vu : {d.StockVu}")">En stock : @rms</span> }</td>
+                                    <td>@(d.PatientAttend ? "Attend" : "Revient")</td>
+                                    <td>@EtatDemande(d)</td>
+                                    <td style="white-space: nowrap">
+                                        @if (d.Statut == "ouverte")
+                                        {
+                                            <span style="display: inline-flex; gap: 16px">
+                                                @if (EntreePermise("echange")) { <button type="button" class="lien-bouton" @onclick="@(() => OuvrirReception(d, "echange"))">Reçu</button> }
+                                                @if (EntreePermise("achat")) { <button type="button" class="lien-bouton" @onclick="@(() => OuvrirReception(d, "achat"))">Acheté</button> }
+                                                <button type="button" class="lien-bouton" @onclick="() => OuvrirRelance(d)">Relancer</button>
+                                                <button type="button" class="lien-bouton" @onclick="() => OuvrirAnnulation(d)">Annuler</button>
+                                            </span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            @if ((demandes?.Lignes.Count ?? 0) == 0 && erreur is null) { <tr><td colspan="7" class="vide">Aucune demande pour ces filtres.</td></tr> }
+                        </tbody>
+                    </table>
+                </section>
+                <Pagination Total="demandes?.Total ?? 0" Numero="page" Taille="taille" Libelle="Pages des demandes" OnChange="p => ChargerDemandesAsync(p.Numero, p.Taille)" />
+            }
+            else if (rubrique == "recues")
+            {
+                @* Lot 2c (script 225) : produits demandés par une officine du groupe, par le central ; accepter (quantités) ou refuser (raison de
+                   la liste réglable). Jamais de donnée du patient : produits, quantités, patient qui attend ou revient, employé qui demande. *@
+                <div class="filtres-liste" role="search" aria-label="Filtrer les demandes reçues">
+                    <div class="champ" style="flex: 0 0 190px"><label for="rc-etat">État</label>
+                        <select id="rc-etat" data-champ="etat" @bind="etatRecues" @bind:after="() => ChargerRecuesAsync(1, taille)">
+                            <option value="a_traiter">À traiter</option><option value="">Toutes</option><option value="acceptee">Acceptées</option>
+                            <option value="refusee">Refusées</option><option value="remise">Remises</option><option value="expiree">Expirées</option>
+                            <option value="annulee">Annulées par le confrère</option>
+                        </select></div>
+                    <p class="detail" style="align-self: flex-end; margin: 0; flex: 1 1 260px">Demandes des officines de votre groupe Tracodex, reçues par le serveur central. Répondez avant l’échéance.</p>
+                </div>
+                <section class="tableau-cadre" aria-label="Demandes reçues des confrères">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">N°</th><th scope="col">Officine</th><th scope="col">Produits</th><th scope="col">Patient</th>
+                            <th scope="col">État</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var d in recues?.Lignes ?? [])
+                            {
+                                <tr>
+                                    <td>@d.Numero<br /><span class="detail">reçue @Libelles.DateHeureLocale(d.RecueLe)</span></td>
+                                    <td>@d.Officine<br /><span class="detail">demandé par @d.Employe@(d.Telephone is { } tel ? $" · {tel}" : "")@(d.Wilaya is { } w ? $" · {w}" : "")</span></td>
+                                    <td class="detail">@string.Join(" · ", d.Lignes.Select(l => $"{l.Produit} ({(l.Accordee is { } a ? $"{a}/{l.Quantite}" : l.Quantite.ToString())})"))</td>
+                                    <td>@(d.PatientAttend ? "Attend" : "Revient")</td>
+                                    <td>@EtatRecue(d)</td>
+                                    <td style="white-space: nowrap">
+                                        @if (d.ATraiter)
+                                        {
+                                            <span style="display: inline-flex; gap: 16px">
+                                                <button type="button" class="lien-bouton" data-champ="accepter" @onclick="() => OuvrirAcceptation(d)">Accepter</button>
+                                                <button type="button" class="lien-bouton" data-champ="refuser" @onclick="() => OuvrirRefusAsync(d)">Refuser</button>
+                                            </span>
+                                        }
+                                        else if (d.Etat == "acceptee" && d.EchangeId is null && d.Echeance > DateTime.UtcNow)
+                                        {
+                                            <button type="button" class="lien-bouton" data-champ="remettre" @onclick="() => OuvrirRemiseAsync(d)">Remettre</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            @if ((recues?.Lignes.Count ?? 0) == 0 && erreur is null) { <tr><td colspan="6" class="vide">Aucune demande reçue pour ce filtre.</td></tr> }
+                        </tbody>
+                    </table>
+                </section>
+                <Pagination Total="recues?.Total ?? 0" Numero="page" Taille="taille" Libelle="Pages des demandes reçues" OnChange="p => ChargerRecuesAsync(p.Numero, p.Taille)" />
+            }
+            else if (rubrique == "solde")
+            {
+                <div class="filtres-liste" role="search" aria-label="Période du solde">
+                    @* Décision du 2026-12-09 : balance des échanges sans paiement, par confrère (tableau) ou par période (un confrère ou tous) *@
+                    <div class="champ" style="flex: 0 0 150px"><label for="so-vue">Vue</label>
+                        <select id="so-vue" data-champ="vue" @bind="vueSolde" @bind:after="() => ChargerBalanceAsync()">
+                            <option value="confreres">Par confrère</option><option value="periodes">Par période</option>
+                            <option value="historique">Historique d’un confrère</option><option value="produits">Par produit</option><option value="a_date">À une date</option>
+                        </select></div>
+                    @if (vueSolde is "periodes" or "historique" or "produits")
+                    {
+                        <div class="champ" style="flex: 1 1 200px"><label for="so-confrere" class="@(vueSolde == "historique" ? "requis" : null)">Confrère</label>
+                            <select id="so-confrere" data-champ="confrere" @bind="filtreConfrere" @bind:after="() => ChargerBalanceAsync()">
+                                <option value="0">@(vueSolde == "historique" ? "— choisir —" : "Tous les confrères")</option>
+                                @foreach (var c in confreresListe) { <option value="@c.Id">@c.Nom</option> }
+                            </select></div>
+                    }
+                    @if (vueSolde == "a_date")
+                    {
+                        @* Point 4 : solde de chaque confrère à la fin du jour choisi *@
+                        <div class="champ" style="flex: 0 0 160px"><label for="so-le">Solde au</label><input id="so-le" data-champ="periode" type="date" @bind="leBalance" @bind:after="() => ChargerBalanceAsync()" /></div>
+                    }
+                    else
+                    {
+                    <div class="champ" style="flex: 0 0 150px"><label for="so-periode">Période</label>
+                        <select id="so-periode" @bind="periode" @bind:after="ChoisirPeriodeAsync">
+                            <option value="jour">Aujourd’hui</option><option value="mois">Ce mois</option><option value="annee">Cette année</option><option value="libre">Période choisie</option>
+                        </select></div>
+                    <div class="champ" style="flex: 0 0 145px"><label for="so-du">Du</label><input id="so-du" data-champ="periode" type="date" @bind="duBalance" @bind:after="PeriodeLibreAsync" /></div>
+                    <div class="champ" style="flex: 0 0 145px"><label for="so-au">Au</label><input id="so-au" type="date" @bind="auBalance" @bind:after="PeriodeLibreAsync" /></div>
+                    }
+                    @if (vueSolde == "produits")
+                    {
+                        <div class="champ" style="flex: 1 1 160px"><label for="so-produit">Produit</label>
+                            <input id="so-produit" type="search" maxlength="80" data-champ="produit" @bind="produitBalance" @bind:after="() => ChargerBalanceAsync()" /></div>
+                    }
+                    @if (vueSolde is "confreres" or "a_date")
+                    {
+                        <label class="case" style="align-self: flex-end"><input type="checkbox" data-champ="non_regles" @bind="nonRegles" @bind:after="() => ChargerBalanceAsync()" /><span>Soldes non réglés seulement</span></label>
+                    }
+                    else if (vueSolde == "periodes")
+                    {
+                    <div class="champ" style="flex: 0 0 130px"><label for="so-pas">Détail</label>
+                        <select id="so-pas" data-champ="pas" @bind="pas" @bind:after="() => ChargerBalanceAsync()">
+                            <option value="jour">Par jour</option><option value="mois">Par mois</option><option value="annee">Par année</option>
+                        </select></div>
+                    }
+                    @if (vueSolde == "periodes" && filtreConfrere > 0)
+                    {
+                        <button type="button" class="btn" style="align-self: flex-end" @onclick="() => OuvrirNonCompensesAsync(filtreConfrere)">Échanges non compensés</button>
+                    }
+                    @* Vue par confrère : le total « qui doit à qui » est dans la ligne Total du tableau (pas de résumé en double, 0 px en 1366 × 768) *@
+                    @if (vueSolde == "historique" && historique is { } hi)
+                    {
+                        <div class="detail" style="align-self: flex-end" data-champ="solde_fin">Solde au début : <strong class="@ClasseSolde(hi.SoldeDebut)" title="@QuiDoit(hi.Confrere, hi.SoldeDebut)">@Signe(hi.SoldeDebut)</strong> · à la fin : <strong class="@ClasseSolde(hi.SoldeFin)" title="@QuiDoit(hi.Confrere, hi.SoldeFin)">@Signe(hi.SoldeFin)</strong></div>
+                    }
+                    @if (vueSolde == "periodes" && balance is { } b)
+                    {
+                        <div class="detail" style="align-self: flex-end" data-champ="solde_fin">Solde au début : <strong class="@ClasseSolde(b.SoldeDebut)" title="@(NomConfrereFiltre is { } n1 ? QuiDoit(n1, b.SoldeDebut) : QuiDoitTotal(b.SoldeDebut))">@Signe(b.SoldeDebut)</strong> · à la fin : <strong class="@ClasseSolde(b.SoldeFin)" title="@(NomConfrereFiltre is { } n2 ? QuiDoit(n2, b.SoldeFin) : QuiDoitTotal(b.SoldeFin))">@Signe(b.SoldeFin)</strong></div>
+                    }
+                </div>
+                @if (vueSolde == "confreres")
+                {
+                <section class="tableau-cadre" aria-label="Solde par confrère">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Confrère</th><th scope="col" class="nombre">Solde au début (DA)</th><th scope="col" class="nombre">Produits donnés (DA)</th><th scope="col" class="nombre">Produits reçus (DA)</th>
+                            <th scope="col" class="nombre">Argent reçu (DA)</th><th scope="col" class="nombre">Argent versé (DA)</th><th scope="col" class="nombre">Solde à la fin (DA)</th>
+                            <th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var c in balanceConfreres?.Confreres.Lignes ?? [])
+                            {
+                                <tr>
+                                    <td>@c.Confrere</td>
+                                    <td class="nombre"><span class="@ClasseSolde(c.SoldeDebut)" title="@QuiDoit(c.Confrere, c.SoldeDebut)">@SigneN(c.SoldeDebut)</span></td>
+                                    <td class="nombre">@N(c.Donne)</td>
+                                    <td class="nombre">@N(c.Recu)</td>
+                                    <td class="nombre">@N(c.ArgentRecu)</td>
+                                    <td class="nombre">@N(c.ArgentVerse)</td>
+                                    @* Décision du 2026-12-09 (« balance pas assez parlante ») : le sens du solde écrit en toutes lettres, avec le nom du confrère *@
+                                    <td class="nombre" data-champ="qui_doit"><strong class="@ClasseSolde(c.SoldeFin)" title="@QuiDoit(c.Confrere, c.SoldeFin)">@SigneN(c.SoldeFin)</strong></td>
+                                    @* Liens empilés : la place va aux montants (plusieurs millions de DA possibles, remarque du titulaire du 2026-12-09) *@
+                                    <td><span style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; white-space: nowrap">
+                                        <button type="button" class="lien-bouton" @onclick="() => HistoriqueConfrereAsync(c.ConfrereId)">Historique</button>
+                                        <button type="button" class="lien-bouton" @onclick="() => DetailConfrereAsync(c.ConfrereId)">Par période</button>
+                                        <button type="button" class="lien-bouton" @onclick="() => OuvrirNonCompensesAsync(c.ConfrereId)">Non compensés</button>
+                                    </span></td>
+                                </tr>
+                            }
+                            @if (balanceConfreres is { Confreres.Total: 0 }) { <tr><td colspan="8" class="vide">Aucun confrère pour ce filtre.</td></tr> }
+                        </tbody>
+                        @if (balanceConfreres is { } bt)
+                        {
+                            <tfoot><tr><th scope="row">Total</th><td class="nombre"><span class="@ClasseSolde(bt.Totaux.SoldeDebut)">@SigneN(bt.Totaux.SoldeDebut)</span></td><td class="nombre">@N(bt.Totaux.Donne)</td>
+                                <td class="nombre">@N(bt.Totaux.Recu)</td><td class="nombre">@N(bt.Totaux.ArgentRecu)</td>
+                                <td class="nombre">@N(bt.Totaux.ArgentVerse)</td><td class="nombre" data-champ="solde_fin"><strong class="@ClasseSolde(bt.Totaux.SoldeFin)" title="@QuiDoitTotal(bt.Totaux.SoldeFin)">@SigneN(bt.Totaux.SoldeFin)</strong></td><td></td></tr></tfoot>
+                        }
+                    </table>
+                </section>
+                <Pagination Total="balanceConfreres?.Confreres.Total ?? 0" Numero="page" Taille="taille" Libelle="Pages des confrères" OnChange="p => ChargerBalanceAsync(p.Numero, p.Taille)" />
+                }
+                else if (vueSolde == "historique")
+                {
+                <section class="tableau-cadre" aria-label="Historique du confrère">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Date</th><th scope="col">Opération</th><th scope="col">Produits ou mode</th><th scope="col" class="nombre">Boîtes</th>
+                            <th scope="col" class="nombre">Montant</th><th scope="col" class="nombre">Solde après</th></tr></thead>
+                        <tbody>
+                            @foreach (var m in historique?.Mouvements.Lignes ?? [])
+                            {
+                                <tr>
+                                    <td>@Libelles.DateHeureLocale(m.Le)</td>
+                                    <td>@NatureMouvement(m.Nature)<br /><span class="detail">@m.Reference</span></td>
+                                    <td class="detail">@(m.Nature.StartsWith("argent_") && m.Detail is { } md
+                                        ? Mode(md.Split(':')[0]) + (md.EndsWith(":annulation") ? " · annulation d’un règlement" : "") : m.Detail)</td>
+                                    <td class="nombre">@m.Boites</td>
+                                    <td class="nombre">@Libelles.Dinars(m.Montant, 2)</td>
+                                    <td class="nombre"><strong class="@ClasseSolde(m.SoldeApres)" title="@QuiDoit(historique!.Confrere, m.SoldeApres)">@Signe(m.SoldeApres)</strong></td>
+                                </tr>
+                            }
+                            @if (filtreConfrere <= 0) { <tr><td colspan="6" class="vide">Choisissez un confrère.</td></tr> }
+                            else if (historique is { Mouvements.Total: 0 }) { <tr><td colspan="6" class="vide">Aucun échange ni règlement sur la période.</td></tr> }
+                        </tbody>
+                    </table>
+                </section>
+                <Pagination Total="historique?.Mouvements.Total ?? 0" Numero="page" Taille="taille" Libelle="Pages de l’historique" OnChange="p => ChargerBalanceAsync(p.Numero, p.Taille)" />
+                }
+                else if (vueSolde == "produits")
+                {
+                <section class="tableau-cadre" aria-label="Solde par produit">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Confrère</th><th scope="col">Produit</th><th scope="col" class="nombre">Boîtes données</th><th scope="col" class="nombre">Valeur donnée (DA)</th>
+                            <th scope="col" class="nombre">Boîtes reçues</th><th scope="col" class="nombre">Valeur reçue (DA)</th><th scope="col" class="nombre">Produits donnés − reçus (DA)</th></tr></thead>
+                        <tbody>
+                            @foreach (var x in balanceProduits?.Lignes.Lignes ?? [])
+                            {
+                                <tr>
+                                    <td>@x.Confrere</td><td>@x.Produit</td>
+                                    <td class="nombre">@x.BoitesDonnees</td><td class="nombre">@N(x.ValeurDonnee)</td>
+                                    <td class="nombre">@x.BoitesRecues</td><td class="nombre">@N(x.ValeurRecue)</td>
+                                    <td class="nombre"><strong class="@ClasseSolde(x.ValeurDonnee - x.ValeurRecue)" title="@EcartProduits(x.ValeurDonnee - x.ValeurRecue)">@SigneN(x.ValeurDonnee - x.ValeurRecue)</strong></td>
+                                </tr>
+                            }
+                            @if (balanceProduits is { Lignes.Total: 0 }) { <tr><td colspan="7" class="vide">Aucun produit échangé pour ce filtre.</td></tr> }
+                        </tbody>
+                        @if (balanceProduits is { Lignes.Total: > 0 } bp)
+                        {
+                            <tfoot><tr><th scope="row" colspan="2">Total</th><td class="nombre">@bp.Totaux.BoitesDonnees</td><td class="nombre">@N(bp.Totaux.ValeurDonnee)</td>
+                                <td class="nombre">@bp.Totaux.BoitesRecues</td><td class="nombre">@N(bp.Totaux.ValeurRecue)</td>
+                                <td class="nombre"><strong class="@ClasseSolde(bp.Totaux.ValeurDonnee - bp.Totaux.ValeurRecue)">@SigneN(bp.Totaux.ValeurDonnee - bp.Totaux.ValeurRecue)</strong></td></tr></tfoot>
+                        }
+                    </table>
+                </section>
+                <Pagination Total="balanceProduits?.Lignes.Total ?? 0" Numero="page" Taille="taille" Libelle="Pages des produits" OnChange="p => ChargerBalanceAsync(p.Numero, p.Taille)" />
+                }
+                else if (vueSolde == "a_date")
+                {
+                <section class="tableau-cadre" aria-label="Solde à une date">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Confrère</th><th scope="col" class="nombre">Solde au @Libelles.Date(leBalance) au soir</th>
+                            <th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var c in balanceADate?.Confreres.Lignes ?? [])
+                            {
+                                <tr>
+                                    <td>@c.Confrere</td>
+                                    <td class="nombre" data-champ="qui_doit"><strong class="@ClasseSolde(c.SoldeFin)" title="@QuiDoit(c.Confrere, c.SoldeFin)">@Signe(c.SoldeFin)</strong></td>
+                                    <td class="actions-ligne"><button type="button" class="lien-bouton" @onclick="() => HistoriqueConfrereAsync(c.ConfrereId)">Historique</button></td>
+                                </tr>
+                            }
+                            @if (balanceADate is { Confreres.Total: 0 }) { <tr><td colspan="3" class="vide">Aucun confrère pour ce filtre.</td></tr> }
+                        </tbody>
+                        @if (balanceADate is { } bd)
+                        {
+                            <tfoot><tr><th scope="row">Total</th><td class="nombre" data-champ="solde_fin"><strong class="@ClasseSolde(bd.Totaux.SoldeFin)" title="@QuiDoitTotal(bd.Totaux.SoldeFin)">@Signe(bd.Totaux.SoldeFin)</strong></td><td></td></tr></tfoot>
+                        }
+                    </table>
+                </section>
+                <Pagination Total="balanceADate?.Confreres.Total ?? 0" Numero="page" Taille="taille" Libelle="Pages des confrères" OnChange="p => ChargerBalanceAsync(p.Numero, p.Taille)" />
+                }
+                else
+                {
+                <section class="tableau-cadre" aria-label="Solde par période">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Période</th><th scope="col" class="nombre">Donné (DA)</th><th scope="col" class="nombre">Reçu (DA)</th>
+                            <th scope="col" class="nombre">Argent reçu (DA)</th><th scope="col" class="nombre">Argent versé (DA)</th><th scope="col" class="nombre">Solde à la fin (DA)</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in balance?.Periodes ?? [])
+                            {
+                                <tr>
+                                    <td>@Periode(p.Debut)</td>
+                                    <td class="nombre">@N(p.Donne)</td>
+                                    <td class="nombre">@N(p.Recu)</td>
+                                    <td class="nombre">@N(p.ArgentRecu)</td>
+                                    <td class="nombre">@N(p.ArgentVerse)</td>
+                                    <td class="nombre"><strong class="@ClasseSolde(p.SoldeFin)" title="@(NomConfrereFiltre is { } nf ? QuiDoit(nf, p.SoldeFin) : QuiDoitTotal(p.SoldeFin))">@SigneN(p.SoldeFin)</strong></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </section>
+                }
+                @if (vueSolde != "produits") { <p class="detail" style="margin: 0">Solde positif (vert) : le confrère vous doit ; négatif (bronze) : vous lui devez ; 0 (vert) : rien à régler. Produits donnés et argent versé l’augmentent ; produits reçus et argent reçu le diminuent. Le solde se règle en produits (échange en sens inverse) ou en argent (rubrique Règlements).</p> }
+            }
+            else if (rubrique == "confreres")
+            {
+                <div class="filtres-liste" role="search" aria-label="Filtrer les confrères">
+                    <div class="champ" style="flex: 1 1 260px"><label for="cf-texte">Nom, pharmacien, wilaya</label>
+                        <input id="cf-texte" type="search" maxlength="80" @bind="texteConfrere" @bind:after="() => ChargerConfreresAsync(1, taille)" /></div>
+                    <label class="case" style="align-self: flex-end"><input type="checkbox" @bind="inactifs" @bind:after="() => ChargerConfreresAsync(1, taille)" /> Désactivés aussi</label>
+                    <button type="button" class="btn btn-principal" style="align-self: flex-end" data-champ="nouveau_confrere" @onclick="() => OuvrirConfrere(null)">Nouveau confrère</button>
+                </div>
+                <section class="tableau-cadre" aria-label="Confrères">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Pharmacie</th><th scope="col">Pharmacien</th><th scope="col">Wilaya</th><th scope="col">Téléphone</th>
+                            <th scope="col">Tracodex</th><th scope="col" class="nombre">Solde</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var c in confreres?.Lignes ?? [])
+                            {
+                                <tr class="@(c.Actif ? null : "ligne-inactive")">
+                                    <td>@c.Nom@if (!c.Actif) { <br /><span class="pastille">désactivé</span> }</td>
+                                    <td>@(c.Pharmacien ?? "—")</td>
+                                    <td>@(c.WilayaCode is { } w ? (c.Wilaya is { } nw ? $"{w} · {nw}" : w) : "—")</td>
+                                    <td>@(c.Telephone ?? "—")</td>
+                                    <td>@if (c.OfficineReseau is not null) { <span class="pastille info" title="Demandes envoyées par le serveur central">Groupe</span> } else { @(c.EquipeTracodex ? "Oui" : "Non") }</td>
+                                    <td class="nombre"><strong class="@ClasseSolde(c.Solde)" title="@Solde(c.Solde)">@Signe(c.Solde)</strong></td>
+                                    <td style="white-space: nowrap"><span style="display: inline-flex; gap: 16px">
+                                        <button type="button" class="lien-bouton" @onclick="() => OuvrirConfrere(c)">Modifier</button>
+                                        <button type="button" class="lien-bouton" @onclick="() => ActiverAsync(c)">@(c.Actif ? "Désactiver" : "Réactiver")</button>
+                                    </span></td>
+                                </tr>
+                            }
+                            @if ((confreres?.Lignes.Count ?? 0) == 0 && erreur is null) { <tr><td colspan="7" class="vide">Aucun confrère : créez sa fiche avec « Nouveau confrère ».</td></tr> }
+                        </tbody>
+                    </table>
+                </section>
+                <Pagination Total="confreres?.Total ?? 0" Numero="page" Taille="taille" Libelle="Pages des confrères" OnChange="p => ChargerConfreresAsync(p.Numero, p.Taille)" />
+            }
+            else if (rubrique == "reglements")
+            {
+                <div class="filtres-liste" role="search" aria-label="Filtrer les règlements">
+                    <div class="champ" style="flex: 1 1 200px"><label for="rg-confrere">Confrère</label>
+                        <select id="rg-confrere" @bind="filtreConfrere" @bind:after="() => ChargerReglementsAsync(1, taille)">
+                            <option value="0">Tous</option>
+                            @foreach (var c in confreresListe) { <option value="@c.Id">@c.Nom</option> }
+                        </select></div>
+                    <div class="champ" style="flex: 0 0 145px"><label for="rg-du">Du</label><input id="rg-du" type="date" @bind="du" @bind:after="() => ChargerReglementsAsync(1, taille)" /></div>
+                    <div class="champ" style="flex: 0 0 145px"><label for="rg-au">Au</label><input id="rg-au" type="date" @bind="au" @bind:after="() => ChargerReglementsAsync(1, taille)" /></div>
+                    <button type="button" class="btn btn-principal" style="align-self: flex-end" data-champ="nouveau_reglement" @onclick="OuvrirReglement">Nouveau règlement</button>
+                </div>
+                <section class="tableau-cadre" aria-label="Règlements">
+                    <table class="tableau">
+                        <thead><tr><th scope="col">Date</th><th scope="col">Confrère</th><th scope="col">Sens</th><th scope="col">Mode</th><th scope="col" class="nombre">Montant</th>
+                            <th scope="col">Référence</th><th scope="col">Employé</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var r in reglements?.Lignes ?? [])
+                            {
+                                <tr>
+                                    <td>@Libelles.DateHeureLocale(r.Le)</td>
+                                    <td>@r.Confrere</td>
+                                    <td>@(r.Sens == "recu" ? "Reçu du confrère" : "Versé au confrère")</td>
+                                    <td>@Mode(r.Mode)@if (Source(r) is { } src) { <br /><span class="detail">@src</span> }</td>
+                                    <td class="nombre">@Libelles.Dinars(r.Montant, 2)</td>
+                                    <td>@(r.Reference ?? "—")@if (r.AnnuleId is not null) { <br /><span class="pastille attention">annulation : @r.MotifAnnulation</span> }
+                                        @if (r.Annule) { <br /><span class="pastille info">annulé</span> }</td>
+                                    <td>@r.Employe</td>
+                                    <td>@if (!r.Annule && r.AnnuleId is null && (r.Source != "coffre" || Session.A("tresorerie.gerer")))
+                                        { <button type="button" class="lien-bouton" @onclick="() => OuvrirAnnulationReglement(r)">Annuler</button> }</td>
+                                </tr>
+                            }
+                            @if ((reglements?.Lignes.Count ?? 0) == 0 && erreur is null) { <tr><td colspan="8" class="vide">Aucun règlement pour ces filtres.</td></tr> }
+                        </tbody>
+                    </table>
+                </section>
+                <Pagination Total="reglements?.Total ?? 0" Numero="page" Taille="taille" Libelle="Pages des règlements" OnChange="p => ChargerReglementsAsync(p.Numero, p.Taille)" />
+            }
+            else if (rubrique == "reglages" && parametres is not null)
+            {
+                <section class="panneau" aria-labelledby="t-reglages" style="max-width: 760px">
+                    <h2 id="t-reglages" style="margin: 0">Réglages des échanges</h2>
+                    <label class="case" data-champ="psychotropes_autorises"><input type="checkbox" @bind="psychotropes" /> Permettre l’échange de psychotropes et de stupéfiants</label>
+                    <p class="detail" style="margin: 0">Décret exécutif 19-379, art. 29 : l’échange se fait par une décharge qui précise la nature et la quantité, notifiée à la commission de wilaya (aux deux commissions si les wilayas diffèrent). L’échange est inscrit au registre des psychotropes.</p>
+                    <div class="champ" style="max-width: 280px"><label for="rgl-valeur">Valeur proposée pour un échange</label>
+                        <select id="rgl-valeur" @bind="valorisationDefaut">
+                            <option value="achat">Prix d’achat</option><option value="public">Prix public</option><option value="libre">Montant libre</option>
+                        </select></div>
+                    <div class="champ" style="max-width: 420px"><label for="rgl-entree">Arrivée d’un produit demandé à un confrère</label>
+                        <select id="rgl-entree" data-champ="entree_demande" @bind="entreeDemande">
+                            <option value="choix">Au choix du vendeur, à chaque arrivée</option><option value="echange">Toujours par un échange reçu</option>
+                            <option value="achat">Toujours par un achat au confrère</option>
+                        </select></div>
+                    <div><button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerReglagesAsync">Enregistrer</button></div>
+                </section>
+            }
+
+            @if (fenetre == "echange")
+            {
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-echange">
+                    <section class="panneau fenetre-echange" style="max-width: 980px; width: 100%; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 40px)">
+                        <h2 id="t-echange" style="margin: 0">Nouvel échange</h2>
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        <div class="achats-ligne">
+                            <div class="champ" style="flex: 2 1 240px"><label for="ne-confrere" class="requis">Confrère</label>
+                                <select id="ne-confrere" data-champ="confrere" @bind="saisieConfrere">
+                                    <option value="0">Choisir…</option>
+                                    @foreach (var c in confreresListe.Where(c => c.Actif)) { <option value="@c.Id">@c.Nom</option> }
+                                </select></div>
+                            <div class="champ" style="flex: 1 1 170px"><label for="ne-sens" class="requis">Sens</label>
+                                <select id="ne-sens" data-champ="sens" @bind="saisieSens" @bind:after="() => lignes.Clear()">
+                                    <option value="donne">Je donne</option><option value="recu">Je reçois</option>
+                                </select></div>
+                            <div class="champ" style="flex: 1 1 170px"><label for="ne-valeur" class="requis">Valeur</label>
+                                <select id="ne-valeur" data-champ="valorisation" @bind="saisieValorisation">
+                                    <option value="achat">Prix d’achat</option><option value="public">Prix public</option><option value="libre">Montant libre</option>
+                                </select></div>
+                        </div>
+                        <div class="achats-ligne">
+                            <ChoixProduit Id="ne-produit" PremierSurEntree="false" Libelle="Produit" Style="flex: 2 1 260px" OnChoisi="ChoisirProduitAsync" OnEfface="() => (lotsProduit, produitChoisi) = ([], null)" />
+                            @if (produitChoisi is not null && saisieSens == "donne")
+                            {
+                                <div class="champ" style="flex: 2 1 220px"><label for="ne-lot" class="requis">Lot</label>
+                                    <select id="ne-lot" data-champ="lot" @bind="lotChoisi">
+                                        @foreach (var l in lotsProduit) { <option value="@l.LotId">@l.NumeroLot · exp. @Libelles.Date(l.DatePeremption) · @l.Quantite boîte(s)</option> }
+                                    </select></div>
+                            }
+                            else if (produitChoisi is not null)
+                            {
+                                <div class="champ" style="flex: 1 1 140px"><label for="ne-numero" class="requis">N° de lot</label>
+                                    <input id="ne-numero" type="text" data-champ="numero_lot" maxlength="40" @bind="numeroLot" /></div>
+                                <div class="champ" style="flex: 0 0 150px"><label for="ne-peremption" class="requis">Péremption</label>
+                                    <input id="ne-peremption" data-champ="peremption" type="date" @bind="peremption" /></div>
+                                @* Décision du 2026-12-09 : prix d'achat proposé, modifiable avec le droit « modifier un prix » *@
+                                <div class="champ" style="flex: 0 0 150px"><label for="ne-pa" class="requis">Prix d’achat (DA)</label>
+                                    <input id="ne-pa" data-champ="prix_achat" type="number" min="0" step="0.01" @bind="prixAchat"
+                                           readonly="@(prixAchatPropose is not null && !Session.A("prix.modifier"))"
+                                           title="@(prixAchatPropose is { } pap ? $"Proposé : {Libelles.Dinars(pap, 2)}" : "Aucun prix connu")" /></div>
+                            }
+                            @if (produitChoisi is not null)
+                            {
+                                <div class="champ" style="flex: 0 0 90px"><label for="ne-qte" class="requis">Boîtes</label>
+                                    <input id="ne-qte" data-champ="quantite" type="number" min="1" @bind="quantite" /></div>
+                                @if (saisieValorisation == "libre")
+                                {
+                                    <div class="champ" style="flex: 0 0 120px"><label for="ne-prix" class="requis">DA par boîte</label>
+                                        <input id="ne-prix" data-champ="prix" type="number" min="0" step="0.01" @bind="prixLibre" /></div>
+                                }
+                                <button type="button" class="btn" style="align-self: flex-end" @onclick="AjouterLigne">Ajouter</button>
+                            }
+                        </div>
+                        <div class="tableau-cadre" style="min-height: 0">
+                            <table class="tableau">
+                                <thead><tr><th scope="col">Produit</th><th scope="col">Lot</th><th scope="col" class="nombre">Boîtes</th><th scope="col"><span class="visuellement-cache">Retirer</span></th></tr></thead>
+                                <tbody>
+                                    @foreach (var l in lignes)
+                                    {
+                                        <tr><td>@l.Produit</td><td>@l.Lot</td><td class="nombre">@l.Requete.Quantite@(l.Requete.PrixUnitaire is { } pu ? $" × {Libelles.Dinars(pu, 2)}" : "")</td>
+                                            <td><button type="button" class="lien-bouton" @onclick="() => lignes.Remove(l)">Retirer</button></td></tr>
+                                    }
+                                    @if (lignes.Count == 0) { <tr><td colspan="4" class="vide">Ajoutez les produits de l’échange.</td></tr> }
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="champ"><label for="ne-commentaire">Commentaire</label><input id="ne-commentaire" type="text" maxlength="300" @bind="commentaire" /></div>
+                        <div style="display: flex; gap: 8px; justify-content: flex-end">
+                            <button type="button" class="btn" @onclick="FermerFenetre">Annuler</button>
+                            <button type="button" class="btn btn-principal" disabled="@(enCours || lignes.Count == 0)" @onclick="EnregistrerEchangeAsync">Enregistrer l’échange</button>
+                        </div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "confrere")
+            {
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-confrere">
+                    <section class="panneau" style="max-width: 720px; width: 100%; display: flex; flex-direction: column; gap: 10px">
+                        <h2 id="t-confrere" style="margin: 0">@(confrereEdite is null ? "Nouveau confrère" : $"Modifier {confrereEdite.Nom}")</h2>
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        <div class="achats-ligne">
+                            <div class="champ" style="flex: 2 1 260px"><label for="cf-nom" class="requis">Pharmacie</label><input id="cf-nom" type="text" data-champ="nom" maxlength="120" @bind="fiche.Nom" /></div>
+                            <div class="champ" style="flex: 1 1 200px"><label for="cf-pharmacien">Pharmacien</label><input id="cf-pharmacien" type="text" data-champ="pharmacien" maxlength="120" @bind="fiche.Pharmacien" /></div>
+                        </div>
+                        <div class="achats-ligne">
+                            <div class="champ" style="flex: 1 1 220px"><label for="cf-wilaya">Wilaya</label>
+                                <select id="cf-wilaya" data-champ="wilaya" @bind="fiche.WilayaCode">
+                                    <option value="">—</option>
+                                    @foreach (var w in wilayas) { <option value="@w.Code">@w.Code · @w.Nom</option> }
+                                </select></div>
+                            <div class="champ" style="flex: 2 1 300px"><label for="cf-adresse">Adresse (rue, commune)</label><input id="cf-adresse" type="text" data-champ="adresse" maxlength="300" @bind="fiche.Adresse" /></div>
+                        </div>
+                        <div class="achats-ligne">
+                            <div class="champ" style="flex: 1 1 160px"><label for="cf-tel">Téléphone</label><input id="cf-tel" type="tel" data-champ="telephone" maxlength="30" @bind="fiche.Telephone" /></div>
+                            <div class="champ" style="flex: 1 1 220px"><label for="cf-email">E-mail</label><input id="cf-email" data-champ="email" type="email" maxlength="200" @bind="fiche.Email" /></div>
+                            <label class="case" style="align-self: flex-end"><input type="checkbox" @bind="fiche.EquipeTracodex" /> Équipée de Tracodex</label>
+                        </div>
+                        <div class="champ"><label for="cf-note">Note</label><input id="cf-note" type="text" data-champ="note" maxlength="500" @bind="fiche.Note" /></div>
+                        @* Lot 2c : fiche reliée à une officine du groupe Tracodex : la demande d'un produit part par le serveur central. Vide : pharmacie
+                           hors Tracodex ou hors groupe, circuit local (appel, échange saisi à la main). *@
+                        <div class="champ"><label for="cf-groupe">Officine de votre groupe Tracodex (demandes par le serveur central)</label>
+                            <select id="cf-groupe" data-champ="officine" @bind="fiche.Officine" disabled="@(groupe is null)">
+                                <option value="">Aucune : demande par téléphone (pharmacie hors Tracodex)</option>
+                                @foreach (var o in groupe ?? []) { <option value="@o.Id.ToString("D")">@o.Nom@(o.Wilaya is { } w ? $" · {w} {wilayas.FirstOrDefault(x => x.Code == w)?.Nom}".TrimEnd() : "")@(o.Commune is { } cm ? $" · {cm}" : "")</option> }
+                                @if (groupe is not null && fiche.Officine is { Length: > 0 } fo && groupe.All(o => o.Id.ToString("D") != fo)) { <option value="@fo">Officine reliée (hors du groupe actuel)</option> }
+                            </select>
+                            @if (groupeErreur is not null) { <span class="detail">@groupeErreur</span> }</div>
+                        <div style="display: flex; gap: 8px; justify-content: flex-end">
+                            <button type="button" class="btn" @onclick="FermerFenetre">Annuler</button>
+                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerConfrereAsync">Enregistrer</button>
+                        </div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "reglement")
+            {
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-reglement">
+                    <section class="panneau" style="max-width: 640px; width: 100%; display: flex; flex-direction: column; gap: 10px">
+                        <h2 id="t-reglement" style="margin: 0">Nouveau règlement</h2>
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        <div class="achats-ligne">
+                            <div class="champ" style="flex: 2 1 220px"><label for="rg-c" class="requis">Confrère</label>
+                                <select id="rg-c" data-champ="confrere" @bind="reglement.ConfrereId">
+                                    <option value="0">Choisir…</option>
+                                    @foreach (var c in confreresListe) { <option value="@c.Id">@c.Nom · solde @Signe(c.Solde)</option> }
+                                </select></div>
+                            <div class="champ" style="flex: 1 1 180px"><label for="rg-s" class="requis">Sens</label>
+                                <select id="rg-s" data-champ="sens" @bind="reglement.Sens">
+                                    <option value="recu">Reçu du confrère</option><option value="verse">Versé au confrère</option>
+                                </select></div>
+                        </div>
+                        <div class="achats-ligne">
+                            <div class="champ" style="flex: 1 1 150px"><label for="rg-m" class="requis">Mode</label>
+                                <select id="rg-m" data-champ="mode" @bind="reglement.Mode">
+                                    <option value="especes">Espèces</option><option value="cheque">Chèque</option><option value="virement">Virement</option><option value="autre">Autre</option>
+                                </select></div>
+                            <div class="champ" style="flex: 1 1 150px"><label for="rg-mt" class="requis">Montant (DA)</label>
+                                <input id="rg-mt" data-champ="montant" type="number" min="0.01" step="0.01" @bind="reglement.Montant" /></div>
+                            <div class="champ" style="flex: 1 1 160px"><label for="rg-ref">Référence</label><input id="rg-ref" type="text" data-champ="reference" maxlength="100" @bind="reglement.Reference" /></div>
+                        </div>
+                        @if (reglement.Mode == "especes")
+                        {
+                            @* Décision du titulaire du 2026-12-09 : l'argent entre ou sort du tiroir de la caisse ouverte de ce poste, ou du coffre *@
+                            <div class="achats-ligne">
+                                <div class="champ" style="flex: 1 1 260px"><label for="rg-src" class="requis">@(reglement.Sens == "verse" ? "Argent pris dans" : "Argent mis dans")</label>
+                                    <select id="rg-src" data-champ="source" @bind="reglement.Source">
+                                        <option value="tiroir">Le tiroir de la caisse de ce poste</option>
+                                        @if (Session.A("tresorerie.gerer")) { <option value="coffre">Le coffre</option> }
+                                    </select></div>
+                                @if (reglement.Source == "coffre" && reglement.Sens == "verse")
+                                {
+                                    <div class="champ" style="flex: 1 1 200px"><label for="rg-part">Complément pris dans le tiroir (DA)</label>
+                                        <input id="rg-part" data-champ="tiroir" type="number" min="0" step="0.01" @bind="reglement.PartTiroir" /></div>
+                                }
+                            </div>
+                        }
+                        <div class="champ"><label for="rg-com">Commentaire</label><input id="rg-com" type="text" data-champ="commentaire" maxlength="300" @bind="reglement.Commentaire" /></div>
+                        <div style="display: flex; gap: 8px; justify-content: flex-end">
+                            <button type="button" class="btn" @onclick="FermerFenetre">Annuler</button>
+                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerReglementAsync">Enregistrer</button>
+                        </div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "annulation_reglement" && reglementAAnnuler is { } ra)
+            {
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-annul-rg">
+                    <section class="panneau" style="max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 10px">
+                        <h2 id="t-annul-rg" style="margin: 0">Annuler le règlement de @Libelles.Dinars(ra.Montant, 2) (@ra.Confrere)</h2>
+                        <p class="detail" style="margin: 0">Un règlement en sens inverse est enregistré ; rien n’est supprimé.@(ra.Source switch
+                        {
+                            "tiroir" => " L’argent repart dans l’autre sens par le tiroir de la caisse d’origine (encore ouverte).",
+                            "coffre" => " L’argent repart dans l’autre sens par le coffre.",
+                            _ => ""
+                        })</p>
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        <div class="champ"><label for="ar-motif" class="requis">Motif</label>
+                            <input id="ar-motif" type="text" data-champ="motif" maxlength="200" @bind="motifAnnulationReglement" /></div>
+                        <div style="display: flex; gap: 8px; justify-content: flex-end">
+                            <button type="button" class="btn" @onclick="FermerFenetre">Retour</button>
+                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="AnnulerReglementAsync">Annuler le règlement</button>
+                        </div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "reception" && demandeChoisie is { } drc)
+            {
+                <FenetreReceptionConfrere Demande="drc" Entree="@entreeReception" Valorisation="@(parametres?.ValorisationDefaut ?? "achat")"
+                                          OnTermine="ReceptionTermineeAsync" OnAnnuler="FermerFenetre" />
+            }
+            else if (fenetre == "noncompenses" && nonCompenses is { } nc)
+            {
+                @* Décision du 2026-12-09 : échanges sans paiement qui composent encore le solde (les plus anciens sont réglés en premier) *@
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-noncomp">
+                    <section class="panneau fenetre-non-compenses">
+                        <h2 id="t-noncomp">Échanges non compensés : @nc.Confrere</h2>
+                        <p class="detail">Solde au jour : <strong class="@ClasseSolde(nc.Solde)" title="@Solde(nc.Solde)">@Signe(nc.Solde)</strong>. Le solde se règle d’abord sur les échanges les plus anciens ; restent dus les plus récents.</p>
+                        <div class="tableau-cadre">
+                            <table class="tableau">
+                                <thead><tr><th scope="col">N°</th><th scope="col">Date</th><th scope="col">Sens</th><th scope="col" class="nombre">Valeur</th><th scope="col" class="nombre">Reste dû</th></tr></thead>
+                                <tbody>
+                                    @foreach (var e in nc.Echanges)
+                                    {
+                                        <tr><td>@e.Numero</td><td>@Libelles.DateHeureLocale(e.Le)</td><td>@(e.Sens == "donne" ? "Donné au confrère" : "Reçu du confrère")</td>
+                                            <td class="nombre">@Libelles.Dinars(e.Valeur, 2)</td><td class="nombre"><strong>@Libelles.Dinars(e.Reste, 2)</strong></td></tr>
+                                    }
+                                    @if (nc.Echanges.Count == 0) { <tr><td colspan="5" class="vide">@(nc.Solde == 0 ? "Solde réglé : aucun échange en attente de compensation." : "Le solde vient de règlements en argent, pas d’échanges.")</td></tr> }
+                                </tbody>
+                            </table>
+                        </div>
+                        @if (nc.Tronque) { <p class="detail">Une partie du solde vient de règlements en argent ou d’échanges plus anciens que ceux listés.</p> }
+                        <div class="actions-fenetre"><button type="button" class="btn btn-principal" @onclick="FermerFenetre">Fermer</button></div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "relance" && demandeChoisie is { } drl)
+            {
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-relance">
+                    <section class="panneau" style="max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 10px">
+                        <h2 id="t-relance" style="margin: 0">Relancer la demande @drl.Numero</h2>
+                        <p class="detail" style="margin: 0">La demande est close et une nouvelle demande de 24 heures part au confrère choisi, pour les mêmes produits.</p>
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        <div class="champ"><label for="rl-confrere" class="requis">Confrère</label>
+                            <select id="rl-confrere" data-champ="confrere" @bind="confrereRelance">
+                                <option value="0">Choisir…</option>
+                                @foreach (var c in confreresListe.Where(c => c.Actif)) { <option value="@c.Id">@c.Nom@(c.WilayaCode is { } w ? $" · {w}{(c.Wilaya is { } nw ? $" {nw}" : "")}" : "")</option> }
+                            </select></div>
+                        <div style="display: flex; gap: 8px; justify-content: flex-end">
+                            <button type="button" class="btn" @onclick="FermerFenetre">Annuler</button>
+                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="RelancerAsync">Relancer</button>
+                        </div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "accepter" && recueChoisie is { } rac)
+            {
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-accepter">
+                    <section class="panneau" style="max-width: 640px; width: 100%; display: flex; flex-direction: column; gap: 10px">
+                        <h2 id="t-accepter" style="margin: 0">Accepter la demande @rac.Numero de @rac.Officine</h2>
+                        <p class="detail" style="margin: 0">Indiquez les boîtes que vous donnez (0 : produit non servi). Le confrère est prévenu tout de suite ; la remise se fait ensuite par un échange donné.</p>
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        @foreach (var l in rac.Lignes)
+                        {
+                            var rang = l.Rang;
+                            <div class="achats-ligne" style="align-items: flex-end">
+                                <div class="champ" style="flex: 1 1 300px"><label for="@($"ac-q{rang}")">@l.Produit@(l.NumEnregistrement is { } ne ? $" · {ne}" : "") · demandé : @l.Quantite</label>
+                                    <input id="@($"ac-q{rang}")" type="number" min="0" max="@l.Quantite" data-champ="quantites" @bind="quantitesAccordees[rang]" /></div>
+                            </div>
+                        }
+                        <div style="display: flex; gap: 8px; justify-content: flex-end">
+                            <button type="button" class="btn" @onclick="FermerFenetre">Retour</button>
+                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="AccepterRecueAsync">Accepter</button>
+                        </div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "remettre" && preparationRemise is { } prm)
+            {
+                @* Lot 2c-4 : remise d'une demande acceptée = échange donné (lots choisis, stock sorti, décharge imprimable), lots annoncés au
+                   confrère par le central ; chaque produit accordé est remis en entier. *@
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-remettre">
+                    <section class="panneau" style="max-width: 760px; width: 100%; max-height: 92vh; display: flex; flex-direction: column; gap: 10px">
+                        <h2 id="t-remettre" style="margin: 0">Remettre la demande @prm.Demande.Numero à @prm.Demande.Officine</h2>
+                        <p class="detail" style="margin: 0">Choisissez les lots (péremption la plus proche proposée d’abord). Les boîtes sortent du stock par un échange donné ; le confrère reçoit les n° de lot et péremptions.</p>
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        <div class="champ" style="max-width: 260px"><label for="rm-valeur" class="requis">Valeur de l’échange</label>
+                            <select id="rm-valeur" data-champ="valorisation" @bind="valorisationRemise">
+                                <option value="achat">Prix d’achat</option><option value="public">Prix public</option>
+                            </select></div>
+                        <div style="overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 12px" data-champ="lots">
+                            @foreach (var l in prm.Lignes)
+                            {
+                                var rang = l.Rang;
+                                var choisi = l.Lots.Sum(x => quantitesRemise.GetValueOrDefault((rang, x.LotId)));
+                                <fieldset style="margin: 0">
+                                    <legend>@l.ProduitDemande · accordé : @l.Accordee · choisi : <strong>@choisi</strong></legend>
+                                    @if (l.ProduitId is null)
+                                    {
+                                        <p class="erreur" style="margin: 0">Produit introuvable dans votre stock : la remise est impossible.</p>
+                                    }
+                                    else if (l.Lots.Count == 0)
+                                    {
+                                        <p class="erreur" style="margin: 0">@l.ProduitLocal : aucun lot disponible (ni bloqué ni périmé).</p>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var x in l.Lots)
+                                        {
+                                            var lot = x.LotId;
+                                            <div class="achats-ligne" style="align-items: center">
+                                                <label for="@($"rm-q{rang}-{lot}")" style="flex: 1 1 320px">Lot @x.NumeroLot · péremption @x.Peremption.ToString("MM/yyyy") · @x.Stock en stock</label>
+                                                <input id="@($"rm-q{rang}-{lot}")" type="number" min="0" max="@Math.Min(x.Stock, l.Accordee)" class="saisie-courte"
+                                                       data-champ="quantite" @bind="quantitesRemise[(rang, lot)]" />
+                                            </div>
+                                        }
+                                    }
+                                </fieldset>
+                            }
+                        </div>
+                        <div style="display: flex; gap: 8px; justify-content: flex-end">
+                            <button type="button" class="btn" @onclick="FermerFenetre">Retour</button>
+                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="RemettreRecueAsync">Remettre et sortir du stock</button>
+                        </div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "refuser" && recueChoisie is { } rrf)
+            {
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-refuser">
+                    <section class="panneau" style="max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 10px">
+                        <h2 id="t-refuser" style="margin: 0">Refuser la demande @rrf.Numero de @rrf.Officine</h2>
+                        <p class="detail" style="margin: 0">Le confrère voit la raison et peut demander ailleurs.</p>
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        <div class="champ"><label for="rf-raison" class="requis">Raison</label>
+                            <select id="rf-raison" data-champ="raison" @bind="raisonRefus">
+                                <option value="">—</option>
+                                @foreach (var m in raisonsRefus) { <option value="@m.Code">@m.Libelle</option> }
+                            </select></div>
+                        @if (raisonRefus == "autre")
+                        {
+                            <div class="champ"><label for="rf-texte" class="requis">Précisez</label>
+                                <input id="rf-texte" type="text" data-champ="texte" maxlength="180" @bind="texteRefus" /></div>
+                        }
+                        <div style="display: flex; gap: 8px; justify-content: flex-end">
+                            <button type="button" class="btn" @onclick="FermerFenetre">Retour</button>
+                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="RefuserRecueAsync">Refuser</button>
+                        </div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "annulation" && demandeChoisie is { } dan)
+            {
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-annulation">
+                    <section class="panneau" style="max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 10px">
+                        <h2 id="t-annulation" style="margin: 0">Annuler la demande @dan.Numero</h2>
+                        <p class="detail" style="margin: 0">La vente reste en attente à la Caisse. La demande ne se supprime pas : elle reste dans la liste, annulée.</p>
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        <div class="champ"><label for="an-raison" class="requis">Raison</label>
+                            <input id="an-raison" type="text" data-champ="raison" maxlength="200" @bind="raisonAnnulation" /></div>
+                        <div style="display: flex; gap: 8px; justify-content: flex-end">
+                            <button type="button" class="btn" @onclick="FermerFenetre">Retour</button>
+                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="AnnulerDemandeAsync">Annuler la demande</button>
+                        </div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "notification" && aNotifierEchange is { } an)
+            {
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-notif">
+                    <section class="panneau" style="max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 10px">
+                        <h2 id="t-notif" style="margin: 0">Échange @an.Numero notifié à la commission de wilaya</h2>
+                        <p class="detail" style="margin: 0">Décret 19-379, art. 29. La date se note une seule fois.</p>
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        <div class="champ" style="max-width: 200px"><label for="nt-le" class="requis">Notifié le</label><input id="nt-le" data-champ="notifie_le" type="date" @bind="notifieLe" /></div>
+                        <div style="display: flex; gap: 8px; justify-content: flex-end">
+                            <button type="button" class="btn" @onclick="FermerFenetre">Annuler</button>
+                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="NoterNotificationAsync">Enregistrer</button>
+                        </div>
+                    </section>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private sealed record Rubrique(string Id, string Libelle);
+    private static readonly Rubrique[] Rubriques =
+        [new("echanges", "Échanges"), new("demandes", "Demandes envoyées"), new("recues", "Demandes reçues"), new("solde", "Solde"), new("reglements", "Règlements"), new("confreres", "Confrères"),
+         new("reglages", "Réglages")];
+
+    private sealed record LigneSaisie(string Produit, string Lot, LigneEchangeRequete Requete);
+
+    private sealed class FicheConfrere
+    {
+        public string? Nom, Pharmacien, Adresse, WilayaCode, Telephone, Email, Note;
+        public bool EquipeTracodex;
+        public string? Officine;   // lot 2c : officine du groupe (Guid « D »), vide : circuit local
+    }
+
+    private sealed class SaisieReglement
+    {
+        public long ConfrereId;
+        public string Sens = "recu", Mode = "especes", Source = "tiroir";
+        public decimal Montant, PartTiroir;
+        public string? Reference, Commentaire;
+    }
+
+    [SupplyParameterFromQuery(Name = "rubrique")] public string? RubriqueUrl { get; set; }
+
+    private string rubrique = "echanges";
+    private string? fenetre, erreur, message;
+    private bool enCours;
+    private int page = 1, taille = Pagination.TailleParDefaut;
+
+    private PageDto<EchangeDto>? echanges;
+    private PageDto<ConfrereDto>? confreres;
+    private PageDto<ReglementEchangeDto>? reglements;
+    private List<ConfrereDto> confreresListe = [];
+    private List<WilayaDto> wilayas = [];
+    private BalanceEchangesDto? balance;
+    private BalanceParConfrereDto? balanceConfreres;
+    private NonCompensesDto? nonCompenses;
+    private string vueSolde = "confreres";
+    private bool nonRegles;
+    private ParametresEchangeDto? parametres;
+
+    private long filtreConfrere;
+    private string filtreSens = "", periode = "mois", pas = "jour";
+    private string? filtreProduit, texteConfrere;
+    private bool aNotifier, inactifs;
+    private DateOnly? du = DateOnly.FromDateTime(DateTime.Today.AddDays(-30)), au = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly duBalance = new(DateTime.Today.Year, DateTime.Today.Month, 1), auBalance = DateOnly.FromDateTime(DateTime.Today);
+
+    // Nouvel échange
+    private long saisieConfrere;
+    private string saisieSens = "donne", saisieValorisation = "achat";
+    private ProduitDto? produitChoisi;
+    private List<LotEchangeableDto> lotsProduit = [];
+    private long lotChoisi;
+    private string? numeroLot, commentaire;
+    private DateOnly? peremption;
+    private int quantite = 1;
+    private decimal? prixLibre, prixAchat, prixAchatPropose;
+    private readonly List<LigneSaisie> lignes = [];
+
+    private ConfrereDto? confrereEdite;
+    private FicheConfrere fiche = new();
+    private SaisieReglement reglement = new();
+    private EchangeDto? aNotifierEchange;
+    private DateOnly? notifieLe;
+    private bool psychotropes;
+    private string valorisationDefaut = "achat", entreeDemande = "choix";
+
+    // Demandes à un confrère (script 223)
+    private PageDto<DemandeConfrereDto>? demandes;
+    private string etatDemandes = "ouvertes";
+    private DateOnly? duDemandes = DateOnly.FromDateTime(DateTime.Today.AddDays(-30)), auDemandes = DateOnly.FromDateTime(DateTime.Today);
+    private DemandeConfrereDto? demandeChoisie;
+    private string entreeReception = "echange";
+    private long confrereRelance;
+    private string? raisonAnnulation;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.A("stock.echanger")) return;
+        Ecoute.Signal += SurSignal;
+        if (RubriqueUrl is { } r && Rubriques.Any(x => x.Id == r)) rubrique = r;
+        Historique.Suivre("echanges", e => { e.Mettre("rubrique", rubrique); e.Mettre("page", page); e.Mettre("taille", taille); });
+        if (RubriqueUrl is null && Historique.Restaurer("echanges") is { } h)
+            (rubrique, page, taille) = (h.Texte("rubrique") ?? rubrique, h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        if (rubrique == "reglages" && !Session.A("role.titulaire")) rubrique = "echanges";
+        (wilayas, _) = await Api.WilayasAsync();
+        await ChargerListeConfreresAsync();
+        if (await Api.ParametresEchangeAsync() is ({ } p, null))
+            (parametres, psychotropes, valorisationDefaut, entreeDemande) = (p, p.PsychotropesAutorises, p.ValorisationDefaut, p.EntreeDemande);
+        await ChargerRubriqueAsync(page);
+        (rubriqueLue, initialise) = (RubriqueUrl, true);
+    }
+
+    // Même écran rouvert avec une autre adresse (lien du menu, « echanges?rubrique=solde ») : la rubrique suit l'adresse
+    private string? rubriqueLue;
+    private bool initialise;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!initialise || RubriqueUrl == rubriqueLue) return;
+        rubriqueLue = RubriqueUrl;
+        var r = RubriqueUrl is { } u && Rubriques.Any(x => x.Id == u) && (u != "reglages" || Session.A("role.titulaire")) ? u : "echanges";
+        fenetre = null;
+        await OuvrirAsync(r);
+    }
+
+    private async Task ChargerListeConfreresAsync()
+    {
+        // Listes de choix (filtres, nouvel échange, règlement) : les 200 premiers confrères, actifs d'abord
+        var (p, _) = await Api.ConfreresAsync(null, true, 1, 200);
+        confreresListe = p?.Lignes.ToList() ?? [];
+    }
+
+    private async Task OuvrirAsync(string id)
+    {
+        (rubrique, erreur, message) = (id, null, null);
+        await ChargerRubriqueAsync(1);
+    }
+
+    private Task ChargerRubriqueAsync(int numero) => rubrique switch
+    {
+        "solde" => ChargerBalanceAsync(),
+        "confreres" => ChargerConfreresAsync(numero, taille),
+        "reglements" => ChargerReglementsAsync(numero, taille),
+        "reglages" => Task.CompletedTask,
+        "demandes" => ChargerDemandesAsync(numero, taille),
+        "recues" => ChargerRecuesAsync(numero, taille),
+        _ => ChargerEchangesAsync(numero, taille)
+    };
+
+    private async Task ChargerEchangesAsync(int numero, int nouvelleTaille)
+    {
+        if (du is { } d && au is { } a && a < d) { erreur = "La période est inversée."; return; }
+        enCours = true;
+        var (p, e) = await Api.EchangesAsync(filtreConfrere > 0 ? filtreConfrere : null, filtreSens == "" ? null : filtreSens, du, au,
+            string.IsNullOrWhiteSpace(filtreProduit) ? null : filtreProduit, aNotifier, numero, nouvelleTaille);
+        enCours = false;
+        erreur = e;
+        if (p is not null) (echanges, page, taille) = (p, p.Numero, p.Taille);
+        if (e is null)
+            totauxEchanges = (await Api.TotauxEchangesAsync(filtreConfrere > 0 ? filtreConfrere : null, filtreSens == "" ? null : filtreSens, du, au,
+                string.IsNullOrWhiteSpace(filtreProduit) ? null : filtreProduit, aNotifier)).Item1;
+    }
+
+    private async Task ChargerConfreresAsync(int numero, int nouvelleTaille)
+    {
+        var (p, e) = await Api.ConfreresAsync(texteConfrere, inactifs, numero, nouvelleTaille);
+        erreur = e;
+        if (p is not null) (confreres, page, taille) = (p, p.Numero, p.Taille);
+    }
+
+    private async Task ChargerReglementsAsync(int numero, int nouvelleTaille)
+    {
+        if (du is { } d && au is { } a && a < d) { erreur = "La période est inversée."; return; }
+        var (p, e) = await Api.ReglementsEchangesAsync(filtreConfrere > 0 ? filtreConfrere : null, du, au, numero, nouvelleTaille);
+        erreur = e;
+        if (p is not null) (reglements, page, taille) = (p, p.Numero, p.Taille);
+    }
+
+    private Task ChoisirPeriodeAsync()
+    {
+        var aujourdhui = DateOnly.FromDateTime(DateTime.Today);
+        (duBalance, auBalance, pas) = periode switch
+        {
+            "jour" => (aujourdhui, aujourdhui, "jour"),
+            "annee" => (new DateOnly(aujourdhui.Year, 1, 1), aujourdhui, "mois"),
+            "mois" => (new DateOnly(aujourdhui.Year, aujourdhui.Month, 1), aujourdhui, "jour"),
+            _ => (duBalance, auBalance, pas)
+        };
+        return ChargerBalanceAsync();
+    }
+
+    private Task PeriodeLibreAsync()
+    {
+        periode = "libre";
+        return ChargerBalanceAsync();
+    }
+
+    private async Task ChargerBalanceAsync(int numero = 1, int? nouvelleTaille = null)
+    {
+        // Historique du 2026-12-09 (points 2 à 4)
+        if (vueSolde == "historique")
+        {
+            if (filtreConfrere <= 0) { historique = null; return; }
+            var (h, eh) = await Api.HistoriqueConfrereAsync(filtreConfrere, duBalance, auBalance, numero, nouvelleTaille ?? taille);
+            erreur = eh;
+            historique = h;
+            if (h is not null) (page, taille) = (h.Mouvements.Numero, h.Mouvements.Taille);
+            return;
+        }
+        if (vueSolde == "produits")
+        {
+            var (bp, ep) = await Api.BalanceParProduitAsync(filtreConfrere > 0 ? filtreConfrere : null, duBalance, auBalance,
+                string.IsNullOrWhiteSpace(produitBalance) ? null : produitBalance.Trim(), numero, nouvelleTaille ?? taille);
+            erreur = ep;
+            if (bp is not null) (balanceProduits, page, taille) = (bp, bp.Lignes.Numero, bp.Lignes.Taille);
+            return;
+        }
+        if (vueSolde == "a_date")
+        {
+            var (ba, ea) = await Api.BalanceADateAsync(leBalance, nonRegles, numero, nouvelleTaille ?? taille);
+            erreur = ea;
+            if (ba is not null) (balanceADate, page, taille) = (ba, ba.Confreres.Numero, ba.Confreres.Taille);
+            return;
+        }
+        if (vueSolde == "confreres")
+        {
+            var (bc, ec) = await Api.BalanceParConfrereAsync(duBalance, auBalance, nonRegles, numero, nouvelleTaille ?? taille);
+            erreur = ec;
+            if (bc is not null) (balanceConfreres, page, taille) = (bc, bc.Confreres.Numero, bc.Confreres.Taille);
+            return;
+        }
+        var (b, e) = await Api.BalanceEchangesAsync(filtreConfrere > 0 ? filtreConfrere : null, duBalance, auBalance, pas);
+        erreur = e;
+        balance = b ?? balance;
+    }
+
+    private TotauxEchangesDto? totauxEchanges;
+    private HistoriqueConfrereDto? historique;
+    private BalanceParProduitDto? balanceProduits;
+    private BalanceParConfrereDto? balanceADate;
+    private DateOnly leBalance = DateOnly.FromDateTime(DateTime.Today);
+    private string? produitBalance;
+
+    private Task HistoriqueConfrereAsync(long confrereId)
+    {
+        (vueSolde, filtreConfrere) = ("historique", confrereId);
+        return ChargerBalanceAsync();
+    }
+
+    private static string NatureMouvement(string nature) => nature switch
+    {
+        "donne" => "Produits donnés", "recu" => "Produits reçus", "argent_recu" => "Argent reçu", "argent_verse" => "Argent versé", _ => nature
+    };
+
+    /// <summary>Écart des produits (donné − reçu), argent non compris.</summary>
+    private static string EcartProduits(decimal ecart) => ecart switch
+    {
+        > 0 => $"{Libelles.Dinars(ecart, 2)} de plus donnés que reçus",
+        < 0 => $"{Libelles.Dinars(-ecart, 2)} de plus reçus que donnés",
+        _ => "autant donné que reçu"
+    };
+
+    private Task DetailConfrereAsync(long confrereId)
+    {
+        (vueSolde, filtreConfrere) = ("periodes", confrereId);
+        return ChargerBalanceAsync();
+    }
+
+    private async Task OuvrirNonCompensesAsync(long confrereId)
+    {
+        var (n, e) = await Api.NonCompensesAsync(confrereId);
+        (nonCompenses, erreur) = (n, e);
+        if (n is not null) (fenetre, message) = ("noncompenses", null);
+    }
+
+    private string Periode(DateOnly d) => pas switch
+    {
+        "annee" => d.Year.ToString(),
+        "mois" => d.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("fr-FR")),
+        _ => Libelles.Date(d)
+    };
+
+    /// <summary>Sens du solde en toutes lettres (décision du 2026-12-09) : positif, le confrère vous doit ; négatif, vous lui devez.</summary>
+    private static string QuiDoit(string confrere, decimal s) => s switch
+    {
+        > 0 => $"{confrere} vous doit {Libelles.Dinars(s, 2)}",
+        < 0 => $"Vous devez {Libelles.Dinars(-s, 2)} à {confrere}",
+        _ => "Rien à régler"
+    };
+
+    private static string QuiDoitTotal(decimal s) => s switch
+    {
+        > 0 => $"Les confrères vous doivent {Libelles.Dinars(s, 2)}",
+        < 0 => $"Vous devez {Libelles.Dinars(-s, 2)} aux confrères",
+        _ => "Rien à régler"
+    };
+
+    /// <summary>Remarque du titulaire du 2026-12-09 : solde et écart en valeur signée, positive en vert, négative en bronze ; la phrase
+    /// « qui doit à qui » reste en info-bulle.</summary>
+    private static string Signe(decimal s) => s switch
+    {
+        > 0 => "+" + Libelles.Dinars(s, 2),
+        < 0 => "-" + Libelles.Dinars(-s, 2),
+        _ => Libelles.Dinars(0m, 2)
+    };
+
+    /// <summary>Montant sans « DA » (unité dans l'en-tête) : colonnes de montants des tableaux du solde, plusieurs millions de DA possibles.</summary>
+    private static string N(decimal s) => Libelles.Dinars(s, 2).Replace(" DA", "");
+    private static string SigneN(decimal s) => Signe(s).Replace(" DA", "");
+
+    private static string ClasseSolde(decimal s) => s < 0 ? "solde-negatif" : "solde-positif";   // 0 ou positif : vert ; négatif : bronze
+
+    private string? NomConfrereFiltre => filtreConfrere > 0 ? confreresListe.FirstOrDefault(c => c.Id == filtreConfrere)?.Nom : null;
+
+    private static string Solde(decimal s) => s switch
+    {
+        > 0 => $"{Libelles.Dinars(s, 2)} à recevoir",
+        < 0 => $"{Libelles.Dinars(-s, 2)} à rendre",
+        _ => Libelles.Dinars(0m, 2)
+    };
+
+    private static string Valorisation(string v) => v switch { "achat" => "prix d’achat", "public" => "prix public", _ => "montant libre" };
+    private static string Mode(string m) => m switch { "especes" => "Espèces", "cheque" => "Chèque", "virement" => "Virement", _ => "Autre" };
+
+    private void FermerFenetre() => (fenetre, erreur) = (null, null);
+
+    // ---- Demandes à un confrère (script 223) ----
+    private async Task ChargerDemandesAsync(int numero, int nouvelleTaille)
+    {
+        if (duDemandes is { } d && auDemandes is { } a && a < d) { erreur = Api.SignalerChamp("periode", "La période est inversée."); return; }
+        var (p, e) = await Api.DemandesConfrereAsync(etatDemandes == "" ? null : etatDemandes, filtreConfrere > 0 ? filtreConfrere : null, duDemandes, auDemandes,
+            numero, nouvelleTaille);
+        erreur = e;
+        if (p is not null) (demandes, page, taille) = (p, p.Numero, p.Taille);
+    }
+
+    private bool EntreePermise(string voie) => (parametres?.EntreeDemande ?? "choix") is var r && (r == "choix" || r == voie);
+
+    private static string EtatDemande(DemandeConfrereDto d) => EtatLocal(d) + (d.Canal == "reseau" ? " · " + EtatCentral(d) : "");
+
+    /// <summary>Lot 2c : demande partie par le serveur central (officine du groupe) : état vu au central.</summary>
+    private static string EtatCentral(DemandeConfrereDto d) => d.CentralEtat switch
+    {
+        "a_envoyer" => "par Tracodex : envoi en cours",
+        "envoyee" => "par Tracodex : en attente de réponse",
+        "acceptee" => "par Tracodex : acceptée" + Accordees(d),
+        "refusee" => "par Tracodex : refusée" + (d.CentralRaison is { } r ? $" ({r})" : ""),
+        "remise" => "par Tracodex : remis par le confrère, lots annoncés (« Reçu » à l’arrivée)" + Accordees(d),
+        "annulee" => "par Tracodex : annulée",
+        "expiree" => "par Tracodex : expirée sans réponse",
+        "recue" => "par Tracodex : reçue",
+        _ => "par Tracodex"
+    };
+
+    private static string Accordees(DemandeConfrereDto d) => d.CentralReponse is { Count: > 0 } q ? $" ({q.Sum(x => x.Quantite)} boîte(s) accordée(s))" : "";
+
+    private static string EtatLocal(DemandeConfrereDto d) => d.Statut switch
+    {
+        "recue" => d.Arrivee == "achat" ? "Reçue (achat)" : $"Reçue (échange {d.EchangeNumero})",
+        "annulee" => $"Annulée : {d.RaisonAnnulation}",
+        _ when d.Expiree => $"Expirée le {Libelles.DateHeureLocale(d.ExpireLe)}",
+        _ => $"Jusqu’au {Libelles.DateHeureLocale(d.ExpireLe)}"
+    };
+
+    /// <summary>« Reçu » : la fenêtre « Nouvel échange » s'ouvre en réception, confrère de la demande ; l'échange clôt la demande.</summary>
+    // Décisions du 2026-12-09 : arrivée du produit demandé (échange reçu ou achat) dans la fenêtre commune avec la Caisse : prix d'achat
+    // proposé, modifiable avec le droit « modifier un prix », stock avant et après l'entrée
+    private void OuvrirReception(DemandeConfrereDto d, string entree) => (fenetre, erreur, message, demandeChoisie, entreeReception) = ("reception", null, null, d, entree);
+
+    private async Task ReceptionTermineeAsync(string texte)
+    {
+        (fenetre, erreur, message) = (null, null, texte);
+        await ChargerListeConfreresAsync();
+        await ChargerDemandesAsync(page, taille);
+    }
+
+    private void OuvrirRelance(DemandeConfrereDto d) => (fenetre, erreur, message, demandeChoisie, confrereRelance) = ("relance", null, null, d, 0);
+
+    private async Task RelancerAsync()
+    {
+        if (demandeChoisie is not { } d) return;
+        if (confrereRelance <= 0) { erreur = Api.SignalerChamp("confrere", "Choisissez le confrère."); return; }
+        enCours = true;
+        var (r, e) = await Api.RelancerDemandeConfrereAsync(d.Id, confrereRelance);
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, erreur, message) = (null, null, $"Demande {d.Numero} relancée : nouvelle demande {r!.Numero}, valable 24 heures.");
+        await ChargerDemandesAsync(1, taille);
+    }
+
+    // ---- Lot 2c : demandes reçues d'une officine du groupe ----
+    private PageDto<DemandeRecueDto>? recues;
+    private string etatRecues = "a_traiter";
+    private DemandeRecueDto? recueChoisie;
+    private Dictionary<int, int> quantitesAccordees = [];
+    private List<MotifReglableDto> raisonsRefus = [];
+    private string raisonRefus = "";
+    private string? texteRefus;
+
+    private async Task ChargerRecuesAsync(int numero, int nouvelleTaille)
+    {
+        var (p, e) = await Api.DemandesRecuesAsync(etatRecues == "" ? null : etatRecues, numero, nouvelleTaille);
+        erreur = e;
+        if (p is not null) (recues, page, taille) = (p, p.Numero, p.Taille);
+    }
+
+    private static string EtatRecue(DemandeRecueDto d) => d.Etat switch
+    {
+        "envoyee" when d.ATraiter => $"À traiter avant {Libelles.DateHeureLocale(d.Echeance)}",
+        "envoyee" => "Échéance passée",
+        "acceptee" when d.EchangeNumero is { } n => $"Échange {n} fait : remise en cours d’envoi au confrère",
+        "acceptee" when d.Echeance <= DateTime.UtcNow => "Acceptée, échéance passée sans remise",
+        "acceptee" => $"Acceptée{(d.ReponduePar is { } p ? $" par {p}" : "")} : à remettre avant {Libelles.DateHeureLocale(d.Echeance)}",
+        "refusee" => $"Refusée : {d.Raison}",
+        "remise" => $"Remise{(d.EchangeNumero is { } n ? $" (échange {n})" : "")}",
+        "recue" => "Reçue par le confrère",
+        "annulee" => $"Annulée par le confrère{(d.Raison is { } r ? $" : {r}" : "")}",
+        "expiree" => "Expirée sans réponse",
+        _ => d.Etat
+    };
+
+    private void OuvrirAcceptation(DemandeRecueDto d)
+    {
+        (fenetre, erreur, message, recueChoisie) = ("accepter", null, null, d);
+        quantitesAccordees = d.Lignes.ToDictionary(l => l.Rang, l => l.Quantite);
+    }
+
+    private async Task AccepterRecueAsync()
+    {
+        if (recueChoisie is not { } d) return;
+        if (quantitesAccordees.Values.All(q => q <= 0)) { erreur = Api.SignalerChamp("quantites", "Aucune boîte accordée : refusez la demande avec une raison."); return; }
+        enCours = true;
+        var e = await Api.AccepterDemandeRecueAsync(d.Id, quantitesAccordees.Select(q => new QuantiteAccordeeDto(q.Key, Math.Max(0, q.Value))).ToList());
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, erreur, message) = (null, null, $"Demande {d.Numero} acceptée : {d.Officine} est prévenue.");
+        await ChargerRecuesAsync(page, taille);
+    }
+
+    // ---- Lot 2c-4 : remise d'une demande acceptée ----
+    private PreparationRemiseDto? preparationRemise;
+    private Dictionary<(int Rang, long LotId), int> quantitesRemise = [];
+    private string valorisationRemise = "achat";
+
+    private async Task OuvrirRemiseAsync(DemandeRecueDto d)
+    {
+        (erreur, message) = (null, null);
+        var (p, e) = await Api.PreparerRemiseAsync(d.Id);
+        if (e is not null || p is null) { erreur = e ?? "Demande introuvable."; return; }
+        // Proposition : péremption la plus proche d'abord, jusqu'à la quantité accordée
+        quantitesRemise = [];
+        foreach (var l in p.Lignes)
+        {
+            var reste = l.Accordee;
+            foreach (var x in l.Lots)
+            {
+                var q = Math.Min(reste, x.Stock);
+                quantitesRemise[(l.Rang, x.LotId)] = q;
+                reste -= q;
+            }
+        }
+        (preparationRemise, valorisationRemise, fenetre) = (p, p.Valorisation, "remettre");
+    }
+
+    private async Task RemettreRecueAsync()
+    {
+        if (preparationRemise is not { } p) return;
+        if (p.Lignes.FirstOrDefault(l => l.Lots.Sum(x => quantitesRemise.GetValueOrDefault((l.Rang, x.LotId))) != l.Accordee) is { } ecart)
+        { erreur = Api.SignalerChamp("lots", $"{ecart.ProduitDemande} : remettez exactement {ecart.Accordee} boîte(s)."); return; }
+        enCours = true;
+        var (r, e) = await Api.RemettreDemandeRecueAsync(p.Demande.Id, new RemiseDemandeRecueRequete(valorisationRemise,
+            quantitesRemise.Where(q => q.Value > 0).Select(q => new LotRemisSaisiDto(q.Key.Rang, q.Key.LotId, q.Value)).ToList()));
+        enCours = false;
+        if (e is not null || r is null) { erreur = e ?? "Remise impossible."; return; }
+        (fenetre, erreur, preparationRemise) = (null, null, null);
+        message = r.Avertissement ?? $"Échange {r.Numero} enregistré ({Libelles.Dinars(r.Valeur, 2)}) : {p.Demande.Officine} est prévenue de la remise. La décharge s’imprime depuis la rubrique Échanges.";
+        await ChargerRecuesAsync(page, taille);
+    }
+
+    private async Task OuvrirRefusAsync(DemandeRecueDto d)
+    {
+        (fenetre, erreur, message, recueChoisie, raisonRefus, texteRefus) = ("refuser", null, null, d, "", null);
+        (raisonsRefus, _) = await Api.MotifsAsync("refus_demande_confrere");
+    }
+
+    private async Task RefuserRecueAsync()
+    {
+        if (recueChoisie is not { } d) return;
+        if (raisonRefus == "") { erreur = Api.SignalerChamp("raison", "Choisissez la raison du refus."); return; }
+        if (raisonRefus == "autre" && (texteRefus?.Trim().Length ?? 0) < 3) { erreur = Api.SignalerChamp("texte", "Précisez la raison (3 caractères au moins)."); return; }
+        enCours = true;
+        var e = await Api.RefuserDemandeRecueAsync(d.Id, raisonRefus, texteRefus);
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, erreur, message) = (null, null, $"Demande {d.Numero} refusée : {d.Officine} est prévenue.");
+        await ChargerRecuesAsync(page, taille);
+    }
+
+    // Signal du serveur (demande reçue, réponse d'un confrère) : la rubrique affichée est relue, sauf pendant une saisie
+    private void SurSignal(string sorte)
+    {
+        if (sorte != "confreres" || fenetre is not null || rubrique is not ("recues" or "demandes")) return;
+        _ = InvokeAsync(async () => { try { await ChargerRubriqueAsync(page); StateHasChanged(); } catch (ObjectDisposedException) { } });
+    }
+
+    public void Dispose() => Ecoute.Signal -= SurSignal;
+
+    private void OuvrirAnnulation(DemandeConfrereDto d) => (fenetre, erreur, message, demandeChoisie, raisonAnnulation) = ("annulation", null, null, d, null);
+
+    private async Task AnnulerDemandeAsync()
+    {
+        if (demandeChoisie is not { } d) return;
+        if (string.IsNullOrWhiteSpace(raisonAnnulation) || raisonAnnulation.Trim().Length < 3)
+        { erreur = Api.SignalerChamp("raison", "Indiquez la raison de l’annulation (3 caractères au moins)."); return; }
+        enCours = true;
+        var e = await Api.AnnulerDemandeConfrereAsync(d.Id, raisonAnnulation);
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, erreur, message) = (null, null, $"Demande {d.Numero} annulée ; la vente reste en attente.");
+        await ChargerDemandesAsync(page, taille);
+    }
+
+    private void OuvrirEchange()
+    {
+        (fenetre, erreur, message) = ("echange", null, null);
+        (saisieConfrere, saisieSens, saisieValorisation, produitChoisi, commentaire) = (filtreConfrere, "donne", parametres?.ValorisationDefaut ?? "achat", null, null);
+        lignes.Clear();
+    }
+
+    private async Task ChoisirProduitAsync(ProduitDto p)
+    {
+        produitChoisi = p;
+        (quantite, numeroLot, peremption, prixLibre, prixAchat, prixAchatPropose) = (1, null, null, null, null, null);
+        if (saisieSens == "recu")
+        {
+            // Décision du 2026-12-09 : prix d'achat du lot reçu proposé (dernier prix d'achat connu, sinon prix public)
+            var (pe, e) = await Api.ProduitEchangeableAsync(p.Id);
+            if (e is not null) { erreur = e; return; }
+            prixAchat = prixAchatPropose = pe?.DernierPrixAchat ?? pe?.PrixPublic;
+        }
+        else
+        {
+            (lotsProduit, erreur) = await Api.LotsEchangeablesAsync(p.Id);
+            lotChoisi = lotsProduit.FirstOrDefault()?.LotId ?? 0;
+            if (lotsProduit.Count == 0 && erreur is null) erreur = Api.SignalerChamp("lot", $"{p.NomCommercial} : aucun lot en stock à donner.");
+        }
+    }
+
+    private void AjouterLigne()
+    {
+        if (produitChoisi is not { } p) return;
+        erreur = null;
+        if (quantite < 1) { erreur = Api.SignalerChamp("quantite", "Indiquez le nombre de boîtes (1 au moins)."); return; }
+        if (saisieValorisation == "libre" && prixLibre is null) { erreur = Api.SignalerChamp("prix", "Indiquez la valeur d’une boîte."); return; }
+        var prix = saisieValorisation == "libre" ? prixLibre : null;
+        if (saisieSens == "donne")
+        {
+            var lot = lotsProduit.FirstOrDefault(l => l.LotId == lotChoisi);
+            if (lot is null) { erreur = Api.SignalerChamp("lot", "Choisissez le lot."); return; }
+            lignes.Add(new LigneSaisie(p.NomCommercial, $"{lot.NumeroLot} · exp. {Libelles.Date(lot.DatePeremption)}", new LigneEchangeRequete(lot.LotId, null, null, null, quantite, prix)));
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(numeroLot)) { erreur = Api.SignalerChamp("numero_lot", "Indiquez le n° de lot inscrit sur la boîte."); return; }
+            if (peremption is null) { erreur = Api.SignalerChamp("peremption", "Indiquez la date de péremption."); return; }
+            if (prixAchat is null) { erreur = Api.SignalerChamp("prix_achat", $"{p.NomCommercial} : aucun prix d’achat connu, indiquez-le."); return; }
+            lignes.Add(new LigneSaisie(p.NomCommercial, $"{numeroLot.Trim().ToUpperInvariant()} · exp. {Libelles.Date(peremption.Value)} · prix d’achat {Libelles.Dinars(prixAchat.Value, 2)}",
+                new LigneEchangeRequete(null, p.Id, numeroLot, peremption, quantite, prix, prixAchat)));
+        }
+        (quantite, numeroLot, peremption, prixLibre) = (1, null, null, null);
+    }
+
+    private async Task EnregistrerEchangeAsync()
+    {
+        if (saisieConfrere <= 0) { erreur = Api.SignalerChamp("confrere", "Choisissez le confrère."); return; }
+        enCours = true;
+        var (r, e) = await Api.EnregistrerEchangeAsync(new EchangeRequete(saisieConfrere, saisieSens, saisieValorisation, commentaire, lignes.Select(l => l.Requete).ToList()));
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, erreur, message) = (null, null, $"Échange {r!.Numero} enregistré : {Libelles.Dinars(r.Valeur, 2)}.");
+        lignes.Clear();
+        await ChargerListeConfreresAsync();
+        await ChargerRubriqueAsync(1);
+    }
+
+    private void OuvrirConfrere(ConfrereDto? c)
+    {
+        (fenetre, erreur, message, confrereEdite) = ("confrere", null, null, c);
+        fiche = c is null ? new FicheConfrere() : new FicheConfrere
+        {
+            Nom = c.Nom, Pharmacien = c.Pharmacien, Adresse = c.Adresse, WilayaCode = c.WilayaCode, Telephone = c.Telephone, Email = c.Email,
+            Note = c.Note, EquipeTracodex = c.EquipeTracodex, Officine = c.OfficineReseau?.ToString("D")
+        };
+        _ = ChargerGroupeAsync();
+    }
+
+    // Lot 2c : officines du groupe relues au serveur central à l'ouverture de la fiche ; injoignable : liste inactive, lien gardé
+    private List<OfficineGroupePosteDto>? groupe;
+    private string? groupeErreur;
+    private async Task ChargerGroupeAsync()
+    {
+        (groupe, groupeErreur) = (null, null);
+        var (g, e) = await Api.OfficinesGroupeAsync();
+        if (e is not null) groupeErreur = "Groupe Tracodex indisponible : " + e;
+        else groupe = g;
+        StateHasChanged();
+    }
+
+    private async Task EnregistrerConfrereAsync()
+    {
+        if (string.IsNullOrWhiteSpace(fiche.Nom)) { erreur = Api.SignalerChamp("nom", "Indiquez le nom de la pharmacie."); return; }
+        enCours = true;
+        var (id, e) = await Api.EnregistrerConfrereAsync(confrereEdite?.Id, new ConfrereRequete(fiche.Nom, fiche.Pharmacien, fiche.Adresse,
+            string.IsNullOrEmpty(fiche.WilayaCode) ? null : fiche.WilayaCode, confrereEdite?.CommuneId, fiche.Telephone, fiche.Email, fiche.EquipeTracodex, fiche.Note));
+        // Lot 2c : lien à une officine du groupe changé (seulement si la liste du groupe a pu être lue)
+        var avant = confrereEdite?.OfficineReseau?.ToString("D");
+        var apres = string.IsNullOrEmpty(fiche.Officine) ? null : fiche.Officine;
+        if (e is null && groupe is not null && avant != apres && (id?.Id ?? confrereEdite?.Id) is { } cid)
+            e = await Api.RelierConfrereAsync(cid, apres is null ? null : Guid.Parse(apres));
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, erreur, message) = (null, null, $"Fiche de {fiche.Nom!.Trim()} enregistrée.");
+        await ChargerListeConfreresAsync();
+        await ChargerConfreresAsync(page, taille);
+    }
+
+    private async Task ActiverAsync(ConfrereDto c)
+    {
+        var e = await Api.ActiverConfrereAsync(c.Id, !c.Actif);
+        (erreur, message) = (e, e is null ? $"{c.Nom} {(c.Actif ? "désactivé" : "réactivé")}." : null);
+        await ChargerListeConfreresAsync();
+        await ChargerConfreresAsync(page, taille);
+    }
+
+    private void OuvrirReglement()
+    {
+        (fenetre, erreur, message) = ("reglement", null, null);
+        reglement = new SaisieReglement { ConfrereId = filtreConfrere };
+    }
+
+    private async Task EnregistrerReglementAsync()
+    {
+        if (reglement.ConfrereId <= 0) { erreur = Api.SignalerChamp("confrere", "Choisissez le confrère."); return; }
+        if (reglement.Montant <= 0) { erreur = Api.SignalerChamp("montant", "Indiquez le montant."); return; }
+        enCours = true;
+        var especes = reglement.Mode == "especes";
+        var (_, e) = await Api.EnregistrerReglementEchangeAsync(new ReglementEchangeRequete(reglement.ConfrereId, reglement.Sens, reglement.Mode, reglement.Montant,
+            reglement.Reference, reglement.Commentaire, especes ? reglement.Source : null,
+            especes && reglement.Source == "coffre" && reglement.Sens == "verse" ? reglement.PartTiroir : 0));
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, erreur, message) = (null, null, $"Règlement de {Libelles.Dinars(reglement.Montant, 2)} enregistré.");
+        await ChargerListeConfreresAsync();
+        await ChargerReglementsAsync(1, taille);
+    }
+
+    /// <summary>Bon d'échange (décharge) en PDF, ouvert sur ce poste (sans bandeau : l'ouverture du PDF suffit) ; réimprimable à tout moment.</summary>
+    private async Task BonAsync(EchangeDto e)
+    {
+        enCours = true;
+        var (contenu, nom, err) = await Api.BonEchangeAsync(e.Id);
+        enCours = false;
+        if (err is not null) { (erreur, message) = (err, null); return; }
+        try { Documents.OuvrirSurCePoste("Echanges", nom!, contenu!); (erreur, message) = (null, null); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { (erreur, message) = ($"PDF non enregistré : {ex.Message}", null); }
+    }
+
+    /// <summary>Source des espèces d'un règlement (script 223) : tiroir (n° du bon) ou coffre, avec le complément du tiroir.</summary>
+    private static string? Source(ReglementEchangeDto r) => r.Source switch
+    {
+        "tiroir" => $"tiroir{(r.NumeroBon is { } b ? $" · bon {b}" : "")}",
+        "coffre" => r.PartTiroir > 0 ? $"coffre · dont {Libelles.Dinars(r.PartTiroir, 2)} du tiroir" : "coffre",
+        _ => null
+    };
+
+    private ReglementEchangeDto? reglementAAnnuler;
+    private string? motifAnnulationReglement;
+
+    private void OuvrirAnnulationReglement(ReglementEchangeDto r) =>
+        (fenetre, erreur, message, reglementAAnnuler, motifAnnulationReglement) = ("annulation_reglement", null, null, r, null);
+
+    private async Task AnnulerReglementAsync()
+    {
+        if (reglementAAnnuler is not { } r) return;
+        if (string.IsNullOrWhiteSpace(motifAnnulationReglement) || motifAnnulationReglement.Trim().Length < 3)
+        { erreur = Api.SignalerChamp("motif", "Indiquez le motif de l’annulation (3 caractères au moins)."); return; }
+        enCours = true;
+        var e = await Api.AnnulerReglementEchangeAsync(r.Id, motifAnnulationReglement);
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, erreur, message) = (null, null, $"Règlement de {Libelles.Dinars(r.Montant, 2)} annulé : le solde de {r.Confrere} est corrigé.");
+        await ChargerListeConfreresAsync();
+        await ChargerReglementsAsync(page, taille);
+    }
+
+    private void OuvrirNotification(EchangeDto e) => (fenetre, erreur, aNotifierEchange, notifieLe) = ("notification", null, e, DateOnly.FromDateTime(DateTime.Today));
+
+    private async Task NoterNotificationAsync()
+    {
+        if (aNotifierEchange is null) return;
+        if (notifieLe is null) { erreur = Api.SignalerChamp("notifie_le", "Indiquez la date de la notification."); return; }
+        enCours = true;
+        var e = await Api.NoterNotificationEchangeAsync(aNotifierEchange.Id, notifieLe.Value);
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, erreur, message) = (null, null, $"Notification de l’échange {aNotifierEchange.Numero} notée.");
+        await ChargerEchangesAsync(page, taille);
+    }
+
+    private async Task EnregistrerReglagesAsync()
+    {
+        enCours = true;
+        var e = await Api.EnregistrerParametresEchangeAsync(new ParametresEchangeDto(psychotropes, valorisationDefaut, entreeDemande));
+        enCours = false;
+        (erreur, message) = (e, e is null ? "Réglages des échanges enregistrés." : null);
+        if (e is null) parametres = new ParametresEchangeDto(psychotropes, valorisationDefaut, entreeDemande);
+    }
+}

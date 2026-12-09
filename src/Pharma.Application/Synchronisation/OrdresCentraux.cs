@@ -443,6 +443,8 @@ public sealed class ExecuterOrdreCentral(IUtilisateursAdmin admin, CreerUtilisat
         var grossiste = long.TryParse(o.Cible, out var gid) ? await achats.FournisseurAsync(gid, ct) : null;
         if (grossiste is null) throw new OrdreInapplicableException($"Grossiste n° {o.Cible} introuvable dans l’officine.");
         if (!grossiste.Actif) throw new OrdreInapplicableException($"{grossiste.RaisonSociale} est désactivé dans l’officine.");
+        // Script 223 : fiche fournisseur d’un confrère (achat d’un produit demandé) : jamais de commande
+        if (grossiste.Confrere) throw new OrdreInapplicableException($"{grossiste.RaisonSociale} est un confrère : on ne lui passe pas de commande.");
         List<(long Produit, int Quantite, decimal? Prix)> demandes;
         try
         {

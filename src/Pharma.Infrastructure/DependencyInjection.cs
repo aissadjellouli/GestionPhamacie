@@ -99,6 +99,9 @@ public static class DependencyInjection
         services.AddScoped<IClassementProduits, ClassementProduitsSql>();
         services.AddScoped<IBlocageProduits, BlocageProduitsSql>();
         services.AddScoped<Pharma.Application.Stock.ISortiesStock, SortiesStockSql>();
+        services.AddScoped<Pharma.Application.Stock.IEchangesOfficines, EchangesOfficinesSql>();
+        services.AddScoped<Pharma.Application.Stock.IDemandesConfrere, DemandesConfrereSql>();
+        services.AddScoped<Pharma.Application.Stock.IDemandesConfrereReseau, DemandesConfrereReseauSql>();
         services.AddScoped<Pharma.Application.Stock.IEntreesStock, EntreesStockSql>();
         services.AddScoped<Pharma.Application.Achats.IGrossistes, Achats.GrossistesSql>();
         services.AddScoped<Pharma.Application.Achats.ISaisons, Achats.SaisonsSql>();
@@ -208,6 +211,7 @@ public static class DependencyInjection
         services.AddScoped<Pharma.Application.Pilotage.IPilotageFinancier, Lecture.PilotageFinancierSql>();
         services.AddSingleton<Pharma.Application.Pilotage.IDocumentsPilotageFinancier, DocumentsPdf>();
         services.AddSingleton<Pharma.Application.SecondServeur.IDocumentsRapportBascule, DocumentsPdf>();
+        services.AddSingleton<Pharma.Application.Stock.IDocumentsEchanges, DocumentsPdf>();
         services.AddScoped<Pharma.Application.Stock.IRegistrePsychotropes, RegistreSql>();
         services.AddScoped<Pharma.Application.Caisse.ITicketLecture, Caisse.TicketSql>();
         services.AddScoped<Pharma.Application.Caisse.IRecusCredit, Caisse.RecusCreditSql>();

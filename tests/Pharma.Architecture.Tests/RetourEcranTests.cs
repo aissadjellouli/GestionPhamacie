@@ -54,7 +54,8 @@ public class RetourEcranTests
         var caisse = File.ReadAllText(Path.Combine(pages, "Caisse.razor"));
         var reseau = File.ReadAllText(Path.Combine(pages, "ReseauStock.razor"));
         var historique = File.ReadAllText(Path.Combine(RacineDepot(), "src", "Pharma.Desktop", "Services", "HistoriqueNavigation.cs"));
-        Assert.Contains("&orientation=1{(lignes.Any(l => l.Quantite > 0) ? \"&panier=1\" : \"\")}", caisse);
+        Assert.Contains("&orientation=1", caisse);
+        Assert.Contains("(lignes.Any(l => l.Quantite > 0) ? \"&panier=1\" : \"\")", caisse);
         Assert.Contains("Historique.AvantDeQuitter(\"caisse\", QuitterAsync)", caisse);   // la vente part en attente en quittant la Caisse
         Assert.Contains("[SupplyParameterFromQuery(Name = \"panier\")]", reseau);
         Assert.Contains("← Revenir à la caisse", reseau);

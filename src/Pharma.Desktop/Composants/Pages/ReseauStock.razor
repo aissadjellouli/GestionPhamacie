@@ -341,12 +341,15 @@
             (etatZone, _) = await Api.EtatZoneAsync();
             reseauChoisi = Cascade;
         }
-        if (ZoneActive && OrientationUrl == "1" && ProduitIdUrl is { } pid && !string.IsNullOrWhiteSpace(NomUrl))
+        if (OrientationUrl == "1" && ProduitIdUrl is { } pid && !string.IsNullOrWhiteSpace(NomUrl))
         {
-            // Lien « Disponible ailleurs » du comptoir : produit en rupture déjà choisi
-            rubrique = "zone";
+            // Lien « Disponible ailleurs » du comptoir (2026-12-09 : toujours pré-rempli, réseaux actifs ou non) : produit de l'appelant déjà
+            // choisi ; retrouvé par son identifiant parmi les résultats de son nom ; sinon son nom reste dans le champ de recherche
+            if (ZoneActive) rubrique = "zone";
             var (liste, _) = await Api.RechercherProduitsAsync(NomUrl.Trim());
             if (liste.FirstOrDefault(x => x.Id == pid) is { } choisi) Choisir(choisi);
+            else produitAAfficher = NomUrl.Trim();
+            if (QuantiteUrl is > 0 and var qo) quantite = qo.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
         else if (RelancerUrl == "1" && ProduitIdUrl is { } rid && !string.IsNullOrWhiteSpace(NomUrl) && Session.A("reseau.consulter"))
         {
@@ -380,7 +383,7 @@
     private void Choisir(ProduitDto p)
     {
         (produit, erreur, resultat, zoneResultat, bon) = (p, null, null, null, null);
-        if (choixProduit is null) produitAAfficher = p.NomCommercial;
+        if (choixProduit is null) produitAAfficher = p.NomCommercial; else choixProduit.Afficher(p.NomCommercial);
         ViderCascade();
     }
 

@@ -273,7 +273,7 @@ public sealed record ParametresCaisseDto(bool ComptageAveugle, decimal FondCaiss
     decimal PlafondCreditDefaut = 0, int SeuilAnnulations = 0, bool AutorisationParCode = true, decimal SeuilEcartChifa = 5,
     int DelaiVoletChifaJours = 7, decimal SeuilSortieTiroir = 2000, int JoursAlerteFinDroit = EtatDroitsChifa.JoursAlerteParDefaut,
     int DelaiDepotChifaJours = 7, int DelaiPaiementBordereauJours = 45, bool ExigerProduitsRepriseHistorique = true, decimal FaeChifa = 5,
-    int SeuilRefusQaribJour = 2, int SeuilRefusQaribSemaine = 5);
+    int SeuilRefusQaribJour = 2, int SeuilRefusQaribSemaine = 5, int AttenteMaxParPoste = 50);
 
 /// <summary>
 /// Facture et retour fournisseur laissés au changement d'utilisateur (réglage de l'officine, titulaire, script 156) :
@@ -401,8 +401,9 @@ public sealed record ScanOrdonnanceDto(string Jeton);
 // ---- Achats -----------------------------------------------------------------
 
 /// <summary>Solde (dette envers le grossiste) : null sans le droit « achats.regler » (titulaire : toujours).</summary>
+/// <summary>Confrere (script 223) : fiche fournisseur d'un confrère, jamais proposée aux commandes.</summary>
 public sealed record FournisseurDto(long Id, string RaisonSociale, string? Telephone, decimal? Solde, int? DelaiRepriseJours, string? Email = null,
-    string? Adresse = null, string? Nif = null, string? Rc = null, bool Actif = true);
+    string? Adresse = null, string? Nif = null, string? Rc = null, bool Actif = true, bool Confrere = false);
 /// <summary>Grossiste créé (Id null) ou modifié.</summary>
 public sealed record FicheGrossisteDto(long? Id, string? RaisonSociale, string? Telephone, string? Email, string? Adresse, string? Nif, string? Rc,
     int? DelaiRepriseJours, bool Actif = true);
@@ -956,7 +957,7 @@ public sealed record AffichageDto(string Affichage);
 /// <summary>Vente en attente ; Poste : poste de la mise en attente ; AutrePoste : mise en attente sur un autre poste que celui qui lit (2026-11-29).</summary>
 public sealed record VenteEnAttenteDto(long Id, string Libelle, int Lignes, decimal Total, string Employe, DateTime CreeLe,
     string? Motif = null, IReadOnlyList<ProduitDuDto>? ProduitsDus = null, string? Poste = null, bool AutrePoste = false,
-    string? RepriseSur = null, DateTime? RepriseDepuis = null)
+    string? RepriseSur = null, DateTime? RepriseDepuis = null, DemandeDeLaVenteDto? Demande = null)
 {
     /// <summary>En cours sur un autre poste (scripts 176 et 177) : grisée, « En cours sur … depuis … », ni reprise ni annulation.</summary>
     public bool EnCours => RepriseSur is not null;
@@ -970,7 +971,8 @@ public sealed record VenteEnAttenteDto(long Id, string Libelle, int Lignes, deci
 /// CleIdempotence (script 201, revue n° 17) : clé du panier créée par le poste, renvoyée à l'identique à chaque nouvel essai du même panier ;
 /// le serveur ne crée qu'une vente en attente par clé et rend la vente déjà enregistrée.</summary>
 public sealed record MiseEnAttenteRequete(string? Libelle, int Lignes, decimal Total, string Contenu,
-    string? MotifCode = null, string? MotifTexte = null, IReadOnlyList<ProduitDuDto>? ProduitsDus = null, long? RepriseDe = null, Guid? CleIdempotence = null);
+    string? MotifCode = null, string? MotifTexte = null, IReadOnlyList<ProduitDuDto>? ProduitsDus = null, long? RepriseDe = null, Guid? CleIdempotence = null,
+    long? ConfrereId = null, bool PatientAttend = false, string? RaisonStockCode = null, string? RaisonStockTexte = null);
 
 /// <summary>Réception mise en attente. Mode : reception, facture, comptage ou recompte (ces deux-là repris par EmployeId seul).</summary>
 public sealed record ReceptionEnAttenteDto(long Id, string Libelle, string Mode, int Lignes, long EmployeId, string Employe, string Poste, DateTime CreeLe);
@@ -1232,7 +1234,7 @@ public sealed record EtatPosteDto(bool SauvegardeActive, DateTime? DerniereSauve
 /// le droit de l'écran (0 ou faux sinon). Des nombres seulement : ni nom, ni montant.
 /// </summary>
 public sealed record CompteursBarreDto(int VentesEnAttente, int ProduitsDisponibles, int VoletsChifa, int ChifaADeposer, int TraitesAPayer,
-    bool JournauxEnAnomalie);
+    bool JournauxEnAnomalie, int DemandesConfrereExpirees = 0, int DemandesConfrereServies = 0);
 
 /// <summary>
 /// Message du titulaire à distance affiché dans la barre d'état (reste du lot S7.3). Texte simple de 200 caractères au plus ; dates en
@@ -1331,7 +1333,7 @@ public sealed record OuvertureTiroirDto(long? MouvementId, string? Numero);
 /// <summary>Sortie ou entrée du tiroir (contrôle interne). Corrigee : une écriture inverse existe ; CorrigeId : ce mouvement en est une.</summary>
 public sealed record MouvementTiroirDto(long Id, string Numero, DateTime Le, long UtilisateurId, string Employe, string? Poste, string Motif, string Sens,
     decimal Montant, string? Categorie, string? Libelle, string? Beneficiaire, string? Reference, string? Patient, string? Raison, string? ValidePar,
-    long? CorrigeId, string? MotifCorrection, bool Corrigee, long? ReglementFournisseurId = null);
+    long? CorrigeId, string? MotifCorrection, bool Corrigee, long? ReglementFournisseurId = null, string? MotifCode = null);
 public sealed record PageMouvementsTiroirDto(List<MouvementTiroirDto> Lignes, int Total, int Numero, int Taille, decimal TotalSorties, decimal TotalEntrees);
 public sealed record CorrectionTiroirRequete(string? Motif);
 public sealed record AlerteSurveillanceDto(long Id, string Type, string Niveau, long? UtilisateurId, string? Employe, DateOnly Jour, string Message,
@@ -1514,3 +1516,113 @@ public sealed record RappelGardeDto(string Type, DateTimeOffset Debut, DateTimeO
 /// </summary>
 public sealed record GardesPosteDto(bool Disponible, string? Indisponible, DateTimeOffset? ReponduLe, bool DeLaMemoire, List<GardeJourDto> Jour,
     List<GardeMienneDto> Mes, RappelGardeDto? Rappel);
+
+
+// ---- Échanges entre officines (script 222, décisions du titulaire du 2026-12-09) ------------------------------------------------------
+
+/// <summary>Fiche d'un confrère. Solde : positif = le confrère nous doit ; négatif = nous lui devons.</summary>
+public sealed record ConfrereDto(long Id, string Nom, string? Pharmacien, string? Adresse, string? WilayaCode, string? Wilaya, int? CommuneId,
+    string? Commune, string? Telephone, string? Email, bool EquipeTracodex, string? Note, bool Actif, decimal Solde, Guid? OfficineReseau = null);
+
+public sealed record ConfrereRequete(string? Nom, string? Pharmacien, string? Adresse, string? WilayaCode, int? CommuneId, string? Telephone,
+    string? Email, bool EquipeTracodex, string? Note);
+
+public sealed record ActivationRequete(bool Actif);
+
+/// <summary>Lot proposé au don : PrixAchat (prix d'achat HT), PrixPublic.</summary>
+public sealed record LotEchangeableDto(long LotId, long ProduitId, string Produit, string NumeroLot, DateOnly DatePeremption, int Quantite, bool Bloque,
+    bool SousRegistre, decimal PrixAchat, decimal? PrixPublic);
+
+public sealed record ProduitEchangeableDto(long ProduitId, string Produit, bool SousRegistre, decimal? DernierPrixAchat, decimal? PrixPublic);
+
+/// <summary>Ligne : don (LotId) ou réception (ProduitId, n° de lot, péremption) ; PrixUnitaire pour une valeur « libre ».</summary>
+/// <summary>PrixAchatLot (réception) : prix d'achat retenu pour le lot ; vide : le prix proposé (décision du 2026-12-09).</summary>
+public sealed record LigneEchangeRequete(long? LotId, long? ProduitId, string? NumeroLot, DateOnly? DatePeremption, int Quantite, decimal? PrixUnitaire,
+    decimal? PrixAchatLot = null);
+
+/// <summary>Sens : donne ou recu ; Valorisation : achat, public ou libre.</summary>
+/// <summary>DemandeId (script 223) : échange reçu d'un produit demandé au confrère (la demande est close avec l'échange).</summary>
+public sealed record EchangeRequete(long ConfrereId, string? Sens, string? Valorisation, string? Commentaire, List<LigneEchangeRequete> Lignes,
+    long? DemandeId = null);
+
+public sealed record EchangeEcritDto(long Id, string Numero, decimal Valeur);
+
+public sealed record LigneEchangeDto(string Produit, string NumeroLot, DateOnly DatePeremption, int Quantite, decimal PrixUnitaire);
+
+public sealed record EchangeDto(long Id, string Numero, DateTime Le, long ConfrereId, string Confrere, string Sens, string Valorisation, decimal Valeur,
+    int Boites, bool SousRegistre, DateOnly? NotifieLe, string Employe, string? Commentaire, List<LigneEchangeDto> Lignes);
+
+/// <summary>Sens : recu (argent reçu du confrère) ou verse (versé au confrère) ; Mode : especes, cheque, virement, autre.</summary>
+/// <summary>Espèces (script 223) : Source « tiroir » ou « coffre » ; PartTiroir : complément du tiroir pour un versement depuis le coffre.</summary>
+public sealed record ReglementEchangeRequete(long ConfrereId, string? Sens, string? Mode, decimal Montant, string? Reference, string? Commentaire,
+    string? Source = null, decimal PartTiroir = 0);
+public sealed record AnnulationReglementEchangeRequete(string? Motif);
+
+public sealed record ReglementEchangeDto(long Id, DateTime Le, long ConfrereId, string Confrere, string Sens, string Mode, decimal Montant,
+    string? Reference, string Employe, string? Source = null, decimal PartTiroir = 0, bool CaisseOuverte = false, long? AnnuleId = null,
+    string? MotifAnnulation = null, bool Annule = false, string? NumeroBon = null);
+
+public sealed record NotificationCommissionRequete(DateOnly Le);
+
+public sealed record PeriodeBalanceDto(DateOnly Debut, decimal Donne, decimal Recu, decimal ArgentRecu, decimal ArgentVerse, decimal SoldeFin);
+
+public sealed record BalanceEchangesDto(decimal SoldeDebut, List<PeriodeBalanceDto> Periodes, decimal SoldeFin);
+
+/// <summary>Balance d'un confrère sur la période (décision du 2026-12-09) ; solde positif : le confrère doit.</summary>
+public sealed record BalanceConfrereDto(long ConfrereId, string Confrere, decimal SoldeDebut, decimal Donne, decimal Recu, decimal ArgentRecu,
+    decimal ArgentVerse, decimal SoldeFin);
+
+/// <summary>Balance par confrère : page de confrères, soldes non réglés en tête, totaux de tout le filtre.</summary>
+public sealed record BalanceParConfrereDto(PageDto<BalanceConfrereDto> Confreres, BalanceConfrereDto Totaux);
+
+/// <summary>Échange sans paiement encore dû : Reste = part de sa valeur que le solde n'a pas réglée.</summary>
+public sealed record EchangeNonCompenseDto(long Id, string Numero, DateTime Le, string Sens, decimal Valeur, decimal Reste);
+
+/// <summary>Solde au jour d'un confrère et échanges qui le composent ; Tronque : une partie du solde vient d'argent ou d'échanges plus anciens.</summary>
+public sealed record NonCompensesDto(long ConfrereId, string Confrere, decimal Solde, List<EchangeNonCompenseDto> Echanges, bool Tronque);
+
+/// <summary>EntreeDemande (script 223) : arrivée d'un produit demandé à un confrère : echange, achat ou choix (du vendeur, défaut).</summary>
+public sealed record ParametresEchangeDto(bool PsychotropesAutorises, string ValorisationDefaut, string EntreeDemande = "choix");
+
+// ---- Honorer l'ordonnance avec un confrère (script 223, décisions du titulaire du 2026-12-09, O1 à O3) --------------------------------
+
+/// <summary>Confrère proposé à la Caisse : nom, wilaya (code et nom), téléphone ; jamais le solde.</summary>
+public sealed record ConfrereProposableDto(long Id, string Nom, string? WilayaCode, string? Wilaya, string? Telephone, bool Reseau = false);
+
+/// <summary>Dernière demande à un confrère d'une vente en attente. Statut : ouverte, recue, annulee ; Expiree : ouverte depuis plus de 24 h.</summary>
+public sealed record DemandeDeLaVenteDto(string Numero, string Confrere, bool PatientAttend, DateTime ExpireLe, string Statut, bool Expiree, long Id = 0,
+    bool Servie = false);
+
+/// <summary>PrixPropose : prix d'achat proposé à la réception ; Stock : boîtes disponibles (décision du 2026-12-09).</summary>
+public sealed record LigneDemandeConfrereDto(long ProduitId, string Produit, int Quantite, decimal? PrixPropose = null, int Stock = 0);
+
+/// <summary>Demande à un confrère. Arrivee : echange ou achat (reçue) ; EchangeNumero : échange reçu qui l'a close.</summary>
+public sealed record DemandeConfrereDto(long Id, string Numero, DateTime CreeLe, long? PanierAttenteId, string VenteLibelle, long ConfrereId,
+    string Confrere, string? ConfrereTelephone, bool PatientAttend, string Statut, bool Expiree, DateTime ExpireLe, string? Arrivee,
+    string? EchangeNumero, long? ReceptionId, string? RaisonAnnulation, string Employe, List<LigneDemandeConfrereDto> Lignes,
+    string? RaisonMalgreStock = null, string? StockVu = null, string Canal = "local", string? CentralEtat = null, string? CentralRaison = null,
+    List<QuantiteAccordeeDto>? CentralReponse = null, List<LotRemisPosteDto>? CentralRemise = null);
+
+public sealed record AnnulationDemandeConfrereRequete(string? Raison);
+
+public sealed record RelanceDemandeConfrereRequete(long ConfrereId);
+
+public sealed record DemandeRelanceeDto(string Numero);
+
+public sealed record LigneAchatDemandeRequete(long ProduitId, string? NumeroLot, DateOnly? DatePeremption, int Quantite, decimal PrixAchatHt);
+
+/// <summary>Achat au confrère : n° du bon ou de la facture du confrère, produits demandés reçus.</summary>
+public sealed record AchatDemandeConfrereRequete(string? NumeroPiece, List<LigneAchatDemandeRequete> Lignes);
+
+/// <summary>Échange reçu pour une demande (rubrique Demandes ou Caisse) : valorisation, commentaire, lignes reçues.</summary>
+public sealed record EchangeDemandeConfrereRequete(string? Valorisation, string? Commentaire, List<LigneEchangeRequete> Lignes);
+
+/// <summary>Stock d'un produit reçu, avant et après l'entrée.</summary>
+/// <summary>Demande lue à la Caisse, avec le réglage d'arrivée du titulaire (echange, achat ou choix).</summary>
+public sealed record DemandeCaisseDto(DemandeConfrereDto Demande, string EntreeDemande, string Valorisation = "achat");
+
+/// <summary>Stock d'un produit reçu, avant et après l'entrée.</summary>
+public sealed record StockProduitDto(long ProduitId, string Produit, int Avant, int Apres);
+
+/// <summary>Arrivée d'un produit demandé : échange reçu ou réception d'achat (Id, Numero), stock avant et après (décision du 2026-12-09).</summary>
+public sealed record ArriveeDemandeDto(long Id, string Numero, List<StockProduitDto> Stocks);

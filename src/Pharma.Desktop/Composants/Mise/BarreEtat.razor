@@ -75,6 +75,8 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
 }
 <footer class="barre-etat" aria-label="État du poste">
     <AvisQarib />
+    @* Lot 2c : demandes des confrères du groupe reçues par le central, même mécanisme que les ordonnances Qarib *@
+    <AvisConfreres />
     @* Éléments fixes, toujours affichés (texte gris) : liaison au serveur, poste et vendeur connecté, date et heure à droite *@
     <button type="button" class="element-etat @(serveurJoignable == false ? "anormal" : null)" data-zone="serveur" title="Vérifier la liaison avec le serveur maintenant"
             @onclick="VerifierServeurAsync">

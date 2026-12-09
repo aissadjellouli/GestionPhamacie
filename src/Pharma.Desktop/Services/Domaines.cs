@@ -53,6 +53,8 @@ public static class Domaines
             new("Traçabilité et rappel de lot", "tracabilite", ["tracabilite"], []),
             // Réseau d'officines (lot RS2, 2026-11-29) : stock des autres officines du groupe, qui a consulté mon stock
             new("Réseau d’officines", "reseau", ["reseau"], ["reseau.consulter"]),
+            // Échanges entre officines (script 222, 2026-12-09) : produits donnés ou reçus d'un confrère, solde, règlements
+            new("Échanges entre officines", "echanges", ["echanges"], ["stock.echanger"]),
         ]),
         new("finances", "Finances", 'F',
         [

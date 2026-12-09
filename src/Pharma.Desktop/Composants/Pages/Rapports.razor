@@ -276,11 +276,56 @@
                             </select></div>
                     }
                     @if (affluence.NomsReserves) { <span class="detail">Le détail par caissier est réservé au titulaire.</span> }
+                    @* Version graphique (« go affluence » du 2026-12-09) : barres par heure pour un jour choisi, ou pour tous les jours *@
+                    @if (affGraphique && affluence.Ventes > 0)
+                    {
+                        <div class="champ" style="flex: 0 1 200px"><label for="aff-jour">Jour</label>
+                            <select id="aff-jour" data-champ="jour" @bind="affJour">
+                                <option value="">Tous les jours</option>
+                                @for (var k = 1; k <= 7; k++) { <option value="@k">@JoursSemaine[k - 1]</option> }
+                            </select></div>
+                    }
+                    @if (affluence.Ventes > 0)
+                    {
+                        <button type="button" class="lien" data-champ="vue-affluence" style="white-space: nowrap" @onclick="() => affGraphique = !affGraphique">@(affGraphique ? "Voir en tableau" : "Voir le graphique")</button>
+                    }
                 </div>
             }
             </div>
             @if (affluence is null) { }
             else if (affluence.Ventes == 0) { <p class="vide">Aucune vente sur cette période@(affEmploye != "" || affPoste != "" ? " pour ce filtre" : "").</p> }
+            else if (affGraphique)
+            {
+                var (barres, pointe, comptes) = AffluenceParHeure();
+                var maxG = Math.Max(1m, barres.Max());
+                var echelle = maxG * 1.15m;   // place pour le chiffre au-dessus de la barre de pointe
+                var libelleJour = affJour == "" ? "tous les jours" : JoursSemaine[int.Parse(affJour) - 1].ToLowerInvariant();
+                <p class="detail" style="margin: 0">Nombre moyen de ventes encaissées par heure, @(affJour == "" ? "pour un jour type de la période" : $"le {libelleJour}") (@comptes jour(s) avec des ventes). @(pointe is { } hp ? $"Pointe : {hp} h – {hp + 1} h." : "")</p>
+                @if (comptes == 0) { <p class="vide">Aucune vente le @libelleJour sur cette période@(affEmploye != "" || affPoste != "" ? " pour ce filtre" : "").</p> }
+                else
+                {
+                <div class="histogramme affluence-graphe" data-zone="graphe-affluence" role="img"
+                     aria-label="@($"Ventes moyennes par heure, {libelleJour}, maximum {Moyenne(maxG)}{(pointe is { } hp2 ? $" à {hp2} h" : "")}. Le détail est disponible en tableau.")">
+                    <div class="histogramme-echelle" aria-hidden="true"><span>@Moyenne(echelle)</span><span>0</span></div>
+                    <div class="histogramme-barres" style="--colonnes: @barres.Count">
+                        @for (var i = 0; i < barres.Count; i++)
+                        {
+                            var h = affluence.HeureDebut + i;
+                            var v = barres[i];
+                            <div class="histogramme-colonne" title="@($"{(affJour == "" ? "Tous les jours" : JoursSemaine[int.Parse(affJour) - 1])}, de {h} h à {h + 1} h : {Moyenne(v)} vente(s) en moyenne")">
+                                <div class="histogramme-zone">
+                                    <div class="affluence-pile">
+                                        @if (h == pointe) { <span class="affluence-valeur">@Moyenne(v)</span> }
+                                        <div class="histogramme-barre" style="height: @Pourcent(v, echelle)"></div>
+                                    </div>
+                                </div>
+                                <span class="histogramme-jour @(h == pointe ? "affluence-pointe" : null)">@(h) h</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+                }
+            }
             else
             {
                 <details class="note-calcul affluence-note">
@@ -844,6 +889,10 @@
     private int NiveauAffluence(decimal moyenne) =>
         moyenne <= 0 || affluence is not { Max: > 0 } a ? 0 : Math.Clamp((int)Math.Ceiling(moyenne / a.Max * 4), 1, 4);
     private static string Moyenne(decimal m) => m.ToString("0.#", Fr);
+    // Version graphique de l'affluence (2026-12-09) : vue choisie et jour (""  : tous les jours), gardés au retour sur l'écran
+    private bool affGraphique = true;   // graphique par défaut (titulaire, 2026-12-09) ; le tableau à un clic
+    private string affJour = "";
+    private (List<decimal> Barres, int? Pointe, int Comptes) AffluenceParHeure() => AffluenceGraphe.ParHeure(affluence!, affJour);
     // Filtres de l'affluence : caissier (titulaire seul, liste vide sinon) et poste ; "" : toute l'officine
     private string affEmploye = "", affPoste = "";
     private async Task<string?> ChargerAffluenceAsync()
@@ -922,9 +971,13 @@
         Historique.Suivre("rapports", e =>
         {
             e.Mettre("periode", periode); e.Mettre("reference", reference); e.Mettre("du", du); e.Mettre("au", au); e.Mettre("jours", tableauJours); e.Mettre("annee", anneeDemandee);
+            e.Mettre("aff_vue", affGraphique ? "graphique" : "tableau"); e.Mettre("aff_jour", affJour);
         });
         if (Historique.Restaurer("rapports") is { } r)
+        {
             (periode, reference, du, au, tableauJours, anneeDemandee) = (r.Texte("periode") ?? periode, r.Date("reference") ?? reference, r.Date("du") ?? du, r.Date("au") ?? au, r.Oui("jours"), r.Oui("annee"));
+            (affGraphique, affJour) = (r.Texte("aff_vue") != "tableau", r.Texte("aff_jour") ?? "");
+        }
         return ChargerAsync();
     }
 

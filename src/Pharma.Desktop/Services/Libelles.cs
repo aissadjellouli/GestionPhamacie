@@ -323,6 +323,24 @@ public static class Libelles
         "vente_droits_chifa_expires_valides" => "Tiers payant validé malgré des droits Chifa expirés",
         "versement_caisse_coffre" => "Versement de caisse au coffre",
         "sortie_stock" => "Sortie de stock (périmé, cassé ou don)",
+        "confrere_cree" => "Fiche de confrère créée",
+        "confrere_modifie" => "Fiche de confrère modifiée",
+        "confrere_desactive" => "Confrère désactivé",
+        "confrere_reactive" => "Confrère réactivé",
+        "echange_donne" => "Produits donnés à un confrère (échange)",
+        "echange_recu" => "Produits reçus d’un confrère (échange)",
+        "echange_reglement" => "Règlement d’échanges avec un confrère",
+        "echange_reglement_annule" => "Règlement d’échanges avec un confrère annulé",
+        "demande_confrere_creee" => "Produit demandé à un confrère (vente en attente)",
+        "demande_confrere_annulee" => "Demande à un confrère annulée",
+        "demande_confrere_relancee" => "Demande à un confrère relancée chez un autre confrère",
+        "demande_confrere_recue" => "Produit demandé à un confrère reçu (achat)",
+        "demande_recue_acceptee" => "Demande d’un confrère du groupe acceptée",
+        "demande_recue_refusee" => "Demande d’un confrère du groupe refusée",
+        "demande_recue_expiree" => "Demande d’un confrère du groupe expirée avant la réponse",
+        "confrere_relie_reseau" => "Fiche confrère reliée (ou déliée) à une officine du groupe",
+        "echange_notifie_commission" => "Échange de psychotropes notifié à la commission de wilaya",
+        "echange_reglages" => "Réglages des échanges entre officines",
         "correction_entree_stock" => "Correction d’une entrée de stock",
         "don_partiel" => "Don partiel du reste à charge (médicament)",
         "reste_charge_manuel_volet" => "Reste à charge saisi à la main (volet Chifa)",
@@ -448,6 +466,7 @@ public static class Libelles
         ["stock.consulter"] = "Consulter le stock",
         ["stock.declarer_perime"] = "Déclarer un produit périmé ou cassé",
         ["stock.donner"] = "Donner un échantillon ou une gratuité (don à un nécessiteux)",
+        ["stock.echanger"] = "Échanger des produits avec un confrère",
         ["stock.corriger_entree"] = "Corriger une entrée de stock"
     };
 
@@ -556,6 +575,18 @@ public static class Libelles
                 "volet_chifa_rattache" => $"Ticket {T("ticket")} · volet n° {T("volet")}"
                                       + (B("concorde") ? " · concorde avec la vente" : $" · différences : {T("ecarts")}" + (T("motif") is "—" ? "" : $" · motif : {T("motif")}"))
                                       + (N("ecart_part_organisme") != 0 ? $" · écart de part organisme {Dinars(N("ecart_part_organisme"), 2)}" : ""),
+                // Lot 2c (script 225) : demandes d'une officine du groupe, réponse ; fiche reliée à une officine du groupe
+                "demande_recue_acceptee" => $"Demande {T("numero")} de {T("officine")} (demandée par {T("employe_demandeur")}) · accordé : {T("quantites")}",
+                "demande_recue_refusee" => $"Demande {T("numero")} de {T("officine")} (demandée par {T("employe_demandeur")}) · raison : {T("raison")}",
+                "confrere_relie_reseau" => B("relie") ? $"{T("confrere")} reliée à {T("officine_groupe")}" : $"{T("confrere")} déliée (circuit local)",
+                // Script 223, décisions du 2026-12-09 : demande malgré le stock (raison, stock vu), prix d'achat proposé modifié, réception à la Caisse
+                "demande_confrere_creee" => $"Demande {T("numero")}" + Sauf("raison_malgre_stock", "en stock, raison") + Sauf("stock_vu", "stock vu"),
+                // Lot 2c-4 : échange donné qui sert une demande reçue d'une officine du groupe
+                "echange_donne" => $"Échange {T("numero")} · {T("confrere")} · {Dinars(N("valeur"), 2)}" + Sauf("demande_recue", "demande servie"),
+                "echange_recu" => $"Échange {T("numero")} · {T("confrere")} · {Dinars(N("valeur"), 2)}" + Sauf("prix_achat_modifies", "prix d’achat modifiés")
+                                      + (B("depuis_caisse") ? " · reçu à la caisse" : ""),
+                "demande_confrere_recue" => $"Demande {T("numero")} · {T("confrere")}" + Sauf("prix_achat_modifies", "prix d’achat modifiés")
+                                      + (B("depuis_caisse") ? " · reçu à la caisse" : ""),
                 // Script 202 : produit cherché ailleurs, équivalent proposé et son stock, raison, poste et responsable dont le code a été saisi
                 "reseau_malgre_equivalent" => $"{T("produit")} · équivalent proposé : {T("equivalent")} ({T("stock_equivalent")} boîte(s)) · raison : {T("motif")}"
                                       + Sauf("poste", "poste") + Sauf("autorise_par", "autorisé par"),
@@ -692,7 +723,7 @@ public static class Libelles
         ["erreur_livraison"] = "erreur de livraison",
         ["depense"] = "dépense", ["encaissement"] = "encaissement", ["autre"] = "autre", ["defini"] = "défini", ["medicament"] = "médicament",
         ["dermo_cosmetique"] = "dermo-cosmétique", ["fermee"] = "fermée", ["ouverte"] = "ouverte", ["probleme"] = "problème", ["libre"] = "libre",
-        ["versement_organisme"] = "versement d’un organisme", ["transfert"] = "transfert",
+        ["versement_organisme"] = "versement d’un organisme", ["transfert"] = "transfert", ["reglement_confrere"] = "règlement d’un confrère",
         // Recette 2026-11-15 (7e passage, D5) : régularisation Chifa, écarts du volet, sens du tiroir, catégories de dépenses du départ
         ["charge_patient"] = "à la charge du patient", ["perte_pharmacie"] = "perte pharmacie", ["avoir_patient"] = "rendu au patient",
         ["gain_organisme"] = "gain organisme", ["prix_sous_seuil"] = "écart de prix sous le seuil", ["assure_different"] = "assuré différent",
@@ -768,6 +799,8 @@ public static class Libelles
         "majoration_chifa" => "Types de majoration Chifa",
         "rejet_chifa" => "Motifs de rejet d’une facture Chifa",
         "reseau_malgre_equivalent" => "Raisons de chercher ailleurs malgré un équivalent en stock",
+        "demande_malgre_stock" => "Raisons de demander à un confrère un produit en stock",
+        "refus_demande_confrere" => "Raisons de refuser une demande d’un confrère du groupe",
         _ => Humaniser(liste)
     };
 
@@ -829,6 +862,7 @@ public static class Libelles
         "detruite" => "Détruite",
         "retour_client" => "Retour client",
         "donnee" => "Donnée (échantillon ou don)",
+        "cedee" => "Cédée à un confrère (échange)",
         "manquante" => "Manquante à la réception (à réclamer)",
         _ => statut
     };
@@ -844,6 +878,7 @@ public static class Libelles
         "correction" => "Correction",
         "inventaire" => "Vue à l’inventaire",
         "echantillon" => "Échantillon ou don",
+        "echange" => "Échange avec un confrère",
         "manquant_reception" => "Manquante à la réception",
         _ => type
     };

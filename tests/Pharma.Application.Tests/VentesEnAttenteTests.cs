@@ -36,7 +36,7 @@ internal sealed class AttenteEnMemoire : IVentesEnAttente
         CleRecue = cle;
         // Script 201 : clé déjà enregistrée, la vente en attente existante est rendue (comme VentesEnAttenteSql)
         if (cle is not null && Paniers.FirstOrDefault(p => p.Cle == cle) is { } deja) return Task.FromResult(deja.Id);
-        if (Paniers.Count(p => p.Poste == poste && p.Id != repriseDe) >= maxParPoste) throw new RegleMetierException(GererVentesEnAttente.MessageTropDAttente);
+        if (Paniers.Count(p => p.Poste == poste && p.Id != repriseDe) >= maxParPoste) throw new RegleMetierException(GererVentesEnAttente.MessageTropDAttente(maxParPoste));
         if (Paniers.FirstOrDefault(p => p.Id == repriseDe && p.ReprisePoste == poste) is { } remise)
         {
             (remise.Poste, remise.Contenu, remise.ReprisePoste, remise.Reservee) = (poste, c, null, false);

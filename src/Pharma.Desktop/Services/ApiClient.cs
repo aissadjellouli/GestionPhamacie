@@ -1393,6 +1393,94 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         GetAsync<PageMouvementsTiroirDto?>("api/surveillance/tiroir?" + Requete(("du", du?.ToString("yyyy-MM-dd")), ("au", au?.ToString("yyyy-MM-dd")),
             ("employe", employe), ("motif", motif), ("sens", sens), ("page", page), ("taille", taille)), null);
 
+    // ---- Échanges entre officines (script 222, 2026-12-09) ----
+    public Task<(PageDto<ConfrereDto>?, string?)> ConfreresAsync(string? texte, bool inactifs, int page, int taille) =>
+        GetAsync<PageDto<ConfrereDto>?>("api/echanges/confreres?" + Requete(("texte", texte), ("inactifs", inactifs ? "true" : null), ("page", page), ("taille", taille)), null);
+    public Task<(IdentifiantDto?, string?)> EnregistrerConfrereAsync(long? id, ConfrereRequete r) => id is { } c
+        ? EnvoyerCorpsAsync<ConfrereRequete, IdentifiantDto>(HttpMethod.Put, $"api/echanges/confreres/{c}", r)
+        : PostAsync<ConfrereRequete, IdentifiantDto>("api/echanges/confreres", r);
+    public async Task<string?> ActiverConfrereAsync(long id, bool actif) =>
+        (await EnvoyerCorpsAsync<ActivationRequete, object>(HttpMethod.Put, $"api/echanges/confreres/{id}/activation", new(actif))).Item2;
+    public Task<(List<LotEchangeableDto>, string?)> LotsEchangeablesAsync(long produitId) =>
+        GetAsync<List<LotEchangeableDto>>($"api/echanges/produits/{produitId}/lots", []);
+    public Task<(ProduitEchangeableDto?, string?)> ProduitEchangeableAsync(long produitId) =>
+        GetAsync<ProduitEchangeableDto?>($"api/echanges/produits/{produitId}", null);
+    public Task<(PageDto<EchangeDto>?, string?)> EchangesAsync(long? confrere, string? sens, DateOnly? du, DateOnly? au, string? produit, bool aNotifier,
+        int page, int taille) =>
+        GetAsync<PageDto<EchangeDto>?>("api/echanges?" + Requete(("confrere", confrere), ("sens", sens), ("du", du?.ToString("yyyy-MM-dd")),
+            ("au", au?.ToString("yyyy-MM-dd")), ("produit", produit), ("aNotifier", aNotifier ? "true" : null), ("page", page), ("taille", taille)), null);
+    public Task<(EchangeEcritDto?, string?)> EnregistrerEchangeAsync(EchangeRequete r) => PostAsync<EchangeRequete, EchangeEcritDto>("api/echanges", r);
+    public Task<(byte[]?, string?, string?)> BonEchangeAsync(long id) =>
+        FichierAsync(HttpMethod.Get, $"api/echanges/{id}/bon.pdf", $"bon_echange_{id}.pdf");
+    public async Task<string?> NoterNotificationEchangeAsync(long id, DateOnly le) =>
+        (await EnvoyerCorpsAsync<NotificationCommissionRequete, object>(HttpMethod.Put, $"api/echanges/{id}/notification", new(le))).Item2;
+    public Task<(PageDto<ReglementEchangeDto>?, string?)> ReglementsEchangesAsync(long? confrere, DateOnly? du, DateOnly? au, int page, int taille) =>
+        GetAsync<PageDto<ReglementEchangeDto>?>("api/echanges/reglements?" + Requete(("confrere", confrere), ("du", du?.ToString("yyyy-MM-dd")),
+            ("au", au?.ToString("yyyy-MM-dd")), ("page", page), ("taille", taille)), null);
+    public Task<(IdentifiantDto?, string?)> EnregistrerReglementEchangeAsync(ReglementEchangeRequete r) =>
+        PostAsync<ReglementEchangeRequete, IdentifiantDto>("api/echanges/reglements", r);
+    public async Task<string?> AnnulerReglementEchangeAsync(long id, string? motif) =>
+        (await PostAsync<AnnulationReglementEchangeRequete, IdentifiantDto>($"api/echanges/reglements/{id}/annuler", new(motif))).Item2;
+    public Task<(BalanceParConfrereDto?, string?)> BalanceParConfrereAsync(DateOnly du, DateOnly au, bool nonRegles, int page, int taille) =>
+        GetAsync<BalanceParConfrereDto?>("api/echanges/balance/confreres?" + Requete(("du", du.ToString("yyyy-MM-dd")), ("au", au.ToString("yyyy-MM-dd")),
+            ("nonRegles", nonRegles ? "true" : null), ("page", page), ("taille", taille)), null);
+    public Task<(NonCompensesDto?, string?)> NonCompensesAsync(long confrereId) =>
+        GetAsync<NonCompensesDto?>($"api/echanges/balance/confreres/{confrereId}/non-compenses", null);
+    public Task<(BalanceEchangesDto?, string?)> BalanceEchangesAsync(long? confrere, DateOnly du, DateOnly au, string pas) =>
+        GetAsync<BalanceEchangesDto?>("api/echanges/balance?" + Requete(("confrere", confrere), ("du", du.ToString("yyyy-MM-dd")), ("au", au.ToString("yyyy-MM-dd")),
+            ("pas", pas)), null);
+    // Historique du 2026-12-09 (points 1 à 4)
+    public Task<(TotauxEchangesDto?, string?)> TotauxEchangesAsync(long? confrere, string? sens, DateOnly? du, DateOnly? au, string? produit, bool aNotifier) =>
+        GetAsync<TotauxEchangesDto?>("api/echanges/totaux?" + Requete(("confrere", confrere), ("sens", sens), ("du", du?.ToString("yyyy-MM-dd")),
+            ("au", au?.ToString("yyyy-MM-dd")), ("produit", produit), ("aNotifier", aNotifier ? "true" : null)), null);
+    public Task<(HistoriqueConfrereDto?, string?)> HistoriqueConfrereAsync(long confrere, DateOnly du, DateOnly au, int page, int taille) =>
+        GetAsync<HistoriqueConfrereDto?>($"api/echanges/balance/confreres/{confrere}/historique?" + Requete(("du", du.ToString("yyyy-MM-dd")),
+            ("au", au.ToString("yyyy-MM-dd")), ("page", page), ("taille", taille)), null);
+    public Task<(BalanceParProduitDto?, string?)> BalanceParProduitAsync(long? confrere, DateOnly du, DateOnly au, string? produit, int page, int taille) =>
+        GetAsync<BalanceParProduitDto?>("api/echanges/balance/produits?" + Requete(("confrere", confrere), ("du", du.ToString("yyyy-MM-dd")),
+            ("au", au.ToString("yyyy-MM-dd")), ("produit", produit), ("page", page), ("taille", taille)), null);
+    public Task<(BalanceParConfrereDto?, string?)> BalanceADateAsync(DateOnly le, bool nonRegles, int page, int taille) =>
+        GetAsync<BalanceParConfrereDto?>("api/echanges/balance/a-date?" + Requete(("le", le.ToString("yyyy-MM-dd")), ("nonRegles", nonRegles ? "true" : null),
+            ("page", page), ("taille", taille)), null);
+    public Task<(ParametresEchangeDto?, string?)> ParametresEchangeAsync() => GetAsync<ParametresEchangeDto?>("api/echanges/parametres", null);
+    public async Task<string?> EnregistrerParametresEchangeAsync(ParametresEchangeDto p) =>
+        (await EnvoyerCorpsAsync<ParametresEchangeDto, object>(HttpMethod.Put, "api/echanges/parametres", p)).Item2;
+
+    // ---- Honorer l'ordonnance avec un confrère (script 223, 2026-12-09) ----
+    /// <summary>Confrères actifs proposés au motif « Demandé à un confrère » de la Caisse (droit de vendre).</summary>
+    public Task<(List<ConfrereProposableDto>, string?)> ConfreresCaisseAsync() => GetAsync<List<ConfrereProposableDto>>("api/caisse/confreres", []);
+    public Task<(PageDto<DemandeConfrereDto>?, string?)> DemandesConfrereAsync(string? etat, long? confrere, DateOnly? du, DateOnly? au, int page, int taille) =>
+        GetAsync<PageDto<DemandeConfrereDto>?>("api/echanges/demandes?" + Requete(("etat", etat), ("confrere", confrere), ("du", du?.ToString("yyyy-MM-dd")),
+            ("au", au?.ToString("yyyy-MM-dd")), ("page", page), ("taille", taille)), null);
+    public async Task<string?> AnnulerDemandeConfrereAsync(long id, string? raison) =>
+        (await PostAsync<AnnulationDemandeConfrereRequete, object>($"api/echanges/demandes/{id}/annuler", new(raison))).Item2;
+    public Task<(DemandeRelanceeDto?, string?)> RelancerDemandeConfrereAsync(long id, long confrereId) =>
+        PostAsync<RelanceDemandeConfrereRequete, DemandeRelanceeDto>($"api/echanges/demandes/{id}/relancer", new(confrereId));
+    // Décisions du 2026-12-09 : arrivée du produit demandé, depuis Échanges › Demandes envoyées ou depuis la Caisse (vente en attente) ; stock avant et après
+    public Task<(ArriveeDemandeDto?, string?)> AcheterDemandeConfrereAsync(long id, AchatDemandeConfrereRequete r, bool depuisCaisse = false) =>
+        PostAsync<AchatDemandeConfrereRequete, ArriveeDemandeDto>($"{RacineDemande(depuisCaisse)}/{id}/achat", r);
+    public Task<(ArriveeDemandeDto?, string?)> RecevoirDemandeConfrereAsync(long id, EchangeDemandeConfrereRequete r, bool depuisCaisse = false) =>
+        PostAsync<EchangeDemandeConfrereRequete, ArriveeDemandeDto>($"{RacineDemande(depuisCaisse)}/{id}/echange", r);
+    public Task<(DemandeCaisseDto?, string?)> DemandeConfrereCaisseAsync(long id) =>
+        GetAsync<DemandeCaisseDto?>($"api/caisse/demandes-confrere/{id}", null);
+    private static string RacineDemande(bool depuisCaisse) => depuisCaisse ? "api/caisse/demandes-confrere" : "api/echanges/demandes";
+
+    // ---- Lot 2c (script 225) : demandes d'une officine du groupe reçues par le central, lien d'une fiche à une officine du groupe ----
+    public Task<(PageDto<DemandeRecueDto>?, string?)> DemandesRecuesAsync(string? etat, int page, int taille) =>
+        GetAsync<PageDto<DemandeRecueDto>?>("api/echanges/recues?" + Requete(("etat", etat), ("page", page), ("taille", taille)), null);
+    public Task<(DemandesRecuesATraiterDto?, string?)> DemandesRecuesATraiterAsync() => GetAsync<DemandesRecuesATraiterDto?>("api/echanges/recues/a-traiter", null);
+    public async Task<string?> AccepterDemandeRecueAsync(long id, List<QuantiteAccordeeDto> quantites) =>
+        (await PostAsync<AcceptationDemandeRecueRequete, object>($"api/echanges/recues/{id}/accepter", new(quantites))).Item2;
+    public async Task<string?> RefuserDemandeRecueAsync(long id, string? code, string? texte) =>
+        (await PostAsync<RefusDemandeRecueRequete, object>($"api/echanges/recues/{id}/refuser", new(code, texte))).Item2;
+    // Lot 2c-4 : remise d'une demande acceptée (échange donné)
+    public Task<(PreparationRemiseDto?, string?)> PreparerRemiseAsync(long id) => GetAsync<PreparationRemiseDto?>($"api/echanges/recues/{id}/remise", null);
+    public Task<(ResultatRemiseDto?, string?)> RemettreDemandeRecueAsync(long id, RemiseDemandeRecueRequete requete) =>
+        PostAsync<RemiseDemandeRecueRequete, ResultatRemiseDto>($"api/echanges/recues/{id}/remettre", requete);
+    public Task<(List<OfficineGroupePosteDto>, string?)> OfficinesGroupeAsync() => GetAsync<List<OfficineGroupePosteDto>>("api/echanges/groupe", []);
+    public async Task<string?> RelierConfrereAsync(long id, Guid? officine) =>
+        (await EnvoyerCorpsAsync<LienOfficineRequete, object>(HttpMethod.Put, $"api/echanges/confreres/{id}/officine", new(officine))).Item2;
+
     // ---- Motifs réglables (script 094) ----
     /// <summary>Motifs actifs d'une liste (tiroir, attente, charge, sortie_stock, retour_fournisseur), proposés à la saisie.</summary>
     public Task<(List<MotifReglableDto>, string?)> MotifsAsync(string liste) => GetAsync<List<MotifReglableDto>>($"api/motifs/{Uri.EscapeDataString(liste)}", []);

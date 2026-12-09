@@ -27,6 +27,8 @@ public static class Permissions
     public const string StockDeclarerPerime = "stock.declarer_perime";
     /// <summary>Donner un échantillon ou une gratuité (don à un nécessiteux) ; jamais un produit sous registre.</summary>
     public const string StockDonner = "stock.donner";
+    /// <summary>Donner ou recevoir des produits d'un confrère et régler le solde (échanges entre officines, script 222, 2026-12-09).</summary>
+    public const string StockEchanger = "stock.echanger";
     /// <summary>Corriger une entrée de stock (PPA, n° de lot, péremption, SHP, quantité ; 103) ; jamais autorisable par code comptoir.</summary>
     public const string StockCorrigerEntree = "stock.corriger_entree";
     public const string PrixModifier = "prix.modifier";

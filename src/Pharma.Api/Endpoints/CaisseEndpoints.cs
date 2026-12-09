@@ -205,14 +205,22 @@ internal static class CaisseEndpoints
            .ExigerPermission(Permissions.CaisseVendre);
 
         // Ventes en attente de tous les postes (2026-11-29) : reprises depuis n'importe quel poste ; AutrePoste : mise en attente ailleurs
-        caisse.MapGet("/attente", async (GererVentesEnAttente gerer, HttpRequest requete, CancellationToken ct) =>
+        caisse.MapGet("/attente", async (GererVentesEnAttente gerer, HttpRequest requete, Pharma.Application.Commun.IHorloge horloge, CancellationToken ct) =>
             {
                 var poste = requete.Poste();
+                var maintenant = horloge.MaintenantUtc;
                 return Results.Ok((await gerer.ListerAsync(poste, ct))
                     .Select(v => new VenteEnAttenteDto(v.Id, v.Libelle, v.Lignes, v.Total, v.Employe, v.CreeLe, v.Motif,
                         v.ProduitsDus?.Select(d => new ProduitDuDto(d.ProduitId, d.Nom, d.Quantite)).ToList(),
-                        v.Poste, !string.Equals(v.Poste?.Trim(), poste?.Trim(), StringComparison.OrdinalIgnoreCase), v.RepriseSur, v.RepriseDepuis)));
+                        v.Poste, !string.Equals(v.Poste?.Trim(), poste?.Trim(), StringComparison.OrdinalIgnoreCase), v.RepriseSur, v.RepriseDepuis,
+                        v.Demande is { } d ? new DemandeDeLaVenteDto(d.Numero, d.Confrere, d.PatientAttend, d.ExpireLe, d.Statut, d.Expiree(maintenant), d.Id, d.Servie) : null)));
             })
+           .ExigerPermission(Permissions.CaisseVendre);
+
+        // Script 223 : confrères proposés au motif « Demandé à un confrère » (nom, wilaya, téléphone ; jamais le solde)
+        caisse.MapDemandesConfrereCaisse();
+        caisse.MapGet("/confreres", async (Pharma.Application.Stock.IDemandesConfrere demandes, CancellationToken ct) =>
+                Results.Ok((await demandes.ConfreresAsync(ct)).Select(c => new ConfrereProposableDto(c.Id, c.Nom, c.WilayaCode, c.Wilaya, c.Telephone, c.Reseau))))
            .ExigerPermission(Permissions.CaisseVendre);
 
         // « Libérer » (titulaire, 2026-11-29) : vente en cours sur un poste éteint ou planté (aucun signe depuis 2 minutes), libre de nouveau
@@ -227,7 +235,8 @@ internal static class CaisseEndpoints
         caisse.MapPost("/attente", async (MiseEnAttenteRequete req, GererVentesEnAttente gerer, ClaimsPrincipal user, HttpRequest requete, CancellationToken ct) =>
                 Results.Ok(new IdentifiantDto(await gerer.MettreEnAttenteAsync(requete.Poste(), user.UtilisateurId(), req.Libelle, req.Lignes, req.Total, req.Contenu, ct,
                     req.MotifCode, req.MotifTexte, req.ProduitsDus?.Select(d => new ProduitDu(d.ProduitId, d.Nom, d.Quantite)).ToList(), req.RepriseDe,
-                    req.CleIdempotence))))
+                    req.CleIdempotence, req.ConfrereId is { } cid ? new Pharma.Application.Stock.DemandeAConfrere(cid, req.PatientAttend,
+                        req.RaisonStockCode, req.RaisonStockTexte) : null))))
            .ExigerPermission(Permissions.CaisseVendre);
 
         // Reprise (script 176) : la vente est réservée au poste et disparaît de la liste de tous les postes

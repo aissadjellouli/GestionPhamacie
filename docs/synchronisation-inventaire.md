@@ -240,6 +240,15 @@ Décision du titulaire (2026-11-16, « ok proposition familles ») : `parametre_
 | `ordonnance` | jamais | id | - | - | Ordonnances et images scannées restent dans l'officine (décision 2) |
 | `panier_attente` | jamais | id | - | - | Transitoire |
 | `vente_duree` | jamais | vente_id | - | - | Script 220 : durées de service à la caisse (début de la vente, attente cumulée, motif de mise en attente) ; restent dans l'officine |
+| `confrere` | jamais | id | - | - | Script 222 : échanges entre officines, fiches des confrères (équipés de Tracodex ou non) ; restent dans l'officine |
+| `parametre_echange` | jamais | id | - | - | Script 222 : réglages des échanges (psychotropes échangeables, valeur proposée, grossiste technique) |
+| `echange_officine` | jamais | id | - | - | Script 222 : échanges donnés ou reçus d'un confrère (les mouvements de stock et le registre des psychotropes suivent leur propre classement) |
+| `echange_ligne` | jamais | id | - | - | Script 222 : lignes des échanges (lot, boîtes, valeur unitaire) |
+| `echange_reglement` | jamais | id | - | - | Script 222 : règlements en argent du solde d'un confrère (script 223 : source des espèces, tiroir ou coffre, et annulations) |
+| `demande_confrere` | jamais | id | - | - | Script 223 : produits demandés à un confrère pour honorer une vente en attente (24 heures, reçue ou annulée) |
+| `demande_confrere_ligne` | jamais | id | - | - | Script 223 : produits et quantités demandés |
+| `demande_confrere_recue` | jamais | id | - | - | Script 225 : demandes reçues d'une officine du groupe par le serveur central (relève de l'officine, jamais renvoyées) |
+| `confrere_releve` | jamais | id | - | - | Script 225 : curseur de la relève des demandes entre officines |
 | `parametre_integrite` | jamais | id | - | - | Technique, local |
 | `patient_ordonnance_locale` | jamais | id | - | - | Script 212 : Tracodex Qarib, enveloppes chiffrées d'ordonnances reçues (la photo n'est jamais en clair), effacement 7 jours au plus ; jamais synchronisée et exclue des sauvegardes de l'application |
 | `patient_ordonnance_ouverture` | jamais | id | - | - | Script 212 : Tracodex Qarib, journal local en ajout seul des ouvertures de photo, jugements et effacements |

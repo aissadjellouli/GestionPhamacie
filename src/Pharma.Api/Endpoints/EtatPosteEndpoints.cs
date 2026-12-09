@@ -26,7 +26,7 @@ internal static class EtatPosteEndpoints
             {
                 var c = await consulter.ExecuterAsync(user.UtilisateurId(), requete.Poste(), ct);
                 return Results.Ok(new CompteursBarreDto(c.VentesEnAttente, c.ProduitsDisponibles, c.VoletsChifa, c.ChifaADeposer, c.TraitesAPayer,
-                    c.JournauxEnAnomalie));
+                    c.JournauxEnAnomalie, c.DemandesConfrereExpirees, c.DemandesConfrereServies));
             })
            .ExigerConnexion();
 

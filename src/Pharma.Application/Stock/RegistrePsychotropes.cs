@@ -243,6 +243,8 @@ public static class RegistreCsv
         "destruction" => "Destruction (périmé)",
         "casse" => "Casse",
         "ecart_moins" => "Écart d'inventaire (−)",
+        "echange_recu" => "Reçu d'un confrère (échange)",
+        "echange_donne" => "Cédé à un confrère (échange)",
         _ => type
     };
 

@@ -5,7 +5,7 @@ using Xunit.Abstractions;
 
 namespace Pharma.Infrastructure.Sql.Tests;
 
-/// <summary>C7 et C8 : borne de 20 ventes en attente par poste, tenue sous le verrou consultatif du poste.</summary>
+/// <summary>C7 et C8 : borne de 50 ventes en attente par poste (20 avant le 2026-12-09), tenue sous le verrou consultatif du poste.</summary>
 [Trait("Categorie", "Sql")]
 public sealed class VentesEnAttenteSqlTests(CopieSql copie, ITestOutputHelper sortie) : IClassFixture<CopieSql>
 {
@@ -15,12 +15,12 @@ public sealed class VentesEnAttenteSqlTests(CopieSql copie, ITestOutputHelper so
         new VentesEnAttenteSql(copie.Source).EnregistrerAsync(poste, utilisateur, "Panier d'essai", 1, 10m, "{}", null, default, GererVentesEnAttente.MaxParPoste);
 
     [FactSql]
-    public async Task C7_deux_envois_simultanes_sur_19_paniers_un_seul_passe()
+    public async Task C7_deux_envois_simultanes_a_une_place_de_la_borne_un_seul_passe()
     {
         sortie.WriteLine("Copie : " + copie.Nom);
         var poste = $"POSTE-ESSAI-{Donnees.Suivant()}";
         var utilisateur = await copie.Donnees.UtilisateurAsync();
-        await copie.Donnees.PanierAttenteAsync(poste, utilisateur, 19);
+        await copie.Donnees.PanierAttenteAsync(poste, utilisateur, GererVentesEnAttente.MaxParPoste - 1);
         await using var bloqueur = await Bloqueur.DemarrerAsync(copie);
         await bloqueur.VerrouConsultatifAsync(Cle(poste));
 
@@ -38,8 +38,8 @@ public sealed class VentesEnAttenteSqlTests(CopieSql copie, ITestOutputHelper so
         }
         Assert.Equal(1, issues.Count(e => e is null));
         var refus = Assert.Single(issues, e => e is not null);
-        Assert.Equal(GererVentesEnAttente.MessageTropDAttente, refus!.Message);
-        Assert.Equal(20, await copie.Donnees.NombrePaniersAsync(poste));
+        Assert.Equal(GererVentesEnAttente.MessageTropDAttente(GererVentesEnAttente.MaxParPoste), refus!.Message);
+        Assert.Equal(GererVentesEnAttente.MaxParPoste, await copie.Donnees.NombrePaniersAsync(poste));
     }
 
     [FactSql]

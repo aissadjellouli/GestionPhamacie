@@ -69,7 +69,7 @@ public class FluxPostesTests
         var caisse = Caisse();
         Assert.Contains("En attente (@NombreLibres(attentes))", caisse);
         Assert.Contains("internal static int NombreLibres(IEnumerable<VenteEnAttenteDto> attentes) => attentes.Count(v => !v.EnCours);", caisse);
-        Assert.Contains("return attentes.OrderBy(v => v.EnCours).ThenByDescending(v => s.Contains(v.Id));", caisse);
+        Assert.Contains("return attentes.OrderBy(v => v.EnCours).ThenByDescending(v => v.Demande?.Servie == true).ThenByDescending(v => s.Contains(v.Id));", caisse);
         // Vente en cours : branche à part, avant « Reprendre » et × (seul « Libérer » pour le titulaire)
         var liste = caisse[caisse.IndexOf("@if (Session.A(\"role.titulaire\") && aLiberer == v.Id)", StringComparison.Ordinal)..];
         var branche = liste[..liste.IndexOf("else if (aAbandonner == v.Id)", StringComparison.Ordinal)];

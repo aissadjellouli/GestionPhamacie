@@ -207,6 +207,8 @@ builder.Services.AddSingleton<Pharma.Application.Patients.Qarib.IClientQaribCent
 builder.Services.AddSingleton<Pharma.Application.Patients.Qarib.IClientQaribReservations>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Patients.Qarib.IClientQaribReservationsTerminees>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddSingleton<Pharma.Application.Patients.Qarib.IClientQaribRefus>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+// Lot 2c (script central 109) : demandes entre officines du groupe par le central, même client, même certificat
+builder.Services.AddSingleton<Pharma.Application.Stock.IClientConfreresCentral>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddScoped<Pharma.Application.Synchronisation.ITelechargementReferentiel, Pharma.Api.Synchronisation.TelechargementReferentielHttp>();
 if (veille)
 {
@@ -231,6 +233,8 @@ else if (!demo.Actif)
     // Tracodex Qarib, ordonnance et réservation (lot L1) : relève du central toutes les 15 s et entretien horaire, DÉSACTIVÉE par défaut (Qarib:Releve:Actif)
     if (Pharma.Api.Taches.ReleveQaribTache.Active(builder.Configuration)) builder.Services.AddHostedService<Pharma.Api.Taches.ReleveQaribTache>();
     if (Pharma.Api.Taches.RattrapageRetraitsQaribTache.Active(builder.Configuration)) builder.Services.AddHostedService<Pharma.Api.Taches.RattrapageRetraitsQaribTache>();
+    // Lot 2c : relève des demandes entre officines du groupe toutes les 15 s (active par défaut, Confreres:Releve:Actif)
+    if (Pharma.Api.Taches.ReleveConfreresTache.Active(builder.Configuration)) builder.Services.AddHostedService<Pharma.Api.Taches.ReleveConfreresTache>();
     // Réseaux d'officines (2026-11-30) : essai léger du central seulement après une recherche refusée pour indisponibilité, poste prévenu au retour
     builder.Services.AddHostedService<Pharma.Api.Taches.RetourReseauTache>();
     builder.Services.AddHostedService<Pharma.Api.Taches.RappelsSaisonsQuotidiens>();

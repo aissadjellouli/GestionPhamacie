@@ -155,6 +155,15 @@ public static class PastillesBarre
         if (c.ProduitsDisponibles > 0 && e.Droit("caisse.vendre"))
             yield return new("produits-revenus", Pluriel(c.ProduitsDisponibles, "produit revenu", "produits revenus"), null, "patients/attente",
                 "Produits redevenus disponibles : patients à prévenir et produits dus des ventes en attente");
+        // Script 223 : demandes à un confrère sans arrivée après 24 heures : la vente reste en attente, le patient est à rappeler
+        if (c.DemandesConfrereExpirees > 0 && e.Droit("caisse.vendre"))
+            yield return new("demandes-confrere", Pluriel(c.DemandesConfrereExpirees, "demande au confrère expirée", "demandes au confrère expirées"),
+                Attention, "caisse?attentes=1", "Produits demandés à un confrère, pas arrivés après 24 heures : rappeler le patient, relancer ou annuler");
+        // 2c-4 (2026-12-09) : le confrère a remis les produits par le central ; le vendeur est prévenu (pastille grise, travail à faire) : recevoir
+        // à l'arrivée (« Reçu », lots pré-remplis) depuis la vente en attente, puis servir le patient
+        if (c.DemandesConfrereServies > 0 && e.Droit("caisse.vendre"))
+            yield return new("demandes-servies", Pluriel(c.DemandesConfrereServies, "demande servie par le confrère", "demandes servies par les confrères"),
+                null, "caisse?attentes=1", "Le confrère a remis les produits demandés : à recevoir à leur arrivée (« Reçu », lots déjà remplis), puis servir le patient");
         if (c.VoletsChifa > 0 && e.Droit("caisse.vendre"))
             yield return new("volets-chifa", Pluriel(c.VoletsChifa, "volet Chifa", "volets Chifa"), null, "chifa", "Ventes Chifa en attente de volet");
         if (c.ChifaADeposer > 0 && e.Droit("chifa.bordereaux"))

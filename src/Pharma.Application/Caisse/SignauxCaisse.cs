@@ -24,8 +24,10 @@ public static class SortesSignal
     public const string QaribFile = "qarib_file";
     /// <summary>Un employé sans le droit de juger demande un avis urgent sur une ordonnance Qarib (2026-12-05).</summary>
     public const string QaribRelance = "qarib_relance";
+    /// <summary>Demandes entre officines par le central (lot 2c, script 225) : une demande reçue ou l'état d'une demande a changé ; le poste relit la pastille et l'écran.</summary>
+    public const string Confreres = "confreres";
 
-    public static readonly IReadOnlySet<string> Toutes = new HashSet<string>(StringComparer.Ordinal) { Attentes, Dispo, Compteurs, ReseauDispo, QaribFile, QaribRelance };
+    public static readonly IReadOnlySet<string> Toutes = new HashSet<string>(StringComparer.Ordinal) { Attentes, Dispo, Compteurs, ReseauDispo, QaribFile, QaribRelance, Confreres };
 }
 
 /// <summary>Émission d'un signal vers les postes abonnés (sans donnée). Ne lève jamais, ne bloque jamais.</summary>

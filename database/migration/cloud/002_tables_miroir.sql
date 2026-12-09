@@ -1742,6 +1742,7 @@ ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS "taches_laissees_
 ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS "chifa_fae" numeric(12,2);
 ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS "seuil_refus_qarib_jour" integer;
 ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS "seuil_refus_qarib_semaine" integer;
+ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS "attente_max_par_poste" integer;
 ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS sync_chargement integer;
 ALTER TABLE public."parametre_caisse" ADD COLUMN IF NOT EXISTS sync_absente_le timestamp with time zone;
 ALTER TABLE public."parametre_caisse" ENABLE ROW LEVEL SECURITY;
@@ -1749,7 +1750,7 @@ ALTER TABLE public."parametre_caisse" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS cloisonnement ON public."parametre_caisse";
 CREATE POLICY cloisonnement ON public."parametre_caisse" USING (officine_id = cloud_officine_courante()) WITH CHECK (officine_id = cloud_officine_courante());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public."parametre_caisse" TO pharma_cloud_api;
-INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('parametre_caisse', '{id}', '{id,comptage_aveugle,fond_caisse_defaut,seuil_ecart,deconnexion_minutes,versement_cloture,delai_alerte_dette_jours,plafond_credit_defaut,seuil_annulations,autorisation_par_code,seuil_ecart_chifa,seuil_sortie_tiroir,delai_volet_chifa_jours,jours_alerte_fin_droit,chifa_delai_depot_jours,chifa_delai_paiement_jours,reprise_exiger_produits_historique,officine_id,taches_laissees_poste,chifa_fae,seuil_refus_qarib_jour,seuil_refus_qarib_semaine}')
+INSERT INTO cloud_table_miroir (nom_table, cle, colonnes) VALUES ('parametre_caisse', '{id}', '{id,comptage_aveugle,fond_caisse_defaut,seuil_ecart,deconnexion_minutes,versement_cloture,delai_alerte_dette_jours,plafond_credit_defaut,seuil_annulations,autorisation_par_code,seuil_ecart_chifa,seuil_sortie_tiroir,delai_volet_chifa_jours,jours_alerte_fin_droit,chifa_delai_depot_jours,chifa_delai_paiement_jours,reprise_exiger_produits_historique,officine_id,taches_laissees_poste,chifa_fae,seuil_refus_qarib_jour,seuil_refus_qarib_semaine,attente_max_par_poste}')
     ON CONFLICT (nom_table) DO UPDATE SET cle = EXCLUDED.cle, colonnes = EXCLUDED.colonnes;
 
 CREATE TABLE IF NOT EXISTS public."parametre_fiscal" (

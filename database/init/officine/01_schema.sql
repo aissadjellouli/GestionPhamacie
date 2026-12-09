@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 221 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 225 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/officine/03_seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 221 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 225 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -25,7 +25,7 @@ SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gse
 -- PostgreSQL database dump
 --
 
-\restrict h0XJZXHBts3O7aYlxIv590j31tebm1REOHhO4eblDs6UNuHR4rXuSwvGtyMrz78
+\restrict gtcWhzhghE3lBHPbyES4cC1dzNLAgfwC3lnax0BmWX2LW1tMdmuczYn1chQVWpE
 
 -- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.6
@@ -47,6 +47,13 @@ SET row_security = off;
 --
 
 CREATE SCHEMA import;
+
+
+--
+-- Name: public; Type: SCHEMA; Schema: -; Owner: -
+--
+
+-- *not* creating schema, since initdb creates it
 
 
 --
@@ -1288,6 +1295,21 @@ $$;
 
 
 --
+-- Name: clore_demande_confrere_panier(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.clore_demande_confrere_panier() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+    UPDATE demande_confrere SET statut = 'annulee', raison_annulation = 'Vente en attente encaissée ou supprimée', cloturee_le = now()
+    WHERE panier_attente_id = OLD.id AND statut = 'ouverte';
+    RETURN OLD;
+END $$;
+
+
+--
 -- Name: cloture_fiscale_immuable(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1463,6 +1485,22 @@ BEGIN
     RETURN ((10 - somme % 10) % 10)::text;
 END;
 $_$;
+
+
+--
+-- Name: echange_solde(bigint, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.echange_solde(p_confrere bigint, p_avant timestamp with time zone) RETURNS numeric
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT coalesce((SELECT sum(CASE WHEN e.sens = 'donne' THEN 1 ELSE -1 END * l.quantite * l.prix_unitaire)
+                     FROM echange_officine e JOIN echange_ligne l ON l.echange_id = e.id
+                     WHERE e.confrere_id = p_confrere AND e.cree_le < p_avant), 0)
+         - coalesce((SELECT sum(CASE WHEN r.sens = 'recu' THEN 1 ELSE -1 END * r.montant)
+                     FROM echange_reglement r WHERE r.confrere_id = p_confrere AND r.cree_le < p_avant), 0)
+$$;
 
 
 --
@@ -1732,6 +1770,8 @@ BEGIN
         WHEN 'casse'                 THEN 'casse'
         WHEN 'ajustement_inventaire' THEN CASE WHEN NEW.quantite < 0 THEN 'ecart_moins' ELSE 'ecart_plus' END
         WHEN 'manquant_reception'    THEN 'ecart_moins'
+        WHEN 'echange_donne'         THEN 'echange_donne'
+        WHEN 'echange_recu'          THEN 'echange_recu'
     END;
     IF v_type IS NULL THEN
         RAISE EXCEPTION 'Type de mouvement % non prévu au registre des psychotropes', NEW.type;
@@ -2595,6 +2635,40 @@ END $$;
 
 
 --
+-- Name: numeroter_demande_confrere(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.numeroter_demande_confrere() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_annee text := to_char(NEW.cree_le, 'YYYY');
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtext('demande_confrere_numero'));
+    SELECT 'DEM-' || v_annee || '-' || lpad((coalesce(max(substr(numero, 10)::int), 0) + 1)::text, 5, '0')
+      INTO NEW.numero FROM demande_confrere WHERE numero LIKE 'DEM-' || v_annee || '-%';
+    RETURN NEW;
+END $$;
+
+
+--
+-- Name: numeroter_echange(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.numeroter_echange() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_annee text := to_char(NEW.cree_le, 'YYYY');
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtext('echange_officine_numero'));
+    SELECT 'ECH-' || v_annee || '-' || lpad((coalesce(max(substr(numero, 10)::int), 0) + 1)::text, 5, '0')
+      INTO NEW.numero FROM echange_officine WHERE numero LIKE 'ECH-' || v_annee || '-%';
+    RETURN NEW;
+END $$;
+
+
+--
 -- Name: numeroter_registre(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2951,6 +3025,80 @@ CREATE FUNCTION public.proteger_credit_mouvement() RETURNS trigger
     AS $$
 BEGIN
     RAISE EXCEPTION 'Le relevé des dettes ne se modifie pas : corrigez par un nouveau mouvement';
+END $$;
+
+
+--
+-- Name: proteger_demande_confrere(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.proteger_demande_confrere() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+    fixes text[] := ARRAY['id', 'numero', 'vente_libelle', 'confrere_id', 'patient_attend', 'expire_le', 'utilisateur_id', 'cree_le', 'canal'];
+    centrales text[] := ARRAY['central_id', 'central_etat', 'central_raison', 'central_reponse', 'central_remise', 'central_maj'];
+    a jsonb;
+    n jsonb;
+    k text;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Demandes à un confrère : % ne se supprime pas (annuler la demande)', TG_TABLE_NAME;
+    END IF;
+    IF TG_TABLE_NAME = 'demande_confrere_ligne' THEN
+        RAISE EXCEPTION 'Demandes à un confrère : les produits demandés ne se modifient pas';
+    END IF;
+    a := to_jsonb(OLD);
+    n := to_jsonb(NEW);
+    FOREACH k IN ARRAY fixes LOOP
+        IF a -> k IS DISTINCT FROM n -> k THEN
+            RAISE EXCEPTION 'Demandes à un confrère : la colonne % ne se modifie pas', k;
+        END IF;
+    END LOOP;
+    -- Vente en attente supprimée (lien remis à vide par la clé étrangère) : permis quel que soit le statut
+    IF (n - 'panier_attente_id') = (a - 'panier_attente_id') AND n ->> 'panier_attente_id' IS NULL THEN
+        RETURN NEW;
+    END IF;
+    -- État au central copié par la relève : permis quel que soit le statut (script 225)
+    IF (n - centrales) = (a - centrales) THEN
+        RETURN NEW;
+    END IF;
+    IF OLD.statut <> 'ouverte' THEN
+        RAISE EXCEPTION 'Demandes à un confrère : la demande % est close, elle ne change plus', OLD.numero;
+    END IF;
+    RETURN NEW;
+END $$;
+
+
+--
+-- Name: proteger_echange(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.proteger_echange() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+    a jsonb;
+    n jsonb;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Échanges entre officines : % ne se supprime pas (corriger par un échange en sens inverse)', TG_TABLE_NAME;
+    END IF;
+    -- Lecture par jsonb : les colonnes diffèrent d'une table à l'autre
+    a := to_jsonb(OLD);
+    n := to_jsonb(NEW);
+    IF TG_TABLE_NAME = 'echange_officine'
+       AND a ->> 'notifie_commission_le' IS NULL AND n ->> 'notifie_commission_le' IS NOT NULL
+       AND (n - ARRAY['notifie_commission_le', 'notifie_par']) = (a - ARRAY['notifie_commission_le', 'notifie_par']) THEN
+        RETURN NEW;
+    END IF;
+    IF TG_TABLE_NAME = 'echange_ligne' AND a ->> 'mouvement_id' IS NULL AND n ->> 'mouvement_id' IS NOT NULL
+       AND (n - 'mouvement_id') = (a - 'mouvement_id') THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'Échanges entre officines : % ne se modifie pas (corriger par un échange en sens inverse)', TG_TABLE_NAME;
 END $$;
 
 
@@ -3419,7 +3567,7 @@ CREATE TABLE public.registre_psychotrope (
     CONSTRAINT registre_psychotrope_check CHECK (((type_mouvement <> 'sortie'::text) OR (ordonnance_id IS NOT NULL))),
     CONSTRAINT registre_psychotrope_quantite_check CHECK ((quantite > 0)),
     CONSTRAINT registre_psychotrope_solde_apres_check CHECK ((solde_apres >= 0)),
-    CONSTRAINT registre_psychotrope_type_mouvement_check CHECK ((type_mouvement = ANY (ARRAY['ouverture'::text, 'entree'::text, 'retour_client'::text, 'retour_refuse'::text, 'ecart_plus'::text, 'sortie'::text, 'retour_fournisseur'::text, 'destruction'::text, 'casse'::text, 'ecart_moins'::text])))
+    CONSTRAINT registre_psychotrope_type_mouvement_check CHECK ((type_mouvement = ANY (ARRAY['ouverture'::text, 'entree'::text, 'retour_client'::text, 'retour_refuse'::text, 'ecart_plus'::text, 'echange_recu'::text, 'sortie'::text, 'retour_fournisseur'::text, 'destruction'::text, 'casse'::text, 'ecart_moins'::text, 'echange_donne'::text])))
 );
 
 
@@ -5817,7 +5965,7 @@ CREATE TABLE public.sync_parametre (
     CONSTRAINT sync_parametre_lot_max_octets_check CHECK (((lot_max_octets >= 1024) AND (lot_max_octets <= 16777216))),
     CONSTRAINT sync_parametre_purge_check CHECK (((purge_dernier_lot >= 0) AND (purge_dernier_lot <= dernier_accuse) AND (derniere_purge_lignes >= 0) AND (purge_lignes_total >= 0))),
     CONSTRAINT sync_parametre_retour_arriere_check CHECK ((((retour_arriere_le IS NULL) = (retour_arriere_central IS NULL)) AND ((retour_arriere_central IS NULL) OR (retour_arriere_central >= 1)) AND ((retour_arriere_sequences_le IS NULL) OR (retour_arriere_le IS NOT NULL)))),
-    CONSTRAINT sync_parametre_supervision_check CHECK (((bandeau_minutes >= 1) AND (bandeau_minutes <= 10080) AND ((alerte_retard_heures >= 1) AND (alerte_retard_heures <= 720)) AND ((alerte_erreur_minutes >= 1) AND (alerte_erreur_minutes <= 10080)) AND ((purge_jours >= 1) AND (purge_jours <= 365)))),
+    CONSTRAINT sync_parametre_supervision_check CHECK ((((bandeau_minutes >= 1) AND (bandeau_minutes <= 10080)) AND ((alerte_retard_heures >= 1) AND (alerte_retard_heures <= 720)) AND ((alerte_erreur_minutes >= 1) AND (alerte_erreur_minutes <= 10080)) AND ((purge_jours >= 1) AND (purge_jours <= 365)))),
     CONSTRAINT sync_parametre_textes_libres_check CHECK ((textes_libres = ANY (ARRAY['filtres'::text, 'retires'::text]))),
     CONSTRAINT sync_parametre_version_contrat_check CHECK ((version_contrat ~ '^sync-v[0-9]+$'::text))
 );
@@ -7363,7 +7511,7 @@ CREATE TABLE public.boite (
     prix_achat_ht numeric(12,2) NOT NULL,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     CONSTRAINT boite_prix_achat_ht_check CHECK ((prix_achat_ht >= (0)::numeric)),
-    CONSTRAINT boite_statut_check CHECK ((statut = ANY (ARRAY['en_stock'::text, 'vendue'::text, 'retournee_fournisseur'::text, 'detruite'::text, 'retour_client'::text, 'donnee'::text, 'manquante'::text]))),
+    CONSTRAINT boite_statut_check CHECK ((statut = ANY (ARRAY['en_stock'::text, 'vendue'::text, 'retournee_fournisseur'::text, 'detruite'::text, 'retour_client'::text, 'donnee'::text, 'manquante'::text, 'cedee'::text]))),
     CONSTRAINT ck_boite_identifiant CHECK ((((gtin IS NOT NULL) AND (numero_serie IS NOT NULL)) OR (code_etiquette IS NOT NULL)))
 );
 
@@ -7385,7 +7533,7 @@ CREATE TABLE public.boite_evenement (
     cree_le timestamp with time zone DEFAULT now() NOT NULL,
     inventaire_id bigint,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
-    CONSTRAINT boite_evenement_type_check CHECK ((type = ANY (ARRAY['reception'::text, 'vente'::text, 'retour_client'::text, 'retour_fournisseur'::text, 'destruction'::text, 'blocage'::text, 'correction'::text, 'inventaire'::text, 'echantillon'::text, 'manquant_reception'::text])))
+    CONSTRAINT boite_evenement_type_check CHECK ((type = ANY (ARRAY['reception'::text, 'vente'::text, 'retour_client'::text, 'retour_fournisseur'::text, 'destruction'::text, 'blocage'::text, 'correction'::text, 'inventaire'::text, 'echantillon'::text, 'manquant_reception'::text, 'echange'::text])))
 );
 
 
@@ -8085,7 +8233,7 @@ CREATE TABLE public.commune (
     longitude numeric(9,5),
     position_source text,
     CONSTRAINT ck_commune_daira CHECK (((daira_id IS NOT NULL) OR daira_a_confirmer)),
-    CONSTRAINT ck_commune_position CHECK ((((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) = (position_source IS NULL)) AND ((latitude IS NULL) OR ((latitude >= (18)::numeric) AND (latitude <= (38)::numeric) AND ((longitude >= ('-9'::integer)::numeric) AND (longitude <= (12)::numeric)))) AND ((position_source IS NULL) OR (position_source = ANY (ARRAY['GeoNames'::text, 'GeoNames (nom proche)'::text, 'daïra (approché)'::text, 'wilaya (approché)'::text, 'serveur central'::text])))))
+    CONSTRAINT ck_commune_position CHECK ((((latitude IS NULL) = (longitude IS NULL)) AND ((latitude IS NULL) = (position_source IS NULL)) AND ((latitude IS NULL) OR (((latitude >= (18)::numeric) AND (latitude <= (38)::numeric)) AND ((longitude >= ('-9'::integer)::numeric) AND (longitude <= (12)::numeric)))) AND ((position_source IS NULL) OR (position_source = ANY (ARRAY['GeoNames'::text, 'GeoNames (nom proche)'::text, 'daïra (approché)'::text, 'wilaya (approché)'::text, 'serveur central'::text])))))
 );
 
 
@@ -8394,6 +8542,86 @@ ALTER TABLE public.compteur_ticket_saut ALTER COLUMN id ADD GENERATED ALWAYS AS 
 
 
 --
+-- Name: confrere; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.confrere (
+    id bigint NOT NULL,
+    nom text NOT NULL,
+    pharmacien text,
+    adresse text,
+    wilaya_code text,
+    commune_id integer,
+    telephone text,
+    email text,
+    equipe_tracodex boolean DEFAULT false NOT NULL,
+    note text,
+    actif boolean DEFAULT true NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    cree_par bigint NOT NULL,
+    modifie_le timestamp with time zone,
+    modifie_par bigint,
+    fournisseur_id bigint,
+    officine_reseau uuid,
+    CONSTRAINT ck_confrere_textes CHECK ((((length(btrim(nom)) >= 2) AND (length(btrim(nom)) <= 120)) AND ((pharmacien IS NULL) OR (length(pharmacien) <= 120)) AND ((adresse IS NULL) OR (length(adresse) <= 300)) AND ((telephone IS NULL) OR (length(telephone) <= 30)) AND ((email IS NULL) OR (length(email) <= 200)) AND ((note IS NULL) OR (length(note) <= 500))))
+);
+
+
+--
+-- Name: TABLE confrere; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.confrere IS 'Pharmacie partenaire des échanges (script 222) ; équipée de Tracodex ou non ; jamais supprimée, désactivée';
+
+
+--
+-- Name: COLUMN confrere.fournisseur_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.confrere.fournisseur_id IS 'Script 223 : fiche fournisseur du confrère (achat d''un produit demandé), jamais proposée aux commandes';
+
+
+--
+-- Name: COLUMN confrere.officine_reseau; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.confrere.officine_reseau IS 'Script 225 : officine du groupe du titulaire (identifiant au central) ; reliée : demandes par le central ; vide : pharmacie hors Tracodex, circuit local';
+
+
+--
+-- Name: confrere_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.confrere ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.confrere_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: confrere_releve; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.confrere_releve (
+    id smallint DEFAULT 1 NOT NULL,
+    depuis timestamp with time zone,
+    maj_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT confrere_releve_id_check CHECK ((id = 1))
+);
+
+
+--
+-- Name: TABLE confrere_releve; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.confrere_releve IS 'Relève des demandes entre officines au central (script 225) : dernière modification relevée';
+
+
+--
 -- Name: connexion_employe; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8687,6 +8915,188 @@ ALTER TABLE public.dci ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 
 --
+-- Name: demande_confrere; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.demande_confrere (
+    id bigint NOT NULL,
+    numero text NOT NULL,
+    panier_attente_id bigint,
+    vente_libelle text NOT NULL,
+    confrere_id bigint NOT NULL,
+    patient_attend boolean NOT NULL,
+    statut text DEFAULT 'ouverte'::text NOT NULL,
+    expire_le timestamp with time zone NOT NULL,
+    arrivee text,
+    echange_id bigint,
+    reception_id bigint,
+    raison_annulation text,
+    utilisateur_id bigint NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    cloturee_le timestamp with time zone,
+    cloturee_par bigint,
+    raison_malgre_stock text,
+    stock_vu text,
+    canal text DEFAULT 'local'::text NOT NULL,
+    central_id uuid,
+    central_etat text,
+    central_raison text,
+    central_reponse jsonb,
+    central_remise jsonb,
+    central_maj timestamp with time zone,
+    CONSTRAINT ck_demande_confrere_annulee CHECK (((statut = 'annulee'::text) = (raison_annulation IS NOT NULL))),
+    CONSTRAINT ck_demande_confrere_canal CHECK (((canal = ANY (ARRAY['local'::text, 'reseau'::text])) AND ((canal = 'reseau'::text) = (central_etat IS NOT NULL)) AND ((central_etat IS NULL) OR (central_etat = ANY (ARRAY['a_envoyer'::text, 'envoyee'::text, 'acceptee'::text, 'refusee'::text, 'remise'::text, 'annulee'::text, 'expiree'::text, 'recue'::text]))) AND ((central_raison IS NULL) OR (char_length(central_raison) <= 200)) AND ((central_reponse IS NULL) OR (jsonb_typeof(central_reponse) = 'array'::text)) AND ((central_remise IS NULL) OR (jsonb_typeof(central_remise) = 'array'::text)))),
+    CONSTRAINT ck_demande_confrere_close CHECK (((statut = 'ouverte'::text) = (cloturee_le IS NULL))),
+    CONSTRAINT ck_demande_confrere_expire CHECK ((expire_le > cree_le)),
+    CONSTRAINT ck_demande_confrere_malgre_stock CHECK ((((raison_malgre_stock IS NULL) = (stock_vu IS NULL)) AND ((raison_malgre_stock IS NULL) OR ((length(raison_malgre_stock) >= 3) AND (length(raison_malgre_stock) <= 300))) AND ((stock_vu IS NULL) OR (length(stock_vu) <= 300)))),
+    CONSTRAINT ck_demande_confrere_recue CHECK ((((statut = 'recue'::text) = (arrivee IS NOT NULL)) AND ((arrivee IS DISTINCT FROM 'echange'::text) OR (echange_id IS NOT NULL)) AND ((arrivee IS DISTINCT FROM 'achat'::text) OR (reception_id IS NOT NULL)))),
+    CONSTRAINT demande_confrere_arrivee_check CHECK ((arrivee = ANY (ARRAY['echange'::text, 'achat'::text]))),
+    CONSTRAINT demande_confrere_raison_annulation_check CHECK (((raison_annulation IS NULL) OR (length(raison_annulation) <= 200))),
+    CONSTRAINT demande_confrere_statut_check CHECK ((statut = ANY (ARRAY['ouverte'::text, 'recue'::text, 'annulee'::text]))),
+    CONSTRAINT demande_confrere_vente_libelle_check CHECK (((length(vente_libelle) >= 1) AND (length(vente_libelle) <= 80)))
+);
+
+
+--
+-- Name: TABLE demande_confrere; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.demande_confrere IS 'Produit demandé à un confrère pour honorer une vente en attente (script 223) ; 24 h ; jamais supprimée';
+
+
+--
+-- Name: COLUMN demande_confrere.raison_malgre_stock; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.demande_confrere.raison_malgre_stock IS 'Raison de demander un produit en stock vendable (liste demande_malgre_stock) ; vide : aucun produit demandé n''était en stock';
+
+
+--
+-- Name: COLUMN demande_confrere.stock_vu; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.demande_confrere.stock_vu IS 'Stock vendable vu à la demande (« produit : n boîte(s) ; … »)';
+
+
+--
+-- Name: COLUMN demande_confrere.canal; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.demande_confrere.canal IS 'Script 225 : local (confrère appelé, hors Tracodex compris) ou reseau (demande envoyée par le central à une officine du groupe)';
+
+
+--
+-- Name: COLUMN demande_confrere.central_etat; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.demande_confrere.central_etat IS 'Script 225 : état au central (a_envoyer, envoyee, acceptee, refusee, remise, annulee, expiree, recue), copié à la relève';
+
+
+--
+-- Name: demande_confrere_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.demande_confrere ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.demande_confrere_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: demande_confrere_ligne; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.demande_confrere_ligne (
+    id bigint NOT NULL,
+    demande_id bigint NOT NULL,
+    produit_id bigint NOT NULL,
+    quantite integer NOT NULL,
+    CONSTRAINT demande_confrere_ligne_quantite_check CHECK (((quantite >= 1) AND (quantite <= 100000)))
+);
+
+
+--
+-- Name: demande_confrere_ligne_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.demande_confrere_ligne ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.demande_confrere_ligne_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: demande_confrere_recue; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.demande_confrere_recue (
+    id bigint NOT NULL,
+    central_id uuid NOT NULL,
+    numero text NOT NULL,
+    officine_reseau uuid NOT NULL,
+    confrere_id bigint,
+    officine_nom text NOT NULL,
+    officine_telephone text,
+    officine_wilaya text,
+    employe text NOT NULL,
+    patient_attend boolean NOT NULL,
+    lignes jsonb NOT NULL,
+    etat text NOT NULL,
+    raison text,
+    reponse jsonb,
+    remise jsonb,
+    echeance timestamp with time zone NOT NULL,
+    envoyee_le timestamp with time zone NOT NULL,
+    central_maj timestamp with time zone NOT NULL,
+    recue_le timestamp with time zone DEFAULT now() NOT NULL,
+    repondue_par bigint,
+    repondue_le timestamp with time zone,
+    echange_id bigint,
+    remise_par bigint,
+    remise_le timestamp with time zone,
+    CONSTRAINT demande_confrere_recue_employe_check CHECK (((char_length(employe) >= 2) AND (char_length(employe) <= 80))),
+    CONSTRAINT demande_confrere_recue_etat_check CHECK ((etat = ANY (ARRAY['envoyee'::text, 'acceptee'::text, 'refusee'::text, 'remise'::text, 'annulee'::text, 'expiree'::text, 'recue'::text]))),
+    CONSTRAINT demande_confrere_recue_lignes_check CHECK ((jsonb_typeof(lignes) = 'array'::text)),
+    CONSTRAINT demande_confrere_recue_numero_check CHECK ((numero ~ '^DEM-[0-9]{4}-[0-9]{5,}$'::text)),
+    CONSTRAINT demande_confrere_recue_officine_nom_check CHECK (((char_length(officine_nom) >= 1) AND (char_length(officine_nom) <= 200))),
+    CONSTRAINT demande_confrere_recue_officine_telephone_check CHECK (((officine_telephone IS NULL) OR (char_length(officine_telephone) <= 40))),
+    CONSTRAINT demande_confrere_recue_officine_wilaya_check CHECK (((officine_wilaya IS NULL) OR (char_length(officine_wilaya) <= 4))),
+    CONSTRAINT demande_confrere_recue_raison_check CHECK (((raison IS NULL) OR (char_length(raison) <= 200))),
+    CONSTRAINT demande_confrere_recue_remise_check CHECK (((remise IS NULL) OR (jsonb_typeof(remise) = 'array'::text))),
+    CONSTRAINT demande_confrere_recue_reponse_check CHECK (((reponse IS NULL) OR (jsonb_typeof(reponse) = 'array'::text)))
+);
+
+
+--
+-- Name: TABLE demande_confrere_recue; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.demande_confrere_recue IS 'Demandes d''un produit reçues d''une officine du groupe par le central (script 225, lot 2c) ; à accepter ou refuser, puis échange donné ; aucune donnée du patient ; jamais supprimée';
+
+
+--
+-- Name: demande_confrere_recue_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.demande_confrere_recue ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.demande_confrere_recue_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: demande_patient; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8787,6 +9197,158 @@ CREATE TABLE public.ecart_caisse_vu (
 --
 
 COMMENT ON TABLE public.ecart_caisse_vu IS 'Écart de caisse (session clôturée avec un écart non nul) marqué vu par le titulaire : il quitte la tuile « Écarts de caisse récents » de son accueil';
+
+
+--
+-- Name: echange_ligne; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.echange_ligne (
+    id bigint NOT NULL,
+    echange_id bigint NOT NULL,
+    lot_id bigint NOT NULL,
+    quantite integer NOT NULL,
+    prix_unitaire numeric(12,2) NOT NULL,
+    mouvement_id bigint,
+    CONSTRAINT echange_ligne_prix_unitaire_check CHECK (((prix_unitaire >= (0)::numeric) AND (prix_unitaire <= (10000000)::numeric))),
+    CONSTRAINT echange_ligne_quantite_check CHECK (((quantite >= 1) AND (quantite <= 100000)))
+);
+
+
+--
+-- Name: echange_ligne_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.echange_ligne ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.echange_ligne_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: echange_officine; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.echange_officine (
+    id bigint NOT NULL,
+    numero text NOT NULL,
+    confrere_id bigint NOT NULL,
+    sens text NOT NULL,
+    valorisation text NOT NULL,
+    commentaire text,
+    reception_id bigint,
+    sous_registre boolean DEFAULT false NOT NULL,
+    notifie_commission_le date,
+    notifie_par bigint,
+    utilisateur_id bigint NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_echange_notification CHECK (((notifie_commission_le IS NULL) = (notifie_par IS NULL))),
+    CONSTRAINT ck_echange_reception CHECK (((sens = 'recu'::text) = (reception_id IS NOT NULL))),
+    CONSTRAINT echange_officine_commentaire_check CHECK (((commentaire IS NULL) OR (length(commentaire) <= 300))),
+    CONSTRAINT echange_officine_sens_check CHECK ((sens = ANY (ARRAY['donne'::text, 'recu'::text]))),
+    CONSTRAINT echange_officine_valorisation_check CHECK ((valorisation = ANY (ARRAY['achat'::text, 'public'::text, 'libre'::text])))
+);
+
+
+--
+-- Name: TABLE echange_officine; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.echange_officine IS 'Échange de produits avec un confrère (script 222) : ajout seul, corrigé par un échange en sens inverse';
+
+
+--
+-- Name: echange_officine_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.echange_officine ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.echange_officine_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: echange_reglement; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.echange_reglement (
+    id bigint NOT NULL,
+    confrere_id bigint NOT NULL,
+    sens text NOT NULL,
+    mode text NOT NULL,
+    montant numeric(12,2) NOT NULL,
+    reference text,
+    commentaire text,
+    utilisateur_id bigint NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    source text,
+    session_caisse_id bigint,
+    part_tiroir numeric(12,2) DEFAULT 0 NOT NULL,
+    mouvement_tiroir_id bigint,
+    mouvement_tresorerie_id bigint,
+    annule_id bigint,
+    motif_annulation text,
+    CONSTRAINT ck_echange_reglement_annulation CHECK ((((annule_id IS NULL) = (motif_annulation IS NULL)) AND ((motif_annulation IS NULL) OR ((length(btrim(motif_annulation)) >= 3) AND (length(btrim(motif_annulation)) <= 200))))),
+    CONSTRAINT ck_echange_reglement_coffre CHECK (((source IS DISTINCT FROM 'coffre'::text) OR ((mouvement_tresorerie_id IS NOT NULL) AND (mouvement_tiroir_id IS NULL)))),
+    CONSTRAINT ck_echange_reglement_part CHECK (((part_tiroir >= (0)::numeric) AND (part_tiroir <= montant) AND ((part_tiroir = (0)::numeric) OR ((source = 'coffre'::text) AND (sens = 'verse'::text) AND (session_caisse_id IS NOT NULL))))),
+    CONSTRAINT ck_echange_reglement_source CHECK (((source IS NULL) OR ((mode = 'especes'::text) AND (source = ANY (ARRAY['tiroir'::text, 'coffre'::text]))))),
+    CONSTRAINT ck_echange_reglement_tiroir CHECK (((source IS DISTINCT FROM 'tiroir'::text) OR ((session_caisse_id IS NOT NULL) AND (mouvement_tiroir_id IS NOT NULL) AND (part_tiroir = (0)::numeric)))),
+    CONSTRAINT echange_reglement_commentaire_check CHECK (((commentaire IS NULL) OR (length(commentaire) <= 300))),
+    CONSTRAINT echange_reglement_mode_check CHECK ((mode = ANY (ARRAY['especes'::text, 'cheque'::text, 'virement'::text, 'autre'::text]))),
+    CONSTRAINT echange_reglement_montant_check CHECK (((montant > (0)::numeric) AND (montant <= (100000000)::numeric))),
+    CONSTRAINT echange_reglement_reference_check CHECK (((reference IS NULL) OR (length(reference) <= 100))),
+    CONSTRAINT echange_reglement_sens_check CHECK ((sens = ANY (ARRAY['recu'::text, 'verse'::text])))
+);
+
+
+--
+-- Name: TABLE echange_reglement; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.echange_reglement IS 'Règlement en argent du solde d''un confrère (script 222) : « recu » du confrère ou « verse » au confrère ; ajout seul';
+
+
+--
+-- Name: COLUMN echange_reglement.source; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.echange_reglement.source IS 'Espèces (script 223) : tiroir de la caisse ouverte du poste ou coffre ; vide pour les autres modes et les règlements d''avant le 223';
+
+
+--
+-- Name: COLUMN echange_reglement.part_tiroir; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.echange_reglement.part_tiroir IS 'Versement depuis le coffre : complément pris dans le tiroir, d''abord porté au coffre (attendu de la caisse diminué)';
+
+
+--
+-- Name: COLUMN echange_reglement.annule_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.echange_reglement.annule_id IS 'Contre-règlement : annule ce règlement (sens inverse, même montant) ; un règlement ne s''annule qu''une fois';
+
+
+--
+-- Name: echange_reglement_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.echange_reglement ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.echange_reglement_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
 
 
 --
@@ -10089,7 +10651,7 @@ CREATE TABLE public.motif_reglable (
     modele_code_central boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_motif_reglable_effet CHECK ((((effet = 'aucun'::text) AND (detail = 'aucun'::text)) OR ((effet = 'sortie'::text) AND (detail = ANY (ARRAY['depense'::text, 'fournisseur'::text, 'patient'::text, 'coffre'::text]))) OR ((effet = 'entree'::text) AND (detail = 'fond'::text)))),
     CONSTRAINT ck_motif_reglable_effet_tiroir CHECK (((effet = 'aucun'::text) OR (liste = 'tiroir'::text))),
-    CONSTRAINT ck_motif_reglable_liste CHECK ((liste = ANY ('{attente,charge,chifa_exclusion,majoration_chifa,rejet_chifa,reseau_malgre_equivalent,retour_client,retour_fournisseur,sortie_stock,tiroir,volet_absent}'::text[]))),
+    CONSTRAINT ck_motif_reglable_liste CHECK ((liste = ANY ('{attente,charge,chifa_exclusion,demande_malgre_stock,majoration_chifa,refus_demande_confrere,rejet_chifa,reseau_malgre_equivalent,retour_client,retour_fournisseur,sortie_stock,tiroir,volet_absent}'::text[]))),
     CONSTRAINT ck_motif_reglable_systeme_actif CHECK ((actif OR (NOT systeme))),
     CONSTRAINT motif_reglable_code_check CHECK ((code ~ '^[a-z0-9_]{1,40}$'::text)),
     CONSTRAINT motif_reglable_libelle_check CHECK (((length(btrim(libelle)) >= 1) AND (length(btrim(libelle)) <= 80)))
@@ -10153,7 +10715,7 @@ CREATE TABLE public.mouvement_stock (
     reception_id bigint,
     prix_achat_ht numeric(12,2),
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
-    CONSTRAINT mouvement_stock_type_check CHECK ((type = ANY (ARRAY['entree'::text, 'vente'::text, 'retour_client'::text, 'retour_fournisseur'::text, 'perime'::text, 'casse'::text, 'ajustement_inventaire'::text, 'destruction'::text, 'echantillon'::text, 'manquant_reception'::text])))
+    CONSTRAINT mouvement_stock_type_check CHECK ((type = ANY (ARRAY['entree'::text, 'vente'::text, 'retour_client'::text, 'retour_fournisseur'::text, 'perime'::text, 'casse'::text, 'ajustement_inventaire'::text, 'destruction'::text, 'echantillon'::text, 'manquant_reception'::text, 'echange_donne'::text, 'echange_recu'::text])))
 );
 
 
@@ -10207,7 +10769,7 @@ CREATE TABLE public.mouvement_tiroir (
     CONSTRAINT ck_mouvement_tiroir_fournisseur CHECK (((detail <> 'fournisseur'::text) OR (corrige_id IS NOT NULL) OR (fournisseur_id IS NOT NULL) OR (beneficiaire IS NOT NULL))),
     CONSTRAINT ck_mouvement_tiroir_patient CHECK (((detail <> 'patient'::text) OR (corrige_id IS NOT NULL) OR ((patient_id IS NOT NULL) AND (raison IS NOT NULL)))),
     CONSTRAINT ck_mouvement_tiroir_regularisation CHECK (((regularisation_id IS NULL) OR ((detail = 'patient'::text) AND (sens = 'sortie'::text) AND (corrige_id IS NULL)))),
-    CONSTRAINT mouvement_tiroir_detail_check CHECK ((detail = ANY (ARRAY['depense'::text, 'fournisseur'::text, 'patient'::text, 'coffre'::text, 'fond'::text]))),
+    CONSTRAINT mouvement_tiroir_detail_check CHECK ((detail = ANY (ARRAY['depense'::text, 'fournisseur'::text, 'patient'::text, 'coffre'::text, 'fond'::text, 'confrere'::text]))),
     CONSTRAINT mouvement_tiroir_montant_check CHECK ((montant > (0)::numeric)),
     CONSTRAINT mouvement_tiroir_sens_check CHECK ((sens = ANY (ARRAY['sortie'::text, 'entree'::text])))
 );
@@ -10282,7 +10844,7 @@ CREATE TABLE public.mouvement_tresorerie (
     CONSTRAINT mouvement_tresorerie_check1 CHECK (((nature <> 'versement_caisse'::text) OR ((session_caisse_id IS NOT NULL) AND (sens = 'entree'::text)))),
     CONSTRAINT mouvement_tresorerie_check2 CHECK (((nature <> 'depense'::text) OR ((sens = 'sortie'::text) AND (categorie IS NOT NULL)))),
     CONSTRAINT mouvement_tresorerie_montant_check CHECK ((montant > (0)::numeric)),
-    CONSTRAINT mouvement_tresorerie_nature_check CHECK ((nature = ANY (ARRAY['depense'::text, 'encaissement'::text, 'versement_organisme'::text, 'transfert'::text, 'versement_caisse'::text, 'financement'::text, 'remboursement_financement'::text]))),
+    CONSTRAINT mouvement_tresorerie_nature_check CHECK ((nature = ANY (ARRAY['depense'::text, 'encaissement'::text, 'versement_organisme'::text, 'transfert'::text, 'versement_caisse'::text, 'financement'::text, 'remboursement_financement'::text, 'reglement_confrere'::text]))),
     CONSTRAINT mouvement_tresorerie_sens_check CHECK ((sens = ANY (ARRAY['entree'::text, 'sortie'::text])))
 );
 
@@ -10902,7 +11464,9 @@ CREATE TABLE public.parametre_caisse (
     chifa_fae numeric(12,2) DEFAULT 5 NOT NULL,
     seuil_refus_qarib_jour integer DEFAULT 2 NOT NULL,
     seuil_refus_qarib_semaine integer DEFAULT 5 NOT NULL,
+    attente_max_par_poste integer DEFAULT 50 NOT NULL,
     CONSTRAINT ck_delai_alerte_dette CHECK (((delai_alerte_dette_jours >= 1) AND (delai_alerte_dette_jours <= 365))),
+    CONSTRAINT ck_parametre_caisse_attente_max CHECK (((attente_max_par_poste >= 5) AND (attente_max_par_poste <= 200))),
     CONSTRAINT ck_parametre_caisse_chifa_delai_depot CHECK (((chifa_delai_depot_jours >= 1) AND (chifa_delai_depot_jours <= 365))),
     CONSTRAINT ck_parametre_caisse_chifa_delai_paiement CHECK (((chifa_delai_paiement_jours >= 1) AND (chifa_delai_paiement_jours <= 365))),
     CONSTRAINT ck_parametre_caisse_chifa_fae CHECK (((chifa_fae >= (0)::numeric) AND (chifa_fae <= (1000)::numeric))),
@@ -11026,6 +11590,45 @@ COMMENT ON COLUMN public.parametre_caisse.seuil_refus_qarib_jour IS 'Alerte au t
 --
 
 COMMENT ON COLUMN public.parametre_caisse.seuil_refus_qarib_semaine IS 'Alerte au titulaire au-delà de ce nombre d''ordonnances Qarib déclinées par un employé sur 7 jours glissants (0 : pas d''alerte), script 216';
+
+
+--
+-- Name: COLUMN parametre_caisse.attente_max_par_poste; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_caisse.attente_max_par_poste IS 'Ventes en attente au plus par poste (5 à 200, 50 par défaut), script 224';
+
+
+--
+-- Name: parametre_echange; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.parametre_echange (
+    id integer DEFAULT 1 NOT NULL,
+    psychotropes_autorises boolean DEFAULT false NOT NULL,
+    valorisation_defaut text DEFAULT 'achat'::text NOT NULL,
+    fournisseur_id bigint,
+    modifie_le timestamp with time zone,
+    modifie_par bigint,
+    entree_demande text DEFAULT 'choix'::text NOT NULL,
+    CONSTRAINT ck_parametre_echange_entree_demande CHECK ((entree_demande = ANY (ARRAY['echange'::text, 'achat'::text, 'choix'::text]))),
+    CONSTRAINT parametre_echange_id_check CHECK ((id = 1)),
+    CONSTRAINT parametre_echange_valorisation_defaut_check CHECK ((valorisation_defaut = ANY (ARRAY['achat'::text, 'public'::text, 'libre'::text])))
+);
+
+
+--
+-- Name: TABLE parametre_echange; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.parametre_echange IS 'Échanges entre officines (script 222) : psychotropes échangeables (décision du titulaire, non par défaut), valeur proposée, grossiste technique des lots reçus';
+
+
+--
+-- Name: COLUMN parametre_echange.entree_demande; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_echange.entree_demande IS 'Script 223 : arrivée d''un produit demandé à un confrère : echange (échange reçu), achat, choix (du vendeur à chaque arrivée)';
 
 
 --
@@ -11240,9 +11843,9 @@ CREATE TABLE public.parametre_saison (
     horizon_jours integer DEFAULT 30 NOT NULL,
     CONSTRAINT ck_parametre_saison_avance CHECK (((avance_defaut_jours >= 0) AND (avance_defaut_jours <= 120))),
     CONSTRAINT ck_parametre_saison_coefficients CHECK (((coefficient_min > (0)::numeric) AND (coefficient_min <= (1)::numeric) AND (coefficient_max >= (1)::numeric) AND (coefficient_max <= (20)::numeric))),
-    CONSTRAINT ck_parametre_saison_historique CHECK (((annees_historique >= 1) AND (annees_historique <= 5) AND (ventes_min_reference >= 1))),
+    CONSTRAINT ck_parametre_saison_historique CHECK ((((annees_historique >= 1) AND (annees_historique <= 5)) AND (ventes_min_reference >= 1))),
     CONSTRAINT ck_parametre_saison_horizon CHECK (((horizon_jours >= 7) AND (horizon_jours <= 90))),
-    CONSTRAINT ck_parametre_saison_rupture CHECK (((rupture_fenetre_jours >= 1) AND (rupture_fenetre_jours <= 1095) AND (rupture_plafond_jours >= 0) AND (rupture_plafond_jours <= 120))),
+    CONSTRAINT ck_parametre_saison_rupture CHECK ((((rupture_fenetre_jours >= 1) AND (rupture_fenetre_jours <= 1095)) AND ((rupture_plafond_jours >= 0) AND (rupture_plafond_jours <= 120)))),
     CONSTRAINT parametre_saison_id_check CHECK ((id = 1))
 );
 
@@ -11653,9 +12256,9 @@ CREATE TABLE public.patient_ordonnance_locale (
     CONSTRAINT ck_patient_ordonnance_locale_jugement CHECK (((jugement IS NULL) OR (jugement = ANY (ARRAY['conforme'::text, 'non_conforme'::text])))),
     CONSTRAINT ck_patient_ordonnance_locale_motif CHECK (((motif_refus IS NULL) OR (motif_refus = ANY (ARRAY['illisible'::text, 'expiree'::text, 'incomplete'::text, 'psychotrope_sensible'::text, 'falsification'::text])))),
     CONSTRAINT ck_patient_ordonnance_locale_motif_jugement CHECK (((motif_refus IS NULL) OR (COALESCE(jugement, ''::text) = 'non_conforme'::text))),
-    CONSTRAINT ck_patient_ordonnance_locale_prenom CHECK (((char_length(prenom) >= 1) AND (char_length(prenom) <= 60) AND (prenom !~ '[<>[:cntrl:]]'::text))),
+    CONSTRAINT ck_patient_ordonnance_locale_prenom CHECK ((((char_length(prenom) >= 1) AND (char_length(prenom) <= 60)) AND (prenom !~ '[<>[:cntrl:]]'::text))),
     CONSTRAINT ck_patient_ordonnance_locale_prise CHECK ((((pris_par IS NULL) = (pris_le IS NULL)) AND ((pris_par IS NULL) = (prise_jusqua IS NULL)))),
-    CONSTRAINT ck_patient_ordonnance_locale_pseudonyme CHECK (((char_length(pseudonyme) >= 1) AND (char_length(pseudonyme) <= 64) AND (pseudonyme !~ '[<>[:cntrl:]]'::text))),
+    CONSTRAINT ck_patient_ordonnance_locale_pseudonyme CHECK ((((char_length(pseudonyme) >= 1) AND (char_length(pseudonyme) <= 64)) AND (pseudonyme !~ '[<>[:cntrl:]]'::text))),
     CONSTRAINT ck_patient_ordonnance_locale_rang CHECK (((rang_choix >= 1) AND (rang_choix <= 3))),
     CONSTRAINT ck_patient_ordonnance_locale_refus_commentaire CHECK ((((COALESCE(refus_motif, ''::text) <> 'autre'::text) OR ((refus_commentaire IS NOT NULL) AND ((char_length(btrim(refus_commentaire)) >= 3) AND (char_length(btrim(refus_commentaire)) <= 300)))) AND ((refus_commentaire IS NULL) OR ((char_length(refus_commentaire) <= 300) AND (refus_commentaire !~ '[<>[:cntrl:]]'::text))))),
     CONSTRAINT ck_patient_ordonnance_locale_refus_motif CHECK (((refus_motif IS NULL) OR (refus_motif = ANY (ARRAY['pas_de_pharmacien'::text, 'fermeture'::text, 'surcharge'::text, 'autre'::text])))),
@@ -11755,7 +12358,7 @@ CREATE TABLE public.patient_ordonnance_ouverture (
     cree_le timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_patient_ordonnance_ouverture_action CHECK ((action = ANY (ARRAY['ouverture'::text, 'jugement'::text, 'effacement'::text, 'signalement'::text]))),
     CONSTRAINT ck_patient_ordonnance_ouverture_dossier CHECK ((dossier_id ~ '^[A-Za-z0-9_-]{1,64}$'::text)),
-    CONSTRAINT ck_patient_ordonnance_ouverture_poste CHECK (((poste IS NULL) OR ((char_length(poste) >= 1) AND (char_length(poste) <= 64) AND (poste !~ '[<>[:cntrl:]]'::text))))
+    CONSTRAINT ck_patient_ordonnance_ouverture_poste CHECK (((poste IS NULL) OR (((char_length(poste) >= 1) AND (char_length(poste) <= 64)) AND (poste !~ '[<>[:cntrl:]]'::text))))
 );
 
 
@@ -12109,7 +12712,7 @@ CREATE TABLE public.pharmacie (
     wilaya_code text,
     commune text,
     commune_id integer,
-    CONSTRAINT ck_pharmacie_adresse CHECK (((adresse IS NULL) OR ((char_length(adresse) >= 1) AND (char_length(adresse) <= 1000) AND (adresse = btrim(regexp_replace(adresse, '\s+'::text, ' '::text, 'g'::text)))))),
+    CONSTRAINT ck_pharmacie_adresse CHECK (((adresse IS NULL) OR (((char_length(adresse) >= 1) AND (char_length(adresse) <= 1000)) AND (adresse = btrim(regexp_replace(adresse, '\s+'::text, ' '::text, 'g'::text)))))),
     CONSTRAINT ck_pharmacie_commune CHECK (((commune IS NULL) OR ((char_length(commune) >= 1) AND (char_length(commune) <= 80)))),
     CONSTRAINT pharmacie_id_check CHECK ((id = 1)),
     CONSTRAINT pharmacie_langue_defaut_check CHECK ((langue_defaut = ANY (ARRAY['ar'::text, 'fr'::text, 'en'::text])))
@@ -13643,7 +14246,7 @@ CREATE TABLE public.saison (
     modifie_le timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_saison_avance CHECK (((avance_jours IS NULL) OR ((avance_jours >= 0) AND (avance_jours <= 120)))),
     CONSTRAINT ck_saison_code CHECK ((code ~ '^[a-z0-9_]{2,40}$'::text)),
-    CONSTRAINT ck_saison_fixe CHECK (((type_dates <> 'fixe'::text) OR COALESCE(((debut_mois >= 1) AND (debut_mois <= 12) AND ((debut_jour >= 1) AND (debut_jour <= 31)) AND ((fin_mois >= 1) AND (fin_mois <= 12)) AND ((fin_jour >= 1) AND (fin_jour <= 31)) AND (evenement IS NULL) AND (decalage_jours IS NULL) AND (duree_jours IS NULL)), false))),
+    CONSTRAINT ck_saison_fixe CHECK (((type_dates <> 'fixe'::text) OR COALESCE((((debut_mois >= 1) AND (debut_mois <= 12)) AND ((debut_jour >= 1) AND (debut_jour <= 31)) AND ((fin_mois >= 1) AND (fin_mois <= 12)) AND ((fin_jour >= 1) AND (fin_jour <= 31)) AND (evenement IS NULL) AND (decalage_jours IS NULL) AND (duree_jours IS NULL)), false))),
     CONSTRAINT ck_saison_mobile CHECK (((type_dates <> 'mobile'::text) OR COALESCE(((evenement = ANY (ARRAY['ramadan'::text, 'aid_adha'::text, 'hadj'::text])) AND ((decalage_jours >= '-120'::integer) AND (decalage_jours <= 120)) AND ((duree_jours >= 1) AND (duree_jours <= 120)) AND (debut_mois IS NULL) AND (debut_jour IS NULL) AND (fin_mois IS NULL) AND (fin_jour IS NULL)), false))),
     CONSTRAINT ck_saison_type CHECK ((type_dates = ANY (ARRAY['fixe'::text, 'mobile'::text])))
 );
@@ -16029,7 +16632,7 @@ CREATE VIEW public.v_registre_psychotrope AS
             l.produit_id,
             l.numero_lot,
                 CASE
-                    WHEN (r.type_mouvement = ANY (ARRAY['ouverture'::text, 'entree'::text, 'retour_client'::text, 'retour_refuse'::text, 'ecart_plus'::text])) THEN r.quantite
+                    WHEN (r.type_mouvement = ANY (ARRAY['ouverture'::text, 'entree'::text, 'retour_client'::text, 'retour_refuse'::text, 'ecart_plus'::text, 'echange_recu'::text])) THEN r.quantite
                     ELSE (- r.quantite)
                 END AS signe,
             min(r.numero_ordre) FILTER (WHERE (r.type_mouvement = 'ouverture'::text)) OVER (PARTITION BY l.produit_id) AS ouverture_id
@@ -16699,12 +17302,12 @@ CREATE TABLE public.vitrine_diffusion_locale (
     publiee boolean DEFAULT false NOT NULL,
     id_public text,
     recu_le timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_vitrine_diffusion_locale_adresse CHECK (((adresse_officielle IS NULL) OR ((char_length(adresse_officielle) >= 8) AND (char_length(adresse_officielle) <= 200) AND (adresse_officielle ~ '^https://[^[:space:][:cntrl:]<>"?#]+$'::text)))),
+    CONSTRAINT ck_vitrine_diffusion_locale_adresse CHECK (((adresse_officielle IS NULL) OR (((char_length(adresse_officielle) >= 8) AND (char_length(adresse_officielle) <= 200)) AND (adresse_officielle ~ '^https://[^[:space:][:cntrl:]<>"?#]+$'::text)))),
     CONSTRAINT ck_vitrine_diffusion_locale_id CHECK ((id = 1)),
     CONSTRAINT ck_vitrine_diffusion_locale_id_public CHECK (((id_public IS NULL) OR (publiee AND (id_public ~ '^[a-z2-7]{12}$'::text)))),
     CONSTRAINT ck_vitrine_diffusion_locale_qr CHECK (((NOT qr_ticket) OR (adresse_officielle IS NOT NULL))),
-    CONSTRAINT ck_vitrine_diffusion_locale_texte_ar CHECK (((char_length(texte_ar) >= 3) AND (char_length(texte_ar) <= 80) AND (texte_ar !~ '[<>[:cntrl:]]'::text))),
-    CONSTRAINT ck_vitrine_diffusion_locale_texte_fr CHECK (((char_length(texte_fr) >= 3) AND (char_length(texte_fr) <= 80) AND (texte_fr !~ '[<>[:cntrl:]]'::text)))
+    CONSTRAINT ck_vitrine_diffusion_locale_texte_ar CHECK ((((char_length(texte_ar) >= 3) AND (char_length(texte_ar) <= 80)) AND (texte_ar !~ '[<>[:cntrl:]]'::text))),
+    CONSTRAINT ck_vitrine_diffusion_locale_texte_fr CHECK ((((char_length(texte_fr) >= 3) AND (char_length(texte_fr) <= 80)) AND (texte_fr !~ '[<>[:cntrl:]]'::text)))
 );
 
 
@@ -16797,7 +17400,7 @@ CREATE TABLE public.vitrine_horaire (
     modifie_par bigint,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     CONSTRAINT ck_vitrine_horaire_jour CHECK (((jour >= 1) AND (jour <= 7))),
-    CONSTRAINT ck_vitrine_horaire_minutes CHECK (((debut_min >= 0) AND (debut_min <= 1439) AND ((fin_min >= 1) AND (fin_min <= 1440)) AND (fin_min > debut_min))),
+    CONSTRAINT ck_vitrine_horaire_minutes CHECK ((((debut_min >= 0) AND (debut_min <= 1439)) AND ((fin_min >= 1) AND (fin_min <= 1440)) AND (fin_min > debut_min))),
     CONSTRAINT ck_vitrine_horaire_plage CHECK (((plage >= 1) AND (plage <= 3)))
 );
 
@@ -16837,11 +17440,11 @@ CREATE TABLE public.vitrine_publication (
     modifie_par bigint,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     CONSTRAINT ck_vitrine_publication_accord CHECK (((NOT accord) OR ((charte_version IS NOT NULL) AND (charte_empreinte IS NOT NULL) AND (accord_le IS NOT NULL) AND (accord_par IS NOT NULL) AND (telephone_1 IS NOT NULL) AND (nom_public IS NOT NULL) AND (adresse_publique IS NOT NULL)))),
-    CONSTRAINT ck_vitrine_publication_adresse CHECK (((adresse_publique IS NULL) OR ((char_length(adresse_publique) >= 1) AND (char_length(adresse_publique) <= 300) AND (adresse_publique = btrim(regexp_replace(adresse_publique, '\s+'::text, ' '::text, 'g'::text))) AND (adresse_publique !~ '[<>[:cntrl:]]'::text)))),
+    CONSTRAINT ck_vitrine_publication_adresse CHECK (((adresse_publique IS NULL) OR (((char_length(adresse_publique) >= 1) AND (char_length(adresse_publique) <= 300)) AND (adresse_publique = btrim(regexp_replace(adresse_publique, '\s+'::text, ' '::text, 'g'::text))) AND (adresse_publique !~ '[<>[:cntrl:]]'::text)))),
     CONSTRAINT ck_vitrine_publication_charte CHECK ((((charte_version IS NULL) OR (charte_version >= 1)) AND ((charte_empreinte IS NULL) OR (charte_empreinte ~ '^[0-9a-f]{64}$'::text)))),
     CONSTRAINT ck_vitrine_publication_feries CHECK ((feries = ANY (ARRAY['ferme'::text, 'normal'::text]))),
     CONSTRAINT ck_vitrine_publication_id CHECK ((id = 1)),
-    CONSTRAINT ck_vitrine_publication_nom CHECK (((nom_public IS NULL) OR ((char_length(nom_public) >= 2) AND (char_length(nom_public) <= 120) AND (nom_public = btrim(regexp_replace(nom_public, '\s+'::text, ' '::text, 'g'::text))) AND (nom_public !~ '[<>[:cntrl:]]'::text)))),
+    CONSTRAINT ck_vitrine_publication_nom CHECK (((nom_public IS NULL) OR (((char_length(nom_public) >= 2) AND (char_length(nom_public) <= 120)) AND (nom_public = btrim(regexp_replace(nom_public, '\s+'::text, ' '::text, 'g'::text))) AND (nom_public !~ '[<>[:cntrl:]]'::text)))),
     CONSTRAINT ck_vitrine_publication_telephone_1 CHECK (((telephone_1 IS NULL) OR (telephone_1 ~ '^0[0-9]{8,9}$'::text))),
     CONSTRAINT ck_vitrine_publication_telephone_2 CHECK (((telephone_2 IS NULL) OR (telephone_2 ~ '^0[0-9]{8,9}$'::text)))
 );
@@ -17451,6 +18054,22 @@ ALTER TABLE ONLY public.compteur_ticket_saut
 
 
 --
+-- Name: confrere confrere_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.confrere
+    ADD CONSTRAINT confrere_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: confrere_releve confrere_releve_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.confrere_releve
+    ADD CONSTRAINT confrere_releve_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: connexion_employe connexion_employe_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17531,6 +18150,70 @@ ALTER TABLE ONLY public.dci
 
 
 --
+-- Name: demande_confrere demande_confrere_echange_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere
+    ADD CONSTRAINT demande_confrere_echange_id_key UNIQUE (echange_id);
+
+
+--
+-- Name: demande_confrere_ligne demande_confrere_ligne_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere_ligne
+    ADD CONSTRAINT demande_confrere_ligne_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: demande_confrere demande_confrere_numero_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere
+    ADD CONSTRAINT demande_confrere_numero_key UNIQUE (numero);
+
+
+--
+-- Name: demande_confrere demande_confrere_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere
+    ADD CONSTRAINT demande_confrere_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: demande_confrere demande_confrere_reception_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere
+    ADD CONSTRAINT demande_confrere_reception_id_key UNIQUE (reception_id);
+
+
+--
+-- Name: demande_confrere_recue demande_confrere_recue_central_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere_recue
+    ADD CONSTRAINT demande_confrere_recue_central_id_key UNIQUE (central_id);
+
+
+--
+-- Name: demande_confrere_recue demande_confrere_recue_echange_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere_recue
+    ADD CONSTRAINT demande_confrere_recue_echange_id_key UNIQUE (echange_id);
+
+
+--
+-- Name: demande_confrere_recue demande_confrere_recue_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere_recue
+    ADD CONSTRAINT demande_confrere_recue_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: demande_patient demande_patient_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17552,6 +18235,46 @@ ALTER TABLE ONLY public.destinataire_notification
 
 ALTER TABLE ONLY public.ecart_caisse_vu
     ADD CONSTRAINT ecart_caisse_vu_pkey PRIMARY KEY (session_id);
+
+
+--
+-- Name: echange_ligne echange_ligne_mouvement_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_ligne
+    ADD CONSTRAINT echange_ligne_mouvement_id_key UNIQUE (mouvement_id);
+
+
+--
+-- Name: echange_ligne echange_ligne_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_ligne
+    ADD CONSTRAINT echange_ligne_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: echange_officine echange_officine_numero_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_officine
+    ADD CONSTRAINT echange_officine_numero_key UNIQUE (numero);
+
+
+--
+-- Name: echange_officine echange_officine_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_officine
+    ADD CONSTRAINT echange_officine_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: echange_reglement echange_reglement_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_reglement
+    ADD CONSTRAINT echange_reglement_pkey PRIMARY KEY (id);
 
 
 --
@@ -18000,6 +18723,14 @@ ALTER TABLE ONLY public.parametre_alerte
 
 ALTER TABLE ONLY public.parametre_caisse
     ADD CONSTRAINT parametre_caisse_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: parametre_echange parametre_echange_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_echange
+    ADD CONSTRAINT parametre_echange_pkey PRIMARY KEY (id);
 
 
 --
@@ -18888,6 +19619,14 @@ ALTER TABLE ONLY public.bascule_promotion
 
 ALTER TABLE ONLY public.bascule_rapport
     ADD CONSTRAINT ux_bascule_rapport_decision UNIQUE (decision_id);
+
+
+--
+-- Name: demande_confrere_ligne ux_demande_confrere_ligne; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere_ligne
+    ADD CONSTRAINT ux_demande_confrere_ligne UNIQUE (demande_id, produit_id);
 
 
 --
@@ -19929,6 +20668,83 @@ CREATE INDEX ix_credit_imputation_vente ON public.credit_imputation USING btree 
 
 
 --
+-- Name: ix_demande_confrere_a_envoyer; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_demande_confrere_a_envoyer ON public.demande_confrere USING btree (cree_le) WHERE (central_etat = 'a_envoyer'::text);
+
+
+--
+-- Name: ix_demande_confrere_confrere; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_demande_confrere_confrere ON public.demande_confrere USING btree (confrere_id, cree_le);
+
+
+--
+-- Name: ix_demande_confrere_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_demande_confrere_date ON public.demande_confrere USING btree (cree_le);
+
+
+--
+-- Name: ix_demande_confrere_recue_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_demande_confrere_recue_date ON public.demande_confrere_recue USING btree (recue_le);
+
+
+--
+-- Name: ix_demande_confrere_recue_etat; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_demande_confrere_recue_etat ON public.demande_confrere_recue USING btree (etat, echeance);
+
+
+--
+-- Name: ix_demande_confrere_statut; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_demande_confrere_statut ON public.demande_confrere USING btree (statut, expire_le);
+
+
+--
+-- Name: ix_echange_confrere_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_echange_confrere_date ON public.echange_officine USING btree (confrere_id, cree_le);
+
+
+--
+-- Name: ix_echange_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_echange_date ON public.echange_officine USING btree (cree_le);
+
+
+--
+-- Name: ix_echange_ligne_echange; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_echange_ligne_echange ON public.echange_ligne USING btree (echange_id);
+
+
+--
+-- Name: ix_echange_ligne_lot; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_echange_ligne_lot ON public.echange_ligne USING btree (lot_id);
+
+
+--
+-- Name: ix_echange_reglement_confrere; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_echange_reglement_confrere ON public.echange_reglement USING btree (confrere_id, cree_le);
+
+
+--
 -- Name: ix_evenement_caisse_employe; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20622,6 +21438,62 @@ CREATE UNIQUE INDEX ux_compte_tresorerie_nom_ci ON public.compte_tresorerie USIN
 
 
 --
+-- Name: ux_confrere_fournisseur; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_confrere_fournisseur ON public.confrere USING btree (fournisseur_id) WHERE (fournisseur_id IS NOT NULL);
+
+
+--
+-- Name: ux_confrere_nom_wilaya; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_confrere_nom_wilaya ON public.confrere USING btree (lower(btrim(nom)), COALESCE(wilaya_code, ''::text));
+
+
+--
+-- Name: ux_confrere_officine_reseau; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_confrere_officine_reseau ON public.confrere USING btree (officine_reseau) WHERE (officine_reseau IS NOT NULL);
+
+
+--
+-- Name: ux_demande_confrere_central; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_demande_confrere_central ON public.demande_confrere USING btree (central_id) WHERE (central_id IS NOT NULL);
+
+
+--
+-- Name: ux_demande_confrere_ouverte; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_demande_confrere_ouverte ON public.demande_confrere USING btree (panier_attente_id) WHERE (statut = 'ouverte'::text);
+
+
+--
+-- Name: ux_echange_reglement_annule; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_echange_reglement_annule ON public.echange_reglement USING btree (annule_id) WHERE (annule_id IS NOT NULL);
+
+
+--
+-- Name: ux_echange_reglement_tiroir; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_echange_reglement_tiroir ON public.echange_reglement USING btree (mouvement_tiroir_id) WHERE (mouvement_tiroir_id IS NOT NULL);
+
+
+--
+-- Name: ux_echange_reglement_tresorerie; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_echange_reglement_tresorerie ON public.echange_reglement USING btree (mouvement_tresorerie_id) WHERE (mouvement_tresorerie_id IS NOT NULL);
+
+
+--
 -- Name: ux_indication_libelle; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -21303,6 +22175,55 @@ CREATE TRIGGER trg_credit_ouverture AFTER INSERT ON public.credit_mouvement FOR 
 
 
 --
+-- Name: demande_confrere_ligne trg_demande_confrere_ligne_protege; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_demande_confrere_ligne_protege BEFORE DELETE OR UPDATE ON public.demande_confrere_ligne FOR EACH ROW EXECUTE FUNCTION public.proteger_demande_confrere();
+
+
+--
+-- Name: demande_confrere trg_demande_confrere_numero; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_demande_confrere_numero BEFORE INSERT ON public.demande_confrere FOR EACH ROW EXECUTE FUNCTION public.numeroter_demande_confrere();
+
+
+--
+-- Name: demande_confrere trg_demande_confrere_protege; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_demande_confrere_protege BEFORE DELETE OR UPDATE ON public.demande_confrere FOR EACH ROW EXECUTE FUNCTION public.proteger_demande_confrere();
+
+
+--
+-- Name: echange_ligne trg_echange_ligne_protege; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_echange_ligne_protege BEFORE DELETE OR UPDATE ON public.echange_ligne FOR EACH ROW EXECUTE FUNCTION public.proteger_echange();
+
+
+--
+-- Name: echange_officine trg_echange_numero; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_echange_numero BEFORE INSERT ON public.echange_officine FOR EACH ROW EXECUTE FUNCTION public.numeroter_echange();
+
+
+--
+-- Name: echange_officine trg_echange_protege; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_echange_protege BEFORE DELETE OR UPDATE ON public.echange_officine FOR EACH ROW EXECUTE FUNCTION public.proteger_echange();
+
+
+--
+-- Name: echange_reglement trg_echange_reglement_protege; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_echange_reglement_protege BEFORE DELETE OR UPDATE ON public.echange_reglement FOR EACH ROW EXECUTE FUNCTION public.proteger_echange();
+
+
+--
 -- Name: forcage_alerte_psychotrope trg_forcage_psy_immuable; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -21538,6 +22459,13 @@ CREATE TRIGGER trg_message_destinataire BEFORE INSERT ON public.message_sortant 
 --
 
 CREATE TRIGGER trg_mouvement_registre AFTER INSERT ON public.mouvement_stock FOR EACH ROW EXECUTE FUNCTION public.inscrire_mouvement_registre();
+
+
+--
+-- Name: panier_attente trg_panier_attente_demande_confrere; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_panier_attente_demande_confrere BEFORE DELETE ON public.panier_attente FOR EACH ROW EXECUTE FUNCTION public.clore_demande_confrere_panier();
 
 
 --
@@ -22644,6 +23572,46 @@ ALTER TABLE ONLY public.compte_carte_periode
 
 
 --
+-- Name: confrere confrere_commune_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.confrere
+    ADD CONSTRAINT confrere_commune_id_fkey FOREIGN KEY (commune_id) REFERENCES public.commune(id);
+
+
+--
+-- Name: confrere confrere_cree_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.confrere
+    ADD CONSTRAINT confrere_cree_par_fkey FOREIGN KEY (cree_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: confrere confrere_fournisseur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.confrere
+    ADD CONSTRAINT confrere_fournisseur_id_fkey FOREIGN KEY (fournisseur_id) REFERENCES public.fournisseur(id);
+
+
+--
+-- Name: confrere confrere_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.confrere
+    ADD CONSTRAINT confrere_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: confrere confrere_wilaya_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.confrere
+    ADD CONSTRAINT confrere_wilaya_code_fkey FOREIGN KEY (wilaya_code) REFERENCES public.wilaya(code);
+
+
+--
 -- Name: connexion_employe connexion_employe_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22756,6 +23724,102 @@ ALTER TABLE ONLY public.daira
 
 
 --
+-- Name: demande_confrere demande_confrere_cloturee_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere
+    ADD CONSTRAINT demande_confrere_cloturee_par_fkey FOREIGN KEY (cloturee_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: demande_confrere demande_confrere_confrere_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere
+    ADD CONSTRAINT demande_confrere_confrere_id_fkey FOREIGN KEY (confrere_id) REFERENCES public.confrere(id);
+
+
+--
+-- Name: demande_confrere demande_confrere_echange_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere
+    ADD CONSTRAINT demande_confrere_echange_id_fkey FOREIGN KEY (echange_id) REFERENCES public.echange_officine(id);
+
+
+--
+-- Name: demande_confrere_ligne demande_confrere_ligne_demande_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere_ligne
+    ADD CONSTRAINT demande_confrere_ligne_demande_id_fkey FOREIGN KEY (demande_id) REFERENCES public.demande_confrere(id);
+
+
+--
+-- Name: demande_confrere_ligne demande_confrere_ligne_produit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere_ligne
+    ADD CONSTRAINT demande_confrere_ligne_produit_id_fkey FOREIGN KEY (produit_id) REFERENCES public.produit(id);
+
+
+--
+-- Name: demande_confrere demande_confrere_panier_attente_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere
+    ADD CONSTRAINT demande_confrere_panier_attente_id_fkey FOREIGN KEY (panier_attente_id) REFERENCES public.panier_attente(id) ON DELETE SET NULL;
+
+
+--
+-- Name: demande_confrere demande_confrere_reception_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere
+    ADD CONSTRAINT demande_confrere_reception_id_fkey FOREIGN KEY (reception_id) REFERENCES public.reception(id);
+
+
+--
+-- Name: demande_confrere_recue demande_confrere_recue_confrere_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere_recue
+    ADD CONSTRAINT demande_confrere_recue_confrere_id_fkey FOREIGN KEY (confrere_id) REFERENCES public.confrere(id);
+
+
+--
+-- Name: demande_confrere_recue demande_confrere_recue_echange_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere_recue
+    ADD CONSTRAINT demande_confrere_recue_echange_id_fkey FOREIGN KEY (echange_id) REFERENCES public.echange_officine(id);
+
+
+--
+-- Name: demande_confrere_recue demande_confrere_recue_remise_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere_recue
+    ADD CONSTRAINT demande_confrere_recue_remise_par_fkey FOREIGN KEY (remise_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: demande_confrere_recue demande_confrere_recue_repondue_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere_recue
+    ADD CONSTRAINT demande_confrere_recue_repondue_par_fkey FOREIGN KEY (repondue_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: demande_confrere demande_confrere_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_confrere
+    ADD CONSTRAINT demande_confrere_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+
+--
 -- Name: demande_patient demande_patient_cloture_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22809,6 +23873,110 @@ ALTER TABLE ONLY public.ecart_caisse_vu
 
 ALTER TABLE ONLY public.ecart_caisse_vu
     ADD CONSTRAINT ecart_caisse_vu_vu_par_fkey FOREIGN KEY (vu_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: echange_ligne echange_ligne_echange_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_ligne
+    ADD CONSTRAINT echange_ligne_echange_id_fkey FOREIGN KEY (echange_id) REFERENCES public.echange_officine(id);
+
+
+--
+-- Name: echange_ligne echange_ligne_lot_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_ligne
+    ADD CONSTRAINT echange_ligne_lot_id_fkey FOREIGN KEY (lot_id) REFERENCES public.lot(id);
+
+
+--
+-- Name: echange_ligne echange_ligne_mouvement_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_ligne
+    ADD CONSTRAINT echange_ligne_mouvement_id_fkey FOREIGN KEY (mouvement_id) REFERENCES public.mouvement_stock(id);
+
+
+--
+-- Name: echange_officine echange_officine_confrere_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_officine
+    ADD CONSTRAINT echange_officine_confrere_id_fkey FOREIGN KEY (confrere_id) REFERENCES public.confrere(id);
+
+
+--
+-- Name: echange_officine echange_officine_notifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_officine
+    ADD CONSTRAINT echange_officine_notifie_par_fkey FOREIGN KEY (notifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: echange_officine echange_officine_reception_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_officine
+    ADD CONSTRAINT echange_officine_reception_id_fkey FOREIGN KEY (reception_id) REFERENCES public.reception(id);
+
+
+--
+-- Name: echange_officine echange_officine_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_officine
+    ADD CONSTRAINT echange_officine_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: echange_reglement echange_reglement_annule_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_reglement
+    ADD CONSTRAINT echange_reglement_annule_id_fkey FOREIGN KEY (annule_id) REFERENCES public.echange_reglement(id);
+
+
+--
+-- Name: echange_reglement echange_reglement_confrere_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_reglement
+    ADD CONSTRAINT echange_reglement_confrere_id_fkey FOREIGN KEY (confrere_id) REFERENCES public.confrere(id);
+
+
+--
+-- Name: echange_reglement echange_reglement_mouvement_tiroir_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_reglement
+    ADD CONSTRAINT echange_reglement_mouvement_tiroir_id_fkey FOREIGN KEY (mouvement_tiroir_id) REFERENCES public.mouvement_tiroir(id);
+
+
+--
+-- Name: echange_reglement echange_reglement_mouvement_tresorerie_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_reglement
+    ADD CONSTRAINT echange_reglement_mouvement_tresorerie_id_fkey FOREIGN KEY (mouvement_tresorerie_id) REFERENCES public.mouvement_tresorerie(id);
+
+
+--
+-- Name: echange_reglement echange_reglement_session_caisse_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_reglement
+    ADD CONSTRAINT echange_reglement_session_caisse_id_fkey FOREIGN KEY (session_caisse_id) REFERENCES public.session_caisse(id);
+
+
+--
+-- Name: echange_reglement echange_reglement_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_reglement
+    ADD CONSTRAINT echange_reglement_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
 
 
 --
@@ -23892,6 +25060,22 @@ ALTER TABLE ONLY public.panier_attente
 
 
 --
+-- Name: parametre_echange parametre_echange_fournisseur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_echange
+    ADD CONSTRAINT parametre_echange_fournisseur_id_fkey FOREIGN KEY (fournisseur_id) REFERENCES public.fournisseur(id);
+
+
+--
+-- Name: parametre_echange parametre_echange_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_echange
+    ADD CONSTRAINT parametre_echange_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
 -- Name: parametre_formulaire_sms parametre_formulaire_sms_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24959,5 +26143,5 @@ ALTER TABLE ONLY public.zone_psychotrope_wilaya
 -- PostgreSQL database dump complete
 --
 
-\unrestrict h0XJZXHBts3O7aYlxIv590j31tebm1REOHhO4eblDs6UNuHR4rXuSwvGtyMrz78
+\unrestrict gtcWhzhghE3lBHPbyES4cC1dzNLAgfwC3lnax0BmWX2LW1tMdmuczYn1chQVWpE
 

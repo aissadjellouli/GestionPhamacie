@@ -186,8 +186,9 @@ BEGIN
 END $$;
 
 -- ---- Retour arrière du 102 puis aller de nouveau ----
--- Les scripts 104 (référentiel des marques et modèles) et 103 (commandes) s'appuient sur le catalogue : leurs retours passent d'abord,
+-- Les scripts 108 (demandes des postes), 104 (référentiel des marques et modèles) et 103 (commandes) s'appuient sur le catalogue : leurs retours passent d'abord,
 -- dans l'ordre inverse (sans effet s'ils ne sont pas encore passés)
+\ir ../retour/108_materiel_demandes_poste_retour.sql
 \ir ../retour/107_materiel_droit_prix_achat_retour.sql
 \ir ../retour/106_materiel_interventions_retour.sql
 \ir ../retour/105_materiel_parc_garanties_retour.sql

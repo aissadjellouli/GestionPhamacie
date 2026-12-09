@@ -6,8 +6,17 @@ namespace Pharma.Application.Caisse;
 /// <summary>Produit dû au patient (vente mise en attente pour « produit manquant ») : aucune commande créée.</summary>
 public sealed record ProduitDu(long ProduitId, string Nom, int Quantite);
 
-/// <summary>Motif d'une mise en attente (script 094) : code de la liste « attente », texte de « Autre », produits dus.</summary>
-public sealed record MotifAttente(string Code, string? Texte, IReadOnlyList<ProduitDu>? ProduitsDus);
+/// <summary>Motif d'une mise en attente (script 094) : code de la liste « attente », texte de « Autre », produits dus ; Demande (script 223) :
+/// motif « Demandé à un confrère », les produits dus sont demandés à ce confrère.</summary>
+public sealed record MotifAttente(string Code, string? Texte, IReadOnlyList<ProduitDu>? ProduitsDus, Stock.DemandeAConfrere? Demande = null);
+
+/// <summary>Dernière demande à un confrère d'une vente en attente (script 223) : statut ouverte, recue ou annulee ; expirée calculée.
+/// Id (décision du 2026-12-09) : la Caisse reçoit le produit sur la vente en attente.
+/// Servie (2c-4, 2026-12-09) : demande encore ouverte que le confrère a remise par le central, produit à recevoir à son arrivée.</summary>
+public sealed record DemandeDeLaVente(string Numero, string Confrere, bool PatientAttend, DateTime ExpireLe, string Statut, long Id = 0, bool Servie = false)
+{
+    public bool Expiree(DateTime maintenantUtc) => Statut == Stock.RegleDemandesConfrere.Ouverte && ExpireLe <= maintenantUtc;
+}
 
 /// <summary>
 /// Vente mise en attente sur la caisse d'un poste. Contenu : panier du poste (JSON), recalculé à la reprise.
@@ -16,7 +25,8 @@ public sealed record MotifAttente(string Code, string? Texte, IReadOnlyList<Prod
 /// (null : libre).
 /// </summary>
 public sealed record VenteEnAttente(long Id, string Libelle, int Lignes, decimal Total, string Employe, DateTime CreeLe,
-    string? Motif = null, IReadOnlyList<ProduitDu>? ProduitsDus = null, string? Poste = null, string? RepriseSur = null, DateTime? RepriseDepuis = null)
+    string? Motif = null, IReadOnlyList<ProduitDu>? ProduitsDus = null, string? Poste = null, string? RepriseSur = null, DateTime? RepriseDepuis = null,
+    DemandeDeLaVente? Demande = null)
 {
     /// <summary>Reprise sur un poste (réservation en cours) : grisée sur les autres postes, ni reprise ni annulation.</summary>
     public bool EnCours => RepriseSur is not null;
@@ -68,19 +78,26 @@ public interface IVentesEnAttente
 /// et disparaît de tous les postes (script 176). Non finalisée (remise en attente, sortie de la Caisse, changement d'utilisateur), elle
 /// revient partout avec son nom et son heure d'origine, panier modifié compris ; poste fermé ou planté : elle revient telle qu'elle était
 /// à la fin de la réservation (DureeReservation). Encaissée ou annulée (tous les produits retirés), elle disparaît pour de bon.
-/// Annulation (× de la liste, avec confirmation) : depuis n'importe quel poste, jamais pendant une reprise. La borne de 20 reste par poste.
+/// Annulation (× de la liste, avec confirmation) : depuis n'importe quel poste, jamais pendant une reprise. La borne (50 par défaut, réglable) reste par poste.
 /// </summary>
 public sealed class GererVentesEnAttente(IVentesEnAttente attente, Surveillance.ISurveillance? surveillance = null, Surveillance.Surveiller? surveiller = null,
-    Referentiels.MotifsActifs? motifs = null, Commun.IJournal? journal = null, ISignauxCaisse? signaux = null, PostesEnMarche? enMarche = null)
+    Referentiels.MotifsActifs? motifs = null, Commun.IJournal? journal = null, ISignauxCaisse? signaux = null, PostesEnMarche? enMarche = null,
+    Stock.IEchangesOfficines? echanges = null, ISessionsCaisse? sessions = null)
 {
-    public const int MaxParPoste = 20;
+    /// <summary>Ventes en attente par poste : 50 par défaut, réglable de 5 à 200 dans Administration › Caisse (décisions du titulaire du
+    /// 2026-12-09, script 224 ; 20 avant).</summary>
+    public const int MaxParPoste = 50, MaxParPosteMin = 5, MaxParPosteMax = 200;
     /// <summary>Journal des actions sensibles (Administration › Caisse, filtrable par employé) : vente en attente annulée (2026-11-29).</summary>
     public const string ActionAnnulee = "vente_attente_annulee";
     /// <summary>Journal des actions sensibles : vente en cours sur un poste éteint ou planté, libérée par le titulaire (2026-11-29).</summary>
     public const string ActionLiberee = "vente_attente_liberee";
     /// <summary>Réservation d'une vente reprise (décision du titulaire du 2026-11-29 : 15 minutes), prolongée par le poste tant qu'elle est ouverte.</summary>
     public static readonly TimeSpan DureeReservation = TimeSpan.FromMinutes(15);
-    public static readonly string MessageTropDAttente = $"Déjà {MaxParPoste} ventes en attente sur ce poste : reprenez-en ou supprimez-en une.";
+    public static string MessageTropDAttente(int max) => $"Déjà {max} ventes en attente sur ce poste : reprenez-en ou supprimez-en une.";
+
+    /// <summary>Borne réglée par le titulaire (script 224) ; sans réglage lisible : <see cref="MaxParPoste"/>.</summary>
+    private async Task<int> MaxAsync(CancellationToken ct) =>
+        sessions is null ? MaxParPoste : Math.Clamp((await sessions.ParametresAsync(ct)).AttenteMaxParPoste, MaxParPosteMin, MaxParPosteMax);
     public const int TailleMax = 200_000;
     public const int MaxProduitsDus = 50;
 
@@ -104,19 +121,20 @@ public sealed class GererVentesEnAttente(IVentesEnAttente attente, Surveillance.
     /// </summary>
     public async Task<long> MettreEnAttenteAsync(string? poste, long utilisateurId, string? libelle, int lignes, decimal total,
         string? contenu, CancellationToken ct = default, string? motifCode = null, string? motifTexte = null, IReadOnlyList<ProduitDu>? produitsDus = null,
-        long? repriseDe = null, Guid? cle = null)
+        long? repriseDe = null, Guid? cle = null, Stock.DemandeAConfrere? demande = null)
     {
         var p = PosteCaisse.Exiger(poste);
         if (cle == Guid.Empty) throw new RegleMetierException("Clé de la mise en attente invalide : réessayez.");
         if (lignes <= 0 || string.IsNullOrWhiteSpace(contenu)) throw new RegleMetierException("Panier vide : rien à mettre en attente.");
         if (contenu.Length > TailleMax) throw new RegleMetierException("Panier trop volumineux pour être mis en attente.");
-        var motif = await MotifAsync(motifCode, motifTexte, produitsDus, ct);
+        var motif = await MotifAsync(motifCode, motifTexte, produitsDus, demande, ct);
         // Contrôle rapide (la vente reprise remise en attente ne compte pas deux fois) ; la borne est garantie par le serveur de
         // données, sous verrou du poste (EnregistrerAsync). Avec une clé, le serveur de données cherche d'abord la vente déjà enregistrée :
         // un nouvel essai de la 20e mise en attente rend celle-ci au lieu d'un refus
-        if (cle is null && (await attente.ListerAsync(p, ct)).Count(v => v.Id != repriseDe) >= MaxParPoste) throw new RegleMetierException(MessageTropDAttente);
+        var max = await MaxAsync(ct);
+        if (cle is null && (await attente.ListerAsync(p, ct)).Count(v => v.Id != repriseDe) >= max) throw new RegleMetierException(MessageTropDAttente(max));
         var nom = string.IsNullOrWhiteSpace(libelle) ? "Vente en attente" : libelle.Trim();
-        var id = await attente.EnregistrerAsync(p, utilisateurId, nom.Length > 80 ? nom[..80] : nom, lignes, total, contenu, motif, ct, MaxParPoste, repriseDe, cle);
+        var id = await attente.EnregistrerAsync(p, utilisateurId, nom.Length > 80 ? nom[..80] : nom, lignes, total, contenu, motif, ct, max, repriseDe, cle);
         Signaler();
         return id;
     }
@@ -124,17 +142,58 @@ public sealed class GererVentesEnAttente(IVentesEnAttente attente, Surveillance.
     // Flux des postes : la liste a changé (aucune donnée envoyée) ; une erreur d'envoi ne fait jamais échouer l'action
     private void Signaler(string sorte = SortesSignal.Attentes) => signaux?.Signaler(sorte);
 
-    private async Task<MotifAttente?> MotifAsync(string? code, string? texte, IReadOnlyList<ProduitDu>? dus, CancellationToken ct)
+    private async Task<MotifAttente?> MotifAsync(string? code, string? texte, IReadOnlyList<ProduitDu>? dus, Stock.DemandeAConfrere? demande, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(code)) return null;
         if (motifs is null) throw new RegleMetierException("Motifs de mise en attente indisponibles.");
         var choix = await motifs.ChoisirAsync(RegleMotifs.Attente, code, texte, "de la mise en attente", ct);
-        if (choix.Code != RegleMotifs.ProduitManquant) return new MotifAttente(choix.Code, choix.Texte, null);
+        var aConfrere = choix.Code == Stock.RegleDemandesConfrere.MotifCode;
+        if (choix.Code != RegleMotifs.ProduitManquant && !aConfrere) return new MotifAttente(choix.Code, choix.Texte, null);
         var liste = (dus ?? []).Where(d => d.Quantite > 0 && !string.IsNullOrWhiteSpace(d.Nom))
             .Select(d => d with { Nom = d.Nom.Trim().Length > 120 ? d.Nom.Trim()[..120] : d.Nom.Trim() }).ToList();
-        if (liste.Count == 0) throw new RegleMetierException("Produit manquant : cochez le ou les produits dus au patient.", "produits_dus");
+        if (liste.Count == 0) throw new RegleMetierException(aConfrere ? "Cochez le ou les produits demandés au confrère." : "Produit manquant : cochez le ou les produits dus au patient.", "produits_dus");
         if (liste.Count > MaxProduitsDus) throw new RegleMetierException($"Produits dus : {MaxProduitsDus} au plus.", "produits_dus");
-        return new MotifAttente(choix.Code, null, liste);
+        if (!aConfrere) return new MotifAttente(choix.Code, null, liste);
+        return new MotifAttente(choix.Code, null, liste, await DemandeAsync(demande, liste, ct));
+    }
+
+    /// <summary>
+    /// Motif « Demandé à un confrère » (script 223, O1) : confrère actif choisi, patient qui attend ou qui revient ; les produits dus sont
+    /// demandés à ce confrère ; psychotropes et stupéfiants seulement si le titulaire permet leurs échanges (E3).
+    /// </summary>
+    private async Task<Stock.DemandeAConfrere> DemandeAsync(Stock.DemandeAConfrere? demande, IReadOnlyList<ProduitDu> dus, CancellationToken ct)
+    {
+        if (echanges is null) throw new RegleMetierException("Demandes à un confrère indisponibles.");
+        if (demande is null || demande.ConfrereId <= 0) throw new RegleMetierException("Choisissez le confrère à qui le produit est demandé.", "confrere");
+        var c = await echanges.ConfrereAsync(demande.ConfrereId, ct) ?? throw new RegleMetierException("Choisissez le confrère.", "confrere");
+        if (!c.Actif) throw new RegleMetierException($"{c.Nom} est désactivé : choisissez un autre confrère.", "confrere");
+        var parametres = await echanges.ParametresAsync(ct);
+        var enStock = new List<string>();
+        foreach (var d in dus)
+        {
+            var produit = await echanges.ProduitAsync(d.ProduitId, ct) ?? throw new RegleMetierException($"{d.Nom} : produit introuvable.", "produits_dus");
+            if (produit.SousRegistre && !parametres.PsychotropesAutorises)
+                throw new RegleMetierException($"{d.Nom} : psychotrope ou stupéfiant, il ne se demande pas à un confrère (réglage du titulaire).", "produits_dus");
+            if (produit.StockVendable > 0) enStock.Add($"{produit.Produit} : {produit.StockVendable} boîte(s)");
+        }
+        if (enStock.Count == 0) return demande with { RaisonMalgreStock = null, StockVu = null };
+        // Décision du 2026-12-09 : produit disponible, pourquoi le demander à un confrère ? Raison obligatoire, journalisée avec le stock vu
+        var vu = string.Join(" ; ", enStock);
+        if (string.IsNullOrWhiteSpace(demande.RaisonStockCode))
+            throw new RegleMetierException($"En stock vendable ({vu}) : pourquoi le demander à un confrère ? Choisissez la raison.", "raison_stock");
+        if (motifs is null) throw new RegleMetierException("Raisons indisponibles.");
+        (string Code, string Libelle, string? Texte) raison;
+        try
+        {
+            raison = await motifs.ChoisirAsync(Pharma.Domain.Referentiels.RegleMotifs.DemandeMalgreStock, demande.RaisonStockCode, demande.RaisonStockTexte,
+                "de la demande malgré le stock", ct);
+        }
+        catch (RegleMetierException e) when (e.Champ is "motif" or "motif_texte")
+        {
+            throw new RegleMetierException(e.Message.Replace("Motif", "Raison").Replace("motif", "raison"), e.Champ == "motif" ? "raison_stock" : "raison_stock_texte");
+        }
+        var texte = raison.Libelle;
+        return demande with { RaisonMalgreStock = texte.Length > 300 ? texte[..300] : texte, StockVu = vu.Length > 300 ? vu[..300] : vu };
     }
 
     /// <summary>

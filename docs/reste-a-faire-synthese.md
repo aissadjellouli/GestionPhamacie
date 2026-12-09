@@ -1,5 +1,72 @@
 # Reste à faire : synthèse
 
+## Échanges entre officines, vente en instance d'ordonnance, inventaire au téléphone (décisions du 2026-12-09, « GO »)
+
+**Avancement du 2026-12-09** : **lot 1 (registre des échanges, E1 à E5, H1) codé, non commité** : script 222 (+ retour, tests SQL
+« Tests 222 : OK »), passé sur `pharmacie_dev` et `pharmacie_test` après sauvegarde, init régénéré ; écran Stock › Échanges entre
+officines (Échanges, Solde, Règlements, Confrères, Réglages), 64 tests unitaires, tests d'architecture verts, essai réel et mesures de la
+charte (0 défaut) sur la copie m108. Bon d'échange / décharge PDF fait (bouton « Bon » de chaque échange, 3 + 6 tests). **Reste du lot 1** : option de l'offre
+(pack) non choisie : l'écran est dans l'offre de base pour l'instant, **à décider par le titulaire**. Lots suivants (« GO » donné, codés l'un après l'autre) : lot 2
+honorer l'ordonnance, lot 3 vente en instance, lot 4 ancienne ordonnance, lot 5 inventaire au téléphone, lot 6 plan H2.
+
+**Avancement du lot 2 (2026-12-09 soir), non commité** : 2a/2b faits (demande à un confrère depuis la Caisse, 24 h, arrivée par échange
+reçu ou achat, relance, annulation) ; règlement en espèces par tiroir ou coffre (complément du tiroir, annulation tracée) ; réception à la
+Caisse avec prix d'achat proposé et stock avant/après ; balance par confrère et échanges non compensés ; demande malgré le stock justifiée
+(liste « demande_malgre_stock ») ; « Disponible ailleurs » pré-rempli. Script 223 complété (section 6) et repassé deux fois sur
+`pharmacie_dev`, `pharmacie_test` et la copie m108 après sauvegarde ; init régénéré ; tests : application 3483, domaine 874, architecture
+1161, SQL « Tests 223 : OK ». Charte mesurée (Solde par confrère, non compensés, Demandes, réception : clair, sombre, 1536×890 et 1366×768, 0 px de
+défilement de page). **Reste** : lot 2c
+(réseau, codé mais désactivé), pack de l'écran Échanges à décider.
+Ventes en attente par poste : 50 par défaut, réglable de 5 à 200 (script 224, passé sur `pharmacie_dev`, `pharmacie_test` et m108 après
+sauvegarde, « Tests 224 : OK », init et miroir du central régénérés). Administration › Caisse : défilement de 34 px en 1366×768 quand un message s'affichait,
+corrigé (« go défilement », message dans la ligne du titre, 0 px mesuré clair et sombre). Tests du central : exception du test 031
+pour `cloud_ecran_matdemande_liste` (motif saisi par l'éditeur, « go 031 exception ») ; retour du 108 ajouté aux chaînes de retour
+des tests 102 et 103, test 108 ajouté à la suite du central. **Lot 2c** (demande par le central) : « go » du 2026-12-09, décisions
+prises (groupe actif, autres réseaux coupés par l'interrupteur ; alerte au poste comme les ordonnances Qarib ; échange donné et reçu
+gérés des deux côtés ; le confrère voit aussi le nom de l'employé), en cours. **Fait** (2c-1 à 2c-3) : central 109 (passé sur
+`pharmacie_cloud_dev` et la copie d'essai m105, « Tests 109 : tous réussis », suite du central 340/341 dont 1 ignoré, test du retour
+062 seul complété par le 109) ; script officine 225 (passé deux fois sur `pharmacie_dev`, `pharmacie_test` et m108 après sauvegarde,
+« Tests 225 : OK », init officine régénéré, protection des demandes redéfinie, liste « refus_demande_confrere ») ; relève, routes,
+pastille « Confrères », Demandes reçues, rubrique « Demandes envoyées » ; essai réel m108 aller et retour (demande reçue acceptée 2/3,
+demande envoyée transmise puis refus vu) ; charte mesurée (0 px). **2c-4 fait** (« go 2C-4 ») : remise par échange donné (stock sorti,
+demande reliée dans la transaction, lots annoncés au central, relève si injoignable) et réception pré-remplie chez le demandeur ; essai réel
+m108 dans les deux sens (DEM-2026-00901 remise, lot D7C 121 → 119 ; DEM-2026-00006 reçue pré-remplie, close « reçue » au central).
+**Historique** (« go points 1 à 4 ») fait : totaux sous la liste, historique d'un confrère avec solde après chaque ligne, par produit, à une
+date ; lien « Imprimer la décharge ». Aucun script : lectures seules. Lot 2c terminé, vendeur prévenu de la remise compris (pastille « demande servie par le confrère », 2026-12-09).
+
+Besoin du titulaire du 2026-12-09 et réponses aux questions, tout est à coder (lot par lot) :
+- **Registre des échanges (point 1)** : donner ou recevoir des produits d'une autre pharmacie, solde par confrère au jour, au mois, à
+  l'année ou sur une période, tout tracé (journal, bon d'échange imprimé, mouvements de stock et de boîtes). **E1** valeur d'un échange
+  au choix (prix d'achat, prix public ou montant libre) ; **E2** règlement du solde au choix (produits ou argent, chaque règlement
+  tracé) ; **E3** psychotropes et stupéfiants à la décision du titulaire (réglage, désactivé par défaut) ; **E4** nouveau droit,
+  titulaire et pharmacien assistant par défaut ; **E5** coder sans attendre l'avis juridique, en cherchant le cadre légal.
+  **Cadre légal trouvé** : décret exécutif 19-379 du 31 décembre 2019 (JO n° 01 du 5 janvier 2020), art. 29 : les échanges ou
+  transferts de psychotropes entre officines se font **par décharge qui précise la nature et la quantité**, notifiée à la commission de
+  wilaya (aux deux commissions si les wilayas diffèrent, qui informent la commission nationale) ; art. 30 : registre des entrées de
+  l'officine (annexe 12) ; art. 32 : registre informatisé imprimé chaque jour, signé, gardé 5 ans. **Aucun texte trouvé** sur
+  l'échange des médicaments non psychotropes entre officines (loi 18-11 et décret 21-82 lus en extrait seulement) : avis du CNOP
+  toujours utile (R2).
+- **Produit chez un confrère (point 2)** : les deux voies au choix du pharmacien : orienter le patient (déjà codé, désactivé jusqu'à
+  R1-R5) ou **honorer l'ordonnance** (le produit est demandé au confrère, la vente reste en attente). **O1** le patient attend ou
+  revient, selon son choix, et le vendeur peut faire d'autres ventes ; **O2** demande valable 24 heures ; **O3** codé après le registre.
+- **Pharmacies hors Tracodex (point 3)** : **H1** fiche de confrère hors Tracodex dans le registre des échanges (avec le point 1) ;
+  **H2** module complet (inscription par l'éditeur, accès au site du central, réponses manuelles) : à prévoir, plan écrit, pas de code.
+- **Inventaire au téléphone (point 4)** : existe (page mobile, inventaire tournant et rayons d'un inventaire complet) ; **I1** essai
+  réel ; « prévoir tout » : plusieurs employés sur le même rayon (saisie à la main qui écrase celle d'un collègue), iPhone (certificat
+  HTTPS du serveur à installer, caméra par ZXing non essayée sur un vrai iPhone), répartition des rayons.
+- **Vente en instance d'ordonnance (nouveau besoin)** : un patient connu ou nouveau prend un médicament, l'ordonnance arrive plus tard
+  (durée maximale réglée par le pharmacien, de 1 à 30 jours ou plus) ; quand le patient revient avec l'ordonnance, la vente est reprise
+  et suit le parcours normal. **V1** le patient ne paie **rien** à la prise : tout se paie à la reprise ; **V2** délai dépassé :
+  alerte au titulaire chaque jour, il choisit (prolonger, vente sans ordonnance au prix plein avec le reste en dette du patient, ou
+  médicament rendu) ; **V3** psychotropes et stupéfiants **exclus** ; **V4** nouveau droit (titulaire et assistant par défaut, code
+  d'un ayant droit sinon) et limites réglables par le titulaire (nombre d'instances ouvertes et montant par patient).
+- **Délivrance sur une ancienne ordonnance du patient (nouveau besoin)** : pour un produit qui exige une ordonnance (liste I ou II),
+  **jamais un psychotrope ou un stupéfiant**, le pharmacien reprend une ordonnance précédente du patient. **A1** âge maximum réglable
+  par le titulaire, 12 mois par défaut (au-delà, l'ordonnance n'est pas proposée) ; **A2** compteur des délivrances sur cette
+  ordonnance affiché, maximum réglable (vide = sans maximum) ; **A3** nouveau droit (titulaire et assistant au départ, code d'un
+  ayant droit sinon), chaque délivrance inscrite au journal ; **A4** une telle délivrance est **toujours une vente libre**, jamais en
+  tiers payant (aucune part de l'organisme).
+
 ## Bloqué ou en attente (point du 2026-12-01)
 
 Actions qui ne peuvent pas être faites maintenant, avec ce qui les débloque.

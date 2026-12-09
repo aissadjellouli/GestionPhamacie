@@ -48,6 +48,21 @@ public class PastillesBarreTests
     }
 
     [Fact]
+    public void Demandes_servies_par_le_confrere_previennent_le_vendeur()
+    {
+        // 2c-4 (2026-12-09) : le confrère a remis les produits par le central ; pastille grise vers les ventes en attente, pour qui vend seulement
+        var compteurs = new CompteursBarreDto(0, 0, 0, 0, 0, false, DemandesConfrereServies: 2);
+        var a = Calculer(Droits("caisse.vendre"), compteurs: compteurs);
+        var p = Assert.Single(a.Visibles);
+        Assert.Equal("2 demandes servies par les confrères", p.Libelle);
+        Assert.Null(p.Niveau);
+        Assert.Equal("caisse?attentes=1", p.Lien);
+        Assert.Equal("1 demande servie par le confrère",
+            Assert.Single(Calculer(Droits("caisse.vendre"), compteurs: compteurs with { DemandesConfrereServies = 1 }).Visibles).Libelle);
+        Assert.Empty(Calculer(Droits("stock.consulter"), compteurs: compteurs).Visibles);
+    }
+
+    [Fact]
     public void Titulaire_journee_normale_chifa_et_traites()
     {
         var a = Calculer(poste: PosteOk(Maintenant.Date.AddHours(8)), compteurs: Compteurs(ventes: 1, volets: 5, deposer: 12, traites: 2));

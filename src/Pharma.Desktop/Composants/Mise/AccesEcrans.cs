@@ -15,6 +15,7 @@ public static class AccesEcrans
         ("rapports", ["rapports.ventes"]), ("pilotage-financier", ["role.titulaire", "rapports.marges"]), ("pilotage-qarib", ["role.titulaire", "rapports.ventes"]), ("surveillance",["role.titulaire"]), ("financements", ["role.titulaire"]),("factures", ["factures.gerer"]), ("tresorerie", ["tresorerie.gerer"]), ("dettes", ["tresorerie.gerer"]),
         ("achats", ["achats.commander", "achats.receptionner", "achats.retour_fournisseur"]), ("stock/registre", ["psychotropes.registre"]),
         ("stock/etiquettes", ["stock.consulter", "achats.receptionner"]),
+        ("echanges", ["stock.echanger"]),
         // Domaine Patients (fichier, droits Chifa, patients en attente) : droit de vendre, comme les routes de l'API
         // Ordonnances Qarib : droits « patients.* » (avant la règle générale du domaine, qui exige le droit de vendre)
         ("patients/qarib", ["patients.consulter", "patients.completer", "patients.activer"]),

@@ -120,7 +120,8 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
     -- ---- Offre : articles essayés d'un fournisseur actif ; formules complètes et actives ; prix de vente ----
-    ASSERT (SELECT array_agg(id ORDER BY id) FROM cloud_poste_materiel_offre(ca) WHERE genre = 'article' AND libelle LIKE 'Marque108%') = ARRAY[pc, ond], 'articles proposés : PC et onduleur';
+    ASSERT (SELECT array_agg(id ORDER BY id) FROM cloud_poste_materiel_offre(ca) WHERE genre = 'article' AND libelle LIKE 'Marque108%')
+        = (SELECT array_agg(u.n ORDER BY u.n) FROM unnest(ARRAY[pc, ond]) AS u(n)), 'articles proposés : PC et onduleur (n° triés : l''ordre d''insertion n''est pas garanti)';
     ASSERT (SELECT array_agg(id) FROM cloud_poste_materiel_offre(ca) WHERE genre = 'formule' AND libelle LIKE '%108') = ARRAY[fc], 'seule la formule complète et active';
     SELECT * INTO x FROM cloud_poste_materiel_offre(ca) WHERE genre = 'formule' AND id = fc;
     ASSERT x.prix_vente = 2 * 1200 + 500, 'prix de vente de la formule : ' || x.prix_vente;
@@ -131,7 +132,7 @@ BEGIN
         'ni prix d''achat, ni marge, ni fournisseur d''article rendus au poste';
 
     -- ---- Parc : non retiré, de l'officine seulement ----
-    ASSERT (SELECT array_agg(id ORDER BY id) FROM cloud_poste_materiel_parc(ca)) = ARRAY[pa, pond], 'parc de A sans le retiré ni celui de B';
+    ASSERT (SELECT array_agg(id ORDER BY id) FROM cloud_poste_materiel_parc(ca)) = (SELECT array_agg(u.n ORDER BY u.n) FROM unnest(ARRAY[pa, pond]) AS u(n)), 'parc de A sans le retiré ni celui de B';
     SELECT * INTO x FROM cloud_poste_materiel_parc(ca) WHERE id = pa;
     ASSERT x.fin_garantie = (current_date - 100 + interval '24 months')::date AND x.garant = 'fournisseur' AND x.garant_nom = 'Fournisseur Actif 108'
            AND x.intervention IS NULL AND x.materiel = 'Marque108 PC-108', 'garantie due au pharmacien et garant';

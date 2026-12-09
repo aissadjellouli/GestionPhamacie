@@ -14,11 +14,13 @@
                 <h1>Règles de la caisse · @NavAdmin.Libelle("admin/caisse", Rubrique)</h1>
                 <p class="sous-titre texte-onglet">Comment la caisse s’ouvre et se ferme, et quand le titulaire est prévenu.</p>
             </div>
-            <button type="button" class="btn btn-principal" disabled="@(parametres is null || enCours)" @onclick="EnregistrerAsync">Enregistrer</button>
+            @* 2026-12-09 (« go défilement ») : message d'enregistrement ou de refus à côté du bouton, sans hauteur en plus (0 px de défilement en 1366 × 768) *@
+            <div class="actions-titre messages-titre">
+                @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                @if (message is not null) { <div class="succes" role="status">@message</div> }
+                <button type="button" class="btn btn-principal" disabled="@(parametres is null || enCours)" @onclick="EnregistrerAsync">Enregistrer</button>
+            </div>
         </div>
-
-        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
-        @if (message is not null) { <div class="succes" role="status">@message</div> }
 
         @if (parametres is not null)
         {
@@ -82,11 +84,16 @@
                 </div>
             </section>
             <details class="reglages-avances" data-champ="reglages_avances">
-                <summary>Réglages avancés (@(tachesLaissees is null ? 4 : 5)) : crédit d’un nouveau patient, refus Qarib, reprise de données@(tachesLaissees is null ? "" : ", brouillons laissés")</summary>
+                <summary>Réglages avancés (@(tachesLaissees is null ? 5 : 6)) : crédit d’un nouveau patient, ventes en attente, refus Qarib, reprise de données@(tachesLaissees is null ? "" : ", brouillons laissés")</summary>
                 <div class="grille-regles">
                     <div class="ligne-regle">
                         <label for="plafond-defaut"><b>Crédit d’un nouveau patient</b><small>Proposé à sa création ; 0 : pas de crédit tant qu’il n’est pas accordé.</small></label>
                         <span class="valeur-regle"><input id="plafond-defaut" data-champ="plafond_defaut" type="number" min="0" @bind="parametres.PlafondCreditDefaut" /><span>DA</span></span>
+                    </div>
+                    @* Script 224 (décision du titulaire du 2026-12-09) : nombre de ventes en attente par poste, 5 à 200 (50 par défaut) *@
+                    <div class="ligne-regle">
+                        <label for="attente-max"><b>Ventes en attente par poste</b><small>Au-delà, une nouvelle mise en attente est refusée (5 à 200).</small></label>
+                        <span class="valeur-regle"><input id="attente-max" data-champ="attente_max_par_poste" type="number" min="5" max="200" @bind="parametres.AttenteMaxParPoste" /><span>au plus</span></span>
                     </div>
                     @* Script 216 (2026-12-05) : ordonnances Tracodex Qarib déclinées à la réception, par employé, comme les annulations *@
                     <div class="ligne-regle">
@@ -234,6 +241,7 @@
         public decimal FaeChifa { get; set; } = 5;
         public int SeuilRefusQaribJour { get; set; } = 2;
         public int SeuilRefusQaribSemaine { get; set; } = 5;
+        public int AttenteMaxParPoste { get; set; } = 50;
     }
 
     private Saisie? parametres;
@@ -309,7 +317,8 @@
                 DelaiVoletChifaJours = p.DelaiVoletChifaJours, SeuilSortieTiroir = p.SeuilSortieTiroir, JoursAlerteFinDroit = p.JoursAlerteFinDroit,
                 DelaiDepotChifaJours = p.DelaiDepotChifaJours, DelaiPaiementBordereauJours = p.DelaiPaiementBordereauJours,
                 ExigerProduitsRepriseHistorique = p.ExigerProduitsRepriseHistorique, FaeChifa = p.FaeChifa,
-                SeuilRefusQaribJour = p.SeuilRefusQaribJour, SeuilRefusQaribSemaine = p.SeuilRefusQaribSemaine
+                SeuilRefusQaribJour = p.SeuilRefusQaribJour, SeuilRefusQaribSemaine = p.SeuilRefusQaribSemaine,
+                AttenteMaxParPoste = p.AttenteMaxParPoste
             };
         var (taches, errTaches) = await Api.ReglageTachesLaisseesAsync();
         erreur ??= errTaches;
@@ -334,7 +343,8 @@
             parametres.SeuilAnnulations, parametres.AutorisationParCode, parametres.SeuilEcartChifa, DelaiVoletChifaJours: parametres.DelaiVoletChifaJours, SeuilSortieTiroir: parametres.SeuilSortieTiroir,
             JoursAlerteFinDroit: parametres.JoursAlerteFinDroit, DelaiDepotChifaJours: parametres.DelaiDepotChifaJours,
             DelaiPaiementBordereauJours: parametres.DelaiPaiementBordereauJours, ExigerProduitsRepriseHistorique: parametres.ExigerProduitsRepriseHistorique,
-            FaeChifa: parametres.FaeChifa, SeuilRefusQaribJour: parametres.SeuilRefusQaribJour, SeuilRefusQaribSemaine: parametres.SeuilRefusQaribSemaine));
+            FaeChifa: parametres.FaeChifa, SeuilRefusQaribJour: parametres.SeuilRefusQaribJour, SeuilRefusQaribSemaine: parametres.SeuilRefusQaribSemaine,
+            AttenteMaxParPoste: parametres.AttenteMaxParPoste));
         // Facture et retour laissés : titulaire seul, enregistré seulement s'il a changé (le serveur revérifie le rôle)
         var tachesChangees = erreur is null && Titulaire && tachesLaissees is not null && tachesLaissees != tachesLaisseesEnregistre;
         if (tachesChangees)

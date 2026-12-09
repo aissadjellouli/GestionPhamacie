@@ -18,7 +18,8 @@ public class EquivalentAilleursEcranTests
         Assert.Contains("if (etat is { Equivalent: not null, Justifiee: false })", caisse);
         Assert.Contains("<FenetreEquivalentEnStock Etat=\"eqa\" ProduitId=\"od.Id\" Produit=\"@od.Nom\" OnPoursuivre=\"PoursuivreAilleurs\" OnAnnuler=\"GarderEquivalent\" />", caisse);
         // Retour à la caisse (commit 4e700d3) et lien grisé avec sa cause : inchangés
-        Assert.Contains("&orientation=1{(lignes.Any(l => l.Quantite > 0) ? \"&panier=1\" : \"\")}", caisse);
+        Assert.Contains("&orientation=1", caisse);
+        Assert.Contains("(lignes.Any(l => l.Quantite > 0) ? \"&panier=1\" : \"\")", caisse);
         Assert.Contains("<button type=\"button\" class=\"lien-bouton\" data-champ=\"disponible_ailleurs\" disabled title=\"@zoneMessage\">Disponible ailleurs</button>", caisse);
     }
 

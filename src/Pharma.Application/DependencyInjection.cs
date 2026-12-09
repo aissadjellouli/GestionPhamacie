@@ -245,6 +245,16 @@ public static class DependencyInjection
         services.AddScoped<Factures.MentionsFacture>();
         services.AddScoped<Stock.ListerLotsEnStock>();
         services.AddScoped<Stock.DeclarerSortieStock>();
+        // Échanges entre officines (script 222, 2026-12-09)
+        services.AddScoped<Stock.GererConfreres>();
+        services.AddScoped<Stock.EnregistrerEchange>();
+        services.AddScoped<Stock.GererDemandesConfrere>();
+        // Lot 2c (script 225) : demandes entre officines du groupe par le central (relève et demandes reçues)
+        services.AddScoped<Stock.ReleverDemandesConfrere>();
+        services.AddScoped<Stock.GererDemandesRecues>();
+        services.AddScoped<Stock.ConsulterEchanges>();
+        services.AddScoped<Stock.ImprimerBonEchange>();
+        services.AddScoped<Stock.ReglerEchanges>();
         services.AddScoped<Stock.ConsulterEntreesStock>();
         services.AddScoped<Stock.CorrigerEntreeStock>();
         services.AddScoped<Achats.EnregistrerGrossiste>();

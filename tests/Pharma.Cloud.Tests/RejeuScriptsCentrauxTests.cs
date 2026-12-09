@@ -253,12 +253,14 @@ public class RejeuScriptsCentrauxTests
         // Les retours se lancent du dernier au premier : le 066 (exceptions par réseau, qui redéfinit des fonctions du 062) est d'abord retiré, puis repassé.
         // Le 069 (journal découpé par jour) passe en premier : il redonne la table reseau_consultation classique que le retour 062 modifie.
         // Avant lui, le 077 et le 076 (appartenance seule, détection « sans réciprocité » retirée), qui redéfinissent des fonctions du 062 au 069.
+        // Tout premier : le 109 (demandes entre officines), dont les fonctions lisent l'interrupteur RS4 ; repassé en dernier.
         using var base_ = BaseCentraleJetable.Creer();
         if (base_ is null) return;
         await using var db = NpgsqlDataSource.Create(base_.Connexion);
         var ct = CancellationToken.None;
         var avant = await Lire(db, ct);
         var cloud = Path.Combine(Depot.Racine(), "database", "migration", "cloud");
+        base_.Rejouer(Path.Combine(cloud, "retour", "109_demandes_entre_officines_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "077_reseau_sans_reciprocite_retiree_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "076_reseau_appartenance_seule_retour.sql"));
         base_.Rejouer(Path.Combine(cloud, "retour", "069_reseau_journal_consultations_retour.sql"));
@@ -280,6 +282,7 @@ public class RejeuScriptsCentrauxTests
         base_.Rejouer(Path.Combine(cloud, "069_reseau_journal_consultations.sql"));
         base_.Rejouer(Path.Combine(cloud, "076_reseau_appartenance_seule.sql"));
         base_.Rejouer(Path.Combine(cloud, "077_reseau_sans_reciprocite_retiree.sql"));
+        base_.Rejouer(Path.Combine(cloud, "109_demandes_entre_officines.sql"));
         var apres = await Lire(db, ct);
         var ecarts = avant.Except(apres).Concat(apres.Except(avant)).Distinct().Order(StringComparer.Ordinal).Take(10).ToList();
         Assert.True(ecarts.Count == 0, "Écarts après retour 062 et repassage : " + string.Join(" | ", ecarts));

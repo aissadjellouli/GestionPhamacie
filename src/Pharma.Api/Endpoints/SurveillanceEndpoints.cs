@@ -96,7 +96,7 @@ internal static class SurveillanceEndpoints
                     Pharma.Application.Commun.DemandePage.Lire(page, taille), user.UtilisateurId(), ct);
                 return Results.Ok(new PageMouvementsTiroirDto(p.Page.Lignes.Select(m => new MouvementTiroirDto(m.Id, m.Numero, m.Le, m.UtilisateurId, m.Employe,
                         m.Poste, m.Motif, m.Sens, m.Montant, m.Categorie, m.Libelle, m.Beneficiaire, m.Reference, m.Patient, m.Raison, m.ValidePar,
-                        m.CorrigeId, m.MotifCorrection, m.Corrigee, m.ReglementFournisseurId)).ToList(), p.Page.Total, p.Page.Numero, p.Page.Taille, p.TotalSorties, p.TotalEntrees));
+                        m.CorrigeId, m.MotifCorrection, m.Corrigee, m.ReglementFournisseurId, m.MotifCode)).ToList(), p.Page.Total, p.Page.Numero, p.Page.Taille, p.TotalSorties, p.TotalEntrees));
             });
 
         // Produits sensibles : comptés à part et régulièrement

@@ -1,0 +1,105 @@
+@implements IDisposable
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject EcouteCaisse Ecoute
+@inject ReglagesPoste Reglages
+@inject SonAlerteQarib Son
+@inject NavigationManager Nav
+
+@* Lot 2c (« go lot 2c » du 2026-12-09, script 225) : demandes d'un produit reçues d'une officine du groupe par le central, annoncées « comme les
+   ordonnances Qarib » (décision du titulaire) : pastille « Confrères · N à traiter » dans la barre d'état des postes qui ont le droit
+   « stock.echanger », son à chaque nouvelle demande (réglage du son Qarib du poste), liste au clic (n° DEM, officine, employé qui demande,
+   temps restant) et lien « Répondre » vers Échanges › Demandes reçues. Aucune fenêtre modale : la caisse n'est jamais bloquée. *@
+@if (Droit && lignes.Count > 0)
+{
+    <span class="groupe-avis-qarib">
+        <button type="button" class="avis-qarib reduit @(lignes.Any(Proche) ? "proche" : null)" data-zone="avis-confreres"
+                aria-haspopup="dialog" aria-expanded="@(ouvert ? "true" : "false")" @onclick="BasculerAsync">
+            Confrères · @lignes.Count à traiter @(ouvert ? "▾" : "▴")
+        </button>
+        @if (ouvert)
+        {
+            <span class="fond-liste-etat" aria-hidden="true" @onclick="() => ouvert = false"></span>
+            <span class="liste-avis-qarib" role="dialog" aria-label="Demandes des confrères du groupe" data-zone="liste-avis-confreres">
+                @foreach (var d in lignes)
+                {
+                    <span class="ligne-avis-qarib @(Proche(d) ? "proche" : null)">
+                        <span><strong>@d.Officine</strong> · @d.Numero · demandé par @d.Employe · @Restant(d.Echeance)</span>
+                        <span class="detail">@string.Join(" · ", d.Lignes.Select(l => $"{l.Produit} ({l.Quantite})")) · patient @(d.PatientAttend ? "qui attend" : "qui revient")</span>
+                    </span>
+                }
+                <a class="lien" href="echanges?rubrique=recues" @onclick="() => ouvert = false">Répondre</a>
+            </span>
+        }
+    </span>
+}
+
+@code {
+    /// <summary>Minutes avant l'échéance où la pastille passe en bronze.</summary>
+    public const int RappelMinutes = 60;
+
+    private List<DemandeRecueDto> lignes = [];
+    private HashSet<long>? connues;   // demandes à traiter déjà vues (null : premier chargement pas fait)
+    private bool ouvert, pret;
+    private PeriodicTimer? minuterie;
+
+    private bool Droit => Session.EstConnecte && Session.A("stock.echanger");
+
+    protected override async Task OnInitializedAsync()
+    {
+        Ecoute.Signal += SurSignal;
+        Nav.LocationChanged += SurNavigation;
+        Session.Changee += SurSession;
+        await RelireAsync();
+        _ = BouclerAsync();
+    }
+
+    private void SurSignal(string sorte)
+    {
+        if (sorte != "confreres") return;
+        _ = InvokeAsync(async () => { try { await RelireAsync(); StateHasChanged(); } catch (ObjectDisposedException) { } });
+    }
+
+    private async Task RelireAsync()
+    {
+        if (!Droit) { lignes = []; connues = null; return; }
+        var (p, _) = await Api.DemandesRecuesAsync("a_traiter", 1, 50);
+        if (p is null) return;   // API injoignable : on garde l'état
+        lignes = p.Lignes.Where(d => d.ATraiter).OrderBy(d => d.Echeance).ToList();
+        var ids = lignes.Select(d => d.Id).ToHashSet();
+        // Son à chaque nouvelle demande pendant la journée ; jamais au premier chargement ni avant que l'écran soit prêt
+        if (connues is not null && pret && ids.Except(connues).Any() && Reglages.Actuelles.SonQarib != false) _ = Son.JouerAsync();
+        connues = ids;
+    }
+
+    private static bool Proche(DemandeRecueDto d) => d.Echeance - DateTime.UtcNow is var r && r <= TimeSpan.FromMinutes(RappelMinutes);
+
+    private static string Restant(DateTime echeance) => (echeance - DateTime.UtcNow) is var r && r > TimeSpan.Zero
+        ? (r.TotalHours >= 1 ? $"reste {Math.Floor(r.TotalHours):0} h {r.Minutes:00}" : $"reste {Math.Ceiling(r.TotalMinutes):0} min")
+        : "délai dépassé";
+
+    private async Task BasculerAsync() { ouvert = !ouvert; if (ouvert) await RelireAsync(); }
+
+    private async Task BouclerAsync()
+    {
+        minuterie = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try
+        {
+            while (await minuterie.WaitForNextTickAsync())
+                await InvokeAsync(async () => { await RelireAsync(); StateHasChanged(); });
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { await Task.Delay(TimeSpan.FromSeconds(5)); pret = true; } catch (ObjectDisposedException) { }
+    }
+
+    private void SurSession() => _ = InvokeAsync(async () => { try { ouvert = false; connues = null; await RelireAsync(); StateHasChanged(); } catch (ObjectDisposedException) { } });
+
+    private void SurNavigation(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) { if (ouvert) _ = InvokeAsync(() => { ouvert = false; StateHasChanged(); }); }
+
+    public void Dispose() { Nav.LocationChanged -= SurNavigation; Ecoute.Signal -= SurSignal; Session.Changee -= SurSession; minuterie?.Dispose(); }
+}

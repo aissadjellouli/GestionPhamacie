@@ -833,6 +833,11 @@
                                     @* Pastille (2026-11-28) : produits dus redevenus disponibles, même bandeau masqué *@
                                     <span class="pastille-dispo" title="Produit(s) dû(s) redevenu(s) disponible(s)">@adp.VentesEnAttente.Count dispo</span>
                                 }
+                                @* 2c-4 (2026-12-09) : ventes dont le confrère a remis le produit demandé, à recevoir à son arrivée *@
+                                @if (attentes.Count(v => v.Demande?.Servie == true) is > 0 and var nServies)
+                                {
+                                    <span class="pastille-dispo" data-zone="attentes-servies" title="Produit(s) remis par le confrère : à recevoir à leur arrivée">@nServies @(nServies > 1 ? "servies" : "servie")</span>
+                                }
                                 @(attentesOuvertes ? "▴" : "▾")
                             </button>
                         }
@@ -845,7 +850,7 @@
                                 @foreach (var v in OrdreAttentes(attentes, dusDispo.Keys))
                                 {
                                     @* Vente dont un produit dû est redevenu disponible (2026-11-29) : en tête, mise en avant, produit nommé *@
-                                    <div class="vente-attente @(dusDispo.ContainsKey(v.Id) ? "signalee" : null) @(v.EnCours ? "en-cours" : null)">
+                                    <div class="vente-attente @(dusDispo.ContainsKey(v.Id) || v.Demande?.Servie == true ? "signalee" : null) @(v.EnCours ? "en-cours" : null)">
                                         <span>
                                             @if (v.EnCours)
                                             {
@@ -861,6 +866,16 @@
                                             <span class="detail">mise en attente @(v.CreeLe.ToLocalTime().Date == DateTime.Today ? "à " + v.CreeLe.ToLocalTime().ToString("HH:mm") : "le " + v.CreeLe.ToLocalTime().ToString("dd/MM à HH:mm")) par @v.Employe@(v.AutrePoste ? $" · sur {v.Poste}" : "")</span>
                                             @* Motif (2026-11-15, script 094) ; « produit manquant » : produits dus au patient (aucune commande créée) *@
                                             @if (v.Motif is { } motifV) { <span class="motif-attente">Motif : @motifV</span> }
+                                            @* Script 223 : demande à un confrère (24 heures), sa suite (reçue, expirée, annulée) *@
+                                            @if (v.Demande is { } dc)
+                                            {
+                                                <span class="demande-confrere @(dc.Servie ? "servie" : dc.Expiree ? "expiree" : null)">@TexteDemande(dc)</span>
+                                                @* Décision du 2026-12-09 : le vendeur reçoit ici le produit du confrère (prix d'achat proposé, stock avant et après) *@
+                                                @if (dc.Statut == "ouverte" && dc.Id > 0 && Session.A("caisse.vendre"))
+                                                {
+                                                    <button type="button" class="lien-bouton recevoir-confrere" disabled="@enCours" @onclick="() => OuvrirReceptionConfrereAsync(dc.Id)">Produit reçu du confrère</button>
+                                                }
+                                            }
                                             @if (v.ProduitsDus is { Count: > 0 } dus)
                                             {
                                                 <ul class="produits-dus" aria-label="Produits dus au patient">
@@ -954,6 +969,12 @@
                         </section>
                     </div>
                 }
+                @if (receptionConfrere is { } rcf)
+                {
+                    <FenetreReceptionConfrere Demande="rcf.Demande" Entree="@rcf.EntreeDemande" Valorisation="@rcf.Valorisation" DepuisCaisse="true"
+                                              OnTermine="ReceptionConfrereTermineeAsync" OnAnnuler="() => receptionConfrere = null" />
+                }
+                @if (messageReceptionConfrere is not null) { <div class="succes" role="status">@messageReceptionConfrere</div> }
                 @if (equivalentAilleurs is { Equivalent: not null } eqa && orientationDemandee is { } od)
                 {
                     @* Script 202 : un équivalent est en stock vendable ; raison (et code d'un responsable sans le droit) avant la recherche ailleurs *@
@@ -985,16 +1006,56 @@
                                 <div class="champ"><label for="ma-texte" class="requis">Précisez</label>
                                     <input id="ma-texte" data-champ="motif_texte" type="text" maxlength="200" @bind="texteAttente" @bind:event="oninput" /></div>
                             }
-                            @if (motifAttente == "produit_manquant")
+                            @if (motifAttente == "demande_confrere")
+                            {
+                                @* Script 223 (O1) : confrère et patient qui attend ou qui revient ; les produits cochés lui sont demandés pour 24 heures *@
+                                <div class="champ"><label for="ma-confrere" class="requis">Confrère</label>
+                                    <select id="ma-confrere" data-champ="confrere" @bind="confrereAttente">
+                                        <option value="0">— choisir —</option>
+                                        @foreach (var c in confreresAttente)
+                                        {
+                                            <option value="@c.Id">@c.Nom@(c.WilayaCode is { } w ? $" · {w}{(c.Wilaya is { } nw ? $" {nw}" : "")}" : "")@(c.Telephone is { } t ? $" · {t}" : "")@(c.Reseau ? " · groupe Tracodex" : "")</option>
+                                        }
+                                    </select></div>
+                                @* Lot 2c : confrère du groupe Tracodex : la demande part par le serveur central (il est prévenu sur son poste) ; sinon, appelez-le *@
+                                @if (confreresAttente.FirstOrDefault(c => c.Id == confrereAttente) is { } choisiDemande)
+                                {
+                                    <p class="detail" style="margin: 0" data-zone="canal-demande">@(choisiDemande.Reseau ? "Demande envoyée par le serveur central : le confrère est prévenu sur son poste." : "Pharmacie hors Tracodex : appelez le confrère.")</p>
+                                }
+                                @if (confreresAttente.Count == 0)
+                                {
+                                    <p class="detail" style="margin: 0">Aucun confrère : sa fiche se crée dans Stock › Échanges entre officines › Confrères.</p>
+                                }
+                                <fieldset class="choix-patient" data-champ="patient_attend">
+                                    <legend class="requis">Le patient</legend>
+                                    <label class="case"><input type="radio" name="ma-patient" checked="@patientAttend" @onchange="() => patientAttend = true" /> attend à la pharmacie</label>
+                                    <label class="case"><input type="radio" name="ma-patient" checked="@(!patientAttend)" @onchange="() => patientAttend = false" /> revient plus tard</label>
+                                </fieldset>
+                            }
+                            @if (motifAttente is "produit_manquant" or "demande_confrere")
                             {
                                 <fieldset class="produits-a-cocher" data-champ="produits_dus">
-                                    <legend class="requis">Produits dus au patient</legend>
+                                    <legend class="requis">@(motifAttente == "demande_confrere" ? "Produits demandés au confrère" : "Produits dus au patient")</legend>
                                     @foreach (var l in lignes.DistinctBy(x => x.ProduitId))
                                     {
                                         <label class="case"><input type="checkbox" checked="@produitsDus.Contains(l.ProduitId)"
                                             @onchange="e => CocherDu(l.ProduitId, e.Value is true)" /><span>@l.Nom × @lignes.Where(x => x.ProduitId == l.ProduitId).Sum(x => x.Quantite)</span></label>
                                     }
                                 </fieldset>
+                            }
+                            @if (motifAttente == "demande_confrere" && raisonStockDemandee)
+                            {
+                                @* Décision du 2026-12-09 : produit en stock vendable, pourquoi le demander à un confrère ? Raison obligatoire, journalisée *@
+                                <div class="champ"><label for="ma-raison-stock" class="requis">Raison de le demander malgré le stock</label>
+                                    <select id="ma-raison-stock" data-champ="raison_stock" @bind="raisonStock">
+                                        <option value="">— choisir —</option>
+                                        @foreach (var m in raisonsStock) { <option value="@m.Code">@m.Libelle</option> }
+                                    </select></div>
+                                @if (raisonStock == "autre")
+                                {
+                                    <div class="champ"><label for="ma-raison-texte" class="requis">Précisez</label>
+                                        <input id="ma-raison-texte" data-champ="raison_stock_texte" type="text" maxlength="200" @bind="raisonStockTexte" @bind:event="oninput" /></div>
+                                }
                             }
                             @if (erreurMotifAttente is not null) { <div class="erreur" role="alert">@erreurMotifAttente</div> }
                             <div style="display: flex; gap: 8px">
@@ -2515,8 +2576,13 @@
     private void GarderEquivalent() => (equivalentAilleurs, orientationDemandee) = (null, null);
 
     // « panier=1 » : la vente en cours est mise en attente en quittant la Caisse (QuitterAsync) ; l'écran Réseau propose d'y revenir (2026-12-01)
-    private void Orienter(long produitId, string nom) =>
-        Nav.NavigateTo($"reseau?produitId={produitId}&nom={Uri.EscapeDataString(nom)}&orientation=1{(lignes.Any(l => l.Quantite > 0) ? "&panier=1" : "")}");
+    // 2026-12-09 : la recherche ailleurs reprend le produit de l'appelant et la quantité de sa ligne (champs pré-remplis)
+    private void Orienter(long produitId, string nom)
+    {
+        var quantite = lignes.Where(l => l.ProduitId == produitId).Sum(l => l.Quantite);
+        Nav.NavigateTo($"reseau?produitId={produitId}&nom={Uri.EscapeDataString(nom)}&orientation=1{(quantite > 0 ? $"&quantite={quantite}" : "")}"
+            + (lignes.Any(l => l.Quantite > 0) ? "&panier=1" : ""));
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -2657,13 +2723,13 @@
     }
 
     /// <summary>
-    /// Liste « En attente » : ventes signalées (produit dû redevenu disponible) en tête, ventes en cours sur un autre poste en bas
-    /// (2026-11-29), ordre d'origine gardé sinon.
+    /// Liste « En attente » : ventes au produit remis par le confrère (2c-4 du 2026-12-09) en tête, puis ventes signalées (produit dû redevenu disponible),
+    /// ventes en cours sur un autre poste en bas (2026-11-29), ordre d'origine gardé sinon.
     /// </summary>
     internal static IEnumerable<VenteEnAttenteDto> OrdreAttentes(IEnumerable<VenteEnAttenteDto> attentes, IEnumerable<long> signalees)
     {
         var s = signalees.ToHashSet();
-        return attentes.OrderBy(v => v.EnCours).ThenByDescending(v => s.Contains(v.Id));
+        return attentes.OrderBy(v => v.EnCours).ThenByDescending(v => v.Demande?.Servie == true).ThenByDescending(v => s.Contains(v.Id));
     }
 
     /// <summary>Ventes libres (compteur « En attente (n) ») : celles en cours sur un autre poste ne comptent pas (décision du 2026-11-29, Q7).</summary>
@@ -4814,6 +4880,24 @@
         });
     }
 
+    // ---- Décision du 2026-12-09 : produit demandé à un confrère reçu à la Caisse, sur la vente en attente (droit de vendre) ----
+    private DemandeCaisseDto? receptionConfrere;
+    private string? messageReceptionConfrere;
+
+    private async Task OuvrirReceptionConfrereAsync(long demandeId)
+    {
+        messageReceptionConfrere = null;
+        var (d, e) = await Api.DemandeConfrereCaisseAsync(demandeId);
+        (receptionConfrere, erreurAttente) = (d, e);
+        if (d is not null) attentesOuvertes = false;
+    }
+
+    private async Task ReceptionConfrereTermineeAsync(string texte)
+    {
+        (receptionConfrere, messageReceptionConfrere) = (null, texte);
+        await ChargerAttentesAsync();
+    }
+
     private async Task ChargerAttentesAsync()
     {
         var (liste, e) = await Api.VentesEnAttenteAsync();
@@ -4829,15 +4913,36 @@
     private string motifAttente = "";
     private string? texteAttente, erreurMotifAttente;
     private readonly HashSet<long> produitsDus = [];
+    // Script 223 : motif « Demandé à un confrère »
+    private List<ConfrereProposableDto> confreresAttente = [];
+    private long confrereAttente;
+    private bool patientAttend = true;
+    // Décision du 2026-12-09 : raison de demander à un confrère un produit en stock vendable (affichée au refus du serveur)
+    private bool raisonStockDemandee;
+    private string raisonStock = "";
+    private string? raisonStockTexte;
+    private List<MotifReglableDto> raisonsStock = [];
 
     private async Task DemanderMotifAttenteAsync()
     {
         if (enCours || lignes.Count == 0) return;
-        (motifAttenteOuvert, motifAttente, texteAttente, erreurMotifAttente) = (true, "", null, null);
+        (motifAttenteOuvert, motifAttente, texteAttente, erreurMotifAttente, confrereAttente, patientAttend) = (true, "", null, null, 0, true);
+        (raisonStockDemandee, raisonStock, raisonStockTexte) = (false, "", null);
         produitsDus.Clear();
         var (liste, e) = await Api.MotifsAsync("attente");
         (motifsAttente, erreurMotifAttente) = (liste, e);
+        if (liste.Any(m => m.Code == "demande_confrere")) (confreresAttente, _) = await Api.ConfreresCaisseAsync();
     }
+
+    /// <summary>Demande à un confrère d'une vente en attente : en cours (jusqu'à quand), expirée (patient à rappeler), reçue ou annulée.</summary>
+    private static string TexteDemande(DemandeDeLaVenteDto d) => d.Statut switch
+    {
+        "recue" => $"Reçu de {d.Confrere} (demande {d.Numero})",
+        "annulee" => $"Demande {d.Numero} à {d.Confrere} annulée",
+        _ when d.Servie => $"Servi par {d.Confrere} (demande {d.Numero}) : produit en route, « Produit reçu du confrère » à son arrivée · le patient {(d.PatientAttend ? "attend" : "revient")}",
+        _ when d.Expiree => $"Demande à {d.Confrere} expirée : rappeler le patient, relancer ou annuler",
+        _ => $"Demandé à {d.Confrere} jusqu’à {d.ExpireLe.ToLocalTime():dd/MM HH:mm} · le patient {(d.PatientAttend ? "attend" : "revient")}"
+    };
 
     private void CocherDu(long produitId, bool coche)
     {
@@ -4853,17 +4958,38 @@
         if (motifAttente == "") { erreurMotifAttente = "Choisissez le motif de la mise en attente."; return; }
         if (motifAttente == "autre" && string.IsNullOrWhiteSpace(texteAttente)) { erreurMotifAttente = "Motif « Autre » : précisez le motif."; return; }
         if (motifAttente == "produit_manquant" && produitsDus.Count == 0) { erreurMotifAttente = "Cochez le ou les produits dus au patient."; return; }
-        var dus = motifAttente != "produit_manquant" ? null
+        if (motifAttente == "demande_confrere" && confrereAttente <= 0) { erreurMotifAttente = "Choisissez le confrère à qui le produit est demandé."; return; }
+        if (motifAttente == "demande_confrere" && produitsDus.Count == 0) { erreurMotifAttente = "Cochez le ou les produits demandés au confrère."; return; }
+        if (motifAttente == "demande_confrere" && raisonStock == "autre" && string.IsNullOrWhiteSpace(raisonStockTexte))
+        { erreurMotifAttente = Api.SignalerChamp("raison_stock_texte", "Raison « Autre » : précisez la raison."); return; }
+        var dus = motifAttente is not ("produit_manquant" or "demande_confrere") ? null
             : lignes.Where(l => produitsDus.Contains(l.ProduitId)).GroupBy(l => l.ProduitId)
                 .Select(g => new ProduitDuDto(g.Key, g.First().Nom, g.Sum(l => l.Quantite))).ToList();
         enCours = true;
+        var raisonExigee = false;
+        void Champ(string champ, string _) { if (champ is "raison_stock" or "raison_stock_texte") raisonExigee = true; }
+        Api.ChampEnErreur += Champ;
         try
         {
-            await MettreDeCoteAsync(DemandeAttente() with { MotifCode = motifAttente, MotifTexte = texteAttente, ProduitsDus = dus });
+            await MettreDeCoteAsync(DemandeAttente() with
+            {
+                MotifCode = motifAttente, MotifTexte = texteAttente, ProduitsDus = dus,
+                ConfrereId = motifAttente == "demande_confrere" ? confrereAttente : null, PatientAttend = patientAttend,
+                RaisonStockCode = motifAttente == "demande_confrere" && raisonStock != "" ? raisonStock : null,
+                RaisonStockTexte = motifAttente == "demande_confrere" && raisonStock == "autre" ? raisonStockTexte : null
+            });
             if (erreurAttente is not null) (erreurMotifAttente, erreurAttente) = (erreurAttente, null);
             else motifAttenteOuvert = false;
         }
-        finally { enCours = false; }
+        finally { Api.ChampEnErreur -= Champ; enCours = false; }
+        // Produit en stock : la raison est demandée, la saisie reste (règle de la saisie gardée)
+        if (raisonExigee && !raisonStockDemandee)
+        {
+            raisonStockDemandee = true;
+            var (liste, e) = await Api.MotifsAsync("demande_malgre_stock");
+            raisonsStock = liste;
+            if (e is not null) erreurMotifAttente = e;
+        }
     }
 
     /// <summary>

@@ -89,7 +89,8 @@
                                 <td style="white-space: nowrap">
                                     <span style="display: inline-flex; gap: 16px">
                                         <button type="button" class="lien-bouton" @onclick="() => BonAsync(m)">Bon</button>
-                                        @if (!m.Corrigee && m.CorrigeId is null)
+                                        @* Script 223 : le règlement d'un confrère s'annule depuis Stock › Échanges › Règlements (le solde suit) *@
+                                        @if (!m.Corrigee && m.CorrigeId is null && m.MotifCode != "reglement_confrere")
                                         {
                                             <button type="button" class="lien-bouton" @onclick="() => (aCorriger, motifCorrection) = (m, null)">Corriger</button>
                                         }

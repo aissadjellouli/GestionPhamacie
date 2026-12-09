@@ -1,0 +1,159 @@
+@inject ApiClient Api
+@inject SessionPoste Session
+
+@* Décisions du titulaire du 2026-12-09 : arrivée d'un produit demandé à un confrère (échange reçu ou achat, selon le réglage du titulaire),
+   à la Caisse sur la vente en attente (droit de vendre) ou depuis Échanges › Demandes envoyées (droit d'échanger). Le prix d'achat de chaque produit
+   est proposé (dernier prix d'achat connu, sinon prix public) ; le modifier exige le droit « modifier un prix ». Après l'enregistrement,
+   la fenêtre montre le stock de chaque produit avant et après l'entrée : l'entrée en stock est vérifiée. Une saisie refusée est gardée. *@
+<div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-reception-confrere">
+    <section class="panneau fenetre-reception-confrere">
+        <h2 id="t-reception-confrere">Produit reçu du confrère : demande @Demande.Numero</h2>
+        @if (arrivee is { } a)
+        {
+            <p class="succes" role="status">@(mode == "achat" ? $"Achat enregistré (bon {a.Numero})" : $"Échange {a.Numero} enregistré") : la vente en attente est signalée « produit disponible ».</p>
+            <table class="tableau">
+                <caption class="visuellement-cache">Stock des produits reçus</caption>
+                <thead><tr><th scope="col">Produit</th><th scope="col" class="nombre">Stock avant</th><th scope="col" class="nombre">Stock après</th><th scope="col">Entrée</th></tr></thead>
+                <tbody>
+                    @foreach (var s in a.Stocks)
+                    {
+                        <tr><td>@s.Produit</td><td class="nombre">@s.Avant</td><td class="nombre"><strong>@s.Apres</strong></td>
+                            <td>@if (s.Apres > s.Avant) { <span class="pastille ok">+@(s.Apres - s.Avant) en stock</span> } else { <span class="pastille attention">stock inchangé</span> }</td></tr>
+                    }
+                </tbody>
+            </table>
+            <div class="actions-fenetre"><button type="button" class="btn btn-principal" @onclick="() => OnTermine.InvokeAsync(Message(a))">Fermer</button></div>
+        }
+        else
+        {
+            <p class="detail">@Demande.Confrere · @string.Join(", ", Demande.Lignes.Select(l => $"{l.Produit} × {l.Quantite}"))</p>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            @if (depuisRemise) { <p class="detail" data-zone="remise-annoncee">Lots et péremptions annoncés par le confrère (serveur central) : vérifiez-les sur les boîtes.</p> }
+            @if (Entree == "choix")
+            {
+                <fieldset class="choix-arrivee" data-champ="arrivee">
+                    <legend class="requis">Le produit arrive</legend>
+                    <label><input type="radio" name="rc-mode" checked="@(mode == "echange")" @onchange="@(() => mode = "echange")" /> par un échange (sans paiement)</label>
+                    <label><input type="radio" name="rc-mode" checked="@(mode == "achat")" @onchange="@(() => mode = "achat")" /> par un achat au confrère</label>
+                </fieldset>
+            }
+            @if (mode == "achat")
+            {
+                <div class="champ champ-piece"><label for="ac-piece" class="requis">N° du bon ou de la facture du confrère</label>
+                    <input id="ac-piece" type="text" data-champ="numero_piece" maxlength="40" @bind="numeroPiece" /></div>
+            }
+            <div class="tableau-cadre">
+                <table class="tableau">
+                    <caption class="visuellement-cache">Produits reçus</caption>
+                    <thead><tr><th scope="col">Produit</th><th scope="col" class="nombre">En stock</th><th scope="col">N° de lot</th><th scope="col">Péremption</th>
+                        <th scope="col" class="nombre">Boîtes</th><th scope="col" class="nombre">Prix d’achat (DA)</th></tr></thead>
+                    <tbody>
+                        @foreach (var l in lignes)
+                        {
+                            <tr>
+                                <td>@l.Produit</td>
+                                <td class="nombre">@l.Stock</td>
+                                <td><input type="text" aria-label="@($"N° de lot de {l.Produit}")" data-champ="numero_lot" maxlength="40" @bind="l.NumeroLot" /></td>
+                                <td><input type="date" aria-label="@($"Péremption de {l.Produit}")" data-champ="peremption" @bind="l.Peremption" /></td>
+                                <td class="nombre"><input type="number" min="0" class="saisie-courte" aria-label="@($"Boîtes de {l.Produit}")" data-champ="quantite" @bind="l.Quantite" /></td>
+                                <td class="nombre">
+                                    <input type="number" min="0" step="0.01" class="saisie-prix" aria-label="@($"Prix d’achat de {l.Produit}")" data-champ="prix"
+                                           readonly="@(!droitPrix && l.Propose is not null)" @bind="l.Prix" />
+                                    <span class="detail">@(l.Propose is { } p ? $"proposé : {Libelles.Dinars(p, 2)}" : "aucun prix connu")</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (!droitPrix) { <p class="detail">Le prix proposé se modifie avec le droit « modifier un prix ».</p> }
+            <div class="actions-fenetre">
+                <button type="button" class="btn" @onclick="OnAnnuler">Annuler</button>
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerAsync">Enregistrer la réception</button>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    /// <summary>Demande dont le produit arrive.</summary>
+    [Parameter, EditorRequired] public DemandeConfrereDto Demande { get; set; } = default!;
+    /// <summary>Arrivée : echange, achat, ou choix (réglage du titulaire, ou bouton choisi dans la rubrique Demandes).</summary>
+    [Parameter] public string Entree { get; set; } = "choix";
+    /// <summary>Valeur de l'échange proposée par le titulaire (achat, public ou libre).</summary>
+    [Parameter] public string Valorisation { get; set; } = "achat";
+    /// <summary>Réception à la Caisse (droit de vendre) ; sinon rubrique Demandes (droit d'échanger).</summary>
+    [Parameter] public bool DepuisCaisse { get; set; }
+    [Parameter] public EventCallback<string> OnTermine { get; set; }
+    [Parameter] public EventCallback OnAnnuler { get; set; }
+
+    private sealed class Ligne
+    {
+        public long ProduitId;
+        public string Produit = "";
+        public int Stock;
+        public string? NumeroLot;
+        public DateOnly? Peremption;
+        public int Quantite;
+        public decimal? Prix, Propose;
+    }
+
+    private List<Ligne> lignes = [];
+    private string mode = "echange";
+    private string? numeroPiece, erreur;
+    private bool enCours, droitPrix, depuisRemise;
+    private ArriveeDemandeDto? arrivee;
+
+    protected override void OnInitialized()
+    {
+        mode = Entree == "achat" ? "achat" : "echange";
+        droitPrix = Session.A("prix.modifier");
+        // Lot 2c-4 : demande servie par une officine du groupe : lots, péremptions et boîtes annoncés par le central (rang = ordre des lignes),
+        // une ligne par lot ; produit non accordé : 0 boîte. Tout reste modifiable (la boîte fait foi).
+        if (Demande.CentralRemise is { Count: > 0 } remise)
+        {
+            lignes = Demande.Lignes.SelectMany((l, i) =>
+            {
+                var lots = remise.Where(r => r.Rang == i + 1).ToList();
+                return lots.Count == 0
+                    ? [new Ligne { ProduitId = l.ProduitId, Produit = l.Produit, Stock = l.Stock, Quantite = 0, Prix = l.PrixPropose, Propose = l.PrixPropose }]
+                    : lots.Select(r => new Ligne
+                    {
+                        ProduitId = l.ProduitId, Produit = l.Produit, Stock = l.Stock, NumeroLot = r.Lot, Peremption = r.Peremption, Quantite = r.Quantite,
+                        Prix = l.PrixPropose, Propose = l.PrixPropose
+                    });
+            }).ToList();
+            depuisRemise = true;
+        }
+        else
+            lignes = Demande.Lignes.Select(l => new Ligne
+            {
+                ProduitId = l.ProduitId, Produit = l.Produit, Stock = l.Stock, Quantite = l.Quantite, Prix = l.PrixPropose, Propose = l.PrixPropose
+            }).ToList();
+    }
+
+    private async Task EnregistrerAsync()
+    {
+        erreur = null;
+        if (mode == "achat" && string.IsNullOrWhiteSpace(numeroPiece)) { erreur = Api.SignalerChamp("numero_piece", "Indiquez le n° du bon ou de la facture du confrère."); return; }
+        var saisies = lignes.Where(l => l.Quantite > 0).ToList();
+        if (saisies.Count == 0) { erreur = Api.SignalerChamp("quantite", "Indiquez les boîtes reçues."); return; }
+        if (saisies.FirstOrDefault(l => string.IsNullOrWhiteSpace(l.NumeroLot)) is { } sansLot) { erreur = Api.SignalerChamp("numero_lot", $"{sansLot.Produit} : indiquez le n° de lot."); return; }
+        if (saisies.FirstOrDefault(l => l.Peremption is null) is { } sansDate) { erreur = Api.SignalerChamp("peremption", $"{sansDate.Produit} : indiquez la péremption."); return; }
+        if (saisies.FirstOrDefault(l => l.Prix is null) is { } sansPrix) { erreur = Api.SignalerChamp("prix", $"{sansPrix.Produit} : indiquez le prix d’achat."); return; }
+        enCours = true;
+        var (a, e) = mode == "achat"
+            ? await Api.AcheterDemandeConfrereAsync(Demande.Id, new AchatDemandeConfrereRequete(numeroPiece,
+                saisies.Select(l => new LigneAchatDemandeRequete(l.ProduitId, l.NumeroLot, l.Peremption, l.Quantite, l.Prix!.Value)).ToList()), DepuisCaisse)
+            : await Api.RecevoirDemandeConfrereAsync(Demande.Id, new EchangeDemandeConfrereRequete(Valorisation, null,
+                saisies.Select(l => new LigneEchangeRequete(null, l.ProduitId, l.NumeroLot, l.Peremption, l.Quantite,
+                    Valorisation == "libre" ? l.Prix : null, l.Prix)).ToList()), DepuisCaisse);
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        arrivee = a;
+    }
+
+    private string Message(ArriveeDemandeDto a) =>
+        $"Demande {Demande.Numero} reçue ({(mode == "achat" ? "achat, bon " : "échange ")}{a.Numero}) : "
+        + string.Join(", ", a.Stocks.Select(s => $"{s.Produit} {s.Avant} → {s.Apres} en stock")) + ".";
+}

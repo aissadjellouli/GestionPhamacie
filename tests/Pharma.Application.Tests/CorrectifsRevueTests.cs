@@ -129,6 +129,6 @@ public class CorrectifsRevueTests
         var attente = new AttenteEnMemoire();
         await new GererVentesEnAttente(attente).MettreEnAttenteAsync("Caisse 1", 5, "Patient fictif", 2, 470, "{\"a\":1}");
         Assert.Equal(GererVentesEnAttente.MaxParPoste, attente.MaxRecu);
-        Assert.Equal(20, GererVentesEnAttente.MaxParPoste);
+        Assert.Equal(50, GererVentesEnAttente.MaxParPoste);
     }
 }

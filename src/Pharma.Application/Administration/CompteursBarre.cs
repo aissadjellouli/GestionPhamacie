@@ -18,9 +18,11 @@ namespace Pharma.Application.Administration;
 /// produits dus des ventes en attente, redevenus disponibles (caisse.vendre). VoletsChifa : ventes Chifa en attente de volet (caisse.vendre).
 /// ChifaADeposer : ventes Chifa à déposer en bordereau (chifa.bordereaux). TraitesAPayer : traites échues ou à échéance sous 7 jours
 /// (achats.regler). JournauxEnAnomalie : dernière vérification d'une chaîne de journaux rompue ou en erreur (titulaire).
+/// DemandesConfrereExpirees (script 223) : demandes à un confrère sans arrivée après 24 heures, patient à rappeler (caisse.vendre).
+/// DemandesConfrereServies (2c-4, 2026-12-09) : demandes que le confrère a servies par le central, produit à recevoir (caisse.vendre).
 /// </summary>
 public sealed record CompteursBarre(int VentesEnAttente, int ProduitsDisponibles, int VoletsChifa, int ChifaADeposer, int TraitesAPayer,
-    bool JournauxEnAnomalie)
+    bool JournauxEnAnomalie, int DemandesConfrereExpirees = 0, int DemandesConfrereServies = 0)
 {
     public static readonly CompteursBarre Rien = new(0, 0, 0, 0, 0, false);
 }
@@ -38,7 +40,9 @@ public static class RegleCompteursBarre
             vendre ? bruts.VoletsChifa : 0,
             droits.Contains(Permissions.ChifaBordereaux) ? bruts.ChifaADeposer : 0,
             droits.Contains(Permissions.AchatsRegler) ? bruts.TraitesAPayer : 0,
-            titulaire && bruts.JournauxEnAnomalie);
+            titulaire && bruts.JournauxEnAnomalie,
+            vendre ? bruts.DemandesConfrereExpirees : 0,
+            vendre ? bruts.DemandesConfrereServies : 0);
     }
 }
 
@@ -101,7 +105,7 @@ public sealed class MemoireCompteursBarre(IHorloge horloge)
 /// </summary>
 public sealed class ConsulterCompteursBarre(IVentesEnAttente ventesEnAttente, IDemandesPatients demandes, IRapprochementsVolet volets,
     IBordereaux bordereaux, ITraites traites, IIntegriteDepot integrite, IPermissionService droits, MemoireCompteursBarre memoire, IHorloge horloge,
-    ITraceErreurs? trace = null)
+    ITraceErreurs? trace = null, Stock.IDemandesConfrere? demandesConfrere = null)
 {
     public async Task<CompteursBarre> ExecuterAsync(long utilisateurId, string? poste, CancellationToken ct = default)
     {
@@ -145,7 +149,9 @@ public sealed class ConsulterCompteursBarre(IVentesEnAttente ventesEnAttente, ID
                 await LireAsync("traites à payer", async () =>
                     (await traites.ListerAsync(FiltreTraites.Lire("a_payer", null, horloge.Aujourdhui), new DemandePage(1, DemandePage.TailleMin), ct)).Total),
                 await LireAsync("intégrité des journaux", async () =>
-                    (await integrite.DernieresVerificationsAsync(ct)).Any(v => v.Statut != VerifierIntegrite.Ok) ? 1 : 0) > 0);
+                    (await integrite.DernieresVerificationsAsync(ct)).Any(v => v.Statut != VerifierIntegrite.Ok) ? 1 : 0) > 0,
+                demandesConfrere is null ? 0 : await LireAsync("demandes à un confrère expirées", () => demandesConfrere.ExpireesAsync(ct)),
+                demandesConfrere is null ? 0 : await LireAsync("demandes servies par un confrère", () => demandesConfrere.ServiesAsync(ct)));
             memoire.GarderOfficine(officine);
         }
         return officine;

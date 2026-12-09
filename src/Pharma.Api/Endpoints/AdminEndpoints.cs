@@ -21,7 +21,8 @@ internal static class AdminEndpoints
                     p.SeuilAnnulations, p.AutorisationParCode, p.SeuilEcartChifa, DelaiVoletChifaJours: p.DelaiVoletChifaJours, SeuilSortieTiroir: p.SeuilSortieTiroir,
                     JoursAlerteFinDroit: p.JoursAlerteFinDroit, DelaiDepotChifaJours: p.DelaiDepotChifaJours,
                     DelaiPaiementBordereauJours: p.DelaiPaiementBordereauJours, ExigerProduitsRepriseHistorique: p.ExigerProduitsRepriseHistorique,
-                    FaeChifa: p.FaeChifa, SeuilRefusQaribJour: p.SeuilRefusQaribJour, SeuilRefusQaribSemaine: p.SeuilRefusQaribSemaine));
+                    FaeChifa: p.FaeChifa, SeuilRefusQaribJour: p.SeuilRefusQaribJour, SeuilRefusQaribSemaine: p.SeuilRefusQaribSemaine,
+                    AttenteMaxParPoste: p.AttenteMaxParPoste));
             })
            .ExigerPermission(Permissions.AdminParametres);
 
@@ -31,7 +32,8 @@ internal static class AdminEndpoints
                     req.SeuilAnnulations, req.AutorisationParCode, req.SeuilEcartChifa, DelaiVoletChifaJours: req.DelaiVoletChifaJours, SeuilSortieTiroir: req.SeuilSortieTiroir,
                     JoursAlerteFinDroit: req.JoursAlerteFinDroit, DelaiDepotChifaJours: req.DelaiDepotChifaJours,
                     DelaiPaiementBordereauJours: req.DelaiPaiementBordereauJours, ExigerProduitsRepriseHistorique: req.ExigerProduitsRepriseHistorique,
-                    FaeChifa: req.FaeChifa, SeuilRefusQaribJour: req.SeuilRefusQaribJour, SeuilRefusQaribSemaine: req.SeuilRefusQaribSemaine),
+                    FaeChifa: req.FaeChifa, SeuilRefusQaribJour: req.SeuilRefusQaribJour, SeuilRefusQaribSemaine: req.SeuilRefusQaribSemaine,
+                    AttenteMaxParPoste: req.AttenteMaxParPoste),
                     user.UtilisateurId(), ct);
                 return Results.NoContent();
             })

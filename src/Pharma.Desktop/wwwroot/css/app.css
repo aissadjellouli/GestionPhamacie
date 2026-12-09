@@ -745,6 +745,12 @@ label.requis::after, .etiquette-champ.requis::after { content: " *"; color: var(
 .affluence-2 { background: color-mix(in srgb, var(--graphique) 24%, transparent); }
 .affluence-3 { background: color-mix(in srgb, var(--graphique) 36%, transparent); }
 .affluence-4 { background: color-mix(in srgb, var(--graphique) 48%, transparent); font-weight: 600; }
+/* Affluence en graphique (2026-12-09) : une barre par heure, chiffre au-dessus de la seule barre de pointe, heure de pointe en gras */
+.affluence-graphe { height: 260px; }
+@media (max-height: 800px) { .affluence-graphe { height: 184px; } }   /* 200 px : 7 px de défilement sur l’année à 1 366 × 768 (2026-12-09) */
+.affluence-pile { height: 100%; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.affluence-valeur { font-size: 12px; font-weight: 600; color: var(--texte); font-variant-numeric: tabular-nums; line-height: 16px; }
+.histogramme-jour.affluence-pointe { font-weight: 700; color: var(--texte); }
 /* Classement horizontal : nom, piste, valeur en bout de barre */
 .classement { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .classement li { display: grid; grid-template-columns: minmax(120px, 1.2fr) 2fr auto; gap: 10px; align-items: center; }
@@ -1341,6 +1347,12 @@ input.nombre-court { width: 9ch; }
 .pastille.pastille-mc { background: var(--mc-fond); color: var(--mc-texte); font-weight: 700; }
 /* Ventes en attente : motif et produits dus (2026-11-15) */
 .liste-attentes .motif-attente { display: block; font-size: 13px; color: var(--texte-2); }
+/* Demande à un confrère (script 223) : en cours en texte secondaire ; expirée en couleur d’attention (patient à rappeler) */
+.liste-attentes .demande-confrere { display: block; font-size: 13px; color: var(--texte-2); }
+.liste-attentes .demande-confrere.expiree { font-weight: 600; color: var(--attention); }
+/* 2c-4 (2026-12-09) : produit remis par le confrère, à recevoir */
+.liste-attentes .demande-confrere.servie { font-weight: 600; color: var(--accent-fonce); }
+.attente-motif-panneau .choix-patient { border: 0; margin: 0; padding: 0; display: flex; gap: 16px; flex-wrap: wrap; }
 .liste-attentes .produits-dus { margin: 4px 0 0; padding-left: 18px; font-size: 13px; max-height: 96px; overflow-y: auto; }
 .attente-motif-panneau { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; }
 .attente-motif-panneau .produits-a-cocher { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
@@ -1644,6 +1656,9 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
 .reseau-confirmation > .erreur { flex: 1 1 100%; }
 .actions-titre { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
 .actions-titre > .filtres { margin: 0; }
+/* Message d'enregistrement dans la ligne du titre (Administration › Caisse, 2026-12-09) : compact, ne pousse pas la page */
+.actions-titre.messages-titre { flex-wrap: nowrap; min-width: 0; }
+.actions-titre.messages-titre > .succes, .actions-titre.messages-titre > .erreur { padding: 6px 12px; font-size: 13px; max-width: 560px; }
 /* « Mes réseaux » (2026-11-29, scripts 192 et central 066) : tableau principal de l'onglet « Groupe et mes réseaux » ; seul le tableau défile (poste.js) */
 .reseau-mes-liste { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .reseau-mes-liste .tableau th, .reseau-mes-liste .tableau td { padding: 6px 10px; }
@@ -2367,3 +2382,29 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
     .puces-ecran { padding-top: 3px; padding-bottom: 3px; }
     .puces-ecran a[href] { padding-top: 3px; padding-bottom: 3px; }
 }
+/* Arrivée d'un produit demandé à un confrère (décisions du 2026-12-09) : prix d'achat proposé, stock avant et après l'entrée */
+.fenetre-reception-confrere { width: min(940px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 10px; }
+.fenetre-reception-confrere h2 { margin: 0; }
+.fenetre-reception-confrere .detail { margin: 0; }
+.fenetre-reception-confrere .tableau-cadre { min-height: 0; }
+.fenetre-reception-confrere .champ-piece { max-width: 300px; }
+.fenetre-reception-confrere .saisie-courte { max-width: 80px; }
+.fenetre-reception-confrere .saisie-prix { max-width: 120px; }
+.fenetre-reception-confrere td .detail { display: block; font-size: 12px; }
+.fenetre-reception-confrere .choix-arrivee { display: flex; gap: 16px; margin: 0; padding: 6px 10px; border: 1px solid var(--bordure); border-radius: 8px; }
+.fenetre-reception-confrere .actions-fenetre { display: flex; gap: 8px; justify-content: flex-end; }
+.liste-attentes .recevoir-confrere { margin-top: 2px; }
+/* Échanges non compensés d'un confrère (décision du 2026-12-09) */
+.fenetre-non-compenses { width: min(820px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 10px; }
+.fenetre-non-compenses h2, .fenetre-non-compenses .detail { margin: 0; }
+.fenetre-non-compenses .tableau-cadre { min-height: 0; }
+.fenetre-non-compenses .actions-fenetre { display: flex; justify-content: flex-end; }
+/* Demande à un confrère malgré le stock vendable (décision du 2026-12-09) : raison visible dans la liste des demandes */
+.tableau .malgre-stock { display: block; font-weight: 600; color: var(--attention); }
+
+/* Échanges entre officines (remarque du titulaire du 2026-12-09) : solde et écart signés, positif en vert, négatif en bronze */
+.solde-positif { color: var(--accent-fonce); font-weight: 700; white-space: nowrap; }
+.solde-negatif { color: var(--bronze); font-weight: 700; white-space: nowrap; }
+/* Montants de l'écran Échanges jamais coupés : plusieurs millions de DA possibles (remarque du titulaire du 2026-12-09) */
+.page-echanges .tableau td.nombre { white-space: nowrap; }
+.page-echanges .tableau th.nombre, .page-echanges .tableau td.nombre { padding-left: 8px; padding-right: 8px; }

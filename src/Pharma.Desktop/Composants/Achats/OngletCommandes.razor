@@ -347,6 +347,8 @@
     protected override async Task OnInitializedAsync()
     {
         (fournisseurs, erreur) = await Api.FournisseursAsync();
+        // Script 223 : la fiche fournisseur d’un confrère (achat d’un produit demandé) n’est jamais proposée aux commandes
+        fournisseurs = fournisseurs.Where(f => !f.Confrere).ToList();
         fournisseurId = fournisseurs.FirstOrDefault()?.Id ?? 0;
         (fFournisseur, grossisteApplique, initialise) = (Grossiste ?? 0, Grossiste, true);
         // « ← Retour » : filtres, page et bon ouvert retrouvés tels qu'ils étaient

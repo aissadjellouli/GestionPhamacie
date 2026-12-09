@@ -373,6 +373,18 @@ public class TiroirTests
     }
 
     [Fact]
+    public async Task Reglement_d_un_confrere_ne_se_corrige_pas_depuis_la_caisse()
+    {
+        // Script 223 : il s'annule depuis Stock › Échanges › Règlements, pour que le solde du confrère suive
+        var c = Creer(Vendeur());
+        var bon = await Ouvrir(c, "petite_depense", new SaisieTiroir(100, "fournitures", "Café"));
+        c.Tiroir.Mouvements[0] = c.Tiroir.Mouvements[0] with { MotifCode = CorrigerMouvementTiroir.MotifReglementConfrere };
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() =>
+            new CorrigerMouvementTiroir(c.Tiroir, c.Sessions, new DroitsFactices("caisse.cloturer"), c.Journal).ExecuterAsync(bon!.Id, "erreur", 5, Poste));
+        Assert.Contains("Échanges", e.Message);
+    }
+
+    [Fact]
     public async Task Alerte_au_dela_de_N_sorties_par_jour()
     {
         // Le calcul du jour (surveiller, script 096 : surveillance_candidats_tiroir) suit chaque sortie ; l'anomalie nouvelle est notifiée
