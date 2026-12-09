@@ -123,6 +123,8 @@ Chaque lot est livrable seul et demande un « go ». Les lots 1 à 4 sont au ser
 - Voir son parc, ses garanties et l'état de ses demandes.
 - Réservé au titulaire.
 
+**Fait le 2026-12-08** (script central 108, écran du poste `/admin/materiel`, écran de l'éditeur `/materiel/demandes` ; détail dans [regles-metier.md](regles-metier.md) et [ecrans-central.md](ecrans-central.md)). Réponses du titulaire : écran sur le **poste** (lecture et écriture au central avec le certificat, rien gardé au poste) ; devis demandé par **choix et message**, transformé par l'éditeur en devis relié ou classé ; panne signalée = **intervention ouverte** non affectée « demandée par l'officine » ; devis en **lecture seule** au poste. Choix par défaut à confirmer : offre = articles actifs et essayés d'un fournisseur actif et formules dont tous les articles le sont ; 3 demandes non traitées et 5 pannes ouvertes au plus par officine ; offre non filtrée par wilaya.
+
 ### Ordre et dépendances
 
 | Lot | Dépend de | Utile dès |
@@ -151,5 +153,5 @@ Pendant le pilote, les lots 1 à 3 suffisent : les demandes arrivent par télép
 ## 8. Technique, à préciser au moment du go
 
 - Tables nouvelles au serveur central : un script de migration `cloud` avec retour arrière et tests, et l'alignement des scripts d'initialisation.
-- Données du central seulement : rien à synchroniser vers l'officine, sauf la lecture du lot 5 (à concevoir avec ce lot).
+- Données du central seulement : rien à synchroniser vers l'officine ; le lot 5 lit et écrit au central à la demande (certificat de l'officine), sans copie au poste.
 - Aucun fichier ni écran n'a été étudié en détail pour ce chantier : l'emplacement exact des écrans dans le central reste à lire avant de coder.

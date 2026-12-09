@@ -19,7 +19,7 @@ public class VitrineEcranPosteTests
     {
         var nav = Composant("NavAdmin.razor");
         Assert.Contains("(\"admin/vitrine\", \"vitrine.regler\")", nav);
-        Assert.Contains("new(\"Tracodex Qarib\", \"admin/vitrine\", \"vitrine.regler\")", nav);
+        Assert.Contains("new(\"Tracodex Qarib\", \"admin/vitrine\", \"vitrine.regler\"", nav);   // sans « ) » : suivi des mots-clés de la recherche des Réglages (S1)
         var rubriques = Regex.Match(nav, @"\[""admin/vitrine""\] = \[[^\n]*\]").Value;
         foreach (var rubrique in new[] { "horaires", "exceptions", "fiche", "accord" })
             Assert.Contains($"(\"{rubrique}\", ", rubriques);

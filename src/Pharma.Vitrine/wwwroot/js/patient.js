@@ -198,7 +198,13 @@ async function vueCompte(ctx) {
   try { c = await (await patient()).moi(); } catch (e) { if (jeton === ctx.jeton()) ctx.monter(t('pat.compte.titre'), titre(t('pat.compte.titre')), blocErreur(ctx, e, ctx.router)); return; }
   if (jeton !== ctx.jeton()) return;
   noterCompte(!!c);
-  if (!c) { formulaireCreation(ctx); return; }
+  if (!c) {
+    // Interrupteur coupé au central (2026-12-08) : pas de nouveau compte, message explicite
+    if (!(await envoisOuvertsOuVrai())) { if (jeton === ctx.jeton()) blocEnvoisSuspendus(ctx, t('pat.compte.titre'), 'pat.ferme.compte'); return; }
+    if (jeton !== ctx.jeton()) return;
+    formulaireCreation(ctx);
+    return;
+  }
   if (c.etat === 'a_activer') { await ecranActivation(ctx, c); return; }
   resumeCompte(ctx, c);
 }
@@ -419,7 +425,25 @@ async function vueOrdonnance(ctx) {
   if (jeton !== ctx.jeton()) return;
   if (!c || c.etat === 'a_activer') { location.hash = '#/compte'; return; }
   if (c.etat !== 'actif' || c.reservationsSuspenduesJusquau) { resumeCompte(ctx, c); return; }
+  // Interrupteur coupé au central (2026-12-08) : pas de nouvel envoi ; le suivi des demandes reste ouvert
+  if (envoi.etape === 1 && !(await envoisOuvertsOuVrai())) { if (jeton === ctx.jeton()) blocEnvoisSuspendus(ctx, t('pat.env.titre'), 'pat.ferme.envoi', true); return; }
+  if (jeton !== ctx.jeton()) return;
   etapeEnvoi(ctx);
+}
+
+/** État de l'interrupteur de l'éditeur ; en cas d'erreur de lecture, vrai : le service refuse lui-même (503 « envois_suspendus »). */
+async function envoisOuvertsOuVrai() {
+  try { return await (await patient()).envoisOuverts(); } catch { return true; }
+}
+
+/** Message « Envoi d'ordonnance indisponible » quand l'éditeur a coupé les envois au central ; lien vers le suivi si le patient a un compte. */
+function blocEnvoisSuspendus(ctx, titreEcran, cleTexte, avecSuivi = false) {
+  ctx.monter(titreEcran, titre(titreEcran),
+    h('p', { class: 'bandeau-attention', role: 'status' }, h('strong', null, t('pat.ferme.titre')), ' ', t(cleTexte)),
+    h('div', { class: 'actions' },
+      avecSuivi ? h('a', { class: 'btn btn-principal', href: '#/suivi' }, t('pat.suivi.titre')) : null,
+      h('a', { class: 'btn', href: '#/' }, t('patient.indisponible_accueil'))));
+  focusTitre();
 }
 
 function indicateurEtapes() {

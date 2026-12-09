@@ -405,6 +405,10 @@
   "pat.msg.reservations_suspendues": "Your reservations are suspended until {date}: too many uncollected reservations. Your account stays open and you can still go to the pharmacy.",
   "pat.compte.reservations_suspendues": "Your reservations are suspended until {date}: too many uncollected reservations. Your account stays open; you cannot send a prescription for reservation in the meantime, but you can still go to the pharmacy.",
   "pat.err.reservations_suspendues": "Your reservations are suspended until {date}: you cannot send a prescription for reservation. Your account stays open.",
+  "pat.ferme.titre": "Prescription sending unavailable.",
+  "pat.ferme.envoi": "Sending new prescriptions is suspended for now. Your requests already sent remain visible and followed.",
+  "pat.ferme.compte": "Account creation is suspended for now. Try again later; you can still search for a pharmacy.",
+  "pat.err.envois_suspendus": "Sending prescriptions is suspended for now. Try again later.",
   "patient.indisponible_t": "Prescription sending unavailable",
   "patient.indisponible": "Sending prescriptions and following your requests is not available right now (service closed or under maintenance). Requests already sent are kept. Try again later; you can still find a pharmacy and see on-duty pharmacies.",
   "patient.indisponible_accueil": "Find a pharmacy"

@@ -50,6 +50,20 @@ public class EquivalentAilleursEcranTests
     }
 
     [Fact]
+    public void Message_du_poste_efface_des_que_le_champ_est_corrige_refus_du_serveur_garde()
+    {
+        // Recette 2026-12-09 : « Raison « Autre » : précisez-la » restait affiché une fois le texte saisi
+        var fenetre = Lire("src", "Pharma.Desktop", "Composants", "Caisse", "FenetreEquivalentEnStock.razor");
+        Assert.Contains("@bind=\"motif\" @bind:after=\"ChampCorrige\"", fenetre);
+        Assert.Contains("@bind=\"texte\" @bind:event=\"oninput\" @bind:after=\"ChampCorrige\"", fenetre);
+        Assert.Contains("\"motif_texte\" => motif != \"autre\" || !string.IsNullOrWhiteSpace(texte),", fenetre);
+        Assert.Contains("_ => false", fenetre);
+        Assert.Contains("Refuser(\"motif_texte\", \"Raison « Autre » : précisez-la.\")", fenetre);
+        // Refus du serveur : message gardé (aucun champ visé)
+        Assert.Contains("if (r is null) { erreur = e ?? \"Raison non enregistrée : réessayez.\"; return; }", fenetre);
+    }
+
+    [Fact]
     public void Routes_protegees_et_garde_dans_les_trois_recherches_reseau()
     {
         var routes = Lire("src", "Pharma.Api", "Endpoints", "ReseauEndpoints.cs");

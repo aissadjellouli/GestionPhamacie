@@ -22,10 +22,33 @@ Une seule ligne, dans cet ordre : logo et nom de la pharmacie (lien vers l'accue
 **domaines** (Caisse, Stock, Achats, Finances, Pilotage ; chacun suivi de son raccourci « ⇧lettre » dans un petit cadre),
 **« ⌕ Rechercher… Ctrl K »**, puis outils de l'employé. Pas de menu déroulant : les écrans d'un domaine sont dans le menu de
 gauche (docs/navigation.md).
+
+**Pictos du menu de gauche et menu réduit (2026-12-08, maquette validée par le titulaire)** : un picto (SVG 24 × 24, trait 2 px,
+couleur du texte, 20 px affiché) devant chaque écran des domaines, chaque thème et chaque écran des Réglages, chaque groupe des Achats et
+chaque rubrique de l'accueil ; les rubriques d'un écran n'en ont pas. Un seul catalogue : `Services/IconesMenu.cs` (composant
+`IconeMenu`, paramètre `Icone` de `GroupeMenu`), aussi lu par la Caisse ; un test exige un picto pour chaque écran et chaque thème. En bas
+de chaque menu (déplacé le 2026-12-08 à la demande du titulaire, poussé en bas de la colonne et collé en bas quand le menu défile), bouton
+**« « »**, vert plein de l'accent et texte `--sur-accent` (clair comme sombre, comme un bouton principal). **Une ligne par entrée,
+aucun texte non cliquable** (demande du titulaire du 2026-12-08) : menu de 272 px (en-tête `.marque` aligné), entrées en `nowrap` ;
+un libellé trop long est raccourci dans le menu (le titre de l'écran garde le nom complet : « Fin de droits Chifa », « Nomenclature
+CNAS », « Organismes repris », « Conflits de n° de facture », « Psychotropes, antibiotiques ») ; les résumés (valeur du stock, à
+risque, solde du coffre, dû au titulaire, à recevoir, à payer, fond de caisse) sont des liens d'une ligne `a.nav-resume` vers leur
+écran de détail, le reste en infobulle ; pas de titre de thème dans le menu des Réglages (nom du thème dans l'infobulle de
+« ← Tous les réglages »). Contrôle : `demo-tracodex/outils/menus-texte.mjs` et `menus-largeur.mjs` sur les 129 adresses, 0 cas.
+**Relief des entrées** (même jour, demande du titulaire) : chaque entrée des menus de gauche est une petite touche (fond
+`--menu-entree`, un ton plus clair que la colonne, filet et ombre basse de 2 px `--menu-entree-bord`), survol teinté d'accent, entrée
+active en vert clair avec le trait ambre et un relief vert ; les onglets d'un écran ont le même relief (filet bas ambre pour l'actif).
+**Gras** : menu principal du haut en gras (700) ; onglets d'un écran en majuscules grasses, comme le menu principal. Bouton « « » fixé
+en bas de la colonne du menu, au-dessus de la barre d'état (le menu garde 52 px de place en bas). Bouton « « » : réduit le menu aux pictos (64 px, libellé en infobulle, rubriques masquées) ; **« » »** le rouvre ; un
+clic sur un thème ou un groupe d'un menu réduit le rouvre aussi. Choix retenu pour chaque employé tant que le poste est ouvert (commun aux
+domaines et aux Réglages ; la Caisse garde le sien). Mesuré le 2026-12-08 (Stock, Achats, Accueil, Patients, Trésorerie, Réglages,
+Caisse ; déplié et réduit, clair et sombre, 1 536 × 890 et 1 366 × 768) : menu sans débordement en largeur, page à 0 px sauf Caisse et
+contrôle › Règles (9 px et 129 px, déjà avant le changement). Captures : `C:\MesAtlassian\essai-v28-captures\2026-12-08-pictos-menu\`
+(outil `demo-tracodex/outils/mesure-pictos-menu.mjs`).
 « ← *écran précédent* » (à gauche) et « ⇄ Changer » (à droite) sont des **pastilles blanches à texte vert** : repérables d'un coup
 d'œil, et éloignées du menu pour ne pas être confondues avec un écran. Leurs libellés restent courts pour garder l'en-tête sur une ligne.
 
-L'en-tête occupe **toute la largeur de la fenêtre** (validé le 2026-11-13) : logo et nom dans les 240 px de gauche, au-dessus de la
+L'en-tête occupe **toute la largeur de la fenêtre** (validé le 2026-11-13) : logo et nom dans les 272 px de gauche (240 px jusqu'au 2026-12-08), au-dessus de la
 colonne du menu vertical, le reste réparti jusqu'au bord droit. Nom du logiciel et « pharmacie · poste » restent sur une ligne,
 coupés par « … » s'ils sont trop longs (texte complet au survol). Quand la fenêtre se resserre (≤ 1 450 px, dont 1 366 × 768), le nom de
 la pharmacie est **le premier masqué** (logo seul, nom au survol) : le libellé de « ← *écran précédent* » reste lisible **en entier**
@@ -117,6 +140,14 @@ vendeur)** : `/`, `/accueil`, `/caisse`, `/caisse/etat`, `/cloture`, `/stock`, `
 **`/admin/indications/{IndicationId:long}/produits` mesuré le 2026-12-01 (lot C, Produits de l’indication)** : titulaire, clair et sombre, 1 536 × 890 et 1 366 × 768, 0 px de défilement vertical et horizontal dans tous les états (liste vide, DCI inconnue refusée, aperçu « tous les produits d’une DCI », 10 lignes après ajout avec message, filtre et produits cochés, après retrait). Premier passage : 75 px à 1 366 × 768 (bouton « Retour » passé sous le titre, en double du fil « ← Indications thérapeutiques ») ; corrigé en retirant ce bouton et en resserrant les espacements de l’écran à 12 px (`.page-indication-produits`). Seul le tableau défile (244 px à 1 366 × 768, 349 px à 1 536 × 890). Caisse : recherche « toux » avec la pastille-filtre (relâchée puis enfoncée) et la mention « Indication : Toux » : 0 px aux deux tailles, liste de propositions entièrement dans l’écran. Captures : `C:\MesAtlassian\essai-v28-captures\2026-12-01-lot-C\` (outil `demo-tracodex/outils/mesure-indications-lot-c.mjs`).
 **`/admin/vitrine` mesuré le 2026-12-01 (lot V2, Tracodex Qarib)** : titulaire, clair et sombre, 1 536 × 890 et 1 366 × 768, rubriques Horaires, Exceptions, Fiche publique et Accord, dans tous les états (horaires saisis, refus « passe minuit » avec ligne en rouge, après « Couper à minuit », exception refusée puis ajoutée, fenêtre d'ajout, fiche refusée puis enregistrée, aperçu en arabe de droite à gauche et en anglais) : 0 px de défilement vertical et horizontal partout. Seul le tableau défile (grille des horaires dans son cadre : 40 à 73 px cachés à 1 366 × 768 quand un message s'ajoute ; liste des exceptions dans son cadre). Premier passage : Fiche publique défilait de 15 à 21 px à 1 366 × 768 ; corrigé en mettant « Reprendre l'identité » à côté d'« Enregistrer », en retirant la phrase d'aide des téléphones (reprise dans le libellé) et en resserrant la carte d'aperçu. Aucun style en ligne ni couleur fixe : jetons de la charte seulement (`.vitrine-*` en fin de `app.css`, testé). Boutons radio (`.puce`) pour les valeurs bornées (fériés, nature, langue), aucune liste déroulante. Charte de publication : cadre défilant focalisable au clavier, case d'acceptation inactive jusqu'à la fin du texte. Non capturé : le texte de la charte lui-même (le serveur central n'a pas encore les routes du lot C2). Captures : `C:\MesAtlassian\essai-v28-captures\2026-12-01-vitrine-v2\` (outil `demo-tracodex/outils/mesure-vitrine-v2.mjs`).
 **`/patients/qarib`, `/patients/qarib/{DossierId}` et `/admin/qarib` mesurés le 2026-12-04 (lots E1 et E3, Ordonnances Qarib)** : titulaire, clair et sombre, 1 536 × 890 et 1 366 × 768, 0 px de défilement vertical et horizontal dans tous les états : file (3 ordonnances, filtre « À juger »), compléments à confirmer et activation d'un compte (central absent : « pas encore disponible », code QR gardé après le refus), jugement avant ouverture, photo déchiffrée ouverte (filigrane, cadre défilant 330 px à 1 366 × 768), refus avec ses motifs, refus « psychotrope » avec case de confirmation, refus renvoyé par le central absent (saisie gardée), conforme avec une ligne, bascule automatique « psychotrope ou sensible », fenêtre de signalement ; Administration › Ordonnances Qarib (réglage et clé, clé créée, charte non lisible faute de central). Seuls la photo et les tableaux défilent, dans leur cadre. Réserve : le bandeau de synchronisation fixe de l'environnement d'essai (central absent) recouvre le bas de la zone (pagination, bas de la photo) ; il n'entre pas dans la mesure de la page. Tableaux paginés et filtrés par état, valeurs bornées en boutons radio (aucune liste déroulante propre aux écrans), jetons de la charte seulement (`.qarib-*` en fin de `app.css`, testé). Non mesuré : liste des compléments avec des lignes, liste des officines proposables et activation réussie (routes pas encore servies, central absent). Captures : `C:\MesAtlassian\essai-v28-captures\2026-12-04-qarib-poste\` (outil `demo-tracodex/outils/mesure-qarib.mjs`).
+**`/admin/materiel` mesuré le 2026-12-08 (service matériel, lot 5, script central 108)** : titulaire, clair et sombre, 1 536 × 890 et 1 366 × 768, poste d'essai relié à un central d'essai (copies), rubriques Offre et devis (11 lignes, 2 pages), Mon matériel (7 matériels) et Mes demandes, et les trois fenêtres (« Demander un devis » avec deux lignes choisies, « Signaler une panne », lignes d'un devis) : 0 px de défilement vertical et horizontal partout (48 mesures). Seuls les tableaux défilent, dans leur cadre. Premier passage : fenêtres rangées comme une colonne de la grille d'administration (`.page.admin > *` les remettait en `position: relative`) et page qui défilait de 61 à 168 px ; corrigé en plaçant les fenêtres dans `.admin-contenu`. Tableau « Mon matériel » passé de 10 à 5 colonnes (type et n° de série, date de pose, intervention et garant en seconde ligne `.detail`) : il défilait de 20 px en largeur à 1 366 × 768 ; lignes d'un devis : « (DA) » retiré des en-têtes (déjà dans les montants), fenêtre `.fenetre-materiel` de 900 px. Écran du central « Demandes des officines » (`/materiel/demandes`, liste, fiche d'une demande et pannes signalées) : 0 px aux deux tailles, clair et sombre (12 mesures). Captures : `C:\MesAtlassian\essai-v28-captures\2026-12-08-materiel-lot5\` (outils `demo-tracodex/outils/capture-materiel-108.mjs` et `capture-materiel-105.mjs`).
+**`/admin` (accueil des réglages) et simplification S1 à S5 mesurés le 2026-12-08** : titulaire, clair et sombre, 1 536 × 890 et 1 366 × 768 : `/admin` (cartes et recherche), les 16 écrans de réglages à onglets (Règles de la caisse, Utilisateurs et droits avec la vue par niveaux et le détail expert, Synchronisation…), `/stock`, `/factures`, `/patients/qarib/pilotage` et `/rapports/risques` (tableaux à 6 colonnes, « Voir les N colonnes »), `/caisse`, `/achats`, `/accueil` : 0 px de défilement vertical et horizontal partout. Premier passage : Règles de la caisse défilait de 47 px et Utilisateurs et droits de 4 px à 1 366 × 768, Risques de 2 px ; corrigé (textes raccourcis, lignes d'aide masquées sous 800 px de haut, onglets resserrés). Outils `demo-tracodex/outils/mesure-ecrans.mjs`, `verifier-onglets.mjs` et `verifier-droits-niveaux.mjs` (clics réels) ; captures `C:\MesAtlassian\essai-v28-captures\2026-12-08-simplification-s1\`.
+**Campagne complète du 2026-12-09 (onglets des domaines, plus de titre, Achats dans le Stock)** : les 129 adresses, titulaire, clair
+et sombre, 1 536 × 890 et 1 366 × 768 (516 mesures) : 0 px après correction de Journal fiscal (TVA serré, historique sur la ligne de
+la chaîne, sceaux 120 px au moins) et de Nomenclature › Classer ; onglets et 2e niveau sur une ligne à 1 536, 1 366, 1 280 et 1 100 px
+de large. Attention : les campagnes « complètes » précédentes passaient une liste d'adresses sans nom à l'outil de mesure, qui
+naviguait vers une mauvaise adresse ; seules les mesures écran par écran étaient fiables (outil corrigé le 2026-12-09).
+**Campagne complète du 2026-12-08 soir (menu de 272 px, relief des menus, gras)** : les 129 adresses du poste, titulaire, clair et sombre, 1 536 × 890 et 1 366 × 768 (516 mesures) : 0 px de défilement partout après corrections. Premier passage à 1 366 × 768 : Traçabilité 161 px (colonnes empilées : colonne du parcours ramenée à 420 px au minimum), Nomenclature nationale 48 px (tuile « Version » sur deux colonnes, note d'import raccourcie), Langue et pharmacie 7 px (phrase d'explication réunie avec la note), Règles de la caisse 3 px (libellé raccourci). Écrans mesurés après un passage par Reprise de données : le bandeau « Connexion super admin » restait affiché et faussait la mesure ; remesurés après relance du poste. Journal fiscal et Tableau de bord financier ne défilent plus. Captures `C:\MesAtlassian\essai-v28-captures\2026-12-08-menus-une-ligne\`.
 **`/admin/postes` mesuré le 2026-11-24** (titulaire, clair et sombre, 1 536 × 890 et 1 366 × 768) : 0 px de défilement vertical et horizontal ; liste paginée et filtrée (statut, nom ou ordinateur), seul le tableau défile ; autorisation, code, renommage, révocation et passage en « exigé » dans une fenêtre `.voile`. Code d'autorisation affiché en 32 px (`.code-enrolement`, voulu pour être recopié sans erreur). Écran de connexion : bandeau `.info-bandeau` (transition) ou `.bandeau-attention` (exigé, révoqué), carte « Autoriser ce poste » ; 0 px.
 **`/admin/seuils?rubrique=produits` corrigé le 2026-11-18** (l'écran défilait de 75 px à 1 366 × 768, défaut déjà présent avant
 le filtre avec propositions : le tableau restait à son minimum de 240 px sous le choix du produit) : deux colonnes dans le panneau
@@ -411,7 +442,7 @@ domaine). **Étape suivante** sous une liste vide : un seul bouton principal « 
 de tableau. **Produit ou lot cliquable** : rendu des noms de contact (souligné en pointillé). **Aide** : rond « ? » de 30 px à
 côté du titre, panneau de 380 px à droite (titre vert 17 px, liste courte, raccourcis en gris, « Guide complet » et « Fermer »).
 
-**Le menu est collé au bord gauche de la fenêtre** (demandé le 2026-11-13) : colonne de 240 px sur toute la hauteur, de l'en-tête
+**Le menu est collé au bord gauche de la fenêtre** (demandé le 2026-11-13) : colonne de 272 px sur toute la hauteur (240 px jusqu'au 2026-12-08), de l'en-tête
 à la barre d'état, fond `--menu-fond` et filet `--menu-filet` à droite, élément actif `--menu-actif` ; la page n'est plus centrée ni limitée à 1 280 px, le contenu
 prend toute la largeur restante (32 px d'écart avec la colonne). Tout vient de `.page.admin` et `.page.avec-menu` dans `app.css` :
 aucun écran n'a de style propre pour cela. Les écrans sans menu vertical restent centrés (1 280 px au plus).
@@ -443,12 +474,41 @@ une action qui n'est pas un écran, comme ouvrir le tiroir, demande une confirma
   alertes), absent à zéro. `.compteur.neutre` (gris) : simple nombre de lignes (patients, grossistes…), affiché même à zéro.
 - **Rubriques repliables (décision du titulaire du 2026-11-27)** : toute rubrique qui a des sous-rubriques (nom du domaine, écran
   affiché déplié, groupe comme « À recevoir », thème ou écran de l'Administration) est un bouton (composant `GroupeMenu`,
-  `.groupe-menu-titre`) qui replie ou déplie ses sous-rubriques. Chevron `.chevron-menu` « › » replié, « ⌄ » déplié ; `aria-expanded`,
+  `.groupe-menu-titre`) qui replie ou déplie ses sous-rubriques. Chevron `.chevron-menu` « › » replié, « ⌄ » déplié, **à droite de la
+  ligne** depuis le 2026-12-08 (après le libellé et son compteur, petit et gris ; le picto est en tête de ligne) ; `aria-expanded`,
   `aria-controls`, Entrée et Espace, focus visible. Par défaut déplié (thèmes de l'Administration : seul celui de l'écran affiché). Le
   choix de l'employé est gardé tant que le poste est ouvert (`EtatMenus`) ; un groupe replié qui contient l'élément affiché se rouvre à
   l'arrivée sur un autre de ses éléments. Titre en petites capitales grises, en vert quand il contient l'élément affiché ; mêmes
-  hauteurs que les anciens titres de groupe ; rubriques du groupe en retrait (`class="sous-rubrique"`). Un écran replié qui a des
-  rubriques reste un lien (chevron « › »). Plus aucun titre de groupe statique (`.nav-groupe-titre`), vérifié par `ChevronsMenusTests`.
+  hauteurs que les anciens titres de groupe ; rubriques du groupe en retrait (`class="sous-rubrique"`). Depuis le 2026-12-08, les
+  écrans des domaines n'ont plus de rubriques dans le menu (onglets, ci-dessous) : leurs liens n'ont plus de chevron. Plus aucun titre de groupe statique (`.nav-groupe-titre`), vérifié par `ChevronsMenusTests`.
+- **Rubriques des écrans en onglets (décision du titulaire du 2026-12-08, « ok pour tous les écrans »)** : sur Gestion du stock,
+  Inventaire, Registre, Alertes, Trésorerie, Financements, Dettes, Rapports, Tableau de bord financier, Contrôle interne et Achats,
+  les rubriques ne se déplient plus sous l'écran dans le menu de gauche : elles sont des **onglets sous le titre** (`NavDomaine
+  Onglets="true"` les envoie dans `OngletsDomaine`, placé juste après le `.titre-page`). Le menu de gauche ne garde que les écrans du
+  domaine, sur un niveau, sans chevron, et les résumés (`Resume`). Chaque onglet garde son adresse (`?rubrique=…`). Libellé court dans
+  l'onglet (`OngletsDomaine.Court` : « Entrées », « Remises auto », « Balance »…), nom complet en infobulle. Achats : un écran du Stock
+  (menu de gauche du Stock, plus d'entrée dans le menu principal, même jour). Domaine d'un seul écran : pas de menu de gauche. Écran à deux niveaux (Alertes, Dettes, Rapports, Contrôle interne, Achats) : les
+  groupes sont les onglets (`GroupeMenu EnOnglet`, l'onglet mène à la première rubrique du groupe), les rubriques du groupe affiché
+  sont dessous. **Hiérarchie visible** (demande du titulaire du même jour : « le menu prime sur les pastilles ») : 1er niveau en
+  languettes majuscules grasses posées sur une barre d'accent de 3 px, l'onglet affiché plein (`--accent`, texte `--sur-accent`)
+  avec le filet bronze du menu principal (`inset 0 -3px 0 var(--ambre)`) ;
+  2e niveau en bandeau `.puces-ecran` clair (`--accent-clair`) accroché sous la barre, liens en casse normale sans bulle ni bordure,
+  le lien affiché sur fond `--surface` souligné d'ambre. Rien n'y ressemble aux puces de filtre de la page (7 jours, En stock…).
+  **Plus de titre au-dessus des onglets** (même jour, le titre répétait la ligne du menu de gauche et l'onglet affiché) : les onglets
+  sont l'en-tête de l'écran ; le `h1` reste pour les lecteurs d'écran (taille nulle). Le texte qui explique la partie affichée
+  (`.sous-titre.texte-onglet`), le « ? », les options et les boutons de l'écran sont **à l'intérieur de l'onglet** : sous la barre
+  (et sous le 2e niveau), texte à gauche, « ? » et boutons à droite. Règle commune en CSS (grille sur le parent d'un `.titre-page`
+  suivi des onglets, et sur `.admin-contenu` à onglets) ; les Réglages ont le même dessin d'onglets. **Toujours une seule ligne** :
+  barre et 2e niveau sans retour à la ligne, onglets resserrés selon la largeur de la fenêtre (moins de 1 480 px, puis 1 300 px — écran de 1 280 : 12,5 px, marges 5 à 11 px —, puis 1 230 px ; pas de requête de conteneur, interdite par
+  `CaisseOrdonnanceRepliableTests`), en
+  dernier recours abrégés (« … »). **Infobulle sur chaque onglet et chaque lien du 2e niveau** (même jour) : nom complet, suivi de
+  ce que contient la partie quand l'écran la décrit (`OngletsDomaine.Bulle(libellé, sous-titre)`).
+  **Listes d'un écran** (même jour) : des puces qui changent tout l'écran sont des onglets (`.onglets-ecran.onglets-domaine.onglets-vue`,
+  boutons `role="tab"`) : Chifa (six listes, libellés courts, nom complet en infobulle) et Bordereaux Chifa. Restent des puces : les
+  filtres d'une liste (Factures › Suivi, périodes) et les choix d'un formulaire ou d'une fiche (type de mouvement, prêteur, opération).
+- **Caisse (même décision)** : la colonne de la caisse reste verticale ; elle commence par **CAISSE** (majuscules grasses,
+  `a.entree-caisse`, « Ouvrir la caisse » tant qu'elle est fermée), l'écran ouvert à l'arrivée ; « Patients en attente » n'y est plus
+  (il est dans le menu principal).
 - `.nav-resume` sous le menu : un seul chiffre utile partout dans l'écran (ex. solde du coffre), facultatif.
 - Le titre reprend l'écran et la rubrique (« Trésorerie · Mouvements ») ; le sous-titre dit à quoi sert la rubrique.
 - **Administration : menu à deux niveaux.** Sous l'écran affiché, ses sous-rubriques (`admin/…?rubrique=…`, déclarées dans
@@ -531,6 +591,13 @@ client sur fond « encre » #102A33 (texte #CCEEEA). Fonds neutres du thème cla
 0 px de défilement).
 
 ## Contrôles
+
+**Champs côte à côte alignés (2026-12-08, demande du titulaire)** : les cases de saisie d'une même ligne sont toujours au même niveau,
+même quand un libellé passe sur deux ou trois lignes. Règle commune dans `app.css` : `.champ` aligne sa case en bas (un libellé long
+remonte) ; dans une grille `.tuiles` dont un champ porte une note sous la case (`.tuile-note`), chaque champ est une sous-grille
+libellé / case / note, la case reste alignée même si une note passe sur deux lignes ou manque. Aucun réglage écran par écran. Contrôle
+sur les 129 adresses du poste aux deux tailles : `demo-tracodex/outils/alignement-champs.mjs` (0 défaut le 2026-12-08 ; avant : Caisse et
+contrôle › Règles, Ordonnances Qarib › Réglage, Saisons et commandes › Règles, Réglages fiscaux, Tracodex Qarib › Fiche publique).
 
 | Contrôle | Classe | Hauteur |
 | --- | --- | --- |
@@ -1104,3 +1171,14 @@ Contrôle du 2026-12-08 : 39 écrans de l'éditeur (dont fiches et formulaires o
   « appelez le responsable » s'affiche et la fenêtre reste ; fermée seule au retour de l'API, vente intacte. Défaut vu sur capture et
   corrigé : point rouge restant du cercle à zéro (arc masqué en `.depasse`, vérifié). Captures :
   `C:\MesAtlassian\demo-tracodex\outils\captures\ux-caisse-2026-12-03\`.
+
+## Écrans simples pour un utilisateur non informaticien (2026-12-08, simplification S1 à S5, maquettes validées)
+
+Maquettes : `C:\MesAtlassian\essai-v28-captures\2026-12-08-maquettes-simplification\`. Règles pour tout écran nouveau ou revu :
+
+- **Réglages à deux niveaux (S1)** : `/admin` est l'accueil des réglages, une carte par thème (picto, titre, une phrase qui dit à quoi il sert, nombre d'écrans) et une recherche (« fond de caisse », « imprimante »… mène à l'écran ou à l'onglet ; mots cherchés sans accents, tous exigés : `Services/RechercheReglages.cs`). Le menu de gauche ne montre que « ← Tous les réglages », le nom du thème courant et ses écrans. Les rubriques d'un écran ne sont plus dans le menu : ce sont des **onglets** sous le titre (`OngletsAdmin`, `.onglets-ecran`, même adresse `?rubrique=`). Toute nouvelle rubrique d'un écran de réglages s'ajoute à `NavAdmin.SousRubriques` (onglet et recherche). Chaque thème a une description (20 caractères au moins) et chaque écran des mots-clés.
+- **Mots de tous les jours (S2)** : la barre d'état dit ce qu'il faut faire (« Sauvegarde : branchez le disque », « Caisse du 05/12 à fermer ») ; le bandeau de synchronisation rassure d'abord (« Votre travail est bien enregistré dans la pharmacie »). États du stock : « Stock bas », « Se vend peu », « Trop en stock ». Les lettres de raccourci du menu du haut n'apparaissent qu'au survol.
+- **Tableaux de 6 colonnes au plus (S3)** : une action principale par ligne, les informations secondaires en seconde ligne `.detail` ou en infobulle. Un tableau d'analyse qui a besoin de plus de colonnes montre les 6 premières et un bouton « Voir les N colonnes » (`ColonnesTableau`, classe `.colonnes-essentielles`).
+- **Réglages en phrases (S4)** : une ligne par réglage (`.ligne-regle`) : à gauche ce que fait le réglage en une phrase et une aide courte, à droite la valeur (champ avec unité, interrupteur `.interrupteur` pour oui/non, puces `.choix-regle` pour un choix court). Les réglages sont rangés en cartes par question (« Ouverture et fermeture », « Prévenir le titulaire quand… ») ; les réglages rares vont dans « Réglages avancés (N) : … » (`<details class="reglages-avances">`), fermé par défaut. Couleur posée sur l'accent : jeton `--sur-accent`, jamais de couleur écrite en dur. **Suite (2026-12-09)** : Saisons › Bornes et avance (« Quantité proposée pour la saison », « Quand commencer à commander », 4 réglages avancés), Seuils › Péremption (« Prévenir avant la péremption ») et Qarib › Horaires (jours fériés en une phrase, choix en puces `[aria-checked]`, aides à la saisie à droite ; la semaine reste en tableau). Une liste (Seuils › grossistes) reste un tableau : titre en phrase, colonnes aux mots de tous les jours, réglage général rappelé.
+- **Onglets trop nombreux pour une ligne (Réglages)** : regroupés sur deux niveaux (`NavAdmin.GroupesOnglets`) : le groupe en onglet, ses parties dans le bandeau dessous, adresses inchangées. Synchronisation (9 parties) : Envoi, Contrôles du central, Venant du central (2026-12-09). Contrôle : `onglets-lignes.mjs` signale aussi les onglets abrégés (« ABREGES ») ; aucun à 1 536 et 1 366 px.
+- **Droits en quatre niveaux (S5)** : Utilisateurs et droits › Droits par rôle s'ouvre sur une vue simple : un rôle à gauche (cartes), et pour chaque partie du logiciel un choix Rien / Regarder / Travailler / Tout (`.ligne-niveau`, boutons `aria-pressed`). Un niveau qui donne les mêmes cases qu'un autre n'est pas proposé (grisé, avec la raison en infobulle). Des cases choisies une à une montrent « Sur mesure ». « Détail des droits (expert) » ouvre la matrice case par case ; « ← Vue simple par niveaux » y revient. Correspondance des niveaux : `docs/regles-metier.md`.

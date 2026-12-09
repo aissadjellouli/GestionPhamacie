@@ -6,25 +6,30 @@
 
 @* Écran fixe : menu vertical à gauche ; le tableau des produits défile dans son cadre. Rubrique dans l'adresse (stock?rubrique=…) *@
 <div class="page avec-menu">
-    <NavDomaine Libelle="Rubriques du stock">
+    <NavDomaine Libelle="Rubriques du stock" Onglets="true">
+        <ChildContent>
         @* « Nouveau produit » et « Modifier un produit » sont des actions, pas des listes (revue d'ergonomie du 2026-11-27, n° 8) : boutons du
-           titre de la rubrique Produits ; dans le menu seulement quand elles sont affichées (bandeau ambre) *@
+           titre de la rubrique Produits ; en onglet seulement quand elles sont affichées *@
         @foreach (var r in Rubriques.Where(r => r.Permis && (!r.Action || r.Id == rubrique)))
         {
-            <a href="@($"stock?rubrique={r.Id}")" class="@(r.Id == rubrique ? "active" : null)" aria-current="@(r.Id == rubrique ? "page" : null)">@r.Libelle</a>
+            <a href="@($"stock?rubrique={r.Id}")" class="@(r.Id == rubrique ? "active" : null)" aria-current="@(r.Id == rubrique ? "page" : null)" title="@OngletsDomaine.Bulle(r.Libelle, r.SousTitre)">@OngletsDomaine.Court(r.Libelle)</a>
         }
+        </ChildContent>
+        <Resume>
         @* Valeur au prix d'achat : envoyée seulement avec le droit « rapports.marges » (titulaire : toujours) *@
         @if (etat?.Indicateurs.ValeurAchat is { } valeurStock)
         {
-            <div class="nav-resume"><span class="detail">Valeur du stock</span><strong>@Libelles.Dinars(valeurStock)</strong></div>
+            @* Résumé cliquable sur une ligne (demande du titulaire du 2026-12-08 : aucun texte non cliquable dans le menu) : mène à la vue d'ensemble *@
+            <a class="nav-resume" href="stock?rubrique=ensemble" title="Valeur du stock au prix d’achat : voir la vue d’ensemble"><span>Valeur du stock</span><strong>@Libelles.Dinars(valeurStock)</strong></a>
         }
+        </Resume>
     </NavDomaine>
 
     <div class="contenu-rubrique">
     <div class="titre-page titre-actions-cote">
         <div>
             <h1>Gestion du stock · @RubriqueCourante.Libelle<AideEcran Cle="stock" /></h1>
-            <p class="sous-titre">@RubriqueCourante.SousTitre</p>
+            <p class="sous-titre texte-onglet">@RubriqueCourante.SousTitre</p>
         </div>
         @if (rubrique == "produits" && Session.A("catalogue.creer"))
         {
@@ -34,6 +39,7 @@
             </div>
         }
     </div>
+    <OngletsDomaine />
 
     @if (rubrique == "nouveau")
     {
@@ -119,12 +125,10 @@
                 <thead>
                     <tr>
                         <th scope="col" class="principal">Produit</th>
-                        <th scope="col" class="nombre">Stock</th>
-                        <th scope="col">Couverture</th>
-                        <th scope="col">1re péremption</th>
-                        <th scope="col">Grossistes</th>
-                        <th scope="col">Emplacement</th>
-                        <th scope="col">Statut</th>
+                        <th scope="col" class="nombre">En stock</th>
+                        <th scope="col" title="Nombre de jours de ventes que couvre le stock actuel">Assez pour</th>
+                        <th scope="col" title="Date de péremption du lot qui périme en premier">Périme le</th>
+                        <th scope="col">État</th>
                         @if (Session.A("stock.ajuster")) { <th scope="col"><span class="visuellement-cache">Action</span></th> }
                     </tr>
                 </thead>
@@ -133,14 +137,17 @@
                     @foreach (var l in lignes)
                     {
                         <tr>
-                            <td class="principal" title="@($"{l.NomCommercial} · {Detail(l)}")">
-                                <span class="nom">@l.NomCommercial</span><span class="detail">@Detail(l)</span>
+                            @* Simplification S3 (2026-12-08) : six colonnes au plus. Emplacement dans la ligne du produit, grossistes en infobulle *@
+                            @{ var grossistes = l.Grossistes.Count > 0 ? string.Join(", ", l.Grossistes) : "aucun"; }
+                            <td class="principal" title="@($"{l.NomCommercial} · {Detail(l)} · grossistes : {grossistes}")">
+                                <span class="nom">@l.NomCommercial</span><span class="detail">@Detail(l) · @Rangement(l)</span>
                             </td>
                             <td class="nombre">@l.Stock</td>
                             <td>@Couverture(l)</td>
                             <td>@(l.PremierePeremption is { } d ? Libelles.MoisAnnee(d) : "—")</td>
-                            @{ var grossistes = l.Grossistes.Count > 0 ? string.Join(", ", l.Grossistes) : "—"; }
-                            <td><span class="coupe coupe-s" title="@grossistes">@grossistes</span></td>
+                            <td><span class="pastille @ClasseStatut(l)">@LibelleStatut(l)</span></td>
+                            @if (Session.A("stock.ajuster"))
+                            {
                             <td>
                                 @if (enRangement == l.ProduitId)
                                 {
@@ -161,20 +168,15 @@
                                 }
                                 else
                                 {
-                                    @if (l.Emplacement is not null) { <span class="code-emplacement">@l.Emplacement</span> } else { <span class="detail">non rangé</span> }
-                                    @if (l.Reserve is not null) { <span class="detail">rés. @l.Reserve</span> }
+                                    <button type="button" class="lien" aria-label="@($"Ranger {l.NomCommercial}")" @onclick="() => OuvrirRangement(l)">Ranger</button>
                                 }
                             </td>
-                            <td><span class="pastille @ClasseStatut(l)">@LibelleStatut(l)</span></td>
-                            @if (Session.A("stock.ajuster"))
-                            {
-                                <td>@if (enRangement != l.ProduitId) { <button type="button" class="lien" aria-label="@($"Ranger {l.NomCommercial}")" @onclick="() => OuvrirRangement(l)">Ranger</button> }</td>
                             }
                         </tr>
                     }
                     @if (lignes.Count == 0)
                     {
-                        <tr><td colspan="@(Session.A("stock.ajuster") ? 8 : 7)" class="vide">@(FiltreActif ? "Aucun produit pour ces filtres." : "Aucun produit en stock.")
+                        <tr><td colspan="@(Session.A("stock.ajuster") ? 6 : 5)" class="vide">@(FiltreActif ? "Aucun produit pour ces filtres." : "Aucun produit en stock.")
                             @if (!FiltreActif) { <ActionSuivante Libelle="Réceptionner une livraison" Lien="achats?onglet=receptions&vue=saisie" Droits='["achats.receptionner"]' /> }</td></tr>
                     }
                 </tbody>
@@ -291,7 +293,7 @@
     }
 
     private static readonly (string, string)[] Filtres =
-        [(FiltreParDefaut, "En stock"), ("tous", "Tous"), ("commander", "À commander"), ("peremption", "Péremption proche"), ("psychotropes", "Psychotropes"), ("parapharmacie", "Parapharmacie")];
+        [(FiltreParDefaut, "En stock"), ("tous", "Tous"), ("commander", "À commander"), ("peremption", "Bientôt périmés"), ("psychotropes", "Psychotropes"), ("parapharmacie", "Parapharmacie")];
 
     /// <summary>Recherche à appliquer à l'ouverture (produit choisi dans la recherche globale).</summary>
     [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
@@ -339,6 +341,11 @@
     private static string ClasseStatut(LigneStockDto l) => SansStock(l) ? "neutre" : Libelles.ClasseStatutStock(l.Statut);
     private static bool SansStock(LigneStockDto l) => l.Stock <= 0 && l.Statut is not ("rupture" or "critique");
 
+    // Mots de tous les jours (simplification S3, 2026-12-08) : « Assez pour 80 jours » plutôt que « Couverture 80 j »
     private static string Couverture(LigneStockDto l) =>
-        l.CouvertureJours is { } j ? $"{j} j" : l.Stock > 0 ? "aucune vente" : "—";
+        l.CouvertureJours is { } j ? (j == 1 ? "1 jour" : $"{j} jours") : l.Stock > 0 ? "aucune vente" : "—";
+
+    /// <summary>Emplacement dans la ligne du produit : « rayon D-01-1 · réserve R-01 », ou « non rangé ».</summary>
+    private static string Rangement(LigneStockDto l) =>
+        (l.Emplacement is null ? "non rangé" : $"rayon {l.Emplacement}") + (l.Reserve is null ? "" : $" · réserve {l.Reserve}");
 }

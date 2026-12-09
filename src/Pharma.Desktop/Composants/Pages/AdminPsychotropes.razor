@@ -10,6 +10,8 @@
     <NavAdmin Actif="admin/psychotropes" Rubrique="@Rubrique" />
 
     <div class="admin-contenu">
+        @* Onglets de l'écran (simplification S1, 2026-12-08) : placés sous le titre par la feuille de style (order) *@
+        <OngletsAdmin Lien="admin/psychotropes" Rubrique="@Rubrique" />
         @if (!Session.A("role.titulaire"))
         {
             <div class="erreur" role="alert">Écran réservé au pharmacien titulaire.</div>
@@ -19,7 +21,7 @@
             <div class="titre-page titre-actions-cote">
                 <div>
                     <h1>Psychotropes · Alertes du registre</h1>
-                    <p class="sous-titre">À la délivrance d’un psychotrope ou stupéfiant : avertissement ; « Forcer » demande un motif, garde l’employé et, si la règle l’exige, le valideur (code comptoir).</p>
+                    <p class="sous-titre texte-onglet">À la délivrance d’un psychotrope ou stupéfiant : avertissement ; « Forcer » demande un motif, garde l’employé et, si la règle l’exige, le valideur (code comptoir).</p>
                 </div>
                 @if (regles.Count > 0) { <div class="actions"><button type="button" class="btn btn-principal" disabled="@(enCours || Fixe)" @onclick="EnregistrerReglesAsync">Enregistrer</button></div> }
             </div>

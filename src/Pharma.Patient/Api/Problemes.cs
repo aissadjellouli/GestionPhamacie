@@ -44,6 +44,7 @@ public static class Problemes
         ["compte_suspendu"] = ("Compte suspendu", "الحساب معلق", "Account suspended"),
         ["compte_clos"] = ("Compte fermé", "الحساب مغلق", "Account closed"),
         ["reservations_suspendues"] = ("Réservations suspendues", "الحجوزات معلقة", "Reservations suspended"),
+        ["envois_suspendus"] = ("Envoi d'ordonnance indisponible", "إرسال الوصفات غير متاح", "Prescription sending unavailable"),
         ["enveloppe_trop_grosse"] = ("Photo trop volumineuse", "الصورة كبيرة جدا", "Photo too large"),
         ["officine_inconnue"] = ("Pharmacie indisponible", "الصيدلية غير متاحة", "Pharmacy unavailable"),
         ["limite_ordonnances"] = ("Trop d'ordonnances en cours", "عدد كبير من الوصفات الجارية", "Too many prescriptions in progress"),

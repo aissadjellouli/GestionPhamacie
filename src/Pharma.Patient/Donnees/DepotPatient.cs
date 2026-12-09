@@ -35,6 +35,24 @@ public sealed class DepotPatient(NpgsqlDataSource source)
         return await c.ExecuteScalarAsync(ct) is 1;
     }
 
+    // ----- Interrupteur de l'éditeur (script 006, « go fermeture qarib » du 2026-12-08) ---------------------------------------
+
+    /// <summary>Envois des patients ouverts (interrupteur reçu du central) ; vrai tant qu'aucun état n'a été reçu.</summary>
+    public async Task<bool> EnvoisOuvertsAsync(CancellationToken ct, Tx? tx = null)
+    {
+        await using var c = Cmd("SELECT envois_ouverts FROM reglage_interrupteur WHERE id = 1", tx);
+        return await c.ExecuteScalarAsync(ct) is not bool ouverts || ouverts;
+    }
+
+    /// <summary>Enregistre l'état de l'interrupteur reçu du central (une seule ligne).</summary>
+    public async Task SauverInterrupteurAsync(Tx tx, bool ouverts, DateTimeOffset maintenant, CancellationToken ct)
+    {
+        await using var c = Cmd("INSERT INTO reglage_interrupteur (id, envois_ouverts, recu_le) VALUES (1, @o, @m) "
+            + "ON CONFLICT (id) DO UPDATE SET envois_ouverts = EXCLUDED.envois_ouverts, recu_le = EXCLUDED.recu_le", tx);
+        c.Parameters.AddRange(new[] { new NpgsqlParameter("o", ouverts), T("m", maintenant) });
+        await c.ExecuteNonQueryAsync(ct);
+    }
+
     // ----- Blocages -----------------------------------------------------------------------------------------------------------
 
     /// <summary>Fin du blocage actif le plus long d'un numéro ; null si aucun.</summary>

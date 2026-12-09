@@ -1599,6 +1599,48 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
         StatutAsync("SELECT statut FROM cloud_ecran_matinter_annuler($1, $2, $3, $4)",
             [Texte(empreinteJeton), Bigint(intervention), Texte(Borne(motif, 600)), Texte(empreinteCode)], ct);
 
+    // ---- Service matériel, lot 5 (script central 108) : demandes de devis et pannes signalées depuis le poste des officines (éditeur) ----
+
+    /// <summary>Nombre de demandes de devis à traiter et de pannes signalées par les officines encore à affecter.</summary>
+    public async Task<(long Demandes, long Pannes)> MatDemandeAlerteAsync(string empreinteJeton, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT demandes_nouvelles, pannes_a_affecter FROM cloud_ecran_matdemande_alerte($1)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? (r.GetInt64(0), r.GetInt64(1)) : (0, 0);
+    }
+
+    /// <summary>Demandes de devis des officines filtrées (n° ou officine, statut) et paginées.</summary>
+    public Task<TableEcran> MatDemandesAsync(string empreinteJeton, string? texte, string? statut, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matdemande_liste($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Texte(Borne(texte, 60)), Texte(Borne(statut, 30)), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Lignes d'une demande (formules et matériel choisis, prix indicatif, encore proposés ou non) ; lecture journalisée.</summary>
+    public Task<TableEcran> MatDemandeLignesAsync(string empreinteJeton, long demande, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matdemande_lignes($1, $2)", [Texte(empreinteJeton), Bigint(demande)], ct);
+
+    /// <summary>Pannes signalées depuis le poste des officines (statut, ou « en_cours ») et paginées.</summary>
+    public Task<TableEcran> MatDemandePannesAsync(string empreinteJeton, string? statut, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_matdemande_pannes($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Texte(Borne(statut, 30)), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Devis brouillon créé depuis une demande (formules dépliées) (code de confirmation) ; statut et n° interne du devis.</summary>
+    public async Task<(string Statut, long? Commande)> MatDemandeDevisAsync(string empreinteJeton, long demande, string? mode, DateOnly? valideJusquAu,
+        string? empreinteCode, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, commande FROM cloud_ecran_matdemande_devis($1, $2, $3, $4, $5)");
+        cmd.Parameters.AddRange(new[] { Texte(empreinteJeton), Bigint(demande), Texte(Borne(mode, 30)),
+            new NpgsqlParameter { Value = (object?)valideJusquAu ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Date }, Texte(empreinteCode) });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetInt64(1));
+    }
+
+    /// <summary>Demande classée sans suite, motif communiqué à l'officine (code de confirmation).</summary>
+    public Task<string> MatDemandeClasserAsync(string empreinteJeton, long demande, string? motif, string? empreinteCode, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_matdemande_classer($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Bigint(demande), Texte(Borne(motif, 600)), Texte(empreinteCode)], ct);
+
     /// <summary>Interventions du technicien connecté : en cours (par défaut) ou finies (« terminee »).</summary>
     public Task<TableEcran> TechInterAsync(string empreinteJeton, string? statut, int page, int taille, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_techinter_liste($1, $2, $3, $4)",

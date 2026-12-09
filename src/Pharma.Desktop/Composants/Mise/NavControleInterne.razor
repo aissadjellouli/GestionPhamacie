@@ -1,23 +1,26 @@
 @* Menu vertical commun aux écrans du contrôle interne (anomalies, produits sensibles, pertes et vigilance) :
    chaque entrée est une adresse, « ← Retour » y revient. Les réglages (seuils, horaires) sont dans l'Administration. *@
-<NavDomaine Libelle="Rubriques du contrôle interne">
-    @* Groupes repliables (GroupeMenu, 2026-11-27) : chevron « › » replié, « ⌄ » déplié *@
-    <GroupeMenu Cle="controle-interne:anomalies" Titre="Anomalies" ContientActif="@(Actif is "surveillance" or "surveillance?onglet=traitees")">
+@* Deux niveaux en onglets (décision du titulaire du 2026-12-08, maquette B) : les groupes en onglets sous le titre, leurs rubriques en
+   puces ; « Réglages » mène aux réglages du contrôle interne (Administration) *@
+<NavDomaine Libelle="Rubriques du contrôle interne" Onglets="true">
+    <GroupeMenu Cle="controle-interne:anomalies" Titre="Anomalies" ContientActif="@(Actif is "surveillance" or "surveillance?onglet=traitees")"
+                EnOnglet="true" Lien="surveillance" Complement="@CompteurAnomalies">
         @Lien("surveillance", "À examiner", AExaminer)
         @Lien("surveillance?onglet=traitees", "Traitées")
     </GroupeMenu>
     <GroupeMenu Cle="controle-interne:pertes" Titre="Pertes et vigilance"
-                ContientActif="@(Actif is "surveillance/risques" or "surveillance/risques?rubrique=jours" or "surveillance/tiroir" or "surveillance?onglet=sensibles")">
+                ContientActif="@(Actif is "surveillance/risques" or "surveillance/risques?rubrique=jours" or "surveillance/tiroir" or "surveillance?onglet=sensibles")"
+                EnOnglet="true" Lien="surveillance/risques">
         @Lien("surveillance/risques", "Par employé")
         @Lien("surveillance/risques?rubrique=jours", "Jour par jour")
         @* Tiroir et produits sensibles rangés dans « Pertes et vigilance » (2026-11-18) : à 1366 × 768, les groupes « Caisse » et
            « Stock » d'une entrée chacun faisaient défiler le menu de 37 px *@
-        @Lien("surveillance/tiroir", "Sorties et entrées du tiroir")
+        @Lien("surveillance/tiroir", OngletsDomaine.Court("Sorties et entrées du tiroir"))
         @Lien("surveillance?onglet=sensibles", "Produits sensibles")
     </GroupeMenu>
-    <GroupeMenu Cle="controle-interne:reglages" Titre="Réglages">
-        <a href="admin/controle-interne" class="sous-rubrique">Seuils et horaires</a>
-        <a href="admin/controle-interne?rubrique=integrite" class="sous-rubrique">Intégrité des journaux</a>
+    <GroupeMenu Cle="controle-interne:reglages" Titre="Réglages" EnOnglet="true" Lien="admin/controle-interne">
+        <a href="admin/controle-interne" class="sous-rubrique" title="Seuils et horaires du contrôle interne">Seuils et horaires</a>
+        <a href="admin/controle-interne?rubrique=integrite" class="sous-rubrique" title="Intégrité des journaux">Intégrité des journaux</a>
     </GroupeMenu>
 </NavDomaine>
 
@@ -27,10 +30,16 @@
     /// <summary>Anomalies à examiner : nombre affiché en rouge à côté de la rubrique.</summary>
     [Parameter] public int? AExaminer { get; set; }
 
+    /// <summary>Nombre à examiner sur l'onglet « Anomalies » (comme sur la puce « À examiner »).</summary>
+    private RenderFragment? CompteurAnomalies => AExaminer is > 0 ? __builder =>
+    {
+        <span class="compteur" aria-label="@($"{AExaminer} à examiner")">@AExaminer</span>
+    } : null;
+
     private RenderFragment Lien(string adresse, string libelle, int? nombre = null) => __builder =>
     {
         var actif = adresse == Actif;
-        <a href="@adresse" class="sous-rubrique @(actif ? "active" : null)" aria-current="@(actif ? "page" : null)">
+        <a href="@adresse" class="sous-rubrique @(actif ? "active" : null)" aria-current="@(actif ? "page" : null)" title="@libelle">
             @libelle@if (nombre > 0) { <span class="compteur" aria-label="@($"{nombre} à examiner")">@nombre</span> }
         </a>
     };

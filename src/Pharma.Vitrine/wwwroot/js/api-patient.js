@@ -67,6 +67,8 @@ async function televerser(id, enveloppes, progression) {
 const reel = {
   /** 401 (non_connecte) quand il n'y a pas de session : rendu null. */
   moi: () => appel('GET', '/moi', undefined, { tolere401: true }),
+  /** Interrupteur de l'éditeur (central) : faux = nouveaux comptes et nouveaux envois suspendus, le suivi reste ouvert (2026-12-08). */
+  async envoisOuverts() { return (await appel('GET', '/avertissement'))?.envois !== false; },
   async creerCompte(d) {
     const r = await appel('POST', '/comptes', { telephone: d.telephone, prenom: d.prenom, langue: d.langue, versionConditions: d.versionConditions });
     const a = { code: r.activation.code, expireLe: r.activation.expireLe };

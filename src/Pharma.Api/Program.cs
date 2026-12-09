@@ -198,6 +198,8 @@ builder.Services.AddSingleton<Pharma.Application.Reseau.IClientReseauPoste>(sp =
 builder.Services.AddSingleton<Pharma.Application.Synchronisation.IClientReferentiels>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 // Pharmacies de garde (lot RSG) : même client, même certificat
 builder.Services.AddSingleton<Pharma.Application.Gardes.IClientGardes>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+// Service matériel, lot 5 (script central 108) : écran « Matériel et service » relu au central, même client, même certificat
+builder.Services.AddSingleton<Pharma.Application.Materiel.IClientMaterielPoste>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 // Tracodex Qarib (lot V1, script 207) : état de publication et charte relus au central, même client, même certificat
 builder.Services.AddSingleton<Pharma.Application.Vitrine.IClientVitrine>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 // Tracodex Qarib « ordonnance et réservation » (lot C5) : routes du poste du serveur central, même client, même certificat ; remplace le client « absent » de l'infrastructure

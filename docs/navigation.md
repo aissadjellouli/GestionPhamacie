@@ -2,17 +2,18 @@
 
 ## Menu en deux niveaux, accueil, recherche et raccourcis (validé le 2026-11-13)
 
-- **En haut, les domaines seulement** : Caisse, Stock, Achats, Finances, Patients, Pilotage (et ⚙ Administration). Un clic ouvre le premier
-  écran permis du domaine. Plus de menus déroulants. Le compteur des alertes urgentes est sur « Stock ».
-- **À gauche, les écrans du domaine** ; l'écran affiché est déplié avec ses rubriques (composant `NavDomaine`). Domaine d'un seul
-  écran (Caisse, Achats) : ses rubriques directement. Les groupes « Autres écrans du stock » ont disparu (le test
-  `NavigationTests` refuse un menu vertical fait à la main et ces groupes).
+- **En haut, les domaines seulement** : Caisse, Stock, Finances, Patients, Pilotage (et ⚙ Administration). Un clic ouvre le premier
+  écran permis du domaine. Plus de menus déroulants. Le compteur des alertes urgentes est sur « Stock ». **Achats rangés dans le
+  Stock** (demande du titulaire du 2026-12-08) : plus d'entrée « Achats » en haut ni de raccourci Ctrl + Maj + H ; l'adresse
+  `achats` est inchangée.
+- **À gauche, les écrans du domaine** sur un seul niveau (composant `NavDomaine`) ; depuis le 2026-12-08, les rubriques de l'écran
+  affiché sont des **onglets sous le titre** (`OngletsDomaine`, voir la charte). Caisse : sa colonne propre (CAISSE en tête). Les
+  groupes « Autres écrans du stock » ont disparu (le test `NavigationTests` refuse un menu vertical fait à la main et ces groupes).
 
   | Domaine | Écrans |
   |---|---|
   | Caisse (Ctrl + Maj + V) | Caisse (vente, annulation, crédit, tiroir, état, relève, clôture) |
-  | Stock (Ctrl + Maj + S) | Alertes, Stock, Inventaire, Registre des psychotropes, Étiquettes internes (`stock/etiquettes`), Traçabilité et rappel de lot |
-  | Achats (Ctrl + Maj + H) | Achats (commandes, réceptions et réimpression des étiquettes d'une livraison, retours, règlements, traites à payer, grossistes) |
+  | Stock (Ctrl + Maj + S) | Alertes, Gestion du stock, Achats (commandes, réceptions et réimpression des étiquettes d'une livraison, retours, règlements, traites à payer, grossistes), Inventaire, Registre des psychotropes, Étiquettes internes (`stock/etiquettes`), Traçabilité et rappel de lot, Réseau d'officines |
   | Finances (Ctrl + Maj + F) | Factures, Trésorerie, Dettes et créances, Financements (titulaire seul) (Chifa : à venir) |
   | Patients (Ctrl + Maj + T) | Fichier des patients (`patients`), Droits expirés ou bientôt expirés (`patients/droits-chifa`), Patients en attente (`patients/attente`, accessible avec le seul `caisse.vendre`) |
   | Pilotage (Ctrl + Maj + P) | Rapports, Contrôle interne |

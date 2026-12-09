@@ -15,6 +15,8 @@ public sealed class ServiceComptes(DepotPatient depot, CoffreCles coffre, Option
     /// <summary>Crée le compte (état « à activer »), sa première session et son code d'activation.</summary>
     public async Task<Resultat<CompteCree>> CreerAsync(DemandeCreation d, CancellationToken ct)
     {
+        // Interrupteur de l'éditeur coupé au central (script 006) : aucun nouveau compte
+        if (!await depot.EnvoisOuvertsAsync(ct)) return Resultat<CompteCree>.Echec(503, "envois_suspendus");
         if (!Saisies.TryNormaliserTelephone(d.Telephone, out var e164)) return Resultat<CompteCree>.Echec(400, "telephone_invalide");
         if (!Saisies.TryNormaliserPrenom(d.Prenom, out var prenom)) return Resultat<CompteCree>.Echec(400, "prenom_invalide");
         var langue = d.Langue ?? "fr";

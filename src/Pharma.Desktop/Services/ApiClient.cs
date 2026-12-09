@@ -1229,6 +1229,15 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     /// <summary>Pharmacies de garde (lot RSG, script central 063) : lecture du jour gardée en mémoire (afficheur client, barre d'état) ou, pour l'écran du poste, lue au central.</summary>
     public Task<(GardesPosteDto?, string?)> GardesJourAsync() => GetAsync<GardesPosteDto?>("api/gardes/jour", null);
     public Task<(GardesPosteDto?, string?)> GardesAsync(bool actualiser) => GetAsync<GardesPosteDto?>(actualiser ? "api/gardes?actualiser=true" : "api/gardes", null);
+
+    // Service matériel, lot 5 (script central 108) : écran « Matériel et service » du titulaire, relu au serveur central
+    public Task<(EcranMaterielDto?, string?)> MaterielAsync() => GetAsync<EcranMaterielDto?>("api/materiel", null);
+    public Task<(LignesMaterielDto?, string?)> LignesMaterielAsync(string genre, long id) =>
+        GetAsync<LignesMaterielDto?>($"api/materiel/{Uri.EscapeDataString(genre)}/{id}/lignes", null);
+    public Task<(ReponseMaterielDto?, string?)> DemanderDevisMaterielAsync(DemandeDevisMaterielDto d) =>
+        EnvoyerCorpsAsync<DemandeDevisMaterielDto, ReponseMaterielDto>(HttpMethod.Post, "api/materiel/devis", d);
+    public Task<(ReponseMaterielDto?, string?)> SignalerPanneMaterielAsync(SignalementMaterielDto d) =>
+        EnvoyerCorpsAsync<SignalementMaterielDto, ReponseMaterielDto>(HttpMethod.Post, "api/materiel/pannes", d);
     public Task<(ConfirmationGroupeDto?, string?)> ConfirmerGroupeAsync(bool confirme) =>
         EnvoyerCorpsAsync<DemandeConfirmationGroupeDto, ConfirmationGroupeDto>(HttpMethod.Put, "api/reseau/groupe/confirmation", new(confirme));
 

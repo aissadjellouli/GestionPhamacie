@@ -30,6 +30,8 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
     private string? empreinteAnnuaire;
     private (int, int)? limitesEnvoyees;   // dernières limites d'envoi acceptées par le service patient (script 098)
     private DateTimeOffset limitesEnvoyeesLe = DateTimeOffset.MinValue;
+    private bool? interrupteurEnvoye;   // dernier état de l'interrupteur accepté par le service patient (2026-12-08)
+    private DateTimeOffset interrupteurEnvoyeLe = DateTimeOffset.MinValue;
     private DateTimeOffset annuaireEnvoyeLe = DateTimeOffset.MinValue, prochainControleAnnuaire = DateTimeOffset.MinValue;
 
     [GeneratedRegex("^[0-9a-f]{32}$")]
@@ -62,6 +64,7 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
             var (evenements, refuses) = await PousserAsync(ct);
             var annuaire = await AnnuaireSiBesoinAsync(false, ct);
             await LimitesSiBesoinAsync(ct);
+            await InterrupteurSiBesoinAsync(ct);
             return new BilanRelaisPatient(releves, evenements, refuses, annuaire);
         }
         finally
@@ -424,6 +427,31 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
         }
         if (limitesEnvoyees != limites) journal.LogInformation("Relais patient : limites d'envoi remises au service ({Actives} en cours, {Jour} par 24 h)", limites.ActivesMax, limites.JourMax);
         (limitesEnvoyees, limitesEnvoyeesLe) = (limites, maintenant);
+        return true;
+    }
+
+    // ================================================================================================================
+    // Interrupteur de l'éditeur (« go fermeture qarib », 2026-12-08)
+    // ================================================================================================================
+
+    /// <summary>
+    /// Remet au service patient l'état de l'interrupteur quand il change (au passage suivant, quelques secondes) et au plus tard au battement de
+    /// l'annuaire : coupé, l'application n'accepte plus de nouveau compte ni de nouvel envoi.
+    /// </summary>
+    public async Task<bool> InterrupteurSiBesoinAsync(CancellationToken ct)
+    {
+        var maintenant = temps.GetUtcNow();
+        var ouvert = await depot.ServiceOuvertAsync(ct);
+        if (interrupteurEnvoye == ouvert && maintenant - interrupteurEnvoyeLe < TimeSpan.FromMinutes(options.AnnuaireBattementMinutes)) return false;
+        var evenement = new EvenementInterrupteurV1(Guid.NewGuid(), ouvert);
+        var reponse = await client.EvenementsAsync(new LotEvenementsV1(SignatureRelais.Format, [evenement]), ct);
+        if (reponse.Resultats.FirstOrDefault(x => x.Id == evenement.Id) is not { Statut: "ok" })
+        {
+            journal.LogWarning("Relais patient : état de l'interrupteur refusé par le service ({Code})", reponse.Resultats.FirstOrDefault(x => x.Id == evenement.Id)?.Code ?? "sans_reponse");
+            return false;
+        }
+        if (interrupteurEnvoye != ouvert) journal.LogInformation("Relais patient : envois des patients {Etat} au service", ouvert ? "ouverts" : "fermés");
+        (interrupteurEnvoye, interrupteurEnvoyeLe) = (ouvert, maintenant);
         return true;
     }
 

@@ -10,11 +10,13 @@
     <NavAdmin Actif="admin/synchronisation" Rubrique="@Rubrique" />
 
     <div class="admin-contenu">
+        @* Onglets de l'écran (simplification S1, 2026-12-08) : placés sous le titre par la feuille de style (order) *@
+        <OngletsAdmin Lien="admin/synchronisation" Rubrique="@Rubrique" />
         <div class="titre-page titre-actions-cote">
             <div>
                 <h1>Synchronisation · @NavAdmin.Libelle("admin/synchronisation", Rubrique)</h1>
                 <OptionNonIncluse Pack="G" />
-                <p class="sous-titre">Copie des données de l’officine vers le serveur central, envoyée par l’officine environ chaque minute. Une coupure d’Internet n’a aucun effet sur le travail.</p>
+                <p class="sous-titre texte-onglet">Copie des données de l’officine vers le serveur central, envoyée par l’officine environ chaque minute. Une coupure d’Internet n’a aucun effet sur le travail.</p>
             </div>
             <div class="actions">
                 <button type="button" class="btn" disabled="@enCours" @onclick="ChargerAsync">Actualiser</button>

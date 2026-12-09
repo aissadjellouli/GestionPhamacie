@@ -6,10 +6,12 @@
     <NavAdmin Actif="admin/sauvegardes" Rubrique="@Rubrique" />
 
     <div class="admin-contenu">
+        @* Onglets de l'écran (simplification S1, 2026-12-08) : placés sous le titre par la feuille de style (order) *@
+        <OngletsAdmin Lien="admin/sauvegardes" Rubrique="@Rubrique" />
         <div class="titre-page titre-actions-cote">
             <div>
                 <h1>Sauvegardes · @NavAdmin.Libelle("admin/sauvegardes", Rubrique)<AideEcran Cle="admin/sauvegardes" /></h1>
-                <p class="sous-titre">Copie quotidienne de la base sur un disque externe ; le titulaire est prévenu par SMS en cas de problème.</p>
+                <p class="sous-titre texte-onglet">Copie quotidienne de la base sur un disque externe ; le titulaire est prévenu par SMS en cas de problème.</p>
             </div>
             @* « Enregistrer » est passé sous les réglages qu'il enregistre (revue d'ergonomie du 2026-11-27, n° 18) *@
             <div class="actions">

@@ -6,21 +6,27 @@
 
 @* Trésorerie découpée en rubriques, avec le menu vertical de l'Administration ; la rubrique est dans l'adresse (« Retour » y revient) *@
 <div class="page avec-menu">
-    <NavDomaine Libelle="Rubriques de la trésorerie">
+    @* Rubriques en onglets sous le titre (décision du titulaire du 2026-12-08) ; le solde du coffre reste en bas du menu *@
+    <NavDomaine Libelle="Rubriques de la trésorerie" Onglets="true">
+        <ChildContent>
         @foreach (var r in Rubriques)
         {
             var nombre = Compteur(r.Id);
-            <a href="@($"tresorerie?rubrique={r.Id}")" class="@(r.Id == rubrique ? "active" : null)" aria-current="@(r.Id == rubrique ? "page" : null)">
-                @r.Libelle@if (nombre > 0) { <span class="compteur" aria-label="@($"{nombre} en attente")">@nombre</span> }
+            <a href="@($"tresorerie?rubrique={r.Id}")" class="@(r.Id == rubrique ? "active" : null)" aria-current="@(r.Id == rubrique ? "page" : null)" title="@OngletsDomaine.Bulle(r.Libelle, r.SousTitre)">
+                @OngletsDomaine.Court(r.Libelle)@if (nombre > 0) { <span class="compteur" aria-label="@($"{nombre} en attente")">@nombre</span> }
             </a>
         }
+        </ChildContent>
+        <Resume>
         @if (comptes.FirstOrDefault(c => c.Type == "coffre") is { } coffre)
         {
-            <div class="nav-resume">
-                <span class="detail">Solde du coffre</span>
+            @* Résumé cliquable sur une ligne (demande du titulaire du 2026-12-08) : mène aux comptes, où se trouve le coffre *@
+            <a class="nav-resume" href="tresorerie?rubrique=comptes" title="Solde du coffre : voir les comptes">
+                <span>Solde du coffre</span>
                 <strong class="@(coffre.Solde < 0 ? "montant-du" : null)">@Libelles.Dinars(coffre.Solde, 2)</strong>
-            </div>
+            </a>
         }
+        </Resume>
     </NavDomaine>
 
     <div class="contenu-rubrique">
@@ -28,10 +34,11 @@
             <div>
                 <h1>Trésorerie · @RubriqueCourante.Libelle<AideEcran Cle="tresorerie" /></h1>
                 <OptionNonIncluse Pack="D" LectureSeule />
-                <p class="sous-titre">@RubriqueCourante.SousTitre</p>
+                <p class="sous-titre texte-onglet">@RubriqueCourante.SousTitre</p>
             </div>
             @if (rubrique == "comptes") { <button type="button" class="btn" @onclick="NouvelleBanque">Ajouter une banque</button> }
         </div>
+        <OngletsDomaine />
 
         @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
         @if (message is not null) { <div class="succes" role="status">@message</div> }

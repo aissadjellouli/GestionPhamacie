@@ -8,10 +8,12 @@
     <NavAdmin Actif="admin/droits" Rubrique="@Rubrique" />
 
     <div class="admin-contenu">
+        @* Onglets de l'écran (simplification S1, 2026-12-08) : placés sous le titre par la feuille de style (order) *@
+        <OngletsAdmin Lien="admin/droits" Rubrique="@Rubrique" />
         <div class="titre-page">
             <div>
                 <h1>Utilisateurs et droits · @NavAdmin.Libelle("admin/droits", Rubrique)<AideEcran Cle="admin/droits" /></h1>
-                <p class="sous-titre">Réservé au titulaire · chaque modification est inscrite au journal</p>
+                <p class="sous-titre texte-onglet">Réservé au titulaire · chaque modification est inscrite au journal</p>
             </div>
             @* Seulement sur « Droits par rôle » (revue d'ergonomie du 2026-11-27, n° 15) : il n'enregistre que les droits des rôles *@
             @if (rubrique == "roles")
@@ -184,11 +186,58 @@
             @if (rubrique == "roles")
             {
             <section class="panneau" aria-labelledby="t-droits">
-                <div>
+                @* Vue simple : titre et explication pour les lecteurs d'écran seulement (le titre de l'écran et l'onglet le disent déjà) *@
+                <div class="@(vueExpert ? null : "visuellement-cache")">
                     <h2 id="t-droits">Droits par rôle</h2>
                     <p class="sous-titre">Le cadenas signale une action sensible, inscrite au journal. Le titulaire a toujours tous les droits. Les changements s’appliquent dès la prochaine action de chaque employé.
                         Le don, la remise maximale et la gestion des remises automatiques se règlent sur chaque employé (rubrique Utilisateurs).</p>
                 </div>
+                @if (!vueExpert)
+                {
+                    @* Vue simple (simplification S5, décision du titulaire du 2026-12-08, maquette 4) : un rôle, puis pour chaque partie du
+                       logiciel Rien / Regarder / Travailler / Tout (Services/NiveauxDroits) ; un niveau coche les cases, rien n'est enregistré
+                       avant « Enregistrer les droits ». Cases qui ne correspondent à aucun niveau : « Sur mesure », détail en mode expert. *@
+                    var role = etat.Roles.FirstOrDefault(r => r.Id == roleNiveaux) ?? etat.Roles.FirstOrDefault(r => !r.Systeme) ?? etat.Roles.FirstOrDefault();
+                    <div class="droits-niveaux">
+                        <div class="roles-niveaux" role="group" aria-label="Rôle">
+                            @foreach (var r in etat.Roles)
+                            {
+                                <button type="button" class="carte-role" aria-pressed="@(r.Id == role?.Id ? "true" : "false")" data-role="@r.Code" @onclick="() => roleNiveaux = r.Id">
+                                    <b>@r.Nom</b>@if (r.Systeme) {<small>Tout, toujours</small>}
+                                </button>
+                            }
+                            <p class="detail">Un niveau coche les cases de la partie ; rien n’est enregistré avant « Enregistrer les droits ».</p>
+                        </div>
+                        @if (role is not null)
+                        {
+                            <section class="panneau tableau-niveaux" aria-label="@($"Droits du rôle {role.Nom}")">
+                                @foreach (var module in etat.Permissions.Where(p => !p.ParPersonne).GroupBy(p => p.Module))
+                                {
+                                    var niveau = role.Systeme ? NiveauDroit.Tout : NiveauxDroits.Niveau(module, droits[role.Id]);
+                                    <div class="ligne-niveau" data-module="@module.Key">
+                                        <b>@module.Key</b>
+                                        @if (niveau == NiveauDroit.SurMesure) { <span class="pastille neutre" title="@NiveauxDroits.Aide(niveau)">Sur mesure</span> }
+                                        <span class="niveaux" role="group" aria-label="@($"Niveau : {module.Key}")">
+                                            @foreach (var n in new[] { NiveauDroit.Rien, NiveauDroit.Regarder, NiveauDroit.Travailler, NiveauDroit.Tout })
+                                            {
+                                                var possible = NiveauxDroits.Possible(module, n);
+                                                <button type="button" aria-pressed="@(n == niveau ? "true" : "false")" disabled="@(role.Systeme || !possible)"
+                                                        title="@(role.Systeme ? "Le titulaire a toujours tous les droits" : possible ? NiveauxDroits.Aide(n) : "Pas de ce niveau dans cette partie")"
+                                                        @onclick="() => NiveauxDroits.Appliquer(droits[role.Id], module, n)">@NiveauxDroits.Libelle(n)</button>
+                                            }
+                                        </span>
+                                    </div>
+                                }
+                                <div class="ligne-niveau pied-niveaux">
+                                    <span class="detail">Cas particuliers (psychotropes, tiroir, remises…) : une case par droit.</span>
+                                    <button type="button" class="lien-bouton" data-champ="droits_expert" @onclick="() => vueExpert = true">Détail des droits (expert)</button>
+                                </div>
+                            </section>
+                        }
+                    </div>
+                }
+                else
+                {
                 @* Filtre par module : réduit la hauteur de la matrice ; les droits cochés sont gardés en mémoire pour tous les modules, l'enregistrement les envoie tous *@
                 <div class="filtres-liste" role="search" aria-label="Filtrer les droits par module">
                     <div class="champ filtre-moyen"><label for="fd-module">Module</label>
@@ -197,6 +246,8 @@
                             @foreach (var m in Modules) { <option value="@m">@m</option> }
                         </select></div>
                     @if (fModule != "") { <button type="button" class="btn" @onclick="() => fModule = string.Empty">Tout afficher</button> }
+                    @* Retour à la vue simple, sur la ligne du filtre : aucune hauteur en plus (écran fixe) *@
+                    <button type="button" class="lien-bouton" data-champ="droits_simples" style="margin-left: auto; align-self: center" @onclick="() => vueExpert = false">← Vue simple par niveaux</button>
                 </div>
                 <section class="tableau-cadre" aria-label="Droits par rôle">
                     <table class="tableau matrice">
@@ -236,6 +287,7 @@
                         </tbody>
                     </table>
                 </section>
+                }
             </section>
             }
         }
@@ -357,6 +409,10 @@
 
     /// <summary>Module affiché dans la matrice des droits (vide : tous) ; les cases cochées de tous les modules restent en mémoire.</summary>
     private string fModule = "";
+
+    /// <summary>Vue des droits par rôle : simple par niveaux (défaut) ou détail case par case (expert) ; rôle montré dans la vue simple.</summary>
+    private bool vueExpert;
+    private long? roleNiveaux;
     private IEnumerable<string> Modules => etat?.Permissions.Where(p => !p.ParPersonne).Select(p => p.Module).Distinct() ?? [];
 
     private Task PremierePageAsync() => ChargerUtilisateursAsync(1, taille);

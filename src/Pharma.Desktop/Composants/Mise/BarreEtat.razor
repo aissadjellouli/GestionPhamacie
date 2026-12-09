@@ -69,7 +69,8 @@ else if (attenteSync is { Affiche: true, Depuis: { } depuisSync })
        couvre l'écran de travail au-delà de cette ligne) ; titulaire et rôles ayant le droit « sync.suivre » ; seuil réglé dans
        Administration › Synchronisation › Supervision *@
     <div class="bandeau-attention bandeau-bas" role="status" data-zone="synchronisation-attente">
-        Synchronisation en attente depuis @QuandSync(Local(depuisSync)) (@attenteSync.Operations opération@(attenteSync.Operations > 1 ? "s" : "")). Le travail n’est pas affecté ; les opérations partent dès que le serveur central répond.
+        @* Mots de tous les jours (simplification S2, 2026-12-08) : ce qui se passe et ce que l'employé doit savoir ; le nombre en infobulle *@
+        <span title="@($"{attenteSync.Operations} opération{(attenteSync.Operations > 1 ? "s" : "")} en attente d’envoi")"><b>Envoi au serveur central en attente depuis @QuandSync(Local(depuisSync)).</b> Votre travail est bien enregistré dans la pharmacie ; il partira tout seul.</span>
     </div>
 }
 <footer class="barre-etat" aria-label="État du poste">

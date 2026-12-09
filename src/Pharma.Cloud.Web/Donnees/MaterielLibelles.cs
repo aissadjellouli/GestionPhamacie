@@ -14,6 +14,8 @@ public static class MaterielLibelles
     public const string PageCommandes = "/materiel/commandes";
     public const string PageParc = "/materiel/parc";
     public const string PageInterventions = "/materiel/interventions";
+    /// <summary>Script central 108 (lot 5) : demandes de devis et pannes signalées depuis le poste des officines.</summary>
+    public const string PageDemandes = "/materiel/demandes";
     public const string PageTechnicien = "/interventions";
 
     private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
@@ -84,6 +86,10 @@ public static class MaterielLibelles
     ];
 
     /// <summary>Filtre du statut : « en cours » (ni terminée ni annulée) puis chaque statut.</summary>
+    /// <summary>Statuts d'une demande de devis d'une officine (contrainte ck_materiel_demande_statut, script 108).</summary>
+    public static readonly IReadOnlyList<(string Cle, string Libelle)> StatutsDemande =
+        [("nouvelle", "À traiter"), ("devis", "Devis créé"), ("sans_suite", "Sans suite")];
+
     public static readonly IReadOnlyList<(string Cle, string Libelle)> FiltresIntervention = [("en_cours", "En cours"), .. StatutsIntervention];
 
     /// <summary>Historique d'une intervention.</summary>

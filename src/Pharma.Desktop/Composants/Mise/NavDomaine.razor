@@ -1,16 +1,42 @@
 @implements IDisposable
+@using Microsoft.AspNetCore.Components.Sections
 @inject SessionPoste Session
 @inject NavigationManager Nav
 @inject CompteursAttente Compteurs
+@inject EtatMenus Etat
 
 @* Menu de gauche (navigation en deux niveaux, docs/navigation.md) : les écrans du domaine de l'écran affiché (Services/Domaines),
    l'écran affiché déplié avec ses rubriques (ChildContent, fournies par l'écran). Domaine d'un seul écran (Caisse, Achats) :
    les rubriques seules. Hors domaine (Accueil, Guide) : les rubriques seules aussi. Compteur du travail en attente à côté
    d'un écran (CompteursAttente). *@
-<nav class="nav-laterale @Classe" aria-label="@Libelle">
+@* Pictos et menu réduit (demande du titulaire du 2026-12-08) : un picto par écran (Services/IconesMenu) ; « « » en haut du menu le réduit
+   aux pictos (libellé en infobulle), « » » le rouvre. Les rubriques de l'écran affiché n'ont pas de picto et sont masquées, menu réduit.
+   La Caisse garde son propre repli (AvecRepli = false). *@
+@* Rubriques en onglets (décision du titulaire du 2026-12-08) : avec Onglets, les rubriques (ChildContent) vont dans les onglets placés
+   sous le titre (OngletsDomaine) ; le menu ne garde que les écrans du domaine, sur un seul niveau, et les résumés (Resume). Domaine
+   d'un seul écran (Achats) : pas de menu de gauche du tout. *@
+@if (Onglets && ChildContent is not null)
+{
+    <SectionContent SectionName="@OngletsDomaine.SectionOnglets">
+        <nav class="onglets-ecran onglets-domaine" aria-label="Parties de l’écran">@ChildContent</nav>
+    </SectionContent>
+}
+@if (!(Onglets && (domaine is null || ecrans.Count <= 1)))
+{
+<nav class="nav-laterale @Classe @(reduit ? "menu-reduit" : null)" aria-label="@Libelle">
+    <CascadingValue Value="@(new RepliMenu(reduit, Rouvrir))">
     @if (domaine is null || ecrans.Count <= 1)
     {
         @ChildContent
+    }
+    else if (Onglets)
+    {
+        @foreach (var e in ecrans)
+        {
+            var attente = Compteurs.Ecran(e.Lien);
+            <a href="@e.Lien" class="@(e == ecran ? "active" : null)" aria-current="@(e == ecran ? "page" : null)" title="@(reduit ? e.Libelle : null)"><IconeMenu Cle="@e.Lien" />@e.Libelle@Compteur(attente)</a>
+        }
+        @Resume
     }
     else
     {
@@ -23,18 +49,27 @@
                 var attente = Compteurs.Ecran(e.Lien);
                 if (e == ecran && ChildContent is not null)
                 {
-                    <GroupeMenu Cle="@($"ecran:{e.Lien}")" Titre="@e.Libelle" Complement="@Compteur(attente)" Variante="ecran" Courant="true" ContientActif="true">
+                    <GroupeMenu Cle="@($"ecran:{e.Lien}")" Titre="@e.Libelle" Complement="@Compteur(attente)" Variante="ecran" Courant="true" ContientActif="true" Icone="@e.Lien">
                         <div class="nav-rubriques">@ChildContent</div>
                     </GroupeMenu>
                 }
                 else
                 {
-                    @* Écran à rubriques, replié : chevron « › » (décision du 2026-11-27 : tout menu dépliable porte son chevron, à tout niveau) *@
-                    <a href="@e.Lien" class="@(e == ecran ? "active" : null)" aria-current="@(e == ecran ? "page" : null)">@if (e.AvecRubriques) {<span class="chevron-menu" aria-hidden="true"></span>}@e.Libelle@Compteur(attente)</a>
+                    @* Plus de chevron (2026-12-08) : les rubriques des écrans sont en onglets, le menu de gauche n'a plus qu'un niveau *@
+                    <a href="@e.Lien" class="@(e == ecran ? "active" : null)" aria-current="@(e == ecran ? "page" : null)" title="@(reduit ? e.Libelle : null)"><IconeMenu Cle="@e.Lien" />@e.Libelle@Compteur(attente)</a>
                 }
             }
+        @Resume
+    }
+    </CascadingValue>
+    @* Bouton en bas du menu (demande du titulaire du 2026-12-08) *@
+    @if (AvecRepli)
+    {
+        <button type="button" class="reduire-menu" data-champ="reduire_menu" aria-pressed="@(reduit ? "true" : "false")"
+                title="@(reduit ? "Ouvrir le menu (pictos et libellés)" : "Réduire le menu (garde seulement les pictos)")" @onclick="Basculer">@(reduit ? "»" : "«")</button>
     }
 </nav>
+}
 
 @code {
     /// <summary>Nom du menu pour les lecteurs d'écran (ex. « Rubriques de l'inventaire »).</summary>
@@ -43,6 +78,10 @@
     [Parameter] public string? Classe { get; set; }
     /// <summary>Rubriques de l'écran affiché ; sans rubriques, l'écran est un simple lien actif de la liste.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Rubriques en onglets sous le titre (OngletsDomaine) plutôt que dépliées dans le menu (2026-12-08).</summary>
+    [Parameter] public bool Onglets { get; set; }
+    /// <summary>Résumés cliquables du bas du menu (valeur du stock, solde du coffre…), qui restent dans le menu de gauche.</summary>
+    [Parameter] public RenderFragment? Resume { get; set; }
 
     private Domaines.Domaine? domaine;
     private Domaines.Ecran? ecran;
@@ -62,8 +101,27 @@
     private void SurCompteurs() => _ = InvokeAsync(StateHasChanged);
     public void Dispose() => Compteurs.Change -= SurCompteurs;
 
+    /// <summary>Bouton « « » / « » » en haut du menu ; faux pour la Caisse, qui a son propre repli (NavCaisse).</summary>
+    [Parameter] public bool AvecRepli { get; set; } = true;
+
+    private bool reduit;
+
+    private void Basculer()
+    {
+        reduit = !reduit;
+        Etat.Choisir(RepliMenu.Cle, !reduit, Nav.Uri);
+    }
+
+    private void Rouvrir()
+    {
+        reduit = false;
+        Etat.Choisir(RepliMenu.Cle, true, Nav.Uri);
+        StateHasChanged();
+    }
+
     protected override void OnParametersSet()
     {
+        reduit = AvecRepli && !Etat.Ouvert(RepliMenu.Cle, true, false, Nav.Uri);
         (domaine, ecran) = Domaines.De(Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/'));
         ecrans = domaine?.Permis(Session).ToList() ?? [];
     }

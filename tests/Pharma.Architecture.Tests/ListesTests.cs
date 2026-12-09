@@ -49,6 +49,7 @@ public class ListesTests
         ["Pages/EtatCaisse.razor"] = (2, "ventes par employé et comptages intermédiaires d'une session de caisse"),
         ["Pages/Factures.razor"] = (2, "lignes d'une facture et ses versions (détail d'un document)"),
         ["Pages/PilotageFinancier.razor"] = (2, "rejets Chifa par motif (motifs réglables, bornés) et TVA par taux (bornée), 2026-11-16, lot 11"),
+        ["Pages/AdminMateriel.razor"] = (2, "fenêtres « Demander un devis » (formules et matériel choisis : 20 lignes au plus, script central 108) et lignes d'UNE demande ou d'UN devis (détail d'un document), dans leur cadre défilant, service matériel lot 5 (2026-12-08) ; l'offre, le matériel et le suivi, eux, sont filtrés et paginés"),
         ["Pages/PilotageQarib.razor"] = (1, "comparaison Qarib / autres ordonnances : deux lignes fixes (une par famille), lot 5 (2026-12-06) ; le détail, lui, est paginé"),
         ["Caisse/FenetreRetraitQarib.razor"] = (1, "produits mis de côté d'UNE réservation Tracodex Qarib (30 au plus, plafond du serveur central pour les lignes désignées) : détail d'un document, dans son cadre défilant, lot E3 (2026-12-05)"),
         ["Qarib/QaribLignes.razor"] = (1, "produits désignés par le pharmacien sur une ordonnance (60 au plus, saisis un par un, dans leur cadre défilant) : borné par nature, lot E1 (2026-12-04)"),

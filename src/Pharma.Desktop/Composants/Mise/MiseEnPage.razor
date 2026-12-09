@@ -63,7 +63,7 @@
                             @* Travail en attente du domaine (réceptions et bons en brouillon ; factures à encaisser et sommes en alerte) *@
                             <span class="compteur @(attente.Urgent ? null : "neutre")" aria-label="@($"{attente.Nombre} en attente")">@attente.Nombre</span>
                         }
-                        @* Lettre du raccourci toujours affichée sous le domaine (charte, revue d'ergonomie 2026-11-27 n° 6) : sous le libellé,
+                        @* Lettre du raccourci sous le domaine (charte, revue d'ergonomie 2026-11-27 n° 6), montrée au survol seulement (simplification S2, 2026-12-08) : sous le libellé,
                            elle ne prend aucune largeur à l'en-tête *@
                         <span class="touche" aria-hidden="true">⇧@d.Touche</span>
                     </a>
@@ -229,8 +229,9 @@
     /// <summary>Nom enregistré en base, sinon réglage du poste (TRACODEX_PHARMACIE), puis nom du poste.</summary>
     private string SousTitre => (Session.NomPharmacie ?? Poste.Pharmacie) is { } nom ? $"{nom} · {Poste.Poste}" : Poste.Poste;
 
+    // Accueil des Réglages (simplification S1, 2026-12-08) dès qu'un écran des Réglages est permis ; PC non autorisé : Postes autorisés
     private string? PremiereRubriqueAdmin => Session.AdministrationSeule ? AdministrationSeule.Accueil
-        : NavAdmin.Accessibles.FirstOrDefault(r => Session.A(r.Permission)).Lien;
+        : NavAdmin.Accessibles.Any(r => Session.A(r.Permission)) ? NavAdmin.Accueil : null;
     private bool EstPageConnexion => Chemin.StartsWith("connexion", StringComparison.Ordinal);
 
     private string? Actif(params string[] chemins) => chemins.Contains(Chemin) ? "active" : null;

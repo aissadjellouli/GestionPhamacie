@@ -5,10 +5,11 @@
 
 @* Écran fixe : inscriptions et balance mensuelle en deux rubriques (menu vertical) ; le tableau défile dans son cadre *@
 <div class="page avec-menu">
-    <NavDomaine Libelle="Rubriques du registre">
-        <a href="stock/registre" class="@(rubrique == "inscriptions" ? "active" : null)" aria-current="@(rubrique == "inscriptions" ? "page" : null)">Inscriptions @if (NombreInscriptions is { } n) { <span class="compteur neutre">@n</span> }</a>
-        <a href="stock/registre?rubrique=balance" class="@(rubrique == "balance" ? "active" : null)" aria-current="@(rubrique == "balance" ? "page" : null)">Balance mensuelle</a>
-        <a href="stock/registre?rubrique=forcages" class="@(rubrique == "forcages" ? "active" : null)" aria-current="@(rubrique == "forcages" ? "page" : null)">Alertes forcées</a>
+    @* Rubriques en onglets sous le titre (décision du titulaire du 2026-12-08) *@
+    <NavDomaine Libelle="Rubriques du registre" Onglets="true">
+        <a href="stock/registre" class="@(rubrique == "inscriptions" ? "active" : null)" aria-current="@(rubrique == "inscriptions" ? "page" : null)" title="Inscriptions : entrées et sorties numérotées, non modifiables">Inscriptions @if (NombreInscriptions is { } n) { <span class="compteur neutre">@n</span> }</a>
+        <a href="stock/registre?rubrique=balance" class="@(rubrique == "balance" ? "active" : null)" aria-current="@(rubrique == "balance" ? "page" : null)" title="Balance mensuelle des psychotropes">Balance</a>
+        <a href="stock/registre?rubrique=forcages" class="@(rubrique == "forcages" ? "active" : null)" aria-current="@(rubrique == "forcages" ? "page" : null)" title="Alertes forcées : ventes faites malgré une alerte">Alertes forcées</a>
     </NavDomaine>
 
     <div class="contenu-rubrique">
@@ -21,9 +22,10 @@
     <div class="titre-page">
         <div>
             <h1>Registre des psychotropes · @(rubrique == "balance" ? "Balance mensuelle" : "Inscriptions")<AideEcran Cle="stock/registre" /></h1>
-            <p class="sous-titre">Entrées et sorties des psychotropes et stupéfiants, numérotées et non modifiables, avec la balance mensuelle.</p>
+            <p class="sous-titre texte-onglet">Entrées et sorties des psychotropes et stupéfiants, numérotées et non modifiables, avec la balance mensuelle.</p>
         </div>
     </div>
+    <OngletsDomaine />
 
     @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
     @if (fichier is not null)

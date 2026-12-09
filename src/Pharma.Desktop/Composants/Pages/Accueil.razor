@@ -11,13 +11,14 @@
     <NavDomaine Libelle="Accueil">
         @* Pas de titre racine « Accueil » (décision du titulaire du 2026-11-27 : un titre qui enveloppe tout le menu et répète le nom de
            l'écran ne sert à rien) : les rubriques directement *@
-            <a href="accueil" class="@(rubrique == "jour" ? "active" : null)" aria-current="@(rubrique == "jour" ? "page" : null)">Aujourd’hui</a>
+            @* Pictos (demande du titulaire du 2026-12-08) ; libellé en infobulle pour le menu réduit *@
+            <a href="accueil" class="@(rubrique == "jour" ? "active" : null)" aria-current="@(rubrique == "jour" ? "page" : null)" title="Aujourd’hui"><IconeMenu Cle="accueil:jour" />Aujourd’hui</a>
             @if (Titulaire)
             {
-                <a href="accueil?rubrique=ecarts" class="@(rubrique == "ecarts" ? "active" : null)" aria-current="@(rubrique == "ecarts" ? "page" : null)">
-                    <span>Écarts de caisse</span>@if (nbEcarts > 0) { <span class="compteur" aria-label="@($"{nbEcarts} écart(s) non vu(s)")">@nbEcarts</span> }</a>
-                <a href="accueil?rubrique=non-envoyees" class="@(rubrique == "non-envoyees" ? "active" : null)" aria-current="@(rubrique == "non-envoyees" ? "page" : null)">
-                    <span>Alertes non envoyées</span>@if (nbNonEnvoyees > 0) { <span class="compteur" aria-label="@($"{nbNonEnvoyees} alerte(s) non vue(s)")">@nbNonEnvoyees</span> }</a>
+                <a href="accueil?rubrique=ecarts" class="@(rubrique == "ecarts" ? "active" : null)" aria-current="@(rubrique == "ecarts" ? "page" : null)" title="Écarts de caisse">
+                    <IconeMenu Cle="accueil:ecarts" /><span>Écarts de caisse</span>@if (nbEcarts > 0) { <span class="compteur" aria-label="@($"{nbEcarts} écart(s) non vu(s)")">@nbEcarts</span> }</a>
+                <a href="accueil?rubrique=non-envoyees" class="@(rubrique == "non-envoyees" ? "active" : null)" aria-current="@(rubrique == "non-envoyees" ? "page" : null)" title="Alertes non envoyées">
+                    <IconeMenu Cle="accueil:non-envoyees" /><span>Alertes non envoyées</span>@if (nbNonEnvoyees > 0) { <span class="compteur" aria-label="@($"{nbNonEnvoyees} alerte(s) non vue(s)")">@nbNonEnvoyees</span> }</a>
             }
     </NavDomaine>
 

@@ -1,0 +1,485 @@
+@page "/admin/materiel"
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject HistoriqueNavigation Historique
+
+@* Administration › Matériel et service (service matériel, lot 5, « go lot 5 » du titulaire du 2026-12-08, script central 108). Réservé au titulaire.
+   Trois rubriques : l'offre de l'éditeur (formules et matériel validé, prix de vente) avec la demande de devis, le matériel posé dans l'officine
+   (garanties) avec le signalement d'une panne, et le suivi des demandes, devis et interventions. Tout est relu au serveur central (certificat de
+   l'officine) ; rien n'est gardé au poste. Listes complètes et de taille modérée : filtrées et paginées à l'écran. Écran fixe : seuls les tableaux
+   défilent ; quantités et saisies gardées d'une rubrique à l'autre et après un refus. *@
+<div class="page admin page-materiel">
+    <NavAdmin Actif="admin/materiel" Rubrique="@Rubrique" />
+
+    <div class="admin-contenu">
+        @* Onglets de l'écran (simplification S1, 2026-12-08) : placés sous le titre par la feuille de style (order) *@
+        <OngletsAdmin Lien="admin/materiel" Rubrique="@Rubrique" />
+        <div class="titre-page">
+            <div>
+                <h1>Matériel et service · @NavAdmin.Libelle("admin/materiel", Rubrique)</h1>
+                <p class="sous-titre texte-onglet">@SousTitre</p>
+            </div>
+            @if (Session.A("role.titulaire") && ecran?.Etat is not null)
+            {
+                <div class="actions">
+                    @if (rubrique == "offre")
+                    {
+                        <button type="button" class="btn btn-principal" data-champ="demander_devis" disabled="@enCours" @onclick="OuvrirDevis">Demander un devis@(Choisies.Count > 0 ? $" ({Choisies.Count})" : "")</button>
+                    }
+                    else if (rubrique == "parc")
+                    {
+                        <button type="button" class="btn btn-principal" data-champ="signaler_panne" disabled="@enCours" @onclick="() => OuvrirPanne(null)">Signaler une panne</button>
+                    }
+                    <button type="button" class="btn" disabled="@chargement" @onclick="ChargerAsync">Actualiser</button>
+                </div>
+            }
+        </div>
+
+        @if (!Session.A("role.titulaire"))
+        {
+            <div class="erreur" role="alert">Seul le pharmacien titulaire peut voir le matériel et le service.</div>
+        }
+        else if (ecran is null)
+        {
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur <button type="button" class="lien-bouton" @onclick="ChargerAsync">Réessayer</button></div> }
+            else { <Chargement /> }
+        }
+        else if (ecran.Etat is not { } etat)
+        {
+            <div class="info-bandeau" role="status" data-zone="materiel-indisponible">
+                <strong>Serveur central</strong> : @(ecran.Indisponible ?? "indisponible pour l’instant.")
+                <button type="button" class="lien-bouton" disabled="@chargement" @onclick="ChargerAsync">Réessayer</button>
+            </div>
+        }
+        else
+        {
+            @if (message is not null) { <div class="succes" role="status">@message</div> }
+
+            @if (rubrique == "offre")
+            {
+                <div class="filtres-liste" role="search" aria-label="Filtrer l’offre">
+                    <div class="champ filtre-moyen"><label for="mo-type">Type</label>
+                        <select id="mo-type" @bind="oType" @bind:after="() => oPage = 1">
+                            <option value="">Tout</option>
+                            <option value="formule">Formules</option>
+                            @foreach (var (cle, libelle) in LibellesMateriel.Types.Where(t => etat.Offre.Any(o => o.Genre == "article" && o.Type == t.Cle)))
+                            {
+                                <option value="@cle">@libelle</option>
+                            }
+                        </select></div>
+                    <div class="champ filtre-large"><label for="mo-texte">Marque, modèle ou formule</label>
+                        <input id="mo-texte" type="search" autocomplete="off" @bind="oTexte" @bind:event="oninput" @bind:after="() => oPage = 1" /></div>
+                    <div class="champ filtre-moyen"><label for="mo-choix">Choix</label>
+                        <select id="mo-choix" @bind="oChoisis" @bind:after="() => oPage = 1">
+                            <option value="">Tout</option>
+                            <option value="1">Choisis pour le devis</option>
+                        </select></div>
+                    @if (OffreFiltree) { <button type="button" class="btn" @onclick="ToutAfficherOffre">Tout afficher</button> }
+                </div>
+                <section class="tableau-cadre" aria-label="Offre de l’éditeur">
+                    <table class="tableau">
+                        <thead>
+                            <tr><th scope="col">Type</th><th scope="col">Désignation</th><th scope="col">Garantie</th><th scope="col" class="nombre">Prix de vente</th><th scope="col" class="nombre">Quantité</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var o in Page(Offre(etat), ref oPage, oTaille))
+                            {
+                                var cle = (o.Genre, o.Id);
+                                <tr>
+                                    <td>@LibellesMateriel.TypeOffre(o.Genre, o.Type)</td>
+                                    <td>@o.Libelle@if (o.Composition is not null) {<div class="detail">@o.Composition</div>}</td>
+                                    <td>@LibellesMateriel.Garantie(o.GarantieMois)</td>
+                                    <td class="nombre">@Libelles.Dinars(o.PrixVente, 2)</td>
+                                    <td class="nombre"><input type="number" class="nombre-court" min="0" max="@RegleQuantiteMax" data-champ="quantite"
+                                                              aria-label="Quantité de @o.Libelle" value="@(quantites.TryGetValue(cle, out var q) ? q.ToString() : "")"
+                                                              @onchange="e => Quantite(cle, e)" /></td>
+                                </tr>
+                            }
+                            @if (Offre(etat).Count == 0)
+                            {
+                                <tr><td colspan="5" class="vide">@(OffreFiltree ? "Aucune formule ni matériel pour ces filtres." : "Aucun matériel n’est encore proposé par l’éditeur : vous pouvez tout de même demander un devis avec un message.")</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </section>
+                <Pagination Total="@Offre(etat).Count" Numero="oPage" Taille="oTaille" Libelle="Pages de l’offre" OnChange="p => (oPage, oTaille) = p" />
+            }
+            else if (rubrique == "parc")
+            {
+                <div class="filtres-liste" role="search" aria-label="Filtrer le matériel de l’officine">
+                    <div class="champ filtre-moyen"><label for="mp-type">Type</label>
+                        <select id="mp-type" @bind="pType" @bind:after="() => pPage = 1">
+                            <option value="">Tout</option>
+                            @foreach (var (cle, libelle) in LibellesMateriel.Types.Where(t => etat.Parc.Any(p => p.TypeMateriel == t.Cle)))
+                            {
+                                <option value="@cle">@libelle</option>
+                            }
+                        </select></div>
+                    <div class="champ filtre-moyen"><label for="mp-etat">État</label>
+                        <select id="mp-etat" @bind="pEtat" @bind:after="() => pPage = 1">
+                            <option value="">Tout</option>
+                            <option value="en_service">En service</option>
+                            <option value="en_panne">En panne</option>
+                        </select></div>
+                    <div class="champ filtre-large"><label for="mp-texte">Matériel, n° de série ou emplacement</label>
+                        <input id="mp-texte" type="search" autocomplete="off" @bind="pTexte" @bind:event="oninput" @bind:after="() => pPage = 1" /></div>
+                    @if (ParcFiltre) { <button type="button" class="btn" @onclick="ToutAfficherParc">Tout afficher</button> }
+                </div>
+                <section class="tableau-cadre" aria-label="Matériel posé dans l’officine">
+                    <table class="tableau">
+                        <thead>
+                            <tr><th scope="col">Matériel</th><th scope="col">Emplacement</th><th scope="col">État</th><th scope="col">Garantie jusqu’au</th>
+                                <th scope="col"><span class="visuellement-cache">Action</span></th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in Page(Parc(etat), ref pPage, pTaille))
+                            {
+                                <tr>
+                                    <td>@p.Materiel<div class="detail">@LibellesMateriel.Libelle(LibellesMateriel.Types, p.TypeMateriel) · n° @p.NumeroSerie</div></td>
+                                    <td>@(p.Emplacement ?? "—")<div class="detail">posé le @Libelles.Date(p.PoseLe)</div></td>
+                                    <td>@LibellesMateriel.Libelle(LibellesMateriel.EtatsParc, p.Etat)@if (p.Intervention is not null) {<div class="detail">intervention @p.Intervention</div>}</td>
+                                    <td>@(p.FinGarantie is { } f ? Libelles.Date(f) + (f < Aujourdhui ? " (finie)" : "") : "Sans garantie")<div class="detail">@LibellesMateriel.Garant(p.Garant, p.GarantNom)</div></td>
+                                    <td><button type="button" class="btn" disabled="@enCours" @onclick="() => OuvrirPanne(p.Id)">Signaler une panne</button></td>
+                                </tr>
+                            }
+                            @if (Parc(etat).Count == 0)
+                            {
+                                <tr><td colspan="5" class="vide">@(ParcFiltre ? "Aucun matériel pour ces filtres." : "Aucun matériel posé par l’éditeur n’est enregistré pour l’officine. Une panne d’un autre matériel peut tout de même être signalée.")</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </section>
+                <Pagination Total="@Parc(etat).Count" Numero="pPage" Taille="pTaille" Libelle="Pages du matériel" OnChange="p => (pPage, pTaille) = p" />
+            }
+            else
+            {
+                <div class="filtres-liste" role="search" aria-label="Filtrer les demandes, devis et interventions">
+                    <div class="champ filtre-moyen"><label for="ms-genre">Genre</label>
+                        <select id="ms-genre" @bind="sGenre" @bind:after="() => sPage = 1">
+                            <option value="">Tout</option>
+                            @foreach (var (cle, libelle) in LibellesMateriel.Genres) { <option value="@cle">@libelle</option> }
+                        </select></div>
+                    <div class="champ filtre-moyen"><label for="ms-etat">Avancement</label>
+                        <select id="ms-etat" @bind="sEtat" @bind:after="() => sPage = 1">
+                            <option value="en_cours">En cours</option>
+                            <option value="">Tout</option>
+                        </select></div>
+                    <div class="champ filtre-large"><label for="ms-texte">N° ou matériel</label>
+                        <input id="ms-texte" type="search" autocomplete="off" @bind="sTexte" @bind:event="oninput" @bind:after="() => sPage = 1" /></div>
+                    @if (SuiviFiltre) { <button type="button" class="btn" @onclick="ToutAfficherSuivi">Tout afficher</button> }
+                </div>
+                <section class="tableau-cadre" aria-label="Demandes, devis et interventions">
+                    <table class="tableau">
+                        <thead>
+                            <tr><th scope="col">N°</th><th scope="col">Genre</th><th scope="col">Le</th><th scope="col">Avancement</th><th scope="col">Objet</th>
+                                <th scope="col" class="nombre">Montant</th><th scope="col">Échéance ou dernier changement</th><th scope="col">Détail</th><th scope="col"><span class="visuellement-cache">Action</span></th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Page(Suivi(etat), ref sPage, sTaille))
+                            {
+                                <tr>
+                                    <td>@s.Numero</td>
+                                    <td>@LibellesMateriel.Libelle(LibellesMateriel.Genres, s.Genre)</td>
+                                    <td>@Libelles.DateLocale(s.CreeLe.UtcDateTime)</td>
+                                    <td>@LibellesMateriel.Etat(s.Genre, s.Etat)</td>
+                                    <td>@LibellesMateriel.Objet(s.Genre, s.Objet)</td>
+                                    <td class="nombre">@(s.Montant is { } m ? Libelles.Dinars(m, 2) : "—")</td>
+                                    <td>@(s.DateCle is { } d ? (s.Genre == "devis" && s.Etat == "envoye" ? "Valable jusqu’au " : "") + Libelles.Date(d) : "—")</td>
+                                    <td>@(s.Detail ?? "—")</td>
+                                    <td>@if (s.Genre is "demande" or "devis") { <button type="button" class="btn" @onclick="() => VoirLignesAsync(s)">Voir les lignes</button> }</td>
+                                </tr>
+                            }
+                            @if (Suivi(etat).Count == 0)
+                            {
+                                <tr><td colspan="9" class="vide">@(SuiviFiltre ? "Aucune demande, devis ni intervention pour ces filtres." : "Aucune demande, devis ni intervention pour l’instant.")</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </section>
+                <Pagination Total="@Suivi(etat).Count" Numero="sPage" Taille="sTaille" Libelle="Pages du suivi" OnChange="p => (sPage, sTaille) = p" />
+            }
+        }
+
+    @if (fenetre == "devis" && ecran?.Etat is not null)
+    {
+        <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-devis-materiel" @onkeydown="EchapAsync">
+            <section class="panneau fenetre-materiel" data-champ="fenetre_devis">
+                <h2 id="t-devis-materiel">Demander un devis</h2>
+                <p class="detail">L’éditeur prépare le devis et vous l’envoie ; il apparaît ensuite dans « Mes demandes ». Les prix ci-dessous sont indicatifs : le devis fait foi.</p>
+                @if (Choisies.Count > 0)
+                {
+                    <div class="cadre-defilant fenetre-materiel-lignes">
+                        <table class="tableau">
+                            <thead><tr><th scope="col">Désignation</th><th scope="col" class="nombre">Quantité</th><th scope="col" class="nombre">Total indicatif</th></tr></thead>
+                            <tbody>
+                                @foreach (var (o, q) in Choisies)
+                                {
+                                    <tr><td>@o.Libelle</td><td class="nombre">@q</td><td class="nombre">@Libelles.Dinars(o.PrixVente * q, 2)</td></tr>
+                                }
+                            </tbody>
+                            <tfoot><tr><th scope="row" colspan="2">Total indicatif</th><td class="nombre">@Libelles.Dinars(Choisies.Sum(x => x.Element.PrixVente * x.Quantite), 2)</td></tr></tfoot>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <p class="detail" data-zone="devis-sans-ligne">Aucune formule ni matériel choisi : décrivez votre besoin dans le message (quantités à saisir dans la rubrique « Offre et devis »).</p>
+                }
+                <div class="champ">
+                    <label for="md-message">Message à l’éditeur@(Choisies.Count == 0 ? " (obligatoire)" : " (facultatif)")</label>
+                    <textarea id="md-message" data-champ="message" rows="3" maxlength="500" @bind="messageDevis" @bind:event="oninput"
+                              class="@Obligatoire.Classe(Choisies.Count == 0 && string.IsNullOrWhiteSpace(messageDevis))"></textarea>
+                </div>
+                @if (erreurFenetre is not null) { <div class="erreur" role="alert">@erreurFenetre</div> }
+                <div class="actions">
+                    <button type="button" class="btn btn-principal" data-champ="envoyer_devis" disabled="@enCours" @onclick="EnvoyerDevisAsync">Envoyer la demande</button>
+                    <button type="button" class="btn" disabled="@enCours" @onclick="Fermer">Annuler</button>
+                </div>
+            </section>
+        </div>
+    }
+    else if (fenetre == "panne" && ecran?.Etat is { } e2)
+    {
+        <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-panne-materiel" @onkeydown="EchapAsync">
+            <section class="panneau fenetre-materiel" data-champ="fenetre_panne">
+                <h2 id="t-panne-materiel">Signaler une panne</h2>
+                <p class="detail">L’éditeur reçoit la demande et la confie à un technicien ; son avancement apparaît dans « Mes demandes ».</p>
+                <div class="champ">
+                    <label for="mpn-parc">Matériel concerné@(panne.Nature == "remplacement_poste" ? " (obligatoire)" : "")</label>
+                    <select id="mpn-parc" data-champ="parc" @bind="panne.Parc" class="@Obligatoire.Classe(panne.Nature == "remplacement_poste" && panne.Parc is null)">
+                        <option value="">Aucun matériel précis (logiciel, autre matériel)</option>
+                        @foreach (var p in e2.Parc)
+                        {
+                            <option value="@p.Id">@LibellesMateriel.Libelle(LibellesMateriel.Types, p.TypeMateriel) · @p.Materiel · n° @p.NumeroSerie@(p.Emplacement is null ? "" : " · " + p.Emplacement)</option>
+                        }
+                    </select>
+                </div>
+                <fieldset class="champ">
+                    <legend>Nature <span class="obligatoire" aria-hidden="true">*</span></legend>
+                    @foreach (var (cle, libelle) in LibellesMateriel.Natures)
+                    {
+                        var c = cle;
+                        <label class="case"><input type="radio" name="nature-panne" data-champ="nature" checked="@(panne.Nature == c)" @onchange="() => panne.Nature = c" /><span>@libelle</span></label>
+                    }
+                </fieldset>
+                <div class="champ">
+                    <label for="mpn-description" class="requis">Description</label>
+                    <textarea id="mpn-description" data-champ="description" rows="3" maxlength="500" @bind="panne.Description" @bind:event="oninput"
+                              class="@Obligatoire.Classe(string.IsNullOrWhiteSpace(panne.Description))"></textarea>
+                </div>
+                <div class="champ">
+                    <label for="mpn-contact">Contact sur place (facultatif)</label>
+                    <input id="mpn-contact" data-champ="contact" maxlength="120" @bind="panne.Contact" @bind:event="oninput" />
+                </div>
+                @if (erreurFenetre is not null) { <div class="erreur" role="alert">@erreurFenetre</div> }
+                <div class="actions">
+                    <button type="button" class="btn btn-principal" data-champ="envoyer_panne" disabled="@enCours" @onclick="EnvoyerPanneAsync">Signaler</button>
+                    <button type="button" class="btn" disabled="@enCours" @onclick="Fermer">Annuler</button>
+                </div>
+            </section>
+        </div>
+    }
+    else if (fenetre == "lignes" && lignesDe is { } suivi)
+    {
+        <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-lignes-materiel" @onkeydown="EchapAsync" @onclick="Fermer">
+            <section class="panneau fenetre-materiel" @onclick:stopPropagation="true">
+                <h2 id="t-lignes-materiel">@LibellesMateriel.Libelle(LibellesMateriel.Genres, suivi.Genre) @suivi.Numero</h2>
+                @if (lignes is null && erreurFenetre is null) { <Chargement /> }
+                else if (lignes is not null)
+                {
+                    <div class="cadre-defilant fenetre-materiel-lignes">
+                        <table class="tableau">
+                            <thead><tr><th scope="col">Désignation</th><th scope="col" class="nombre">Quantité</th><th scope="col" class="nombre">Prix de vente</th>
+                                <th scope="col" class="nombre">Total</th>@if (suivi.Genre == "devis") {<th scope="col">Garantie</th>}</tr></thead>
+                            <tbody>
+                                @foreach (var l in lignes)
+                                {
+                                    <tr><td>@l.Libelle@if (l.Genre == "formule") {<span class="detail"> (formule)</span>}</td><td class="nombre">@l.Quantite</td>
+                                        <td class="nombre">@Libelles.Dinars(l.PrixVente, 2)</td><td class="nombre">@Libelles.Dinars(l.Total, 2)</td>
+                                        @if (suivi.Genre == "devis") {<td>@LibellesMateriel.Garantie(l.GarantieMois)</td>}</tr>
+                                }
+                                @if (lignes.Count == 0) { <tr><td colspan="5" class="vide">Aucune ligne : la demande ne contient qu’un message.</td></tr> }
+                            </tbody>
+                            @if (lignes.Count > 0)
+                            {
+                                <tfoot><tr><th scope="row" colspan="3">Total@(suivi.Genre == "demande" ? " indicatif" : "")</th><td class="nombre">@Libelles.Dinars(lignes.Sum(l => l.Total), 2)</td>@if (suivi.Genre == "devis") {<td></td>}</tr></tfoot>
+                            }
+                        </table>
+                    </div>
+                }
+                @if (erreurFenetre is not null) { <div class="erreur" role="alert">@erreurFenetre</div> }
+                <div class="actions"><button type="button" class="btn" @onclick="Fermer">Fermer</button></div>
+            </section>
+        </div>
+    }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "rubrique")] public string? Rubrique { get; set; }
+    private string rubrique => NavAdmin.RubriqueCourante("admin/materiel", Rubrique);
+
+    private const int RegleQuantiteMax = 20;
+    private EcranMaterielDto? ecran;
+    private string? erreur, message, erreurFenetre, fenetre;
+    private bool chargement, enCours;
+
+    // Saisies gardées d'une rubrique à l'autre et après un refus (jamais vidées sur une erreur)
+    private readonly Dictionary<(string Genre, long Id), int> quantites = [];
+    private string? messageDevis;
+    private sealed class SaisiePanne { public long? Parc; public string? Nature; public string? Description; public string? Contact; }
+    private SaisiePanne panne = new();
+    private ElementSuiviMaterielDto? lignesDe;
+    private List<LigneMaterielDto>? lignes;
+
+    // Filtres et pages (retenus par « ← Retour »)
+    private string oType = "", oTexte = "", oChoisis = "", pType = "", pEtat = "", pTexte = "", sGenre = "", sEtat = "en_cours", sTexte = "";
+    private int oPage = 1, oTaille = Pagination.TailleParDefaut, pPage = 1, pTaille = Pagination.TailleParDefaut, sPage = 1, sTaille = Pagination.TailleParDefaut;
+
+    private static DateOnly Aujourdhui => DateOnly.FromDateTime(DateTime.Now);
+
+    private string SousTitre => rubrique switch
+    {
+        "offre" => "Réservé au titulaire · formules et matériel essayés avec le logiciel, au prix de vente · choisissez les quantités puis demandez un devis",
+        "parc" => "Réservé au titulaire · matériel posé par l’éditeur, garantie due à l’officine et garant · une panne se signale ici",
+        _ => "Réservé au titulaire · vos demandes de devis, les devis reçus et les interventions, lus au serveur central"
+    };
+
+    protected override Task OnInitializedAsync()
+    {
+        Historique.Suivre("admin-materiel", e =>
+        {
+            e.Mettre("otype", oType); e.Mettre("otexte", oTexte); e.Mettre("ochoix", oChoisis); e.Mettre("opage", oPage); e.Mettre("otaille", oTaille);
+            e.Mettre("ptype", pType); e.Mettre("petat", pEtat); e.Mettre("ptexte", pTexte); e.Mettre("ppage", pPage); e.Mettre("ptaille", pTaille);
+            e.Mettre("sgenre", sGenre); e.Mettre("setat", sEtat == "" ? "tout" : sEtat); e.Mettre("stexte", sTexte); e.Mettre("spage", sPage); e.Mettre("staille", sTaille);
+        });
+        if (Historique.Restaurer("admin-materiel") is { } h)
+        {
+            (oType, oTexte, oChoisis, oPage, oTaille) = (h.Texte("otype") ?? "", h.Texte("otexte") ?? "", h.Texte("ochoix") ?? "", h.Entier("opage") ?? 1, h.Entier("otaille") ?? oTaille);
+            (pType, pEtat, pTexte, pPage, pTaille) = (h.Texte("ptype") ?? "", h.Texte("petat") ?? "", h.Texte("ptexte") ?? "", h.Entier("ppage") ?? 1, h.Entier("ptaille") ?? pTaille);
+            (sGenre, sEtat, sTexte, sPage, sTaille) = (h.Texte("sgenre") ?? "", h.Texte("setat") is "tout" ? "" : "en_cours", h.Texte("stexte") ?? "", h.Entier("spage") ?? 1, h.Entier("staille") ?? sTaille);
+        }
+        return Session.A("role.titulaire") ? ChargerAsync() : Task.CompletedTask;
+    }
+
+    private async Task ChargerAsync()
+    {
+        chargement = true;
+        var (r, e) = await Api.MaterielAsync();
+        chargement = false;
+        if (r is null) { erreur = e; return; }
+        (ecran, erreur) = (r, null);
+        // Choix d'une formule ou d'un matériel qui n'est plus proposé : retiré de la demande en préparation
+        if (r.Etat is { } etat)
+            foreach (var cle in quantites.Keys.Where(k => !etat.Offre.Any(o => (o.Genre, o.Id) == k)).ToList()) quantites.Remove(cle);
+    }
+
+    // ---- Listes filtrées et paginées à l'écran ----
+    /// <summary>Page demandée, ramenée à la dernière qui existe (jamais un tableau vide avec « Page 2 sur 1 »).</summary>
+    private static List<T> Page<T>(List<T> liste, ref int page, int taille)
+    {
+        page = Math.Clamp(page, 1, Math.Max(1, (liste.Count + taille - 1) / taille));
+        return liste.Skip((page - 1) * taille).Take(taille).ToList();
+    }
+
+    private bool OffreFiltree => oType != "" || oTexte.Trim() != "" || oChoisis != "";
+    private bool ParcFiltre => pType != "" || pEtat != "" || pTexte.Trim() != "";
+    private bool SuiviFiltre => sGenre != "" || sEtat != "en_cours" || sTexte.Trim() != "";
+
+    private List<ElementOffreMaterielDto> Offre(EtatMaterielDto e) => e.Offre
+        .Where(o => oType == "" || (oType == "formule" ? o.Genre == "formule" : o.Genre == "article" && o.Type == oType))
+        .Where(o => oChoisis == "" || quantites.GetValueOrDefault((o.Genre, o.Id)) > 0)
+        .Where(o => RechercheTexte.Contient(oTexte, o.Libelle, o.Composition)).ToList();
+
+    private List<MaterielPoseDto> Parc(EtatMaterielDto e) => e.Parc
+        .Where(p => (pType == "" || p.TypeMateriel == pType) && (pEtat == "" || p.Etat == pEtat))
+        .Where(p => RechercheTexte.Contient(pTexte, p.Materiel, p.NumeroSerie, p.Emplacement)).ToList();
+
+    private List<ElementSuiviMaterielDto> Suivi(EtatMaterielDto e) => e.Suivi
+        .Where(s => (sGenre == "" || s.Genre == sGenre) && (sEtat == "" || LibellesMateriel.EnCours(s.Genre, s.Etat)))
+        .Where(s => RechercheTexte.Contient(sTexte, s.Numero, s.Detail))
+        .OrderByDescending(s => s.CreeLe).ToList();
+
+    private void ToutAfficherOffre() => (oType, oTexte, oChoisis, oPage) = ("", "", "", 1);
+    private void ToutAfficherParc() => (pType, pEtat, pTexte, pPage) = ("", "", "", 1);
+    private void ToutAfficherSuivi() => (sGenre, sEtat, sTexte, sPage) = ("", "en_cours", "", 1);
+
+    // ---- Demande de devis ----
+    private List<(ElementOffreMaterielDto Element, int Quantite)> Choisies => ecran?.Etat is not { } e ? []
+        : e.Offre.Where(o => quantites.GetValueOrDefault((o.Genre, o.Id)) > 0).Select(o => (o, quantites[(o.Genre, o.Id)])).ToList();
+
+    private void Quantite((string Genre, long Id) cle, ChangeEventArgs e)
+    {
+        message = null;
+        if (int.TryParse(e.Value?.ToString(), out var q) && q > 0) quantites[cle] = Math.Min(q, RegleQuantiteMax);
+        else quantites.Remove(cle);
+    }
+
+    private void OuvrirDevis() => (fenetre, erreurFenetre, message) = ("devis", null, null);
+
+    private async Task EnvoyerDevisAsync()
+    {
+        var choisies = Choisies;
+        if (choisies.Count == 0 && string.IsNullOrWhiteSpace(messageDevis)) { erreurFenetre = "Choisissez au moins une formule ou un matériel, ou écrivez un message."; return; }
+        (enCours, erreurFenetre) = (true, null);
+        try
+        {
+            var (r, e) = await Api.DemanderDevisMaterielAsync(new DemandeDevisMaterielDto(messageDevis,
+                choisies.Select(c => new LigneDemandeDevisDto(c.Element.Genre, c.Element.Id, c.Quantite)).ToList()));
+            if (r is null) { erreurFenetre = e ?? "La demande n’a pas pu être envoyée."; return; }
+            quantites.Clear();
+            messageDevis = null;
+            fenetre = null;
+            message = $"Demande de devis {r.Numero} envoyée à l’éditeur : suivez-la dans « Mes demandes ».";
+            await ChargerAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    // ---- Panne ----
+    private void OuvrirPanne(long? parc)
+    {
+        // Saisie gardée : on ne change que le matériel choisi depuis une ligne du tableau
+        if (parc is not null) panne.Parc = parc;
+        (fenetre, erreurFenetre, message) = ("panne", null, null);
+    }
+
+    private async Task EnvoyerPanneAsync()
+    {
+        if (panne.Nature is null) { erreurFenetre = "Choisissez la nature de la demande."; return; }
+        if (string.IsNullOrWhiteSpace(panne.Description)) { erreurFenetre = "Décrivez la panne."; return; }
+        (enCours, erreurFenetre) = (true, null);
+        try
+        {
+            var (r, e) = await Api.SignalerPanneMaterielAsync(new SignalementMaterielDto(panne.Parc, panne.Nature, panne.Description, panne.Contact));
+            if (r is null) { erreurFenetre = e ?? "La panne n’a pas pu être signalée."; return; }
+            panne = new();
+            fenetre = null;
+            message = $"Panne signalée : intervention {r.Numero}, suivez-la dans « Mes demandes ».";
+            await ChargerAsync();
+        }
+        finally { enCours = false; }
+    }
+
+    // ---- Lignes d'une demande ou d'un devis ----
+    private async Task VoirLignesAsync(ElementSuiviMaterielDto s)
+    {
+        (fenetre, lignesDe, lignes, erreurFenetre, message) = ("lignes", s, null, null, null);
+        var (r, e) = await Api.LignesMaterielAsync(s.Genre, s.Id);
+        if (lignesDe != s) return;
+        if (r is null) { erreurFenetre = e ?? "Lignes indisponibles pour l’instant."; return; }
+        lignes = r.Lignes;
+    }
+
+    private void Fermer()
+    {
+        if (enCours) return;
+        (fenetre, erreurFenetre, lignesDe, lignes) = (null, null, null, null);
+    }
+
+    private Task EchapAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") Fermer();
+        return Task.CompletedTask;
+    }
+}

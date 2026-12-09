@@ -95,7 +95,9 @@ public static class ControleAcces
         // Script central 106 : service matériel, lot 4 (interventions)
         "/materiel/interventions", "/actions/materiel/interventions/ouvrir", "/actions/materiel/interventions/affecter",
         "/actions/materiel/interventions/renvoyer", "/actions/materiel/interventions/retour", "/actions/materiel/interventions/rapport",
-        "/actions/materiel/interventions/nouveau-poste", "/actions/materiel/interventions/terminer", "/actions/materiel/interventions/annuler"];
+        "/actions/materiel/interventions/nouveau-poste", "/actions/materiel/interventions/terminer", "/actions/materiel/interventions/annuler",
+        // Script central 108 : service matériel, lot 5 (demandes de devis et pannes signalées depuis le poste des officines)
+        "/materiel/demandes", "/actions/materiel/demandes/devis", "/actions/materiel/demandes/classer"];
 
     /// <summary>Script central 106 : écrans du technicien (liste fermée) : ses interventions et son rapport ; rien d'autre (ni officines, ni prix,
     /// ni code de confirmation : son rapport n'en demande pas).</summary>

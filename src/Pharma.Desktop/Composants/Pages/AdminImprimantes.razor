@@ -12,10 +12,12 @@
     <NavAdmin Actif="admin/imprimantes" Rubrique="@Rubrique" />
 
     <div class="admin-contenu">
+        @* Onglets de l'écran (simplification S1, 2026-12-08) : placés sous le titre par la feuille de style (order) *@
+        <OngletsAdmin Lien="admin/imprimantes" Rubrique="@Rubrique" />
         <div class="titre-page">
             <div>
                 <h1>Imprimantes et étiquettes · @NavAdmin.Libelle("admin/imprimantes", Rubrique)</h1>
-                <p class="sous-titre">Réglages de ce poste (@Poste.Poste) : chaque ordinateur a ses propres imprimantes.</p>
+                <p class="sous-titre texte-onglet">Réglages de ce poste (@Poste.Poste) : chaque ordinateur a ses propres imprimantes.</p>
             </div>
             <div class="actions">
                 <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="Enregistrer">Enregistrer</button>

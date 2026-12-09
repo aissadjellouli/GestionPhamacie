@@ -30,7 +30,8 @@ public class MaterielEcransTests
     // Pages du lot 1 seulement : commandes (lot 2), parc (lot 3) et interventions (lot 4) ont leur propre test
     private static IEnumerable<string> Pages() => Directory.GetFiles(Racine("src", "Pharma.Cloud.Web", "Composants", "Pages"), "Materiel*.razor")
         .Where(f => !Path.GetFileName(f).StartsWith("MaterielCommandes", StringComparison.Ordinal) && !Path.GetFileName(f).StartsWith("MaterielParc", StringComparison.Ordinal)
-                    && !Path.GetFileName(f).StartsWith("MaterielInterventions", StringComparison.Ordinal));
+                    && !Path.GetFileName(f).StartsWith("MaterielInterventions", StringComparison.Ordinal)
+                    && !Path.GetFileName(f).StartsWith("MaterielDemandes", StringComparison.Ordinal));   // lot 5 : MaterielDemandesEcransTests
 
     // ------------------------------------------------------------------ accès : éditeur seulement
 

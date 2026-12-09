@@ -4403,3 +4403,48 @@ Trois compléments de Pilotage › Rapports, sur la période choisie à l'écran
 - Fichiers : `database/migration/cloud/106_materiel_interventions.sql`, `src/Pharma.Cloud.Web/Composants/Pages/MaterielInterventions.razor`,
   `src/Pharma.Cloud.Web/Composants/Pages/InterventionsTechnicien.razor`, `src/Pharma.Cloud.Web/Points/ActionsMaterielInterventions.cs`.
 
+## Service matériel : écran « Matériel et service » du poste (2026-12-08, lot 5, script central 108 ; « go lot 5 » du titulaire)
+
+- **Où** (décision du titulaire) : écran du **poste** « Administration › Matériel et service » (`/admin/materiel`), **réservé au titulaire**
+  (route et cas d'usage), sans pack. L'API du poste lit et écrit au serveur central avec le **certificat de l'officine** : l'officine vient
+  toujours du certificat, jamais de la demande ; **rien n'est gardé au poste**. Central injoignable ou synchronisation non activée : l'écran le
+  dit et propose « Réessayer ».
+- **Offre et devis** : formules et matériel **au prix de vente** (jamais le prix d'achat ni la marge), avec la garantie. Sont proposés (choix par
+  défaut, à confirmer par le titulaire) : les articles **actifs, essayés avec le logiciel**, d'un fournisseur actif ; les formules actives dont
+  **tous** les articles sont proposés. L'offre n'est pas filtrée par la wilaya du fournisseur.
+- **Demande de devis** (décision : « choix + message ») : formules et matériel cochés avec leur quantité (**1 à 20**, **20 lignes** au plus, sans
+  doublon) et/ou un message (3 à 500 caractères, sans « < » ni « > ») ; au moins l'un des deux. N° `DM-AAAA-NNNN`. **Trois demandes non traitées
+  au plus** par officine. Prix affichés au poste : **indicatifs**, le devis fait foi.
+- **Traitement par l'éditeur** (écran du central « Demandes des officines », `/materiel/demandes`) : **créer le devis** (brouillon relié à la
+  demande, une ligne par article, **formules dépliées** en leurs articles, prix, marge et garantie du catalogue du jour ; mode de vente et date
+  de validité choisis ; refusé si une ligne n'est plus proposée ou dépasserait 99 articles) ou **classer sans suite** avec un motif (3 à 300
+  caractères) **que l'officine voit**. Une demande traitée ne change plus. Code de confirmation pour les deux.
+- **Accord** (décision : « lecture seule ») : le poste voit les devis **envoyés** et leur avancement (jamais un brouillon) ; l'acceptation reste
+  saisie par l'éditeur au central.
+- **Panne signalée** (décision : « intervention ouverte ») : nature (panne, remplacement d'un ordinateur, réinstallation de nos logiciels),
+  matériel du parc de l'officine (facultatif ; **obligatoire et ordinateur** pour un remplacement ; jamais un matériel retiré), description (3 à
+  500 caractères), contact sur place facultatif (2 à 120). Crée **directement une intervention « ouverte », non affectée, marquée « demandée par
+  l'officine »** (n° `I-AAAA-NNNN`, même suite que celles de l'éditeur), notée à l'historique avec le n° de l'employé. **Cinq pannes signalées
+  encore ouvertes au plus** par officine. L'éditeur l'affecte dans l'écran « Interventions ».
+- **Mon matériel** : matériel posé (hors retiré), emplacement, date de pose, état, **fin de la garantie due au pharmacien** et garant,
+  intervention en cours.
+- **Mes demandes** : demandes, devis envoyés et interventions de l'officine, filtrés (genre, en cours, texte) ; lignes d'une demande ou d'un devis.
+- **Saisie gardée** : quantités, message et panne restent saisis après un refus et d'une rubrique à l'autre.
+- **Journaux** : au poste, `materiel_devis_demande` et `materiel_panne_signalee` (n°, nombre de lignes, nature ; jamais le texte saisi) ; au central,
+  journal de l'officine et des écrans.
+- Fichiers : `database/migration/cloud/108_materiel_demandes_poste.sql`, `src/Pharma.Cloud.Api/Materiel/`, `src/Pharma.Application/Materiel/MaterielDuPoste.cs`,
+  `src/Pharma.Api/Endpoints/MaterielEndpoints.cs`, `src/Pharma.Desktop/Composants/Pages/AdminMateriel.razor`,
+  `src/Pharma.Cloud.Web/Composants/Pages/MaterielDemandes.razor`, `src/Pharma.Cloud.Web/Points/ActionsMaterielDemandes.cs`.
+
+## Droits par rôle en quatre niveaux (2026-12-08, simplification S5 ; option « Raccourci » choisie par le titulaire)
+
+- Pour chaque rôle et chaque partie du logiciel (module des droits), la vue simple propose **Rien / Regarder / Travailler / Tout**. Le niveau est un **raccourci** : il coche ou décoche les cases du module ; les cases restent la seule vérité enregistrée (aucun changement de la base), et rien n'est enregistré avant « Enregistrer les droits » (mot de passe du titulaire, comme avant).
+- **Regarder** : les droits de consultation du module : codes en `.consulter`, plus `rapports.ventes`, `sync.suivre` et `patients.historique`.
+- **Travailler** : Regarder, plus les droits **non sensibles** du module (ceux sans cadenas).
+- **Tout** : tous les droits du module, sensibles compris.
+- **Rien** : aucun droit du module.
+- Choisir un niveau ne change que le module concerné ; les autres modules et les droits réglés sur chaque employé (don, remise maximale, remises automatiques) ne bougent pas.
+- Quand deux niveaux donnent exactement les mêmes cases, un seul est proposé : Tout plutôt que Travailler ou Regarder (module sans droit sensible), Regarder plutôt que Travailler (aucun droit courant en plus de la consultation) ; Regarder n'est pas proposé dans un module sans droit de consultation.
+- Des cases qui ne correspondent à aucun niveau s'affichent **« Sur mesure »** ; elles ne sont pas modifiées tant qu'on ne choisit pas un niveau. Le détail case par case reste accessible (« Détail des droits (expert) »).
+- Le titulaire a toujours tous les droits : ses niveaux sont affichés « Tout » et ne se modifient pas.
+- Code : `src/Pharma.Desktop/Services/NiveauxDroits.cs` ; tests : `tests/Pharma.Application.Tests/NiveauxDroitsTests.cs`.

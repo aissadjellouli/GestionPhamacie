@@ -22,8 +22,10 @@ public static class ApiPatient
     {
         var g = app.MapGroup(Racine);
 
-        g.MapGet("/avertissement", (OptionsPatient o) => Json(200, new
+        g.MapGet("/avertissement", async (OptionsPatient o, DepotPatient depot, CancellationToken ct) => Json(200, new
         {
+            // Interrupteur de l'éditeur (script 006) : faux = nouveaux comptes et nouveaux envois refusés, le suivi reste ouvert
+            envois = await depot.EnvoisOuvertsAsync(ct),
             version = o.Textes.VersionAvertissement,
             textes = new { fr = Textes.Avertissement("fr"), ar = Textes.Avertissement("ar"), en = Textes.Avertissement("en") },
             caseAcceptation = new { fr = Textes.CaseJAiCompris("fr"), ar = Textes.CaseJAiCompris("ar"), en = Textes.CaseJAiCompris("en") },

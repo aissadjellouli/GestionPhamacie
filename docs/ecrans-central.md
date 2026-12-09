@@ -1030,6 +1030,26 @@ Filtres des listes (script central 089, 2026-12-02) : `comptes` (texte, rôle, �
   lignes, sans champs de marge, sans « Total d'achat ».
 - **Tests** : `tests/Pharma.Cloud.Web.Tests/MaterielPrixAchatEcransTests.cs`.
 
+## Service matériel › Demandes des officines (2026-12-08, lot 5, script central 108)
+
+« go lot 5 » du titulaire. Écran de l'éditeur `/materiel/demandes`, rangé sous **Officines** (menu latéral : … Interventions, Demandes des
+officines). Ce que les officines envoient depuis leur poste (Administration › Matériel et service). Fiche et formulaires en fenêtre flottante
+(`FenetreFiche`, large).
+
+| Partie | Contenu |
+|---|---|
+| En-tête | compteurs « N demande(s) de devis à traiter, N panne(s) signalée(s) à affecter » ; deux vues : « Demandes de devis » / « Pannes signalées » (`?vue=pannes`) |
+| Demandes de devis | paginée (20), filtrée par texte (n°, officine) et statut (à traiter, devis créé, sans suite) ; colonnes Demande (n°, officine), Statut (n° du devis ou motif), Lignes, Total indicatif, Reçue le |
+| Fiche d'une demande | officine, date et n° de l'employé, statut, message, motif, lien vers le devis ; formules et matériel demandés (quantité, prix indicatif, « n'est plus proposé ») et total indicatif |
+| Créer le devis | demande à traiter avec des lignes : mode de vente, date de validité (30 jours par défaut, un an au plus), code ; mène au devis brouillon dans « Commandes de matériel » |
+| Classer sans suite | motif vu par l'officine (3 à 300 caractères), code |
+| Pannes signalées | paginée (20), filtrée par statut (« en cours » ou un statut) ; colonnes Intervention (n°, officine, n° de l'employé ; lien vers sa fiche dans « Interventions »), Matériel (nature, matériel), Description, Statut (technicien ou « À affecter »), Signalée le |
+
+- **Actions** (`Points/ActionsMaterielDemandes.cs`) : `POST /materiel/demandes/devis|classer` (session de l'éditeur, débit limité, code de confirmation ; contrôles de la base avant le code).
+- **Saisie gardée** après un refus (deux formulaires) ; seul le code est à ressaisir.
+- **Tests** : `tests/Pharma.Cloud.Web.Tests/MaterielDemandesEcransTests.cs` (accès des trois rôles, routes, code exigé, un message par statut de la base, statuts comparés à la contrainte, navigation).
+- — `src/Pharma.Cloud.Web/Composants/Pages/MaterielDemandes.razor`, `Points/ActionsMaterielDemandes.cs`, `Donnees/DepotEcrans.cs`, `Donnees/MaterielLibelles.cs`, `Securite/SessionsEcrans.cs`, `Donnees/Navigation.cs`.
+
 ## Service matériel › Interventions et écran du technicien (2026-12-08, lot 4, script central 106)
 
 « go lot 4 » du titulaire. Écran de l'éditeur `/materiel/interventions`, rangé sous **Officines** (menu latéral : … Parc installé, Interventions) ;

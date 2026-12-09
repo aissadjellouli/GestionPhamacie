@@ -8,7 +8,7 @@ Actions qui ne peuvent pas être faites maintenant, avec ce qui les débloque.
 |---|---|---|
 | Retournage des vidéos de démo r1, r3, r5, r6, r7, r8 en voix A | Lancement du poste et des API refusé par les permissions ; passage de minuit (refus « Trop de quantités » de r6) ; traces créées dans les bases de démo | « lance le retournage, données de démo ok », API du titulaire arrêtées, de jour |
 | Déplacer les sauvegardes du 202 (`bin\horsvs\a202\sauvegardes\`) et du lot Chifa (`pharmacie_*-avant205.dump`, dossier temporaire de session) vers `C:\MesAtlassian\sauvegardes-bd` | Déplacement refusé par les permissions | Le titulaire les déplace, ou autorise la commande |
-| Captures de la fenêtre « équivalent en stock » ; mesure de la ligne « majoration et FAE » et de la case « 10 % » à la caisse | Session titulaire sur une autre instance ; pas de vente Chifa d'essai | Essai par le titulaire, ou instance d'essai avec une vente CNAS facturée |
+| ~~Captures de la fenêtre « équivalent en stock »~~ (faites le 2026-12-09, PAROL → SUPPFADOL 300 : 0 px, clair et sombre, 1 536 et 1 366 ; cas « Autre » avec texte mesuré aussi, 0 px) ; mesure de la ligne « majoration et FAE » et de la case « 10 % » à la caisse | Session titulaire sur une autre instance ; pas de vente Chifa d'essai | Essai par le titulaire, ou instance d'essai avec une vente CNAS facturée |
 | Mesure du bandeau « ← Revenir à la caisse » de l'écran Réseau d'officines du poste, 1 536 × 890 et 1 366 × 768, clair et sombre (correctifs de la revue du 2026-12-01, constat 15 ; les écrans du central sont mesurés, voir ecrans-central.md) | Demande une API et un poste lancés avec une session titulaire (une seule session par employé : risque de déconnecter le titulaire) sur une base d'officine jetable | Go pour lancer une instance de mesure, ou mesure par le titulaire |
 | Caisse, maquette A : consigne « en doute » non reproduite à l'essai (elle suit une panne pendant un encaissement) ; menu replié non mesuré sur l'État de la caisse et la clôture | Rien n'est encaissé à l'essai | Essai de panne par le titulaire, ou instance jetable dédiée |
 | Deux échecs de `SaisonsSqlTests` (21 jours au lieu de 20) | Suites lancées juste après minuit (effet de date probable, À VÉRIFIER) | Relancer Infrastructure.Sql de jour |
@@ -400,6 +400,54 @@ validation des 2 576 codes par le titulaire ; questions à la CNAS (sens du FAE,
 et 20 %, non-cumul avec la substitution) ; reprise de l'historique détaillé du logiciel de la CNAS (lot suivant, sur go).
 
 ## 1. En cours
+
+### Ergonomie du 2026-12-08 (non commité)
+
+- **Fait** : champs côte à côte alignés partout (règle commune dans `app.css`, 129 adresses contrôlées, 0 défaut) ; pictos dans tous les
+  menus de gauche (catalogue `Services/IconesMenu.cs`) et bouton « « » / « » » en bas de chaque menu (vert plein) pour le réduire aux pictos.
+- **Fait, simplification S1 à S5** (maquettes validées, « go S1…S5 ») : accueil des réglages en cartes et recherche, menu à deux niveaux et
+  onglets ; mots de tous les jours (barre d'état, synchronisation, états du stock) ; Stock et Factures à 6 colonnes, « Voir les N colonnes » ;
+  Règles de la caisse en phrases (0 px partout désormais) ; droits par rôle en quatre niveaux (Rien / Regarder / Travailler / Tout).
+- **Fait** : menus de gauche, une ligne par entrée (272 px, 5 libellés raccourcis dans le menu) et aucun texte non cliquable (résumés en liens).
+- **Fait** : relief des entrées de menu, menu principal en gras, onglets en majuscules grasses ; mesure complète des 129 adresses
+  (clair et sombre, 1 536 × 890 et 1 366 × 768) : 0 px partout après correction de Traçabilité, Nomenclature et Pharmacie ; Journal
+  fiscal et Tableau de bord financier ne défilent plus.
+- **Fait (« ok pour tous les écrans »)** : rubriques des 11 écrans de domaine en onglets sous le titre (`OngletsDomaine`), deux
+  niveaux = onglets pleins + bandeau de liens dessous (le menu prime) ; menu de gauche sur un niveau ; Achats rangés dans le Stock (plus dans le menu principal) ; plus de titre au-dessus
+  des onglets (texte, « ? » et boutons dans l'onglet), filet bronze et infobulles sur les onglets, onglets toujours sur une ligne ;
+  Chifa et Bordereaux Chifa en onglets ;
+  Caisse : CAISSE en tête et ouverte à l'arrivée, « Patients en attente » retiré de sa colonne. Mesure complète refaite après coup.
+- **Fait (« go S4 suite », 2026-12-09)** : Saisons › Bornes et avance, Seuils › Péremption et Qarib › Horaires en phrases ; Seuils ›
+  grossistes : titre en phrase et colonnes en mots simples (liste gardée en tableau). Synchronisation : 9 onglets regroupés en 3
+  (deux niveaux). Bandeau du 2e niveau resserré (Rapports) ; plus aucun onglet abrégé à 1 536 et 1 366 px (à 1 280 : Chifa,
+  Inventaire, Rapports légèrement tassés).
+- **Fait (« go 1280 », 2026-12-09)** : palier à 1 300 px (onglets 12,5 px, marges resserrées) ; plus aucun onglet abrégé sur les
+  129 écrans à 1 280 × 720 ; Chifa, Inventaire, Rapports à 0 px en clair et sombre à 1 536 × 890 et 1 366 × 768 (inchangés au-dessus de 1 300 px).
+- **Fait (« go équivalent autre », 2026-12-09)** : fenêtre « Équivalent en stock » avec la raison « Autre », champ « Précisez »
+  rempli et message « précisez-la » affichés ensemble (cas le plus haut) : tient entière, 0 px, clair et sombre, 1 536 et 1 366
+  (refus fait par le poste, rien d’envoyé ; fermée par « Garder l’équivalent »). Corrigé (« go message autre », même jour) : le message du
+  poste s’efface dès que le champ visé est rempli (raison choisie, texte « Précisez » saisi) ; un refus du serveur reste affiché.
+  Vérifié en vrai et par test d’architecture.
+- **Fait (« go équivalent », 2026-12-09)** : fenêtre « Équivalent en stock » ouverte en vrai (PAROL en rupture, SUPPFADOL 300 en
+  stock), mesurée : tient entière, 0 px de défilement, clair et sombre, 1 536 × 890 et 1 366 × 768 ; fermée par « Garder l’équivalent »
+  (rien d’enregistré). Outil `mesure-equivalent.mjs`.
+
+### Service matériel, lot 5 : écran « Matériel et service » du poste (2026-12-08, non commité)
+
+- **Fait** (« go lot 5 » du titulaire) : script central 108 (deux tables, 7 fonctions du poste, 6 de l'éditeur, 3 contrôles internes), routes
+  du central `/api/v1/materiel…` (certificat de l'officine), routes du poste `/api/materiel…` (titulaire), écran du poste
+  `/admin/materiel` (Offre et devis, Mon matériel, Mes demandes), écran de l'éditeur `/materiel/demandes` sous « Officines ». Passé sur
+  `pharmacie_cloud_dev` (sauvegardes avant) et sur la copie d'essai ; init 001 à 108.
+- **Réponses du titulaire appliquées** : écran sur le poste, rien gardé au poste ; devis demandé par choix et message ; panne = intervention
+  ouverte « demandée par l'officine » ; devis en lecture seule au poste.
+- **Choix par défaut annoncés, à confirmer** : offre = articles actifs et essayés d'un fournisseur actif, formules dont tous les articles le
+  sont ; 3 demandes non traitées et 5 pannes ouvertes au plus par officine ; offre non filtrée par wilaya ; pas de ressaisie du mot de passe
+  pour envoyer une demande ou une panne.
+- **Corrigé pendant le lot** : une panne sans matériel précis échouait au premier appel d'une session (enregistrement PL/pgSQL non affecté) ;
+  corrigé dans le 108 (repassé sur dev et l'essai), test SQL ajouté.
+- **À savoir** : une copie d'officine qui rattrape sa synchronisation épuise le débit « officine » du central (429) ; l'écran répond alors
+  « réessayez dans un instant » (saisie gardée). Démo sur copies : `pharmacie_test_m108_essai` (officine, adresse du central d'essai 5196)
+  et `pharmacie_cloud_m105_essai` (10 articles notés « essayés » et une formule d'essai ajoutés pour la démo).
 
 ### Service matériel, lot 1 (2026-12-07, non commité)
 

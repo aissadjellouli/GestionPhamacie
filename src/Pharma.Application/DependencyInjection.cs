@@ -366,6 +366,11 @@ public static class DependencyInjection
         services.AddScoped<Reseau.EnregistrerExceptionReseau>();
         services.AddScoped<Reseau.RetirerExceptionReseau>();
         services.AddScoped<Reseau.QuitterReseau>();
+        // Service matériel, lot 5 (script central 108) : écran « Matériel et service » du titulaire, tout est relu au central
+        services.AddScoped<Materiel.ConsulterMateriel>();
+        services.AddScoped<Materiel.LireLignesMateriel>();
+        services.AddScoped<Materiel.DemanderDevisMateriel>();
+        services.AddScoped<Materiel.SignalerPanneMateriel>();
         // « Mes réseaux » sur le poste (script central 061) : lecture seule, dernière réponse gardée 5 minutes au plus
         services.AddSingleton<Reseau.MemoireMesReseaux>();
         services.AddScoped<Reseau.ConsulterMesReseaux>();

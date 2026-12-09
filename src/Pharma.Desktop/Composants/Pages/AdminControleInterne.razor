@@ -8,6 +8,8 @@
     <NavAdmin Actif="admin/controle-interne" Rubrique="@Rubrique" />
 
     <div class="admin-contenu">
+        @* Onglets de l'écran (simplification S1, 2026-12-08) : placés sous le titre par la feuille de style (order) *@
+        <OngletsAdmin Lien="admin/controle-interne" Rubrique="@Rubrique" />
         @if (rubrique == "integrite")
         {
             @if (!Session.A("role.titulaire")) { <div class="erreur" role="alert">Écran réservé au pharmacien titulaire.</div> }
@@ -24,7 +26,7 @@
             <div>
                 <h1>Contrôle interne</h1>
                 <OptionNonIncluse Pack="A" />
-                <p class="sous-titre">Réservé au titulaire · au-delà d’un seuil, une anomalie est créée et vous êtes prévenu ; le double d’un seuil la rend urgente</p>
+                <p class="sous-titre texte-onglet">Réservé au titulaire · au-delà d’un seuil, une anomalie est créée et vous êtes prévenu ; le double d’un seuil la rend urgente</p>
             </div>
             @if (reglages is not null) { <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerAsync">Enregistrer</button> }
         </div>

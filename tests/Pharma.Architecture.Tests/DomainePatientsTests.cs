@@ -13,7 +13,7 @@ public class DomainePatientsTests
     {
         var domaines = Lire("Services", "Domaines.cs");
         var fichier = domaines.IndexOf("new(\"Fichier des patients\", \"patients\", [\"patients\"], [\"caisse.vendre\"])", StringComparison.Ordinal);
-        var droits = domaines.IndexOf("new(\"Droits expirés ou bientôt expirés\", \"patients/droits-chifa\", [\"patients/droits-chifa\"], [\"caisse.vendre\"])", StringComparison.Ordinal);
+        var droits = domaines.IndexOf("new(\"Fin de droits Chifa\", \"patients/droits-chifa\", [\"patients/droits-chifa\"], [\"caisse.vendre\"])", StringComparison.Ordinal);
         var attente = domaines.IndexOf("new(\"Patients en attente\", \"patients/attente\", [\"patients/attente\"], [\"caisse.vendre\"])", StringComparison.Ordinal);
         Assert.True(fichier > 0 && droits > fichier && attente > droits, "Domaine Patients : Fichier, Droits Chifa, Patients en attente, dans cet ordre");
     }

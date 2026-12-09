@@ -95,7 +95,7 @@ public static class PastillesBarre
             yield return new("deconnexion", $"Déconnexion dans {(s + 59) / 60} min", Attention, null,
                 "Déconnexion automatique après une période sans activité : une touche ou un clic la repousse.");
         if (e.ErreurImprimante is { Length: > 0 } erreur)
-            yield return new("imprimante", "Imprimante tickets : échec", Anormal, e.Droit("admin.parametres") ? "admin/imprimantes" : null,
+            yield return new("imprimante", "Ticket non imprimé", Anormal, e.Droit("admin.parametres") ? "admin/imprimantes" : null,
                 $"Dernier ticket non imprimé : {erreur}");
 
         if (!e.ServeurJoignable) yield break;
@@ -109,7 +109,7 @@ public static class PastillesBarre
             yield return new("liaison-second", second.Libelle, NiveauLiaison(second), e.Droit("role.titulaire") ? "admin/second-serveur" : null, second.Detail);
         if ((titulaire || e.Droit("admin.sauvegardes")) && Sauvegarde(e) is { } sauvegarde) yield return sauvegarde;
         if (e.Compteurs is { JournauxEnAnomalie: true } && e.Droit("role.titulaire"))
-            yield return new("journaux", "Journaux : anomalie", Anormal, "admin/controle-interne?rubrique=integrite",
+            yield return new("journaux", "Journaux : à vérifier", Anormal, "admin/controle-interne?rubrique=integrite",
                 "Intégrité des journaux : une chaîne est rompue ou n’a pas pu être vérifiée.");
 
         // Reste du lot S7.3 : message du titulaire à distance, pour TOUS les employés connectés (pastille d'information grise) ; un clic
@@ -137,7 +137,7 @@ public static class PastillesBarre
             var o = Local(ouverte);
             yield return o.Date == e.Maintenant.Date
                 ? new("caisse", $"Caisse depuis {o:HH:mm}", null, "cloture", "Relève et clôture de la caisse")
-                : new("caisse", $"Caisse du {o:dd/MM}", Attention, "cloture", "Caisse ouverte un autre jour : relève et clôture de la caisse");
+                : new("caisse", $"Caisse du {o:dd/MM} à fermer", Attention, "cloture", "Caisse ouverte un autre jour : relève et clôture de la caisse");
         }
 
         // Tracodex Qarib (lots E1 et E3) : ordonnances reçues des patients, à juger ; grise comme tout travail à faire (l’échéance de réponse est dite dans la
@@ -180,7 +180,7 @@ public static class PastillesBarre
         return p.StatutSauvegarde switch
         {
             "echouee" => new("sauvegarde", "Sauvegarde échouée", Anormal, lien, $"Dernière sauvegarde échouée {quand}"),
-            "disque_absent" => new("sauvegarde", "Sauvegarde : disque absent", Anormal, lien, $"Disque de sauvegarde absent {quand}"),
+            "disque_absent" => new("sauvegarde", "Sauvegarde : branchez le disque", Anormal, lien, $"Disque de sauvegarde absent {quand}"),
             null => new("sauvegarde", p.SauvegardeActive ? "Sauvegarde jamais faite" : "Sauvegarde désactivée", Attention, lien,
                 p.SauvegardeActive ? "Aucune sauvegarde n’a encore été faite" : "Sauvegarde automatique désactivée"),
             _ when !p.SauvegardeActive => new("sauvegarde", "Sauvegarde désactivée", Attention, lien,

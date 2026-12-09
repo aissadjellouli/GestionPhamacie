@@ -22,6 +22,22 @@ public class OptionsTests
     }
 
     [Fact]
+    public void Essai_patient_simule_reserve_au_developpement()
+    {
+        Assert.Equal("", new OptionsVitrine().PatientEssai);
+        var o = new OptionsVitrine { Dossier = "x", PatientEssai = "simule" };
+        Assert.Empty(o.Controler(developpement: true));
+        Assert.Contains(o.Controler(developpement: false), e => e.Contains("PatientEssai est réservé au développement", StringComparison.Ordinal));
+        o.PatientEssai = "reel";
+        Assert.Empty(o.Controler(developpement: true));
+        Assert.Contains(o.Controler(developpement: false), e => e.Contains("PatientEssai est réservé au développement", StringComparison.Ordinal));
+        o.PatientEssaiAdresse = "http://192.0.2.10:5098";
+        Assert.Contains(o.Controler(developpement: true), e => e.Contains("PatientEssaiAdresse", StringComparison.Ordinal));
+        o.PatientEssai = "autre";
+        Assert.Contains(o.Controler(developpement: true), e => e.Contains("« simule » ou « reel » seulement", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Dossier_obligatoire_hors_developpement_et_bornes_controlees()
     {
         var o = new OptionsVitrine();

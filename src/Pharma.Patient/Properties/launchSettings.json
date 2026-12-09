@@ -16,6 +16,7 @@
         "Patient__ExposeSansProxy": "true",
         "Patient__OriginesAutorisees__0": "http://localhost:5196",
         "Patient__OriginesAutorisees__1": "https://localhost:8443",
+        "Patient__OriginesAutorisees__2": "http://localhost:5096",
         "Patient__Relais__CertificatServeur": "%LOCALAPPDATA%\\PharmaOfficine\\qarib-dev\\relais-patient-serveur.pfx",
         "Patient__Relais__EmpreintesClients__0": "762f5e33a9c54e899912063a11796ecb154bb5f853f097c381f14fc8759efd39",
         "Patient__Relais__ClesPubliques__0__Id": "b66671d6d965d3eb",

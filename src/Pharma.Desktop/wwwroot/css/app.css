@@ -32,6 +32,7 @@
 --recu-texte: #14532D; --recu-fond: #E3F4E8; --recu-trait: #1F7A43;   /* caisse, maquette A (2026-12-01) : montant reçu en vert */
 --rendu-texte: #6B3F14; --rendu-fond: #F6E6D4; --rendu-trait: #A86A32;   /* caisse, maquette A (2026-12-01) : bloc « Rendu » en bronze */
 --mc-texte: #FFFFFF; --mc-fond: #5B3FA8;   /* pastille « MC » (malade chronique), violet de la maquette : contraste 7,7:1 */
+  --sur-accent: #FFFFFF;   /* texte et pastilles posés sur la couleur d'accent (boutons pleins, choix retenu, interrupteur) */
   --urgent: #912018;    --urgent-fond: #FEE4E2;   --urgent-vif: #B42318;
   --attention: #7A2E0E; --attention-fond: #FEF0C7;
   --info: #344054;      --info-fond: #EAECF0;
@@ -40,6 +41,7 @@
   --accent-texte: #0C655E;   /* vert du texte, un peu plus foncé que le logo (contraste ≥ 5 sur le menu « grès ») (liens, titres actifs) ; le fond des boutons reste --accent */
   --texte-inactif: #98A2B3;
   --menu-fond: #E3DBCE; --menu-actif: #CDE4E0; --menu-filet: #D2C7B6;   /* colonne du menu vertical, teinte « grès » (2026-11-18 : le blanc cassé fatiguait l'œil) */
+  --menu-entree: var(--surface); --menu-entree-bord: var(--bordure-champ);   /* relief des entrées de menu (2026-12-08) */
   --bandeau-fond: #EEF4FF; --bandeau-bord: #C7D7FE; --bandeau-texte: #3538CD;
   --graphique: #0D9488;
   color-scheme: light;
@@ -69,7 +71,7 @@ input, select, button { font: inherit; }
 /* En-tête sur toute la largeur (validé le 2026-11-13) : logo et nom au-dessus de la colonne du menu vertical (240 px, voir .page.avec-menu),
    le reste réparti jusqu'au bord droit. Nom et poste sur une ligne, coupés par « … » (texte complet au survol, attribut title). */
 .entete .entete-interieur { max-width: none; margin: 0; padding-left: 0; padding-right: 24px; }
-.entete .marque { box-sizing: border-box; width: 240px; flex: 0 0 240px; padding-left: 20px; }
+.entete .marque { box-sizing: border-box; width: 272px; flex: 0 0 272px; padding-left: 20px; }
 .entete .marque-textes { min-width: 0; }
 .entete .marque-nom, .entete .marque-poste { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav { display: flex; flex-wrap: wrap; gap: 2px; flex: 1 1 400px; justify-content: center; }
@@ -241,7 +243,11 @@ h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .alerte-valeur span:last-child { font-size: 18px; font-weight: 600; }
 
 /* ---- Champs et boutons -------------------------------------------------- */
-.champ { display: flex; flex-direction: column; gap: 6px; }
+/* Champs côte à côte (grille, ligne) : la zone de saisie est alignée en bas, un libellé long remonte (demande du titulaire du 2026-12-08 ; contrôle demo-tracodex/outils/alignement-champs.mjs) */
+.champ { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+/* Note d'aide sous la case (.tuile-note) dans une grille .tuiles : sous-grille libellé / case / note, les cases d'une même ligne restent alignées même si une note passe sur deux lignes ou manque */
+.tuiles:has(> .champ > .tuile-note) > .champ:not(.champ-ligne) { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 6px; }
+.tuiles:has(> .champ > .tuile-note) > .champ:not(.champ-ligne) > label { align-self: end; }
 .champ label { font-size: 13px; color: var(--texte-2); }
 input[type=text], input[type=password], input[type=search], input[type=number], input[type=email], input[type=tel], input[type=time] {
   height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--bordure-champ);
@@ -442,7 +448,7 @@ select.selection { height: 44px; padding: 0 12px; border-radius: 8px; border: 1p
 .admin, .avec-menu { flex-direction: row; flex-wrap: nowrap; align-items: flex-start; }
 /* Menu collé au bord gauche de la fenêtre (demandé le 2026-11-13) : la page n'est plus centrée ni limitée à 1 280 px,
    le contenu prend toute la largeur restante. Écran fixe : juste la place de la barre d'état (32 px) sous le contenu. */
-.page.admin, .page.avec-menu { --largeur-menu: 240px; max-width: none; margin: 0; padding: 28px 24px 36px 0; column-gap: 32px; }
+.page.admin, .page.avec-menu { --largeur-menu: 272px; max-width: none; margin: 0; padding: 28px 24px 36px 0; column-gap: 32px; }
 /* Fenêtre basse (1366 × 768, 2026-11-20) : marge du bas resserrée ; plusieurs écrans dépassaient de 1 à 9 px (Trésorerie, Grossistes…) */
 @media (max-height: 800px) { .page.admin, .page.avec-menu { padding-bottom: 20px; } }
 /* Colonne du menu sur toute la hauteur, de l'en-tête (qui la recouvre en haut, quelle que soit sa hauteur) à la barre d'état */
@@ -716,7 +722,7 @@ label.requis::after, .etiquette-champ.requis::after { content: " *"; color: var(
 .histogramme { display: flex; gap: 8px; height: 240px; }
 /* Synthèse du tableau de bord financier : histogramme abaissé en fenêtre basse (1366 × 768, 2026-11-20), l’écran ne défile pas */
 .histogramme-synthese { height: 200px; }
-@media (max-height: 800px) { .histogramme-synthese { height: 76px; } }   /* 1 366 × 768 : 90 px faisait défiler la synthèse de 9 px (2026-11-21) */
+@media (max-height: 800px) { .histogramme-synthese { height: 64px; } }   /* 1 366 × 768 : 90 px faisait défiler la synthèse de 9 px (2026-11-21) ; 64 px avec les onglets (2026-12-08) */
 /* Rapports › Synthèse en fenêtre basse (1 366 × 768, 2026-12-07) : huit tuiles sur deux rangées faisaient défiler la page de 29 px sur une
    année ; tuiles resserrées, aucune information retirée */
 @media (max-height: 800px) {
@@ -837,6 +843,7 @@ details.avance[open] summary { margin-bottom: 8px; }
     --avert-fond: #2E2612;  --avert-bord: #6B5418;
     --texte-inactif: #7C9097;
     --menu-fond: var(--surface); --menu-actif: var(--accent-clair); --menu-filet: var(--bordure);   /* thème sombre inchangé */
+  --menu-entree: var(--surface-2); --menu-entree-bord: var(--bordure-champ);
     --bandeau-fond: #1B2140; --bandeau-bord: #3B4A8C; --bandeau-texte: #A4BCFD;
     --graphique: #14B8A6;
     color-scheme: dark;
@@ -870,6 +877,7 @@ details.avance[open] summary { margin-bottom: 8px; }
   --avert-fond: #2E2612;  --avert-bord: #6B5418;
   --texte-inactif: #7C9097;
   --menu-fond: var(--surface); --menu-actif: var(--accent-clair); --menu-filet: var(--bordure);   /* thème sombre inchangé */
+  --menu-entree: var(--surface-2); --menu-entree-bord: var(--bordure-champ);
   --bandeau-fond: #1B2140; --bandeau-bord: #3B4A8C; --bandeau-texte: #A4BCFD;
   --graphique: #14B8A6;
   color-scheme: dark;
@@ -1554,7 +1562,11 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
    (.nav-groupe-titre, .nav-ecran-ouvert) : le menu ne grandit pas (Achats et Dettes tiennent juste à 1 366 × 768). */
 .groupe-menu-titre { display: flex; align-items: center; width: 100%; box-sizing: border-box; margin: 0; border: none; border-radius: 6px;
   background: none; font: inherit; text-align: left; color: var(--texte-2); cursor: pointer; }
-.groupe-menu-titre .chevron-menu { margin: 0 8px 0 0; }
+/* Chevron à droite de la ligne (demande du titulaire du 2026-12-08, avec les pictos) : petit et gris, après le libellé et son compteur ;
+   « › » replié, « ⌄ » déplié. Il signale toujours ce qui se déplie (décision du 2026-11-27). */
+:is(.admin-nav, .nav-laterale) :is(a, .groupe-menu-titre) > .chevron-menu { order: 9; margin: 0 6px 1px auto; padding: 0; color: var(--texte-3); }
+:is(.admin-nav, .nav-laterale) a:has(> .chevron-menu) { display: flex; align-items: center; }
+:is(.admin-nav, .nav-laterale) :is(a, .groupe-menu-titre):has(> .chevron-menu) > .icone-nav { flex: none; }
 :is(.admin-nav, .nav-laterale) .groupe-menu-titre:is(:hover, :focus-visible) { color: var(--accent-texte); background: var(--accent-clair); }
 :is(.admin-nav, .nav-laterale) .groupe-menu-titre:focus-visible { outline: 2px solid var(--accent-texte); outline-offset: -2px; }
 .groupe-menu-titre.groupe-actif { color: var(--accent-texte); }
@@ -1793,11 +1805,26 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
 
 /* Menu de la caisse replié (maquette A) : seulement les icônes, libellé au survol ; état retenu pour l'employé (EtatMenus) */
 .page.avec-menu:has(> .nav-laterale.nav-replie) { --largeur-menu: 64px; column-gap: 20px; }
-.nav-laterale .icone-nav { display: inline-flex; width: 20px; height: 20px; flex: none; vertical-align: -4px; margin-right: 8px; }
-.nav-laterale .icone-nav svg { width: 20px; height: 20px; }
-.nav-laterale .replier-menu { margin: 10px 12px 0; height: 32px; border-radius: 8px; border: 1px solid var(--bordure-champ); background: transparent;
-  color: var(--texte-3); font: inherit; font-size: 13px; cursor: pointer; }
-.nav-laterale .replier-menu:hover { color: var(--accent-texte); border-color: var(--accent-texte); }
+:is(.nav-laterale, .admin-nav) .icone-nav { display: inline-flex; width: 20px; height: 20px; flex: none; vertical-align: -4px; margin-right: 8px; }
+:is(.nav-laterale, .admin-nav) .icone-nav svg { width: 20px; height: 20px; }
+/* Bouton « « » (réduire aux pictos) / « » » (rouvrir) en haut de chaque menu de gauche (demande du titulaire du 2026-12-08) */
+/* Assez visible (demande du titulaire du 2026-12-08 : « pas assez visible ») : couleur d'accent, chevrons gras */
+:is(.nav-laterale, .admin-nav) :is(.replier-menu, .reduire-menu) { align-self: flex-end; flex: none; width: 44px; margin: 0 0 6px; height: 34px;
+  border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #FFFFFF; font: inherit;
+  font-size: 22px; font-weight: 700; line-height: 1; padding: 0 0 3px; cursor: pointer; }
+:is(.nav-laterale, .admin-nav) :is(.replier-menu, .reduire-menu):is(:hover, :focus-visible) { background: var(--accent-fonce); color: #FFFFFF;
+  border-color: var(--accent-fonce); outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Menu réduit aux pictos (domaines et Réglages) : écrans, thèmes et groupes en picto seul, libellé en infobulle ; rubriques et résumés
+   masqués ; un clic sur un thème ou un groupe rouvre le menu (RepliMenu). Même largeur que le menu replié de la caisse. */
+.page.avec-menu:has(> .nav-laterale.menu-reduit), .page.admin:has(> .admin-nav.menu-reduit) { --largeur-menu: 64px; column-gap: 20px; }
+.menu-reduit { padding: 0 8px; }
+.menu-reduit :is(.groupe-menu-contenu, .nav-rubriques) { display: none !important; }
+.menu-reduit > :not(a):not(.groupe-menu-titre):not(.groupe-menu-contenu):not(.reduire-menu) { display: none; }
+.menu-reduit :is(a, .groupe-menu-titre) { display: flex; justify-content: center; align-items: center; padding: 8px 0; font-size: 0; }
+.menu-reduit :is(a, .groupe-menu-titre) :is(.chevron-menu, .compteur, span:not(.icone-nav)) { display: none; }
+.menu-reduit :is(a, .groupe-menu-titre):not(:has(.icone-nav)) { display: none; }
+.menu-reduit .icone-nav { margin-right: 0; }
+.menu-reduit .reduire-menu { align-self: center; }
 .nav-laterale.nav-replie { padding: 0 8px; }
 .nav-laterale.nav-replie .groupe-menu-titre, .nav-laterale.nav-replie .nav-resume, .nav-laterale.nav-replie .libelle-nav,
 .nav-laterale.nav-replie .nav-inactif .detail, .nav-laterale.nav-replie a .detail { display: none; }
@@ -1805,7 +1832,7 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
 .nav-laterale.nav-replie .icone-nav { margin-right: 0; }
 .nav-laterale.nav-replie .lien-aide { margin: 10px 0 0; justify-content: center; font-size: 0; }
 .nav-laterale.nav-replie .lien-aide .bouton-aide { font-size: 16px; margin: 0; }
-.nav-laterale.nav-replie .replier-menu { margin: 10px 0 0; }
+.nav-laterale.nav-replie .replier-menu { align-self: center; }
 
 /* ---- Tracodex Qarib › Affiche (chantier « Diffusion », 2026-12-01) : feuille A4 en aperçu et à l'impression ----
    Tout ce que contient la feuille est en millimètres réels (--u = 1 pour cent de la largeur = 2,1 mm) : l'aperçu à l'écran (feuille réduite par « zoom » selon la
@@ -1977,6 +2004,11 @@ a.btn[href^="patients/qarib"] { text-decoration: none; }
 /* Jugement Qarib (script 215) : la pastille du stock libre passe à la ligne au lieu d'élargir le tableau */
 .qarib-lignes [data-champ="stock_libre"] { white-space: normal; display: inline-block; max-width: 100%; }
 /* Décliner une ordonnance Qarib à la réception (script 216) */
+/* Matériel et service (service matériel, lot 5) : fenêtres de la demande de devis, de la panne et des lignes ; tableau des lignes borné, défilant dans son cadre */
+.fenetre-materiel { width: min(900px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column; gap: 12px; }
+.fenetre-materiel fieldset { border: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.fenetre-materiel-lignes { max-height: 320px; overflow: auto; }
+.fenetre-materiel-lignes .tableau { width: 100%; min-width: 0; }
 .fenetre-decliner-qarib { width: min(560px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; }
 .fenetre-decliner-qarib fieldset { border: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 
@@ -2068,4 +2100,267 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
     .qarib-stat-comparaison .tableau { font-size: 12px; }
     .qarib-stat-comparaison .tableau th, .qarib-stat-comparaison .tableau td { padding: 2px 6px; }
     .qarib-stat-detail-cadre .tableau th, .qarib-stat-detail-cadre .tableau td { padding: 2px 6px; }
+}
+
+/* ---- Simplification S1 (décision du titulaire du 2026-12-08 : « écrans et menu trop chargés ») ----------------------------
+   Menu des Réglages à deux niveaux : « Tous les réglages », nom du thème, écrans du thème. Les sous-rubriques sont des onglets sous le titre. */
+.admin-nav .retour-reglages { color: var(--accent-texte); font-weight: 600; }
+.admin-nav .separateur-menu { height: 1px; background: var(--menu-filet); margin: 6px 4px; }
+.admin-contenu > .titre-page { order: -2; }
+.admin-contenu > .onglets-ecran { order: -1; margin-top: -6px; }
+.onglets-ecran { display: flex; flex-wrap: wrap; gap: 2px 4px; border-bottom: 1px solid var(--bordure); }
+.onglets-ecran a { padding: 8px 12px; margin-bottom: -1px; font-size: 14px; font-weight: 500; color: var(--texte-2); text-decoration: none;
+  border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; }
+.onglets-ecran a:hover { color: var(--accent-texte); background: var(--surface-2); }
+.onglets-ecran a.actif { color: var(--accent-texte); border-bottom-color: var(--ambre); font-weight: 600; }
+/* Onglets, cartes et résultats : liens sans soulignement (comme les menus) ; survol par le fond ou la bordure, pas par le surlignage des liens */
+.onglets-ecran a[href], .cartes-reglages a.carte-reglage, .resultats-reglages a[href] { text-decoration: none; font-weight: inherit; }
+.onglets-ecran a[href] { font-weight: 500; }
+.onglets-ecran a[href]:is(:hover, :focus-visible) { background: var(--surface-2); box-shadow: none; border-radius: 6px 6px 0 0; }
+.onglets-ecran a[href]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+:is(.cartes-reglages a.carte-reglage, .resultats-reglages a[href]):is(:hover, :focus-visible) { background: var(--surface); color: var(--texte);
+  border-color: var(--accent); box-shadow: 0 2px 8px rgba(16, 24, 40, .10); border-radius: 12px; }
+.resultats-reglages a[href]:is(:hover, :focus-visible) { border-radius: 10px; }
+:is(.cartes-reglages a.carte-reglage, .resultats-reglages a[href]):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* Accueil des Réglages : recherche et une carte par thème (picto, nom, phrase d'aide, nombre d'écrans) */
+.recherche-reglages input { width: 100%; box-sizing: border-box; height: 44px; font-size: 15px; }
+.cartes-reglages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.carte-reglage { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; background: var(--surface); border: 1px solid var(--bordure);
+  border-radius: 12px; color: var(--texte); text-decoration: none; }
+.carte-reglage:hover { border-color: var(--accent-trait); box-shadow: 0 2px 8px rgba(16, 24, 40, .08); color: var(--texte); }
+.carte-reglage-picto { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-clair); color: var(--accent-texte); }
+.carte-reglage-picto .icone-nav, .carte-reglage-picto .icone-nav svg { width: 24px; height: 24px; margin: 0; }
+.carte-reglage-texte { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.carte-reglage-titre { font-size: 16px; font-weight: 600; }
+.carte-reglage-aide { font-size: 13.5px; line-height: 1.45; color: var(--texte-2); }
+.carte-reglage-nombre { font-size: 13px; font-weight: 500; color: var(--accent-texte); }
+.resultats-reglages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.resultats-reglages a { display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: var(--surface); border: 1px solid var(--bordure);
+  border-radius: 10px; color: var(--texte); text-decoration: none; }
+.resultats-reglages a:hover { border-color: var(--accent-trait); }
+.resultats-reglages b { display: block; font-weight: 600; }
+.resultats-reglages small { color: var(--texte-2); font-size: 12.5px; }
+.resultats-reglages .icone-nav { display: inline-flex; flex: none; width: 20px; height: 20px; color: var(--accent-texte); }
+.resultats-reglages .icone-nav svg { width: 20px; height: 20px; }
+@media (max-height: 800px) {
+    .carte-reglage { padding: 12px 14px; }
+    .carte-reglage-aide { font-size: 13px; line-height: 1.35; }
+    .cartes-reglages { gap: 10px; }
+}
+/* ---- Simplification S2 (2026-12-08) : moins de signes à l'en-tête. La lettre du raccourci (⇧V…) n'apparaît sous le domaine qu'au survol
+   ou au clavier ; le raccourci reste dans l'infobulle du domaine (Ctrl + Maj + lettre). */
+.entete .nav a:not(:hover):not(:focus-visible) .touche { visibility: hidden; }
+/* ---- Simplification S3 (2026-12-08) : six colonnes au plus par défaut ; les tableaux d'analyse plus larges cachent les autres
+   (bouton « Voir les N colonnes », ColonnesTableau). */
+.tableau.colonnes-essentielles > :is(thead, tbody, tfoot) > tr > :nth-child(n+7):not([colspan]) { display: none; }
+.bascule-colonnes { align-self: flex-end; font-size: 13px; margin-block: -8px; }
+/* ---- Simplification S4 (décision du titulaire du 2026-12-08, maquette 2) : réglages regroupés en blocs, une ligne par réglage
+   (libellé en mots courants et explication à gauche, valeur à droite), interrupteurs, choix en pastilles, « Réglages avancés » repliés. */
+.cartes-regles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.carte-regles { display: flex; flex-direction: column; gap: 0; padding-top: 14px; padding-bottom: 8px; }
+.carte-regles > h2 { margin: 0; }
+.carte-regles > .detail { margin: 2px 0 6px; }
+.grille-regles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+.ligne-regle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 0; margin: 0; border: 0;
+  border-top: 1px solid var(--bordure); min-width: 0; }
+.carte-regles > .ligne-regle:first-of-type, .grille-regles > .ligne-regle:nth-child(-n+2) { border-top: none; }
+.ligne-regle > label, .ligne-regle > .libelle-regle { display: flex; flex-direction: column; gap: 2px; min-width: 0; cursor: default; }
+.ligne-regle b { font-weight: 500; color: var(--texte); }
+.ligne-regle small { font-size: 13px; color: var(--texte-2); line-height: 1.35; }
+.valeur-regle { display: flex; align-items: center; gap: 8px; flex: none; }
+.valeur-regle input[type="number"] { width: 110px; text-align: right; }
+.valeur-regle > span { font-size: 14px; color: var(--texte-2); }
+.choix-regle { gap: 6px; }
+.choix-regle .puce { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; position: relative; }
+:root .choix-regle .puce input[type="radio"] { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.choix-regle .puce { background: var(--surface); color: var(--texte-3); border-color: var(--bordure-champ); }
+.choix-regle .puce:has(input:checked), .choix-regle .puce[aria-checked="true"] { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); font-weight: 500; }
+/* Qarib › Horaires (S4 suite, 2026-12-09) : phrase des jours fériés, son choix juste après, les aides à la saisie à droite */
+.ligne-regle.panneau.vitrine-feries { flex-direction: row; align-items: center; margin: 0 0 12px; padding: 10px 18px; justify-content: flex-start; flex-wrap: wrap; gap: 10px 16px; }
+.ligne-regle.panneau.vitrine-feries > .actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: nowrap; }
+.ligne-regle.panneau.vitrine-feries > .actions .btn { white-space: nowrap; }
+.choix-regle .puce:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.choix-regle .puce:has(input:disabled) { opacity: .6; cursor: not-allowed; }
+/* Interrupteur (case à cocher dessinée en bouton glissant) */
+:root input[type="checkbox"].interrupteur { width: 46px; height: 26px; margin: 0; border-radius: 999px; background: var(--bordure-champ);
+  display: inline-flex; align-items: center; padding: 3px; transition: background .15s; }
+:root input[type="checkbox"].interrupteur::before { width: 20px; height: 20px; border: none; border-radius: 50%; background: var(--sur-accent);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .25); transition: transform .15s; }
+:root input[type="checkbox"].interrupteur:checked { background: var(--accent); }
+:root input[type="checkbox"].interrupteur:checked::before { background: var(--sur-accent); background-image: none; transform: translateX(20px); }
+:root input[type="checkbox"].interrupteur:disabled { opacity: .5; cursor: not-allowed; }
+/* Réglages avancés : repliés par défaut, ouverts d'un clic */
+.reglages-avances { border: 1px dashed var(--accent-texte); border-radius: 10px; background: var(--accent-clair); padding: 0 18px; }
+.reglages-avances > summary { cursor: pointer; padding: 12px 0; color: var(--accent-texte); font-weight: 500; list-style-position: inside; }
+.reglages-avances[open] { background: var(--surface); border-style: solid; border-color: var(--bordure); padding-bottom: 6px; }
+@media (max-height: 800px) {
+    .ligne-regle { padding: 6px 0; }
+    .ligne-regle small { font-size: 12.5px; }
+    .carte-regles { padding-top: 10px; padding-bottom: 4px; }
+    .carte-regles > .detail { display: none; }
+}
+/* ---- Simplification S5 (décision du titulaire du 2026-12-08, maquette 4) : droits par rôle en quatre niveaux par partie du logiciel */
+.droits-niveaux { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; min-height: 0; }
+.roles-niveaux { display: flex; flex-direction: column; gap: 8px; }
+.roles-niveaux .detail { margin: 4px 0 0; }
+.carte-role { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border-radius: 10px; text-align: left;
+  border: 1px solid var(--bordure); background: var(--surface); color: var(--texte); font: inherit; cursor: pointer; }
+.carte-role b { font-weight: 600; }
+.carte-role small { font-size: 12.5px; color: var(--texte-2); }
+.carte-role[aria-pressed="true"] { border: 2px solid var(--accent); background: var(--accent-clair); padding: 11px 13px; }
+.carte-role:is(:hover, :focus-visible) { border-color: var(--accent); }
+.tableau-niveaux { padding: 0; gap: 0; overflow: hidden; }
+.ligne-niveau { display: flex; align-items: center; gap: 12px; padding: 4px 16px; border-top: 1px solid var(--bordure); }
+.ligne-niveau:first-child { border-top: none; }
+.ligne-niveau > b { font-weight: 500; flex: 1 1 auto; }
+.ligne-niveau .niveaux { display: inline-flex; border: 1px solid var(--bordure-champ); border-radius: 8px; overflow: hidden; flex: none; }
+.ligne-niveau .niveaux button { border: none; border-left: 1px solid var(--bordure-champ); background: var(--surface); color: var(--texte-3);
+  font: inherit; font-size: 13.5px; padding: 4px 10px; cursor: pointer; min-width: 80px; }
+.ligne-niveau .niveaux button:first-child { border-left: none; }
+.ligne-niveau .niveaux button[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); font-weight: 500; }
+.ligne-niveau .niveaux button:disabled { cursor: not-allowed; color: var(--texte-inactif); }
+.ligne-niveau .niveaux button[aria-pressed="true"]:disabled { color: var(--sur-accent); opacity: .75; }
+.ligne-niveau .niveaux button:not(:disabled):is(:hover, :focus-visible) { background: var(--accent-clair); outline: none; }
+.ligne-niveau .niveaux button[aria-pressed="true"]:not(:disabled):is(:hover, :focus-visible) { background: var(--accent-fonce); }
+.pied-niveaux { justify-content: space-between; background: var(--surface-2); }
+@media (max-height: 800px) {
+    .ligne-niveau { padding: 2px 16px; }
+    .ligne-niveau .niveaux button { padding: 3px 10px; }
+    .carte-role { padding: 8px 12px; }
+    .carte-role[aria-pressed="true"] { padding: 7px 11px; }
+}@media (max-height: 800px) {
+    .admin-contenu > .onglets-ecran { margin-top: -12px; }
+    .onglets-ecran a { padding-top: 6px; padding-bottom: 6px; }
+}
+/* Bouton « « » / « » » en bas du menu vertical (demande du titulaire du 2026-12-08) : fixé en bas de la colonne du menu, juste au-dessus
+   de la barre d'état (et du bandeau du bas s'il y en a un), quelle que soit la hauteur du menu ou d'un bandeau en haut de page ; le menu
+   garde en bas la place du bouton, sa dernière entrée n'est jamais cachée. (Une hauteur minimale du menu faisait défiler la page de
+   42 à 59 px sous un bandeau en haut de page.) */
+.page.avec-menu > .nav-laterale, .page.admin > .admin-nav { padding-bottom: 52px; }
+:is(.nav-laterale, .admin-nav) :is(.replier-menu, .reduire-menu) { margin: 0; position: fixed; z-index: 3;
+  bottom: calc(40px + var(--bandeau-bas, 0px)); left: calc(var(--largeur-menu, 272px) - 56px); }
+
+/* Menus de gauche : chaque entrée cliquable tient sur une ligne et aucun texte n'est non cliquable (demande du titulaire du 2026-12-08).
+   Menu de 272 px (en-tête aligné), libellés longs raccourcis dans le menu (le titre de l'écran garde le nom complet). Les résumés
+   (valeur du stock, solde du coffre, fond de caisse…) sont des liens d'une ligne vers leur écran de détail. */
+:is(.admin-nav, .nav-laterale) :is(a, button.groupe-menu-titre) { white-space: nowrap; }
+.nav-laterale a.nav-resume { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; gap: 8px;
+  margin-top: 12px; padding: 10px 12px; border-top: 1px solid var(--bordure); border-radius: 0 0 6px 6px; color: var(--texte-2); font-weight: 400; }
+.nav-laterale a.nav-resume strong:not(.montant-du) { color: var(--texte); font-weight: 600; }
+.nav-laterale a.nav-resume.suite { margin-top: 0; border-top: none; border-radius: 6px; }
+.nav-laterale a.nav-resume:is(:hover, :focus-visible) { background: var(--menu-actif); color: var(--accent-texte); }
+.menu-reduit a.nav-resume { display: none; }
+/* Gras et majuscules (demande du titulaire du 2026-12-08) : menu principal du haut en gras ; onglets d'un écran en majuscules grasses,
+   comme le menu principal. L'onglet ou le domaine actif reste marqué par le filet ambre et le fond. */
+.entete .nav :is(a, .nav-inactif, .nav-bouton) { font-weight: 700; }
+.onglets-ecran a[href], .onglets-ecran a.actif { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 13.5px; }
+
+/* Relief des entrées de menu (demande du titulaire du 2026-12-08 : « un petit relief couleur pour les distinguer du texte ») : chaque
+   entrée des menus de gauche est une touche, fond un ton plus clair que la colonne, filet et ombre basse de 2 px (« grès » en clair,
+   bord des champs en sombre) ; survol teinté d'accent ; entrée active : fond vert clair, trait ambre à gauche et relief vert.
+   Les onglets d'un écran ont le même relief. Couleurs par jetons seulement. */
+:is(.admin-nav, .nav-laterale) { gap: 5px; }
+:is(.admin-nav, .nav-laterale) :is(a:not(.nav-resume), button.groupe-menu-titre) { background: var(--menu-entree);
+  border: 1px solid var(--menu-entree-bord); box-shadow: 0 2px 0 var(--menu-entree-bord); border-radius: 7px; padding-top: 8px; padding-bottom: 8px; }
+:is(.admin-nav, .nav-laterale) :is(a:not(.nav-resume), button.groupe-menu-titre):is(:hover, :focus-visible) { background: var(--accent-clair);
+  border-color: var(--accent); box-shadow: 0 2px 0 var(--accent); color: var(--accent-texte); }
+:is(.admin-nav, .nav-laterale) :is(a.active, button.groupe-menu-titre.groupe-actif) { background: var(--menu-actif); border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--ambre), 0 2px 0 var(--accent); }
+:is(.admin-nav, .nav-laterale) a:active:not(.nav-resume) { transform: translateY(1px); box-shadow: 0 1px 0 var(--accent); }
+.nav-rubriques { gap: 4px; }
+.onglets-ecran { gap: 6px; }
+.onglets-ecran a[href] { background: var(--menu-entree); border: 1px solid var(--menu-entree-bord); border-bottom-width: 3px; border-radius: 7px 7px 0 0; }
+.onglets-ecran a.actif[href] { background: var(--accent-clair); border-color: var(--accent); border-bottom-color: var(--ambre); }
+.onglets-ecran a[href]:is(:hover, :focus-visible) { border-color: var(--accent); }@media (max-height: 800px) {
+    .onglets-ecran a[href] { padding-top: 4px; padding-bottom: 3px; }
+}
+/* Traçabilité à 1 366 × 768 (2026-12-08, menu de 272 px) : les deux colonnes s'empilaient (161 px de défilement) ; colonne du
+   parcours moins large au minimum pour garder le rappel de lot à côté */
+.colonnes.colonnes-tracabilite > .colonne-principale { flex-basis: 420px; }
+/* Nomenclature à 1 366 × 768 (2026-12-08, menu de 272 px) : la tuile « Version » (nom de la version) prend deux colonnes, elle ne
+   passe plus sur deux lignes (48 px de défilement) */
+.tuiles-nomenclature > div:first-child { grid-column: span 2; }
+/* Caisse : première entrée « CAISSE » (la vente), majuscules grasses, hors groupe (décision du titulaire du 2026-12-08) */
+.nav-laterale a.entree-caisse { text-transform: uppercase; letter-spacing: .04em; font-weight: 700; margin-bottom: 4px; }
+/* Onglets des écrans de domaine (décision du titulaire du 2026-12-08, maquettes A, B, C) : un groupe est un onglet, les rubriques du
+   groupe affiché sont dessous. Hiérarchie nette (demande du titulaire du 2026-12-08 : « le menu prime sur les pastilles ») :
+   - 1er niveau : languettes en majuscules grasses posées sur une barre d'accent, l'onglet affiché plein (accent, texte clair) ;
+   - 2e niveau : bandeau clair accroché sous la barre, liens en casse normale sans bulle ni bordure, le lien affiché souligné d'ambre ;
+     rien qui ressemble aux puces de filtre de la page (7 jours, En stock…). */
+.onglets-ecran.onglets-domaine { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; margin: -8px 0 0; padding: 0;
+  border-bottom: 3px solid var(--accent); }
+.onglets-ecran.onglets-domaine a[href] { display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; margin: 0; white-space: nowrap;
+  border: 1px solid var(--bordure-champ); border-bottom: 0; border-radius: 8px 8px 0 0; box-shadow: none;
+  background: var(--menu-entree); color: var(--texte-2); text-decoration: none; }
+.onglets-ecran.onglets-domaine a[href]:is(:hover, :focus-visible) { background: var(--accent-clair); border-color: var(--accent); color: var(--accent-texte); }
+/* Filet bronze sous l'onglet affiché, comme le menu principal (demande du titulaire du 2026-12-08) */
+.onglets-ecran.onglets-domaine a.active[href] { background: var(--accent); border-color: var(--accent); color: var(--sur-accent); box-shadow: inset 0 -3px 0 var(--ambre); }
+.onglets-ecran.onglets-domaine a.active[href] .compteur { background: var(--sur-accent); }
+.onglets-domaine a.nav-resume { display: none; }
+/* Toujours une seule ligne (demande du titulaire du 2026-12-08 : « le menu horizontal sur 2 lignes, pas top ») : les onglets se
+   resserrent quand la fenêtre est étroite (largeur de la fenêtre ; pas de requête de conteneur, interdite par le test de la caisse), puis en dernier recours s'abrègent (« … », nom complet en
+   infobulle) ; même règle pour le bandeau du 2e niveau. */
+.onglets-ecran.onglets-domaine, .puces-ecran { flex-wrap: nowrap; }
+.onglets-ecran.onglets-domaine :is(a[href], button[role="tab"]), .puces-ecran a[href] {
+  flex: 0 1 auto; min-width: 0; display: block; overflow: hidden; text-overflow: ellipsis; }
+.onglets-ecran.onglets-domaine :is(a[href], button[role="tab"]) > .compteur, .puces-ecran a[href] > .compteur { margin-left: 6px; }
+@media (max-width: 1480px) {
+  .onglets-ecran.onglets-domaine :is(a[href], button[role="tab"]) { padding-left: 11px; padding-right: 11px; letter-spacing: .01em; }
+  .puces-ecran a[href] { padding-left: 8px; padding-right: 8px; }
+}
+@media (max-width: 1230px) {
+  .onglets-ecran.onglets-domaine :is(a[href], button[role="tab"]) { padding-left: 8px; padding-right: 8px; font-size: 12.5px; letter-spacing: 0; }
+  .puces-ecran a[href] { font-size: 13.5px; }
+}
+/* Plus de titre sur les écrans à onglets (décision du titulaire du 2026-12-08 : le titre répétait la ligne du menu de gauche et
+   l'onglet affiché) : les onglets sont l'en-tête de l'écran. L'en-tête de l'écran (`.titre-page`) passe sous les onglets (et sous le
+   2e niveau) par « order », dans la colonne flexible d'origine (ses enfants qui remplissent la hauteur, `flex: 1`, gardent leur
+   place) : à l'intérieur de l'onglet, le texte qui explique la partie affichée à gauche, puis le « ? », options et boutons à droite.
+   Le titre reste dans la page pour les lecteurs d'écran (taille nulle) ; le panneau d'aide garde sa taille. Écrans de domaine : le
+   `.titre-page` suivi des onglets ; Réglages : `.admin-contenu` qui a des onglets. */
+:is(:has(> .titre-page + .onglets-domaine), .admin-contenu:has(> .onglets-domaine)) > .onglets-domaine { order: -2; margin-top: 0; }
+:is(:has(> .titre-page + .onglets-domaine), .admin-contenu:has(> .onglets-domaine)) > .puces-ecran { order: -1; }
+.admin-contenu:has(> .onglets-domaine) > .titre-page { order: 0; }
+:is(:has(> .titre-page + .onglets-domaine), .admin-contenu:has(> .onglets-domaine)) > .titre-page { flex-wrap: nowrap; align-items: center; margin-top: -6px; }
+/* En-tête qui porte des champs (Journal fiscal : dates, ticket, exports) : il peut passer à la ligne */
+:is(:has(> .titre-page + .onglets-domaine), .admin-contenu:has(> .onglets-domaine)) > .titre-page:has(input, select) { flex-wrap: wrap; }
+:is(:has(> .titre-page + .onglets-domaine), .admin-contenu:has(> .onglets-domaine)) > .titre-page > div:first-child {
+  flex: 1 1 auto; min-width: 0; flex-direction: row; align-items: center; gap: 10px; }
+:is(:has(> .titre-page + .onglets-domaine), .admin-contenu:has(> .onglets-domaine)) > .titre-page h1 { order: 2; flex: none; font-size: 0; line-height: 0; margin: 0; }
+:is(:has(> .titre-page + .onglets-domaine), .admin-contenu:has(> .onglets-domaine)) > .titre-page h1 .bouton-aide { margin-left: 0; }
+:is(:has(> .titre-page + .onglets-domaine), .admin-contenu:has(> .onglets-domaine)) > .titre-page h1 .panneau-aide { font-size: 1rem; font-weight: 400; line-height: 1.5; }
+.sous-titre.texte-onglet { margin: 0; }
+@media (max-height: 800px) {
+  :is(:has(> .titre-page + .onglets-domaine), .admin-contenu:has(> .onglets-domaine)) > .titre-page { margin-top: -10px; }
+}
+/* Listes d'un écran en onglets (Chifa, Bordereaux Chifa, 2026-12-08) : boutons role="tab", même rendu que les onglets des rubriques */
+.onglets-ecran.onglets-vue button[role="tab"] { display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; margin: 0; white-space: nowrap;
+  border: 1px solid var(--bordure-champ); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--menu-entree); color: var(--texte-2);
+  font: inherit; font-size: 13.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; cursor: pointer; }
+.onglets-ecran.onglets-vue button[role="tab"]:is(:hover, :focus-visible) { background: var(--accent-clair); border-color: var(--accent); color: var(--accent-texte); }
+.onglets-ecran.onglets-vue button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--sur-accent); box-shadow: inset 0 -3px 0 var(--ambre); }
+.puces-ecran { display: flex; align-items: center; gap: 2px; margin: -21px 0 0; padding: 5px 10px;
+  background: var(--accent-clair); border-radius: 0 0 10px 10px; }
+.puces-ecran a[href] { display: block; padding: 4px 12px; border: 0; border-radius: 6px; box-shadow: none;
+  background: transparent; color: var(--texte-2); font-size: 14.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.puces-ecran a[href]:is(:hover, :focus-visible) { background: var(--surface); color: var(--accent-texte); }
+.puces-ecran a.active[href] { background: var(--surface); color: var(--accent-texte); box-shadow: inset 0 -3px 0 var(--ambre); border-radius: 6px 6px 0 0; }
+/* Bandeau resserré (2026-12-09) : après la règle de base, sinon elle l'annule ; 8 liens ou plus (Rapports › Ventes, 9) : serré dès 1 480 px */
+@media (max-width: 1480px) { .puces-ecran a[href] { padding-left: 8px; padding-right: 8px; } }
+@media (max-width: 1230px) { .puces-ecran a[href] { font-size: 13.5px; } }
+.puces-ecran:has(> :nth-child(8)) a[href] { padding-left: 7px; padding-right: 7px; }
+@media (max-width: 1480px) { .puces-ecran:has(> :nth-child(8)) a[href] { font-size: 13.5px; padding-left: 6px; padding-right: 6px; } }
+/* Écran de 1 280 px : onglets et bandeau resserrés pour qu'aucun libellé ne soit abrégé (Chifa, Inventaire, Rapports mesurés le 2026-12-09) */
+@media (max-width: 1300px) {
+  .onglets-ecran.onglets-domaine :is(a[href], button[role="tab"]) { padding-left: 8px; padding-right: 8px; font-size: 12.5px; letter-spacing: 0; }
+  .onglets-ecran.onglets-vue button[role="tab"] { padding-left: 11px; padding-right: 11px; }
+  .puces-ecran a[href], .puces-ecran:has(> :nth-child(8)) a[href] { font-size: 12.5px; padding-left: 5px; padding-right: 5px; }
+}
+/* Écran de domaine sans menu de gauche (Achats, un seul écran) : pleine largeur */
+.page.avec-menu:not(:has(> .nav-laterale)) { padding-left: 24px; }
+.page.avec-menu:not(:has(> .nav-laterale))::before { content: none; }
+@media (max-height: 800px) {
+    .onglets-ecran.onglets-domaine :is(a[href], button[role="tab"]) { padding-top: 5px; padding-bottom: 4px; }
+    .puces-ecran { padding-top: 3px; padding-bottom: 3px; }
+    .puces-ecran a[href] { padding-top: 3px; padding-bottom: 3px; }
 }

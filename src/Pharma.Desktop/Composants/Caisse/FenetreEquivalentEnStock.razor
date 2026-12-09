@@ -18,7 +18,7 @@
         </dl>
         <div class="champ">
             <label for="eq-motif" class="requis">Raison</label>
-            <select id="eq-motif" data-champ="motif" @bind="motif" autofocus>
+            <select id="eq-motif" data-champ="motif" @bind="motif" @bind:after="ChampCorrige" autofocus>
                 <option value="">— choisir —</option>
                 @foreach (var m in motifs) { <option value="@m.Code">@m.Libelle</option> }
             </select>
@@ -27,7 +27,7 @@
         {
             <div class="champ">
                 <label for="eq-texte" class="requis">Précisez</label>
-                <input id="eq-texte" data-champ="motif_texte" type="text" maxlength="200" @bind="texte" @bind:event="oninput" />
+                <input id="eq-texte" data-champ="motif_texte" type="text" maxlength="200" @bind="texte" @bind:event="oninput" @bind:after="ChampCorrige" />
             </div>
         }
         @if (!Etat.DroitPoursuivre)
@@ -55,7 +55,23 @@
     private List<MotifReglableDto> motifs = [];
     private string motif = "";
     private string? texte, erreur;
+    /// <summary>Champ visé par le message affiché par le poste (« motif » ou « motif_texte ») ; null pour un message du serveur.</summary>
+    private string? champErreur;
     private bool enCours;
+
+    /// <summary>Message du poste effacé dès que le champ qu'il vise est corrigé (recette 2026-12-09) ; un refus du serveur reste affiché.</summary>
+    private void ChampCorrige()
+    {
+        var corrige = champErreur switch
+        {
+            "motif" => motif != "",
+            "motif_texte" => motif != "autre" || !string.IsNullOrWhiteSpace(texte),
+            _ => false
+        };
+        if (corrige) (erreur, champErreur) = (null, null);
+    }
+
+    private void Refuser(string champ, string message) => (erreur, champErreur) = (Api.SignalerChamp(champ, message), champ);
 
     protected override async Task OnInitializedAsync()
     {
@@ -70,9 +86,9 @@
     {
         if (enCours) return;
         // Contrôles aussi faits par le serveur (motif actif, « Autre » avec texte) ; saisie gardée après un refus
-        if (motif == "") { erreur = Api.SignalerChamp("motif", "Choisissez la raison."); return; }
-        if (motif == "autre" && string.IsNullOrWhiteSpace(texte)) { erreur = Api.SignalerChamp("motif_texte", "Raison « Autre » : précisez-la."); return; }
-        (enCours, erreur) = (true, null);
+        if (motif == "") { Refuser("motif", "Choisissez la raison."); return; }
+        if (motif == "autre" && string.IsNullOrWhiteSpace(texte)) { Refuser("motif_texte", "Raison « Autre » : précisez-la."); return; }
+        (enCours, erreur, champErreur) = (true, null, null);
         try
         {
             var (r, e) = await Api.JustifierAilleursAsync(new JustificationAilleursRequete(ProduitId, motif, motif == "autre" ? texte : null));

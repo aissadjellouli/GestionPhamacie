@@ -21,7 +21,7 @@ public sealed record ResultatScan(InfoSource Info, IReadOnlyList<TableSource> Ta
 /// <summary>
 /// Fichier des produits (règle 2026-11-16) : toujours exigé dès que l'import contient autre chose que l'historique des organismes
 /// (stock, lots, ventes, patients, crédits, grossistes) ; pour l'historique des organismes seul (Chifa et/ou MDN), selon UNE option
-/// réglée par le titulaire (Administration › Caisse et contrôle › Règles, par défaut : exigé).
+/// réglée par le titulaire (Réglages › Caisse et contrôle › Règles de la caisse, Réglages avancés ; par défaut : exigé).
 /// </summary>
 public static class ExigenceProduitsReprise
 {
@@ -45,7 +45,7 @@ public static class ExigenceProduitsReprise
                 "des patients, des crédits ou des grossistes.");
         if (exiger)
             throw new RegleMetierException($"La table des produits est indispensable : {Information(true)} " +
-                $"Option « {Option} » (Administration › Caisse et contrôle › Règles), modifiable par le titulaire " +
+                $"Option « {Option} » (Réglages › Caisse et contrôle › Règles de la caisse, Réglages avancés), modifiable par le titulaire " +
                 "ou un employé qui a le droit de modifier les paramètres.");
     }
 }

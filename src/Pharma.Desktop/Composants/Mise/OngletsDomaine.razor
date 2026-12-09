@@ -1,0 +1,40 @@
+@using Microsoft.AspNetCore.Components.Sections
+@* Onglets d'un écran de domaine (décision du titulaire du 2026-12-08, « ok pour tous les écrans », maquettes A, B et C) : les rubriques
+   de l'écran, autrefois dépliées sous l'écran dans le menu de gauche, sont des onglets sous le titre ; pour un écran à deux niveaux,
+   les groupes sont les onglets et les rubriques du groupe affiché des puces juste dessous. Le menu de gauche (NavDomaine, paramètre
+   Onglets) envoie ses rubriques ici par une section ; chaque onglet garde sa propre adresse (?rubrique=…). Placé sous le titre de l'écran. *@
+<SectionOutlet SectionName="@SectionOnglets" />
+<SectionOutlet SectionName="@SectionPuces" />
+
+@code {
+    public const string SectionOnglets = "onglets-domaine";
+    public const string SectionPuces = "puces-domaine";
+
+    /// <summary>
+    /// Libellé court d'un onglet (décision du 2026-12-08 : libellé court dans l'onglet, nom complet dans le titre de l'écran) ; les
+    /// libellés absents de la table restent tels quels.
+    /// </summary>
+    public static string Court(string libelle) => Courts.TryGetValue(libelle, out var c) ? c : libelle;
+
+    /// <summary>
+    /// Infobulle d'un onglet (demande du titulaire du 2026-12-08) : le nom complet, suivi de ce que contient la partie quand l'écran
+    /// le décrit (« Entrées de stock : réceptions, retours… »).
+    /// </summary>
+    public static string Bulle(string libelle, string? description = null) =>
+        string.IsNullOrWhiteSpace(description) ? libelle : $"{libelle} : {description}";
+
+    private static readonly Dictionary<string, string> Courts = new(StringComparer.Ordinal)
+    {
+        ["Entrées de stock"] = "Entrées",
+        ["Sortie de stock"] = "Sortie",
+        ["Blocage des produits"] = "Blocage",
+        ["Remises automatiques"] = "Remises auto",
+        ["Contenances des produits"] = "Contenances",
+        ["Balance mensuelle"] = "Balance",
+        ["Achats par grossiste"] = "Par grossiste",
+        ["Sorties et entrées du tiroir"] = "Tiroir",
+        ["Bordereaux Chifa / MDN"] = "Bordereaux",
+        ["Ventes Chifa à déposer"] = "Chifa à déposer",
+        ["Compte du titulaire"] = "Titulaire",
+    };
+}

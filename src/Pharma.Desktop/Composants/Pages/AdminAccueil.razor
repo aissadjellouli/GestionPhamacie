@@ -1,0 +1,70 @@
+@page "/admin"
+@inject SessionPoste Session
+
+@* Accueil des Réglages (simplification S1, décision du titulaire du 2026-12-08 : « écrans et menu trop chargés ») : une carte par thème
+   permis, avec une phrase qui dit à quoi il sert, et une recherche (« fond de caisse », « imprimante ») qui mène droit à l'écran ou à
+   l'onglet. Le menu de gauche (NavAdmin) liste les mêmes thèmes. Carte : mène au premier écran permis du thème. *@
+<div class="page admin page-accueil-reglages">
+    <NavAdmin Actif="@NavAdmin.Accueil" />
+
+    <div class="admin-contenu">
+        <div class="titre-page">
+            <div>
+                <h1>Réglages</h1>
+                <p class="sous-titre">Choisissez ce que vous voulez régler. Chaque carte explique à quoi elle sert.</p>
+            </div>
+        </div>
+
+        @if (themes.Count == 0)
+        {
+            <div class="erreur" role="alert">Aucun réglage ne vous est ouvert. Demandez au pharmacien titulaire.</div>
+        }
+        else
+        {
+            <div class="recherche-reglages">
+                <input type="search" data-champ="chercher_reglage" aria-label="Chercher un réglage" autocomplete="off"
+                       placeholder="Chercher un réglage : « fond de caisse », « imprimante », « mot de passe »…"
+                       value="@saisie" @oninput="@(e => saisie = e.Value?.ToString())" />
+            </div>
+
+            @if (string.IsNullOrWhiteSpace(saisie))
+            {
+                <div class="cartes-reglages">
+                    @foreach (var t in themes)
+                    {
+                        <a class="carte-reglage" href="@t.Ecrans[0].Lien" data-theme="@t.Theme">
+                            <span class="carte-reglage-picto"><IconeMenu Cle="@($"theme:{t.Theme}")" /></span>
+                            <span class="carte-reglage-texte">
+                                <span class="carte-reglage-titre">@t.Theme</span>
+                                <span class="carte-reglage-aide">@t.Description</span>
+                                <span class="carte-reglage-nombre">@(t.Ecrans.Count == 1 ? "1 écran" : $"{t.Ecrans.Count} écrans")</span>
+                            </span>
+                        </a>
+                    }
+                </div>
+            }
+            else if (NavAdmin.Chercher(Session, saisie) is { Count: > 0 } trouves)
+            {
+                <ul class="resultats-reglages" aria-label="Réglages trouvés">
+                    @foreach (var r in trouves.Take(12))
+                    {
+                        <li><a href="@r.Lien"><IconeMenu Cle="@AccesEcrans.Chemin(r.Lien)" /><span><b>@r.Ecran@(r.Onglet is null ? null : $" · {r.Onglet}")</b><small>@r.Theme</small></span></a></li>
+                    }
+                </ul>
+                @if (trouves.Count > 12) { <p class="detail">@trouves.Count réglages trouvés : précisez la recherche pour voir les autres.</p> }
+            }
+            else
+            {
+                <p class="detail" role="status">Aucun réglage ne correspond à « @saisie ». Essayez un autre mot, ou choisissez une carte.</p>
+                <button type="button" class="btn" @onclick="@(() => saisie = null)">Voir toutes les cartes</button>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<NavAdmin.ThemePermis> themes = [];
+    private string? saisie;
+
+    protected override void OnInitialized() => themes = NavAdmin.ThemesPermis(Session);
+}

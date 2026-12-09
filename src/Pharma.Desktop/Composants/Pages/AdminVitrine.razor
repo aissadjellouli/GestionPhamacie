@@ -14,6 +14,8 @@
     <NavAdmin Actif="admin/vitrine" Rubrique="@Rubrique" />
 
     <div class="admin-contenu">
+        @* Onglets de l'écran (simplification S1, 2026-12-08) : placés sous le titre par la feuille de style (order) *@
+        <OngletsAdmin Lien="admin/vitrine" Rubrique="@Rubrique" />
         @if (!Session.A("vitrine.regler"))
         {
             <div class="titre-page"><div><h1>Tracodex Qarib</h1></div></div>

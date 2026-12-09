@@ -1,0 +1,19 @@
+@* Six colonnes au plus par défaut (simplification S3, décision du titulaire du 2026-12-08) : un tableau d'analyse plus large n'affiche que
+   ses six premières colonnes (classe « colonnes-essentielles », feuille de style) ; ce bouton montre ou cache les autres. *@
+<button type="button" class="lien-bouton bascule-colonnes" data-champ="toutes_colonnes" aria-pressed="@(Toutes ? "true" : "false")"
+        title="@(Toutes ? "Revenir aux six colonnes principales" : "Afficher toutes les colonnes du tableau")" @onclick="BasculerAsync">
+    @(Toutes ? "Moins de colonnes" : $"Voir les {Nombre} colonnes")
+</button>
+
+@code {
+    /// <summary>Vrai : toutes les colonnes sont affichées.</summary>
+    [Parameter] public bool Toutes { get; set; }
+    [Parameter] public EventCallback<bool> ToutesChanged { get; set; }
+    /// <summary>Nombre total de colonnes du tableau.</summary>
+    [Parameter, EditorRequired] public int Nombre { get; set; }
+
+    /// <summary>Classe du tableau : « colonnes-essentielles » tant que les colonnes en plus sont cachées.</summary>
+    public static string? Classe(bool toutes) => toutes ? null : "colonnes-essentielles";
+
+    private Task BasculerAsync() => ToutesChanged.InvokeAsync(!Toutes);
+}

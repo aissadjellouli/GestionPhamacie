@@ -1,4 +1,8 @@
 using System.Net;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -25,6 +29,75 @@ public static class ApplicationWeb
 public class ApplicationWebTests
 {
     private static async Task<HttpResponseMessage> GetAsync(ServeurEssai s, string chemin) => await s.Public.GetAsync(chemin);
+
+    [Fact]
+    public async Task Config_patient_livree_telle_quelle_par_defaut_et_simulee_en_developpement_seulement_sur_reglage()
+    {
+        // Par défaut (production) : le fichier livré, interrupteur coupé
+        await using (var s = await ServeurEssai.DemarrerAsync(avecWeb: true))
+        {
+            var livre = await (await GetAsync(s, "/js/config.js")).Content.ReadAsStringAsync();
+            Assert.Contains("PATIENT = Object.freeze({ actif: false, simule: true })", livre);
+        }
+        // Développement avec Vitrine:PatientEssai = simule : interrupteur ouvert, réponses simulées, reste du fichier inchangé
+        await using (var s = await ServeurEssai.DemarrerAsync(regler: o => o.PatientEssai = "simule", avecWeb: true, environnement: "Development"))
+        {
+            var r = await GetAsync(s, "/js/config.js");
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            Assert.Equal("text/javascript", r.Content.Headers.ContentType!.MediaType);
+            Assert.Equal("no-cache", r.Headers.CacheControl!.ToString());
+            var texte = await r.Content.ReadAsStringAsync();
+            Assert.Contains("PATIENT = Object.freeze({ actif: true, simule: true })", texte);
+            Assert.DoesNotContain("actif: false", texte);
+            Assert.Contains("export const VERSIONS", texte);
+        }
+        // Développement avec PatientEssai = reel : vraies réponses
+        await using (var s = await ServeurEssai.DemarrerAsync(regler: o => { o.PatientEssai = "reel"; o.PatientEssaiAdresse = "http://127.0.0.1:9"; }, avecWeb: true, environnement: "Development"))
+            Assert.Contains("PATIENT = Object.freeze({ actif: true, simule: false })", await (await GetAsync(s, "/js/config.js")).Content.ReadAsStringAsync());
+        // Le fichier du dépôt n'est jamais changé
+        Assert.Contains("actif: false", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "js", "config.js")));
+    }
+
+    [Fact]
+    public async Task Essai_reel_renvoie_api_patient_au_service_et_503_s_il_est_arrete()
+    {
+        // Faux service patient : renvoie ce qu'il a reçu, pose un cookie
+        var b = WebApplication.CreateBuilder();
+        b.WebHost.UseUrls("http://127.0.0.1:0");
+        b.Logging.ClearProviders();
+        await using var faux = b.Build();
+        faux.Run(async ctx =>
+        {
+            var corps = await new StreamReader(ctx.Request.Body).ReadToEndAsync();
+            ctx.Response.StatusCode = 201;
+            ctx.Response.Headers.SetCookie = "__Host-qarib_session=abc; Path=/; Secure; HttpOnly";
+            ctx.Response.ContentType = "application/json";
+            await ctx.Response.WriteAsync(JsonSerializer.Serialize(new { m = ctx.Request.Method, p = ctx.Request.Path.Value + ctx.Request.QueryString.Value, c = corps, o = ctx.Request.Headers.Origin.ToString(), k = ctx.Request.Headers.Cookie.ToString() }));
+        });
+        await faux.StartAsync();
+        var adresse = faux.Urls.Single();
+
+        await using (var s = await ServeurEssai.DemarrerAsync(regler: o => { o.PatientEssai = "reel"; o.PatientEssaiAdresse = adresse; }, avecWeb: true, environnement: "Development"))
+        {
+            using var m = new HttpRequestMessage(HttpMethod.Post, "/api/patient/v1/ordonnances?x=1") { Content = new StringContent("{\"a\":1}", System.Text.Encoding.UTF8, "application/json") };
+            m.Headers.Add("Origin", "http://localhost:5096");
+            m.Headers.Add("Cookie", "__Host-qarib_session=xyz");
+            var r = await s.Public.SendAsync(m);
+            Assert.Equal(HttpStatusCode.Created, r.StatusCode);
+            Assert.Contains("__Host-qarib_session=abc", r.Headers.GetValues("Set-Cookie").Single());
+            using var j = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+            Assert.Equal(("POST", "/api/patient/v1/ordonnances?x=1", "{\"a\":1}", "http://localhost:5096", "__Host-qarib_session=xyz"),
+                (j.RootElement.GetProperty("m").GetString(), j.RootElement.GetProperty("p").GetString(), j.RootElement.GetProperty("c").GetString(),
+                 j.RootElement.GetProperty("o").GetString(), j.RootElement.GetProperty("k").GetString()));
+        }
+        // Service patient arrêté : 503 (l'application affiche « Envoi d'ordonnance indisponible »)
+        await faux.StopAsync();
+        await using (var s = await ServeurEssai.DemarrerAsync(regler: o => { o.PatientEssai = "reel"; o.PatientEssaiAdresse = adresse; }, avecWeb: true, environnement: "Development"))
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, (await GetAsync(s, "/api/patient/v1/avertissement")).StatusCode);
+        // Sans le réglage : /api/patient n'est pas renvoyé (le port public n'accepte que GET et HEAD)
+        await using (var s = await ServeurEssai.DemarrerAsync(avecWeb: true))
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, (await s.Public.PostAsync("/api/patient/v1/ordonnances", new StringContent("{}"))).StatusCode);
+    }
 
     [Fact]
     public async Task Racine_sert_la_page_avec_les_en_tetes_de_securite_sans_cookie()
@@ -182,7 +255,7 @@ public class ApplicationWebTests
         Assert.DoesNotContain("M256 92C190 92", File.ReadAllText(Path.Combine(icones, "icone.svg")));
         // L'en-tête de l'application montre ce logo ; le cache de l'application change de version (les anciennes icônes sont remplacées)
         Assert.Contains("src=\"/icones/icone.svg\"", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "index.html")));
-        Assert.Contains("const VERSION = 'qarib-v9';", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "sw.js")));
+        Assert.Contains("const VERSION = 'qarib-v10';", File.ReadAllText(Path.Combine(ApplicationWeb.Racine(), "sw.js")));
     }
 
     [Fact]

@@ -8,9 +8,10 @@
    Échéancier par ancienneté et alertes au-delà du délai réglé par le titulaire.
    Découpé en rubriques avec le menu vertical de l'Administration ; la rubrique est dans l'adresse (dettes?onglet=…). *@
 <div class="page avec-menu">
-    <NavDomaine Libelle="Rubriques des dettes et créances">
-        @* Groupes repliables (GroupeMenu, 2026-11-27) : un titre de groupe replie ou déplie les sous-rubriques qui le suivent,
-           chevron « › » replié, « ⌄ » déplié ; les rubriques hors groupe (Vue d'ensemble, Alertes, Tout) restent des liens *@
+    @* Deux niveaux en onglets (décision du titulaire du 2026-12-08) : Vue d'ensemble, Alertes, À recevoir, À payer et Tout en onglets ;
+       les rubriques d'« À recevoir » ou d'« À payer » en puces sous les onglets *@
+    <NavDomaine Libelle="Rubriques des dettes et créances" Onglets="true">
+        <ChildContent>
         @{ var entrees = Rubriques.Where(r => Session.A("role.titulaire") || !RubriquesTitulaire.Contains(r.Id)).ToList(); }
         @for (var i = 0; i < entrees.Count; i++)
         {
@@ -18,9 +19,12 @@
             if (r.Groupe is { } g)
             {
                 var membres = entrees.Skip(i + 1).TakeWhile(x => x.Groupe is null && x.SousRubrique).ToList();
-                <GroupeMenu Cle="@($"dettes:{g}")" Titre="@g" ContientActif="@membres.Any(x => x.Id == rubrique)">
-                    @foreach (var m in membres) { @LienDettes(m) }
-                </GroupeMenu>
+                if (membres.Count > 0)
+                {
+                    <GroupeMenu Cle="@($"dettes:{g}")" Titre="@g" ContientActif="@membres.Any(x => x.Id == rubrique)" EnOnglet="true" Lien="@($"dettes?onglet={membres[0].Id}")">
+                        @foreach (var m in membres) { @LienDettes(m) }
+                    </GroupeMenu>
+                }
                 i += membres.Count;
             }
             else
@@ -28,13 +32,15 @@
                 @LienDettes(r)
             }
         }
+        </ChildContent>
+        <Resume>
         @if (suivi is { } t)
         {
-            <div class="nav-resume compact">
-                <span class="detail">À recevoir</span><strong>@Libelles.Dinars(t.TotalCreances, 2)</strong>
-                <span class="detail">À payer</span><strong>@Libelles.Dinars(t.TotalDettes, 2)</strong>
-            </div>
+            @* Résumés cliquables, un par ligne (demande du titulaire du 2026-12-08 : aucun texte non cliquable dans le menu) : vue d'ensemble *@
+            <a class="nav-resume" href="dettes" title="Total à recevoir : voir la vue d’ensemble"><span>À recevoir</span><strong>@Libelles.Dinars(t.TotalCreances, 2)</strong></a>
+            <a class="nav-resume suite" href="dettes" title="Total à payer : voir la vue d’ensemble"><span>À payer</span><strong>@Libelles.Dinars(t.TotalDettes, 2)</strong></a>
         }
+        </Resume>
     </NavDomaine>
 
     <div class="contenu-rubrique">
@@ -42,10 +48,11 @@
         <div>
             <h1>Dettes et créances · @RubriqueCourante.Libelle<AideEcran Cle="dettes" /></h1>
             <OptionNonIncluse Pack="D" LectureSeule />
-            <p class="sous-titre">@RubriqueCourante.SousTitre</p>
+            <p class="sous-titre texte-onglet">@RubriqueCourante.SousTitre</p>
         </div>
         <button type="button" class="btn" disabled="@enCours" @onclick="ActualiserAsync">Actualiser</button>
     </div>
+    <OngletsDomaine />
 
     @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
     @if (message is not null) { <div class="succes" role="status">@message</div> }
@@ -237,7 +244,7 @@
         var nombre = suivi is null ? (int?)null : alerte ? suivi.Alertes.Sum(a => a.Nombre) : r.Liste ? Lignes(suivi, Filtre(r.Id)).Count() : null;
         <a href="@(r.Id == "synthese" ? "dettes" : $"dettes?onglet={r.Id}")" class="nav-dettes @(r.SousRubrique ? "sous-rubrique" : null) @(r.Id == rubrique ? "active" : null)"
            aria-current="@(r.Id == rubrique ? "page" : null)" title="@(r.Infobulle ?? r.Libelle)">
-            <span class="nav-dettes-libelle">@r.Libelle</span>@if (nombre is { } n) { <span class="@(alerte && n > 0 ? "compteur" : "compteur neutre")" aria-label="@($"{n} ligne(s)")">@n</span> }
+            <span class="nav-dettes-libelle">@OngletsDomaine.Court(r.Libelle)</span>@if (nombre is { } n) { <span class="@(alerte && n > 0 ? "compteur" : "compteur neutre")" aria-label="@($"{n} ligne(s)")">@n</span> }
         </a>
     };
 

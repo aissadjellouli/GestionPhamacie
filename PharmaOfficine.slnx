@@ -638,6 +638,7 @@
     <File Path="database/migration/cloud/105_materiel_parc_garanties.sql" />
     <File Path="database/migration/cloud/106_materiel_interventions.sql" />
     <File Path="database/migration/cloud/107_materiel_droit_prix_achat.sql" />
+    <File Path="database/migration/cloud/108_materiel_demandes_poste.sql" />
     <File Path="database/migration/cloud/README.md" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
@@ -704,6 +705,7 @@
     <File Path="database/migration/cloud/retour/105_materiel_parc_garanties_retour.sql" />
     <File Path="database/migration/cloud/retour/106_materiel_interventions_retour.sql" />
     <File Path="database/migration/cloud/retour/107_materiel_droit_prix_achat_retour.sql" />
+    <File Path="database/migration/cloud/retour/108_materiel_demandes_poste_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -812,12 +814,14 @@
     <File Path="database/migration/cloud/tests/105_materiel_parc_garanties_tests.sql" />
     <File Path="database/migration/cloud/tests/106_materiel_interventions_tests.sql" />
     <File Path="database/migration/cloud/tests/107_materiel_droit_prix_achat_tests.sql" />
+    <File Path="database/migration/cloud/tests/108_materiel_demandes_poste_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />
     <File Path="database/migration/qarib/003_ordonnances_relais.sql" />
     <File Path="database/migration/qarib/004_reservations_non_retirees.sql" />
     <File Path="database/migration/qarib/005_limites_envoi.sql" />
+    <File Path="database/migration/qarib/006_interrupteur_envois.sql" />
     <File Path="database/migration/qarib/README.md" />
   </Folder>
   <Folder Name="/database/migration/qarib/retour/">
@@ -825,10 +829,12 @@
     <File Path="database/migration/qarib/retour/003_ordonnances_relais_retour.sql" />
     <File Path="database/migration/qarib/retour/004_reservations_non_retirees_retour.sql" />
     <File Path="database/migration/qarib/retour/005_limites_envoi_retour.sql" />
+    <File Path="database/migration/qarib/retour/006_interrupteur_envois_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/tests/">
     <File Path="database/migration/qarib/tests/004_reservations_non_retirees_tests.sql" />
     <File Path="database/migration/qarib/tests/005_limites_envoi_tests.sql" />
+    <File Path="database/migration/qarib/tests/006_interrupteur_envois_tests.sql" />
   </Folder>
   <Folder Name="/database/data/">
     <File Path="database/data/900_donnees_demo.sql" />

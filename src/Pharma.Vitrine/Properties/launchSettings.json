@@ -4,7 +4,8 @@
       "commandName": "Project",
       "launchBrowser": true,
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Vitrine__PatientEssai": "simule"
       },
       "applicationUrl": "http://localhost:5096"
     },
@@ -15,6 +16,7 @@
       "applicationUrl": "http://localhost:5196",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
+        "Vitrine__PatientEssai": "simule",
         "Vitrine__Ouverte": "true",
         "Vitrine__Dossier": "C:\\MesAtlassian\\demo-tracodex\\outils\\vitrine-p1\\donnees",
         "Vitrine__Public__Port": "5196",
@@ -34,6 +36,7 @@
       "applicationUrl": "http://localhost:5096",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
+        "Vitrine__PatientEssai": "reel",
         "Vitrine__Ouverte": "true",
         "Vitrine__Dossier": "C:\\MesAtlassian\\demo-tracodex\\outils\\qarib-dev\\donnees",
         "Vitrine__Public__Port": "5096",

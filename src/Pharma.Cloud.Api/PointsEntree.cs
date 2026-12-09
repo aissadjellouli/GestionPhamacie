@@ -348,6 +348,9 @@ public static class PointsEntree
         // Tracodex Qarib « ordonnance et réservation » (lot C5, scripts centraux 091 à 093) : routes du poste sous /api/v1/patients (certificat et jeton de l'officine)
         Patients.PatientsRoutes.Mapper(v1, AppelantAsync);
 
+        // Service matériel, lot 5 (script central 108) : écran « Matériel et service » du poste sous /api/v1/materiel (certificat et jeton de l'officine)
+        Materiel.MaterielRoutes.Mapper(v1, AppelantAsync);
+
         v1.MapPost("/reseau/groupe/confirmation", async (DemandeConfirmationGroupeDto d, HttpContext ctx, Npgsql.NpgsqlDataSource db, ILoggerFactory lf, CancellationToken ct) =>
         {
             var (appelant, refus) = await AppelantAsync(ctx, ct);

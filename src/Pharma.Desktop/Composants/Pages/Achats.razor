@@ -8,18 +8,19 @@
    L'adresse garde l'onglet (achats?onglet=…) et la partie affichée (&vue=…) : « Retour » y revient. Pour un même onglet, le composant
    reste le même d'une vue à l'autre (la réception en cours n'est pas perdue en passant à « En attente » ou « Historique »). *@
 <div class="page avec-menu">
-    <NavDomaine Libelle="Rubriques des achats">
+    @* Deux niveaux en onglets (décision du titulaire du 2026-12-08) : les groupes en onglets, leurs rubriques en puces ; les Achats
+       sont un écran du Stock depuis le même jour : menu de gauche du Stock *@
+    <NavDomaine Libelle="Rubriques des achats" Onglets="true">
         @* Rubrique sans droit : absente (pas grisée) ; groupe dont aucune rubrique n'est permise : absent aussi *@
-        @* Groupes repliables (GroupeMenu, 2026-11-27) : chevron « › » replié, « ⌄ » déplié *@
         @foreach (var (g, membres) in GroupesMenu())
         {
-            <GroupeMenu Cle="@($"achats:{g}")" Titre="@g" ContientActif="@membres.Any(EstActive)">
+            <GroupeMenu Cle="@($"achats:{g}")" Titre="@g" ContientActif="@membres.Any(EstActive)" Icone="@($"achats:{g}")" EnOnglet="true" Lien="@Lien(membres[0])">
                 @foreach (var r in membres)
                 {
                     var active = EstActive(r);
                     var attente = r.Vue switch { "attente" => Compteurs.Receptions, "bons" => Compteurs.Brouillons, _ => null };
-                    <a href="@Lien(r)" class="@(r.SousRubrique ? "sous-rubrique" : null) @(active ? "active" : null)" aria-current="@(active ? "page" : null)">
-                        @r.Libelle@if (attente is > 0) { <span class="compteur neutre" aria-label="@($"{attente} en attente")">@attente</span> }
+                    <a href="@Lien(r)" class="@(r.SousRubrique ? "sous-rubrique" : null) @(active ? "active" : null)" aria-current="@(active ? "page" : null)" title="@OngletsDomaine.Bulle(r.Libelle, r.SousTitre)">
+                        @OngletsDomaine.Court(r.Libelle)@if (attente is > 0) { <span class="compteur neutre" aria-label="@($"{attente} en attente")">@attente</span> }
                     </a>
                 }
             </GroupeMenu>
@@ -30,9 +31,10 @@
         <div class="titre-page">
             <div>
                 <h1>Achats · @Courante.Libelle<AideEcran Cle="achats" /></h1>
-                <p class="sous-titre">@Courante.SousTitre</p>
+                <p class="sous-titre texte-onglet">@Courante.SousTitre</p>
             </div>
         </div>
+        <OngletsDomaine />
 
         @switch (onglet)
         {
@@ -94,7 +96,7 @@
     [
         new("", null, "", "", Groupe: "Commandes"),
         new("commandes", "a-commander", "À commander", "Ruptures et stocks critiques, ajout d’un produit au bon du grossiste", PeutCommander, true),
-        new("commander", null, "Commander (multi-grossistes)", "Comparer les grossistes, répartir la commande : un bon par grossiste, envoi PDF ou e-mail", Session.A("achats.commander"), true),
+        new("commander", null, "Commander aux grossistes", "Comparer les grossistes, répartir la commande : un bon par grossiste, envoi PDF ou e-mail", Session.A("achats.commander"), true),
         new("commandes", "bons", "Bons de commande", "Bons par grossiste et par statut : brouillon, envoyé, reçu en partie, reçu", PeutCommander, true),
         new("catalogues", null, "Catalogues des grossistes", "Import du catalogue et de la disponibilité de chaque grossiste (Excel ou CSV)", Session.A("achats.commander"), true),
         new("", null, "", "", Groupe: "Ruptures"),

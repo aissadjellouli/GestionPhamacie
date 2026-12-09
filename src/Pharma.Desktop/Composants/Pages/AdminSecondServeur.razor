@@ -9,11 +9,13 @@
     <NavAdmin Actif="admin/second-serveur" Rubrique="@Rubrique" />
 
     <div class="admin-contenu">
+        @* Onglets de l'écran (simplification S1, 2026-12-08) : placés sous le titre par la feuille de style (order) *@
+        <OngletsAdmin Lien="admin/second-serveur" Rubrique="@Rubrique" />
         <div class="titre-page">
             <div>
                 <h1>2e serveur · @NavAdmin.Libelle("admin/second-serveur", Rubrique)</h1>
                 <OptionNonIncluse Pack="F" LectureSeule />
-                <p class="sous-titre">Copie en continu de la base sur le 2e serveur de l’officine ; bascule décidée par une personne (procédure « 2e serveur »).</p>
+                <p class="sous-titre texte-onglet">Copie en continu de la base sur le 2e serveur de l’officine ; bascule décidée par une personne (procédure « 2e serveur »).</p>
             </div>
             <div class="actions">
                 <button type="button" class="btn" disabled="@enCours" @onclick="ChargerAsync">Actualiser</button>

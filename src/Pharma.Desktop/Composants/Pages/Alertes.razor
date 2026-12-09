@@ -5,29 +5,35 @@
 
 @* Écran fixe : menu vertical à gauche (vue d'ensemble, puis les listes d'alertes) ; la liste défile dans son cadre *@
 <div class="page avec-menu">
-    <NavDomaine Libelle="Rubriques des alertes">
-        <a href="?rubrique=ensemble" class="@(rubrique == "ensemble" ? "active" : null)" aria-current="@(rubrique == "ensemble" ? "page" : null)">Vue d’ensemble</a>
-        @* Groupe repliable (GroupeMenu, 2026-11-27) : chevron « › » replié, « ⌄ » déplié *@
-        <GroupeMenu Cle="alertes:ouvertes" Titre="Alertes ouvertes" ContientActif="@Filtres.Any(f => f.Id == rubrique)">
+    @* Deux niveaux en onglets (décision du titulaire du 2026-12-08) : Vue d'ensemble et Alertes ouvertes en onglets, les filtres des
+       alertes ouvertes en puces *@
+    <NavDomaine Libelle="Rubriques des alertes" Onglets="true">
+        <ChildContent>
+        <a href="?rubrique=ensemble" class="@(rubrique == "ensemble" ? "active" : null)" aria-current="@(rubrique == "ensemble" ? "page" : null)" title="Vue d’ensemble des alertes du jour">Vue d’ensemble</a>
+        <GroupeMenu Cle="alertes:ouvertes" Titre="Alertes ouvertes" ContientActif="@Filtres.Any(f => f.Id == rubrique)" EnOnglet="true" Lien="@($"?rubrique={Filtres.First().Id}")">
             @foreach (var f in Filtres)
             {
-                <a href="@($"?rubrique={f.Id}")" class="sous-rubrique @(rubrique == f.Id ? "active" : null)" aria-current="@(rubrique == f.Id ? "page" : null)">
+                <a href="@($"?rubrique={f.Id}")" class="sous-rubrique @(rubrique == f.Id ? "active" : null)" aria-current="@(rubrique == f.Id ? "page" : null)" title="@($"{f.Libelle} : {f.Nombre} alerte(s)")">
                     @f.Libelle<span class="@(f.Id == "urgent" && f.Nombre > 0 ? "compteur" : "compteur neutre")">@f.Nombre</span>
                 </a>
             }
         </GroupeMenu>
+        </ChildContent>
+        <Resume>
         @* Valeur au prix d'achat : envoyée seulement avec le droit « rapports.marges » (titulaire : toujours) *@
         @if (donnees?.ValeurARisque is not null)
         {
-            <div class="nav-resume"><span class="detail">Valeur à risque</span><strong class="@(ValeurARisque > 0 ? "montant-du" : null)">@Libelles.Dinars(ValeurARisque)</strong></div>
+            @* Résumé cliquable sur une ligne (demande du titulaire du 2026-12-08 : aucun texte non cliquable dans le menu), comme la tuile *@
+            <a class="nav-resume" href="./?rubrique=peremption" title="Valeur à risque (péremption), au prix d’achat : ouvre les alertes de péremption"><span>Valeur à risque</span><strong class="@(ValeurARisque > 0 ? "montant-du" : null)">@Libelles.Dinars(ValeurARisque)</strong></a>
         }
+        </Resume>
     </NavDomaine>
 
     <div class="contenu-rubrique">
     <div class="titre-page">
         <div>
             <h1>Alertes du jour@(rubrique == "ensemble" ? "" : $" · {Filtres.First(f => f.Id == rubrique).Libelle}")<AideEcran Cle="" /></h1>
-            <p class="sous-titre">@Libelles.Aujourdhui() · triées par urgence puis par montant en jeu</p>
+            <p class="sous-titre texte-onglet">@Libelles.Aujourdhui() · triées par urgence puis par montant en jeu</p>
         </div>
         @if (Session.A("admin.parametres"))
         {
@@ -38,6 +44,7 @@
             <button type="button" class="btn" disabled title="Réservé au titulaire">Paramètres des seuils</button>
         }
     </div>
+    <OngletsDomaine />
 
     @if (erreur is not null)
     {

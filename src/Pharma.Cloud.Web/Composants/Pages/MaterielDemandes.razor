@@ -1,0 +1,279 @@
+@page "/materiel/demandes"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Service matériel, lot 5 (script central 108), ÉDITEUR seulement : ce que les officines envoient depuis leur poste (Administration › Matériel et
+   service). Deux vues : les demandes de devis (formules et matériel choisis avec quantités, message), à transformer en devis brouillon relié à la
+   demande (formules dépliées, prix du catalogue du moment) ou à classer sans suite avec un motif que l'officine voit ; les pannes signalées, déjà
+   ouvertes en interventions « demandées par l'officine », non affectées, à traiter dans l'écran « Interventions ». Code de confirmation pour toute
+   écriture. *@
+<PageTitle>Demandes des officines · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Demandes des officines</h1>
+            <p class="sous-titre">Envoyées depuis le poste des officines : @Alerte.Demandes demande(s) de devis à traiter, @Alerte.Pannes panne(s) signalée(s) à affecter.</p>
+        </div>
+        <nav class="actions" aria-label="Vue">
+            <a class="btn @(Pannes ? "btn-contour" : "btn-principal")" href="materiel/demandes" aria-current="@(Pannes ? null : "page")">Demandes de devis</a>
+            <a class="btn @(Pannes ? "btn-principal" : "btn-contour")" href="materiel/demandes?vue=pannes" aria-current="@(Pannes ? "page" : null)">Pannes signalées</a>
+        </nav>
+    </div>
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
+    <div class="comptes-contact" data-hauteur-restante>
+        <div class="colonne-comptes">
+            @if (Pannes)
+            {
+                <form method="get" action="materiel/demandes" class="filtres-liste" role="search">
+                    <input type="hidden" name="vue" value="pannes" />
+                    <div class="champ">
+                        <label for="filtre-statut-panne">Statut</label>
+                        <select id="filtre-statut-panne" name="statut">
+                            <option value="" selected="@(StatutPanne is null)">Tous</option>
+                            @foreach (var (cle, libelle) in MaterielLibelles.FiltresIntervention)
+                            {
+                                <option value="@cle" selected="@(StatutPanne == cle)">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-contour">Filtrer</button>
+                    @if (StatutPanne is not null) { <a class="btn btn-contour" href="materiel/demandes?vue=pannes">Effacer</a> }
+                </form>
+                @if (Table.Lignes.Count == 0)
+                {
+                    <p class="vide">@(StatutPanne is not null ? "Aucune panne signalée ne correspond à ce filtre." : "Aucune panne signalée depuis le poste d'une officine.")</p>
+                }
+                else
+                {
+                    <div class="tableau-cadre">
+                        <table class="tableau tableau-serre tableau-central tableau-materiel">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Intervention</th>
+                                    <th scope="col">Matériel</th>
+                                    <th scope="col">Description</th>
+                                    <th scope="col">Statut</th>
+                                    <th scope="col">Signalée le</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var l in Table.Lignes)
+                                {
+                                    <tr>
+                                        <td><a class="lien" href="@($"materiel/interventions?intervention={Table.Valeur(l, "id")}&action=fiche")">@Table.Valeur(l, "numero")</a>
+                                            <span class="detail">@Table.Valeur(l, "officine") · employé n° @Table.Valeur(l, "demande_par_employe")</span></td>
+                                        <td>@MaterielLibelles.Libelle(MaterielLibelles.NaturesIntervention, Table.Valeur(l, "nature"))
+                                            <span class="detail">@(Table.Valeur(l, "materiel") as string ?? "Sans matériel précisé")</span></td>
+                                        <td>@Table.Valeur(l, "description")</td>
+                                        <td>@MaterielLibelles.Libelle(MaterielLibelles.StatutsIntervention, Table.Valeur(l, "statut"))
+                                            <span class="detail">@(Table.Valeur(l, "technicien") as string ?? (Table.Valeur(l, "statut") as string == "ouverte" ? "À affecter" : "Éditeur"))</span></td>
+                                        <td class="dates">@MaterielLibelles.Moment(Table.Valeur(l, "cree_le"))</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("materiel/demandes?vue=pannes" + (StatutPanne is null ? "" : "&statut=" + StatutPanne))" />
+            }
+            else
+            {
+                <form method="get" action="materiel/demandes" class="filtres-liste" role="search">
+                    <div class="champ">
+                        <label for="filtre-texte">N° ou officine</label>
+                        <input id="filtre-texte" name="texte" maxlength="60" value="@Texte" />
+                    </div>
+                    <div class="champ">
+                        <label for="filtre-statut">Statut</label>
+                        <select id="filtre-statut" name="statut">
+                            <option value="" selected="@(Statut is null)">Tous</option>
+                            @foreach (var (cle, libelle) in MaterielLibelles.StatutsDemande)
+                            {
+                                <option value="@cle" selected="@(Statut == cle)">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-contour">Filtrer</button>
+                    @if (Filtres.Length > 0) { <a class="btn btn-contour" href="materiel/demandes">Effacer</a> }
+                </form>
+                @if (Table.Lignes.Count == 0)
+                {
+                    <p class="vide">@(Filtres.Length > 0 ? "Aucune demande ne correspond à ces filtres." : "Aucune demande de devis reçue des officines.")</p>
+                }
+                else
+                {
+                    <div class="tableau-cadre">
+                        <table class="tableau tableau-serre tableau-central tableau-materiel">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Demande</th>
+                                    <th scope="col">Statut</th>
+                                    <th scope="col">Lignes</th>
+                                    <th scope="col">Total indicatif</th>
+                                    <th scope="col">Reçue le</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var l in Table.Lignes)
+                                {
+                                    <tr>
+                                        <td><a class="lien" href="@($"materiel/demandes?demande={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "numero")</a>
+                                            <span class="detail">@Table.Valeur(l, "officine")</span></td>
+                                        <td>@MaterielLibelles.Libelle(MaterielLibelles.StatutsDemande, Table.Valeur(l, "statut"))
+                                            <span class="detail">@(Table.Valeur(l, "commande") as string ?? Table.Valeur(l, "motif") as string ?? "")</span></td>
+                                        <td class="nombre">@Table.Valeur(l, "nb_lignes")</td>
+                                        <td class="nombre">@MaterielLibelles.Montant(Table.Valeur(l, "montant_indicatif"))</td>
+                                        <td class="dates">@MaterielLibelles.Moment(Table.Valeur(l, "cree_le"))</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("materiel/demandes" + (Filtres.Length > 0 ? "?" + Filtres : ""))" />
+            }
+        </div>
+        @* Design du central (2026-12-08) : fiche de la demande dans une fenêtre flottante, le tableau garde toute la largeur *@
+        @if (FenetreOuverte)
+        {
+        <FenetreFiche Titre="t-fiche" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))" Large="true">
+            @if (Choisi is null)
+            {
+                <h2 id="t-fiche">Demande de devis</h2>
+                <p class="detail">Demande introuvable dans cette page du tableau.</p>
+            }
+            else
+            {
+                <h2 id="t-fiche">Demande @Val("numero")</h2>
+                <dl class="fiche-infos">
+                    <dt>Officine</dt><dd>@Val("officine")</dd>
+                    <dt>Reçue le</dt><dd>@MaterielLibelles.Moment(Ligne("cree_le")) · employé n° @Ligne("demande_par_employe")</dd>
+                    <dt>Statut</dt><dd>@MaterielLibelles.Libelle(MaterielLibelles.StatutsDemande, Ligne("statut"))@(Ligne("traitee_le") is null ? "" : " le " + MaterielLibelles.Moment(Ligne("traitee_le")))</dd>
+                    <dt>Message</dt><dd>@(Val("message") ?? "Aucun message.")</dd>
+                    @if (Val("motif") is { } motif) { <dt>Motif</dt><dd>@motif</dd> }
+                    @if (Ligne("commande_id") is long cmd) { <dt>Devis</dt><dd><a class="lien" href="@($"materiel/commandes?commande={cmd}")">@Val("commande")</a></dd> }
+                </dl>
+                <h3>Formules et matériel demandés</h3>
+                @if (Lignes.Lignes.Count == 0)
+                {
+                    <p class="detail">Aucune ligne : la demande ne contient qu'un message. Créez le devis à la main dans « Commandes de matériel » ou classez la demande.</p>
+                }
+                else
+                {
+                    <dl class="fiche-infos">
+                        @foreach (var l in Lignes.Lignes)
+                        {
+                            <dt>@Lignes.Valeur(l, "quantite") × @Lignes.Valeur(l, "libelle")@(Lignes.Valeur(l, "genre") as string == "formule" ? " (formule)" : "")@(Lignes.Valeur(l, "proposee") is false ? " · n'est plus proposé" : "")</dt>
+                            <dd>@MaterielLibelles.Montant(Lignes.Valeur(l, "prix_vente_indicatif")) l'unité</dd>
+                        }
+                        <dt><strong>Total indicatif</strong></dt>
+                        <dd><strong>@MaterielLibelles.Montant(Ligne("montant_indicatif"))</strong></dd>
+                    </dl>
+                }
+                @if (Val("statut") == "nouvelle")
+                {
+                    @if (Lignes.Lignes.Count > 0)
+                    {
+                        <h3>Créer le devis</h3>
+                        <p class="detail">Devis brouillon relié à la demande : une ligne par article (formules dépliées), prix et garantie du catalogue d'aujourd'hui. Il se vérifie et s'envoie dans « Commandes de matériel ».</p>
+                        <form method="post" action="actions/materiel/demandes/devis" class="formulaire-contact formulaire-materiel">
+                            <AntiforgeryToken />
+                            <SoumissionParDefaut />
+                            <input type="hidden" name="demande" value="@Demande" />
+                            <div class="champ">
+                                <label for="mode-vente" class="requis">Mode de vente</label>
+                                <select id="mode-vente" name="mode_vente" required>
+                                    @foreach (var (cle, libelle) in MaterielLibelles.Modes)
+                                    {
+                                        <option value="@cle" selected="@(Saisie.Formulaire == FDevis ? Saisie.Choisi(FDevis, "mode_vente", cle) : cle == "revente")">@libelle</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="validite" class="requis">Valide jusqu'au</label>
+                                <input id="validite" name="validite" type="date" required min="@Champ(Aujourdhui)" max="@Champ(Aujourdhui.AddDays(366))"
+                                       value="@(Saisie.Formulaire == FDevis ? Saisie.Texte(FDevis, "validite") : Champ(Aujourdhui.AddDays(30)))" />
+                            </div>
+                            <ChampCode Action="editeur" Id="code-devis" Formulaire="@FDevis" Retour="@AdresseFiche" Saisie="@Saisie" />
+                            <div class="actions">
+                                <button type="submit" class="btn btn-principal">Créer le devis</button>
+                            </div>
+                        </form>
+                    }
+                    <h3>Classer sans suite</h3>
+                    <form method="post" action="actions/materiel/demandes/classer" class="formulaire-contact formulaire-materiel">
+                        <AntiforgeryToken />
+                        <SoumissionParDefaut />
+                        <input type="hidden" name="demande" value="@Demande" />
+                        <div class="champ champ-large">
+                            <label for="motif" class="requis">Motif (vu par l'officine)</label>
+                            <textarea id="motif" name="motif" rows="2" maxlength="300" required>@Saisie.Texte(FClasser, "motif")</textarea>
+                        </div>
+                        <ChampCode Action="editeur" Id="code-classer" Formulaire="@FClasser" Retour="@AdresseFiche" Saisie="@Saisie" />
+                        <div class="actions">
+                            <button type="submit" class="btn btn-danger">Classer sans suite</button>
+                        </div>
+                    </form>
+                }
+            }
+        </FenetreFiche>
+        }
+    </div>
+</div>
+
+@code {
+    private const int Taille = 20;
+    private const string FDevis = "materiel-demande-devis";
+    private const string FClasser = "materiel-demande-classer";
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "vue")] private string? Vue { get; set; }
+    [SupplyParameterFromQuery(Name = "demande")] private long? Demande { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "texte")] private string? FiltreTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "statut")] private string? FiltreStatut { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Lignes { get; set; } = TableEcran.Vide;
+    private (long Demandes, long Pannes) Alerte { get; set; }
+
+    private bool Pannes => Vue == "pannes";
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string? Texte => string.IsNullOrWhiteSpace(FiltreTexte) ? null : FiltreTexte.Trim();
+    private string? Statut => MaterielLibelles.Parmi(MaterielLibelles.StatutsDemande, FiltreStatut);
+    private string? StatutPanne => MaterielLibelles.Parmi(MaterielLibelles.FiltresIntervention, FiltreStatut);
+
+    /// <summary>Filtres de la vue des demandes, sans la page (adresse).</summary>
+    private string Filtres => string.Join("&", new[] { Texte is null ? null : "texte=" + Uri.EscapeDataString(Texte), Statut is null ? null : "statut=" + Statut }
+        .Where(x => x is not null));
+    private string Suite => Filtres.Length == 0 ? "" : "&" + Filtres;
+
+    private object?[]? Choisi => !Pannes && Demande is { } d ? Table.Lignes.FirstOrDefault(l => Table.Valeur(l, "id") is long g && g == d) : null;
+    private object? Ligne(string colonne) => Choisi is { } l ? Table.Valeur(l, colonne) : null;
+    private string? Val(string colonne) => Ligne(colonne) as string;
+
+    private static DateOnly Aujourdhui => HeureAlger.Aujourdhui(DateTimeOffset.UtcNow);
+    private static string Champ(DateOnly jour) => jour.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Alerte = await Depot.MatDemandeAlerteAsync(jeton, ct);
+        Table = Pannes
+            ? await Depot.MatDemandePannesAsync(jeton, StatutPanne, PageCourante, Taille, ct)
+            : await Depot.MatDemandesAsync(jeton, Texte, Statut, PageCourante, Taille, ct);
+        if (Choisi is not null && Demande is { } id) Lignes = await Depot.MatDemandeLignesAsync(jeton, id, ct);
+    }
+
+    private bool FenetreOuverte => !Pannes && Demande is not null;
+    /// <summary>Adresse de la liste sans la fenêtre (page et filtres gardés).</summary>
+    private string AdresseListe => $"/materiel/demandes?page={PageCourante}{Suite}";
+    private string AdresseFiche => $"/materiel/demandes?demande={Demande}&page={PageCourante}{Suite}";
+}

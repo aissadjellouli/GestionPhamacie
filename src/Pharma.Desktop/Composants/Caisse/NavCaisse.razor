@@ -11,25 +11,13 @@
    « Ouvrir le tiroir » n'est pas un écran : une confirmation, puis l'ouverture sans vente est inscrite au contrôle interne. *@
 @* Menu repliable (maquette A de la caisse, 2026-12-01) : « Replier le menu » ne garde que les icônes (libellé au survol) ; état retenu
    tant que le poste est ouvert, pour chaque employé (EtatMenus, comme les rubriques repliées) *@
-<NavDomaine Libelle="Actions de caisse" Classe="@(replie ? "nav-replie" : null)">
+<NavDomaine Libelle="Actions de caisse" Classe="@(replie ? "nav-replie" : null)" AvecRepli="false">
     @* Groupes repliables (GroupeMenu, 2026-11-27) : chevron « › » replié, « ⌄ » déplié ; repliées, les entrées restent dans la page
        (F8 « Ouvrir le tiroir » fonctionne toujours) et la confirmation du tiroir rouvre son groupe *@
-    <GroupeMenu Cle="caisse:comptoir" Titre="Comptoir" ContientActif="@(Actif is "caisse" or "patients/attente")" ForcerOuvert="@replie">
-        @if (CaisseOuverte)
-        {
-            @Lien("caisse", "Vente")
-        }
-        else
-        {
-            @* Caisse fermée (2026-11-27) : le menu reste affiché ; la première entrée mène à l'ouverture *@
-            @Lien("caisse", "Ouvrir la caisse")
-        }
-        @if (Session.A("caisse.vendre"))
-        {
-            @* Patients en attente d'un produit (2026-11-20) : même écran que Patients › Patients en attente, droit de vendre *@
-            @Lien("patients/attente", "Patients en attente")
-        }
-    </GroupeMenu>
+    @* Première entrée, hors groupe (décision du titulaire du 2026-12-08) : la vente s'appelle « CAISSE » (majuscules grasses) et c'est
+       l'écran affiché à l'ouverture de la Caisse ; caisse fermée, elle mène à l'ouverture. « Patients en attente » est retiré de cette
+       colonne : il est dans le menu principal (Patients › Patients en attente) et dans la barre d'état. *@
+    @EntreeCaisse(CaisseOuverte ? "Caisse" : "Ouvrir la caisse")
     <GroupeMenu Cle="caisse:operations" Titre="Opérations" ContientActif="@(Actif is "caisse?rubrique=annulation" or "caisse?rubrique=credit")"
                 ForcerOuvert="@(replie || confirmation || messageTiroir is not null || bonTiroir is not null)">
         @* Sans caisse ouverte, ces opérations n'ont pas d'objet (le serveur les rattache à la caisse du poste) : grisées, avec la raison *@
@@ -155,16 +143,19 @@
 
     @if (OuverteLe is { } le)
     {
-        <div class="nav-resume">
-            <span class="detail">Caisse ouverte le @Libelles.DateHeureLocale(le)@(OuvertePar is { } par ? $" par {par}" : "")</span>
-            @if (Fond is { } f) { <strong>fond @Libelles.Dinars(f)</strong> }
-            <span class="detail">@Poste@(Poste is null ? "" : " · ")vendeur : @Session.NomComplet</span>
-        </div>
+        @* Résumé cliquable sur une ligne (demande du titulaire du 2026-12-08 : aucun texte non cliquable dans le menu) : mène à l'état
+           de la caisse ; ouverture, poste et vendeur en infobulle *@
+        var ouverture = $"Caisse ouverte le {Libelles.DateHeureLocale(le)}{(OuvertePar is { } par ? $" par {par}" : "")}";
+        <a class="nav-resume" href="caisse/etat" title="@($"{ouverture} · {Poste}{(Poste is null ? "" : " · ")}vendeur : {Session.NomComplet} · voir l’état de la caisse")">
+            @if (Fond is { } f) { <span>Fond de caisse</span><strong>@Libelles.Dinars(f)</strong> }
+            else { <span>Caisse ouverte</span> }
+        </a>
     }
     @* La Caisse n'a pas de titre : son aide est en bas du menu *@
     <AideEcran Cle="caisse" Libelle="Aide de la caisse" />
+    @* Bouton en bas du menu (demande du titulaire du 2026-12-08), « « » réduit aux pictos, « » » rouvre, même bouton que les autres menus *@
     <button type="button" class="replier-menu" data-champ="replier_menu" aria-pressed="@(replie ? "true" : "false")"
-            title="@(replie ? "Déplier le menu (icônes et libellés)" : "Replier le menu (garde seulement les icônes)")" @onclick="BasculerRepli">@(replie ? "»" : "« Replier le menu")</button>
+            title="@(replie ? "Ouvrir le menu (pictos et libellés)" : "Réduire le menu (garde seulement les pictos)")" @onclick="BasculerRepli">@(replie ? "»" : "«")</button>
 </NavDomaine>
 
 @code {
@@ -200,6 +191,13 @@
         <a href="@adresse" class="sous-rubrique @(actif ? "active" : null)" aria-current="@(actif ? "page" : null)" title="@(infobulle ?? (replie ? libelle : null))">@Icone(adresse)<span class="libelle-nav">@libelle</span></a>
     };
 
+    /// <summary>Entrée « CAISSE » (la vente), en tête de colonne, majuscules grasses (décision du titulaire du 2026-12-08).</summary>
+    private RenderFragment EntreeCaisse(string libelle) => __builder =>
+    {
+        var actif = Actif == "caisse";
+        <a href="caisse" class="entree-caisse @(actif ? "active" : null)" aria-current="@(actif ? "page" : null)" data-champ="entree_caisse" title="@(replie ? libelle : null)">@Icone("caisse")<span class="libelle-nav">@libelle</span></a>
+    };
+
     /// <summary>Entrée grisée, non cliquable, avec sa raison en petit dessous (et en infobulle).</summary>
     private RenderFragment Inactif(string libelle, string raison) => __builder =>
     {
@@ -224,19 +222,7 @@
         <span class="icone-nav" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="@TraceIcone(cle)" /></svg></span>
     };
 
-    internal static string TraceIcone(string cle) => cle switch
-    {
-        "caisse" or "Ouvrir la caisse" => "M3 4h2l2.4 10.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6 M9 20h.01 M18 20h.01",
-        "patients/attente" => "M7 3h10 M7 21h10 M8 3v4l4 5-4 5v4 M16 3v4l-4 5 4 5v4",
-        "caisse?rubrique=annulation" or "Annulation ou retour" => "M9 14 4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3",
-        "caisse?rubrique=credit" or "Encaisser une dette" => "M3 7h18v10H3z M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M7 7v10 M17 7v10",
-        "tiroir" or "Ouvrir le tiroir" => "M3 13h18v7H3z M5 13l2-8h10l2 8 M10 16h4",
-        "bon" => "M6 9V3h12v6 M6 18H4v-7h16v7h-2 M6 14h12v7H6z",
-        "caisse/etat" => "M4 20V10 M10 20V4 M16 20v-7 M22 20H2",
-        "cloture?releve=true" or "Relève d’équipe" => "M21 12a9 9 0 0 1-15.5 6.2L3 16 M3 12a9 9 0 0 1 15.5-6.2L21 8 M21 3v5h-5 M3 21v-5h5",
-        "cloture" or "Clôturer la caisse" => "M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4",
-        _ => "M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0"
-    };
+    internal static string TraceIcone(string cle) => IconesMenu.Trace(cle) ?? "M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0";
 
     private List<MotifReglableDto> motifsTiroir = [];
     private string motifTiroir = "";

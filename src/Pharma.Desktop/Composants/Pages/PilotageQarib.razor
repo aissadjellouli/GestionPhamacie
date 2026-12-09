@@ -172,7 +172,9 @@
             </div>
 
             <section class="qarib-stat-comparaison tableau-cadre" aria-label="Comparaison des ordonnances Qarib et des autres ordonnances">
-                <table class="tableau">
+                @* Six colonnes principales, les autres sur demande (simplification S3, 2026-12-08) *@
+                <ColonnesTableau Nombre="11" @bind-Toutes="toutesColonnes" />
+                <table class="tableau @ColonnesTableau.Classe(toutesColonnes)">
                     <thead>
                         <tr><th scope="col">Famille</th><th scope="col">Ventes</th><th scope="col">Chiffre d’affaires</th><th scope="col">Panier moyen</th><th scope="col">Part du CA</th>
                             <th scope="col">Annulées</th><th scope="col">Taux d’annulation</th><th scope="col">Part tiers payant</th><th scope="col">Retours</th>
@@ -243,6 +245,7 @@
 </div>
 
 @code {
+    private bool toutesColonnes;   // toutes les colonnes de la comparaison (simplification S3)
     private const int MaxLignes = 4, MaxEmployes = 3, Largeur = 260, Hauteur = 34;
     private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
 

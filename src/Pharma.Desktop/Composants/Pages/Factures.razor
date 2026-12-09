@@ -48,39 +48,38 @@
        destinataire en petit après son nom, « Ouvrir » en fin de ligne *@
     <div class="tableau-cadre">
         <table class="tableau tableau-compact">
-            <thead><tr><th scope="col">N°</th><th scope="col">Établie le</th><th scope="col">Échéance</th><th scope="col" class="principal">Destinataire</th><th scope="col" class="nombre">TTC</th><th scope="col" class="nombre">Payé / réglé</th>
-                <th scope="col" class="nombre">Reste</th><th scope="col">État</th><th scope="col"><span class="visuellement-cache">Action</span></th></tr></thead>
+            @* Simplification S3 (2026-12-08) : six colonnes. Date sous le numéro, échéance dans l'état, payé en infobulle du reste *@
+            <thead><tr><th scope="col">Facture</th><th scope="col" class="principal">Destinataire</th><th scope="col" class="nombre">TTC</th>
+                <th scope="col" class="nombre">Reste à payer</th><th scope="col">État</th><th scope="col"><span class="visuellement-cache">Action</span></th></tr></thead>
             <tbody>
                 @foreach (var f in factures)
                 {
                     <tr class="@(detail?.Resume.Id == f.Id ? "ligne-choisie" : null)">
-                        <td><strong>@f.Numero</strong>@(f.Version > 1 ? $" v{f.Version}" : "")</td>
-                        <td>@f.Date.ToString("dd/MM/yyyy")</td>
-                        <td>
-                            @if (f.Echeance is { } echeance)
-                            {
-                                var echue = f.Reste > 0 && f.Statut != "remplacee" && !f.HorsSuivi && echeance < DateOnly.FromDateTime(DateTime.Today);
-                                <span class="@(echue ? "texte-urgent" : null)">@echeance.ToString("dd/MM/yyyy")</span>
-                                @if (echue) { <span class="pastille urgent">Échue</span> }
-                            }
-                            else { <span>—</span> }
-                        </td>
+                        <td><strong>@f.Numero</strong>@(f.Version > 1 ? $" v{f.Version}" : "")<span class="detail">le @f.Date.ToString("dd/MM/yyyy")</span></td>
                         @{ var cf = Libelles.ContactFacture(f.Destinataire, f.PatientId, f.ClientId, f.OrganismeId); }
                         <td class="principal" title="@($"{f.DestinataireNom} · {Destinataire(f.Destinataire)}")"><LienContact Type="@cf.Type" Id="cf.Id" Nom="@f.DestinataireNom" /><span class="detail">@Destinataire(f.Destinataire)</span></td>
                         <td class="nombre" style="white-space: nowrap">@Libelles.Dinars(f.Ttc, 2)</td>
                         @* Payé / réglé aligné sur le détail (E6) : l'avoir a sa ligne dans le détail, il n'est pas compté ici (même calcul que RegleFacture.PayeAfficheListe) *@
-                        <td class="nombre" style="white-space: nowrap">@Libelles.Dinars(f.Type == "avoir" || f.Statut == "remplacee" ? f.DejaPaye + f.Regle + f.Avoirs : Math.Max(0, f.Ttc - f.Reste - f.Avoirs), 2)</td>
-                        <td class="nombre" style="white-space: nowrap">@(f.Type == "avoir" ? "—" : Libelles.Dinars(f.Reste, 2))</td>
+                        @{ var paye = Libelles.Dinars(f.Type == "avoir" || f.Statut == "remplacee" ? f.DejaPaye + f.Regle + f.Avoirs : Math.Max(0, f.Ttc - f.Reste - f.Avoirs), 2); }
+                        <td class="nombre" style="white-space: nowrap" title="@($"Payé ou réglé : {paye}")">@(f.Type == "avoir" ? "—" : Libelles.Dinars(f.Reste, 2))</td>
                         @{ var etat = Etat(f); }
-                        <td><span class="coupe coupe-m" title="@etat">@etat</span></td>
+                        <td>
+                            <span class="coupe coupe-m" title="@etat">@etat</span>
+                            @if (f.Echeance is { } echeance)
+                            {
+                                var echue = f.Reste > 0 && f.Statut != "remplacee" && !f.HorsSuivi && echeance < DateOnly.FromDateTime(DateTime.Today);
+                                @if (echue) { <span class="pastille urgent">Échue le @echeance.ToString("dd/MM")</span> }
+                                else { <span class="detail">à payer avant le @echeance.ToString("dd/MM/yyyy")</span> }
+                            }
+                        </td>
                         <td><button type="button" class="lien-bouton" aria-label="@($"Ouvrir la facture {f.Numero}")" @onclick="() => OuvrirAsync(f.Id)">Ouvrir</button></td>
                     </tr>
                 }
-                @if (factures.Count == 0) { <tr><td colspan="9" class="vide">Aucune facture.<ActionSuivante Libelle="Nouvelle facture" Action="() => Editer(Nouvelle, null)" /></td></tr> }
+                @if (factures.Count == 0) { <tr><td colspan="6" class="vide">Aucune facture.<ActionSuivante Libelle="Nouvelle facture" Action="() => Editer(Nouvelle, null)" /></td></tr> }
             </tbody>
             @if (totalReste > 0 && factures.Count > 0)
             {
-                <tfoot><tr><th scope="row" colspan="6">Reste à encaisser, toutes pages (@total.ToString("N0") ligne(s), factures : @Libelles.Dinars(totalTtc, 2) TTC)</th><td class="nombre"><strong>@Libelles.Dinars(totalReste, 2)</strong></td><td colspan="2"></td></tr></tfoot>
+                <tfoot><tr><th scope="row" colspan="3">Reste à encaisser, toutes pages (@total.ToString("N0") ligne(s), factures : @Libelles.Dinars(totalTtc, 2) TTC)</th><td class="nombre"><strong>@Libelles.Dinars(totalReste, 2)</strong></td><td colspan="2"></td></tr></tfoot>
             }
         </table>
     </div>

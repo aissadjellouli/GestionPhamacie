@@ -1,5 +1,20 @@
 @inject EtatMenus Etat
 @inject NavigationManager Nav
+@using Microsoft.AspNetCore.Components.Sections
+
+@if (EnOnglet)
+{
+    @* Groupe en onglet (2026-12-08, écrans à deux niveaux) : le groupe est un onglet qui mène à sa première rubrique (Lien) ; les
+       rubriques du groupe affiché sont des puces sous les onglets (OngletsDomaine) *@
+    <a href="@Lien" class="onglet-groupe @(ContientActif ? "active" : null)" aria-current="@(ContientActif ? "true" : null)" data-groupe="@Cle" title="@(Infobulle ?? Titre)">@Titre@Complement</a>
+    @if (ContientActif)
+    {
+        <SectionContent SectionName="@OngletsDomaine.SectionPuces">
+            <nav class="puces-ecran" aria-label="@Titre">@ChildContent</nav>
+        </SectionContent>
+    }
+    return;
+}
 
 @* Rubrique repliable d'un menu de gauche (décision du titulaire du 2026-11-27 : toute rubrique qui a des sous-rubriques se replie et
    se déplie, avec son chevron « › » replié, « ⌄ » déplié ; même comportement que les thèmes de l'Administration). Le titre est un
@@ -8,7 +23,7 @@
    Le cadre des sous-rubriques ne crée pas de boîte (display: contents, app.css) : le menu garde ses écarts et ses hauteurs. *@
 <button type="button" id="@idTitre" class="groupe-menu-titre @ClasseVariante @(ContientActif ? "groupe-actif" : null)"
         aria-expanded="@(ouvert ? "true" : "false")" aria-controls="@idContenu" aria-current="@(Courant ? "page" : null)"
-        title="@Infobulle" @onclick="Basculer"><span class="chevron-menu @(ouvert ? "ouvert" : null)" aria-hidden="true"></span>@Titre@Complement</button>
+        title="@(Infobulle ?? (Repli is { Reduit: true } ? Titre : null))" @onclick="Basculer"><IconeMenu Cle="@Icone" />@Titre@Complement<span class="chevron-menu @(ouvert ? "ouvert" : null)" aria-hidden="true"></span></button>
 <div id="@idContenu" class="groupe-menu-contenu" role="group" aria-labelledby="@idTitre" hidden="@(!ouvert)">@ChildContent</div>
 
 @code {
@@ -44,6 +59,14 @@
     [Parameter] public bool Courant { get; set; }
     /// <summary>Infobulle du titre, facultative.</summary>
     [Parameter] public string? Infobulle { get; set; }
+    /// <summary>Clé du picto du titre (Services/IconesMenu : écran, « theme:… », « achats:… ») ; null : sans picto.</summary>
+    [Parameter] public string? Icone { get; set; }
+    /// <summary>Menu réduit aux pictos (NavDomaine, NavAdmin) : un clic sur le titre rouvre le menu et déplie le groupe.</summary>
+    [CascadingParameter] public RepliMenu? Repli { get; set; }
+    /// <summary>Groupe rendu en onglet (écran de domaine à onglets, 2026-12-08) : onglet vers Lien, rubriques en puces s'il est affiché.</summary>
+    [Parameter] public bool EnOnglet { get; set; }
+    /// <summary>Adresse de la première rubrique du groupe (onglet du groupe).</summary>
+    [Parameter] public string? Lien { get; set; }
 
     private string ClasseVariante => Variante switch
     {
@@ -58,6 +81,13 @@
     private void Basculer()
     {
         if (ForcerOuvert) return;
+        if (Repli is { Reduit: true })
+        {
+            ouvert = true;
+            Etat.Choisir(Cle, true, Nav.Uri);
+            Repli.Rouvrir();
+            return;
+        }
         ouvert = !ouvert;
         Etat.Choisir(Cle, ouvert, Nav.Uri);
     }

@@ -6,11 +6,12 @@
 
 @* Écran fixe : rubriques dans le menu vertical (rubrique dans l'adresse : inventaire?rubrique=…) ; les tableaux défilent dans leur cadre *@
 <div class="page avec-menu">
-    <NavDomaine Libelle="Rubriques de l’inventaire">
+    @* Rubriques en onglets sous le titre (décision du titulaire du 2026-12-08) *@
+    <NavDomaine Libelle="Rubriques de l’inventaire" Onglets="true">
         @foreach (var r in Rubriques.Where(r => r.Permis))
         {
             var n = r.Id == "ecarts" ? tableau?.EcartsAValider.Count ?? 0 : 0;
-            <a href="@(r.Id == "comptage" ? "inventaire" : $"inventaire?rubrique={r.Id}")" class="@(r.Id == rubrique ? "active" : null)" aria-current="@(r.Id == rubrique ? "page" : null)">@r.Libelle@if (n > 0) { <span class="compteur">@n</span> }</a>
+            <a href="@(r.Id == "comptage" ? "inventaire" : $"inventaire?rubrique={r.Id}")" class="@(r.Id == rubrique ? "active" : null)" aria-current="@(r.Id == rubrique ? "page" : null)" title="@r.Libelle">@OngletsDomaine.Court(r.Libelle)@if (n > 0) { <span class="compteur">@n</span> }</a>
         }
     </NavDomaine>
 
@@ -18,9 +19,10 @@
     <div class="titre-page">
         <div>
             <h1>Inventaire · @Rubriques.First(r => r.Id == rubrique).Libelle<AideEcran Cle="inventaire" /></h1>
-            <p class="sous-titre">Inventaire tournant (un rayon par jour) ou complet (tous les rayons), compté à l’aveugle. Les petits écarts sont corrigés tout de suite, les gros attendent le titulaire.</p>
+            <p class="sous-titre texte-onglet">Inventaire tournant (un rayon par jour) ou complet (tous les rayons), compté à l’aveugle. Les petits écarts sont corrigés tout de suite, les gros attendent le titulaire.</p>
         </div>
     </div>
+    <OngletsDomaine />
 
     @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
     @if (message is not null) { <div class="succes" role="status">@message</div> }

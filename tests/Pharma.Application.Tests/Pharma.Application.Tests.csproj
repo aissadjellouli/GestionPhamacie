@@ -58,5 +58,10 @@
     <Compile Include="..\..\src\Pharma.Desktop\Services\RegleReseauAilleurs.cs" Link="Poste\RegleReseauAilleurs.cs" />
     <!-- Tracodex Qarib, écran du poste (lot V2) : saisie des horaires -->
     <Compile Include="..\..\src\Pharma.Desktop\Services\SaisieHorairesVitrine.cs" Link="Poste\SaisieHorairesVitrine.cs" />
+    <!-- Recherche de l'accueil des Réglages (simplification S1, 2026-12-08) -->
+    <Compile Include="..\..\src\Pharma.Desktop\Services\RechercheTexte.cs" Link="Poste\RechercheTexte.cs" />
+    <Compile Include="..\..\src\Pharma.Desktop\Services\RechercheReglages.cs" Link="Poste\RechercheReglages.cs" />
+    <!-- Droits par rôle en quatre niveaux (simplification S5, 2026-12-08) -->
+    <Compile Include="..\..\src\Pharma.Desktop\Services\NiveauxDroits.cs" Link="Poste\NiveauxDroits.cs" />
   </ItemGroup>
 </Project>

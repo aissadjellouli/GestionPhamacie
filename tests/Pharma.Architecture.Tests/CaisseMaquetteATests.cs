@@ -115,7 +115,7 @@ public class CaisseMaquetteATests
         var nav = Lire("Pharma.Desktop", "Composants", "Caisse", "NavCaisse.razor");
         Assert.Contains("protected override void OnParametersSet() => replie = !Etat.Ouvert(CleRepli, true, false, Nav.Uri);", nav);
         Assert.Contains("Etat.Choisir(CleRepli, !replie, Nav.Uri);", nav);   // EtatMenus : par employé, tant que le poste est ouvert
-        Assert.Contains("<NavDomaine Libelle=\"Actions de caisse\" Classe=\"@(replie ? \"nav-replie\" : null)\">", nav);
+        Assert.Contains("<NavDomaine Libelle=\"Actions de caisse\" Classe=\"@(replie ? \"nav-replie\" : null)\" AvecRepli=\"false\">", nav);
         Assert.Contains("data-champ=\"replier_menu\"", nav);
         Assert.Contains("@Icone(adresse)<span class=\"libelle-nav\">@libelle</span>", nav);
         Assert.Contains(".page.avec-menu:has(> .nav-laterale.nav-replie) { --largeur-menu: 64px;", Css());

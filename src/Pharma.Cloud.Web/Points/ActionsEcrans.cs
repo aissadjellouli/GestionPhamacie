@@ -435,6 +435,15 @@ public static class Messages
         ["matinter_etape"] = "Action impossible à ce statut de l'intervention.",
         ["matinter_fournisseur"] = "Renvoi impossible : aucun fournisseur n'est noté pour ce matériel au parc installé.",
         ["matinter_fige"] = "Intervention terminée ou annulée : elle ne change plus.",
+        // Script central 108 : demandes de devis des officines
+        ["matdemande_refuse"] = "Refusé : action réservée à l'éditeur.",
+        ["matdemande_inconnu"] = "Demande introuvable : rien n'est changé.",
+        ["matdemande_fige"] = "Demande déjà traitée (devis créé ou classée sans suite) : elle ne change plus.",
+        ["matdemande_mode"] = "Choisissez le mode de vente du devis : revente ou mise en relation.",
+        ["matdemande_validite"] = "Date de validité du devis : d'aujourd'hui à un an au plus.",
+        ["matdemande_offre"] = "Une formule ou un matériel demandé n'est plus proposé aux officines : créez le devis à la main dans « Commandes et devis » ou classez la demande.",
+        ["matdemande_quantite"] = "Une ligne du devis dépasserait 99 articles : créez le devis à la main dans « Commandes et devis ».",
+        ["matdemande_motif"] = "Motif de 3 à 300 caractères, sans < ni >.",
         ["matinterfin_refuse"] = "Refusé : action réservée à l'éditeur.",
         ["matinterfin_inconnu"] = "Intervention introuvable : rien n'est changé.",
         ["matinterfin_etape"] = "Fin impossible : l'intervention doit être prise en charge (pas chez le fournisseur, ni déjà finie).",
@@ -588,6 +597,8 @@ public static class Messages
         ["matinter_nouveau"] = "Nouvel ordinateur noté.",
         ["matinter_terminee"] = "Intervention terminée.",
         ["matinter_annulee"] = "Intervention annulée.",
+        ["matdemande_devis"] = "Devis brouillon créé depuis la demande de l'officine : vérifiez-le puis envoyez-le.",
+        ["matdemande_classee"] = "Demande classée sans suite : l'officine voit le motif.",
         ["patient_signalement_confirme"] = "Signalement confirmé : compte du patient bloqué pour la durée réglée, recours possible.",
         ["patient_signalement_infirme"] = "Signalement infirmé : compte rétabli, signalement compté contre l'officine.",
         ["patient_recours_accepte"] = "Recours accepté : sanction levée, le patient est informé avec votre réponse.",
@@ -1096,6 +1107,7 @@ public static class ActionsEcrans
         ActionsMaterielParc.Mapper(g);
         // Script central 106 : interventions (éditeur) et rapport du technicien
         ActionsMaterielInterventions.Mapper(g);
+        ActionsMaterielDemandes.Mapper(g);
         // Scripts centraux 063 et 064 : pharmacies de garde (responsable de zone ou éditeur ; confirmation par le titulaire de l'officine)
         ActionsGardes.Mapper(g);
         // Script central 038 : remise à zéro du mot de passe d'un autre compte, éditeur seulement

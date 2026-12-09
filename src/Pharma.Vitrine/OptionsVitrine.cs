@@ -13,6 +13,17 @@ public sealed class OptionsVitrine
     /// <summary>Second verrou (D14) : faux à l'installation ; rien n'est servi au public tant qu'il reste faux.</summary>
     public bool Ouverte { get; set; }
 
+    /// <summary>
+    /// Essai de l'application patient en développement (2026-12-08) : « simule » sert /js/config.js avec l'interrupteur « Ordonnance et
+    /// réservation » ouvert et les réponses simulées sur le téléphone (rien n'est envoyé) ; « reel » l'ouvre avec les vraies réponses et
+    /// renvoie /api/patient/ vers le service patient (PatientEssaiAdresse), comme le fait le serveur d'accès en production. Vide par
+    /// défaut : le fichier est servi tel quel. Refusé hors développement : en production, seul le fichier livré décide.
+    /// </summary>
+    public string PatientEssai { get; set; } = "";
+
+    /// <summary>Service patient joint en mode « reel » (développement, boucle locale seulement).</summary>
+    public string PatientEssaiAdresse { get; set; } = "http://127.0.0.1:5098";
+
     /// <summary>Dossier des données (sous-dossier « instantanes ») ; obligatoire hors développement.</summary>
     public string Dossier { get; set; } = "";
 
@@ -37,6 +48,10 @@ public sealed class OptionsVitrine
         if (!developpement && string.IsNullOrWhiteSpace(Dossier)) e.Add("Vitrine:Dossier est obligatoire hors développement.");
         if (Ingestion.Port is < 0 or > 65535) e.Add("Vitrine:Ingestion:Port hors bornes.");
         if (Public.Port is < 0 or > 65535) e.Add("Vitrine:Public:Port hors bornes.");
+        if (PatientEssai is { Length: > 0 } essai && essai is not ("simule" or "reel")) e.Add("Vitrine:PatientEssai : « simule » ou « reel » seulement (vide : fichier livré).");
+        else if (PatientEssai.Length > 0 && !developpement) e.Add("Vitrine:PatientEssai est réservé au développement.");
+        if (PatientEssai == "reel" && !(Uri.TryCreate(PatientEssaiAdresse, UriKind.Absolute, out var u) && u.IsLoopback && u.Scheme == Uri.UriSchemeHttp))
+            e.Add("Vitrine:PatientEssaiAdresse : adresse http de la boucle locale attendue.");
         if (Ingestion.Port != 0 && Ingestion.Port == Public.Port) e.Add("Les ports public et d'ingestion doivent être distincts.");
         if (!System.Net.IPAddress.TryParse(Ingestion.Adresse, out _)) e.Add("Vitrine:Ingestion:Adresse : adresse IP attendue.");
         if (!System.Net.IPAddress.TryParse(Public.Adresse, out _)) e.Add("Vitrine:Public:Adresse : adresse IP attendue.");

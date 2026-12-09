@@ -1,0 +1,11 @@
+@* Picto d'une entrée du menu de gauche (catalogue Services/IconesMenu) ; rien si l'entrée n'en a pas. Décoratif : le libellé
+   (ou l'infobulle, menu réduit) porte le sens. *@
+@if (IconesMenu.Trace(Cle) is { } trace)
+{
+    <span class="icone-nav" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="@trace" /></svg></span>
+}
+
+@code {
+    /// <summary>Clé du picto : adresse de l'écran, « theme:… », « achats:… », « accueil:… ».</summary>
+    [Parameter] public string? Cle { get; set; }
+}

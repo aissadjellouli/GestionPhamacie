@@ -24,6 +24,7 @@ public static class AdministrationSeule
 
     /// <summary>Écran permis (sous-chemins compris), plus le changement du mot de passe et la connexion.</summary>
     public static bool PeutOuvrir(string chemin) =>
-        chemin is "mot-de-passe" || chemin.StartsWith("connexion", StringComparison.Ordinal)
+        // « admin » : accueil des Réglages (simplification S1, 2026-12-08), qui ne montre que les écrans permis sur ce PC
+        chemin is "mot-de-passe" or "admin" || chemin.StartsWith("connexion", StringComparison.Ordinal)
         || Ecrans.Any(e => chemin == e || chemin.StartsWith(e + "/", StringComparison.Ordinal));
 }

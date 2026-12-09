@@ -45,6 +45,8 @@ public static class Domaines
             new("Alertes", "", [""], []),
             // « Gestion du stock » (décision du titulaire du 2026-11-27 ; première rubrique renommée « Liste des produits ») : plus de « STOCK › Stock › Produits » ; adresse inchangée
             new("Gestion du stock", "stock", ["stock"], []),
+            // Achats rangés dans le Stock (demande du titulaire du 2026-12-08) : plus d'entrée « Achats » dans le menu principal
+            new("Achats", "achats", ["achats"], ["achats.commander", "achats.receptionner", "achats.retour_fournisseur"]),
             new("Inventaire", "inventaire", ["inventaire"], []),
             new("Registre des psychotropes", "stock/registre", ["stock/registre"], ["psychotropes.registre"]),
             new("Étiquettes internes", "stock/etiquettes", ["stock/etiquettes"], ["stock.consulter", "achats.receptionner"]),
@@ -52,7 +54,6 @@ public static class Domaines
             // Réseau d'officines (lot RS2, 2026-11-29) : stock des autres officines du groupe, qui a consulté mon stock
             new("Réseau d’officines", "reseau", ["reseau"], ["reseau.consulter"]),
         ]),
-        new("achats", "Achats", 'H', [new("Achats", "achats", ["achats"], ["achats.commander", "achats.receptionner", "achats.retour_fournisseur"])]),
         new("finances", "Finances", 'F',
         [
             new("Factures", "factures", ["factures"], ["factures.gerer"]),
@@ -69,7 +70,7 @@ public static class Domaines
         new("patients", "Patients", 'T',
         [
             new("Fichier des patients", "patients", ["patients"], ["caisse.vendre"]),
-            new("Droits expirés ou bientôt expirés", "patients/droits-chifa", ["patients/droits-chifa"], ["caisse.vendre"]),
+            new("Fin de droits Chifa", "patients/droits-chifa", ["patients/droits-chifa"], ["caisse.vendre"]),
             new("Patients en attente", "patients/attente", ["patients/attente"], ["caisse.vendre"]),
             // Pharmacies de garde (lot RSG, 2026-11-29) : pharmacies de garde du jour de la zone et gardes de l'officine, lues au serveur central
             new("Pharmacies de garde", "patients/gardes", ["patients/gardes"], ["caisse.vendre"]),

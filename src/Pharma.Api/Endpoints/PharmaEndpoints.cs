@@ -82,5 +82,6 @@ public static class PharmaEndpoints
         api.MapReseau();
         api.MapGardes();
         api.MapVitrine();
+        api.MapMateriel();
     }
 }

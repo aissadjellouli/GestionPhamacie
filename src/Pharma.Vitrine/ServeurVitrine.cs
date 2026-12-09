@@ -151,7 +151,8 @@ public static class ServeurVitrine
         // En-têtes de sécurité sur toutes les réponses, posés au démarrage de la réponse
         app.Use((ctx, suite) =>
         {
-            ctx.Response.OnStarting(() => { EnTetes.Poser(ctx.Response); return Task.CompletedTask; });
+            // Réponse du service patient renvoyée en développement (PatientEssai = reel) : ses propres en-têtes et son cookie de session
+            ctx.Response.OnStarting(() => { if (!ctx.Items.ContainsKey(CleRelaisPatient)) EnTetes.Poser(ctx.Response); return Task.CompletedTask; });
             return suite(ctx);
         });
         app.UseExceptionHandler(new ExceptionHandlerOptions
@@ -175,10 +176,18 @@ public static class ServeurVitrine
                 Court(q["commune"]), Court(q["wilaya"]), Court(q["autour"]));
         });
 
+        // Développement seulement (Vitrine:PatientEssai = reel) : /api/patient/ part au service patient, comme derrière le serveur d'accès
+        var relaisPatient = options.PatientEssai == "reel"
+            ? new HttpClient(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false }) { BaseAddress = new Uri(options.PatientEssaiAdresse), Timeout = TimeSpan.FromSeconds(60) }
+            : null;
+        if (relaisPatient is not null) app.Lifetime.ApplicationStopped.Register(relaisPatient.Dispose);
+
         // Aiguillage par port
         app.Use((ctx, suite) =>
         {
             var canal = ctx.Features.Get<IConnectionItemsFeature>()?.Items.TryGetValue(CleCanal, out var c) == true ? c as string : null;
+            if (canal != CanalIngestion && relaisPatient is not null && ctx.Request.Path.StartsWithSegments("/api/patient"))
+                return RenvoyerAuServicePatient(ctx, relaisPatient);
             return canal == CanalIngestion ? Ingestion(ctx, app.Services, options) : Public(ctx, suite, app.Services, options);
         });
         // Fichiers statiques AVANT le routage : sinon la route de repli (404) capte « / » avant que index.html soit servi
@@ -200,6 +209,7 @@ public static class ServeurVitrine
             options.Ouverte || ctx.Request.Path.StartsWithSegments(ApiPublique.Racine)
                 ? suite(ctx)
                 : Problemes.EcrireAsync(ctx, 503, "service_ferme", null, null, options.Public.UrlPublique));
+        if (options.PatientEssai.Length > 0) ServirConfigEssai(app, simule: options.PatientEssai == "simule");
         app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions
         {
@@ -209,6 +219,63 @@ public static class ServeurVitrine
                 c.Context.Response.Headers.CacheControl = statique ? "public, max-age=604800" : "no-cache";
             },
         });
+    }
+
+    /// <summary>
+    /// Développement seulement (Vitrine:PatientEssai, refusé ailleurs par OptionsVitrine.Controler) : /js/config.js est servi avec
+    /// « actif: true » ; « simule: true » (réponses de js/simule.js, rien n'est envoyé) ou « simule: false » (service patient réel) ;
+    /// le fichier livré n'est pas modifié.
+    /// </summary>
+    private static void ServirConfigEssai(WebApplication app, bool simule)
+    {
+        var fichier = app.Environment.WebRootFileProvider.GetFileInfo("js/config.js");
+        app.Use(async (ctx, suite) =>
+        {
+            if (!ctx.Request.Path.Equals("/js/config.js", StringComparison.OrdinalIgnoreCase) || !fichier.Exists) { await suite(ctx); return; }
+            string texte;
+            using (var lecteur = new StreamReader(fichier.CreateReadStream())) texte = await lecteur.ReadToEndAsync(ctx.RequestAborted);
+            texte = System.Text.RegularExpressions.Regex.Replace(texte, @"PATIENT = Object\.freeze\(\{[^}]*\}\)",
+                "PATIENT = Object.freeze({ actif: true, simule: " + (simule ? "true" : "false") + " })");
+            ctx.Response.ContentType = "text/javascript; charset=utf-8";
+            ctx.Response.Headers.CacheControl = "no-cache";
+            if (HttpMethods.IsHead(ctx.Request.Method)) return;
+            await ctx.Response.WriteAsync(texte, ctx.RequestAborted);
+        });
+    }
+
+    // En-têtes recopiés dans les deux sens (aucun en-tête de connexion ni d'adresse du client)
+    private static readonly string[] EnTetesDemande = ["Accept", "Accept-Language", "Cookie", "Origin", "Referer", "Sec-Fetch-Site", "Sec-Fetch-Mode", "User-Agent"];
+    private static readonly string[] EnTetesReponse = ["Set-Cookie", "Cache-Control", "Retry-After", "Location", "Content-Disposition", "Vary",
+        "Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy", "X-Frame-Options", "Cross-Origin-Resource-Policy", "Permissions-Policy"];
+    private const string CleRelaisPatient = "relais-patient-essai";
+
+    /// <summary>Développement seulement (Vitrine:PatientEssai = reel) : renvoie la demande au service patient et recopie sa réponse.</summary>
+    private static async Task RenvoyerAuServicePatient(HttpContext ctx, HttpClient service)
+    {
+        using var demande = new HttpRequestMessage(new HttpMethod(ctx.Request.Method), ctx.Request.Path.Value + ctx.Request.QueryString.Value);
+        foreach (var n in EnTetesDemande)
+            if (ctx.Request.Headers.TryGetValue(n, out var v)) demande.Headers.TryAddWithoutValidation(n, v.ToArray());
+        if (!HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method))
+        {
+            demande.Content = new StreamContent(ctx.Request.Body);
+            if (ctx.Request.ContentType is { } type) demande.Content.Headers.TryAddWithoutValidation("Content-Type", type);
+        }
+        HttpResponseMessage reponse;
+        try { reponse = await service.SendAsync(demande, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted); }
+        catch (HttpRequestException)
+        {
+            ctx.Response.StatusCode = 503;   // service patient arrêté : l'application affiche « Envoi d'ordonnance indisponible »
+            return;
+        }
+        using (reponse)
+        {
+            ctx.Items[CleRelaisPatient] = true;
+            ctx.Response.StatusCode = (int)reponse.StatusCode;
+            foreach (var n in EnTetesReponse)
+                if (reponse.Headers.TryGetValues(n, out var v) || reponse.Content.Headers.TryGetValues(n, out v)) ctx.Response.Headers[n] = v.ToArray();
+            if (reponse.Content.Headers.ContentType is { } ct) ctx.Response.ContentType = ct.ToString();
+            await reponse.Content.CopyToAsync(ctx.Response.Body, ctx.RequestAborted);
+        }
     }
 
     private static string? Court(Microsoft.Extensions.Primitives.StringValues v) => v.Count == 0 ? null : v[0] is { Length: <= 12 } s ? s : "(long)";

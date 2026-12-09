@@ -182,7 +182,14 @@ public sealed record LotEvenementsV1(string Format, List<EvenementRelaisV1> Even
 [JsonDerivedType(typeof(EvenementRecoursReponseV1), "recours_reponse")]
 [JsonDerivedType(typeof(EvenementNonRetireeV1), "non_retiree")]
 [JsonDerivedType(typeof(EvenementLimitesV1), "limites")]
+[JsonDerivedType(typeof(EvenementInterrupteurV1), "interrupteur")]
 public abstract record EvenementRelaisV1(Guid Id);
+
+/// <summary>
+/// Interrupteur « ordonnance et réservation » de l'éditeur (central, écran Tracodex Qarib ; 2026-12-08, « go fermeture qarib ») : coupé, le service
+/// patient refuse les NOUVEAUX comptes et les NOUVEAUX envois (503 « envois_suspendus ») ; suivi, annulation, recours et suppression du compte restent permis.
+/// </summary>
+public sealed record EvenementInterrupteurV1(Guid Id, bool EnvoisOuverts) : EvenementRelaisV1(Id);
 
 /// <summary>Limites d'envoi réglées par l'éditeur (script central 098, 2026-12-05) : ordonnances en cours et envois sur 24 heures par patient ; appliquées aux nouveaux envois.</summary>
 public sealed record EvenementLimitesV1(Guid Id, int OrdonnancesActivesMax, int OrdonnancesJourMax) : EvenementRelaisV1(Id);

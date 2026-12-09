@@ -63,14 +63,16 @@ public class PatientsAttenteCaisseTests
     }
 
     [Fact]
-    public void La_colonne_de_la_caisse_ouvre_les_patients_en_attente_avec_le_droit_de_vendre()
+    public void La_colonne_de_la_caisse_commence_par_caisse_sans_les_patients_en_attente()
     {
+        // Décision du titulaire du 2026-12-08 : la vente s'appelle « CAISSE », en tête de colonne ; « Patients en attente » est retiré de
+        // la colonne (il reste dans le menu principal Patients et dans la barre d'état)
         var nav = Lire("Pharma.Desktop", "Composants", "Caisse", "NavCaisse.razor");
-        var vente = nav.IndexOf("@Lien(\"caisse\", \"Vente\")", StringComparison.Ordinal);
-        var lien = nav.IndexOf("@Lien(\"patients/attente\", \"Patients en attente\")", StringComparison.Ordinal);
-        var operations = nav.IndexOf("Titre=\"Opérations\"", StringComparison.Ordinal);   // groupe repliable (GroupeMenu, 2026-11-27)
-        Assert.True(vente > 0 && lien > vente && operations > lien, "Groupe Comptoir : Vente puis Patients en attente");
-        Assert.Contains("@if (Session.A(\"caisse.vendre\"))", nav[vente..lien]);
+        var caisse = nav.IndexOf("@EntreeCaisse(CaisseOuverte ? \"Caisse\" : \"Ouvrir la caisse\")", StringComparison.Ordinal);
+        var operations = nav.IndexOf("Titre=\"Opérations\"", StringComparison.Ordinal);
+        Assert.True(caisse > 0 && operations > caisse, "CAISSE en tête, avant le groupe Opérations");
+        Assert.DoesNotContain("@Lien(\"patients/attente\"", nav);
+        Assert.DoesNotContain("caisse:comptoir", nav);
     }
 
     /// <summary>Texte d'une route : de son début jusqu'à la route suivante (ou la fin du fichier).</summary>

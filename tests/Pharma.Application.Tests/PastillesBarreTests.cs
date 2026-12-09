@@ -65,7 +65,7 @@ public class PastillesBarreTests
         // 2026-11-27) ; l'imprimante de tickets reste visible par tous, sans lien
         var liaisons = new EtatLiaisonsPosteDto(true, new("Central : erreur d’envoi", "anormal", "d"), 3, null, true, new("2e serveur : décroché", "anormal", "d"));
         a = Calculer(Droits("caisse.vendre"), new EtatPosteDto(true, Maintenant.AddDays(-1), "echouee", null, null), liaisons, imprimante: "Imprimante introuvable");
-        Assert.Equal(["Imprimante tickets : échec"], Libelles(a.Visibles));
+        Assert.Equal(["Ticket non imprimé"], Libelles(a.Visibles));
         Assert.All(a.Visibles, p => Assert.Null(p.Lien));
         // Droit de régler une seule d'entre elles : seulement celle-là, avec son lien
         a = Calculer(Droits("admin.sauvegardes"), new EtatPosteDto(true, Maintenant.AddDays(-1), "echouee", null, null), liaisons);
@@ -85,7 +85,7 @@ public class PastillesBarreTests
         Assert.Equal(("Sauvegarde jamais faite", "attention"), S(new EtatPosteDto(true, null, null, null, null)) is { } j ? (j.Libelle, j.Niveau) : default);
         Assert.Equal(("Sauvegarde désactivée", "attention"), S(new EtatPosteDto(false, Maintenant, "reussie", null, null)) is { } d ? (d.Libelle, d.Niveau) : default);
         Assert.Equal(("Sauvegarde échouée", "anormal"), S(new EtatPosteDto(true, Maintenant, "echouee", null, null)) is { } e ? (e.Libelle, e.Niveau) : default);
-        Assert.Equal(("Sauvegarde : disque absent", "anormal"), S(new EtatPosteDto(true, Maintenant, "disque_absent", null, null)) is { } x ? (x.Libelle, x.Niveau) : default);
+        Assert.Equal(("Sauvegarde : branchez le disque", "anormal"), S(new EtatPosteDto(true, Maintenant, "disque_absent", null, null)) is { } x ? (x.Libelle, x.Niveau) : default);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class PastillesBarreTests
         var a = Calculer(poste: PosteOk(Maintenant.Date.AddHours(8)), liaisons: liaisons, compteurs: Compteurs(ventes: 3, volets: 5, traites: 2, journaux: true),
             imprimante: "Imprimante introuvable");
         Assert.True(a.Regroupe);
-        Assert.Equal(["Imprimante tickets : échec", "Central : en attente (2 h 05)", "2e serveur : décroché", "Journaux : anomalie"], Libelles(a.Visibles));
+        Assert.Equal(["Ticket non imprimé", "Central : en attente (2 h 05)", "2e serveur : décroché", "Journaux : à vérifier"], Libelles(a.Visibles));
         Assert.All(a.Visibles, p => Assert.NotNull(p.Niveau));
         Assert.Equal(["Caisse depuis 08:00", "3 ventes en attente", "5 volets Chifa", "2 traites à payer"], Libelles(a.ATraiter));
         Assert.Equal("admin/controle-interne?rubrique=integrite", a.Visibles.Single(p => p.Cle == "journaux").Lien);
@@ -111,14 +111,14 @@ public class PastillesBarreTests
         var poste = new EtatPosteDto(true, Maintenant.AddDays(-1), "disque_absent", 4, Maintenant.AddDays(-1).Date.AddHours(8));
         var a = Calculer(poste: poste, liaisons: liaisons, compteurs: Compteurs(ventes: 3, journaux: true), deconnexion: 200, imprimante: "x");
         Assert.Equal(PastillesBarre.AnomaliesVisiblesMax, a.Visibles.Count);
-        Assert.Equal(["Imprimante tickets : échec", "Central : en retard (23 h 53)", "Sauvegarde : disque absent", "Journaux : anomalie"], Libelles(a.Visibles));
-        Assert.Equal(["Déconnexion dans 4 min", "2e serveur : en retard (23 h 53)", "Caisse du 20/11", "3 ventes en attente"], Libelles(a.ATraiter));
+        Assert.Equal(["Ticket non imprimé", "Central : en retard (23 h 53)", "Sauvegarde : branchez le disque", "Journaux : à vérifier"], Libelles(a.Visibles));
+        Assert.Equal(["Déconnexion dans 4 min", "2e serveur : en retard (23 h 53)", "Caisse du 20/11 à fermer", "3 ventes en attente"], Libelles(a.ATraiter));
         Assert.Equal("attention", a.NiveauGroupe);   // une anomalie rangée dans la liste reste signalée par le bouton
 
         // Que des anomalies (aucune grise) : regroupées aussi au-delà de 4 ; jusqu'à 4, toutes visibles sans liste
         a = Calculer(poste: poste, liaisons: liaisons, compteurs: Compteurs(journaux: true), imprimante: "x");
         Assert.Equal(4, a.Visibles.Count);
-        Assert.Equal(["2e serveur : en retard (23 h 53)", "Caisse du 20/11"], Libelles(a.ATraiter));
+        Assert.Equal(["2e serveur : en retard (23 h 53)", "Caisse du 20/11 à fermer"], Libelles(a.ATraiter));
         a = Calculer(poste: PosteOk(), liaisons: liaisons, compteurs: Compteurs(journaux: true), imprimante: "x");
         Assert.Equal(4, a.Visibles.Count);
         Assert.False(a.Regroupe);
@@ -131,7 +131,7 @@ public class PastillesBarreTests
     public void Caisse_d_un_autre_jour_orange_et_regroupe_les_grises()
     {
         var a = Calculer(Droits("caisse.vendre"), PosteOk(Maintenant.AddDays(-1).Date.AddHours(8)), compteurs: Compteurs(ventes: 2));
-        Assert.Equal(("Caisse du 20/11", "attention"), (a.Visibles[0].Libelle, a.Visibles[0].Niveau));
+        Assert.Equal(("Caisse du 20/11 à fermer", "attention"), (a.Visibles[0].Libelle, a.Visibles[0].Niveau));
         Assert.Equal(["2 ventes en attente"], Libelles(a.ATraiter));
     }
 
@@ -166,7 +166,7 @@ public class PastillesBarreTests
         var liaisons = new EtatLiaisonsPosteDto(true, new("Central : erreur d’envoi", "anormal", "d"), 3, null, false, null);
         var a = Calculer(poste: new EtatPosteDto(true, null, "echouee", 4, Maintenant.Date), liaisons: liaisons,
             compteurs: Compteurs(3, 2, 5, 12, 2, journaux: true), deconnexion: 120, imprimante: "Imprimante introuvable", joignable: false);
-        Assert.Equal(["Déconnexion dans 2 min", "Imprimante tickets : échec"], Libelles(a.Visibles));
+        Assert.Equal(["Déconnexion dans 2 min", "Ticket non imprimé"], Libelles(a.Visibles));
         Assert.False(a.Regroupe);
     }
 

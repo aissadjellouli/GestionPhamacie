@@ -12,14 +12,6 @@
         <div class="titre-page">
             <div>
                 <h1>Bordereaux Chifa<AideEcran Cle="bordereaux-chifa" /></h1>
-                <p class="sous-titre">Bordereaux de CHIFA-Officine (CNAS, CASNOS) et du MDN : ventes à déposer, dépôt, rejets et paiements.
-                    @if (compteurs is { } cpt)
-                    {
-                        <span>@cpt.VentesADeposer vente(s) à déposer (@Libelles.Dinars(cpt.MontantADeposer, 2))@if (cpt.VentesEnRetard > 0) { <span class="texte-urgent"> dont @cpt.VentesEnRetard en retard</span> }
-                            · @if (cpt.BordereauxImpayes > 0) { <span class="texte-urgent">@cpt.BordereauxImpayes bordereau(x) impayé(s) au-delà du délai (@Libelles.Dinars(cpt.MontantImpaye, 2))</span> } else { <span>aucun bordereau impayé en retard</span> }
-                            @if (cpt.RejetsATraiter > 0) { <span class="texte-urgent"> · @cpt.RejetsATraiter rejet(s) à traiter</span> }</span>
-                    }
-                </p>
             </div>
             <div style="display: flex; gap: 8px">
                 @if (fiche is not null)
@@ -141,10 +133,20 @@
         }
         else
         {
-            <div class="filtres" role="tablist" aria-label="Listes des bordereaux">
-                <button type="button" role="tab" class="puce" aria-selected="@(onglet == "bordereaux" ? "true" : "false")" @onclick="@(() => ChoisirAsync("bordereaux"))">Bordereaux</button>
-                <button type="button" role="tab" class="puce" aria-selected="@(onglet == "a-deposer" ? "true" : "false")" @onclick="@(() => ChoisirAsync("a-deposer"))">Ventes à déposer</button>
+            @* Listes en onglets, comme les rubriques des écrans (demande du titulaire du 2026-12-08) *@
+            <div class="onglets-ecran onglets-domaine onglets-vue" role="tablist" aria-label="Listes des bordereaux">
+                <button type="button" role="tab" aria-selected="@(onglet == "bordereaux" ? "true" : "false")" title="Bordereaux : dépôt, rejets et paiements" @onclick="@(() => ChoisirAsync("bordereaux"))">Bordereaux</button>
+                <button type="button" role="tab" aria-selected="@(onglet == "a-deposer" ? "true" : "false")" title="Ventes encore à déposer sur un bordereau" @onclick="@(() => ChoisirAsync("a-deposer"))">Ventes à déposer</button>
             </div>
+            @* Texte sous les onglets (demande du titulaire du 2026-12-08) *@
+            <p class="sous-titre texte-onglet">Bordereaux de CHIFA-Officine (CNAS, CASNOS) et du MDN : ventes à déposer, dépôt, rejets et paiements.
+                @if (compteurs is { } cpt)
+                {
+                    <span>@cpt.VentesADeposer vente(s) à déposer (@Libelles.Dinars(cpt.MontantADeposer, 2))@if (cpt.VentesEnRetard > 0) { <span class="texte-urgent"> dont @cpt.VentesEnRetard en retard</span> }
+                        · @if (cpt.BordereauxImpayes > 0) { <span class="texte-urgent">@cpt.BordereauxImpayes bordereau(x) impayé(s) au-delà du délai (@Libelles.Dinars(cpt.MontantImpaye, 2))</span> } else { <span>aucun bordereau impayé en retard</span> }
+                        @if (cpt.RejetsATraiter > 0) { <span class="texte-urgent"> · @cpt.RejetsATraiter rejet(s) à traiter</span> }</span>
+                }
+            </p>
             <div class="filtres-liste" role="search" aria-label="Filtrer la liste">
                 <div class="champ" style="flex: 0 1 160px"><label for="bc-org">Organisme</label>
                     <select id="bc-org" @bind="organismeFiltre" @bind:after="() => ChargerAsync(1, taille)">

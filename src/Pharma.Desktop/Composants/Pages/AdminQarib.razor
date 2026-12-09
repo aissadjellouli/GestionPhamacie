@@ -11,6 +11,8 @@
     <NavAdmin Actif="admin/qarib" Rubrique="@Rubrique" />
 
     <div class="admin-contenu">
+        @* Onglets de l'écran (simplification S1, 2026-12-08) : placés sous le titre par la feuille de style (order) *@
+        <OngletsAdmin Lien="admin/qarib" Rubrique="@Rubrique" />
         @if (!Session.A("patients.consulter"))
         {
             <div class="titre-page"><div><h1>Ordonnances Qarib</h1></div></div>

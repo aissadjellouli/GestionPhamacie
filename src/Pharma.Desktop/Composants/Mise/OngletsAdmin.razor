@@ -1,0 +1,45 @@
+@* Onglets d'un écran des Réglages (simplification S1, décision du titulaire du 2026-12-08) : les sous-rubriques, autrefois au 3e niveau du
+   menu de gauche, sont en haut de l'écran, sous le titre. Chaque onglet est un lien vers sa propre adresse (admin/…?rubrique=…) :
+   retour arrière, favoris et liens des autres écrans restent valables. Écran sans sous-rubriques : rien. *@
+@if (NavAdmin.SousRubriques(Lien) is { Count: > 0 } onglets)
+{
+    var courante = NavAdmin.RubriqueCourante(Lien, Rubrique);
+    var groupes = NavAdmin.GroupesOnglets(Lien);
+    @* Même dessin que les onglets des domaines (2026-12-08) : languettes sur une barre d'accent, l'onglet affiché plein *@
+    <nav class="onglets-ecran onglets-domaine" aria-label="Parties de l’écran">
+        @if (groupes.Count == 0)
+        {
+            @foreach (var (id, libelle) in onglets)
+            {
+                <a href="@NavAdmin.LienOnglet(Lien, id)" class="@(id == courante ? "actif active" : null)" aria-current="@(id == courante ? "page" : null)" data-onglet="@id" title="@libelle">@libelle</a>
+            }
+        }
+        else
+        {
+            @* Deux niveaux (Synchronisation, 2026-12-09) : le groupe en onglet, ouvert sur sa première partie *@
+            @foreach (var (libelle, ids) in groupes)
+            {
+                var actif = ids.Contains(courante);
+                var parties = string.Join(", ", ids.Select(i => onglets.First(o => o.Id == i).Libelle));
+                <a href="@NavAdmin.LienOnglet(Lien, ids[0])" class="onglet-groupe @(actif ? "actif active" : null)" aria-current="@(actif ? "true" : null)" data-groupe="@ids[0]" title="@($"{libelle} : {parties}")">@libelle</a>
+            }
+        }
+    </nav>
+    @if (groupes.FirstOrDefault(g => g.Ids.Contains(courante)) is { Ids: not null } groupe)
+    {
+        <nav class="puces-ecran" aria-label="@groupe.Libelle">
+            @foreach (var id in groupe.Ids)
+            {
+                var libelle = onglets.First(o => o.Id == id).Libelle;
+                <a href="@NavAdmin.LienOnglet(Lien, id)" class="@(id == courante ? "actif active" : null)" aria-current="@(id == courante ? "page" : null)" data-onglet="@id" title="@libelle">@libelle</a>
+            }
+        </nav>
+    }
+}
+
+@code {
+    /// <summary>Lien de l'écran (ex. « admin/caisse »).</summary>
+    [Parameter, EditorRequired] public string Lien { get; set; } = "";
+    /// <summary>Sous-rubrique demandée dans l'adresse (?rubrique=…) ; vide ou inconnue : la première.</summary>
+    [Parameter] public string? Rubrique { get; set; }
+}

@@ -7,10 +7,11 @@
    marge des rapports, TVA par taux du journal des ventes. Écran fixe 1536×890 : une rubrique à la fois (menu à gauche,
    pilotage-financier?rubrique=…), seul le tableau défile, listes paginées et filtrées. *@
 <div class="page avec-menu">
-    <NavDomaine Libelle="Rubriques du tableau de bord financier">
+    @* Rubriques en onglets sous le titre (décision du titulaire du 2026-12-08) *@
+    <NavDomaine Libelle="Rubriques du tableau de bord financier" Onglets="true">
         @foreach (var (id, libelle) in Rubriques)
         {
-            <a href="@($"pilotage-financier?rubrique={id}")" class="sous-rubrique @(id == rubrique ? "active" : null)" aria-current="@(id == rubrique ? "page" : null)">@libelle</a>
+            <a href="@($"pilotage-financier?rubrique={id}")" class="@(id == rubrique ? "active" : null)" aria-current="@(id == rubrique ? "page" : null)" title="@libelle">@OngletsDomaine.Court(libelle)</a>
         }
     </NavDomaine>
 
@@ -19,13 +20,14 @@
         <div>
             <h1>Tableau de bord financier · @Rubriques.First(x => x.Id == rubrique).Libelle<AideEcran Cle="pilotage-financier" /></h1>
             <OptionNonIncluse Pack="D" LectureSeule />
-            <p class="sous-titre">@(tableau is { } tt ? $"{tt.Libelle}{(tt.PrecedentDu is { } pd ? $" · comparé au {pd:dd/MM/yyyy} – {tt.PrecedentAu:dd/MM/yyyy}" : "")}" : "Chargement…")</p>
+            <p class="sous-titre texte-onglet">@(tableau is { } tt ? $"{tt.Libelle}{(tt.PrecedentDu is { } pd ? $" · comparé au {pd:dd/MM/yyyy} – {tt.PrecedentAu:dd/MM/yyyy}" : "")}" : "Chargement…")</p>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap">
             <button type="button" class="btn" disabled="@(tableau is null || enCours)" @onclick='() => ExporterAsync("pdf")'>Exporter en PDF</button>
             <button type="button" class="btn" disabled="@(tableau is null || enCours)" @onclick='() => ExporterAsync("excel")'>Exporter pour Excel</button>
         </div>
     </div>
+    <OngletsDomaine />
 
     <div class="rapport-filtres">
         <div class="filtres" role="group" aria-label="Période">
@@ -106,7 +108,8 @@
                 {
                     var max = Math.Max(1m, t.ParJour.Max(j => j.ChiffreAffaires));
                     <section class="panneau" aria-labelledby="pf-jours">
-                        <h2 id="pf-jours">Chiffre d’affaires par jour</h2>
+                        @* Note de calcul sur la ligne du titre du graphique (2026-12-08) : les onglets prennent une ligne, la synthèse tient à 1366 × 768 *@
+                        <h2 id="pf-jours">Chiffre d’affaires par jour <span class="detail" style="font-weight: 400">· CA et marge : mêmes calculs que les rapports, comparés à la même durée de la période précédente</span></h2>
                         <div class="histogramme histogramme-synthese" role="img" aria-label="@($"Chiffre d’affaires par jour, maximum {Libelles.Dinars(max)}")">
                             <div class="histogramme-echelle" aria-hidden="true"><span>@Libelles.Dinars(max)</span><span>0</span></div>
                             <div class="histogramme-barres" style="--colonnes: @t.ParJour.Count">
@@ -121,8 +124,10 @@
                         </div>
                     </section>
                 }
-                @* Note sur une ligne (2026-11-20) : la synthèse tient à 1366 × 768 *@
-                <p class="pied-page">Chiffre d’affaires et marge : mêmes calculs que les rapports (ventes validées, remises et retours déduits), comparés à la même durée de la période précédente.</p>
+                else
+                {
+                    <p class="pied-page">Chiffre d’affaires et marge : mêmes calculs que les rapports (ventes validées, remises et retours déduits), comparés à la même durée de la période précédente.</p>
+                }
                 break;
 
             case "creances":

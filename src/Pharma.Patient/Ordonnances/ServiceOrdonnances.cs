@@ -79,6 +79,8 @@ public sealed partial class ServiceOrdonnances(DepotPatient depot, DepotOrdonnan
         Guid? renvoiDe, int rang, CancellationToken ct)
     {
         if (RefusEtat(s.Etat) is { } r) return Echec<OrdonnanceCreee>(r);
+        // Interrupteur de l'éditeur coupé au central (script 006) : aucun nouvel envoi (renvoi compris) ; le suivi reste permis
+        if (!await depot.EnvoisOuvertsAsync(ct)) return Resultat<OrdonnanceCreee>.Echec(503, "envois_suspendus");
         // Réservations suspendues (script 004) : le compte reste ouvert, mais plus d'ordonnance pour réservation jusqu'à la fin de la suspension (suspension sous l'empreinte du numéro)
         if (await dep.ReservationsSuspenduesJusquAAsync(s.CompteId, horloge.GetUtcNow(), ct) is { } finSuspension) return Echec<OrdonnanceCreee>(new Refus(403, "reservations_suspendues", finSuspension));
         var o = options.Ordonnances;

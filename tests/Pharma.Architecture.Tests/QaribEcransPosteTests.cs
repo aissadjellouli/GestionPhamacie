@@ -27,7 +27,7 @@ public partial class QaribEcransPosteTests
         Assert.Contains("new(\"Ordonnances Qarib\", \"patients/qarib\", [\"patients/qarib\"], [\"patients.consulter\", \"patients.completer\", \"patients.activer\"])", Desktop("Services", "Domaines.cs"));
         var nav = Desktop("Composants", "Mise", "NavAdmin.razor");
         Assert.Contains("(\"admin/qarib\", \"patients.consulter\")", nav);
-        Assert.Contains("new(\"Ordonnances Qarib\", \"admin/qarib\", \"patients.consulter\")", nav);
+        Assert.Contains("new(\"Ordonnances Qarib\", \"admin/qarib\", \"patients.consulter\"", nav);   // sans « ) » : suivi des mots-clés de la recherche des Réglages (S1)
         Assert.Contains("[\"admin/qarib\"] = [(\"reglage\", ", nav);
         Assert.Contains("@page \"/patients/qarib\"", Page("PatientsQarib.razor"));
         Assert.Contains("@page \"/patients/qarib/{DossierId}\"", Page("PatientsQaribJugement.razor"));

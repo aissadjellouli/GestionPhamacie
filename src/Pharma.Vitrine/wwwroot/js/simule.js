@@ -72,6 +72,9 @@ const message = (type, extra = {}) => etat.messages.unshift({ type, motif: null,
 
 // ------------------------------------------------------------------ compte
 
+/** Interrupteur de l'éditeur : toujours ouvert dans la simulation. */
+export async function envoisOuverts() { await attendre(20); return true; }
+
 export async function moi() {
   await attendre(60);
   actualiser();

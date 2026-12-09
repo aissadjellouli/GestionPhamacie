@@ -79,7 +79,7 @@ public partial class ChevronsMenusTests
         Assert.Contains("chevron-menu @(ouvert ? \"ouvert\" : null)", groupe);
         Assert.Contains("Etat.Choisir(", groupe);   // état gardé tant que le poste est ouvert (EtatMenus)
         // Les menus qui avaient des groupes passent par le composant commun
-        foreach (var f in new[] { "Mise/NavDomaine.razor", "Mise/NavAdmin.razor", "Mise/NavControleInterne.razor", "Caisse/NavCaisse.razor",
+        foreach (var f in new[] { "Mise/NavDomaine.razor", "Mise/NavControleInterne.razor", "Caisse/NavCaisse.razor",
                      "Pages/Achats.razor", "Pages/Alertes.razor", "Pages/Dettes.razor", "Pages/Rapports.razor" })
             Assert.True(File.ReadAllText(Path.Combine(BaseJetableM4.RacineDepot(), "src", "Pharma.Desktop", "Composants", f)).Contains("<GroupeMenu "),
                 $"{f} : groupes sans GroupeMenu");

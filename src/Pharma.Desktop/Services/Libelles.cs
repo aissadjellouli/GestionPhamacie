@@ -159,9 +159,10 @@ public static class Libelles
     public static string StatutStock(string statut) => statut switch
     {
         "rupture" => "Rupture",
-        "critique" => "Critique",
-        "dormant" => "Dormant",
-        "surstock" => "Surstock",
+        // Mots de tous les jours (simplification S3, 2026-12-08)
+        "critique" => "Stock bas",
+        "dormant" => "Se vend peu",
+        "surstock" => "Trop en stock",
         _ => "Normal"
     };
 

@@ -480,6 +480,12 @@ Lance sur le PC de développement une officine d'essai et un serveur central d'e
 - Passé le 2026-12-07 sur `pharmacie_cloud_dev`, deux fois de suite (second passage sans effet : 13 fonctions, 0 commande), après sauvegarde `pharmacie_cloud_dev-avant103-20261207.dump` dans `C:\MesAtlassian\sauvegardes-bd` ; tests 103 « tous réussis » sur cette base (transaction annulée).
 - Init central régénéré : `database/init/cloud/02_schema_central.sql` couvre 001 à 103. Test 031 : les fonctions `cloud_ecran_matcommande_*` sont exclues de son compteur.
 
+## Script patient `006` : interrupteur de l'éditeur reçu du central (2026-12-08)
+
+`database\migration\qarib\006_interrupteur_envois.sql` (« go fermeture qarib ») : table `reglage_interrupteur` (une ligne : envois ouverts ou non, date de réception), remplie par le relais du central (événement `interrupteur`, lu par `cloud_patient_ouvert()` du script central 091 : aucun script central). Fermé : le service patient refuse les nouveaux comptes et les nouveaux envois (503 `envois_suspendus`) ; suivi, annulation, recours et suppression du compte restent permis. Sans ligne : ouverts, comme avant.
+- **Prérequis** : 001. **Retour** : `database\migration\qarib\retour\006_interrupteur_envois_retour.sql`. **Tests** : `database\migration\qarib\tests\006_interrupteur_envois_tests.sql` (« Tests 006 : tous réussis », transaction annulée : aller deux fois, retour deux fois, aller).
+- Passé le 2026-12-08 sur `qarib_patient`, deux fois (création de table seulement, aucune donnée touchée) ; `init\qarib\01_schema_patient.sql` régénéré (001, 003, 004, 005, 006).
+
 ## Script du service matériel, lot 4 (suite) : droit sur les prix d'achat (2026-12-08)
 
 - **Central 107** `107_materiel_droit_prix_achat.sql` (prérequis : 102 à 106) : colonne `compte_distant.voit_prix_achat` (vraie par défaut) ; fonctions d'origine des scripts 102 à 104 renommées `cloud_materiel_brut_*` (jamais accordées) et remplacées, même nom et même signature, par des fonctions qui masquent prix d'achat, marges et total d'achat sans le droit ; `cloud_ecran_prixachat_voit`, `cloud_ecran_prixachat_lire`, `cloud_ecran_prixachat_regler` ; `cloud_materiel_voit_prix` interne.

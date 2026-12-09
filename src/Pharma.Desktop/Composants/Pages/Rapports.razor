@@ -7,16 +7,16 @@
 @* Écran fixe : une rubrique à la fois, menu vertical à gauche (docs/charte-graphique.md) ; la rubrique est dans l'adresse
    (rapports?rubrique=…). La période choisie reste la même d'une rubrique à l'autre. *@
 <div class="page avec-menu">
-    <NavDomaine Libelle="Rubriques des rapports">
-        @* Groupes repliables (GroupeMenu, 2026-11-27) : chevron « › » replié, « ⌄ » déplié *@
+    @* Deux niveaux en onglets (décision du titulaire du 2026-12-08, maquette C) : les groupes en onglets, leurs rapports en puces *@
+    <NavDomaine Libelle="Rubriques des rapports" Onglets="true">
         @foreach (var (g, membres) in GroupesMenu())
         {
-            <GroupeMenu Cle="@($"rapports:{g}")" Titre="@g" ContientActif="@membres.Any(x => x.Id == rubrique)">
+            <GroupeMenu Cle="@($"rapports:{g}")" Titre="@g" ContientActif="@membres.Any(x => x.Id == rubrique)" EnOnglet="true" Lien="@($"rapports?rubrique={membres[0].Id}")">
                 @foreach (var x in membres)
                 {
                     var nombre = Compteur(x.Id);
-                    <a href="@($"rapports?rubrique={x.Id}")" class="sous-rubrique @(x.Id == rubrique ? "active" : null)" aria-current="@(x.Id == rubrique ? "page" : null)">
-                        @x.Libelle@if (nombre > 0) { <span class="compteur neutre">@nombre</span> }
+                    <a href="@($"rapports?rubrique={x.Id}")" class="sous-rubrique @(x.Id == rubrique ? "active" : null)" aria-current="@(x.Id == rubrique ? "page" : null)" title="@x.Libelle">
+                        @OngletsDomaine.Court(x.Libelle)@if (nombre > 0) { <span class="compteur neutre">@nombre</span> }
                     </a>
                 }
             </GroupeMenu>
@@ -27,13 +27,14 @@
     <div class="titre-page">
         <div>
             <h1>Rapports · @Courante.Libelle<AideEcran Cle="rapports" /></h1>
-            <p class="sous-titre">@(rapport?.Libelle ?? "Chargement…")</p>
+            <p class="sous-titre texte-onglet">@(rapport?.Libelle ?? "Chargement…")</p>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap">
             <button type="button" class="btn" disabled="@(rapport is null || enCours)" @onclick='() => ExporterAsync("pdf")'>Exporter en PDF</button>
             <button type="button" class="btn" disabled="@(rapport is null || enCours)" @onclick='() => ExporterAsync("excel")'>Exporter en Excel</button>
         </div>
     </div>
+    <OngletsDomaine />
 
     <div class="rapport-filtres">
         <div class="filtres" role="group" aria-label="Période">

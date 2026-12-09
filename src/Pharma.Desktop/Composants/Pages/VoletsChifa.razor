@@ -15,7 +15,7 @@
         <div class="titre-page titre-actions-cote">
             <div>
                 <h1>Chifa<AideEcran Cle="chifa" /></h1>
-                <p class="sous-titre">Ventes encaissées en attente de leur volet Chifa, volets rattachés avec écart. Pour rattacher un volet : scannez son QR à la caisse, panier vide.</p>
+                <p class="sous-titre texte-onglet">Ventes encaissées en attente de leur volet Chifa, volets rattachés avec écart. Pour rattacher un volet : scannez son QR à la caisse, panier vide.</p>
             </div>
             @* Lot B (script 206) : lecture d'une copie de STOCK.mdb (CHIFA-Officine), en lecture seule, sur demande ; droit chifa.importer *@
             @if (onglet == "officine" && Session.A("chifa.importer"))
@@ -28,15 +28,17 @@
             }
         </div>
 
-        <div class="filtres" role="tablist" aria-label="Listes Chifa">
-            <button type="button" role="tab" class="puce" aria-selected="@(onglet == "attente" ? "true" : "false")" @onclick="@(() => ChoisirAsync("attente"))">Ventes en attente de volet</button>
+        @* Listes en onglets, comme les rubriques des écrans (demande du titulaire du 2026-12-08 : ces pastilles changent tout l'écran) ;
+           libellé court dans l'onglet, nom complet en infobulle *@
+        <div class="onglets-ecran onglets-domaine onglets-vue" role="tablist" aria-label="Listes Chifa">
+            <button type="button" role="tab" aria-selected="@(onglet == "attente" ? "true" : "false")" title="Ventes en attente de volet" @onclick="@(() => ChoisirAsync("attente"))">En attente de volet</button>
             @* Lot B (script 206) : factures signées dans CHIFA-Officine (copie de STOCK.mdb) sans vente validée chez nous, non exclues *@
-            <button type="button" role="tab" class="puce" data-champ="onglet_officine" aria-selected="@(onglet == "officine" ? "true" : "false")" @onclick="@(() => ChoisirAsync("officine"))">CHIFA non traitées</button>
-            <button type="button" role="tab" class="puce" aria-selected="@(onglet == "ecart" ? "true" : "false")" @onclick="@(() => ChoisirAsync("ecart"))">Volets avec écart</button>
-            <button type="button" role="tab" class="puce" aria-selected="@(onglet == "ventes" ? "true" : "false")" @onclick="@(() => ChoisirAsync("ventes"))">Ventes Chifa</button>
-            <button type="button" role="tab" class="puce" aria-selected="@(onglet == "exclues" ? "true" : "false")" @onclick="@(() => ChoisirAsync("exclues"))">Ventes exclues</button>
+            <button type="button" role="tab" data-champ="onglet_officine" aria-selected="@(onglet == "officine" ? "true" : "false")" title="Factures CHIFA non traitées" @onclick="@(() => ChoisirAsync("officine"))">CHIFA non traitées</button>
+            <button type="button" role="tab" aria-selected="@(onglet == "ecart" ? "true" : "false")" title="Volets rattachés avec un écart de montant" @onclick="@(() => ChoisirAsync("ecart"))">Volets avec écart</button>
+            <button type="button" role="tab" aria-selected="@(onglet == "ventes" ? "true" : "false")" title="Toutes les ventes Chifa" @onclick="@(() => ChoisirAsync("ventes"))">Ventes Chifa</button>
+            <button type="button" role="tab" aria-selected="@(onglet == "exclues" ? "true" : "false")" title="Ventes exclues" @onclick="@(() => ChoisirAsync("exclues"))">Exclues</button>
             @* Retour partiel d'une vente en tiers payant (script 155) : la facture Chifa signée se corrige dans CHIFA-Officine *@
-            <button type="button" role="tab" class="puce" aria-selected="@(onglet == "retours" ? "true" : "false")" @onclick="@(() => ChoisirAsync("retours"))">Retours à corriger dans CHIFA-Officine</button>
+            <button type="button" role="tab" aria-selected="@(onglet == "retours" ? "true" : "false")" title="Retours à corriger dans CHIFA-Officine" @onclick="@(() => ChoisirAsync("retours"))">Retours à corriger</button>
         </div>
 
         @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }

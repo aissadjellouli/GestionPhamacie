@@ -18,18 +18,20 @@
 @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
 @if (message is not null) { <div class="succes" role="status">@message</div> }
 
-<div class="filtres-liste" role="group" aria-label="Aides à la saisie des horaires">
-    <button type="button" class="btn" disabled="@enCours" title="Reprend les plages du dimanche sur lundi, mardi, mercredi et jeudi" @onclick="CopierOuvres">Copier le dimanche sur lundi à jeudi</button>
-    <button type="button" class="btn" disabled="@(enCours || Donnees.Suggestions.ControleInterne is null)"
-            title="@(Donnees.Suggestions.ControleInterne is null ? "Aucun horaire de contrôle interne enregistré" : "Remplit les sept jours avec l’horaire du contrôle interne ; rien n’est enregistré avant « Enregistrer »")"
-            @onclick="ReprendreControleInterne">Reprendre les horaires du contrôle interne</button>
-    <div class="champ vitrine-feries" role="radiogroup" aria-label="Jours fériés" data-champ="feries">
-        <span class="detail">Jours fériés (liste tenue par l’éditeur)</span>
-        <div class="filtres">
-            <button type="button" role="radio" class="puce" aria-checked="@(feries == "ferme" ? "true" : "false")" aria-pressed="@(feries == "ferme" ? "true" : "false")" @onclick="@(() => feries = "ferme")">Fermée</button>
-            <button type="button" role="radio" class="puce" aria-checked="@(feries == "normal" ? "true" : "false")" aria-pressed="@(feries == "normal" ? "true" : "false")" @onclick="@(() => feries = "normal")">Horaires normaux</button>
-        </div>
-    </div>
+@* Simplification S4, suite (« go S4 suite » du titulaire, 2026-12-09) : la règle des jours fériés dite en une phrase, comme les Règles de
+   la caisse ; les aides à la saisie à droite ; même data-champ et mêmes boutons radio qu'avant *@
+<div class="ligne-regle panneau vitrine-feries" role="radiogroup" aria-label="Jours fériés" data-champ="feries">
+    <span class="libelle-regle"><b>Les jours fériés, la pharmacie est</b><small>Liste des jours fériés tenue par l’éditeur.</small></span>
+    <span class="valeur-regle choix-regle">
+        <button type="button" role="radio" class="puce" aria-checked="@(feries == "ferme" ? "true" : "false")" aria-pressed="@(feries == "ferme" ? "true" : "false")" @onclick="@(() => feries = "ferme")">Fermée</button>
+        <button type="button" role="radio" class="puce" aria-checked="@(feries == "normal" ? "true" : "false")" aria-pressed="@(feries == "normal" ? "true" : "false")" @onclick="@(() => feries = "normal")">Ouverte</button>
+    </span>
+    <span class="actions" role="group" aria-label="Aides à la saisie des horaires">
+        <button type="button" class="btn" disabled="@enCours" title="Reprend les plages du dimanche sur lundi, mardi, mercredi et jeudi" @onclick="CopierOuvres">Copier dimanche → lundi à jeudi</button>
+        <button type="button" class="btn" disabled="@(enCours || Donnees.Suggestions.ControleInterne is null)"
+                title="@(Donnees.Suggestions.ControleInterne is null ? "Aucun horaire de contrôle interne enregistré" : "Remplit les sept jours avec l’horaire du contrôle interne ; rien n’est enregistré avant « Enregistrer »")"
+                @onclick="ReprendreControleInterne">Reprendre le contrôle interne</button>
+    </span>
 </div>
 
 <section class="tableau-cadre" data-hauteur-min="150" aria-label="Horaires de la semaine type">

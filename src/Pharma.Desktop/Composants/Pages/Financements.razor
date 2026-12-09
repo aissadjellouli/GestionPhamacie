@@ -7,20 +7,26 @@
    remboursements). Rubrique et prêt ouvert dans l'adresse (financements?rubrique=…&pret=…) : « ← Retour » y revient ; filtres et
    pages retenus. Les factures et traites des grossistes se paient par un prêt ou un apport depuis Achats. *@
 <div class="page avec-menu">
-    <NavDomaine Libelle="Rubriques des financements">
+    @* Rubriques en onglets sous le titre (décision du titulaire du 2026-12-08) ; le dû au titulaire reste en bas du menu *@
+    <NavDomaine Libelle="Rubriques des financements" Onglets="true">
+        <ChildContent>
         @foreach (var r in Rubriques)
         {
             var nombre = r.Id == "echeances" ? aPayer : 0;
-            <a href="@($"financements?rubrique={r.Id}")" class="@(r.Id == rubrique ? "active" : null)" aria-current="@(r.Id == rubrique ? "page" : null)">
+            <a href="@($"financements?rubrique={r.Id}")" class="@(r.Id == rubrique ? "active" : null)" aria-current="@(r.Id == rubrique ? "page" : null)" title="@OngletsDomaine.Bulle(r.Libelle, r.SousTitre)">
                 @r.Libelle@if (nombre > 0) { <span class="compteur" aria-label="@($"{nombre} échéance(s) à payer")">@nombre</span> }
             </a>
         }
+        </ChildContent>
+        <Resume>
         @if (titulaire is { } t)
         {
-            <div class="nav-resume">
-                <span class="detail">Dû au titulaire</span><strong>@Libelles.Dinars(t.SoldeDu, 2)</strong>
-            </div>
+            @* Résumé cliquable sur une ligne (demande du titulaire du 2026-12-08) : mène au compte du titulaire *@
+            <a class="nav-resume" href="financements?rubrique=titulaire" title="Dû au titulaire : voir le compte du titulaire">
+                <span>Dû au titulaire</span><strong>@Libelles.Dinars(t.SoldeDu, 2)</strong>
+            </a>
         }
+        </Resume>
     </NavDomaine>
 
     <div class="contenu-rubrique">
@@ -28,11 +34,12 @@
             <div>
                 <h1>Financements · @RubriqueCourante.Libelle<AideEcran Cle="financements" /></h1>
                 <OptionNonIncluse Pack="D" LectureSeule />
-                <p class="sous-titre">@RubriqueCourante.SousTitre</p>
+                <p class="sous-titre texte-onglet">@RubriqueCourante.SousTitre</p>
             </div>
             @* Un seul bouton de création (ergonomie 2026-11-27, proposition 24) : principal (vert) quand aucun prêt n'est encore enregistré *@
             @if (rubrique == "prets" && Pret is null && !creation) { <button type="button" class="@(AucunPret ? "btn btn-principal" : "btn")" @onclick="NouveauPret">Nouveau prêt</button> }
         </div>
+        <OngletsDomaine />
 
         @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
         @if (message is not null) { <div class="succes" role="status">@message</div> }

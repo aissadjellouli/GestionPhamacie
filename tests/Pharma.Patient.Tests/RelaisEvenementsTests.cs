@@ -32,6 +32,37 @@ public class RelaisEvenementsTests(FixtureBase fixture) : IClassFixture<FixtureB
         finally { fixture.Base!.Executer("DELETE FROM reglage_limites"); }   // base partagée : les autres tests gardent leurs limites
     }
 
+    // ===== Interrupteur de l'éditeur (qarib 006, « go fermeture qarib » du 2026-12-08) ================================================
+
+    [FactBase]
+    public async Task Interrupteur_coupe_au_central_refuse_nouveaux_comptes_et_envois_mais_garde_le_suivi()
+    {
+        var ctx = Ctx();
+        var s = await ctx.ActifAsync();
+        var a = ctx.Officine();
+        var avant = (await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Valeur!;
+        try
+        {
+            // Aucun état reçu : ouvert (comme avant le script 006)
+            Assert.True(await ctx.Depot.EnvoisOuvertsAsync(default));
+            Assert.Equal("ok", (await ctx.EvenementAsync(new EvenementInterrupteurV1(AideRelais.Id(), false))).Statut);
+            Assert.False(await ctx.Depot.EnvoisOuvertsAsync(default));
+
+            var compte = await ctx.Comptes.CreerAsync(ctx.Demande(), default);
+            Assert.Equal((503, "envois_suspendus"), (compte.Erreur!.Statut, compte.Erreur.Code));
+            var envoi = await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default);
+            Assert.Equal((503, "envois_suspendus"), (envoi.Erreur!.Statut, envoi.Erreur.Code));
+            // Les actions sur un envoi déjà fait restent permises (ici l'annulation d'un envoi pas encore complet)
+            Assert.True((await ctx.Ordonnances.AnnulerAsync(s, avant.Id, default)).Succes);
+
+            // Réouverture au central : tout revient
+            Assert.Equal("ok", (await ctx.EvenementAsync(new EvenementInterrupteurV1(AideRelais.Id(), true))).Statut);
+            Assert.True((await ctx.Comptes.CreerAsync(ctx.Demande(), default)).Succes);
+            Assert.True((await ctx.Ordonnances.CreerAsync(s, ctx.Demande(choix: a), default)).Succes);
+        }
+        finally { fixture.Base!.Executer("DELETE FROM reglage_interrupteur"); }   // base partagée : les autres tests restent ouverts
+    }
+
     // ===== Annuaire des officines =====================================================================================================
 
     [FactBase]

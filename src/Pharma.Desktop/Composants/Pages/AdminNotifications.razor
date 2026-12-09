@@ -7,10 +7,12 @@
     <NavAdmin Actif="admin/notifications" Rubrique="@Rubrique" />
 
     <div class="admin-contenu">
+        @* Onglets de l'écran (simplification S1, 2026-12-08) : placés sous le titre par la feuille de style (order) *@
+        <OngletsAdmin Lien="admin/notifications" Rubrique="@Rubrique" />
         <div class="titre-page">
             <div>
                 <h1>Notifications au titulaire · @NavAdmin.Libelle("admin/notifications", Rubrique)</h1>
-                <p class="sous-titre">Rapport du soir par e-mail, alertes urgentes par SMS. Réservé au pharmacien titulaire.</p>
+                <p class="sous-titre texte-onglet">Rapport du soir par e-mail, alertes urgentes par SMS. Réservé au pharmacien titulaire.</p>
             </div>
             @* Seules les rubriques « E-mail » et « SMS » portent des réglages (recette 2026-11-15) *@
             @if (rubrique is "envoi" or "sms") { <button type="button" class="btn btn-principal" disabled="@(r is null || enCours)" @onclick="EnregistrerAsync">Enregistrer les réglages</button> }

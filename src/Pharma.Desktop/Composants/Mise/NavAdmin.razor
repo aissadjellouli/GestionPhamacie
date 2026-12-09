@@ -1,51 +1,62 @@
 @inject SessionPoste Session
 @inject IJSRuntime JS
+@inject EtatMenus Etat
+@inject NavigationManager Nav
 
-@* Menu latéral de l'administration : chaque rubrique selon le droit de l'employé.
-   Menu à deux niveaux : sous la rubrique affichée, ses sous-rubriques (adresse admin/…?rubrique=…), une partie à la fois,
-   pour que l'écran reste fixe (docs/charte-graphique.md). *@
+@* Menu latéral des Réglages (simplification S1, décision du titulaire du 2026-12-08 : « écrans et menu trop chargés ») :
+   deux niveaux au plus. Sur l'accueil des Réglages (admin) : « Tous les réglages » puis un lien par thème permis ; sur un écran :
+   « Tous les réglages » (retour), le nom du thème, puis les seuls écrans de ce thème. Les sous-rubriques d'un écran ne sont plus dans
+   le menu : ce sont des onglets en haut de l'écran (OngletsAdmin), à la même adresse (admin/…?rubrique=…). *@
 @if (!Session.SuperAdmin)
 {
-<nav @ref="menu" class="admin-nav" aria-label="Rubriques d’administration">
-    @* Écrans regroupés par thème repliable (revue d'ergonomie du 2026-11-27, n° 8) : le thème de l'écran affiché est ouvert, les autres
-       repliés ; un clic sur un thème l'ouvre ou le ferme (GroupeMenu, état gardé tant que le poste est ouvert). Le menu tient ainsi
-       sans défiler à 1 366 × 768. Thème sans écran permis : absent. *@
-    @foreach (var (theme, rubriques) in Themes)
+<nav @ref="menu" class="admin-nav @(reduit ? "menu-reduit" : null)" aria-label="Rubriques d’administration">
+    @if (Actif == Accueil)
     {
-        // PC non autorisé (titulaire, décision du 2026-11-27) : seuls les écrans de l'Administration permis sur ce PC (Services/AdministrationSeule)
-        var permises = rubriques.Where(r => r.Lien is not null && Session.A(r.Permission!)
-                                            && (!Session.AdministrationSeule || AdministrationSeule.PeutOuvrir(r.Lien))).ToList();
-        if (permises.Count == 0) continue;
-        <GroupeMenu Cle="@($"admin-theme:{theme}")" Titre="@theme" Variante="theme" OuvertParDefaut="false" ContientActif="@permises.Any(r => r.Lien == Actif)">
-            @foreach (var r in permises)
+        <a href="@Accueil" class="active" aria-current="page" title="@(reduit ? "Tous les réglages" : null)"><IconeMenu Cle="admin" />Tous les réglages</a>
+        <span class="separateur-menu" aria-hidden="true"></span>
+        @foreach (var t in ThemesPermis(Session))
+        {
+            <a href="@t.Ecrans[0].Lien" data-theme="@t.Theme" title="@(reduit ? t.Theme : null)"><IconeMenu Cle="@($"theme:{t.Theme}")" />@t.Theme</a>
+        }
+    }
+    else
+    {
+        @* Aucun texte non cliquable dans le menu (demande du titulaire du 2026-12-08) : le nom du thème courant n'est plus un titre, il est
+           dans l'infobulle du retour ; un filet sépare le retour des écrans du thème *@
+        var courant = ThemesPermis(Session).FirstOrDefault(t => t.Ecrans.Any(r => r.Lien == Actif));
+        <a href="@Accueil" class="retour-reglages" data-theme-courant="@courant?.Theme"
+           title="@(courant is null ? "Tous les réglages" : $"Thème « {courant.Theme} » · revenir à tous les réglages")"><IconeMenu Cle="admin:retour" />Tous les réglages</a>
+        @if (courant is not null)
+        {
+            <span class="separateur-menu" aria-hidden="true"></span>
+            @foreach (var r in courant.Ecrans)
             {
                 var actif = r.Lien == Actif;
-                IReadOnlyList<(string Id, string Libelle)> sous = actif ? SousRubriques(r.Lien!) : [];
-                @if (sous.Count > 0)
-                {
-                    @* Écran affiché qui a des sous-rubriques : son nom devient un titre qui replie ou déplie ses sous-rubriques
-                       (rubriques repliables homogènes, 2026-11-27) ; seule la sous-rubrique affichée porte le bandeau ambre *@
-                    <GroupeMenu Cle="@($"admin-ecran:{r.Lien}")" Titre="@r.Libelle" ContientActif="true">
-                        @foreach (var (id, libelle) in sous)
-                        {
-                            var courante = id == RubriqueCourante(r.Lien!, Rubrique);
-                            <a href="@(id == sous[0].Id ? r.Lien : $"{r.Lien}?rubrique={id}")" class="sous-rubrique @(courante ? "active" : null)" aria-current="@(courante ? "page" : null)">@libelle</a>
-                        }
-                    </GroupeMenu>
-                }
-                else
-                {
-                    @* Écran à sous-rubriques, replié : chevron « › » (tout menu dépliable porte son chevron, à tout niveau) *@
-                    <a href="@r.Lien" class="@(actif ? "active" : null)" aria-current="@(actif ? "page" : null)">@if (SousRubriques(r.Lien!).Count > 0) {<span class="chevron-menu" aria-hidden="true"></span>}@r.Libelle</a>
-                }
+                <a href="@r.Lien" class="@(actif ? "active" : null)" aria-current="@(actif ? "page" : null)" title="@(reduit ? r.Libelle : null)"><IconeMenu Cle="@r.Lien" />@r.Libelle</a>
             }
-        </GroupeMenu>
+        }
     }
+    @* Pictos et menu réduit (demande du titulaire du 2026-12-08) : « « » réduit le menu aux pictos (libellé en infobulle), « » » le
+       rouvre ; bouton en bas du menu. Même choix que les menus des domaines (RepliMenu). *@
+    <button type="button" class="reduire-menu" data-champ="reduire_menu" aria-pressed="@(reduit ? "true" : "false")"
+            title="@(reduit ? "Ouvrir le menu (pictos et libellés)" : "Réduire le menu (garde seulement les pictos)")" @onclick="Basculer">@(reduit ? "»" : "«")</button>
 </nav>
 }
 
 @code {
     private ElementReference menu;
+    private bool reduit;
+
+    /// <summary>Adresse de l'accueil des Réglages (cartes par thème, Pages/AdminAccueil).</summary>
+    public const string Accueil = "admin";
+
+    protected override void OnParametersSet() => reduit = !Etat.Ouvert(RepliMenu.Cle, true, false, Nav.Uri);
+
+    private void Basculer()
+    {
+        reduit = !reduit;
+        Etat.Choisir(RepliMenu.Cle, !reduit, Nav.Uri);
+    }
     private string? lienVu;
 
     // Lien affiché toujours visible dans le menu de gauche (bandeau ambre), même en bas d'un long menu ou en fenêtre basse :
@@ -65,7 +76,26 @@
     /// <summary>Sous-rubrique demandée dans l'adresse (?rubrique=…) ; vide ou inconnue : la première.</summary>
     [Parameter] public string? Rubrique { get; set; }
 
-    private sealed record Rubrique_(string Libelle, string? Lien, string? Permission, string? Raison = null);
+    /// <summary>Écran des Réglages ; MotsCles : mots que cherche un employé (« fond de caisse ») sans connaître le nom de l'écran.</summary>
+    public sealed record Rubrique_(string Libelle, string? Lien, string? Permission, string? MotsCles = null);
+
+    /// <summary>Thème des Réglages et ses écrans permis à l'employé, dans l'ordre du menu.</summary>
+    public sealed record ThemePermis(string Theme, string Description, IReadOnlyList<Rubrique_> Ecrans);
+
+    /// <summary>Thèmes qui ont au moins un écran permis (droit de l'employé ; PC non autorisé : écrans de l'Administration permis sur ce PC).</summary>
+    public static IReadOnlyList<ThemePermis> ThemesPermis(SessionPoste session) =>
+        Themes.Select(t => new ThemePermis(t.Theme, t.Description,
+                  t.Rubriques.Where(r => r.Lien is not null && session.A(r.Permission!)
+                                         && (!session.AdministrationSeule || AdministrationSeule.PeutOuvrir(r.Lien))).ToList()))
+              .Where(t => t.Ecrans.Count > 0).ToList();
+
+    /// <summary>Recherche de l'accueil des Réglages sur les écrans permis (Services/RechercheReglages : thème, écran, onglets, mots-clés).</summary>
+    public static IReadOnlyList<RechercheReglages.Resultat> Chercher(SessionPoste session, string? saisie) =>
+        RechercheReglages.Chercher(ThemesPermis(session).SelectMany(t => t.Ecrans.Select(r =>
+            new RechercheReglages.Ecran(t.Theme, r.Libelle, r.Lien!, r.MotsCles, SousRubriques(r.Lien!)))), saisie);
+
+    /// <summary>Adresse d'un onglet : le premier est l'écran lui-même (admin/caisse), les autres admin/caisse?rubrique=…</summary>
+    public static string LienOnglet(string lien, string id) => RechercheReglages.LienOnglet(lien, SousRubriques(lien), id);
 
     public static readonly IReadOnlyList<(string Lien, string Permission)> Accessibles =
     [
@@ -88,6 +118,7 @@
         ("admin/notifications", "role.titulaire"),
         ("admin/sauvegardes", "admin.sauvegardes"),
         ("admin/second-serveur", "role.titulaire"),
+        ("admin/materiel", "role.titulaire"),
         ("admin/postes", "role.titulaire"),
         ("admin/offre", "role.titulaire"),
         ("admin/synchronisation", "admin.parametres"),
@@ -105,51 +136,56 @@
         ("admin/qarib", "patients.consulter")
     ];
 
-    /// <summary>Thèmes du menu (revue d'ergonomie du 2026-11-27, n° 8), dans l'ordre d'affichage ; chaque écran dans un seul thème.</summary>
-    private static readonly (string Theme, Rubrique_[] Rubriques)[] Themes =
+    /// <summary>
+    /// Thèmes des Réglages (revue d'ergonomie du 2026-11-27, n° 8), dans l'ordre d'affichage ; chaque écran dans un seul thème.
+    /// La description est la phrase de la carte de l'accueil des Réglages (simplification S1, 2026-12-08) : à quoi sert le thème, en mots courants.
+    /// </summary>
+    private static readonly (string Theme, string Description, Rubrique_[] Rubriques)[] Themes =
     [
-        ("Équipe", [
-            new("Utilisateurs et droits", "admin/droits", "admin.utilisateurs"),
-            new("Notifications au titulaire", "admin/notifications", "role.titulaire")]),
-        ("Caisse et contrôle", [
-            new("Caisse et contrôle", "admin/caisse", "admin.parametres"),
-            new("Contrôle interne", "admin/controle-interne", "role.titulaire"),
-            new("Motifs et catégories", "admin/motifs", "admin.parametres")]),
-        ("Fiscal", [
-            new("Réglages fiscaux", "admin/reglage-fiscal", "role.titulaire"),
-            new("Taux de TVA", "admin/taux-tva", "role.titulaire")]),
-        ("Stock et alertes", [
-            new("Alertes et seuils", "admin/seuils", "admin.parametres"),
-            new("Saisons et commandes", "admin/saisons", "admin.parametres"),
-            new("Emplacements", "admin/emplacements", "admin.parametres"),
-            new("Traçabilité", "admin/reglage-tracabilite", "role.titulaire"),
-            new("Psychotropes et antibiotiques", "admin/psychotropes", "role.titulaire")]),
-        ("Produits", [
-            new("Prestations", "admin/prestations", "catalogue.creer"),
-            new("Indications thérapeutiques", "admin/indications", "catalogue.creer"),
-            new("Contenances des produits", "admin/contenances", "catalogue.creer"),
-            new("Nomenclature nationale", "admin/nomenclature", "role.titulaire"),
-            new("Sérialisation DataMatrix", "admin/serialisation", "role.titulaire")]),
-        ("Chifa", [
-            new("Centres payeurs Chifa", "admin/centres-payeurs", "admin.parametres"),
-            new("Conflits de n° de facture Chifa", "admin/conflits-facture-chifa", "role.titulaire"),
-            new("Nomenclature CNAS et majoration", "admin/nomenclature-cnas", "role.titulaire"),
-            new("Historique des organismes repris", "admin/historique-chifa", "chifa.bordereaux")]),
-        ("Matériel et sauvegardes", [
-            new("Imprimantes et étiquettes", "admin/imprimantes", "admin.parametres"),
-            new("Sauvegardes", "admin/sauvegardes", "admin.sauvegardes"),
-            new("2e serveur", "admin/second-serveur", "role.titulaire"),
-            new("Synchronisation", "admin/synchronisation", "admin.parametres")]),
-        ("Pharmacie et offre", [
-            new("Langue et pharmacie", "admin/pharmacie", "admin.parametres"),
-            new("Postes autorisés", "admin/postes", "role.titulaire"),
-            new("Réseau d’officines", "admin/reseau", "reseau.regler"),
-            new("Tracodex Qarib", "admin/vitrine", "vitrine.regler"),
-            new("Ordonnances Qarib", "admin/qarib", "patients.consulter"),
-            new("Mon offre", "admin/offre", "role.titulaire")]),
-        ("Reprise de données", [
+        ("Équipe", "Ajouter un employé, choisir ce qu’il a le droit de faire, prévenir le titulaire par e-mail ou SMS.", [
+            new("Utilisateurs et droits", "admin/droits", "admin.utilisateurs", "employé utilisateur mot de passe code comptoir rôle droit permission"),
+            new("Notifications au titulaire", "admin/notifications", "role.titulaire", "alerte e-mail mail sms message")]),
+        ("Caisse et contrôle", "Fond de caisse, fermeture de la caisse, alertes en cas d’écart ou d’annulation.", [
+            new("Règles de la caisse", "admin/caisse", "admin.parametres", "fond de caisse clôture fermeture écart annulation remise déconnexion tiroir"),
+            new("Contrôle interne", "admin/controle-interne", "role.titulaire", "seuil horaire journal fiscal intégrité anomalie"),
+            new("Motifs et catégories", "admin/motifs", "admin.parametres", "motif catégorie dépense sortie")]),
+        ("Fiscal", "Taux de TVA et réglages fiscaux de la pharmacie.", [
+            new("Réglages fiscaux", "admin/reglage-fiscal", "role.titulaire", "impôt fiscal timbre"),
+            new("Taux de TVA", "admin/taux-tva", "role.titulaire", "tva taxe")]),
+        ("Stock et alertes", "Quand prévenir d’une péremption ou d’un stock bas, saisons, emplacements, psychotropes.", [
+            new("Alertes et seuils", "admin/seuils", "admin.parametres", "péremption périmé stock bas seuil alerte rupture"),
+            new("Saisons et commandes", "admin/saisons", "admin.parametres", "saison grippe été commande coefficient"),
+            new("Emplacements", "admin/emplacements", "admin.parametres", "rayon réserve emplacement rangement"),
+            new("Traçabilité", "admin/reglage-tracabilite", "role.titulaire", "lot traçabilité rappel"),
+            new("Psychotropes, antibiotiques", "admin/psychotropes", "role.titulaire", "psychotrope registre antibiotique")]),
+        ("Produits", "Listes de référence : prestations, indications, contenances, nomenclature nationale.", [
+            new("Prestations", "admin/prestations", "catalogue.creer", "prestation service acte"),
+            new("Indications thérapeutiques", "admin/indications", "catalogue.creer", "indication maladie conseil"),
+            new("Contenances des produits", "admin/contenances", "catalogue.creer", "contenance boîte unité"),
+            new("Nomenclature nationale", "admin/nomenclature", "role.titulaire", "nomenclature médicament catégorie"),
+            new("Sérialisation DataMatrix", "admin/serialisation", "role.titulaire", "datamatrix code-barres sérialisation")]),
+        ("Chifa", "Centres payeurs, nomenclature de la CNAS, numéros de facture Chifa.", [
+            new("Centres payeurs Chifa", "admin/centres-payeurs", "admin.parametres", "centre payeur cnas casnos carte chifa"),
+            new("Conflits de n° de facture", "admin/conflits-facture-chifa", "role.titulaire", "facture numéro conflit chifa"),
+            new("Nomenclature CNAS", "admin/nomenclature-cnas", "role.titulaire", "cnas majoration tarif de référence"),
+            new("Organismes repris", "admin/historique-chifa", "chifa.bordereaux", "historique bordereau organisme repris")]),
+        ("Matériel et sauvegardes", "Imprimantes, sauvegardes, 2e serveur, matériel et dépannage, synchronisation.", [
+            new("Imprimantes et étiquettes", "admin/imprimantes", "admin.parametres", "imprimante ticket étiquette afficheur écran client"),
+            new("Sauvegardes", "admin/sauvegardes", "admin.sauvegardes", "sauvegarde clé usb copie disque"),
+            new("2e serveur", "admin/second-serveur", "role.titulaire", "serveur secours bascule réplication"),
+            // Service matériel, lot 5 (script central 108) : offre de l'éditeur, matériel posé, demandes de devis et pannes
+            new("Matériel et service", "admin/materiel", "role.titulaire", "matériel panne dépannage devis"),
+            new("Synchronisation", "admin/synchronisation", "admin.parametres", "central synchronisation envoi accès à distance")]),
+        ("Pharmacie et offre", "Nom et langue, postes autorisés, réseau d’officines, Tracodex Qarib, votre offre.", [
+            new("Langue et pharmacie", "admin/pharmacie", "admin.parametres", "nom adresse langue arabe médecin organisme"),
+            new("Postes autorisés", "admin/postes", "role.titulaire", "poste ordinateur pc"),
+            new("Réseau d’officines", "admin/reseau", "reseau.regler", "réseau officine confrère"),
+            new("Tracodex Qarib", "admin/vitrine", "vitrine.regler", "horaire garde vitrine fiche publique affiche"),
+            new("Ordonnances Qarib", "admin/qarib", "patients.consulter", "ordonnance qarib patient"),
+            new("Mon offre", "admin/offre", "role.titulaire", "offre option abonnement activation")]),
+        ("Reprise de données", "Seulement à l’installation, avec l’équipe Tracodex.", [
             new("Reprise de données", "admin/reprise", "role.super_admin"),
-            new("Doublons d’import", "admin/doublons-import", "reprise.doublons"),
+            new("Doublons d’import", "admin/doublons-import", "reprise.doublons", "doublon import"),
             new("Profils de reprise", "admin/profils-reprise", "role.super_admin")])
     ];
 
@@ -161,7 +197,7 @@
         ["admin/seuils"] = [("peremption", "Péremption"), ("grossistes", "Péremption par grossiste"), ("exceptions", "Exceptions par produit"), ("stock", "Stock et lots délaissés"), ("produits", "Seuils par produit")],
         ["admin/saisons"] = [("saisons", "Saisons"), ("dates", "Dates annoncées"), ("familles", "Coefficients par famille"), ("regles", "Bornes et avance")],
         ["admin/droits"] = [("utilisateurs", "Utilisateurs"), ("roles", "Droits par rôle")],
-        ["admin/caisse"] = [("regles", "Règles"), ("chifa", "Chifa : délais et seuils"), ("journal", "Journal des actions sensibles")],
+        ["admin/caisse"] = [("regles", "Ouverture et alertes"), ("chifa", "Chifa : délais et seuils"), ("journal", "Journal des actions sensibles")],
         ["admin/controle-interne"] = [("seuils", "Seuils et horaires"), ("integrite", "Intégrité des journaux"), ("journal-fiscal", "Journal fiscal")],
         ["admin/imprimantes"] = [("tickets", "Tickets et afficheur"), ("etiquettes", "Étiquettes"), ("serveur", "Serveur et PC de secours"), ("affichage", "Affichage du poste")],
         ["admin/sauvegardes"] = [("reglages", "Réglages"), ("secours", "Copie de secours"), ("journal", "Journal des sauvegardes")],
@@ -172,10 +208,24 @@
         ["admin/psychotropes"] = [("alertes", "Alertes du registre"), ("antibiotiques", "Suivi des antibiotiques")],
         ["admin/vitrine"] = [("horaires", "Horaires"), ("exceptions", "Exceptions"), ("fiche", "Fiche publique"), ("accord", "Accord de publication"), ("affiche", "Affiche")],
         ["admin/qarib"] = [("reglage", "Réglage et clé"), ("accord", "Charte et accord")],
+        ["admin/materiel"] = [("offre", "Offre et devis"), ("parc", "Mon matériel"), ("suivi", "Mes demandes")],
         ["admin/pharmacie"] = [("pharmacie", "Pharmacie et langue"), ("organismes", "Organismes payeurs"), ("medecins", "Médecins prescripteurs")]
     };
 
-    private static IReadOnlyList<(string Id, string Libelle)> SousRubriques(string lien) => Sous.TryGetValue(lien, out var s) ? s : [];
+    /// <summary>Onglets d'un écran des Réglages (vide : écran sans onglets).</summary>
+    public static IReadOnlyList<(string Id, string Libelle)> SousRubriques(string lien) => Sous.TryGetValue(lien, out var s) ? s : [];
+
+    // Écran aux onglets trop nombreux pour une ligne (Synchronisation, 9 parties, demande du titulaire du 2026-12-09) : onglets regroupés
+    // sur deux niveaux, le groupe en onglet, ses parties en bandeau dessous ; adresses (?rubrique=…) inchangées
+    private static readonly Dictionary<string, (string Libelle, string[] Ids)[]> Groupes = new(StringComparer.Ordinal)
+    {
+        ["admin/synchronisation"] = [("Envoi", ["etat", "reglages", "activation"]),
+                                     ("Contrôles du central", ["supervision", "integrite", "restaurations"]),
+                                     ("Venant du central", ["ordres", "reglages-mutualises", "acces-distant"])]
+    };
+
+    /// <summary>Groupes d'onglets d'un écran des Réglages (vide : onglets sur un niveau).</summary>
+    public static IReadOnlyList<(string Libelle, string[] Ids)> GroupesOnglets(string lien) => Groupes.TryGetValue(lien, out var g) ? g : [];
 
     /// <summary>Sous-rubrique affichée par un écran : celle de l'adresse si elle existe, sinon la première (vide sans sous-rubriques).</summary>
     public static string RubriqueCourante(string lien, string? demandee)

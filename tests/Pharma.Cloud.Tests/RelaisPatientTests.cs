@@ -56,7 +56,7 @@ internal sealed class FauxServicePatient : IClientRelaisPatient
 
     public IEnumerable<T> Evenements<T>() where T : EvenementRelaisV1 => Lots.SelectMany(l => l.Evenements).OfType<T>();
     /// <summary>Événements métier, sans les limites d'envoi que le relais remet à chaque cycle (script 098).</summary>
-    public List<EvenementRelaisV1> Metier => Lots.SelectMany(l => l.Evenements).Where(e => e is not EvenementLimitesV1).ToList();
+    public List<EvenementRelaisV1> Metier => Lots.SelectMany(l => l.Evenements).Where(e => e is not EvenementLimitesV1 and not EvenementInterrupteurV1).ToList();
 }
 
 /// <summary>Base centrale simulée : files, vues et appels enregistrés.</summary>
@@ -151,6 +151,23 @@ public sealed class RelaisPatientTests
     private static readonly byte[] CleUn = Convert.FromHexString("00112233445566aa");
 
     // ------------------------------------------------------------------------------------------------------------ relève
+
+    [Fact]
+    public async Task L_etat_de_l_interrupteur_part_au_changement_et_pas_a_chaque_cycle()
+    {
+        // « go fermeture qarib » (2026-12-08) : l'éditeur coupe l'interrupteur au central ; le service patient le sait au passage suivant
+        var (service, patient, depot, _) = Monde();
+        await service.PasserAsync(default);
+        Assert.True(Assert.Single(patient.Evenements<EvenementInterrupteurV1>()).EnvoisOuverts);
+        await service.PasserAsync(default);
+        Assert.Single(patient.Evenements<EvenementInterrupteurV1>());   // inchangé : rien de plus
+        depot.Ouvert = false;
+        await service.PasserAsync(default);
+        Assert.False(patient.Evenements<EvenementInterrupteurV1>().Last().EnvoisOuverts);
+        depot.Ouvert = true;
+        await service.PasserAsync(default);
+        Assert.Equal([true, false, true], patient.Evenements<EvenementInterrupteurV1>().Select(e => e.EnvoisOuverts));
+    }
 
     [Fact]
     public async Task Les_limites_d_envoi_partent_au_changement_et_pas_a_chaque_cycle()

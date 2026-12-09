@@ -69,7 +69,7 @@
                     <select id="fs-etat" @bind="sStatut" @bind:after="PremierePageSuggestionsAsync">
                         <option value="">Tous</option>
                         <option value="rupture">Rupture</option>
-                        <option value="critique">Critique</option>
+                        <option value="critique">Stock bas</option>
                         <option value="saison">À renforcer (saison)</option>
                     </select></div>
                 <div class="champ" style="flex: 0 0 220px"><label for="fs-grossiste">Dernier grossiste</label>
@@ -99,7 +99,7 @@
                         {
                             <tr>
                                 <td><span class="nom"><LienProduit Texte="@s.Produit" /></span></td>
-                                <td><span class="pastille @(s.Statut == "rupture" ? "urgent" : "attention")">@(s.Statut switch { "rupture" => "Rupture", "saison" => "À renforcer", _ => "Critique" })</span></td>
+                                <td><span class="pastille @(s.Statut == "rupture" ? "urgent" : "attention")">@(s.Statut switch { "rupture" => "Rupture", "saison" => "À renforcer", _ => "Stock bas" })</span></td>
                                 @* Saison : le calcul s'explique en infobulle (focus clavier compris) *@
                                 <td>@if (s.Saison is not null) { <span tabindex="0" title="@s.Explication" aria-label="@($"{s.Saison} : {s.Explication}")" style="cursor: help; text-decoration: underline dotted">@s.Saison</span> }</td>
                                 <td>@s.Stock</td>

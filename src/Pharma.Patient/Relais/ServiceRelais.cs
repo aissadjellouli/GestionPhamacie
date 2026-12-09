@@ -206,6 +206,11 @@ public sealed partial class ServiceRelais
         {
             case EvenementOfficinesV1 o: return await OfficinesAsync(o, maintenant, ct);
             case EvenementLimitesV1 l: return await LimitesAsync(l, maintenant, ct);
+            case EvenementInterrupteurV1 i:
+                // Interrupteur de l'éditeur (script 006) : fermé, nouveaux comptes et nouveaux envois refusés
+                await depot.TransactionAsync(async tx => { await depot.SauverInterrupteurAsync(tx, i.EnvoisOuverts, maintenant, ct); return 0; }, ct);
+                journal.LogInformation("Interrupteur de l'éditeur reçu : envois {Etat}", i.EnvoisOuverts ? "ouverts" : "fermés");
+                return Ok(e);
             case EvenementDossierV1 d: return await DossierAsync(d, maintenant, ct);
             case EvenementRefusV1 r:
                 if (!Pseudonyme().IsMatch(r.Pseudonyme ?? "")) return Refuse(e, "pseudonyme_invalide");
