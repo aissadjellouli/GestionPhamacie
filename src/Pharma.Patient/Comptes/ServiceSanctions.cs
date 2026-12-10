@@ -209,6 +209,19 @@ public sealed class ServiceEntretien(DepotPatient depot, OptionsPatient options,
             + "AND v.mis_a_jour_le < @now - make_interval(days => @j)", maintenant, options.Ordonnances.VueConservationJours, ct);
         var evenements = await depot.ExecuterEntretienAsync("DELETE FROM relais_evenement WHERE traite_le < @now - interval '30 days'", maintenant, 0, ct);
 
+        // 9. Premières demandes (version légère, 1f) : dépôts jamais terminés (le lien redevient utilisable s'il n'a pas expiré) ; demandes complètes
+        //    jamais relevées, et liens échus, annulés, bloqués ou utilisés, après la durée de conservation (7 jours au plus)
+        var demandes = await depot.ExecuterEntretienAsync(
+            "WITH d AS (DELETE FROM demande_depot WHERE statut = 'en_envoi' AND cree_le < @now - make_interval(hours => @j) RETURNING lien_id) "
+            + "UPDATE lien_demande SET etat = 'actif', change_le = @now WHERE id IN (SELECT lien_id FROM d) AND etat = 'en_depot'", maintenant, options.Demandes.DepotIncompletHeures, ct);
+        demandes += await depot.ExecuterEntretienAsync(
+            "DELETE FROM demande_depot WHERE statut = 'complete' AND complete_le < @now - make_interval(days => @j)", maintenant, options.Demandes.ConservationJours, ct);
+        demandes += await depot.ExecuterEntretienAsync(
+            "DELETE FROM lien_demande WHERE (expire_le < @now - make_interval(days => @j)) "
+            + "OR (etat IN ('annule', 'bloque', 'utilise') AND change_le < @now - make_interval(days => @j) AND NOT EXISTS (SELECT 1 FROM demande_depot d WHERE d.lien_id = lien_demande.id))",
+            maintenant, options.Demandes.ConservationJours, ct);
+        if (demandes > 0) journal.LogInformation("Entretien : {Demandes} premières demandes ou liens effacés", demandes);
+
         var resume = new ResumeEntretien(avertis, inactifs, nonActives, clos, refus, blocages, sessions, activations, envoisIncomplets, enveloppes, dossiers, evenements);
         journal.LogInformation("Entretien : {Avertis} avertis, {Inactifs} inactifs, {NonActives} non activés, {Clos} clos effacés, {Refus} refus, {Blocages} blocages, {Sessions} sessions, {Activations} codes, "
             + "{Envois} envois incomplets, {Enveloppes} enveloppes périmées, {Dossiers} dossiers terminés, {Evenements} événements du relais",

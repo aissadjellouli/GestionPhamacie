@@ -1,0 +1,385 @@
+@page "/legeres"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Version légère (scripts centraux 110 et 111), ÉDITEUR seulement : officines sans le logiciel complet. Liste filtrée et paginée ; la fiche
+   s'ouvre en fenêtre (design du central, 2026-12-08) avec ses rubriques : fiche, modification (éditeur SEUL), état (active, suspendue,
+   résiliée : définitif), interrupteurs des services de l'officine, n° d'agrément. Chaque écriture : motif, code « legere » (« editeur »
+   pour l'agrément), journal de sécurité. Contact du titulaire masqué (script 111). *@
+<PageTitle>Version légère · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Version légère</h1>
+            <p class="sous-titre">Officines sans le logiciel complet : fiche tenue par l'éditeur, compte du titulaire en lecture, services ouverts un par un.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="legeres/demandes">Demandes d'adhésion</a>
+            <a class="btn btn-contour" href="legeres/services">Services (interrupteurs généraux)</a>
+            <a class="btn btn-principal" href="legeres/nouvelle">Créer une officine légère</a>
+        </div>
+    </div>
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
+    <div class="comptes-contact" data-hauteur-restante>
+        <div class="colonne-comptes">
+            <form method="get" action="legeres" class="filtres-liste" role="search">
+                <div class="champ">
+                    <label for="filtre-texte">Nom ou n° d'agrément</label>
+                    <input id="filtre-texte" name="texte" maxlength="60" value="@Texte" />
+                </div>
+                <div class="champ">
+                    <label for="filtre-etat">État</label>
+                    <select id="filtre-etat" name="etat">
+                        <option value="" selected="@(Etat is null)">Tous</option>
+                        @foreach (var (cle, libelle) in LegereLibelles.Etats)
+                        {
+                            <option value="@cle" selected="@(Etat == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <div class="champ">
+                    <label for="filtre-wilaya">Wilaya</label>
+                    <select id="filtre-wilaya" name="wilaya">
+                        <option value="" selected="@(Wilaya is null)">Toutes</option>
+                        @foreach (var (wc, wn) in Wilayas.OrderBy(w => w.Key, StringComparer.Ordinal))
+                        {
+                            <option value="@wc" selected="@(Wilaya == wc)">@wc · @wn</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-contour">Filtrer</button>
+                @if (Filtres.Length > 0)
+                {
+                    <a class="btn btn-contour" href="legeres">Effacer</a>
+                }
+            </form>
+            @if (Table.Lignes.Count == 0)
+            {
+                <p class="vide">@(Filtres.Length > 0 ? "Aucune officine légère ne correspond à ces filtres." : "Aucune officine légère : « Créer une officine légère ».")</p>
+            }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central">
+                        <thead>
+                            <tr>
+                                <th scope="col">Officine</th>
+                                <th scope="col">N° d'agrément</th>
+                                <th scope="col">Wilaya</th>
+                                <th scope="col">Commune</th>
+                                <th scope="col">État</th>
+                                <th scope="col">Titulaire</th>
+                                <th scope="col">Services ouverts</th>
+                                <th scope="col">Créée le</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Table.Lignes)
+                            {
+                                <tr>
+                                    <td><a class="lien" href="@($"legeres?officine={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "nom")</a></td>
+                                    <td>@(Table.Valeur(l, "agrement") ?? "—")</td>
+                                    <td>@Table.Valeur(l, "wilaya_code") · @Table.Valeur(l, "wilaya")</td>
+                                    <td>@Table.Valeur(l, "commune")</td>
+                                    <td>@LegereLibelles.Libelle(LegereLibelles.Etats, Table.Valeur(l, "etat"))</td>
+                                    <td>@(Table.Valeur(l, "titulaire") ?? "—")</td>
+                                    <td class="nombre">@Table.Valeur(l, "services_ouverts") / 7</td>
+                                    <td>@Rubriques.Afficher("cree_le", Table.Valeur(l, "cree_le"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("legeres" + (Filtres.Length > 0 ? "?" + Filtres : ""))" />
+            <p class="pied-page">« Services ouverts » : services utilisables par l'officine (interrupteur général ET interrupteur de l'officine ouverts, officine active).</p>
+        </div>
+        @if (FenetreOuverte)
+        {
+        <FenetreFiche Titre="t-fiche" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
+            @if (Fiche is null)
+            {
+                <h2 id="t-fiche">Officine légère</h2>
+                <p class="detail">Officine légère introuvable.</p>
+            }
+            else
+            {
+                <h2 id="t-fiche">@Val("nom") · @LegereLibelles.Libelle(LegereLibelles.Etats, Val("etat"))</h2>
+                @if (LegereLibelles.AvisNonParti(Ok, Avis) is { } avisTexte)
+                {
+                    <p class="avertissement" role="status">@avisTexte</p>
+                }
+                <nav class="choix-action-compte" aria-label="Rubrique de l'officine légère">
+                    @foreach (var (cle, libelle) in RubriquesVisibles)
+                    {
+                        <a class="btn @(Rubrique == cle ? "btn-principal" : "btn-contour")" href="@AdresseRubrique(cle)" aria-current="@(Rubrique == cle ? "page" : null)">@libelle</a>
+                    }
+                </nav>
+                @if (Rubrique == "fiche")
+                {
+                    <dl class="fiche-infos">
+                        <dt>Officine</dt><dd>@Val("nom")</dd>
+                        <dt>Adresse</dt><dd>@Val("adresse")</dd>
+                        <dt>Commune</dt><dd>@Val("commune") (wilaya @Val("wilaya_code") · @Val("wilaya"))</dd>
+                        <dt>Téléphone</dt><dd>@Val("telephone")</dd>
+                        <dt>N° d'agrément</dt><dd>@(Val("agrement") ?? "—")</dd>
+                        <dt>État</dt><dd>@LegereLibelles.Libelle(LegereLibelles.Etats, Val("etat")) depuis le @Rubriques.Afficher("etat_le", Ligne("etat_le"))@(Val("etat_motif") is { } m ? $" ({m})" : "")</dd>
+                        <dt>Vérifiée</dt><dd>le @Rubriques.Afficher("verifie_le", Ligne("verifie_le")) par @(Val("verifie_par") ?? "—")</dd>
+                        <dt>Fiche modifiée le</dt><dd>@Rubriques.Afficher("modifie_le", Ligne("modifie_le"))</dd>
+                        <dt>Compte du titulaire</dt>
+                        <dd>@(Val("titulaire_identifiant") is { } t ? $"{t} · {Val("titulaire_nom")}{(Ligne("titulaire_actif") is false ? " (désactivé)" : "")}" : "aucun (officine résiliée)")</dd>
+                        <dt>Contact du titulaire</dt><dd>@(Val("titulaire_email") ?? "—") · @(Val("titulaire_telephone") ?? "—")</dd>
+                        <dt>Code de l'officine</dt><dd>@Officine</dd>
+                    </dl>
+                    <p class="detail">Contact du titulaire masqué : le modifier se fait dans « Comptes ». La fiche n'est saisie que par l'éditeur.</p>
+                }
+                else if (Rubrique == "modifier")
+                {
+                    <form method="get" action="legeres" class="filtres-liste">
+                        <input type="hidden" name="officine" value="@Officine" />
+                        <input type="hidden" name="rubrique" value="modifier" />
+                        <input type="hidden" name="page" value="@PageCourante" />
+                        @foreach (var (cle, valeur) in FiltresCaches)
+                        {
+                            <input type="hidden" name="@cle" value="@valeur" />
+                        }
+                        <div class="champ">
+                            <label for="wilaya-fiche">Wilaya</label>
+                            <select id="wilaya-fiche" name="wilaya_fiche">
+                                @foreach (var (wc, wn) in Wilayas.OrderBy(w => w.Key, StringComparer.Ordinal))
+                                {
+                                    <option value="@wc" selected="@(WilayaFiche == wc)">@wc · @wn</option>
+                                }
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-contour">Changer de wilaya</button>
+                    </form>
+                    <form method="post" action="actions/legeres/fiche" class="formulaire-contact formulaire-materiel">
+                        <AntiforgeryToken />
+                        <SoumissionParDefaut />
+                        <input type="hidden" name="officine" value="@Officine" />
+                        <input type="hidden" name="wilaya" value="@WilayaFiche" />
+                        <div class="champ champ-large">
+                            <label for="nom" class="requis">Nom de l'officine</label>
+                            <input id="nom" name="nom" required maxlength="200" autocomplete="off" value="@Champ(FModifier, "nom")" />
+                        </div>
+                        <div class="champ champ-large">
+                            <label for="adresse" class="requis">Adresse</label>
+                            <input id="adresse" name="adresse" required minlength="5" maxlength="300" autocomplete="off" value="@Champ(FModifier, "adresse")" />
+                        </div>
+                        <div class="champ">
+                            <label for="telephone" class="requis">Téléphone de l'officine</label>
+                            <input id="telephone" name="telephone" required maxlength="20" inputmode="tel" autocomplete="off" value="@Champ(FModifier, "telephone")" />
+                        </div>
+                        <div class="champ">
+                            <label for="commune" class="requis">Commune (wilaya @WilayaFiche · @(Wilayas.TryGetValue(WilayaFiche ?? "", out var wn2) ? wn2 : "—"))</label>
+                            <select id="commune" name="commune" required>
+                                <option value="">Choisir…</option>
+                                @foreach (var (id, nom) in Communes)
+                                {
+                                    <option value="@id" selected="@CommuneChoisie(id)">@nom</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ champ-large">
+                            <label for="motif-fiche" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                            <ZoneTexte Id="motif-fiche" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FModifier, "motif")" />
+                        </div>
+                        <ChampCode Action="legere" Id="code-fiche" Formulaire="@FModifier" Retour="@AdresseRubrique("modifier", true)" Saisie="@Saisie" />
+                        <div class="actions">
+                            <button type="submit" class="btn btn-principal">Enregistrer la fiche</button>
+                        </div>
+                    </form>
+                }
+                else if (Rubrique == "etat")
+                {
+                    <p class="detail">Suspendue : tous les services de l'officine sont coupés, le compte du titulaire garde la lecture. Résiliée : définitif, le compte
+                        du titulaire est retiré de l'officine.</p>
+                    <form method="post" action="actions/legeres/etat" class="formulaire-contact formulaire-materiel">
+                        <AntiforgeryToken />
+                        <SoumissionParDefaut />
+                        <input type="hidden" name="officine" value="@Officine" />
+                        <div class="champ">
+                            <label for="etat" class="requis">Nouvel état</label>
+                            <select id="etat" name="etat" required>
+                                @foreach (var (cle, libelle) in LegereLibelles.Etats.Where(e => e.Cle != Val("etat")))
+                                {
+                                    <option value="@cle" selected="@Saisie.Choisi(FEtat, "etat", cle)">@libelle</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ champ-large">
+                            <label for="motif-etat" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                            <ZoneTexte Id="motif-etat" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FEtat, "motif")" />
+                        </div>
+                        <ChampCode Action="legere" Id="code-etat" Formulaire="@FEtat" Retour="@AdresseRubrique("etat", true)" Saisie="@Saisie" />
+                        <div class="actions">
+                            <button type="submit" class="btn btn-danger">Changer l'état</button>
+                        </div>
+                    </form>
+                }
+                else if (Rubrique == "services")
+                {
+                    @* Mesure du 2026-12-10 (1 366 × 768) : tableau et formulaire côte à côte, les 7 services visibles sans défilement *@
+                    <div class="legere-services legere-services-fenetre">
+                    <div class="tableau-cadre">
+                        <table class="tableau tableau-serre tableau-central">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Service</th>
+                                    <th scope="col">État pour l'officine (général et officine)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var s in Services.Lignes)
+                                {
+                                    <tr title="@($"Changé le {Rubriques.Afficher("le", Services.Valeur(s, "change_le"))}{(Services.Valeur(s, "change_par") is string p ? $" par {p}" : "")}")">
+                                        <td>@Services.Valeur(s, "libelle")</td>
+                                        <td>@(Val("etat") == "active" ? LegereLibelles.EtatService(Services.Valeur(s, "ouvert_general"), Services.Valeur(s, "ouvert_officine")) : "Coupé (officine non active)")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <form method="post" action="actions/legeres/service" class="legere-colonne">
+                        <AntiforgeryToken />
+                        <SoumissionParDefaut />
+                        <input type="hidden" name="officine" value="@Officine" />
+                        <div class="legere-paire">
+                        <div class="champ">
+                            <label for="service" class="requis">Service</label>
+                            <select id="service" name="service" required>
+                                @foreach (var s in Services.Lignes)
+                                {
+                                    <option value="@Services.Valeur(s, "service")" selected="@Saisie.Choisi(FService, "service", Services.Valeur(s, "service") as string ?? "")">@Services.Valeur(s, "libelle")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ">
+                            <label for="choix" class="requis">Pour cette officine</label>
+                            <select id="choix" name="choix" required>
+                                <option value="ouvrir" selected="@Saisie.Choisi(FService, "choix", "ouvrir")">Ouvrir</option>
+                                <option value="fermer" selected="@Saisie.Choisi(FService, "choix", "fermer")">Fermer</option>
+                            </select>
+                        </div>
+                        </div>
+                        <div class="champ">
+                            <label for="motif-service" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                            <ZoneTexte Id="motif-service" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FService, "motif")" />
+                        </div>
+                        <ChampCode Action="legere" Id="code-service" Formulaire="@FService" Retour="@AdresseRubrique("services", true)" Saisie="@Saisie" />
+                        <div class="actions">
+                            <button type="submit" class="btn btn-principal">Enregistrer l'interrupteur</button>
+                        </div>
+                    </form>
+                    </div>
+                }
+                else if (Rubrique == "agrement")
+                {
+                    <p class="detail">N° actuel : @(Val("agrement") ?? "aucun"). Un même n° (sans espaces ni majuscules) ne sert qu'à une officine, légère ou équipée.</p>
+                    <form method="post" action="actions/officines/agrement" class="formulaire-contact formulaire-materiel">
+                        <AntiforgeryToken />
+                        <SoumissionParDefaut />
+                        <input type="hidden" name="officine" value="@Officine" />
+                        <div class="champ">
+                            <label for="agrement" class="requis">Nouveau n° d'agrément</label>
+                            <input id="agrement" name="agrement" required minlength="3" maxlength="40" autocomplete="off" value="@Saisie.Texte(FAgrement, "agrement")" />
+                        </div>
+                        <div class="champ champ-large">
+                            <label for="motif-agrement" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                            <ZoneTexte Id="motif-agrement" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FAgrement, "motif")" />
+                        </div>
+                        <ChampCode Action="editeur" Id="code-agrement" Formulaire="@FAgrement" Retour="@AdresseRubrique("agrement", true)" Saisie="@Saisie" />
+                        <div class="actions">
+                            <button type="submit" class="btn btn-principal">Enregistrer le n° d'agrément</button>
+                        </div>
+                    </form>
+                }
+            }
+        </FenetreFiche>
+        }
+    </div>
+</div>
+
+@code {
+    private const int Taille = 20;
+    private const string FModifier = "legere-fiche";
+    private const string FEtat = "legere-etat";
+    private const string FService = "legere-service";
+    private const string FAgrement = "legere-agrement";
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "officine")] private Guid? Officine { get; set; }
+    [SupplyParameterFromQuery(Name = "rubrique")] private string? RubriqueDemandee { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "texte")] private string? FiltreTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? FiltreEtat { get; set; }
+    [SupplyParameterFromQuery(Name = "wilaya")] private string? FiltreWilaya { get; set; }
+    [SupplyParameterFromQuery(Name = "wilaya_fiche")] private string? FiltreWilayaFiche { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    // Sous-lot 1c : courriel au titulaire non parti après un changement réussi (liste fermée, LegereLibelles.AvisNonParti)
+    [SupplyParameterFromQuery(Name = "avis")] private string? Avis { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran FicheLue { get; set; } = TableEcran.Vide;
+    private TableEcran Services { get; set; } = TableEcran.Vide;
+    private IReadOnlyDictionary<string, string> Wilayas { get; set; } = new Dictionary<string, string>();
+    private IReadOnlyList<(int Id, string Nom)> Communes { get; set; } = [];
+
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string? Texte => FiltreListe.Recherche(FiltreTexte);
+    private string? Etat => LegereLibelles.Parmi(LegereLibelles.Etats, FiltreEtat);
+    private string? Wilaya => LegereLibelles.Wilaya(FiltreWilaya);
+
+    /// <summary>Filtres de l'adresse (pagination et liens qui les gardent) : valeurs de listes fermées ou encodées.</summary>
+    private (string Cle, string Valeur)[] FiltresCaches => new (string, string?)[] { ("texte", Texte), ("etat", Etat), ("wilaya", Wilaya) }
+        .Where(x => x.Item2 is not null).Select(x => (x.Item1, x.Item2!)).ToArray();
+    private string Filtres => string.Join("&", FiltresCaches.Select(x => $"{x.Cle}={Uri.EscapeDataString(x.Valeur)}"));
+    private string Suite => Filtres.Length > 0 ? "&" + Filtres : "";
+
+    private object?[]? Fiche => FicheLue.Lignes.Count > 0 ? FicheLue.Lignes[0] : null;
+    private object? Ligne(string colonne) => Fiche is { } l ? FicheLue.Valeur(l, colonne) : null;
+    private string? Val(string colonne) => Ligne(colonne) is { } v ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
+
+    /// <summary>Rubriques proposées : une officine résiliée ne change plus (fiche seule).</summary>
+    private IEnumerable<(string Cle, string Libelle)> RubriquesVisibles =>
+        Val("etat") == "resiliee" ? LegereLibelles.Rubriques.Where(r => r.Cle is "fiche" or "services") : LegereLibelles.Rubriques;
+    private string Rubrique => RubriquesVisibles.Any(r => r.Cle == RubriqueDemandee) ? RubriqueDemandee! : "fiche";
+
+    /// <summary>Wilaya du formulaire de la fiche : celle choisie dans la rubrique (référentiel), sinon celle de l'officine.</summary>
+    private string? WilayaFiche => LegereLibelles.Wilaya(FiltreWilayaFiche) is { } w && Wilayas.ContainsKey(w) ? w : Val("wilaya_code");
+
+    /// <summary>Champ de la fiche : la saisie refusée revenue du serveur, sinon la valeur enregistrée.</summary>
+    private string? Champ(string formulaire, string nom) => Saisie.Formulaire == formulaire ? Saisie.Texte(formulaire, nom) : Val(nom);
+    private bool CommuneChoisie(int id) => Saisie.Formulaire == FModifier
+        ? Saisie.Choisi(FModifier, "commune", id.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        : Ligne("commune_id") is int c && c == id;
+
+    /// <summary>Adresse d'une rubrique de la fenêtre (page et filtres gardés) ; « avecSlash » : forme du champ « retour » (chemin local).</summary>
+    private string AdresseRubrique(string rubrique, bool avecSlash = false) =>
+        $"{(avecSlash ? "/" : "")}legeres?officine={Officine}&rubrique={rubrique}&page={PageCourante}{Suite}"
+        + (rubrique == "modifier" && LegereLibelles.Wilaya(FiltreWilayaFiche) is { } w ? $"&wilaya_fiche={w}" : "");
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Wilayas = await Depot.WilayasAsync(jeton, ct);
+        Table = await Depot.LegereListeAsync(jeton, Texte, Etat, Wilaya, PageCourante, Taille, ct);
+        if (Officine is not { } id) return;
+        FicheLue = await Depot.LegereFicheAsync(jeton, id, ct);
+        if (Fiche is null) return;
+        if (Rubrique == "services") Services = await Depot.LegereServicesAsync(jeton, id, ct);
+        if (Rubrique == "modifier") Communes = await Depot.CommunesAsync(jeton, WilayaFiche, ct);
+    }
+
+    /// <summary>Fenêtre de la fiche ouverte : une officine choisie dans la liste.</summary>
+    private bool FenetreOuverte => Officine is not null;
+    /// <summary>Adresse de la liste sans la fenêtre (page et filtres gardés).</summary>
+    private string AdresseListe => $"/legeres?page={PageCourante}{Suite}";
+}

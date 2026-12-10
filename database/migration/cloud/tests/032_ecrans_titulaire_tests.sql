@@ -29,6 +29,8 @@ DO $$ BEGIN
           AND (p.proname LIKE 'cloud\_ecran\_titulaire\_%' OR p.proname = 'cloud_ecran_rattacher')
           -- Script 063 : tableau de garde de la zone : nom, adresse et téléphone des pharmacies de garde, informations publiques destinées aux patients
           AND p.proname <> 'cloud_ecran_titulaire_garde_tableau'
+          -- Script 110 (version légère) : fiche de SA propre officine légère (nom, adresse, téléphone professionnels saisis par l'éditeur)
+          AND p.proname <> 'cloud_ecran_titulaire_legere'
           AND p.proargmodes IS NOT NULL AND p.proargmodes[a.n] IN ('o', 't')
           AND a.nom IN ('donnees', 'contenu', 'attendu', 'trouve', 'cle_ligne', 'empreinte_code', 'code', 'empreinte', 'motif', 'cible', 'auteur',
                         'telephone', 'email', 'nom', 'identifiant', 'patient_id', 'utilisateur_id', 'nom_complet', 'numero', 'message',

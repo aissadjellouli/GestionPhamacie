@@ -209,7 +209,7 @@ public class RelaisAuthentificationTests(FixtureBase fixture) : IClassFixture<Fi
         var ctx = Ctx();
         using var secours = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var clePublique = ClePubliqueRelais.Depuis(Convert.ToBase64String(secours.ExportSubjectPublicKeyInfo()), "secours");
-        var service = new ServiceRelais(ctx.Depot, ctx.DepotOrd, ctx.Comptes, ctx.Sanctions, ctx.Options, [ctx.Central.ClePublique, clePublique], ctx.Horloge, NullLogger<ServiceRelais>.Instance);
+        var service = new ServiceRelais(ctx.Depot, ctx.DepotOrd, ctx.Comptes, ctx.Sanctions, ctx.Demandes, ctx.Options, [ctx.Central.ClePublique, clePublique], ctx.Horloge, NullLogger<ServiceRelais>.Instance);
         var corps = JsonSerializer.SerializeToUtf8Bytes(new DemandeReleveV1(SignatureRelais.Format, [], 10), JsonRelais.Options);
         var n = CentralEssai.Numero();
         var date = ctx.Maintenant().ToUnixTimeSeconds();

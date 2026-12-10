@@ -117,8 +117,11 @@ else if (Ouverte && RubriquesOfficine.Count > 0)
             {
                 <a href="@r.Adresse" class="@(RubriqueActive(r) ? "active" : null)" aria-current="@(RubriqueActive(r) ? "page" : null)">@r.Libelle</a>
             }
-            @* « Retirer » : action destructive, isolée en bas du menu (zone danger) *@
+            @* « Retirer » : action destructive, isolée en bas du menu (zone danger) ; pas pour une officine légère (un seul compte, tenu par l'éditeur) *@
+            @if (!Info.Legere)
+            {
             <a href="@($"mes-officines/{OfficineId:D}/retirer")" class="@("rubrique-danger" + (Chemin.EndsWith("/retirer", StringComparison.OrdinalIgnoreCase) ? " active" : ""))">Retirer l'officine</a>
+            }
         </nav>
         <main>
             @Body
@@ -159,8 +162,10 @@ else
             Info = await Noms.ObtenirInfoAsync(Session.Id, officine, async ct =>
             {
                 var t = await Depot.TitulaireOfficinesAsync(jeton, ct);
+                var legeres = await Depot.TitulaireLegereEtatsAsync(jeton, ct);
                 return (IReadOnlyDictionary<Guid, InfoOfficine>)t.Lignes.Where(l => t.Valeur(l, "id") is Guid && t.Valeur(l, "libelle") is string)
-                    .ToDictionary(l => (Guid)t.Valeur(l, "id")!, l => new InfoOfficine((string)t.Valeur(l, "libelle")!, t.Valeur(l, "droits") as string ?? ""));
+                    .ToDictionary(l => (Guid)t.Valeur(l, "id")!, l => new InfoOfficine((string)t.Valeur(l, "libelle")!, t.Valeur(l, "droits") as string ?? "",
+                        legeres.ContainsKey((Guid)t.Valeur(l, "id")!)));
             }, Contexte.RequestAborted);
         }
         Miettes = FilAriane.Construire(Chemin, Info?.Nom);
@@ -171,7 +176,7 @@ else
     private InfoOfficine? Info { get; set; }
     private IReadOnlyList<EcranDomaine> RubriquesOfficine => OfficineId is not { } id || Info is null ? [] :
     [
-        new("Tableau de bord", $"mes-officines/{id:D}"),
+        new(Info.Legere ? "Fiche et services" : "Tableau de bord", $"mes-officines/{id:D}"),
         .. Info.A("ordres") ? [new EcranDomaine("Réseaux d'officines", $"mes-officines/{id:D}/reseaux")] : Array.Empty<EcranDomaine>(),
         .. Info.A("reseaux") ? [new EcranDomaine("Pharmacies de garde", $"mes-officines/{id:D}/gardes")] : Array.Empty<EcranDomaine>(),
         .. Info.A("ordres") ? [new EcranDomaine("Référentiels", $"mes-officines/{id:D}/referentiels"), new EcranDomaine("Ordres à distance", $"mes-officines/{id:D}/ordres")] : Array.Empty<EcranDomaine>(),

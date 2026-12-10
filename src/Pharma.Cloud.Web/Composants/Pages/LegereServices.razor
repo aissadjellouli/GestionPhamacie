@@ -1,0 +1,106 @@
+@page "/legeres/services"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Version légère (scripts centraux 110 et 111), ÉDITEUR seulement : interrupteurs GÉNÉRAUX des services (fermés par défaut). Un service n'est
+   utilisable par une officine légère que si l'interrupteur général ET celui de l'officine sont ouverts, et l'officine active. Motif, code
+   « legere », journal de sécurité. *@
+<PageTitle>Services de la version légère · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Services de la version légère</h1>
+            <p class="sous-titre">Interrupteurs généraux : fermer un service le coupe pour toutes les officines légères, quel que soit leur interrupteur.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="legeres">Officines légères</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))" />
+    @if (LegereLibelles.AvisNonParti(Ok, Avis) is { } avisTexte)
+    {
+        <p class="avertissement" role="status">@avisTexte</p>
+    }
+    <div class="legere-services">
+    <div class="tableau-cadre">
+        <table class="tableau tableau-serre tableau-central">
+            <thead>
+                <tr>
+                    <th scope="col">Service</th>
+                    <th scope="col">Interrupteur général</th>
+                    <th scope="col">Changé le</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var s in Services.Lignes)
+                {
+                    <tr>
+                        <td>@Services.Valeur(s, "libelle")</td>
+                        <td>@(Services.Valeur(s, "ouvert_general") is true ? "Ouvert" : "Fermé")</td>
+                        <td>@Rubriques.Afficher("le", Services.Valeur(s, "change_le"))@(Services.Valeur(s, "change_par") is string p ? $" · {p}" : "")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p class="detail legere-services-note">Les services s'ajoutent étape par étape : un service ouvert ici sans fonction prête ne fait encore rien pour l'officine.
+            Chaque titulaire reçoit un courriel à chaque changement.</p>
+    </div>
+    <section class="panneau" aria-labelledby="t-regler">
+        <h2 id="t-regler">Ouvrir ou fermer un service pour toutes les officines</h2>
+        <form method="post" action="actions/legeres/service" class="formulaire-action">
+            <AntiforgeryToken />
+            <SoumissionParDefaut />
+            <div class="legere-paire">
+            <div class="champ">
+                <label for="service" class="requis">Service</label>
+                <select id="service" name="service" required>
+                    @foreach (var s in Services.Lignes)
+                    {
+                        <option value="@Services.Valeur(s, "service")" selected="@ServiceChoisi(Services.Valeur(s, "service") as string)">@Services.Valeur(s, "libelle")</option>
+                    }
+                </select>
+            </div>
+            <div class="champ">
+                <label for="choix" class="requis">Interrupteur</label>
+                <select id="choix" name="choix" required>
+                    <option value="ouvrir" selected="@Saisie.Choisi(F, "choix", "ouvrir")">Ouvrir</option>
+                    <option value="fermer" selected="@Saisie.Choisi(F, "choix", "fermer")">Fermer</option>
+                </select>
+            </div>
+            </div>
+            <div class="champ">
+                <label for="motif" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                <ZoneTexte Id="motif" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(F, "motif")" />
+            </div>
+            <ChampCode Action="legere" Id="code" Formulaire="@F" Retour="/legeres/services" Saisie="@Saisie" />
+            <div class="actions">
+                <button type="submit" class="btn btn-principal">Enregistrer l'interrupteur général</button>
+            </div>
+        </form>
+    </section>
+    </div>
+</div>
+
+@code {
+    private const string F = "legere-general";
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "service")] private string? ServiceDemande { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "avis")] private string? Avis { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Services { get; set; } = TableEcran.Vide;
+
+    private bool ServiceChoisi(string? service) => Saisie.Formulaire == F ? Saisie.Choisi(F, "service", service ?? "") : service == LegereLibelles.Service(ServiceDemande);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is { } jeton)
+            Services = await Depot.LegereServicesAsync(jeton, null, Contexte.RequestAborted);
+    }
+}

@@ -115,8 +115,9 @@ public sealed class NomsOfficines(TimeProvider horloge)
     public void Oublier(long session) => parSession.TryRemove(session, out _);
 }
 
-/// <summary>Nom de l'officine et droits du compte sur elle (« consulter,journal_acces,ordres,reseaux »), lus en base.</summary>
-public sealed record InfoOfficine(string Nom, string Droits)
+/// <summary>Nom de l'officine et droits du compte sur elle (« consulter,journal_acces,ordres,reseaux »), lus en base ; officine de la version
+/// légère (sous-lot 1c : menu réduit à sa fiche, sans « Retirer »).</summary>
+public sealed record InfoOfficine(string Nom, string Droits, bool Legere = false)
 {
     public bool A(string droit) => Droits.Split(',').Contains(droit, StringComparer.Ordinal);
 }

@@ -67,7 +67,12 @@ public static class Rubriques
         ["derniere_connexion_le"] = "Dernière connexion", ["modifie_le"] = "Modifié le",
         // Script central 040 : état du mot de passe (colonne calculée par EtatMotDePasse)
         [EtatMotDePasse.Colonne] = "Mot de passe",
+        // Scripts centraux 110 et 111 : type de l'officine dans la liste des officines
+        [ColonneTypeOfficine] = "Type",
     };
+
+    /// <summary>Colonne ajoutée par l'écran « Officines » (equipee, legere), jamais rendue par la base.</summary>
+    public const string ColonneTypeOfficine = "type_officine";
 
     /// <summary>Lot S7.3 : ordres que le titulaire peut envoyer (liste fermée, même liste que cloud_ordre_titulaire_permis, script 034).</summary>
     public static readonly IReadOnlyList<(string Type, string Libelle, string Explication)> OrdresTitulaire =
@@ -99,6 +104,10 @@ public static class Rubriques
     public static readonly Dictionary<string, string> Etats = new()
     {
         ["active"] = "Active", ["en_attente"] = "En attente d'activation", ["sans_certificat_valable"] = "Sans certificat valable", ["partie"] = "Partie",
+        // Version légère (sous-lot 1c) : état propre d'une officine légère dans « Mes officines » (LegereLibelles.PourTitulaire)
+        ["legere_active"] = "Version légère · active", ["legere_suspendue"] = "Version légère · suspendue", ["legere_resiliee"] = "Version légère · résiliée",
+        // Liste « Officines » de l'éditeur (Officines.AvecType) : l'état détaillé est dans « Version légère »
+        ["legere"] = "Version légère",
     };
 
     /// <summary>Valeur affichée : dates en heure locale du serveur des écrans, booléens oui / non, nombres groupés.</summary>
@@ -111,6 +120,7 @@ public static class Rubriques
         int n when colonne == "chargement" => "n° " + n.ToString(CultureInfo.GetCultureInfo("fr-FR")),
         long or int or short => string.Format(CultureInfo.GetCultureInfo("fr-FR"), "{0:N0}", valeur),
         string s when colonne == "cause" => LignesAbsentes.Cause(s),
+        string s when colonne == ColonneTypeOfficine => s switch { "legere" => "Version légère", "equipee" => "Logiciel complet", _ => s },
         Guid g => g.ToString()[..8],
         string s when colonne == "etat" && Etats.TryGetValue(s, out var e) => e,
         string s when colonne == "droits" => string.Join(", ", s.Split(',').Select(d => d switch { "consulter" => "tableau de bord", "journal_acces" => "journal des accès", "ordres" => "ordres à distance", "reseaux" => "réseaux d'officines", _ => d })),

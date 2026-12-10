@@ -35,6 +35,7 @@ public sealed class OptionsPatient
     public OptionsLimites Limites { get; set; } = new();
     public OptionsOrdonnances Ordonnances { get; set; } = new();
     public OptionsRelais Relais { get; set; } = new();
+    public OptionsDemandes Demandes { get; set; } = new();
 
     /// <summary>Contrôle au démarrage (hors environnement Development) : liste de proxys de confiance obligatoire, ou ExposeSansProxy explicite.</summary>
     public IReadOnlyList<string> ControlerProxy(bool developpement) =>
@@ -70,6 +71,7 @@ public sealed class OptionsPatient
         if (l.ParMinute < 1 || l.CreationsParHeure < 1 || l.CreationsParJour < 1 || l.CreationsParNumeroParHeure < 1 || l.GlobalParMinute < 1)
             e.Add("Patient:Limites : toutes les limites doivent être positives.");
         e.AddRange(Ordonnances.Controler());
+        e.AddRange(Demandes.Controler());
         e.AddRange(Relais.Controler(Public.Port));
         return e;
     }
@@ -163,6 +165,52 @@ public sealed class OptionsLimites
 /// Envoi des ordonnances (lot Q2). Les valeurs par défaut des limites par compte ne sont PAS fixées par le plan : elles sont proposées ici et
 /// à confirmer par le titulaire. L'enveloppe chiffrée ne dépasse jamais 4 pages de 8 Mo (format v1 de l'enveloppe).
 /// </summary>
+/// <summary>
+/// Premières demandes par un lien sécurisé (version légère, sous-lot 1f, 2026-12-10). Verrou PROPRE, fermé par défaut (décision du titulaire) :
+/// fermé, les routes /demandes-tracodex répondent 503 « service_ferme » ; le verrou général Patient:Ouvert coupe toujours tout.
+/// </summary>
+public sealed class OptionsDemandes
+{
+    public bool Ouvertes { get; set; }
+
+    /// <summary>Version du texte d'information accepté sur la page (gardée avec la demande).</summary>
+    public string VersionTexte { get; set; } = "2026-12-10-1";
+
+    /// <summary>Taille d'un morceau de la photo chiffrée (la page envoie des morceaux de cette taille ; 11 au plus pour 5 Mo).</summary>
+    public int TailleMorceauMaxOctets { get; set; } = 512 * 1024;
+
+    /// <summary>Consultations d'un lien par adresse et par heure.</summary>
+    public int ConsultationsParHeure { get; set; } = 30;
+
+    /// <summary>Dépôts (chacun est un essai de code) par adresse : par heure et par jour. En plus, 5 essais par lien puis blocage.</summary>
+    public int DepotsParHeure { get; set; } = 10;
+    public int DepotsParJour { get; set; } = 20;
+
+    /// <summary>Un dépôt jamais terminé est effacé après ce nombre d'heures (le lien redevient utilisable s'il n'a pas expiré).</summary>
+    public int DepotIncompletHeures { get; set; } = 2;
+
+    /// <summary>Liens échus, annulés, bloqués ou utilisés, et demandes complètes jamais relevées : effacés après ce nombre de jours.</summary>
+    public int ConservationJours { get; set; } = 7;
+
+    /// <summary>Essais de code par lien avant blocage.</summary>
+    public const int EssaisMax = 5;
+
+    /// <summary>Taille maximale de l'enveloppe chiffrée de la photo : 5 Mio de photo + 124 octets (encadrement de page et en-tête de l'enveloppe).</summary>
+    public const int EnveloppeMaxOctets = 5 * 1024 * 1024 + 124;
+
+    public IReadOnlyList<string> Controler()
+    {
+        var e = new List<string>();
+        if (string.IsNullOrWhiteSpace(VersionTexte) || !System.Text.RegularExpressions.Regex.IsMatch(VersionTexte, "^[A-Za-z0-9._-]{1,20}$")) e.Add("Patient:Demandes:VersionTexte invalide.");
+        if (TailleMorceauMaxOctets is < 64 * 1024 or > 1024 * 1024 || (EnveloppeMaxOctets + TailleMorceauMaxOctets - 1) / TailleMorceauMaxOctets > 16)
+            e.Add("Patient:Demandes:TailleMorceauMaxOctets hors bornes (de 512 Kio à 1 Mio conseillé ; 16 morceaux au plus pour 5 Mo).");
+        if (ConsultationsParHeure < 1 || DepotsParHeure < 1 || DepotsParJour < DepotsParHeure) e.Add("Patient:Demandes : limites invalides.");
+        if (DepotIncompletHeures is < 1 or > 48) e.Add("Patient:Demandes:DepotIncompletHeures hors bornes (1 à 48).");
+        if (ConservationJours is < 1 or > 7) e.Add("Patient:Demandes:ConservationJours hors bornes (1 à 7).");
+        return e;
+    }
+}
+
 public sealed class OptionsOrdonnances
 {
     /// <summary>Taille maximale d'un morceau reçu (la PWA envoie des morceaux de 512 Kio).</summary>

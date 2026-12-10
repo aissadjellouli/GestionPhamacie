@@ -40,7 +40,16 @@ DO $$ BEGIN
                                 'cloud_ecran_matinter_techniciens',
                                 -- Script 108 (service matériel, lot 5) : demandes des postes, ÉDITEUR seulement ; motif saisi par l'éditeur en classant une
                                 -- demande sans suite (3 à 300 caractères, une ligne, sans balise), vu aussi par l'officine ; aucun patient, employé ni compte
-                                'cloud_ecran_matdemande_liste')
+                                'cloud_ecran_matdemande_liste',
+                                -- Scripts 110 et 111 (version légère), ÉDITEUR seulement : nom, adresse et téléphone professionnels de l'officine légère
+                                -- (saisis par l'éditeur) ; contact du compte du titulaire MASQUÉ dans la fiche (script 111) ; courriel du titulaire rendu
+                                -- par la liste des destinataires pour l'envoi seulement (comme cloud_ecran_comptes_destinataire_remise)
+                                'cloud_ecran_legere_liste', 'cloud_ecran_legere_fiche', 'cloud_ecran_legere_destinataires',
+                                -- Script 113 (première demande), ÉDITEUR seulement, lecture notée : champs saisis par le demandeur (officine, titulaire,
+                                -- téléphones, adresse du lien) pour la vérification par appel et la création pré-remplie ; jamais la pièce
+                                'cloud_ecran_legere_demande_fiche',
+                                -- Script 110 : le titulaire voit la fiche de SA propre officine légère (nom, adresse, téléphone professionnels)
+                                'cloud_ecran_titulaire_legere')
           AND p.proargmodes IS NOT NULL AND p.proargmodes[a.n] IN ('o', 't')
           AND a.nom IN ('donnees', 'contenu', 'attendu', 'trouve', 'cle_ligne', 'empreinte_code', 'code', 'empreinte', 'motif_revocation',
                         'motif', 'cible', 'auteur', 'fins_chaine', 'titulaire_id', 'montant_ttc', 'telephone', 'email', 'nom',
@@ -91,6 +100,9 @@ DO $$ BEGIN
             AND p.proname NOT LIKE 'cloud\_ecran\_%\_filtre'
             -- Référentiel des wilayas (script 090) : compté par son propre test
             AND p.proname <> 'cloud_ecran_wilayas'
+            -- Version légère (scripts 110 et 111) : comptées par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_legere\_%'
+            AND p.proname NOT IN ('cloud_ecran_officine_agrement', 'cloud_ecran_officines_types', 'cloud_ecran_officine_identite', 'cloud_ecran_communes')
             -- Déconnexion avec motif (script 042, seconde signature) : comptée par son propre test
             AND p.oid IS DISTINCT FROM to_regprocedure('public.cloud_ecran_deconnexion(text,text)')) = 27, 'fonctions des écrans : 8 (030) + 19 (031)';
 END $$;

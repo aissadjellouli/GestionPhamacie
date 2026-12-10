@@ -118,7 +118,7 @@ public static partial class ApiOrdonnances
     }
 
     /// <summary>Lit au plus « max » octets ; null si le flux en contient davantage.</summary>
-    private static async Task<byte[]?> LireBorneAsync(Stream flux, long max, CancellationToken ct)
+    internal static async Task<byte[]?> LireBorneAsync(Stream flux, long max, CancellationToken ct)
     {
         using var memoire = new MemoryStream();
         var tampon = new byte[81920];

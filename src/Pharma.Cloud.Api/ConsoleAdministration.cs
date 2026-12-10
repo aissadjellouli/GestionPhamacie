@@ -21,7 +21,7 @@ public static class ConsoleAdministration
          "--reglages", "--regler-famille", "--effacer-famille", "--conservation", "--purge-lots", "--purger-lots",
          "--reglages-mutualises", "--publier-reglage", "--mode-reglage", "--modele-depuis-officine", "--liberer-reglages", "--retablir-reglages", "--journal-reglages",
          "--verifier-integrite", "--anomalies-integrite", "--restaurations-integrite", "--conservation-depart", "--depart-officine", "--effacer-officine", "--envoi-codes",
-         .. Ordres.OrdresAdministration.Commandes, .. Comptes.ComptesDistantsAdministration.Commandes, .. Conservation.ConservationAdministration.Commandes, .. Vitrine.VitrineAdministration.Commandes, .. Patients.PatientAdministration.Commandes];
+         .. Ordres.OrdresAdministration.Commandes, .. Comptes.ComptesDistantsAdministration.Commandes, .. Conservation.ConservationAdministration.Commandes, .. Vitrine.VitrineAdministration.Commandes, .. Patients.PatientAdministration.Commandes, .. Patients.DemandeAdministration.Commandes];
 
     public static bool Concerne(string[] args) => args.Length > 0 && Commandes.Contains(args[0]);
 
@@ -59,6 +59,14 @@ public static class ConsoleAdministration
             {
                 // Tracodex Qarib « ordonnance et réservation » (lot C5) : clé de signature et certificat client du relais vers le service patient (aucune base)
                 return Patients.PatientAdministration.Executer(args, Dossier(args), MotDePasse, Patients.PatientAdministration.LireConfiguration(), Console.Out);
+            }
+            if (Patients.DemandeAdministration.Concerne(args[0]))
+            {
+                // Version légère, sous-lot 1f (script central 113) : clé de l'éditeur pour la photo de l'agrément des premières demandes
+                await using var db = Admin();
+                var cles = Depart.CleDemandeEditeur.Depuis(Depart.ReglageSmtpBase.DossierCles(Option(args, Depart.ReglageSmtpBase.OptionDossierCles),
+                    Option(args, "--dossier") ?? Pharma.Shared.NomsProduit.Variable("TRACODEX_CENTRAL_DOSSIER")));
+                return await Patients.DemandeAdministration.ExecuterAsync(db, args, cles, Console.Out);
             }
             if (ArgumentsReglages.Concerne(args[0]))
                 // Réglages mutualisés (lot M6) : fonctions d'administration du script central 010, connexion du propriétaire

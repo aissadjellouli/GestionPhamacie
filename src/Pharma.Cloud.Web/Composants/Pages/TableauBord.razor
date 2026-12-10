@@ -4,7 +4,12 @@
 <PageTitle>Tableau de bord · écrans du central</PageTitle>
 
 <div class="page page-serree">
-    @if (Ligne is null)
+    @* Version légère (sous-lot 1c) : une officine légère n'a pas de tableau de bord (aucun poste, aucune donnée montée) : sa fiche et ses services *@
+    @if (Legere)
+    {
+        <FicheLegereTitulaire Id="@Id" />
+    }
+    else if (Ligne is null)
     {
         <div class="titre-page">
             <div>
@@ -74,6 +79,7 @@
     [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
+    private bool Legere { get; set; }
     /// <summary>Lot S7.5 : lignes absentes de l'officine (nombres seulement, script central 036).</summary>
     private TableEcran TableAbsentes { get; set; } = TableEcran.Vide;
     private object?[]? Ligne => Table.Lignes.Count == 1 ? Table.Lignes[0] : null;
@@ -82,6 +88,8 @@
     {
         if (Contexte?.EmpreinteJeton() is { } jeton)
         {
+            Legere = (await Depot.TitulaireLegereEtatsAsync(jeton, Contexte.RequestAborted)).ContainsKey(Id);
+            if (Legere) return;
             Table = await Depot.TitulaireTableauAsync(jeton, Id, Contexte.RequestAborted);
             if (Ligne is not null) TableAbsentes = await Depot.TitulaireLignesAbsentesAsync(jeton, Id, Contexte.RequestAborted);
             // Tuiles navigables : droits du compte sur l'officine (la tuile Ordres ne mène à l'écran des ordres qu'avec le droit « ordres »)

@@ -137,6 +137,8 @@ public sealed record ReponseReleveV1(string Format, List<ElementReleveV1> Elemen
 [JsonDerivedType(typeof(ElementAjoutOfficineV1), "ajout_officine")]
 [JsonDerivedType(typeof(ElementRecoursV1), "recours")]
 [JsonDerivedType(typeof(ElementCompteSupprimeV1), "compte_supprime")]
+[JsonDerivedType(typeof(ElementDemandeTracodexV1), "demande_tracodex")]
+[JsonDerivedType(typeof(ElementLienBloqueV1), "lien_bloque")]
 public abstract record ElementReleveV1(long Id);
 
 /// <summary>Une enveloppe chiffrée par officine choisie (Ordre 1 à 3). Taille et Morceaux : à télécharger un par un ; Empreinte : SHA-256 (hexadécimal) de l'enveloppe entière, pour vérifier le téléchargement.</summary>
@@ -161,6 +163,22 @@ public sealed record ElementRecoursV1(long Id, Guid RecoursId, string Pseudonyme
 /// <summary>Compte supprimé par le patient : le central efface tout ce qui le concerne (dossiers, enveloppes, réservations).</summary>
 public sealed record ElementCompteSupprimeV1(long Id, string Pseudonyme, List<Guid> OrdonnanceIds) : ElementReleveV1(Id);
 
+// ---- Version légère, sous-lot 1f (2026-12-10) : lien sécurisé de première demande (scripts qarib 007 et central 113) ----
+
+/// <summary>Champs d'une première demande (aucun texte libre). PieceNature : « agrement » seulement (décision du 2026-12-10).</summary>
+public sealed record ChampsDemandeV1(string OfficineNom, string Adresse, string WilayaCode, int CommuneId, string Telephone,
+    string TitulaireNom, string? TitulaireTelephone, string PieceNature, string PieceNumero);
+
+/// <summary>
+/// Première demande déposée par le lien (Formule : « legere » ou « complete »). La photo de la pièce est une enveloppe chiffrée pour la clé de
+/// l'éditeur (CleId), téléchargée morceau par morceau (Taille, Morceaux, Empreinte SHA-256 hexadécimale) ; le service patient ne la voit jamais en clair.
+/// </summary>
+public sealed record ElementDemandeTracodexV1(long Id, Guid DemandeId, Guid LienId, string Formule, ChampsDemandeV1 Champs,
+    string VersionConsentement, DateTimeOffset RecueLe, string CleId, int Taille, int Morceaux, string Empreinte) : ElementReleveV1(Id);
+
+/// <summary>Lien bloqué après 5 codes faux : l'éditeur le voit (et en crée un autre s'il le juge bon).</summary>
+public sealed record ElementLienBloqueV1(long Id, Guid LienId, DateTimeOffset BloqueLe) : ElementReleveV1(Id);
+
 // ===================================================================================================================================
 // Événements : central -> service patient (POST /relais/v1/evenements)
 // ===================================================================================================================================
@@ -183,6 +201,8 @@ public sealed record LotEvenementsV1(string Format, List<EvenementRelaisV1> Even
 [JsonDerivedType(typeof(EvenementNonRetireeV1), "non_retiree")]
 [JsonDerivedType(typeof(EvenementLimitesV1), "limites")]
 [JsonDerivedType(typeof(EvenementInterrupteurV1), "interrupteur")]
+[JsonDerivedType(typeof(EvenementLienDemandeV1), "lien_demande")]
+[JsonDerivedType(typeof(EvenementLienAnnuleV1), "lien_annule")]
 public abstract record EvenementRelaisV1(Guid Id);
 
 /// <summary>
@@ -190,6 +210,24 @@ public abstract record EvenementRelaisV1(Guid Id);
 /// patient refuse les NOUVEAUX comptes et les NOUVEAUX envois (503 « envois_suspendus ») ; suivi, annulation, recours et suppression du compte restent permis.
 /// </summary>
 public sealed record EvenementInterrupteurV1(Guid Id, bool EnvoisOuverts) : EvenementRelaisV1(Id);
+
+/// <summary>
+/// Lien de première demande créé par l'éditeur (version légère, sous-lot 1f). JetonEmpreinte : SHA-256 (hexadécimal) du jeton du lien, jamais le jeton ;
+/// CodeEmpreinte : SHA-256 (hexadécimal) de « tracodex-demande-v1|{LienId}|{code} », jamais le code (envoyé au courriel par le central seulement) ;
+/// Indice : adresse masquée ; CleId et ClePublique : clé de l'éditeur pour chiffrer la pièce (point P-256 en base64url, 87 caractères).
+/// </summary>
+public sealed record EvenementLienDemandeV1(Guid Id, Guid LienId, string JetonEmpreinte, string CodeEmpreinte, DateTimeOffset ExpireLe,
+    string Indice, string CleId, string ClePublique) : EvenementRelaisV1(Id);
+
+/// <summary>Lien annulé par l'éditeur : refusé dès réception ; une demande pas encore relevée est EFFACÉE (décision du 2026-12-10).</summary>
+public sealed record EvenementLienAnnuleV1(Guid Id, Guid LienId) : EvenementRelaisV1(Id);
+
+/// <summary>Empreinte du code d'un lien de première demande, calculée pareil au central (à l'envoi) et au service patient (à la vérification).</summary>
+public static class EmpreinteCodeDemandeV1
+{
+    public static string Calculer(Guid lienId, string code) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"tracodex-demande-v1|{lienId:D}|{code}")));
+}
 
 /// <summary>Limites d'envoi réglées par l'éditeur (script central 098, 2026-12-05) : ordonnances en cours et envois sur 24 heures par patient ; appliquées aux nouveaux envois.</summary>
 public sealed record EvenementLimitesV1(Guid Id, int OrdonnancesActivesMax, int OrdonnancesJourMax) : EvenementRelaisV1(Id);

@@ -18,9 +18,16 @@ public sealed class LimitesPatient : IDisposable
     private readonly PartitionedRateLimiter<string> parNumero;
     private readonly PartitionedRateLimiter<string> morceaux;
     private readonly RateLimiter global;
+    private readonly PartitionedRateLimiter<string> liensHeure;
+    private readonly PartitionedRateLimiter<string> depotsHeure;
+    private readonly PartitionedRateLimiter<string> depotsJour;
 
-    public LimitesPatient(OptionsLimites o, int morceauxParMinute = 600)
+    public LimitesPatient(OptionsLimites o, int morceauxParMinute = 600, OptionsDemandes? demandes = null)
     {
+        demandes ??= new OptionsDemandes();
+        liensHeure = Fenetre(demandes.ConsultationsParHeure, TimeSpan.FromHours(1));
+        depotsHeure = Fenetre(demandes.DepotsParHeure, TimeSpan.FromHours(1));
+        depotsJour = Fenetre(demandes.DepotsParJour, TimeSpan.FromDays(1));
         morceaux = Fenetre(morceauxParMinute, TimeSpan.FromMinutes(1));
         parMinute = Fenetre(o.ParMinute, TimeSpan.FromMinutes(1));
         creationsHeure = Fenetre(o.CreationsParHeure, TimeSpan.FromHours(1));
@@ -58,8 +65,12 @@ public sealed class LimitesPatient : IDisposable
         try
         {
             // L'envoi d'une photo en morceaux (POST /ordonnances/{id}/morceaux) a sa propre limite : jusqu'à ~200 morceaux pour 3 enveloppes de 4 pages
-            var limiteurs = new List<PartitionedRateLimiter<string>> { HttpMethods.IsPost(methode) && ApiOrdonnances.EstRouteMorceau(chemin) ? morceaux : parMinute };
-            if (HttpMethods.IsPost(methode) && chemin.Equals("/api/patient/v1/comptes", StringComparison.OrdinalIgnoreCase)) limiteurs.AddRange([creationsHeure, creationsJour]);
+            var post = HttpMethods.IsPost(methode);
+            var limiteurs = new List<PartitionedRateLimiter<string>> { post && (ApiOrdonnances.EstRouteMorceau(chemin) || ApiDemandes.EstRouteMorceau(chemin)) ? morceaux : parMinute };
+            if (post && chemin.Equals("/api/patient/v1/comptes", StringComparison.OrdinalIgnoreCase)) limiteurs.AddRange([creationsHeure, creationsJour]);
+            // Premières demandes (version légère, 1f) : consultations du lien et dépôts (chacun est un essai de code) bornés par adresse
+            if (post && ApiDemandes.EstRouteLien(chemin)) limiteurs.Add(liensHeure);
+            if (post && ApiDemandes.EstRouteDepot(chemin)) limiteurs.AddRange([depotsHeure, depotsJour]);
             var g = global.AttemptAcquire();
             baux.Add(g);
             if (!g.IsAcquired) return Attente(g);
@@ -96,6 +107,9 @@ public sealed class LimitesPatient : IDisposable
         creationsJour.Dispose();
         parNumero.Dispose();
         morceaux.Dispose();
+        liensHeure.Dispose();
+        depotsHeure.Dispose();
+        depotsJour.Dispose();
         global.Dispose();
     }
 }

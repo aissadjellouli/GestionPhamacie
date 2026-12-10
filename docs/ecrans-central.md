@@ -1094,3 +1094,57 @@ officines). Ce que les officines envoient depuis leur poste (Administration › 
 - **Mesures du 2026-12-08** (copie d'essai `pharmacie_cloud_m105_essai` restaurée depuis la sauvegarde : 6 officines, 44 matériels, 4 commandes livrées ou installées) : clair et sombre, 1 536 × 890 et 1 366 × 768, liste, filtres, ajout (sans commande, depuis une commande, recherche), fiche, mise en service, état, matériel retiré, rubrique Installation d'une commande : **défilement de la page 0, défilement horizontal 0** partout ; seuls le tableau et la fiche ouverte défilent. Écritures essayées dans le navigateur : ajout depuis une commande, mise en service avec deux essais cochés et l'accord, passage en panne.
 - **Tests** : `tests/Pharma.Cloud.Web.Tests/MaterielParcEcransTests.cs` (accès, routes, trois formulaires avec code, un message par statut de la base, listes fermées comparées aux contraintes, lien depuis les commandes, navigation, parcours complet sur base jetable) et `RoutesEcransTests.cs`.
 - — `src/Pharma.Cloud.Web/Composants/Pages/MaterielParc.razor`, `Points/ActionsMaterielParc.cs`, `Donnees/MaterielLibelles.cs`, `Donnees/DepotEcrans.cs`.
+
+## Officines › Version légère (2026-12-10, sous-lot 1b, scripts centraux 110 et 111)
+
+« go 1b » du titulaire. Écrans de l'éditeur rangés sous **Officines** (menu latéral : Officines, Version légère, Services de la version légère…).
+Plan : `docs/taches/2026-12-10-version-legere-etape1/plan.md` (hors git).
+
+| Écran | Contenu |
+|---|---|
+| `/legeres` | liste paginée (20), filtrée par nom ou n° d'agrément, état, wilaya (« 16 · Alger ») ; colonnes Officine, N° d'agrément, Wilaya, Commune, État, Titulaire, Services ouverts (sur 7), Créée le. Fiche en fenêtre (`FenetreFiche`) : **Fiche** (contact du titulaire masqué), **Modifier la fiche** (wilaya changeable, puis commune), **État** (active, suspendue, résiliée), **Services** (général, officine, état résultant ; un interrupteur à la fois), **N° d'agrément** |
+| `/legeres/nouvelle` | 1. wilaya ; 2. vérification (n° d'agrément, case du rappel), officine (nom, téléphone, adresse, commune), compte du titulaire (identifiant, nom, e-mail, téléphone), case « envoyer l'identifiant », motif, code « legere » ; mène à la page du mot de passe provisoire (lien « Officine légère créée ») |
+| `/legeres/services` | interrupteurs généraux des 7 services (fermés par défaut), un à la fois, motif et code |
+| `/officines/{id}/agrement` | n° d'agrément d'une officine équipée (motif, code « editeur ») ; une officine légère renvoie vers sa fiche |
+| `/officines` et `/officines/{id}` | colonne « État » : « Version légère » (et jamais « en retard ») pour une officine légère, sans colonne de plus (le tableau défilait en largeur à 1 366 × 768) ; fiche : type et n° d'agrément ; officine légère : ni nouveau code ni révocation, lien « Ouvrir dans Version légère » |
+
+- **Actions** (`Points/ActionsLegere.cs`) : `POST /legeres/creer|fiche|etat|service` et `/officines/agrement` (session de l'éditeur, débit limité « code », code de confirmation ; contrôles de la base avant le code ; aucun texte saisi dans l'adresse).
+- **Saisie gardée** après un refus (sept formulaires) ; seul le code est à ressaisir.
+- **Tests** : `tests/Pharma.Cloud.Web.Tests/LegereEcransTests.cs` (accès des trois rôles, routes, code par action, formulaires, mot de passe provisoire, un message par statut de la base, listes fermées, retour, navigation, état « Version légère ») ; tests SQL `111_version_legere_ecrans_tests.sql`.
+- — `src/Pharma.Cloud.Web/Composants/Pages/Legeres.razor`, `LegereNouvelle.razor`, `LegereServices.razor`, `OfficineAgrement.razor`, `Officines.razor`, `Officine.razor`, `MotDePasseAffiche.razor`, `Points/ActionsLegere.cs`, `Donnees/LegereLibelles.cs`, `Donnees/DepotEcrans.cs`, `Donnees/Navigation.cs`, `Donnees/Rubriques.cs`, `Codes/ActionsCode.cs`, `Securite/SessionsEcrans.cs`.
+- **Mise en page** (mesures du 2026-12-10, sous-lot 1d, clair et sombre, 1 536 × 890 et 1 366 × 768, aucun défilement de page ni en largeur) : création en quatre colonnes (vérification et nom, adresse et téléphone, compte du titulaire, confirmation), wilaya choisie dans l'en-tête ; « Services de la version légère » et rubrique « Services » de la fenêtre : tableau et formulaire côte à côte (les 7 services visibles ; dans la fenêtre, une colonne « État pour l'officine », date du changement en info-bulle).
+- **Courriel au titulaire** après chaque changement réussi (fiche, état, service de l'officine, service général) : voir ci-dessous ; s'il n'est pas parti, un avertissement s'affiche dans la fenêtre ou la page (« prévenez-le autrement » ou « réglage Envoi des codes absent »).
+
+## Officines › Demandes d'adhésion (2026-12-10, sous-lot 1f, script central 113, script patient 007)
+
+« go 1f » du titulaire. Écran de l'**éditeur** (menu latéral sous Officines ; bouton depuis « Version légère »).
+
+| Écran | Contenu |
+|---|---|
+| `/legeres/demandes` | deux vues : **Demandes** (reçues, paginées, filtrées par état et formule ; officine, wilaya « 16 · Alger », formule, état, reçue le) et **Liens** (envoyés : indice de l'adresse « p***@domaine », état, expire le, sort des deux courriels) |
+| Fenêtre « Nouveau lien » | adresse du pharmacien, motif, code « demande » ; deux courriels (lien, puis code et empreinte de clé) ; message si l'un n'est pas parti |
+| Fenêtre « Annuler le lien » | motif, code « demande » |
+| Fenêtre d'une demande | fiche par rubriques (officine, titulaire, agrément, consentement) ; **photo de l'agrément** sur code (2 minutes, cette session seulement) ; décision (légère → « Créer l'officine légère » vers `/legeres/nouvelle?demande=…` ; complète → suite commerciale ; refus) ; effacement de la photo ou de la demande |
+| Fenêtre d'une demande › **Corriger** (script 114, 2026-12-10) | demande « reçue » seulement : formule, nom, adresse, wilaya (« Changer de wilaya ») et commune, téléphones, titulaire, n° d'agrément ; e-mail affiché, **non modifiable** ; motif, code « demande ». La fiche marque chaque champ corrigé « corrigé par l'éditeur · envoyé : … » et la ligne « Correction » (auteur, date) ; la saisie d'origine reste gardée |
+| `/legeres/nouvelle` (script 114) | sans demande reprise : panneau « Demandes d'adhésion reçues (version légère) » en tête (10 au plus, « Partir de la demande de … », wilaya code et nom, commune, reçue le ; lien vers toutes les demandes reçues) |
+| `/legeres/demandes/piece` | image seule, servie après ouverture sur code (CSP `default-src 'none'; sandbox`, `no-store`, `nosniff`) |
+| Page publique `demande.html` (site Tracodex Qarib) | jeton lu puis effacé du fragment ; code et empreinte de clé ; formule, officine, wilaya et commune, titulaire, n° d'agrément, photo ; consentement ; envoi chiffré par morceaux |
+
+- **Actions** (`Points/ActionsDemandes.cs`) : `POST /legeres/demandes/lien|lien/annuler|piece|decider|effacer|modifier` (session de l'éditeur, débit « code », code « demande ») ; `/legeres/creer` clôt la demande si elle est donnée.
+- **Tests** : `tests/Pharma.Cloud.Web.Tests/DemandesEcransTests.cs`, `tests/Pharma.Cloud.Tests/RelaisDemandesTests.cs`, `tests/Pharma.Vitrine.Tests/EnveloppeVecteursPwaTests.cs` (domaine « tracodex-agrement-v1 » : ouverture par .NET, refus comme ordonnance), tests SQL `113_version_legere_demandes_tests.sql` et `qarib/tests/007_demandes_tracodex_tests.sql`.
+- — `src/Pharma.Cloud.Web/Composants/Pages/LegereDemandes.razor`, `Points/ActionsDemandes.cs`, `Donnees/DemandeLibelles.cs`, `Codes/PieceSure.cs`, `Securite/PiecesAffichees.cs`, `src/Pharma.Vitrine/wwwroot/demande.html`, `js/demande.js`, `js/api-demande.js`
+- **Vérifié à l'écran** le 2026-12-10 (démo vivante sur la copie d'essai, écrans 5084) : fiche, rubrique « Corriger » et « Créer une officine légère » mesurées en clair et en sombre à 1536×890 et 1366×768 (aucun défilement de page ni débordement) ; parcours de bout en bout (lien, page publique, relève, photo, création).
+## Mes officines › officine de la version légère (2026-12-10, sous-lot 1c, scripts centraux 110 et 112)
+
+« go 1c » du titulaire. Écrans du **titulaire** d'une officine légère (aucune écriture).
+
+| Écran | Contenu |
+|---|---|
+| `/mes-officines` | l'officine légère a pour état « Version légère · active / suspendue / résiliée » (jamais « en attente d'activation » ni « en retard » : aucun poste), dernier contact « — » ; aucune colonne de plus |
+| `/mes-officines/{id}` | à la place du tableau de bord (non lu, non noté) : **Fiche de l'officine** (nom, adresse, commune « wilaya 16 · Alger », téléphone, n° d'agrément, état et date, inscrite le) et **Services** (Ouvert, Suspendu par l'éditeur, Bientôt), côte à côte ; avertissement si l'officine est suspendue ou résiliée, avec le motif |
+| Menu de l'officine | « Fiche et services » seulement ; pas de « Retirer l'officine » (un seul compte, tenu par l'éditeur) |
+| `/mes-officines/{id}/retirer` | pour une officine légère : explication (pas de poste pour un nouveau rattachement ; demander la résiliation à l'éditeur), aucun formulaire |
+
+- **Courriels de changement** (`Points/AvisLegere.cs`, décision B6) : après chaque changement réussi de l'éditeur, au titulaire concerné (interrupteur général : à chaque titulaire d'une officine légère non résiliée) ; objet et texte : nature du changement, nom de SON officine, motif, lien vers « Mes officines » si l'adresse des écrans est réglée (aucun lien après une résiliation) ; aucune donnée d'un tiers. Compte SMTP du réglage « Envoi des codes » ; 15 s par envoi, 40 s au total ; sort noté au journal des accès (`legere_avis`, sujet et résultat seulement).
+- **Tests** : `tests/Pharma.Cloud.Web.Tests/LegereTitulaireTests.cs` (état propre dans « Mes officines », fiche à la place du tableau de bord, menu sans retrait, services comparés à la base, textes des courriels sans adresse, courriel seulement après une réussite, avertissement) ; tests SQL `112_version_legere_titulaire_tests.sql`.
+- — `src/Pharma.Cloud.Web/Composants/Partages/FicheLegereTitulaire.razor`, `Composants/Pages/TableauBord.razor`, `MesOfficines.razor`, `RetirerOfficine.razor`, `Composants/Mise/MiseEnPage.razor`, `Points/AvisLegere.cs`, `Points/ActionsLegere.cs`, `Donnees/LegereLibelles.cs`, `Donnees/FilAriane.cs`, `Donnees/Rubriques.cs`, `Donnees/DepotEcrans.cs`.

@@ -106,6 +106,9 @@ public static class ServeurEcrans
             copieFichier: fichierEtMail ? new EnvoiCodeFichier(reglages.DossierCodes, horloge) : null));
         builder.Services.AddSingleton(new EpinglageAutorite(reglages.CertificatAutorite));
         builder.Services.AddSingleton<CodesAffiches>();
+        // Sous-lot 1f : photo de l'agrément ouverte (2 minutes, même session) et clé privée de l'éditeur (dossier des clés des écrans)
+        builder.Services.AddSingleton<PiecesAffichees>();
+        builder.Services.AddSingleton(new Points.ClesDemandes(CleDemandeEditeur.Depuis(reglages.DossierCles)));
         // Revue I7 : saisie des formulaires gardée en mémoire après un refus ou « Envoyer un code » (10 minutes, même session, même page)
         builder.Services.AddSingleton<SaisiesGardees>();
         builder.Services.AddSingleton<NomsOfficines>();

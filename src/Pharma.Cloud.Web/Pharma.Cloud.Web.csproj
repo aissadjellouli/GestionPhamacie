@@ -20,5 +20,7 @@
   <ItemGroup>
     <!-- Réglages SMTP et envoi : même fichier que le serveur central (aucune autre dépendance au serveur central) -->
     <Compile Include="..\Pharma.Cloud.Api\Depart\CourrielSmtp.cs" Link="Codes\CourrielSmtp.cs" />
+    <Compile Include="..\Pharma.Cloud.Api\Depart\CleDemandeEditeur.cs" Link="Codes\CleDemandeEditeur.cs" />
+    <Compile Include="..\Pharma.Application\Patients\Qarib\EnveloppeQarib.cs" Link="Codes\EnveloppeQarib.cs" />
   </ItemGroup>
 </Project>

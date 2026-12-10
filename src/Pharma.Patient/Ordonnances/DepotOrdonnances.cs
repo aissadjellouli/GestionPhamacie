@@ -436,8 +436,9 @@ public sealed class DepotOrdonnances(NpgsqlDataSource source)
     {
         if (ids.Count == 0) return 0;
         var ordonnances = new List<Guid>();
+        var demandes = new List<Guid>();
         var n = 0;
-        await using (var c = Cmd("DELETE FROM relais_sortant WHERE id = ANY(@ids) RETURNING type, ordonnance_id", tx))
+        await using (var c = Cmd("DELETE FROM relais_sortant WHERE id = ANY(@ids) RETURNING type, ordonnance_id, demande_id", tx))
         {
             c.Parameters.Add(A("ids", NpgsqlDbType.Bigint, ids.ToArray()));
             await using var r = await c.ExecuteReaderAsync(ct);
@@ -445,7 +446,15 @@ public sealed class DepotOrdonnances(NpgsqlDataSource source)
             {
                 n++;
                 if (r.GetString(0) == "ordonnance" && !r.IsDBNull(1)) ordonnances.Add(r.GetGuid(1));
+                if (r.GetString(0) == "demande_tracodex" && !r.IsDBNull(2)) demandes.Add(r.GetGuid(2));
             }
+        }
+        if (demandes.Count > 0)
+        {
+            // Première demande relevée par le central (version légère, 1f) : effacée ici, morceaux compris ; le lien reste « utilise » (usage unique)
+            await using var c = Cmd("DELETE FROM demande_depot WHERE id = ANY(@d)", tx);
+            c.Parameters.Add(A("d", NpgsqlDbType.Uuid, demandes.ToArray()));
+            await c.ExecuteNonQueryAsync(ct);
         }
         if (ordonnances.Count > 0)
         {

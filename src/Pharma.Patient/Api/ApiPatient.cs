@@ -96,6 +96,7 @@ public static class ApiPatient
             }));
 
         ApiOrdonnances.Mapper(g);
+        ApiDemandes.Mapper(g);
     }
 
     internal static async Task<IResult> AvecSession(HttpContext ctx, ServiceSessions sessions, OptionsPatient o, CancellationToken ct, Func<LigneSession, Task<IResult>> suite)

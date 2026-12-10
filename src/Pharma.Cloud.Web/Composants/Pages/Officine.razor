@@ -19,9 +19,17 @@
                 <h1>@Choisie.Titre</h1>
                 <p class="sous-titre">@Choisie.Explication</p>
             </div>
-            @if (Choisie.Cle is "resume" or "codes" && Fiche is not null && Valeur("resiliee_le") is null)
+            @if (Legere)
+            {
+                @* Script central 110 : une officine légère n'a ni code d'activation, ni certificat ; elle se gère dans « Version légère » *@
+                <div class="actions">
+                    <a class="btn btn-principal" href="@($"legeres?officine={Id}")">Ouvrir dans « Version légère »</a>
+                </div>
+            }
+            else if (Choisie.Cle is "resume" or "codes" && Fiche is not null && Valeur("resiliee_le") is null)
             {
                 <div class="actions">
+                    <a class="btn btn-contour" href="@($"officines/{Id}/agrement")">N° d'agrément</a>
                     <a class="btn btn-contour" href="@($"officines/{Id}/nouveau-code?serveur=principal")">Nouveau code (principal)</a>
                     <a class="btn btn-contour" href="@($"officines/{Id}/nouveau-code?serveur=second")">Nouveau code (second serveur)</a>
                 </div>
@@ -35,6 +43,11 @@
             }
         </div>
         <Message Erreur="@Erreur" Ok="@Ok" />
+        @if (Legere)
+        {
+            <p class="detail">Officine de la version légère : pas de logiciel complet, donc ni code d'activation, ni certificat, ni lot. Sa fiche, son état et ses
+                services se gèrent dans « Version légère ».</p>
+        }
         @if (Table is null)
         {
             <div class="erreur" role="alert">Officine introuvable ou accès refusé (noté au journal des accès).</div>
@@ -49,6 +62,10 @@
                         <dt>@Rubriques.Libelle(c)</dt>
                         <dd>@Afficher(c)</dd>
                     }
+                    <dt>Type</dt>
+                    <dd>@(Legere ? "Version légère" : "Logiciel complet")</dd>
+                    <dt>N° d'agrément</dt>
+                    <dd>@(Identite?.Agrement ?? "—")</dd>
                     <dt>Code de l'officine</dt>
                     <dd>@Id</dd>
                 </dl>
@@ -109,6 +126,9 @@
     private string Titre => Fiche is null ? "Officine" : Rubriques.Afficher("libelle", Resume!.Valeur(Fiche, "libelle"));
 
     private object? Valeur(string c) => Fiche is null ? null : Resume!.Valeur(Fiche, c);
+    /// <summary>Script central 111 : type et n° d'agrément de l'officine.</summary>
+    private (string Type, string? Agrement)? Identite { get; set; }
+    private bool Legere => Identite?.Type == "legere";
     private string Afficher(string c) => Rubriques.Afficher(c, Valeur(c));
 
     /// <summary>Lot S7.5 : résumé des lignes absentes (une ligne), lu seulement pour cette rubrique.</summary>
@@ -124,6 +144,7 @@
     {
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         var ct = Contexte.RequestAborted;
+        Identite = await Depot.OfficineIdentiteAsync(jeton, Id, ct);
         Resume = await Depot.RubriqueAsync(jeton, Id, Rubriques.Toutes[0], 1, Taille, ct);
         Table = Choisie.Cle == "resume" ? Resume : Resume is null ? null : await Depot.RubriqueAsync(jeton, Id, Choisie, PageCourante, Taille, ct);
         if (Table is not null && Choisie.Cle == LignesAbsentes.Rubrique)

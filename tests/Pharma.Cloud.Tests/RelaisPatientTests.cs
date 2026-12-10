@@ -54,6 +54,14 @@ internal sealed class FauxServicePatient : IClientRelaisPatient
 
     public Task SanteAsync(CancellationToken ct) => Task.CompletedTask;
 
+    public Dictionary<(Guid, int), byte[]> MorceauxDemande { get; } = [];
+
+    public Task<byte[]?> MorceauDemandeAsync(Guid demande, int n, CancellationToken ct)
+    {
+        Telechargements++;
+        return Task.FromResult(MorceauxDemande.TryGetValue((demande, n), out var m) ? m : null);
+    }
+
     public IEnumerable<T> Evenements<T>() where T : EvenementRelaisV1 => Lots.SelectMany(l => l.Evenements).OfType<T>();
     /// <summary>Événements métier, sans les limites d'envoi que le relais remet à chaque cycle (script 098).</summary>
     public List<EvenementRelaisV1> Metier => Lots.SelectMany(l => l.Evenements).Where(e => e is not EvenementLimitesV1 and not EvenementInterrupteurV1).ToList();
@@ -100,6 +108,19 @@ internal sealed class FauxDepotPatient : IDepotRelaisPatient
     public Task<(int ActivesMax, int JourMax)> LimitesAsync(CancellationToken ct) => Task.FromResult(Limites);
     public Task<IReadOnlyList<(string Action, int Nombre)>> MinuteursAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<(string, int)>>([("choix_sans_reponse", 1), ("erreurs", 0)]);
     public Task<IReadOnlyList<(string Element, long Nombre)>> PurgerAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<(string, long)>>([("dossiers", 0)]);
+
+    public string StatutDemande { get; set; } = "ok";
+    public (Guid Id, Guid Lien, string Formule, string Champs, string CleId, byte[] Enveloppe, string Empreinte)? DemandeRecue { get; private set; }
+    public List<Guid> LiensBloques { get; } = [];
+
+    public Task<string> DemandeRecevoirAsync(Guid id, Guid lien, string formule, string champsJson, string version, string cleId, byte[] enveloppe, string empreinte, CancellationToken ct)
+    {
+        DemandeRecue = (id, lien, formule, champsJson, cleId, enveloppe, empreinte);
+        Appels.Add("demande");
+        return Task.FromResult(StatutDemande);
+    }
+
+    public Task<string> DemandeLienBloqueAsync(Guid lien, CancellationToken ct) { LiensBloques.Add(lien); return Task.FromResult("ok"); }
 }
 
 /// <summary>Relais du central vers le service patient (lot C5) : relève, événements, annuaire, activation, sur un service patient et une base simulés.</summary>

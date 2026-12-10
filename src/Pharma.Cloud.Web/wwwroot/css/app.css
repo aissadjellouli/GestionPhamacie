@@ -1174,3 +1174,42 @@ textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; 
 
 /* Service matériel, lot 4 (script central 106) : contrôles avant la fin d'une intervention */
 .liste-controles { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+
+/* Version légère (scripts centraux 110 et 111) : titres de groupe et cases sur toute la largeur dans la grille du formulaire de création */
+.grille-formulaire > .groupe-titre { grid-column: 1 / -1; margin: 8px 0 -6px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--texte-2); }
+.grille-formulaire > .groupe-titre:first-of-type { margin-top: 0; }
+.grille-formulaire > .case-large { grid-column: 1 / -1; }
+.grille-formulaire > .champ-code { grid-column: span 2; }
+
+/* Version légère, sous-lot 1c : page d'une officine légère pour son titulaire (fiche et services côte à côte, l'un sous l'autre en étroit) */
+.legere-titulaire { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.legere-titulaire > .carte > h2 { margin: 0 0 12px; font-size: 16px; }
+.legere-titulaire .detail { margin: 12px 0 0; }
+.page-serree > .avertissement { margin-bottom: 14px; }
+@media (max-width: 900px) { .legere-titulaire { grid-template-columns: minmax(0, 1fr); } }
+
+/* Version légère, sous-lot 1d (mesures du 2026-12-10, 1 366 × 768) : création en trois colonnes, choix de la wilaya sur une ligne ;
+   interrupteurs généraux : tableau et formulaire côte à côte (sans défilement de page) */
+.legere-wilaya { align-items: flex-end; margin-bottom: 14px; }
+.legere-wilaya .detail { margin: 0 0 10px; }
+.legere-creation { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 22px; align-items: start; }
+.legere-colonne { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.legere-colonne > .groupe-titre { margin: 0; }
+.legere-colonne > .groupe-titre ~ .groupe-titre { margin-top: 6px; }
+.legere-colonne > .detail { margin: 0; }
+.legere-paire { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.legere-services { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.legere-services > .panneau { margin: 0; }
+@media (max-width: 1100px) { .legere-creation, .legere-services { grid-template-columns: minmax(0, 1fr); } }
+.legere-services .tableau-cadre { max-height: none; height: auto; }
+.legere-services-note { margin: 0; padding: 10px 14px; border-top: 1px solid var(--bordure); }
+.titre-page .legere-wilaya { margin: 0; flex-wrap: nowrap; }
+.titre-page .actions:has(.legere-wilaya) { align-items: flex-end; }
+.legere-creation textarea, .legere-services textarea { height: 84px; min-height: 84px; }
+.legere-services-fenetre { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.legere-services-fenetre textarea { height: 84px; min-height: 84px; }
+
+/* Version légère, script 114 : demandes reçues proposées en tête de « Créer une officine légère » ; champ corrigé par l'éditeur sur la fiche d'une demande */
+.demandes-attente { background: var(--avert-fond); border-color: var(--avert-bord); }
+.demandes-attente-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.detail.corrige { display: block; color: var(--attention); }

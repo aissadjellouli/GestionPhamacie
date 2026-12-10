@@ -24,10 +24,12 @@ async function decoder(fichier) {
 /**
  * @param {File} fichier
  * @param {number} dejaOctets  octets déjà pris par les autres pages
+ * @param {{typesSource?: string[], octetsMax?: number}} [limites]  photo de l'agrément (première demande) : JPEG et PNG seulement, 5 Mio
  * @returns {Promise<{type: number, octets: Uint8Array, largeur: number, hauteur: number, apercu: HTMLCanvasElement}>}
  */
-export async function reencoder(fichier, dejaOctets = 0) {
+export async function reencoder(fichier, dejaOctets = 0, { typesSource = null, octetsMax = OCTETS_MAX } = {}) {
   if (!(fichier instanceof Blob) || !/^image\//.test(fichier.type)) throw new ErreurPhoto('photo_type');
+  if (typesSource && !typesSource.includes(fichier.type)) throw new ErreurPhoto('photo_type');
   if (fichier.size > SOURCE_MAX) throw new ErreurPhoto('photo_trop_lourde');
   const image = await decoder(fichier);
   try {
@@ -44,9 +46,9 @@ export async function reencoder(fichier, dejaOctets = 0) {
       const blob = await versBlob(toile, qualite);
       if (!blob || blob.type !== 'image/jpeg') throw new ErreurPhoto('photo_illisible');
       octets = new Uint8Array(await blob.arrayBuffer());
-      if (dejaOctets + octets.length <= OCTETS_MAX) break;
+      if (dejaOctets + octets.length <= octetsMax) break;
     }
-    if (!octets || dejaOctets + octets.length > OCTETS_MAX) throw new ErreurPhoto('photo_trop_lourde');
+    if (!octets || dejaOctets + octets.length > octetsMax) throw new ErreurPhoto('photo_trop_lourde');
     const apercu = document.createElement('canvas');
     const e = Math.min(1, COTE_APERCU / Math.max(largeur, hauteur));
     apercu.width = Math.max(1, Math.round(largeur * e)); apercu.height = Math.max(1, Math.round(hauteur * e));

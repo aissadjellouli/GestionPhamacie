@@ -1,0 +1,595 @@
+@page "/legeres/demandes"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+@inject ReglagesEcrans Reglages
+
+@* Version légère, sous-lot 1f (script central 113), ÉDITEUR seulement : premières demandes d'adhésion. Deux vues : les demandes reçues (liste
+   filtrée et paginée, fenêtre : demande, photo de l'agrément, décision, effacement) et les liens envoyés (fenêtre : envoi d'un lien,
+   annulation). Chaque écriture et chaque ouverture de la photo : code « demande », motif, journal de sécurité. La photo n'est déchiffrée
+   qu'à la demande, en mémoire, et visible 2 minutes pour cette session seulement. *@
+<PageTitle>Demandes de première adhésion · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Demandes de première adhésion</h1>
+            <p class="sous-titre">Lien personnel envoyé au pharmacien (7 jours, une seule demande), demande reçue avec la photo chiffrée de son agrément.</p>
+        </div>
+        <div class="actions">
+            <nav class="choix-action-compte" aria-label="Vue">
+                <a class="btn @(VueLiens ? "btn-contour" : "btn-principal")" href="legeres/demandes" aria-current="@(VueLiens ? null : "page")">Demandes reçues</a>
+                <a class="btn @(VueLiens ? "btn-principal" : "btn-contour")" href="legeres/demandes?vue=liens" aria-current="@(VueLiens ? "page" : null)">Liens envoyés</a>
+            </nav>
+            <a class="btn btn-principal" href="legeres/demandes?vue=liens&nouveau=1">Envoyer un lien</a>
+            <a class="btn btn-contour" href="legeres">Version légère</a>
+        </div>
+    </div>
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
+    @if (!FenetreOuverte && AvisTexte is { } avisListe)
+    {
+        <p class="avertissement" role="status">@avisListe</p>
+    }
+    <div class="comptes-contact" data-hauteur-restante>
+        <div class="colonne-comptes">
+            @if (VueLiens)
+            {
+                <form method="get" action="legeres/demandes" class="filtres-liste" role="search">
+                    <input type="hidden" name="vue" value="liens" />
+                    <div class="champ">
+                        <label for="filtre-etat-lien">État du lien</label>
+                        <select id="filtre-etat-lien" name="etat">
+                            <option value="" selected="@(EtatLien is null)">Tous</option>
+                            @foreach (var (cle, libelle) in DemandeLibelles.EtatsLien)
+                            {
+                                <option value="@cle" selected="@(EtatLien == cle)">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-contour">Filtrer</button>
+                    @if (EtatLien is not null)
+                    {
+                        <a class="btn btn-contour" href="legeres/demandes?vue=liens">Effacer</a>
+                    }
+                </form>
+                @if (Table.Lignes.Count == 0)
+                {
+                    <p class="vide">@(EtatLien is null ? "Aucun lien envoyé : « Envoyer un lien »." : "Aucun lien dans cet état.")</p>
+                }
+                else
+                {
+                    <div class="tableau-cadre">
+                        <table class="tableau tableau-serre tableau-central">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Adresse (indice)</th>
+                                    <th scope="col">État</th>
+                                    <th scope="col">Créé le</th>
+                                    <th scope="col">Échéance</th>
+                                    <th scope="col">Remis au service patient</th>
+                                    <th scope="col">Courriel du lien</th>
+                                    <th scope="col">Courriel du code</th>
+                                    <th scope="col">Demande</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var l in Table.Lignes)
+                                {
+                                    <tr>
+                                        <td><a class="lien" href="@($"legeres/demandes?vue=liens&lien={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "indice")</a></td>
+                                        <td>@LegereLibelles.Libelle(DemandeLibelles.EtatsLien, Table.Valeur(l, "etat"))</td>
+                                        <td>@Rubriques.Afficher("cree_le", Table.Valeur(l, "cree_le"))</td>
+                                        <td>@Rubriques.Afficher("expire_le", Table.Valeur(l, "expire_le"))</td>
+                                        <td>@(Table.Valeur(l, "transmis") is true ? "oui" : "pas encore")</td>
+                                        <td>@DemandeLibelles.Envoi(Table.Valeur(l, "envoi_lien"))</td>
+                                        <td>@DemandeLibelles.Envoi(Table.Valeur(l, "envoi_code"))</td>
+                                        <td>
+                                            @if (Table.Valeur(l, "demande") is Guid d)
+                                            {
+                                                <a class="lien" href="@($"legeres/demandes?demande={d}")">voir</a>
+                                            }
+                                            else
+                                            {
+                                                <span>—</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("legeres/demandes?" + Filtres)" />
+                <p class="pied-page">L'adresse complète n'est jamais affichée ; le lien et le code ne sont gardés nulle part en clair.</p>
+            }
+            else
+            {
+                <form method="get" action="legeres/demandes" class="filtres-liste" role="search">
+                    <div class="champ">
+                        <label for="filtre-texte">Officine ou n° d'agrément</label>
+                        <input id="filtre-texte" name="texte" maxlength="60" value="@Texte" />
+                    </div>
+                    <div class="champ">
+                        <label for="filtre-etat">État</label>
+                        <select id="filtre-etat" name="etat">
+                            <option value="" selected="@(Etat is null)">Tous</option>
+                            @foreach (var (cle, libelle) in DemandeLibelles.Etats)
+                            {
+                                <option value="@cle" selected="@(Etat == cle)">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="filtre-formule">Formule</label>
+                        <select id="filtre-formule" name="formule">
+                            <option value="" selected="@(Formule is null)">Toutes</option>
+                            @foreach (var (cle, libelle) in DemandeLibelles.Formules)
+                            {
+                                <option value="@cle" selected="@(Formule == cle)">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="filtre-wilaya">Wilaya</label>
+                        <select id="filtre-wilaya" name="wilaya">
+                            <option value="" selected="@(Wilaya is null)">Toutes</option>
+                            @foreach (var (wc, wn) in Wilayas.OrderBy(w => w.Key, StringComparer.Ordinal))
+                            {
+                                <option value="@wc" selected="@(Wilaya == wc)">@wc · @wn</option>
+                            }
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-contour">Filtrer</button>
+                    @if (Filtres.Length > 0)
+                    {
+                        <a class="btn btn-contour" href="legeres/demandes">Effacer</a>
+                    }
+                </form>
+                @if (Table.Lignes.Count == 0)
+                {
+                    <p class="vide">@(Filtres.Length > 0 ? "Aucune demande ne correspond à ces filtres." : "Aucune demande reçue : envoyez d'abord un lien au pharmacien.")</p>
+                }
+                else
+                {
+                    <div class="tableau-cadre">
+                        <table class="tableau tableau-serre tableau-central">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Officine</th>
+                                    <th scope="col">Formule</th>
+                                    <th scope="col">N° d'agrément</th>
+                                    <th scope="col">Wilaya</th>
+                                    <th scope="col">Commune</th>
+                                    <th scope="col">État</th>
+                                    <th scope="col">Reçue le</th>
+                                    <th scope="col">Photo</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var l in Table.Lignes)
+                                {
+                                    <tr>
+                                        <td><a class="lien" href="@($"legeres/demandes?demande={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "officine")</a></td>
+                                        <td>@LegereLibelles.Libelle(DemandeLibelles.Formules, Table.Valeur(l, "formule"))</td>
+                                        <td>@Table.Valeur(l, "agrement")</td>
+                                        <td>@Table.Valeur(l, "wilaya_code") · @Table.Valeur(l, "wilaya")</td>
+                                        <td>@(Table.Valeur(l, "commune") ?? "—")</td>
+                                        <td>@LegereLibelles.Libelle(DemandeLibelles.Etats, Table.Valeur(l, "etat"))</td>
+                                        <td>@Rubriques.Afficher("recue_le", Table.Valeur(l, "recue_le"))</td>
+                                        <td>@(Table.Valeur(l, "piece") is true ? "oui" : "effacée")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("legeres/demandes" + (Filtres.Length > 0 ? "?" + Filtres : ""))" />
+                <p class="pied-page">Aucune demande n'est effacée d'elle-même : la photo et la demande s'effacent depuis la fenêtre, au choix de l'éditeur.</p>
+            }
+        </div>
+        @if (Nouveau)
+        {
+            <FenetreFiche Titre="t-nouveau" Fermer="/legeres/demandes?vue=liens" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
+                <h2 id="t-nouveau">Envoyer un lien de première demande</h2>
+                @if (Reglages.AdresseDemande is null)
+                {
+                    <p class="avertissement" role="status">Adresse de la page publique absente (réglage Ecrans:AdresseDemande, en https) : aucun lien ne peut être envoyé.</p>
+                }
+                <p class="detail">Deux courriels partent au pharmacien : le lien (7 jours, une seule demande), puis le code de confirmation et l'empreinte de la
+                    clé de l'éditeur. Vérifiez l'adresse auprès de l'officine (numéro officiel) avant l'envoi.</p>
+                <form method="post" action="actions/legeres/demandes/lien" class="formulaire-contact formulaire-materiel">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    <div class="champ champ-large">
+                        <label for="email" class="requis">E-mail du pharmacien</label>
+                        <input id="email" name="email" type="email" required maxlength="254" autocomplete="off" value="@Saisie.Texte(FLien, "email")" />
+                    </div>
+                    <div class="champ champ-large">
+                        <label for="motif-lien" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                        <ZoneTexte Id="motif-lien" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FLien, "motif")" />
+                    </div>
+                    <ChampCode Action="demande" Id="code-lien" Formulaire="@FLien" Retour="/legeres/demandes?vue=liens&nouveau=1" Saisie="@Saisie" />
+                    <div class="actions">
+                        <button type="submit" class="btn btn-principal">Envoyer le lien</button>
+                    </div>
+                </form>
+            </FenetreFiche>
+        }
+        else if (Lien is { } lienId)
+        {
+            <FenetreFiche Titre="t-lien" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
+                @{ var ligne = Table.Lignes.FirstOrDefault(l => Table.Valeur(l, "id") is Guid g && g == lienId); }
+                <h2 id="t-lien">Lien @(ligne is null ? "" : Table.Valeur(ligne, "indice"))</h2>
+                @if (ligne is null)
+                {
+                    <p class="detail">Lien introuvable sur cette page de la liste.</p>
+                }
+                else if (Table.Valeur(ligne, "etat") is "actif" or "bloque")
+                {
+                    <p class="detail">L'annulation l'emporte : le lien ne sert plus, et une demande déposée mais pas encore relevée par le central est effacée au
+                        service patient.</p>
+                    <form method="post" action="actions/legeres/demandes/lien/annuler" class="formulaire-contact formulaire-materiel">
+                        <AntiforgeryToken />
+                        <SoumissionParDefaut />
+                        <input type="hidden" name="lien" value="@lienId" />
+                        <div class="champ champ-large">
+                            <label for="motif-annuler" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                            <ZoneTexte Id="motif-annuler" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FAnnuler, "motif")" />
+                        </div>
+                        <ChampCode Action="demande" Id="code-annuler" Formulaire="@FAnnuler" Retour="@AdresseLien" Saisie="@Saisie" />
+                        <div class="actions">
+                            <button type="submit" class="btn btn-danger">Annuler le lien</button>
+                        </div>
+                    </form>
+                }
+                else
+                {
+                    <p class="detail">Lien @LegereLibelles.Libelle(DemandeLibelles.EtatsLien, Table.Valeur(ligne, "etat")).ToLowerInvariant() : rien à faire.</p>
+                }
+            </FenetreFiche>
+        }
+        else if (Demande is not null)
+        {
+            <FenetreFiche Titre="t-demande" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
+                @if (Fiche is null)
+                {
+                    <h2 id="t-demande">Demande</h2>
+                    <p class="detail">Demande introuvable (effacée ?).</p>
+                }
+                else
+                {
+                    <h2 id="t-demande">@Val("officine") · @LegereLibelles.Libelle(DemandeLibelles.Etats, Val("etat"))</h2>
+                    @if (AvisTexte is { } avisTexte)
+                    {
+                        <p class="avertissement" role="status">@avisTexte</p>
+                    }
+                    <nav class="choix-action-compte" aria-label="Rubrique de la demande">
+                        @foreach (var (cle, libelle) in RubriquesVisibles)
+                        {
+                            <a class="btn @(Rubrique == cle ? "btn-principal" : "btn-contour")" href="@AdresseRubrique(cle)" aria-current="@(Rubrique == cle ? "page" : null)">@libelle</a>
+                        }
+                    </nav>
+                    @if (Rubrique == "fiche")
+                    {
+                        <dl class="fiche-infos">
+                            <dt>Formule demandée</dt><dd>@LegereLibelles.Libelle(DemandeLibelles.Formules, Val("formule"))@Corrige("formule")</dd>
+                            <dt>Officine</dt><dd>@Val("officine")@Corrige("officine")</dd>
+                            <dt>Adresse</dt><dd>@Val("adresse")@Corrige("adresse")</dd>
+                            <dt>Commune</dt><dd>@(Val("commune") ?? "non reconnue") (wilaya @Val("wilaya_code") · @Val("wilaya"))@Corrige("wilaya")@Corrige("commune")</dd>
+                            <dt>Téléphone</dt><dd>@Val("telephone")@Corrige("telephone")</dd>
+                            <dt>N° d'agrément</dt><dd>@Val("agrement")@Corrige("agrement")</dd>
+                            <dt>Titulaire</dt><dd>@Val("titulaire_nom")@(Val("titulaire_telephone") is { } tt ? $" · {tt}" : "")@Corrige("titulaire_nom")@Corrige("titulaire_telephone")</dd>
+                            <dt>E-mail</dt><dd>@Val("email")</dd>
+                            <dt>Reçue le</dt><dd>@Rubriques.Afficher("recue_le", Ligne("recue_le")) (consentement @Val("version_consentement"))</dd>
+                            <dt>Photo de l'agrément</dt><dd>@(Ligne("piece") is true ? $"chiffrée, {Rubriques.Afficher("octets", Ligne("piece_octets"))} octets" : "effacée")</dd>
+                            @if (Origine.Lignes.Count > 0)
+                            {
+                                <dt>Correction</dt><dd>par l'éditeur (@(Origine.Valeur(Origine.Lignes[0], "modifie_par") ?? "—"), le @Rubriques.Afficher("modifie_le", Origine.Valeur(Origine.Lignes[0], "modifie_le"))) ; la saisie d'origine du pharmacien est gardée</dd>
+                            }
+                            @if (Val("etat") != "recue")
+                            {
+                                <dt>Décision</dt><dd>le @Rubriques.Afficher("decide_le", Ligne("decide_le")) · @(Val("decision_motif") ?? "—")</dd>
+                            }
+                        </dl>
+                        @if (Val("etat") == "recue" && Val("formule") == "legere")
+                        {
+                            <div class="actions">
+                                <a class="btn btn-principal" href="@($"legeres/nouvelle?wilaya={Val("wilaya_code")}&demande={Demande}")">Créer l'officine légère depuis la demande</a>
+                            </div>
+                            <p class="detail">Vérifiez d'abord l'agrément (photo, rappel au numéro officiel) : la création reprend la demande, sauf l'identifiant du compte.</p>
+                        }
+                        else if (Ligne("officine_id") is Guid off)
+                        {
+                            <p class="detail"><a class="lien" href="@($"legeres?officine={off}")">Voir l'officine légère créée</a></p>
+                        }
+                    }
+                    else if (Rubrique == "modifier")
+                    {
+                        <p class="detail">Corrigez ce que le pharmacien a mal saisi (après l'avoir rappelé). L'adresse e-mail ne se corrige pas : c'est celle que le lien a
+                            prouvée. La saisie d'origine reste gardée et la fiche montre ce qui a été corrigé. « Créer l'officine légère » reprend les valeurs corrigées.</p>
+                        <form method="get" action="legeres/demandes" class="filtres-liste">
+                            <input type="hidden" name="demande" value="@Demande" />
+                            <input type="hidden" name="rubrique" value="modifier" />
+                            <input type="hidden" name="page" value="@PageCourante" />
+                            @foreach (var (cle, valeur) in FiltresCaches)
+                            {
+                                <input type="hidden" name="@cle" value="@valeur" />
+                            }
+                            <div class="champ">
+                                <label for="wilaya-modif">Wilaya</label>
+                                <select id="wilaya-modif" name="wilaya_modif">
+                                    @foreach (var (wc, wn) in Wilayas.OrderBy(w => w.Key, StringComparer.Ordinal))
+                                    {
+                                        <option value="@wc" selected="@(WilayaModif == wc)">@wc · @wn</option>
+                                    }
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-contour">Changer de wilaya</button>
+                        </form>
+                        <form method="post" action="actions/legeres/demandes/modifier" class="formulaire-contact formulaire-materiel">
+                            <AntiforgeryToken />
+                            <SoumissionParDefaut />
+                            <input type="hidden" name="demande" value="@Demande" />
+                            <input type="hidden" name="wilaya" value="@WilayaModif" />
+                            <div class="champ">
+                                <label for="formule-modif" class="requis">Formule demandée</label>
+                                <select id="formule-modif" name="formule" required>
+                                    @foreach (var (fc, fl) in DemandeLibelles.Formules)
+                                    {
+                                        <option value="@fc" selected="@(ChampModif("formule") == fc)">@fl</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="champ champ-large">
+                                <label for="nom-modif" class="requis">Nom de l'officine</label>
+                                <input id="nom-modif" name="nom" required minlength="2" maxlength="120" autocomplete="off" value="@ChampModif("nom")" />
+                            </div>
+                            <div class="champ champ-large">
+                                <label for="adresse-modif" class="requis">Adresse</label>
+                                <input id="adresse-modif" name="adresse" required minlength="5" maxlength="300" autocomplete="off" value="@ChampModif("adresse")" />
+                            </div>
+                            <div class="champ">
+                                <label for="commune-modif" class="requis">Commune (wilaya @WilayaModif · @(Wilayas.TryGetValue(WilayaModif ?? "", out var wnm) ? wnm : "—"))</label>
+                                <select id="commune-modif" name="commune" required>
+                                    <option value="">Choisir…</option>
+                                    @foreach (var (cid, cnom) in Communes)
+                                    {
+                                        <option value="@cid" selected="@CommuneModif(cid)">@cnom</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="champ">
+                                <label for="telephone-modif" class="requis">Téléphone de l'officine</label>
+                                <input id="telephone-modif" name="telephone" required maxlength="20" inputmode="tel" autocomplete="off" value="@ChampModif("telephone")" />
+                            </div>
+                            <div class="champ">
+                                <label for="titulaire-modif" class="requis">Nom et prénom du titulaire</label>
+                                <input id="titulaire-modif" name="titulaire" required minlength="2" maxlength="120" autocomplete="off" value="@ChampModif("titulaire")" />
+                            </div>
+                            <div class="champ">
+                                <label for="telephone-titulaire-modif">Téléphone du titulaire (facultatif)</label>
+                                <input id="telephone-titulaire-modif" name="telephone_titulaire" maxlength="20" inputmode="tel" autocomplete="off" value="@ChampModif("telephone_titulaire")" />
+                            </div>
+                            <div class="champ">
+                                <label for="agrement-modif" class="requis">N° d'agrément</label>
+                                <input id="agrement-modif" name="agrement" required minlength="3" maxlength="40" autocomplete="off" value="@ChampModif("agrement")" />
+                            </div>
+                            <div class="champ">
+                                <label for="email-modif">E-mail (non modifiable : celui que le lien a prouvé)</label>
+                                <input id="email-modif" type="email" value="@Val("email")" disabled />
+                            </div>
+                            <div class="champ champ-large">
+                                <label for="motif-modif" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                                <ZoneTexte Id="motif-modif" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FModifier, "motif")" />
+                            </div>
+                            <ChampCode Action="demande" Id="code-modif" Formulaire="@FModifier" Retour="@AdresseRubrique("modifier", true)" Saisie="@Saisie" />
+                            <div class="actions">
+                                <button type="submit" class="btn btn-principal">Enregistrer les corrections</button>
+                            </div>
+                        </form>
+                    }
+                    else if (Rubrique == "piece")
+                    {
+                        @if (ImageAdresse is { } src)
+                        {
+                            <p class="detail">Déchiffrée en mémoire et nettoyée (métadonnées retirées) : visible 2 minutes, pour vous seul. Rien n'est enregistré.</p>
+                            <img class="piece-agrement" src="@src" alt="Photo de l'agrément de @Val("officine")" />
+                        }
+                        else if (Ligne("piece") is true)
+                        {
+                            <p class="detail">La photo est chiffrée pour la clé de l'éditeur ; son ouverture est notée au journal de sécurité.</p>
+                            <form method="post" action="actions/legeres/demandes/piece" class="formulaire-contact formulaire-materiel">
+                                <AntiforgeryToken />
+                                <SoumissionParDefaut />
+                                <input type="hidden" name="demande" value="@Demande" />
+                                <ChampCode Action="demande" Id="code-piece" Formulaire="@FPiece" Retour="@AdresseRubrique("piece", true)" Saisie="@Saisie" />
+                                <div class="actions">
+                                    <button type="submit" class="btn btn-principal">Ouvrir la photo</button>
+                                </div>
+                            </form>
+                        }
+                        else
+                        {
+                            <p class="detail">Photo effacée.</p>
+                        }
+                    }
+                    else if (Rubrique == "decider")
+                    {
+                        <p class="detail">« Refusée » : un courriel le dit au pharmacien, sans le motif. « Suite commerciale » : demande de la version complète, suivie
+                            hors de cet écran. La version légère se crée par « Créer l'officine légère depuis la demande ».</p>
+                        <form method="post" action="actions/legeres/demandes/decider" class="formulaire-contact formulaire-materiel">
+                            <AntiforgeryToken />
+                            <SoumissionParDefaut />
+                            <input type="hidden" name="demande" value="@Demande" />
+                            <div class="champ">
+                                <label for="decision" class="requis">Décision</label>
+                                <select id="decision" name="decision" required>
+                                    @if (Val("formule") == "complete")
+                                    {
+                                        <option value="suite_commerciale" selected="@Saisie.Choisi(FDecider, "decision", "suite_commerciale")">Suite commerciale</option>
+                                    }
+                                    <option value="refusee" selected="@Saisie.Choisi(FDecider, "decision", "refusee")">Refusée</option>
+                                </select>
+                            </div>
+                            <div class="champ champ-large">
+                                <label for="motif-decider" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                                <ZoneTexte Id="motif-decider" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FDecider, "motif")" />
+                            </div>
+                            <ChampCode Action="demande" Id="code-decider" Formulaire="@FDecider" Retour="@AdresseRubrique("decider", true)" Saisie="@Saisie" />
+                            <div class="actions">
+                                <button type="submit" class="btn btn-principal">Enregistrer la décision</button>
+                            </div>
+                        </form>
+                    }
+                    else if (Rubrique == "effacer")
+                    {
+                        <p class="detail">Effacement définitif. Le lien reste noté « utilisé » : il ne resservira pas.</p>
+                        <form method="post" action="actions/legeres/demandes/effacer" class="formulaire-contact formulaire-materiel">
+                            <AntiforgeryToken />
+                            <SoumissionParDefaut />
+                            <input type="hidden" name="demande" value="@Demande" />
+                            <div class="champ">
+                                <label for="quoi" class="requis">Effacer</label>
+                                <select id="quoi" name="quoi" required>
+                                    @if (Ligne("piece") is true)
+                                    {
+                                        <option value="piece" selected="@Saisie.Choisi(FEffacer, "quoi", "piece")">La photo seule</option>
+                                    }
+                                    <option value="demande" selected="@Saisie.Choisi(FEffacer, "quoi", "demande")">La demande entière (photo comprise)</option>
+                                </select>
+                            </div>
+                            <div class="champ champ-large">
+                                <label for="motif-effacer" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                                <ZoneTexte Id="motif-effacer" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FEffacer, "motif")" />
+                            </div>
+                            <ChampCode Action="demande" Id="code-effacer" Formulaire="@FEffacer" Retour="@AdresseRubrique("effacer", true)" Saisie="@Saisie" />
+                            <div class="actions">
+                                <button type="submit" class="btn btn-danger">Effacer</button>
+                            </div>
+                        </form>
+                    }
+                }
+            </FenetreFiche>
+        }
+    </div>
+</div>
+
+@code {
+    private const int Taille = 20;
+    private const string FLien = "demande-lien";
+    private const string FAnnuler = "demande-annuler";
+    private const string FPiece = "demande-piece";
+    private const string FDecider = "demande-decider";
+    private const string FEffacer = "demande-effacer";
+    private const string FModifier = "demande-modifier";
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "vue")] private string? VueDemandee { get; set; }
+    [SupplyParameterFromQuery(Name = "nouveau")] private int? NouveauDemande { get; set; }
+    [SupplyParameterFromQuery(Name = "lien")] private Guid? Lien { get; set; }
+    [SupplyParameterFromQuery(Name = "demande")] private Guid? Demande { get; set; }
+    [SupplyParameterFromQuery(Name = "rubrique")] private string? RubriqueDemandee { get; set; }
+    [SupplyParameterFromQuery(Name = "ref")] private string? Reference { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "texte")] private string? FiltreTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? FiltreEtat { get; set; }
+    [SupplyParameterFromQuery(Name = "formule")] private string? FiltreFormule { get; set; }
+    [SupplyParameterFromQuery(Name = "wilaya")] private string? FiltreWilaya { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "avis")] private string? Avis { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+    [SupplyParameterFromQuery(Name = "wilaya_modif")] private string? FiltreWilayaModif { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran FicheLue { get; set; } = TableEcran.Vide;
+    private IReadOnlyDictionary<string, string> Wilayas { get; set; } = new Dictionary<string, string>();
+    /// <summary>Script 114 : valeurs envoyées par le pharmacien pour les champs corrigés depuis (vide si jamais corrigée).</summary>
+    private TableEcran Origine { get; set; } = TableEcran.Vide;
+    private IReadOnlyList<(int Id, string Nom)> Communes { get; set; } = [];
+
+    private bool VueLiens => VueDemandee == "liens" || Lien is not null || NouveauDemande == 1;
+    private bool Nouveau => NouveauDemande == 1;
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string? Texte => FiltreListe.Recherche(FiltreTexte);
+    private string? Etat => VueLiens ? null : LegereLibelles.Parmi(DemandeLibelles.Etats, FiltreEtat);
+    private string? EtatLien => VueLiens ? LegereLibelles.Parmi(DemandeLibelles.EtatsLien, FiltreEtat) : null;
+    private string? Formule => LegereLibelles.Parmi(DemandeLibelles.Formules, FiltreFormule);
+    private string? Wilaya => LegereLibelles.Wilaya(FiltreWilaya);
+
+    private (string Cle, string Valeur)[] FiltresCaches => (VueLiens
+            ? new (string, string?)[] { ("vue", "liens"), ("etat", EtatLien) }
+            : new (string, string?)[] { ("texte", Texte), ("etat", Etat), ("formule", Formule), ("wilaya", Wilaya) })
+        .Where(x => x.Item2 is not null).Select(x => (x.Item1, x.Item2!)).ToArray();
+    private string Filtres => string.Join("&", FiltresCaches.Select(x => $"{x.Cle}={Uri.EscapeDataString(x.Valeur)}"));
+    private string Suite => Filtres.Length > 0 ? "&" + Filtres : "";
+
+    private object?[]? Fiche => FicheLue.Lignes.Count > 0 ? FicheLue.Lignes[0] : null;
+    private object? Ligne(string colonne) => Fiche is { } l ? FicheLue.Valeur(l, colonne) : null;
+    private string? Val(string colonne) => Ligne(colonne) is { } v ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
+
+    /// <summary>Rubriques proposées : correction et décision seulement pour une demande reçue non traitée.</summary>
+    private IEnumerable<(string Cle, string Libelle)> RubriquesVisibles =>
+        DemandeLibelles.Rubriques.Where(r => r.Cle is not ("decider" or "modifier") || Val("etat") == "recue");
+
+    /// <summary>Mention « corrigé par l'éditeur » d'un champ, avec la valeur envoyée par le pharmacien ; rien si le champ n'a pas été corrigé.</summary>
+    private RenderFragment? Corrige(string champ) =>
+        Origine.Lignes.FirstOrDefault(l => Origine.Valeur(l, "champ") as string == champ) is { } l
+            ? @<small class="detail corrige"> corrigé par l'éditeur · envoyé : @(champ == "formule" ? LegereLibelles.Libelle(DemandeLibelles.Formules, Origine.Valeur(l, "envoye") as string) : Origine.Valeur(l, "envoye"))</small>
+            : null;
+
+    /// <summary>Wilaya du formulaire de correction : celle choisie (« Changer de wilaya » ou saisie refusée), sinon celle de la demande.</summary>
+    private string? WilayaModif => LegereLibelles.Wilaya(FiltreWilayaModif) is { } w && Wilayas.ContainsKey(w) ? w : Val("wilaya_code");
+
+    /// <summary>Champ du formulaire ↔ colonne de la fiche.</summary>
+    private static readonly Dictionary<string, string> ColonnesModif = new()
+    {
+        ["formule"] = "formule", ["nom"] = "officine", ["adresse"] = "adresse", ["telephone"] = "telephone", ["titulaire"] = "titulaire_nom",
+        ["telephone_titulaire"] = "titulaire_telephone", ["agrement"] = "agrement",
+    };
+
+    /// <summary>Champ de correction : la saisie refusée revenue du serveur, sinon la valeur actuelle de la demande.</summary>
+    private string? ChampModif(string nom) => Saisie.Formulaire == FModifier ? Saisie.Texte(FModifier, nom) : Val(ColonnesModif[nom]);
+    private bool CommuneModif(int id) => Saisie.Formulaire == FModifier
+        ? Saisie.Choisi(FModifier, "commune", id.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        : WilayaModif == Val("wilaya_code") && Ligne("commune_id") is int c && c == id;
+    private string Rubrique => RubriquesVisibles.Any(r => r.Cle == RubriqueDemandee) ? RubriqueDemandee! : "fiche";
+
+    /// <summary>Adresse de l'image ouverte : référence de l'adresse (32 caractères hexadécimaux), lue par la route de l'image pour cette session seulement.</summary>
+    private string? ImageAdresse => Reference is { Length: 32 } r && r.All(char.IsAsciiHexDigitLower)
+        ? $"{DemandeLibelles.RoutePiece.TrimStart('/')}?demande={Demande}&ref={r}" : null;
+
+    private string? AvisTexte => Ok is null ? null : Avis switch
+    {
+        "echec" => "C'est fait, mais un courriel n'est pas parti (envoi en échec) : pour un lien, annulez-le et recommencez ; sinon prévenez le pharmacien autrement.",
+        "sans_reglage" => "C'est fait, mais aucun courriel n'est parti : le réglage « Envoi des codes » (compte d'envoi) est absent ou incomplet.",
+        _ => null,
+    };
+
+    private string AdresseRubrique(string rubrique, bool avecSlash = false) =>
+        $"{(avecSlash ? "/" : "")}legeres/demandes?demande={Demande}&rubrique={rubrique}&page={PageCourante}{Suite}"
+        + (rubrique == "modifier" && LegereLibelles.Wilaya(FiltreWilayaModif) is { } w ? $"&wilaya_modif={w}" : "");
+    private string AdresseLien => $"/legeres/demandes?lien={Lien}&page={PageCourante}{Suite}";
+
+    private bool FenetreOuverte => Nouveau || Lien is not null || Demande is not null;
+    private string AdresseListe => $"/legeres/demandes?page={PageCourante}{Suite}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        if (VueLiens)
+        {
+            Table = await Depot.DemandeLiensAsync(jeton, EtatLien, PageCourante, Taille, ct);
+            return;
+        }
+        Wilayas = await Depot.WilayasAsync(jeton, ct);
+        Table = await Depot.DemandeListeAsync(jeton, Texte, Etat, Formule, Wilaya, PageCourante, Taille, ct);
+        if (Demande is not { } id) return;
+        FicheLue = await Depot.DemandeFicheAsync(jeton, id, ct);
+        if (Fiche is null) return;
+        Origine = await Depot.DemandeOrigineAsync(jeton, id, ct);
+        if (Rubrique == "modifier") Communes = await Depot.CommunesAsync(jeton, WilayaModif, ct);
+    }
+}

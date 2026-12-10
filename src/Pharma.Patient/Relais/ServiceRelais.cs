@@ -36,6 +36,7 @@ public sealed partial class ServiceRelais
     private readonly DepotOrdonnances dep;
     private readonly ServiceComptes comptes;
     private readonly ServiceSanctions sanctions;
+    private readonly Pharma.Patient.Demandes.ServiceDemandes demandes;
     private readonly OptionsPatient options;
     private readonly IReadOnlyList<ClePubliqueRelais> cles;
     private readonly HashSet<string> empreintesClients;
@@ -55,13 +56,14 @@ public sealed partial class ServiceRelais
     [GeneratedRegex("^[a-z_]{1,40}$")]
     private static partial Regex MotifTechnique();
 
-    public ServiceRelais(DepotPatient depot, DepotOrdonnances dep, ServiceComptes comptes, ServiceSanctions sanctions, OptionsPatient options,
+    public ServiceRelais(DepotPatient depot, DepotOrdonnances dep, ServiceComptes comptes, ServiceSanctions sanctions, Pharma.Patient.Demandes.ServiceDemandes demandes, OptionsPatient options,
         IReadOnlyList<ClePubliqueRelais> cles, TimeProvider horloge, ILogger<ServiceRelais> journal)
     {
         this.depot = depot;
         this.dep = dep;
         this.comptes = comptes;
         this.sanctions = sanctions;
+        this.demandes = demandes;
         this.options = options;
         this.cles = cles;
         this.horloge = horloge;
@@ -97,6 +99,14 @@ public sealed partial class ServiceRelais
     {
         if (Authentifier(d with { Corps = [] }, 0, out _) is { } refus) return refus;
         var octets = await dep.MorceauAsync(ordonnanceId, ordre, n, ct);
+        return octets is null ? ReponseRelais.Refus(404, "introuvable") : new ReponseRelais(200, "ok", octets, "application/octet-stream");
+    }
+
+    /// <summary>Un morceau de la pièce chiffrée d'une première demande (GET, lecture signée avec le numéro 0). 404 « introuvable » s'il n'existe plus.</summary>
+    public async Task<ReponseRelais> MorceauDemandeAsync(DemandeRelais d, Guid demandeId, int n, CancellationToken ct)
+    {
+        if (Authentifier(d with { Corps = [] }, 0, out _) is { } refus) return refus;
+        var octets = await demandes.MorceauPourRelaisAsync(demandeId, n, ct);
         return octets is null ? ReponseRelais.Refus(404, "introuvable") : new ReponseRelais(200, "ok", octets, "application/octet-stream");
     }
 
@@ -245,6 +255,17 @@ public sealed partial class ServiceRelais
                         "deja_repondu" => Refuse(e, "deja_repondu"),
                         _ => Refuse(e, "recours_inconnu"),
                     };
+                }
+            case EvenementLienDemandeV1 ld:
+                {
+                    // Lien de première demande (version légère, 1f) : empreintes du jeton et du code seulement ; le statut seul est mémorisé
+                    var r = await demandes.RecevoirLienAsync(ld, maintenant, ct);
+                    return r == "ok" ? Ok(e) : Refuse(e, r);
+                }
+            case EvenementLienAnnuleV1 la:
+                {
+                    var r = await demandes.AnnulerLienAsync(la, maintenant, ct);
+                    return r == "ok" ? Ok(e) : Refuse(e, r);
                 }
             default: return Refuse(e, "type_inconnu");
         }

@@ -48,6 +48,12 @@ public static class SignatureRelais
     public static string RouteEnveloppe(Guid ordonnanceId, int ordre, int n) =>
         string.Create(CultureInfo.InvariantCulture, $"{PrefixeEnveloppes}/{ordonnanceId:D}/{ordre}/{n}");
 
+    /// <summary>Préfixe des routes de téléchargement de la pièce chiffrée d'une première demande (version légère, 1f) : /relais/v1/demandes/{demande}/{n}.</summary>
+    public const string PrefixeDemandes = "/relais/v1/demandes";
+
+    public static string RouteMorceauDemande(Guid demandeId, int n) =>
+        string.Create(CultureInfo.InvariantCulture, $"{PrefixeDemandes}/{demandeId:D}/{n}");
+
     /// <summary>Empreinte SHA-256 en hexadécimal minuscule (valeur de l'en-tête Idempotency-Key).</summary>
     public static string Empreinte(ReadOnlySpan<byte> corps) => Convert.ToHexStringLower(SHA256.HashData(corps));
 

@@ -187,7 +187,8 @@ public sealed class FixtureBase : IDisposable
     {
         if (BaseJetable.Indisponibilite() is not null && Environment.GetEnvironmentVariable(BaseJetable.VariableExiger) != "1") return;
         Base = BaseJetable.Creer(Path.Combine(Chemins.DossierPatient(), "001_schema_patient.sql"), Path.Combine(Chemins.DossierPatient(), "003_ordonnances_relais.sql"), Path.Combine(Chemins.DossierPatient(), "004_reservations_non_retirees.sql"),
-            Path.Combine(Chemins.DossierPatient(), "005_limites_envoi.sql"), Path.Combine(Chemins.DossierPatient(), "006_interrupteur_envois.sql"));
+            Path.Combine(Chemins.DossierPatient(), "005_limites_envoi.sql"), Path.Combine(Chemins.DossierPatient(), "006_interrupteur_envois.sql"),
+            Path.Combine(Chemins.DossierPatient(), "007_demandes_tracodex.sql"));
         source = NpgsqlDataSource.Create(Base.ConnexionApplicative);
     }
 
@@ -220,6 +221,7 @@ public sealed class Contexte
     public ServiceSanctions Sanctions { get; }
     public ServiceEntretien Entretien { get; }
     public DepotOrdonnances DepotOrd { get; }
+    public Pharma.Patient.Demandes.ServiceDemandes Demandes { get; }
     public ServiceOrdonnances Ordonnances { get; }
     public ServiceRecours Recours { get; }
     public ServiceRelais Relais { get; }
@@ -236,10 +238,11 @@ public sealed class Contexte
         Sanctions = new ServiceSanctions(Depot, options, Horloge, NullLogger<ServiceSanctions>.Instance);
         Entretien = new ServiceEntretien(Depot, options, Horloge, NullLogger<ServiceEntretien>.Instance);
         DepotOrd = new DepotOrdonnances(fixture.Source);
+        Demandes = new Pharma.Patient.Demandes.ServiceDemandes(Depot, new Pharma.Patient.Demandes.DepotDemandes(fixture.Source), options, Horloge, NullLogger<Pharma.Patient.Demandes.ServiceDemandes>.Instance);
         Ordonnances = new ServiceOrdonnances(Depot, DepotOrd, Consentements, options, Horloge, NullLogger<ServiceOrdonnances>.Instance);
         Recours = new ServiceRecours(Depot, DepotOrd, Horloge, NullLogger<ServiceRecours>.Instance);
         options.Relais.EmpreintesClients.Add(Central.Empreinte);
-        Relais = new ServiceRelais(Depot, DepotOrd, Comptes, Sanctions, options, [Central.ClePublique], Horloge, NullLogger<ServiceRelais>.Instance);
+        Relais = new ServiceRelais(Depot, DepotOrd, Comptes, Sanctions, Demandes, options, [Central.ClePublique], Horloge, NullLogger<ServiceRelais>.Instance);
     }
 
     /// <summary>Numéro de mobile fictif unique (07 + 8 chiffres), pour ne jamais heurter un autre test.</summary>

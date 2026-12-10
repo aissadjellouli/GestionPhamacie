@@ -46,8 +46,20 @@ public class EnveloppeVecteursPwaTests
           try { await m.ouvrirEnveloppe(hex(c.enveloppe_hex), privee, publique); } catch { refuse = true; }
           if (!refuse) echecs.push('enveloppe altérée acceptée : ' + c.nom);
         }
+        // Sous-lot 1f : photo de l'agrément, domaine « tracodex-agrement-v1 » ; jamais ouverte comme une ordonnance (ni l'inverse)
+        const c0 = v.cas_valides[0];
+        const pages0 = c0.pages.map((p) => ({ type: p.type, octets: hex(p.octets_hex) }));
+        const agrement = await m.chiffrerEnveloppe(pages0, officine,
+          { ephemereD: hex(c0.ephemere_privee_d_hex), ephemerePublique: hex(c0.ephemere_publique_hex), sel: hex(c0.sel_hex), iv: hex(c0.iv_hex) }, m.INFO_AGREMENT);
+        if (versHex(agrement) === c0.enveloppe_hex) echecs.push('agrément : même enveloppe qu\'une ordonnance');
+        let ouverteCommeOrdonnance = true;
+        try { await m.ouvrirEnveloppe(agrement, privee, publique); } catch { ouverteCommeOrdonnance = false; }
+        if (ouverteCommeOrdonnance) echecs.push('agrément ouvert comme une ordonnance');
+        const relue = await m.ouvrirEnveloppe(agrement, privee, publique, m.INFO_AGREMENT);
+        if (versHex(relue[0].octets) !== c0.pages[0].octets_hex) echecs.push('agrément : réouverture différente');
         if (echecs.length > 0) { console.log(echecs.join('\n')); process.exit(1); }
         console.log(`OK ${v.cas_valides.length} valides, ${v.cas_invalides.length} invalides`);
+        console.log('AGREMENT ' + versHex(agrement));
         """;
 
     [Fact]
@@ -85,8 +97,40 @@ public class EnveloppeVecteursPwaTests
                 await p.WaitForExitAsync(delai.Token);
                 Assert.True(p.ExitCode == 0, sortie + erreur);
                 Assert.StartsWith("OK ", sortie);
+                // L'enveloppe d'agrément de la page se déchiffre par .NET avec la seule chaîne « tracodex-agrement-v1 » (procédé des écrans du central)
+                var agrement = Convert.FromHexString(sortie.Split('\n').Single(l => l.StartsWith("AGREMENT ", StringComparison.Ordinal))[9..].Trim());
+                using var doc = JsonDocument.Parse(File.ReadAllText(FichierVecteurs()));
+                var officine = doc.RootElement.GetProperty("officine");
+                var c0 = doc.RootElement.GetProperty("cas_valides")[0];
+                var attendu = Convert.FromHexString(c0.GetProperty("pages")[0].GetProperty("octets_hex").GetString()!);
+                var cle = Convert.FromHexString(officine.GetProperty("privee_d_hex").GetString()!);
+                var pub = Convert.FromHexString(officine.GetProperty("publique_hex").GetString()!);
+                Assert.Equal(attendu, Premiere_page(agrement, cle, pub, "tracodex-agrement-v1"));
+                Assert.Throws<System.Security.Cryptography.AuthenticationTagMismatchException>(() => Premiere_page(agrement, cle, pub, "qarib-ordonnance-v1"));
             }
         }
         finally { try { Directory.Delete(dossier, true); } catch (IOException) { /* nettoyage au mieux */ } }
+    }
+
+    /// <summary>Déchiffrement .NET indépendant de l'enveloppe v1 (ECDH P-256, HKDF-SHA-256 avec « info » || cle_id, AES-256-GCM) : octets de la 1re page.</summary>
+    private static byte[] Premiere_page(byte[] e, byte[] d, byte[] publique, string info)
+    {
+        using var cle = System.Security.Cryptography.ECDiffieHellman.Create(new System.Security.Cryptography.ECParameters
+        {
+            Curve = System.Security.Cryptography.ECCurve.NamedCurves.nistP256, D = d,
+            Q = new System.Security.Cryptography.ECPoint { X = publique[1..33], Y = publique[33..65] },
+        });
+        using var eph = System.Security.Cryptography.ECDiffieHellman.Create(new System.Security.Cryptography.ECParameters
+        {
+            Curve = System.Security.Cryptography.ECCurve.NamedCurves.nistP256,
+            Q = new System.Security.Cryptography.ECPoint { X = e[10..42], Y = e[42..74] },
+        });
+        var secret = cle.DeriveRawSecretAgreement(eph.PublicKey);
+        var aes = System.Security.Cryptography.HKDF.DeriveKey(System.Security.Cryptography.HashAlgorithmName.SHA256, secret, 32, e[74..90],
+            [.. System.Text.Encoding.ASCII.GetBytes(info), .. e[1..9]]);
+        var clair = new byte[e.Length - 90 - 12 - 16];
+        using (var gcm = new System.Security.Cryptography.AesGcm(aes, 16)) gcm.Decrypt(e[90..102], e[102..^16], e[^16..], clair, e[..90]);
+        var longueur = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(clair.AsSpan(2, 4));
+        return clair[6..(6 + longueur)];
     }
 }

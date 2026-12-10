@@ -160,10 +160,12 @@ public static class ServeurPatient
         builder.Services.AddSingleton<DepotOrdonnances>();
         builder.Services.AddSingleton<ServiceOrdonnances>();
         builder.Services.AddSingleton<ServiceRecours>();
+        builder.Services.AddSingleton<Pharma.Patient.Demandes.DepotDemandes>();
+        builder.Services.AddSingleton<Pharma.Patient.Demandes.ServiceDemandes>();
         builder.Services.AddSingleton<IReadOnlyList<ClePubliqueRelais>>(clesRelais);
         builder.Services.AddSingleton<ServiceRelais>();
         builder.Services.AddSingleton(new LimiteRelais(options.Relais.AppelsParMinute));
-        builder.Services.AddSingleton(new LimitesPatient(options.Limites, options.Ordonnances.MorceauxParMinute));
+        builder.Services.AddSingleton(new LimitesPatient(options.Limites, options.Ordonnances.MorceauxParMinute, options.Demandes));
         if (!construction.SansEntretien) builder.Services.AddHostedService<EntretienPatient>();
         builder.Services.AddRouting();
         builder.Services.Configure<ForwardedHeadersOptions>(o =>
@@ -239,6 +241,12 @@ public static class ServeurPatient
                 await Problemes.EcrireAsync(ctx, 503, "service_ferme", options.Public.UrlPublique);
                 return;
             }
+            // Premières demandes de la version légère : verrou PROPRE, fermé par défaut (décision du titulaire, 2026-12-10)
+            if (!options.Demandes.Ouvertes && ApiDemandes.EstRouteDemande(ctx.Request.Path.Value))
+            {
+                await Problemes.EcrireAsync(ctx, 503, "service_ferme", options.Public.UrlPublique);
+                return;
+            }
             var limites = ctx.RequestServices.GetRequiredService<LimitesPatient>();
             if (limites.Acquerir(ctx.Request.Method, ctx.Request.Path.Value ?? "", ctx.Connection.RemoteIpAddress) is { } attente)
             {
@@ -255,7 +263,7 @@ public static class ServeurPatient
             // Corps accepté en JSON seulement (sinon le routage répondrait 404 : la route exige application/json)
             var corpsPresent = HttpMethods.IsPost(ctx.Request.Method) && (ctx.Request.ContentLength > 0 || ctx.Request.Headers.ContainsKey("Transfer-Encoding"));
             // Seule la route des morceaux reçoit des octets (enveloppe chiffrée) ; toutes les autres : JSON
-            var typeAttendu = ApiOrdonnances.EstRouteMorceau(ctx.Request.Path.Value) ? ctx.Request.ContentType?.StartsWith("application/octet-stream", StringComparison.OrdinalIgnoreCase) == true : ctx.Request.HasJsonContentType();
+            var typeAttendu = ApiOrdonnances.EstRouteMorceau(ctx.Request.Path.Value) || ApiDemandes.EstRouteMorceau(ctx.Request.Path.Value) ? ctx.Request.ContentType?.StartsWith("application/octet-stream", StringComparison.OrdinalIgnoreCase) == true : ctx.Request.HasJsonContentType();
             if (corpsPresent && !typeAttendu)
             {
                 await Problemes.EcrireAsync(ctx, 415, "media", options.Public.UrlPublique);

@@ -1,0 +1,211 @@
+@page "/legeres/nouvelle"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Version légère (scripts centraux 110 et 111), ÉDITEUR seulement : création d'une officine légère ET du compte de son titulaire, après
+   vérification (n° d'agrément, rappel de l'officine au numéro officiel). La wilaya se choisit d'abord (liste des communes de cette wilaya) ;
+   puis vérification, fiche de l'officine (saisie par l'éditeur SEUL), compte du titulaire (droit « consulter » seulement), motif et code
+   « legere ». Le mot de passe provisoire est affiché une seule fois sur la page des mots de passe provisoires ; jamais envoyé par e-mail.
+   Sous-lot 1f : « ?demande=<n°> » reprend une première demande reçue (lue ici, côté serveur), sauf l'identifiant du compte et la case du rappel ;
+   la création close alors la demande (même transaction). *@
+<PageTitle>Créer une officine légère · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Créer une officine légère</h1>
+            <p class="sous-titre">Fiche tenue par l'éditeur, compte du titulaire en lecture seule, services fermés tant que vous ne les ouvrez pas.</p>
+        </div>
+        <div class="actions">
+            <form method="get" action="legeres/nouvelle" class="filtres-liste legere-wilaya" aria-label="Wilaya de l'officine">
+                @if (DemandeLue)
+                {
+                    <input type="hidden" name="demande" value="@DemandeId" />
+                }
+                <div class="champ">
+                    <label for="choix-wilaya" class="requis">1. Wilaya de l'officine</label>
+                    <select id="choix-wilaya" name="wilaya" required>
+                        <option value="" selected="@(Wilaya is null)">Choisir…</option>
+                        @foreach (var (wc, wn) in Wilayas.OrderBy(w => w.Key, StringComparer.Ordinal))
+                        {
+                            <option value="@wc" selected="@(Wilaya == wc)">@wc · @wn</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-contour">@(Wilaya is null ? "Choisir" : "Changer de wilaya")</button>
+            </form>
+            <a class="btn btn-contour" href="@(DemandeLue ? $"legeres/demandes?demande={DemandeId}" : "legeres")">Annuler</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))" />
+    @if (DemandeLue)
+    {
+        <p class="detail" role="status">Reprise de la demande de « @Demande("officine") » : vérifiez chaque champ, la photo de l'agrément et rappelez l'officine au numéro officiel.</p>
+    }
+    else if (DemandeId is not null)
+    {
+        <p class="avertissement" role="status">Demande introuvable ou déjà traitée : formulaire vide.</p>
+    }
+    @if (!DemandeLue && Attente.Lignes.Count > 0)
+    {
+        @* Script 114 : une création à la main ne doit pas oublier une demande en attente (elle resterait « reçue », sans lien avec l'officine) *@
+        <section class="panneau demandes-attente" aria-labelledby="t-attente">
+            <h2 id="t-attente">Demandes d'adhésion reçues (version légère) : @Attente.Valeur(Attente.Lignes[0], "total")</h2>
+            <p class="detail">Si l'officine a envoyé une demande, partez de sa demande : le formulaire est pré-rempli et la demande est close à la création.</p>
+            <ul class="demandes-attente-liste">
+                @foreach (var l in Attente.Lignes)
+                {
+                    <li>
+                        <a class="lien" href="@($"legeres/nouvelle?wilaya={Attente.Valeur(l, "wilaya_code")}&demande={Attente.Valeur(l, "id")}")">Partir de la demande de « @Attente.Valeur(l, "officine") »</a>
+                        · wilaya @Attente.Valeur(l, "wilaya_code") · @Attente.Valeur(l, "wilaya") · @(Attente.Valeur(l, "commune") ?? "commune non reconnue")
+                        · reçue le @Rubriques.Afficher("recue_le", Attente.Valeur(l, "recue_le"))
+                    </li>
+                }
+            </ul>
+            <p class="detail"><a class="lien" href="legeres/demandes?etat=recue&formule=legere">Voir toutes les demandes reçues</a></p>
+        </section>
+    }
+    @if (Wilaya is { } wilaya)
+    {
+        <section class="panneau" aria-labelledby="t-creer">
+            @{ var nomWilaya = Wilayas.TryGetValue(wilaya, out var nw) ? nw : "inconnue"; }
+            <h2 id="t-creer">2. Vérification, officine et titulaire · wilaya @wilaya · @nomWilaya</h2>
+            <form method="post" action="actions/legeres/creer" class="legere-creation">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <input type="hidden" name="wilaya" value="@wilaya" />
+                @if (DemandeLue)
+                {
+                    <input type="hidden" name="demande" value="@DemandeId" />
+                }
+                <div class="legere-colonne">
+                    <h3 class="groupe-titre">Vérification</h3>
+                    <div class="champ">
+                        <label for="agrement" class="requis">N° d'agrément</label>
+                        <input id="agrement" name="agrement" required minlength="3" maxlength="40" autocomplete="off" value="@Champ("agrement")" />
+                    </div>
+                    <label class="case case-large">
+                        <input type="checkbox" name="rappel" value="oui" required checked="@Saisie.Choisi(F, "rappel", "oui")" />
+                        <span>J'ai rappelé l'officine au numéro officiel (annuaire, ordre des pharmaciens) et vérifié son agrément</span>
+                    </label>
+                    <h3 class="groupe-titre">Officine</h3>
+                    <div class="champ">
+                        <label for="nom" class="requis">Nom de l'officine</label>
+                        <input id="nom" name="nom" required maxlength="200" autocomplete="off" value="@Champ("nom")" />
+                    </div>
+                </div>
+                <div class="legere-colonne">
+                    <h3 class="groupe-titre">Adresse et téléphone</h3>
+                    <div class="champ">
+                        <label for="adresse" class="requis">Adresse</label>
+                        <input id="adresse" name="adresse" required minlength="5" maxlength="300" autocomplete="off" value="@Champ("adresse")" />
+                    </div>
+                    <div class="champ">
+                        <label for="commune" class="requis">Commune (wilaya @wilaya · @nomWilaya)</label>
+                        <select id="commune" name="commune" required>
+                            <option value="">Choisir…</option>
+                            @foreach (var (id, nom) in Communes)
+                            {
+                                <option value="@id" selected="@CommuneChoisie(id)">@nom</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="telephone" class="requis">Téléphone de l'officine</label>
+                        <input id="telephone" name="telephone" required maxlength="20" inputmode="tel" autocomplete="off" value="@Champ("telephone")" />
+                    </div>
+                </div>
+                <div class="legere-colonne">
+                    <h3 class="groupe-titre">Compte du titulaire (lecture seule)</h3>
+                    <div class="champ">
+                        <label for="identifiant" class="requis">Identifiant</label>
+                        <input id="identifiant" name="identifiant" required minlength="3" maxlength="60" autocomplete="off" value="@Champ("identifiant")" />
+                    </div>
+                    <div class="champ">
+                        <label for="nom-titulaire" class="requis">Nom du titulaire</label>
+                        <input id="nom-titulaire" name="nom_titulaire" required maxlength="120" autocomplete="off" value="@Champ("nom_titulaire")" />
+                    </div>
+                    <div class="champ">
+                        <label for="email-titulaire" class="requis">E-mail du titulaire</label>
+                        <input id="email-titulaire" name="email_titulaire" type="email" required maxlength="254" autocomplete="off" value="@Champ("email_titulaire")" />
+                    </div>
+                    <div class="champ">
+                        <label for="telephone-titulaire">Téléphone du titulaire</label>
+                        <input id="telephone-titulaire" name="telephone_titulaire" maxlength="20" inputmode="tel" autocomplete="off" value="@Champ("telephone_titulaire")" />
+                    </div>
+                    <label class="case case-large">
+                        <input type="checkbox" name="@ActionsImportComptes.CaseIdentifiant" value="1" checked />
+                        <span>Envoyer l'identifiant par e-mail (jamais le mot de passe)</span>
+                    </label>
+                </div>
+                <div class="legere-colonne">
+                    <h3 class="groupe-titre">Confirmation</h3>
+                    <div class="champ">
+                        <label for="motif" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                        <ZoneTexte Id="motif" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Champ("motif")" />
+                    </div>
+                    <ChampCode Action="legere" Id="code" Formulaire="@F" Retour="@($"/legeres/nouvelle?wilaya={wilaya}{(DemandeLue ? $"&demande={DemandeId}" : "")}")" Saisie="@Saisie" />
+                    <div class="actions-formulaire">
+                        <button type="submit" class="btn btn-principal">Créer l'officine légère et le compte</button>
+                    </div>
+                    <p class="detail">Droit « consulter » seulement ; ni code d'activation, ni certificat, ni rattachement.</p>
+                </div>
+            </form>
+        </section>
+    }</div>
+
+@code {
+    private const string F = "legere-creer";
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "wilaya")] private string? FiltreWilaya { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+    [SupplyParameterFromQuery(Name = "demande")] private Guid? DemandeId { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private IReadOnlyDictionary<string, string> Wilayas { get; set; } = new Dictionary<string, string>();
+    private IReadOnlyList<(int Id, string Nom)> Communes { get; set; } = [];
+    private TableEcran FicheDemande { get; set; } = TableEcran.Vide;
+    /// <summary>Script 114 : demandes « légères » reçues non traitées, proposées en tête quand le formulaire est vide (10 au plus).</summary>
+    private TableEcran Attente { get; set; } = TableEcran.Vide;
+    /// <summary>Demande reprise : reçue, non traitée, formule « legere ».</summary>
+    private bool DemandeLue { get; set; }
+    /// <summary>Wilaya de l'adresse, seulement si elle est dans le référentiel ; sinon celle de la demande reprise.</summary>
+    private string? Wilaya => LegereLibelles.Wilaya(FiltreWilaya) is { } w && Wilayas.ContainsKey(w) ? w
+        : DemandeLue && Demande("wilaya_code") is { } dw && Wilayas.ContainsKey(dw) ? dw : null;
+
+    private string? Demande(string colonne) => DemandeLue && FicheDemande.Valeur(FicheDemande.Lignes[0], colonne) is { } v
+        ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
+
+    /// <summary>Champ du formulaire ↔ colonne de la demande (jamais l'identifiant du compte ni la case du rappel).</summary>
+    private static readonly Dictionary<string, string> ColonnesDemande = new()
+    {
+        ["agrement"] = "agrement", ["nom"] = "officine", ["adresse"] = "adresse", ["telephone"] = "telephone", ["nom_titulaire"] = "titulaire_nom",
+        ["telephone_titulaire"] = "titulaire_telephone", ["email_titulaire"] = "email",
+    };
+
+    /// <summary>Saisie refusée revenue du serveur, sinon la valeur de la demande reprise.</summary>
+    private string? Champ(string nom) => Saisie.Formulaire == F || !DemandeLue ? Saisie.Texte(F, nom)
+        : ColonnesDemande.TryGetValue(nom, out var c) ? Demande(c) : null;
+
+    private bool CommuneChoisie(int id) => Saisie.Formulaire == F || !DemandeLue
+        ? Saisie.Choisi(F, "commune", id.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        : Demande("wilaya_code") == Wilaya && Demande("commune_id") == id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Wilayas = await Depot.WilayasAsync(jeton, Contexte.RequestAborted);
+        if (DemandeId is { } d)
+        {
+            FicheDemande = await Depot.DemandeFicheAsync(jeton, d, Contexte.RequestAborted);
+            DemandeLue = FicheDemande.Lignes.Count > 0 && FicheDemande.Valeur(FicheDemande.Lignes[0], "etat") is "recue"
+                && FicheDemande.Valeur(FicheDemande.Lignes[0], "formule") is "legere";
+        }
+        if (!DemandeLue) Attente = await Depot.DemandeListeAsync(jeton, null, "recue", "legere", null, 1, 10, Contexte.RequestAborted);
+        Communes = await Depot.CommunesAsync(jeton, Wilaya, Contexte.RequestAborted);
+    }
+}

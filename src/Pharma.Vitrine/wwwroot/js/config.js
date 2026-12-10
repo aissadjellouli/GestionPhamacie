@@ -9,3 +9,7 @@ export const PATIENT = Object.freeze({ actif: false, simule: true });
 // Le service refuse (422 version_obsolete) toute version différente de la sienne (réglage Patient:Textes:Version*, défaut « 2026-12-04-1 ») :
 // les deux côtés doivent être changés ensemble.
 export const VERSIONS = Object.freeze({ compte: '2026-12-04-1', ordonnance: '2026-12-04-1', avertissement_psychotrope: '2026-12-04-1' });
+
+// Version légère, première demande d'adhésion (demande.html) : version du texte accepté par le pharmacien. Elle doit être celle du service
+// patient (réglage Patient:Demandes:VersionTexte, défaut « 2026-12-10-1 ») : la page refuse d'envoyer si le service en annonce une autre.
+export const VERSION_DEMANDE = '2026-12-10-1';

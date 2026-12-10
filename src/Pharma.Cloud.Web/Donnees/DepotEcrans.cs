@@ -1656,6 +1656,223 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
             [Texte(empreinteJeton), Bigint(intervention), Texte(Borne(rapport.Constat, 1000)), Texte(Borne(rapport.Travail, 1000)), Texte(Borne(rapport.Piece, 240)),
              EntierNul(rapport.DureeMinutes), Essais(rapport.Essais), Booleen(rapport.Fini), Booleen(rapport.Installes), Booleen(rapport.Retires)], ct);
 
+    // ------------------------------------------------------------------ version légère (scripts centraux 110 et 111), éditeur
+    /// <summary>Officine légère ET compte de son titulaire (droit « consulter » seulement), créés après vérification : statut, n° d'officine et de compte.</summary>
+    public async Task<(string Statut, Guid? Officine, Guid? Compte)> LegereCreerAsync(string empreinteJeton, string? empreinteCode, NouvelleLegere n, string empreinteMotDePasse,
+        CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, officine, compte FROM cloud_ecran_legere_creer($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] {Texte(empreinteJeton), Texte(empreinteCode), Texte(Borne(n.Motif, 400)), Texte(Borne(n.Agrement, 60)), Booleen(n.RappelFait),
+            Texte(Borne(n.Nom, 220)), Texte(Borne(n.Adresse, 320)), Texte(Borne(n.Telephone, 40)), Texte(Borne(n.Wilaya, 4)), EntierNul(n.Commune),
+            Texte(Borne(n.Identifiant, 80)), Texte(Borne(n.NomTitulaire, 140)), Texte(Borne(n.TelephoneTitulaire, 40)), Texte(Borne(n.EmailTitulaire, 300)),
+            Texte(empreinteMotDePasse)});
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.IsDBNull(2) ? null : r.GetGuid(2));
+    }
+
+    /// <summary>Officines légères (filtres : nom ou agrément, état, wilaya), paginées.</summary>
+    public Task<TableEcran> LegereListeAsync(string empreinteJeton, string? texte, string? etat, string? wilaya, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_legere_liste($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Texte(texte), Texte(etat), Texte(wilaya), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Fiche d'une officine légère (contact du titulaire masqué, script 111) : une ligne, aucune si l'officine n'est pas légère.</summary>
+    public Task<TableEcran> LegereFicheAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_legere_fiche($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    public Task<string> LegereModifierAsync(string empreinteJeton, string? empreinteCode, Guid officine, string? motif, string? nom, string? adresse, string? telephone,
+        string? wilaya, int? commune, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_legere_modifier($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Uuid(officine), Texte(Borne(motif, 400)), Texte(Borne(nom, 220)), Texte(Borne(adresse, 320)),
+             Texte(Borne(telephone, 40)), Texte(Borne(wilaya, 4)), EntierNul(commune)], ct);
+
+    public Task<string> LegereEtatAsync(string empreinteJeton, string? empreinteCode, Guid officine, string? etat, string? motif, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_legere_etat($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Uuid(officine), Texte(Borne(etat, 20)), Texte(Borne(motif, 400))], ct);
+
+    /// <summary>N° d'agrément d'une officine, légère ou équipée.</summary>
+    public Task<string> OfficineAgrementAsync(string empreinteJeton, string? empreinteCode, Guid officine, string? agrement, string? motif, CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_officine_agrement($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Uuid(officine), Texte(Borne(agrement, 60)), Texte(Borne(motif, 400))], ct);
+
+    /// <summary>Interrupteurs : généraux (officine null) ou ceux d'une officine légère, avec l'état général à côté.</summary>
+    public Task<TableEcran> LegereServicesAsync(string empreinteJeton, Guid? officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_legere_services($1, $2)", [Texte(empreinteJeton), UuidNul(officine)], ct);
+
+    /// <summary>Régler un interrupteur (général si officine est null).</summary>
+    public Task<string> LegereServiceReglerAsync(string empreinteJeton, string? empreinteCode, Guid? officine, string? service, bool? ouvert, string? motif,
+        CancellationToken ct) =>
+        StatutAsync("SELECT statut FROM cloud_ecran_legere_service_regler($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Texte(empreinteCode), UuidNul(officine), Texte(Borne(service, 40)),
+             new NpgsqlParameter { Value = (object?)ouvert ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Boolean }, Texte(Borne(motif, 400))], ct);
+
+    /// <summary>Type (equipee, legere) de chaque officine demandée : toutes pour l'éditeur, les siennes pour un titulaire.</summary>
+    public async Task<IReadOnlyDictionary<Guid, string>> OfficinesTypesAsync(string empreinteJeton, IReadOnlyCollection<Guid> officines, CancellationToken ct)
+    {
+        if (officines.Count == 0) return new Dictionary<Guid, string>();
+        await using var cmd = db.CreateCommand("SELECT id, type FROM cloud_ecran_officines_types($1, $2)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        cmd.Parameters.Add(new NpgsqlParameter { Value = officines.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var types = new Dictionary<Guid, string>();
+        while (await r.ReadAsync(ct)) types[r.GetGuid(0)] = r.GetString(1);
+        return types;
+    }
+
+    /// <summary>Type et n° d'agrément d'une officine (éditeur, script 111) ; null si l'officine est inconnue.</summary>
+    public async Task<(string Type, string? Agrement)?> OfficineIdentiteAsync(string empreinteJeton, Guid officine, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT type, agrement FROM cloud_ecran_officine_identite($1, $2)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] {Texte(empreinteJeton), Uuid(officine)});
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? (r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1)) : null;
+    }
+
+    /// <summary>Communes d'une wilaya (script 111), triées par nom : id et nom ; aucune si la wilaya est inconnue.</summary>
+    public async Task<IReadOnlyList<(int Id, string Nom)>> CommunesAsync(string empreinteJeton, string? wilaya, CancellationToken ct)
+    {
+        if (wilaya is null) return [];
+        await using var cmd = db.CreateCommand("SELECT commune_id, commune_nom FROM cloud_ecran_communes($1, $2)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] {Texte(empreinteJeton), Texte(wilaya)});
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var communes = new List<(int, string)>();
+        while (await r.ReadAsync(ct)) communes.Add((r.GetInt32(0), r.GetString(1)));
+        return communes;
+    }
+
+    // ---- Version légère, sous-lot 1c (scripts centraux 110 et 112) : écrans du titulaire et courriels de changement ----
+
+    /// <summary>État (active, suspendue, resiliee) de chacune des officines légères du titulaire (rattachement non retiré).</summary>
+    public async Task<IReadOnlyDictionary<Guid, string>> TitulaireLegereEtatsAsync(string empreinteJeton, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT id, etat FROM cloud_ecran_titulaire_legere_etats($1)");
+        cmd.Parameters.Add(Texte(empreinteJeton));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var etats = new Dictionary<Guid, string>();
+        while (await r.ReadAsync(ct)) etats[r.GetGuid(0)] = r.GetString(1);
+        return etats;
+    }
+
+    /// <summary>Fiche de SON officine légère (droit « consulter », lecture notée au journal des accès) ; aucune ligne sans accès.</summary>
+    public Task<TableEcran> TitulaireLegereAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    /// <summary>Services de son officine légère et leur état pour le titulaire (ouvert, suspendu, a_venir).</summary>
+    public Task<TableEcran> TitulaireLegereServicesAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_services($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    /// <summary>Destinataires d'un courriel de changement (éditeur) : titulaire de l'officine, ou de toutes les officines légères non
+    /// résiliées (officine null). L'adresse ne sert qu'à l'envoi : jamais affichée, jamais notée.</summary>
+    public async Task<IReadOnlyList<(Guid Officine, string Nom, string Email)>> LegereDestinatairesAsync(string empreinteJeton, Guid? officine, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT officine, nom, email FROM cloud_ecran_legere_destinataires($1, $2)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] { Texte(empreinteJeton), UuidNul(officine) });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var liste = new List<(Guid, string, string)>();
+        while (await r.ReadAsync(ct)) liste.Add((r.GetGuid(0), r.GetString(1), r.GetString(2)));
+        return liste;
+    }
+
+    /// <summary>Sort du courriel de changement au journal des accès (sujet : fiche, etat, service, general ; résultat : ok, echec, sans_reglage).</summary>
+    public async Task LegereNoterAvisAsync(string empreinteJeton, Guid? officine, string sujet, string resultat, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT cloud_ecran_legere_noter_avis($1, $2, $3, $4)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] { Texte(empreinteJeton), UuidNul(officine), Texte(sujet), Texte(resultat) });
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    // ------------------------------------------------------------------ version légère, sous-lot 1f (script central 113) : premières demandes
+    /// <summary>Lien de première demande (n° tiré par l'écran, empreintes du jeton et du code seulement) : statut, échéance, identifiant de la clé.</summary>
+    public async Task<(string Statut, DateTimeOffset? Expire, string? CleId)> DemandeLienCreerAsync(string empreinteJeton, string? empreinteCode, string? motif,
+        string? email, Guid lien, string jetonSha256, string codeEmpreinte, string indice, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, expire_le, cle_id FROM cloud_ecran_legere_demande_lien_creer($1, $2, $3, $4, $5, $6, $7, $8)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] { Texte(empreinteJeton), Texte(empreinteCode), Texte(Borne(motif, 400)), Texte(Borne(email, 300)), Uuid(lien),
+            Texte(jetonSha256), Texte(codeEmpreinte), Texte(Borne(indice, 100)) });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetFieldValue<DateTimeOffset>(1), r.IsDBNull(2) ? null : r.GetString(2));
+    }
+
+    public Task<string> DemandeLienAnnulerAsync(string empreinteJeton, string? empreinteCode, Guid lien, string? motif, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_legere_demande_lien_annuler($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(empreinteCode), Uuid(lien), Texte(Borne(motif, 400))], ct);
+
+    /// <summary>Sort d'un des deux courriels du lien (quoi : lien, code ; résultat : ok, echec, sans_reglage).</summary>
+    public async Task DemandeLienNoterEnvoiAsync(string empreinteJeton, Guid lien, string quoi, string resultat, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT cloud_ecran_legere_demande_lien_noter_envoi($1, $2, $3, $4)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] { Texte(empreinteJeton), Uuid(lien), Texte(quoi), Texte(resultat) });
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public Task<TableEcran> DemandeLiensAsync(string empreinteJeton, string? etat, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_legere_demande_liens($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(etat), Entier(page), Entier(taille)], ct);
+
+    public Task<TableEcran> DemandeListeAsync(string empreinteJeton, string? texte, string? etat, string? formule, string? wilaya, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_legere_demande_liste($1, $2, $3, $4, $5, $6, $7)",
+            [Texte(empreinteJeton), Texte(texte), Texte(etat), Texte(formule), Texte(wilaya), Entier(page), Entier(taille)], ct);
+
+    public Task<TableEcran> DemandeFicheAsync(string empreinteJeton, Guid demande, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_legere_demande_fiche($1, $2)", [Texte(empreinteJeton), Uuid(demande)], ct);
+
+    /// <summary>Script 114 : valeurs envoyées par le pharmacien pour les champs corrigés depuis par l'éditeur (vide si jamais corrigée).</summary>
+    public Task<TableEcran> DemandeOrigineAsync(string empreinteJeton, Guid demande, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_legere_demande_origine($1, $2)", [Texte(empreinteJeton), Uuid(demande)], ct);
+
+    /// <summary>Script 114 : correction d'une demande reçue par l'éditeur (code « demande », motif ; jamais l'e-mail).</summary>
+    public Task<string> DemandeModifierAsync(string empreinteJeton, string? empreinteCode, Guid demande, string? motif, DemandeCorrigee c, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_legere_demande_modifier($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Uuid(demande), Texte(Borne(motif, 400)), Texte(Borne(c.Formule, 20)), Texte(Borne(c.Nom, 140)),
+             Texte(Borne(c.Adresse, 320)), Texte(Borne(c.Wilaya, 4)), EntierNul(c.Commune), Texte(Borne(c.Telephone, 40)), Texte(Borne(c.NomTitulaire, 140)),
+             Texte(Borne(c.TelephoneTitulaire, 40)), Texte(Borne(c.Agrement, 60))], ct);
+
+    /// <summary>Enveloppe chiffrée de la photo de l'agrément (code exigé, lecture journalisée) : statut, identifiant de clé, octets.</summary>
+    public async Task<(string Statut, string? CleId, byte[]? Enveloppe)> DemandePieceLireAsync(string empreinteJeton, string? empreinteCode, Guid demande, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, cle_id, enveloppe FROM cloud_ecran_legere_demande_piece_lire($1, $2, $3)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] { Texte(empreinteJeton), Texte(empreinteCode), Uuid(demande) });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetFieldValue<byte[]>(2));
+    }
+
+    /// <summary>Sort de l'ouverture de la pièce (affichee, illisible, type_refuse, cle_absente) ; jamais le contenu.</summary>
+    public async Task DemandePieceNoterAsync(string empreinteJeton, Guid demande, string resultat, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT cloud_ecran_legere_demande_piece_noter($1, $2, $3)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] { Texte(empreinteJeton), Uuid(demande), Texte(resultat) });
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public Task<string> DemandeDeciderAsync(string empreinteJeton, string? empreinteCode, Guid demande, string? decision, string? motif, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_legere_demande_decider($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Uuid(demande), Texte(Borne(decision, 30)), Texte(Borne(motif, 400))], ct);
+
+    public async Task DemandeNoterAvisAsync(string empreinteJeton, Guid demande, string resultat, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT cloud_ecran_legere_demande_noter_avis($1, $2, $3)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] { Texte(empreinteJeton), Uuid(demande), Texte(resultat) });
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public Task<string> DemandeEffacerAsync(string empreinteJeton, string? empreinteCode, Guid demande, string? quoi, string? motif, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_legere_demande_effacer($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Uuid(demande), Texte(Borne(quoi, 20)), Texte(Borne(motif, 400))], ct);
+
+    /// <summary>Officine légère créée depuis une demande « legere » reçue (mêmes contrôles que LegereCreerAsync, une seule transaction).</summary>
+    public async Task<(string Statut, Guid? Officine, Guid? Compte)> DemandeCreerAsync(string empreinteJeton, string? empreinteCode, Guid demande, NouvelleLegere n,
+        string empreinteMotDePasse, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, officine, compte FROM cloud_ecran_legere_demande_creer($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] {Texte(empreinteJeton), Texte(empreinteCode), Uuid(demande), Texte(Borne(n.Motif, 400)), Texte(Borne(n.Agrement, 60)),
+            Booleen(n.RappelFait), Texte(Borne(n.Nom, 220)), Texte(Borne(n.Adresse, 320)), Texte(Borne(n.Telephone, 40)), Texte(Borne(n.Wilaya, 4)), EntierNul(n.Commune),
+            Texte(Borne(n.Identifiant, 80)), Texte(Borne(n.NomTitulaire, 140)), Texte(Borne(n.TelephoneTitulaire, 40)), Texte(Borne(n.EmailTitulaire, 300)),
+            Texte(empreinteMotDePasse)});
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetGuid(1), r.IsDBNull(2) ? null : r.GetGuid(2));
+    }
+
     private async Task<string> StatutAsync(string sql, NpgsqlParameter[] parametres, CancellationToken ct)
     {
         await using var cmd = db.CreateCommand(sql);
@@ -1736,6 +1953,14 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
 
     private static NpgsqlParameter Date(DateOnly? v) => new() { Value = (object?)v ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Date };
 }
+
+/// <summary>Saisie de la création d'une officine légère (script central 110) : vérification, fiche de l'officine, compte du titulaire.</summary>
+public sealed record NouvelleLegere(string? Motif, string? Agrement, bool RappelFait, string? Nom, string? Adresse, string? Telephone, string? Wilaya, int? Commune,
+    string? Identifiant, string? NomTitulaire, string? TelephoneTitulaire, string? EmailTitulaire);
+
+/// <summary>Correction d'une première demande par l'éditeur (script central 114) : tous les champs de la demande sauf l'adresse e-mail.</summary>
+public sealed record DemandeCorrigee(string? Formule, string? Nom, string? Adresse, string? Wilaya, int? Commune, string? Telephone, string? NomTitulaire,
+    string? TelephoneTitulaire, string? Agrement);
 
 /// <summary>Rapport d'une intervention (script central 106) : constat, travail fait, pièce changée, durée, essais, travail fini, composants installés
 /// sur le nouvel ordinateur et retirés de l'ancien.</summary>

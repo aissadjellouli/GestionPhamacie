@@ -38,7 +38,8 @@
         </Action>
     </TableauEcran>
     <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@Base" />
-    <p class="pied-page">« En retard » : officine active sans lot ni certificat reçu depuis 24 heures. Ouvrir une officine est noté au journal des accès.</p>
+    <p class="pied-page">« En retard » : officine active sans lot ni certificat reçu depuis 24 heures. Une officine de la version légère n'a ni lot ni certificat :
+        elle se gère dans « Version légère ». Ouvrir une officine est noté au journal des accès.</p>
 </div>
 
 @code {
@@ -61,7 +62,28 @@
 
     protected override async Task OnInitializedAsync()
     {
-        if (Contexte?.EmpreinteJeton() is { } jeton)
-            Table = await Depot.OfficinesAsync(jeton, Texte, EtatChoisi, PageCourante, Taille, Contexte.RequestAborted);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var lue = await Depot.OfficinesAsync(jeton, Texte, EtatChoisi, PageCourante, Taille, Contexte.RequestAborted);
+        // Scripts centraux 110 et 111 : une officine légère est marquée « Version légère » dans la colonne « État » (type lu pour les officines
+        // de la page seulement). Pas de colonne de plus : le tableau défilait en largeur à 1 366 × 768 (mesure du 2026-12-10).
+        var types = await Depot.OfficinesTypesAsync(jeton, lue.Lignes.Select(l => lue.Valeur(l, "id")).OfType<Guid>().ToList(), Contexte.RequestAborted);
+        Table = AvecType(lue, types);
+    }
+
+    /// <summary>Officine légère : état « legere » (affiché « Version légère », au lieu d'« en attente d'activation » : aucun certificat ne viendra)
+    /// et jamais « en retard » (aucun poste) ; les autres lignes sont inchangées.</summary>
+    public static TableEcran AvecType(TableEcran table, IReadOnlyDictionary<Guid, string> types)
+    {
+        var colonnes = table.Colonnes.ToList();
+        int iEtat = colonnes.IndexOf("etat"), iRetard = colonnes.IndexOf("en_retard");
+        var lignes = table.Lignes.Select(l =>
+        {
+            if (!(table.Valeur(l, "id") is Guid id && types.TryGetValue(id, out var t) && t == "legere")) return l;
+            var valeurs = l.ToArray();
+            if (iEtat >= 0) valeurs[iEtat] = "legere";
+            if (iRetard >= 0) valeurs[iRetard] = false;
+            return valeurs;
+        }).ToList();
+        return new TableEcran(colonnes, lignes, table.Total);
     }
 }

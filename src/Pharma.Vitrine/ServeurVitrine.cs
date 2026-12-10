@@ -243,8 +243,9 @@ public static class ServeurVitrine
         });
     }
 
-    // En-têtes recopiés dans les deux sens (aucun en-tête de connexion ni d'adresse du client)
-    private static readonly string[] EnTetesDemande = ["Accept", "Accept-Language", "Cookie", "Origin", "Referer", "Sec-Fetch-Site", "Sec-Fetch-Mode", "User-Agent"];
+    // En-têtes recopiés dans les deux sens (aucun en-tête de connexion ni d'adresse du client) ; X-Depot : secret du dépôt d'une première
+    // demande (sous-lot 1f), exigé par la route des morceaux du service patient
+    private static readonly string[] EnTetesDemande = ["Accept", "Accept-Language", "Cookie", "Origin", "Referer", "Sec-Fetch-Site", "Sec-Fetch-Mode", "User-Agent", "X-Depot"];
     private static readonly string[] EnTetesReponse = ["Set-Cookie", "Cache-Control", "Retry-After", "Location", "Content-Disposition", "Vary",
         "Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy", "X-Frame-Options", "Cross-Origin-Resource-Policy", "Permissions-Policy"];
     private const string CleRelaisPatient = "relais-patient-essai";

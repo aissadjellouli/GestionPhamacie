@@ -19,11 +19,13 @@ public static class Navigation
     [
         new("officines", "Officines", "officines",
             // Script central 102 : le service matériel est rangé sous « Officines » (l'en-tête garde cinq domaines)
-            [new EcranDomaine("Officines", "officines"), new EcranDomaine("Pharmacies de garde", "gardes"),
+            // Scripts centraux 110 et 111 : la version légère est rangée sous « Officines » (officines sans le logiciel complet)
+            [new EcranDomaine("Officines", "officines"), new EcranDomaine("Version légère", "legeres"), new EcranDomaine("Services de la version légère", "legeres/services"),
+             new EcranDomaine("Demandes d'adhésion", "legeres/demandes"), new EcranDomaine("Pharmacies de garde", "gardes"),
              new EcranDomaine("Fournisseurs de matériel", "materiel/fournisseurs"), new EcranDomaine("Catalogue du matériel", "materiel/catalogue"),
              new EcranDomaine("Formules de matériel", "materiel/formules"), new EcranDomaine("Commandes de matériel", "materiel/commandes"),
              new EcranDomaine("Parc installé", "materiel/parc"), new EcranDomaine("Interventions", "materiel/interventions"),
-             new EcranDomaine("Demandes des officines", "materiel/demandes")], ["officines", "gardes", "materiel"]),
+             new EcranDomaine("Demandes des officines", "materiel/demandes")], ["officines", "legeres", "gardes", "materiel"]),
         new("comptes", "Comptes et codes", "comptes",
             [new EcranDomaine("Comptes", "comptes"), new EcranDomaine("Envoi des codes", "envoi-codes")], ["comptes", "envoi-codes"]),
         new("reseaux", "Réseaux", "recherche-reseaux",
@@ -83,7 +85,9 @@ public static class Navigation
         var racine = new Miette(d.Libelle, d.Adresse);
         if (d.Rubriques.FirstOrDefault(r => Egal(r.Adresse, c)) is { } rubrique) return [racine, new(rubrique.Libelle, null)];
         var morceaux = c.Split('/');
-        if (d.Cle == "officines" && morceaux.Length >= 2)
+        if (d.Cle == "officines" && morceaux.Length == 2 && Egal(morceaux[0], "legeres") && Egal(morceaux[1], "nouvelle"))
+            return [racine, new("Version légère", "legeres"), new("Créer une officine légère", null)];
+        if (d.Cle == "officines" && morceaux.Length >= 2 && Egal(morceaux[0], "officines"))
         {
             if (Egal(morceaux[1], "nouvelle")) return [racine, new("Créer une officine", null)];
             if (Guid.TryParseExact(morceaux[1], "D", out var id))
@@ -96,6 +100,7 @@ public static class Navigation
                     "code-affiche" => "Code d'activation",
                     "revoquer-certificat" => "Révoquer le certificat",
                     "revoquer-serveur" => "Révoquer le serveur",
+                    "agrement" => "N° d'agrément",
                     _ => "Écran",
                 }, null)];
             }

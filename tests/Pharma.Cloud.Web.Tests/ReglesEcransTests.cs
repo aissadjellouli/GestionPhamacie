@@ -326,10 +326,17 @@ public class ArchitectureEcransTests
             foreach (var interdit in new[] { "autorite.cle", "FichierCle", "ImportFromEncryptedPem", "ImportPkcs8", "jetons.cle", "serveur.pfx", "PHARMA_CLOUD_MOT_DE_PASSE" })
                 Assert.False(texte.Contains(interdit, StringComparison.Ordinal), $"{Path.GetFileName(f)} contient « {interdit} »");
         }
-        // Seul fichier lié du serveur central : l'envoi SMTP (sans autorité ni base)
+        // Fichiers liés (liste fermée) : l'envoi SMTP, et pour le sous-lot 1f la clé de l'éditeur des premières demandes (paire P-256 propre,
+        // dossier des clés des écrans, jamais l'autorité) et le déchiffrement de l'enveloppe v1 ; aucun ne touche à l'autorité ni à la base
         var lies = Regex.Matches(csproj, @"Compile Include=""([^""]+)""").Select(m => m.Groups[1].Value).ToList();
-        Assert.Equal([@"..\Pharma.Cloud.Api\Depart\CourrielSmtp.cs"], lies);
-        Assert.DoesNotContain("Autorite", File.ReadAllText(Path.Combine(Depot.Racine(), "src", "Pharma.Cloud.Api", "Depart", "CourrielSmtp.cs")));
+        Assert.Equal([@"..\Pharma.Cloud.Api\Depart\CourrielSmtp.cs", @"..\Pharma.Cloud.Api\Depart\CleDemandeEditeur.cs",
+            @"..\Pharma.Application\Patients\Qarib\EnveloppeQarib.cs"], lies);
+        foreach (var lie in lies)
+        {
+            var texte = File.ReadAllText(Path.Combine(Projet, lie));
+            foreach (var interdit in new[] { "Autorite", "autorite.cle", "jetons.cle", "serveur.pfx", "Npgsql", "ImportFromEncryptedPem" })
+                Assert.False(texte.Contains(interdit, StringComparison.Ordinal), $"{Path.GetFileName(lie)} contient « {interdit} »");
+        }
     }
 
     [Fact]

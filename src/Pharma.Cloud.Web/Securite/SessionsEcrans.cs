@@ -97,7 +97,14 @@ public static class ControleAcces
         "/actions/materiel/interventions/renvoyer", "/actions/materiel/interventions/retour", "/actions/materiel/interventions/rapport",
         "/actions/materiel/interventions/nouveau-poste", "/actions/materiel/interventions/terminer", "/actions/materiel/interventions/annuler",
         // Script central 108 : service matériel, lot 5 (demandes de devis et pannes signalées depuis le poste des officines)
-        "/materiel/demandes", "/actions/materiel/demandes/devis", "/actions/materiel/demandes/classer"];
+        "/materiel/demandes", "/actions/materiel/demandes/devis", "/actions/materiel/demandes/classer",
+        // Scripts centraux 110 et 111 : version légère (création, fiche, état, interrupteurs, n° d'agrément d'une officine)
+        "/legeres", "/legeres/nouvelle", "/legeres/services", "/actions/legeres/creer", "/actions/legeres/fiche", "/actions/legeres/etat",
+        "/actions/legeres/service", "/actions/officines/agrement",
+        // Script central 113 (sous-lot 1f) : liens et premières demandes d'adhésion
+        "/legeres/demandes", "/legeres/demandes/piece", "/actions/legeres/demandes/lien", "/actions/legeres/demandes/lien/annuler",
+        "/actions/legeres/demandes/piece", "/actions/legeres/demandes/decider", "/actions/legeres/demandes/effacer",
+        "/actions/legeres/demandes/modifier"];
 
     /// <summary>Script central 106 : écrans du technicien (liste fermée) : ses interventions et son rapport ; rien d'autre (ni officines, ni prix,
     /// ni code de confirmation : son rapport n'en demande pas).</summary>
@@ -109,7 +116,9 @@ public static class ControleAcces
         var morceaux = chemin.Split('/', StringSplitOptions.RemoveEmptyEntries);
         return morceaux.Length is 2 or 3 && string.Equals(morceaux[0], "officines", StringComparison.OrdinalIgnoreCase)
                && Guid.TryParseExact(morceaux[1], "D", out _)
-               && (morceaux.Length == 2 || morceaux[2].ToLowerInvariant() is "code-affiche" or "nouveau-code" or "revoquer-certificat" or "revoquer-serveur");
+               && (morceaux.Length == 2 || morceaux[2].ToLowerInvariant() is "code-affiche" or "nouveau-code" or "revoquer-certificat" or "revoquer-serveur"
+                   // Script central 110 : n° d'agrément de l'officine
+                   or "agrement");
     }
 
     /// <summary>Actions de l'éditeur avec un identifiant dans le chemin : /actions/officines/{uuid}/(nouveau-code|revoquer-certificat|revoquer-serveur),

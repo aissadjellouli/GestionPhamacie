@@ -125,6 +125,8 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
         ElementAjoutOfficineV1 => "ajout_officine",
         ElementRecoursV1 => "recours",
         ElementCompteSupprimeV1 => "compte_supprime",
+        ElementDemandeTracodexV1 => "demande_tracodex",
+        ElementLienBloqueV1 => "lien_bloque",
         _ => "inconnu",
     };
 
@@ -159,6 +161,12 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
                 if (!PseudonymeService().IsMatch(s.Pseudonyme ?? "")) return true;
                 var effaces = await depot.CompteSupprimeAsync(s.Pseudonyme!, ct);
                 journal.LogInformation("Relais patient : compte supprimé, {Dossiers} dossier(s) effacé(s)", effaces);
+                return true;
+            case ElementDemandeTracodexV1 dt:
+                return await DemandeAsync(dt, ct);
+            case ElementLienBloqueV1 lb:
+                var bloque = await depot.DemandeLienBloqueAsync(lb.LienId, ct);
+                journal.LogInformation("Relais patient : lien de première demande bloqué après des codes faux ({Statut})", bloque);
                 return true;
             default:
                 return true;   // type inconnu de ce central : accusé pour ne pas bloquer la file
@@ -207,6 +215,43 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
         if (r.Statut == "ferme") return false;
         return await RefuserOrdonnanceAsync(o, r.Statut, ct);
     }
+
+    /// <summary>
+    /// Première demande de la version légère (sous-lot 1f) : pas d'interrupteur Qarib ici (verrou propre du service patient). La pièce est
+    /// téléchargée morceau par morceau puis contrôlée (taille, empreinte, version et clé de l'enveloppe) ; elle reste CHIFFRÉE. Un refus de
+    /// forme est accusé sans rien ranger (le demandeur ne voit rien : l'éditeur recrée un lien) ; une exception laisse l'élément pour la relève suivante.
+    /// </summary>
+    private async Task<bool> DemandeAsync(ElementDemandeTracodexV1 d, CancellationToken ct)
+    {
+        if (d.Formule is not ("legere" or "complete") || d.Champs is null || d.Taille < 119 || d.Taille > DemandeEnveloppeMaxOctets || d.Morceaux is < 1 or > 16
+            || !Sha256Hex().IsMatch(d.Empreinte ?? "") || d.CleId is null || !CleIdHex().IsMatch(d.CleId) || string.IsNullOrWhiteSpace(d.VersionConsentement))
+        {
+            journal.LogInformation("Relais patient : première demande refusée (format)");
+            return true;
+        }
+        using var flux = new MemoryStream(d.Taille);
+        for (var n = 0; n < d.Morceaux; n++)
+        {
+            var morceau = await client.MorceauDemandeAsync(d.DemandeId, n, ct);
+            if (morceau is null) return true;   // annulée ou effacée entre-temps : rien à ranger
+            if (flux.Length + morceau.Length > d.Taille) { journal.LogInformation("Relais patient : première demande refusée (taille)"); return true; }
+            flux.Write(morceau);
+        }
+        var contenu = flux.ToArray();
+        if (contenu.Length != d.Taille || !string.Equals(Convert.ToHexStringLower(SHA256.HashData(contenu)), d.Empreinte, StringComparison.OrdinalIgnoreCase)
+            || contenu[0] != 0x01 || Convert.ToHexStringLower(contenu.AsSpan(1, 8)) != d.CleId)
+        {
+            journal.LogInformation("Relais patient : première demande refusée (empreinte)");
+            return true;
+        }
+        var champs = JsonSerializer.Serialize(d.Champs, JsonRelais.Options);
+        var statut = await depot.DemandeRecevoirAsync(d.DemandeId, d.LienId, d.Formule, champs, d.VersionConsentement, d.CleId, contenu, d.Empreinte!.ToLowerInvariant(), ct);
+        journal.LogInformation("Relais patient : première demande {Statut}", statut);
+        return true;
+    }
+
+    /// <summary>Taille maximale de l'enveloppe de la pièce : 5 Mio de photo + 124 octets.</summary>
+    public const int DemandeEnveloppeMaxOctets = 5 * 1024 * 1024 + 124;
 
     /// <summary>Entier d'une version de texte « 2026-12-04-1 » : le dernier nombre (au moins 1) ; le central ne garde que ce numéro avec le dossier.</summary>
     public static int NumeroVersion(string? version)
@@ -306,6 +351,14 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
                     }
                     else sansEnvoi.Add(l.Id);   // jeton déjà vidé (accusé perdu) : rien à confirmer
                     break;
+                case "demande_lien":
+                    if (EvenementLien(l) is { } lien) envois.Add(new Envoi(lien, [l.Id])); else sansEnvoi.Add(l.Id);
+                    break;
+                case "demande_lien_annule":
+                    if (l.Charge.TryGetProperty("lien", out var la) && Guid.TryParse(la.GetString(), out var lienAnnule))
+                        envois.Add(new Envoi(new EvenementLienAnnuleV1(GuidDepuis(l.Id, 'X'), lienAnnule), [l.Id]));
+                    else sansEnvoi.Add(l.Id);
+                    break;
                 case "recours":
                     if (l.Charge.TryGetProperty("recours", out var rc) && rc.TryGetInt64(out var idRecours) && await depot.RecoursReferenceAsync(idRecours, ct) is { } refRecours)
                     {
@@ -353,6 +406,20 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
 
     [GeneratedRegex("^[a-z_]{1,40}$")]
     private static partial Regex MotifTechnique();
+
+    [GeneratedRegex("^[0-9a-f]{16}$")]
+    private static partial Regex CleIdHex();
+
+    /// <summary>Lien de première demande (file « demande_lien ») : empreintes du jeton et du code, validité, indice, clé de l'éditeur ; null si la charge est illisible.</summary>
+    internal static EvenementLienDemandeV1? EvenementLien(LigneRelais l)
+    {
+        string? Texte(string nom) => l.Charge.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        if (!Guid.TryParse(Texte("lien"), out var lien) || Texte("jetonEmpreinte") is not { } jeton || Texte("codeEmpreinte") is not { } code
+            || !l.Charge.TryGetProperty("expireLe", out var e) || !e.TryGetDateTimeOffset(out var expire) || Texte("indice") is not { } indice
+            || Texte("cleId") is not { } cle || Texte("clePublique") is not { } publique)
+            return null;
+        return new EvenementLienDemandeV1(GuidDepuis(l.Id, 'L'), lien, jeton, code, expire, indice, cle, publique);
+    }
 
     /// <summary>Événement d'un message « message », « sanction » ou « sanction_levee » ; null s'il n'y a rien à dire au service (il compte lui-même rappel, avertissement et clôture).</summary>
     private static EvenementRelaisV1? Evenement(LigneRelais l)

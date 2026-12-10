@@ -477,6 +477,59 @@ public static class Messages
         ["vitrineferie_libelle"] = "Libellés invalides : de 1 à 100 caractères sur une ligne, sans balise (< >), dans les trois langues.",
         ["vitrineferie_existe"] = "Ce jour est déjà dans la liste : rien n'est changé.",
         ["vitrineferie_inconnu"] = "Ce jour n'est plus dans la liste : rien n'est changé.",
+        // Version légère (scripts centraux 110 et 111), éditeur : un message par statut de la base
+        ["legere_refuse"] = "Refusé : action réservée à l'éditeur.",
+        ["legere_motif"] = "Motif obligatoire : de 5 à 300 caractères (noté au journal de sécurité).",
+        ["legere_agrement"] = "N° d'agrément invalide : de 3 à 40 caractères, sur une ligne.",
+        ["legere_agrement_pris"] = "Ce n° d'agrément est déjà celui d'une autre officine (espaces et majuscules ignorés) : vérifiez-le auprès de l'officine.",
+        ["legere_rappel"] = "Cochez la case : vous avez rappelé l'officine au numéro officiel et vérifié son agrément.",
+        ["legere_nom"] = "Nom de l'officine : de 1 à 200 caractères.",
+        ["legere_adresse"] = "Adresse de l'officine : de 5 à 300 caractères.",
+        ["legere_telephone"] = "Téléphone de l'officine : de 8 à 15 chiffres, « + » permis au début.",
+        ["legere_wilaya"] = "Choisissez la wilaya de l'officine.",
+        ["legere_commune"] = "Choisissez une commune de la wilaya choisie.",
+        ["legere_identifiant"] = "Identifiant du compte : de 3 à 60 caractères (minuscules, chiffres, point, tiret, tiret bas), commençant par une lettre ou un chiffre.",
+        ["legere_existe"] = "Cet identifiant est déjà pris, ou le n° d'agrément vient d'être enregistré pour une autre officine : rien n'est créé.",
+        ["legere_nom_titulaire"] = "Nom du titulaire : de 1 à 120 caractères.",
+        ["legere_email"] = "E-mail du titulaire obligatoire et valide (254 caractères au plus) : les avis de la version légère y partent.",
+        ["legere_telephone_titulaire"] = "Téléphone du titulaire (facultatif) : de 8 à 15 chiffres, « + » permis au début.",
+        ["legere_inconnue"] = "Officine introuvable : rien n'est changé.",
+        ["legere_resiliee"] = "Officine résiliée : elle ne change plus (la résiliation est définitive).",
+        ["legere_inchange"] = "Rien n'a changé : la valeur choisie est déjà la valeur actuelle. Le code n'a pas été utilisé.",
+        ["legere_etat"] = "Choisissez un état : active, suspendue ou résiliée.",
+        ["legere_service"] = "Service inconnu : choisissez-le dans la liste.",
+        // Sous-lot 1f (script central 113) : premières demandes d'adhésion
+        ["legere_demande_inconnue"] = "Demande introuvable (effacée ?) : rien n'est créé.",
+        ["legere_demande_traitee"] = "Cette demande est déjà traitée : rien n'est créé.",
+        ["legere_demande_formule"] = "Cette demande porte sur la version complète : elle ne crée pas d'officine légère.",
+        ["demande_refuse"] = "Refusé : action réservée à l'éditeur.",
+        ["demande_motif"] = "Motif obligatoire : de 5 à 300 caractères (noté au journal de sécurité).",
+        ["demande_email"] = "Adresse e-mail du pharmacien invalide (254 caractères au plus).",
+        ["demande_indice"] = "Adresse e-mail du pharmacien invalide.",
+        ["demande_format"] = "Le lien n'a pas pu être préparé : réessayez.",
+        ["demande_sans_cle"] = "Aucune clé de l'éditeur pour les photos d'agrément : créez-la d'abord à la console du central (--demande-cle generer).",
+        ["demande_sans_adresse"] = "Adresse de la page publique de demande absente (réglage Ecrans:AdresseDemande, en https) : aucun lien ne peut être envoyé.",
+        ["demande_inconnu"] = "Lien introuvable : rien n'est changé.",
+        ["demande_deja_utilise"] = "Ce lien a déjà servi : il ne s'annule plus (la demande reçue se traite dans la liste).",
+        ["demande_deja_annule"] = "Ce lien est déjà annulé.",
+        ["demande_inconnue"] = "Demande introuvable (effacée ?) : rien n'est changé.",
+        ["demande_deja_traitee"] = "Cette demande est déjà traitée : la décision ne change plus.",
+        ["demande_decision"] = "Décision impossible : « suite commerciale » vaut pour la version complète seulement ; la version légère se traite par « Créer l'officine légère ».",
+        ["demande_sans_piece"] = "Aucune photo de l'agrément pour cette demande (effacée ?).",
+        ["demande_quoi"] = "Choisissez ce qui est effacé : la photo seule ou la demande entière.",
+        ["demande_cle_absente"] = "Photo illisible ici : la clé privée de l'éditeur est absente du dossier des clés de ces écrans (ou n'est pas la bonne).",
+        ["demande_illisible"] = "Photo illisible : l'enveloppe est abîmée ou ne s'ouvre pas avec la clé de l'éditeur. Rien n'est affiché.",
+        ["demande_type_refuse"] = "Photo refusée à l'affichage : ce n'est pas une image JPEG ou PNG propre. Rien n'est affiché.",
+        ["demande_inchange"] = "Rien n'a changé : aucun champ de la demande n'est différent (aucun code consommé).",
+        ["demande_formule"] = "Choisissez la formule : version légère ou version complète.",
+        ["demande_nom"] = "Nom de l'officine : de 2 à 120 caractères.",
+        ["demande_adresse"] = "Adresse : de 5 à 300 caractères.",
+        ["demande_wilaya"] = "Choisissez la wilaya de l'officine.",
+        ["demande_commune"] = "Choisissez une commune de la wilaya choisie.",
+        ["demande_telephone"] = "Téléphone de l'officine : de 8 à 15 chiffres, « + » permis au début (espaces, points et tirets retirés).",
+        ["demande_titulaire"] = "Nom du titulaire : de 2 à 120 caractères.",
+        ["demande_titulaire_telephone"] = "Téléphone du titulaire : vide, ou de 8 à 15 chiffres, « + » permis au début.",
+        ["demande_agrement"] = "N° d'agrément : de 3 à 40 caractères.",
     };
 
     /// <summary>
@@ -604,6 +657,19 @@ public static class Messages
         ["patient_recours_accepte"] = "Recours accepté : sanction levée, le patient est informé avec votre réponse.",
         ["patient_recours_rejete"] = "Recours rejeté : le patient est informé avec votre réponse.",
         ["vitrine_ferie_retire"] = "Jour férié retiré : il part avec le prochain instantané.",
+        // Version légère (scripts centraux 110 et 111)
+        ["legere_fiche_modifiee"] = "Fiche enregistrée : les anciennes valeurs sont gardées au journal de sécurité.",
+        ["legere_etat_change"] = "État enregistré (noté au journal de sécurité).",
+        ["legere_service_regle"] = "Interrupteur enregistré (noté au journal de sécurité). Un service n'est utilisable que si l'interrupteur général ET celui de l'officine sont ouverts.",
+        ["legere_agrement_enregistre"] = "N° d'agrément enregistré (l'ancien est gardé au journal de sécurité).",
+        ["legere_demande_creee"] = "Officine légère créée depuis la demande : la demande est close.",
+        ["demande_lien_envoye"] = "Lien envoyé : deux courriels sont partis au pharmacien (le lien, puis le code). Le lien vaut 7 jours, pour une seule demande.",
+        ["demande_lien_annule"] = "Lien annulé (noté au journal de sécurité) ; une demande déposée mais pas encore relevée est effacée au service patient.",
+        ["demande_decidee"] = "Décision enregistrée (notée au journal de sécurité).",
+        ["demande_piece_effacee"] = "Photo de l'agrément effacée (la demande reste).",
+        ["demande_effacee"] = "Demande effacée, photo comprise (notée au journal de sécurité).",
+        ["demande_modifiee"] = "Demande corrigée (notée au journal de sécurité) : la saisie d'origine du pharmacien reste gardée.",
+        ["demande_piece_ouverte"] = "Photo de l'agrément déchiffrée en mémoire : visible 2 minutes, pour vous seul.",
     };
 
     public static string? Erreur(string? cle) => cle is not null && Erreurs.TryGetValue(cle, out var m) ? m : null;
@@ -1110,6 +1176,11 @@ public static class ActionsEcrans
         ActionsMaterielDemandes.Mapper(g);
         // Scripts centraux 063 et 064 : pharmacies de garde (responsable de zone ou éditeur ; confirmation par le titulaire de l'officine)
         ActionsGardes.Mapper(g);
+        // Scripts centraux 110 et 111 : version légère (officines sans le logiciel complet), écrans de l'éditeur
+        ActionsLegere.Mapper(g);
+        // Sous-lot 1f (script central 113) : liens et premières demandes d'adhésion ; image de la photo de l'agrément (GET, même session)
+        ActionsDemandes.Mapper(g);
+        ActionsDemandes.MapperImage(app);
         // Script central 038 : remise à zéro du mot de passe d'un autre compte, éditeur seulement
         ActionsEnvoiCodes.MapperRemise(g);
     }

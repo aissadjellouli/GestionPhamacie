@@ -28,6 +28,9 @@ public interface IClientRelaisPatient
 
     Task<ReponseEvenementsV1> EvenementsAsync(LotEvenementsV1 lot, CancellationToken ct);
 
+    /// <summary>Un morceau de la pièce chiffrée d'une première demande (version légère, 1f) ; null s'il n'existe plus (404).</summary>
+    Task<byte[]?> MorceauDemandeAsync(Guid demande, int n, CancellationToken ct);
+
     Task SanteAsync(CancellationToken ct);
 }
 
@@ -84,6 +87,15 @@ public sealed class ClientRelaisPatient(HttpClient http, CleSignatureRelais cle,
     {
         var chemin = SignatureRelais.RouteEnveloppe(ordonnance, ordre, n);
         using var requete = Signee(HttpMethod.Get, chemin, 0, []);
+        var (statut, corps) = await EnvoyerAsync(requete, ct);
+        if (statut == 404) return null;
+        if (statut != 200) throw new RelaisPatientException(statut, CodeDe(corps));
+        return corps;
+    }
+
+    public async Task<byte[]?> MorceauDemandeAsync(Guid demande, int n, CancellationToken ct)
+    {
+        using var requete = Signee(HttpMethod.Get, SignatureRelais.RouteMorceauDemande(demande, n), 0, []);
         var (statut, corps) = await EnvoyerAsync(requete, ct);
         if (statut == 404) return null;
         if (statut != 200) throw new RelaisPatientException(statut, CodeDe(corps));

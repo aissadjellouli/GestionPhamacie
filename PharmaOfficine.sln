@@ -704,6 +704,11 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{FACF3DDD
 		database\migration\cloud\108_materiel_demandes_poste.sql = database\migration\cloud\108_materiel_demandes_poste.sql
 		database\migration\cloud\109_demandes_entre_officines.sql = database\migration\cloud\109_demandes_entre_officines.sql
 		database\migration\cloud\README.md = database\migration\cloud\README.md
+		database\migration\cloud\110_version_legere_socle.sql = database\migration\cloud\110_version_legere_socle.sql
+		database\migration\cloud\111_version_legere_ecrans.sql = database\migration\cloud\111_version_legere_ecrans.sql
+		database\migration\cloud\112_version_legere_titulaire.sql = database\migration\cloud\112_version_legere_titulaire.sql
+		database\migration\cloud\113_version_legere_demandes.sql = database\migration\cloud\113_version_legere_demandes.sql
+		database\migration\cloud\114_version_legere_demande_modifier.sql = database\migration\cloud\114_version_legere_demande_modifier.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA48-C69B-4A14-B829-1B7E57B566A8}"
@@ -773,6 +778,11 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA
 		database\migration\cloud\retour\107_materiel_droit_prix_achat_retour.sql = database\migration\cloud\retour\107_materiel_droit_prix_achat_retour.sql
 		database\migration\cloud\retour\108_materiel_demandes_poste_retour.sql = database\migration\cloud\retour\108_materiel_demandes_poste_retour.sql
 		database\migration\cloud\retour\109_demandes_entre_officines_retour.sql = database\migration\cloud\retour\109_demandes_entre_officines_retour.sql
+		database\migration\cloud\retour\110_version_legere_socle_retour.sql = database\migration\cloud\retour\110_version_legere_socle_retour.sql
+		database\migration\cloud\retour\111_version_legere_ecrans_retour.sql = database\migration\cloud\retour\111_version_legere_ecrans_retour.sql
+		database\migration\cloud\retour\112_version_legere_titulaire_retour.sql = database\migration\cloud\retour\112_version_legere_titulaire_retour.sql
+		database\migration\cloud\retour\113_version_legere_demandes_retour.sql = database\migration\cloud\retour\113_version_legere_demandes_retour.sql
+		database\migration\cloud\retour\114_version_legere_demande_modifier_retour.sql = database\migration\cloud\retour\114_version_legere_demande_modifier_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D-E31E-4DDA-8C62-85440C5C48CA}"
@@ -885,6 +895,11 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D
 		database\migration\cloud\tests\107_materiel_droit_prix_achat_tests.sql = database\migration\cloud\tests\107_materiel_droit_prix_achat_tests.sql
 		database\migration\cloud\tests\108_materiel_demandes_poste_tests.sql = database\migration\cloud\tests\108_materiel_demandes_poste_tests.sql
 		database\migration\cloud\tests\109_demandes_entre_officines_tests.sql = database\migration\cloud\tests\109_demandes_entre_officines_tests.sql
+		database\migration\cloud\tests\110_version_legere_socle_tests.sql = database\migration\cloud\tests\110_version_legere_socle_tests.sql
+		database\migration\cloud\tests\111_version_legere_ecrans_tests.sql = database\migration\cloud\tests\111_version_legere_ecrans_tests.sql
+		database\migration\cloud\tests\112_version_legere_titulaire_tests.sql = database\migration\cloud\tests\112_version_legere_titulaire_tests.sql
+		database\migration\cloud\tests\113_version_legere_demandes_tests.sql = database\migration\cloud\tests\113_version_legere_demandes_tests.sql
+		database\migration\cloud\tests\114_version_legere_demande_modifier_tests.sql = database\migration\cloud\tests\114_version_legere_demande_modifier_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{D02A7C61-3075-4023-A76A-9799DC3665EC}"
@@ -895,6 +910,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{D02A7C61
 		database\migration\qarib\005_limites_envoi.sql = database\migration\qarib\005_limites_envoi.sql
 		database\migration\qarib\006_interrupteur_envois.sql = database\migration\qarib\006_interrupteur_envois.sql
 		database\migration\qarib\README.md = database\migration\qarib\README.md
+		database\migration\qarib\007_demandes_tracodex.sql = database\migration\qarib\007_demandes_tracodex.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{898C75E5-7772-4E50-A0DB-5D1A5C88957F}"
@@ -904,6 +920,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{898C75
 		database\migration\qarib\retour\004_reservations_non_retirees_retour.sql = database\migration\qarib\retour\004_reservations_non_retirees_retour.sql
 		database\migration\qarib\retour\005_limites_envoi_retour.sql = database\migration\qarib\retour\005_limites_envoi_retour.sql
 		database\migration\qarib\retour\006_interrupteur_envois_retour.sql = database\migration\qarib\retour\006_interrupteur_envois_retour.sql
+		database\migration\qarib\retour\007_demandes_tracodex_retour.sql = database\migration\qarib\retour\007_demandes_tracodex_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E75027EA-9608-4E86-B6D5-B26BDACAC693}"
@@ -911,6 +928,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E75027EA
 		database\migration\qarib\tests\004_reservations_non_retirees_tests.sql = database\migration\qarib\tests\004_reservations_non_retirees_tests.sql
 		database\migration\qarib\tests\005_limites_envoi_tests.sql = database\migration\qarib\tests\005_limites_envoi_tests.sql
 		database\migration\qarib\tests\006_interrupteur_envois_tests.sql = database\migration\qarib\tests\006_interrupteur_envois_tests.sql
+		database\migration\qarib\tests\007_demandes_tracodex_tests.sql = database\migration\qarib\tests\007_demandes_tracodex_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D6A1E-7B2F-4E83-9A14-3D5E6F708192}"

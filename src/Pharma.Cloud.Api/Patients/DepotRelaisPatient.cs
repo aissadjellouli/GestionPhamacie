@@ -34,6 +34,10 @@ public interface IDepotRelaisPatient
     Task<(int ActivesMax, int JourMax)> LimitesAsync(CancellationToken ct);
     Task<IReadOnlyList<(string Action, int Nombre)>> MinuteursAsync(CancellationToken ct);
     Task<IReadOnlyList<(string Element, long Nombre)>> PurgerAsync(CancellationToken ct);
+
+    // Version légère, sous-lot 1f (script central 113) : premières demandes
+    Task<string> DemandeRecevoirAsync(Guid id, Guid lien, string formule, string champsJson, string version, string cleId, byte[] enveloppe, string empreinte, CancellationToken ct);
+    Task<string> DemandeLienBloqueAsync(Guid lien, CancellationToken ct);
 }
 
 /// <summary>Implémentation PostgreSQL du relais : une commande par appel, aucun SQL libre (fonctions des scripts 091 à 093 seulement).</summary>
@@ -145,9 +149,24 @@ public sealed class DepotRelaisPatientSql(NpgsqlDataSource db) : IDepotRelaisPat
     public async Task<IReadOnlyList<(string Element, long Nombre)>> PurgerAsync(CancellationToken ct)
     {
         var liste = new List<(string, long)>();
-        await using var cmd = db.CreateCommand("SELECT element, nombre FROM cloud_patient_purger()");
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        while (await r.ReadAsync(ct)) liste.Add((r.GetString(0), r.GetInt64(1)));
+        await using (var cmd = db.CreateCommand("SELECT element, nombre FROM cloud_patient_purger()"))
+        {
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) liste.Add((r.GetString(0), r.GetInt64(1)));
+        }
+        // Liens de première demande échus (script 113) : état « expire » ; demandes et pièces jamais effacées ici (au choix de l'éditeur)
+        liste.Add(("demande_lien_expire", await UnAsync<int>("SELECT cloud_demande_purger()", ct)));
         return liste;
     }
+
+    public async Task<string> DemandeRecevoirAsync(Guid id, Guid lien, string formule, string champsJson, string version, string cleId, byte[] enveloppe, string empreinte,
+        CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT cloud_patient_demande_recevoir($1, $2, $3, $4::jsonb, $5, $6, $7, $8)");
+        foreach (var v in new object[] { id, lien, formule, champsJson, version, cleId, enveloppe, empreinte }) cmd.Parameters.Add(new NpgsqlParameter { Value = v });
+        return (string)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    public async Task<string> DemandeLienBloqueAsync(Guid lien, CancellationToken ct) =>
+        await UnAsync<string>("SELECT cloud_patient_demande_lien_bloque($1)", ct, lien) ?? "lien_inconnu";
 }

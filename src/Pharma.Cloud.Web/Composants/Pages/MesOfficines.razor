@@ -32,7 +32,8 @@
     }
     <p class="pied-page">« En retard » : officine active sans lot ni certificat reçu depuis 24 heures. Chaque ouverture est notée au journal des accès.
         Les droits (« ordres à distance », « réseaux d'officines »…) ne s'accordent (et ne se retirent) que depuis le poste de l'officine, rubrique Accès à distance ;
-        « Retirer » coupe l'accès de votre compte tout de suite.</p>
+        « Retirer » coupe l'accès de votre compte tout de suite. Une officine de la « version légère » n'a pas de poste : sa fiche et ses services
+        sont tenus par l'éditeur.</p>
 </div>
 
 @code {
@@ -49,7 +50,9 @@
     protected override async Task OnInitializedAsync()
     {
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
-        Table = await Depot.TitulaireOfficinesAsync(jeton, Contexte.RequestAborted);
+        // Version légère (sous-lot 1c) : colonne « Type » ; état propre d'une officine légère, sans « dernier contact » (aucun poste)
+        Table = LegereLibelles.PourTitulaire(await Depot.TitulaireOfficinesAsync(jeton, Contexte.RequestAborted),
+            await Depot.TitulaireLegereEtatsAsync(jeton, Contexte.RequestAborted));
         ResponsableDeZone = (await Depot.GardeAccesAsync(jeton, Contexte.RequestAborted)).Autorise;
         // Sans officine rattachée, rien à résumer (l'état vide du tableau dit quoi faire)
         if (Table.Lignes.Count > 0)

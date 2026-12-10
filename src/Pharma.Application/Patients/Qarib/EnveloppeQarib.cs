@@ -60,7 +60,13 @@ public static class EnveloppeQarib
     /// Déchiffre l'enveloppe avec la clé privée de l'officine. Toute altération (étiquette, chiffré, en-tête), clé qui n'est pas celle de
     /// l'enveloppe ou point éphémère hors de la courbe : <see cref="EnveloppeInvalideException"/>, jamais un contenu partiel.
     /// </summary>
-    public static ContenuOrdonnance Dechiffrer(ReadOnlySpan<byte> enveloppe, ECDiffieHellman clePriveeOfficine)
+    public static ContenuOrdonnance Dechiffrer(ReadOnlySpan<byte> enveloppe, ECDiffieHellman clePriveeOfficine) => Dechiffrer(enveloppe, clePriveeOfficine, Info);
+
+    /// <summary>
+    /// Même procédé avec une autre chaîne « info » de HKDF (domaine séparé : une enveloppe d'un usage ne s'ouvre jamais pour un autre).
+    /// Version légère, sous-lot 1f : « tracodex-agrement-v1 » pour la photo de l'agrément, chiffrée pour la clé de l'éditeur.
+    /// </summary>
+    public static ContenuOrdonnance Dechiffrer(ReadOnlySpan<byte> enveloppe, ECDiffieHellman clePriveeOfficine, string info)
     {
         var idEnveloppe = LireIdentifiantCle(enveloppe);
         var pointOfficine = clePriveeOfficine.ExportParameters(false);
@@ -90,10 +96,10 @@ public static class EnveloppeQarib
         // Point hors de la courbe : CryptographicException, ou PlatformNotSupportedException selon la plate-forme (Windows)
         catch (Exception e) when (e is CryptographicException or PlatformNotSupportedException or ArgumentException) { throw new EnveloppeInvalideException("Clé éphémère invalide."); }
 
-        var info = new byte[Info.Length + TailleIdCle];
-        Encoding.ASCII.GetBytes(Info, info);
-        enveloppe.Slice(1, TailleIdCle).CopyTo(info.AsSpan(Info.Length));
-        var cleAes = HKDF.DeriveKey(HashAlgorithmName.SHA256, secret, 32, sel.ToArray(), info);
+        var infoOctets = new byte[info.Length + TailleIdCle];
+        Encoding.ASCII.GetBytes(info, infoOctets);
+        enveloppe.Slice(1, TailleIdCle).CopyTo(infoOctets.AsSpan(info.Length));
+        var cleAes = HKDF.DeriveKey(HashAlgorithmName.SHA256, secret, 32, sel.ToArray(), infoOctets);
         CryptographicOperations.ZeroMemory(secret);
 
         var clair = new byte[chiffreEtEtiquette.Length - TailleEtiquette];

@@ -1,0 +1,72 @@
+@page "/officines/{Id:guid}/agrement"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Script central 110 (décision du 2026-12-10) : n° d'agrément d'une officine ÉQUIPÉE, aussi noté pour repérer les doublons avec la version
+   légère. Éditeur seulement ; motif, code « editeur », ancien n° gardé au journal de sécurité. Une officine légère se règle dans sa fiche. *@
+<PageTitle>N° d'agrément · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>N° d'agrément de l'officine</h1>
+            <p class="sous-titre">Un même n° (sans espaces ni majuscules) ne sert qu'à une officine, équipée ou légère : un doublon est refusé.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="@($"officines/{Id}")">Annuler</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))" />
+    @if (Identite is not { } identite)
+    {
+        <div class="erreur" role="alert">Officine introuvable.</div>
+    }
+    else if (identite.Type == "legere")
+    {
+        <p class="detail">Officine de la version légère : son n° d'agrément se règle dans sa fiche.</p>
+        <a class="btn btn-principal" href="@($"legeres?officine={Id}&rubrique=agrement")">Ouvrir la fiche de l'officine légère</a>
+    }
+    else
+    {
+        <section class="panneau" aria-labelledby="t-agrement">
+            <h2 id="t-agrement">N° actuel : @(identite.Agrement ?? "aucun")</h2>
+            <form method="post" action="actions/officines/agrement" class="formulaire-action">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <input type="hidden" name="officine" value="@Id" />
+                <div class="champ">
+                    <label for="agrement" class="requis">Nouveau n° d'agrément</label>
+                    <input id="agrement" name="agrement" required minlength="3" maxlength="40" autocomplete="off" value="@Saisie.Texte(F, "agrement")" />
+                </div>
+                <div class="champ">
+                    <label for="motif" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                    <ZoneTexte Id="motif" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(F, "motif")" />
+                </div>
+                <ChampCode Action="editeur" Id="code" Formulaire="@F" Retour="@($"/officines/{Id}/agrement")" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Enregistrer le n° d'agrément</button>
+                </div>
+            </form>
+        </section>
+    }
+</div>
+
+@code {
+    private const string F = "officine-agrement";
+
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private (string Type, string? Agrement)? Identite { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is { } jeton)
+            Identite = await Depot.OfficineIdentiteAsync(jeton, Id, Contexte.RequestAborted);
+    }
+}

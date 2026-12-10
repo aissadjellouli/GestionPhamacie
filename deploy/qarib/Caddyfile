@@ -43,6 +43,8 @@
 				request>uri regexp \?.* ""
 				request>headers>Cookie delete
 				request>headers>Authorization delete
+				# Secret d'un dépôt de demande d'adhésion (envoi de la photo chiffrée par morceaux) : jamais au journal
+				request>headers>X-Depot delete
 				request>headers>X-Forwarded-For delete
 				request>headers>Origin delete
 				request>headers>Referer delete

@@ -24,6 +24,9 @@ public static partial class ApiRelais
     [GeneratedRegex("^/relais/v1/enveloppes/(?<id>[0-9a-fA-F-]{36})/(?<ordre>[1-3])/(?<n>[0-9]{1,3})$")]
     private static partial Regex RouteEnveloppe();
 
+    [GeneratedRegex("^/relais/v1/demandes/(?<id>[0-9a-fA-F-]{36})/(?<n>[0-9]{1,2})$")]
+    private static partial Regex RouteDemande();
+
     /// <summary>Traite un appel arrivé sur le port de relais (toute autre route : 404).</summary>
     public static async Task TraiterAsync(HttpContext ctx, IServiceProvider services, OptionsPatient options)
     {
@@ -48,7 +51,8 @@ public static partial class ApiRelais
         var enveloppe = RouteEnveloppe().Match(chemin);
         var canal = chemin.Equals(SignatureRelais.RouteReleve, StringComparison.OrdinalIgnoreCase) ? SignatureRelais.CanalReleve
             : chemin.Equals(SignatureRelais.RouteEvenements, StringComparison.OrdinalIgnoreCase) ? SignatureRelais.CanalEvenements : null;
-        if (canal is null && !enveloppe.Success) { await Problemes.EcrireAsync(ctx, 404, "introuvable", urlPublique); return; }
+        var demande = RouteDemande().Match(chemin);
+        if (canal is null && !enveloppe.Success && !demande.Success) { await Problemes.EcrireAsync(ctx, 404, "introuvable", urlPublique); return; }
         // Certificat épinglé AVANT tout : ni lecture du corps ni consommation de la limite pour un appelant inconnu
         var certificat = await CertificatAsync(ctx);
         if (!service.CertificatAccepte(certificat)) { await Problemes.EcrireAsync(ctx, 401, "certificat", urlPublique); return; }
@@ -66,6 +70,12 @@ public static partial class ApiRelais
             if (!Guid.TryParse(enveloppe.Groups["id"].Value, out var id)) { await Problemes.EcrireAsync(ctx, 404, "introuvable", urlPublique); return; }
             reponse = await service.MorceauAsync(Demande(ctx, certificat, []), id, int.Parse(enveloppe.Groups["ordre"].Value, CultureInfo.InvariantCulture),
                 int.Parse(enveloppe.Groups["n"].Value, CultureInfo.InvariantCulture), ctx.RequestAborted);
+        }
+        else if (demande.Success)
+        {
+            if (!HttpMethods.IsGet(methode)) { ctx.Response.Headers.Allow = "GET"; await Problemes.EcrireAsync(ctx, 405, "methode", urlPublique); return; }
+            if (!Guid.TryParse(demande.Groups["id"].Value, out var id)) { await Problemes.EcrireAsync(ctx, 404, "introuvable", urlPublique); return; }
+            reponse = await service.MorceauDemandeAsync(Demande(ctx, certificat, []), id, int.Parse(demande.Groups["n"].Value, CultureInfo.InvariantCulture), ctx.RequestAborted);
         }
         else
         {

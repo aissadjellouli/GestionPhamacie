@@ -21,6 +21,14 @@
     {
         <Message Erreur="officine_refusee" />
     }
+    else if (Legere)
+    {
+        <section class="panneau retrait-officine" aria-labelledby="t-retrait">
+            <h2 id="t-retrait">@Libelle</h2>
+            <p class="detail">Officine de la version légère : elle n'a qu'un compte, le vôtre, et pas de poste pour tirer un nouveau code de rattachement.
+                Pour arrêter la version légère, demandez la résiliation à l'éditeur.</p>
+        </section>
+    }
     else
     {
         <section class="panneau retrait-officine" aria-labelledby="t-retrait">
@@ -58,5 +66,9 @@
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         var t = await Depot.TitulaireOfficinesAsync(jeton, Contexte.RequestAborted);
         Libelle = t.Lignes.Where(l => t.Valeur(l, "id") is Guid g && g == Id).Select(l => t.Valeur(l, "libelle") as string).FirstOrDefault();
+        if (Libelle is not null) Legere = (await Depot.TitulaireLegereEtatsAsync(jeton, Contexte.RequestAborted)).ContainsKey(Id);
     }
+
+    /// <summary>Officine de la version légère (sous-lot 1c) : un seul compte, tenu par l'éditeur ; pas de retrait depuis cet écran.</summary>
+    private bool Legere { get; set; }
 }

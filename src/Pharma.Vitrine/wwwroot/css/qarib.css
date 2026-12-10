@@ -247,3 +247,27 @@ h1:focus { outline: none; }
 /* ---- Avis non lus : pastille de l'onglet « Mon compte » et mention « Nouveau » ---- */
 .onglets a .pastille { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-inline-start: 4px; border-radius: 999px; background: var(--accent); color: #FFFFFF; font-size: 11px; font-weight: 700; line-height: 1; flex: none; }
 .pat-nouveau { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-align: middle; }
+/* ---- Première demande d'adhésion (demande.html, version légère, sous-lot 1f) ---- */
+.demande-entete { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.demande-langues { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn-langue { min-height: 36px; padding: 4px 10px; background: transparent; border-color: rgba(255, 255, 255, 0.6); color: #FFFFFF; font-size: 14px; }
+.btn-langue[aria-pressed="true"] { background: #FFFFFF; color: var(--accent-fonce); font-weight: 600; }
+.demande-formulaire { gap: 16px; }
+.demande-groupe { gap: 10px; }
+.demande-grille { display: grid; grid-template-columns: 1fr; gap: 10px 16px; }
+.demande-grille > legend { grid-column: 1 / -1; }
+@media (min-width: 720px) { .demande-grille { grid-template-columns: 1fr 1fr; } }
+.demande-formulaire .champ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) { min-height: 44px; border-radius: 8px; border: 1px solid var(--bordure-champ); background: var(--surface); color: var(--texte); padding: 6px 12px; width: 100%; font: inherit; }
+.demande-formulaire .champ input[type="file"] { min-height: 44px; padding: 6px 0; color: var(--texte); }
+.demande-formulaire .champ small.aide { font-size: 13px; color: var(--texte-2); }
+.demande-formulaire label.requis::after { content: " *"; color: var(--urgent); }
+.demande-apercu canvas { max-width: 100%; height: auto; border: 1px solid var(--bordure); border-radius: 8px; }
+.demande-formulaire .actions { display: flex; justify-content: flex-end; }
+/* Wilaya et commune à autocomplétion (demande.js) : liste sous le champ, par-dessus la suite du formulaire */
+.champ-choix { position: relative; }
+.demande-formulaire .champ-choix input:disabled { opacity: .6; cursor: not-allowed; }
+.liste-choix { position: absolute; z-index: 20; inset-inline: 0; top: calc(100% + 4px); list-style: none; margin: 0; padding: 4px 0; max-height: 280px; overflow-y: auto;
+  border: 1px solid var(--bordure-champ); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+.liste-choix li { min-height: 40px; display: flex; align-items: center; padding: 6px 12px; cursor: pointer; color: var(--texte); }
+.liste-choix li:hover, .liste-choix li[aria-selected="true"] { background: var(--accent-clair); color: var(--accent-texte); }
+.liste-choix li.vide { cursor: default; color: var(--texte-2); }

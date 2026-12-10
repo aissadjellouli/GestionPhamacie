@@ -13,8 +13,10 @@ public enum ModeCodes { Fichier, Reglage }
 /// &lt;TRACODEX_CENTRAL_DOSSIER&gt;\cles-protection) ; null : aucun mot de passe SMTP ne peut être enregistré ni relu.</param>
 /// <param name="AdressePublique">Script central 040 : adresse https des écrans vue des utilisateurs (Ecrans:AdressePublique, facultative),
 /// écrite dans l'e-mail de l'identifiant d'un compte ; absente : texte générique « communiquée par l'éditeur ».</param>
+/// <param name="AdresseDemande">Version légère, sous-lot 1f : adresse https du site public qui sert la page de première demande
+/// (Ecrans:AdresseDemande, ex. https://www.exemple.dz) ; absente : aucun lien de première demande ne peut être créé.</param>
 public sealed record ReglagesEcrans(IPAddress Adresse, int Port, ModeCodes Mode, string Connexion, string CertificatAutorite, string DossierCodes,
-    string? DossierCles = null, string? AdressePublique = null)
+    string? DossierCles = null, string? AdressePublique = null, string? AdresseDemande = null)
 {
     public const string VariableConnexion = "TRACODEX_CENTRAL_ECRANS_CONNEXION";
     public const string VariableDossier = "TRACODEX_CENTRAL_DOSSIER";
@@ -71,6 +73,7 @@ public sealed record ReglagesEcrans(IPAddress Adresse, int Port, ModeCodes Mode,
         var dossierCles = configuration["Ecrans:DossierCles"] is { Length: > 0 } dk ? dk
             : Pharma.Cloud.Api.Depart.ProtectionSmtpCentral.DossierDuCentral(variable(VariableDossier));
         return (new ReglagesEcrans(adresse, port, mode, connexion, certificat, dossierCodes, dossierCles,
-            Pharma.Shared.MessageIdentifiant.Adresse(configuration["Ecrans:AdressePublique"])), null);
+            Pharma.Shared.MessageIdentifiant.Adresse(configuration["Ecrans:AdressePublique"]),
+            Pharma.Shared.MessageIdentifiant.Adresse(configuration["Ecrans:AdresseDemande"])), null);
     }
 }

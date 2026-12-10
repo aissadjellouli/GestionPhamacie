@@ -1,0 +1,87 @@
+@inject DepotEcrans Depot
+
+@* Version légère, sous-lot 1c (scripts centraux 110 et 112) : page d'une officine légère pour SON titulaire, à la place du tableau de bord
+   (une officine légère n'a ni poste ni données montées). Fiche et services en LECTURE seule (décision B3 : la fiche n'est saisie que par
+   l'éditeur) ; la base vérifie le rattachement et le droit « consulter », et note chaque lecture au journal des accès. *@
+@if (Fiche is null)
+{
+    <div class="titre-page">
+        <div>
+            <h1>Officine</h1>
+            <p class="sous-titre">Aucun accès à cette officine.</p>
+        </div>
+    </div>
+    <Message Erreur="officine_refusee" />
+}
+else
+{
+    <div class="titre-page">
+        <div>
+            <h1>@Val("nom")</h1>
+            <p class="sous-titre">Version légère · @LegereLibelles.Libelle(LegereLibelles.Etats, Val("etat")) · fiche et services tenus par l'éditeur</p>
+        </div>
+    </div>
+    @if (Val("etat") is "suspendue" or "resiliee")
+    {
+        <p class="avertissement" role="status">
+            @(Val("etat") == "suspendue" ? "Officine suspendue par l'éditeur : tous les services sont coupés." : "Officine résiliée.")
+            @(Val("etat_motif") is { } motif ? $" Motif : {motif}" : "")
+        </p>
+    }
+    <div class="legere-titulaire">
+        <section class="carte" aria-labelledby="t-legere-fiche">
+            <h2 id="t-legere-fiche">Fiche de l'officine</h2>
+            <dl class="fiche-infos">
+                <dt>Officine</dt><dd>@Val("nom")</dd>
+                <dt>Adresse</dt><dd>@Val("adresse")</dd>
+                <dt>Commune</dt><dd>@Val("commune") (wilaya @Val("wilaya_code") · @Val("wilaya"))</dd>
+                <dt>Téléphone</dt><dd>@Val("telephone")</dd>
+                <dt>N° d'agrément</dt><dd>@(Val("agrement") ?? "—")</dd>
+                <dt>État</dt><dd>@LegereLibelles.Libelle(LegereLibelles.Etats, Val("etat")) depuis le @Rubriques.Afficher("etat_le", Ligne("etat_le"))</dd>
+                <dt>Inscrite le</dt><dd>@Rubriques.Afficher("cree_le", Ligne("cree_le"))</dd>
+            </dl>
+            <p class="detail">Une erreur dans la fiche ? Elle n'est modifiée que par l'éditeur : contactez-le. Chaque changement vous est signalé par courriel.</p>
+        </section>
+        <section class="carte" aria-labelledby="t-legere-services">
+            <h2 id="t-legere-services">Services</h2>
+            <div class="tableau-cadre">
+                <table class="tableau tableau-serre tableau-central">
+                    <thead>
+                        <tr><th scope="col">Service</th><th scope="col">État</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Services.Lignes)
+                        {
+                            var etat = Services.Valeur(l, "etat") as string;
+                            <tr>
+                                <td>@(Services.Valeur(l, "libelle"))</td>
+                                <td><span class="pastille @(etat switch { "ouvert" => "ok", "suspendu" => "attention", _ => "info" })">@LegereLibelles.Libelle(LegereLibelles.EtatsTitulaire, etat)</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="detail">« Bientôt » : service pas encore ouvert pour les officines de la version légère. « Suspendu par l'éditeur » : ouvert pour les
+                autres, fermé pour votre officine. Avec le logiciel complet, ces services sont compris d'office.</p>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Services { get; set; } = TableEcran.Vide;
+    private object?[]? Fiche => Table.Lignes.Count == 1 ? Table.Lignes[0] : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Table = await Depot.TitulaireLegereAsync(jeton, Id, Contexte.RequestAborted);
+        if (Fiche is not null) Services = await Depot.TitulaireLegereServicesAsync(jeton, Id, Contexte.RequestAborted);
+    }
+
+    private object? Ligne(string colonne) => Fiche is null ? null : Table.Valeur(Fiche, colonne);
+    private string? Val(string colonne) => Ligne(colonne) as string;
+}

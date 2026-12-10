@@ -14,6 +14,8 @@ export const VERSION_ENVELOPPE = 1;
 export const COURBE = { name: 'ECDH', namedCurve: 'P-256' };
 export const TYPES_IMAGE = Object.freeze({ jpeg: 1, png: 2, webp: 3 });
 const INFO = new TextEncoder().encode('qarib-ordonnance-v1');
+/** Domaine de la photo de l'agrément (première demande d'adhésion, chiffrée pour la clé de l'éditeur) : séparé des ordonnances. */
+export const INFO_AGREMENT = 'tracodex-agrement-v1';
 const TAILLE_POINT = 65;
 const TAILLE_CLE_ID = 8;
 const TAILLE_SEL = 16;
@@ -84,18 +86,21 @@ export function separerPages(clair) {
   return pages;
 }
 
-async function cleAes(secretBits, sel, id, usage) {
+async function cleAes(secretBits, sel, id, usage, info = INFO) {
   const base = await crypto.subtle.importKey('raw', secretBits, 'HKDF', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: sel, info: concat(INFO, id) }, base, { name: 'AES-GCM', length: 256 }, false, [usage]);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: sel, info: concat(info, id) }, base, { name: 'AES-GCM', length: 256 }, false, [usage]);
 }
+
+const octetsInfo = (info) => (info === undefined ? INFO : new TextEncoder().encode(info));
 
 /**
  * Enveloppe d'une officine.
  * @param {{type: number, octets: Uint8Array}[]} pages  pages déjà ré-encodées
  * @param {{clePublique: string}} officine  clePublique : base64url du point P-256 non compressé (65 octets)
  * @param {{ephemereD?: Uint8Array, ephemerePublique?: Uint8Array, sel?: Uint8Array, iv?: Uint8Array}} [essai]  RÉSERVÉ aux vecteurs de test : jamais fourni par l'application
+ * @param {string} [info]  chaîne « info » de HKDF : « qarib-ordonnance-v1 » par défaut, INFO_AGREMENT pour la photo de l'agrément
  */
-export async function chiffrerEnveloppe(pages, officine, essai = {}) {
+export async function chiffrerEnveloppe(pages, officine, essai = {}, info = undefined) {
   let publique;
   try { publique = depuisBase64Url(officine.clePublique); } catch { throw new ErreurChiffrement('cle_officine_invalide'); }
   if (publique.length !== TAILLE_POINT || publique[0] !== 0x04) throw new ErreurChiffrement('cle_officine_invalide');
@@ -116,7 +121,7 @@ export async function chiffrerEnveloppe(pages, officine, essai = {}) {
   const sel = essai.sel ?? crypto.getRandomValues(new Uint8Array(TAILLE_SEL));
   const iv = essai.iv ?? crypto.getRandomValues(new Uint8Array(TAILLE_IV));
   const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: cleOfficine }, privee, 256));
-  const cle = await cleAes(secret, sel, id, 'encrypt');
+  const cle = await cleAes(secret, sel, id, 'encrypt', octetsInfo(info));
   secret.fill(0);
   const entete = concat(Uint8Array.of(VERSION_ENVELOPPE), id, epk, sel);
   const clair = encadrerPages(pages);
@@ -130,7 +135,7 @@ export async function chiffrerEnveloppe(pages, officine, essai = {}) {
  * Toute altération, version inconnue, clé d'une autre officine ou point hors courbe : ErreurChiffrement, jamais de contenu partiel.
  * @param {CryptoKey} clePriveeOfficine  clé ECDH privée de l'officine ; publiqueOfficine : ses 65 octets
  */
-export async function ouvrirEnveloppe(enveloppe, clePriveeOfficine, publiqueOfficine) {
+export async function ouvrirEnveloppe(enveloppe, clePriveeOfficine, publiqueOfficine, info = undefined) {
   if (!(enveloppe instanceof Uint8Array) || enveloppe.length < TAILLE_MIN || enveloppe[0] !== VERSION_ENVELOPPE) throw new ErreurChiffrement('enveloppe_invalide');
   const id = enveloppe.slice(1, 1 + TAILLE_CLE_ID);
   if (!egal(id, await cleId(publiqueOfficine))) throw new ErreurChiffrement('enveloppe_invalide');
@@ -141,7 +146,7 @@ export async function ouvrirEnveloppe(enveloppe, clePriveeOfficine, publiqueOffi
   let cleEphemere;
   try { cleEphemere = await crypto.subtle.importKey('raw', epk, COURBE, false, []); } catch { throw new ErreurChiffrement('enveloppe_invalide'); }
   const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: cleEphemere }, clePriveeOfficine, 256));
-  const cle = await cleAes(secret, sel, id, 'decrypt');
+  const cle = await cleAes(secret, sel, id, 'decrypt', octetsInfo(info));
   let clair;
   try { clair = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, tagLength: 128, additionalData: enveloppe.slice(0, TAILLE_ENTETE) }, cle, chiffre)); }
   catch { throw new ErreurChiffrement('enveloppe_refusee'); }

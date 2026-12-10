@@ -29,6 +29,10 @@ public static class ActionsCode
     public const string Reglages = "reglages";
     public const string Editeur = "editeur";
     public const string Garde = "garde";
+    /// <summary>Version légère (scripts centraux 110 et 111) : création, fiche, état et interrupteurs d'une officine légère.</summary>
+    public const string Legere = "legere";
+    /// <summary>Version légère, sous-lot 1f (script central 113) : liens et premières demandes d'adhésion (lien, pièce, décision, effacement).</summary>
+    public const string Demande = "demande";
 
     public static readonly IReadOnlyList<ActionCode> Toutes =
     [
@@ -45,6 +49,8 @@ public static class ActionsCode
         new(Reglages, "Code pour confirmer des réglages communs", "envoi de réglages communs aux officines"),
         new(Editeur, "Code pour une action de l'éditeur", "action de l'éditeur"),
         new(Garde, "Code pour une action sur les pharmacies de garde", "pharmacies de garde (inscription, retrait, confirmation ou décision sur une liste)"),
+        new(Legere, "Code pour une action de la version légère", "version légère (création d'une officine, fiche, état ou services)"),
+        new(Demande, "Code pour une première demande d'adhésion", "première demande d'adhésion (lien, photo de l'agrément, décision ou effacement)"),
     ];
 
     /// <summary>L'action de la liste fermée, ou null si la valeur est inconnue (jamais une valeur libre).</summary>

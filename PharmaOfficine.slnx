@@ -653,6 +653,11 @@
     <File Path="database/migration/cloud/108_materiel_demandes_poste.sql" />
     <File Path="database/migration/cloud/109_demandes_entre_officines.sql" />
     <File Path="database/migration/cloud/README.md" />
+    <File Path="database/migration/cloud/110_version_legere_socle.sql" />
+    <File Path="database/migration/cloud/111_version_legere_ecrans.sql" />
+    <File Path="database/migration/cloud/112_version_legere_titulaire.sql" />
+    <File Path="database/migration/cloud/113_version_legere_demandes.sql" />
+    <File Path="database/migration/cloud/114_version_legere_demande_modifier.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
     <File Path="database/migration/cloud/retour/045_reseau_disponibilite_retour.sql" />
@@ -720,6 +725,11 @@
     <File Path="database/migration/cloud/retour/107_materiel_droit_prix_achat_retour.sql" />
     <File Path="database/migration/cloud/retour/108_materiel_demandes_poste_retour.sql" />
     <File Path="database/migration/cloud/retour/109_demandes_entre_officines_retour.sql" />
+    <File Path="database/migration/cloud/retour/110_version_legere_socle_retour.sql" />
+    <File Path="database/migration/cloud/retour/111_version_legere_ecrans_retour.sql" />
+    <File Path="database/migration/cloud/retour/112_version_legere_titulaire_retour.sql" />
+    <File Path="database/migration/cloud/retour/113_version_legere_demandes_retour.sql" />
+    <File Path="database/migration/cloud/retour/114_version_legere_demande_modifier_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -830,6 +840,11 @@
     <File Path="database/migration/cloud/tests/107_materiel_droit_prix_achat_tests.sql" />
     <File Path="database/migration/cloud/tests/108_materiel_demandes_poste_tests.sql" />
     <File Path="database/migration/cloud/tests/109_demandes_entre_officines_tests.sql" />
+    <File Path="database/migration/cloud/tests/110_version_legere_socle_tests.sql" />
+    <File Path="database/migration/cloud/tests/111_version_legere_ecrans_tests.sql" />
+    <File Path="database/migration/cloud/tests/112_version_legere_titulaire_tests.sql" />
+    <File Path="database/migration/cloud/tests/113_version_legere_demandes_tests.sql" />
+    <File Path="database/migration/cloud/tests/114_version_legere_demande_modifier_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />
@@ -838,6 +853,7 @@
     <File Path="database/migration/qarib/005_limites_envoi.sql" />
     <File Path="database/migration/qarib/006_interrupteur_envois.sql" />
     <File Path="database/migration/qarib/README.md" />
+    <File Path="database/migration/qarib/007_demandes_tracodex.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/retour/">
     <File Path="database/migration/qarib/retour/001_schema_patient_retour.sql" />
@@ -845,11 +861,13 @@
     <File Path="database/migration/qarib/retour/004_reservations_non_retirees_retour.sql" />
     <File Path="database/migration/qarib/retour/005_limites_envoi_retour.sql" />
     <File Path="database/migration/qarib/retour/006_interrupteur_envois_retour.sql" />
+    <File Path="database/migration/qarib/retour/007_demandes_tracodex_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/tests/">
     <File Path="database/migration/qarib/tests/004_reservations_non_retirees_tests.sql" />
     <File Path="database/migration/qarib/tests/005_limites_envoi_tests.sql" />
     <File Path="database/migration/qarib/tests/006_interrupteur_envois_tests.sql" />
+    <File Path="database/migration/qarib/tests/007_demandes_tracodex_tests.sql" />
   </Folder>
   <Folder Name="/database/data/">
     <File Path="database/data/900_donnees_demo.sql" />

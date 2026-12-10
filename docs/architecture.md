@@ -4,6 +4,75 @@ Tout tourne dans la pharmacie : un PC serveur héberge PostgreSQL et l’API ; l
 
 Vue de bout en bout avec le serveur central (synchronisation, écrans) et diagrammes de séquence : [diagrammes-sequence.md](diagrammes-sequence.md).
 
+## Vue d'ensemble et flux (2026-12-10)
+
+Toutes les parties de la solution et les flux qui les relient. Les numéros renvoient au tableau qui suit. Le sens de la flèche est celui de l'**ouverture de la connexion** : le central va chercher (relève) ce que le service patient a reçu ; rien n'est poussé vers le central depuis l'extérieur.
+
+```mermaid
+flowchart LR
+    subgraph OFF["Officine équipée (réseau privé)"]
+        PO["Postes caisse / back-office<br/>Pharma.Desktop"]
+        TEL["Téléphones<br/>scanner mobile"]
+        API["PC serveur<br/>Pharma.Api 5443<br/>+ PostgreSQL officine"]
+        SEC["2e serveur / PC de secours"]
+    end
+
+    subgraph CEN["Serveur central (hébergement À CONFIRMER)"]
+        CAPI["Pharma.Cloud.Api 5090<br/>synchronisation, relève, publication"]
+        CWEB["Pharma.Cloud.Web 5094<br/>écrans éditeur / titulaire"]
+        CPG[("PostgreSQL central")]
+        CLES["Dossier des clés<br/>(hors dépôt)"]
+    end
+
+    subgraph PUB["Machine publique (séparée du central)"]
+        PROXY["Serveur d'accès<br/>Caddy 443 (TLS)"]
+        VIT["Pharma.Vitrine<br/>public 5096 · ingestion 5097"]
+        PAT["Pharma.Patient<br/>public 5098 · relais 5099"]
+        QPG[("PostgreSQL qarib_patient")]
+    end
+
+    PATIENT["Patient<br/>application Tracodex Qarib (PWA)"]
+    PHARMA["Pharmacien demandeur<br/>page demande.html"]
+    EDIT["Éditeur / titulaire<br/>navigateur"]
+    SMTP["Serveur de courriel<br/>(réglage d'envoi)"]
+    CHIFA["Chifa_Officine (CNAS)"]
+
+    PO -->|1| API
+    TEL -->|1| API
+    API -.->|2| SEC
+    API -->|3| CAPI
+    API -->|4| CHIFA
+    CAPI --> CPG
+    CWEB -->|5| CPG
+    CWEB --- CLES
+    EDIT -->|6| CWEB
+    CWEB -->|7| SMTP
+    CAPI -->|8| VIT
+    CAPI -->|9| PAT
+    PATIENT -->|10| PROXY
+    PHARMA -->|10| PROXY
+    PROXY -->|11| VIT
+    PROXY -->|11| PAT
+    PAT --> QPG
+    SMTP -.->|lien et code| PHARMA
+```
+
+| N° | De → vers | Voie | Ce qui passe |
+|---|---|---|---|
+| 1 | Postes, téléphones → API de l'officine | HTTPS 5443, réseau privé, jeton de session | toutes les opérations (vente, stock, Chifa…) ; les postes ne touchent jamais la base |
+| 2 | PC serveur → 2e serveur / PC de secours | réplication PostgreSQL, réseau privé | copie de la base (bascule : [mise-en-production.md](mise-en-production.md), parcours C et D) |
+| 3 | API de l'officine → API centrale | HTTPS sortant, certificat de l'officine | synchronisation montante (lots) et descendante (réglages mutualisés), relève des ordonnances Qarib de l'officine |
+| 4 | API de l'officine → Chifa_Officine | fichiers locaux | lecture des factures exportées |
+| 5 | Écrans du central → base centrale | SQL, fonctions `cloud_ecran_*` seulement (aucun droit direct) | lectures et changements de l'éditeur ou du titulaire, code de confirmation exigé pour écrire |
+| 6 | Éditeur, titulaire → écrans du central | HTTPS 5094, session, code de confirmation | administration (officines, version légère, demandes d'adhésion…), « Mes officines » |
+| 7 | Écrans du central → serveur de courriel | SMTP (réglage d'envoi chiffré) | identifiants, courriels de changement de la version légère, lien de demande puis code et empreinte de clé |
+| 8 | API centrale → vitrine (ingestion) | HTTPS 5097 privé, certificat client épinglé, envois signés | publication des officines, des stocks et des réglages de Tracodex Qarib |
+| 9 | API centrale → service patient (relais) | HTTPS 5099 privé, certificat client épinglé, contrat signé `qarib-relais-v1` | **relève** (le central tire) : ordonnances chiffrées, annulations, réponses aux propositions, recours, comptes supprimés, demandes d'adhésion (photo d'agrément chiffrée), liens bloqués ; **descente** : officines, état des dossiers, refus, suspensions, effacements, liens de demande créés ou annulés |
+| 10 | Patient, pharmacien demandeur → serveur d'accès | HTTPS 443 public | application patient, page `demande.html` ; jeton du lien dans le fragment (jamais envoyé au serveur en adresse) |
+| 11 | Serveur d'accès → vitrine, service patient | HTTP local (5096, 5098) | `/api/patient/*` vers le service patient (en-tête `X-Depot` transmis, retiré du journal) ; le reste vers la vitrine (GET seulement) ; ports 5097 et 5099 jamais routés |
+
+Chiffrement de bout en bout (le service patient et la base centrale ne voient jamais les images en clair) : les **ordonnances** sont chiffrées dans le téléphone du patient pour la clé de l'officine (domaine `qarib-ordonnance-v1`) et ouvertes par l'API de l'officine ; la **photo de l'agrément** est chiffrée dans le navigateur du pharmacien pour la clé de l'éditeur (domaine `tracodex-agrement-v1`) et ouverte par les écrans du central, sur code, en mémoire. Détail des séquences : [diagrammes-sequence.md](diagrammes-sequence.md).
+
 ## Déploiement
 
 Où tourne chaque composant (détail, ports et dossiers : [diagrammes-sequence.md § 1 bis](diagrammes-sequence.md#1-bis-déploiement--où-tourne-chaque-composant)
