@@ -167,7 +167,7 @@ Dans les trois voies, chez l'officine légère : jugement à la main, pas de con
 | Pièce prouvant l'identité d'une officine non cliente (agrément, registre) | À définir |
 | Hébergement du central en production | INCONNU |
 | Version légère gratuite ou payante | Décision du titulaire |
-| Devenir du pack G, qui vend aujourd'hui les réseaux aux clients | Décision du titulaire |
+| Devenir du pack G, qui vend aujourd'hui les réseaux aux clients | **Décidé le 2026-12-11** (offre-et-options.md, Décisions) : une équipée n'a jamais moins qu'une légère ; réseaux, gardes, fiche Qarib, ordonnances Qarib et échanges par le réseau dans l'offre de base ; G = recherche de disponibilité dans les réseaux (oui/non, jamais le stock d'un confrère), accès à distance, plusieurs officines, sauvegarde hors site ; rien de codé |
 
 ## 8. Services envisagés
 

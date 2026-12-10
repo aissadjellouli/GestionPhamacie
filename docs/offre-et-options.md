@@ -87,7 +87,7 @@ Faite à partir des 275 fonctionnalités de [fonctionnalites.md](fonctionnalites
 | **D. Gestion financière** | Trésorerie (coffre, banques, dépenses), dettes et créances avec échéancier, financements et prêts, tableau de bord financier, marge par produit ou laboratoire, factures aux entreprises et organismes | Titulaire qui gère sa comptabilité dans le logiciel |
 | **E. Pilotage et notifications** | Pilotage mobile du titulaire, rapport quotidien par e-mail, SMS d'urgence (modem GSM) | Titulaire souvent absent du comptoir |
 | **F. Continuité de service** | 2e serveur, réplication synchrone, bascule automatique, relais, copie de la GED, PC de secours | Pharmacie qui ne peut pas s'arrêter (garde, gros débit) |
-| **G. Multi-officines et accès à distance** | Synchronisation avec le central, accès à distance, vue d'ensemble de plusieurs officines, réglages communs, ordres et messages à distance, sauvegarde chiffrée hors de l'officine (lot 9), **réseau d'officines** (partage du stock entre officines, décision du titulaire du 2026-11-29, Q7 = b : pas de pack à part) | Titulaire de plusieurs officines, ou qui veut voir sa pharmacie de chez lui |
+| **G. Multi-officines et accès à distance** | **Recentré le 2026-12-11 (voir Décisions) : réseaux, gardes, fiche Qarib et échanges par le réseau passent dans l'offre de base (code à venir).** Synchronisation avec le central, accès à distance, vue d'ensemble de plusieurs officines, réglages communs, ordres et messages à distance, sauvegarde chiffrée hors de l'officine (lot 9), **réseau d'officines** (partage du stock entre officines, décision du titulaire du 2026-11-29, Q7 = b : pas de pack à part) | Titulaire de plusieurs officines, ou qui veut voir sa pharmacie de chez lui |
 | **H. Comptoir assisté** | Afficheur client, lecture d'ordonnance par OCR, lecture assistée des ordonnances manuscrites | Comptoir à fort passage |
 
 ### Quotas et services
@@ -290,6 +290,55 @@ en fichier logicielle), `DescendantsBornesCentralTests` (réponse datée, lue pa
 copie jetable (`DerniereDateFiscaleAsync`, alertes d'horloge une fois par date plancher et en lecture seule, marque levée avec journal).
 **Aucun changement de schéma**, aucun script.
 
+## Étude (b) : services de la version légère sans le pack G (2026-12-11, « go étude (b) », lecture seule)
+
+Constats (code, scripts et base `pharmacie_dev`) :
+
+1. **Voie réduite sans G (2026-11-27)** : `EnvoiSynchronisation` relève les ordres toutes les 5 minutes et n'envoie que les lots de la table
+   `sync_ordre_resultat` (`ConstitutionLots.ConstituerAsync(..., tables)`) : **le filtre des lots par table existe déjà** ; les autres lignes
+   restent en file, non rattachées. Le central accepte ces lots partiels (numérotation sans trou, état retenu = plus grand n° par ligne).
+2. **File d'attente** : le déclencheur `sync_inscrire` inscrit dans `sync_sortie` **toutes** les tables montantes dès que la synchronisation
+   est active, quel que soit le pack. Sans G, ces lignes ne partent jamais : la file grossit sans fin.
+3. **Ce que le central lit pour chaque service** :
+   - réseaux : miroirs `reseau_adhesion`, `reseau_exception` et `pharmacie` (nom, téléphone, wilaya, commune : script 046) ;
+   - fiche publique Qarib : `vitrine_publication`, `vitrine_horaire`, `vitrine_exception` (scripts 080, 082) ;
+   - ordonnances Qarib : `patient_reglage` (activation, accord, charte, délai de retrait) et `patient_cle` (clé de l'officine pour les
+     enveloppes) ; ce sont des **réglages de l'officine, pas des données de patients** (script 091) ;
+   - `patient` : lu seulement pour le tableau de bord du titulaire (somme des crédits, script 032, pack G) ; `demande_patient` : lu par aucune
+     fonction du central. **Aucune table de patients n'est donc nécessaire sans G.**
+   - échanges entre officines : routes `/confreres/*`, certificat seul ; tables du registre jamais envoyées.
+4. **Disponibilité dans les réseaux** : le central la calcule à partir des miroirs `lot` et `produit` (table `reseau_disponibilite`,
+   script 045 : quantité utilisable, péremption, réserve), reçus seulement avec la synchronisation complète. Les réponses aux confrères
+   restent « disponible oui/non » (jamais la quantité ni les tables miroir). Une officine sans G n'envoie ni `lot` ni `produit` : elle
+   n'apparaît dans aucune recherche, sans rien à coder pour cela.
+5. **Officine « silencieuse »** : la fiche Qarib est retirée et les ordonnances ne lui sont plus proposées si **aucun lot** n'est reçu depuis
+   `officine_silence_jours` (15 par défaut ; `officine_epoque.dernier_recu_le`, mis à jour seulement à la réception d'un lot ; scripts 080,
+   091). Sans G, une officine dont les réglages ne changent pas n'enverrait plus de lot et serait retirée au bout de 15 jours.
+6. **Passage ultérieur au pack G** : le chargement complet (lot S6, « Recharger toutes les données ») envoie un instantané de toutes les
+   tables : il couvre ce qui n'est jamais parti.
+
+Plan de code proposé (à valider, rien de codé) :
+
+| Lot | Contenu |
+|---|---|
+| B1 (officine, script 226 + retour + tests) | `sync_table.perimetre_reseau` (vrai pour `pharmacie`, `reseau_adhesion`, `reseau_exception`, `vitrine_publication`, `vitrine_horaire`, `vitrine_exception`, `patient_reglage`, `patient_cle`, `sync_ordre_resultat`) ; `sync_parametre.perimetre` (`reseau` ou `complet`, posé par l'API selon le pack G) ; `sync_inscrire` n'inscrit que le périmètre réseau quand `perimetre = 'reseau'` (la file ne grossit plus) |
+| B2 (central, script 119 + retour + tests) | Signe de vie : `officine_epoque.dernier_contact_le` mis à jour par l'échange descendant (toutes les 5 minutes) ; la règle « silencieuse » (vitrine et Qarib) prend la plus récente des deux dates |
+| B3 (API officine) | Activation, envoi et réglages de la synchronisation ouverts sans G en périmètre réseau ; tâche de fond : sans G, lots du périmètre réseau ; passage au pack G : périmètre complet puis chargement complet ; fin du pack G : retour au périmètre réseau |
+| B4 (routes) | Ouvertes sans G : réglages des réseaux, mes réseaux, exceptions, quitter. Restent G : recherche de disponibilité (zone, cascade, équivalent ailleurs, lieux, consultations, reprises), groupe du titulaire (`/reseau/groupe*`), accès à distance, supervision, rechargement, nouvelle époque. `PacksOffreRoutesTests` mis à jour |
+| B5 | Mon offre, docs (offre-et-options, regles-metier, fonctionnalites, conception-synchronisation, RAF), mesures clair et sombre, démo vivante, suites complètes |
+
+Décisions à prendre :
+
+- **D1** : fin du pack G : les lignes déjà en file hors périmètre réseau sont-elles retirées de la file (elles restent dans la base de
+  l'officine ; au retour du pack G, le chargement complet renvoie tout) ? Recommandation : oui, retirées.
+- **D2** : signe de vie par l'échange descendant (B2) plutôt qu'un lot vide envoyé tous les jours. Recommandation : B2.
+- **D3** : `pharmacie` dans le périmètre réseau (localisation et nom nécessaires aux réseaux) ; ses colonnes restent filtrées par la famille
+  « pharmacie » (titulaire, adresse, téléphone, NIF, NIS, RC, article d'imposition ; envoyée par défaut). Recommandation : oui.
+
+**Nouveau flux de données signalé** (aujourd'hui, sans G, rien ne part hors résultats d'ordres) : 8 tables de réglages et d'identité de
+l'officine, aucune donnée de patient, de stock, de vente, fiscale ni de psychotrope ; parades inchangées (certificat, jeton, filtre des
+familles à l'envoi et à la réception).
+
 ## Décisions
 
 | Date | Décision |
@@ -321,3 +370,4 @@ copie jetable (`DerniereDateFiscaleAsync`, alertes d'horloge une fois par date p
 | 2026-11-28 | **Horloge reculée sans serveur central** (« go horloge code ») : pendant un recul, la date plancher avance du temps réellement passé (compteur indépendant de l'horloge pendant que l'API tourne ; dernière heure vue dans `date-plancher.json` après un redémarrage, écart négatif ou de plus de 2 jours non compté) ; fichier écrit au plus une fois par heure pendant un recul. Choix : aucun forfait pour le temps d'arrêt de l'API. Limites : temps d'arrêt avec un nouveau recul au redémarrage, fichier effacé. |
 | 2026-11-28 | **Sans le pack G, le certificat de synchronisation est renouvelé** (60 jours avant l'échéance, comme avec G) et son échéance est signalée au titulaire : la voie réduite qui transmet les codes d'offre ne s'arrête plus au bout de 3 ans. |
 | 2026-11-28 | **Nom du pack H** (« garde le nom actuel pour tous sauf H ») : H devient **Comptoir assisté** (était Confort du comptoir) ; les autres packs gardent leur nom. Lettre inchangée : les codes d'activation déjà signés restent valables ; seul le libellé affiché change (Mon offre, messages « option non incluse »). |
+| 2026-12-11 | **Pack G recentré et écran Échanges** (« ok recommandations pack G », après le relevé de la synchronisation du 2026-12-11) : (1) **règle : une officine équipée n'a jamais moins qu'une officine légère** ; (2) **offre de base** : activation et connexion au central réduites aux services de la version légère (réseaux et adhésions, gardes, fiche publique de Tracodex Qarib, demandes d'échange par le réseau **sans plafond**), écran Échanges **entier** (registre local et partie réseau) ; lots envoyés réduits aux tables des réseaux et de la fiche (`reseau_adhesion`, `reseau_exception`, `vitrine_publication`, `vitrine_horaire`, `vitrine_exception`) ; (3) **ordonnances des patients Qarib dans l'offre de base**, en n'envoyant que ce que Qarib utilise vraiment (aucune table de patients si ses routes dédiées suffisent ; sinon les seules colonnes nécessaires, signalées au titulaire avant le code), Qarib activé par le titulaire ; (4) **pack G** = voir et gérer au-delà de son officine : synchronisation complète, **recherche de disponibilité dans les réseaux** (« disponible oui/non » pour la quantité demandée, jamais la quantité ni le stock d'un confrère ; quantité exacte seulement entre les officines du titulaire), recherche par zone et en cascade, équivalent ailleurs, accès à distance, supervision et rechargement complet, vue d'ensemble de plusieurs officines et réglages communs (prévus), sauvegarde chiffrée hors de l'officine (lot 9) ; (5) **demander sans chercher** en offre de base : demande d'échange aux confrères de ses réseaux, sans recherche de disponibilité préalable ; seule une officine qui a le pack G répond aux recherches de disponibilité (oui/non, jamais la quantité). **Le stock d'une officine n'est jamais exposé à un confrère** (règle des réseaux, regles-metier.md « Adhésion volontaire, cercle par cercle »). Nouveau flux de données signalé (rien ne part aujourd'hui sans G) : mêmes parades (certificat, jeton, filtre des familles à l'envoi et à la réception), jamais stock, ventes, fiscal ni psychotropes. **Rien de codé** : étude (b) en lecture seule (ce que Qarib envoie, filtre des lots par table, contrôles du central, voie réduite sans G du 2026-11-27), puis plan de code, sur go. |

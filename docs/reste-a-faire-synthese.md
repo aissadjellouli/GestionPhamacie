@@ -47,6 +47,16 @@ les mêmes réseaux et les mêmes échanges tant que l'essai de bout en bout de 
 2026-12-10).
 Lieu de mise en ligne (site public, application, autre) : **à décider par le titulaire**.
 
+## Pack G recentré : services de la version légère dans l'offre de base (décision du titulaire du 2026-12-11, « ok recommandations pack G »)
+
+Règle : une officine équipée n'a jamais moins qu'une officine légère. Détail : [offre-et-options.md](offre-et-options.md), Décisions, 2026-12-11.
+Relevé du 2026-12-11 (lecture seule) : aujourd'hui, sans le pack G, aucune activation ni connexion au central (synchronisation, réseaux,
+recherche ailleurs fermés ; échanges par le réseau, fiche et ordonnances Qarib, gardes fermés indirectement faute de certificat) ; la
+synchronisation complète envoie 92 tables montantes ; les échanges passent par les routes `/confreres/*` (tables du registre jamais envoyées).
+**Étude (b) faite le 2026-12-11** (offre-et-options.md, « Étude (b) ») : filtre des lots par table déjà présent ; aucune table de patients
+nécessaire ; disponibilité calculée sur les miroirs `lot` et `produit` (une officine sans G n'apparaît dans aucune recherche) ; deux trous :
+file qui grossit sans fin, officine « silencieuse » après 15 jours. **Reste** : décisions D1 à D3, puis code B1 à B5 sur go.
+
 ## Échanges entre officines, vente en instance d'ordonnance, inventaire au téléphone (décisions du 2026-12-09, « GO »)
 
 **Avancement du 2026-12-09** : **lot 1 (registre des échanges, E1 à E5, H1) codé, non commité** : script 222 (+ retour, tests SQL
@@ -62,8 +72,8 @@ Caisse avec prix d'achat proposé et stock avant/après ; balance par confrère 
 (liste « demande_malgre_stock ») ; « Disponible ailleurs » pré-rempli. Script 223 complété (section 6) et repassé deux fois sur
 `pharmacie_dev`, `pharmacie_test` et la copie m108 après sauvegarde ; init régénéré ; tests : application 3483, domaine 874, architecture
 1161, SQL « Tests 223 : OK ». Charte mesurée (Solde par confrère, non compensés, Demandes, réception : clair, sombre, 1536×890 et 1366×768, 0 px de
-défilement de page). Lot 2c fait depuis (voir plus bas, « Lot 2c terminé ») ; **reste** : pack de l'écran Échanges à décider, puis
-lots 3 à 6 sur go.
+défilement de page). Lot 2c fait depuis (voir plus bas, « Lot 2c terminé ») ; pack de l'écran Échanges **décidé le 2026-12-11** : écran
+entier dans l'offre de base (pack G recentré, voir la section suivante) ; **reste** : lots 3 à 6 sur go.
 Ventes en attente par poste : 50 par défaut, réglable de 5 à 200 (script 224, passé sur `pharmacie_dev`, `pharmacie_test` et m108 après
 sauvegarde, « Tests 224 : OK », init et miroir du central régénérés). Administration › Caisse : défilement de 34 px en 1366×768 quand un message s'affichait,
 corrigé (« go défilement », message dans la ligne du titre, 0 px mesuré clair et sombre). Tests du central : exception du test 031

@@ -18,6 +18,7 @@ public class ScriptsLivraisonTests
         @"dev\essai_cloud_officine.ps1",
         @"dev\preparer_central_vs.ps1",
         @"dev\generer_init_central.ps1",   // init du central régénéré par le développeur (base jetable)
+        @"dev\preparer_publication_vitrine.ps1",   // réglages de publication de la vitrine en dev (2026-12-10), jamais en officine
         @"mep\outils_mep.ps1",
         @"mep\creer_livraison.ps1",
         @"mep\garde_livraison.ps1",
