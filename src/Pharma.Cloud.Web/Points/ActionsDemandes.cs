@@ -81,6 +81,8 @@ public static class ActionsDemandes
             var id = demande ?? Guid.Empty;
             var jeton = ctx.EmpreinteJeton()!;
             var choisie = decision is "suite_commerciale" or "refusee" ? decision : null;
+            // « go décision vide » (2026-12-10) : « Choisir… » ou valeur inconnue refusés ici, sans appel à la base (qui ne traite pas le cas null)
+            if (choisie is null) return Resultat(retour, id, "decision", "decider", "demande_decidee", "");
             var statut = await depot.DemandeDeciderAsync(jeton, codes.EmpreinteAction(ActionsCode.Demande, code), id, choisie, TexteSaisi.UnParagraphe(motif), ctx.RequestAborted);
             var avis = statut == "ok" && choisie == "refusee" ? await AvisDemande.EnvoyerRefusAsync(ctx, depot, choix, id) : null;
             return Resultat(retour, id, statut, "decider", "demande_decidee", avis is "echec" or "sans_reglage" ? $"&avis={avis}" : "");
@@ -98,6 +100,10 @@ public static class ActionsDemandes
             var w = LegereLibelles.Wilaya(wilaya);
             var corrigee = new DemandeCorrigee(LegereLibelles.Parmi(DemandeLibelles.Formules, formule), nom, TexteSaisi.UnParagraphe(adresse), w,
                 LegereLibelles.Commune(commune), telephone, titulaire, telephone_titulaire, agrement);
+            // Script central 117 (audit 1e, point 5) : caractères invisibles refusés ici, champ par champ, avant le CHECK de la base (sinon erreur 500)
+            var invisible = !TexteSaisi.SansInvisibles(corrigee.Nom) ? "nom" : !TexteSaisi.SansInvisibles(corrigee.Adresse) ? "adresse"
+                : !TexteSaisi.SansInvisibles(corrigee.NomTitulaire) ? "titulaire" : !TexteSaisi.SansInvisibles(corrigee.Agrement) ? "agrement" : null;
+            if (invisible is not null) return Resultat(retour, id, invisible, w is null ? "modifier" : $"modifier&wilaya_modif={w}", "demande_modifiee");
             var statut = await depot.DemandeModifierAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Demande, code), id, TexteSaisi.UnParagraphe(motif),
                 corrigee, ctx.RequestAborted);
             return Resultat(retour, id, statut, statut == "ok" || w is null ? "modifier" : $"modifier&wilaya_modif={w}", "demande_modifiee");

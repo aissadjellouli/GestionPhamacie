@@ -17,5 +17,6 @@
   <ItemGroup>
     <!-- Nettoyeur des scripts SQL livrés (lot P1 de la protection du code) : même source que scripts\mep\nettoyer_livraison.ps1 -->
     <Compile Include="..\..\scripts\mep\NettoyageSql.cs" Link="Livraison\NettoyageSql.cs" />
+    <Compile Include="..\..\src\Pharma.Desktop\Services\SystemeWindows.cs" Link="Poste\SystemeWindows.cs" />
   </ItemGroup>
 </Project>

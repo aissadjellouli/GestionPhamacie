@@ -517,7 +517,7 @@ public static class Messages
         ["demande_deja_annule"] = "Ce lien est déjà annulé.",
         ["demande_inconnue"] = "Demande introuvable (effacée ?) : rien n'est changé.",
         ["demande_deja_traitee"] = "Cette demande est déjà traitée : la décision ne change plus.",
-        ["demande_decision"] = "Décision impossible : « suite commerciale » vaut pour la version complète seulement ; la version légère se traite par « Créer l'officine légère ».",
+        ["demande_decision"] = "Choisissez une décision : « Refusée », ou « Suite commerciale » pour la version complète seulement ; la version légère s'accepte par « Créer l'officine légère depuis la demande ».",
         ["demande_sans_piece"] = "Aucune photo de l'agrément pour cette demande (effacée ?).",
         ["demande_quoi"] = "Choisissez ce qui est effacé : la photo seule ou la demande entière.",
         ["demande_cle_absente"] = "Photo illisible ici : la clé privée de l'éditeur est absente du dossier des clés de ces écrans (ou n'est pas la bonne).",
@@ -535,14 +535,14 @@ public static class Messages
         ["passage_inchange"] = "Rien n'a changé : le texte d'offre est le même (aucun code consommé).",
         ["demande_inchange"] = "Rien n'a changé : aucun champ de la demande n'est différent (aucun code consommé).",
         ["demande_formule"] = "Choisissez la formule : version légère ou version complète.",
-        ["demande_nom"] = "Nom de l'officine : de 2 à 120 caractères.",
-        ["demande_adresse"] = "Adresse : de 5 à 300 caractères.",
+        ["demande_nom"] = "Nom de l'officine : de 2 à 120 caractères, sans caractère invisible (copier-coller d'un autre document).",
+        ["demande_adresse"] = "Adresse : de 5 à 300 caractères, sans caractère invisible (copier-coller d'un autre document).",
         ["demande_wilaya"] = "Choisissez la wilaya de l'officine.",
         ["demande_commune"] = "Choisissez une commune de la wilaya choisie.",
         ["demande_telephone"] = "Téléphone de l'officine : de 8 à 15 chiffres, « + » permis au début (espaces, points et tirets retirés).",
-        ["demande_titulaire"] = "Nom du titulaire : de 2 à 120 caractères.",
+        ["demande_titulaire"] = "Nom du titulaire : de 2 à 120 caractères, sans caractère invisible (copier-coller d'un autre document).",
         ["demande_titulaire_telephone"] = "Téléphone du titulaire : vide, ou de 8 à 15 chiffres, « + » permis au début.",
-        ["demande_agrement"] = "N° d'agrément : de 3 à 40 caractères.",
+        ["demande_agrement"] = "N° d'agrément : de 3 à 40 caractères, sans caractère invisible (copier-coller d'un autre document).",
     };
 
     /// <summary>

@@ -10,6 +10,17 @@ Règles :
 - **Clés, certificats et données de la vitrine restent hors du dépôt.**
 - **L'interrupteur de l'éditeur reste coupé** tant que le titulaire n'a pas dit de l'ouvrir, même sur la base de développement.
 
+## 0. Script de préparation (2026-12-10, « go script publication dev »)
+
+`scripts\dev\preparer_publication_vitrine.ps1` fait les étapes 2 à 5 ci-dessous pour une base centrale de **développement ou de test** (`pharmacie_cloud_dev`, `pharmacie_cloud_test` ou une copie d'essai ; toute autre base est refusée) : il compile l'outil du central hors du dépôt, réutilise la clé et les certificats s'ils existent (jamais remplacés), et écrit **un fichier de réglages sans secret** (`<dossier du site>\reglages-publication-<base>.txt`) que le titulaire recopie lui-même. Il n'écrit dans aucune configuration réelle et ne touche jamais l'interrupteur de l'éditeur. L'étape 1 (variables utilisateur) reste au titulaire. Connexion du propriétaire de la base : `PHARMA_CLOUD_ADMIN_CONNEXION` posée pour la fenêtre seulement, sinon demandée sans écho.
+
+```powershell
+.\scripts\dev\preparer_publication_vitrine.ps1                 # dev ; -Base pharmacie_cloud_test pour le test
+.\scripts\dev\preparer_publication_vitrine.ps1 -Verifier       # contrôle du site, une fois les réglages posés
+```
+
+Essayé le 2026-12-10 sur `pharmacie_cloud_dev` : clé et certificats réutilisés, valeurs identiques à celles des profils du 2026-12-01. **Il n'existe pas encore de base `pharmacie_cloud_test`** : pour le test, la créer d'abord (scripts centraux, init) puis lancer le script avec `-Base`.
+
 ## 1. Variables utilisateur (titulaire, une seule fois)
 
 PowerShell de Windows (5.1) : coller **une seule ligne à la fois** (un collage de plusieurs lignes peut en inverser l'ordre).

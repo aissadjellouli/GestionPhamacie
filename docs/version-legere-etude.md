@@ -276,7 +276,7 @@ Argument de vente tiré de la limite technique : sans le logiciel, l'officine n'
 
 - **MN1** (central) : script central (état « mise à niveau en cours », code d'activation de mise à niveau, changement de type dans
   `cloud_activer`, garde-fous ajustés) + écran de l'éditeur + tests.
-- **MN2** (officine) : installation avec l'identifiant du central (selon M4) ; pré-remplissage de la fiche publique.
+- **MN2** (officine) : installation avec l'identifiant du central (selon M4) ; pré-remplissage de la fiche publique. **Codé le 2026-12-10** (script central 118, paramètre `-OfficineId` de la création de base, refus avant signature, message de refus unique, fiche pré-remplie sans accord).
 - **MN3** : reprise de l'historique des échanges du central vers le registre local (quand les échanges légers seront codés).
 - **Décisions du 2026-12-10** : M1 éditeur seul ; M2 services légers ouverts ; M3 30 jours (passé ce délai, la préparation est simplement
   ignorée : aucune tâche différée). **MN1 codé** (script central 116) : la parade à S13 est tenue dans `cloud_activer` (même identifiant

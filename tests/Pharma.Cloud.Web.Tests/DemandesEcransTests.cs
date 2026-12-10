@@ -156,16 +156,17 @@ public class DemandesEcransTests
         return s;
     }
 
-    private static byte[] Jpeg(bool metadonnees, bool apres)
+    private static byte[] Jpeg(bool metadonnees, bool apres, ushort largeur = 1, ushort hauteur = 1, bool sof = true)
     {
         var l = new List<byte> { 0xFF, 0xD8 };
         if (metadonnees)
         {
             l.AddRange(Segment(0xE1, Encoding.ASCII.GetBytes("Exif\0\0GPS 36.75N 3.06E")));
             l.AddRange(Segment(0xFE, Encoding.ASCII.GetBytes("commentaire")));
+            l.AddRange(Segment(0xE0, Encoding.ASCII.GetBytes("JFIF\0\x01\x01")));   // APP0 (vignette possible) : retiré depuis l'audit 1e
         }
-        l.AddRange(Segment(0xE0, Encoding.ASCII.GetBytes("JFIF\0\x01\x01")));
         l.AddRange(Segment(0xDB, new byte[65]));
+        if (sof) l.AddRange(Segment(0xC0, [8, (byte)(hauteur >> 8), (byte)hauteur, (byte)(largeur >> 8), (byte)largeur, 1, 1, 0x11, 0]));
         l.AddRange(Segment(0xDA, new byte[10]));
         l.AddRange([0x12, 0x34, 0xFF, 0x00, 0x56, 0xFF, 0xD0, 0x78, 0xFF, 0xD9]);
         if (apres) l.AddRange(Encoding.ASCII.GetBytes("<script>apres la fin</script>"));
@@ -212,6 +213,21 @@ public class DemandesEcransTests
         Assert.Null(PieceSure.Nettoyer(Png(Ihdr, Bloc("ABCD", [1]), Idat, Iend)));   // bloc critique inconnu
         Assert.Null(PieceSure.Nettoyer(Png(Idat, Ihdr, Iend)));                       // IHDR d'abord
         Assert.Null(PieceSure.Nettoyer(Png(Ihdr, Iend)));                             // sans image
+    }
+
+    [Fact]
+    public void Image_trop_grande_ou_sans_dimensions_refusee()
+    {
+        // Audit 1e, point 6 : au plus 40 Mpx (bombe de décompression dans le navigateur de l'éditeur), jamais une dimension nulle
+        Assert.NotNull(PieceSure.Nettoyer(Jpeg(false, false, largeur: 8000, hauteur: 5000)));
+        Assert.Null(PieceSure.Nettoyer(Jpeg(false, false, largeur: 65535, hauteur: 65535)));
+        Assert.Null(PieceSure.Nettoyer(Jpeg(false, false, largeur: 0, hauteur: 10)));
+        Assert.Null(PieceSure.Nettoyer(Jpeg(false, false, sof: false)));            // données sans dimensions connues
+        static byte[] IhdrDe(uint l, uint h) { var d = new byte[13]; BinaryPrimitives.WriteUInt32BigEndian(d, l); BinaryPrimitives.WriteUInt32BigEndian(d.AsSpan(4), h); d[8] = 8; d[9] = 2; return Bloc("IHDR", d); }
+        Assert.NotNull(PieceSure.Nettoyer(Png(IhdrDe(8000, 5000), Idat, Iend)));
+        Assert.Null(PieceSure.Nettoyer(Png(IhdrDe(65535, 65535), Idat, Iend)));
+        Assert.Null(PieceSure.Nettoyer(Png(IhdrDe(0, 1), Idat, Iend)));
+        Assert.Equal(40_000_000, PieceSure.PixelsMax);
     }
 
     [Fact]
@@ -331,6 +347,25 @@ public class DemandesEcransTests
     }
 
     [Fact]
+    public void Photo_effacee_par_la_minuterie_et_servie_en_copie()
+    {
+        // Audit 1e, point 4 : purge sans nouvel appel (minuterie) ; copie servie, jamais le tableau effacé à l'échéance
+        var horloge = new Horloge(new DateTimeOffset(2026, 12, 10, 10, 0, 0, TimeSpan.Zero));
+        using var pieces = new PiecesAffichees(horloge);
+        var demande = Guid.NewGuid();
+        var octets = new byte[] { 4, 5, 6 };
+        var r = pieces.Garder(7, demande, octets, "image/png");
+        var servie = pieces.Lire(r, 7, demande)!.Value.Octets;
+        Assert.NotSame(octets, servie);
+        horloge.Maintenant += TimeSpan.FromMinutes(3);
+        pieces.Purger();   // ce que fait la minuterie toutes les 30 secondes
+        Assert.Equal(0, pieces.Nombre);
+        Assert.Equal(new byte[3], octets);
+        Assert.Equal(new byte[] { 4, 5, 6 }, servie);   // la copie en cours d'envoi n'est pas vidée
+        Assert.Equal(TimeSpan.FromSeconds(30), PiecesAffichees.Purge);
+    }
+
+    [Fact]
     public void L_image_est_servie_isolee_et_jamais_mise_en_cache()
     {
         var source = ActionsSource;
@@ -339,5 +374,28 @@ public class DemandesEcransTests
         Assert.Contains("h.XContentTypeOptions = \"nosniff\";", source);
         // La page ne montre l'image que par la route des écrans (CSP img-src 'self' : jamais d'image « data: »)
         Assert.DoesNotContain("data:image", Page);
+    }
+
+    [Fact]
+    public void Aucune_decision_n_est_choisie_d_avance()
+    {
+        // « go décision vide » (2026-12-10) : option vide obligatoire en tête de la liste « Décision », refusée par le serveur web sans appel à la base
+        var liste = Regex.Match(Page, @"<select id=""decision"" name=""decision"" required>.*?</select>", RegexOptions.Singleline).Value;
+        Assert.Matches(@"^<select[^>]*>\s*<option value="""" selected=""@\(!Saisie\.Choisi\(FDecider, ""decision"", ""suite_commerciale""\) && !Saisie\.Choisi\(FDecider, ""decision"", ""refusee""\)\)"">Choisir…</option>", liste);
+        Assert.Contains("Pour accepter : <a class=\"lien\"", Page);
+        Assert.Contains("if (choisie is null) return Resultat(retour, id, \"decision\", \"decider\"", ActionsSource);
+        Assert.Contains("Choisissez une décision", Messages.Erreurs["demande_decision"]);
+    }
+
+    [Fact]
+    public void Correction_de_l_editeur_sans_caractere_invisible()
+    {
+        // Script central 117 (audit 1e, point 5) : refus champ par champ avant le CHECK de la base
+        Assert.True(TexteSaisi.SansInvisibles("صيدلية الأمل"));
+        Assert.True(TexteSaisi.SansInvisibles(null));
+        Assert.False(TexteSaisi.SansInvisibles("X\u202EY"));
+        Assert.False(TexteSaisi.SansInvisibles("X\uFEFF"));
+        Assert.False(TexteSaisi.SansInvisibles("X\U000E0041"));
+        Assert.Contains("if (invisible is not null) return Resultat(retour, id, invisible,", ActionsSource);
     }
 }

@@ -588,6 +588,34 @@ public sealed class OutilsLivraisonTests : IDisposable
     }
 
     [Fact]
+    public async Task Creation_de_base_avec_le_code_d_officine_du_central_lot_MN2()
+    {
+        // Simulation : le code imposé est annoncé avant le référentiel ; un code mal formé ou nul est refusé avant toute action
+        var b = Creer();
+        var bin = CreerPostgres();
+        var depot = CreerDepotBase(121);
+        Assert.Equal(0, await Lancer(b, "creer_base_officine", "--Base", "tracodex", "--DossierDepot", depot, "--PgBin", bin, "--OfficineId",
+            "3f2b8c1a-0d4e-4f5a-9b6c-7d8e9f0a1b2c", "--WhatIf"));
+        Assert.Contains(b.Sortie.Lignes, l => l.Contains("Code de l'officine posé avant le référentiel : 3f2b8c1a-0d4e-4f5a-9b6c-7d8e9f0a1b2c"));
+        foreach (var faux in new[] { "pas-un-uuid", "00000000-0000-0000-0000-000000000000", "{3f2b8c1a-0d4e-4f5a-9b6c-7d8e9f0a1b2c}" })
+        {
+            var b2 = Creer();
+            Assert.Equal(1, await Lancer(b2, "creer_base_officine", "--Base", "tracodex", "--DossierDepot", depot, "--PgBin", bin, "--OfficineId", faux, "--WhatIf"));
+            Assert.Empty(b2.Lanceur.Appels);
+        }
+        Assert.Null(CreerBaseOfficine.IdentifiantImpose(""));
+        Assert.Equal(Guid.Parse("3f2b8c1a-0d4e-4f5a-9b6c-7d8e9f0a1b2c"), CreerBaseOfficine.IdentifiantImpose(" 3f2b8c1a-0d4e-4f5a-9b6c-7d8e9f0a1b2c "));
+        Assert.Contains("[string]$OfficineId", File.ReadAllText(Path.Combine(RacineDepotMn2(), "database", "init", "officine", "00_creer_base_officine.ps1")));
+    }
+
+    private static string RacineDepotMn2()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !File.Exists(Path.Combine(d.FullName, "PharmaOfficine.slnx"))) d = d.Parent;
+        return d?.FullName ?? throw new InvalidOperationException("racine du dépôt introuvable");
+    }
+
+    [Fact]
     public async Task La_creation_de_base_en_simulation_ne_lance_aucun_psql_et_ne_demande_aucun_mot_de_passe()
     {
         var b = Creer();

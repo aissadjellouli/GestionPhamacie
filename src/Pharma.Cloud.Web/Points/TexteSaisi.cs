@@ -13,4 +13,12 @@ public static class TexteSaisi
     /// <summary>Texte sur une ligne (retours à la ligne remplacés chacun par une espace, bords retirés) ; null reste null.</summary>
     public static string? UnParagraphe(string? texte) =>
         texte?.Replace("\r\n", " ", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ').Trim();
+
+    /// <summary>
+    /// Vrai si le texte n'a aucun caractère de contrôle (Cc) ni de mise en forme invisible (Cf : U+202E, espaces de largeur nulle…), paires de
+    /// substitution comprises ; null compte comme vrai. Même règle que le service patient et le CHECK du script central 117 (audit 1e, point 5).
+    /// </summary>
+    public static bool SansInvisibles(string? texte) =>
+        texte is null || !texte.EnumerateRunes().Any(r => System.Text.Rune.GetUnicodeCategory(r) is System.Globalization.UnicodeCategory.Control
+            or System.Globalization.UnicodeCategory.Format);
 }

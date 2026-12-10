@@ -171,6 +171,12 @@
         <ErrorBoundary @ref="garde">
             <ChildContent>
                 @if (messageAcces is not null) { <div class="bandeau-attention" role="alert" style="margin: 16px 24px 0">@messageAcces</div> }
+    @if (!SystemeWindows.Compris && SystemeWindows.AvertissementPour(Environment.OSVersion.Version) is { } windows10)
+    {
+        @* « go avertissement windows 10 » (2026-12-10) : non bloquant, une fois par lancement du poste *@
+        <div class="bandeau-attention" role="status" style="margin: 16px 24px 0">@windows10
+            <button type="button" class="lien-bouton" @onclick="() => SystemeWindows.Compris = true">J’ai compris</button></div>
+    }
     @if (messageDocumentsRefuses is not null)
     {
         <div class="bandeau-attention" role="alert" style="margin: 16px 24px 0">@messageDocumentsRefuses

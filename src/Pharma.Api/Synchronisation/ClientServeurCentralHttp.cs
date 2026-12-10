@@ -36,7 +36,8 @@ public sealed partial class ClientServeurCentralHttp(ICertificatSync certificats
         using var http = Client(adresse, null, null, lu.Epinglage);
         using var rep = await http.PostAsJsonAsync("api/v1/activation", new DemandeActivationDto(code, demandePem, officine), ct);
         var r = await LireAsync<ReponseActivationDto>(rep, ct);
-        return new ReponseActivationSync(r.OfficineId, r.Serveur, r.CertificatPem, r.AutoritePem, r.Echeance.UtcDateTime, lu.Epinglage);
+        return new ReponseActivationSync(r.OfficineId, r.Serveur, r.CertificatPem, r.AutoritePem, r.Echeance.UtcDateTime, lu.Epinglage,
+            r.FicheLegere is { } f ? new FicheLegereSync(f.Nom, f.Adresse, f.Telephone) : null);
     }
 
     public async Task<AccuseLotSync> DeposerAsync(string adresse, byte[] lot, long versionDescendante, CancellationToken ct = default)

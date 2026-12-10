@@ -238,4 +238,33 @@ public class DemandesTests(FixtureBase fixture)
         await ctx.Entretien.ExecuterAsync(default);
         Assert.Equal(0L, ctx.Fixture.Base!.Scalaire<long>("SELECT count(*) FROM lien_demande WHERE id = @l", ("l", l.Id)));
     }
+
+    [Fact]
+    public void Caracteres_invisibles_refuses_dans_les_noms_et_l_adresse()
+    {
+        // Audit 1e, point 5 : Cc et Cf refusés (U+202E inverse le sens du texte, U+200B largeur nulle, U+E0041 étiquette), arabe admis
+        Assert.Equal("صيدلية الأمل", ServiceDemandes.Texte(" صيدلية الأمل ", 2, 120));
+        Assert.Null(ServiceDemandes.Texte("Pharmacie \u202Elema", 2, 120));
+        Assert.Null(ServiceDemandes.Texte("Pharma\u200Bcie", 2, 120));
+        Assert.Null(ServiceDemandes.Texte("Pharmacie\U000E0041", 2, 120));
+        Assert.Null(ServiceDemandes.Texte("Pharma\tcie", 2, 120));
+    }
+
+    private static string RacineDepot()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !File.Exists(Path.Combine(d.FullName, "PharmaOfficine.slnx"))) d = d.Parent;
+        return d?.FullName ?? throw new InvalidOperationException("racine du dépôt introuvable");
+    }
+
+    [Fact]
+    public void Le_morceau_verrouille_le_lien_avant_le_depot()
+    {
+        // Audit 1e, point 3 : même ordre de verrous que le dépôt (lien, puis dépôt), sinon blocage mutuel possible (erreur 500)
+        var source = File.ReadAllText(Path.Combine(RacineDepot(), "src", "Pharma.Patient", "Demandes", "ServiceDemandes.cs"));
+        var morceau = source[source.IndexOf("RecevoirMorceauAsync(Guid id", StringComparison.Ordinal)..];
+        Assert.True(morceau.IndexOf("dep.LienAsync(lienId, ct, tx, verrou: true)", StringComparison.Ordinal)
+                    < morceau.IndexOf("dep.DepotAsync(tx, id, ct)", StringComparison.Ordinal));
+        Assert.Contains("SELECT lien_id FROM demande_depot WHERE id = @id\"", File.ReadAllText(Path.Combine(RacineDepot(), "src", "Pharma.Patient", "Demandes", "DepotDemandes.cs")));
+    }
 }

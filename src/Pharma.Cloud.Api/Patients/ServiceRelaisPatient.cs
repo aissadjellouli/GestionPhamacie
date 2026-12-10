@@ -245,7 +245,8 @@ public sealed partial class ServiceRelaisPatient(OptionsRelaisPatient options, I
             return true;
         }
         var champs = JsonSerializer.Serialize(d.Champs, JsonRelais.Options);
-        var statut = await depot.DemandeRecevoirAsync(d.DemandeId, d.LienId, d.Formule, champs, d.VersionConsentement, d.CleId, contenu, d.Empreinte!.ToLowerInvariant(), ct);
+        var statut = await depot.DemandeRecevoirAsync(d.DemandeId, d.LienId, d.Formule, champs, d.VersionConsentement, d.CleId, contenu, d.Empreinte!.ToLowerInvariant(),
+            d.RecueLe, ct);
         journal.LogInformation("Relais patient : première demande {Statut}", statut);
         return true;
     }

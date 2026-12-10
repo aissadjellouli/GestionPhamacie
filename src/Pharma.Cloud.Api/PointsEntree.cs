@@ -8,6 +8,13 @@ namespace Pharma.Cloud.Api;
 /// <summary>Routes du serveur central (version 1). Erreurs en ProblemDetails ; journal sans donnée personnelle (officine, n° de lot).</summary>
 public static class PointsEntree
 {
+    /// <summary>
+    /// Refus d'activation après un code valable (lot MN2, 2026-12-10) : un seul message pour tous les cas, qui dit quoi vérifier sans dire
+    /// lequel s'applique (aucune information de plus qu'avant pour qui détient un code).
+    /// </summary>
+    public const string RefusActivation = "Activation impossible. Vérifiez auprès de l'éditeur : code déjà utilisé, code officine déjà inscrit ailleurs ou, "
+        + "pour une officine qui passe de la version légère au logiciel complet, passage non préparé ou base installée sans le code d'officine donné par l'éditeur.";
+
     public static void MapServeurCentral(this WebApplication app)
     {
         var v1 = app.MapGroup("/api/v1");
@@ -34,6 +41,14 @@ public static class PointsEntree
                 await depot.JournaliserAsync(valable.Officine, null, "activation_refusee", "code officine différent", ct);
                 return Results.Problem("Ce code appartient à une autre officine.", statusCode: 403);
             }
+            // Lot MN2 (script central 118) : passage d'une officine légère au logiciel complet. Une base installée sans l'identifiant du
+            // central est refusée AVANT toute signature de certificat ; même message que tout autre refus (aucune raison dévoilée).
+            if (valable.Officine != d.OfficineId && await depot.CodePassageLegereAsync(empreinteCode, ct))
+            {
+                await depot.JournaliserAsync(valable.Officine, null, "legere_mise_a_niveau_refusee", "base de l'officine sans l'identifiant du central", ct);
+                log.LogWarning("Activation refusée : passage d'une officine légère, identifiant de la base différent");
+                return Results.Problem(RefusActivation, statusCode: 409);
+            }
             X509Certificate2 cert;
             try { cert = ac.SignerDemande(d.DemandePem, d.OfficineId, valable.Serveur, temps.GetUtcNow()); }
             catch (DemandeInvalideException e)
@@ -45,10 +60,11 @@ public static class PointsEntree
             {
                 var empreinte = AutoriteCertification.Empreinte(cert);
                 if (!await depot.ActiverAsync(empreinteCode, d.OfficineId, empreinte, cert.SerialNumber, cert.NotAfter.ToUniversalTime(), ct))
-                    return Results.Problem("Activation impossible (code déjà utilisé, ou code officine déjà inscrit ailleurs).", statusCode: 409);
+                    return Results.Problem(RefusActivation, statusCode: 409);
                 log.LogInformation("Officine {Officine} activée (serveur {Serveur})", d.OfficineId, valable.Serveur);
+                var fiche = await depot.FicheLegerePassageAsync(d.OfficineId, ct);   // lot MN2 : null hors passage d'une officine légère
                 return Results.Ok(new ReponseActivationDto(d.OfficineId, valable.Serveur, cert.ExportCertificatePem(), ac.RacinePem,
-                    new DateTimeOffset(cert.NotAfter.ToUniversalTime())));
+                    new DateTimeOffset(cert.NotAfter.ToUniversalTime()), fiche));
             }
         }).RequireRateLimiting("activation");
 

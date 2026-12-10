@@ -282,7 +282,8 @@
                     <p class="detail">La MÊME officine passe à la version équipée : réseaux et adhésions, échanges, fiche publique et avis restent attachés,
                         le compte du titulaire est gardé. 1. Préparez le passage (30 jours, les services légers restent ouverts) : un code d'activation
                         (24 h) s'affiche une fois. 2. À l'installation, la base de l'officine prend l'identifiant de cette officine
-                        (<code>@Officine</code>) avant la reprise des données. 3. Le poste s'active avec ce code : l'officine devient équipée.</p>
+                        (<code>00_creer_base_officine.ps1 -OfficineId @Officine</code>) avant la reprise des données ; la fiche publique du poste
+                        est pré-remplie à l'activation, sans accord. 3. Le poste s'active avec ce code : l'officine devient équipée.</p>
                     <dl class="fiche-infos">
                         <dt>Passage</dt><dd>@(MiseVal("etat") switch { "en_cours" => $"préparé le {Rubriques.Afficher("le", MiseLigne("prepare_le"))} par {MiseVal("prepare_par") ?? "—"}, valable jusqu'au {Rubriques.Afficher("le", MiseLigne("jusqu_au"))}", "faite" => $"fait le {Rubriques.Afficher("le", MiseLigne("passee_equipee_le"))}", "echue_ou_annulee" => "préparation échue ou annulée", _ => "aucune préparation" })</dd>
                         <dt>Code d'activation</dt><dd>@(MiseLigne("codes_en_attente") is long n && n > 0 ? "un code valable (24 h après son émission)" : "aucun code valable")</dd>
@@ -301,7 +302,7 @@
                             </div>
                             <ChampCode Action="legere" Id="code-passage" Formulaire="@FPassage" Retour="@AdresseRubrique("passage", true)" Saisie="@Saisie" />
                             <div class="actions">
-                                <button type="submit" class="btn btn-principal">@(MiseVal("etat") == "en_cours" ? "Émettre un nouveau code d'activation" : "Préparer le passage")</button>
+                                <button type="submit" class="btn btn-principal">@(MiseVal("etat") == "en_cours" ? "Nouveau code d'activation" : "Préparer le passage")</button>
                             </div>
                         </form>
                     }

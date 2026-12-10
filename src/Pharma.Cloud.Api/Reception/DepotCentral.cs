@@ -23,6 +23,40 @@ public sealed class DepotCentral(NpgsqlDataSource db, Microsoft.Extensions.Loggi
         return await r.ReadAsync(ct) ? new CodeValable(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)) : null;
     }
 
+    /// <summary>Script central 118 (lot MN2) : vrai si ce code valable est celui d'une officine encore légère (code de passage). Fonction
+    /// absente (scripts pas encore passés) : faux, avec un avertissement ; l'activation garde alors le contrôle de cloud_activer.</summary>
+    public async Task<bool> CodePassageLegereAsync(string empreinteCode, CancellationToken ct)
+    {
+        try
+        {
+            await using var cmd = db.CreateCommand("SELECT cloud_code_passage_legere($1)");
+            cmd.Parameters.AddWithValue(empreinteCode);
+            return await cmd.ExecuteScalarAsync(ct) is true;
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedFunction)
+        {
+            journal?.LogWarning("Script central 118 absent : contrôle du code de passage ignoré");
+            return false;
+        }
+    }
+
+    /// <summary>Script central 118 (lot MN2) : fiche de l'officine légère qui vient de passer équipée ; null sinon (ou script absent).</summary>
+    public async Task<FicheLegereDto?> FicheLegerePassageAsync(Guid officine, CancellationToken ct)
+    {
+        try
+        {
+            await using var cmd = db.CreateCommand("SELECT nom, adresse, telephone FROM cloud_passage_legere_fiche($1)");
+            cmd.Parameters.AddWithValue(officine);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            return await r.ReadAsync(ct) ? new FicheLegereDto(r.GetString(0), r.GetString(1), r.GetString(2)) : null;
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedFunction)
+        {
+            journal?.LogWarning("Script central 118 absent : fiche de l'officine légère non jointe à l'activation");
+            return null;
+        }
+    }
+
     public async Task<bool> ActiverAsync(string empreinteCode, Guid officine, string empreinteCertificat, string serie, DateTimeOffset echeance, CancellationToken ct)
     {
         await using var cmd = db.CreateCommand("SELECT cloud_activer($1, $2, $3, $4, $5)");

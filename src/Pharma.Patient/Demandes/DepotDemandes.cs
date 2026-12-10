@@ -114,6 +114,14 @@ public sealed class DepotDemandes(NpgsqlDataSource source)
         await u.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>Lien du dépôt, lu SANS verrou : sert à verrouiller le lien AVANT le dépôt, dans le même ordre que le dépôt d'une demande (audit 1e, point 3).</summary>
+    public async Task<Guid?> LienDuDepotAsync(Tx tx, Guid id, CancellationToken ct)
+    {
+        await using var c = Cmd("SELECT lien_id FROM demande_depot WHERE id = @id", tx);
+        c.Parameters.Add(P("id", id));
+        return await c.ExecuteScalarAsync(ct) is Guid l ? l : null;
+    }
+
     public async Task<LigneDepot?> DepotAsync(Tx tx, Guid id, CancellationToken ct)
     {
         await using var c = Cmd("SELECT id, lien_id, secret_sha256, formule, champs::text, version_consentement, taille, morceaux, statut, cree_le "

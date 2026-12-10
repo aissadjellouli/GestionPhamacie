@@ -59,6 +59,7 @@ public sealed class RelaisDemandesTests
         await service.PasserAsync(default);
         Assert.Equal(id, depot.DemandeRecue!.Value.Id);
         Assert.Equal(env, depot.DemandeRecue.Value.Enveloppe);
+        Assert.Equal(element.RecueLe, depot.DemandeRecueLe);   // script central 117 : date de réception transmise (lien échu, audit 1e point 7)
         Assert.Equal((Cle, "legere"), (depot.DemandeRecue.Value.CleId, depot.DemandeRecue.Value.Formule));
         Assert.Equal("Pharmacie Essai", JsonDocument.Parse(depot.DemandeRecue.Value.Champs).RootElement.GetProperty("officineNom").GetString());
         await service.PasserAsync(default);

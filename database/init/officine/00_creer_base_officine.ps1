@@ -56,12 +56,21 @@
 .PARAMETER PgBin
     Dossier bin de PostgreSQL (défaut : version la plus récente de C:\Program Files\PostgreSQL).
 
+.PARAMETER OfficineId
+    Facultatif. Code de l'officine imposé (uuid du serveur central), seulement pour une officine de la version légère qui passe au
+    logiciel complet. Sans lui, la base tire son code au hasard (installation ordinaire).
+
 .PARAMETER DossierDepot
     Racine du dépôt ou de la livraison, là où se trouvent database\init\officine et database\migration\officine (défaut : le dépôt de ce script).
 
 .EXAMPLE
     .\database\init\officine\00_creer_base_officine.ps1 -Base tracodex
     Base neuve complète, séparation des rôles comprise (demande les mots de passe de postgres et de pharma_app).
+
+.EXAMPLE
+    .\database\init\officine\00_creer_base_officine.ps1 -Base tracodex -OfficineId 3f2b…-…
+    Officine qui passe de la version légère au logiciel complet (lot MN2) : son code d'officine est celui du serveur central, affiché
+    à l'éditeur dans « Passage au logiciel complet ». Posé avant le référentiel, vérifié ensuite ; il ne se modifie plus.
 
 .EXAMPLE
     .\database\init\officine\00_creer_base_officine.ps1 -Base tracodex -WhatIf
@@ -83,7 +92,8 @@ param(
     [string]$CompteAdmin = "postgres",
     [switch]$SansSeparationRoles,
     [string]$PgBin = "",
-    [string]$DossierDepot = ""
+    [string]$DossierDepot = "",
+    [string]$OfficineId = ""
 )
 
 . (Join-Path $PSScriptRoot '..\..\..\scripts\garde_script.ps1'); & (Get-OutilTracodex) @(ConvertTo-ArgumentsOutil 'creer_base_officine' $PSBoundParameters $PSScriptRoot); exit $LASTEXITCODE

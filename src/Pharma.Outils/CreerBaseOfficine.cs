@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace Pharma.Outils;
 
@@ -12,7 +12,7 @@ public sealed class CreerBaseOfficine : CommandeOutil
     private const string RoleApp = "pharma_app";
 
     public override string Nom => "creer_base_officine";
-    public override IReadOnlyList<string> Parametres => ["Base", "Hote", "Port", "CompteAdmin", "SansSeparationRoles", "PgBin", "DossierDepot", "WhatIf"];
+    public override IReadOnlyList<string> Parametres => ["Base", "Hote", "Port", "CompteAdmin", "SansSeparationRoles", "PgBin", "DossierDepot", "OfficineId", "WhatIf"];
 
     public override Task<int> ExecuterAsync(ArgumentsOutil a, ContexteOutil c, CancellationToken ct) =>
         OutilsPostgres.PrincipalAsync(c, () => CreerAsync(a, c, ct));
@@ -27,6 +27,7 @@ public sealed class CreerBaseOfficine : CommandeOutil
         var simulation = a.Drapeau("WhatIf");
         var depot = a.Texte("DossierDepot");
         if (depot.Length == 0) depot = DossiersScripts.RacineDepot(a);
+        var officineImposee = IdentifiantImpose(a.Texte("OfficineId"));
 
         var pg = new OutilsPostgres(c);
         c.Etape("Contrôles préalables (sans connexion à la base)");
@@ -133,8 +134,27 @@ public sealed class CreerBaseOfficine : CommandeOutil
             await pg.PsqlAsync(RoleApp, baseNom, ["-f", scriptFuseau.FullName], ct);
             c.Ok($"Fuseau horaire : {scriptFuseau.Name}.");
 
+            // Lot MN2 (2026-12-10) : officine qui passe de la version légère au logiciel complet. Son code d'officine est celui du serveur
+            // central (donné par l'éditeur) ; il est posé AVANT le référentiel et avant toute donnée, car il ne se modifie plus ensuite
+            // (déclencheur du script 128) et chaque ligne synchronisée le porte.
+            if (officineImposee is { } imposee)
+            {
+                var fichier = Path.Combine(Path.GetTempPath(), $"tracodex-officine-{Guid.NewGuid():N}.sql");
+                await File.WriteAllTextAsync(fichier, "INSERT INTO sync_parametre (id, officine_id) VALUES (1, :'officine_id'::uuid);\n", ct);
+                try { await pg.PsqlAsync(RoleApp, baseNom, ["-v", $"officine_id={imposee:D}", "-f", fichier], ct); }
+                finally { File.Delete(fichier); }
+                c.Ok($"Code de l'officine posé : {imposee:D} (celui du serveur central).");
+            }
+
             await Afficher(c, await pg.PsqlAsync(RoleApp, baseNom, ["-f", seed], ct));
             c.Ok("Référentiel chargé (03_seed_referentiel.sql).");
+            if (officineImposee is { } attendue)
+            {
+                var pose = await pg.ScalaireAsync(RoleApp, baseNom, "SELECT officine_id::text FROM sync_parametre WHERE id = 1", ct);
+                if (!string.Equals(pose, attendue.ToString("D"), StringComparison.OrdinalIgnoreCase))
+                    throw new ExceptionOutil($"Code de l'officine de la base : {pose} au lieu de {attendue:D}. La base ne doit pas servir : la supprimer et recommencer.");
+                c.Ok("Code de l'officine vérifié après le référentiel.");
+            }
 
             // 6. séparation des rôles
             if (!sansSeparation)
@@ -199,12 +219,25 @@ public sealed class CreerBaseOfficine : CommandeOutil
             c.Simul($"CREATE DATABASE {baseNom} OWNER {RoleApp} ENCODING 'UTF8' TEMPLATE template0 (compte {compteAdmin})");
             c.Simul($"{schema} (compte {RoleApp})");
             c.Simul($"{scriptFuseau.Name} (compte {RoleApp})");
+            if (officineImposee is { } o) c.Simul($"Code de l'officine posé avant le référentiel : {o:D} (serveur central)");
             c.Simul($"{seed} (compte {RoleApp})");
             if (!sansSeparation) c.Simul($"04_111b_roles_integrite.sql (compte {compteAdmin}, superutilisateur)");
             c.Simul($"05_163b_droit_identifiant_base.sql (compte {compteAdmin}, superutilisateur)");
             c.Simul($"06_166b_droit_promotion_base.sql (compte {compteAdmin}, superutilisateur)");
             c.Simul("Vérifications finales : fuseau, comptages, lecture et écriture, objets_encore_a_pharma_app = 0");
         }
+    }
+
+    /// <summary>
+    /// Code d'officine imposé (paramètre -OfficineId, lot MN2) : vide = tiré au hasard par la base comme avant ; sinon un uuid non nul,
+    /// sous la forme donnée par l'écran « Passage au logiciel complet » du central.
+    /// </summary>
+    public static Guid? IdentifiantImpose(string? texte)
+    {
+        if (string.IsNullOrWhiteSpace(texte)) return null;
+        if (!Guid.TryParseExact(texte.Trim(), "D", out var g) || g == Guid.Empty)
+            throw new ExceptionOutil("-OfficineId : code de l'officine attendu sous la forme xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx (écran « Passage au logiciel complet » du serveur central).");
+        return g;
     }
 
     private static Task Afficher(ContexteOutil c, SortiePg r)

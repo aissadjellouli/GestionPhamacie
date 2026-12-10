@@ -4,13 +4,18 @@ namespace Pharma.Cloud.Web.Codes;
 
 /// <summary>
 /// Version légère, sous-lot 1f : photo de l'agrément déchiffrée, nettoyée AVANT tout affichage, sans jamais décoder les pixels sur le serveur.
-/// JPEG : segments APP1 à APP15 (EXIF, XMP, ICC…) et COM retirés, rien gardé après la fin d'image (EOI). PNG : blocs critiques seuls
-/// (IHDR, PLTE, IDAT, IEND), CRC de chaque bloc contrôlé, rien gardé après IEND. Toute autre forme est refusée (null) : l'écran ne montre rien.
+/// JPEG : segments APP0 à APP15 (JFIF et sa vignette, EXIF, XMP, ICC…) et COM retirés, rien gardé après la fin d'image (EOI). PNG : blocs critiques
+/// seuls (IHDR, PLTE, IDAT, IEND), CRC de chaque bloc contrôlé, rien gardé après IEND. Dimensions lues dans l'en-tête (SOF, IHDR) : au plus
+/// PixelsMax (audit 1e, point 6 : pas de bombe de décompression dans le navigateur de l'éditeur). Toute autre forme est refusée (null).
 /// La page publique a déjà redessiné l'image ; ce nettoyage protège l'éditeur d'une page modifiée.
 /// </summary>
 public static class PieceSure
 {
     public const int OctetsMax = 5 * 1024 * 1024;
+    /// <summary>Largeur × hauteur maximales (40 Mpx), et jamais une dimension nulle.</summary>
+    public const long PixelsMax = 40_000_000;
+
+    private static bool DimensionsSures(long largeur, long hauteur) => largeur > 0 && hauteur > 0 && largeur * hauteur <= PixelsMax;
     private static readonly byte[] SignaturePng = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     /// <summary>Image nettoyée et son type (image/jpeg ou image/png), ou null si l'image n'a pas une forme sûre.</summary>
@@ -27,6 +32,7 @@ public static class PieceSure
         using var sortie = new MemoryStream(s.Length);
         sortie.Write([0xFF, 0xD8]);
         var i = 2;
+        var dimensions = false;
         while (true)
         {
             if (i + 4 > s.Length || s[i] != 0xFF) return null;
@@ -35,7 +41,15 @@ public static class PieceSure
             var longueur = BinaryPrimitives.ReadUInt16BigEndian(s.Slice(i + 2, 2));
             if (longueur < 2 || i + 2 + longueur > s.Length) return null;
             var segment = s.Slice(i, 2 + longueur);
-            var retire = marqueur is (>= 0xE1 and <= 0xEF) or 0xFE;
+            // SOF (C0-CF sauf DHT C4, JPG C8, DAC CC) : précision, hauteur, largeur ; un seul, avant les données
+            if (marqueur is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC))
+            {
+                if (dimensions || longueur < 8 || !DimensionsSures(BinaryPrimitives.ReadUInt16BigEndian(s.Slice(i + 7, 2)), BinaryPrimitives.ReadUInt16BigEndian(s.Slice(i + 5, 2))))
+                    return null;
+                dimensions = true;
+            }
+            if (marqueur == 0xDA && !dimensions) return null;   // données sans dimensions connues : refusé
+            var retire = marqueur is (>= 0xE0 and <= 0xEF) or 0xFE;
             if (!retire) sortie.Write(segment);
             i += 2 + longueur;
             if (marqueur != 0xDA) continue;
@@ -74,7 +88,8 @@ public static class PieceSure
             var crc = BinaryPrimitives.ReadUInt32BigEndian(s.Slice(i + 8 + (int)longueur, 4));
             if (Crc32(s.Slice(i + 4, 4 + (int)longueur)) != crc) return null;
             var nom = System.Text.Encoding.ASCII.GetString(type);
-            if (premier && nom != "IHDR") return null;
+            if (premier && (nom != "IHDR" || longueur != 13
+                || !DimensionsSures(BinaryPrimitives.ReadUInt32BigEndian(donnees[..4]), BinaryPrimitives.ReadUInt32BigEndian(donnees.Slice(4, 4))))) return null;
             premier = false;
             if (nom is "IHDR" or "PLTE" or "IDAT" or "IEND")
             {

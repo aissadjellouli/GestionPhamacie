@@ -112,10 +112,13 @@ internal sealed class FauxDepotPatient : IDepotRelaisPatient
     public string StatutDemande { get; set; } = "ok";
     public (Guid Id, Guid Lien, string Formule, string Champs, string CleId, byte[] Enveloppe, string Empreinte)? DemandeRecue { get; private set; }
     public List<Guid> LiensBloques { get; } = [];
+    public DateTimeOffset? DemandeRecueLe { get; private set; }
 
-    public Task<string> DemandeRecevoirAsync(Guid id, Guid lien, string formule, string champsJson, string version, string cleId, byte[] enveloppe, string empreinte, CancellationToken ct)
+    public Task<string> DemandeRecevoirAsync(Guid id, Guid lien, string formule, string champsJson, string version, string cleId, byte[] enveloppe, string empreinte,
+        DateTimeOffset recueLe, CancellationToken ct)
     {
         DemandeRecue = (id, lien, formule, champsJson, cleId, enveloppe, empreinte);
+        DemandeRecueLe = recueLe;
         Appels.Add("demande");
         return Task.FromResult(StatutDemande);
     }

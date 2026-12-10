@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using Pharma.Application.Synchronisation;
+using Pharma.Application.Commun;
 using Pharma.Domain.Commun;
 using Pharma.Shared;
 
@@ -205,8 +206,9 @@ public class EnvoiSynchronisationTests
         public Task<long?> DernierLotCentralAsync(string adresse, int epoque, CancellationToken ct = default) => Task.FromResult<long?>(epoque == 1 ? Dernier : 0);
         public int Renouvellements;
 
+        public FicheLegereSync? FicheLegere;
         public Task<ReponseActivationSync> ActiverAsync(string adresse, string code, string demandePem, Guid officine, CancellationToken ct = default) =>
-            Task.FromResult(new ReponseActivationSync(OfficineRendue, "principal", "CERT", "AC", Maintenant.AddYears(3), "0123"));
+            Task.FromResult(new ReponseActivationSync(OfficineRendue, "principal", "CERT", "AC", Maintenant.AddYears(3), "0123", FicheLegere));
 
         public Task<AccuseLotSync> DeposerAsync(string adresse, byte[] contenu, long versionDescendante, CancellationToken ct = default)
         {
@@ -917,5 +919,73 @@ public class EnvoiSynchronisationTests
         Assert.Null(repris.Erreur);
         Assert.Null(b.Envois[^1]);
         Assert.NotEmpty(s.VersionsRecues);
+    }
+
+    // ---- Lot MN2 (2026-12-10) : fiche publique pré-remplie à l'activation d'une officine qui passe de la version légère ----
+
+    private sealed class VitrineMn2 : Pharma.Application.Vitrine.IVitrineDepot
+    {
+        public Pharma.Application.Vitrine.PublicationVitrine Publication { get; set; } = Pharma.Application.Vitrine.PublicationVitrine.Vide;
+        public List<JournalDansTransaction> Journal { get; } = [];
+        public Task<Pharma.Application.Vitrine.PublicationVitrine> LirePublicationAsync(CancellationToken ct = default) => Task.FromResult(Publication);
+        public Task EnregistrerFicheAsync(Pharma.Domain.Vitrine.RegleFichePublique.FicheVerifiee f, long u, JournalDansTransaction j, CancellationToken ct = default)
+        {
+            Publication = Publication with { Fiche = new Pharma.Application.Vitrine.FichePublique(f.Nom, f.Adresse, f.Telephone1, f.Telephone2) };
+            Journal.Add(j);
+            return Task.CompletedTask;
+        }
+        public Task<IReadOnlyList<Pharma.Domain.Vitrine.JourHoraire>> LireHorairesAsync(CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<Pharma.Application.Vitrine.SuggestionsVitrine> SuggestionsAsync(CancellationToken ct = default) => throw new NotSupportedException();
+        public Task EnregistrerHorairesAsync(IReadOnlyList<Pharma.Domain.Vitrine.JourHoraire> h, string f, long u, JournalDansTransaction j, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<Page<Pharma.Application.Vitrine.ExceptionVitrine>> ExceptionsAsync(bool? a, DateOnly d, DemandePage p, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<Pharma.Application.Vitrine.ExceptionVitrine?> ExceptionAsync(long id, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<long?> AjouterExceptionAsync(Pharma.Domain.Vitrine.RegleExceptionVitrine.ExceptionVerifiee e, long u, JournalDansTransaction j, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<bool> RetirerExceptionAsync(long id, long u, JournalDansTransaction j, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task EnregistrerAccordAsync(int v, string e, long u, JournalDansTransaction j, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<bool> RetirerAccordAsync(long u, JournalDansTransaction j, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task Passage_d_une_officine_legere_fiche_publique_pre_remplie_sans_accord()
+    {
+        var (b, c, s, v) = (new Base(), new Certificat(), new Central(), new VitrineMn2());
+        s.FicheLegere = new FicheLegereSync("Pharmacie El Amel", "12 rue des Oliviers, Blida", "+213550000117");
+        await new ActiverSync(b, c, s, new JournalEspion(), new VerrouSync(), null, v).ExecuterAsync("CODE", 7);
+        Assert.Equal(new Pharma.Application.Vitrine.FichePublique("Pharmacie El Amel", "12 rue des Oliviers, Blida", "0550000117", null), v.Publication.Fiche);
+        Assert.False(v.Publication.Accord.Accord);
+        Assert.Equal(ActiverSync.ActionFichePreRemplie, Assert.Single(v.Journal).Action);
+    }
+
+    [Fact]
+    public async Task Passage_fiche_deja_saisie_jamais_remplacee_et_activation_ordinaire_sans_fiche()
+    {
+        var (b, c, s, v) = (new Base(), new Certificat(), new Central(), new VitrineMn2());
+        v.Publication = v.Publication with { Fiche = new Pharma.Application.Vitrine.FichePublique(null, null, "0550000001", null) };
+        s.FicheLegere = new FicheLegereSync("Pharmacie El Amel", "12 rue des Oliviers", "0550000117");
+        await new ActiverSync(b, c, s, new JournalEspion(), new VerrouSync(), null, v).ExecuterAsync("CODE", 7);
+        Assert.Equal("0550000001", v.Publication.Fiche.Telephone1);
+        Assert.Null(v.Publication.Fiche.Nom);
+        Assert.Empty(v.Journal);
+
+        var (b2, s2, v2) = (new Base(), new Central(), new VitrineMn2());
+        await new ActiverSync(b2, new Certificat(), s2, new JournalEspion(), new VerrouSync(), null, v2).ExecuterAsync("CODE", 7);
+        Assert.Empty(v2.Journal);
+    }
+
+    [Theory]
+    [InlineData("+213550000117", "0550000117")]
+    [InlineData("213550000117", "0550000117")]
+    [InlineData("+21321000000", "021000000")]
+    [InlineData("0550000117", "0550000117")]
+    [InlineData("+33612345678", null)]          // numéro étranger : laissé vide, le titulaire le saisit
+    public void Fiche_legere_telephone_ramene_au_format_national(string central, string? attendu) =>
+        Assert.Equal(attendu, Pharma.Domain.Vitrine.RegleFichePublique.DepuisFicheLegere("Pharmacie", "1 rue", central).Telephone1);
+
+    [Fact]
+    public void Fiche_legere_champ_refuse_laisse_vide_sans_erreur()
+    {
+        var f = Pharma.Domain.Vitrine.RegleFichePublique.DepuisFicheLegere("<b>X</b>", new string('a', 301), "abc");
+        Assert.Equal((null, null, null), (f.Nom, f.Adresse, f.Telephone1));
+        Assert.Equal("Pharmacie El Amel", Pharma.Domain.Vitrine.RegleFichePublique.DepuisFicheLegere("Pharmacie  El   Amel", null, null).Nom);
     }
 }

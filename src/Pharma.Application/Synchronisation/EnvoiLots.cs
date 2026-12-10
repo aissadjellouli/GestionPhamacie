@@ -151,7 +151,12 @@ public sealed record DeclarationEpoqueSync(int AncienneEpoque, int NouvelleEpoqu
 public sealed record ReponseDeclarationSync(bool DejaDeclaree, bool AvantPremierLot);
 
 /// <summary>Certificat délivré par le serveur central (activation ou renouvellement).</summary>
-public sealed record ReponseActivationSync(Guid OfficineId, string Serveur, string CertificatPem, string AutoritePem, DateTime EcheanceUtc, string? Epinglage);
+/// <param name="FicheLegere">Lot MN2 : fiche de l'officine légère qui passe au logiciel complet (nom, adresse, téléphone du central) ; null sinon.</param>
+public sealed record ReponseActivationSync(Guid OfficineId, string Serveur, string CertificatPem, string AutoritePem, DateTime EcheanceUtc, string? Epinglage,
+    FicheLegereSync? FicheLegere = null);
+
+/// <summary>Lot MN2 : fiche de l'officine légère au central (Pharma.Shared.FicheLegereDto, non visible d'Application).</summary>
+public sealed record FicheLegereSync(string Nom, string Adresse, string Telephone);
 
 /// <summary>Accusé d'un lot (statuts : StatutsLotSync).</summary>
 public sealed record AccuseLotSync(int Epoque, long Numero, string Statut, long DernierRecu, DescendantsRecus? Descendants = null);
@@ -786,9 +791,12 @@ public sealed class EnvoyerLotsSync(IEnvoiSyncDepot depot, ConstitutionLotsSync 
 
 /// <summary>Activation de ce serveur : code à usage unique (24 h) -> certificat client de 3 ans ; inscrit l'officine.</summary>
 /// <param name="chargements">Lot S6 : première activation = chargement complet demandé (null : aucun).</param>
+/// <param name="vitrine">Lot MN2 : fiche publique pré-remplie à l'activation d'une officine qui passe de la version légère (null : jamais).</param>
 public sealed class ActiverSync(IEnvoiSyncDepot depot, ICertificatSync certificat, IClientServeurCentral client, IJournal journal, VerrouSync verrou,
-    IChargementSyncDepot? chargements = null)
+    IChargementSyncDepot? chargements = null, Vitrine.IVitrineDepot? vitrine = null)
 {
+    public const string ActionFichePreRemplie = "vitrine_fiche_preremplie";
+
     public async Task<CertificatSyncInfo> ExecuterAsync(string code, long utilisateurId, CancellationToken ct = default)
     {
         if (!verrou.Prendre()) throw new RegleMetierException("Envoi de synchronisation en cours : réessayez dans un instant.");
@@ -813,7 +821,28 @@ public sealed class ActiverSync(IEnvoiSyncDepot depot, ICertificatSync certifica
         if (p.InscriteLe is null && chargements is not null) await chargements.DemanderAsync(MotifsChargement.Activation, utilisateurId, ct);
         await journal.EcrireAsync(utilisateurId, "synchronisation_activee", "sync_parametre", 1,
             new Dictionary<string, object?> { ["serveur"] = r.Serveur, ["echeance"] = r.EcheanceUtc.ToString("yyyy-MM-dd") }, null, ct);
+        if (r.FicheLegere is { } f && vitrine is not null) await PreRemplirFicheAsync(f, utilisateurId, ct);
         return certificat.Lire() ?? throw new InvalidOperationException("Certificat installé illisible.");
+    }
+
+    /// <summary>
+    /// Lot MN2 : fiche publique remplie avec la fiche de l'officine légère, SEULEMENT si elle est encore vide (jamais par-dessus une saisie)
+    /// et sans accord de publication (le titulaire relit et donne l'accord dans Réglages › Tracodex Qarib). L'activation est déjà faite :
+    /// un échec ici ne la défait pas.
+    /// </summary>
+    private async Task PreRemplirFicheAsync(FicheLegereSync f, long utilisateurId, CancellationToken ct)
+    {
+        var avant = (await vitrine!.LirePublicationAsync(ct)).Fiche;
+        if (avant.Nom is not null || avant.Adresse is not null || avant.Telephone1 is not null || avant.Telephone2 is not null) return;
+        var fiche = Domain.Vitrine.RegleFichePublique.DepuisFicheLegere(f.Nom, f.Adresse, f.Telephone);
+        if (fiche.Nom is null && fiche.Adresse is null && fiche.Telephone1 is null) return;
+        await vitrine.EnregistrerFicheAsync(fiche, utilisateurId, new JournalDansTransaction(ActionFichePreRemplie, "vitrine_publication", 1,
+            new Dictionary<string, object?>
+            {
+                ["origine"] = "fiche de la version légère (serveur central)",
+                ["nom"] = fiche.Nom is null ? "vide" : "rempli", ["adresse"] = fiche.Adresse is null ? "vide" : "rempli",
+                ["telephone_1"] = fiche.Telephone1 is null ? "vide" : "rempli"
+            }, Domain.Securite.Permissions.AdminParametres), ct);
     }
 }
 

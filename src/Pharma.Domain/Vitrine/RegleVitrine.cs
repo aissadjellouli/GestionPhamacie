@@ -157,6 +157,24 @@ public static class RegleFichePublique
         if (t2 is not null && t2 == t1) t2 = null;
         return new FicheVerifiee(n, a, t1, t2);
     }
+
+    /// <summary>
+    /// Lot MN2 (2026-12-10) : fiche pré-remplie depuis la fiche de l'officine légère saisie par l'éditeur au central. Jamais d'erreur : un
+    /// champ que la règle du poste refuse est laissé vide (le titulaire le complète). Téléphone du central « +213… » ou « 213… » ramené au
+    /// format national « 0… ».
+    /// </summary>
+    public static FicheVerifiee DepuisFicheLegere(string? nom, string? adresse, string? telephoneCentral)
+    {
+        string? Champ(Func<string?> lire) { try { return lire(); } catch (RegleMetierException) { return null; } }
+        var t = telephoneCentral?.Trim();
+        if (t is not null)
+        {
+            if (t.StartsWith('+')) t = t[1..];
+            if (t.StartsWith("213", StringComparison.Ordinal) && t.Length is 11 or 12) t = "0" + t[3..];
+        }
+        return new FicheVerifiee(Champ(() => Verifier(nom, null, null, null).Nom), Champ(() => Verifier(null, adresse, null, null).Adresse),
+            Champ(() => RegleTelephonePublic.Normaliser(t, "telephone_1")), null);
+    }
 }
 
 /// <summary>

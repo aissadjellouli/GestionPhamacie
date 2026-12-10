@@ -422,13 +422,19 @@
                             <input type="hidden" name="demande" value="@Demande" />
                             <div class="champ">
                                 <label for="decision" class="requis">Décision</label>
+                                @* « go décision vide » (2026-12-10) : aucune décision choisie d'avance ; option vide obligatoire (required) *@
                                 <select id="decision" name="decision" required>
+                                    <option value="" selected="@(!Saisie.Choisi(FDecider, "decision", "suite_commerciale") && !Saisie.Choisi(FDecider, "decision", "refusee"))">Choisir…</option>
                                     @if (Val("formule") == "complete")
                                     {
                                         <option value="suite_commerciale" selected="@Saisie.Choisi(FDecider, "decision", "suite_commerciale")">Suite commerciale</option>
                                     }
                                     <option value="refusee" selected="@Saisie.Choisi(FDecider, "decision", "refusee")">Refusée</option>
                                 </select>
+                                @if (Val("formule") == "legere" && Val("etat") == "recue")
+                                {
+                                    <span class="detail une-ligne">Pour accepter : <a class="lien" href="@($"legeres/nouvelle?wilaya={Val("wilaya_code")}&demande={Demande}")">Créer l'officine légère depuis la demande</a></span>
+                                }
                             </div>
                             <div class="champ champ-large">
                                 <label for="motif-decider" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>

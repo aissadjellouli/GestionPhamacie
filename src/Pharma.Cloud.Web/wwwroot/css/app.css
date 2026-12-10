@@ -1198,6 +1198,10 @@ textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; 
 .legere-colonne > .groupe-titre ~ .groupe-titre { margin-top: 6px; }
 .legere-colonne > .detail { margin: 0; }
 .legere-paire { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+/* Formulaires côte à côte (passage au logiciel complet, 2026-12-10) : bouton sur une ligne */
+.legere-paire .actions .btn { white-space: nowrap; }
+/* Aide sous la liste « Décision » d'une demande (« go lien une ligne », 2026-12-10) : une seule ligne, sans couper le lien */
+.detail.une-ligne { white-space: nowrap; }
 .legere-services { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .legere-services > .panneau { margin: 0; }
 @media (max-width: 1100px) { .legere-creation, .legere-services { grid-template-columns: minmax(0, 1fr); } }

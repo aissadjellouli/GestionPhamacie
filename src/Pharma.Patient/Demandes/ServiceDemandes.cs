@@ -68,13 +68,20 @@ public sealed partial class ServiceDemandes(DepotPatient depot, DepotDemandes de
             O.TailleMorceauMaxOctets));
     }
 
-    /// <summary>Texte d'une saisie : sans espace en trop ni caractère de contrôle, longueur bornée ; null si refusé.</summary>
-    private static string? Texte(string? s, int min, int max)
+    /// <summary>
+    /// Texte d'une saisie : sans espace en trop, longueur bornée, sans caractère de contrôle (Cc) ni caractère de mise en forme invisible (Cf :
+    /// U+202E qui inverse le sens du texte, espaces de largeur nulle…) qui pourrait tromper l'éditeur à l'écran (audit 1e, point 5) ; null si refusé.
+    /// </summary>
+    public static string? Texte(string? s, int min, int max)
     {
         var t = s?.Trim();
-        if (t is null || t.Length < min || t.Length > max || t.Any(char.IsControl)) return null;
+        if (t is null || t.Length < min || t.Length > max || !SansInvisibles(t)) return null;
         return t;
     }
+
+    /// <summary>Vrai si le texte n'a aucun caractère des catégories Unicode Cc ni Cf (paires de substitution comprises).</summary>
+    public static bool SansInvisibles(string t) =>
+        !t.EnumerateRunes().Any(r => Rune.GetUnicodeCategory(r) is System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format);
 
     private static string? Tel(string? s)
     {
@@ -152,12 +159,15 @@ public sealed partial class ServiceDemandes(DepotPatient depot, DepotDemandes de
         var maintenant = horloge.GetUtcNow();
         var resultat = await depot.TransactionAsync(async tx =>
         {
+            // Audit 1e, point 3 : le LIEN est verrouillé avant le dépôt, dans le même ordre que DeposerAsync (lien, puis dépôt) : un dépôt relancé
+            // pendant l'envoi d'un morceau attend au lieu de se bloquer mutuellement avec lui (erreur 500)
+            if (secretOctets is null || await dep.LienDuDepotAsync(tx, id, ct) is not { } lienId) return Resultat<MorceauDemandeDto>.Echec(404, "introuvable");
+            var l = await dep.LienAsync(lienId, ct, tx, verrou: true);
             var d = await dep.DepotAsync(tx, id, ct);
-            if (d is null || secretOctets is null || !CryptographicOperations.FixedTimeEquals(d.SecretSha256, SHA256.HashData(secretOctets)))
+            if (d is null || !CryptographicOperations.FixedTimeEquals(d.SecretSha256, SHA256.HashData(secretOctets)))
                 return Resultat<MorceauDemandeDto>.Echec(404, "introuvable");
             if (d.Statut != "en_envoi") return Resultat<MorceauDemandeDto>.Echec(409, "envoi_termine");
-            var l = await dep.LienAsync(d.LienId, ct, tx, verrou: true);
-            if (l is null || l.Etat != "en_depot" || l.ExpireLe <= maintenant) return Resultat<MorceauDemandeDto>.Echec(404, "introuvable");
+            if (l is null || d.LienId != lienId || l.Etat != "en_depot" || l.ExpireLe <= maintenant) return Resultat<MorceauDemandeDto>.Echec(404, "introuvable");
             if (n < 0 || n >= d.Morceaux) return Resultat<MorceauDemandeDto>.Echec(400, "parametres");
             if (n == 0)
             {

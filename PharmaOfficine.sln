@@ -711,6 +711,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{FACF3DDD
 		database\migration\cloud\114_version_legere_demande_modifier.sql = database\migration\cloud\114_version_legere_demande_modifier.sql
 		database\migration\cloud\115_version_legere_passage.sql = database\migration\cloud\115_version_legere_passage.sql
 		database\migration\cloud\116_version_legere_mise_a_niveau.sql = database\migration\cloud\116_version_legere_mise_a_niveau.sql
+		database\migration\cloud\117_version_legere_demandes_durcies.sql = database\migration\cloud\117_version_legere_demandes_durcies.sql
+		database\migration\cloud\118_version_legere_passage_poste.sql = database\migration\cloud\118_version_legere_passage_poste.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA48-C69B-4A14-B829-1B7E57B566A8}"
@@ -787,6 +789,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA
 		database\migration\cloud\retour\114_version_legere_demande_modifier_retour.sql = database\migration\cloud\retour\114_version_legere_demande_modifier_retour.sql
 		database\migration\cloud\retour\115_version_legere_passage_retour.sql = database\migration\cloud\retour\115_version_legere_passage_retour.sql
 		database\migration\cloud\retour\116_version_legere_mise_a_niveau_retour.sql = database\migration\cloud\retour\116_version_legere_mise_a_niveau_retour.sql
+		database\migration\cloud\retour\117_version_legere_demandes_durcies_retour.sql = database\migration\cloud\retour\117_version_legere_demandes_durcies_retour.sql
+		database\migration\cloud\retour\118_version_legere_passage_poste_retour.sql = database\migration\cloud\retour\118_version_legere_passage_poste_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D-E31E-4DDA-8C62-85440C5C48CA}"
@@ -906,6 +910,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D
 		database\migration\cloud\tests\114_version_legere_demande_modifier_tests.sql = database\migration\cloud\tests\114_version_legere_demande_modifier_tests.sql
 		database\migration\cloud\tests\115_version_legere_passage_tests.sql = database\migration\cloud\tests\115_version_legere_passage_tests.sql
 		database\migration\cloud\tests\116_version_legere_mise_a_niveau_tests.sql = database\migration\cloud\tests\116_version_legere_mise_a_niveau_tests.sql
+		database\migration\cloud\tests\117_version_legere_demandes_durcies_tests.sql = database\migration\cloud\tests\117_version_legere_demandes_durcies_tests.sql
+		database\migration\cloud\tests\118_version_legere_passage_poste_tests.sql = database\migration\cloud\tests\118_version_legere_passage_poste_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{D02A7C61-3075-4023-A76A-9799DC3665EC}"
@@ -973,6 +979,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D
 		docs\procedure-cle-editeur.md = docs\procedure-cle-editeur.md
 		docs\signer-code-activation.md = docs\signer-code-activation.md
 		docs\offre-et-options.md = docs\offre-et-options.md
+		docs\essai-machines-virtuelles.md = docs\essai-machines-virtuelles.md
 		docs\second-serveur-local.md = docs\second-serveur-local.md
 		scripts\restaurer_pharmacie.ps1 = scripts\restaurer_pharmacie.ps1
 		scripts\sauvegarde_pharmacie.ps1 = scripts\sauvegarde_pharmacie.ps1
@@ -988,6 +995,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D
 		scripts\basculer-pc-secours.ps1 = scripts\basculer-pc-secours.ps1
 		scripts\creer_paquet_essai.ps1 = scripts\creer_paquet_essai.ps1
 		scripts\dev\preparer_central_vs.ps1 = scripts\dev\preparer_central_vs.ps1
+		scripts\dev\preparer_publication_vitrine.ps1 = scripts\dev\preparer_publication_vitrine.ps1
 		docs\ecrans-central.md = docs\ecrans-central.md
 		scripts\paquet\installer.ps1 = scripts\paquet\installer.ps1
 		scripts\paquet\autoriser_poste.cmd = scripts\paquet\autoriser_poste.cmd

@@ -29,6 +29,7 @@ Options communes : `-Hote` (défaut `localhost`), `-Port` (défaut 5432), `-PgBi
 | `-Base <nom>` (obligatoire) | Nom de la base à créer (minuscules, chiffres, `_`) |
 | `-CompteAdmin <compte>` | Compte qui crée le rôle et la base (défaut `postgres`) |
 | `-SansSeparationRoles` | Ne lance pas `111b`. **Les journaux ne sont alors pas protégés** : à réserver aux essais |
+| `-OfficineId <code>` | Officine qui passe de la version légère au logiciel complet (2026-12-10) : identifiant de l'officine au central, posé avant le référentiel et vérifié après ; refusé s'il est mal formé ou nul |
 | `-WhatIf` | Simulation |
 
 **Ce que fait le script, dans l'ordre**

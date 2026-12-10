@@ -9,8 +9,16 @@ namespace Pharma.Shared;
 /// <summary>Activation : code à usage unique + demande de certificat (CSR PEM, clé générée dans l'officine) + code de l'officine installée.</summary>
 public sealed record DemandeActivationDto(string Code, string DemandePem, Guid OfficineId);
 
-/// <summary>Certificat client délivré (PEM), certificat de l'autorité à épingler (PEM), échéance.</summary>
-public sealed record ReponseActivationDto(Guid OfficineId, string Serveur, string CertificatPem, string AutoritePem, DateTimeOffset Echeance);
+/// <summary>
+/// Certificat client délivré (PEM), certificat de l'autorité à épingler (PEM), échéance. Lot MN2 (script central 118) : pour une officine qui
+/// vient de passer de la version légère au logiciel complet, fiche saisie par l'éditeur (pré-remplissage de la fiche publique du poste,
+/// sans accord de publication) ; null sinon. Un poste plus ancien ignore ce champ.
+/// </summary>
+public sealed record ReponseActivationDto(Guid OfficineId, string Serveur, string CertificatPem, string AutoritePem, DateTimeOffset Echeance,
+    FicheLegereDto? FicheLegere = null);
+
+/// <summary>Fiche d'une officine légère au central (nom, adresse, téléphone au format du central : « +213… » ou « 0… »).</summary>
+public sealed record FicheLegereDto(string Nom, string Adresse, string Telephone);
 
 /// <summary>Renouvellement (avant échéance) : nouvelle demande signée par une nouvelle clé.</summary>
 public sealed record DemandeRenouvellementDto(string DemandePem);

@@ -36,7 +36,9 @@ public interface IDepotRelaisPatient
     Task<IReadOnlyList<(string Element, long Nombre)>> PurgerAsync(CancellationToken ct);
 
     // Version légère, sous-lot 1f (script central 113) : premières demandes
-    Task<string> DemandeRecevoirAsync(Guid id, Guid lien, string formule, string champsJson, string version, string cleId, byte[] enveloppe, string empreinte, CancellationToken ct);
+    /// <summary>Script central 117 : « recueLe » (date de réception au service patient) sert au refus d'un lien échu (audit 1e, point 7).</summary>
+    Task<string> DemandeRecevoirAsync(Guid id, Guid lien, string formule, string champsJson, string version, string cleId, byte[] enveloppe, string empreinte,
+        DateTimeOffset recueLe, CancellationToken ct);
     Task<string> DemandeLienBloqueAsync(Guid lien, CancellationToken ct);
 }
 
@@ -160,10 +162,11 @@ public sealed class DepotRelaisPatientSql(NpgsqlDataSource db) : IDepotRelaisPat
     }
 
     public async Task<string> DemandeRecevoirAsync(Guid id, Guid lien, string formule, string champsJson, string version, string cleId, byte[] enveloppe, string empreinte,
-        CancellationToken ct)
+        DateTimeOffset recueLe, CancellationToken ct)
     {
-        await using var cmd = db.CreateCommand("SELECT cloud_patient_demande_recevoir($1, $2, $3, $4::jsonb, $5, $6, $7, $8)");
-        foreach (var v in new object[] { id, lien, formule, champsJson, version, cleId, enveloppe, empreinte }) cmd.Parameters.Add(new NpgsqlParameter { Value = v });
+        await using var cmd = db.CreateCommand("SELECT cloud_patient_demande_recevoir($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9)");
+        foreach (var v in new object[] { id, lien, formule, champsJson, version, cleId, enveloppe, empreinte, recueLe.ToUniversalTime() })
+            cmd.Parameters.Add(new NpgsqlParameter { Value = v });
         return (string)(await cmd.ExecuteScalarAsync(ct))!;
     }
 

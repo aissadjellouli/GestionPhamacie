@@ -16,6 +16,7 @@
     <File Path="docs/procedure-cle-editeur.md" />
     <File Path="docs/signer-code-activation.md" />
     <File Path="docs/offre-et-options.md" />
+    <File Path="docs/essai-machines-virtuelles.md" />
     <File Path="docs/second-serveur-local.md" />
     <File Path="docs/essai-cloud-officine.md" />
     <File Path="docs/ecrans-central.md" />
@@ -660,6 +661,8 @@
     <File Path="database/migration/cloud/114_version_legere_demande_modifier.sql" />
     <File Path="database/migration/cloud/115_version_legere_passage.sql" />
     <File Path="database/migration/cloud/116_version_legere_mise_a_niveau.sql" />
+    <File Path="database/migration/cloud/117_version_legere_demandes_durcies.sql" />
+    <File Path="database/migration/cloud/118_version_legere_passage_poste.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
     <File Path="database/migration/cloud/retour/045_reseau_disponibilite_retour.sql" />
@@ -734,6 +737,8 @@
     <File Path="database/migration/cloud/retour/114_version_legere_demande_modifier_retour.sql" />
     <File Path="database/migration/cloud/retour/115_version_legere_passage_retour.sql" />
     <File Path="database/migration/cloud/retour/116_version_legere_mise_a_niveau_retour.sql" />
+    <File Path="database/migration/cloud/retour/117_version_legere_demandes_durcies_retour.sql" />
+    <File Path="database/migration/cloud/retour/118_version_legere_passage_poste_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -851,6 +856,8 @@
     <File Path="database/migration/cloud/tests/114_version_legere_demande_modifier_tests.sql" />
     <File Path="database/migration/cloud/tests/115_version_legere_passage_tests.sql" />
     <File Path="database/migration/cloud/tests/116_version_legere_mise_a_niveau_tests.sql" />
+    <File Path="database/migration/cloud/tests/117_version_legere_demandes_durcies_tests.sql" />
+    <File Path="database/migration/cloud/tests/118_version_legere_passage_poste_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />
@@ -913,6 +920,7 @@
   <Folder Name="/scripts/dev/">
     <File Path="scripts/dev/essai_cloud_officine.ps1" />
     <File Path="scripts/dev/preparer_central_vs.ps1" />
+    <File Path="scripts/dev/preparer_publication_vitrine.ps1" />
   </Folder>
   <Folder Name="/scripts/second-serveur/">
     <File Path="scripts/second-serveur/preparer-principal.ps1" />
