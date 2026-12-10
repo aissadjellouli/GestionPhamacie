@@ -52,7 +52,11 @@ public class LegereTitulaireTests
         var fiche = Source("Composants", "Partages", "FicheLegereTitulaire.razor");
         Assert.Contains("Depot.TitulaireLegereAsync", fiche);
         Assert.Contains("Depot.TitulaireLegereServicesAsync", fiche);
-        Assert.DoesNotContain("<form", fiche);   // lecture seule (décision B3)
+        // Fiche et services en lecture seule (décision B3) : seuls formulaires permis, ceux du passage au logiciel complet (script 115 :
+        // « Plus tard », cookie seul ; demande de démonstration, aucune donnée de l'officine modifiée)
+        var actions = System.Text.RegularExpressions.Regex.Matches(fiche, @"<form method=""post"" action=""([^""]+)""").Select(m => m.Groups[1].Value).Order();
+        Assert.Equal(["actions/mes-officines/passage/demander", "actions/mes-officines/passage/plus-tard"], actions);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(fiche, "<form").Count);
         Assert.Contains("LegereLibelles.PourTitulaire(", Source("Composants", "Pages", "MesOfficines.razor"));
     }
 

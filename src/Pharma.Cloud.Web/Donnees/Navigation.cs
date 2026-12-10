@@ -21,7 +21,7 @@ public static class Navigation
             // Script central 102 : le service matériel est rangé sous « Officines » (l'en-tête garde cinq domaines)
             // Scripts centraux 110 et 111 : la version légère est rangée sous « Officines » (officines sans le logiciel complet)
             [new EcranDomaine("Officines", "officines"), new EcranDomaine("Version légère", "legeres"), new EcranDomaine("Services de la version légère", "legeres/services"),
-             new EcranDomaine("Demandes d'adhésion", "legeres/demandes"), new EcranDomaine("Pharmacies de garde", "gardes"),
+             new EcranDomaine("Demandes d'adhésion", "legeres/demandes"), new EcranDomaine("Passage au logiciel complet", "legeres/passage"), new EcranDomaine("Pharmacies de garde", "gardes"),
              new EcranDomaine("Fournisseurs de matériel", "materiel/fournisseurs"), new EcranDomaine("Catalogue du matériel", "materiel/catalogue"),
              new EcranDomaine("Formules de matériel", "materiel/formules"), new EcranDomaine("Commandes de matériel", "materiel/commandes"),
              new EcranDomaine("Parc installé", "materiel/parc"), new EcranDomaine("Interventions", "materiel/interventions"),

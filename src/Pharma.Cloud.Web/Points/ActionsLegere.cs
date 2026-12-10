@@ -102,6 +102,31 @@ public static class ActionsLegere
                 return Resultat(retour, id, statut, "agrement", "legere_agrement_enregistre");
             return Results.Redirect(statut == "ok" ? $"/officines/{id}?ok=legere_agrement_enregistre" : $"/officines/{id}/agrement?erreur={Cle(statut)}");
         }).RequireRateLimiting("code");
+
+        // Script central 116 (lot MN1) : préparer le passage à la version équipée (éditeur seul, 30 jours) et émettre le code d'activation de
+        // mise à niveau (24 h), affiché une fois comme un code d'activation ordinaire ; annuler la préparation.
+        g.MapPost("/legeres/mise-a-niveau/preparer", async ([FromForm] Guid? officine, [FromForm] string? motif, [FromForm] string? code, [FromForm] string? retour,
+            HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes, EpinglageAutorite autorite, CodesAffiches affiches) =>
+        {
+            if (ctx.Session() is not { Editeur: true } session) return Results.Redirect("/acces-refuse");
+            var id = officine ?? Guid.Empty;
+            if (autorite.Empreinte() is not { } epinglage) return Resultat(retour, id, "autorite", "passage", "");
+            var (activation, empreinte) = ActionsEcrans.CodeActivation(epinglage);
+            var statut = await depot.MiseANiveauPreparerAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Legere, code), id, TexteSaisi.UnParagraphe(motif),
+                empreinte, ctx.RequestAborted);
+            if (statut != "ok") return Resultat(retour, id, statut, "passage", "");
+            return Results.Redirect($"/officines/{id:D}/code-affiche?ref={affiches.Garder(session.Id, id, "principal", activation)}");
+        }).RequireRateLimiting("code");
+
+        g.MapPost("/legeres/mise-a-niveau/annuler", async ([FromForm] Guid? officine, [FromForm] string? motif, [FromForm] string? code, [FromForm] string? retour,
+            HttpContext ctx, DepotEcrans depot, CodesSecondFacteur codes) =>
+        {
+            if (ctx.Session() is not { Editeur: true }) return Results.Redirect("/acces-refuse");
+            var id = officine ?? Guid.Empty;
+            var statut = await depot.MiseANiveauAnnulerAsync(ctx.EmpreinteJeton()!, codes.EmpreinteAction(ActionsCode.Legere, code), id, TexteSaisi.UnParagraphe(motif),
+                ctx.RequestAborted);
+            return Resultat(retour, id, statut, "passage", "legere_mise_a_niveau_annulee");
+        }).RequireRateLimiting("code");
     }
 
     /// <summary>

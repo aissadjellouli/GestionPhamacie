@@ -1761,6 +1761,49 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> TitulaireLegereServicesAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_services($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
 
+    /// <summary>Script 116 (éditeur) : état de la mise à niveau d'une officine légère vers la version équipée.</summary>
+    public Task<TableEcran> MiseANiveauAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_legere_mise_a_niveau($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    /// <summary>Script 116 (éditeur) : préparer le passage (30 jours) et émettre un code d'activation de mise à niveau (24 h, empreinte seule).</summary>
+    public async Task<string> MiseANiveauPreparerAsync(string empreinteJeton, string? empreinteCode, Guid officine, string? motif, string empreinteActivation,
+        CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut FROM cloud_ecran_legere_mise_a_niveau_preparer($1, $2, $3, $4, $5)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] { Texte(empreinteJeton), Texte(empreinteCode), Uuid(officine), Texte(Borne(motif, 400)), Texte(empreinteActivation) });
+        return await cmd.ExecuteScalarAsync(ct) as string ?? "refuse";
+    }
+
+    /// <summary>Script 116 (éditeur) : annuler la préparation (codes non utilisés expirés).</summary>
+    public Task<string> MiseANiveauAnnulerAsync(string empreinteJeton, string? empreinteCode, Guid officine, string? motif, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_legere_mise_a_niveau_annuler($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(empreinteCode), Uuid(officine), Texte(Borne(motif, 400))], ct);
+
+    /// <summary>Script 115 : texte d'offre de l'éditeur et demande de démonstration ouverte de SON officine légère (une ligne, aucune sans accès).</summary>
+    public Task<TableEcran> TitulaireLegerePassageAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_passage($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    /// <summary>Script 115 : demande de démonstration du logiciel complet par le titulaire (code « passage » ; message jamais journalisé).</summary>
+    public Task<string> TitulaireLegerePassageDemanderAsync(string empreinteJeton, string? empreinteCode, Guid officine, string? creneau, string? message,
+        CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_titulaire_legere_passage_demander($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Uuid(officine), Texte(Borne(creneau, 20)), Texte(Borne(message, 400))], ct);
+
+    /// <summary>Script 115 (éditeur) : demandes de démonstration, filtrées par état, paginées.</summary>
+    public Task<TableEcran> PassageListeAsync(string empreinteJeton, string? etat, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_legere_passage_liste($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(etat), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Script 115 (éditeur) : texte d'offre et nombre de demandes ouvertes.</summary>
+    public Task<TableEcran> PassageReglageAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_legere_passage_reglage($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Script 115 (éditeur) : demande de démonstration traitée (code « legere », motif).</summary>
+    public Task<string> PassageTraiterAsync(string empreinteJeton, string? empreinteCode, Guid demande, string? motif, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_legere_passage_traiter($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(empreinteCode), Uuid(demande), Texte(Borne(motif, 400))], ct);
+
+    /// <summary>Script 115 (éditeur) : texte d'offre de passage (vide = retiré ; code « legere », motif).</summary>
+    public Task<string> PassageOffreAsync(string empreinteJeton, string? empreinteCode, string? texte, string? motif, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_legere_passage_offre($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(empreinteCode), Texte(Borne(texte, 400)), Texte(Borne(motif, 400))], ct);
+
     /// <summary>Destinataires d'un courriel de changement (éditeur) : titulaire de l'officine, ou de toutes les officines légères non
     /// résiliées (officine null). L'adresse ne sert qu'à l'envoi : jamais affichée, jamais notée.</summary>
     public async Task<IReadOnlyList<(Guid Officine, string Nom, string Email)>> LegereDestinatairesAsync(string empreinteJeton, Guid? officine, CancellationToken ct)

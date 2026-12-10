@@ -218,7 +218,13 @@ DELETE FROM legere_service_officine; DELETE FROM officine_legere;
 DELETE FROM compte_officine WHERE officine_id IN (SELECT id FROM officine WHERE type = 'legere');
 DELETE FROM officine WHERE type = 'legere';
 
--- Retours dans l'ordre inverse des scripts : ceux des scripts suivants d'abord (113, 112, 111), puis le 110
+-- Retours dans l'ordre inverse des scripts : ceux des scripts suivants d'abord (116 à 111), puis le 110
+SET LOCAL tracodex.retour_114_force = 'oui';
+SET LOCAL tracodex.retour_115_force = 'oui';
+SET LOCAL tracodex.retour_116_force = 'oui';
+\ir ../retour/116_version_legere_mise_a_niveau_retour.sql
+\ir ../retour/115_version_legere_passage_retour.sql
+\ir ../retour/114_version_legere_demande_modifier_retour.sql
 \ir ../retour/113_version_legere_demandes_retour.sql
 \ir ../retour/112_version_legere_titulaire_retour.sql
 \ir ../retour/111_version_legere_ecrans_retour.sql

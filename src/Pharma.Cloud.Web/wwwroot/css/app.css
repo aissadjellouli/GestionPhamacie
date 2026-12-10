@@ -1213,3 +1213,20 @@ textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; 
 .demandes-attente { background: var(--avert-fond); border-color: var(--avert-bord); }
 .demandes-attente-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 .detail.corrige { display: block; color: var(--attention); }
+
+/* Script central 115 : passage en douceur vers le logiciel complet (page du titulaire léger) : panneau neutre sur toute la largeur, sous la
+   fiche et les services ; indices gris dans le tableau des services ; questions fréquentes repliées */
+.carte.passage { margin-top: 16px; }
+.passage-tete { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.passage-tete h2 { margin: 0 0 6px; font-size: 16px; }
+.passage-tete p { margin: 0; }
+.passage-tete .actions { display: flex; gap: 8px; flex-shrink: 0; }
+.passage-tete .actions form { margin: 0; }
+.passage-etat { margin-top: 8px !important; color: var(--texte-2); font-size: 14px; }
+.passage-indice { display: block; margin: 2px 0 0 !important; font-size: 12px; }
+.passage-questions { margin-top: 10px; font-size: 14px; }
+.passage-questions > summary { cursor: pointer; font-weight: 600; }
+.passage-questions dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 24px; margin: 10px 0 0; }
+.passage-questions dt { font-weight: 600; grid-column: 1; }
+.passage-questions dd { margin: 0; grid-column: 2; }
+@media (max-width: 900px) { .passage-tete { flex-direction: column; } .passage-questions dl { grid-template-columns: minmax(0, 1fr); } .passage-questions dt, .passage-questions dd { grid-column: 1; } }

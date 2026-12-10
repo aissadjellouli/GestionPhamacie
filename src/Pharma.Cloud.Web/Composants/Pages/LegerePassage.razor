@@ -1,0 +1,167 @@
+@page "/legeres/passage"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Script central 115 (passage en douceur vers le logiciel complet, décisions du 2026-12-10), ÉDITEUR seulement : demandes de démonstration
+   envoyées par les titulaires des officines légères (filtrées par état, paginées ; la demande s'ouvre en fenêtre, « traitée » sur motif et
+   code « legere ») et texte d'offre affiché aux titulaires (vide = rien d'affiché). Chaque écriture est notée au journal de sécurité. *@
+<PageTitle>Passage au logiciel complet · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Passage au logiciel complet</h1>
+            <p class="sous-titre">Demandes de démonstration des titulaires d'officines légères, et texte d'offre affiché sur leur page.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="legeres">Officines légères</a>
+        </div>
+    </div>
+    <Message Erreur="@(Choisie is null ? Erreur : null)" Ok="@(Choisie is null ? Saisie.OkAffiche(Ok) : null)" />
+    <div class="legere-services">
+        <div>
+            <form method="get" action="legeres/passage" class="filtres-liste" role="search">
+                <div class="champ">
+                    <label for="filtre-etat">État</label>
+                    <select id="filtre-etat" name="etat">
+                        <option value="" selected="@(Etat is null)">Toutes</option>
+                        <option value="ouverte" selected="@(Etat == "ouverte")">À rappeler</option>
+                        <option value="traitee" selected="@(Etat == "traitee")">Traitées</option>
+                    </select>
+                </div>
+                <div class="actions"><button type="submit" class="btn btn-contour">Filtrer</button></div>
+            </form>
+            @if (Table.Lignes.Count == 0)
+            {
+                <EtatVide Contenu="@(new ContenuVide("Aucune demande de démonstration", "Les titulaires des officines légères la demandent depuis leur page.", []))" />
+            }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central">
+                        <thead>
+                            <tr>
+                                <th scope="col">Officine</th>
+                                <th scope="col">Wilaya</th>
+                                <th scope="col">Rappel souhaité</th>
+                                <th scope="col">Demandée le</th>
+                                <th scope="col">État</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Table.Lignes)
+                            {
+                                <tr>
+                                    <td><a class="lien" href="@($"legeres/passage?demande={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "officine")</a></td>
+                                    <td>@Table.Valeur(l, "wilaya_code") · @Table.Valeur(l, "wilaya")</td>
+                                    <td>@ActionsPassage.Creneau(Table.Valeur(l, "creneau") as string)</td>
+                                    <td>@Rubriques.Afficher("le", Table.Valeur(l, "demandee_le"))</td>
+                                    <td><span class="pastille @(Table.Valeur(l, "etat") as string == "ouverte" ? "attention" : "ok")">@(Table.Valeur(l, "etat") as string == "ouverte" ? "À rappeler" : "Traitée")</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("legeres/passage" + (Suite.Length > 0 ? "?" + Suite.TrimStart('&') : ""))" />
+            }
+        </div>
+        <section class="panneau passage-offre" aria-labelledby="t-offre">
+            <h2 id="t-offre">Texte d'offre de passage</h2>
+            <p class="detail">Affiché aux titulaires dans « Questions fréquentes sur le passage ». Vide : rien n'est affiché.
+                @if (Valeur("modifie_le") is { } le)
+                {
+                    <text>Modifié le @Rubriques.Afficher("le", le)@(Valeur("modifie_par") is string p ? $" par {p}" : "").</text>
+                }
+            </p>
+            <form method="post" action="actions/legeres/passage/offre" class="formulaire-action">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                @* Mesure du 2026-12-10 (1 366 × 768) : texte et motif côte à côte, la page ne défile pas (zones de 4 lignes gardées) *@
+                <div class="legere-paire">
+                <div class="champ">
+                    <label for="texte">Texte (300 caractères au plus)</label>
+                    <ZoneTexte Id="texte" Nom="texte" Max="300" Valeur="@(Saisie.Formulaire == FO ? Saisie.Texte(FO, "texte") : Valeur("texte_offre") as string)" />
+                </div>
+                <div class="champ">
+                    <label for="motif-offre" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                    <ZoneTexte Id="motif-offre" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FO, "motif")" />
+                </div>
+                </div>
+                <ChampCode Action="legere" Id="code-offre" Formulaire="@FO" Retour="/legeres/passage?page=1" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Enregistrer le texte d'offre</button>
+                </div>
+            </form>
+        </section>
+    </div>
+    @if (Choisie is { } c)
+    {
+        <FenetreFiche Titre="t-passage-fiche" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
+            <h2 id="t-passage-fiche">@Table.Valeur(c, "officine") · @(Table.Valeur(c, "etat") as string == "ouverte" ? "à rappeler" : "traitée")</h2>
+            <dl class="fiche-infos">
+                <dt>Officine</dt><dd><a class="lien" href="@($"legeres?officine={Table.Valeur(c, "officine_id")}")">@Table.Valeur(c, "officine")</a></dd>
+                <dt>Commune</dt><dd>@Table.Valeur(c, "commune") (wilaya @Table.Valeur(c, "wilaya_code") · @Table.Valeur(c, "wilaya"))</dd>
+                <dt>Téléphone</dt><dd>@Table.Valeur(c, "telephone")</dd>
+                <dt>Rappel souhaité</dt><dd>@ActionsPassage.Creneau(Table.Valeur(c, "creneau") as string)</dd>
+                <dt>Message</dt><dd>@(Table.Valeur(c, "message") as string ?? "—")</dd>
+                <dt>Demandée le</dt><dd>@Rubriques.Afficher("le", Table.Valeur(c, "demandee_le"))</dd>
+                @if (Table.Valeur(c, "etat") as string == "traitee")
+                {
+                    <dt>Traitée le</dt><dd>@Rubriques.Afficher("le", Table.Valeur(c, "traitee_le"))@(Table.Valeur(c, "traitee_par") is string par ? $" par {par}" : "")</dd>
+                    <dt>Motif</dt><dd>@Table.Valeur(c, "motif")</dd>
+                }
+            </dl>
+            @if (Table.Valeur(c, "etat") as string == "ouverte")
+            {
+                <form method="post" action="actions/legeres/passage/traiter" class="formulaire-action">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    <input type="hidden" name="demande" value="@Table.Valeur(c, "id")" />
+                    @* Un seul champ « retour » (celui de ChampCode) : l'adresse de la fiche, dont l'action retire la demande pour revenir à la liste *@
+                    <div class="champ">
+                        <label for="motif" class="requis">Suite donnée (5 à 300 caractères, notée au journal de sécurité)</label>
+                        <ZoneTexte Id="motif" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FT, "motif")" />
+                    </div>
+                    <ChampCode Action="legere" Id="code" Formulaire="@FT" Retour="@("/" + AdresseFiche)" Saisie="@Saisie" />
+                    <div class="actions">
+                        <button type="submit" class="btn btn-principal">Marquer traitée</button>
+                    </div>
+                </form>
+            }
+        </FenetreFiche>
+    }
+</div>
+
+@code {
+    private const string FO = "passage-offre";
+    private const string FT = "passage-traiter";
+    private const int Taille = 20;
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? EtatDemande { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "demande")] private Guid? Demande { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Reglage { get; set; } = TableEcran.Vide;
+
+    private string? Etat => EtatDemande is "ouverte" or "traitee" ? EtatDemande : null;
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string Suite => Etat is null ? "" : $"&etat={Etat}";
+    private string AdresseListe => $"legeres/passage?page={PageCourante}{Suite}";
+    private string AdresseFiche => $"legeres/passage?demande={Demande}&page={PageCourante}{Suite}";
+    private object?[]? Choisie => Demande is { } d ? Table.Lignes.FirstOrDefault(l => Table.Valeur(l, "id") is Guid g && g == d) : null;
+    private object? Valeur(string colonne) => Reglage.Lignes.Count == 1 ? Reglage.Valeur(Reglage.Lignes[0], colonne) : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Table = await Depot.PassageListeAsync(jeton, Etat, PageCourante, Taille, Contexte.RequestAborted);
+        Reglage = await Depot.PassageReglageAsync(jeton, Contexte.RequestAborted);
+    }
+}

@@ -216,12 +216,76 @@ Points ouverts : règles de publicité (juriste) pour 8, 12 et 13 ; nature de l'
 
 ## 9. Parcours vers le logiciel complet
 
+**Décision du titulaire (2026-12-10)** : au passage à la version équipée, l'officine **garde** ses réseaux et ses adhésions aux réseaux, l'historique et les soldes de ses échanges, sa fiche publique et ses avis. Conséquence : le passage n'est pas « nouvelle officine + résiliation » (ce qui perd tout), mais une **mise à niveau de la même officine au central** (aujourd'hui interdite : type figé par le script 110). Étude et code sur « go ».
+
 1. Inscription gratuite, validée par l'éditeur.
 2. Usage des services, avec la mention « automatique avec le logiciel complet » là où la saisie est manuelle.
 3. Relance après quelques semaines : démonstration, puis offre de migration.
 4. Passage au logiciel complet avec le même compte.
 
 Argument de vente tiré de la limite technique : sans le logiciel, l'officine n'apparaît pas dans les recherches des confrères et répond à la main.
+
+## 9 bis. Mise à niveau d'une officine légère vers la version équipée (étude du 2026-12-10, « go étude mise à niveau »)
+
+**Exigence (décision du titulaire, 2026-12-10)** : garder réseaux et adhésions, historique et soldes des échanges, fiche publique, avis.
+
+### 9 bis.1 Constats (lus dans le code le 2026-12-10)
+
+| Point | Constat | Conséquence |
+|---|---|---|
+| Type d'officine | `officine.type` figé par le déclencheur `trg_officine_type_fige` (script 110) | Lever ce verrou pour la seule mise à niveau (fonction dédiée, jamais un UPDATE libre) |
+| Garde-fous du poste | Code d'activation, certificat et code de rattachement refusés pour une officine légère (`cloud_legere_garde_poste`) | Autoriser un code d'activation de **mise à niveau** seulement, émis par l'éditeur |
+| Données rattachées | 65 clés étrangères vers `officine(id)` (réseaux, adhésions, plaintes, votes, gardes, demandes entre officines, vitrine, patient, matériel, demandes d'adhésion…) | Mise à niveau **sur place** (même identifiant) : tout reste attaché, sans copie |
+| Identifiant à l'activation | `cloud_activer` **renomme** l'officine du central avec l'identifiant tiré par la base de l'officine (script officine 128) quand ils diffèrent ; 58 des 65 clés étrangères n'ont pas `ON UPDATE CASCADE` | Renommer une officine légère qui a des données échouerait : le poste installé doit **reprendre l'identifiant du central**. Constaté (script officine 128) : l'identifiant local (`sync_parametre.officine_id`) est un uuid tiré une fois s'il manque, puis **jamais modifié** (déclencheur) ; chaque ligne reçoit cet identifiant par défaut. Il faut donc le **poser avant toute donnée**, à l'installation (avant la reprise de l'ancien logiciel) |
+| Échanges | Équipée : registre des échanges **dans la base de l'officine** (script officine 222) ; demandes entre officines au central (`demande_officine`, script 109). Légère : service « échanges » à venir, rien de codé | Au passage, reprendre l'historique et les soldes tenus au central dans le registre local (import une fois) ; à prévoir quand les échanges légers seront codés |
+| Fiche publique | Équipée : publiée par le poste (miroirs `vitrine_publication`, `vitrine_horaire`, `vitrine_exception`) ; légère : présence dans l'application patient à venir, rien de codé | Pré-remplir la première publication du poste avec la fiche légère, pour éviter un trou dans l'application patient |
+| Réseaux et adhésions | Tables `reseau_*` rattachées à l'officine ; aucune fonction réseau ne distingue encore la version légère (service à venir) | Gardés d'office par la mise à niveau sur place ; charte déjà signée gardée |
+| Avis | **Aucune table d'avis** au central ni au service patient (constat du 2026-12-10) | Rien à reprendre aujourd'hui ; règle à poser : tout avis futur rattaché à `officine(id)` |
+| Compte du titulaire | Droit « consulter » seul ; un seul compte par officine légère (`cloud_legere_garde_compte`) | Compte gardé ; les autres droits viennent ensuite du poste (code de rattachement), comme pour toute officine équipée |
+| Règles propres à la version légère | `cloud_legere_service_ouvert` n'est vrai que pour `type = 'legere'` ; interrupteurs, panneau de passage, demandes de démonstration | Après la mise à niveau : interrupteurs sans effet (gardés pour l'historique), panneau masqué, demande de démonstration ouverte close « traitée » |
+
+### 9 bis.2 Parcours proposé
+
+1. **Éditeur, écran de l'officine légère, « Préparer le passage au logiciel complet »** : motif, code « legere ». L'officine passe en état
+   « mise à niveau en cours » (reste légère, services légers inchangés) ; un **code d'activation de mise à niveau** (24 h, serveur
+   principal) est émis pour CETTE officine, comme « Nouveau code d'activation ».
+2. **Installation chez le pharmacien** : PC serveur, base, reprise des données de l'ancien logiciel (assistant existant) ; la base de
+   l'officine prend l'identifiant de l'officine du central.
+3. **Activation par le poste avec ce code** : dans la MÊME transaction, `cloud_activer` émet le certificat ET fait passer le type de
+   `legere` à `equipee` (seul chemin permis), ferme les interrupteurs légers, clôt la demande de démonstration, note au journal de sécurité.
+   Sans activation, rien ne change (code expiré : l'éditeur en émet un autre ou annule la préparation).
+4. **Après** : le titulaire rattache son compte au poste (code de rattachement) pour ses autres droits ; le poste publie la fiche
+   (pré-remplie) ; l'historique des échanges tenus au central est versé au registre local (quand ces échanges existeront).
+5. **Retour arrière** : aucun retour automatique vers la version légère (le poste détient le certificat) ; résiliation classique si besoin.
+
+### 9 bis.3 Sécurité
+
+- **S13** (officine légère qui se fait passer pour équipée) : le type ne change QUE dans `cloud_activer`, avec un code d'activation de
+  mise à niveau émis par l'éditeur (code de confirmation, motif) pour cette officine précise ; aucune autre fonction ne peut changer le type.
+- Le code ne sert qu'une fois, 24 h, empreinte seule en base (comme aujourd'hui).
+- Pas de baisse du niveau actuel : l'officine équipée obtenue est identique à une officine créée par l'éditeur.
+
+### 9 bis.4 Questions au titulaire avant le code
+
+- **M1** : déclenchement par l'éditeur seul (recommandé), ou aussi à la demande du titulaire depuis le panneau de passage ?
+- **M2** : pendant « mise à niveau en cours », les services légers restent ouverts (recommandé) ou sont suspendus ?
+- **M3** : délai maximal de la préparation (proposé : 30 jours, puis retour automatique à l'état légère active) ?
+- **M4** (technique, constaté) : l'identifiant de la base de l'officine se pose une seule fois ; l'installation d'une officine qui passe au logiciel complet doit le poser à l'identifiant du central **avant la reprise des données** (étape à ajouter à l'installation et à `docs/mise-en-production.md`).
+
+### 9 bis.5 Découpage proposé
+
+- **MN1** (central) : script central (état « mise à niveau en cours », code d'activation de mise à niveau, changement de type dans
+  `cloud_activer`, garde-fous ajustés) + écran de l'éditeur + tests.
+- **MN2** (officine) : installation avec l'identifiant du central (selon M4) ; pré-remplissage de la fiche publique.
+- **MN3** : reprise de l'historique des échanges du central vers le registre local (quand les échanges légers seront codés).
+- **Décisions du 2026-12-10** : M1 éditeur seul ; M2 services légers ouverts ; M3 30 jours (passé ce délai, la préparation est simplement
+  ignorée : aucune tâche différée). **MN1 codé** (script central 116) : la parade à S13 est tenue dans `cloud_activer` (même identifiant
+  exigé, jamais de renommage d'une officine légère ; préparation de l'éditeur en cours exigée ; changement de type seulement dans cette
+  transaction ; certificat et code de rattachement toujours refusés à une officine encore légère). **Audit après code (2026-12-10)** :
+  code d'activation d'une officine légère seulement posé par « Préparer » (serveur principal) — l'écran générique « nouveau code » est refusé ;
+  ordre des verrous commun (codes, officine, fiche légère) ; refus d'activation journalisé et gardé (appel du service sans transaction
+  englobante, constaté) ; aucun rôle n'a de droit direct sur les tables en jeu (constaté sur la base de dev).
+- Puis la réponse des questions fréquentes peut redevenir « réseaux, fiche, échanges et soldes sont repris tels quels ».
 
 ## 10. Ordre conseillé
 

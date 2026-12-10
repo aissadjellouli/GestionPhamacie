@@ -658,6 +658,8 @@
     <File Path="database/migration/cloud/112_version_legere_titulaire.sql" />
     <File Path="database/migration/cloud/113_version_legere_demandes.sql" />
     <File Path="database/migration/cloud/114_version_legere_demande_modifier.sql" />
+    <File Path="database/migration/cloud/115_version_legere_passage.sql" />
+    <File Path="database/migration/cloud/116_version_legere_mise_a_niveau.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
     <File Path="database/migration/cloud/retour/045_reseau_disponibilite_retour.sql" />
@@ -730,6 +732,8 @@
     <File Path="database/migration/cloud/retour/112_version_legere_titulaire_retour.sql" />
     <File Path="database/migration/cloud/retour/113_version_legere_demandes_retour.sql" />
     <File Path="database/migration/cloud/retour/114_version_legere_demande_modifier_retour.sql" />
+    <File Path="database/migration/cloud/retour/115_version_legere_passage_retour.sql" />
+    <File Path="database/migration/cloud/retour/116_version_legere_mise_a_niveau_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -845,6 +849,8 @@
     <File Path="database/migration/cloud/tests/112_version_legere_titulaire_tests.sql" />
     <File Path="database/migration/cloud/tests/113_version_legere_demandes_tests.sql" />
     <File Path="database/migration/cloud/tests/114_version_legere_demande_modifier_tests.sql" />
+    <File Path="database/migration/cloud/tests/115_version_legere_passage_tests.sql" />
+    <File Path="database/migration/cloud/tests/116_version_legere_mise_a_niveau_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />

@@ -64,7 +64,7 @@ public static class ControleAcces
     /// d'un ordre (S7.3), le tableau de bord, le journal et les ordres d'une officine ; les réglages communs et leur envoi (S7.4) ;
     /// script central 056 : résumé des réseaux de ses officines (/reseaux, menu « Réseaux »).</summary>
     private static readonly string[] Titulaire = ["/mes-officines", "/mes-officines/ensemble", "/mes-officines/reglages", "/rattacher", "/actions/rattacher",
-        "/actions/code-action", "/actions/mes-officines/reglages", "/reseaux",
+        "/actions/code-action", "/actions/mes-officines/reglages", "/reseaux", "/actions/mes-officines/passage/plus-tard", "/actions/mes-officines/passage/demander",
         // Scripts centraux 063 et 064 : tableau de garde de sa zone (compte désigné responsable de zone ; la base revérifie la désignation)
         "/gardes", "/actions/gardes/ajouter", "/actions/gardes/retirer", "/actions/gardes/import/deposer"];
 
@@ -104,7 +104,11 @@ public static class ControleAcces
         // Script central 113 (sous-lot 1f) : liens et premières demandes d'adhésion
         "/legeres/demandes", "/legeres/demandes/piece", "/actions/legeres/demandes/lien", "/actions/legeres/demandes/lien/annuler",
         "/actions/legeres/demandes/piece", "/actions/legeres/demandes/decider", "/actions/legeres/demandes/effacer",
-        "/actions/legeres/demandes/modifier"];
+        "/actions/legeres/demandes/modifier",
+        // Script central 115 : demandes de démonstration des titulaires légers et texte d'offre de passage
+        "/legeres/passage", "/actions/legeres/passage/traiter", "/actions/legeres/passage/offre",
+        // Script central 116 (lot MN1) : passage d'une officine légère à la version équipée
+        "/actions/legeres/mise-a-niveau/preparer", "/actions/legeres/mise-a-niveau/annuler"];
 
     /// <summary>Script central 106 : écrans du technicien (liste fermée) : ses interventions et son rapport ; rien d'autre (ni officines, ni prix,
     /// ni code de confirmation : son rapport n'en demande pas).</summary>

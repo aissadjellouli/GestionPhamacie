@@ -16,7 +16,9 @@ namespace Pharma.Cloud.Web.Tests;
 public class LegereEcransTests
 {
     private static readonly string[] Ecrans = ["/legeres", "/legeres/nouvelle", "/legeres/services"];
-    private static readonly string[] Actions = ["/actions/legeres/creer", "/actions/legeres/etat", "/actions/legeres/fiche", "/actions/legeres/service", "/actions/officines/agrement"];
+    private static readonly string[] Actions = ["/actions/legeres/creer", "/actions/legeres/etat", "/actions/legeres/fiche", "/actions/legeres/service", "/actions/officines/agrement",
+        // Script central 116 (lot MN1) : passage d'une officine légère à la version équipée
+        "/actions/legeres/mise-a-niveau/preparer", "/actions/legeres/mise-a-niveau/annuler"];
     private static readonly string[] Pages = ["Legeres.razor", "LegereNouvelle.razor", "LegereServices.razor", "OfficineAgrement.razor"];
 
     private static SessionEcran S(string role) => new(1, Guid.NewGuid(), "a.b", "A", role, "ouverte", DateTime.UtcNow.AddHours(1), false);
@@ -59,11 +61,11 @@ public class LegereEcransTests
         var source = ActionsSource;
         Assert.Equal(Actions.Length, Regex.Matches(source, @"ctx\.Session\(\) is not \{ Editeur: true \}( session)?\) return Results\.Redirect\(""/acces-refuse""\)").Count);
         Assert.Equal(Actions.Length, Regex.Matches(source, @"\.RequireRateLimiting\(""code""\)").Count);
-        // Version légère : action « legere » (4) ; n° d'agrément, valable pour toute officine : action « editeur » (1)
-        Assert.Equal(4, Regex.Matches(source, @"codes\.EmpreinteAction\(ActionsCode\.Legere, ").Count);
+        // Version légère : action « legere » (4, plus 2 pour la mise à niveau du script 116) ; n° d'agrément, valable pour toute officine : action « editeur » (1)
+        Assert.Equal(6, Regex.Matches(source, @"codes\.EmpreinteAction\(ActionsCode\.Legere, ").Count);
         Assert.Single(Regex.Matches(source, @"codes\.EmpreinteAction\(ActionsCode\.Editeur, code\)"));
         var champs = Pages.Select(Page).SelectMany(p => Regex.Matches(p, @"<ChampCode Action=""([a-z_]+)""").Select(m => m.Groups[1].Value)).ToList();
-        Assert.Equal(5, champs.Count(a => a == "legere"));
+        Assert.Equal(7, champs.Count(a => a == "legere"));
         Assert.Equal(2, champs.Count(a => a == "editeur"));
         Assert.All(champs, a => Assert.NotNull(ActionsCode.Trouver(a)));
     }
@@ -95,7 +97,7 @@ public class LegereEcransTests
             Assert.DoesNotContain("@rendermode", page);
             formulaires.AddRange(Regex.Matches(page, @"private const string F\w* = ""([^""]+)"";").Select(m => m.Groups[1].Value));
         }
-        Assert.Equal(7, formulaires.Distinct().Count());
+        Assert.Equal(9, formulaires.Distinct().Count());
         foreach (var f in formulaires) Assert.True(SaisiesGardees.FormulaireValide(f), f);
     }
 
@@ -149,7 +151,7 @@ public class LegereEcransTests
     public void Chaque_message_de_reussite_envoye_existe()
     {
         var cles = Regex.Matches(ActionsSource, @"""(legere_[a-z_]+)""").Select(m => m.Groups[1].Value).Where(c => c != "legere_refuse").Distinct().Order().ToList();
-        Assert.Equal(["legere_agrement_enregistre", "legere_etat_change", "legere_fiche_modifiee", "legere_service_regle"], cles);
+        Assert.Equal(["legere_agrement_enregistre", "legere_etat_change", "legere_fiche_modifiee", "legere_mise_a_niveau_annulee", "legere_service_regle"], cles);
         foreach (var c in cles) Assert.NotNull(Messages.Reussite(c));
     }
 

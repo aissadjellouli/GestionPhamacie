@@ -16,6 +16,7 @@
         </div>
         <div class="actions">
             <a class="btn btn-contour" href="legeres/demandes">Demandes d'adhésion</a>
+            <a class="btn btn-contour" href="legeres/passage">Passage au logiciel complet</a>
             <a class="btn btn-contour" href="legeres/services">Services (interrupteurs généraux)</a>
             <a class="btn btn-principal" href="legeres/nouvelle">Créer une officine légère</a>
         </div>
@@ -275,6 +276,53 @@
                     </form>
                     </div>
                 }
+                else if (Rubrique == "passage")
+                {
+                    @* Script central 116 (lot MN1, décisions du 2026-12-10 : éditeur seul, services légers ouverts pendant la préparation, 30 jours) *@
+                    <p class="detail">La MÊME officine passe à la version équipée : réseaux et adhésions, échanges, fiche publique et avis restent attachés,
+                        le compte du titulaire est gardé. 1. Préparez le passage (30 jours, les services légers restent ouverts) : un code d'activation
+                        (24 h) s'affiche une fois. 2. À l'installation, la base de l'officine prend l'identifiant de cette officine
+                        (<code>@Officine</code>) avant la reprise des données. 3. Le poste s'active avec ce code : l'officine devient équipée.</p>
+                    <dl class="fiche-infos">
+                        <dt>Passage</dt><dd>@(MiseVal("etat") switch { "en_cours" => $"préparé le {Rubriques.Afficher("le", MiseLigne("prepare_le"))} par {MiseVal("prepare_par") ?? "—"}, valable jusqu'au {Rubriques.Afficher("le", MiseLigne("jusqu_au"))}", "faite" => $"fait le {Rubriques.Afficher("le", MiseLigne("passee_equipee_le"))}", "echue_ou_annulee" => "préparation échue ou annulée", _ => "aucune préparation" })</dd>
+                        <dt>Code d'activation</dt><dd>@(MiseLigne("codes_en_attente") is long n && n > 0 ? "un code valable (24 h après son émission)" : "aucun code valable")</dd>
+                    </dl>
+                    @* Mesure du 2026-12-10 : préparation en cours, les deux formulaires côte à côte (la fenêtre ne défile pas) *@
+                    <div class="@(MiseVal("etat") == "en_cours" ? "legere-paire" : null)">
+                    @if (MiseVal("etat") != "faite")
+                    {
+                        <form method="post" action="actions/legeres/mise-a-niveau/preparer" class="formulaire-contact formulaire-materiel">
+                            <AntiforgeryToken />
+                            <SoumissionParDefaut />
+                            <input type="hidden" name="officine" value="@Officine" />
+                            <div class="champ champ-large">
+                                <label for="motif-passage" class="requis">Motif (5 à 300 caractères, noté au journal de sécurité)</label>
+                                <ZoneTexte Id="motif-passage" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FPassage, "motif")" />
+                            </div>
+                            <ChampCode Action="legere" Id="code-passage" Formulaire="@FPassage" Retour="@AdresseRubrique("passage", true)" Saisie="@Saisie" />
+                            <div class="actions">
+                                <button type="submit" class="btn btn-principal">@(MiseVal("etat") == "en_cours" ? "Émettre un nouveau code d'activation" : "Préparer le passage")</button>
+                            </div>
+                        </form>
+                    }
+                    @if (MiseVal("etat") == "en_cours")
+                    {
+                        <form method="post" action="actions/legeres/mise-a-niveau/annuler" class="formulaire-contact formulaire-materiel">
+                            <AntiforgeryToken />
+                            <SoumissionParDefaut />
+                            <input type="hidden" name="officine" value="@Officine" />
+                            <div class="champ champ-large">
+                                <label for="motif-annuler" class="requis">Motif de l'annulation (5 à 300 caractères)</label>
+                                <ZoneTexte Id="motif-annuler" Nom="motif" Min="5" Max="300" Requis="true" Valeur="@Saisie.Texte(FAnnuler, "motif")" />
+                            </div>
+                            <ChampCode Action="legere" Id="code-annuler" Formulaire="@FAnnuler" Retour="@AdresseRubrique("passage", true)" Saisie="@Saisie" />
+                            <div class="actions">
+                                <button type="submit" class="btn btn-danger">Annuler la préparation</button>
+                            </div>
+                        </form>
+                    }
+                    </div>
+                }
                 else if (Rubrique == "agrement")
                 {
                     <p class="detail">N° actuel : @(Val("agrement") ?? "aucun"). Un même n° (sans espaces ni majuscules) ne sert qu'à une officine, légère ou équipée.</p>
@@ -308,6 +356,11 @@
     private const string FEtat = "legere-etat";
     private const string FService = "legere-service";
     private const string FAgrement = "legere-agrement";
+    private const string FPassage = "legere-passage";
+    private const string FAnnuler = "legere-passage-annuler";
+    private TableEcran MiseANiveau { get; set; } = TableEcran.Vide;
+    private object? MiseLigne(string colonne) => MiseANiveau.Lignes.Count == 1 ? MiseANiveau.Valeur(MiseANiveau.Lignes[0], colonne) : null;
+    private string? MiseVal(string colonne) => MiseLigne(colonne) as string;
 
     [CascadingParameter] private HttpContext? Contexte { get; set; }
     [SupplyParameterFromQuery(Name = "officine")] private Guid? Officine { get; set; }
@@ -376,6 +429,7 @@
         if (Fiche is null) return;
         if (Rubrique == "services") Services = await Depot.LegereServicesAsync(jeton, id, ct);
         if (Rubrique == "modifier") Communes = await Depot.CommunesAsync(jeton, WilayaFiche, ct);
+        if (Rubrique == "passage") MiseANiveau = await Depot.MiseANiveauAsync(jeton, id, ct);
     }
 
     /// <summary>Fenêtre de la fiche ouverte : une officine choisie dans la liste.</summary>

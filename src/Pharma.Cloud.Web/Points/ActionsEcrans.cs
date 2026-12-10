@@ -493,6 +493,9 @@ public static class Messages
         ["legere_nom_titulaire"] = "Nom du titulaire : de 1 à 120 caractères.",
         ["legere_email"] = "E-mail du titulaire obligatoire et valide (254 caractères au plus) : les avis de la version légère y partent.",
         ["legere_telephone_titulaire"] = "Téléphone du titulaire (facultatif) : de 8 à 15 chiffres, « + » permis au début.",
+        ["legere_pas_active"] = "Passage impossible : seule une officine légère ACTIVE se prépare (ni suspendue, ni résiliée, ni déjà équipée).",
+        ["legere_aucune"] = "Aucune préparation en cours pour cette officine : rien à annuler.",
+        ["legere_autorite"] = "Code d'activation impossible : l'autorité des certificats n'est pas lue par ces écrans (réglage du serveur central).",
         ["legere_inconnue"] = "Officine introuvable : rien n'est changé.",
         ["legere_resiliee"] = "Officine résiliée : elle ne change plus (la résiliation est définitive).",
         ["legere_inchange"] = "Rien n'a changé : la valeur choisie est déjà la valeur actuelle. Le code n'a pas été utilisé.",
@@ -520,6 +523,16 @@ public static class Messages
         ["demande_cle_absente"] = "Photo illisible ici : la clé privée de l'éditeur est absente du dossier des clés de ces écrans (ou n'est pas la bonne).",
         ["demande_illisible"] = "Photo illisible : l'enveloppe est abîmée ou ne s'ouvre pas avec la clé de l'éditeur. Rien n'est affiché.",
         ["demande_type_refuse"] = "Photo refusée à l'affichage : ce n'est pas une image JPEG ou PNG propre. Rien n'est affiché.",
+        ["passage_refuse"] = "Demande impossible : cette officine n'est pas une officine légère de votre compte.",
+        ["passage_resiliee"] = "Officine résiliée : la demande de démonstration n'est plus possible. Contactez l'éditeur.",
+        ["passage_creneau"] = "Choisissez le moment qui vous convient pour être rappelé.",
+        ["passage_message"] = "Message : 300 caractères au plus, sur une seule ligne.",
+        ["passage_deja"] = "Une demande de démonstration est déjà en cours : l'éditeur vous rappelle.",
+        ["passage_trop"] = "Vous avez déjà fait 3 demandes ces 30 derniers jours : l'éditeur vous rappelle.",
+        ["passage_inconnue"] = "Demande de démonstration introuvable : rien n'est changé.",
+        ["passage_deja_traitee"] = "Cette demande de démonstration est déjà traitée.",
+        ["passage_texte"] = "Texte d'offre : 300 caractères au plus, sur une seule ligne.",
+        ["passage_inchange"] = "Rien n'a changé : le texte d'offre est le même (aucun code consommé).",
         ["demande_inchange"] = "Rien n'a changé : aucun champ de la demande n'est différent (aucun code consommé).",
         ["demande_formule"] = "Choisissez la formule : version légère ou version complète.",
         ["demande_nom"] = "Nom de l'officine : de 2 à 120 caractères.",
@@ -658,6 +671,7 @@ public static class Messages
         ["patient_recours_rejete"] = "Recours rejeté : le patient est informé avec votre réponse.",
         ["vitrine_ferie_retire"] = "Jour férié retiré : il part avec le prochain instantané.",
         // Version légère (scripts centraux 110 et 111)
+        ["legere_mise_a_niveau_annulee"] = "Préparation annulée (notée au journal de sécurité) : les codes d'activation non utilisés ne valent plus.",
         ["legere_fiche_modifiee"] = "Fiche enregistrée : les anciennes valeurs sont gardées au journal de sécurité.",
         ["legere_etat_change"] = "État enregistré (noté au journal de sécurité).",
         ["legere_service_regle"] = "Interrupteur enregistré (noté au journal de sécurité). Un service n'est utilisable que si l'interrupteur général ET celui de l'officine sont ouverts.",
@@ -668,6 +682,9 @@ public static class Messages
         ["demande_decidee"] = "Décision enregistrée (notée au journal de sécurité).",
         ["demande_piece_effacee"] = "Photo de l'agrément effacée (la demande reste).",
         ["demande_effacee"] = "Demande effacée, photo comprise (notée au journal de sécurité).",
+        ["passage_demandee"] = "Demande envoyée : l'éditeur vous rappelle pour convenir de la démonstration. Rien ne change pour votre officine.",
+        ["passage_traitee"] = "Demande de démonstration traitée (notée au journal de sécurité).",
+        ["passage_offre"] = "Texte d'offre enregistré (noté au journal de sécurité) : il s'affiche aussitôt chez les titulaires des officines légères.",
         ["demande_modifiee"] = "Demande corrigée (notée au journal de sécurité) : la saisie d'origine du pharmacien reste gardée.",
         ["demande_piece_ouverte"] = "Photo de l'agrément déchiffrée en mémoire : visible 2 minutes, pour vous seul.",
     };
@@ -1181,6 +1198,8 @@ public static class ActionsEcrans
         // Sous-lot 1f (script central 113) : liens et premières demandes d'adhésion ; image de la photo de l'agrément (GET, même session)
         ActionsDemandes.Mapper(g);
         ActionsDemandes.MapperImage(app);
+        // Script central 115 : passage en douceur vers le logiciel complet (titulaire léger : demande de démonstration ; éditeur : suivi, texte d'offre)
+        ActionsPassage.Mapper(g);
         // Script central 038 : remise à zéro du mot de passe d'un autre compte, éditeur seulement
         ActionsEnvoiCodes.MapperRemise(g);
     }

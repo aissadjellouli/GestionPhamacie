@@ -1,4 +1,5 @@
 @inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
 
 @* Version légère, sous-lot 1c (scripts centraux 110 et 112) : page d'une officine légère pour SON titulaire, à la place du tableau de bord
    (une officine légère n'a ni poste ni données montées). Fiche et services en LECTURE seule (décision B3 : la fiche n'est saisie que par
@@ -54,7 +55,10 @@ else
                         {
                             var etat = Services.Valeur(l, "etat") as string;
                             <tr>
-                                <td>@(Services.Valeur(l, "libelle"))</td>
+                                <td>@(Services.Valeur(l, "libelle"))@if (LegereLibelles.AutomatiqueAvecComplet.Contains(Services.Valeur(l, "service") as string ?? ""))
+                                    {
+                                        <span class="detail passage-indice">Automatique avec le logiciel complet.</span>
+                                    }</td>
                                 <td><span class="pastille @(etat switch { "ouvert" => "ok", "suspendu" => "attention", _ => "info" })">@LegereLibelles.Libelle(LegereLibelles.EtatsTitulaire, etat)</span></td>
                             </tr>
                         }
@@ -62,14 +66,117 @@ else
                 </table>
             </div>
             <p class="detail">« Bientôt » : service pas encore ouvert pour les officines de la version légère. « Suspendu par l'éditeur » : ouvert pour les
-                autres, fermé pour votre officine. Avec le logiciel complet, ces services sont compris d'office.</p>
+                autres, fermé pour votre officine. Avec le logiciel complet, ces services sont compris d'office.@if (Replie && !PassageDemande && Val("etat") != "resiliee")
+                {
+                    <text> </text><a href="@($"mes-officines/{Id:D}?passage=1")">Aller plus loin avec Tracodex</a>
+                }</p>
         </section>
     </div>
+    @if (Val("etat") != "resiliee" && (!Replie || PassageDemande))
+    {
+        @* Passage en douceur (script central 115, décisions du 2026-12-10) : panneau neutre, jamais en couleur d'alerte ni en fenêtre imposée ;
+           « Plus tard » le replie 30 jours dans ce navigateur (cookie, rien n'est écrit au central). *@
+        <section class="carte passage" aria-labelledby="t-passage">
+            <div class="passage-tete">
+                <div>
+                    <h2 id="t-passage">Aller plus loin avec Tracodex</h2>
+                    <p>Votre officine profite déjà des réseaux, des gardes et de sa fiche publique. Avec le logiciel complet, ces services se mettent
+                        à jour tout seuls depuis votre stock et vos ventes.</p>
+                    @if (Ligne("demandee_le", Passage) is { } le)
+                    {
+                        <p class="passage-etat" role="status">Demande de démonstration envoyée le @Rubriques.Afficher("le", le) (@ActionsPassage.Creneau(Val("creneau", Passage)).ToLowerInvariant()) :
+                            l'éditeur vous rappelle.</p>
+                    }
+                </div>
+                <div class="actions">
+                    @if (Ligne("demandee_le", Passage) is null)
+                    {
+                        <a class="btn btn-principal" href="@($"mes-officines/{Id:D}?passage=1")">Demander une démonstration</a>
+                    }
+                    @if (!Replie)
+                    {
+                        <form method="post" action="actions/mes-officines/passage/plus-tard">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="officine" value="@Id.ToString("D")" />
+                            <button type="submit" class="btn btn-contour">Plus tard</button>
+                        </form>
+                    }
+                </div>
+            </div>
+            <details class="passage-questions">
+                <summary>Questions fréquentes sur le passage</summary>
+                <dl>
+                    @* « go texte FAQ » (2026-12-10) : texte prudent tant que la mise à niveau de la même officine (réseaux, échanges, fiche et avis
+                       gardés : décision du titulaire) n'est pas codée ; à remplacer par l'engagement complet une fois ce lot fait. *@
+                    <dt>Que devient mon compte ?</dt>
+                    <dd>Votre compte de titulaire est gardé ; l'éditeur vous accompagne pour l'installation et la reprise de vos données.</dd>
+                    <dt>Et les données de mon officine ?</dt>
+                    <dd>L'éditeur estime gratuitement la reprise de vos données avant toute décision.</dd>
+                    <dt>Combien de temps pour démarrer ?</dt>
+                    <dd>Une démonstration en ligne d'abord, puis un essai sur place : vous décidez ensuite.</dd>
+                    <dt>Puis-je rester en version légère ?</dt>
+                    <dd>Oui, aussi longtemps que vous le souhaitez.</dd>
+                    @if (Val("texte_offre", Passage) is { } offre)
+                    {
+                        <dt>Y a-t-il une offre en ce moment ?</dt>
+                        <dd>@offre</dd>
+                    }
+                </dl>
+            </details>
+        </section>
+    }
+    @if (FenetrePassage)
+    {
+        <FenetreFiche Titre="t-passage-demande" Fermer="@($"mes-officines/{Id:D}")" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
+            <h2 id="t-passage-demande">Demander une démonstration du logiciel complet</h2>
+            <p class="detail">L'éditeur vous rappelle au numéro de votre officine pour convenir d'une démonstration. Sans engagement : rien ne change pour
+                votre officine.</p>
+            <form method="post" action="actions/mes-officines/passage/demander" class="formulaire-action">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <input type="hidden" name="officine" value="@Id.ToString("D")" />
+                <div class="champ">
+                    <label for="creneau" class="requis">Quand préférez-vous être rappelé ?</label>
+                    <select id="creneau" name="creneau" required>
+                        @foreach (var (cle, libelle) in ActionsPassage.Creneaux)
+                        {
+                            <option value="@cle" selected="@Saisie.Choisi(F, "creneau", cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+                <div class="champ">
+                    <label for="message">Message (facultatif, 300 caractères au plus)</label>
+                    <ZoneTexte Id="message" Nom="message" Max="300" Valeur="@Saisie.Texte(F, "message")" />
+                </div>
+                <ChampCode Action="passage" Id="code" Formulaire="@F" Retour="@($"/mes-officines/{Id:D}?passage=1")" Saisie="@Saisie" />
+                <div class="actions">
+                    <button type="submit" class="btn btn-principal">Envoyer la demande</button>
+                </div>
+            </form>
+        </FenetreFiche>
+    }
+    else
+    {
+        <Message Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))" />
+    }
 }
 
 @code {
     [Parameter, EditorRequired] public Guid Id { get; set; }
     [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "passage")] private string? PassageDemandee { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private const string F = "passage-demande";
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Passage { get; set; } = TableEcran.Vide;
+    /// <summary>« Plus tard » choisi dans ce navigateur depuis moins de 30 jours.</summary>
+    private bool Replie => Contexte?.Request.Cookies.ContainsKey(ActionsPassage.CookieReplie) == true;
+    /// <summary>?passage=1 : le titulaire a demandé à voir le panneau (lien « Aller plus loin ») ou la fenêtre de demande.</summary>
+    private bool PassageDemande => PassageDemandee == "1";
+    private bool FenetrePassage => PassageDemande && Fiche is not null && Val("etat") != "resiliee" && Ligne("demandee_le", Passage) is null && Passage.Lignes.Count == 1;
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
     private TableEcran Services { get; set; } = TableEcran.Vide;
@@ -79,9 +186,14 @@ else
     {
         if (Contexte?.EmpreinteJeton() is not { } jeton) return;
         Table = await Depot.TitulaireLegereAsync(jeton, Id, Contexte.RequestAborted);
-        if (Fiche is not null) Services = await Depot.TitulaireLegereServicesAsync(jeton, Id, Contexte.RequestAborted);
+        if (Fiche is null) return;
+        Services = await Depot.TitulaireLegereServicesAsync(jeton, Id, Contexte.RequestAborted);
+        Passage = await Depot.TitulaireLegerePassageAsync(jeton, Id, Contexte.RequestAborted);
+        Saisie = Saisies.Lire(Sref, Contexte);
     }
 
     private object? Ligne(string colonne) => Fiche is null ? null : Table.Valeur(Fiche, colonne);
     private string? Val(string colonne) => Ligne(colonne) as string;
+    private object? Ligne(string colonne, TableEcran table) => table.Lignes.Count == 1 ? table.Valeur(table.Lignes[0], colonne) : null;
+    private string? Val(string colonne, TableEcran table) => Ligne(colonne, table) as string;
 }

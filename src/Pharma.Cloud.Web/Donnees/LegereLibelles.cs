@@ -13,11 +13,14 @@ public static class LegereLibelles
     public const string PageServices = "/legeres/services";
 
     /// <summary>États de l'officine légère (contrainte ck_officine_legere_etat du script 110).</summary>
+    /// <summary>Script central 115, point 2 du passage en douceur : services tenus à la main en version légère et automatiques avec le logiciel
+    /// complet (réponses aux recherches des confrères, échanges qui sortent du stock, « disponible » dans l'application patient : version-legere-etude.md).</summary>
+    public static readonly IReadOnlySet<string> AutomatiqueAvecComplet = new HashSet<string>(StringComparer.Ordinal) { "reseaux", "echanges", "application_patient" };
     public static readonly (string Cle, string Libelle)[] Etats = [("active", "Active"), ("suspendue", "Suspendue"), ("resiliee", "Résiliée")];
 
     /// <summary>Rubriques de la fiche d'une officine légère (fenêtre de la liste).</summary>
     public static readonly (string Cle, string Libelle)[] Rubriques =
-        [("fiche", "Fiche"), ("modifier", "Modifier la fiche"), ("etat", "État"), ("services", "Services"), ("agrement", "N° d'agrément")];
+        [("fiche", "Fiche"), ("modifier", "Modifier la fiche"), ("etat", "État"), ("services", "Services"), ("agrement", "N° d'agrément"), ("passage", "Passage au logiciel complet")];
 
     public static string Libelle((string Cle, string Libelle)[] liste, object? cle) =>
         liste.FirstOrDefault(x => x.Cle == cle as string).Libelle ?? "—";

@@ -709,6 +709,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{FACF3DDD
 		database\migration\cloud\112_version_legere_titulaire.sql = database\migration\cloud\112_version_legere_titulaire.sql
 		database\migration\cloud\113_version_legere_demandes.sql = database\migration\cloud\113_version_legere_demandes.sql
 		database\migration\cloud\114_version_legere_demande_modifier.sql = database\migration\cloud\114_version_legere_demande_modifier.sql
+		database\migration\cloud\115_version_legere_passage.sql = database\migration\cloud\115_version_legere_passage.sql
+		database\migration\cloud\116_version_legere_mise_a_niveau.sql = database\migration\cloud\116_version_legere_mise_a_niveau.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA48-C69B-4A14-B829-1B7E57B566A8}"
@@ -783,6 +785,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA
 		database\migration\cloud\retour\112_version_legere_titulaire_retour.sql = database\migration\cloud\retour\112_version_legere_titulaire_retour.sql
 		database\migration\cloud\retour\113_version_legere_demandes_retour.sql = database\migration\cloud\retour\113_version_legere_demandes_retour.sql
 		database\migration\cloud\retour\114_version_legere_demande_modifier_retour.sql = database\migration\cloud\retour\114_version_legere_demande_modifier_retour.sql
+		database\migration\cloud\retour\115_version_legere_passage_retour.sql = database\migration\cloud\retour\115_version_legere_passage_retour.sql
+		database\migration\cloud\retour\116_version_legere_mise_a_niveau_retour.sql = database\migration\cloud\retour\116_version_legere_mise_a_niveau_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D-E31E-4DDA-8C62-85440C5C48CA}"
@@ -900,6 +904,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D
 		database\migration\cloud\tests\112_version_legere_titulaire_tests.sql = database\migration\cloud\tests\112_version_legere_titulaire_tests.sql
 		database\migration\cloud\tests\113_version_legere_demandes_tests.sql = database\migration\cloud\tests\113_version_legere_demandes_tests.sql
 		database\migration\cloud\tests\114_version_legere_demande_modifier_tests.sql = database\migration\cloud\tests\114_version_legere_demande_modifier_tests.sql
+		database\migration\cloud\tests\115_version_legere_passage_tests.sql = database\migration\cloud\tests\115_version_legere_passage_tests.sql
+		database\migration\cloud\tests\116_version_legere_mise_a_niveau_tests.sql = database\migration\cloud\tests\116_version_legere_mise_a_niveau_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{D02A7C61-3075-4023-A76A-9799DC3665EC}"

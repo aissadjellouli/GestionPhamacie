@@ -49,7 +49,10 @@ DO $$ BEGIN
                                 -- téléphones, adresse du lien) pour la vérification par appel et la création pré-remplie ; jamais la pièce
                                 'cloud_ecran_legere_demande_fiche',
                                 -- Script 110 : le titulaire voit la fiche de SA propre officine légère (nom, adresse, téléphone professionnels)
-                                'cloud_ecran_titulaire_legere')
+                                'cloud_ecran_titulaire_legere',
+                                -- Script 115 : demandes de démonstration, ÉDITEUR seulement : téléphone professionnel de l'officine (rappel) et motif de
+                                -- traitement saisi par l'éditeur ; jamais le message du titulaire dans le journal
+                                'cloud_ecran_legere_passage_liste')
           AND p.proargmodes IS NOT NULL AND p.proargmodes[a.n] IN ('o', 't')
           AND a.nom IN ('donnees', 'contenu', 'attendu', 'trouve', 'cle_ligne', 'empreinte_code', 'code', 'empreinte', 'motif_revocation',
                         'motif', 'cible', 'auteur', 'fins_chaine', 'titulaire_id', 'montant_ttc', 'telephone', 'email', 'nom',
