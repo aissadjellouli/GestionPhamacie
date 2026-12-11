@@ -25,7 +25,7 @@ public partial class QaribReceptionLocaleTests
         Assert.Contains("extract(epoch FROM (efface_avant - recu_le)) <= 604800", script);                      // 7 jours au plus
         Assert.Contains("DROP TABLE IF EXISTS patient_ordonnance_locale", Lire("database", "migration", "officine", "retour", "212_ordonnances_patients_reception_locale_retour.sql"));
         Assert.Contains("Tests 212 : OK", Lire("database", "migration", "officine", "tests", "212_ordonnances_patients_reception_locale_tests.sql"));
-        Assert.Contains("001 à 227", Lire("database", "init", "officine", "01_schema.sql"));   // 213 réservé aux promotions Qarib, 215 : stock réservé ; 214 : droit de retrait du vendeur
+        Assert.Contains("001 à 228", Lire("database", "init", "officine", "01_schema.sql"));   // 213 réservé aux promotions Qarib, 215 : stock réservé ; 214 : droit de retrait du vendeur
         Assert.Contains("212 : droits patients.consulter", Lire("database", "init", "officine", "03_seed_referentiel.sql"));
         Assert.Contains("('patient_ordonnance_locale', 'jamais'", Lire("database", "init", "officine", "03_seed_referentiel.sql"));
         Assert.Contains("CREATE TABLE public.patient_cle", Lire("database", "init", "officine", "01_schema.sql"));

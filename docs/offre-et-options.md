@@ -360,6 +360,16 @@ familles à l'envoi et à la réception).
   `/exceptions` (3), `/quitter`, `/communes` ouverts sans le pack G (`PacksOffreRoutesTests` : 7 routes G dans la synchronisation et 13
   dans le réseau). Dans les réglages du réseau, **l'adhésion au groupe du titulaire ne change pas sans le pack G** (refus 403 « pack G » ;
   les autres cercles s'enregistrent ; validé par le titulaire le 2026-12-11).
+- **Essai réel (2026-12-11, « go essai pack G »)**, sur des copies : officine `pharmacie_test_packg_essai`, dont les codes d'offre ont été
+  rendus invalides pour l'essai puis remis, et central `pharmacie_cloud_packg_essai` sur le port 5186.
+  - Sans G : périmètre passé à `reseau`, 9 déclencheurs ; une modification de `pharmacie` est partie seule (lot 735) ; une modification de
+    `produit` n'est pas entrée dans la file ; signe de vie noté au central.
+  - Règle « silencieuse » : dernier lot vieux de 20 jours et contact récent donnent « ok » et une officine adhérente Qarib ; sans contact,
+    « silencieuse » et non adhérente.
+  - Retour du G : périmètre `complet`, 115 déclencheurs, chargement `reactivation` terminé (lots 736 à 823).
+  - Défaut trouvé et corrigé : le changement de périmètre attendait derrière deux longues lectures de trésorerie (plus de 5 minutes au
+    démarrage de l'API sur cette base) et aurait bloqué la caisse. Il attend désormais 3 secondes au plus (script 228 rejoué sur dev, test et
+    la copie).
 
 ## Décisions
 

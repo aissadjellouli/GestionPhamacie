@@ -60,8 +60,15 @@ file qui grossit sans fin, officine « silencieuse » après 15 jours. D2 et D3 
 B2 (script central 120, signe de vie ; appliqué sur dev et essai), B3 (envoi sans G en périmètre réseau, chargement complet au retour du
 pack G), B4 (routes ouvertes, adhésion au groupe gardée au pack G), B5 (bandeaux Synchronisation et Réseau, Mon offre, aide, docs).
 **D1 modifié au codage, validé le 2026-12-11** (de même que l'adhésion au groupe gardée au pack G) : aucune ligne retirée de la file (protection « ajout seul » gardée), le déclencheur n'inscrit plus
-que le périmètre réseau. **Reste** : essai réel bout en bout (officine sans G activée sur le central de dev :
-lots du périmètre reçus, fiche Qarib gardée au-delà de 15 jours), commit sur demande.
+que le périmètre réseau. Commit `32ca10b7`. **Essai réel fait le 2026-12-11** (sur copies, offre-et-options.md, « Mise en œuvre ») : concluant ; un défaut
+corrigé (verrou de 3 s au changement de périmètre, non commité). **Reste** :
+- **Sauvegardes du central incomplètes** : `pg_dump` sous `pharma_app` avec `--enable-row-security` ne voit aucune ligne des 136 tables
+  cloisonnées (FORCE ROW LEVEL SECURITY) sans officine posée. Les sauvegardes `pharmacie_cloud_*_avant_*.dump` de `sauvegardes-bd` sont
+  donc partielles. Il faut une sauvegarde par un compte qui contourne le cloisonnement (décision du titulaire) ; l'outil de sauvegarde du
+  central : aucune commande de sauvegarde du central trouvée dans `src` ni `scripts` (recherche du 2026-12-11 ; seules celles de
+  l'officine existent), procédure à définir.
+- **Lenteur constatée** : deux lectures de trésorerie (`SELECT sens, categorie, tiers_id, …`) durent plus de 5 minutes au démarrage de
+  l'API sur `pharmacie_test` : à analyser.
 
 ## Échanges entre officines, vente en instance d'ordonnance, inventaire au téléphone (décisions du 2026-12-09, « GO »)
 

@@ -6089,6 +6089,9 @@ BEGIN
     END IF;
     SELECT perimetre INTO v_avant FROM sync_parametre WHERE id = 1 FOR UPDATE;
     IF NOT FOUND OR v_avant = p_perimetre THEN RETURN false; END IF;
+    -- Essai réel du 2026-12-11 : reposer les déclencheurs verrouille chaque table ; derrière une longue lecture, l'attente bloquerait la
+    -- caisse. 3 secondes au plus, sinon erreur 55P03 et rien de changé : l'API réessaie au passage suivant.
+    PERFORM set_config('lock_timeout', '3s', true);
     UPDATE sync_parametre SET perimetre = p_perimetre, modifie_le = now() WHERE id = 1;
     PERFORM sync_installer_declencheurs();
     RETURN true;

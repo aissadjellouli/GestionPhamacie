@@ -126,7 +126,8 @@ public interface IEnvoiSyncDepot
     Task ReglerControleDemarrageAsync(int secondes, CancellationToken ct = default) => Task.CompletedTask;
     /// <summary>
     /// Script 228 (pack G recentré, 2026-12-11) : périmètre envoyé, « complet » (pack G) ou « reseau » (sans lui). Vrai si la valeur a changé,
-    /// faux sinon, null si le script 228 n'est pas passé (l'appelant garde alors la voie réduite : résultats d'ordres seulement).
+    /// faux sinon, null si le script 228 n'est pas passé ou si les tables sont occupées (l'appelant garde alors la voie réduite : résultats
+    /// d'ordres seulement, et réessaie au passage suivant).
     /// </summary>
     Task<bool?> DefinirPerimetreAsync(string perimetre, CancellationToken ct = default) => Task.FromResult<bool?>(null);
     /// <summary>Tables envoyées dans le périmètre courant (sync_tables_envoyees, script 228 : périmètre réseau sans le pack G).</summary>

@@ -49,7 +49,8 @@ public sealed class EnvoiSyncSql(NpgsqlDataSource db) : IEnvoiSyncDepot
             cmd.Parameters.AddWithValue(perimetre);
             return await cmd.ExecuteScalarAsync(ct) is true;
         }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedFunction) { return null; }
+        // Script absent, ou tables occupées (verrou non obtenu en 3 s, essai réel du 2026-12-11) : rien de changé, voie réduite, nouvel essai
+        catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedFunction or PostgresErrorCodes.LockNotAvailable) { return null; }
     }
 
     public async Task<IReadOnlyList<string>> TablesEnvoyeesAsync(CancellationToken ct = default)

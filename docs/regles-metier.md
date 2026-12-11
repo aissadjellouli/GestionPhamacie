@@ -4697,6 +4697,9 @@ Décision du titulaire du 2026-12-11 (« ok recommandations pack G ») : **une o
   de Qarib et les ordonnances, prend **la plus récente** du dernier lot reçu et du dernier contact. Une officine sans le pack G qui n'envoie
   presque plus de lots reste donc publiée tant qu'elle échange avec le central. Un échec de cette note ne prive jamais l'officine de ses
   descendants.
+- **Changement de périmètre jamais bloquant** (essai réel du 2026-12-11) : reposer les déclencheurs verrouille chaque table. `sync_definir_perimetre`
+  n'attend un verrou que **3 secondes** au plus ; au-delà, rien ne change. Sans le pack G, l'API garde alors la voie réduite (résultats d'ordres
+  seuls, jamais toutes les tables) et réessaie au passage suivant. Avec le pack G, le retour au périmètre complet est retenté de même.
 - **Sans le script 228** (base pas à jour), l'API garde l'ancienne voie réduite (résultats d'ordres seuls).
 
 ## Poste sous Windows 10 (2026-12-10, « go avertissement windows 10 »)
