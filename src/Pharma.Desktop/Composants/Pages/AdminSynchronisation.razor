@@ -15,8 +15,8 @@
         <div class="titre-page titre-actions-cote">
             <div>
                 <h1>Synchronisation · @NavAdmin.Libelle("admin/synchronisation", Rubrique)</h1>
-                <OptionNonIncluse Pack="G" Garde="seules les données des réseaux, des gardes, de la fiche publique et des ordonnances Qarib partent (environ toutes les 5 minutes) ; rechargement, supervision, accès à distance et nouvelle époque demandent ce pack" />
-                <p class="sous-titre texte-onglet">Copie des données de l’officine vers le serveur central, envoyée par l’officine environ chaque minute. Une coupure d’Internet n’a aucun effet sur le travail.</p>
+                <OptionNonIncluse Pack="G" Garde="seules les données des réseaux, gardes et Qarib partent (toutes les 5 min) ; rechargement, supervision, accès à distance : pack G" />
+                <p class="sous-titre texte-onglet">Copie des données de l’officine vers le serveur central, envoyée par l’officine environ chaque minute (toutes les 5 minutes sans le pack G). Une coupure d’Internet n’a aucun effet sur le travail.</p>
             </div>
             <div class="actions">
                 <button type="button" class="btn" disabled="@enCours" @onclick="ChargerAsync">Actualiser</button>

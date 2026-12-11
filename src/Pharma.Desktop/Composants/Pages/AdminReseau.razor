@@ -2,6 +2,7 @@
 @inject ApiClient Api
 @inject SessionPoste Session
 @inject HistoriqueNavigation Historique
+@inject OffrePoste Offre
 
 @* Réseau d'officines, socle (lot RS1, script 178 ; décisions du titulaire des 2026-11-28 et 2026-11-29) : localisation de la pharmacie et
    adhésion à chaque cercle (groupe du titulaire, réseaux d'entraide, zone), avec ses restrictions. Le partage passe uniquement par le
@@ -26,8 +27,8 @@
         <div class="titre-page">
             <div>
                 <h1>Réseau d’officines</h1>
-                <OptionNonIncluse Pack="G" Garde="vos réseaux, leurs réglages et vos exceptions restent ; le groupe du titulaire et la recherche de disponibilité demandent ce pack" />
-                <p class="sous-titre">Réponse « disponible oui/non » aux autres officines (quantité exacte : vos officines seulement), par le serveur central · chaque modification est inscrite au journal</p>
+                <OptionNonIncluse Pack="G" Garde="vos réseaux et leurs réglages restent ; groupe du titulaire et recherche : pack G" />
+                <p class="sous-titre">Réponse « disponible oui/non » aux confrères, quantité exacte entre vos officines seulement · modifications au journal</p>
             </div>
         </div>
 
@@ -186,6 +187,9 @@
                             </span>
                         }
                     </p>
+                    @* Pack G recentré (2026-12-11) : sans le pack G, le groupe du titulaire est fermé ; le bandeau du haut le dit déjà (rien répété ici) *@
+                    @if (groupeOuvert)
+                    {
                     <div class="reseau-confirmation" aria-label="Groupe du titulaire">
                         <label class="case">
                             <input type="checkbox" data-champ="groupe_confirme" checked="@(confirmation?.Confirme == true)" disabled="@(confirmation is null || confirmationEnCours)"
@@ -195,6 +199,7 @@
                         <p class="detail" style="margin: 0" role="status" data-champ="groupe_etat">@EtatGroupe()</p>
                         @if (erreurGroupe is not null) { <div class="erreur" role="alert">@erreurGroupe</div> }
                     </div>
+                    }
                 </div>
 
                 @* Tableau unique (décision du titulaire du 2026-11-29) : les trois CATÉGORIES (réglage par défaut, script 178) puis TOUS les réseaux
@@ -419,8 +424,13 @@
             : $"{regle} Cette officine n’a pas confirmé ; {autres}.";
     }
 
+    private bool groupeOuvert = true;
+
     private async Task ChargerGroupeAsync()
     {
+        var offre = await Offre.ChargerAsync();
+        groupeOuvert = offre is null || offre.Packs.Contains("G");
+        if (!groupeOuvert) return;
         var (g, e) = await Api.ConfirmationGroupeAsync();
         confirmation = g;
         // Serveur central injoignable, synchronisation non activée ou option non incluse : la raison est dite, la case reste grisée

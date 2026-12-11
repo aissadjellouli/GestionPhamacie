@@ -69,6 +69,18 @@ corrigé (verrou de 3 s au changement de périmètre, non commité). **Reste** :
   l'officine existent), procédure à définir.
 - **Lenteur constatée** : deux lectures de trésorerie (`SELECT sens, categorie, tiers_id, …`) durent plus de 5 minutes au démarrage de
   l'API sur `pharmacie_test` : à analyser.
+- **Bandeaux sans le pack G** (« go bandeaux », 2026-12-11, non commités) : mesurés sans G sur la copie d'essai, 1536×890 et 1366×768,
+  clair et sombre, aucun défilement (Synchronisation, Réseau, Mon offre, recherche dans le réseau). Corrigés à la mesure : bandeaux
+  raccourcis (« Sans le pack G : … »), sous-titre de Réseau raccourci, case de confirmation du groupe masquée sans G (le bandeau le dit),
+  sous-titre de Synchronisation « toutes les 5 minutes sans le pack G ». Fichiers : `OptionNonIncluse.razor`, `AdminSynchronisation.razor`,
+  `AdminReseau.razor`, `docs/offre-et-options.md` (ligne du pack G mise à jour). **Commit sur demande.**
+- **Multi-officines : déjà réalisé** (lots S7.3, S7.4 et reste S7.2/S7.3, 2026-11-21 ; scripts centraux 034, 035, 038, local 160) : vue
+  d'ensemble, ordres et messages à distance, réglages communs. **Dans le pack G, seul le lot 9 (sauvegarde chiffrée hors de l'officine)
+  reste à coder**, sur « go chiffrement ». Toute évolution du multi-officines : étude et plan avant le code.
+- **Copies d'essai à supprimer** (sur accord du titulaire) : `pharmacie_test_packg_essai` et `pharmacie_cloud_packg_essai`. Avant de
+  les supprimer, arrêter l'essai : `lancer-packg.ps1 -Arreter` dans le dossier de travail. Arrêté le 2026-12-11 avant un redémarrage du PC ; la copie de l'officine est restée sans G (codes rendus invalides).
+- **Tests SQL de l'officine sur base vide** : 27 échouent, avec ou sans le 228 ; 5 examinés (données de démo absentes, colonne retirée,
+  variable psql attendue), 22 restent à examiner.
 
 ## Échanges entre officines, vente en instance d'ordonnance, inventaire au téléphone (décisions du 2026-12-09, « GO »)
 
