@@ -3,7 +3,26 @@
 
 @* Inventaire complet (annuel) : chaque rayon se compte avec l'outil de l'inventaire tournant ; lancement et clôture par le titulaire. *@
 <section class="panneau" aria-labelledby="t-complet">
-    <h2 id="t-complet">Inventaire complet</h2>
+    @* Écran fixe à 1366 × 768 (2026-12-11) : actions dans la ligne du titre ; commentaire et clôture dans une fenêtre ;
+       inventaires clôturés dans une fenêtre (liste qui grandit chaque année) *@
+    <div class="entete-panneau entete-inventaire-complet">
+        <h2 id="t-complet">Inventaire complet</h2>
+        <div class="actions">
+            @if (Clotures.Count > 0)
+            {
+                <button type="button" class="btn" @onclick="() => historiqueOuvert = true">Inventaires clôturés (@Clotures.Count)</button>
+            }
+            @if (etat?.EnCours is not null && EstTitulaire)
+            {
+                @if (equipe is { CampagneId: not null })
+                {
+                    <button type="button" class="btn" disabled="@enCours" @onclick="() => (repartitionOuverte, erreurRepartition, messageRepartition) = (true, null, null)">Répartir les rayons</button>
+                }
+                <button type="button" class="btn" disabled="@enCours" @onclick="() => Executer(() => Api.AnnulerInventaireCompletAsync(etat.EnCours.Id), false)">Annuler l’inventaire complet</button>
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => (clotureOuverte, erreurCloture) = (true, null)">Clôturer…</button>
+            }
+        </div>
+    </div>
     @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
     @if (message is not null) { <div class="succes" role="status">@message</div> }
 
@@ -14,21 +33,46 @@
             En cours depuis le @Libelles.DateHeureLocale(c.CommenceLe) (@c.CommencePar) ·
             @(c.Mode == "fermee" ? "pharmacie fermée : la caisse refuse les ventes jusqu’à la clôture" : "pharmacie ouverte : les ventes continuent, chaque lot est relevé au moment de son comptage")
         </div>
-        <p style="margin: 0">@faits / @etat.Rayons.Count rayon(s) terminé(s)@(etat.Rayons.Sum(r => r.EcartsAValider) is var e and > 0 ? $" · {e} gros écart(s) à valider" : "")</p>
+        <p class="sans-marge">@faits / @etat.Rayons.Count rayon(s) terminé(s)@(etat.Rayons.Sum(r => r.EcartsAValider) is var e and > 0 ? $" · {e} gros écart(s) à valider" : "")
+            · <span class="detail">@(Imposes ? "Rayons imposés : chacun ne compte que ses rayons." : "Rayons conseillés : chacun commence par ses rayons, l’aide sur un autre rayon est notée au journal.")</span></p>
         <div class="tableau-cadre">
             <table class="tableau">
-                <thead><tr><th scope="col">Rayon</th><th scope="col" class="nombre">Lots en stock</th><th scope="col">État</th><th scope="col"><span class="visuellement-cache">Action</span></th></tr></thead>
+                <thead><tr><th scope="col">Rayon</th><th scope="col" class="nombre">Lots en stock</th><th scope="col">Employés</th><th scope="col">État</th><th scope="col"><span class="visuellement-cache">Action</span></th></tr></thead>
                 <tbody>
                     @foreach (var r in etat.Rayons)
                     {
+                        var re = equipe?.Rayons.FirstOrDefault(x => x.Rayon == r.Rayon);
                         <tr>
                             <td>@r.Rayon</td>
                             <td class="nombre">@r.NombreLots</td>
+                            <td>
+                                @if (re is { Attribues.Count: > 0 })
+                                {
+                                    <span class="employes-rayon">
+                                        @foreach (var a in re.Attribues)
+                                        {
+                                            <span><LienContact Type="employe" Id="a.Id" Nom="@a.Nom" />@if (EstTitulaire && r.Statut != "termine")
+                                                { <button type="button" class="lien-bouton" title="@($"Retirer le rayon {r.Rayon} à {a.Nom}")" disabled="@enCours" @onclick="() => RetirerAsync(r.Rayon, a)"> retirer</button> }</span>
+                                        }
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="detail">Aucun</span>
+                                }
+                            </td>
                             <td>@(r.Statut switch { "termine" => "Terminé", "en_cours" => "Comptage en cours", _ => r.NombreLots == 0 ? "Vide" : "À compter" })@(r.EcartsAValider > 0 ? $" · {r.EcartsAValider} écart(s) à valider" : "")</td>
                             <td>
                                 @if (r.Statut != "termine" && r.NombreLots > 0 && Session.A("stock.ajuster"))
                                 {
-                                    <button type="button" class="lien-bouton" @onclick="() => OnCompter.InvokeAsync(r.Rayon)">@(r.Statut == "en_cours" ? "Reprendre" : "Compter")</button>
+                                    @if (Imposes && re is not { Mien: true })
+                                    {
+                                        <span class="detail">Pas à vous</span>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="lien-bouton" @onclick="() => OnCompter.InvokeAsync(r.Rayon)">@(re is { Mien: false } ? "Aider" : r.Statut == "en_cours" ? "Reprendre" : "Compter")</button>
+                                    }
                                 }
                             </td>
                         </tr>
@@ -36,14 +80,6 @@
                 </tbody>
             </table>
         </div>
-        @if (EstTitulaire)
-        {
-            <div class="achats-ligne" style="align-items: flex-end">
-                <div class="champ" style="flex: 1 1 280px"><label for="ic-com">Commentaire imprimé sur l’état</label><input id="ic-com" type="text" maxlength="300" @bind="commentaire" /></div>
-                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => Executer(() => Api.CloturerInventaireCompletAsync(c.Id, commentaire), true)">Clôturer et imprimer l’état</button>
-                <button type="button" class="btn" disabled="@enCours" @onclick="() => Executer(() => Api.AnnulerInventaireCompletAsync(c.Id), false)">Annuler l’inventaire complet</button>
-            </div>
-        }
     }
     else
     {
@@ -62,24 +98,83 @@
         }
     }
 
-    @if (etat?.Historique.Where(h => h.Statut == "cloturee").ToList() is { Count: > 0 } passes)
-    {
-        <h3 class="sous-titre-panneau">Inventaires complets clôturés</h3>
-        @foreach (var h in passes)
-        {
-            <p style="margin: 0">@Libelles.DateHeureLocale(h.ClotureLe!.Value) · @h.NombreLots lot(s), @h.NombreBoites boîte(s) · <strong>@Libelles.Dinars(h.ValeurStock ?? 0, 2) HT</strong>
-                @if (EstTitulaire) { <button type="button" class="lien-bouton" style="margin-left: 8px" @onclick="() => EtatAsync(h.Id)">État d’inventaire (PDF)</button> }</p>
-        }
-    }
 </section>
+
+@if (clotureOuverte && etat?.EnCours is { } enCoursCloture && EstTitulaire)
+{
+    @* Clôture : le commentaire reste saisi après un refus *@
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-cloturer">
+        <section class="panneau fenetre-aide-rayon">
+            <h2 id="t-cloturer">Clôturer l’inventaire complet</h2>
+            <p class="detail sans-marge">Le stock est valorisé au prix d’achat HT et l’état d’inventaire signé est imprimé. @(etat.Rayons.Count(r => r.Statut == "termine" || r.NombreLots == 0)) / @etat.Rayons.Count rayon(s) terminé(s).</p>
+            @if (erreurCloture is not null) { <div class="erreur" role="alert">@erreurCloture</div> }
+            <div class="champ"><label for="ic-com">Commentaire imprimé sur l’état</label><input id="ic-com" type="text" maxlength="300" @bind="commentaire" /></div>
+            <div class="actions">
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => CloturerAsync(enCoursCloture.Id)">Clôturer et imprimer l’état</button>
+                <button type="button" class="btn" @onclick="() => clotureOuverte = false">Retour</button>
+            </div>
+        </section>
+    </div>
+}
+
+@if (historiqueOuvert && Clotures.Count > 0)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-clotures">
+        <section class="panneau fenetre-repartition">
+            <h2 id="t-clotures">Inventaires complets clôturés</h2>
+            @foreach (var h in Clotures)
+            {
+                <p class="sans-marge">@Libelles.DateHeureLocale(h.ClotureLe!.Value) · @h.NombreLots lot(s), @h.NombreBoites boîte(s) · <strong>@Libelles.Dinars(h.ValeurStock ?? 0, 2) HT</strong>
+                    @if (EstTitulaire) { <button type="button" class="lien-bouton lien-etat-inventaire" @onclick="() => EtatAsync(h.Id)">État d’inventaire (PDF)</button> }</p>
+            }
+            <div class="actions"><button type="button" class="btn" @onclick="() => historiqueOuvert = false">Fermer</button></div>
+        </section>
+    </div>
+}
+
+@if (repartitionOuverte && etat?.EnCours is not null && equipe is { CampagneId: not null })
+{
+    @* Répartition des rayons (script 230) : titulaire seul ; listes bornées (rayons de l'inventaire, employés qui peuvent compter) ;
+       fenêtre pour garder l'écran fixe ; elle reste ouverte pour attribuer plusieurs rayons, les choix restent après un refus *@
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-repartir">
+        <section class="panneau fenetre-repartition">
+            <h2 id="t-repartir">Répartir les rayons</h2>
+            <p class="detail sans-marge">@(Imposes ? "Rayons imposés : chacun ne compte que ses rayons." : "Rayons conseillés : chacun voit d’abord ses rayons et peut aider sur un autre après un avertissement.") Un rayon peut avoir plusieurs employés ; « retirer » se fait dans la colonne Employés.</p>
+            @if (erreurRepartition is not null) { <div class="erreur" role="alert">@erreurRepartition</div> }
+            @if (messageRepartition is not null) { <div class="succes" role="status">@messageRepartition</div> }
+            <div class="achats-ligne" role="group" aria-label="Attribuer un rayon à un employé">
+                <div class="champ champ-attribution"><label for="ic-ray">Rayon</label>
+                    <select id="ic-ray" @bind="rayonAttribue">
+                        <option value="">Choisir…</option>
+                        @foreach (var r in etat.Rayons.Where(r => r.NombreLots > 0 && r.Statut != "termine")) { <option value="@r.Rayon">@r.Rayon</option> }
+                    </select></div>
+                <div class="champ champ-attribution"><label for="ic-emp">Employé</label>
+                    <select id="ic-emp" @bind="employeAttribue">
+                        <option value="0">Choisir…</option>
+                        @foreach (var x in equipe.Employes) { <option value="@x.Id">@x.Nom</option> }
+                    </select></div>
+                <button type="button" class="btn btn-principal" disabled="@(enCours || rayonAttribue == "" || employeAttribue <= 0)" @onclick="AttribuerAsync">Attribuer le rayon</button>
+            </div>
+            <div class="actions"><button type="button" class="btn" @onclick="() => repartitionOuverte = false">Fermer</button></div>
+        </section>
+    </div>
+}
 
 @code {
     [Parameter] public EventCallback<string> OnCompter { get; set; }
 
     private InventaireCompletDto? etat;
+    private EquipeInventaireDto? equipe;
     private string? mode, commentaire, erreur, message;
+    private string rayonAttribue = "";
+    private long employeAttribue;
+    private bool repartitionOuverte, clotureOuverte, historiqueOuvert;
+    private string? erreurCloture;
+    private List<CampagneInventaireDto> Clotures => etat?.Historique.Where(h => h.Statut == "cloturee").ToList() ?? [];
+    private string? erreurRepartition, messageRepartition;
     private bool enCours;
     private bool EstTitulaire => Session.A("role.titulaire");
+    private bool Imposes => equipe?.Parametres.Repartition == "imposes";
 
     protected override Task OnInitializedAsync() => ChargerAsync();
 
@@ -89,7 +184,34 @@
         string? e;
         (etat, e) = await Api.InventaireCompletAsync();
         erreur ??= e;
+        (equipe, e) = await Api.EquipeInventaireAsync();
+        erreur ??= e;
         StateHasChanged();
+    }
+
+    // Répartition des rayons (script 230) : après un refus, les choix restent affichés
+    private async Task AttribuerAsync()
+    {
+        if (equipe?.CampagneId is not { } c) return;
+        (enCours, erreurRepartition, messageRepartition) = (true, null, null);
+        var nom = equipe.Employes.FirstOrDefault(x => x.Id == employeAttribue)?.Nom;
+        var e = await Api.AttribuerRayonAsync(c, rayonAttribue, employeAttribue);
+        enCours = false;
+        if (e is not null) { erreurRepartition = e; return; }
+        messageRepartition = $"Rayon {rayonAttribue} attribué à {nom}.";
+        (rayonAttribue, employeAttribue) = ("", 0);
+        await ChargerAsync();
+    }
+
+    private async Task RetirerAsync(string rayon, EmployeInventaireDto employe)
+    {
+        if (equipe?.CampagneId is not { } c) return;
+        (enCours, erreur, message) = (true, null, null);
+        var e = await Api.RetirerRayonAsync(c, rayon, employe.Id);
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        message = $"Rayon {rayon} retiré à {employe.Nom}.";
+        await ChargerAsync();
     }
 
     private async Task Executer(Func<Task<string?>> action, bool imprimer)
@@ -102,6 +224,20 @@
         await ChargerAsync();
         message = imprimer ? "Inventaire complet clôturé : état d’inventaire ouvert." : etat?.EnCours is not null ? "Inventaire complet lancé." : "Inventaire complet annulé.";
         if (imprimer && id is { } i) await EtatAsync(i);
+    }
+
+    // Clôture depuis sa fenêtre : refus affiché dans la fenêtre, commentaire gardé
+    private async Task CloturerAsync(long id)
+    {
+        (enCours, erreurCloture) = (true, null);
+        var e = await Api.CloturerInventaireCompletAsync(id, commentaire);
+        enCours = false;
+        if (e is not null) { erreurCloture = e; return; }
+        clotureOuverte = false;
+        (erreur, message) = (null, null);
+        await ChargerAsync();
+        message = "Inventaire complet clôturé : état d’inventaire ouvert.";
+        await EtatAsync(id);
     }
 
     private async Task EtatAsync(long id)

@@ -126,7 +126,7 @@ Faite à partir des 275 fonctionnalités de [fonctionnalites.md](fonctionnalites
 | Pack | Routes fermées | Restent dans la base |
 |---|---|---|
 | A | `/surveillance` (liste, traitement, réglages, produits sensibles, risques) | tiroir, intégrité, journal fiscal |
-| B | traçabilité par boîte, étiquetage, consultation d'un rappel, sérialisation, `/mobile`, démarrage d'un inventaire tournant et ses réglages | rappel (blocage) d'un lot, comptage (sert à l'inventaire complet), inventaire complet |
+| B | traçabilité par boîte, étiquetage, consultation d'un rappel, sérialisation, `/mobile`, démarrage d'un inventaire tournant et ses réglages, réglages du comptage à plusieurs, ouvrir, libérer et « Repartir de zéro » un produit (2026-12-11) | rappel (blocage) d'un lot, comptage (sert à l'inventaire complet), inventaire complet |
 | C | multi-grossistes (catalogues, comparaison, répartition), `/achats/ruptures`, `/caisse/demandes-patients` | bons de commande et leur envoi par e-mail, réception, facture d'achat, retours |
 | D | `/tresorerie`, `/suivi-dettes`, `/financements`, `/pilotage/financier` ; facture à une entreprise ou un organisme | facture à un patient, rapports |
 | E | `/pilotage`, rapport quotidien envoyé tout de suite | alertes de sécurité |

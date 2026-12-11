@@ -25,6 +25,7 @@
     <File Path="docs/reste-a-faire-synthese.md" />
     <File Path="docs/service-materiel-etude.md" />
     <File Path="docs/version-legere-etude.md" />
+    <File Path="docs/plan-confreres-hors-tracodex.md" />
     <File Path="docs/vitrine-exploitation.md" />
     <File Path="docs/recette-vitrine.md" />
     <File Path="docs/vitrine-dev-reelle.md" />
@@ -47,6 +48,7 @@
     <File Path="docs/regles-metier.md" />
     <File Path="docs/sauvegarde-complete-bases.md" />
     <File Path="docs/scanner-mobile.md" />
+    <File Path="docs/essai-inventaire-telephone.md" />
     <File Path="docs/securite-et-droits.md" />
     <File Path="docs/tracabilite.md" />
     <File Path="docs/Gestion-des-grossistes-PharmaOfficine-V11.md" />
@@ -372,6 +374,12 @@
     <File Path="database/migration/officine/226_synchronisation_droits_roles_separes.sql" />
     <File Path="database/migration/officine/227_synchronisation_classement_protege.sql" />
     <File Path="database/migration/officine/228_synchronisation_perimetre_reseau.sql" />
+    <File Path="database/migration/officine/229_vente_en_instance.sql" />
+    <File Path="database/migration/officine/230_inventaire_plusieurs_employes.sql" />
+    <File Path="database/migration/officine/231_reste_ordonnance.sql" />
+    <File Path="database/migration/officine/232_tiers_payant_reste_ordonnance.sql" />
+    <File Path="database/migration/officine/233_delivrance_ancienne_ordonnance.sql" />
+    <File Path="database/migration/officine/234_boites_instance_mouvements_inventaire.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/retour/">
     <File Path="database/migration/officine/retour/162_deconnexion_inactivite_defaut_15_minutes_retour.sql" />
@@ -442,6 +450,12 @@
     <File Path="database/migration/officine/retour/226_synchronisation_droits_roles_separes_retour.sql" />
     <File Path="database/migration/officine/retour/227_synchronisation_classement_protege_retour.sql" />
     <File Path="database/migration/officine/retour/228_synchronisation_perimetre_reseau_retour.sql" />
+    <File Path="database/migration/officine/retour/229_vente_en_instance_retour.sql" />
+    <File Path="database/migration/officine/retour/230_inventaire_plusieurs_employes_retour.sql" />
+    <File Path="database/migration/officine/retour/231_reste_ordonnance_retour.sql" />
+    <File Path="database/migration/officine/retour/232_tiers_payant_reste_ordonnance_retour.sql" />
+    <File Path="database/migration/officine/retour/233_delivrance_ancienne_ordonnance_retour.sql" />
+    <File Path="database/migration/officine/retour/234_boites_instance_mouvements_inventaire_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/tests/">
     <File Path="database/migration/officine/tests/101b_suppression_num_facture_chifa_tests.sql" />
@@ -550,6 +564,12 @@
     <File Path="database/migration/officine/tests/226_synchronisation_droits_roles_separes_tests.sql" />
     <File Path="database/migration/officine/tests/227_synchronisation_classement_protege_tests.sql" />
     <File Path="database/migration/officine/tests/228_synchronisation_perimetre_reseau_tests.sql" />
+    <File Path="database/migration/officine/tests/229_vente_en_instance_tests.sql" />
+    <File Path="database/migration/officine/tests/230_inventaire_plusieurs_employes_tests.sql" />
+    <File Path="database/migration/officine/tests/231_reste_ordonnance_tests.sql" />
+    <File Path="database/migration/officine/tests/232_tiers_payant_reste_ordonnance_tests.sql" />
+    <File Path="database/migration/officine/tests/233_delivrance_ancienne_ordonnance_tests.sql" />
+    <File Path="database/migration/officine/tests/234_boites_instance_mouvements_inventaire_tests.sql" />
     <File Path="database/migration/officine/tests/rejeu_complet.ps1" />
   </Folder>
   <Folder Name="/database/migration/cloud/">

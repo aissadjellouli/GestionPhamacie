@@ -127,10 +127,17 @@
                     <div class="filtres" role="group" aria-label="Que faire de cette vente ?">
                         @if (!v.DansUnBordereau)
                         {
-                            <button type="button" class="btn" @onclick='() => ChoisirAnnulationAsync()'>Annuler toute la vente</button>
+                            @* Lot 3b : vente qui a repris une instance ou gardé / délivré un reste d'ordonnance, jamais annulée (refus aussi au serveur) *@
+                            <button type="button" class="btn" data-champ="annuler_vente" disabled="@(v.NonAnnulable is not null)"
+                                    title="@(v.NonAnnulable is { } na ? $"{na} : elle ne s’annule pas. Corrigez-la par un retour (avoir)." : null)"
+                                    @onclick='() => ChoisirAnnulationAsync()'>Annuler toute la vente</button>
                         }
                         <button type="button" class="btn" @onclick='() => ChoisirModeAsync("retour")'>@(v.DansUnBordereau ? "Retour de produits non remboursés" : "Retour de produits (partiel)")</button>
                     </div>
+                    @if (v.NonAnnulable is { } raisonNa && !v.DansUnBordereau)
+                    {
+                        <p class="detail" data-champ="non_annulable">@raisonNa : pas d’annulation, correction par un retour (avoir).</p>
+                    }
                 }
                 else if (mode == "annulation")
                 {
@@ -253,6 +260,17 @@
                             }
                         </div>
                     }
+                    @if (retour.Restes is { Count: > 0 } restesLies)
+                    {
+                        @* Script 232 (décision du titulaire du 2026-12-11) : vente qui a gardé ou délivré un reste d'ordonnance ; cochée par défaut,
+                           le serveur remet les boîtes rendues dans le reste (relu sous verrou), jamais au-delà du prescrit ; choix journalisé *@
+                        <div class="info-bandeau compact" role="note" data-champ="remettre_reste">
+                            <label class="case"><input type="checkbox" checked="@remettreReste" @onchange="e => remettreReste = e.Value is true" />
+                                <span><strong>Remettre ces boîtes dans le reste à délivrer</strong></span></label>
+                            <span class="detail">Reste d’ordonnance de cette vente : @string.Join(" ; ", restesLies.Select(x => x.Statut == "clos"
+                                ? $"{x.Produit} (clos avec motif : rien n’est remis)" : $"{x.Produit} ({x.Restant} à délivrer)")).</span>
+                        </div>
+                    }
                     @ChampMotif
                     @if (PartOrganismeEstimee > 0)
                     {
@@ -316,6 +334,8 @@
     private bool AccordManque => controle && DeduireChoisi && !accordClient;
     /// <summary>Retenue non couverte par le retour (script 159) : le vendeur confirme avoir prévenu le patient avant d'enregistrer.</summary>
     private bool detteRetenue;
+    /// <summary>Script 232 : boîtes rendues remises dans le reste d'ordonnance à délivrer (cochée par défaut).</summary>
+    private bool remettreReste = true;
     private bool RetenueManque => controle && mode == "retour" && DetteRetenueEstimee > 0 && !detteRetenue;
     /// <summary>
     /// Le vendeur a choisi de déduire le remboursement des dettes du patient. Retour d'une vente à un patient qui doit encore de
@@ -742,7 +762,7 @@
         var (r, e) = await Api.VenteRetournableAsync(choisie!.Id);
         if (e is not null) { (erreur, mode) = (e, null); return; }
         retour = r;
-        (solderDette, patientDette, accordClient, detteRetenue) = (null, null, false, false);
+        (solderDette, patientDette, accordClient, detteRetenue, remettreReste) = (null, null, false, false, true);
         saisies = r!.Lignes.Select(l => new SaisieRetour(l)).ToList();
         await ChargerValidateursAsync();
     }
@@ -798,7 +818,8 @@
         // Patient de la vente qui doit encore de l'argent (script 158) : choix explicite « deduire » (par défaut) ou « rendre »
         var (r, e) = await Api.RetourClientAsync(choisie.Id, new RetourClientRequete(motif, lignes, ValidationRequise ? validateur : null, ValidationRequise ? code : null,
             DeduireChoisi && !RetourPatientConnu, DeduireChoisi && !RetourPatientConnu ? patientDette?.Id : null, DeduireChoisi && accordClient,
-            motifCode, RetourPatientConnu && DetteAProposer ? (DeduireChoisi ? "deduire" : "rendre") : null, DetteRetenueEstimee > 0 && detteRetenue));
+            motifCode, RetourPatientConnu && DetteAProposer ? (DeduireChoisi ? "deduire" : "rendre") : null, DetteRetenueEstimee > 0 && detteRetenue,
+            remettreReste));
         (enCours, code) = (false, null);
         if (e is not null) { erreur = e; return; }
         message = $"Retour enregistré sur la vente {r!.Numero}{(r.ValidePar is { } p ? $", validé par {p}" : "")} : "
@@ -811,7 +832,8 @@
                   + (r.ARendre > 0 ? $" À rendre au patient : {Libelles.Dinars(r.ARendre, 2)} ({Libelles.ModePaiement(r.Mode)})."
                      : r.DetteDiminuee > 0 || r.AvoirRecredite > 0 || r.PartOrganismeRetiree > 0 ? " Rien à rendre." : "")
                   + (r.PartOrganismeRetiree > 0 ? $" Part de l’organisme retirée de sa créance : {Libelles.Dinars(r.PartOrganismeRetiree, 2)}."
-                     + RappelOrganisme(new OrganismeRetourDto(0, 0, r.Canal ?? "logiciel", r.FactureOrganisme, r.FactureChifa)) : "");
+                     + RappelOrganisme(new OrganismeRetourDto(0, 0, r.Canal ?? "logiciel", r.FactureOrganisme, r.FactureChifa)) : "")
+                  + (r.MessagesRestes is { Count: > 0 } mr ? " " + string.Join(" ", mr) : "");
         await OnAnnulee.InvokeAsync();
     }
 }

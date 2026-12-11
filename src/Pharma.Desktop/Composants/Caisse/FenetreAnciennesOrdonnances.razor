@@ -1,0 +1,109 @@
+@* Délivrance sur une ancienne ordonnance du patient (script 233, décisions du titulaire du 2026-12-09, A1 à A4) : ordonnances déjà
+   enregistrées avec une vente passée du patient, dans l'âge maximal réglé par le titulaire, avec au moins un produit de liste I ou II
+   (jamais un psychotrope ni un stupéfiant). « Choisir » montre ses produits : cochés, quantité modifiable (au plus celle de la vente
+   d'origine) ; « Délivrer sur cette ordonnance » les met au panier en vente libre, rattachés à l'ordonnance d'origine. Le serveur revérifie
+   tout à l'aperçu et à l'encaissement (âge, maximum, psychotropes, vente libre, droit ou code d'un ayant droit). La saisie reste après un
+   refus. Fenêtre fixe : seul le tableau défile. *@
+<div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-anciennes-ordonnances" @onkeydown="ToucheAsync">
+    <section class="panneau fenetre-anciennes-ordonnances">
+        <h2 id="t-anciennes-ordonnances">Anciennes ordonnances de <LienContact Type="patient" Id="Patient.Id" Nom="@($"{Patient.Nom} {Patient.Prenom}".Trim())" /></h2>
+        <p class="detail">Liste I ou II seulement, jamais un psychotrope ni un stupéfiant ; toujours en vente libre (aucune part de l’organisme).
+            Droit « délivrer sur une ancienne ordonnance », sinon le code d’un ayant droit à l’encaissement ; inscrit au journal.</p>
+        @if (Erreur is not null) { <div class="erreur" role="alert">@Erreur</div> }
+        <div class="tableau-cadre">
+            <table class="tableau">
+                <thead><tr><th scope="col">Ordonnance</th><th scope="col">Médecin</th><th scope="col">Produits</th><th scope="col" class="nombre">Délivrances</th><th scope="col"></th></tr></thead>
+                <tbody>
+                    @foreach (var o in Ordonnances)
+                    {
+                        <tr class="@(choisie?.Id == o.Id ? "ligne-ancienne-choisie" : null)">
+                            <td>@Libelles.Date(o.DatePrescription)@(o.Numero is { } n ? $" · n° {n}" : "")<span class="detail ligne-sous">vente @o.VenteOrigine</span></td>
+                            <td>@(o.Medecin ?? (o.Image ? "ordonnance scannée" : "—"))</td>
+                            <td>@string.Join(", ", o.Produits.Where(p => p.Delivrable).Select(p => $"{p.Produit} × {p.Quantite}"))</td>
+                            <td class="nombre" data-champ="compteur">@o.Delivrances@(o.DelivrancesMax is { } m ? $" / {m}" : "")</td>
+                            <td>
+                                @if (o.MaximumAtteint) { <span class="pastille urgent" title="Maximum de délivrances réglé par le titulaire">maximum atteint</span> }
+                                else { <button type="button" class="btn" data-champ="choisir_ancienne" @onclick="() => Choisir(o)">Choisir</button> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (choisie is { } c)
+        {
+            <fieldset class="produits-ancienne">
+                <legend>Ordonnance du @Libelles.Date(c.DatePrescription) : produits à délivrer</legend>
+                @foreach (var p in c.Produits)
+                {
+                    <div class="ligne-produit-ancienne">
+                        @if (p.Delivrable)
+                        {
+                            <label><input type="checkbox" data-champ="produit_ancienne" checked="@coches.Contains(p.ProduitId)" @onchange="e => Cocher(p.ProduitId, e)" /> @p.Produit</label>
+                            <input type="number" min="1" max="@p.Quantite" aria-label="@($"Boîtes de {p.Produit}")" data-champ="quantite_ancienne" class="saisie-quantite"
+                                   disabled="@(!coches.Contains(p.ProduitId))" value="@quantites.GetValueOrDefault(p.ProduitId, p.Quantite)" @onchange="e => Quantite(p.ProduitId, e)" />
+                            <span class="detail">au plus @p.Quantite (vente d’origine)</span>
+                        }
+                        else
+                        {
+                            <span class="produit-non-delivrable">@p.Produit</span><span class="detail">@p.Raison</span>
+                        }
+                    </div>
+                }
+            </fieldset>
+        }
+        <div class="actions">
+            <button type="button" class="btn btn-principal" data-champ="delivrer_ancienne" disabled="@(choisie is null || coches.Count == 0 || EnCours)" @onclick="DelivrerAsync">Délivrer sur cette ordonnance</button>
+            <button type="button" class="btn" @onclick="() => OnFermer.InvokeAsync()">Fermer</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    /// <summary>Produits choisis et boîtes à délivrer sur l'ancienne ordonnance.</summary>
+    public sealed record ChoixDelivrance(AncienneOrdonnanceDto Ordonnance, IReadOnlyList<(ProduitAncienneOrdonnanceDto Produit, int Quantite)> Produits);
+
+    [Parameter, EditorRequired] public PatientDto Patient { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<AncienneOrdonnanceDto> Ordonnances { get; set; } = [];
+    [Parameter] public string? Erreur { get; set; }
+    [Parameter] public bool EnCours { get; set; }
+    [Parameter] public EventCallback<ChoixDelivrance> OnDelivrer { get; set; }
+    [Parameter] public EventCallback OnFermer { get; set; }
+
+    private AncienneOrdonnanceDto? choisie;
+    private readonly HashSet<long> coches = [];
+    private readonly Dictionary<long, int> quantites = [];
+
+    /// <summary>Tous les produits délivrables cochés, à la quantité de la vente d'origine (modifiable à la baisse).</summary>
+    private void Choisir(AncienneOrdonnanceDto o)
+    {
+        if (choisie?.Id == o.Id) return;
+        choisie = o;
+        coches.Clear();
+        quantites.Clear();
+        foreach (var p in o.Produits.Where(p => p.Delivrable)) { coches.Add(p.ProduitId); quantites[p.ProduitId] = p.Quantite; }
+    }
+
+    private void Cocher(long produitId, ChangeEventArgs e)
+    {
+        if (e.Value is true) coches.Add(produitId); else coches.Remove(produitId);
+    }
+
+    private void Quantite(long produitId, ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var n)) quantites[produitId] = n;
+    }
+
+    private Task DelivrerAsync()
+    {
+        if (choisie is not { } c) return Task.CompletedTask;
+        var produits = c.Produits.Where(p => p.Delivrable && coches.Contains(p.ProduitId))
+            .Select(p => (p, quantites.GetValueOrDefault(p.ProduitId, p.Quantite))).ToList();
+        return OnDelivrer.InvokeAsync(new ChoixDelivrance(c, produits));
+    }
+
+    private async Task ToucheAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await OnFermer.InvokeAsync();
+    }
+}

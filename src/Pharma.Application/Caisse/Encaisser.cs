@@ -15,8 +15,11 @@ namespace Pharma.Application.Caisse;
 /// Prestation (script 105) : ligne sans produit ni lot (ProduitId et LotId null, ni boîte ni raison de lot) ; sinon null et ProduitId + LotId
 /// obligatoires. Exactement l'un des deux (<see cref="LigneCommandeValide"/>).
 /// </param>
+/// <param name="InstanceLigneId">Reprise d'une instance d'ordonnance (script 229) : ligne de l'instance, déjà sortie du stock à la prise.</param>
+/// <param name="HorsTiersPayant">Boîte payée par le patient dans une vente en tiers payant (réglage Q2 ou décision Q4) : aucune part de l'organisme.</param>
+/// <param name="AutreProduitQuePrescrit">Boîte d'une autre marque ou d'un générique que le produit prescrit : couverture décidée par un ayant droit (Q4).</param>
 public sealed record LigneCommande(long? ProduitId, long? LotId, int Quantite, IReadOnlyList<long>? Boites = null, string? RaisonLot = null,
-    long? TypePrestationId = null)
+    long? TypePrestationId = null, long? InstanceLigneId = null, bool HorsTiersPayant = false, bool AutreProduitQuePrescrit = false)
 {
     public bool EstPrestation => TypePrestationId is not null;
 }
@@ -67,7 +70,19 @@ public sealed record CommandeVente(
     decimal MontantAvoir = 0, long? RepriseAttenteId = null, bool Majoration10 = false, long? SaisieChifaParId = null,
     DateOnly? FinDroit = null, string? ReservationQarib = null,
     // Script 220 : heure du premier produit ajouté au panier, notée par le poste (durées de service) ; bornée à l'enregistrement
-    DateTime? DebutVente = null);
+    DateTime? DebutVente = null,
+    // Lot 3b : instance d'ordonnance reprise (ses lignes portent InstanceLigneId)
+    long? RepriseInstanceId = null,
+    // Script 231 : boîtes prescrites des produits délivrés en partie (reste gardé) ; restes d'ordonnance délivrés par cette vente
+    IReadOnlyList<PrescritSaisi>? Prescrits = null, IReadOnlyList<long>? RestesDelivres = null,
+    // Script 233 : délivrance sur une ancienne ordonnance du patient (toujours en vente libre)
+    long? AncienneOrdonnanceId = null);
+
+/// <summary>
+/// Reprise d'une instance d'ordonnance, écrite dans la transaction de la vente : boîtes de l'instance remises en stock (mouvement
+/// « instance_retour ») puis sorties par la vente ; instance close (régularisée, ou vendue sans ordonnance après le délai).
+/// </summary>
+public sealed record RepriseInstanceAEcrire(long InstanceId, string Numero, long PatientId, string Statut, IReadOnlySet<long> Lignes);
 
 /// <summary>
 /// Volet Chifa, écart de prix d'au moins le seuil : choix du vendeur pour un produit (« aligne » : prix Chifa ; « garde » : notre prix,
@@ -181,7 +196,8 @@ public sealed record VenteAEnregistrer(
     string CanalOrganisme = Caisse.CanalOrganisme.Logiciel, string? FactureChifa = null,
     PersonneVente? RemisA = null, PersonneVente? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
     IReadOnlyList<JournalAEcrire>? Journaux = null, long? RepriseAttenteId = null, string? Poste = null, long? SaisieChifaPar = null,
-    long? ValideurSansImageId = null, string? ReservationQarib = null, DateTime? DebutLe = null);
+    long? ValideurSansImageId = null, string? ReservationQarib = null, DateTime? DebutLe = null, RepriseInstanceAEcrire? RepriseInstance = null,
+    RestesAEcrire? Restes = null, AncienneOrdonnanceAEcrire? AncienneOrdonnance = null);
 
 /// <summary>
 /// Plafond de crédit revérifié dans la transaction d'encaissement (patient verrouillé, solde relu) : deux ventes à crédit simultanées
@@ -242,7 +258,7 @@ public interface IVentesEcriture
     Task<VenteDejaEncaissee?> VenteParCleAsync(Guid cle, CancellationToken ct = default);
 }
 
-public sealed class Encaisser(
+public sealed partial class Encaisser(
     IPreparationVente preparation, IPatients patients, IVentesEcriture ventes,
     ISessionsCaisse sessions, IPermissionService droits, IHorloge horloge, Ordonnances.IStockageOrdonnances scans,
     IDetenteursDroit? detenteurs = null, Stock.ICampagnesInventaire? campagnes = null,
@@ -252,11 +268,16 @@ public sealed class Encaisser(
     IVoletsChifa? voletsChifa = null, Securite.AutorisationCourante? autorisation = null,
     Referentiels.IMotifsReglables? motifs = null, IAvoirs? avoirs = null,
     Psychotropes.ControleAlertesPsychotropes? alertesPsychotropes = null, IIndicateursMajorationChifa? indicateursChifa = null,
-    IMedecins? medecins = null, Patients.Qarib.IPrixRetraitsQarib? prixRetraits = null)
+    IMedecins? medecins = null, Patients.Qarib.IPrixRetraitsQarib? prixRetraits = null, IVentesEnInstance? instances = null, IRestesOrdonnance? restes = null,
+    IAnciennesOrdonnances? anciennes = null)
 {
     /// <summary>Totaux recalculés par le serveur (mêmes règles que l'encaissement), sans rien enregistrer.</summary>
     public async Task<ApercuVente> CalculerAsync(CommandeVente commande, long utilisateurId, CancellationToken ct = default)
     {
+        // Reprise d'une instance d'ordonnance : mêmes boîtes, Q2 imposé (boîtes payées par le patient) ; droit de la décision Q4 à l'encaissement
+        commande = (await PreparerRepriseAsync(commande, utilisateurId, execution: false, ct)).Commande;
+        commande = (await PreparerRestesAsync(commande, ct)).Commande;   // script 231 : reste d'ordonnance
+        await PreparerAncienneOrdonnanceAsync(commande, utilisateurId, execution: false, ct);   // script 233 : refus montrés dès l'aperçu
         var (vente, produits, ecarts, seuil) = await ConstruireAsync(commande, utilisateurId, sessionId: null, ct);
         var situations = await RaisonsAsync(commande, vente, produits, exiger: false, ct);
         return new ApercuVente(
@@ -356,6 +377,8 @@ public sealed class Encaisser(
             var ligne = vente.Lignes[i];
             // Prestation : jamais sur un volet Chifa
             if (ligne.ProduitId is not { } produitId || !prixChifa.TryGetValue(produitId, out var pc)) continue;
+            // Boîte d'une instance payée par le patient (Q2, Q4) : jamais reprise du volet
+            if (ligne.HorsTiersPayant) continue;
             var nom = produits.TryGetValue(produitId, out var produit) ? produit.NomCommercial : "Produit";
             var notre = ligne.PrixUnitaire;
             var demande = c.ChoixChifa?.FirstOrDefault(x => x.ProduitId == ligne.ProduitId);
@@ -431,12 +454,15 @@ public sealed class Encaisser(
     private async Task<IReadOnlyDictionary<long, SituationLotVente>> RaisonsAsync(CommandeVente c, Vente vente,
         IReadOnlyDictionary<long, Produit> produits, bool exiger, CancellationToken ct)
     {
-        var lotIds = c.Lignes.Where(l => l.LotId is not null).Select(l => l.LotId!.Value).Distinct().ToList();
+        // Boîtes d'une instance reprise : lot remis à la prise, jamais de « lot plus ancien » à justifier (lot 3b)
+        var lotIds = c.Lignes.Where(l => l.LotId is not null && l.InstanceLigneId is null).Select(l => l.LotId!.Value).Distinct().ToList();
         var situations = lotIds.Count == 0 ? new Dictionary<long, SituationLotVente>() : await preparation.SituationsAsync(lotIds, ct);
-        foreach (var ligne in vente.Lignes)
+        for (var i = 0; i < vente.Lignes.Count; i++)
         {
-            // Prestation : pas de lot
+            var ligne = vente.Lignes[i];
+            // Prestation : pas de lot ; boîte d'une instance d'ordonnance : lot remis à la prise, aucune raison à demander
             if (ligne.LotId is not { } lotId || ligne.ProduitId is not { } produitId) continue;
+            if (i < c.Lignes.Count && c.Lignes[i].InstanceLigneId is not null) continue;
             if (situations.GetValueOrDefault(lotId) is not { } s) continue;
             var choix = c.Lignes.Where(l => l.LotId == lotId).Select(l => l.RaisonLot).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r));
             var produit = produits.TryGetValue(produitId, out var p) ? p.NomCommercial : "Produit";
@@ -503,6 +529,14 @@ public sealed class Encaisser(
                       ?? throw new RegleMetierException("Ouvrez la caisse du poste avant d’encaisser.");
 
         await Stock.VentesSuspendues.VerifierAsync(campagnes, ct);
+        // Reprise d'une instance d'ordonnance (lot 3b) : contrôles, Q2 imposé, décisions Q4 (droit d'instance ou code), instance à clore
+        var repriseInst = await PreparerRepriseAsync(commande, utilisateurId, execution: true, ct);
+        commande = repriseInst.Commande;
+        // Reste d'ordonnance (script 231) : boîtes prescrites gardées, restes délivrés (sans volet : payés par le patient)
+        var restesPrep = await PreparerRestesAsync(commande, ct);
+        commande = restesPrep.Commande;
+        // Ancienne ordonnance du patient (script 233) : vente libre, produits couverts, droit ou code d'un ayant droit
+        var anciennePrep = await PreparerAncienneOrdonnanceAsync(commande, utilisateurId, execution: true, ct);
         var (vente, produits, ecartsChifa, _) = await ConstruireAsync(commande, utilisateurId, session.Id, ct, exigerChifa: true);
         // Volet Chifa repris par son QR : relu par le serveur, en tiers payant, une seule fois (index unique en base)
         Pharma.Domain.Ventes.QrChifa? volet = null;
@@ -637,7 +671,8 @@ public sealed class Encaisser(
         }
         // Liste I ou II sans ordonnance : droit « vendre sans ordonnance », sinon autorisation par le code d'un employé qui l'a.
         // Psychotrope ou stupéfiant : l'ordonnance reste obligatoire pour tous (contrôlé ci-dessus)
-        var sansOrdonnance = produits.Values.Where(p => p.EstSurOrdonnance).Select(p => p.NomCommercial).ToList();
+        // Produits couverts par l'ancienne ordonnance reprise (script 233) : droit de cette délivrance, pas « vendre sans ordonnance »
+        var sansOrdonnance = produits.Values.Where(p => p.EstSurOrdonnance && !anciennePrep.Couverts.Contains(p.Id)).Select(p => p.NomCommercial).ToList();
         if (commande.Ordonnance is { } ord && (ord.MedecinId is not null || ord.JetonScan is not null)) sansOrdonnance.Clear();
         // Volet Chifa repris (2026-11-15) : ordonnance considérée comme présentée (liste I ou II sans validation « sans ordonnance ») ;
         // psychotrope : ordonnance et médecin toujours exigés (registre, contrôlés plus haut)
@@ -750,6 +785,10 @@ public sealed class Encaisser(
                 c => new Dictionary<string, object?> { ["ticket"] = c.Numero, ["saisi_par"] = saisieChifaNom, ["saisi_par_id"] = saisieChifaPar },
                 Permissions.CaisseVendre, autorisePar));
 
+        if (journal is not null) journaux.AddRange(repriseInst.Journaux(utilisateurId, autorisePar));
+        if (journal is not null) journaux.AddRange(restesPrep.Journaux(utilisateurId));
+        if (anciennePrep.Journal is { } journalAncienne) journaux.Add(journalAncienne(autorisePar));   // A3 : toujours au journal
+
         var sousRegistre = produits.Values.Where(p => p.EstSousRegistre).Select(p => p.Id).ToHashSet();
         long id;
         string numero;
@@ -758,7 +797,8 @@ public sealed class Encaisser(
             (id, numero) = await ventes.EnregistrerAsync(
                 new VenteAEnregistrer(vente, reglement, commande.Ordonnance, sousRegistre, credit, BoitesParLot(commande), volet,
                     commande.CleEncaissement, peutDepasser, canal, factureChifa, remisA, pour, motifSansVolet?.Code, motifSansVolet?.Texte, journaux,
-                    commande.RepriseAttenteId, PosteCaisse.Exiger(poste), saisieChifaPar, valideSansImage, commande.ReservationQarib, commande.DebutVente), ct);
+                    commande.RepriseAttenteId, PosteCaisse.Exiger(poste), saisieChifaPar, valideSansImage, commande.ReservationQarib, commande.DebutVente, repriseInst.Reprise, restesPrep.Restes,
+                    anciennePrep.Ecriture), ct);
         }
         catch (EncaissementDejaEnregistreException e)
         {
@@ -832,6 +872,8 @@ public sealed class Encaisser(
             var envoye = ParLot(commande.Lignes.Select(l => (l.ProduitId, l.LotId, l.TypePrestationId, l.Quantite)));
             if (avant.Count != envoye.Count || avant.Any(a => envoye.GetValueOrDefault(a.Key) != a.Value)) return false;
         }
+        // Reprise d'une instance d'ordonnance : l'instance est close par la vente enregistrée, Q2 n'est plus rejouable ; mêmes lignes suffisent
+        if (commande.RepriseInstanceId is not null || commande.RestesDelivres is { Count: > 0 } || commande.Prescrits is { Count: > 0 }) return true;
         Vente recalculee;
         try
         {
@@ -907,7 +949,10 @@ public sealed class Encaisser(
                     $"{produit.NomCommercial} : prix de vente non fixé, à faire fixer par un ayant droit (fiche produit) avant la vente.");
             if (!lots.TryGetValue(ligne.LotId!.Value, out var lot))
                 throw new RegleMetierException($"{produit.NomCommercial} : lot introuvable, rescannez la boîte.");
-            vente.AjouterProduit(produit, lot, ligne.Quantite, aujourdhui, autoriserBloque: true, controlerLot: controlerLots);   // blocage contrôlé à l'encaissement
+            // Boîte d'une instance d'ordonnance : déjà sortie du stock à la prise (remise puis ressortie dans la transaction), lot non recontrôlé
+            vente.AjouterProduit(produit, lot, ligne.Quantite, aujourdhui, autoriserBloque: true,
+                controlerLot: controlerLots, horsTiersPayant: ligne.HorsTiersPayant,
+                dejaSortie: ligne.InstanceLigneId is not null);   // blocage contrôlé à l'encaissement
         }
 
         // Volet Chifa : prix Chifa ou le nôtre selon l'écart, part de l'organisme sur le prix Chifa (catalogue jamais modifié)

@@ -55,6 +55,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Documents", "Documents", "{
 		docs\regles-metier.md = docs\regles-metier.md
 		docs\sauvegarde-complete-bases.md = docs\sauvegarde-complete-bases.md
 		docs\scanner-mobile.md = docs\scanner-mobile.md
+		docs\essai-inventaire-telephone.md = docs\essai-inventaire-telephone.md
 		docs\securite-et-droits.md = docs\securite-et-droits.md
 		docs\tracabilite.md = docs\tracabilite.md
 		docs\analyse-ecarts.md = docs\analyse-ecarts.md
@@ -416,6 +417,12 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "officine", "officine", "{4E
 		database\migration\officine\226_synchronisation_droits_roles_separes.sql = database\migration\officine\226_synchronisation_droits_roles_separes.sql
 		database\migration\officine\227_synchronisation_classement_protege.sql = database\migration\officine\227_synchronisation_classement_protege.sql
 		database\migration\officine\228_synchronisation_perimetre_reseau.sql = database\migration\officine\228_synchronisation_perimetre_reseau.sql
+		database\migration\officine\229_vente_en_instance.sql = database\migration\officine\229_vente_en_instance.sql
+		database\migration\officine\230_inventaire_plusieurs_employes.sql = database\migration\officine\230_inventaire_plusieurs_employes.sql
+		database\migration\officine\231_reste_ordonnance.sql = database\migration\officine\231_reste_ordonnance.sql
+		database\migration\officine\232_tiers_payant_reste_ordonnance.sql = database\migration\officine\232_tiers_payant_reste_ordonnance.sql
+		database\migration\officine\233_delivrance_ancienne_ordonnance.sql = database\migration\officine\233_delivrance_ancienne_ordonnance.sql
+		database\migration\officine\234_boites_instance_mouvements_inventaire.sql = database\migration\officine\234_boites_instance_mouvements_inventaire.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{B36F8688-D590-41DC-A48D-7E852540A344}"
@@ -488,6 +495,12 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{B36F86
 		database\migration\officine\retour\226_synchronisation_droits_roles_separes_retour.sql = database\migration\officine\retour\226_synchronisation_droits_roles_separes_retour.sql
 		database\migration\officine\retour\227_synchronisation_classement_protege_retour.sql = database\migration\officine\retour\227_synchronisation_classement_protege_retour.sql
 		database\migration\officine\retour\228_synchronisation_perimetre_reseau_retour.sql = database\migration\officine\retour\228_synchronisation_perimetre_reseau_retour.sql
+		database\migration\officine\retour\229_vente_en_instance_retour.sql = database\migration\officine\retour\229_vente_en_instance_retour.sql
+		database\migration\officine\retour\230_inventaire_plusieurs_employes_retour.sql = database\migration\officine\retour\230_inventaire_plusieurs_employes_retour.sql
+		database\migration\officine\retour\231_reste_ordonnance_retour.sql = database\migration\officine\retour\231_reste_ordonnance_retour.sql
+		database\migration\officine\retour\232_tiers_payant_reste_ordonnance_retour.sql = database\migration\officine\retour\232_tiers_payant_reste_ordonnance_retour.sql
+		database\migration\officine\retour\233_delivrance_ancienne_ordonnance_retour.sql = database\migration\officine\retour\233_delivrance_ancienne_ordonnance_retour.sql
+		database\migration\officine\retour\234_boites_instance_mouvements_inventaire_retour.sql = database\migration\officine\retour\234_boites_instance_mouvements_inventaire_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E42B2EF4-F561-4F9E-B1D4-E89DFFECEC22}"
@@ -598,6 +611,12 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E42B2EF4
 		database\migration\officine\tests\226_synchronisation_droits_roles_separes_tests.sql = database\migration\officine\tests\226_synchronisation_droits_roles_separes_tests.sql
 		database\migration\officine\tests\227_synchronisation_classement_protege_tests.sql = database\migration\officine\tests\227_synchronisation_classement_protege_tests.sql
 		database\migration\officine\tests\228_synchronisation_perimetre_reseau_tests.sql = database\migration\officine\tests\228_synchronisation_perimetre_reseau_tests.sql
+		database\migration\officine\tests\229_vente_en_instance_tests.sql = database\migration\officine\tests\229_vente_en_instance_tests.sql
+		database\migration\officine\tests\230_inventaire_plusieurs_employes_tests.sql = database\migration\officine\tests\230_inventaire_plusieurs_employes_tests.sql
+		database\migration\officine\tests\231_reste_ordonnance_tests.sql = database\migration\officine\tests\231_reste_ordonnance_tests.sql
+		database\migration\officine\tests\232_tiers_payant_reste_ordonnance_tests.sql = database\migration\officine\tests\232_tiers_payant_reste_ordonnance_tests.sql
+		database\migration\officine\tests\233_delivrance_ancienne_ordonnance_tests.sql = database\migration\officine\tests\233_delivrance_ancienne_ordonnance_tests.sql
+		database\migration\officine\tests\234_boites_instance_mouvements_inventaire_tests.sql = database\migration\officine\tests\234_boites_instance_mouvements_inventaire_tests.sql
 		database\migration\officine\tests\rejeu_complet.ps1 = database\migration\officine\tests\rejeu_complet.ps1
 	EndProjectSection
 EndProject
@@ -984,6 +1003,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "scripts", "scripts", "{5C0D
 		docs\reste-a-faire-synthese.md = docs\reste-a-faire-synthese.md
 		docs\service-materiel-etude.md = docs\service-materiel-etude.md
 		docs\version-legere-etude.md = docs\version-legere-etude.md
+		docs\plan-confreres-hors-tracodex.md = docs\plan-confreres-hors-tracodex.md
 		docs\vitrine-exploitation.md = docs\vitrine-exploitation.md
 		docs\recette-vitrine.md = docs\recette-vitrine.md
 		docs\vitrine-dev-reelle.md = docs\vitrine-dev-reelle.md

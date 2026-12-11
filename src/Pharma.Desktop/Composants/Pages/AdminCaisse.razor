@@ -160,6 +160,53 @@
                 </div>
             </section>
             }
+            @if (rubrique == "instances" && instances is { } ri)
+            {
+            @* Vente en instance d'ordonnance (script 229, décision du titulaire du 2026-12-11) : mêmes réglages et mêmes bornes que l'écran
+               Patients › Instances d'ordonnance ; droit des réglages (admin.parametres), revérifié et journalisé par le serveur *@
+            <section class="panneau carte-regles" aria-labelledby="t-instances">
+                <h2 id="t-instances">Instances d’ordonnance</h2>
+                <p class="detail">Médicaments de liste I ou II pris sans ordonnance, rien payé ; limites contrôlées à chaque prise.</p>
+                <div class="ligne-regle">
+                    <label for="ri-nb"><b>Instances ouvertes par patient</b><small>Au-delà, une nouvelle instance est refusée (les prises s’ajoutent à l’instance ouverte).</small></label>
+                    <span class="valeur-regle"><input id="ri-nb" type="number" min="1" max="10" data-champ="instances_max" @bind="ri.InstancesMax" /></span>
+                </div>
+                <div class="ligne-regle">
+                    <label for="ri-montant"><b>Montant en instance par patient</b><small>Valeur des boîtes à la prise, toutes instances ouvertes du patient.</small></label>
+                    <span class="valeur-regle"><input id="ri-montant" type="number" min="1" step="100" data-champ="montant_max" @bind="ri.MontantMax" /><span>DA</span></span>
+                </div>
+                <div class="ligne-regle">
+                    <label for="ri-duree"><b>Délai le plus long pour apporter l’ordonnance</b><small>Choisi à chaque prise, de 1 jour à ce maximum (90 au plus).</small></label>
+                    <span class="valeur-regle"><input id="ri-duree" type="number" min="1" max="90" data-champ="duree_max" @bind="ri.DureeMax" /><span>jours</span></span>
+                </div>
+                <div class="ligne-regle">
+                    <label for="ri-tp"><b>Tiers payant des boîtes prises avant la date de l’ordonnance</b><small>Désactivé : ces boîtes sont payées par le patient à la reprise.</small></label>
+                    <span class="valeur-regle"><input id="ri-tp" type="checkbox" class="interrupteur" role="switch" data-champ="tiers_payant_avant" @bind="ri.TiersPayantAvant" /></span>
+                </div>
+                @* Script 232 (décision du titulaire du 2026-12-11) : désactivé par défaut, imposé par le serveur à la délivrance d'un reste *@
+                <div class="ligne-regle">
+                    <label for="ri-tp-reste"><b>Tiers payant sur un reste d’ordonnance</b><small>À activer seulement si votre caisse accepte une 2e délivrance en tiers payant sur la même ordonnance.</small></label>
+                    <span class="valeur-regle"><input id="ri-tp-reste" type="checkbox" class="interrupteur" role="switch" data-champ="tiers_payant_reste" @bind="ri.TiersPayantReste" /></span>
+                </div>
+            </section>
+            }
+            @if (rubrique == "anciennes" && anciennes is { } ra)
+            {
+            @* Délivrance sur une ancienne ordonnance (script 233, décisions du titulaire du 2026-12-09, A1 et A2) : droit des réglages
+               (admin.parametres), bornes revérifiées et journalisées par le serveur *@
+            <section class="panneau carte-regles" aria-labelledby="t-anciennes">
+                <h2 id="t-anciennes">Délivrance sur une ancienne ordonnance</h2>
+                <p class="detail">Liste I ou II seulement, jamais un psychotrope ni un stupéfiant ; toujours en vente libre. Chaque délivrance est inscrite au journal.</p>
+                <div class="ligne-regle">
+                    <label for="ra-age"><b>Âge maximal de l’ordonnance</b><small>Au-delà, l’ordonnance n’est plus proposée et le serveur refuse (1 à 24 mois).</small></label>
+                    <span class="valeur-regle"><input id="ra-age" type="number" min="1" max="24" data-champ="age_max" @bind="ra.AgeMax" /><span>mois</span></span>
+                </div>
+                <div class="ligne-regle">
+                    <label for="ra-max"><b>Délivrances au plus sur une même ancienne ordonnance</b><small>Vide : sans maximum. Une délivrance = une vente (1 à 50).</small></label>
+                    <span class="valeur-regle"><input id="ra-max" type="number" min="1" max="50" data-champ="delivrances_max" @bind="ra.DelivrancesMax" /><span>ventes</span></span>
+                </div>
+            </section>
+            }
         }
 
         @if (rubrique == "journal")
@@ -245,6 +292,25 @@
     }
 
     private Saisie? parametres;
+
+    /// <summary>Réglages des instances d'ordonnance (rubrique « instances »), enregistrés à part (même bouton « Enregistrer »).</summary>
+    private sealed class SaisieInstances
+    {
+        public int InstancesMax { get; set; }
+        public decimal MontantMax { get; set; }
+        public int DureeMax { get; set; }
+        public bool TiersPayantAvant { get; set; }
+        public bool TiersPayantReste { get; set; }
+    }
+    private SaisieInstances? instances;
+
+    /// <summary>Réglages de la délivrance sur une ancienne ordonnance (rubrique « anciennes », script 233), enregistrés à part.</summary>
+    private sealed class SaisieAnciennes
+    {
+        public int AgeMax { get; set; }
+        public int? DelivrancesMax { get; set; }
+    }
+    private SaisieAnciennes? anciennes;
     // Facture et retour laissés (script 156) : valeur affichée et valeur enregistrée ; null si le réglage n'a pas pu être lu
     private string? tachesLaissees, tachesLaisseesEnregistre;
     private bool Titulaire => Session.A("role.titulaire");
@@ -320,6 +386,14 @@
                 SeuilRefusQaribJour = p.SeuilRefusQaribJour, SeuilRefusQaribSemaine = p.SeuilRefusQaribSemaine,
                 AttenteMaxParPoste = p.AttenteMaxParPoste
             };
+        var (ri, errInstances) = await Api.ReglagesInstanceAsync();
+        erreur ??= errInstances;
+        if (ri is not null)
+            instances = new SaisieInstances { InstancesMax = ri.InstancesMaxParPatient, MontantMax = ri.MontantMaxParPatient, DureeMax = ri.DureeMaxJours, TiersPayantAvant = ri.TiersPayantAvantOrdonnance,
+                TiersPayantReste = ri.TiersPayantResteOrdonnance };
+        var (ra, errAnciennes) = await Api.ReglagesAncienneOrdonnanceAsync();
+        erreur ??= errAnciennes;
+        if (ra is not null) anciennes = new SaisieAnciennes { AgeMax = ra.AgeMaxMois, DelivrancesMax = ra.DelivrancesMax };
         var (taches, errTaches) = await Api.ReglageTachesLaisseesAsync();
         erreur ??= errTaches;
         (tachesLaissees, tachesLaisseesEnregistre) = (taches?.Mode, taches?.Mode);
@@ -338,6 +412,26 @@
         if (parametres is null) return;
         enCours = true;
         message = null;
+        if (rubrique == "instances")
+        {
+            // Saisie gardée après un refus (bornes vérifiées par le serveur)
+            erreur = instances is { } s
+                ? await Api.EnregistrerReglagesInstanceAsync(new ReglagesInstanceDto(s.InstancesMax, s.MontantMax, s.DureeMax, s.TiersPayantAvant, s.TiersPayantReste))
+                : "Réglages des instances non lus : rechargez l’écran.";
+            enCours = false;
+            if (erreur is null) message = "Réglages des instances d’ordonnance enregistrés (inscrits au journal).";
+            return;
+        }
+        if (rubrique == "anciennes")
+        {
+            // Saisie gardée après un refus (bornes vérifiées par le serveur) ; journal avant → après
+            erreur = anciennes is { } sa
+                ? await Api.EnregistrerReglagesAncienneOrdonnanceAsync(new ReglagesAncienneOrdonnanceDto(sa.AgeMax, sa.DelivrancesMax))
+                : "Réglages des anciennes ordonnances non lus : rechargez l’écran.";
+            enCours = false;
+            if (erreur is null) message = "Réglages des anciennes ordonnances enregistrés (inscrits au journal).";
+            return;
+        }
         erreur = await Api.ModifierParametresCaisseAsync(new ParametresCaisseDto(
             parametres.ComptageAveugle, parametres.FondCaisseDefaut, parametres.SeuilEcart, parametres.DeconnexionMinutes, parametres.VersementCloture, parametres.PlafondCreditDefaut,
             parametres.SeuilAnnulations, parametres.AutorisationParCode, parametres.SeuilEcartChifa, DelaiVoletChifaJours: parametres.DelaiVoletChifaJours, SeuilSortieTiroir: parametres.SeuilSortieTiroir,

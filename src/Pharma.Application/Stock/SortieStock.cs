@@ -38,7 +38,7 @@ public sealed class ListerLotsEnStock(ISortiesStock sorties)
 /// psychotrope, le registre est tenu par la base (destruction ou casse). Inscrit au journal.
 /// </summary>
 public sealed class DeclarerSortieStock(ISortiesStock sorties, IPermissionService droits, Surveillance.Surveiller? surveillance = null,
-    IHorloge? horloge = null)
+    IHorloge? horloge = null, ICampagnesInventaire? campagnes = null)
 {
     /// <summary>Message de refus d'un don de lot bloqué ou périmé (null si le don est possible). Contrôle refait par la base sous verrou du lot.</summary>
     public static string? RefusDon(string produit, string numeroLot, bool bloque, bool perime) =>
@@ -91,6 +91,7 @@ public sealed class DeclarerSortieStock(ISortiesStock sorties, IPermissionServic
         if (!await droits.APermissionAsync(utilisateurId, permission, ct))
             throw new DroitRefuseException(permission, m == "echantillon" ? "donner un échantillon ou une gratuité" : "déclarer des boîtes périmées ou cassées",
                 m == "echantillon" ? "Don : vous n’avez pas le droit de don (réglé par le titulaire). Faites valider par un employé qui l’a." : null);
+        await StockFige.VerifierAsync(campagnes, "les sorties de stock (périmé, cassé, don) reprennent", ct);
         var lot = await sorties.LotAsync(lotId, ct) ?? throw new RegleMetierException("Lot introuvable.");
         if (quantite < 1 || quantite > lot.Quantite)
             throw new RegleMetierException($"{lot.Produit}, lot {lot.NumeroLot} : de 1 à {lot.Quantite} boîte(s).", "quantite_sortie");

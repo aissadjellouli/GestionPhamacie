@@ -44,6 +44,21 @@ public class CaisseTests
     }
 
     [Fact]
+    public void Boite_d_instance_hors_tiers_payant_payee_par_le_patient_et_jamais_reprise_du_volet()
+    {
+        // Lot 3b (Q2, Q4) : une même vente Chifa porte des lignes couvertes et des lignes libres ; seules les premières vont au bordereau
+        var v = new Vente { Type = TypeVente.TiersPayant, TauxTiersPayant = 80m, PatientId = 1, OrganismeId = 1 };
+        var couverte = v.AjouterProduit(Amoxicilline, LotDe(Amoxicilline), 1, Aujourdhui);
+        var libre = v.AjouterProduit(Amoxicilline, LotDe(Amoxicilline), 1, Aujourdhui, horsTiersPayant: true);
+        Assert.True(couverte.PriseEnCharge);
+        Assert.True(couverte.MontantOrganisme > 0);
+        Assert.False(libre.PriseEnCharge);
+        Assert.True(libre.HorsTiersPayant);
+        Assert.Equal(0m, libre.MontantOrganisme);
+        Assert.Equal(couverte.MontantOrganisme, v.PartOrganisme);
+    }
+
+    [Fact]
     public void Reste_a_charge_saisi_le_taux_est_ignore_et_la_part_organisme_repartie()
     {
         var v = new Vente { Type = TypeVente.TiersPayant, TauxTiersPayant = null, PatientId = 1, OrganismeId = 1 };
@@ -349,4 +364,23 @@ public class CaisseTests
     public void Session_deja_cloturee_refusee() =>
         Assert.Throws<RegleMetierException>(() =>
             new SessionCaisse { FermeeLe = DateTime.UtcNow }.Cloturer(Comptage.Depuis(new Dictionary<string, decimal>()), 0, 500));
+
+    /// <summary>
+    /// Correction du 2026-12-11 (relecture des lots 3 et 5) : les boîtes d'une instance reprise sont déjà sorties du stock à la prise ;
+    /// elles ne comptent pas avec une boîte neuve du même lot (avant : 2 boîtes reprises + 1 neuve sur un lot à 1 boîte = refus à tort).
+    /// </summary>
+    [Fact]
+    public void Boites_d_une_instance_reprise_hors_du_controle_du_stock_du_lot()
+    {
+        var lot = LotDe(Amoxicilline, quantite: 1);
+        var vente = new Vente { Type = TypeVente.Libre };
+        var reprise = vente.AjouterProduit(Amoxicilline, lot, 2, Aujourdhui, dejaSortie: true);
+        Assert.True(reprise.DejaSortie);
+        vente.AjouterProduit(Amoxicilline, lot, 1, Aujourdhui);   // la boîte neuve : 1 disponible, 1 demandée
+        Assert.Throws<RegleMetierException>(() => vente.AjouterProduit(Amoxicilline, lot, 1, Aujourdhui));   // 2 neuves sur 1 : refus
+        // Sans l'indicateur, les boîtes reprises compteraient : refus (le défaut d'avant la correction)
+        var avant = new Vente { Type = TypeVente.Libre };
+        avant.AjouterProduit(Amoxicilline, lot, 2, Aujourdhui, controlerLot: false);
+        Assert.Throws<RegleMetierException>(() => avant.AjouterProduit(Amoxicilline, lot, 1, Aujourdhui));
+    }
 }

@@ -864,6 +864,8 @@ public static class Libelles
         "donnee" => "Donnée (échantillon ou don)",
         "cedee" => "Cédée à un confrère (échange)",
         "manquante" => "Manquante à la réception (à réclamer)",
+        "en_instance" => "En instance d’ordonnance (chez le patient, rien payé)",
+        "perdue" => "Perdue (instance d’ordonnance classée en perte)",
         _ => statut
     };
 
@@ -878,6 +880,7 @@ public static class Libelles
         "correction" => "Correction",
         "inventaire" => "Vue à l’inventaire",
         "echantillon" => "Échantillon ou don",
+        "instance" => "Instance d’ordonnance",
         "echange" => "Échange avec un confrère",
         "manquant_reception" => "Manquante à la réception",
         _ => type

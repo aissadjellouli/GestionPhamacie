@@ -38,6 +38,17 @@ public class PastillesBarreTests
     }
 
     [Fact]
+    public void Instances_echues_pastille_orange_du_titulaire_vers_l_ecran_filtre()
+    {
+        var c = Compteurs() with { InstancesEchues = 2 };
+        var t = Calculer(compteurs: c).Visibles.Single(p => p.Cle == "instances-echues");
+        Assert.Equal("2 instances d’ordonnance échues", t.Libelle);
+        Assert.Equal("patients/instances?etat=echues", t.Lien);
+        Assert.NotNull(t.Niveau);
+        Assert.DoesNotContain(Calculer(Droits("caisse.vendre", "caisse.vente_instance"), compteurs: c).Visibles, p => p.Cle == "instances-echues");
+    }
+
+    [Fact]
     public void Vendeur_journee_normale_pastilles_grises_avec_lien()
     {
         var a = Calculer(Droits("caisse.vendre"), PosteOk(Maintenant.Date.AddHours(8).AddMinutes(2)), compteurs: Compteurs(ventes: 3, produits: 2));

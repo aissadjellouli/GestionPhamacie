@@ -132,7 +132,10 @@ public sealed record OuvrirCaisseRequete(string? Poste, decimal? FondCaisse);
 /// deux (400 sinon).
 /// </summary>
 public sealed record LigneCommandeDto(long? ProduitId, long? LotId, int Quantite, IReadOnlyList<long>? Boites = null, string? RaisonLot = null,
-    long? TypePrestationId = null);
+    long? TypePrestationId = null,
+    // Reprise d'une instance d'ordonnance (script 229, lot 3b) : ligne de l'instance reprise ; boîte payée par le patient (hors tiers payant) ;
+    // autre marque ou générique que le produit prescrit (décision de couverture Q4)
+    long? InstanceLigneId = null, bool HorsTiersPayant = false, bool AutreProduitQuePrescrit = false);
 
 /// <summary>Type de prestation vendu à la caisse sans stock (script 105) : prix TTC et taux de TVA figés sur la ligne de vente.</summary>
 public sealed record TypePrestationDto(long Id, string Code, string Libelle, decimal Prix, decimal TauxTva, bool Actif,
@@ -176,7 +179,11 @@ public sealed record CommandeVenteDto(
     PersonneVenteDto? RemisA = null, PersonneVenteDto? Pour = null, string? MotifSansVoletCode = null, string? MotifSansVoletTexte = null,
     decimal MontantAvoir = 0, long? RepriseAttenteId = null, bool Majoration10 = false, long? SaisieChifaParId = null,
     DateOnly? FinDroit = null, string? ReservationQarib = null,
-    DateTime? DebutVente = null);   // script 220 : heure (UTC) du premier produit ajouté au panier, pour les durées de service
+    DateTime? DebutVente = null,   // script 220 : heure (UTC) du premier produit ajouté au panier, pour les durées de service
+    long? RepriseInstanceId = null,   // lot 3b : instance d'ordonnance reprise par cette vente
+    // Script 231 : boîtes prescrites des produits délivrés en partie (reste gardé), restes d'ordonnance délivrés par cette vente
+    IReadOnlyList<PrescritDto>? Prescrits = null, IReadOnlyList<long>? RestesDelivres = null,
+    long? AncienneOrdonnanceId = null);   // script 233 : délivrance sur une ancienne ordonnance du patient (vente libre)
 
 /// <summary>
 /// Majoration et FAE Chifa calculés (script 203) : type retenu (local_20, dix, aucune) et libellé, montant retenu, montants 20 % et 10 %
@@ -683,10 +690,52 @@ public sealed record RangementDto(long? EmplacementId, long? ReserveId);
 public sealed record RayonInventaireDto(string Rayon, DateTime? DernierInventaire, int NombreLots, int LotsDateAVerifier, long? EnCoursId);
 public sealed record ParametresInventaireDto(int SeuilBoites, decimal SeuilMontant);
 
-/// <summary>Theorique, Ecart et ValeurEcart restent vides tant que l'inventaire est en cours (comptage à l'aveugle).</summary>
+/// <summary>
+/// Theorique, Ecart et ValeurEcart restent vides tant que l'inventaire est en cours (comptage à l'aveugle). DejaCompte (décision du
+/// titulaire du 2026-12-11) : « Déjà compté : N, par … » (comptes des collègues sur la ligne), affiché en « un seul employé par produit »
+/// avec le bouton « Repartir de zéro ».
+/// </summary>
 public sealed record LigneInventaireDto(
     long Id, long LotId, string Produit, string NumeroLot, DateOnly DatePeremption, bool DateAVerifier, string? Emplacement,
-    int? Compte, DateOnly? DateVerifiee, string Statut, int? Theorique, int? Ecart, decimal? ValeurEcart);
+    int? Compte, DateOnly? DateVerifiee, string Statut, int? Theorique, int? Ecart, decimal? ValeurEcart,
+    IReadOnlyList<CompteInventaireEmployeDto>? Comptes = null, int? MonCompte = null, string? TenuPar = null, bool TenuParAutre = false,
+    string? DejaCompte = null);
+
+/// <summary>« Repartir de zéro » : boîtes identifiées déjà scannées restées comptées au nom de l'employé.</summary>
+public sealed record RemiseAZeroInventaireDto(int BoitesIdentifieesGardees);
+
+/// <summary>
+/// Inventaire à plusieurs employés (script 230) : Compte d'une ligne = somme des comptes des employés ; MonCompte : celui de l'employé
+/// connecté (une saisie le remplace) ; TenuPar : employé qui tient le produit (« un seul employé par produit »), TenuParAutre s'il n'est
+/// pas l'employé connecté.
+/// </summary>
+public sealed record CompteInventaireEmployeDto(long UtilisateurId, string Nom, int Compte, bool Moi = false);
+public sealed record ParametresEquipeInventaireDto(string Comptage, string Repartition);
+public sealed record EmployeInventaireDto(long Id, string Nom);
+/// <summary>Rayon de l'inventaire complet : Mien = attribué à l'employé connecté.</summary>
+public sealed record RayonEquipeDto(string Rayon, int NombreLots, long? InventaireId, string Statut, bool Mien, IReadOnlyList<EmployeInventaireDto> Attribues);
+/// <summary>CampagneId null : aucun inventaire complet en cours (Rayons vide). Employes : ceux qui peuvent compter (stock.ajuster).</summary>
+public sealed record EquipeInventaireDto(ParametresEquipeInventaireDto Parametres, long? CampagneId, IReadOnlyList<RayonEquipeDto> Rayons,
+    IReadOnlyList<EmployeInventaireDto> Employes);
+public sealed record AttributionRayonRequete(string Rayon, long EmployeId);
+
+/// <summary>Choix du titulaire (script 230) : libellés et explications validés le 2026-12-11, mot pour mot.</summary>
+public static class LibellesInventaireEquipe
+{
+    public static readonly IReadOnlyList<(string Valeur, string Libelle, string Explication)> Comptages =
+    [
+        ("plusieurs", "Plusieurs employés peuvent compter le même produit",
+            "Chacun saisit ce qu’il a compté lui-même ; le total du produit est la somme des comptes. Chacun ne corrige que son propre compte."),
+        ("un_seul", "Un seul employé par produit",
+            "Le premier qui ouvre un produit le garde jusqu’à la fin ; les collègues voient \"en cours de comptage par <prénom>\" et passent au suivant.")
+    ];
+    public static readonly IReadOnlyList<(string Valeur, string Libelle, string Explication)> Repartitions =
+    [
+        ("conseilles", "Rayons conseillés",
+            "Chaque employé voit d’abord ses rayons ; il peut aider sur un autre rayon après un avertissement, et c’est noté au journal."),
+        ("imposes", "Rayons imposés", "Chaque employé ne peut compter que les rayons qui lui sont attribués.")
+    ];
+}
 
 public sealed record InventaireDto(long Id, string Rayon, string Statut, DateTime CommenceLe, string CommencePar, DateTime? TermineLe, IReadOnlyList<LigneInventaireDto> Lignes);
 public sealed record InventaireResumeDto(long Id, string Rayon, string Statut, DateTime CommenceLe, string CommencePar, DateTime? TermineLe, int Lignes, int Ecarts, int AValider, decimal ValeurEcarts);
@@ -696,10 +745,21 @@ public sealed record TableauInventaireDto(IReadOnlyList<RayonInventaireDto> Rayo
 /// <summary>Produits sensibles : nombre, fin du dernier comptage, comptage en cours.</summary>
 public sealed record EtatSensiblesDto(int Produits, DateTime? Dernier, long? EnCoursId);
 
-public sealed record CommencerInventaireRequete(string Rayon);
+/// <summary>Aide : l'employé confirme qu'il vient aider sur un rayon qui n'est pas le sien (inventaire complet, rayons conseillés).</summary>
+public sealed record CommencerInventaireRequete(string Rayon, bool Aide = false);
 public sealed record ComptageRequete(int Compte, DateOnly? DateVerifiee);
 public sealed record ScanInventaireRequete(string Code);
 public sealed record ScanInventaireDto(long LigneId, string Produit, string NumeroLot, int Compte);
+
+/// <summary>
+/// Mouvement de stock d'un lot pendant son comptage (script 234) : question « les aviez-vous comptées ? » (Reponse null : en attente ;
+/// Automatique : boîtes toutes identifiées). Quantite signée (sortie négative). Correction : effet sur le compte de la ligne.
+/// </summary>
+public sealed record QuestionComptageDto(long Id, long LigneId, string Produit, string NumeroLot, int Quantite, string Heure, string Question,
+    string? Reponse, int? Comptees, bool Automatique, int Correction);
+
+/// <summary>Reponse : comptees (oui), non_comptees (non), en_partie (Comptees : nombre de boîtes comptées).</summary>
+public sealed record ReponseComptageRequete(string Reponse, int? Comptees);
 public sealed record BilanInventaireDto(int Lignes, int Conformes, int Ajustes, int AValider, int BoitesEcart, decimal ValeurEcart);
 public sealed record DecisionEcartRequete(bool Valider);
 
@@ -995,7 +1055,13 @@ public sealed record PanierAttenteDto(
     int? DureeTraitementJours = null,   // durée du traitement saisie (2026-11-16) : gardée avec la vente, rendue à la reprise ; format ancien : vide
     string? ReservationQarib = null,   // retrait d'une réservation Tracodex Qarib (lot E3) : gardé avec la vente en attente ; format ancien : vide
     string? PrenomRetraitQarib = null,
-    DateTime? DebutVente = null);   // script 220 : heure (UTC) du premier produit, gardée avec la vente en attente ; format ancien : vide
+    DateTime? DebutVente = null,   // script 220 : heure (UTC) du premier produit, gardée avec la vente en attente ; format ancien : vide
+    AncienneOrdonnanceAttenteDto? AncienneOrdonnance = null,   // script 233 : ancienne ordonnance rattachée, rendue à la reprise ; format ancien : vide
+    // Script 231 (correction du 2026-12-11) : restes d'ordonnance délivrés (produit → reste) et boîtes prescrites d'une délivrance
+    // partielle (produit → boîtes), gardés avec la vente en attente (manuelle ou automatique) et rendus à la reprise ; revérifiés par le
+    // serveur à l'encaissement. Format ancien : vide.
+    IReadOnlyDictionary<long, long>? RestesDelivres = null,
+    IReadOnlyDictionary<long, int>? Prescrits = null);
 
 /// <summary>Choix de prix d'une ligne du volet Chifa gardé avec la vente en attente (2026-11-15) : aligne, garde ou plus_eleve.</summary>
 public sealed record ChoixChifaAttenteDto(long ProduitId, string Choix);
@@ -1070,7 +1136,8 @@ public sealed record VenteAnnulableDto(
     string? Mode, string Statut, bool CaisseOuverte, bool DansUnBordereau, IReadOnlyList<LigneVenteAnnulableDto> Lignes,
     decimal ARendreAnnulation = 0, string? FactureNumero = null, decimal SoldeCreditPatient = 0, long? VendeurId = null, long? PatientId = null, decimal DetteEffaceeAnnulation = 0,
     string? Remise = null, string? RegularisationSort = null, decimal RegularisationDue = 0, decimal RegularisationTropPaye = 0,
-    decimal TropPayeCredit = 0, decimal PayeParAvoir = 0, decimal AvoirRecreditable = 0, bool Deposee = false, decimal RegularisationRendueRestante = 0);
+    decimal TropPayeCredit = 0, decimal PayeParAvoir = 0, decimal AvoirRecreditable = 0, bool Deposee = false, decimal RegularisationRendueRestante = 0,
+    string? NonAnnulable = null);   // lot 3b : instance reprise ou reste d'ordonnance, « Annuler toute la vente » désactivé avec cette raison
 
 /// <summary>Validateur* : identifiant et code comptoir du pharmacien ou de l'assistant (vente ancienne).</summary>
 /// <summary>SolderDette : l'argent à rendre est retiré de la dette du patient (PatientDetteId : patient nommé, pour une vente sans patient).</summary>
@@ -1098,7 +1165,12 @@ public sealed record LigneRetournableDto(long LigneVenteId, string Produit, stri
 /// </summary>
 public sealed record OrganismeRetourDto(decimal PartRetenue, decimal DejaRetiree, string Canal, string? FactureOrganisme, string? FactureChifa);
 
-public sealed record VenteRetournableDto(VenteAnnulableDto Vente, IReadOnlyList<LigneRetournableDto> Lignes, OrganismeRetourDto? Organisme = null);
+/// <summary>Reste d'ordonnance gardé ou délivré par la vente (script 232) : Restant, boîtes encore à délivrer ; statut ouvert, delivre ou clos.</summary>
+public sealed record ResteLieRetourDto(long ResteId, string Produit, string Statut, int Restant);
+
+/// <summary>Restes : restes d'ordonnance gardés ou délivrés par la vente (case « Remettre ces boîtes dans le reste à délivrer », script 232).</summary>
+public sealed record VenteRetournableDto(VenteAnnulableDto Vente, IReadOnlyList<LigneRetournableDto> Lignes, OrganismeRetourDto? Organisme = null,
+    IReadOnlyList<ResteLieRetourDto>? Restes = null);
 
 /// <summary>Destination : stock (remis en stock sur son lot) ou destruction ; Boites : n° des boîtes identifiées rendues.</summary>
 public sealed record LigneRetourClientDto(long LigneVenteId, int Quantite, string Destination, IReadOnlyList<long>? Boites);
@@ -1114,7 +1186,7 @@ public sealed record LigneRetourClientDto(long LigneVenteId, int Quantite, strin
 /// </summary>
 public sealed record RetourClientRequete(string? Motif, IReadOnlyList<LigneRetourClientDto> Lignes, string? ValidateurIdentifiant, string? ValidateurCode,
     bool SolderDette = false, long? PatientDetteId = null, bool AccordClient = false, string? MotifCode = null, string? Dettes = null,
-    bool DetteRetenue = false);
+    bool DetteRetenue = false, bool RemettreReste = true);
 
 /// <summary>
 /// PartOrganismeRetiree (script 155) : part de l'organisme retirée de sa créance ; Canal et factures : rappel affiché après le retour.
@@ -1124,7 +1196,8 @@ public sealed record RetourClientRequete(string? Motif, IReadOnlyList<LigneRetou
 /// </summary>
 public sealed record RetourClientDto(string Numero, decimal ARendre, string? Mode, int RemisEnStock, int ADetruire, string? ValidePar, decimal DetteDiminuee = 0,
     decimal AvoirRecredite = 0, decimal PartOrganismeRetiree = 0, string? Canal = null, string? FactureOrganisme = null, string? FactureChifa = null,
-    decimal ImputeSurDettes = 0, decimal PartRegularisation = 0, decimal DetteRestante = 0, decimal AvoirRetenu = 0, decimal DetteAvoirRetenu = 0);
+    decimal ImputeSurDettes = 0, decimal PartRegularisation = 0, decimal DetteRestante = 0, decimal AvoirRetenu = 0, decimal DetteAvoirRetenu = 0,
+    IReadOnlyList<string>? MessagesRestes = null);
 
 /// <summary>Retour avec part organisme d'une vente Chifa, à corriger dans CHIFA-Officine (Finances › Chifa, script 155).</summary>
 public sealed record RetourACorrigerChifaDto(long RetourId, DateTime RetourLe, string RetourPar, long VenteId, string Numero, DateTime DateVente,
@@ -1234,7 +1307,7 @@ public sealed record EtatPosteDto(bool SauvegardeActive, DateTime? DerniereSauve
 /// le droit de l'écran (0 ou faux sinon). Des nombres seulement : ni nom, ni montant.
 /// </summary>
 public sealed record CompteursBarreDto(int VentesEnAttente, int ProduitsDisponibles, int VoletsChifa, int ChifaADeposer, int TraitesAPayer,
-    bool JournauxEnAnomalie, int DemandesConfrereExpirees = 0, int DemandesConfrereServies = 0);
+    bool JournauxEnAnomalie, int DemandesConfrereExpirees = 0, int DemandesConfrereServies = 0, int InstancesEchues = 0);
 
 /// <summary>
 /// Message du titulaire à distance affiché dans la barre d'état (reste du lot S7.3). Texte simple de 200 caractères au plus ; dates en

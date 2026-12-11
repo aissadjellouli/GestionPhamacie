@@ -64,7 +64,7 @@ public sealed class ConsulterEntreesStock(IEntreesStock entrees)
 /// et du même grossiste est refusé avant l'écriture. Les ventes restent liées au lot par son identifiant : la traçabilité (ventes du
 /// lot, rappel, parcours des boîtes) suit le nouveau n° ; le PPA et le SHP corrigés ne changent pas les ventes passées.
 /// </summary>
-public sealed class CorrigerEntreeStock(IEntreesStock entrees, IPermissionService droits)
+public sealed class CorrigerEntreeStock(IEntreesStock entrees, IPermissionService droits, ICampagnesInventaire? campagnes = null)
 {
     public const int MotifMax = 200;
 
@@ -124,6 +124,8 @@ public sealed class CorrigerEntreeStock(IEntreesStock entrees, IPermissionServic
             champs.Add(new("quantite", lot.Quantite.ToString(CultureInfo.InvariantCulture), q.ToString(CultureInfo.InvariantCulture)));
         }
         if (champs.Count == 0) throw new RegleMetierException("Aucun changement à enregistrer.");
+        // Inventaire complet « pharmacie fermée » : seule la quantité restante fait bouger le stock (PPA, SHP, n° et date restent corrigeables)
+        if (quantite is not null) await StockFige.VerifierAsync(campagnes, "les corrections de quantité d’une entrée reprennent", ct);
 
         // Contrôle préalable de l'unicité (produit, grossiste, n° de lot, péremption) : message clair au lieu d'un refus de la base
         if ((numero is not null || peremption is not null)

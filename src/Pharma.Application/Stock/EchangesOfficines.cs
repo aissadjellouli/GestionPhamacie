@@ -319,7 +319,8 @@ public sealed class GererConfreres(IEchangesOfficines echanges, IPermissionServi
 
 /// <summary>Enregistrement d'un échange (don ou réception) ou d'un règlement du solde.</summary>
 public sealed class EnregistrerEchange(IEchangesOfficines echanges, IPermissionService droits, IHorloge? horloge = null,
-    Caisse.ISignauxCaisse? signaux = null, IDemandesConfrere? demandes = null, Caisse.ISessionsCaisse? sessions = null)
+    Caisse.ISignauxCaisse? signaux = null, IDemandesConfrere? demandes = null, Caisse.ISessionsCaisse? sessions = null,
+    ICampagnesInventaire? campagnes = null)
 {
     /// <param name="depuisCaisse">Réception à la Caisse d'un produit demandé à un confrère (décision du 2026-12-09) : droit de vendre au lieu
     /// du droit d'échanger, seulement pour une demande et en réception.</param>
@@ -333,6 +334,8 @@ public sealed class EnregistrerEchange(IEchangesOfficines echanges, IPermissionS
         var droitPrix = (bool?)null;
         var sens = s.Sens?.Trim().ToLowerInvariant();
         if (sens is null || !RegleEchanges.Sens.Contains(sens)) throw new RegleMetierException("Choisissez : je donne ou je reçois.", "sens");
+        // Inventaire complet « pharmacie fermée » : échange donné (sortie) ou reçu (entrée), remise d'une demande de confrère comprise
+        await StockFige.VerifierAsync(campagnes, "les échanges entre officines reprennent", ct);
         var valorisation = s.Valorisation?.Trim().ToLowerInvariant();
         if (valorisation is null || !RegleEchanges.Valorisations.Contains(valorisation))
             throw new RegleMetierException("Choisissez la valeur : prix d’achat, prix public ou montant libre.", "valorisation");

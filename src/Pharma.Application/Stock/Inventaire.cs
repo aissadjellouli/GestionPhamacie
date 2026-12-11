@@ -12,17 +12,24 @@ public sealed record ParametresInventaire(int SeuilBoites, decimal SeuilMontant)
 /// <summary>Statut : a_compter, compte, conforme, ajuste, a_valider, valide ou refuse.</summary>
 public sealed record LigneInventaire(
     long Id, long LotId, string Produit, string NumeroLot, DateOnly DatePeremption, bool DateAVerifier, string? Emplacement,
-    decimal PrixAchatHt, int? Compte, DateOnly? DateVerifiee, string Statut, int? Theorique, int? Ecart, decimal? ValeurEcart);
+    decimal PrixAchatHt, int? Compte, DateOnly? DateVerifiee, string Statut, int? Theorique, int? Ecart, decimal? ValeurEcart,
+    long ProduitId = 0, IReadOnlyList<CompteEmploye>? Comptes = null, long? TenuPar = null, string? TenuParNom = null);
 
+/// <summary>Compte d'un employé sur une ligne (script 230) ; le compte de la ligne est la somme des comptes des employés.</summary>
+public sealed record CompteEmploye(long UtilisateurId, string Nom, int Compte, DateTime CompteLe);
+
+/// <summary>CampagneEnCoursId : inventaire complet en cours auquel ce rayon appartient (répartition des rayons), sinon null.</summary>
 public sealed record InventaireDetail(
-    long Id, string Rayon, string Statut, DateTime CommenceLe, string CommencePar, DateTime? TermineLe, IReadOnlyList<LigneInventaire> Lignes);
+    long Id, string Rayon, string Statut, DateTime CommenceLe, string CommencePar, DateTime? TermineLe, IReadOnlyList<LigneInventaire> Lignes,
+    long? CampagneEnCoursId = null);
 
 public sealed record InventaireResume(long Id, string Rayon, string Statut, DateTime CommenceLe, string CommencePar, DateTime? TermineLe,
     int Lignes, int Ecarts, int AValider, decimal ValeurEcarts);
 
+/// <param name="CampagneId">Inventaire complet auquel le rayon compté est rattaché (null : inventaire tournant, d'un produit ou des sensibles).</param>
 public sealed record EcartAValider(
     long LigneId, long InventaireId, string Rayon, string Produit, string NumeroLot, int Theorique, int Compte, int Ecart,
-    decimal ValeurEcart, string ComptePar, DateTime CompteLe);
+    decimal ValeurEcart, string ComptePar, DateTime CompteLe, long? CampagneId = null);
 
 /// <summary>Résultat d'une ligne au moment de terminer : écart, valeur et décision.</summary>
 /// <summary>Compte et Theorique : valeurs sur lesquelles l'écart a été calculé ; la base les relit sous verrou avant d'ajuster.</summary>
@@ -105,14 +112,18 @@ public sealed class ObtenirTableauInventaire(IInventaires inventaires)
     }
 }
 
-/// <summary>Commence (ou reprend) l'inventaire d'un rayon.</summary>
-public sealed class CommencerInventaire(IInventaires inventaires, IPermissionService droits)
+/// <summary>
+/// Commence (ou reprend) l'inventaire d'un rayon. Pendant un inventaire complet (script 230) : en « rayons imposés », seulement ses
+/// rayons ; en « rayons conseillés », un autre rayon après l'avertissement (aide confirmée, notée au journal une fois).
+/// </summary>
+public sealed class CommencerInventaire(IInventaires inventaires, IPermissionService droits, IInventairesEquipe? equipe = null, IJournal? journal = null)
 {
-    public async Task<long> ExecuterAsync(string? rayon, long utilisateurId, CancellationToken ct = default)
+    public async Task<long> ExecuterAsync(string? rayon, long utilisateurId, bool aide = false, CancellationToken ct = default)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.StockAjuster, "faire un inventaire", ct);
         var r = (await inventaires.RayonsAsync(ct)).FirstOrDefault(x => string.Equals(x.Rayon, rayon?.Trim(), StringComparison.OrdinalIgnoreCase))
                 ?? throw new RegleMetierException("Rayon inconnu.");
+        if (equipe is not null) await ControleEquipe.EntrerRayonAsync(equipe, journal, r.Rayon, aide, utilisateurId, ct);
         if (r.EnCoursId is { } enCours) return enCours;
         if (r.NombreLots == 0) throw new RegleMetierException($"Aucun lot en stock n’est rangé dans le rayon {r.Rayon}.");
         return await inventaires.CreerAsync(r.Rayon, utilisateurId, ct);
@@ -124,23 +135,26 @@ public sealed class CommencerInventaire(IInventaires inventaires, IPermissionSer
 /// écarts validés comme pour un rayon.
 /// </summary>
 /// <summary>Comptage des produits sensibles (choisis par le titulaire) : tous leurs lots en stock, à l'aveugle comme un rayon.</summary>
-public sealed class CommencerInventaireSensibles(IInventaires inventaires, IPermissionService droits)
+public sealed class CommencerInventaireSensibles(IInventaires inventaires, IPermissionService droits, ICampagnesInventaire? campagnes = null)
 {
     public const string Rayon = "Produits sensibles";
 
     public async Task<long> ExecuterAsync(long utilisateurId, CancellationToken ct = default)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.StockAjuster, "faire un inventaire", ct);
+        // Inventaire complet « pharmacie fermée » : seul le comptage des rayons de l'inventaire complet ajuste le stock
+        await StockFige.VerifierAsync(campagnes, "les comptages des produits sensibles reprennent", ct);
         return await inventaires.CreerSensiblesAsync(utilisateurId, ct)
                ?? throw new RegleMetierException("Aucun produit sensible en stock : rien à compter (le titulaire les choisit dans Contrôle interne).");
     }
 }
 
-public sealed class CommencerInventaireProduit(IInventaires inventaires, IPermissionService droits)
+public sealed class CommencerInventaireProduit(IInventaires inventaires, IPermissionService droits, ICampagnesInventaire? campagnes = null)
 {
     public async Task<long> ExecuterAsync(long produitId, long utilisateurId, CancellationToken ct = default)
     {
         await droits.ExigerTitulaireAsync(utilisateurId, "lancer l’inventaire d’un produit", ct);
+        await StockFige.VerifierAsync(campagnes, "les inventaires d’un produit reprennent", ct);
         return await inventaires.CreerProduitAsync(produitId, utilisateurId, ct)
                ?? throw new RegleMetierException("Ce produit n’a aucun lot en stock : rien à compter.");
     }
@@ -159,7 +173,11 @@ public sealed class ObtenirInventaire(IInventaires inventaires)
     }
 }
 
-public sealed class CompterLot(IInventaires inventaires, IPermissionService droits, IHorloge horloge)
+/// <summary>
+/// Saisie à la main du nombre de boîtes d'une ligne : remplace le compte de l'employé qui saisit (script 230 : le compte de la ligne
+/// est la somme des comptes des employés). Rayon et produit tenu contrôlés (ControleEquipe).
+/// </summary>
+public sealed class CompterLot(IInventaires inventaires, IPermissionService droits, IHorloge horloge, IInventairesEquipe? equipe = null)
 {
     public async Task ExecuterAsync(long inventaireId, long ligneId, int compte, DateOnly? dateVerifiee, long utilisateurId, CancellationToken ct = default)
     {
@@ -168,6 +186,7 @@ public sealed class CompterLot(IInventaires inventaires, IPermissionService droi
         RegleInventaire.VerifierDate(dateVerifiee, horloge.Aujourdhui);
         var d = await EnCours(inventaires, inventaireId, ct);
         var ligne = d.Lignes.FirstOrDefault(l => l.Id == ligneId) ?? throw new RegleMetierException("Ligne introuvable dans cet inventaire.");
+        if (equipe is not null) await ControleEquipe.VerifierAsync(equipe, d, ligne, utilisateurId, ct);
         await inventaires.EnregistrerComptageAsync(ligne.Id, compte, ligne.DateAVerifier ? dateVerifiee : null, utilisateurId, ct);
     }
 
@@ -179,8 +198,10 @@ public sealed class CompterLot(IInventaires inventaires, IPermissionService droi
     }
 }
 
-/// <summary>Scan d'une boîte pendant le comptage : une boîte de plus sur la ligne de son lot.</summary>
-public sealed class ScannerBoiteInventaire(IInventaires inventaires, IPermissionService droits)
+/// <summary>
+/// Scan d'une boîte pendant le comptage : une boîte de plus sur la ligne de son lot, au compte de l'employé qui scanne (script 230).
+/// </summary>
+public sealed class ScannerBoiteInventaire(IInventaires inventaires, IPermissionService droits, IInventairesEquipe? equipe = null)
 {
     public async Task<(long LigneId, string Produit, string NumeroLot, int Compte)> ExecuterAsync(long inventaireId, string? code, long utilisateurId, CancellationToken ct = default)
     {
@@ -191,6 +212,7 @@ public sealed class ScannerBoiteInventaire(IInventaires inventaires, IPermission
                     ?? throw new RegleMetierException("Ce code ne désigne pas un lot précis : saisissez la quantité à la main.");
         var ligne = d.Lignes.FirstOrDefault(l => l.LotId == lotId)
                     ?? throw new RegleMetierException($"Cette boîte n’appartient pas au rayon {d.Rayon} : rangez-la à sa place.");
+        if (equipe is not null) await ControleEquipe.VerifierAsync(equipe, d, ligne, utilisateurId, ct);
         // Le compte lu ci-dessus peut déjà être dépassé par un autre scan : l'ajout se fait en base, pas à partir de cette lecture
         // Boîte identifiée : notée vue à cet inventaire (boîtes fantômes), et jamais comptée deux fois
         var boite = await inventaires.BoiteParCodeAsync(code.Trim(), ct);
@@ -207,20 +229,37 @@ public sealed record BilanInventaire(int Lignes, int Conformes, int Ajustes, int
 /// prévenu par SMS ou e-mail.
 /// </summary>
 public sealed class TerminerInventaire(IInventaires inventaires, IPermissionService droits, IAlertesTitulaire? alertes = null,
-    Surveillance.Surveiller? surveillance = null, ITraceErreurs? trace = null)
+    Surveillance.Surveiller? surveillance = null, ITraceErreurs? trace = null, IHorloge? horloge = null, IMouvementsComptage? mouvements = null)
 {
-    public async Task<BilanInventaire> ExecuterAsync(long id, long utilisateurId, CancellationToken ct = default)
+    /// <param name="confirme">
+    /// Décision du titulaire du 2026-12-11 : si un autre employé a compté dans ce rayon depuis moins de 10 minutes, « Terminer » est refusé
+    /// avec « <nom> a compté il y a N min : terminer quand même ? » tant que l'employé ne l'a pas confirmé (confirmation journalisée).
+    /// </param>
+    public async Task<BilanInventaire> ExecuterAsync(long id, long utilisateurId, CancellationToken ct = default, bool confirme = false)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.StockAjuster, "terminer un inventaire", ct);
         var d = await CompterLot.EnCours(inventaires, id, ct);
         var restants = d.Lignes.Count(l => l.Compte is null);
         if (restants > 0)
             throw new RegleMetierException($"{restants} lot(s) pas encore compté(s) : saisissez 0 si le lot est introuvable.");
+        var question = RegleInventaireEquipe.ConfirmationTerminer(
+            d.Lignes.SelectMany(l => l.Comptes ?? []).Select(c => (c.UtilisateurId, c.Nom, c.CompteLe)), utilisateurId,
+            horloge?.MaintenantUtc ?? DateTime.UtcNow);
+        if (question is not null && !confirme) throw new RegleMetierException(question, RegleInventaireEquipe.ChampConfirmerTerminer);
+
+        // Mouvements de stock pendant le comptage (script 234, décision du 2026-12-11) : chaque question a sa réponse avant la clôture ;
+        // la réponse corrige l'écart (boîtes vendues déjà comptées retirées, boîtes entrées pas encore comptées ajoutées)
+        var notes = mouvements is null ? [] : await mouvements.ListerAsync(id, ct);
+        var enAttente = notes.Count(m => m.EnAttente);
+        if (enAttente > 0)
+            throw new RegleMetierException($"{enAttente} question(s) sur des boîtes vendues ou entrées pendant le comptage attendent votre réponse.",
+                RegleMouvementsComptage.ChampQuestions);
+        var corrections = notes.GroupBy(m => m.LigneId).ToDictionary(g => g.Key, g => g.Sum(m => m.Correction));
 
         var p = await inventaires.ParametresAsync(ct);
         var decisions = d.Lignes.Select(l =>
         {
-            var ecart = l.Compte!.Value - (l.Theorique ?? 0);
+            var ecart = l.Compte!.Value + corrections.GetValueOrDefault(l.Id) - (l.Theorique ?? 0);
             var valeur = Arrondi.Centime(ecart * l.PrixAchatHt);
             return new DecisionLigne(l.Id, ecart, valeur, RegleInventaire.Decider(ecart, valeur, p.SeuilBoites, p.SeuilMontant),
                 l.Compte, l.Theorique);
@@ -236,7 +275,13 @@ public sealed class TerminerInventaire(IInventaires inventaires, IPermissionServ
             new Dictionary<string, object?>
             {
                 ["rayon"] = d.Rayon, ["lots"] = bilan.Lignes, ["ajustes"] = bilan.Ajustes, ["a_valider"] = bilan.AValider,
-                ["boites_ecart"] = bilan.BoitesEcart, ["valeur_ecart"] = bilan.ValeurEcart
+                ["boites_ecart"] = bilan.BoitesEcart, ["valeur_ecart"] = bilan.ValeurEcart,
+                // Terminé malgré le comptage récent d'un collègue, après confirmation (question posée, nom et minutes)
+                ["termine_malgre_comptage_recent"] = question,
+                // Mouvements pendant le comptage pris en compte (réponse de l'employé ou automatique), correction de l'écart
+                ["mouvements_pendant_comptage"] = notes.Count == 0 ? null : notes.Select(m => new
+                    { mouvement = m.Id, lot = m.NumeroLot, quantite = m.Quantite, reponse = m.Reponse, comptees = m.Comptees,
+                      automatique = m.Automatique, correction = m.Correction }).ToList()
             }, Permissions.StockAjuster), ct);
 
         // L'inventaire est terminé : l'alerte ne le fait jamais échouer (échec : journal du serveur, bandeau du titulaire)
@@ -261,13 +306,18 @@ public sealed class AnnulerInventaire(IInventaires inventaires, IPermissionServi
 }
 
 /// <summary>Écart au-delà des seuils : validé (stock ajusté) ou refusé (à recompter) par le titulaire seulement.</summary>
-public sealed class DeciderEcartInventaire(IInventaires inventaires, IPermissionService droits, IJournal journal, Surveillance.Surveiller? surveillance = null)
+public sealed class DeciderEcartInventaire(IInventaires inventaires, IPermissionService droits, IJournal journal, Surveillance.Surveiller? surveillance = null,
+    ICampagnesInventaire? campagnes = null)
 {
     public async Task ExecuterAsync(long ligneId, bool valider, long utilisateurId, CancellationToken ct = default)
     {
         await droits.ExigerTitulaireAsync(utilisateurId, "valider un écart d’inventaire", ct);
         var ecart = (await inventaires.EcartsAValiderAsync(ct)).FirstOrDefault(e => e.LigneId == ligneId)
                     ?? throw new RegleMetierException("Cet écart a déjà été traité.");
+        // Inventaire complet « pharmacie fermée » : les écarts de ses rayons se décident (c'est le comptage) ; un écart d'un inventaire
+        // antérieur ajusterait le stock hors du comptage
+        if (valider && await StockFige.FermeeAsync(campagnes, ct) is { } c && ecart.CampagneId != c.Id)
+            throw new RegleMetierException(StockFige.Message("les écarts des inventaires antérieurs se décident"));
         await inventaires.DeciderAsync(ligneId, valider, utilisateurId, ct);
         await journal.EcrireAsync(utilisateurId, valider ? "ecart_inventaire_valide" : "ecart_inventaire_refuse", "ligne_inventaire", ligneId,
             new Dictionary<string, object?>

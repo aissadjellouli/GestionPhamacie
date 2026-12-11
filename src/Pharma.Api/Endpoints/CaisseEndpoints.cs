@@ -305,7 +305,8 @@ internal static class CaisseEndpoints
                     VersDto(v),
                     r.Lignes.Select(l => new LigneRetournableDto(l.LigneVenteId, l.Produit, l.NumeroLot, l.QuantiteVendue, l.DejaRendue, l.MontantPatient,
                         l.Boites.Select(b => new BoiteVendueDto(b.Id, b.NumeroSerie)).ToList(), l.MontantOrganisme)).ToList(),
-                    r.Organisme is { } o ? new OrganismeRetourDto(o.PartRetenue, o.DejaRetiree, o.Canal, o.FactureOrganisme, o.FactureChifa) : null));
+                    r.Organisme is { } o ? new OrganismeRetourDto(o.PartRetenue, o.DejaRetiree, o.Canal, o.FactureOrganisme, o.FactureChifa) : null,
+                    (r.Restes ?? []).Select(x => new ResteLieRetourDto(x.ResteId, x.Produit, x.Statut, x.Prescrit - x.Delivre)).ToList()));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
@@ -315,10 +316,10 @@ internal static class CaisseEndpoints
                 var r = await enregistrer.ExecuterAsync(id, req.Motif,
                     req.Lignes.Requise().Select(l => new LigneRetourDemandee(l.LigneVenteId, l.Quantite, l.Destination, l.Boites)).ToList(),
                     user.UtilisateurId(), requete.Poste(), req.ValidateurIdentifiant, req.ValidateurCode, req.SolderDette, req.PatientDetteId, ct,
-                    req.AccordClient, req.MotifCode, req.Dettes, req.DetteRetenue);
+                    req.AccordClient, req.MotifCode, req.Dettes, req.DetteRetenue, req.RemettreReste);
                 return Results.Ok(new RetourClientDto(r.Numero, r.ARendre, r.Mode, r.RemisEnStock, r.ADetruire, r.ValidePar, r.DetteDiminuee, r.AvoirRecredite,
                     r.PartOrganismeRetiree, r.Canal, r.FactureOrganisme, r.FactureChifa, r.ImputeSurDettes, r.PartRegularisation, r.DetteRestante,
-                    r.AvoirRetenu, r.DetteAvoirRetenu));
+                    r.AvoirRetenu, r.DetteAvoirRetenu, r.MessagesRestes ?? []));
             })
            .ExigerPermission(Permissions.CaisseVendre);
 
@@ -418,7 +419,8 @@ internal static class CaisseEndpoints
         v.Mode == "credit" ? RegleAnnulation.RemboursementCredit(Math.Max(v.PartPatient - v.DejaRendu, 0), Math.Max(v.PartPatient - v.DejaRendu, 0), v.PayeSurVente, v.SoldeCreditPatient).ARendre : 0,
         v.PayeParAvoir, v.PatientId is null ? 0 : Math.Max(v.PayeParAvoir - v.AvoirRecrediteParRetours, 0), v.Deposee,
         // Régularisation « rendu au patient » : part pas encore retenue par des retours (script 159)
-        v.Regularisation is { Sort: RegularisationPartOrganisme.AvoirPatient } ga ? ga.Restante : 0);
+        v.Regularisation is { Sort: RegularisationPartOrganisme.AvoirPatient } ga ? ga.Restante : 0,
+        v.NonAnnulable);
 
     /// <summary>Un seul passage de rattrapage, borné à 5 secondes. Jamais d'erreur renvoyée au poste ; journal serveur sans identifiant ni code.</summary>
     private static async Task PrevenirCentralDuRetraitAsync(IServiceProvider services, CancellationToken ct)
@@ -439,7 +441,7 @@ internal static class CaisseEndpoints
         catch (ArgumentException) { throw new RegleMetierException($"Mode de paiement inconnu : {d.Mode}."); }
 
         var commande = new CommandeVente(
-            d.Lignes.Requise().Select(l => new LigneCommande(l.ProduitId, l.LotId, l.Quantite, l.Boites, l.RaisonLot, l.TypePrestationId)).ToList(),
+            d.Lignes.Requise().Select(l => new LigneCommande(l.ProduitId, l.LotId, l.Quantite, l.Boites, l.RaisonLot, l.TypePrestationId, l.InstanceLigneId, l.HorsTiersPayant, l.AutreProduitQuePrescrit)).ToList(),
             d.TiersPayant, d.OrganismeId, d.TauxTiersPayant, d.PatientId,
             d.Ordonnance is { } o ? new OrdonnanceSaisie(o.MedecinId, o.DatePrescription, o.Numero, o.JetonScan, o.TexteReconnu,
                 o.PorteurNom is null && o.PorteurAdresse is null && o.PorteurPiece is null ? null : new PorteurOrdonnance(o.PorteurNom, o.PorteurAdresse, o.PorteurPiece),
@@ -452,6 +454,8 @@ internal static class CaisseEndpoints
             d.MotifSansVoletCode, d.MotifSansVoletTexte, d.MontantAvoir, d.RepriseAttenteId, d.Majoration10, d.SaisieChifaParId, d.FinDroit);
         // Retrait d'une réservation Tracodex Qarib (lot E3) : droit et forme revérifiés par Encaisser ; aucun autre contrôle n'en dépend
         // Script 220 : heure du premier produit notée par le poste (durées de service), bornée à l'enregistrement de la vente
-        return commande with { ReservationQarib = d.ReservationQarib, DebutVente = d.DebutVente };
+        return commande with { ReservationQarib = d.ReservationQarib, DebutVente = d.DebutVente, RepriseInstanceId = d.RepriseInstanceId,
+            Prescrits = d.Prescrits?.Select(p => new PrescritSaisi(p.ProduitId, p.QuantitePrescrite)).ToList(), RestesDelivres = d.RestesDelivres,
+            AncienneOrdonnanceId = d.AncienneOrdonnanceId };
     }
 }

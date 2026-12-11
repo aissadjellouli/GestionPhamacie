@@ -679,6 +679,67 @@ clavier (F2 à F12, F5 médecin, F6 patient, F7 recherche, F8 tiroir, « 3 * »,
 - **À la clôture, l'état du stock est figé lot par lot (quantité × prix d'achat du lot)** avec le nombre de lots, de boîtes et la valeur totale. — `src/Pharma.Infrastructure/Lecture/CampagnesInventaireSql.cs`
 - **L'état d'inventaire (PDF) ne s'imprime qu'après la clôture**. — `src/Pharma.Application/Stock/InventaireComplet.cs`
 - **Annuler la campagne annule les rayons encore en cours ; les rayons terminés gardent leurs corrections**. — `src/Pharma.Infrastructure/Lecture/CampagnesInventaireSql.cs`
+- **Pharmacie fermée : aucun mouvement de stock hors du comptage** (décision du titulaire du 2026-12-11). Pharmacie ouverte : tout reste
+  permis. Fermée : chaque opération qui fait entrer ou sortir des boîtes est refusée **par le serveur** avec « Inventaire complet en
+  cours, pharmacie fermée : … reprend (reprennent) à la clôture de l'inventaire. » — `src/Pharma.Application/Stock/InventaireComplet.cs`
+  (`StockFige`), test de recensement `tests/Pharma.Application.Tests/InventaireCompletFermeTests.cs`.
+  - **Bloqué** : toute vente et tout encaissement (vente, reprise d'une instance, reste d'ordonnance délivré, ancienne ordonnance,
+    retrait Qarib) ; prise en instance ; remise en stock des boîtes intactes au rendu d'une instance ; annulation d'une instance ;
+    annulation d'une vente ; retour client ; échanges entre officines (donné ou reçu, y compris la remise d'une demande reçue et la
+    réception d'un produit demandé à un confrère) ; sorties de stock (périmé, cassé, don) ; correction de la **quantité** d'une entrée ;
+    réceptions (bon de livraison, facture de comptage, achat à un confrère) ; préparation d'un retour fournisseur ; refus ou annulation
+    d'un retour fournisseur (boîtes remises en stock) ; chargement de la reprise de données ; inventaires hors de la campagne (produits
+    sensibles, inventaire d'un produit) ; **validation** d'un écart d'un inventaire antérieur à la campagne.
+  - **Pas bloqué** (raison) : comptage, scan, « Terminer » et écarts des rayons de la campagne (c'est le comptage) ; refuser un écart
+    (le stock ne bouge pas) ; prolonger une instance, la classer en perte, rendu sans boîte remise en stock (aucune boîte ne revient en
+    rayon) ; ventes en attente (panier sans sortie de stock) ; tiroir, dettes et paiements ; acceptation ou refus d'une demande de
+    confrère sans remise de boîtes ; réservations Qarib (aucun mouvement de stock) ; corrections du PPA, du SHP, du n° de lot ou de la
+    date d'une entrée (aucune quantité) ; annulation d'une reprise au panier.
+- **Mouvements de stock pendant le comptage : chaque vente est prise en compte** (décision du titulaire du 2026-12-11, script 234 ;
+  inventaire tournant, d'un produit, des produits sensibles ou rayon d'un inventaire complet « pharmacie ouverte »). — déclencheur
+  `trg_mouvement_pendant_comptage`, `src/Pharma.Domain/Stock/RegleMouvementsComptage.cs`, `src/Pharma.Application/Stock/MouvementsComptage.cs`,
+  `src/Pharma.Infrastructure/Lecture/MouvementsComptageSql.cs`
+  - **Noté** : dès que la ligne du lot a un compte (premier compte saisi ou première boîte scannée) et tant que l'inventaire est en
+    cours, tout mouvement de stock du lot (vente, prise ou reprise d'instance, retour client, échange, réception, sortie, retour
+    fournisseur…) sauf l'ajustement d'inventaire est noté sur la ligne (table `ligne_inventaire_mouvement`) : quantité nette de la
+    transaction, heure, types, boîtes identifiées touchées. Une transaction dont le net est nul (reprise d'une instance : boîtes remises
+    puis vendues) n'est pas notée.
+  - **Pris en compte** : les mouvements d'**avant le dernier enregistrement du compte** de la ligne (le stock du logiciel est relu à
+    chaque enregistrement et ne contient déjà plus ces boîtes ; un mouvement d'après n'est pas dans le stock relu, ni dans la question :
+    l'ajustement s'applique au stock du moment). **Jamais compté deux fois** (relecture du 2026-12-11) : le comptage verrouille le lot
+    avant de relire le stock et de dater le compte, et le mouvement est daté sous le même verrou ; une vente en cours de validation est
+    attendue (elle est alors dans le stock relu et datée avant le compte), une vente qui arrive pendant l'enregistrement attend sa fin
+    (datée après le compte). Heures réelles (`clock_timestamp`), pas l'heure du début de la transaction.
+  - **Question** (poste et téléphone, dans une fenêtre, une question à la fois, le stock du logiciel n'est jamais montré) : « N boîte(s)
+    de ce lot vendue(s) pendant votre comptage (à HH:MM) : les aviez-vous comptées ? » (« sortie(s) du stock » pour une autre sortie ;
+    entrée : « N boîte(s) de ce lot entrée(s) en stock pendant votre comptage (à HH:MM) : les avez-vous comptées ? »). Réponses : Oui,
+    Non, En partie (nombre de 1 à N − 1).
+  - **Correction** : sortie de N boîtes dont C comptées : le compte perd C ; entrée de N boîtes dont C comptées : le compte gagne N − C.
+    **Écart = compte + corrections − stock relu au dernier compte.**
+  - **Boîtes toutes identifiées : réponse automatique**, aucune question. Sortie : comptées = celles scannées dans cet inventaire avant
+    le mouvement (boîte scannée puis vendue : comptée ; vendue jamais scannée : non comptée). Entrée : comptées = celles scannées après.
+    Figée à la clôture. Boîtes identifiées en partie seulement : la question est posée pour tout le mouvement.
+  - « Terminer » est refusé tant qu'une question attend sa réponse (la fenêtre s'ouvre) ; revérifié à la clôture sous les verrous de
+    l'inventaire et de ses lots, avec les corrections : un mouvement arrivé entre-temps fait refuser la clôture (« Un mouvement de stock
+    est arrivé pendant la clôture : rouvrez l'inventaire et terminez-le à nouveau. »). Réponse journalisée
+    `inventaire_mouvement_pendant_comptage` (inventaire, produit, lot, mouvement, quantité, heure, réponse, nombre, correction) ; le
+    journal `inventaire_termine` liste les mouvements pris en compte. « Repartir de zéro » supprime les questions sans boîtes
+    identifiées (le recomptage part de l'étagère).
+  - **À confirmer** : (1) saisie à la main sans scan : la ligne n'est « en comptage » qu'au premier compte enregistré ; une vente faite
+    pendant que l'employé compte, avant sa première saisie, n'est pas vue (option plus large : dès l'ouverture du produit) ; (2) la
+    question s'affiche à tout employé qui a l'inventaire ouvert, pas seulement à celui qui a compté la ligne.
+
+### Inventaire à plusieurs employés (script 230, décisions du titulaire du 2026-12-11)
+- **Deux réglages du titulaire seul, au journal (`reglages_inventaire_equipe`, avant et après)** : « Plusieurs employés peuvent compter le même produit » (par défaut) ou « Un seul employé par produit » ; « Rayons conseillés » (par défaut) ou « Rayons imposés ». Table locale `parametre_inventaire_equipe`, jamais envoyée ni imposée par le serveur central (réglages non mutualisés : validé par le titulaire le 2026-12-11). — `src/Pharma.Domain/Stock/RegleInventaireEquipe.cs`, `src/Pharma.Application/Stock/InventaireEquipe.cs` (`ModifierParametresEquipeInventaire`), `src/Pharma.Desktop/Composants/Pages/Inventaire.razor` (Seuils de correction, fenêtre « Modifier »)
+- **Chacun compte pour lui-même : le compte d'une ligne est la somme des comptes des employés** (table `ligne_inventaire_compte`). Une saisie à la main remplace seulement le compte de celui qui saisit ; un scan ajoute une boîte à son compte ; une boîte identifiée n'est comptée qu'une fois, quel que soit l'employé ; le total reste borné à 100 000 boîtes. La clôture et les écarts lisent le total (`ligne_inventaire.compte`), comme avant. Une ligne comptée avant le script 230 est reprise au nom de celui qui l'a comptée. — `src/Pharma.Infrastructure/Lecture/InventairesSql.cs`, `src/Pharma.Domain/Stock/RegleInventaireEquipe.cs` (`Total`)
+- **Le détail par employé (nom et compte) s'affiche sous la ligne dès qu'un collègue a compté** (poste et téléphone) ; la case montre le compte de l'employé connecté. Comptage toujours à l'aveugle : ni stock théorique ni écart. — `src/Pharma.Api/Endpoints/InventaireEndpoints.cs`, `Inventaire.razor`, `src/Pharma.Api/wwwroot/mobile/mobile.js`
+- **« Un seul employé par produit » : le premier qui ouvre un produit le garde jusqu'à la fin de l'inventaire** (tous ses lots dans cet inventaire, table `inventaire_reservation`) ; les collègues voient « En cours de comptage par <nom complet> » et le serveur refuse leurs saisies et leurs scans sur ce produit. Ouvrir = toucher la case, saisir ou scanner. **Le titulaire seul peut libérer un produit**, au journal (`inventaire_produit_libere`, avec l'employé qui le tenait) ; le compte déjà saisi reste. (validé par le titulaire le 2026-12-11 : réservation par produit plutôt que par lot ; nom complet ; libération réservée au titulaire ; le compte déjà saisi est gardé après la libération) — `src/Pharma.Application/Stock/InventaireEquipe.cs` (`ControleEquipe`, `OuvrirProduitInventaire`, `LibererProduitInventaire`)
+- **Produit libéré : « Déjà compté : N, par <nom> » et « Repartir de zéro »** (validé par le titulaire le 2026-12-11, « go recommandations ») : en « Un seul employé par produit », l'employé suivant voit sur le poste et le téléphone les comptes déjà saisis par ses collègues (noms cliquables sur le poste) et peut **repartir de zéro** (confirmation) : les comptes de **tous les employés sur tous les lots de ce produit** dans cet inventaire sont retirés, le produit lui est réservé et il recompte tout. **Boîtes identifiées** : une boîte déjà scannée dans cet inventaire ne peut jamais l'être une deuxième fois (événement unique) ; elle reste donc comptée, au nom de celui qui repart de zéro, qui ne recompte que le reste (une saisie à la main remplace son compte : il saisit le total qu'il voit). Aucune boîte perdue, aucune comptée deux fois. Ligne sans boîte gardée : « à compter ». Refusé hors de ce mode, sans compte d'un collègue, ou sur un produit tenu par un autre. Journal `inventaire_compte_remis_a_zero` (comptes avant par employé, boîtes gardées). Route du pack « Inventaire ». — `src/Pharma.Domain/Stock/RegleInventaireEquipe.cs` (`VerifierRepartirDeZero`, `DejaCompte`), `src/Pharma.Application/Stock/InventaireEquipe.cs` (`RepartirDeZeroInventaire`), `src/Pharma.Infrastructure/Lecture/InventairesEquipeSql.cs` (`RepartirDeZeroAsync`)
+- **« Terminer » un rayon** (validé par le titulaire le 2026-12-11) : toujours permis avec `stock.ajuster` ; si **un autre employé** a compté dans ce rayon il y a moins de 10 minutes, le serveur refuse sans confirmation explicite avec « <nom> a compté il y a N min : terminer quand même ? » (le collègue le plus récent ; N arrondi à la minute inférieure, au moins 1) ; poste et téléphone posent la question et renvoient la confirmation (`?confirme=true`), notée dans le journal `inventaire_termine` (`termine_malgre_comptage_recent`). Son propre comptage ne déclenche jamais la question. — `RegleInventaireEquipe.ConfirmationTerminer`, `src/Pharma.Application/Stock/Inventaire.cs` (`TerminerInventaire`)
+- **Répartition des rayons pendant un inventaire complet en cours seulement** : le titulaire attribue chaque rayon à un ou plusieurs employés actifs qui ont `stock.ajuster`, et peut retirer une attribution ; chaque attribution et chaque retrait au journal (`inventaire_rayon_attribue`, `inventaire_rayon_retire`). Table `campagne_rayon_employe`. (validé par le titulaire le 2026-12-11 : attribution réservée au titulaire) — `src/Pharma.Application/Stock/InventaireEquipe.cs` (`RepartirRayonsInventaire`), `src/Pharma.Desktop/Composants/Achats/PanneauInventaireComplet.razor`
+- **« Rayons conseillés » : un employé compte ses rayons ; sur un autre rayon, il aide après un avertissement** (« Aider sur ce rayon ») ; l'aide est notée au journal une fois par employé et par rayon (`inventaire_aide_rayon`) ; sans confirmation, le serveur refuse le comptage. **Seul un rayon attribué à un autre employé demande l'avertissement** (« Ce rayon est attribué à <nom> »), et le journal note de qui est le rayon (`rayon_de`) ; un rayon attribué à personne se compte librement, sans avertissement ni journal, y compris quand la campagne n'a aucune attribution (validé par le titulaire le 2026-12-11). Sur le téléphone : « Mes rayons », « Rayons libres », « Rayons des collègues » (« Aider »). — `src/Pharma.Domain/Stock/RegleInventaireEquipe.cs` (`Acces`), `src/Pharma.Application/Stock/InventaireEquipe.cs` (`ControleEquipe.EntrerRayonAsync`)
+- **« Rayons imposés » : le serveur refuse tout comptage (saisie, scan, commencer) sur un rayon qui n'est pas attribué à l'employé**, titulaire compris (il peut s'attribuer le rayon) ; une aide notée auparavant ne suffit plus. (validé par le titulaire le 2026-12-11 : titulaire soumis à la même règle ; un rayon attribué à personne n'est comptable par personne) — `src/Pharma.Domain/Stock/RegleInventaireEquipe.cs`
+- **Hors inventaire complet (inventaire tournant, produit, produits sensibles), la répartition ne joue pas** ; le réglage « un seul employé par produit » s'applique à tous les inventaires. Lancer l'inventaire complet et répartir les rayons se font sur le poste seulement (le téléphone n'y a pas accès). (validé par le titulaire le 2026-12-11) — `src/Pharma.Application/Stock/InventaireEquipe.cs`
 
 ### Produits sensibles
 - **Seul le titulaire choisit les produits sensibles et consulte leur liste** ; chaque changement est inscrit au journal. — `src/Pharma.Application/Surveillance/Surveillance.cs`
@@ -3798,6 +3859,7 @@ central**, même sans partage de stock, sans pack (Q14). Aucune donnée de patie
 - **Jetons** : jeton sans poste (page mobile) limité à `/api/pilotage` exactement en lecture (jamais ses sous-routes financières) et aux seules routes d'authentification de la page mobile ; jeton « Administration seulement » : déconnexion permise ; jeton du super admin révoqué refusé (base illisible : jamais bloquant). — `JetonsSansPoste.cs`, `AccesAdministrationSeule.cs`, `ValidationJeton.cs`
 - **Commandes saisonnières** : réglages réservés au pack C (lectures ouvertes) ; alerte « avant saison » (pack C) et alerte « départ d'un réseau » (toujours) relayées par le décorateur des alertes selon l'offre. — `SaisonsEndpoints.cs`, `AlertesSelonOffre.cs`
 - **Second serveur** : droit de promouvoir vérifié avant toute mise hors jeu du serveur 1 ; un 409 « déjà écarté » est lu avec son LSN ; un écart « retrait » en cours n'est jamais écrit par le gardien ; un écart gardé en base est restauré avant d'annoncer un LSN ; alertes « écarté » et « isolé » envoyées avant le verrou de lecture seule ; sauvegardes automatiques maintenues sur un serveur écarté ; empreintes des référentiels, gardes et rappels de saison suspendus sur un serveur écarté ; une tâche de fond en échec n'arrête plus l'API. — `PromotionAutomatique.cs`, `ClientsPromotion.cs`, `LectureSeule.cs`, `RetraitServeur.cs`, `ServeurEcarte.cs`, `PresencePostes.cs`, `Infrastructure/DependencyInjection.cs`, `Program.cs`
+- **(2026-12-11) Preuve « LSN final rejoué » : seulement sur une copie encore en recovery** : hors recovery, `pg_last_wal_replay_lsn()` garde le LSN d'une reprise après arrêt brutal ; la preuve exige désormais `pg_is_in_recovery()`, sinon elle est refusée (constaté : le test `RetraitPromotionSqlTests` échouait sur le PostgreSQL du poste de développement). — `src/Pharma.Infrastructure/SecondServeur/PromotionSql.cs` (`LsnRejoueAtteintAsync`)
 - **Sauvegardes** : le fichier qui vient d'être écrit n'est jamais supprimé par la rotation (tri par date d'écriture) ; « Sauvegarder maintenant » refusé tant que le dossier tapé n'est pas enregistré, saisie gardée après un échec ; sauvegarde de dépannage nommée `pharmacie_AAAA-MM-JJ_HHMM.dump`, purge limitée à ces fichiers. — `Sauvegardes.cs`, `SauvegardesSql.cs`, `AdminSauvegardes.razor`, `CommandesSauvegarde.cs`
 - **Livraison** : les droits des dossiers livrés ne sont posés que par le service (jamais par une commande console d'administrateur) ; le passage au compte de service donne la lecture des scripts livrés à ce compte. — `ControleLivraisonDemarrage.cs`, `PasserApiCompteService.cs`
 - **Constats restants de la revue (2026-11-30, « go constats restants », décisions du titulaire sur les 13 questions)** :
@@ -4705,3 +4767,162 @@ Décision du titulaire du 2026-12-11 (« ok recommandations pack G ») : **une o
 ## Poste sous Windows 10 (2026-12-10, « go avertissement windows 10 »)
 
 - Windows 10 (version 10.0, build 19041 à 21999) reste accepté ; un bandeau non bloquant le signale en haut du poste (plus de mises à jour de sécurité depuis octobre 2025, passage à Windows 11 conseillé en commençant par le PC serveur), dès la page de connexion, une fois par lancement jusqu'à « J'ai compris ». Windows 11 (build 22000 et plus) : aucun bandeau. Rien n'est bloqué, ni au poste ni au PC serveur.
+
+## Vente en instance d'ordonnance (2026-12-11, script 229 ; décisions du titulaire du 2026-12-09, « go lot 3 »)
+
+- **Prise** (Caisse, bouton « ⧗ Instance ») : le patient prend des médicaments de **liste I ou II** sans ordonnance et **ne paie rien**
+  (V1) ; jamais un psychotrope ou un stupéfiant (V3), ni un produit libre, inactif, à vérifier, sans prix ou bloqué (Q6). **Fiche
+  patient obligatoire** (Q1, création rapide F6). Droit `caisse.vente_instance` (titulaire et assistant), sinon code d'un ayant droit (V4).
+  Les boîtes sortent du stock à la prise (mouvement `instance_sortie`, lot tracé) ; l'instance est rattachée au patient choisi.
+- **Ajout** : une nouvelle prise s'ajoute à l'instance ouverte du patient (s'il en a plusieurs, le choix est obligatoire) et **ne
+  repousse pas** sa date limite. **Instance échue** (date limite passée, décision du 2026-12-11) : elle n'accepte plus de boîtes (refus
+  du serveur ; à la Caisse, elle n'est plus proposée dans « Ajouter à » et une note la signale) ; sans choix, la prise va à l'instance
+  en cours du patient, sinon une **nouvelle instance** est créée, dans la limite du nombre d'instances ouvertes (l'échue y compte) ;
+  limite atteinte : refus qui renvoie vers l'instance échue (la régulariser, la faire prolonger ou la clôturer). Le jour même de la date
+  limite, l'instance accepte encore des boîtes. L'instance choisie et l'instance échue du patient sont **relues sous verrou** à
+  l'écriture (date du jour de l'application) : une instance devenue échue entre-temps est refusée de la même façon. Limites du titulaire contrôlées à chaque prise : nombre d'instances ouvertes par patient (1 par défaut,
+  1 à 10) et montant en instance par patient (5 000 DA par défaut, valeur des boîtes à la prise).
+- **Délai** : choisi à la prise, de 1 jour à la durée maximale réglée (30 jours par défaut, 90 au plus) ; date limite = jour de prise +
+  délai. Délai dépassé le lendemain de la date limite : pastille orange « N instances d'ordonnance échues » au **titulaire seul**,
+  chaque jour tant qu'il n'a pas choisi (V2).
+- **Prolonger** (décision du 2026-12-11) : droit `caisse.vente_instance`, sinon code d'un ayant droit (« Faire autoriser ») ; 1 jour à
+  la durée maximale, nouvelle date au plus la durée maximale après aujourd'hui ; journal `instance_prolongee` (n°, ancienne et nouvelle
+  date, jours, qui a donné son code). Avant : titulaire seul.
+- **Suites** (titulaire seul) : **médicament rendu** : chaque boîte déclarée intacte revient en stock si son lot n'est pas périmé (mouvement `instance_retour`), les
+  autres sont perdues avec un motif obligatoire ; **perte** (patient hospitalisé, décédé, boîtes jamais rendues) : motif obligatoire,
+  aucun mouvement de stock de plus.
+- **Annulation** (saisie par erreur) : droit d'instance ou code d'un ayant droit, motif obligatoire, toutes les boîtes reviennent en stock.
+- **Boîtes identifiées** (« garder les boîtes », décision du 2026-12-11, script 234) : les boîtes scannées à la prise (Data Matrix ou
+  étiquette de la pharmacie) sont enregistrées avec la ligne d'instance (`vente_instance_boite`), statut « en instance d'ordonnance »,
+  événement « instance » ; au plus le nombre de boîtes prises, du lot de la ligne, encore en stock (relues sous verrou). **Scan
+  obligatoire** (réglage du titulaire) : une boîte scannée par boîte prise, sinon refus « chaque boîte prise en instance doit être
+  scannée ». **Reprise** : les boîtes sont remises en stock puis rattachées à la ligne de vente de leur lot (vendues), le contrôle
+  « boîte obligatoire » est satisfait. **Rendu** : boîte d'une ligne intacte de nouveau en stock, autre : « perdue » ; **perte** :
+  « perdue » ; **annulation** : de nouveau en stock. Une boîte en instance ou perdue n'est jamais remboursée par un retour client.
+  Boîtes non scannées (scan non obligatoire) : seule la quantité sort, comme avant. **Base sans le script 234** : boîtes scannées
+  ignorées (seule la quantité sort) ; scan obligatoire : refus « la base de la pharmacie n'est pas à jour (script 234) ».
+  — `src/Pharma.Infrastructure/Caisse/VentesEnInstanceSql.cs`,
+  `src/Pharma.Infrastructure/Caisse/VentesEcritureSql.cs`
+- Rien ne se supprime : une instance close reste visible (Patients › Instances d'ordonnance, état « Closes » ou « Toutes ») avec son
+  motif. Encours = valeur à la prise des instances ouvertes, **distinct du crédit** des patients. Bon d'instance PDF remis au patient.
+- **Réglage Q2** « Tiers payant des boîtes prises avant la date de l'ordonnance » : désactivé par défaut (voir `chifa.md`).
+- **Reprise à la Caisse (lot 3b, fait le 2026-12-11 ; choix prudents validés par le titulaire le 2026-12-11)** :
+  - Patient choisi à la Caisse : rappel « ⧗ N instance(s) en attente » (orange si l'une est échue, détail en info-bulle ; texte raccourci le 2026-12-11 pour tenir sur la ligne du patient) ; « Reprendre » met au
+    panier les boîtes restantes de l'instance, **lot et quantité de la prise figés** (ni + ni −, ni fusion avec un autre ajout) ;
+    « annuler la reprise » les retire (l'instance reste ouverte). Une reprise ne se met pas en attente et n'ouvre pas de nouvelle prise.
+  - Serveur : instance ouverte, du patient de la vente, panier identique aux boîtes restantes (sinon refus) ; dans la transaction de la
+    vente, instance relue sous verrou, boîtes remises en stock (`instance_retour`) puis sorties par la vente : **une seule sortie nette**.
+    Instance close (`regularisee` ou `vendue_sans_ordonnance`, n° de vente), journal `instance_regularisee` /
+    `instance_vendue_sans_ordonnance`. Aucune raison de « lot plus ancien » demandée pour ces boîtes.
+  - Prix encaissé = **prix du jour** de la reprise (Q3) ; valeur et limites restent au prix de la prise.
+  - **Avec l'ordonnance** (médecin, ordonnance scannée ou volet Chifa) : tiers payant ou libre. En tiers payant, **Q2 imposé par le
+    serveur** : boîte prise avant la date de prescription payée par le patient (sauf réglage contraire ; ordonnance sans date : réglage
+    seul). Par boîte : « comme prescrit », « autre marque, couverte » (**droit `caisse.vente_instance` ou code d'un ayant droit**) ou
+    « autre marque, payée par le patient » ; décision journalisée `instance_decision_couverture` (Q4). Les boîtes payées par le patient
+    restent dans la même vente Chifa, sans part de l'organisme : **exclues du bordereau** et jamais reprises du volet.
+  - **Sans ordonnance** : refusé avant la date limite ; après, **titulaire seul**, vente libre au prix plein, le reste en dette par le
+    mode « Crédit » (V2).
+  - **Reste de l'ordonnance** : les autres produits se vendent dans la même vente ; un produit délivré en partie garde son reste à
+    délivrer (voir « Reste d'ordonnance à délivrer » ci-dessous, script 231). Délivrance partielle de l'instance elle-même : non
+    (toutes ses boîtes restantes sont reprises ensemble).
+  - **Vente de reprise jamais annulée** : refus serveur (« corrigez-la par un retour (avoir) ») ; l'instance close ne se rouvre pas.
+- **Réglages des instances** (2026-12-11) : Administration › Caisse › Instances d'ordonnance, droit des réglages `admin.parametres`,
+  mêmes bornes, journal `instance_reglages` (avant → après) ; le bouton « Réglages » de l'écran des instances y mène.
+- **Annuler toute la vente** (2026-12-11) : pour une vente qui a repris une instance ou gardé / délivré un reste d'ordonnance, le bouton
+  est désactivé, la raison en info-bulle et sous les boutons ; le refus du serveur reste (`AnnulationsVenteSql`).
+
+### Reste d'ordonnance à délivrer (script 231, décision Q5 du 2026-12-09, fait le 2026-12-11)
+
+- **Existant regardé** : `demande_patient` (script 116, « Prévenir quand disponible ») sert un produit en rupture attendu ; les produits
+  dus (script 094) suivent une vente en attente ; aucune posologie ni durée de traitement hors psychotropes (script 118, qui a sa propre
+  ordonnance). Sens différent : une table dédiée `reste_ordonnance` rattachée au patient, à l'**ordonnance de la vente** et au produit.
+- **Délivrance partielle** : à la Caisse, ordonnance saisie (médecin ou ordonnance scannée), lien « délivrance partielle » sur la ligne
+  du produit, saisie des **boîtes prescrites** ; les boîtes du panier sont celles délivrées maintenant ; prescrit > délivré, 1 à 1 000.
+  À l'encaissement, le reste (prescrit − délivré) est gardé, journal `reste_ordonnance_cree`. Jamais pour un psychotrope ou un
+  stupéfiant (chaque délivrance a sa propre ordonnance au registre). Un seul reste ouvert par ordonnance et par produit.
+- **Rappel** : au choix du patient à la Caisse, lien « ↻ N reste(s) d'ordonnance » (distinct du rappel des instances) ; fenêtre des
+  restes (produit, prescrit, délivré, reste, ordonnance) ; « Délivrer le reste » met au panier ce qui reste et reprend l'ordonnance
+  d'origine (médecin, date, n°) si aucune n'est saisie. Quantité modifiable à la baisse : nouvelle délivrance partielle, le reste reste
+  ouvert ; tout délivré : « délivré ». Journal `reste_ordonnance_delivre` (quantité, statut après, payé par le patient).
+- **Contrôles du serveur** : même patient, reste ouvert, au plus ce qui reste, relu **sous verrou** dans la transaction de la vente ;
+  un seul reste par produit dans une vente ; les contrôles habituels de la vente (ordonnance, lots, stock) s'appliquent.
+- **Chifa : réglage « Tiers payant sur un reste d'ordonnance »** (script 232, validé par le titulaire le 2026-12-11) : réglage du
+  titulaire, **désactivé par défaut**, dans Administration › Caisse › Instances d'ordonnance (même droit et même journal
+  `instance_reglages` que les autres réglages de l'onglet), avec la phrase « À activer seulement si votre caisse accepte une 2e
+  délivrance en tiers payant sur la même ordonnance. ». **Désactivé** : dans une vente en tiers payant, les boîtes d'un reste délivré
+  sont payées par le patient (ligne hors tiers payant, aucune part de l'organisme, hors bordereau), **avec ou sans volet** (option la
+  plus restrictive, à confirmer : avant le 232, seules les boîtes sans volet l'étaient). **Activé** : contrôles Chifa habituels, part
+  de l'organisme calculée normalement. Imposé par le serveur (réglage relu à l'encaissement), noté au journal
+  `reste_ordonnance_delivre` (`tiers_payant_reste`, `paye_par_le_patient`).
+- **Prescrit en boîtes** : la saisie se fait en boîtes prescrites, sans durée de traitement (validé par le titulaire le 2026-12-11 :
+  rien à coder).
+- **Écran** Patients › Restes d'ordonnance (droit de vendre) : filtres serveur (état, patient, produit), pagination ; « Clore » un reste
+  ouvert avec motif (3 à 300 caractères), journal `reste_ordonnance_clos`. Jamais de suppression (`proteger_reste_ordonnance`).
+- **Vente liée à un reste** (création ou délivrance) : jamais annulée, correction par un retour (avoir).
+- **Retour d'une vente liée à un reste** (script 232, validé par le titulaire le 2026-12-11) : case « Remettre ces boîtes dans le reste
+  à délivrer », **cochée par défaut**, dans le cadre du retour (liste des restes concernés). Cochée : la quantité rendue du produit est
+  remise dans le reste (table `reste_ordonnance_remise`), au plus ce que cette vente a délivré sur ce reste moins ce qui en a déjà été
+  remis, jamais sous 0 délivré (donc jamais au-delà du prescrit) ; un reste « délivré » est rouvert. Décochée : rien ne change. Le
+  choix est noté au journal (`retour_client` : `remettre_reste` ; une entrée par reste concerné : `reste_ordonnance_remis` ou
+  `reste_ordonnance_non_remis`, rendu, remis, statut avant / après). **Reste clos avec motif : rien n'est remis**, et le message du
+  retour le dit. Imposé par le serveur dans la transaction du retour, reste relu sous verrou (refus « le reste d'ordonnance vient de
+  changer » si un autre poste l'a modifié entre-temps) ; trigger : la quantité délivrée ne baisse que de ce qui est justifié par les
+  remises.
+
+### Corrections du 2026-12-11 après la relecture des lots 3 et 5 (go du titulaire)
+
+- **Prise en instance d'une vente reprise de l'attente** : le poste transmet la vente en attente reprise ; le serveur la supprime dans
+  la transaction de la prise (même contrôle que l'encaissement : tenue par ce poste, sinon refus « reprise par un autre poste » et rien
+  n'est pris). Avant : elle restait dans la liste et ses boîtes pouvaient être encaissées une 2e fois. Journal `instance_prise` /
+  `instance_ajout` : `vente_attente_reprise`.
+- **Mise en attente (manuelle ou automatique au changement d'employé)** : les restes d'ordonnance délivrés, les boîtes prescrites d'une
+  délivrance partielle et l'ancienne ordonnance rattachée (script 233) sont gardés avec la vente et rendus à la reprise ; le serveur
+  revérifie tout à l'encaissement. L'ordonnance part avec les boîtes prescrites dès le premier aperçu d'une vente reprise. Avant : perdus
+  (reste délivré une 2e fois, part de l'organisme calculée malgré le réglage, délivrance partielle oubliée). Aucun script : le contenu
+  de la vente en attente est un JSON.
+- **Prise en instance : verrous** dans le même ordre que l'encaissement (produits par id croissant, lots par id croissant, instance,
+  fiche du patient) : `qarib_stock_libre` est lu sous verrou du produit, plus d'interblocage avec une vente des mêmes produits.
+- **Annulation d'une vente sur une base sans les scripts 229 ou 231** (2026-12-11) : le contrôle « vente non annulable » (instance
+  reprise, reste d'ordonnance) ne lit les tables `vente_instance`, `reste_ordonnance` et `reste_ordonnance_delivrance` que si elles
+  existent (`to_regclass`) ; avant, la liste des ventes et l'annulation échouaient. — `src/Pharma.Infrastructure/Caisse/AnnulationsVenteSql.cs`
+- **Reprise d'une instance** : les boîtes reprises (déjà sorties du stock à la prise) ne comptent plus avec une boîte neuve du même lot
+  dans le contrôle du stock disponible (indicateur dédié `DejaSortie` de la ligne de vente). Avant : refus à tort.
+
+### Délivrance sur une ancienne ordonnance du patient (script 233, décisions du titulaire du 2026-12-09, A1 à A4, lot 4)
+
+- **Quoi** : un produit de **liste I ou II** (jamais un psychotrope ni un stupéfiant) est délivré de nouveau sur une ordonnance déjà
+  enregistrée avec une vente passée du patient. La nouvelle vente ne crée pas d'ordonnance : elle est rattachée à l'ancienne (table
+  `delivrance_ancienne_ordonnance`, une ligne par vente, produits et boîtes dans `delivrance_ancienne_ordonnance_ligne`).
+- **A1 âge maximal** : réglé par le titulaire, **12 mois par défaut** (1 à 24). Au-delà, l'ordonnance n'est pas proposée et le serveur
+  refuse. **A2 compteur** : nombre de délivrances déjà faites sur l'ordonnance, **ventes annulées non comptées** (correction du
+  2026-12-11), affiché ; maximum réglable (vide = sans maximum, 1 à
+  50) ; au-delà, refus du serveur (compté sous verrou de l'ordonnance dans la transaction de la vente).
+- **A3 droit** `caisse.ancienne_ordonnance` (« Délivrer sur une ancienne ordonnance »), donné au départ au titulaire et au pharmacien
+  assistant ; un autre employé fait valider par le code d'un ayant droit (« Faire autoriser »). Exigé à l'encaissement seulement.
+  Journal `delivrance_ancienne_ordonnance` (ticket, patient, ordonnance, date, médecin, vente d'origine, produits, n° de la délivrance,
+  maximum, âge maximal, vente libre, qui a autorisé). Les produits couverts n'exigent pas le droit « vendre sans ordonnance ».
+- **A4 toujours une vente libre** : jamais en tiers payant, aucune part de l'organisme ; imposé par le serveur (aperçu et
+  encaissement), et à la Caisse : rattacher l'ancienne ordonnance passe la vente en vente libre, le tiers payant et le volet Chifa sont
+  refusés avec un message tant qu'elle est rattachée.
+- **Réglages** : Administration › Caisse › Anciennes ordonnances, droit `admin.parametres`, journal `ancienne_ordonnance_reglages`
+  (avant → après) ; saisie gardée après un refus.
+- **Caisse** : au choix du patient, lien « ↺ N ancienne(s) ordonnance(s) » ; fenêtre : date, n°, médecin (texte : il n'existe pas de
+  fiche contact « médecin »), vente d'origine, produits délivrables et raisons des autres, compteur « N / max », « maximum atteint ».
+  « Choisir », produits cochés et boîtes modifiables (au plus celles de la vente d'origine), « Délivrer sur cette ordonnance » : mis au
+  panier (lots FEFO) en vente libre ; bandeau « Ordonnance du … · vente libre · retirer ». Le rattachement est gardé avec la vente mise
+  en attente (y compris la mise en attente automatique au changement d'employé) et repris avec elle ; le serveur revérifie tout.
+- **Dans un même panier** : avec un **reste d'ordonnance** d'un **autre** produit et des produits libres : accepté (chacun ses
+  contrôles). Refusé : nouvelle ordonnance (médecin ou image), **reprise d'une vente en instance**, création d'un reste, tiers payant,
+  volet, vente « facturée par Chifa », une 2e ancienne ordonnance, un produit dont un reste est ouvert sur cette ordonnance.
+- **Base** : rien ne se modifie ni ne se supprime (`proteger_delivrance_ancienne_ordonnance`) ; écriture dans la transaction de
+  l'encaissement, après les verrous des produits et des lots (aucun autre chemin d'écriture du stock).
+  **Validé le 2026-12-11** : (1) seule une ordonnance enregistrée (médecin ou image) liée à une vente validée du **même patient** est
+  proposée (pas celle d'un ayant droit, ni une vente Chifa avec volet seul, sans ordonnance enregistrée) ; (2) âge compté depuis la
+  date de prescription, borné de 1 à 24 mois ; maximum de 1 à 50 ; (4) seuls les produits de la vente d'origine, au plus sa quantité
+  (retours non déduits) ; (5) une seule ancienne ordonnance par vente ; refusée avec une nouvelle ordonnance, une reprise d'instance,
+  un reste créé, le tiers payant, un volet ou une vente « facturée par Chifa » ; (6) un produit dont un reste est ouvert sur cette
+  ordonnance est refusé (« Délivrer le reste ») ; médecin en texte simple.
+  (3) **Compteur** (correction du 2026-12-11) : il ne compte pas la vente d'origine ; une délivrance dont la vente est **annulée** n'est
+  plus comptée (dans les deux requêtes de la liste et dans le contrôle du maximum, `AnciennesOrdonnancesSql.DelivrancesComptees`) ; le
+  compteur affiché suit. **À confirmer** : une vente **rendue par un avoir** (retour client) reste validée, sa délivrance **reste
+  comptée** (option la plus restrictive).

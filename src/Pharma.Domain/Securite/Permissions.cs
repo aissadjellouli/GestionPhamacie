@@ -16,6 +16,12 @@ public static class Permissions
     public const string CaisseCloturer = "caisse.cloturer";
     /// <summary>Vendre sans ordonnance un médicament de liste I ou II (jamais un psychotrope ni un stupéfiant).</summary>
     public const string CaisseVendreSansOrdonnance = "caisse.vendre_sans_ordonnance";
+    /// <summary>Vente en instance d'ordonnance (script 229, 2026-12-09, V4) : prendre un médicament de liste I ou II sans ordonnance, rien payé ;
+    /// annuler une instance saisie par erreur ; décider à la reprise si une boîte d'une autre marque est couverte (Q4).</summary>
+    public const string CaisseVenteInstance = "caisse.vente_instance";
+    /// <summary>Délivrance sur une ancienne ordonnance du patient (script 233, 2026-12-09, A3) : produit de liste I ou II d'une ordonnance déjà
+    /// enregistrée avec une vente passée, jamais un psychotrope ni un stupéfiant, toujours en vente libre ; titulaire et pharmacien assistant au départ.</summary>
+    public const string CaisseAncienneOrdonnance = "caisse.ancienne_ordonnance";
     public const string CreditAccorder = "credit.accorder";
     public const string CreditDepasserPlafond = "credit.depasser_plafond";
     public const string PsychotropesDelivrer = "psychotropes.delivrer";

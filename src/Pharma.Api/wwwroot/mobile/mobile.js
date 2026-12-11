@@ -3,7 +3,7 @@
 // Les données reçues sont toujours affichées comme du texte (jamais comme du HTML).
 "use strict";
 
-const etat = { jeton: null, permissions: [], onglet: "controle", inventaire: null, emplacements: null };
+const etat = { jeton: null, permissions: [], onglet: "controle", inventaire: null, emplacements: null, comptage: "plusieurs" };
 const $ = id => document.getElementById(id);
 
 // ---- Outils ------------------------------------------------------------------------
@@ -89,7 +89,13 @@ async function api(methode, url, corps) {
   if (r.status === 401 && etat.jeton) { deconnecter("Session expirée : reconnectez-vous."); throw new Error("Session expirée."); }
   if (r.status === 204) return null;
   const donnees = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(donnees?.message || donnees?.detail || `Erreur ${r.status}`);
+  if (!r.ok) {
+    // Champ en cause (ex. confirmer_terminer) et code (ex. option.B, pack non inclus) gardés pour l'appelant
+    const err = new Error(donnees?.message || donnees?.detail || `Erreur ${r.status}`);
+    err.champ = donnees?.champ || null;
+    err.code = donnees?.code || null;
+    throw err;
+  }
   return donnees;
 }
 
@@ -341,7 +347,11 @@ function blocRangement(p) {
 async function afficherInventaire() {
   const zone = $("inventaire");
   try {
+    // Réglages du comptage à plusieurs et rayons de l'inventaire complet de l'employé (script 230)
+    const eq = await api("GET", "/api/inventaires/equipe").catch(() => null);
+    etat.comptage = eq?.parametres?.comptage || "plusieurs";
     if (etat.inventaire) return afficherComptage(await api("GET", `/api/inventaires/${etat.inventaire}`));
+    if (eq?.campagneId) return afficherRayonsCampagne(eq);
     const t = await api("GET", "/api/inventaires");
     const choix = el("select", { id: "rayon", "aria-label": "Rayon à compter" },
       t.rayons.map(r => el("option", { value: r.rayon, selected: r.rayon === t.rayonPropose },
@@ -358,29 +368,149 @@ async function afficherInventaire() {
   } catch (err) { statut(err.message, "erreur"); }
 }
 
+/** Commence ou reprend le comptage d'un rayon ; aide : l'employé a confirmé qu'il vient aider sur un rayon qui n'est pas le sien. */
+async function commencerRayon(rayon, aide) {
+  try {
+    const r = await api("POST", "/api/inventaires", { rayon, aide: !!aide });
+    etat.inventaire = r.id; await afficherInventaire(); focaliserScan();
+  } catch (err) { signal(false); statut(err.message, "erreur"); }
+}
+
+/**
+ * Inventaire complet : « Mes rayons » d'abord ; en rayons conseillés, les rayons attribués à personne se comptent librement et
+ * l'aide sur le rayon d'un collègue passe par un avertissement noté au journal (décision du titulaire du 2026-12-11).
+ */
+function afficherRayonsCampagne(eq) {
+  const imposes = eq.parametres.repartition === "imposes";
+  const aCompter = eq.rayons.filter(r => r.nombreLots > 0 && r.statut !== "termine");
+  const miens = aCompter.filter(r => r.mien);
+  const libres = aCompter.filter(r => !r.mien && r.attribues.length === 0);
+  const autres = aCompter.filter(r => !r.mien && r.attribues.length > 0);
+  const ligne = (r, aide) => {
+    const li = el("li", {},
+      el("div", { class: "infos" },
+        el("div", { class: "nom" }, `Rayon ${r.rayon}`),
+        el("div", { class: "detail sans-marge" }, `${r.nombreLots} lot(s)${r.statut === "en_cours" ? " · en cours" : ""}`
+          + (r.attribues.length ? " · " + r.attribues.map(a => a.nom).join(", ") : ""))));
+    const bouton = el("button", { type: "button", class: "btn" + (aide ? "" : " btn-principal") }, aide ? "Aider" : r.statut === "en_cours" ? "Reprendre" : "Compter");
+    bouton.addEventListener("click", () => {
+      if (!aide) return commencerRayon(r.rayon, false);
+      // Avertissement avant l'aide sur le rayon d'un collègue (noté au journal)
+      li.replaceChildren(el("div", { class: "aide-rayon" },
+        el("div", { class: "nom" }, `Rayon ${r.rayon}`),
+        el("p", { class: "detail sans-marge", role: "alert" },
+          `Ce rayon est attribué à ${r.attribues.map(a => a.nom).join(", ")}. Vous pouvez l’aider : c’est noté au journal.`),
+        el("div", { class: "actions" },
+          el("button", { type: "button", class: "btn btn-principal", onclick: () => commencerRayon(r.rayon, true) }, "Aider sur ce rayon"),
+          el("button", { type: "button", class: "btn", onclick: () => afficherRayonsCampagne(eq) }, "Annuler"))));
+    });
+    li.append(bouton);
+    return li;
+  };
+  $("inventaire").replaceChildren(
+    el("div", { class: "carte" },
+      el("h2", {}, "Inventaire complet"),
+      el("p", { class: "detail sans-marge" }, imposes
+        ? "Rayons imposés : vous ne comptez que les rayons qui vous sont attribués."
+        : "Rayons conseillés : commencez par vos rayons ; un rayon attribué à personne se compte librement ; sur le rayon d’un collègue, l’aide est notée au journal."),
+      el("h3", {}, `Mes rayons (${miens.length})`),
+      miens.length ? el("ul", { class: "liste" }, miens.map(r => ligne(r, false)))
+        : el("p", { class: "detail sans-marge" }, "Aucun rayon ne vous est attribué : demandez au titulaire."),
+      imposes || !libres.length ? null : el("h3", {}, `Rayons libres (${libres.length})`),
+      imposes || !libres.length ? null : el("ul", { class: "liste" }, libres.map(r => ligne(r, false))),
+      imposes ? null : el("h3", {}, `Rayons des collègues (${autres.length})`),
+      imposes ? null : (autres.length ? el("ul", { class: "liste" }, autres.map(r => ligne(r, true)))
+        : el("p", { class: "detail sans-marge" }, "Aucun rayon de collègue à compter.")),
+      el("p", { class: "detail" }, "Comptage à l’aveugle : le stock du logiciel n’est montré qu’à la fin, sur le poste.")));
+}
+
 function afficherComptage(d) {
   if (d.statut !== "en_cours") { etat.inventaire = null; return afficherInventaire(); }
+  questionsComptage(d.id);
   const comptes = d.lignes.filter(l => l.compte !== null).length;
   $("inventaire").replaceChildren(
     el("div", { class: "carte" },
       el("h2", {}, `Rayon ${d.rayon}`),
       el("p", { class: "progression" }, `${comptes} / ${d.lignes.length} lot(s) compté(s)`),
-      el("p", { class: "detail" }, "Scannez chaque boîte, ou tapez le nombre ; 0 si le lot est introuvable.")),
+      el("p", { class: "detail" }, etat.comptage === "un_seul"
+        ? "Scannez chaque boîte, ou tapez le nombre ; 0 si le lot est introuvable. Un produit ouvert vous est réservé jusqu’à la fin."
+        : "Scannez chaque boîte, ou tapez votre nombre ; 0 si le lot est introuvable. Chacun saisit ce qu’il a compté lui-même : le total est la somme.")),
     el("ul", { class: "liste" }, d.lignes.map(l => ligneComptage(d.id, l))),
-    el("div", { class: "actions" },
-      el("button", { type: "button", class: "btn btn-principal", disabled: comptes < d.lignes.length, onclick: async () => {
-        try {
-          const b = await api("POST", `/api/inventaires/${d.id}/terminer`);
-          signal(true);
-          statut(`Inventaire terminé : ${b.ajustes} écart(s) corrigé(s), ${b.aValider} en attente du titulaire.`, "ok");
-          etat.inventaire = null; await afficherInventaire();
-        } catch (err) { signal(false); statut(err.message, "erreur"); }
-      } }, "Terminer"),
-      el("button", { type: "button", class: "btn", onclick: () => { etat.inventaire = null; afficherInventaire(); } }, "Plus tard")));
+    actionsComptage(d, comptes));
+}
+
+/** Terminer, Plus tard ; un comptage récent d'un collègue (moins de 10 minutes) fait poser la question du serveur avant de terminer. */
+function actionsComptage(d, comptes) {
+  const zone = el("div", { class: "actions" });
+  const terminer = async confirme => {
+    try {
+      const b = await api("POST", `/api/inventaires/${d.id}/terminer${confirme ? "?confirme=true" : ""}`);
+      signal(true);
+      statut(`Inventaire terminé : ${b.ajustes} écart(s) corrigé(s), ${b.aValider} en attente du titulaire.`, "ok");
+      etat.inventaire = null; await afficherInventaire();
+    } catch (err) {
+      if (!confirme && err.champ === "confirmer_terminer") {
+        signal(false);
+        zone.replaceChildren(el("div", { class: "aide-rayon" },
+          el("p", { class: "detail sans-marge", role: "alert" }, err.message),
+          el("div", { class: "actions" },
+            el("button", { type: "button", class: "btn btn-principal", onclick: () => terminer(true) }, "Terminer quand même"),
+            el("button", { type: "button", class: "btn", onclick: () => zone.replaceWith(actionsComptage(d, comptes)) }, "Annuler"))));
+        return;
+      }
+      signal(false); statut(err.message, "erreur");
+      // Questions sur des boîtes vendues ou entrées pendant le comptage : la fenêtre s'ouvre, puis « Terminer » à nouveau
+      if (err.champ === "questions_comptage") await questionsComptage(d.id);
+    }
+  };
+  zone.append(
+    el("button", { type: "button", class: "btn btn-principal", disabled: comptes < d.lignes.length, onclick: () => terminer(false) }, "Terminer"),
+    el("button", { type: "button", class: "btn", onclick: () => { etat.inventaire = null; afficherInventaire(); } }, "Plus tard"));
+  return zone;
 }
 
 function ligneComptage(inventaireId, l) {
-  const nombre = el("input", { type: "number", min: "0", inputmode: "numeric", value: l.compte ?? "", "aria-label": `Boîtes comptées, ${l.produit} lot ${l.numeroLot}` });
+  // Un seul employé par produit : produit tenu par un collègue, pas de saisie (script 230)
+  if (l.tenuParAutre)
+    return el("li", { class: "tenu" },
+      el("div", { class: "infos" },
+        el("div", { class: "nom" }, l.produit),
+        el("div", { class: "detail sans-marge" }, `Lot ${l.numeroLot}${l.emplacement ? " · " + l.emplacement : ""}`),
+        el("span", { class: "pastille attention" }, `En cours de comptage par ${l.tenuPar}`)));
+  const nombre = el("input", { type: "number", min: "0", inputmode: "numeric", value: l.monCompte ?? "", "aria-label": `Vos boîtes comptées, ${l.produit} lot ${l.numeroLot}` });
+  // Toucher la saisie ouvre le produit : en « un seul employé par produit », il est réservé, ou refusé s'il vient d'être pris
+  nombre.addEventListener("focus", async () => {
+    if (etat.comptage !== "un_seul" || l.tenuPar) return;
+    try { await api("POST", `/api/inventaires/${inventaireId}/lignes/${l.id}/ouvrir`); }
+    catch (err) {
+      // Pack « Inventaire » non inclus : pas de réservation à l'ouverture, le serveur réserve au premier comptage
+      if (err.code?.startsWith("option.")) return;
+      signal(false); statut(err.message, "erreur"); afficherComptage(await api("GET", `/api/inventaires/${inventaireId}`));
+    }
+  });
+  // Produit libéré (un seul employé par produit, 2026-12-11) : « Déjà compté : N, par … » et « Repartir de zéro »
+  const dejaCompte = etat.comptage === "un_seul" && l.dejaCompte;
+  const autres = !dejaCompte && ((l.comptes || []).length > 1 || ((l.comptes || []).length === 1 && l.monCompte === null));
+  const zoneDeja = dejaCompte ? el("div", { class: "detail sans-marge" }, l.dejaCompte + " ") : null;
+  if (zoneDeja) {
+    const repartir = el("button", { type: "button", class: "btn" }, "Repartir de zéro");
+    repartir.addEventListener("click", () => zoneDeja.replaceChildren(el("div", { class: "aide-rayon" },
+      el("p", { class: "detail sans-marge", role: "alert" },
+        "Les comptes de tous les lots de ce produit sont remis à zéro et vous recomptez tout. Les boîtes identifiées déjà scannées restent comptées à votre nom : ne les recomptez pas. C’est noté au journal."),
+      el("div", { class: "actions" },
+        el("button", { type: "button", class: "btn btn-principal", onclick: async () => {
+          try {
+            const r = await api("POST", `/api/inventaires/${inventaireId}/lignes/${l.id}/repartir-de-zero`);
+            signal(true);
+            statut(r.boitesIdentifieesGardees > 0
+              ? `${l.produit} : comptes remis à zéro, ${r.boitesIdentifieesGardees} boîte(s) identifiée(s) déjà scannée(s) gardée(s) ; recomptez le reste.`
+              : `${l.produit} : comptes remis à zéro, recomptez tout.`, "ok");
+            afficherComptage(await api("GET", `/api/inventaires/${inventaireId}`));
+          } catch (err) { signal(false); statut(err.message, "erreur"); }
+        } }, "Repartir de zéro"),
+        el("button", { type: "button", class: "btn", onclick: async () => afficherComptage(await api("GET", `/api/inventaires/${inventaireId}`)) }, "Annuler")))));
+    zoneDeja.append(repartir);
+  }
   const date = l.dateAVerifier ? el("input", { type: "date", value: l.dateVerifiee || "", "aria-label": `Date lue sur la boîte, ${l.produit}` }) : null;
   const envoyer = async () => {
     if (nombre.value === "") return;
@@ -392,11 +522,53 @@ function ligneComptage(inventaireId, l) {
   nombre.addEventListener("change", envoyer);
   date?.addEventListener("change", envoyer);
   return el("li", { class: l.compte !== null ? "compte" : null },
-    el("div", {},
+    el("div", { class: "infos" },
       el("div", { class: "nom" }, l.produit),
       el("div", { class: "detail sans-marge" }, `Lot ${l.numeroLot}${l.emplacement ? " · " + l.emplacement : ""}`),
+      autres ? el("div", { class: "detail sans-marge" }, `Total ${l.compte} : ` + l.comptes.map(c => `${c.nom} ${c.compte}`).join(", ")) : null,
+      zoneDeja,
       date ? el("div", {}, el("span", { class: "pastille attention" }, "Date à vérifier"), date) : null),
     nombre);
+}
+
+/**
+ * Boîtes vendues ou entrées pendant le comptage (script 234, 2026-12-11) : « … les aviez-vous comptées ? » (oui / non / en partie),
+ * une question à la fois, dans une fenêtre ; la réponse corrige l'écart (journalisée). Le stock du logiciel n'est jamais montré.
+ */
+async function questionsComptage(inventaireId) {
+  const liste = await api("GET", `/api/inventaires/${inventaireId}/questions`).catch(() => []);
+  const attente = liste.filter(q => q.reponse === null);
+  document.querySelector(".voile-question")?.remove();
+  if (attente.length === 0 || etat.inventaire !== inventaireId) return;
+  const q = attente[0];
+  const erreur = el("p", { class: "statut erreur sans-marge", role: "alert", hidden: true });
+  const actions = el("div", { class: "actions" });
+  const repondre = async (reponse, comptees) => {
+    try {
+      await api("POST", `/api/inventaires/${inventaireId}/questions/${q.id}`, { reponse, comptees: comptees ?? null });
+      signal(true);
+      afficherComptage(await api("GET", `/api/inventaires/${inventaireId}`));
+    } catch (err) { signal(false); erreur.hidden = false; erreur.textContent = err.message; }   // saisie gardée
+  };
+  const boutons = () => actions.replaceChildren(...[   // replaceChildren écrirait « null » : « En partie » seulement pour 2 boîtes ou plus
+    el("button", { type: "button", class: "btn btn-principal", onclick: () => repondre("comptees") }, "Oui"),
+    el("button", { type: "button", class: "btn", onclick: () => repondre("non_comptees") }, "Non"),
+    Math.abs(q.quantite) > 1 ? el("button", { type: "button", class: "btn", onclick: enPartie }, "En partie") : null].filter(Boolean));
+  function enPartie() {
+    const nombre = el("input", { type: "number", min: "1", max: String(Math.abs(q.quantite) - 1), inputmode: "numeric",
+      "aria-label": "Nombre de boîtes que vous aviez comptées" });
+    actions.replaceChildren(nombre,
+      el("button", { type: "button", class: "btn btn-principal", onclick: () => repondre("en_partie", nombre.value === "" ? null : Number(nombre.value)) }, "Valider"),
+      el("button", { type: "button", class: "btn", onclick: boutons }, "Retour"));
+    nombre.focus();
+  }
+  boutons();
+  document.body.append(el("div", { class: "voile-question", role: "dialog", "aria-modal": "true", "data-mouvement": q.id },
+    el("div", { class: "carte" },
+      el("h2", {}, `${q.produit} · lot ${q.numeroLot}`),
+      el("p", { class: "sans-marge" }, q.question),
+      attente.length > 1 ? el("p", { class: "detail sans-marge" }, `${attente.length} questions en attente.`) : null,
+      erreur, actions)));
 }
 
 async function scannerInventaire(code) {

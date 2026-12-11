@@ -88,7 +88,13 @@ public class Vente
     /// Faux seulement pour recalculer les montants d'une vente déjà enregistrée (même panier renvoyé) : son stock a déjà été sorti,
     /// le lot n'est pas contrôlé.
     /// </param>
-    public LigneVente AjouterProduit(Produit produit, Lot lot, int quantite, DateOnly aujourdhui, bool autoriserBloque = false, bool controlerLot = true)
+    /// <param name="horsTiersPayant">Boîte payée par le patient même en tiers payant (reprise d'une instance d'ordonnance : Q2, Q4).</param>
+    /// <param name="dejaSortie">
+    /// Boîte déjà sortie du stock (reprise d'une instance d'ordonnance : sortie à la prise) : ni contrôlée ni comptée avec les boîtes
+    /// neuves du même lot.
+    /// </param>
+    public LigneVente AjouterProduit(Produit produit, Lot lot, int quantite, DateOnly aujourdhui, bool autoriserBloque = false, bool controlerLot = true,
+        bool horsTiersPayant = false, bool dejaSortie = false)
     {
         if (quantite <= 0)
             throw new RegleMetierException("La quantité doit être d’au moins une boîte.");
@@ -97,8 +103,10 @@ public class Vente
 
         if (produit.BloqueVente && !autoriserBloque)
             throw new RegleMetierException($"{produit.NomCommercial} : produit bloqué à la vente{(produit.MotifBlocage is { } m ? $" ({m})" : "")}. Retirez-le du panier.");
+        if (dejaSortie) controlerLot = false;
         if (controlerLot) lot.VerifierVendable(aujourdhui);
-        var demandee = _lignes.Where(l => l.LotId == lot.Id).Sum(l => l.Quantite) + quantite;
+        // Les boîtes déjà sorties du stock (instance reprise) ne pèsent pas sur le disponible du lot : seules les boîtes neuves comptent
+        var demandee = _lignes.Where(l => l.LotId == lot.Id && !l.DejaSortie).Sum(l => l.Quantite) + quantite;
         if (controlerLot && demandee > lot.QuantiteDisponible)
             throw new RegleMetierException(
                 $"{produit.NomCommercial}, lot {lot.NumeroLot} : {lot.QuantiteDisponible} boîte(s) disponible(s), {demandee} demandée(s).");
@@ -107,9 +115,9 @@ public class Vente
         {
             ProduitId = produit.Id, LotId = lot.Id, Quantite = quantite,
             PrixUnitaire = PrixVente.Unitaire(produit, lot), Shp = produit.ShpParBoite,
-            Medicament = produit.EstMedicament, Remboursable = produit.Remboursable
+            Medicament = produit.EstMedicament, Remboursable = produit.Remboursable, HorsTiersPayant = horsTiersPayant, DejaSortie = dejaSortie
         };
-        if (Type == TypeVente.TiersPayant && produit.Remboursable && produit.TarifReference is { } tarif)
+        if (Type == TypeVente.TiersPayant && !horsTiersPayant && produit.Remboursable && produit.TarifReference is { } tarif)
         {
             ligne.PriseEnCharge = true;
             ligne.CalculerTiersPayant(tarif, TauxTiersPayant ?? 0);
@@ -243,6 +251,7 @@ public class Vente
         if (Type != TypeVente.TiersPayant)
             throw new RegleMetierException("Un volet Chifa se reprend en tiers payant.", "volet_chifa");
         if (!_lignes.Contains(ligne)) throw new InvalidOperationException("Ligne étrangère à la vente.");
+        if (ligne.HorsTiersPayant) throw new RegleMetierException("Boîte payée par le patient : elle ne se reprend pas du volet Chifa.", "volet_chifa");
         if (prixChifa < 0 || prixApplique <= 0)
             throw new RegleMetierException("Prix d’une ligne du volet Chifa invalide.", "prix_chifa");
         ligne.AppliquerVoletChifa(prixChifa, prixApplique, choix, TauxTiersPayant ?? 0);

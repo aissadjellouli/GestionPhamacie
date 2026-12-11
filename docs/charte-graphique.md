@@ -126,7 +126,7 @@ ci-dessous : un nouvel écran est mesuré, puis ajouté ici avec la date.
 **Écrans vérifiés le 2026-11-16 (0 px partout ; titulaire, toutes rubriques ; Accueil et Caisse aussi en assistant et
 vendeur)** : `/`, `/accueil`, `/caisse`, `/caisse/etat`, `/cloture`, `/stock`, `/stock/etiquettes`, `/stock/registre`,
 `/inventaire`, `/tracabilite`, `/achats`, `/factures`, `/dettes`, `/tresorerie`, `/financements`, `/rapports`,
-`/surveillance`, `/surveillance/risques`, `/surveillance/tiroir`, `/bordereaux-chifa`, `/chifa`, `/patients/droits-chifa`,
+`/surveillance`, `/surveillance/risques`, `/surveillance/tiroir`, `/bordereaux-chifa`, `/chifa`, `/patients/droits-chifa`, `/patients/instances` (Instances d’ordonnance, 2026-12-11 sur la copie m108 : 0 px vertical et horizontal, clair et sombre, 1 536 × 890 et 1 366 × 768 ; fenêtres Prolonger et Réglages 0 px ; fenêtre « Prendre en instance » de la Caisse 0 px à 1 536 × 890 ; lot 3b : Caisse avec instance reprise, fenêtre « Instances d’ordonnance de … » et Administration › Caisse › Instances d’ordonnance, 0 px clair et sombre aux deux tailles), `/patients/restes-ordonnance` (Restes d’ordonnance, script 231, 2026-12-11 sur la copie m108 : 0 px vertical et horizontal, clair et sombre, 1 536 × 890 et 1 366 × 768 ; fenêtre « Clore le reste d’ordonnance » 0 px ; à la Caisse, fenêtre « Restes d’ordonnance de … », panier avec un reste délivré et saisie « délivrance partielle » 0 px aux deux tailles, clair et sombre),
 `/admin/caisse`, `/admin/centres-payeurs`, `/admin/doublons-import`, `/admin/conflits-facture-chifa`, `/admin/indications`,
 `/admin/motifs`, `/admin/prestations`, `/admin/controle-interne`, `/admin/droits`, `/admin/emplacements`,
 `/admin/imprimantes`, `/admin/nomenclature`, `/admin/notifications`, `/admin/pharmacie`, `/admin/reprise`,
@@ -1193,3 +1193,20 @@ Maquettes : `C:\MesAtlassian\essai-v28-captures\2026-12-08-maquettes-simplificat
   s'affiche **à gauche du bouton**, dans la même ligne (`.actions-titre.messages-titre`, 13 px, 560 px au plus), jamais en bloc sous le
   titre : il ne pousse pas la page (0 px de défilement mesuré en 1536 × 890 et 1366 × 768, clair et sombre, message affiché ; avant :
   34 px en 1366 × 768). Couleurs des classes `.succes` et `.erreur` (jetons `--accent-*`), saisie gardée après un refus.
+
+## Inventaire complet et comptage du rayon à 1366 × 768 (2026-12-11, « go 1366 »)
+- **Défaut corrigé** : Inventaire › Inventaire complet (campagne en cours) et Comptage du rayon défilaient à 1366 × 768 (102 et 88 px
+  sans bandeau du bas ; 130 et 116 px avec le bandeau « Envoi au serveur central en attente », 173 px pour un rayon de 27 lots).
+- **Inventaire complet** : actions dans la ligne du titre du panneau (`.entete-panneau.entete-inventaire-complet` : « Inventaires
+  clôturés (n) », « Répartir les rayons », « Annuler l’inventaire complet », « Clôturer… ») ; le commentaire imprimé et le bouton
+  « Clôturer et imprimer l’état » passent dans une fenêtre `.voile` (commentaire gardé après un refus) ; la liste des inventaires
+  complets clôturés (qui grandit chaque année) passe dans une fenêtre, avec « État d’inventaire (PDF) ».
+- **Comptage du rayon** : « Terminer l’inventaire », « Abandonner » et « Plus tard » dans la ligne du titre, à droite de la pastille
+  (`.entete-comptage`) ; scan et filtres sur une seule ligne (`.inventaire-saisie`, `.champ-scan`). **Écart** : le tableau des lots
+  déclare `data-hauteur-min="180"` (180 px au lieu de 240) pour tenir quand le bandeau du bas est affiché.
+- Mesures (copie d'essai `pharmacie_test_i1_essai`, titulaire, bandeau du bas affiché) : 0 px vertical et horizontal, clair et sombre,
+  1366 × 768 et 1536 × 890, pour Inventaire complet, fenêtres Répartir, Clôturer et Inventaires clôturés, Comptage (rayon de 2 lots et
+  de 27 lots), et les rubriques voisines Seuils de correction, Derniers inventaires, Écarts à valider, Produits sensibles. Boutons
+  44 px et tailles de police inchangés ; aucun style en ligne ajouté. Non mesuré : inventaire complet sans campagne en cours (non
+  modifié hormis le bouton « Inventaires clôturés »). Captures : `C:\MesAtlassian\demo-tracodex\outils\i1\captures-apres\`
+  (outil `i1\mesure-1366.mjs`).

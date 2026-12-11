@@ -59,9 +59,9 @@ public class RetourRenduPatientEcranTests
     {
         var panneau = Panneau();
         Assert.Contains(": RetenueManque ?", panneau);
-        Assert.Contains("DetteRetenueEstimee > 0 && detteRetenue));", panneau);
+        Assert.Contains("DetteRetenueEstimee > 0 && detteRetenue,", panneau);   // suivi du choix « Remettre ces boîtes dans le reste à délivrer » (script 232)
         var api = Lire("src", "Pharma.Api", "Endpoints", "CaisseEndpoints.cs");
-        Assert.Contains("req.Dettes, req.DetteRetenue)", api);
+        Assert.Contains("req.Dettes, req.DetteRetenue, req.RemettreReste)", api);
     }
 
     [Fact]

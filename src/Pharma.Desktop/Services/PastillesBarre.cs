@@ -164,6 +164,11 @@ public static class PastillesBarre
         if (c.DemandesConfrereServies > 0 && e.Droit("caisse.vendre"))
             yield return new("demandes-servies", Pluriel(c.DemandesConfrereServies, "demande servie par le confrère", "demandes servies par les confrères"),
                 null, "caisse?attentes=1", "Le confrère a remis les produits demandés : à recevoir à leur arrivée (« Reçu », lots déjà remplis), puis servir le patient");
+        // Script 229 (V2) : instances d'ordonnance au délai dépassé, au titulaire chaque jour tant qu'il n'a pas choisi (prolonger, vendre sans
+        // ordonnance avec le reste en dette, médicament rendu) ; orange : décision attendue
+        if (c.InstancesEchues > 0 && e.Droit("role.titulaire"))
+            yield return new("instances-echues", Pluriel(c.InstancesEchues, "instance d’ordonnance échue", "instances d’ordonnance échues"), Attention,
+                "patients/instances?etat=echues", "Délai dépassé : prolonger, vendre sans ordonnance (reste en dette) ou constater le médicament rendu");
         if (c.VoletsChifa > 0 && e.Droit("caisse.vendre"))
             yield return new("volets-chifa", Pluriel(c.VoletsChifa, "volet Chifa", "volets Chifa"), null, "chifa", "Ventes Chifa en attente de volet");
         if (c.ChifaADeposer > 0 && e.Droit("chifa.bordereaux"))

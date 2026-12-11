@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Pharma.Api.Securite;
 using Pharma.Application.Stock;
 using Pharma.Domain.Securite;
+using Pharma.Domain.Stock;
 using Pharma.Shared;
 
 namespace Pharma.Api.Endpoints;
@@ -37,7 +38,7 @@ internal static class InventaireEndpoints
            .ExigerPermission(Permissions.StockConsulter);
 
         inv.MapPost("", async (CommencerInventaireRequete req, CommencerInventaire commencer, ClaimsPrincipal user, CancellationToken ct) =>
-                Results.Ok(new IdentifiantDto(await commencer.ExecuterAsync(req.Rayon, user.UtilisateurId(), ct))))
+                Results.Ok(new IdentifiantDto(await commencer.ExecuterAsync(req.Rayon, user.UtilisateurId(), req.Aide, ct))))
            .ExigerPermission(Permissions.StockAjuster).ExigerPack(PacksOffre.Inventaire);
 
         // Comptage des produits sensibles (choisis par le titulaire)
@@ -50,13 +51,60 @@ internal static class InventaireEndpoints
                 Results.Ok(new IdentifiantDto(await commencer.ExecuterAsync(produitId, user.UtilisateurId(), ct))))
            .ExigerTitulaire().ExigerPack(PacksOffre.Inventaire);
 
-        inv.MapGet("/{id:long}", async (long id, ObtenirInventaire obtenir, CancellationToken ct) =>
-                await obtenir.ExecuterAsync(id, ct) is { } d
-                    ? Results.Ok(new InventaireDto(d.Id, d.Rayon, d.Statut, d.CommenceLe, d.CommencePar, d.TermineLe,
-                        d.Lignes.Select(l => new LigneInventaireDto(l.Id, l.LotId, l.Produit, l.NumeroLot, l.DatePeremption, l.DateAVerifier,
-                            l.Emplacement, l.Compte, l.DateVerifiee, l.Statut, l.Theorique, l.Ecart, l.ValeurEcart)).ToList()))
-                    : Results.NotFound(new ErreurDto("Inventaire introuvable.")))
+        inv.MapGet("/{id:long}", async (long id, ObtenirInventaire obtenir, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                if (await obtenir.ExecuterAsync(id, ct) is not { } d) return Results.NotFound(new ErreurDto("Inventaire introuvable."));
+                var moi = user.UtilisateurId();
+                return Results.Ok(new InventaireDto(d.Id, d.Rayon, d.Statut, d.CommenceLe, d.CommencePar, d.TermineLe,
+                    d.Lignes.Select(l => new LigneInventaireDto(l.Id, l.LotId, l.Produit, l.NumeroLot, l.DatePeremption, l.DateAVerifier,
+                        l.Emplacement, l.Compte, l.DateVerifiee, l.Statut, l.Theorique, l.Ecart, l.ValeurEcart,
+                        (l.Comptes ?? []).Select(c => new CompteInventaireEmployeDto(c.UtilisateurId, c.Nom, c.Compte, c.UtilisateurId == moi)).ToList(),
+                        l.Comptes?.FirstOrDefault(c => c.UtilisateurId == moi)?.Compte,
+                        d.Statut == "en_cours" ? l.TenuParNom : null, d.Statut == "en_cours" && l.TenuPar is { } t && t != moi,
+                        d.Statut == "en_cours" ? RegleInventaireEquipe.DejaCompte((l.Comptes ?? []).Select(c => (c.UtilisateurId, c.Nom, c.Compte)), moi) : null))
+                    .ToList()));
+            })
            .ExigerPermission(Permissions.StockAjuster);
+
+        // Inventaire à plusieurs employés (script 230) : réglages, rayons de l'inventaire complet de l'employé connecté
+        inv.MapGet("/equipe", async (ConsulterEquipeInventaire consulter, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var e = await consulter.ExecuterAsync(user.UtilisateurId(), ct);
+                return Results.Ok(new EquipeInventaireDto(new ParametresEquipeInventaireDto(e.Parametres.Comptage, e.Parametres.Repartition), e.CampagneId,
+                    e.Rayons.Select(r => new RayonEquipeDto(r.Rayon, r.NombreLots, r.InventaireId, r.Statut, r.Mien,
+                        r.Attribues.Select(a => new EmployeInventaireDto(a.Id, a.Nom)).ToList())).ToList(),
+                    e.Employes.Select(a => new EmployeInventaireDto(a.Id, a.Nom)).ToList()));
+            })
+           .ExigerPermission(Permissions.StockConsulter);
+
+        inv.MapPut("/equipe/parametres", async (ParametresEquipeInventaireDto req, ModifierParametresEquipeInventaire modifier, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await modifier.ExecuterAsync(new ParametresEquipeInventaire(req.Comptage, req.Repartition), user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerTitulaire().ExigerPack(PacksOffre.Inventaire);
+
+        // Le téléphone ouvre un produit : rayon permis et, en « un seul employé par produit », produit réservé ou refus « en cours de comptage par … »
+        inv.MapPost("/{id:long}/lignes/{ligneId:long}/ouvrir", async (long id, long ligneId, OuvrirProduitInventaire ouvrir, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await ouvrir.ExecuterAsync(id, ligneId, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.StockAjuster).ExigerPack(PacksOffre.Inventaire);
+
+        // Le titulaire libère un produit tenu par un employé (tracé au journal)
+        inv.MapPost("/{id:long}/lignes/{ligneId:long}/liberer", async (long id, long ligneId, LibererProduitInventaire liberer, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await liberer.ExecuterAsync(id, ligneId, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerTitulaire().ExigerPack(PacksOffre.Inventaire);
+
+        // Produit libéré (un seul employé par produit) : le suivant remet à zéro les comptes déjà saisis et recompte tout (journalisé)
+        inv.MapPost("/{id:long}/lignes/{ligneId:long}/repartir-de-zero", async (long id, long ligneId, RepartirDeZeroInventaire repartir,
+                ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(new RemiseAZeroInventaireDto((await repartir.ExecuterAsync(id, ligneId, user.UtilisateurId(), ct)).BoitesIdentifieesGardees)))
+           .ExigerPermission(Permissions.StockAjuster).ExigerPack(PacksOffre.Inventaire);
 
         inv.MapPut("/{id:long}/lignes/{ligneId:long}", async (long id, long ligneId, ComptageRequete req, CompterLot compter, ClaimsPrincipal user, CancellationToken ct) =>
             {
@@ -72,9 +120,20 @@ internal static class InventaireEndpoints
             })
            .ExigerPermission(Permissions.StockAjuster);
 
-        inv.MapPost("/{id:long}/terminer", async (long id, TerminerInventaire terminer, ClaimsPrincipal user, CancellationToken ct) =>
+        // Mouvements de stock pendant le comptage (script 234) : questions « les aviez-vous comptées ? » et réponses (poste et téléphone)
+        inv.MapGet("/{id:long}/questions", async (long id, ListerMouvementsComptage lister, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok((await lister.ExecuterAsync(id, user.UtilisateurId(), ct)).Select(QuestionDto).ToList()))
+           .ExigerPermission(Permissions.StockAjuster);
+
+        inv.MapPost("/{id:long}/questions/{mouvementId:long}", async (long id, long mouvementId, ReponseComptageRequete req,
+                RepondreMouvementComptage repondre, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(QuestionDto(await repondre.ExecuterAsync(id, mouvementId, req.Reponse, req.Comptees, user.UtilisateurId(), ct))))
+           .ExigerPermission(Permissions.StockAjuster);
+
+        // Comptage récent d'un collègue (moins de 10 minutes) : refus « … terminer quand même ? » sans ?confirme=true (journalisé avec)
+        inv.MapPost("/{id:long}/terminer", async (long id, bool? confirme, TerminerInventaire terminer, ClaimsPrincipal user, CancellationToken ct) =>
             {
-                var b = await terminer.ExecuterAsync(id, user.UtilisateurId(), ct);
+                var b = await terminer.ExecuterAsync(id, user.UtilisateurId(), ct, confirme == true);
                 return Results.Ok(new BilanInventaireDto(b.Lignes, b.Conformes, b.Ajustes, b.AValider, b.BoitesEcart, b.ValeurEcart));
             })
            .ExigerPermission(Permissions.StockAjuster);
@@ -100,6 +159,9 @@ internal static class InventaireEndpoints
             })
            .ExigerTitulaire().ExigerPack(PacksOffre.Inventaire);
     }
+
+    private static QuestionComptageDto QuestionDto(MouvementPendantComptage m) =>
+        new(m.Id, m.LigneId, m.Produit, m.NumeroLot, m.Quantite, m.Heure, m.Question, m.Reponse, m.Comptees, m.Automatique, m.Correction);
 
     private static EcartAValiderDto VersDto(EcartAValider e) =>
         new(e.LigneId, e.InventaireId, e.Rayon, e.Produit, e.NumeroLot, e.Theorique, e.Compte, e.Ecart, e.ValeurEcart, e.ComptePar, e.CompteLe);

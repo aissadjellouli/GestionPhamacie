@@ -109,7 +109,7 @@ public class BarreEtatPastillesTests
     {
         var props = typeof(Pharma.Shared.CompteursBarreDto).GetProperties();
         Assert.Equal(["VentesEnAttente", "ProduitsDisponibles", "VoletsChifa", "ChifaADeposer", "TraitesAPayer", "JournauxEnAnomalie",
-            "DemandesConfrereExpirees", "DemandesConfrereServies"],
+            "DemandesConfrereExpirees", "DemandesConfrereServies", "InstancesEchues"],
             props.Select(p => p.Name).ToArray());
         Assert.All(props, p => Assert.True(p.PropertyType == typeof(int) || p.PropertyType == typeof(bool), p.Name));
     }

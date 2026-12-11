@@ -265,11 +265,14 @@ public sealed class DeciderProduitReprise(IRepriseImport import, SuperAdmin.Supe
 }
 
 /// <summary>Chargement définitif en une transaction : refusé tant qu'il reste une anomalie bloquante.</summary>
-public sealed class ChargerReprise(IRepriseImport import, SuperAdmin.SuperAdminCourant superAdmin, IJournal journal, GenererRapportReprise? rapport = null)
+public sealed class ChargerReprise(IRepriseImport import, SuperAdmin.SuperAdminCourant superAdmin, IJournal journal, GenererRapportReprise? rapport = null,
+    Stock.ICampagnesInventaire? campagnes = null)
 {
     public async Task<EtatReprise> ExecuterAsync(long session, long utilisateurId, CancellationToken ct = default)
     {
         superAdmin.ExigerValidation(SuperAdmin.ActionsSuperAdmin.RepriseCharger, "charger la reprise de données");
+        // Inventaire complet « pharmacie fermée » : le chargement fait entrer le stock repris
+        await Stock.StockFige.VerifierAsync(campagnes, "le chargement de la reprise de données reprend", ct);
         var bloquants = await import.ControlerAsync(session, ct);
         if (bloquants > 0) throw new RegleMetierException($"{bloquants} anomalie(s) bloquante(s) à traiter avant le chargement.");
         // Données attribuées au titulaire (utilisateurId) ; la session garde qui a lancé le chargement et quand

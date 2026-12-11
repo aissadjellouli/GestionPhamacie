@@ -128,7 +128,7 @@ public sealed class IdentifierCode(IMobile mobile, IPermissionService droits, IH
     {
         "vendue" => "vendue", "retournee_fournisseur" => "retournée au grossiste", "detruite" => "détruite",
         "retour_client" => "retour client", "donnee" => "donnée (échantillon ou don)",
-        "manquante" => "manquante à la réception", _ => s
+        "manquante" => "manquante à la réception", "en_instance" => "en instance d’ordonnance", "perdue" => "perdue (instance d’ordonnance)", _ => s
     };
 }
 

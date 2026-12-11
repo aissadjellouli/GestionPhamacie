@@ -91,6 +91,127 @@ charte (0 défaut) sur la copie m108. Bon d'échange / décharge PDF fait (bouto
 (pack) non choisie : l'écran est dans l'offre de base pour l'instant, **à décider par le titulaire**. Lots suivants (« GO » donné, codés l'un après l'autre) : lot 2
 honorer l'ordonnance, lot 3 vente en instance, lot 4 ancienne ordonnance, lot 5 inventaire au téléphone, lot 6 plan H2.
 
+**Lot 6, plan H2 écrit le 2026-12-11** (« go lot 6 ») : [plan-confreres-hors-tracodex.md](plan-confreres-hors-tracodex.md). Pharmacie hors Tracodex = officine légère avec le service « Échanges entre confrères » ; mise en relation par n° d'agrément acceptée des deux côtés ; sous-lots H2-1 à H2-7 et H2-0 (référentiel des produits au central) ; baisses de sécurité BH1 à BH4. **« go all H2 » du titulaire le 2026-12-11** : Q1 à Q17 validées telles quelles, BH1 à BH4 acceptées avec leurs compensations, tous les sous-lots à coder après le commit des lots 3, 4 et 5 (ordre H2-1, H2-2, H2-3, H2-4, H2-0, H2-5, H2-6, H2-7). Hors code, avant usage réel : hébergement du central (R4), avis du juriste (Q11, Q13), déclaration ANPDP (BH4).
+
+**Reste à faire des lots 3 et 5 (point du 2026-12-11 au soir)** : (a) relecture du diff (`/code-review`, en cours) puis corrections
+sur go ; (b) essai sur de vrais téléphones (`docs/essai-inventaire-telephone.md`) : mettre d'abord la copie `pharmacie_test_i1_essai`
+au script 232 (après sauvegarde), ouvrir le pare-feu 5443 en administrateur ; (c) pack de l'offre des instances et des restes
+d'ordonnance à décider (offre de base pour l'instant) ; (d) points « encore à confirmer » ci-dessous ; (e) commit par le titulaire ;
+(f) lots 4 (ancienne ordonnance) et 6 (plan H2) sur go.
+
+**Corrections du 2026-12-11 après la relecture des lots 3 et 5 (go du titulaire) : faites, non commitées** : prise en instance d'une
+vente reprise de l'attente (vente en attente supprimée par le serveur dans la transaction), restes délivrés / boîtes prescrites /
+ancienne ordonnance gardés par la mise en attente, ordre des verrous de la prise en instance, boîtes d'instance reprises hors du
+contrôle de stock du lot. Tests unitaires et SQL, essai réel sur m108 (sauf le cas du lot épuisé et l'interblocage : couverts par les
+tests). Détail dans regles-metier.md.
+
+**Corrections et décisions du 2026-12-11 après la relecture (instance échue, prolongation, inventaire « pharmacie fermée »,
+compteur des anciennes ordonnances, annulation sans 229/231, boîtes d'une instance, mouvements pendant le comptage) : codées, non
+commitées.** Script 234 `234_boites_instance_mouvements_inventaire.sql` (retour, tests aller / retour / aller ; init « 001 à 234 »
+vérifié par `InitEquivalentSuiteMigrationsTests`) ; sauvegardes `*-avant-234-20261211-180820.dump` de `pharmacie_dev`,
+`pharmacie_test`, `pharmacie_test_m108_essai` et `pharmacie_test_i1_essai` dans `C:\MesAtlassian\sauvegardes-bd` ; 234 passé deux
+fois sur les trois premières, la copie i1 mise au 234 (231, 232, 233 puis 234 deux fois). **Relecture du 2026-12-11 corrigée** (234
+modifié en place, passé deux fois sur les quatre bases après les sauvegardes `*-avant-234-relecture-20261211-192833.dump`) : vente
+jamais comptée deux fois pendant un comptage (lot verrouillé, heures réelles, clôture revérifiée sous verrou), instance échue relue sous
+verrou, base sans le 234 (boîtes ignorées ou refus clair). **Reste à faire** : contrôle « pharmacie fermée » dans la transaction de
+chaque écriture de stock (aujourd'hui lu juste avant, fenêtre de quelques millisecondes au lancement de la campagne). Détail dans regles-metier.md (Inventaire
+complet, Vente en instance d'ordonnance, Délivrance sur une ancienne ordonnance). **À confirmer** : vente rendue par un avoir comptée
+sur l'ancienne ordonnance ; comptage à la main : ligne « en comptage » seulement au premier compte enregistré ; question montrée à
+tout employé qui a l'inventaire ouvert. **Reste** : relecture du diff.
+
+**Avancement du 2026-12-11, lot 4 (délivrance sur une ancienne ordonnance, « go lot4 ») : codé, non commité.** Script 233 (avec
+retour et tests), init (`01_schema.sql`, `03_seed_referentiel.sql`) écrits à la main, serveur (aperçu, encaissement, réglages,
+journal), Caisse et Administration › Caisse › Anciennes ordonnances, tests unitaires. Sauvegardes `*-avant233-20261211.dump` de
+`pharmacie_dev`, `pharmacie_test` et `pharmacie_test_m108_essai` dans `C:\MesAtlassian\sauvegardes-bd`, 233 passé deux fois sur
+chacune, tests SQL du 233 « OK » sur les trois ; init « 001 à 233 » vérifié par `InitEquivalentSuiteMigrationsTests` ; essai réel
+sur m108 (accepté, âge dépassé, maximum atteint, psychotrope, sans droit → « Faire autoriser », vente libre, attente et reprise, y
+compris la mise en attente automatique) et mesures de la charte (0 px, 1536 × 890 et 1366 × 768, clair et sombre).
+  **Validé le 2026-12-11** : (1) seule une ordonnance enregistrée (médecin ou image) liée à une vente validée du **même patient** est
+  proposée ; (2) âge compté depuis la date de prescription, bornes 1 à 24 mois et maximum 1 à 50 ; (4) produits et quantités de la
+  vente d'origine (retours non déduits) ; (5) une seule ancienne ordonnance par vente, avec ses refus ; (6) produit dont un reste est
+  ouvert refusé ; médecin en texte simple.
+  (3) **Compteur, corrigé le 2026-12-11** : une délivrance dont la vente est annulée n'est plus comptée (liste, compteur affiché et
+  contrôle du maximum). **À confirmer** : vente rendue par un avoir = vente toujours validée, sa délivrance **reste comptée** (option
+  la plus restrictive).
+
+**Avancement du 2026-12-11, lot 3 (vente en instance d'ordonnance) : sous-lots 3a, 3b et 3c codés, non commités.** 3b (« go 3b »,
+choix prudents validés) : reprise à la Caisse, Q2 serveur, Q4 journalisé, refus d'annuler une vente de reprise, lien NavCaisse,
+réglages dans Administration › Caisse (`admin.parametres`) ; aucun script (le 229 suffit). Essai réel m108 : `INS-2026-00001`
+régularisée par la vente `T-005970` (mouvements prise −1, retour +1, vente −1), annulation refusée ; `INS-2026-00002` laissée ouverte
+pour les essais ; mesures 0 px (Caisse, fenêtre de reprise, Administration › Caisse, clair et sombre, deux tailles). Les boîtes d'une
+instance sont reprises toutes ensemble (la délivrance partielle porte sur le reste de l'ordonnance, Q5, voir plus bas) ; bouton
+« Annuler toute la vente » désactivé pour une vente de reprise depuis (voir « lot 3 suite »).
+Script 229 (+ retour, tests SQL « Tests 229 : OK »), passé deux fois sur `pharmacie_dev`, `pharmacie_test` et la copie
+`pharmacie_test_m108_essai` (sauvegardes `C:\MesAtlassian\sauvegardes-bd\*-avant229-20261211.dump`), init régénéré (`01_schema.sql`,
+`03_seed_referentiel.sql`, « 001 à 229 »). Fait : prise à la Caisse (bouton « ⧗ Instance »), bon d'instance PDF, écran Patients ›
+Instances d'ordonnance (filtres serveur, pagination, encours distinct du crédit), pastille « instances échues » du titulaire,
+prolongation, médicament rendu, perte, annulation, réglages du titulaire. Essai réel sur m108 (instance `INS-2026-00001` du patient
+`ESSAI-229`) et mesures de la charte : 0 px. 3b (reprise à la Caisse) fait le 2026-12-11 (voir ci-dessus).
+**Pack de l'offre : écran mis dans l'offre de base, pack à décider par le titulaire.**
+**Validé par le titulaire le 2026-12-11 (« go 3b »)** : défauts 1 instance ouverte et 5 000 DA par patient, durée maximale 30 jours
+(bornes 1 à 90), réglables dans Administration › Caisse (demande du titulaire) ; un ajout ne repousse pas la date limite ; constater
+un rendu et classer en perte réservés au titulaire (prolonger : droit d'instance ou code d'un ayant droit depuis le 2026-12-11) ; annulation par le droit d'instance (ou code) avec motif, tout remis en
+stock ; décision de couverture Q4 avec le même droit `caisse.vente_instance` ; « classer en dette » = reprise à la Caisse sans
+ordonnance, titulaire seul, instance échue ; vente de reprise non annulable (correction par avoir) ; valeur et limites au prix de la
+prise ; boîtes identifiées scannées gardées avec l'instance (décision du 2026-12-11, script 234) ; perte sans mouvement de stock de plus ; lignes
+hors tiers payant d'une vente Chifa exclues du bordereau.
+**Encore à confirmer** : délai proposé à la prise = la durée maximale ; raison du lot plus ancien (FEFO) non demandée à la prise en
+instance ; écran dans le domaine Patients (`/patients/instances`).
+
+**Avancement du 2026-12-11, lot 3 suite (Q5 reste d'ordonnance, bouton « Annuler toute la vente ») : codé, non commité.**
+Script 231 (+ retour, tests SQL « Tests 231 : OK »), passé deux fois sur `pharmacie_dev`, `pharmacie_test` et
+`pharmacie_test_m108_essai` (sauvegardes `C:\MesAtlassian\sauvegardes-bd\*-avant231-20261211.dump`), init « 001 à 231 ». Fait :
+délivrance partielle à la Caisse (boîtes prescrites, reste gardé sur l'ordonnance de la vente), rappel « ↻ reste(s) d'ordonnance » au
+choix du patient, « Délivrer le reste » (quantité modifiable à la baisse), écran Patients › Restes d'ordonnance (filtres, pagination,
+clôture avec motif), journal ; « Annuler toute la vente » désactivé avec la raison pour une vente de reprise ou liée à un reste. Essai
+réel sur m108 (ventes T-005971 à T-005974, restes 1 délivré et 2 clos) et mesures : 0 px.
+**Validé par le titulaire le 2026-12-11 (« go recommandations »), codé, non commité** : script 232 (+ retour, tests SQL « Tests 232 :
+OK »), passé deux fois sur `pharmacie_dev`, `pharmacie_test` et `pharmacie_test_m108_essai` (sauvegardes
+`C:\MesAtlassian\sauvegardes-bd\*-avant232-20261211.dump`, `pharmacie_test_i1_essai` compris ; le 232 n'y passe pas, copie au 230),
+init « 001 à 232 ». (1) Réglage « Tiers payant sur un reste d'ordonnance » (Administration › Caisse › Instances d'ordonnance,
+désactivé par défaut, journal `instance_reglages`) imposé par le serveur. (2) Retour d'une vente liée à un reste : « Remettre ces
+boîtes dans le reste à délivrer », cochée par défaut (reste rouvert, jamais au-delà du prescrit, rien pour un reste clos avec motif,
+journal `reste_ordonnance_remis` / `reste_ordonnance_non_remis`). (3) Prescrit en boîtes sans durée de traitement : validé, rien à
+coder. Essai réel m108 : réglage activé puis désactivé (journal avant/après), vente T-005977 (reste 3 délivré), retour d'une boîte
+cochée (reste 3 rouvert, 1 à délivrer, remise enregistrée), retour de l'autre décochée (rien remis, journal) ; 0 px à 1536 × 890 et
+1366 × 768, clair et sombre. **À confirmer** : réglage désactivé = boîtes du reste payées par le patient **même avec un volet** (avant
+le 232 : seulement sans volet ; option la plus restrictive retenue, réversible en activant le réglage).
+
+**Avancement du 2026-12-11, lot 5 (inventaire au téléphone, décisions du titulaire du 2026-12-11) : codé, non commité.**
+Script 230 (+ retour, tests SQL « Tests 230 : OK »), passé deux fois sur `pharmacie_dev`, `pharmacie_test` et
+`pharmacie_test_m108_essai` (sauvegardes `C:\MesAtlassian\sauvegardes-bd\*-avant230-20261211.dump`), init « 001 à 230 ». Fait :
+réglages « Plusieurs employés peuvent compter le même produit » / « Un seul employé par produit » et « Rayons conseillés » / « Rayons
+imposés » (Inventaire › Seuils de correction, fenêtre « Modifier », titulaire) ; compte par employé (total = somme, chacun ne corrige
+que le sien, détail par employé sur le poste et le téléphone) ; réservation d'un produit au premier, « Libérer » par le titulaire
+(journal) ; répartition des rayons de l'inventaire complet (fenêtre « Répartir les rayons », titulaire, journal) ; téléphone « Mes
+rayons » puis « Autres rayons » (aide après avertissement, journal ; rien en imposés) ; refus serveur partout. Pas-à-pas iPhone
+(AirDrop, app Fichiers, empreinte SHA-256) dans `scanner-mobile.md` et `mise-en-production.md`. Essai I1 automatisé de bout en bout sur
+la copie `pharmacie_test_i1_essai` (HTTPS 5443, deux comptes, téléphones simulés à 360 px, poste piloté) : tout OK ; liste de contrôle
+pour de **vrais téléphones** (Android + iPhone, deux employés) : `docs/essai-inventaire-telephone.md`, **à dérouler par le titulaire**
+(`C:\MesAtlassian\demo-tracodex\outils\i1\lancer-i1.ps1` ; pare-feu 5443 à ouvrir en administrateur).
+**Défaut antérieur corrigé le 2026-12-11 (« go 1366 »)** : Inventaire complet et Comptage du rayon à 0 px à 1366 × 768 et 1536 × 890,
+clair et sombre (actions dans la ligne du titre, clôture et inventaires clôturés en fenêtres ; voir charte-graphique.md).
+**Points validés par le titulaire le 2026-12-11** : réservation par produit (tous ses lots de l'inventaire) et non par lot ; nom
+complet affiché (« En cours de comptage par Karim Mansouri ») ; attribution des rayons et libération d'un produit réservées au
+titulaire ; en imposés, le titulaire aussi ne compte que ses rayons (il peut se les attribuer) et un rayon sans attribution n'est
+comptable par personne ; réglages locaux non mutualisés par le central ; la répartition ne joue que pour l'inventaire complet (pas
+l'inventaire tournant, produit ni sensibles) ; lancer l'inventaire complet et répartir se font sur le poste (le téléphone n'y a pas accès).
+**Validé par le titulaire le 2026-12-11 (« go recommandations »), codé, non commité, sans script** : (4) en « Rayons conseillés »,
+seul un rayon attribué à un autre employé demande l'avertissement (« Ce rayon est attribué à <nom> », journal `rayon_de`) ; un rayon
+attribué à personne se compte librement (téléphone : « Rayons libres ») ; imposés inchangé. (5) Produit libéré : compte gardé,
+« Déjà compté : N, par <nom> » et « Repartir de zéro » (poste et téléphone ; comptes de tous les employés sur tous les lots du produit
+retirés, boîtes identifiées déjà scannées gardées au nom de celui qui recompte, journal `inventaire_compte_remis_a_zero`). (6)
+« Terminer » : question « <nom> a compté il y a N min : terminer quand même ? » si un autre employé a compté depuis moins de 10 min,
+refus serveur sans confirmation, confirmation au journal `inventaire_termine`. (7) Pack « Inventaire » remis sur les réglages du
+comptage à plusieurs, ouvrir et libérer, et mis sur « Repartir de zéro » (8 routes du pack dans `InventaireEndpoints.cs`) ; `GET
+/equipe` et la répartition des rayons (inventaire complet, offre de base) restent sans pack comme leurs voisines. Essai réel sur la
+copie i1 (`outils\i1\essai-recommandations-i1.mjs`, deux téléphones à 360 px et poste) : 33 étapes OK, 0 px partout (poste 1536 ×
+890 et 1366 × 768, clair et sombre ; téléphones sans défilement horizontal, clair et sombre). **À confirmer** : sans le pack B, la
+réservation d'un produit au toucher de la case n'a plus lieu (le poste n'appelle plus « ouvrir », le téléphone ignore le refus) : elle
+se fait au premier comptage ; « Libérer », « Repartir de zéro » et les réglages du comptage à plusieurs exigent le pack B ;
+« Repartir de zéro » non essayé avec des boîtes identifiées (pas de boîte sérialisée dans la copie i1 ; règle couverte par la requête
+et les tests unitaires seulement).
+
 **Avancement du lot 2 (2026-12-09 soir), non commité** : 2a/2b faits (demande à un confrère depuis la Caisse, 24 h, arrivée par échange
 reçu ou achat, relance, annulation) ; règlement en espèces par tiroir ou coffre (complément du tiroir, annulation tracée) ; réception à la
 Caisse avec prix d'achat proposé et stock avant/après ; balance par confrère et échanges non compensés ; demande malgré le stock justifiée
@@ -98,7 +219,8 @@ Caisse avec prix d'achat proposé et stock avant/après ; balance par confrère 
 `pharmacie_dev`, `pharmacie_test` et la copie m108 après sauvegarde ; init régénéré ; tests : application 3483, domaine 874, architecture
 1161, SQL « Tests 223 : OK ». Charte mesurée (Solde par confrère, non compensés, Demandes, réception : clair, sombre, 1536×890 et 1366×768, 0 px de
 défilement de page). Lot 2c fait depuis (voir plus bas, « Lot 2c terminé ») ; pack de l'écran Échanges **décidé le 2026-12-11** : écran
-entier dans l'offre de base (pack G recentré, voir la section suivante) ; **reste** : lots 3 à 6 sur go.
+entier dans l'offre de base (pack G recentré, voir la section suivante) ; lots 3 et 5 codés le 2026-12-11 (voir plus haut) ; **reste** :
+lot 4 codé le 2026-12-11 (script 233) ; lot 6 : plan H2 écrit, « go all H2 » donné.
 Ventes en attente par poste : 50 par défaut, réglable de 5 à 200 (script 224, passé sur `pharmacie_dev`, `pharmacie_test` et m108 après
 sauvegarde, « Tests 224 : OK », init et miroir du central régénérés). Administration › Caisse : défilement de 34 px en 1366×768 quand un message s'affichait,
 corrigé (« go défilement », message dans la ligne du titre, 0 px mesuré clair et sombre). Tests du central : exception du test 031

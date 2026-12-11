@@ -105,4 +105,27 @@ public class DecisionsTitulaire20261116Tests
         Assert.DoesNotContain("DureeTraitementJours", json);
         Assert.Null(JsonSerializer.Deserialize<PanierAttenteDto>(json)!.DureeTraitementJours);
     }
+
+    /// <summary>
+    /// Correction du 2026-12-11 (relecture des lots 3 et 5) : restes d'ordonnance délivrés, boîtes prescrites d'une délivrance partielle
+    /// et ancienne ordonnance rattachée gardés avec la vente en attente et rendus à la reprise (avant : absents du contenu gardé, perdus).
+    /// </summary>
+    [Fact]
+    public void Restes_prescrits_et_ancienne_ordonnance_conserves_en_attente()
+    {
+        var panier = new PanierAttenteDto([], false, 0, 0, null, null, new DateOnly(2026, 12, 11), "ORD-2", 0m, null, null,
+            AncienneOrdonnance: new AncienneOrdonnanceAttenteDto(3786, new DateOnly(2026, 12, 11), "Dr ESSAI", null, "T-000900", [9]),
+            RestesDelivres: new Dictionary<long, long> { [9] = 41 }, Prescrits: new Dictionary<long, int> { [12] = 3 });
+        var relu = JsonSerializer.Deserialize<PanierAttenteDto>(JsonSerializer.Serialize(panier))!;
+        Assert.Equal(41L, relu.RestesDelivres![9]);
+        Assert.Equal(3, relu.Prescrits![12]);
+        Assert.Equal(3786L, relu.AncienneOrdonnance!.OrdonnanceId);
+        Assert.Equal([9L], relu.AncienneOrdonnance.Produits);
+
+        // Vente mise en attente avant cette version : rien de tout cela, la reprise fonctionne
+        var ancien = JsonSerializer.Deserialize<PanierAttenteDto>(JsonSerializer.Serialize(panier with { RestesDelivres = null, Prescrits = null, AncienneOrdonnance = null })
+            .Replace(",\"AncienneOrdonnance\":null", "").Replace(",\"RestesDelivres\":null", "").Replace(",\"Prescrits\":null", ""))!;
+        Assert.Null(ancien.RestesDelivres);
+        Assert.Null(ancien.Prescrits);
+    }
 }

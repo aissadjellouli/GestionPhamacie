@@ -131,6 +131,11 @@
     </GroupeMenu>
     <GroupeMenu Cle="caisse:caisse" Titre="Caisse" ContientActif="@(Actif is "caisse/etat" or "cloture?releve=true" or "cloture")" ForcerOuvert="@replie">
         @Lien("caisse/etat", "État de la caisse")
+        @* Lot 3b : médicaments pris en instance d'ordonnance (attente de l'ordonnance), même droit que la vente *@
+        @if (Session.A("caisse.vendre"))
+        {
+            @Lien("patients/instances", "Instances d’ordonnance", infobulle: "Médicaments pris en instance, en attente de l’ordonnance : reprise, prolongation, échues")
+        }
         @if (Session.A("caisse.cloturer"))
         {
             @* Sans le droit « Faire la relève et clôturer la caisse » (085) : entrées masquées ; le serveur refuse de toute façon *@

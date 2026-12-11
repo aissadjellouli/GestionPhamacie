@@ -1,0 +1,257 @@
+@page "/patients/instances"
+@inject ApiClient Api
+@inject SessionPoste Session
+@inject HistoriqueNavigation Historique
+
+@* Vente en instance d'ordonnance (script 229, décisions du titulaire du 2026-12-09, V1 à V4) : médicaments de liste I ou II pris sans
+   ordonnance, rien payé ; le patient revient avec l'ordonnance (reprise à la Caisse). Instances visibles depuis tous les postes (droit de
+   vendre). Encours distinct du crédit des patients. Prolonger : droit d'instance ou code d'un ayant droit (2026-12-11). Délai dépassé :
+   le titulaire choisit (vendre sans ordonnance avec le reste en dette, médicament rendu) ; patient hospitalisé ou décédé : classée en
+   perte, motif obligatoire. Saisie par erreur : annulée, motif
+   obligatoire, boîtes remises en stock. Jamais de suppression. Écran fixe : seul le tableau défile, paginé et filtré par le serveur. *@
+<div class="page avec-menu">
+    <NavDomaine Libelle="Écrans des patients" />
+    <div class="contenu-rubrique page-instances">
+        <div class="titre-page">
+            <div>
+                <h1>Instances d’ordonnance<AideEcran Cle="patients/instances" /></h1>
+                <p class="sous-titre">Médicaments pris sans ordonnance, rien payé : à régulariser à la Caisse quand le patient revient avec l’ordonnance.</p>
+            </div>
+            <div class="actions">
+                @* Réglages (décision du titulaire du 2026-12-11) : Administration › Caisse › Instances d’ordonnance, droit des réglages *@
+                @if (Session.A("admin.parametres"))
+                {
+                    <a class="btn" href="admin/caisse?rubrique=instances" data-champ="reglages_instances">Réglages</a>
+                }
+            </div>
+        </div>
+
+        @if (erreur is not null && fenetre is null) { <div class="erreur" role="alert">@erreur</div> }
+        @if (message is not null) { <div class="succes" role="status">@message</div> }
+
+        <div class="filtres-liste" role="search" aria-label="Filtrer les instances">
+            <div class="champ filtre-date"><label for="in-etat">État</label>
+                <select id="in-etat" data-champ="etat" @bind="etat" @bind:after="() => ChargerAsync(1, taille)">
+                    <option value="ouvertes">Ouvertes</option><option value="echues">Délai dépassé</option>
+                    <option value="closes">Closes</option><option value="toutes">Toutes</option>
+                </select></div>
+            <div class="champ filtre-moyen"><label for="in-patient">Patient</label>
+                <input id="in-patient" type="search" data-champ="patient" maxlength="80" @bind="patient" @bind:after="() => ChargerAsync(1, taille)" /></div>
+            <div class="champ filtre-moyen"><label for="in-produit">Produit</label>
+                <input id="in-produit" type="search" data-champ="produit" maxlength="80" @bind="produit" @bind:after="() => ChargerAsync(1, taille)" /></div>
+            <div class="champ filtre-date"><label for="in-du">Prise du</label><input id="in-du" type="date" @bind="du" @bind:after="() => ChargerAsync(1, taille)" /></div>
+            <div class="champ filtre-date"><label for="in-au">au</label><input id="in-au" type="date" @bind="au" @bind:after="() => ChargerAsync(1, taille)" /></div>
+        </div>
+
+        <section class="tableau-cadre" aria-label="Instances d’ordonnance">
+            <table class="tableau">
+                <thead><tr><th scope="col">Instance</th><th scope="col">Patient</th><th scope="col">Produits</th><th scope="col" class="nombre">Valeur</th>
+                    <th scope="col">Date limite</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                <tbody>
+                    @if (liste is null && erreur is null) { <tr><td colspan="6"><Chargement /></td></tr> }
+                    @foreach (var i in liste?.Instances.Lignes ?? [])
+                    {
+                        <tr>
+                            <td>@i.Numero<br /><span class="detail">@Libelles.DateHeureLocale(i.CreeLe) · @i.Employe</span></td>
+                            <td><LienContact Type="patient" Id="i.PatientId" Nom="@i.Patient" /></td>
+                            <td class="detail">@string.Join(" · ", i.Lignes.Select(l => $"{l.Produit} ({l.Quantite})"))
+                                @if (i.Commentaire is { } com) { <br /><span>@com</span> }</td>
+                            <td class="nombre">@Libelles.Dinars(i.Valeur, 2)<br /><span class="detail">à la prise</span></td>
+                            <td>@Libelles.Date(i.DateLimite)<br />@Etat(i)</td>
+                            <td class="actions-ligne"><span class="actions-instance">
+                                <button type="button" class="lien-bouton" disabled="@enCours" aria-label="@($"Imprimer le bon de l’instance {i.Numero}")" @onclick="() => BonAsync(i)">Bon</button>
+                                @if (i.Statut == "ouverte")
+                                {
+                                    @* Prolonger (décision du titulaire du 2026-12-11) : droit d'instance, sinon le code d'un ayant droit (« Faire autoriser ») *@
+                                    <button type="button" class="lien-bouton" data-champ="prolonger" @onclick="() => Ouvrir(i, FenetreProlonger)">Prolonger</button>
+                                    @if (Session.A("role.titulaire"))
+                                    {
+                                        <button type="button" class="lien-bouton" @onclick="() => Ouvrir(i, FenetreRendu)">Rendu</button>
+                                        <button type="button" class="lien-bouton" @onclick="() => Ouvrir(i, FenetrePerte)">Perte</button>
+                                    }
+                                    <button type="button" class="lien-bouton danger" @onclick="() => Ouvrir(i, FenetreAnnuler)">Annuler</button>
+                                }
+                            </span></td>
+                        </tr>
+                    }
+                    @if (liste is { Instances.Lignes.Count: 0 }) { <tr><td colspan="6" class="vide">Aucune instance pour ces filtres.</td></tr> }
+                </tbody>
+                @if (liste is { } l0)
+                {
+                    <tfoot><tr><td colspan="6" data-zone="encours-instances"><strong>Encours des instances ouvertes : @Libelles.Dinars(l0.EncoursTotal, 2)</strong>
+                        (@l0.Ouvertes ouverte(s), dont @l0.Echues au délai dépassé) · filtre : @Libelles.Dinars(l0.EncoursFiltre, 2)
+                        · distinct du crédit des patients</td></tr></tfoot>
+                }
+            </table>
+        </section>
+        <Pagination Total="@(liste?.Instances.Total ?? 0)" Numero="@(liste?.Instances.Numero ?? 1)" Taille="taille" Occupe="enCours"
+                    Libelle="Pages des instances" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+    </div>
+</div>
+
+@if (fenetre is not null && choisie is { } ch)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-instance">
+        <section class="panneau fenetre-annulation">
+            <h2 id="t-instance">@TitreFenetre(ch)</h2>
+            <p class="detail">Patient : @ch.Patient · @string.Join(" · ", ch.Lignes.Select(l => $"{l.Produit} ({l.Quantite})")) · date limite @Libelles.Date(ch.DateLimite)</p>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            @if (fenetre == FenetreProlonger)
+            {
+                <div class="champ filtre-date"><label for="pr-jours" class="requis">Prolonger de (jours)</label>
+                    <input id="pr-jours" type="number" min="1" max="@(reglages?.DureeMaxJours ?? 90)" data-champ="jours" @bind="jours" /></div>
+                <p class="detail">Au plus @(reglages?.DureeMaxJours ?? 30) jours à partir d’aujourd’hui (réglage).</p>
+            }
+            else if (fenetre == FenetreRendu)
+            {
+                <p class="detail">Cochez les boîtes rendues intactes : elles reviennent en stock (même lot, non périmé). Les autres sont perdues : motif obligatoire.</p>
+                @foreach (var l in ch.Lignes)
+                {
+                    <label class="case"><input type="checkbox" checked="@intactes.Contains(l.Id)" @onchange="e => Basculer(l.Id, e.Value is true)" />
+                        @l.Produit · lot @l.NumeroLot · @l.Quantite boîte(s) · péremption @l.Peremption.ToString("MM/yyyy")</label>
+                }
+                <div class="champ"><label for="rd-motif">Motif (boîtes non remises en stock)</label>
+                    <input id="rd-motif" type="text" maxlength="300" data-champ="motif" @bind="motif" /></div>
+            }
+            else
+            {
+                <div class="champ"><label for="mo-motif" class="requis">Motif</label>
+                    <input id="mo-motif" type="text" maxlength="300" data-champ="motif" @bind="motif"
+                           placeholder="@(fenetre == FenetrePerte ? "patient hospitalisé, décédé, boîtes jamais rendues…" : "saisie par erreur…")" /></div>
+                @if (fenetre == FenetreAnnuler) { <p class="detail">Toutes les boîtes reviennent en stock. L’instance n’est jamais supprimée : elle reste visible, annulée.</p> }
+                else { <p class="detail">Les boîtes ne reviennent pas en stock. Pour faire payer le patient (reste en dette), reprenez l’instance à la Caisse.</p> }
+            }
+            <div class="actions">
+                <button type="button" class="btn @(fenetre == FenetreAnnuler ? "btn-danger" : "btn-principal")" disabled="@enCours" @onclick="ValiderAsync">Valider</button>
+                <button type="button" class="btn" @onclick="Fermer">Fermer</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "etat")] public string? EtatDemande { get; set; }
+    private const string FenetreProlonger = "prolonger", FenetreRendu = "rendu", FenetrePerte = "perte", FenetreAnnuler = "annuler";
+    private PageInstancesDto? liste;
+    private string etat = "ouvertes";
+    private string? patient, produit;
+    private DateOnly? du, au;
+    private int taille = Pagination.TailleParDefaut;
+    private bool enCours;
+    private string? erreur, message;
+    private string? fenetre;
+    private InstanceDto? choisie;
+    private int jours = 7;
+    private string? motif;
+    private readonly HashSet<long> intactes = [];
+    private ReglagesInstanceDto? reglages;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Historique.Suivre("patients/instances", e =>
+        {
+            e.Mettre("etat", etat); e.Mettre("patient", patient); e.Mettre("produit", produit);
+            e.Mettre("du", du); e.Mettre("au", au);
+            e.Mettre("page", liste?.Instances.Numero ?? 1); e.Mettre("taille", taille);
+        });
+        var numero = 1;
+        if (Historique.Restaurer("patients/instances") is { } h)
+        {
+            etat = h.Texte("etat") is "ouvertes" or "echues" or "closes" or "toutes" ? h.Texte("etat")! : "ouvertes";
+            (patient, produit) = (h.Texte("patient"), h.Texte("produit"));
+            (du, au) = (h.Date("du"), h.Date("au"));
+            (numero, taille) = (h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        }
+        // Pastille du titulaire (délai dépassé) : « ?etat=echues »
+        if (EtatDemande is "echues" or "ouvertes" or "closes" or "toutes") etat = EtatDemande;
+        (reglages, _) = await Api.ReglagesInstanceAsync();
+        await ChargerAsync(numero, taille);
+    }
+
+    private async Task ChargerAsync(int numero, int t)
+    {
+        enCours = true;
+        taille = t;
+        (liste, erreur) = await Api.InstancesAsync(etat, null, Vide(patient), Vide(produit), du, au, numero, t);
+        enCours = false;
+    }
+
+    private static string? Vide(string? t) => string.IsNullOrWhiteSpace(t) ? null : t.Trim();
+
+    /// <summary>Jours restants : vert, orange les 3 derniers jours, rouge une fois dépassé ; état d'une instance close.</summary>
+    private static RenderFragment Etat(InstanceDto i) => b =>
+    {
+        b.OpenElement(0, "span");
+        var (classe, texte) = i.Statut switch
+        {
+            "ouverte" when i.JoursRestants < 0 => ("pastille urgent", $"dépassé de {-i.JoursRestants} j"),
+            "ouverte" when i.JoursRestants == 0 => ("pastille attention", "dernier jour"),
+            "ouverte" when i.JoursRestants <= 3 => ("pastille attention", $"{i.JoursRestants} j restant(s)"),
+            "ouverte" => ("pastille ok", $"{i.JoursRestants} j restants"),
+            "regularisee" => ("pastille neutre", $"régularisée{(i.VenteNumero is { } v ? $" ({v})" : "")}"),
+            "vendue_sans_ordonnance" => ("pastille neutre", $"vendue sans ordonnance{(i.VenteNumero is { } v ? $" ({v})" : "")}"),
+            "rendue" => ("pastille neutre", "médicament rendu"),
+            "perdue" => ("pastille neutre", "classée en perte"),
+            "annulee" => ("pastille neutre", "annulée"),
+            _ => ("pastille neutre", i.Statut)
+        };
+        b.AddAttribute(1, "class", classe);
+        if (i.MotifCloture is { } m) b.AddAttribute(2, "title", m);
+        b.AddContent(3, texte + (i.Prolongations > 0 ? $" · prolongée {i.Prolongations} fois" : ""));
+        b.CloseElement();
+    };
+
+    private string TitreFenetre(InstanceDto i) => fenetre switch
+    {
+        FenetreProlonger => $"Prolonger l’instance {i.Numero}",
+        FenetreRendu => $"Médicament rendu : instance {i.Numero}",
+        FenetrePerte => $"Classer l’instance {i.Numero} en perte",
+        _ => $"Annuler l’instance {i.Numero}"
+    };
+
+    private void Ouvrir(InstanceDto i, string quoi)
+    {
+        (choisie, fenetre, erreur, message, motif) = (i, quoi, null, null, null);
+        intactes.Clear();
+        if (quoi == FenetreRendu) foreach (var l in i.Lignes) intactes.Add(l.Id);
+    }
+
+    private void Basculer(long id, bool coche) { if (coche) intactes.Add(id); else intactes.Remove(id); }
+
+    private void Fermer() => (fenetre, choisie, erreur) = (null, null, null);
+
+    // Saisie refusée : la fenêtre reste ouverte avec la saisie (jamais vidée)
+    private async Task ValiderAsync()
+    {
+        if (choisie is not { } i) return;
+        enCours = true;
+        erreur = fenetre switch
+        {
+            FenetreProlonger => await Api.ProlongerInstanceAsync(i.Id, jours),
+            FenetreRendu => await Api.RendreInstanceAsync(i.Id, intactes.ToList(), motif),
+            FenetrePerte => await Api.PerteInstanceAsync(i.Id, motif),
+            _ => await Api.AnnulerInstanceAsync(i.Id, motif)
+        };
+        enCours = false;
+        if (erreur is not null) return;
+        message = fenetre switch
+        {
+            FenetreProlonger => $"Instance {i.Numero} prolongée.",
+            FenetreRendu => $"Instance {i.Numero} close : médicament rendu.",
+            FenetrePerte => $"Instance {i.Numero} classée en perte.",
+            _ => $"Instance {i.Numero} annulée, boîtes remises en stock."
+        };
+        (fenetre, choisie) = (null, null);
+        await ChargerAsync(liste?.Instances.Numero ?? 1, taille);
+    }
+
+    private async Task BonAsync(InstanceDto i)
+    {
+        enCours = true;
+        var (contenu, nom, err) = await Api.BonInstanceAsync(i.Id);
+        enCours = false;
+        if (err is not null) { (erreur, message) = (err, null); return; }
+        try { Documents.OuvrirSurCePoste("Instances", nom!, contenu!); (erreur, message) = (null, null); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { (erreur, message) = ($"PDF non enregistré : {ex.Message}", null); }
+    }
+}

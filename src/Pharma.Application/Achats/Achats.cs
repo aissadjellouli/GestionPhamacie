@@ -422,7 +422,7 @@ public sealed record SaisieReception(
 /// Le SHP de chaque ligne, s'il n'est pas saisi, suit la liste du produit (RegleShp).
 /// </summary>
 public sealed class Receptionner(IAchats achats, IPermissionService droits, IHorloge horloge, IJournal journal, VerificationCodeComptoir? codesComptoir = null,
-    ModeReception? mode = null, Caisse.ISignauxCaisse? signaux = null)
+    ModeReception? mode = null, Caisse.ISignauxCaisse? signaux = null, Stock.ICampagnesInventaire? campagnes = null)
 {
     public async Task<ReceptionEnregistree> ExecuterAsync(SaisieReception s, long utilisateurId, CancellationToken ct = default)
     {
@@ -463,6 +463,9 @@ public sealed class Receptionner(IAchats achats, IPermissionService droits, IHor
         long? comptageId = null, IReadOnlyList<LigneManquante>? manquants = null, bool droitsVerifies = false)
     {
         if (!droitsVerifies) await droits.ExigerAsync(utilisateurId, Permissions.AchatsReceptionner, "réceptionner une livraison", ct);
+        // Inventaire complet « pharmacie fermée » : réception directe, facture d'une livraison comptée, achat à un confrère (le comptage d'une
+        // livraison, sans entrée en stock, reste permis)
+        await Stock.StockFige.VerifierAsync(campagnes, "les réceptions reprennent", ct);
         if (await achats.FournisseurAsync(s.FournisseurId, ct) is not { } grossiste)
             throw new RegleMetierException("Grossiste introuvable.", "grossiste");
         if (!grossiste.Actif) throw new RegleMetierException($"{grossiste.RaisonSociale} est désactivé : réactivez-le dans l’onglet Grossistes.", "grossiste");
@@ -635,11 +638,13 @@ public sealed class ListerRetours(IAchats achats)
 /// Prépare un retour au grossiste d'origine des lots. Les boîtes sortent du stock dès la préparation.
 /// Une boîte identifiée (étiquette ou Data Matrix) doit être scannée ; les autres sont prises dans le reste du lot.
 /// </summary>
-public sealed class PreparerRetour(IAchats achats, IPermissionService droits, IJournal journal, Referentiels.MotifsActifs? motifs = null)
+public sealed class PreparerRetour(IAchats achats, IPermissionService droits, IJournal journal, Referentiels.MotifsActifs? motifs = null,
+    Stock.ICampagnesInventaire? campagnes = null)
 {
     public async Task<long> ExecuterAsync(MotifRetour motif, IReadOnlyList<LotARetourner> lots, long utilisateurId, CancellationToken ct = default)
     {
         await droits.ExigerAsync(utilisateurId, Permissions.AchatsRetourFournisseur, "faire un retour fournisseur", ct);
+        await Stock.StockFige.VerifierAsync(campagnes, "les retours fournisseur reprennent", ct);
         // Motif désactivé par le titulaire (Administration › Motifs et catégories, script 094) : refusé
         if (motifs is not null && !(await motifs.ExecuterAsync(Pharma.Domain.Referentiels.RegleMotifs.RetourFournisseur, ct)).Any(m => m.Code == motif.Code()))
             throw new RegleMetierException("Ce motif de retour a été désactivé : choisissez-en un autre.", "motif_retour");
@@ -683,7 +688,7 @@ public sealed class PreparerRetour(IAchats achats, IPermissionService droits, IJ
 
 /// <summary>Suivi d'un retour : envoi (bon de retour PDF), avoir reçu, ou annulation / refus avec remise en stock.</summary>
 public sealed class SuivreRetour(IAchats achats, IPermissionService droits, IDocumentsAchats documents, Administration.IPharmacie pharmacie, IJournal journal,
-    Surveillance.Surveiller? surveillance = null)
+    Surveillance.Surveiller? surveillance = null, Stock.ICampagnesInventaire? campagnes = null)
 {
     public async Task<DocumentGenere> EnvoyerAsync(long retourId, long utilisateurId, CancellationToken ct = default)
     {
@@ -712,6 +717,8 @@ public sealed class SuivreRetour(IAchats achats, IPermissionService droits, IDoc
     public async Task RefuserAsync(long retourId, string? motif, long utilisateurId, CancellationToken ct = default)
     {
         var r = await Charger(retourId, utilisateurId, StatutRetour.Refuse, ct);
+        // Retour refusé ou brouillon annulé : la boîte revient en stock
+        await Stock.StockFige.VerifierAsync(campagnes, "les retours fournisseur refusés ou annulés (boîtes remises en stock) reprennent", ct);
         var commentaire = r.Statut == StatutRetour.Brouillon.Code()
             ? $"Retour {r.Numero} annulé : boîte remise en stock"
             : $"Retour {r.Numero} refusé par le grossiste : boîte remise en stock" + (string.IsNullOrWhiteSpace(motif) ? "" : $" ({motif.Trim()})");

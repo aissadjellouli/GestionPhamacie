@@ -64,6 +64,9 @@ public sealed class RechercherVenteParBoite(IMobile codes, IVentesParBoite vente
                     throw new RegleMetierException("Cette boîte a déjà été rendue par un patient : elle ne peut pas être remboursée une seconde fois.", "code_boite");
                 case "detruite" or "retournee_fournisseur" or "donnee" or "manquante":
                     throw new RegleMetierException("Cette boîte est sortie du stock (détruite, rendue au grossiste ou donnée) : elle ne peut pas être remboursée.", "code_boite");
+                // Script 234 : boîte prise en instance d'ordonnance (rien payé) ou perdue avec l'instance : jamais remboursée
+                case "en_instance" or "perdue":
+                    throw new RegleMetierException("Cette boîte est en instance d’ordonnance ou perdue avec l’instance : rien n’a été payé, elle ne peut pas être remboursée (voir Instances d’ordonnance).", "code_boite");
             }
             // Boîte encore « en stock » : vendue avant que la caisse ne retienne les boîtes, ou vendue sans être scannée
             note = "Boîte non rattachée à une vente : recherche par produit et lot.";

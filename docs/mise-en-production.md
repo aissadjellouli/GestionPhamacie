@@ -570,10 +570,10 @@ Faire ces étapes **sur chaque poste**, une caisse après l'autre.
 
 ### 6. Téléphones (scanner mobile, facultatif)
 
-- [ ] **6.1** Transférer l'autorité sur le téléphone **hors réseau HTTP** : câble USB ou clé USB OTG. Jamais par un lien HTTP ni par courriel.
+- [ ] **6.1** Transférer l'autorité sur le téléphone **hors réseau HTTP** : câble USB ou clé USB OTG (Android) ; AirDrop depuis un Mac ou app Fichiers avec une clé USB-C ou Lightning (iPhone, pas-à-pas dans [scanner-mobile.md](scanner-mobile.md#iphone--pas-à-pas)). Jamais par un lien HTTP, ni par e-mail ou messagerie.
 - [ ] **6.2** Vérifier l'empreinte **avant** d'installer. Elle est affichée dans les détails du certificat du téléphone. Elle doit être **identique**, caractère pour caractère, à `empreinte-autorite-pharmacie.txt`. Sinon, ne pas installer.
   - **Android** : Paramètres, Sécurité, Chiffrement et identifiants, Installer un certificat, **Certificat CA**.
-  - **iPhone** : installer le profil, puis Réglages, Général, Informations, **Réglages des certificats** (activer la confiance).
+  - **iPhone** : Réglages, « Profil téléchargé », « Plus de détails » : comparer l'empreinte SHA-256 ; puis installer le profil, puis Réglages, Général, Informations, **Réglages des certificats** (activer la confiance).
   - Pas de QR code de l'empreinte : texte seulement.
 - [ ] **6.3** Ouvrir le scanner mobile : `https://<serveur>:5443/mobile/`. **Attendu** : la page s'ouvre sans avertissement. Mode d'emploi : [scanner-mobile.md](scanner-mobile.md).
 
@@ -745,7 +745,7 @@ Les publications étant autonomes (.NET inclus), Windows Update ne corrige **pas
     ```
     - Publication de l'API et du poste, et nettoyage de la copie livrée (voir 4.1).
   - Copier `<dossier de livraison>` (les scripts numérotés y sont **à plat** dans `Api\database\`, l'init dans `Api\database\init\officine\` : `Pharma.Api.csproj`), dossier `scripts` de la livraison compris, sur la clé USB (plus le dossier `scripts` du dépôt). Les scripts d'administrateur (`111b`, `163b`, `166b`) sont dans `Api\database\init\officine\` du dossier publié : rien à copier à part.
-  - **Attendu** : `Api\Tracodex.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`221_qarib_refus_retenu_motif.sql` à ce jour : le numéro le plus haut de `database\migration\officine` du dépôt), `Api\database\init\officine\04_111b_roles_integrite.sql` et `Poste\Tracodex.exe` sont présents sur la clé.
+  - **Attendu** : `Api\Tracodex.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`234_boites_instance_mouvements_inventaire.sql` à ce jour : le numéro le plus haut de `database\migration\officine` du dépôt), `Api\database\init\officine\04_111b_roles_integrite.sql` et `Poste\Tracodex.exe` sont présents sur la clé.
 - [ ] **2.** Si l'officine est synchronisée avec le serveur central : **mettre le serveur central à jour d'abord** (parcours E, étape 10), puis l'officine.
 - [ ] **3.** Arrêter le service. **Où** : PC serveur. **Compte** : administrateur Windows. Le script de l'étape 4 refuse de travailler si le service tourne.
   ```powershell

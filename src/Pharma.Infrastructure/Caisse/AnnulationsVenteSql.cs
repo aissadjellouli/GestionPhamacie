@@ -43,7 +43,9 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
                        WHERE bv.vente_id = v.id AND bb.statut <> 'preparation'),
                -- Part de la régularisation à la charge du patient déjà rendue par des retours (script 158) ; « rendu au patient » : part déjà
                -- retenue par des retours (script 159)
-               CASE WHEN g.sort = 'avoir_patient' THEN {AvoirRetenu} ELSE rr.rendu END
+               CASE WHEN g.sort = 'avoir_patient' THEN {AvoirRetenu} ELSE rr.rendu END,
+               -- Vente non annulable (instance reprise, reste d'ordonnance), raison affichée au poste (lot 3b)
+               {MarqueNonAnnulable}
         FROM vente v
         JOIN utilisateur u ON u.id = v.utilisateur_id
         LEFT JOIN patient pa ON pa.id = v.patient_id
@@ -51,6 +53,49 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
         LEFT JOIN regularisation_part_organisme g ON g.vente_id = v.id AND g.statut = 'active'
         CROSS JOIN LATERAL (SELECT {RegularisationRendue} AS rendu) rr
         """;
+
+    /// <summary>Remplacé par <see cref="NonAnnulableSql"/> selon les tables présentes (scripts 229 et 231).</summary>
+    private const string MarqueNonAnnulable = "/*non_annulable*/ NULL::text";
+
+    /// <summary>
+    /// Raison pour laquelle la vente v ne s'annule pas (instance d'ordonnance reprise, reste d'ordonnance) ; NULL sinon. Correction du
+    /// 2026-12-11 : chaque partie n'est lue que si son script est passé (229 : vente_instance ; 231 : reste_ordonnance et
+    /// reste_ordonnance_delivrance), sinon la requête échouait sur une base pas encore à jour (API livrée avant les scripts), comme
+    /// RetoursClientSql.RestesLiesAsync. Le script 233 (ancienne ordonnance) n'est pas lu ici.
+    /// </summary>
+    internal static string NonAnnulableSql(bool instances, bool restes)
+    {
+        var instance = instances
+            ? "(SELECT 'Cette vente a repris l’instance d’ordonnance ' || vi.numero FROM vente_instance vi WHERE vi.vente_id = v.id LIMIT 1)"
+            : "NULL::text";
+        var reste = restes
+            ? """
+              CASE WHEN EXISTS (SELECT 1 FROM reste_ordonnance ro WHERE ro.vente_id = v.id)
+                     OR EXISTS (SELECT 1 FROM reste_ordonnance_delivrance rd WHERE rd.vente_id = v.id)
+                   THEN 'Cette vente a gardé ou délivré un reste d’ordonnance' END
+              """
+            : "NULL::text";
+        return $"COALESCE({instance}, {reste})";
+    }
+
+    /// <summary>Tables des scripts 229 et 231 présentes : la raison de non-annulation est lue ; sinon NULL.</summary>
+    private static async Task<string> NonAnnulableAsync(NpgsqlConnection cx, NpgsqlTransaction? tx, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            SELECT to_regclass('public.vente_instance') IS NOT NULL,
+                   to_regclass('public.reste_ordonnance') IS NOT NULL AND to_regclass('public.reste_ordonnance_delivrance') IS NOT NULL
+            """, cx, tx);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return NonAnnulableSql(r.GetBoolean(0), r.GetBoolean(1));
+    }
+
+    /// <summary>Requête de lecture des ventes, raison de non-annulation selon les scripts passés.</summary>
+    private async Task<string> SelectAsync(CancellationToken ct)
+    {
+        await using var cx = await db.OpenConnectionAsync(ct);
+        return Select.Replace(MarqueNonAnnulable, await NonAnnulableAsync(cx, null, ct), StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// Vente à crédit : remboursements réellement versés (ni correction ni abandon de dette) imputés à la vente v, les plus anciennes dettes
@@ -96,7 +141,7 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
 
     public async Task<VenteAnnulable?> TrouverAsync(long? venteId, string? numero, CancellationToken ct = default)
     {
-        await using var cmd = db.CreateCommand($"{Select} WHERE ($1::bigint IS NOT NULL AND v.id = $1) OR ($2::text IS NOT NULL AND v.numero = $2)");
+        await using var cmd = db.CreateCommand($"{await SelectAsync(ct)} WHERE ($1::bigint IS NOT NULL AND v.id = $1) OR ($2::text IS NOT NULL AND v.numero = $2)");
         cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)venteId ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Bigint });
         cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)numero ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
         return (await LireAsync(cmd, ct)).FirstOrDefault();
@@ -104,7 +149,7 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
 
     public async Task<IReadOnlyList<VenteAnnulable>> DernieresAsync(long sessionCaisseId, int limite, CancellationToken ct = default)
     {
-        await using var cmd = db.CreateCommand($"{Select} WHERE v.session_caisse_id = $1 AND v.statut IN ('validee', 'annulee') ORDER BY v.id DESC LIMIT $2");
+        await using var cmd = db.CreateCommand($"{await SelectAsync(ct)} WHERE v.session_caisse_id = $1 AND v.statut IN ('validee', 'annulee') ORDER BY v.id DESC LIMIT $2");
         cmd.Parameters.AddWithValue(sessionCaisseId);
         cmd.Parameters.AddWithValue(limite);
         return await LireAsync(cmd, ct);
@@ -114,7 +159,7 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
         CancellationToken ct = default)
     {
         const string Ou = "WHERE v.session_caisse_id = $1 AND v.statut IN ('validee', 'annulee')";
-        await using var cmd = db.CreateCommand($"{Select} {Ou} ORDER BY v.id DESC LIMIT $2 OFFSET $3");
+        await using var cmd = db.CreateCommand($"{await SelectAsync(ct)} {Ou} ORDER BY v.id DESC LIMIT $2 OFFSET $3");
         cmd.Parameters.AddWithValue(sessionCaisseId);
         cmd.Parameters.AddWithValue(page.Taille);
         cmd.Parameters.AddWithValue(page.Decalage);
@@ -138,8 +183,9 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
     public async Task<IReadOnlyList<VenteAnnulable>> ParProduitAsync(long produitId, long? lotId, string? numeroLot, DateOnly depuis, long? patientId,
         CancellationToken ct = default)
     {
+        var select = await SelectAsync(ct);
         await using var cmd = db.CreateCommand($"""
-            {Select}
+            {select}
             WHERE v.statut = 'validee' AND v.date_vente >= $2::date
               AND (($5::bigint IS NULL AND v.patient_id IS NULL) OR v.patient_id = $5)
               AND EXISTS (SELECT 1 FROM ligne_vente l JOIN lot lo ON lo.id = l.lot_id
@@ -184,7 +230,7 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
                     r.GetDecimal(12), r.GetDecimal(13), r.IsDBNull(14) ? null : r.GetString(14), r.GetInt64(15), r.IsDBNull(16) ? null : r.GetInt64(16), r.GetDecimal(17),
                     RemiseVente.Complement(r.IsDBNull(18) ? null : r.GetString(18), r.IsDBNull(19) ? null : r.GetString(19)),
                     r.IsDBNull(20) ? null : new RegularisationVente(r.GetInt64(20), r.GetString(21), r.GetDecimal(22), r.GetDecimal(23), r.GetDecimal(27)), r.GetDecimal(24), r.GetDecimal(25),
-                    r.GetBoolean(26))));
+                    r.GetBoolean(26), r.IsDBNull(28) ? null : r.GetString(28))));
         if (ventes.Count == 0) return [];
 
         var lignes = new Dictionary<long, List<LigneVenteAnnulable>>();
@@ -228,6 +274,14 @@ public sealed class AnnulationsVenteSql(NpgsqlDataSource db) : IAnnulationsVente
 
         // 1. La vente passe à « annulée » (une seule fois, même si deux postes annulent en même temps) ; sous le verrou de la ligne,
         //    elle n'est toujours sur aucun bordereau (rattachement fait entre la lecture et l'annulation : refus, script 155)
+        // Vente qui a repris une instance d'ordonnance (script 229, lot 3b, décision du titulaire du 2026-12-11) ou qui a gardé ou délivré un
+        // reste d'ordonnance (script 231) : jamais annulée, l'instance ou le reste ne se rouvre pas ; une erreur se corrige par un retour (avoir)
+        await using (var cmd = new NpgsqlCommand($"SELECT {await NonAnnulableAsync(cx, tx, ct)} FROM vente v WHERE v.id = $1", cx, tx))
+        {
+            cmd.Parameters.AddWithValue(a.VenteId);
+            if (await cmd.ExecuteScalarAsync(ct) is string raison)
+                throw new RegleMetierException($"{raison} : elle ne s’annule pas. Corrigez-la par un retour (avoir).");
+        }
         string numero;
         long? patientId;
         await using (var cmd = new NpgsqlCommand("""

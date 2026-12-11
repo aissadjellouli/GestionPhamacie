@@ -1363,7 +1363,23 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(TableauInventaireDto?, string?)> TableauInventaireAsync() => GetAsync<TableauInventaireDto?>("api/inventaires", null);
     public Task<(PageDto<InventaireResumeDto>?, string?)> HistoriqueInventairesAsync(string? rayon, string? statut, DateOnly? du, DateOnly? au, int page, int taille) =>
         GetAsync<PageDto<InventaireResumeDto>?>("api/inventaires/historique?" + Requete(("rayon", rayon), ("statut", statut), ("du", du), ("au", au), ("page", page), ("taille", taille)), null);
-    public Task<(IdentifiantDto?, string?)> CommencerInventaireAsync(string rayon) => PostAsync<CommencerInventaireRequete, IdentifiantDto>("api/inventaires", new(rayon));
+    public Task<(IdentifiantDto?, string?)> CommencerInventaireAsync(string rayon, bool aide = false) =>
+        PostAsync<CommencerInventaireRequete, IdentifiantDto>("api/inventaires", new(rayon, aide));
+    // ---- Inventaire à plusieurs employés et répartition des rayons (script 230) ----
+    public Task<(EquipeInventaireDto?, string?)> EquipeInventaireAsync() => GetAsync<EquipeInventaireDto?>("api/inventaires/equipe", null);
+    public async Task<string?> ParametresEquipeInventaireAsync(ParametresEquipeInventaireDto p) =>
+        (await EnvoyerCorpsAsync<ParametresEquipeInventaireDto, object>(HttpMethod.Put, "api/inventaires/equipe/parametres", p)).Item2;
+    public async Task<string?> OuvrirProduitInventaireAsync(long id, long ligneId) =>
+        (await PostAsync<object, object>($"api/inventaires/{id}/lignes/{ligneId}/ouvrir", new())).Item2;
+    public async Task<string?> LibererProduitInventaireAsync(long id, long ligneId) =>
+        (await PostAsync<object, object>($"api/inventaires/{id}/lignes/{ligneId}/liberer", new())).Item2;
+    /// <summary>Produit libéré (un seul employé par produit) : comptes remis à zéro, boîtes identifiées déjà scannées gardées.</summary>
+    public Task<(RemiseAZeroInventaireDto?, string?)> RepartirDeZeroInventaireAsync(long id, long ligneId) =>
+        PostAsync<object, RemiseAZeroInventaireDto>($"api/inventaires/{id}/lignes/{ligneId}/repartir-de-zero", new());
+    public async Task<string?> AttribuerRayonAsync(long campagneId, string rayon, long employeId) =>
+        (await EnvoyerCorpsAsync<AttributionRayonRequete, object>(HttpMethod.Post, $"api/inventaire-complet/{campagneId}/rayons", new(rayon, employeId))).Item2;
+    public async Task<string?> RetirerRayonAsync(long campagneId, string rayon, long employeId) =>
+        (await EnvoyerCorpsAsync<AttributionRayonRequete, object>(HttpMethod.Post, $"api/inventaire-complet/{campagneId}/rayons/retrait", new(rayon, employeId))).Item2;
     /// <summary>Inventaire d'un produit (tous ses lots), depuis l'alerte « ancien lot délaissé » : titulaire seul.</summary>
     // ---- Écarts dans le temps et risques par employé (titulaire) ----
     public Task<(TableauRisquesDto?, string?)> RisquesAsync(DateOnly? du, DateOnly? au) =>
@@ -1446,6 +1462,48 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public async Task<string?> EnregistrerParametresEchangeAsync(ParametresEchangeDto p) =>
         (await EnvoyerCorpsAsync<ParametresEchangeDto, object>(HttpMethod.Put, "api/echanges/parametres", p)).Item2;
 
+    // ---- Vente en instance d'ordonnance (script 229, 2026-12-09) ----
+    /// <summary>Instances (droit de vendre) ; etat : ouvertes, echues, closes ou toutes.</summary>
+    public Task<(PageInstancesDto?, string?)> InstancesAsync(string etat, long? patient, string? texte, string? produit, DateOnly? du, DateOnly? au,
+        int page, int taille) =>
+        GetAsync<PageInstancesDto?>("api/caisse/instances?" + Requete(("etat", etat), ("patient", patient), ("texte", texte), ("produit", produit),
+            ("du", du?.ToString("yyyy-MM-dd")), ("au", au?.ToString("yyyy-MM-dd")), ("page", page), ("taille", taille)), null);
+    public Task<(InstanceDto?, string?)> InstanceAsync(long id) => GetAsync<InstanceDto?>($"api/caisse/instances/{id}", null);
+    public Task<(SituationInstancesPatientDto?, string?)> InstancesPatientAsync(long patientId) =>
+        GetAsync<SituationInstancesPatientDto?>($"api/caisse/instances/patient/{patientId}", null);
+    /// <summary>Prise en instance (droit d'instance, sinon « Faire autoriser »).</summary>
+    public Task<(PriseInstanceDto?, string?)> PrendreEnInstanceAsync(PriseInstanceRequete r) =>
+        PostAsync<PriseInstanceRequete, PriseInstanceDto>("api/caisse/instances", r);
+    public Task<(byte[]?, string?, string?)> BonInstanceAsync(long id) =>
+        FichierAsync(HttpMethod.Get, $"api/caisse/instances/{id}/bon.pdf", $"bon_instance_{id}.pdf");
+    public async Task<string?> ProlongerInstanceAsync(long id, int jours) =>
+        (await EnvoyerCorpsAsync<ProlongationInstanceRequete, object>(HttpMethod.Put, $"api/caisse/instances/{id}/prolongation", new(jours))).Item2;
+    public async Task<string?> RendreInstanceAsync(long id, IReadOnlyList<long> intactes, string? motif) =>
+        (await EnvoyerCorpsAsync<RenduInstanceRequete, object>(HttpMethod.Put, $"api/caisse/instances/{id}/rendu", new(intactes, motif))).Item2;
+    public async Task<string?> PerteInstanceAsync(long id, string? motif) =>
+        (await EnvoyerCorpsAsync<MotifInstanceRequete, object>(HttpMethod.Put, $"api/caisse/instances/{id}/perte", new(motif))).Item2;
+    public async Task<string?> AnnulerInstanceAsync(long id, string? motif) =>
+        (await EnvoyerCorpsAsync<MotifInstanceRequete, object>(HttpMethod.Put, $"api/caisse/instances/{id}/annulation", new(motif))).Item2;
+    // Reste d'ordonnance à délivrer (script 231)
+    public Task<(PageDto<ResteOrdonnanceDto>?, string?)> RestesOrdonnanceAsync(string etat, string? texte, string? produit, int page, int taille) =>
+        GetAsync<PageDto<ResteOrdonnanceDto>?>("api/caisse/restes-ordonnance?" + Requete(("etat", etat), ("texte", texte), ("produit", produit),
+            ("page", page), ("taille", taille)), null);
+    public Task<(List<ResteOrdonnanceDto>?, string?)> RestesOrdonnancePatientAsync(long patientId) =>
+        GetAsync<List<ResteOrdonnanceDto>?>($"api/caisse/restes-ordonnance/patient/{patientId}", null);
+    public async Task<string?> CloreResteOrdonnanceAsync(long id, string? motif) =>
+        (await EnvoyerCorpsAsync<MotifResteRequete, object>(HttpMethod.Put, $"api/caisse/restes-ordonnance/{id}/cloture", new(motif))).Item2;
+    public Task<(ReglagesInstanceDto?, string?)> ReglagesInstanceAsync() => GetAsync<ReglagesInstanceDto?>("api/caisse/instances/reglages", null);
+    public async Task<string?> EnregistrerReglagesInstanceAsync(ReglagesInstanceDto r) =>
+        (await EnvoyerCorpsAsync<ReglagesInstanceDto, object>(HttpMethod.Put, "api/caisse/instances/reglages", r)).Item2;
+
+    // ---- Délivrance sur une ancienne ordonnance du patient (script 233) ----
+    public Task<(List<AncienneOrdonnanceDto>?, string?)> AnciennesOrdonnancesPatientAsync(long patientId) =>
+        GetAsync<List<AncienneOrdonnanceDto>?>($"api/caisse/anciennes-ordonnances/patient/{patientId}", null);
+    public Task<(ReglagesAncienneOrdonnanceDto?, string?)> ReglagesAncienneOrdonnanceAsync() =>
+        GetAsync<ReglagesAncienneOrdonnanceDto?>("api/caisse/anciennes-ordonnances/reglages", null);
+    public async Task<string?> EnregistrerReglagesAncienneOrdonnanceAsync(ReglagesAncienneOrdonnanceDto r) =>
+        (await EnvoyerCorpsAsync<ReglagesAncienneOrdonnanceDto, object>(HttpMethod.Put, "api/caisse/anciennes-ordonnances/reglages", r)).Item2;
+
     // ---- Honorer l'ordonnance avec un confrère (script 223, 2026-12-09) ----
     /// <summary>Confrères actifs proposés au motif « Demandé à un confrère » de la Caisse (droit de vendre).</summary>
     public Task<(List<ConfrereProposableDto>, string?)> ConfreresCaisseAsync() => GetAsync<List<ConfrereProposableDto>>("api/caisse/confreres", []);
@@ -1514,7 +1572,14 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public async Task<string?> CompterLotAsync(long id, long ligneId, int compte, DateOnly? dateVerifiee) =>
         (await EnvoyerCorpsAsync<ComptageRequete, object>(HttpMethod.Put, $"api/inventaires/{id}/lignes/{ligneId}", new(compte, dateVerifiee))).Item2;
     public Task<(ScanInventaireDto?, string?)> ScannerInventaireAsync(long id, string code) => PostAsync<ScanInventaireRequete, ScanInventaireDto>($"api/inventaires/{id}/scan", new(code));
-    public Task<(BilanInventaireDto?, string?)> TerminerInventaireAsync(long id) => PostAsync<object, BilanInventaireDto>($"api/inventaires/{id}/terminer", new());
+    /// <param name="confirme">Comptage récent d'un collègue (moins de 10 minutes) : terminer quand même, après la question du serveur.</param>
+    /// <summary>Mouvements de stock pendant le comptage (script 234) : questions « les aviez-vous comptées ? » et réponse.</summary>
+    public Task<(List<QuestionComptageDto>?, string?)> QuestionsComptageAsync(long id) =>
+        GetAsync<List<QuestionComptageDto>?>($"api/inventaires/{id}/questions", null);
+    public Task<(QuestionComptageDto?, string?)> RepondreQuestionComptageAsync(long id, long mouvementId, string reponse, int? comptees) =>
+        PostAsync<ReponseComptageRequete, QuestionComptageDto>($"api/inventaires/{id}/questions/{mouvementId}", new(reponse, comptees));
+    public Task<(BilanInventaireDto?, string?)> TerminerInventaireAsync(long id, bool confirme = false) =>
+        PostAsync<object, BilanInventaireDto>($"api/inventaires/{id}/terminer{(confirme ? "?confirme=true" : "")}", new());
     public async Task<string?> AnnulerInventaireAsync(long id) => (await PostAsync<object, object>($"api/inventaires/{id}/annuler", new())).Item2;
     public async Task<string?> DeciderEcartAsync(long ligneId, bool valider) => (await PostAsync<DecisionEcartRequete, object>($"api/inventaires/ecarts/{ligneId}", new(valider))).Item2;
     public async Task<string?> ParametresInventaireAsync(ParametresInventaireDto p) =>

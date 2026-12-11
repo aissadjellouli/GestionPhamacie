@@ -36,11 +36,31 @@ public interface IDocumentsInventaire
 /// <summary>Garde-fou de la caisse : vrai pendant un inventaire complet « pharmacie fermée ».</summary>
 public static class VentesSuspendues
 {
-    public static async Task VerifierAsync(ICampagnesInventaire? campagnes, CancellationToken ct)
+    public static Task VerifierAsync(ICampagnesInventaire? campagnes, CancellationToken ct) =>
+        StockFige.VerifierAsync(campagnes, "les ventes reprennent", ct);
+}
+
+/// <summary>
+/// Inventaire complet « pharmacie fermée » (décision du titulaire du 2026-12-11) : aucun mouvement de stock hors du comptage lui-même
+/// (ventes, instances, retours, réceptions, échanges, sorties, corrections de quantité…) jusqu'à la clôture ou l'annulation de l'inventaire.
+/// « Pharmacie ouverte » : tout reste permis. Contrôle du serveur, à chaque opération qui fait bouger le stock (liste dans regles-metier.md).
+/// </summary>
+public static class StockFige
+{
+    public const string ModeFermee = "fermee";
+
+    /// <param name="suite">Ce qui reprend à la clôture, ex. « les ventes reprennent ».</param>
+    public static async Task VerifierAsync(ICampagnesInventaire? campagnes, string suite, CancellationToken ct)
     {
-        if (campagnes is not null && await campagnes.EnCoursAsync(ct) is { Mode: "fermee" })
-            throw new RegleMetierException("Inventaire complet en cours, pharmacie fermée : les ventes reprennent à la clôture de l’inventaire.");
+        if (campagnes is not null && await campagnes.EnCoursAsync(ct) is { Mode: ModeFermee })
+            throw new RegleMetierException(Message(suite));
     }
+
+    public static string Message(string suite) => $"Inventaire complet en cours, pharmacie fermée : {suite} à la clôture de l’inventaire.";
+
+    /// <summary>Inventaire complet « pharmacie fermée » en cours : la campagne, sinon null.</summary>
+    public static async Task<CampagneInventaire?> FermeeAsync(ICampagnesInventaire? campagnes, CancellationToken ct) =>
+        campagnes is not null && await campagnes.EnCoursAsync(ct) is { Mode: ModeFermee } c ? c : null;
 }
 
 public sealed class ConsulterInventaireComplet(ICampagnesInventaire campagnes)

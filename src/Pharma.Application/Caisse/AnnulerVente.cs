@@ -18,7 +18,7 @@ public sealed record VenteAnnulable(
     string? Mode, string Statut, bool CaisseOuverte, bool DansUnBordereau, IReadOnlyList<LigneVenteAnnulable> Lignes,
     decimal DejaRendu = 0, decimal SoldeCreditPatient = 0, string? FactureNumero = null, long? VendeurId = null, long? PatientId = null,
     decimal PayeSurVente = 0, string? Remise = null, RegularisationVente? Regularisation = null, decimal PayeParAvoir = 0,
-    decimal AvoirRecrediteParRetours = 0, bool Deposee = false);
+    decimal AvoirRecrediteParRetours = 0, bool Deposee = false, string? NonAnnulable = null);
 
 /// <summary>
 /// Régularisation de part organisme active de la vente (script 097) : sort, montant mis à la charge du patient et part qu'il en a déjà
@@ -123,7 +123,7 @@ public sealed class RechercherVenteAnnulable(IAnnulationsVente annulations, ISes
 /// </summary>
 public sealed class AnnulerVente(IAnnulationsVente annulations, ISessionsCaisse sessions, IPermissionService droits,
     VerificationCodeComptoir codes, IJournal journal, Notifications.IAlertesTitulaire? alertes = null, Patients.IPatients? patients = null,
-    Securite.AutorisationCourante? autorisation = null, ITraceErreurs? trace = null)
+    Securite.AutorisationCourante? autorisation = null, ITraceErreurs? trace = null, Stock.ICampagnesInventaire? campagnes = null)
 {
     /// <summary>Journal de l'annulation d'une régularisation de part organisme (script 098).</summary>
     public const string ActionRegularisationAnnulee = "regularisation_part_organisme_annulee";
@@ -137,6 +137,8 @@ public sealed class AnnulerVente(IAnnulationsVente annulations, ISessionsCaisse 
         var texte = RegleAnnulation.Motif(motif);
         var v = await annulations.TrouverAsync(venteId, null, ct) ?? throw new RegleMetierException("Vente introuvable.");
         RegleAnnulation.VerifierAnnulable(v.Statut, v.DansUnBordereau, v.FactureNumero, v.Deposee);
+        // Inventaire complet « pharmacie fermée » : les boîtes d'une vente annulée reviennent en stock
+        await Stock.StockFige.VerifierAsync(campagnes, "les annulations de vente reprennent", ct);
 
         long? validePar = null;
         string? nomValidateur = null;

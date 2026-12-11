@@ -82,6 +82,15 @@ public class CompteursBarreTests
     }
 
     [Fact]
+    public void Instances_echues_au_titulaire_seulement()
+    {
+        // Script 229 (V2) : alerte quotidienne au titulaire, à lui de choisir la suite
+        var bruts = new CompteursBarre(0, 0, 0, 0, 0, false, InstancesEchues: 2);
+        Assert.Equal(2, RegleCompteursBarre.Filtrer(bruts, [], titulaire: true).InstancesEchues);
+        Assert.Equal(0, RegleCompteursBarre.Filtrer(bruts, [Permissions.CaisseVendre, Permissions.CaisseVenteInstance], titulaire: false).InstancesEchues);
+    }
+
+    [Fact]
     public void Demandes_servies_par_le_confrere_pour_qui_vend_seulement()
     {
         var bruts = new CompteursBarre(0, 0, 0, 0, 0, false, DemandesConfrereExpirees: 1, DemandesConfrereServies: 3);

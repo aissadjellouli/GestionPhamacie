@@ -13,7 +13,7 @@ public class PacksOffreRoutesTests
         ["TracabiliteEndpoints.cs"] = ("Inventaire", 3),            // le blocage d'un lot rappelé reste dans la base
         ["SerialisationEndpoints.cs"] = ("Inventaire", 4),
         ["MobileEndpoints.cs"] = ("Inventaire", 1),                 // groupe /mobile
-        ["InventaireEndpoints.cs"] = ("Inventaire", 4),             // démarrage d'un inventaire tournant ; le comptage sert à l'inventaire complet
+        ["InventaireEndpoints.cs"] = ("Inventaire", 8),             // démarrage d'un inventaire tournant ; le comptage sert à l'inventaire complet ; 8 (2026-12-11, « go recommandations ») = + réglages du comptage à plusieurs, ouvrir, libérer et repartir de zéro un produit (lot 5)
         ["MultiGrossistesEndpoints.cs"] = ("Achats", 7),            // l'envoi d'un bon par e-mail reste dans la base
         ["RupturesEndpoints.cs"] = ("Achats", 2),
         ["SaisonsEndpoints.cs"] = ("Achats", 1),                    // commandes saisonnières (revue)

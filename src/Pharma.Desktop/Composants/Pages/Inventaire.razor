@@ -1,6 +1,7 @@
 @page "/inventaire"
 @inject ApiClient Api
 @inject SessionPoste Session
+@inject OffrePoste Offre
 @inject NavigationManager Nav
 @inject HistoriqueNavigation Historique
 
@@ -168,31 +169,41 @@
         {
             var comptes = inventaire.Lignes.Count(l => l.Compte is not null);
             <section class="panneau" aria-labelledby="t-comptage">
-                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap">
+                @* Écran fixe à 1366 × 768 (2026-12-11) : actions dans la ligne du titre, scan et filtres sur une ligne ; le tableau peut
+                   descendre à 180 px quand un bandeau du bas (synchronisation en attente) prend de la place *@
+                <div class="entete-panneau entete-comptage">
                     <h2 id="t-comptage">Comptage du rayon @inventaire.Rayon</h2>
                     <span class="pastille @(comptes == inventaire.Lignes.Count ? "ok" : "attention")">@comptes / @inventaire.Lignes.Count lot(s) compté(s)</span>
+                    <div class="actions">
+                        <button type="button" class="btn btn-principal" disabled="@(enCours || comptes < inventaire.Lignes.Count)" @onclick="TerminerAsync"
+                                title="@(comptes < inventaire.Lignes.Count ? "Comptez d’abord tous les lots" : null)">Terminer l’inventaire</button>
+                        <button type="button" class="btn" disabled="@enCours" @onclick="AnnulerAsync">Abandonner</button>
+                        <button type="button" class="btn" @onclick="() => inventaire = null">Plus tard</button>
+                    </div>
                 </div>
                 <p class="detail" style="margin: 0">Comptage à l’aveugle : le stock du logiciel n’est montré qu’à la fin. Scannez chaque boîte (étiquette interne ou Data Matrix) ou saisissez le nombre ; 0 si le lot est introuvable.</p>
-                <div class="champ" style="max-width: 520px">
-                    <label for="i-scan">Scanner une boîte</label>
-                    <input id="i-scan" type="text" autocomplete="off" placeholder="Une boîte de plus sur la ligne de son lot" @bind="scan" @onkeydown="ToucheScanAsync" />
+                <div class="inventaire-saisie">
+                    <div class="champ champ-scan">
+                        <label for="i-scan">Scanner une boîte</label>
+                        <input id="i-scan" type="text" autocomplete="off" placeholder="Une boîte de plus sur la ligne de son lot" @bind="scan" @onkeydown="ToucheScanAsync" />
+                    </div>
+                    <div class="filtres-liste" role="search" aria-label="Filtrer les lots à compter">
+                        <div class="champ" style="flex: 1 1 220px"><label for="fl-texte">Produit, lot ou emplacement</label>
+                            <input id="fl-texte" type="search" autocomplete="off" @bind="fLigneTexte" @bind:event="oninput" @bind:after="() => pageLignes = 1" /></div>
+                        <div class="champ" style="flex: 0 0 190px"><label for="fl-etat">Lots</label>
+                            <select id="fl-etat" @bind="fLigneEtat" @bind:after="() => pageLignes = 1">
+                                <option value="">Tous</option>
+                                <option value="a_compter">À compter</option>
+                                <option value="comptes">Comptés</option>
+                                <option value="date">Date à vérifier</option>
+                            </select></div>
+                        @if (fLigneTexte.Trim() != "" || fLigneEtat != "") { <button type="button" class="btn" @onclick="() => (fLigneTexte, fLigneEtat, pageLignes) = (string.Empty, string.Empty, 1)">Tout afficher</button> }
+                    </div>
                 </div>
                 @if (infoScan is not null) { <p class="detail" role="status" style="margin: 0">@infoScan</p> }
-                <div class="filtres-liste" role="search" aria-label="Filtrer les lots à compter">
-                    <div class="champ" style="flex: 1 1 220px"><label for="fl-texte">Produit, lot ou emplacement</label>
-                        <input id="fl-texte" type="search" autocomplete="off" @bind="fLigneTexte" @bind:event="oninput" @bind:after="() => pageLignes = 1" /></div>
-                    <div class="champ" style="flex: 0 0 190px"><label for="fl-etat">Lots</label>
-                        <select id="fl-etat" @bind="fLigneEtat" @bind:after="() => pageLignes = 1">
-                            <option value="">Tous</option>
-                            <option value="a_compter">À compter</option>
-                            <option value="comptes">Comptés</option>
-                            <option value="date">Date à vérifier</option>
-                        </select></div>
-                    @if (fLigneTexte.Trim() != "" || fLigneEtat != "") { <button type="button" class="btn" @onclick="() => (fLigneTexte, fLigneEtat, pageLignes) = (string.Empty, string.Empty, 1)">Tout afficher</button> }
-                </div>
-                <div class="tableau-cadre">
+                <div class="tableau-cadre" data-hauteur-min="180">
                     <table class="tableau" style="min-width: 760px">
-                        <thead><tr><th scope="col">Produit</th><th scope="col">Où chercher</th><th scope="col">Péremption</th><th scope="col">Boîtes comptées</th></tr></thead>
+                        <thead><tr><th scope="col">Produit</th><th scope="col">Où chercher</th><th scope="col">Péremption</th><th scope="col">Vos boîtes comptées</th></tr></thead>
                         <tbody>
                             @foreach (var l in LignesFiltrees.Skip((pageLignes - 1) * tailleLignes).Take(tailleLignes))
                             {
@@ -209,8 +220,37 @@
                                         }
                                     </td>
                                     <td>
-                                        <input type="number" min="0" style="width: 110px" aria-label="Boîtes comptées de @l.Produit lot @l.NumeroLot"
-                                               value="@l.Compte" @onchange="e => CompterAsync(l, e)" />
+                                        @* Script 230 : chacun saisit son propre compte ; le total de la ligne est la somme des comptes des employés *@
+                                        @if (l.TenuParAutre)
+                                        {
+                                            <span class="pastille attention">En cours de comptage par @l.TenuPar</span>
+                                            @if (EstTitulaire) { <button type="button" class="lien-bouton" disabled="@enCours" @onclick="() => LibererAsync(l)">Libérer</button> }
+                                        }
+                                        else
+                                        {
+                                            <input type="number" min="0" class="champ-compte" aria-label="Vos boîtes comptées de @l.Produit lot @l.NumeroLot"
+                                                   value="@l.MonCompte" @onchange="e => CompterAsync(l, e)" @onfocus="() => OuvrirLigneAsync(l)" />
+                                        }
+                                        @if (UnSeul && !l.TenuParAutre && l.DejaCompte is not null && l.Comptes is { } cs)
+                                        {
+                                            @* Produit libéré (2026-12-11) : le compte déjà saisi est gardé ; le suivant peut repartir de zéro *@
+                                            <span class="detail comptes-employes">Déjà compté : @cs.Where(c => !c.Moi).Sum(c => c.Compte), par
+                                                @foreach (var (c, i) in cs.Where(c => !c.Moi).Select((c, i) => (c, i)))
+                                                {
+                                                    @(i > 0 ? ", " : "")<LienContact Type="employe" Id="c.UtilisateurId" Nom="@c.Nom" />
+                                                }
+                                            </span>
+                                            <button type="button" class="lien-bouton" disabled="@enCours" @onclick="() => ligneARepartir = l">Repartir de zéro</button>
+                                        }
+                                        else if (AutresComptes(l))
+                                        {
+                                            <span class="detail comptes-employes">Total @l.Compte :
+                                                @foreach (var (c, i) in l.Comptes!.Select((c, i) => (c, i)))
+                                                {
+                                                    @(i > 0 ? ", " : "")<LienContact Type="employe" Id="c.UtilisateurId" Nom="@c.Nom" />@($" {c.Compte}")
+                                                }
+                                            </span>
+                                        }
                                     </td>
                                 </tr>
                             }
@@ -219,12 +259,6 @@
                     </table>
                 </div>
                 <Pagination Total="LignesFiltrees.Count" Numero="pageLignes" Taille="tailleLignes" Libelle="Pages des lots à compter" OnChange="p => (pageLignes, tailleLignes) = (p.Numero, p.Taille)" />
-                <div style="display: flex; gap: 8px; flex-wrap: wrap">
-                    <button type="button" class="btn btn-principal" disabled="@(enCours || comptes < inventaire.Lignes.Count)" @onclick="TerminerAsync"
-                            title="@(comptes < inventaire.Lignes.Count ? "Comptez d’abord tous les lots" : null)">Terminer l’inventaire</button>
-                    <button type="button" class="btn" disabled="@enCours" @onclick="AnnulerAsync">Abandonner</button>
-                    <button type="button" class="btn" @onclick="() => inventaire = null">Plus tard</button>
-                </div>
             </section>
         }
         else
@@ -294,6 +328,14 @@
                 </div>
                 <p class="detail" style="margin: 0">Un écart est corrigé tout de suite s’il reste strictement sous les deux seuils ; un écart égal à un seuil, ou au-delà, attend votre validation et vous êtes prévenu (Notifications, « Écart d’inventaire »).</p>
             </fieldset>
+            @* Inventaire à plusieurs employés (script 230) : réglages locaux, jamais imposés par le serveur central ; choix dans une fenêtre (écran fixe) *@
+            <section class="panneau" aria-labelledby="t-equipe">
+                <h2 id="t-equipe">Comptage à plusieurs employés (titulaire)</h2>
+                <div class="achats-ligne">
+                    <p class="sans-marge">@LibelleChoix(LibellesInventaireEquipe.Comptages, equipe?.Parametres.Comptage) · @LibelleChoix(LibellesInventaireEquipe.Repartitions, equipe?.Parametres.Repartition)</p>
+                    <button type="button" class="btn" disabled="@enCours" @onclick="OuvrirReglagesEquipe">Modifier</button>
+                </div>
+            </section>
         }
 
         @if (rubrique == "historique")
@@ -346,9 +388,150 @@
     </div>
 </div>
 
+@if (reglagesEquipeOuverts)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-reglages-equipe">
+        <section class="panneau fenetre-reglages-equipe">
+            <h2 id="t-reglages-equipe">Comptage à plusieurs employés</h2>
+            @if (erreurEquipe is not null) { <div class="erreur" role="alert">@erreurEquipe</div> }
+            <div class="groupes-equipe">
+                <fieldset class="groupe-champs">
+                    <legend>Un même produit</legend>
+                    @foreach (var (valeur, libelle, explication) in LibellesInventaireEquipe.Comptages)
+                    {
+                        <label class="case choix-explique"><input type="radio" name="eq-comptage" checked="@(comptageChoisi == valeur)" @onchange="() => comptageChoisi = valeur" />
+                            <span>@libelle<span class="detail">@explication</span></span></label>
+                    }
+                </fieldset>
+                <fieldset class="groupe-champs">
+                    <legend>Rayons de l’inventaire complet</legend>
+                    @foreach (var (valeur, libelle, explication) in LibellesInventaireEquipe.Repartitions)
+                    {
+                        <label class="case choix-explique"><input type="radio" name="eq-repartition" checked="@(repartitionChoisie == valeur)" @onchange="() => repartitionChoisie = valeur" />
+                            <span>@libelle<span class="detail">@explication</span></span></label>
+                    }
+                </fieldset>
+            </div>
+            <div class="actions">
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerEquipeAsync">Enregistrer</button>
+                <button type="button" class="btn" @onclick="() => reglagesEquipeOuverts = false">Fermer</button>
+            </div>
+        </section>
+    </div>
+}
+
+@if (rayonAide is not null)
+{
+    @* Rayons conseillés (script 230) : aide sur un rayon qui n'est pas le sien, après cet avertissement, notée au journal *@
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-aide-rayon" aria-describedby="d-aide-rayon">
+        <section class="panneau fenetre-aide-rayon">
+            <h2 id="t-aide-rayon">Aider sur le rayon @rayonAide ?</h2>
+            <p id="d-aide-rayon" class="sans-marge">Ce rayon est attribué à
+                @foreach (var (a, i) in AttribuesA(rayonAide).Select((a, i) => (a, i)))
+                {
+                    @(i > 0 ? ", " : "")<LienContact Type="employe" Id="a.Id" Nom="@a.Nom" />
+                }.
+                Vous pouvez l’aider : c’est noté au journal.</p>
+            <div class="actions">
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="ConfirmerAideAsync">Aider sur ce rayon</button>
+                <button type="button" class="btn" @onclick="() => rayonAide = null">Annuler</button>
+            </div>
+        </section>
+    </div>
+}
+
+@if (confirmationTerminer is not null)
+{
+    @* Comptage récent d'un collègue dans ce rayon (moins de 10 minutes, 2026-12-11) : la question vient du serveur, la confirmation est journalisée *@
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-terminer-confirme" aria-describedby="d-terminer-confirme">
+        <section class="panneau fenetre-aide-rayon" data-champ="confirmer_terminer">
+            <h2 id="t-terminer-confirme">Terminer l’inventaire du rayon @inventaire?.Rayon ?</h2>
+            <p id="d-terminer-confirme" class="sans-marge">@confirmationTerminer</p>
+            <div class="actions">
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => TerminerAsync(true)">Terminer quand même</button>
+                <button type="button" class="btn" @onclick="() => confirmationTerminer = null">Annuler</button>
+            </div>
+        </section>
+    </div>
+}
+
+@if (QuestionCourante is { } q)
+{
+    @* Boîtes vendues ou entrées pendant le comptage (script 234, 2026-12-11) : la réponse corrige l'écart et est journalisée ;
+       fenêtre (jamais de défilement de l'écran), une question à la fois, le stock du logiciel n'est jamais montré *@
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-question-comptage" aria-describedby="d-question-comptage">
+        <section class="panneau fenetre-aide-rayon" data-champ="questions_comptage" data-mouvement="@q.Id">
+            <h2 id="t-question-comptage">@q.Produit · lot @q.NumeroLot</h2>
+            <p id="d-question-comptage" class="sans-marge">@q.Question</p>
+            @if (QuestionsEnAttente.Count > 1) { <p class="note sans-marge">@QuestionsEnAttente.Count questions en attente.</p> }
+            @if (reponseEnPartie)
+            {
+                <label class="champ">Combien en aviez-vous comptées ?
+                    <input type="number" min="1" max="@(Math.Abs(q.Quantite) - 1)" @bind="comptageEnPartie" data-champ="comptees" />
+                </label>
+            }
+            @if (erreurQuestion is not null) { <div class="erreur" role="alert">@erreurQuestion</div> }
+            <div class="actions" data-champ="reponse">
+                @if (reponseEnPartie)
+                {
+                    <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="@(() => RepondreAsync(q, "en_partie"))">Valider</button>
+                    <button type="button" class="btn" @onclick="() => reponseEnPartie = false">Retour</button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-principal" disabled="@enCours" data-reponse="comptees" @onclick="@(() => RepondreAsync(q, "comptees"))">Oui</button>
+                    <button type="button" class="btn" disabled="@enCours" data-reponse="non_comptees" @onclick="@(() => RepondreAsync(q, "non_comptees"))">Non</button>
+                    @if (Math.Abs(q.Quantite) > 1)
+                    {
+                        <button type="button" class="btn" data-reponse="en_partie" @onclick="() => { reponseEnPartie = true; erreurQuestion = null; }">En partie</button>
+                    }
+                }
+            </div>
+        </section>
+    </div>
+}
+
+@if (ligneARepartir is not null)
+{
+    @* Un seul employé par produit : remise à zéro des comptes du produit (tous ses lots), journalisée *@
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-repartir" aria-describedby="d-repartir">
+        <section class="panneau fenetre-aide-rayon">
+            <h2 id="t-repartir">Repartir de zéro sur @ligneARepartir.Produit ?</h2>
+            <p id="d-repartir" class="sans-marge">Les comptes déjà saisis sur tous les lots de ce produit sont remis à zéro et vous recomptez
+                tout. Les boîtes identifiées déjà scannées restent comptées (à votre nom) : ne les recomptez pas. C’est noté au journal.</p>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            <div class="actions">
+                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="RepartirDeZeroAsync">Repartir de zéro</button>
+                <button type="button" class="btn" @onclick="() => ligneARepartir = null">Annuler</button>
+            </div>
+        </section>
+    </div>
+}
+
 @code {
+    /// <summary>« … terminer quand même ? » : question du serveur (comptage récent d'un collègue), en attente de confirmation.</summary>
+    private string? confirmationTerminer;
+    /// <summary>Questions « les aviez-vous comptées ? » de l'inventaire ouvert (script 234), relues après chaque comptage, scan et clôture.</summary>
+    private List<QuestionComptageDto> questions = [];
+    private List<QuestionComptageDto> QuestionsEnAttente => questions.Where(x => x.Reponse is null).ToList();
+    private QuestionComptageDto? QuestionCourante => inventaire?.Statut == "en_cours" ? QuestionsEnAttente.FirstOrDefault() : null;
+    private bool reponseEnPartie;
+    /// <summary>Nombre saisi pour « en partie », gardé après un refus.</summary>
+    private int? comptageEnPartie;
+    private string? erreurQuestion;
+    /// <summary>Ligne dont le produit attend la confirmation de « Repartir de zéro ».</summary>
+    private LigneInventaireDto? ligneARepartir;
+    private bool UnSeul => equipe?.Parametres.Comptage == "un_seul";
     private TableauInventaireDto? tableau;
     private InventaireDto? inventaire;
+    /// <summary>Script 230 : réglages du comptage à plusieurs et rayons de l'inventaire complet de l'employé connecté.</summary>
+    private EquipeInventaireDto? equipe;
+    private string comptageChoisi = "plusieurs", repartitionChoisie = "conseilles";
+    private bool reglagesEquipeOuverts;
+    /// <summary>Refus de l'enregistrement, montré dans la fenêtre ; les choix restent cochés.</summary>
+    private string? erreurEquipe;
+    /// <summary>Rayon d'un collègue (rayons conseillés) : l'aide attend la confirmation de l'employé.</summary>
+    private string? rayonAide;
     private BilanInventaireDto? bilan;
     private List<LotAEtiqueterDto> aEtiqueter = [];
     private string? rayonChoisi, scan, infoScan, erreur, message;
@@ -441,12 +624,90 @@
     private async Task ChargerAsync()
     {
         string? e;
+        await Offre.ChargerAsync();   // pack « Inventaire » : la réservation à l'ouverture d'une ligne en dépend
         (tableau, e) = await Api.TableauInventaireAsync();
         if (e is not null) { erreur = e; return; }
         rayonChoisi ??= tableau!.RayonPropose ?? tableau.Rayons.FirstOrDefault()?.Rayon;
         historiqueAJour = false;
         await ChargerHistoriqueSiAfficheAsync();
         (seuilBoites, seuilMontant) = (tableau!.Parametres.SeuilBoites, tableau.Parametres.SeuilMontant);
+        (equipe, e) = await Api.EquipeInventaireAsync();
+        if (e is not null) { erreur ??= e; return; }
+        (comptageChoisi, repartitionChoisie) = (equipe!.Parametres.Comptage, equipe.Parametres.Repartition);
+    }
+
+    /// <summary>
+    /// Rayons conseillés : seul un rayon attribué à un collègue demande la confirmation de l'aide ; un rayon attribué à personne se compte
+    /// librement (décision du 2026-12-11, le serveur l'impose de même).
+    /// </summary>
+    private bool AideAConfirmer(string? rayon) =>
+        equipe is { CampagneId: not null } eq && eq.Parametres.Repartition == "conseilles"
+        && eq.Rayons.FirstOrDefault(r => r.Rayon == rayon) is { Mien: false, Attribues.Count: > 0 };
+
+    private IReadOnlyList<EmployeInventaireDto> AttribuesA(string? rayon) => equipe?.Rayons.FirstOrDefault(r => r.Rayon == rayon)?.Attribues ?? [];
+
+    private async Task ConfirmerAideAsync()
+    {
+        rayonChoisi = rayonAide;
+        rayonAide = null;
+        await CommencerAsync(aide: true);
+    }
+
+    /// <summary>Comptes de collègues sur la ligne : le total et le détail par employé sont affichés sous la saisie.</summary>
+    private static bool AutresComptes(LigneInventaireDto l) => l.Comptes is { Count: > 0 } c && (c.Count > 1 || l.MonCompte is null);
+
+    /// <summary>
+    /// Un seul employé par produit : toucher la saisie réserve le produit ; s'il est déjà tenu, le refus est affiché. Route du pack
+    /// « Inventaire » : sans ce pack, la réservation se fait au premier comptage (le serveur réserve aussi à la saisie).
+    /// </summary>
+    private async Task OuvrirLigneAsync(LigneInventaireDto l)
+    {
+        if (equipe?.Parametres.Comptage != "un_seul" || l.TenuPar is not null || inventaire is null || !Offre.Inclus("B")) return;
+        if (await Api.OuvrirProduitInventaireAsync(inventaire.Id, l.Id) is { } err) { erreur = err; await OuvrirAsync(inventaire.Id); }
+    }
+
+    private async Task RepartirDeZeroAsync() => await Executer(async () =>
+    {
+        var l = ligneARepartir!;
+        var (r, e) = await Api.RepartirDeZeroInventaireAsync(inventaire!.Id, l.Id);
+        if (e is not null) return e;   // la fenêtre reste ouverte avec le refus affiché
+        ligneARepartir = null;
+        message = r!.BoitesIdentifieesGardees > 0
+            ? $"{l.Produit} : comptes remis à zéro, {r.BoitesIdentifieesGardees} boîte(s) identifiée(s) déjà scannée(s) gardée(s) à votre nom ; recomptez le reste."
+            : $"{l.Produit} : comptes remis à zéro, recomptez tout.";
+        return await OuvrirAsync(inventaire.Id);
+    });
+
+    private async Task LibererAsync(LigneInventaireDto l) => await Executer(async () =>
+    {
+        var e = await Api.LibererProduitInventaireAsync(inventaire!.Id, l.Id);
+        if (e is not null) return e;
+        message = $"{l.Produit} libéré : un collègue peut le compter.";
+        return await OuvrirAsync(inventaire.Id);
+    });
+
+    private static string LibelleChoix(IReadOnlyList<(string Valeur, string Libelle, string Explication)> choix, string? valeur) =>
+        choix.FirstOrDefault(c => c.Valeur == valeur).Libelle ?? choix[0].Libelle;
+
+    private void OuvrirReglagesEquipe()
+    {
+        if (equipe is not null) (comptageChoisi, repartitionChoisie) = (equipe.Parametres.Comptage, equipe.Parametres.Repartition);
+        erreurEquipe = null;
+        reglagesEquipeOuverts = true;
+    }
+
+    private async Task EnregistrerEquipeAsync()
+    {
+        enCours = true;
+        try
+        {
+            erreurEquipe = await Api.ParametresEquipeInventaireAsync(new ParametresEquipeInventaireDto(comptageChoisi, repartitionChoisie));
+            if (erreurEquipe is not null) return;
+            reglagesEquipeOuverts = false;
+            message = "Réglages du comptage à plusieurs enregistrés.";
+            (equipe, _) = await Api.EquipeInventaireAsync();
+        }
+        finally { enCours = false; }
     }
 
     private async Task CompterSensiblesAsync() => await Executer(async () =>
@@ -461,13 +722,19 @@
         await CommencerAsync();
     }
 
-    private async Task CommencerAsync() => await Executer(async () =>
+    private async Task CommencerAsync() => await CommencerAsync(aide: false);
+
+    private async Task CommencerAsync(bool aide)
     {
-        var (id, e) = await Api.CommencerInventaireAsync(rayonChoisi!);
+        if (!aide && AideAConfirmer(rayonChoisi)) { rayonAide = rayonChoisi; return; }
+        await Executer(async () =>
+    {
+        var (id, e) = await Api.CommencerInventaireAsync(rayonChoisi!, aide);
         if (e is null) datesLues.Clear();
         if (e is not null) return e;
         return await OuvrirAsync(id!.Id);
     });
+    }
 
     private async Task<string?> OuvrirAsync(long id)
     {
@@ -479,6 +746,8 @@
             (fLigneTexte, fLigneEtat, fAvecEcart, fResultatStatut, pageLignes) = ("", "", false, "", 1);
         inventaire = d;
         if (rubrique != "comptage") Nav.NavigateTo("inventaire");
+        if (d.Statut == "en_cours") await ChargerQuestionsAsync(d.Id);
+        else questions = [];
         if (d!.Statut == "termine")
         {
             var lots = d.Lignes.Select(l => l.LotId).ToHashSet();
@@ -486,6 +755,27 @@
             aEtiqueter = liste.Where(l => lots.Contains(l.LotId) && l.BoitesSansIdentite > 0).ToList();
         }
         return null;
+    }
+
+    private async Task ChargerQuestionsAsync(long id)
+    {
+        var (liste, e) = await Api.QuestionsComptageAsync(id);
+        questions = e is null ? liste ?? [] : questions;
+    }
+
+    private async Task RepondreAsync(QuestionComptageDto q, string reponse)
+    {
+        if (enCours) return;
+        enCours = true;
+        try
+        {
+            var (_, e) = await Api.RepondreQuestionComptageAsync(inventaire!.Id, q.Id, reponse, reponse == "en_partie" ? comptageEnPartie : null);
+            erreurQuestion = e;
+            if (e is not null) return;   // saisie gardée (réponse et nombre)
+            (reponseEnPartie, comptageEnPartie) = (false, null);
+            await OuvrirAsync(inventaire.Id);
+        }
+        finally { enCours = false; }
     }
 
     private void DateLue(LigneInventaireDto l, ChangeEventArgs e) =>
@@ -512,7 +802,9 @@
         if (err is null) await OuvrirAsync(inventaire.Id);
     }
 
-    private async Task TerminerAsync() => await Executer(async () =>
+    private Task TerminerAsync() => TerminerAsync(false);
+
+    private async Task TerminerAsync(bool confirme) => await Executer(async () =>
     {
         // Dates lues sur les boîtes mais pas encore envoyées (saisies sans changer la quantité)
         foreach (var (ligneId, date) in datesLues.Where(d => d.Value is not null))
@@ -522,8 +814,18 @@
             if (l.DateVerifiee != date && l.Compte is { } c)
                 if (await Api.CompterLotAsync(inventaire.Id, ligneId, c, date) is { } err) return err;
         }
-        var (b, e) = await Api.TerminerInventaireAsync(inventaire!.Id);
-        if (e is not null) return e;
+        // Comptage récent d'un collègue : le serveur refuse avec la question (champ confirmer_terminer), posée dans une fenêtre
+        var aConfirmer = false;
+        void Champ(string champ, string _) => aConfirmer |= champ == "confirmer_terminer";
+        Api.ChampEnErreur += Champ;
+        BilanInventaireDto? b;
+        string? e;
+        try { (b, e) = await Api.TerminerInventaireAsync(inventaire!.Id, confirme); }
+        finally { Api.ChampEnErreur -= Champ; }
+        if (e is not null && aConfirmer && !confirme) { confirmationTerminer = e; return null; }
+        confirmationTerminer = null;
+        // Questions sur des boîtes vendues ou entrées pendant le comptage : la fenêtre s'ouvre (relecture), puis « Terminer » à nouveau
+        if (e is not null) { await ChargerQuestionsAsync(inventaire!.Id); return QuestionsEnAttente.Count > 0 ? null : e; }
         bilan = b;
         message = b!.AValider > 0
             ? $"Inventaire terminé : {b.Ajustes} écart(s) corrigé(s), {b.AValider} en attente du titulaire (prévenu)."

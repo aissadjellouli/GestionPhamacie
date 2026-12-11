@@ -1688,6 +1688,9 @@ a.nav-dettes .compteur { margin-left: auto; flex: none; }
   box-sizing: border-box; background: var(--surface); border: 1px solid var(--bordure); border-radius: 12px; font-size: 15px; white-space: nowrap; }
 .ligne-patient > * { flex-shrink: 0; }
 .ligne-patient > .espace { flex: 1 1 0; min-width: 0; }
+/* Rappels du patient (instances, restes, anciennes ordonnances) : ils rétrécissent avec des points de suspension plutôt que de
+   faire déborder la ligne (2026-12-11 : 90 px de trop à 1366 × 768 avec les trois rappels) ; le texte complet reste en info-bulle */
+.ligne-patient > .lien-bouton { flex: 0 1 auto; min-width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ligne-patient > .champ { flex: 0 1 340px; min-width: 200px; margin: 0; }
 .ligne-patient > .champ input { height: 40px; }
 .ligne-patient .separateur-ligne { color: var(--texte-2); }
@@ -2410,3 +2413,45 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 /* Montants de l'écran Échanges jamais coupés : plusieurs millions de DA possibles (remarque du titulaire du 2026-12-09) */
 .page-echanges .tableau td.nombre { white-space: nowrap; }
 .page-echanges .tableau th.nombre, .page-echanges .tableau td.nombre { padding-left: 8px; padding-right: 8px; }
+/* Instances d'ordonnance (script 229, 2026-12-09) : actions d'une ligne côte à côte, montants sur une ligne */
+.page-instances .tableau td.nombre { white-space: nowrap; }
+.page-instances .actions-instance { display: inline-flex; gap: 16px; white-space: nowrap; }
+/* Inventaire à plusieurs employés et répartition des rayons (script 230, 2026-12-11) : choix expliqués, comptes des collègues,
+   fenêtre de l'aide sur un autre rayon */
+.case.choix-explique { align-items: flex-start; }
+.case.choix-explique input { margin-top: 2px; flex: 0 0 auto; }
+.choix-explique .detail { display: block; }
+.groupes-equipe { display: flex; flex-wrap: wrap; gap: 12px; }
+.groupes-equipe > fieldset.groupe-champs { flex: 1 1 420px; min-width: 0; }
+/* Détail par employé sur la ligne de la saisie : la ligne du tableau garde sa hauteur */
+.comptes-employes { display: inline; margin-left: 12px; }
+.champ-compte { width: 110px; }
+.fenetre-aide-rayon { width: min(520px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.fenetre-repartition { width: min(720px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.fenetre-reglages-equipe { width: min(960px, 100%); max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.employes-rayon { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
+.achats-ligne > .champ.champ-attribution { flex: 0 1 240px; min-width: 0; }
+.panneau .sans-marge, p.sans-marge { margin: 0; }
+/* Inventaire complet et comptage du rayon tenus à 1366 × 768 sans défilement (2026-12-11) : actions dans la ligne du titre,
+   scan et filtres du comptage sur une ligne */
+.entete-inventaire-complet { flex-wrap: wrap; }
+.entete-inventaire-complet > .actions { justify-content: flex-end; }
+.lien-etat-inventaire { margin-left: 8px; }
+.inventaire-saisie { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.inventaire-saisie > .champ-scan { flex: 0 1 320px; min-width: 0; }
+.inventaire-saisie > .filtres-liste { flex: 1 1 420px; min-width: 0; }
+.entete-comptage { justify-content: flex-start; flex-wrap: wrap; }
+.entete-comptage > .actions { margin-left: auto; }
+/* Délivrance sur une ancienne ordonnance du patient (script 233, 2026-12-09) : fenêtre fixe, seul le tableau des ordonnances défile */
+.fenetre-anciennes-ordonnances { width: min(900px, 100%); max-height: calc(88vh - 4px); box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+.fenetre-anciennes-ordonnances h2, .fenetre-anciennes-ordonnances > .detail { margin: 0; }
+.fenetre-anciennes-ordonnances .tableau-cadre { min-height: 0; flex: 1 1 auto; overflow: auto; }
+.fenetre-anciennes-ordonnances .tableau { min-width: 0; }
+.fenetre-anciennes-ordonnances .ligne-ancienne-choisie td { background: var(--accent-clair); }
+.fenetre-anciennes-ordonnances .ligne-sous { display: block; font-size: 12px; }
+.fenetre-anciennes-ordonnances .produits-ancienne { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 8px 12px; border: 1px solid var(--bordure); border-radius: 8px; }
+.fenetre-anciennes-ordonnances .ligne-produit-ancienne { display: flex; align-items: center; gap: 12px; }
+.fenetre-anciennes-ordonnances .ligne-produit-ancienne .saisie-quantite { width: 80px; }
+.fenetre-anciennes-ordonnances .produit-non-delivrable { color: var(--texte-inactif); }
+.panier-a .panier-pied { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+.panier-pied .ancienne-rattachee { margin-left: auto; color: var(--accent-texte); font-weight: 600; }

@@ -166,6 +166,32 @@
             @if (patient is not null)
             {
                 @* « Modifier le patient » : la fiche du patient en fenêtre (fiche contact), la vente reste en place *@
+                @if (repriseInstanceId is not null)
+                {
+                    <button type="button" class="lien-bouton" data-champ="annuler_reprise_instance" title="Retirer du panier les boîtes de l’instance (elle reste ouverte)"
+                            @onclick="AnnulerRepriseInstanceAsync">Instance @repriseInstanceNumero reprise · annuler la reprise</button>
+                }
+                else if (InstancesOuvertes.Count > 0)
+                {
+                    @* Lot 3b : rappel des instances ouvertes du patient choisi (attendent son ordonnance) *@
+                    <button type="button" class="lien-bouton @(InstancesOuvertes.Any(i => i.JoursRestants < 0) ? "exige" : null)" data-champ="instances_patient"
+                            title="Médicaments pris en instance, en attente de l’ordonnance@(InstancesOuvertes.Any(i => i.JoursRestants < 0) ? " (une instance est échue)" : "")" @onclick="() => (reprisesOuvertes, erreurReprise) = (true, null)">
+                        @* Texte court (2026-12-11) : avec un reste et des anciennes ordonnances, la ligne du patient débordait de 31 px à 1536 × 890 *@
+                        ⧗ @InstancesOuvertes.Count instance(s) en attente
+                    </button>
+                }
+                @if (RestesAProposer.Count > 0)
+                {
+                    @* Script 231 : reste d'ordonnance à délivrer (délivrance partielle d'une visite précédente) *@
+                    <button type="button" class="lien-bouton" data-champ="restes_patient" title="Boîtes prescrites pas encore délivrées"
+                            @onclick="() => (restesOuverts, erreurRestes) = (true, null)">↻ @RestesAProposer.Count reste(s) d’ordonnance</button>
+                }
+                @if (ancienneOrdonnance is null && AnciennesAProposer.Count > 0)
+                {
+                    @* Script 233 : anciennes ordonnances du patient (liste I ou II, dans l'âge maximal réglé par le titulaire) *@
+                    <button type="button" class="lien-bouton" data-champ="anciennes_ordonnances" title="Délivrer sur une ancienne ordonnance du patient (liste I ou II, jamais un psychotrope, vente libre)"
+                            @onclick="() => (anciennesOuvertes, erreurAnciennes) = (true, null)">↺ Anciennes ordonnances (@AnciennesAProposer.Count)</button>
+                }
                 <button type="button" class="btn btn-ligne" data-champ="modifier_patient" @onclick="OuvrirFichePatient">Modifier le patient</button>
             }
             else if (SansOrdonnanceListe)
@@ -824,6 +850,9 @@
                     <div class="actions-attente">
                         <button type="button" class="btn" data-champ="prestation" disabled="@enCours" @onclick="OuvrirPrestationsAsync" title="Vendre une prestation sans stock (prise de tension, glycémie, injection…)">+ Prestation</button>
                         <button type="button" class="btn" disabled="@(enCours || lignes.Count == 0 || cleEnDoute)" @onclick="DemanderMotifAttenteAsync" title="@(cleEnDoute ? MessageAttenteRefusee : "Mettre ce panier de côté pour servir un autre patient (motif demandé)")">⏸ Attente</button>
+                        @* Script 229 (2026-12-09) : vente en instance d'ordonnance, liste I ou II, rien payé ; droit vérifié par le serveur (code d'un ayant droit sinon) *@
+                        <button type="button" class="btn" data-champ="instance" disabled="@(enCours || lignes.Count == 0 || lignes.Any(l => !l.Envoyee || l.EstPrestation))" @onclick="OuvrirInstanceAsync"
+                                title="Le patient prend ces médicaments de liste I ou II sans ordonnance, rien payé ; il revient avec l’ordonnance (bon remis)">⧗ Instance</button>
                         @if (attentes.Count > 0)
                         {
                             <button type="button" class="btn bouton-attentes" aria-expanded="@(attentesOuvertes ? "true" : "false")" @onclick="BasculerAttentesAsync">
@@ -1065,6 +1094,136 @@
                         </section>
                     </div>
                 }
+                @if (instanceOuverte)
+                {
+                    @* Vente en instance d'ordonnance (script 229) : fiche patient obligatoire (Q1), ajout à l'instance ouverte du patient,
+                       délai pour apporter l'ordonnance, bon imprimé. Saisie gardée après un refus. *@
+                    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-instance-caisse">
+                        <section class="panneau fenetre-annulation">
+                            <h2 id="t-instance-caisse">Prendre en instance d’ordonnance</h2>
+                            @if (instancePrise is { } ip)
+                            {
+                                <div class="succes" role="status">Instance @ip.Numero @(ip.Nouvelle ? "créée" : "complétée") : @Libelles.Dinars(ip.Valeur, 2) à la prise, rien payé.
+                                    Ordonnance à apporter au plus tard le @Libelles.Date(ip.DateLimite). Le bon a été ouvert pour impression.</div>
+                                <div class="actions">
+                                    <button type="button" class="btn" @onclick="ImprimerBonInstanceAsync">Imprimer de nouveau le bon</button>
+                                    <button type="button" class="btn btn-principal" autofocus @onclick="FermerInstance">Fermer</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="detail">Rien n’est payé maintenant : tout se règle quand le patient revient avec l’ordonnance, au prix de ce jour-là.
+                                    Médicaments de liste I ou II seulement, jamais un psychotrope ou un stupéfiant.</p>
+                                @if (patient is not { } pi)
+                                {
+                                    <div class="erreur" role="alert">Choisissez d’abord le patient qui prend le traitement (ou créez sa fiche, F6).</div>
+                                }
+                                else
+                                {
+                                    @* data-champ « boites » : refus du serveur sur les boîtes identifiées (scan obligatoire, boîte plus en stock, script 234) *@
+                                    <p data-champ="boites"><strong>Patient : @pi.Nom @pi.Prenom</strong> · @lignes.Sum(l => l.Quantite) boîte(s)@(lignes.Sum(l => Math.Min(l.Boites.Count, l.Quantite)) is > 0 and var n ? $" dont {n} scannée(s)" : "") · @Libelles.Dinars(lignes.Sum(l => l.Prix * l.Quantite), 2)</p>
+                                    @if (InstancesAcceptantes.Count > 0)
+                                    {
+                                        <div class="champ"><label for="ic-instance">Ajouter à</label>
+                                            <select id="ic-instance" data-champ="instance_cible" @bind="instanceCible">
+                                                @foreach (var x in InstancesAcceptantes) { <option value="@x.Id">@x.Numero · limite @Libelles.Date(x.DateLimite) · @Libelles.Dinars(x.Valeur, 2)</option> }
+                                                <option value="0">Nouvelle instance (autre ordonnance attendue)</option>
+                                            </select></div>
+                                    }
+                                    @* Décision du titulaire du 2026-12-11 : une instance échue n'accepte plus de boîtes (nouvelle instance, ou prolonger d'abord) *@
+                                    @if (InstancesEchues.Count > 0)
+                                    {
+                                        <p class="detail" data-zone="instances_echues">Instance(s) échue(s), sans ajout possible : @string.Join(", ", InstancesEchues.Select(x => $"{x.Numero} (limite {Libelles.Date(x.DateLimite)})"))
+                                            · les boîtes vont dans une nouvelle instance, ou faites d’abord prolonger l’instance (Instances d’ordonnance).</p>
+                                    }
+                                    @if (InstancesAcceptantes.Count == 0 || instanceCible == 0)
+                                    {
+                                        <div class="champ filtre-date"><label for="ic-delai" class="requis">Ordonnance attendue sous (jours)</label>
+                                            <input id="ic-delai" type="number" min="1" max="@dureeMaxInstance" data-champ="delai" @bind="delaiInstance" /></div>
+                                    }
+                                    <div class="champ"><label for="ic-com">Commentaire</label>
+                                        <input id="ic-com" type="text" maxlength="300" data-champ="commentaire" @bind="commentaireInstance" placeholder="rendez-vous chez le médecin le…" /></div>
+                                }
+                                @if (erreurInstance is not null) { <div class="erreur" role="alert">@erreurInstance</div> }
+                                <div class="actions">
+                                    <button type="button" class="btn btn-principal" disabled="@(enCours || patient is null)" @onclick="PrendreEnInstanceAsync">Prendre en instance</button>
+                                    <button type="button" class="btn" @onclick="FermerInstance">Annuler</button>
+                                </div>
+                            }
+                        </section>
+                    </div>
+                }
+                @if (reprisesOuvertes && instancesPatient is not null)
+                {
+                    @* Lot 3b : instances ouvertes du patient choisi ; « Reprendre » met leurs boîtes au panier (lot et quantité de la prise, prix du jour) *@
+                    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-reprise-instance">
+                        <section class="panneau fenetre-annulation">
+                            <h2 id="t-reprise-instance">Instances d’ordonnance de @patient?.Nom @patient?.Prenom</h2>
+                            <p class="detail">Avec l’ordonnance : la vente régularise l’instance (tiers payant possible). Sans ordonnance : seulement après la date limite, par le titulaire, au prix plein (crédit possible).</p>
+                            @if (erreurReprise is not null) { <div class="erreur" role="alert">@erreurReprise</div> }
+                            <div>
+                                <table class="tableau" style="min-width: 0">
+                                    <thead><tr><th>N°</th><th>Boîtes</th><th class="nombre">Valeur à la prise</th><th>Date limite</th><th></th></tr></thead>
+                                    <tbody>
+                                        @foreach (var i in InstancesOuvertes)
+                                        {
+                                            <tr>
+                                                <td>@i.Numero</td>
+                                                <td title="@string.Join(", ", i.Lignes.Where(x => x.Sort is null).Select(x => $"{x.Produit} × {x.Quantite}"))">@string.Join(", ", i.Lignes.Where(x => x.Sort is null).Select(x => $"{x.Produit} × {x.Quantite}"))</td>
+                                                <td class="nombre">@Libelles.Dinars(i.Valeur, 2)</td>
+                                                <td>@Libelles.Date(i.DateLimite)@if (i.JoursRestants < 0) { <text> </text><span class="pastille urgent">échue</span> }</td>
+                                                <td><button type="button" class="btn btn-principal" data-champ="reprendre_instance" @onclick="() => ReprendreInstanceAsync(i)">Reprendre</button></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="actions">
+                                <button type="button" class="btn" @onclick="() => (reprisesOuvertes, erreurReprise) = (false, null)">Fermer</button>
+                            </div>
+                        </section>
+                    </div>
+                }
+                @if (restesOuverts && restesPatient.Count > 0)
+                {
+                    @* Script 231 : restes d'ordonnance du patient ; « Délivrer le reste » met au panier ce qui reste (quantité modifiable à la baisse) *@
+                    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-restes-patient">
+                        <section class="panneau fenetre-annulation">
+                            <h2 id="t-restes-patient">Restes d’ordonnance de @patient?.Nom @patient?.Prenom</h2>
+                            <p class="detail">Boîtes prescrites pas encore délivrées. En tiers payant, ces boîtes sont payées par le patient, sauf si le titulaire a activé « Tiers payant sur un reste d’ordonnance » (contrôles Chifa habituels).</p>
+                            @if (erreurRestes is not null) { <div class="erreur" role="alert">@erreurRestes</div> }
+                            <div>
+                                <table class="tableau" style="min-width: 0">
+                                    <thead><tr><th>Produit</th><th class="nombre">Prescrit</th><th class="nombre">Délivré</th><th class="nombre">Reste</th><th>Ordonnance</th><th></th></tr></thead>
+                                    <tbody>
+                                        @foreach (var r in restesPatient)
+                                        {
+                                            <tr>
+                                                <td>@r.Produit</td>
+                                                <td class="nombre">@r.QuantitePrescrite</td>
+                                                <td class="nombre">@r.QuantiteDelivree</td>
+                                                <td class="nombre"><strong>@r.Restant</strong></td>
+                                                <td>@Libelles.Date(r.DatePrescription)@(r.Medecin is { } med ? $" · {med}" : "")</td>
+                                                <td>
+                                                    @if (restesDelivres.ContainsValue(r.Id) && ProduitAuPanier(r.ProduitId)) { <span class="detail">au panier</span> }
+                                                    else { <button type="button" class="btn btn-principal" data-champ="delivrer_reste" @onclick="() => DelivrerResteAsync(r)">Délivrer le reste</button> }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="actions">
+                                <button type="button" class="btn" @onclick="() => (restesOuverts, erreurRestes) = (false, null)">Fermer</button>
+                            </div>
+                        </section>
+                    </div>
+                }
+                @if (anciennesOuvertes && patient is { } pao && AnciennesAProposer.Count > 0)
+                {
+                    <FenetreAnciennesOrdonnances Patient="pao" Ordonnances="AnciennesAProposer" Erreur="@erreurAnciennes" EnCours="enCours"
+                                                 OnDelivrer="DelivrerAncienneOrdonnanceAsync" OnFermer="() => (anciennesOuvertes, erreurAnciennes) = (false, null)" />
+                }
                 @if (patientsAttenteOuvert)
                 {
                     @* Patients en attente depuis la Caisse (2026-11-16) : droit caisse.vendre seulement, sans accès aux Achats ; fenêtre
@@ -1241,9 +1400,49 @@
                                     <div class="panier-produit">
                                         <span>@l.Nom@if (l.SousRegistre) { <span class="mention-registre" title="Psychotrope ou stupéfiant : inscrit au registre, ordonnance obligatoire">Registre</span> }</span>
                                         <span>
+                                            @if (l.InstanceLigneId is not null)
+                                            {
+                                                <span class="fefo" data-champ="ligne_instance">instance @repriseInstanceNumero · boîte remise à la prise@(medecin is null && jetonScan is null && volet is null ? " · ordonnance à saisir (médecin ou scan)" : "")</span>
+                                                @if (tiersPayant)
+                                                {
+                                                    @* Q2 et Q4 (décisions du 2026-12-09) : le serveur impose « payée par le patient » à une boîte prise avant l'ordonnance *@
+                                                    <select class="selection" aria-label="Boîte remise par rapport à l’ordonnance" data-champ="couverture_instance"
+                                                            value="@l.Couverture" @onchange="e => ChoisirCouvertureAsync(l, e)">
+                                                        <option value="@CouverturePrescrit">comme prescrit</option>
+                                                        <option value="@CouvertureAutreCouverte">autre marque, couverte (ayant droit)</option>
+                                                        <option value="@CouvertureAutrePatient">autre marque, payée par le patient</option>
+                                                    </select>
+                                                }
+                                            }
+                                            else
+                                            {
                                             @if (l.LotConseilleServi) { <span class="fefo">lot conseillé (péremption proche)</span> } else if (l.BoiteScannee) { <span class="fefo">boîte scannée</span> } else if (lignes.FirstOrDefault(x => x.ProduitId == l.ProduitId && x.Lot is not null && !x.BoiteScannee) != l) { <span class="fefo">lot suivant (FEFO), le précédent ne suffit pas</span> } else { <span class="fefo">premier à expirer (FEFO)</span> }
                                             @* Stock sur la même ligne que le lot (2026-11-28) : une ligne de panier tient sur deux lignes de texte *@
-                                            · <span class="stock-restant @(StockApresVente(l) == 0 ? "epuise" : null)">stock @l.StockProduit · reste @StockApresVente(l) après cette vente</span>
+                                            <text>· </text><span class="stock-restant @(StockApresVente(l) == 0 ? "epuise" : null)">stock @l.StockProduit · reste @StockApresVente(l) après cette vente</span>
+                                            @if (lignes.First(x => x.ProduitId == l.ProduitId && x.Lot is not null && x.InstanceLigneId is null) == l)
+                                            {
+                                                @if (restesDelivres.ContainsKey(l.ProduitId))
+                                                {
+                                                    @* Reste d'ordonnance délivré (script 231) *@
+                                                    <text> · </text><span class="fefo" data-champ="ligne_reste">reste d’ordonnance délivré</span>
+                                                }
+                                                else if (OrdonnanceSaisiePourReste && !l.SousRegistre)
+                                                {
+                                                    @* Script 231 : délivrance partielle, boîtes prescrites (le reste est gardé pour la visite suivante) *@
+                                                    @if (prescrits.TryGetValue(l.ProduitId, out var presc) || prescritEdite == l.ProduitId)
+                                                    {
+                                                        <text> · </text><label class="detail">prescrit <input type="number" class="nombre-court" min="1" max="1000" data-champ="prescrit"
+                                                               aria-label="Boîtes prescrites" value="@(presc > 0 ? presc : null)" @onchange="e => ChoisirPrescritAsync(l.ProduitId, e)" /></label>
+                                                        @if (presc > BoitesAuPanier(l.ProduitId)) { <span class="fefo">reste @(presc - BoitesAuPanier(l.ProduitId)) gardé</span> }
+                                                    }
+                                                    else
+                                                    {
+                                                        <text> · </text><button type="button" class="lien-bouton" data-champ="delivrance_partielle"
+                                                                title="Noter les boîtes prescrites : le reste est gardé pour la visite suivante" @onclick="() => prescritEdite = l.ProduitId">délivrance partielle</button>
+                                                    }
+                                                }
+                                            }
+                                            }
                                         </span>
                                         @if (l.Ecartes.Count > 0 && lignes.First(x => x.ProduitId == l.ProduitId && x.Lot is not null) == l)
                                         {
@@ -1296,11 +1495,21 @@
                                             }
                                         </div>
                                     }
+                                    @if (l.InstanceLigneId is not null)
+                                    {
+                                        @* Boîte de l'instance reprise : quantité et lot figés (le serveur refuse tout écart) ; « Annuler la reprise » retire l'instance *@
+                                        <div class="quantite" title="Boîtes de l’instance @repriseInstanceNumero : lot et quantité de la prise">
+                                            <span>× @l.Quantite</span>
+                                        </div>
+                                    }
+                                    else
+                                    {
                                     <div class="quantite">
                                         <button type="button" class="btn btn-icone" aria-label="Retirer une boîte" @onclick="() => ChangerAsync(l, -1)">−</button>
                                         <span>× @l.Quantite</span>
                                         <button type="button" class="btn btn-icone" aria-label="Ajouter une boîte" disabled="@(l.Quantite >= lot.Quantite)" @onclick="() => ChangerAsync(l, +1)">+</button>
                                     </div>
+                                    }
                                     <span class="panier-prix">@Libelles.Dinars(l.Prix, 2)</span>
                                     @if (l.Reduction is { Montant: > 0 } red)
                                     {
@@ -1358,7 +1567,15 @@
                         }
                     </div>
                 }
-                    <div class="panier-pied detail" role="status">@(lignes.Count == 0 ? "Aucun produit" : $"{NombreProduits} produit(s) · {lignes.Where(l => !l.EstPrestation).Sum(l => l.Quantite)} boîte(s){(lignes.Any(l => l.EstPrestation) ? $", {lignes.Where(l => l.EstPrestation).Sum(l => l.Quantite)} prestation(s)" : "")}")</div>
+                    <div class="panier-pied detail"><span role="status">@(lignes.Count == 0 ? "Aucun produit" : $"{NombreProduits} produit(s) · {lignes.Where(l => !l.EstPrestation).Sum(l => l.Quantite)} boîte(s){(lignes.Any(l => l.EstPrestation) ? $", {lignes.Where(l => l.EstPrestation).Sum(l => l.Quantite)} prestation(s)" : "")}")</span>
+                        @if (ancienneOrdonnance is { } ao)
+                        {
+                            @* Script 233 : ancienne ordonnance rattachée au panier (vente libre imposée), dans le pied du panier pour ne pas allonger la
+                               barre du patient ; « retirer » la détache, les produits restent au panier *@
+                            <span class="ancienne-rattachee" data-champ="ancienne_ordonnance">Délivrance sur l’ordonnance du @Libelles.Date(ao.DatePrescription)@(ao.Medecin is { } am ? $" ({am})" : "") · vente libre
+                                <button type="button" class="lien-bouton" title="Retirer l’ancienne ordonnance du panier (les produits restent, sans ordonnance)" @onclick="RetirerAncienneOrdonnanceAsync">retirer</button></span>
+                        }
+                    </div>
                 </div>
             </section>
 
@@ -2000,7 +2217,12 @@
         public int Quantite { get; set; } = 1;
         /// <summary>Boîtes voulues (ordonnance) : au-delà du stock du lot, un équivalent est proposé.</summary>
         public int QuantiteDemandee { get; set; } = 1;
+        /// <summary>Boîte d'une instance d'ordonnance reprise (script 229, lot 3b) : lot et quantité figés, ni fusion ni retrait à l'unité.</summary>
+        public long? InstanceLigneId { get; init; }
+        /// <summary>Q4 (tiers payant) : « prescrit », « autre_couverte » (décision d'un ayant droit) ou « autre_patient » (payée par le patient).</summary>
+        public string Couverture { get; set; } = CouverturePrescrit;
     }
+    private const string CouverturePrescrit = "prescrit", CouvertureAutreCouverte = "autre_couverte", CouvertureAutrePatient = "autre_patient";
 
     /// <summary>Ligne lue sur l'ordonnance, en attente de validation par le caissier.</summary>
     private sealed class LigneOrdonnance
@@ -3301,7 +3523,7 @@
 
         // Lignes du produit déjà au panier (une par lot) : on y ajoute d'abord, dans la limite de chaque lot.
         // Ce qui n'avait pas pu être servi (QuantiteDemandee) est repris avec la nouvelle quantité.
-        var duProduit = lignes.Where(l => l.ProduitId == produitId && l.Lot is not null).ToList();
+        var duProduit = lignes.Where(l => l.ProduitId == produitId && l.Lot is not null && l.InstanceLigneId is null).ToList();
         var reste = quantite + duProduit.Sum(l => Math.Max(l.QuantiteDemandee - l.Quantite, 0));
         foreach (var l in duProduit)
         {
@@ -3315,7 +3537,7 @@
         var derniere = duProduit.LastOrDefault();
         while (reste > 0)
         {
-            var reponse = await Api.LotFefoAsync(produitId, lignes.Where(l => l.ProduitId == produitId && l.Lot is not null).Select(l => l.Lot!.LotId));
+            var reponse = await Api.LotFefoAsync(produitId, lignes.Where(l => l.ProduitId == produitId && l.Lot is not null && l.InstanceLigneId is null).Select(l => l.Lot!.LotId));
             if (reponse.Erreur is not null) { erreur = reponse.Erreur; break; }
             if (reponse.Lot is not { } lot)
             {
@@ -3362,7 +3584,7 @@
             erreur = $"{b.Produit} : cette boîte est déjà au panier (même étiquette scannée deux fois).";
             return;
         }
-        var existante = lignes.FirstOrDefault(l => l.ProduitId == b.ProduitId && l.Lot?.LotId == b.Lot.LotId);
+        var existante = lignes.FirstOrDefault(l => l.ProduitId == b.ProduitId && l.Lot?.LotId == b.Lot.LotId && l.InstanceLigneId is null);
         if (existante is not null)
         {
             if (b.BoiteId is { } id) existante.Boites.Add(id);
@@ -3394,7 +3616,7 @@
     private async Task ServirLotConseilleAsync(LignePanier l)
     {
         if (l.LotConseille is not { } conseille) return;
-        var autre = lignes.FirstOrDefault(x => x != l && x.ProduitId == l.ProduitId && x.Lot?.LotId == conseille.LotId);
+        var autre = lignes.FirstOrDefault(x => x != l && x.ProduitId == l.ProduitId && x.Lot?.LotId == conseille.LotId && x.InstanceLigneId is null);
         // La boîte scannée reste en rayon : elle n'est plus rattachée à la vente
         if (autre is not null) { autre.Quantite = Math.Min(autre.Quantite + l.Quantite, conseille.Quantite); lignes.Remove(l); }
         else { l.Lot = conseille; l.Quantite = Math.Min(l.Quantite, conseille.Quantite); l.Boites.Clear(); }
@@ -3844,6 +4066,12 @@
 
     private async Task ChoisirTiersPayantAsync(bool oui)
     {
+        // Script 233 (A4) : une délivrance sur une ancienne ordonnance est toujours une vente libre
+        if (oui && ancienneOrdonnance is not null)
+        {
+            erreur = "Délivrance sur une ancienne ordonnance : toujours en vente libre. Retirez l’ancienne ordonnance pour passer en tiers payant.";
+            return;
+        }
         tiersPayant = oui;
         if (oui && patient?.OrganismeId is { } org && OrganismeAdmis(org)) organismeId = org;
         await RecalculerAsync();
@@ -3909,6 +4137,12 @@
     private async Task ReprendreVoletAsync(VoletChifaDto v)
     {
         // Un seul volet par vente : un second scan du même volet n'ajoute pas les produits une seconde fois
+        // Script 233 (A4) : un volet Chifa est en tiers payant, jamais avec une ancienne ordonnance
+        if (ancienneOrdonnance is not null)
+        {
+            erreur = "Délivrance sur une ancienne ordonnance dans ce panier (vente libre) : encaissez-la d’abord, puis scannez le volet dans une nouvelle vente.";
+            return;
+        }
         if (volet is { } deja)
         {
             erreur = deja.NumeroFacture == v.NumeroFacture
@@ -4074,12 +4308,19 @@
         (patient, patients, patientTexte, clientEdition) = (p, [], "", true);
         if (tiersPayant && p.OrganismeId is { } org && OrganismeAdmis(org)) organismeId = org;
         await ChargerAvoirPatientAsync(p.Id);
+        await ChargerInstancesPatientAsync(p.Id);
+        await ChargerRestesPatientAsync(p.Id);
+        await ChargerAnciennesOrdonnancesAsync(p.Id);   // script 233
         await RecalculerAsync();
     }
 
     private async Task RetirerPatientAsync()
     {
         patient = null;
+        RetirerLignesInstance();   // lot 3b : l'instance reprise appartient au patient retiré
+        instancesPatient = null;
+        (restesPatient, restesDelivres) = ([], []);   // script 231 : restes du patient retiré
+        (anciennesPatient, ancienneOrdonnance) = ([], null);   // script 233 : l'ancienne ordonnance appartient au patient retiré
         if (panneauCaisse == "patient") panneauCaisse = null;   // revue : le panneau du patient ne reste jamais vide
         await RecalculerAsync();
     }
@@ -4302,7 +4543,10 @@
 
     /// <summary>Vente envoyée avec une ordonnance (même condition que la commande) : « Remis à » ; sinon « Pour ».</summary>
     private bool AvecOrdonnance => jetonScan is not null || (volet is not null && patient is not null)
-        || ((apercu?.OrdonnanceRequise == true || apercu?.SurOrdonnance == true || MedecinParLeTaux) && medecin is not null);
+        || ((apercu?.OrdonnanceRequise == true || apercu?.SurOrdonnance == true || MedecinParLeTaux) && medecin is not null)
+        // Délivrance partielle (script 231) : l'ordonnance part avec les boîtes prescrites, même avant le premier aperçu (vente reprise de
+        // l'attente : sans cela le serveur refusait « saisissez l'ordonnance » et l'aperçu ne venait jamais, correction du 2026-12-11)
+        || (medecin is not null && PrescritsEnvoyes is { Count: > 0 });
 
     // ---- « Remis à » / « Pour » (2026-11-15, script 091) : la vente et sa dette restent au nom du patient choisi ----
     // Un seul champ selon l'ordonnance (les deux sont donc exclusifs) ; famille du patient (090) proposée d'abord, sinon nom libre.
@@ -4338,7 +4582,10 @@
         lignes.Where(l => l.Envoyee).Select(l => l.EstPrestation
             ? new LigneCommandeDto(null, null, l.Quantite, TypePrestationId: l.TypePrestationId)
             : new LigneCommandeDto(l.ProduitId, l.Lot!.LotId, l.Quantite,
-                l.Boites.Count > 0 ? l.Boites.Take(l.Quantite).ToList() : null, l.RaisonLot)).ToList(),
+                l.Boites.Count > 0 ? l.Boites.Take(l.Quantite).ToList() : null, l.RaisonLot,
+                InstanceLigneId: l.InstanceLigneId,
+                HorsTiersPayant: tiersPayant && l.InstanceLigneId is not null && l.Couverture == CouvertureAutrePatient,
+                AutreProduitQuePrescrit: tiersPayant && l.InstanceLigneId is not null && l.Couverture != CouverturePrescrit)).ToList(),
         tiersPayant, tiersPayant ? organismeId : null, tiersPayant ? taux : null,
         patient?.Id,
         AvecOrdonnance
@@ -4357,6 +4604,9 @@
         ReservationQarib: ReservationQaribActive ? reservationQarib : null,   // retrait d'une réservation Tracodex Qarib (lot E3)
         Majoration10: tiersPayant && majorationDix && apercu?.MajorationChifa?.Montant10 is not null, FinDroit: FinDroitEnvoyee,
         DebutVente: debutVente,   // script 220 : heure du premier produit, pour les durées de service
+        RepriseInstanceId: repriseInstanceId,   // lot 3b : reprise d'une instance d'ordonnance
+        Prescrits: PrescritsEnvoyes, RestesDelivres: RestesEnvoyes,   // script 231 : reste d'ordonnance
+        AncienneOrdonnanceId: AncienneEnvoyee,   // script 233 : délivrance sur une ancienne ordonnance (vente libre)
         SaisieChifaParId: SaisieChifaVisible ? saisieChifaParId : null, RepriseAttenteId: repriseAttenteId);
 
     // ---- « Saisie dans Chifa par » (lot A, 2026-12-01) : vide = le vendeur ; liste des employés actifs chargée une fois ----
@@ -4925,6 +5175,8 @@
 
     private async Task DemanderMotifAttenteAsync()
     {
+        // Lot 3b : les boîtes d'une instance reprise ne se mettent pas en attente (elles resteraient sorties deux fois)
+        if (repriseInstanceId is not null) { erreur = $"Instance {repriseInstanceNumero} reprise au panier : encaissez-la ou annulez la reprise avant la mise en attente."; return; }
         if (enCours || lignes.Count == 0) return;
         (motifAttenteOuvert, motifAttente, texteAttente, erreurMotifAttente, confrereAttente, patientAttend) = (true, "", null, null, 0, true);
         (raisonStockDemandee, raisonStock, raisonStockTexte) = (false, "", null);
@@ -5025,6 +5277,9 @@
             tiersPayant, organismeId, taux, patient, medecin, datePrescription, numeroOrdonnance, remisePct, jetonScan, texteReconnu, voletBrut,
             resteSaisi, porteurAutre, porteurNom, porteurAdresse, porteurPiece, remiseAdditionnee, remiseProcheId, remiseProcheNom, remiseAutre ? remiseNom : null,
             ChoixChifaAttente.Garder(voletBrut, choixChifa), dureeTraitement, ReservationQaribActive ? reservationQarib : null, ReservationQaribActive ? prenomRetraitQarib : null,
+            AncienneOrdonnance: ancienneOrdonnance,   // script 233 : rattachement gardé avec la vente en attente
+            RestesDelivres: restesDelivres.Count > 0 ? new Dictionary<long, long>(restesDelivres) : null,   // script 231 : restes délivrés gardés
+            Prescrits: prescrits.Count > 0 ? new Dictionary<long, int>(prescrits) : null,   // script 231 : délivrance partielle gardée
             DebutVente: debutVente);
     }
 
@@ -5161,6 +5416,17 @@
         if (p.VoletChifa is { } brut && (await Api.LireVoletChifaAsync(brut)).Item1 is { } vr) (volet, voletBrut) = (vr, brut);
         // Choix de prix Chifa gardés avec la vente (2026-11-15) : rétablis sans les refaire, revérifiés par le serveur à l'encaissement
         choixChifa = ChoixChifaAttente.Restaurer(p, voletBrut is not null);
+        // Script 233 : ancienne ordonnance rattachée gardée avec la vente en attente (revérifiée par le serveur à l'aperçu et à l'encaissement)
+        ancienneOrdonnance = p.AncienneOrdonnance;
+        // Script 231 (correction du 2026-12-11) : restes délivrés et boîtes prescrites gardés avec la vente en attente, rendus à la reprise
+        // (avant : perdus, le reste pouvait être délivré deux fois et la délivrance partielle oubliée) ; revérifiés par le serveur
+        restesDelivres = p.RestesDelivres is { } rd ? new Dictionary<long, long>(rd) : [];
+        prescrits = p.Prescrits is { } pr ? new Dictionary<long, int>(pr) : [];
+        if (patient is { } pa)
+        {
+            await ChargerRestesPatientAsync(pa.Id);
+            await ChargerAnciennesOrdonnancesAsync(pa.Id);
+        }
     }
 
     private async Task AbandonnerAsync(VenteEnAttenteDto v)
@@ -5192,12 +5458,217 @@
     /// formulaire de nouveau patient, médecin, ordonnance), taux et organisme reviennent à ceux de l'ouverture de la caisse, et le
     /// nouveau panier a sa propre clé d'encaissement. L'afficheur client n'est pas touché (écran « Payé » après un encaissement).
     /// </summary>
+    // ---- Vente en instance d'ordonnance (script 229) ----
+    private bool instanceOuverte;
+    private SituationInstancesPatientDto? instancesPatient;
+    private long instanceCible;
+    private int delaiInstance = 30, dureeMaxInstance = 30;
+    private string? commentaireInstance, erreurInstance;
+    private PriseInstanceDto? instancePrise;
+
+    private async Task OuvrirInstanceAsync()
+    {
+        // Lot 3b : une instance reprise s'encaisse ou s'annule d'abord (ses boîtes sont déjà en instance)
+        if (repriseInstanceId is not null) { erreur = $"Instance {repriseInstanceNumero} reprise au panier : encaissez-la ou annulez la reprise d’abord."; return; }
+        (instanceOuverte, instancePrise, erreurInstance, instancesPatient, instanceCible) = (true, null, null, null, 0);
+        var (r, _) = await Api.ReglagesInstanceAsync();
+        if (r is not null) (dureeMaxInstance, delaiInstance) = (r.DureeMaxJours, Math.Min(delaiInstance, r.DureeMaxJours));
+        if (patient is { } p)
+        {
+            (instancesPatient, erreurInstance) = await Api.InstancesPatientAsync(p.Id);
+            // Instance échue jamais présélectionnée : elle n'accepte plus de boîtes (décision du titulaire du 2026-12-11)
+            instanceCible = InstancesAcceptantes.FirstOrDefault()?.Id ?? 0;
+        }
+    }
+
+    private async Task PrendreEnInstanceAsync()
+    {
+        if (enCours || patient is not { } p) return;
+        enCours = true;
+        try
+        {
+            var nouvelle = instancesPatient is { Instances.Count: > 0 } && instanceCible == 0;
+            if (instanceCible > 0 && InstancesAcceptantes.All(i => i.Id != instanceCible)) instanceCible = 0;
+            var (prise, err) = await Api.PrendreEnInstanceAsync(new PriseInstanceRequete(p.Id,
+                // Boîtes identifiées scannées : gardées avec l'instance (script 234), rattachées à la vente à la reprise
+                lignes.Where(l => l.Lot is not null && !l.EstPrestation).Select(l => new LignePriseInstanceRequete(l.ProduitId, l.Lot!.LotId, l.Quantite,
+                    l.Boites.Count > 0 ? l.Boites.Take(l.Quantite).ToList() : null)).ToList(),
+                delaiInstance, instanceCible > 0 ? instanceCible : null, nouvelle, commentaireInstance,
+                // Vente reprise de l'attente (correction du 2026-12-11) : le serveur la supprime dans la transaction de la prise, sinon
+                // elle réapparaissait dans la liste et ses boîtes pouvaient être encaissées une 2e fois par un collègue
+                RepriseAttenteId: repriseAttenteId));
+            if (err is not null) { erreurInstance = err; return; }   // saisie gardée
+            (instancePrise, erreurInstance, commentaireInstance) = (prise, null, null);
+            await ImprimerBonInstanceAsync();
+            ViderPanier();   // boîtes sorties du stock à la prise, rien à encaisser
+        }
+        finally { enCours = false; }
+    }
+
+    private async Task ImprimerBonInstanceAsync()
+    {
+        if (instancePrise is not { } ip) return;
+        var (contenu, nom, err) = await Api.BonInstanceAsync(ip.InstanceId);
+        if (err is not null) { erreurInstance = err; return; }
+        try { Documents.OuvrirSurCePoste("Instances", nom!, contenu!); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { erreurInstance = $"Bon non enregistré : {ex.Message}"; }
+    }
+
+    private void FermerInstance() => (instanceOuverte, instancePrise, erreurInstance) = (false, null, null);
+
+    /// <summary>Instances ouvertes du patient qui acceptent encore des boîtes (date limite pas dépassée) ; les échues à part.</summary>
+    private IReadOnlyList<InstanceDto> InstancesAcceptantes => instancesPatient?.Instances.Where(i => i.JoursRestants >= 0).ToList() ?? [];
+    private IReadOnlyList<InstanceDto> InstancesEchues => instancesPatient?.Instances.Where(i => i.JoursRestants < 0).ToList() ?? [];
+
+    // ---- Reprise d'une instance d'ordonnance (lot 3b, décisions du titulaire du 2026-12-09 et du 2026-12-11) ----
+    private long? repriseInstanceId;
+    private string? repriseInstanceNumero, erreurReprise;
+    private bool reprisesOuvertes;
+    private IReadOnlyList<InstanceDto> InstancesOuvertes =>
+        instancesPatient?.Instances.Where(i => i.Statut == "ouverte" && i.PatientId == patient?.Id).ToList() ?? [];
+
+    /// <summary>Instances ouvertes du patient choisi (rappel) ; sans le droit de consultation, rien n'est affiché.</summary>
+    private async Task ChargerInstancesPatientAsync(long patientId)
+    {
+        (instancesPatient, _) = await Api.InstancesPatientAsync(patientId);
+    }
+
+    /// <summary>Boîtes de l'instance au panier : lot et quantité de la prise, prix du jour recalculé par le serveur (Q3).</summary>
+    private async Task ReprendreInstanceAsync(InstanceDto i)
+    {
+        RetirerLignesInstance();
+        foreach (var l in i.Lignes.Where(x => x.Sort is null))
+            lignes.Add(new LignePanier
+            {
+                ProduitId = l.ProduitId, Nom = l.Produit, Prix = l.PrixUnitaire, Quantite = l.Quantite, QuantiteDemandee = l.Quantite,
+                Lot = new LotFefoDto(l.LotId, l.NumeroLot, l.Peremption, l.Quantite, "", []), InstanceLigneId = l.Id
+            });
+        (repriseInstanceId, repriseInstanceNumero, reprisesOuvertes, erreurReprise) = (i.Id, i.Numero, false, null);
+
+        await RecalculerAsync();
+    }
+
+    private async Task AnnulerRepriseInstanceAsync()
+    {
+        RetirerLignesInstance();
+        await RecalculerAsync();
+    }
+
+    private void RetirerLignesInstance()
+    {
+        lignes.RemoveAll(l => l.InstanceLigneId is not null);
+        (repriseInstanceId, repriseInstanceNumero) = (null, null);
+    }
+
+    // ---- Délivrance sur une ancienne ordonnance du patient (script 233, décisions du titulaire du 2026-12-09, A1 à A4) ----
+    private List<AncienneOrdonnanceDto> anciennesPatient = [];
+    /// <summary>Ancienne ordonnance rattachée au panier (gardée avec la vente en attente) ; null : aucune.</summary>
+    private AncienneOrdonnanceAttenteDto? ancienneOrdonnance;
+    private bool anciennesOuvertes;
+    private string? erreurAnciennes;
+    private IReadOnlyList<AncienneOrdonnanceDto> AnciennesAProposer => patient is null ? [] : anciennesPatient.Where(a => a.PatientId == patient.Id).ToList();
+    /// <summary>Envoyée seulement si un produit de l'ancienne ordonnance est encore au panier (sinon plus rien à rattacher).</summary>
+    private long? AncienneEnvoyee => ancienneOrdonnance is { } a && a.Produits.Any(ProduitAuPanier) ? a.OrdonnanceId : null;
+
+    private async Task ChargerAnciennesOrdonnancesAsync(long patientId)
+    {
+        var (a, _) = await Api.AnciennesOrdonnancesPatientAsync(patientId);
+        anciennesPatient = a ?? [];
+    }
+
+    /// <summary>
+    /// Met au panier les produits choisis (lots FEFO, quantités choisies) et rattache l'ancienne ordonnance : vente libre imposée. Refusé
+    /// avec un message (fenêtre et saisie gardées) si le panier porte déjà une nouvelle ordonnance, un volet ou une instance reprise.
+    /// </summary>
+    private async Task DelivrerAncienneOrdonnanceAsync(FenetreAnciennesOrdonnances.ChoixDelivrance choix)
+    {
+        erreurAnciennes = medecin is not null || jetonScan is not null
+            ? "Une nouvelle ordonnance est saisie pour cette vente : délivrez sur l’ancienne ordonnance dans une autre vente (une seule ordonnance par vente)."
+            : volet is not null || FactureeChifaEnvoyee ? "Vente Chifa en cours (tiers payant) : délivrez sur l’ancienne ordonnance dans une autre vente, toujours en vente libre."
+            : repriseInstanceId is not null ? "Instance d’ordonnance reprise dans ce panier : délivrez sur l’ancienne ordonnance dans une autre vente."
+            : ancienneOrdonnance is { } deja && deja.OrdonnanceId != choix.Ordonnance.Id ? "Une seule ancienne ordonnance par vente : retirez d’abord l’autre."
+            : choix.Produits.Any(p => p.Quantite < 1 || p.Quantite > p.Produit.Quantite)
+                ? $"Boîtes : de 1 à la quantité de la vente d’origine ({string.Join(", ", choix.Produits.Select(p => $"{p.Produit.Produit} : {p.Produit.Quantite} au plus"))})."
+            : null;
+        if (erreurAnciennes is not null) return;
+        var o = choix.Ordonnance;
+        tiersPayant = false;   // A4 : toujours en vente libre (le serveur l'impose aussi)
+        ancienneOrdonnance = new AncienneOrdonnanceAttenteDto(o.Id, o.DatePrescription, o.Medecin, o.Numero, o.VenteOrigine,
+            choix.Produits.Select(p => p.Produit.ProduitId).ToList());
+        anciennesOuvertes = false;
+        foreach (var (p, q) in choix.Produits)
+            await AjouterAsync(p.ProduitId, p.Produit, 0m, q, viderSaisie: false);
+        await RecalculerAsync();
+    }
+
+    private async Task RetirerAncienneOrdonnanceAsync()
+    {
+        ancienneOrdonnance = null;   // les produits restent au panier : sans ordonnance, droit « vendre sans ordonnance » ou code
+        await RecalculerAsync();
+    }
+
+    // ---- Reste d'ordonnance à délivrer (script 231, Q5 du 2026-12-09) ----
+    private List<ResteOrdonnanceDto> restesPatient = [];
+    /// <summary>Restes délivrés par ce panier : produit → reste.</summary>
+    private Dictionary<long, long> restesDelivres = [];
+    /// <summary>Délivrance partielle : produit → boîtes prescrites (le reste est gardé à l'encaissement).</summary>
+    private Dictionary<long, int> prescrits = [];
+    private long? prescritEdite;
+    private bool restesOuverts;
+    private string? erreurRestes;
+    private IReadOnlyList<ResteOrdonnanceDto> RestesAProposer => patient is null ? [] : restesPatient.Where(r => r.PatientId == patient.Id).ToList();
+    private bool OrdonnanceSaisiePourReste => medecin is not null || jetonScan is not null;
+    private bool ProduitAuPanier(long produitId) => lignes.Any(l => l.ProduitId == produitId && l.Envoyee && l.InstanceLigneId is null);
+    private List<PrescritDto>? PrescritsEnvoyes => OrdonnanceSaisiePourReste && prescrits.Count > 0
+        ? prescrits.Where(p => ProduitAuPanier(p.Key) && !restesDelivres.ContainsKey(p.Key) && p.Value > BoitesAuPanier(p.Key)).Select(p => new PrescritDto(p.Key, p.Value)).ToList() : null;
+    private List<long>? RestesEnvoyes => restesDelivres.Count > 0 ? restesDelivres.Where(r => ProduitAuPanier(r.Key)).Select(r => r.Value).ToList() : null;
+    private int BoitesAuPanier(long produitId) => lignes.Where(l => l.ProduitId == produitId && l.Envoyee && l.InstanceLigneId is null).Sum(l => l.Quantite);
+
+    private async Task ChargerRestesPatientAsync(long patientId)
+    {
+        var (r, _) = await Api.RestesOrdonnancePatientAsync(patientId);
+        restesPatient = r ?? [];
+    }
+
+    /// <summary>Met au panier ce qui reste ; ordonnance d'origine reprise si aucune n'est saisie (médecin, date, n°).</summary>
+    private async Task DelivrerResteAsync(ResteOrdonnanceDto r)
+    {
+        // Ligne retirée du panier entre-temps : le reste n'est plus délivré par cette vente
+        foreach (var k in restesDelivres.Keys.Where(k => !ProduitAuPanier(k)).ToList()) restesDelivres.Remove(k);
+        if (restesDelivres.ContainsKey(r.ProduitId)) { erreurRestes = $"{r.Produit} : un seul reste par produit dans une vente."; return; }
+        prescrits.Remove(r.ProduitId);
+        restesDelivres[r.ProduitId] = r.Id;
+        if (medecin is null && jetonScan is null && r.MedecinId is { } mid)
+        {
+            medecin = new MedecinDto(mid, r.Medecin ?? "", null, Wilaya: r.MedecinWilaya);
+            datePrescription = r.DatePrescription;
+            numeroOrdonnance ??= r.NumeroOrdonnance;
+        }
+        (restesOuverts, erreurRestes) = (false, null);
+        await AjouterAsync(r.ProduitId, r.Produit, 0m, r.Restant, viderSaisie: false);
+    }
+
+    private async Task ChoisirPrescritAsync(long produitId, ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var n) && n > 0) prescrits[produitId] = n; else prescrits.Remove(produitId);
+        await RecalculerAsync();
+    }
+
+    private async Task ChoisirCouvertureAsync(LignePanier l, ChangeEventArgs e)
+    {
+        l.Couverture = e.Value?.ToString() ?? CouverturePrescrit;
+        await RecalculerAsync();
+    }
+
     private void ViderPanier()
     {
         lignes.Clear();
         OublierRetraitQarib();   // lot E3 : le retrait lié à ce panier est terminé (encaissé, vidé ou mis en attente)
         (panneauCaisse, infosOuvertes) = (null, false);   // revue : nouvelle vente, aucun panneau ni détail resté ouvert
         repriseAttenteId = null;   // panier vidé après un encaissement ou une mise en attente : plus de vente reprise ouverte
+        (repriseInstanceId, repriseInstanceNumero, instancesPatient) = (null, null, null);   // lot 3b : instance régularisée ou laissée ouverte
+        (restesPatient, restesDelivres, prescrits, prescritEdite) = ([], [], [], null);   // script 231
+        (anciennesPatient, ancienneOrdonnance, anciennesOuvertes, erreurAnciennes) = ([], null, false, null);   // script 233
         (debutVente, debutInconnu) = (null, false);   // script 220 : la vente suivante aura son propre début
         cleEncaissement = Guid.NewGuid();
         cleEnDoute = false;

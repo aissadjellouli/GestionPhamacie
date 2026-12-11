@@ -67,7 +67,7 @@ public static class IconesMenu
         [""] = Cloche, ["stock"] = Cartons, ["inventaire"] = Inventaire, ["stock/registre"] = Registre, ["stock/etiquettes"] = Etiquette,
         ["tracabilite"] = Loupe, ["reseau"] = Reseau, ["achats"] = Camion, ["echanges"] = Synchro,
         ["factures"] = Document, ["tresorerie"] = Billets, ["dettes"] = Balance, ["financements"] = Banque, ["chifa"] = Carte, ["bordereaux-chifa"] = Liasse,
-        ["patients"] = Patient, ["patients/droits-chifa"] = Horloge, ["patients/attente"] = Sablier, ["patients/gardes"] = Lune, ["patients/qarib"] = Ordonnance,
+        ["patients"] = Patient, ["patients/droits-chifa"] = Horloge, ["patients/attente"] = Sablier, ["patients/instances"] = Horloge, ["patients/restes-ordonnance"] = Liste, ["patients/gardes"] = Lune, ["patients/qarib"] = Ordonnance,
         ["rapports"] = Barres, ["pilotage-financier"] = Courbe, ["pilotage-qarib"] = Telephone, ["surveillance"] = Bouclier,
         // Thèmes et écrans des Réglages (NavAdmin)
         ["theme:Équipe"] = Equipe, ["theme:Caisse et contrôle"] = Bouclier, ["theme:Fiscal"] = Document, ["theme:Stock et alertes"] = Cartons,

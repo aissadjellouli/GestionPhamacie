@@ -255,6 +255,15 @@ public static class DependencyInjection
         services.AddScoped<Stock.ConsulterEchanges>();
         services.AddScoped<Stock.ImprimerBonEchange>();
         services.AddScoped<Stock.ReglerEchanges>();
+        // Vente en instance d'ordonnance (script 229)
+        services.AddScoped<Caisse.PrendreEnInstance>();
+        services.AddScoped<Caisse.ConsulterInstances>();
+        services.AddScoped<Caisse.SuivreInstance>();
+        services.AddScoped<Caisse.ImprimerBonInstance>();
+        services.AddScoped<Caisse.ConsulterRestesOrdonnance>();
+        services.AddScoped<Caisse.CloreResteOrdonnance>();
+        services.AddScoped<Caisse.ConsulterAnciennesOrdonnances>();   // script 233 : délivrance sur une ancienne ordonnance
+        services.AddScoped<Caisse.ReglerAnciennesOrdonnances>();
         services.AddScoped<Stock.ConsulterEntreesStock>();
         services.AddScoped<Stock.CorrigerEntreeStock>();
         services.AddScoped<Achats.EnregistrerGrossiste>();
@@ -508,9 +517,18 @@ public static class DependencyInjection
         services.AddScoped<CompterLot>();
         services.AddScoped<ScannerBoiteInventaire>();
         services.AddScoped<TerminerInventaire>();
+        services.AddScoped<ListerMouvementsComptage>();
+        services.AddScoped<RepondreMouvementComptage>();
         services.AddScoped<AnnulerInventaire>();
         services.AddScoped<DeciderEcartInventaire>();
         services.AddScoped<ModifierParametresInventaire>();
+        // Inventaire à plusieurs employés et répartition des rayons (script 230)
+        services.AddScoped<ConsulterEquipeInventaire>();
+        services.AddScoped<ModifierParametresEquipeInventaire>();
+        services.AddScoped<OuvrirProduitInventaire>();
+        services.AddScoped<LibererProduitInventaire>();
+        services.AddScoped<RepartirDeZeroInventaire>();
+        services.AddScoped<RepartirRayonsInventaire>();
         services.AddScoped<Rapports.ModifierTvaSorties>();
         services.AddScoped<RechercherDci>();
         services.AddScoped<Notifications.INotificationService, Notifications.NotificationService>();

@@ -100,6 +100,9 @@ public static class DependencyInjection
         services.AddScoped<IBlocageProduits, BlocageProduitsSql>();
         services.AddScoped<Pharma.Application.Stock.ISortiesStock, SortiesStockSql>();
         services.AddScoped<Pharma.Application.Stock.IEchangesOfficines, EchangesOfficinesSql>();
+        services.AddScoped<Pharma.Application.Caisse.IVentesEnInstance, Pharma.Infrastructure.Caisse.VentesEnInstanceSql>();
+        services.AddScoped<Pharma.Application.Caisse.IRestesOrdonnance, Pharma.Infrastructure.Caisse.RestesOrdonnanceSql>();
+        services.AddScoped<Pharma.Application.Caisse.IAnciennesOrdonnances, Pharma.Infrastructure.Caisse.AnciennesOrdonnancesSql>();   // script 233
         services.AddScoped<Pharma.Application.Stock.IDemandesConfrere, DemandesConfrereSql>();
         services.AddScoped<Pharma.Application.Stock.IDemandesConfrereReseau, DemandesConfrereReseauSql>();
         services.AddScoped<Pharma.Application.Stock.IEntreesStock, EntreesStockSql>();
@@ -123,6 +126,8 @@ public static class DependencyInjection
         services.AddScoped<Pharma.Application.Referentiels.IMotifsReglables, Referentiels.MotifsReglablesSql>();
         services.AddScoped<Pharma.Application.Commun.ISuggestionsDepot, Referentiels.SuggestionsSql>();
         services.AddScoped<IInventaires, InventairesSql>();
+        services.AddScoped<IMouvementsComptage, MouvementsComptageSql>();
+        services.AddScoped<Pharma.Application.Stock.IInventairesEquipe, Lecture.InventairesEquipeSql>();
         services.AddScoped<Pharma.Application.Mobile.IMobile, MobileSql>();
         services.AddScoped<Pharma.Application.Securite.ICodesComptoir, Securite.CodesComptoirSql>();
         services.AddScoped<Pharma.Application.Securite.IEtatConnexions, Securite.EtatConnexionsSql>();
@@ -212,6 +217,7 @@ public static class DependencyInjection
         services.AddSingleton<Pharma.Application.Pilotage.IDocumentsPilotageFinancier, DocumentsPdf>();
         services.AddSingleton<Pharma.Application.SecondServeur.IDocumentsRapportBascule, DocumentsPdf>();
         services.AddSingleton<Pharma.Application.Stock.IDocumentsEchanges, DocumentsPdf>();
+        services.AddSingleton<Pharma.Application.Caisse.IDocumentsInstances, DocumentsPdf>();
         services.AddScoped<Pharma.Application.Stock.IRegistrePsychotropes, RegistreSql>();
         services.AddScoped<Pharma.Application.Caisse.ITicketLecture, Caisse.TicketSql>();
         services.AddScoped<Pharma.Application.Caisse.IRecusCredit, Caisse.RecusCreditSql>();

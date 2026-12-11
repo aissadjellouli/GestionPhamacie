@@ -43,6 +43,21 @@ internal static class InventaireCompletEndpoints
             })
          .ExigerTitulaire();
 
+        // Répartition des rayons aux employés (script 230) : titulaire seul
+        g.MapPost("/{id:long}/rayons", async (long id, AttributionRayonRequete r, RepartirRayonsInventaire repartir, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await repartir.AttribuerAsync(id, r.Rayon, r.EmployeId, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+         .ExigerTitulaire();
+
+        g.MapPost("/{id:long}/rayons/retrait", async (long id, AttributionRayonRequete r, RepartirRayonsInventaire repartir, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await repartir.RetirerAsync(id, r.Rayon, r.EmployeId, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+         .ExigerTitulaire();
+
         g.MapGet("/{id:long}/etat", async (long id, GererInventaireComplet gerer, IDocumentsInventaire pdf, IPharmacie pharmacie, ClaimsPrincipal user,
                 CancellationToken ct) =>
             {

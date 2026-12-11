@@ -21,7 +21,7 @@ public sealed class RetoursClientSql(NpgsqlDataSource db) : IRetoursClient
                    -- le retour rend ce que le patient a payé pour ce produit-là (ventes antérieures : prorata de la remise de la vente)
                    l.montant_patient - l.reduction_auto - l.reduction_manuelle,
                    -- Part de l'organisme de la ligne enregistrée à la caisse (script 155 : retirée au prorata des boîtes rendues)
-                   l.montant_organisme
+                   l.montant_organisme, l.produit_id
             -- Lignes produit seulement : une prestation (script 105, D-12) ne se rend pas (annulation de la vente ou avoir)
             FROM ligne_vente l JOIN produit p ON p.id = l.produit_id JOIN lot lo ON lo.id = l.lot_id
             WHERE l.vente_id = $1 ORDER BY l.id
@@ -31,8 +31,9 @@ public sealed class RetoursClientSql(NpgsqlDataSource db) : IRetoursClient
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
                 lignes.Add(new LigneRetournable(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.GetInt32(5), r.GetDecimal(6), [],
-                    r.GetDecimal(7)));
+                    r.GetDecimal(7), r.GetInt64(8)));
         }
+        var restes = await RestesLiesAsync(db, venteId, ct);
 
         // Part de l'organisme (script 155) : part retenue hors majoration (Chifa si régularisée, plus la part rendue avant le rattachement,
         // script 157 ; sinon caisse), déjà retirée par des
@@ -85,7 +86,64 @@ public sealed class RetoursClientSql(NpgsqlDataSource db) : IRetoursClient
             partPrestations = (decimal)(await cmd.ExecuteScalarAsync(ct))!;
         }
         return new VenteRetournable(vente, lignes.Select(l => l with { Boites = boites.GetValueOrDefault(l.LigneVenteId) ?? [] }).ToList(), organisme,
-            partPrestations);
+            partPrestations, restes);
+    }
+
+    /// <summary>
+    /// Restes d'ordonnance gardés ou délivrés par la vente (scripts 231 et 232) : boîtes délivrées par cette vente sur chaque reste, et déjà
+    /// remises par ses retours. Script 232 absent (table des remises) : aucun reste lié, le retour ne touche pas aux restes.
+    /// </summary>
+    private static async Task<IReadOnlyList<ResteLieRetour>> RestesLiesAsync(NpgsqlDataSource db, long venteId, CancellationToken ct)
+    {
+        await using (var existe = db.CreateCommand("SELECT to_regclass('public.reste_ordonnance_remise') IS NOT NULL"))
+            if (!(bool)(await existe.ExecuteScalarAsync(ct))!) return [];
+        await using var cmd = db.CreateCommand("""
+            SELECT r.id, r.produit_id, p.nom_commercial, r.statut, r.quantite_prescrite, r.quantite_delivree,
+                   (SELECT COALESCE(sum(d.quantite), 0)::int FROM reste_ordonnance_delivrance d WHERE d.reste_id = r.id AND d.vente_id = $1),
+                   (SELECT COALESCE(sum(m.quantite), 0)::int FROM reste_ordonnance_remise m WHERE m.reste_id = r.id AND m.vente_id = $1)
+            FROM reste_ordonnance r JOIN produit p ON p.id = r.produit_id
+            WHERE r.vente_id = $1 OR EXISTS (SELECT 1 FROM reste_ordonnance_delivrance d WHERE d.reste_id = r.id AND d.vente_id = $1)
+            ORDER BY r.id
+            """);
+        cmd.Parameters.AddWithValue(venteId);
+        var liste = new List<ResteLieRetour>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+            liste.Add(new ResteLieRetour(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7)));
+        return liste;
+    }
+
+    /// <summary>
+    /// Boîtes rendues remises dans le reste à délivrer (script 232), dans la transaction du retour : reste relu sous verrou (après les
+    /// produits et les lots, même ordre que la vente), quantité recalculée par la même règle ; un reste changé depuis l'affichage est refusé.
+    /// </summary>
+    private static async Task RemettreRestesAsync(NpgsqlConnection cx, NpgsqlTransaction tx, RetourAEcrire a, long retourId, CancellationToken ct)
+    {
+        foreach (var m in (a.RemisesReste ?? []).OrderBy(m => m.ResteId))
+        {
+            string statut;
+            int prescrit, delivre, parLaVente, dejaRemis;
+            await using (var cmd = new NpgsqlCommand("""
+                SELECT r.statut, r.quantite_prescrite, r.quantite_delivree,
+                       (SELECT COALESCE(sum(d.quantite), 0)::int FROM reste_ordonnance_delivrance d WHERE d.reste_id = r.id AND d.vente_id = $2),
+                       (SELECT COALESCE(sum(x.quantite), 0)::int FROM reste_ordonnance_remise x WHERE x.reste_id = r.id AND x.vente_id = $2)
+                FROM reste_ordonnance r WHERE r.id = $1 FOR UPDATE OF r
+                """, cx, tx))
+            {
+                cmd.Parameters.AddWithValue(m.ResteId);
+                cmd.Parameters.AddWithValue(a.VenteId);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                if (!await r.ReadAsync(ct)) throw new RegleMetierException($"{m.Produit} : reste d'ordonnance introuvable.", "remettre_reste");
+                (statut, prescrit, delivre, parLaVente, dejaRemis) = (r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4));
+            }
+            if (RegleResteOrdonnance.QuantiteRemise(statut, delivre, parLaVente, dejaRemis, m.Quantite) != m.Quantite)
+                throw new RegleMetierException($"{m.Produit} : le reste d'ordonnance vient de changer (délivré, clos ou déjà remis) : rechargez la vente.",
+                    "remettre_reste");
+            await Executer(cx, tx, "INSERT INTO reste_ordonnance_remise (reste_id, vente_id, retour_id, quantite, par) VALUES ($1, $2, $3, $4, $5)",
+                ct, m.ResteId, a.VenteId, retourId, m.Quantite, a.UtilisateurId);
+            await Executer(cx, tx, "UPDATE reste_ordonnance SET quantite_delivree = $2, statut = $3 WHERE id = $1", ct, m.ResteId, delivre - m.Quantite,
+                RegleResteOrdonnance.StatutApresRemise(statut, prescrit, delivre, m.Quantite));
+        }
     }
 
     public async Task EnregistrerAsync(RetourAEcrire a, CancellationToken ct = default)
@@ -309,6 +367,9 @@ public sealed class RetoursClientSql(NpgsqlDataSource db) : IRetoursClient
             if (await cmd.ExecuteNonQueryAsync(ct) == 0)
                 throw new RegleMetierException("Vente sans patient : la part non couverte ne peut pas devenir une dette.");
         }
+
+        // Script 232 : boîtes rendues remises dans le reste d'ordonnance à délivrer (choix du vendeur, cochée par défaut)
+        await RemettreRestesAsync(cx, tx, a, retourId, ct);
 
         await Securite.JournalSql.EcrireEntreesAsync(cx, tx, a.Journaux, new Pharma.Application.Commun.ContexteJournal(a.VenteId, a.Numero), ct);
         await tx.CommitAsync(ct);

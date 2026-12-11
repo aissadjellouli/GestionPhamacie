@@ -1,0 +1,144 @@
+@page "/patients/restes-ordonnance"
+@inject ApiClient Api
+@inject HistoriqueNavigation Historique
+
+@* Reste d'ordonnance à délivrer (script 231, Q5 du 2026-12-09) : boîtes prescrites pas encore délivrées, gardées à l'encaissement d'une vente
+   avec ordonnance ; délivrées à la Caisse (« Délivrer le reste ») au prochain choix du patient. Clôture avec motif (patient servi
+   ailleurs, traitement arrêté…). Jamais de suppression. Écran fixe : seul le tableau défile, paginé et filtré par le serveur. *@
+<div class="page avec-menu">
+    <NavDomaine Libelle="Écrans des patients" />
+    <div class="contenu-rubrique page-instances">
+        <div class="titre-page">
+            <div>
+                <h1>Restes d’ordonnance<AideEcran Cle="patients/restes-ordonnance" /></h1>
+                <p class="sous-titre">Boîtes prescrites pas encore délivrées : à délivrer à la Caisse quand le patient revient.</p>
+            </div>
+        </div>
+
+        @if (erreur is not null && choisi is null) { <div class="erreur" role="alert">@erreur</div> }
+        @if (message is not null) { <div class="succes" role="status">@message</div> }
+
+        <div class="filtres-liste" role="search" aria-label="Filtrer les restes d’ordonnance">
+            <div class="champ filtre-date"><label for="ro-etat">État</label>
+                <select id="ro-etat" data-champ="etat" @bind="etat" @bind:after="() => ChargerAsync(1, taille)">
+                    <option value="ouverts">À délivrer</option><option value="delivres">Délivrés</option>
+                    <option value="clos">Clos</option><option value="tous">Tous</option>
+                </select></div>
+            <div class="champ filtre-moyen"><label for="ro-patient">Patient</label>
+                <input id="ro-patient" type="search" data-champ="patient" maxlength="80" @bind="patient" @bind:after="() => ChargerAsync(1, taille)" /></div>
+            <div class="champ filtre-moyen"><label for="ro-produit">Produit</label>
+                <input id="ro-produit" type="search" data-champ="produit" maxlength="80" @bind="produit" @bind:after="() => ChargerAsync(1, taille)" /></div>
+        </div>
+
+        <section class="tableau-cadre" aria-label="Restes d’ordonnance">
+            <table class="tableau">
+                <thead><tr><th scope="col">Patient</th><th scope="col">Produit</th><th scope="col" class="nombre">Prescrit</th><th scope="col" class="nombre">Délivré</th>
+                    <th scope="col" class="nombre">Reste</th><th scope="col">Ordonnance</th><th scope="col">État</th><th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                <tbody>
+                    @if (liste is null && erreur is null) { <tr><td colspan="8"><Chargement /></td></tr> }
+                    @foreach (var r in liste?.Lignes ?? [])
+                    {
+                        <tr>
+                            <td><LienContact Type="patient" Id="r.PatientId" Nom="@r.Patient" /></td>
+                            <td>@r.Produit<br /><span class="detail">vente @r.VenteNumero · @Libelles.DateHeureLocale(r.CreeLe)</span></td>
+                            <td class="nombre">@r.QuantitePrescrite</td>
+                            <td class="nombre">@r.QuantiteDelivree</td>
+                            <td class="nombre"><strong>@r.Restant</strong></td>
+                            <td>@Libelles.Date(r.DatePrescription)@(r.NumeroOrdonnance is { } n ? $" · n° {n}" : "")<br /><span class="detail">@(r.Medecin ?? "ordonnance scannée")</span></td>
+                            <td>@Etat(r)@if (r.DerniereDelivrance is { } dd) { <br /><span class="detail">dernière délivrance @Libelles.DateHeureLocale(dd)</span> }</td>
+                            <td class="actions-ligne">
+                                @if (r.Statut == "ouvert")
+                                {
+                                    <button type="button" class="lien-bouton danger" data-champ="clore_reste" @onclick="() => Ouvrir(r)">Clore</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    @if (liste is { Lignes.Count: 0 }) { <tr><td colspan="8" class="vide">Aucun reste d’ordonnance pour ces filtres.</td></tr> }
+                </tbody>
+            </table>
+        </section>
+        <Pagination Total="@(liste?.Total ?? 0)" Numero="@(liste?.Numero ?? 1)" Taille="taille" Occupe="enCours"
+                    Libelle="Pages des restes d’ordonnance" OnChange="p => ChargerAsync(p.Numero, p.Taille)" />
+    </div>
+</div>
+
+@if (choisi is { } ch)
+{
+    <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-clore-reste">
+        <section class="panneau fenetre-annulation">
+            <h2 id="t-clore-reste">Clore le reste d’ordonnance</h2>
+            <p class="detail">@ch.Patient · @ch.Produit · @ch.Restant boîte(s) non délivrée(s) sur @ch.QuantitePrescrite. Le reste n’est jamais supprimé : il reste visible, clos.</p>
+            @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+            <div class="champ"><label for="ro-motif" class="requis">Motif</label>
+                <input id="ro-motif" type="text" maxlength="300" data-champ="motif" @bind="motif" placeholder="servi ailleurs, traitement arrêté…" /></div>
+            <div class="actions">
+                <button type="button" class="btn btn-danger" disabled="@enCours" @onclick="CloreAsync">Clore</button>
+                <button type="button" class="btn" @onclick="() => (choisi, erreur) = (null, null)">Fermer</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private PageDto<ResteOrdonnanceDto>? liste;
+    private string etat = "ouverts";
+    private string? patient, produit, erreur, message, motif;
+    private int taille = Pagination.TailleParDefaut;
+    private bool enCours;
+    private ResteOrdonnanceDto? choisi;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Historique.Suivre("patients/restes-ordonnance", e =>
+        {
+            e.Mettre("etat", etat); e.Mettre("patient", patient); e.Mettre("produit", produit);
+            e.Mettre("page", liste?.Numero ?? 1); e.Mettre("taille", taille);
+        });
+        var numero = 1;
+        if (Historique.Restaurer("patients/restes-ordonnance") is { } h)
+        {
+            etat = h.Texte("etat") is "ouverts" or "delivres" or "clos" or "tous" ? h.Texte("etat")! : "ouverts";
+            (patient, produit) = (h.Texte("patient"), h.Texte("produit"));
+            (numero, taille) = (h.Entier("page") ?? 1, h.Entier("taille") ?? taille);
+        }
+        await ChargerAsync(numero, taille);
+    }
+
+    private async Task ChargerAsync(int numero, int t)
+    {
+        enCours = true;
+        taille = t;
+        (liste, erreur) = await Api.RestesOrdonnanceAsync(etat, Vide(patient), Vide(produit), numero, t);
+        enCours = false;
+    }
+    private static string? Vide(string? t) => string.IsNullOrWhiteSpace(t) ? null : t.Trim();
+
+    private static RenderFragment Etat(ResteOrdonnanceDto r) => b =>
+    {
+        b.OpenElement(0, "span");
+        var (classe, texte) = r.Statut switch
+        {
+            "ouvert" => ("pastille attention", "à délivrer"),
+            "delivre" => ("pastille ok", "délivré"),
+            _ => ("pastille neutre", "clos")
+        };
+        b.AddAttribute(1, "class", classe);
+        if (r.MotifCloture is { } m) b.AddAttribute(2, "title", m);
+        b.AddContent(3, texte);
+        b.CloseElement();
+    };
+
+    private void Ouvrir(ResteOrdonnanceDto r) => (choisi, motif, erreur, message) = (r, null, null, null);
+
+    private async Task CloreAsync()
+    {
+        if (choisi is not { } r) return;
+        enCours = true;
+        erreur = await Api.CloreResteOrdonnanceAsync(r.Id, motif);
+        enCours = false;
+        if (erreur is not null) return;
+        (choisi, message) = (null, $"Reste de {r.Produit} clos.");
+        await ChargerAsync(liste?.Numero ?? 1, taille);
+    }
+}

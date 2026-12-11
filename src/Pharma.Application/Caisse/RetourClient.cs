@@ -13,7 +13,17 @@ public sealed record BoiteVendue(long Id, string NumeroSerie);
 /// l'organisme de la ligne enregistrée à la caisse (0 : ligne non remboursée, toujours rendable).
 /// </summary>
 public sealed record LigneRetournable(long LigneVenteId, long LotId, string Produit, string NumeroLot, int QuantiteVendue, int DejaRendue,
-    decimal MontantPatient, IReadOnlyList<BoiteVendue> Boites, decimal MontantOrganisme = 0);
+    decimal MontantPatient, IReadOnlyList<BoiteVendue> Boites, decimal MontantOrganisme = 0, long ProduitId = 0);
+
+/// <summary>
+/// Reste d'ordonnance gardé ou délivré par la vente (script 232) : DelivreParLaVente, boîtes de ce reste délivrées par cette vente ;
+/// RemisDeLaVente, boîtes déjà remises dans le reste par des retours de cette vente.
+/// </summary>
+public sealed record ResteLieRetour(long ResteId, long ProduitId, string Produit, string Statut, int Prescrit, int Delivre, int DelivreParLaVente,
+    int RemisDeLaVente);
+
+/// <summary>Boîtes rendues remises dans le reste à délivrer (script 232), relues sous verrou dans la transaction du retour.</summary>
+public sealed record RemiseResteAEcrire(long ResteId, string Produit, int Quantite);
 
 /// <summary>
 /// Part de l'organisme de la vente vue pour un retour (script 155). PartRetenue : part Chifa si la vente a été régularisée, sinon part
@@ -28,7 +38,7 @@ public sealed record OrganismeRetour(decimal PartRetenue, decimal DejaRetiree, s
 
 /// <summary>PartPatientPrestations : part payée par le patient pour les prestations de la vente (une prestation ne se rend pas, D-12).</summary>
 public sealed record VenteRetournable(VenteAnnulable Vente, IReadOnlyList<LigneRetournable> Lignes, OrganismeRetour? Organisme = null,
-    decimal PartPatientPrestations = 0);
+    decimal PartPatientPrestations = 0, IReadOnlyList<ResteLieRetour>? Restes = null);
 
 /// <summary>Produit rendu : quantité, destination choisie, boîtes identifiées rendues (si la ligne en a).</summary>
 public sealed record LigneRetourDemandee(long LigneVenteId, int Quantite, string? Destination, IReadOnlyList<long>? Boites);
@@ -54,7 +64,7 @@ public sealed record RetourAEcrire(long VenteId, string Numero, string Motif, lo
     long? SessionCaisseId, string Poste, IReadOnlyList<LigneRetourAEcrire> Lignes, decimal ReductionDette = 0, long? PatientDetteId = null,
     bool AccordClient = false, string? MotifCode = null, string? MotifTexte = null, decimal AvoirRecredite = 0, long? PatientAvoirId = null,
     decimal ReductionRegularisation = 0, decimal ImputationDettes = 0, decimal DetteAvoirRetenu = 0, LectureDette? Lecture = null,
-    IReadOnlyList<JournalAEcrire>? Journaux = null, decimal? ARendre = null)
+    IReadOnlyList<JournalAEcrire>? Journaux = null, decimal? ARendre = null, IReadOnlyList<RemiseResteAEcrire>? RemisesReste = null)
 {
     /// <summary>Reste du montant une fois l'avoir et les dettes servis.</summary>
     public decimal Reste => Montant - ReductionDette - ReductionRegularisation - ImputationDettes - AvoirRecredite;
@@ -87,7 +97,7 @@ public interface IRetoursClient
 public sealed record ResultatRetour(string Numero, decimal ARendre, string? Mode, int RemisEnStock, int ADetruire, string? ValidePar,
     decimal DetteDiminuee = 0, decimal AvoirRecredite = 0, decimal PartOrganismeRetiree = 0, string? Canal = null, string? FactureOrganisme = null,
     string? FactureChifa = null, decimal ImputeSurDettes = 0, decimal PartRegularisation = 0, decimal DetteRestante = 0, decimal AvoirRetenu = 0,
-    decimal DetteAvoirRetenu = 0);
+    decimal DetteAvoirRetenu = 0, IReadOnlyList<string>? MessagesRestes = null);
 
 public sealed class LireVenteRetournable(IRetoursClient retours)
 {
@@ -107,11 +117,12 @@ public sealed class LireVenteRetournable(IRetoursClient retours)
 /// </summary>
 public sealed class EnregistrerRetourClient(IRetoursClient retours, ISessionsCaisse sessions, IPermissionService droits,
     VerificationCodeComptoir codes, Patients.IPatients? patients = null, Securite.AutorisationCourante? autorisation = null,
-    Referentiels.MotifsActifs? motifs = null)
+    Referentiels.MotifsActifs? motifs = null, Stock.ICampagnesInventaire? campagnes = null)
 {
     public async Task<ResultatRetour> ExecuterAsync(long venteId, string? motif, IReadOnlyList<LigneRetourDemandee> demandees, long utilisateurId,
         string? poste, string? validateurIdentifiant, string? validateurCode, bool solderDette = false, long? patientDetteId = null,
-        CancellationToken ct = default, bool accordClient = false, string? motifCode = null, string? dettes = null, bool detteRetenue = false)
+        CancellationToken ct = default, bool accordClient = false, string? motifCode = null, string? dettes = null, bool detteRetenue = false,
+        bool remettreReste = true)
     {
         var nomPoste = PosteCaisse.Exiger(poste);
         // Motif choisi dans la liste réglable « retour_client » (script 104), obligatoire ; « Autre » avec un texte, sinon le texte
@@ -133,6 +144,8 @@ public sealed class EnregistrerRetourClient(IRetoursClient retours, ISessionsCai
         var vr = await retours.LireAsync(venteId, ct) ?? throw new RegleMetierException("Vente introuvable.");
         var v = vr.Vente;
         RegleRetour.VerifierVente(v.Statut);
+        // Inventaire complet « pharmacie fermée » : boîtes rendues remises en stock ou détruites (deux mouvements de stock)
+        await Stock.StockFige.VerifierAsync(campagnes, "les retours client reprennent", ct);
         if (demandees.Count == 0) throw new RegleMetierException("Choisissez au moins un produit rendu.");
 
         // Part organisme (script 155, ajusté par le script 157) : ce qui reste de la part retenue (Chifa si régularisée), réparti au
@@ -311,9 +324,13 @@ public sealed class EnregistrerRetourClient(IRetoursClient retours, ISessionsCai
                     ["dette_avoir_retenu"] = retenue.Dette > 0 ? retenue.Dette : null,
                     ["remis_en_stock"] = lignes.Where(l => l.Destination == DestinationRetour.Stock).Sum(l => l.Quantite),
                     ["a_detruire"] = lignes.Where(l => l.Destination == DestinationRetour.Destruction).Sum(l => l.Quantite),
-                    ["valide_par"] = validePar
+                    ["valide_par"] = validePar,
+                    ["remettre_reste"] = (vr.Restes ?? []).Count > 0 ? remettreReste : null
                 }, Permissions.CaisseRetourEspeces, autorisePar)
         };
+        // Reste d'ordonnance (script 232, décision du titulaire du 2026-12-11) : vente qui a gardé ou délivré un reste, case « Remettre ces
+        // boîtes dans le reste à délivrer » (cochée par défaut) ; choix journalisé, remise relue sous verrou dans la transaction du retour
+        var (remises, messagesRestes) = Restes(vr, lignes, remettreReste, utilisateurId, autorisePar, journaux);
         // Imputation sur les dettes : inscrite au journal comme un encaissement de dette (sans argent, origine : le retour)
         if (rem.ImputeSurDettes > 0)
             journaux.Add(JournalAEcrire.Fixe(utilisateurId, "reglement_credit", "patient", v.PatientId,
@@ -331,11 +348,48 @@ public sealed class EnregistrerRetourClient(IRetoursClient retours, ISessionsCai
 
         await retours.EnregistrerAsync(new RetourAEcrire(v.Id, v.Numero, texte, utilisateurId, validePar, v.Mode, montant, session?.Id, nomPoste, lignes,
             rem.DetteVenteDiminuee, rem.DetteVenteDiminuee > 0 ? patientDette : null, deduitAuChoix || rem.ImputeSurDettes > 0, code, precision, avoirRecredite,
-            avoirRecredite > 0 ? v.PatientId : null, rem.RegularisationDiminuee, rem.ImputeSurDettes, retenue.Dette, lecture, journaux, aRendre), ct);
+            avoirRecredite > 0 ? v.PatientId : null, rem.RegularisationDiminuee, rem.ImputeSurDettes, retenue.Dette, lecture, journaux, aRendre, remises), ct);
         return new ResultatRetour(v.Numero, aRendre, aRendre > 0 ? modeRendu : v.Mode,
             lignes.Where(l => l.Destination == DestinationRetour.Stock).Sum(l => l.Quantite),
             lignes.Where(l => l.Destination == DestinationRetour.Destruction).Sum(l => l.Quantite), nomValidateur, detteDiminuee, avoirRecredite,
             partOrganismeRetiree, organisme.Canal, organisme.FactureOrganisme, organisme.FactureChifa, rem.ImputeSurDettes, partRegularisation,
-            Math.Max(Math.Max(dette, 0) - detteDiminuee, 0) + retenue.Dette, avoirRetenu, retenue.Dette);
+            Math.Max(Math.Max(dette, 0) - detteDiminuee, 0) + retenue.Dette, avoirRetenu, retenue.Dette, messagesRestes);
+    }
+
+    public const string ActionResteRemis = "reste_ordonnance_remis", ActionResteNonRemis = "reste_ordonnance_non_remis";
+
+    /// <summary>
+    /// Restes liés aux produits rendus : cochée, boîtes remises (au plus ce que la vente a délivré sur le reste, jamais au-delà du prescrit ;
+    /// rien pour un reste clos avec motif) ; décochée, rien ne change. Une entrée de journal par reste concerné.
+    /// </summary>
+    private static (IReadOnlyList<RemiseResteAEcrire> Remises, IReadOnlyList<string> Messages) Restes(VenteRetournable vr,
+        IReadOnlyList<LigneRetourAEcrire> lignes, bool remettre, long utilisateurId, long? autorisePar, List<JournalAEcrire> journaux)
+    {
+        var remises = new List<RemiseResteAEcrire>();
+        var messages = new List<string>();
+        if (vr.Restes is not { Count: > 0 } restes) return (remises, messages);
+        var rendus = lignes.GroupBy(l => vr.Lignes.First(x => x.LigneVenteId == l.LigneVenteId).ProduitId)
+            .ToDictionary(g => g.Key, g => g.Sum(l => l.Quantite));
+        foreach (var r in restes.OrderBy(r => r.ResteId))
+        {
+            if (!rendus.TryGetValue(r.ProduitId, out var rendu) || rendu <= 0) continue;
+            var q = remettre
+                ? RegleResteOrdonnance.QuantiteRemise(r.Statut, r.Delivre, r.DelivreParLaVente, r.RemisDeLaVente, rendu) : 0;
+            if (remettre && r.Statut == RegleResteOrdonnance.Clos) messages.Add(RegleResteOrdonnance.MessageResteClos(r.Produit));
+            else if (q > 0)
+            {
+                remises.Add(new RemiseResteAEcrire(r.ResteId, r.Produit, q));
+                messages.Add($"{r.Produit} : {q} boîte(s) remise(s) dans le reste à délivrer ({r.Prescrit - r.Delivre + q} à délivrer).");
+            }
+            journaux.Add(JournalAEcrire.Fixe(utilisateurId, remettre ? ActionResteRemis : ActionResteNonRemis, "reste_ordonnance", r.ResteId,
+                new Dictionary<string, object?>
+                {
+                    ["ticket"] = vr.Vente.Numero, ["vente_id"] = vr.Vente.Id, ["produit_id"] = r.ProduitId, ["produit"] = r.Produit,
+                    ["rendu"] = rendu, ["remis"] = q, ["statut_avant"] = r.Statut,
+                    ["statut_apres"] = RegleResteOrdonnance.StatutApresRemise(r.Statut, r.Prescrit, r.Delivre, q),
+                    ["clos"] = r.Statut == RegleResteOrdonnance.Clos ? true : null
+                }, Permissions.CaisseRetourEspeces, autorisePar));
+        }
+        return (remises, messages);
     }
 }

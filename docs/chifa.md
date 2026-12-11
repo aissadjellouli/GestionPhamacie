@@ -37,6 +37,33 @@ Rien ci-dessous n'est confirmé.
 - **Méthode de vérification** : comparer un volet CASNOS, deux volets CNAS d'agences différentes et deux volets du même assuré ; regarder le centre payeur affiché par CHIFA-Officine ou par l’ancien logiciel ; demander le format à la CNAS.
 - **Suite** : quand l'organisme sera identifiable dans le QR, le choix de l'organisme pourra devenir automatique.
 
+## Vente en instance d'ordonnance et tiers payant (script 229, décision Q2 du 2026-12-09)
+
+Réglage (Administration › Caisse › Instances d'ordonnance, droit des réglages) « Tiers payant des boîtes prises avant la date de l'ordonnance »,
+**désactivé par défaut** : une boîte prise en instance avant la date de prescription est alors payée par le patient (part libre) à la
+reprise ; prise le jour de la prescription ou après, elle peut être couverte. Réglage activé : couverte selon l'ordonnance. Imposé par le
+serveur à la reprise (lot 3b, 2026-12-11). Boîte d'une autre marque ou d'un générique : couverte seulement par décision d'un ayant droit
+(Q4, journalisée), sinon payée par le patient. **Décision du titulaire du 2026-12-11** : une vente Chifa avec des boîtes payées par le
+patient reste **une seule vente** ; ces lignes n'ont aucune part de l'organisme (`montant_organisme` = 0), elles sont donc **exclues du
+bordereau** (`v_vente_part_organisme`) et jamais reprises du volet.
+
+## Reste d'ordonnance délivré à une visite suivante (scripts 231 et 232)
+
+Une 2e délivrance en tiers payant sur la même ordonnance n'est documentée nulle part (aucune source Chifa trouvée). **Décision du
+titulaire du 2026-12-11** : réglage « Tiers payant sur un reste d'ordonnance » (Administration › Caisse › Instances d'ordonnance,
+titulaire, journal `instance_reglages`), **désactivé par défaut** : « À activer seulement si votre caisse accepte une 2e délivrance en
+tiers payant sur la même ordonnance. »
+
+- **Désactivé** : dans une vente en tiers payant, le serveur impose que les boîtes du reste soient payées par le patient (ligne hors
+  tiers payant, aucune part de l'organisme, exclue du bordereau), avec ou sans volet.
+- **Activé** : les contrôles Chifa habituels s'appliquent (volet, droits, taux) et la part de l'organisme est calculée normalement.
+
+## Délivrance sur une ancienne ordonnance : jamais en tiers payant (script 233)
+
+**Décision du titulaire du 2026-12-09 (A4)** : une délivrance sur une ancienne ordonnance du patient est **toujours une vente
+libre**, sans part de l'organisme, donc jamais sur un bordereau. Le serveur refuse le tiers payant, le volet Chifa et la vente
+« facturée par Chifa » quand la vente porte une ancienne ordonnance (aperçu et encaissement).
+
 ## Bordereaux, rejets et paiements (2026-11-15, script 110)
 
 Décisions du titulaire (« go bordereaux complet ») ; écran **Finances › Bordereaux Chifa** (droit `chifa.bordereaux`, titulaire et assistant par défaut) :

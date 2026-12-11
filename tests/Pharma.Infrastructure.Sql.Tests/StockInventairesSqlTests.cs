@@ -125,4 +125,47 @@ public sealed class StockInventairesSqlTests(CopieSql copie, ITestOutputHelper s
         // Sans série, deux lots possibles : saisie à la main (jamais le lot le plus garni d'office)
         Assert.Null(await sut.LotParCodeAsync($"01{gtin}1727033110LOTDUP"));
     }
+
+    [FactSql]
+    public async Task Script230_deux_employes_sur_la_meme_ligne_total_somme_et_chacun_son_compte()
+    {
+        // Ligne déjà comptée 4 par A avant le script 230 (sans compte d'employé) : reprise au nom de A, puis B ajoute le sien
+        var d = copie.Donnees;
+        var (a, b) = (await d.UtilisateurAsync("Employe A"), await d.UtilisateurAsync("Employe B"));
+        var inv = await d.InventaireAsync(a, (await d.LotAsync(await d.ProduitAsync(), 9), 4));
+        var ligne = inv.Lignes[0];
+        var sut = new InventairesSql(copie.Source);
+
+        await sut.EnregistrerComptageAsync(ligne, 3, null, b);                 // B saisit 3 : A garde 4, total 7
+        Assert.Equal(7, await d.LireAsync<int>("SELECT compte FROM ligne_inventaire WHERE id = @l", ("l", ligne)));
+        await sut.EnregistrerComptageAsync(ligne, 5, null, b);                 // B corrige le sien seulement : total 9
+        Assert.Equal(9, await d.LireAsync<int>("SELECT compte FROM ligne_inventaire WHERE id = @l", ("l", ligne)));
+        Assert.Equal(10, await sut.AjouterBoiteAsync(ligne, RegleInventaire.QuantiteMax, a));   // un scan de A : 5 pour A, total 10
+        Assert.Equal(5, await d.LireAsync<int>("SELECT compte FROM ligne_inventaire_compte WHERE ligne_id = @l AND utilisateur_id = @u", ("l", ligne), ("u", a)));
+        Assert.Equal(5, await d.LireAsync<int>("SELECT compte FROM ligne_inventaire_compte WHERE ligne_id = @l AND utilisateur_id = @u", ("l", ligne), ("u", b)));
+        Assert.Null(await sut.AjouterBoiteAsync(ligne, 10, b));                // maximum de la ligne atteint : rien ajouté
+        Assert.Equal(10, await d.LireAsync<int>("SELECT compte FROM ligne_inventaire WHERE id = @l", ("l", ligne)));
+
+        var detail = await sut.DetailAsync(inv.Id);
+        Assert.Equal([("Employe A", 5), ("Employe B", 5)], detail!.Lignes[0].Comptes!.Select(c => (c.Nom, c.Compte)));
+        Assert.True(detail.Lignes[0].ProduitId > 0);
+    }
+
+    [FactSql]
+    public async Task Script230_un_produit_tenu_par_un_seul_employe_jusqu_a_sa_liberation()
+    {
+        var d = copie.Donnees;
+        var (a, b) = (await d.UtilisateurAsync("Employe Tenant"), await d.UtilisateurAsync("Employe Suivant"));
+        var produit = await d.ProduitAsync();
+        var inv = await d.InventaireAsync(a, (await d.LotAsync(produit, 3), 0));
+        var equipe = new InventairesEquipeSql(copie.Source);
+
+        Assert.Equal(a, (await equipe.ReserverAsync(inv.Id, produit, a)).UtilisateurId);
+        Assert.Equal(("Employe Tenant", a), ((await equipe.ReserverAsync(inv.Id, produit, b)).Nom, (await equipe.ReserverAsync(inv.Id, produit, b)).UtilisateurId));
+        var detail = await new InventairesSql(copie.Source).DetailAsync(inv.Id);
+        Assert.Equal((a, "Employe Tenant"), (detail!.Lignes[0].TenuPar, detail.Lignes[0].TenuParNom));
+        Assert.Equal(a, (await equipe.LibererAsync(inv.Id, produit))!.UtilisateurId);
+        Assert.Null(await equipe.LibererAsync(inv.Id, produit));
+        Assert.Equal(b, (await equipe.ReserverAsync(inv.Id, produit, b)).UtilisateurId);
+    }
 }

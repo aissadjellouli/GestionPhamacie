@@ -121,7 +121,9 @@ public sealed partial class BasePromotionSql(NpgsqlDataSource source) : IBasePro
     public async Task<bool> LsnRejoueAtteintAsync(string lsn, CancellationToken ct = default)
     {
         if (!FormatLsn().IsMatch(lsn)) return false;   // jamais une valeur non vérifiée vers la base
-        await using var cmd = source.CreateCommand("SELECT coalesce(pg_last_wal_replay_lsn() >= $1::pg_lsn, false)");
+        // Hors recovery, pg_last_wal_replay_lsn() garde le dernier LSN d'une reprise après arrêt brutal (non NULL) :
+        // seule une copie encore en recovery peut prouver qu'elle a rejoué le LSN final du serveur 1
+        await using var cmd = source.CreateCommand("SELECT pg_is_in_recovery() AND coalesce(pg_last_wal_replay_lsn() >= $1::pg_lsn, false)");
         cmd.Parameters.AddWithValue(lsn);
         return (bool)(await cmd.ExecuteScalarAsync(ct))!;
     }

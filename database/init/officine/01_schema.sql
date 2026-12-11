@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 228 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 234 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/officine/03_seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 228 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 233 (233 et 234 ajoutés à la main, en fin de fichier) ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -2683,6 +2683,23 @@ END $$;
 
 
 --
+-- Name: numeroter_vente_instance(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.numeroter_vente_instance() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_annee text := to_char(NEW.cree_le, 'YYYY');
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtext('vente_instance_numero'));
+    SELECT 'INS-' || v_annee || '-' || lpad((coalesce(max(substr(numero, 10)::int), 0) + 1)::text, 5, '0')
+      INTO NEW.numero FROM vente_instance WHERE numero LIKE 'INS-' || v_annee || '-%';
+    RETURN NEW;
+END $$;
+
+
+--
 -- Name: officine_courante(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3184,6 +3201,46 @@ END $$;
 
 
 --
+-- Name: proteger_reste_ordonnance(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.proteger_reste_ordonnance() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+    champs CONSTANT text[] := ARRAY['quantite_delivree', 'statut', 'motif_cloture', 'cloture_le', 'cloture_par'];
+    o jsonb;
+    n jsonb;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Reste d''ordonnance : % ne se supprime pas (clore le reste avec un motif)', TG_TABLE_NAME;
+    END IF;
+    -- to_jsonb : les colonnes du reste n'existent pas sur la table des délivrances ni sur celle des remises
+    IF TG_TABLE_NAME = 'reste_ordonnance' THEN
+        o := to_jsonb(OLD);
+        n := to_jsonb(NEW);
+        -- Script 231 : délivrance ou clôture d'un reste ouvert
+        IF o ->> 'statut' = 'ouvert' AND (n ->> 'quantite_delivree')::int >= (o ->> 'quantite_delivree')::int
+           AND (n - champs) = (o - champs) THEN
+            RETURN NEW;
+        END IF;
+        -- Script 232 : boîtes rendues remises dans un reste ouvert ou délivré (jamais clos), qui reste ou redevient ouvert ; le délivré ne
+        -- descend qu'à « délivrances − remises » enregistrées (remise écrite avant, dans la transaction du retour)
+        IF o ->> 'statut' IN ('ouvert', 'delivre') AND n ->> 'statut' IN ('ouvert', 'delivre')
+           AND (n ->> 'quantite_delivree')::int < (o ->> 'quantite_delivree')::int
+           AND (n - champs) = (o - champs) AND n ->> 'cloture_le' IS NULL AND n ->> 'motif_cloture' IS NULL
+           AND (n ->> 'quantite_delivree')::int =
+               (SELECT COALESCE(sum(d.quantite), 0) FROM reste_ordonnance_delivrance d WHERE d.reste_id = (o ->> 'id')::bigint)
+             - (SELECT COALESCE(sum(m.quantite), 0) FROM reste_ordonnance_remise m WHERE m.reste_id = (o ->> 'id')::bigint) THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+    RAISE EXCEPTION 'Reste d''ordonnance : % ne se modifie pas (reste clos ou délivré, délivrance ou remise enregistrée)', TG_TABLE_NAME;
+END $$;
+
+
+--
 -- Name: proteger_role_systeme(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3215,6 +3272,40 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+
+--
+-- Name: proteger_vente_instance(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.proteger_vente_instance() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+    a jsonb;
+    n jsonb;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Vente en instance : % ne se supprime pas (annuler l''instance avec un motif)', TG_TABLE_NAME;
+    END IF;
+    a := to_jsonb(OLD);
+    n := to_jsonb(NEW);
+    IF TG_TABLE_NAME = 'vente_instance' THEN
+        IF a ->> 'statut' = 'ouverte'
+           AND (n - ARRAY['statut', 'date_limite', 'prolongations', 'vente_id', 'motif_cloture', 'cloture_le', 'cloture_par'])
+             = (a - ARRAY['statut', 'date_limite', 'prolongations', 'vente_id', 'motif_cloture', 'cloture_le', 'cloture_par']) THEN
+            RETURN NEW;
+        END IF;
+        RAISE EXCEPTION 'Vente en instance % : une instance close ne se modifie plus', OLD.numero;
+    END IF;
+    IF a ->> 'sort' IS NULL
+       AND (n - ARRAY['sort', 'mouvement_retour_id', 'motif_sort', 'sort_le', 'sort_par'])
+         = (a - ARRAY['sort', 'mouvement_retour_id', 'motif_sort', 'sort_le', 'sort_par']) THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'Vente en instance : une ligne ne se modifie pas (seul son sort se renseigne, une fois)';
+END $$;
 
 
 --
@@ -7736,6 +7827,7 @@ CREATE TABLE public.bordereau_vente (
 COMMENT ON TABLE public.bordereau_vente IS 'Factures Chifa (une par vente) d''un bordereau, et leur rejet éventuel (script 110)';
 
 
+
 --
 -- Name: COLUMN bordereau_vente.part_organisme; Type: COMMENT; Schema: public; Owner: -
 --
@@ -7823,6 +7915,29 @@ CREATE TABLE public.campagne_inventaire_ligne (
     valeur numeric(14,2) NOT NULL,
     officine_id uuid DEFAULT public.officine_courante() NOT NULL
 );
+
+
+--
+-- Name: campagne_rayon_employe; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.campagne_rayon_employe (
+    campagne_id bigint NOT NULL,
+    rayon text NOT NULL,
+    utilisateur_id bigint NOT NULL,
+    nature text NOT NULL,
+    par bigint NOT NULL,
+    le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT campagne_rayon_employe_rayon_check CHECK (((length(rayon) >= 1) AND (length(rayon) <= 200))),
+    CONSTRAINT ck_campagne_rayon_employe_nature CHECK ((nature = ANY (ARRAY['attribue'::text, 'aide'::text])))
+);
+
+--
+-- Name: TABLE campagne_rayon_employe; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.campagne_rayon_employe IS 'Inventaire complet (script 230) : rayon attribué à un employé (attribue) ou aidé par lui après l''avertissement (aide)';
+
 
 
 --
@@ -10012,6 +10127,7 @@ CREATE TABLE public.integrite_prise_acte (
 COMMENT ON TABLE public.integrite_prise_acte IS 'Prise d''acte du titulaire d''une restauration constatée par le serveur central (cause), envoyée au central ; ajout seul (script 151, S6.5-D4).';
 
 
+
 --
 -- Name: integrite_prise_acte_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
@@ -10043,6 +10159,25 @@ CREATE TABLE public.inventaire (
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
     CONSTRAINT inventaire_statut_check CHECK ((statut = ANY (ARRAY['en_cours'::text, 'termine'::text, 'annule'::text])))
 );
+
+
+--
+-- Name: inventaire_reservation; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventaire_reservation (
+    inventaire_id bigint NOT NULL,
+    produit_id bigint NOT NULL,
+    utilisateur_id bigint NOT NULL,
+    reserve_le timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: TABLE inventaire_reservation; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.inventaire_reservation IS 'Produit tenu par un employé pendant un inventaire en cours, mode « un seul employé par produit » (script 230)';
+
 
 
 --
@@ -10083,6 +10218,7 @@ CREATE TABLE public.jeton_revoque (
 --
 
 COMMENT ON TABLE public.jeton_revoque IS 'Jetons de connexion révoqués par la déconnexion (script 186) : refusés jusqu''à leur fin de validité, puis purgés ; répliquée avec toute la base vers le 2e serveur.';
+
 
 
 --
@@ -10352,6 +10488,26 @@ CREATE TABLE public.ligne_inventaire (
     CONSTRAINT ligne_inventaire_compte_check CHECK ((compte >= 0)),
     CONSTRAINT ligne_inventaire_statut_check CHECK ((statut = ANY (ARRAY['a_compter'::text, 'compte'::text, 'conforme'::text, 'ajuste'::text, 'a_valider'::text, 'valide'::text, 'refuse'::text])))
 );
+
+
+--
+-- Name: ligne_inventaire_compte; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ligne_inventaire_compte (
+    ligne_id bigint NOT NULL,
+    utilisateur_id bigint NOT NULL,
+    compte integer NOT NULL,
+    compte_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ligne_inventaire_compte_compte_check CHECK (((compte >= 0) AND (compte <= 100000)))
+);
+
+--
+-- Name: TABLE ligne_inventaire_compte; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.ligne_inventaire_compte IS 'Compte de chaque employé sur une ligne d''inventaire (script 230) ; ligne_inventaire.compte = somme des comptes';
+
 
 
 --
@@ -10768,7 +10924,7 @@ CREATE TABLE public.mouvement_stock (
     reception_id bigint,
     prix_achat_ht numeric(12,2),
     officine_id uuid DEFAULT public.officine_courante() NOT NULL,
-    CONSTRAINT mouvement_stock_type_check CHECK ((type = ANY (ARRAY['entree'::text, 'vente'::text, 'retour_client'::text, 'retour_fournisseur'::text, 'perime'::text, 'casse'::text, 'ajustement_inventaire'::text, 'destruction'::text, 'echantillon'::text, 'manquant_reception'::text, 'echange_donne'::text, 'echange_recu'::text])))
+    CONSTRAINT mouvement_stock_type_check CHECK ((type = ANY (ARRAY['entree'::text, 'vente'::text, 'retour_client'::text, 'retour_fournisseur'::text, 'perime'::text, 'casse'::text, 'ajustement_inventaire'::text, 'destruction'::text, 'echantillon'::text, 'manquant_reception'::text, 'echange_donne'::text, 'echange_recu'::text, 'instance_sortie'::text, 'instance_retour'::text])))
 );
 
 
@@ -11737,6 +11893,41 @@ CREATE TABLE public.parametre_gs1_ai (
 
 
 --
+-- Name: parametre_instance; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.parametre_instance (
+    id integer DEFAULT 1 NOT NULL,
+    instances_max_par_patient integer DEFAULT 1 NOT NULL,
+    montant_max_par_patient numeric(12,2) DEFAULT 5000 NOT NULL,
+    duree_max_jours integer DEFAULT 30 NOT NULL,
+    tiers_payant_avant_ordonnance boolean DEFAULT false NOT NULL,
+    modifie_le timestamp with time zone,
+    modifie_par bigint,
+    tiers_payant_reste_ordonnance boolean DEFAULT false NOT NULL,
+    CONSTRAINT parametre_instance_duree_max_jours_check CHECK (((duree_max_jours >= 1) AND (duree_max_jours <= 90))),
+    CONSTRAINT parametre_instance_id_check CHECK ((id = 1)),
+    CONSTRAINT parametre_instance_instances_max_par_patient_check CHECK (((instances_max_par_patient >= 1) AND (instances_max_par_patient <= 10))),
+    CONSTRAINT parametre_instance_montant_max_par_patient_check CHECK (((montant_max_par_patient > (0)::numeric) AND (montant_max_par_patient <= (10000000)::numeric)))
+);
+
+
+--
+-- Name: TABLE parametre_instance; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.parametre_instance IS 'Vente en instance d''ordonnance (script 229) : limites par patient, durée maximale, tiers payant des boîtes prises avant la date de l''ordonnance (non par défaut)';
+
+
+--
+-- Name: COLUMN parametre_instance.tiers_payant_reste_ordonnance; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.parametre_instance.tiers_payant_reste_ordonnance IS 'Script 232 : tiers payant sur la délivrance d''un reste d''ordonnance (non par défaut : payé par le patient)';
+
+
+
+--
 -- Name: parametre_integrite; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11765,6 +11956,29 @@ CREATE TABLE public.parametre_inventaire (
     CONSTRAINT parametre_inventaire_seuil_boites_check CHECK ((seuil_boites >= 0)),
     CONSTRAINT parametre_inventaire_seuil_montant_check CHECK ((seuil_montant >= (0)::numeric))
 );
+
+
+--
+-- Name: parametre_inventaire_equipe; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.parametre_inventaire_equipe (
+    id integer DEFAULT 1 NOT NULL,
+    comptage text DEFAULT 'plusieurs'::text NOT NULL,
+    repartition text DEFAULT 'conseilles'::text NOT NULL,
+    modifie_le timestamp with time zone,
+    modifie_par bigint,
+    CONSTRAINT ck_parametre_inventaire_equipe_comptage CHECK ((comptage = ANY (ARRAY['plusieurs'::text, 'un_seul'::text]))),
+    CONSTRAINT ck_parametre_inventaire_equipe_repartition CHECK ((repartition = ANY (ARRAY['conseilles'::text, 'imposes'::text]))),
+    CONSTRAINT parametre_inventaire_equipe_id_check CHECK ((id = 1))
+);
+
+--
+-- Name: TABLE parametre_inventaire_equipe; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.parametre_inventaire_equipe IS 'Inventaire à plusieurs employés (script 230) : comptage plusieurs / un_seul par produit, répartition des rayons conseilles / imposes (inventaire complet)';
+
 
 
 --
@@ -14043,6 +14257,114 @@ COMMENT ON COLUMN public.reseau_exception.reserve_boites IS 'Boîtes jamais anno
 --
 
 COMMENT ON COLUMN public.reseau_exception.recherches_jour IS 'Recherches au plus par jour et par officine qui cherche dans ce réseau (1 à 500) ; vide : celle de la catégorie.';
+
+
+--
+-- Name: reste_ordonnance; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reste_ordonnance (
+    id bigint NOT NULL,
+    patient_id bigint NOT NULL,
+    ordonnance_id bigint NOT NULL,
+    produit_id bigint NOT NULL,
+    quantite_prescrite integer NOT NULL,
+    quantite_delivree integer DEFAULT 0 NOT NULL,
+    statut text DEFAULT 'ouvert'::text NOT NULL,
+    vente_id bigint NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    cree_par bigint,
+    motif_cloture text,
+    cloture_le timestamp with time zone,
+    cloture_par bigint,
+    CONSTRAINT ck_reste_ordonnance_clos CHECK (((statut <> 'clos'::text) OR (length(btrim(COALESCE(motif_cloture, ''::text))) >= 3))),
+    CONSTRAINT ck_reste_ordonnance_delivre CHECK (((statut <> 'delivre'::text) OR (quantite_delivree = quantite_prescrite))),
+    CONSTRAINT ck_reste_ordonnance_ouvert CHECK (((statut <> 'ouvert'::text) OR (quantite_delivree < quantite_prescrite))),
+    CONSTRAINT ck_reste_ordonnance_quantites CHECK ((quantite_delivree <= quantite_prescrite)),
+    CONSTRAINT reste_ordonnance_quantite_delivree_check CHECK ((quantite_delivree >= 0)),
+    CONSTRAINT reste_ordonnance_quantite_prescrite_check CHECK (((quantite_prescrite >= 1) AND (quantite_prescrite <= 1000))),
+    CONSTRAINT reste_ordonnance_statut_check CHECK ((statut = ANY (ARRAY['ouvert'::text, 'delivre'::text, 'clos'::text])))
+);
+
+
+--
+-- Name: reste_ordonnance_delivrance; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reste_ordonnance_delivrance (
+    id bigint NOT NULL,
+    reste_id bigint NOT NULL,
+    vente_id bigint NOT NULL,
+    quantite integer NOT NULL,
+    le timestamp with time zone DEFAULT now() NOT NULL,
+    par bigint,
+    CONSTRAINT reste_ordonnance_delivrance_quantite_check CHECK (((quantite >= 1) AND (quantite <= 1000)))
+);
+
+
+--
+-- Name: reste_ordonnance_delivrance_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.reste_ordonnance_delivrance ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.reste_ordonnance_delivrance_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: reste_ordonnance_remise; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reste_ordonnance_remise (
+    id bigint NOT NULL,
+    reste_id bigint NOT NULL,
+    vente_id bigint NOT NULL,
+    retour_id bigint NOT NULL,
+    quantite integer NOT NULL,
+    le timestamp with time zone DEFAULT now() NOT NULL,
+    par bigint,
+    CONSTRAINT reste_ordonnance_remise_quantite_check CHECK (((quantite >= 1) AND (quantite <= 1000)))
+);
+
+
+--
+-- Name: TABLE reste_ordonnance_remise; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.reste_ordonnance_remise IS 'Reste d''ordonnance (script 232) : boîtes rendues par un retour, remises dans le reste à délivrer';
+
+
+--
+-- Name: reste_ordonnance_remise_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.reste_ordonnance_remise ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.reste_ordonnance_remise_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: reste_ordonnance_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.reste_ordonnance ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.reste_ordonnance_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
 
 
 --
@@ -17236,6 +17558,105 @@ ALTER TABLE public.vente ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 
 --
+-- Name: vente_instance; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.vente_instance (
+    id bigint NOT NULL,
+    numero text NOT NULL,
+    patient_id bigint NOT NULL,
+    statut text DEFAULT 'ouverte'::text NOT NULL,
+    date_limite date NOT NULL,
+    prolongations integer DEFAULT 0 NOT NULL,
+    commentaire text,
+    vente_id bigint,
+    motif_cloture text,
+    cloture_le timestamp with time zone,
+    cloture_par bigint,
+    utilisateur_id bigint NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_instance_cloture CHECK ((((statut = 'ouverte'::text) = (cloture_le IS NULL)) AND ((cloture_le IS NULL) = (cloture_par IS NULL)))),
+    CONSTRAINT ck_instance_motif CHECK (((statut <> ALL (ARRAY['perdue'::text, 'annulee'::text])) OR (motif_cloture IS NOT NULL))),
+    CONSTRAINT ck_instance_vente CHECK (((statut = ANY (ARRAY['regularisee'::text, 'vendue_sans_ordonnance'::text])) = (vente_id IS NOT NULL))),
+    CONSTRAINT vente_instance_commentaire_check CHECK (((commentaire IS NULL) OR (length(commentaire) <= 300))),
+    CONSTRAINT vente_instance_motif_cloture_check CHECK (((motif_cloture IS NULL) OR (length(motif_cloture) <= 300))),
+    CONSTRAINT vente_instance_prolongations_check CHECK (((prolongations >= 0) AND (prolongations <= 100))),
+    CONSTRAINT vente_instance_statut_check CHECK ((statut = ANY (ARRAY['ouverte'::text, 'regularisee'::text, 'vendue_sans_ordonnance'::text, 'rendue'::text, 'perdue'::text, 'annulee'::text])))
+);
+
+
+--
+-- Name: TABLE vente_instance; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.vente_instance IS 'Vente en instance d''ordonnance (script 229) : boîtes prises sans ordonnance, rien payé ; reprise à la Caisse avec l''ordonnance ; jamais supprimée';
+
+
+--
+-- Name: vente_instance_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.vente_instance ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.vente_instance_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: vente_instance_ligne; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.vente_instance_ligne (
+    id bigint NOT NULL,
+    instance_id bigint NOT NULL,
+    lot_id bigint NOT NULL,
+    produit_id bigint NOT NULL,
+    quantite integer NOT NULL,
+    prix_unitaire numeric(12,2) NOT NULL,
+    mouvement_id bigint NOT NULL,
+    utilisateur_id bigint NOT NULL,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    sort text,
+    mouvement_retour_id bigint,
+    motif_sort text,
+    sort_le timestamp with time zone,
+    sort_par bigint,
+    CONSTRAINT ck_instance_ligne_perte CHECK (((sort IS DISTINCT FROM 'perdue'::text) OR ((motif_sort IS NOT NULL) AND (mouvement_retour_id IS NULL)))),
+    CONSTRAINT ck_instance_ligne_retour CHECK (((mouvement_retour_id IS NULL) OR (sort = ANY (ARRAY['regularisee'::text, 'vendue'::text, 'rendue'::text, 'annulee'::text])))),
+    CONSTRAINT ck_instance_ligne_sort CHECK ((((sort IS NULL) = (sort_le IS NULL)) AND ((sort_le IS NULL) = (sort_par IS NULL)))),
+    CONSTRAINT vente_instance_ligne_motif_sort_check CHECK (((motif_sort IS NULL) OR (length(motif_sort) <= 300))),
+    CONSTRAINT vente_instance_ligne_prix_unitaire_check CHECK (((prix_unitaire >= (0)::numeric) AND (prix_unitaire <= (10000000)::numeric))),
+    CONSTRAINT vente_instance_ligne_quantite_check CHECK (((quantite >= 1) AND (quantite <= 1000))),
+    CONSTRAINT vente_instance_ligne_sort_check CHECK (((sort IS NULL) OR (sort = ANY (ARRAY['regularisee'::text, 'vendue'::text, 'rendue'::text, 'perdue'::text, 'annulee'::text]))))
+);
+
+
+--
+-- Name: TABLE vente_instance_ligne; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.vente_instance_ligne IS 'Boîtes d''une vente en instance (script 229) : sorties du stock à la prise ; ajout seul, sort renseigné une fois';
+
+
+--
+-- Name: vente_instance_ligne_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.vente_instance_ligne ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.vente_instance_ligne_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: verification_integrite; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -17883,6 +18304,14 @@ ALTER TABLE ONLY public.campagne_inventaire_ligne
 
 
 --
+-- Name: campagne_rayon_employe campagne_rayon_employe_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.campagne_rayon_employe
+    ADD CONSTRAINT campagne_rayon_employe_pkey PRIMARY KEY (campagne_id, rayon, utilisateur_id);
+
+
+--
 -- Name: campagne_inventaire campagne_inventaire_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18507,6 +18936,14 @@ ALTER TABLE ONLY public.inventaire
 
 
 --
+-- Name: inventaire_reservation inventaire_reservation_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventaire_reservation
+    ADD CONSTRAINT inventaire_reservation_pkey PRIMARY KEY (inventaire_id, produit_id);
+
+
+--
 -- Name: jeton_revoque jeton_revoque_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18576,6 +19013,14 @@ ALTER TABLE ONLY public.ligne_inventaire
 
 ALTER TABLE ONLY public.ligne_inventaire
     ADD CONSTRAINT ligne_inventaire_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: ligne_inventaire_compte ligne_inventaire_compte_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ligne_inventaire_compte
+    ADD CONSTRAINT ligne_inventaire_compte_pkey PRIMARY KEY (ligne_id, utilisateur_id);
 
 
 --
@@ -18811,6 +19256,14 @@ ALTER TABLE ONLY public.parametre_gs1_ai
 
 
 --
+-- Name: parametre_instance parametre_instance_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_instance
+    ADD CONSTRAINT parametre_instance_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: parametre_integrite parametre_integrite_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18824,6 +19277,14 @@ ALTER TABLE ONLY public.parametre_integrite
 
 ALTER TABLE ONLY public.parametre_inventaire
     ADD CONSTRAINT parametre_inventaire_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: parametre_inventaire_equipe parametre_inventaire_equipe_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_inventaire_equipe
+    ADD CONSTRAINT parametre_inventaire_equipe_pkey PRIMARY KEY (id);
 
 
 --
@@ -19256,6 +19717,30 @@ ALTER TABLE ONLY public.reseau_adhesion
 
 ALTER TABLE ONLY public.reseau_exception
     ADD CONSTRAINT reseau_exception_pkey PRIMARY KEY (reseau);
+
+
+--
+-- Name: reste_ordonnance_delivrance reste_ordonnance_delivrance_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance_delivrance
+    ADD CONSTRAINT reste_ordonnance_delivrance_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: reste_ordonnance_remise reste_ordonnance_remise_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance_remise
+    ADD CONSTRAINT reste_ordonnance_remise_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: reste_ordonnance reste_ordonnance_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance
+    ADD CONSTRAINT reste_ordonnance_pkey PRIMARY KEY (id);
 
 
 --
@@ -19723,6 +20208,46 @@ ALTER TABLE ONLY public.vente_duree
 
 
 --
+-- Name: vente_instance_ligne vente_instance_ligne_mouvement_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance_ligne
+    ADD CONSTRAINT vente_instance_ligne_mouvement_id_key UNIQUE (mouvement_id);
+
+
+--
+-- Name: vente_instance_ligne vente_instance_ligne_mouvement_retour_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance_ligne
+    ADD CONSTRAINT vente_instance_ligne_mouvement_retour_id_key UNIQUE (mouvement_retour_id);
+
+
+--
+-- Name: vente_instance_ligne vente_instance_ligne_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance_ligne
+    ADD CONSTRAINT vente_instance_ligne_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: vente_instance vente_instance_numero_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance
+    ADD CONSTRAINT vente_instance_numero_key UNIQUE (numero);
+
+
+--
+-- Name: vente_instance vente_instance_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance
+    ADD CONSTRAINT vente_instance_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: vente vente_numero_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19937,6 +20462,20 @@ CREATE INDEX idx_bordereau_vente_vente ON public.bordereau_vente USING btree (ve
 
 
 --
+-- Name: idx_campagne_rayon_employe_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_campagne_rayon_employe_par ON public.campagne_rayon_employe USING btree (par);
+
+
+--
+-- Name: idx_campagne_rayon_employe_utilisateur; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_campagne_rayon_employe_utilisateur ON public.campagne_rayon_employe USING btree (utilisateur_id);
+
+
+--
 -- Name: idx_catalogue_grossiste_code; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20105,6 +20644,20 @@ CREATE INDEX idx_inventaire_campagne ON public.inventaire USING btree (campagne_
 
 
 --
+-- Name: idx_inventaire_reservation_produit; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_inventaire_reservation_produit ON public.inventaire_reservation USING btree (produit_id);
+
+
+--
+-- Name: idx_inventaire_reservation_utilisateur; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_inventaire_reservation_utilisateur ON public.inventaire_reservation USING btree (utilisateur_id);
+
+
+--
 -- Name: idx_journal_sauvegarde; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20130,6 +20683,13 @@ CREATE INDEX idx_journal_vente_ticket ON public.journal_vente USING btree (numer
 --
 
 CREATE INDEX idx_ligne_inventaire_a_valider ON public.ligne_inventaire USING btree (statut) WHERE (statut = 'a_valider'::text);
+
+
+--
+-- Name: idx_ligne_inventaire_compte_utilisateur; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_ligne_inventaire_compte_utilisateur ON public.ligne_inventaire_compte USING btree (utilisateur_id);
 
 
 --
@@ -20308,6 +20868,13 @@ CREATE INDEX idx_panier_attente_poste ON public.panier_attente USING btree (post
 
 
 --
+-- Name: idx_parametre_inventaire_equipe_modifie_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_parametre_inventaire_equipe_modifie_par ON public.parametre_inventaire_equipe USING btree (modifie_par);
+
+
+--
 -- Name: idx_patient_nom_trgm; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -20431,6 +20998,55 @@ CREATE INDEX idx_reglement_fournisseur ON public.reglement_fournisseur USING btr
 --
 
 CREATE INDEX idx_reglement_session ON public.reglement_fournisseur USING btree (session_caisse_id);
+
+
+--
+-- Name: idx_reste_ordonnance_delivrance_reste; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reste_ordonnance_delivrance_reste ON public.reste_ordonnance_delivrance USING btree (reste_id);
+
+
+--
+-- Name: idx_reste_ordonnance_delivrance_vente; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reste_ordonnance_delivrance_vente ON public.reste_ordonnance_delivrance USING btree (vente_id);
+
+
+--
+-- Name: idx_reste_ordonnance_remise_reste; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reste_ordonnance_remise_reste ON public.reste_ordonnance_remise USING btree (reste_id);
+
+
+--
+-- Name: idx_reste_ordonnance_remise_retour; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reste_ordonnance_remise_retour ON public.reste_ordonnance_remise USING btree (retour_id);
+
+
+--
+-- Name: idx_reste_ordonnance_remise_vente; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reste_ordonnance_remise_vente ON public.reste_ordonnance_remise USING btree (vente_id);
+
+
+--
+-- Name: idx_reste_ordonnance_patient; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reste_ordonnance_patient ON public.reste_ordonnance USING btree (patient_id, cree_le DESC);
+
+
+--
+-- Name: idx_reste_ordonnance_vente; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reste_ordonnance_vente ON public.reste_ordonnance USING btree (vente_id);
 
 
 --
@@ -20837,6 +21453,76 @@ CREATE INDEX ix_historique_chifa_date ON public.historique_chifa USING btree (da
 --
 
 CREATE INDEX ix_historique_chifa_organisme ON public.historique_chifa USING btree (organisme, date_facture DESC);
+
+
+--
+-- Name: ix_instance_cloture_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_instance_cloture_par ON public.vente_instance USING btree (cloture_par);
+
+
+--
+-- Name: ix_instance_ligne_instance; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_instance_ligne_instance ON public.vente_instance_ligne USING btree (instance_id);
+
+
+--
+-- Name: ix_instance_ligne_lot; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_instance_ligne_lot ON public.vente_instance_ligne USING btree (lot_id);
+
+
+--
+-- Name: ix_instance_ligne_produit; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_instance_ligne_produit ON public.vente_instance_ligne USING btree (produit_id);
+
+
+--
+-- Name: ix_instance_ligne_sort_par; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_instance_ligne_sort_par ON public.vente_instance_ligne USING btree (sort_par);
+
+
+--
+-- Name: ix_instance_ligne_utilisateur; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_instance_ligne_utilisateur ON public.vente_instance_ligne USING btree (utilisateur_id);
+
+
+--
+-- Name: ix_instance_patient_statut; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_instance_patient_statut ON public.vente_instance USING btree (patient_id, statut);
+
+
+--
+-- Name: ix_instance_statut_limite; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_instance_statut_limite ON public.vente_instance USING btree (statut, date_limite);
+
+
+--
+-- Name: ix_instance_utilisateur; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_instance_utilisateur ON public.vente_instance USING btree (utilisateur_id);
+
+
+--
+-- Name: ix_instance_vente; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_instance_vente ON public.vente_instance USING btree (vente_id);
 
 
 --
@@ -21411,6 +22097,13 @@ CREATE UNIQUE INDEX uq_patient_cle_en_service ON public.patient_cle USING btree 
 --
 
 CREATE UNIQUE INDEX uq_remise_auto_modele_cle ON public.remise_automatique USING btree (modele_cle) WHERE (modele_cle IS NOT NULL);
+
+
+--
+-- Name: uq_reste_ordonnance_ouvert; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_reste_ordonnance_ouvert ON public.reste_ordonnance USING btree (ordonnance_id, produit_id) WHERE (statut = 'ouvert'::text);
 
 
 --
@@ -22634,6 +23327,27 @@ CREATE TRIGGER trg_regularisation_rendue_avant BEFORE INSERT ON public.regularis
 
 
 --
+-- Name: reste_ordonnance_delivrance trg_reste_ordonnance_delivrance_protege; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_reste_ordonnance_delivrance_protege BEFORE DELETE OR UPDATE ON public.reste_ordonnance_delivrance FOR EACH ROW EXECUTE FUNCTION public.proteger_reste_ordonnance();
+
+
+--
+-- Name: reste_ordonnance trg_reste_ordonnance_protege; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_reste_ordonnance_protege BEFORE DELETE OR UPDATE ON public.reste_ordonnance FOR EACH ROW EXECUTE FUNCTION public.proteger_reste_ordonnance();
+
+
+--
+-- Name: reste_ordonnance_remise trg_reste_ordonnance_remise_protege; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_reste_ordonnance_remise_protege BEFORE DELETE OR UPDATE ON public.reste_ordonnance_remise FOR EACH ROW EXECUTE FUNCTION public.proteger_reste_ordonnance();
+
+
+--
 -- Name: ligne_retour_fournisseur trg_retour_bon_fournisseur; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -22764,6 +23478,27 @@ CREATE TRIGGER trg_sync_sortie_non_vidable BEFORE TRUNCATE ON public.sync_sortie
 --
 
 CREATE CONSTRAINT TRIGGER trg_tracabilite_vente AFTER INSERT OR UPDATE OF statut ON public.vente DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.verifier_tracabilite_vente();
+
+
+--
+-- Name: vente_instance_ligne trg_vente_instance_ligne_protege; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_vente_instance_ligne_protege BEFORE DELETE OR UPDATE ON public.vente_instance_ligne FOR EACH ROW EXECUTE FUNCTION public.proteger_vente_instance();
+
+
+--
+-- Name: vente_instance trg_vente_instance_numero; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_vente_instance_numero BEFORE INSERT ON public.vente_instance FOR EACH ROW EXECUTE FUNCTION public.numeroter_vente_instance();
+
+
+--
+-- Name: vente_instance trg_vente_instance_protege; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_vente_instance_protege BEFORE DELETE OR UPDATE ON public.vente_instance FOR EACH ROW EXECUTE FUNCTION public.proteger_vente_instance();
 
 
 --
@@ -23398,6 +24133,30 @@ ALTER TABLE ONLY public.campagne_inventaire_ligne
 
 ALTER TABLE ONLY public.campagne_inventaire_ligne
     ADD CONSTRAINT campagne_inventaire_ligne_lot_id_fkey FOREIGN KEY (lot_id) REFERENCES public.lot(id);
+
+
+--
+-- Name: campagne_rayon_employe campagne_rayon_employe_campagne_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.campagne_rayon_employe
+    ADD CONSTRAINT campagne_rayon_employe_campagne_id_fkey FOREIGN KEY (campagne_id) REFERENCES public.campagne_inventaire(id) ON DELETE CASCADE;
+
+
+--
+-- Name: campagne_rayon_employe campagne_rayon_employe_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.campagne_rayon_employe
+    ADD CONSTRAINT campagne_rayon_employe_par_fkey FOREIGN KEY (par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: campagne_rayon_employe campagne_rayon_employe_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.campagne_rayon_employe
+    ADD CONSTRAINT campagne_rayon_employe_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
 
 
 --
@@ -24585,6 +25344,30 @@ ALTER TABLE ONLY public.inventaire
 
 
 --
+-- Name: inventaire_reservation inventaire_reservation_inventaire_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventaire_reservation
+    ADD CONSTRAINT inventaire_reservation_inventaire_id_fkey FOREIGN KEY (inventaire_id) REFERENCES public.inventaire(id) ON DELETE CASCADE;
+
+
+--
+-- Name: inventaire_reservation inventaire_reservation_produit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventaire_reservation
+    ADD CONSTRAINT inventaire_reservation_produit_id_fkey FOREIGN KEY (produit_id) REFERENCES public.produit(id);
+
+
+--
+-- Name: inventaire_reservation inventaire_reservation_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventaire_reservation
+    ADD CONSTRAINT inventaire_reservation_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+
+--
 -- Name: journal_audit journal_audit_autorise_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24726,6 +25509,22 @@ ALTER TABLE ONLY public.ligne_inventaire
 
 ALTER TABLE ONLY public.ligne_inventaire
     ADD CONSTRAINT ligne_inventaire_lot_id_fkey FOREIGN KEY (lot_id) REFERENCES public.lot(id);
+
+
+--
+-- Name: ligne_inventaire_compte ligne_inventaire_compte_ligne_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ligne_inventaire_compte
+    ADD CONSTRAINT ligne_inventaire_compte_ligne_id_fkey FOREIGN KEY (ligne_id) REFERENCES public.ligne_inventaire(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ligne_inventaire_compte ligne_inventaire_compte_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ligne_inventaire_compte
+    ADD CONSTRAINT ligne_inventaire_compte_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
 
 
 --
@@ -25134,6 +25933,22 @@ ALTER TABLE ONLY public.parametre_echange
 
 ALTER TABLE ONLY public.parametre_formulaire_sms
     ADD CONSTRAINT parametre_formulaire_sms_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: parametre_instance parametre_instance_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_instance
+    ADD CONSTRAINT parametre_instance_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: parametre_inventaire_equipe parametre_inventaire_equipe_modifie_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.parametre_inventaire_equipe
+    ADD CONSTRAINT parametre_inventaire_equipe_modifie_par_fkey FOREIGN KEY (modifie_par) REFERENCES public.utilisateur(id);
 
 
 --
@@ -25713,6 +26528,110 @@ ALTER TABLE ONLY public.reseau_exception
 
 
 --
+-- Name: reste_ordonnance reste_ordonnance_cloture_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance
+    ADD CONSTRAINT reste_ordonnance_cloture_par_fkey FOREIGN KEY (cloture_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: reste_ordonnance reste_ordonnance_cree_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance
+    ADD CONSTRAINT reste_ordonnance_cree_par_fkey FOREIGN KEY (cree_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: reste_ordonnance_delivrance reste_ordonnance_delivrance_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance_delivrance
+    ADD CONSTRAINT reste_ordonnance_delivrance_par_fkey FOREIGN KEY (par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: reste_ordonnance_delivrance reste_ordonnance_delivrance_reste_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance_delivrance
+    ADD CONSTRAINT reste_ordonnance_delivrance_reste_id_fkey FOREIGN KEY (reste_id) REFERENCES public.reste_ordonnance(id);
+
+
+--
+-- Name: reste_ordonnance_delivrance reste_ordonnance_delivrance_vente_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance_delivrance
+    ADD CONSTRAINT reste_ordonnance_delivrance_vente_id_fkey FOREIGN KEY (vente_id) REFERENCES public.vente(id);
+
+
+--
+-- Name: reste_ordonnance_remise reste_ordonnance_remise_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance_remise
+    ADD CONSTRAINT reste_ordonnance_remise_par_fkey FOREIGN KEY (par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: reste_ordonnance_remise reste_ordonnance_remise_reste_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance_remise
+    ADD CONSTRAINT reste_ordonnance_remise_reste_id_fkey FOREIGN KEY (reste_id) REFERENCES public.reste_ordonnance(id);
+
+
+--
+-- Name: reste_ordonnance_remise reste_ordonnance_remise_retour_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance_remise
+    ADD CONSTRAINT reste_ordonnance_remise_retour_id_fkey FOREIGN KEY (retour_id) REFERENCES public.retour_client(id);
+
+
+--
+-- Name: reste_ordonnance_remise reste_ordonnance_remise_vente_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance_remise
+    ADD CONSTRAINT reste_ordonnance_remise_vente_id_fkey FOREIGN KEY (vente_id) REFERENCES public.vente(id);
+
+
+--
+-- Name: reste_ordonnance reste_ordonnance_ordonnance_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance
+    ADD CONSTRAINT reste_ordonnance_ordonnance_id_fkey FOREIGN KEY (ordonnance_id) REFERENCES public.ordonnance(id);
+
+
+--
+-- Name: reste_ordonnance reste_ordonnance_patient_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance
+    ADD CONSTRAINT reste_ordonnance_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES public.patient(id);
+
+
+--
+-- Name: reste_ordonnance reste_ordonnance_produit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance
+    ADD CONSTRAINT reste_ordonnance_produit_id_fkey FOREIGN KEY (produit_id) REFERENCES public.produit(id);
+
+
+--
+-- Name: reste_ordonnance reste_ordonnance_vente_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reste_ordonnance
+    ADD CONSTRAINT reste_ordonnance_vente_id_fkey FOREIGN KEY (vente_id) REFERENCES public.vente(id);
+
+
+--
 -- Name: retour_client_ligne retour_client_ligne_ligne_vente_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26097,6 +27016,94 @@ ALTER TABLE ONLY public.vente
 
 
 --
+-- Name: vente_instance vente_instance_cloture_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance
+    ADD CONSTRAINT vente_instance_cloture_par_fkey FOREIGN KEY (cloture_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: vente_instance_ligne vente_instance_ligne_instance_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance_ligne
+    ADD CONSTRAINT vente_instance_ligne_instance_id_fkey FOREIGN KEY (instance_id) REFERENCES public.vente_instance(id);
+
+
+--
+-- Name: vente_instance_ligne vente_instance_ligne_lot_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance_ligne
+    ADD CONSTRAINT vente_instance_ligne_lot_id_fkey FOREIGN KEY (lot_id) REFERENCES public.lot(id);
+
+
+--
+-- Name: vente_instance_ligne vente_instance_ligne_mouvement_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance_ligne
+    ADD CONSTRAINT vente_instance_ligne_mouvement_id_fkey FOREIGN KEY (mouvement_id) REFERENCES public.mouvement_stock(id);
+
+
+--
+-- Name: vente_instance_ligne vente_instance_ligne_mouvement_retour_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance_ligne
+    ADD CONSTRAINT vente_instance_ligne_mouvement_retour_id_fkey FOREIGN KEY (mouvement_retour_id) REFERENCES public.mouvement_stock(id);
+
+
+--
+-- Name: vente_instance_ligne vente_instance_ligne_produit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance_ligne
+    ADD CONSTRAINT vente_instance_ligne_produit_id_fkey FOREIGN KEY (produit_id) REFERENCES public.produit(id);
+
+
+--
+-- Name: vente_instance_ligne vente_instance_ligne_sort_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance_ligne
+    ADD CONSTRAINT vente_instance_ligne_sort_par_fkey FOREIGN KEY (sort_par) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: vente_instance_ligne vente_instance_ligne_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance_ligne
+    ADD CONSTRAINT vente_instance_ligne_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: vente_instance vente_instance_patient_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance
+    ADD CONSTRAINT vente_instance_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES public.patient(id);
+
+
+--
+-- Name: vente_instance vente_instance_utilisateur_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance
+    ADD CONSTRAINT vente_instance_utilisateur_id_fkey FOREIGN KEY (utilisateur_id) REFERENCES public.utilisateur(id);
+
+
+--
+-- Name: vente_instance vente_instance_vente_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.vente_instance
+    ADD CONSTRAINT vente_instance_vente_id_fkey FOREIGN KEY (vente_id) REFERENCES public.vente(id);
+
+
+--
 -- Name: vente vente_ordonnance_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26190,6 +27197,142 @@ ALTER TABLE ONLY public.zone_psychotrope_wilaya
 
 ALTER TABLE ONLY public.zone_psychotrope_wilaya
     ADD CONSTRAINT zone_psychotrope_wilaya_wilaya_fkey FOREIGN KEY (wilaya) REFERENCES public.wilaya(code);
+
+
+--
+-- Script 233 : délivrance sur une ancienne ordonnance du patient (ajouté à la main, mêmes objets que le script 233 ; base neuve : aucune
+-- donnée, les réglages et le droit sont posés par 03_seed_referentiel.sql)
+--
+
+CREATE FUNCTION public.proteger_delivrance_ancienne_ordonnance() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+    RAISE EXCEPTION 'Délivrance sur une ancienne ordonnance : % ne se modifie ni ne se supprime', TG_TABLE_NAME;
+END $$;
+
+CREATE TABLE public.parametre_ancienne_ordonnance (
+    id integer DEFAULT 1 NOT NULL PRIMARY KEY CHECK ((id = 1)),
+    age_max_mois integer DEFAULT 12 NOT NULL CHECK (((age_max_mois >= 1) AND (age_max_mois <= 24))),
+    delivrances_max integer CHECK (((delivrances_max IS NULL) OR ((delivrances_max >= 1) AND (delivrances_max <= 50)))),
+    modifie_le timestamp with time zone,
+    modifie_par bigint REFERENCES public.utilisateur(id)
+);
+COMMENT ON TABLE public.parametre_ancienne_ordonnance IS 'Délivrance sur une ancienne ordonnance (script 233) : âge maximal en mois (12 par défaut), délivrances au plus (vide : sans maximum)';
+
+CREATE TABLE public.delivrance_ancienne_ordonnance (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    ordonnance_id bigint NOT NULL REFERENCES public.ordonnance(id),
+    vente_id bigint NOT NULL REFERENCES public.vente(id),
+    patient_id bigint NOT NULL REFERENCES public.patient(id),
+    le timestamp with time zone DEFAULT now() NOT NULL,
+    par bigint REFERENCES public.utilisateur(id),
+    autorise_par bigint REFERENCES public.utilisateur(id)
+);
+COMMENT ON TABLE public.delivrance_ancienne_ordonnance IS 'Délivrance sur une ancienne ordonnance (script 233) : une vente rattachée à une ordonnance d''une vente passée du patient, toujours en vente libre';
+CREATE UNIQUE INDEX uq_delivrance_ancienne_ordonnance_vente ON public.delivrance_ancienne_ordonnance USING btree (vente_id);
+CREATE INDEX idx_delivrance_ancienne_ordonnance_ordonnance ON public.delivrance_ancienne_ordonnance USING btree (ordonnance_id);
+CREATE INDEX idx_delivrance_ancienne_ordonnance_patient ON public.delivrance_ancienne_ordonnance USING btree (patient_id);
+
+CREATE TABLE public.delivrance_ancienne_ordonnance_ligne (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    delivrance_id bigint NOT NULL REFERENCES public.delivrance_ancienne_ordonnance(id),
+    produit_id bigint NOT NULL REFERENCES public.produit(id),
+    quantite integer NOT NULL CHECK (((quantite >= 1) AND (quantite <= 1000)))
+);
+CREATE UNIQUE INDEX uq_delivrance_ancienne_ordonnance_ligne ON public.delivrance_ancienne_ordonnance_ligne USING btree (delivrance_id, produit_id);
+CREATE INDEX idx_delivrance_ancienne_ordonnance_ligne_produit ON public.delivrance_ancienne_ordonnance_ligne USING btree (produit_id);
+
+CREATE TRIGGER trg_delivrance_ancienne_ordonnance_protege BEFORE DELETE OR UPDATE ON public.delivrance_ancienne_ordonnance FOR EACH ROW EXECUTE FUNCTION public.proteger_delivrance_ancienne_ordonnance();
+CREATE TRIGGER trg_delivrance_ancienne_ordonnance_ligne_protege BEFORE DELETE OR UPDATE ON public.delivrance_ancienne_ordonnance_ligne FOR EACH ROW EXECUTE FUNCTION public.proteger_delivrance_ancienne_ordonnance();
+
+--
+-- Script 234 : boîtes identifiées d'une instance d'ordonnance ; mouvements de stock pendant le comptage d'un inventaire (ajouté à la main,
+-- mêmes objets que le script 234 ; base neuve : aucune donnée, le classement de synchronisation est posé par 03_seed_referentiel.sql)
+--
+
+ALTER TABLE public.boite DROP CONSTRAINT boite_statut_check;
+ALTER TABLE public.boite ADD CONSTRAINT boite_statut_check CHECK (statut = ANY (ARRAY['en_stock', 'vendue', 'retournee_fournisseur', 'detruite',
+    'retour_client', 'donnee', 'manquante', 'cedee', 'en_instance', 'perdue']));
+ALTER TABLE public.boite_evenement DROP CONSTRAINT boite_evenement_type_check;
+ALTER TABLE public.boite_evenement ADD CONSTRAINT boite_evenement_type_check CHECK (type = ANY (ARRAY['reception', 'vente', 'retour_client',
+    'retour_fournisseur', 'destruction', 'blocage', 'correction', 'inventaire', 'echantillon', 'manquant_reception', 'echange', 'instance']));
+
+CREATE TABLE public.vente_instance_boite (
+    ligne_id    bigint NOT NULL REFERENCES public.vente_instance_ligne (id),
+    boite_id    bigint NOT NULL REFERENCES public.boite (id),
+    PRIMARY KEY (ligne_id, boite_id)
+);
+COMMENT ON TABLE public.vente_instance_boite IS 'Boîtes identifiées prises en instance d''ordonnance (script 234) : statut « en_instance » jusqu''à la reprise (vendue), au rendu (en stock) ou à la perte (perdue)';
+CREATE INDEX idx_vente_instance_boite_boite ON public.vente_instance_boite (boite_id);
+
+-- ---------------------------------------------------------------------
+-- 3. Mouvements de stock pendant le comptage d'une ligne d'inventaire
+-- ---------------------------------------------------------------------
+CREATE TABLE public.ligne_inventaire_mouvement (
+    id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    ligne_id        bigint NOT NULL REFERENCES public.ligne_inventaire (id) ON DELETE CASCADE,
+    transaction_id  bigint NOT NULL,
+    le              timestamptz NOT NULL DEFAULT clock_timestamp(),
+    quantite        integer NOT NULL,
+    types           text[] NOT NULL,
+    mouvements      bigint[] NOT NULL,
+    boites          bigint[] NOT NULL DEFAULT '{}',
+    reponse         text CHECK (reponse IN ('comptees', 'non_comptees', 'en_partie')),
+    comptees        integer CHECK (comptees >= 0),
+    automatique     boolean NOT NULL DEFAULT false,
+    repondu_par     bigint REFERENCES public.utilisateur (id),
+    repondu_le      timestamptz,
+    CONSTRAINT ck_ligne_inventaire_mouvement_reponse CHECK ((reponse IS NULL) = (comptees IS NULL) AND (reponse IS NULL) = (repondu_le IS NULL))
+);
+COMMENT ON TABLE public.ligne_inventaire_mouvement IS 'Mouvements de stock d''un lot pendant son comptage (script 234) : quantité nette par transaction (négatif : sortie), réponse de l''employé (boîtes comptées ou non) qui corrige l''écart';
+CREATE UNIQUE INDEX uq_ligne_inventaire_mouvement_transaction ON public.ligne_inventaire_mouvement (ligne_id, transaction_id);
+
+CREATE FUNCTION public.noter_mouvement_pendant_comptage() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+    v_ligne  bigint;
+    v_boites bigint[];
+    v_id     bigint;
+    v_q      integer;
+BEGIN
+    IF NEW.type = 'ajustement_inventaire' OR NEW.quantite = 0 THEN
+        RETURN NULL;
+    END IF;
+    -- Lot verrouillé (même verrou que la mise à jour de son stock) avant de lire la ligne et l'heure : un comptage qui relit le stock
+    -- (lot FOR SHARE) passe soit avant ce mouvement (heure du mouvement après le compte : déjà hors du stock relu, pas de question),
+    -- soit après sa validation (stock relu sans ces boîtes, heure avant le compte : question). Jamais compté deux fois (relecture du 2026-12-11).
+    PERFORM 1 FROM lot WHERE id = NEW.lot_id FOR NO KEY UPDATE;
+    -- Ligne du lot en cours de comptage : inventaire en cours, premier compte ou scan déjà fait (un lot n'est que dans un inventaire en cours)
+    SELECT li.id INTO v_ligne
+    FROM ligne_inventaire li JOIN inventaire i ON i.id = li.inventaire_id
+    WHERE li.lot_id = NEW.lot_id AND i.statut = 'en_cours' AND li.compte IS NOT NULL
+    ORDER BY li.id LIMIT 1;
+    IF v_ligne IS NULL THEN
+        RETURN NULL;
+    END IF;
+    -- Boîtes identifiées du lot touchées par la même transaction (vente, instance, retour, échange…), hors scans d'inventaire
+    SELECT coalesce(array_agg(DISTINCT e.boite_id), '{}') INTO v_boites
+    FROM boite_evenement e JOIN boite b ON b.id = e.boite_id
+    WHERE b.lot_id = NEW.lot_id AND e.cree_le = now() AND e.type <> 'inventaire';
+    INSERT INTO ligne_inventaire_mouvement AS m (ligne_id, transaction_id, le, quantite, types, mouvements, boites)
+    VALUES (v_ligne, txid_current(), clock_timestamp(), NEW.quantite, ARRAY[NEW.type], ARRAY[NEW.id], v_boites)
+    ON CONFLICT (ligne_id, transaction_id) DO UPDATE
+        SET quantite = m.quantite + EXCLUDED.quantite,
+            types = (SELECT array_agg(DISTINCT t ORDER BY t) FROM unnest(m.types || EXCLUDED.types) t),
+            mouvements = m.mouvements || EXCLUDED.mouvements,
+            boites = (SELECT coalesce(array_agg(DISTINCT x ORDER BY x), '{}') FROM unnest(m.boites || EXCLUDED.boites) x)
+    RETURNING id, quantite INTO v_id, v_q;
+    -- Mouvements de la même transaction qui s'annulent (reprise d'une instance : boîtes remises puis vendues ; boîtes rendues puis
+    -- détruites) : jamais revenues en rayon, rien à demander
+    IF v_q = 0 THEN
+        DELETE FROM ligne_inventaire_mouvement WHERE id = v_id;
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER trg_mouvement_pendant_comptage AFTER INSERT ON public.mouvement_stock FOR EACH ROW EXECUTE FUNCTION public.noter_mouvement_pendant_comptage();
+
 
 
 --

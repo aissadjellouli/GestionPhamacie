@@ -36,6 +36,16 @@ public class LigneVente
     public bool Remboursable { get; init; }
     /// <summary>Tiers payant : produit remboursable avec un tarif de référence, seule ligne qui reçoit une part de l'organisme.</summary>
     public bool PriseEnCharge { get; internal set; }
+    /// <summary>
+    /// Boîte payée par le patient dans une vente en tiers payant (reprise d'une instance d'ordonnance, script 229 : prise avant la date de
+    /// l'ordonnance, réglage Q2, ou autre marque non couverte, Q4) : aucune part de l'organisme, hors bordereau.
+    /// </summary>
+    public bool HorsTiersPayant { get; init; }
+    /// <summary>
+    /// Boîte déjà sortie du stock avant cette vente (reprise d'une instance d'ordonnance, script 229 : sortie à la prise) : jamais comptée
+    /// dans le contrôle du stock disponible d'un lot (correction du 2026-12-11, relecture des lots 3 et 5).
+    /// </summary>
+    public bool DejaSortie { get; init; }
     /// <summary>Remise automatique (%) du produit ou de sa catégorie, en vente libre seulement ; 0 sinon.</summary>
     public decimal RemiseAutoPct { get; private set; }
     /// <summary>Réduction due à la remise automatique, en DA (remise, ou don partiel pour un médicament).</summary>

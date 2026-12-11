@@ -84,5 +84,8 @@ public static class PharmaEndpoints
         api.MapVitrine();
         api.MapMateriel();
         api.MapEchanges();
+        api.MapInstances();
+        api.MapRestesOrdonnance();   // script 231 : reste d'ordonnance à délivrer
+        api.MapAnciennesOrdonnances();   // script 233 : délivrance sur une ancienne ordonnance du patient
     }
 }

@@ -45,6 +45,10 @@ public static class CodeComptoir
         Permissions.PsychotropesForcerAlerte,
         // Script 202 : chercher ailleurs un produit en rupture malgré un équivalent en stock (le code et le responsable sont journalisés)
         Permissions.CaisseChercherMalgreEquivalent,
+        // Script 229 (V4) : vente en instance d'ordonnance, par le code d'un ayant droit (journalisé avec « autorisé par »)
+        Permissions.CaisseVenteInstance,
+        // Script 233 (A3) : délivrance sur une ancienne ordonnance, par le code d'un ayant droit (journalisée avec « autorisé par »)
+        Permissions.CaisseAncienneOrdonnance,
     };
 
     public static bool AutorisableParCollegue(string? permission) =>

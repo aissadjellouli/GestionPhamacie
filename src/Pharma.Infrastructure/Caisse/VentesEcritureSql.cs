@@ -262,6 +262,49 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
+        // 3 bis. Reprise d'une instance d'ordonnance (script 229, lot 3b) : instance relue sous verrou (toujours ouverte, même patient, mêmes
+        // boîtes) ; ses boîtes, sorties à la prise, reviennent en stock (« instance_retour ») puis la boucle des lignes les sort par la vente :
+        // jamais de double sortie. Instance close : régularisée, ou vendue sans ordonnance (V2).
+        // Boîtes identifiées de l'instance reprise (script 234) : remises en stock ci-dessous, puis rattachées aux lignes de la vente de leur
+        // lot comme des boîtes scannées (« boîte obligatoire » satisfaite, aucune boîte fantôme)
+        Dictionary<long, List<long>> boitesInstance = [];
+        if (a.RepriseInstance is { } ri)
+        {
+            await using (var cmd = new NpgsqlCommand("SELECT statut, patient_id FROM vente_instance WHERE id = $1 FOR UPDATE", cx, tx))
+            {
+                cmd.Parameters.AddWithValue(ri.InstanceId);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                if (!await r.ReadAsync(ct) || r.GetString(0) != RegleInstance.Ouverte || r.GetInt64(1) != ri.PatientId)
+                    throw new RegleMetierException($"L’instance {ri.Numero} vient d’être close ou modifiée sur un autre poste : rechargez-la.", "instance");
+            }
+            await using (var cmd = new NpgsqlCommand("SELECT array_agg(id ORDER BY id) FROM vente_instance_ligne WHERE instance_id = $1 AND sort IS NULL", cx, tx))
+            {
+                cmd.Parameters.AddWithValue(ri.InstanceId);
+                var restantes = await cmd.ExecuteScalarAsync(ct) as long[] ?? [];
+                if (!restantes.ToHashSet().SetEquals(ri.Lignes))
+                    throw new RegleMetierException($"Les boîtes de l’instance {ri.Numero} ont changé sur un autre poste : rechargez-la.", "instance");
+            }
+            boitesInstance = await VentesEnInstanceSql.RemettreEtSolderAsync(cx, tx, ri.InstanceId, ri.Numero, ri.Lignes,
+                ri.Statut == RegleInstance.Regularisee ? RegleInstance.SortRegularisee : RegleInstance.SortVendue, RegleInstance.SortPerdue, null, v.UtilisateurId, ct);
+            await using (var cmd = new NpgsqlCommand("""
+                UPDATE vente_instance SET statut = $2, vente_id = $3, cloture_le = now(), cloture_par = $4 WHERE id = $1
+                """, cx, tx))
+            {
+                cmd.Parameters.AddWithValue(ri.InstanceId);
+                cmd.Parameters.AddWithValue(ri.Statut);
+                cmd.Parameters.AddWithValue(venteId);
+                cmd.Parameters.AddWithValue(v.UtilisateurId);
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+        }
+
+        // 3 ter. Reste d'ordonnance (script 231) : restes créés sur l'ordonnance de la vente, restes délivrés relus sous verrou
+        if (a.Restes is { } restes) await RestesOrdonnanceSql.EcrireAsync(cx, tx, restes, venteId, ordonnanceId, v.UtilisateurId, ct);
+        // 3 quater. Ancienne ordonnance du patient (script 233) : ordonnance relue sous verrou, compteur recompté, délivrance enregistrée ;
+        // les boîtes sortent du stock par la boucle des lignes ci-dessous, comme toute vente (aucun chemin d'écriture parallèle)
+        if (a.AncienneOrdonnance is { } ancienne)
+            await AnciennesOrdonnancesSql.EcrireAsync(cx, tx, ancienne, venteId, v.UtilisateurId, autorisation?.AutoriseParId, ct);
+
         var boitesRattachees = new HashSet<long>();
         foreach (var l in v.Lignes)
         {
@@ -302,7 +345,10 @@ public sealed class VentesEcritureSql(NpgsqlDataSource db, Pharma.Application.Se
             if (l.LotId is not { } lotId || l.ProduitId is not { } produitId) continue;
 
             // Boîtes identifiées de ce lot : rattachées à la ligne (statut « vendue »), pour retrouver la vente au remboursement
-            if (a.BoitesParLot?.GetValueOrDefault(lotId) is { Count: > 0 } boites)
+            var boitesLot = boitesInstance.GetValueOrDefault(lotId) is { Count: > 0 } deLInstance
+                ? deLInstance.Concat(a.BoitesParLot?.GetValueOrDefault(lotId) ?? []).ToList()
+                : a.BoitesParLot?.GetValueOrDefault(lotId);
+            if (boitesLot is { Count: > 0 } boites)
                 foreach (var boite in boites.Except(boitesRattachees).Take(l.Quantite).ToList())
                 {
                     await using var cmd = new NpgsqlCommand("SELECT vendre_boite($1, $2, $3)", cx, tx);
