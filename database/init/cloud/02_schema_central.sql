@@ -1,14 +1,14 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DE LA BASE CENTRALE (installation neuve)
 --
--- Équivaut aux scripts database/migration/cloud/001 à 118 appliqués dans l'ordre (vérifié par le test
+-- Équivaut aux scripts database/migration/cloud/001 à 119 appliqués dans l'ordre (vérifié par le test
 -- InitCentralEquivalentScriptsTests : même structure, mêmes droits, mêmes données de référence). Pour une base centrale déjà
 -- installée, rejouer les scripts database/migration/cloud numérotés à partir du premier non passé, jamais ce fichier.
 --
 -- Base vide uniquement. S'arrête sans rien faire si la base contient déjà le schéma central.
 -- Ordre (00_creer_base_centrale.ps1) : 01_roles_central.sql, 02_schema_central.sql, 03_complements_central.sql, avec le compte propriétaire.
 --
--- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à 118,
+-- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à 119,
 -- partitions mensuelles de lot_recu et journalières de reseau_consultation_detail, clés vitrine_cle_id_public et patient_cle_code exclues) ; à régénérer à chaque nouveau script central. Ne pas modifier à la main.
 -- =====================================================================
 
@@ -14008,9 +14008,10 @@ BEGIN
     IF NOT FOUND THEN RETURN 'lien_inconnu'; END IF;
     IF l.etat = 'annule' THEN RETURN 'lien_annule'; END IF;          -- l'annulation l'emporte (décision du 2026-12-10)
     IF l.etat = 'bloque' THEN RETURN 'lien_bloque'; END IF;          -- audit 1e, point 7
+    -- Usage unique (script 119) : l'état du lien fait foi, même si la demande a été effacée depuis par l'éditeur
+    IF l.etat = 'utilise' OR EXISTS (SELECT 1 FROM demande_premiere WHERE lien_id = p_lien) THEN RETURN 'lien_utilise'; END IF;
     -- Échu (état « expire » ou échéance passée) : seulement une demande reçue avant l'échéance, et jamais une date dans le futur
     IF v_recue > now() + interval '5 minutes' OR v_recue >= l.expire_le THEN RETURN 'lien_expire'; END IF;
-    IF EXISTS (SELECT 1 FROM demande_premiere WHERE lien_id = p_lien) THEN RETURN 'lien_utilise'; END IF;
     IF p_cle_id IS DISTINCT FROM l.cle_id THEN RETURN 'cle_inconnue'; END IF;
     IF p_enveloppe IS NULL OR octet_length(p_enveloppe) NOT BETWEEN 119 AND 5243004 OR get_byte(p_enveloppe, 0) <> 1
        OR encode(substring(p_enveloppe FROM 2 FOR 8), 'hex') <> l.cle_id OR p_empreinte IS DISTINCT FROM encode(sha256(p_enveloppe), 'hex') THEN
@@ -14039,7 +14040,7 @@ END $_$;
 -- Name: FUNCTION cloud_patient_demande_recevoir(p_id uuid, p_lien uuid, p_formule text, p_champs jsonb, p_version text, p_cle_id text, p_enveloppe bytea, p_empreinte text, p_recue_le timestamp with time zone); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.cloud_patient_demande_recevoir(p_id uuid, p_lien uuid, p_formule text, p_champs jsonb, p_version text, p_cle_id text, p_enveloppe bytea, p_empreinte text, p_recue_le timestamp with time zone) IS 'Scripts 113 et 117 : réception d''une première demande relevée (forme, usage unique, annulation qui l''emporte, lien bloqué ou échu refusé).';
+COMMENT ON FUNCTION public.cloud_patient_demande_recevoir(p_id uuid, p_lien uuid, p_formule text, p_champs jsonb, p_version text, p_cle_id text, p_enveloppe bytea, p_empreinte text, p_recue_le timestamp with time zone) IS 'Scripts 113, 117 et 119 : réception d''une première demande relevée (forme, usage unique tenu par l''état du lien, annulation qui l''emporte, lien bloqué ou échu refusé).';
 
 
 --
@@ -19924,7 +19925,7 @@ CREATE FUNCTION public.cloud_texte_sans_invisibles(p text) RETURNS boolean
     LANGUAGE sql IMMUTABLE PARALLEL SAFE
     SET search_path TO 'public', 'pg_temp'
     AS $$
-    SELECT p IS NULL OR (p !~ '[[:cntrl:]]'
+    SELECT p IS NULL OR (p !~ '[\u0001-\u001F\u007F-\u009F]'
         AND p !~ '[­؀-؅؜۝܏࢐-࢑࣢᠎​-‏‪-‮⁠-⁤⁦-⁯﻿￹-￻\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]')
 $$;
 
@@ -19933,7 +19934,7 @@ $$;
 -- Name: FUNCTION cloud_texte_sans_invisibles(p text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.cloud_texte_sans_invisibles(p text) IS 'Script 117 : texte sans caractère de contrôle (Cc) ni de mise en forme invisible (Cf).';
+COMMENT ON FUNCTION public.cloud_texte_sans_invisibles(p text) IS 'Scripts 117 et 119 : texte sans caractère de contrôle (Cc, plages exactes) ni de mise en forme invisible (Cf) ; indépendant de la locale.';
 
 
 --

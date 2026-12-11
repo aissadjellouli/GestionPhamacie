@@ -95,6 +95,15 @@ END;
 $$;
 -- Le registre des journaux chaînés ne change que par un script (rôle propriétaire)
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON chaine_integrite FROM pharma_app;
+-- Classement des tables envoyées (script 227) : seuls les scripts le changent ; les fonctions de synchronisation à droits du
+-- propriétaire (script 226) n'agissent que sur les tables qu'il désigne
+DO $$
+BEGIN
+    IF to_regclass('public.sync_table') IS NOT NULL THEN
+        REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON sync_table FROM pharma_app;
+    END IF;
+END;
+$$;
 
 -- 4. Contrôle (à lire dans la sortie) : pharma_app ne doit plus rien posséder
 SELECT count(*) AS objets_encore_a_pharma_app
