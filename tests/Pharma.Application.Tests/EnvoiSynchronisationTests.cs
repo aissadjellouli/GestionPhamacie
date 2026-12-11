@@ -927,7 +927,9 @@ public class EnvoiSynchronisationTests
     {
         public Pharma.Application.Vitrine.PublicationVitrine Publication { get; set; } = Pharma.Application.Vitrine.PublicationVitrine.Vide;
         public List<JournalDansTransaction> Journal { get; } = [];
-        public Task<Pharma.Application.Vitrine.PublicationVitrine> LirePublicationAsync(CancellationToken ct = default) => Task.FromResult(Publication);
+        public Exception? Panne { get; set; }
+        public Task<Pharma.Application.Vitrine.PublicationVitrine> LirePublicationAsync(CancellationToken ct = default) =>
+            Panne is null ? Task.FromResult(Publication) : Task.FromException<Pharma.Application.Vitrine.PublicationVitrine>(Panne);
         public Task EnregistrerFicheAsync(Pharma.Domain.Vitrine.RegleFichePublique.FicheVerifiee f, long u, JournalDansTransaction j, CancellationToken ct = default)
         {
             Publication = Publication with { Fiche = new Pharma.Application.Vitrine.FichePublique(f.Nom, f.Adresse, f.Telephone1, f.Telephone2) };
@@ -954,6 +956,25 @@ public class EnvoiSynchronisationTests
         Assert.Equal(new Pharma.Application.Vitrine.FichePublique("Pharmacie El Amel", "12 rue des Oliviers, Blida", "0550000117", null), v.Publication.Fiche);
         Assert.False(v.Publication.Accord.Accord);
         Assert.Equal(ActiverSync.ActionFichePreRemplie, Assert.Single(v.Journal).Action);
+    }
+
+    private sealed class TraceMn2 : Pharma.Application.Commun.ITraceErreurs
+    {
+        public List<string> Messages { get; } = [];
+        public void Erreur(string message, Exception exception) => Messages.Add(message);
+    }
+
+    [Fact]
+    public async Task Passage_echec_du_pre_remplissage_n_annule_pas_l_activation()
+    {
+        // Revue du 2026-12-11 : certificat installé et code consommé au central ; l'échec de la fiche est tracé, l'activation est rendue réussie
+        var (b, c, s, v, t) = (new Base(), new Certificat(), new Central(), new VitrineMn2(), new TraceMn2());
+        s.FicheLegere = new FicheLegereSync("Pharmacie El Amel", "12 rue des Oliviers", "0550000117");
+        v.Panne = new InvalidOperationException("base indisponible");
+        var info = await new ActiverSync(b, c, s, new JournalEspion(), new VerrouSync(), null, v, t).ExecuterAsync("CODE", 7);
+        Assert.NotNull(info);
+        Assert.Single(t.Messages);
+        Assert.Empty(v.Journal);
     }
 
     [Fact]

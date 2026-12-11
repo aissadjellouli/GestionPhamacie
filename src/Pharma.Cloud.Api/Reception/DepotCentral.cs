@@ -55,6 +55,12 @@ public sealed class DepotCentral(NpgsqlDataSource db, Microsoft.Extensions.Loggi
             journal?.LogWarning("Script central 118 absent : fiche de l'officine légère non jointe à l'activation");
             return null;
         }
+        catch (NpgsqlException e)
+        {
+            // Appelée après cloud_activer (code consommé) : un incident de base ici ne doit pas priver le poste de son certificat
+            journal?.LogWarning("Fiche de l'officine légère non lue ({Erreur}) : activation rendue sans elle", e.GetType().Name);
+            return null;
+        }
     }
 
     public async Task<bool> ActiverAsync(string empreinteCode, Guid officine, string empreinteCertificat, string serie, DateTimeOffset echeance, CancellationToken ct)

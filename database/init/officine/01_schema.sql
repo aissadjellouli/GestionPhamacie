@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 225 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 226 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/officine/03_seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 225 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 226 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -4579,7 +4579,8 @@ COMMENT ON FUNCTION public.sync_avancer_numeros(p_maximums jsonb) IS 'Après un 
 --
 
 CREATE FUNCTION public.sync_avancer_sequences(p_maximums jsonb) RETURNS TABLE(nom_table text, avant bigint, apres bigint, erreur text)
-    LANGUAGE plpgsql
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
     AS $_$
 #variable_conflict use_column
 DECLARE
@@ -5094,7 +5095,8 @@ END $$;
 --
 
 CREATE FUNCTION public.sync_installer_declencheurs() RETURNS integer
-    LANGUAGE plpgsql
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
     AS $$
 DECLARE r record; n int := 0; p sync_parametre;
 BEGIN
@@ -26137,6 +26139,17 @@ ALTER TABLE ONLY public.zone_psychotrope_wilaya
 
 ALTER TABLE ONLY public.zone_psychotrope_wilaya
     ADD CONSTRAINT zone_psychotrope_wilaya_wilaya_fkey FOREIGN KEY (wilaya) REFERENCES public.wilaya(code);
+
+
+--
+-- Script 226 : exécution des deux fonctions de synchronisation à droits du propriétaire réservée au compte de l'API
+-- (dump sans les droits : ajouté à la main, comme dans le script 226)
+--
+
+REVOKE ALL ON FUNCTION public.sync_installer_declencheurs() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sync_avancer_sequences(jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.sync_installer_declencheurs() TO pharma_app;
+GRANT EXECUTE ON FUNCTION public.sync_avancer_sequences(jsonb) TO pharma_app;
 
 
 --

@@ -792,8 +792,9 @@ public sealed class EnvoyerLotsSync(IEnvoiSyncDepot depot, ConstitutionLotsSync 
 /// <summary>Activation de ce serveur : code à usage unique (24 h) -> certificat client de 3 ans ; inscrit l'officine.</summary>
 /// <param name="chargements">Lot S6 : première activation = chargement complet demandé (null : aucun).</param>
 /// <param name="vitrine">Lot MN2 : fiche publique pré-remplie à l'activation d'une officine qui passe de la version légère (null : jamais).</param>
+/// <param name="trace">Échec du pré-remplissage de la fiche publique, inscrit au journal du serveur (null : aucune trace).</param>
 public sealed class ActiverSync(IEnvoiSyncDepot depot, ICertificatSync certificat, IClientServeurCentral client, IJournal journal, VerrouSync verrou,
-    IChargementSyncDepot? chargements = null, Vitrine.IVitrineDepot? vitrine = null)
+    IChargementSyncDepot? chargements = null, Vitrine.IVitrineDepot? vitrine = null, ITraceErreurs? trace = null)
 {
     public const string ActionFichePreRemplie = "vitrine_fiche_preremplie";
 
@@ -821,7 +822,16 @@ public sealed class ActiverSync(IEnvoiSyncDepot depot, ICertificatSync certifica
         if (p.InscriteLe is null && chargements is not null) await chargements.DemanderAsync(MotifsChargement.Activation, utilisateurId, ct);
         await journal.EcrireAsync(utilisateurId, "synchronisation_activee", "sync_parametre", 1,
             new Dictionary<string, object?> { ["serveur"] = r.Serveur, ["echeance"] = r.EcheanceUtc.ToString("yyyy-MM-dd") }, null, ct);
-        if (r.FicheLegere is { } f && vitrine is not null) await PreRemplirFicheAsync(f, utilisateurId, ct);
+        if (r.FicheLegere is { } f && vitrine is not null)
+        {
+            // Le certificat est installé et le code consommé au central : un échec ici (base, annulation) ne doit pas faire croire à un échec
+            // de l'activation, car le même code serait ensuite refusé (revue du 2026-12-11). Le titulaire saisit alors la fiche lui-même.
+            try { await PreRemplirFicheAsync(f, utilisateurId, CancellationToken.None); }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                trace?.Erreur("Fiche publique non pré-remplie après le passage de la version légère (activation faite)", e);
+            }
+        }
         return certificat.Lire() ?? throw new InvalidOperationException("Certificat installé illisible.");
     }
 

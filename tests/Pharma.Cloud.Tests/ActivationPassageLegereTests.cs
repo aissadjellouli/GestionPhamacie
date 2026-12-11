@@ -41,8 +41,21 @@ public class ActivationPassageLegereTests
     [Fact]
     public void Fiche_de_la_version_legere_jointe_a_la_reponse()
     {
-        Assert.Contains("var fiche = await depot.FicheLegerePassageAsync(d.OfficineId, ct);", Source, StringComparison.Ordinal);
+        Assert.Contains("var fiche = await depot.FicheLegerePassageAsync(d.OfficineId, CancellationToken.None);", Source, StringComparison.Ordinal);
         var dto = new Pharma.Shared.ReponseActivationDto(Guid.NewGuid(), "principal", "C", "A", DateTimeOffset.UtcNow);
         Assert.Null(dto.FicheLegere);   // poste ou central plus ancien : champ absent, rien ne change
+    }
+
+    [Fact]
+    public void Lecture_de_la_fiche_apres_activation_sans_exception_de_la_base()
+    {
+        // Revue du 2026-12-11 : le code est consommé par cloud_activer ; un incident de base ou une annulation pendant la lecture de la fiche
+        // ne doit pas priver le poste de son certificat (le même code serait ensuite refusé)
+        var s = Source;
+        Assert.True(s.IndexOf("depot.ActiverAsync(", StringComparison.Ordinal) < s.IndexOf("depot.FicheLegerePassageAsync(", StringComparison.Ordinal));
+        var depot = File.ReadAllText(Path.Combine(Racine(), "src", "Pharma.Cloud.Api", "Reception", "DepotCentral.cs"));
+        var debut = depot.IndexOf("public async Task<FicheLegereDto?> FicheLegerePassageAsync", StringComparison.Ordinal);
+        var fin = depot.IndexOf("public async Task<bool> ActiverAsync", debut, StringComparison.Ordinal);
+        Assert.Contains("catch (NpgsqlException", depot[debut..fin], StringComparison.Ordinal);
     }
 }

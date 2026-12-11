@@ -62,7 +62,9 @@ public static class PointsEntree
                 if (!await depot.ActiverAsync(empreinteCode, d.OfficineId, empreinte, cert.SerialNumber, cert.NotAfter.ToUniversalTime(), ct))
                     return Results.Problem(RefusActivation, statusCode: 409);
                 log.LogInformation("Officine {Officine} activée (serveur {Serveur})", d.OfficineId, valable.Serveur);
-                var fiche = await depot.FicheLegerePassageAsync(d.OfficineId, ct);   // lot MN2 : null hors passage d'une officine légère
+                // Lot MN2 : null hors passage d'une officine légère. Le code est déjà consommé : cette lecture ne doit jamais empêcher de rendre
+                // le certificat (aucune exception de la base, et pas d'annulation par le client à ce stade ; revue du 2026-12-11)
+                var fiche = await depot.FicheLegerePassageAsync(d.OfficineId, CancellationToken.None);
                 return Results.Ok(new ReponseActivationDto(d.OfficineId, valable.Serveur, cert.ExportCertificatePem(), ac.RacinePem,
                     new DateTimeOffset(cert.NotAfter.ToUniversalTime()), fiche));
             }
