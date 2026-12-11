@@ -38,6 +38,15 @@ public class ChargementSynchronisationTests
         public readonly List<string?> Envois = [];
         public readonly List<ChargementSync> Chargements = [];
         public readonly List<string> Demandes = [];
+        /// <summary>Script 228 : null = script absent ; sinon périmètre courant (« complet » ou « reseau »).</summary>
+        public string? Perimetre;
+        public Task<bool?> DefinirPerimetreAsync(string perimetre, CancellationToken ct = default)
+        {
+            if (Perimetre is null) return Task.FromResult<bool?>(null);
+            var change = Perimetre != perimetre;
+            Perimetre = perimetre;
+            return Task.FromResult<bool?>(change);
+        }
         public int TablesInstantane = 2;
         public Exception? PanneInstantane;
 
@@ -217,6 +226,20 @@ public class ChargementSynchronisationTests
         var choisies = c.Borner([Ligne(10, ContratSync.Instantane, 8), Ligne(9), Ligne(8)], 10, 1_048_576);
         Assert.Equal([8L, 10L, 9L], choisies.Select(l => l.Numero));
         Assert.Equal([8L, 8L, 9L], choisies.Select(l => l.NumeroEnvoye));
+    }
+
+    [Fact]
+    public async Task Retour_du_pack_G_apres_le_perimetre_reseau_demande_un_rechargement_complet_parti_dans_le_meme_passage()
+    {
+        // Script 228 : les modifications hors périmètre réseau n'ont pas été notées sans le pack G ; le central est remis à jour par un chargement
+        var (b, s) = (new Base { Perimetre = PerimetresSync.Reseau }, new Central());
+        var (envoi, _) = Envoi(b, s);
+        Assert.Null((await envoi.ExecuterAsync(Maintenant)).Erreur);
+        Assert.Equal([MotifsChargement.Reactivation], b.Demandes);
+        Assert.Single(s.Debuts);
+        // Périmètre déjà complet : aucune nouvelle demande
+        Assert.Null((await envoi.ExecuterAsync(Maintenant)).Erreur);
+        Assert.Single(b.Demandes);
     }
 
     [Fact]

@@ -36,6 +36,19 @@ public class EnvoiSynchronisationTests
         public readonly List<string?> Envois = [];
 
         public int Reformes;
+        /// <summary>Script 228 : null = script absent ; sinon périmètre courant (« complet » ou « reseau »).</summary>
+        public string? Perimetre;
+        public Task<bool?> DefinirPerimetreAsync(string perimetre, CancellationToken ct = default)
+        {
+            if (Perimetre is null) return Task.FromResult<bool?>(null);
+            var change = Perimetre != perimetre;
+            Perimetre = perimetre;
+            return Task.FromResult<bool?>(change);
+        }
+        public Task<IReadOnlyList<string>> TablesEnvoyeesAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<string>>(Perimetre == PerimetresSync.Reseau ? ["pharmacie", EnvoyerLotsSync.TableResultatsOrdres]
+                : ["patient", "pharmacie", EnvoyerLotsSync.TableResultatsOrdres, "vente"]);
+
 
         public void Ajouter(int n) => Sortie.AddRange(Enumerable.Range(Sortie.Count + 1, n).Select(i =>
             new LigneSortieSync(i, "vente", i.ToString(), ContratSync.Creation, Maintenant, $$"""{"id":{{i}}}""")));
@@ -877,6 +890,35 @@ public class EnvoiSynchronisationTests
         // Désactivée ou sans activation : rien
         b.P = b.P with { Active = false };
         Assert.Equal(EnvoyerLotsSync.ArretDesactivee, (await envoi.ExecuterSansPackAsync(Maintenant, true)).Arret);
+    }
+
+    [Fact]
+    public async Task Sans_le_pack_G_avec_le_script_228_le_perimetre_reseau_part_a_chaque_passage_et_le_reste_attend()
+    {
+        // Pack G recentré (décision du titulaire du 2026-12-11) : réseaux, gardes, fiche et ordonnances Qarib gardés sans le pack G
+        var (b, c, s) = (new Base(), new Certificat(), new Central());
+        b.Perimetre = PerimetresSync.Complet;
+        b.Ajouter(2);                                                   // ventes en file (inscrites avant le passage en périmètre réseau)
+        var i = b.Sortie.Count + 1;
+        b.Sortie.Add(new LigneSortieSync(i, "pharmacie", "1", ContratSync.Modification, Maintenant, """{"id":1,"nom":"Officine"}"""));
+        var r = await Envoi(b, c, s).ExecuterSansPackAsync(Maintenant, envoyerResultats: false);
+        Assert.Null(r.Erreur);
+        Assert.Equal(PerimetresSync.Reseau, b.Perimetre);
+        Assert.Equal(1, r.LotsAccuses);
+        Assert.Equal([i], b.Rattachement.Keys.ToArray());               // seule la fiche de l'officine est partie
+        Assert.Equal(2, b.Sortie.Count(l => l.Table == "vente" && !b.Rattachement.ContainsKey(l.Numero)));   // ventes gardées en file, rien retiré
+    }
+
+    [Fact]
+    public async Task Avec_le_pack_G_le_perimetre_redevient_complet()
+    {
+        var (b, c, s) = (new Base(), new Certificat(), new Central());
+        b.Perimetre = PerimetresSync.Reseau;
+        b.Ajouter(2);
+        var r = await Envoi(b, c, s).ExecuterAsync(Maintenant);
+        Assert.Null(r.Erreur);
+        Assert.Equal(PerimetresSync.Complet, b.Perimetre);
+        Assert.Equal(2, b.Rattachement.Count);                          // les lignes restées en file partent au retour du pack G
     }
 
     [Fact]

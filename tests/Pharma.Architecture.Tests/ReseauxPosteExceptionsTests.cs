@@ -22,19 +22,21 @@ public class ReseauxPosteExceptionsTests
     }
 
     [Fact]
-    public void Routes_locales_droit_reseau_regler_et_pack_G_sur_chacune_et_nombre_de_routes()
+    public void Routes_locales_droit_reseau_sur_chacune_pack_G_hors_services_de_base_et_nombre_de_routes()
     {
         var source = Lire("src", "Pharma.Api", "Endpoints", "ReseauEndpoints.cs");
         // Quatorze routes : réglages (2), groupe (2), mes réseaux, exceptions (3), quitter, communes, groupe/zone/consultations (5) ; chacune porte le droit et le pack
         Assert.Equal(21, Regex.Matches(source, @"g\.Map(Get|Put|Post|Delete)\(").Count); // 16 = + cascade et lieux (script central 067) ; 18 = + reprises et leur fermeture (retour du service, 2026-11-30) ; 19 = + réponse gardée du groupe (2026-11-30) ; 21 = + équivalent en stock et raison (script 202)
-        Assert.Equal(21, Regex.Matches(source, @"\.ExigerPack\(PacksOffre\.MultiOfficines\)").Count);
+        // Pack G recentré (2026-12-11) : réglages (2), mes réseaux, exceptions (3), quitter et communes ouverts sans le pack G ; les 13 autres le gardent
+        Assert.Equal(13, Regex.Matches(source, @"\.ExigerPack\(PacksOffre\.MultiOfficines\)").Count);
         Assert.Equal(21, Regex.Matches(source, @"\.ExigerPermission\(Permissions\.Reseau(Regler|Consulter)\)").Count);
         foreach (var route in new[] { "g.MapGet(\"/exceptions\"", "g.MapPut(\"/exceptions\"", "g.MapDelete(\"/exceptions\"", "g.MapPost(\"/quitter\"" })
         {
             var debut = source.IndexOf(route, StringComparison.Ordinal);
             Assert.True(debut > 0, route + " introuvable");
-            var fin = source.IndexOf("ExigerPack(PacksOffre.MultiOfficines)", debut, StringComparison.Ordinal);
+            var fin = source.IndexOf("g.Map", debut + route.Length, StringComparison.Ordinal);
             var bloc = source[debut..fin];
+            Assert.DoesNotContain("ExigerPack", bloc);
             Assert.Contains("ExigerPermission(Permissions.ReseauRegler)", bloc);   // jamais le droit de simple consultation
             Assert.DoesNotContain("ReseauConsulter", bloc);
         }

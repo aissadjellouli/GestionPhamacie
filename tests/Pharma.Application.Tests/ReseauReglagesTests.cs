@@ -51,6 +51,31 @@ public class ReseauReglagesTests
     private static ReglagesReseau Avec(Func<AdhesionReseau, AdhesionReseau> changer, LocalisationPharmacie? loc = null) =>
         new(loc ?? new LocalisationPharmacie("16", null, null, null), Defaut().Select(changer).ToList());
 
+    private sealed class PacksFactices(bool g) : Pharma.Application.Offre.IPacksOffre
+    {
+        public Task<bool> InclusAsync(string pack, CancellationToken ct = default) => Task.FromResult(g || pack != Pharma.Application.Offre.PacksOffre.MultiOfficines);
+        public Task<int> ScannersMobilesAsync(CancellationToken ct = default) => Task.FromResult(0);
+    }
+
+    [Fact]
+    public async Task Sans_le_pack_G_les_reglages_du_reseau_s_enregistrent_mais_le_groupe_du_titulaire_ne_change_pas()
+    {
+        // Pack G recentré (décision du titulaire du 2026-12-11) : réseaux de base sans le pack G ; le groupe du titulaire reste au pack G
+        var depot = new DepotEnMemoire();
+        var modifier = new ModifierReseau(depot, new DroitsFactices(Permissions.ReseauRegler), new PacksFactices(false));
+        await modifier.ExecuterAsync(Avec(a => a.Cercle == CerclesReseau.Zone ? a with { Actif = true } : a), 7);
+        Assert.True(depot.Etat.Adhesions.Single(a => a.Cercle == CerclesReseau.Zone).Actif);
+
+        var e = await Assert.ThrowsAsync<Pharma.Application.Offre.OptionNonIncluseException>(() =>
+            modifier.ExecuterAsync(Avec(a => a with { Actif = true }), 7));
+        Assert.Contains("G", e.Message);
+        Assert.False(depot.Etat.Adhesions.Single(a => a.Cercle == CerclesReseau.Groupe).Actif);
+
+        // Avec le pack G : permis
+        await new ModifierReseau(depot, new DroitsFactices(Permissions.ReseauRegler), new PacksFactices(true)).ExecuterAsync(Avec(a => a with { Actif = true }), 7);
+        Assert.True(depot.Etat.Adhesions.Single(a => a.Cercle == CerclesReseau.Groupe).Actif);
+    }
+
     [Fact]
     public void Groupe_du_titulaire_sans_restriction_par_defaut_accepte()
     {

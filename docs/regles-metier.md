@@ -4641,6 +4641,9 @@ Trois compléments de Pilotage › Rapports, sur la période choisie à l'écran
   - **Caractères invisibles refusés** (catégories Unicode Cc et Cf : inversion du sens du texte U+202E, espaces de largeur nulle, étiquettes…) dans le nom de l'officine, l'adresse, le nom du titulaire et le n° d'agrément, à trois endroits : page publique (service patient), correction de l'éditeur (refus champ par champ, saisie gardée) et base centrale (contrôle `ck_demande_sans_invisibles`). Le texte arabe ordinaire passe ; les liants invisibles U+200C, U+200D et la marque U+061C, parfois présents dans un texte arabe collé, sont refusés aussi (à ressaisir).
   - **Réception au central** : un lien **bloqué** (5 codes faux) est refusé ; un lien **échu** n'est admis que si la demande a été reçue par le service patient **avant** l'échéance (relève en retard) ; une date de réception dans le futur est refusée.
   - **Service patient** : un morceau de photo verrouille le lien **puis** le dépôt (même ordre que le dépôt, pas de blocage mutuel) ; une photo affichée à l'éditeur est effacée de la mémoire par une minuterie (30 s) et servie en copie ; une image JPEG ou PNG sans dimensions lisibles, avec plusieurs en-têtes d'image, ou de plus de 40 millions de pixels est refusée (les photos du navigateur font au plus 2 200 px de côté).
+- **Corrections de la revue complète du 2026-12-11** (script central 119) :
+  - **Usage unique du lien** : un lien déjà « utilisé » est refusé à la réception (`lien_utilise`), **même après l'effacement de la demande par l'éditeur** : aucune nouvelle demande sur le même lien, et un élément relivré par le relais ne fait jamais réapparaître une demande effacée (le relais l'accuse, rien n'est réinséré).
+  - **Caractères de contrôle** : plages exactes de la catégorie Unicode Cc (U+0001 à U+001F, U+007F à U+009F) au lieu de la classe `[[:cntrl:]]`, dont le contenu dépend de la locale de la base ; même règle que .NET (catégories Control et Format), quelle que soit la locale. U+2028 et U+2029 restent admis.
 - **Verrou** `Patient:Demandes:Ouvertes` du service patient, fermé par défaut (503 « service fermé ») ; le verrou général `Patient:Ouvert` coupe toujours tout.
 - **Dépendance au site public** (décision du titulaire du 2026-12-10 : attendre l'ouverture, aucun verrou séparé) : `demande.html` et la liste des wilayas et des communes viennent du site public Tracodex Qarib, qui ne les sert que **ouvert au public** (`Vitrine:Ouverte`, instantané « ouverte » et à jour, publié par le central). Site fermé : la page répond 503. Liste absente ou vide : la page n'affiche pas le formulaire mais « liste des wilayas et des communes indisponible, votre lien reste valable » avec « Réessayer » (un échec n'est jamais gardé en mémoire). Les liens ne s'envoient donc qu'après l'ouverture du site (MEP 11.10).
 - — `src/Pharma.Cloud.Web/Composants/Pages/LegereDemandes.razor`, `LegereNouvelle.razor`, `Points/ActionsDemandes.cs`, `Codes/PieceSure.cs`, `Securite/PiecesAffichees.cs`, `src/Pharma.Cloud.Api/Depart/CleDemandeEditeur.cs`, `Patients/DemandeAdministration.cs`, `Patients/ServiceRelaisPatient.cs`, `src/Pharma.Patient/Demandes/*`, `src/Pharma.Vitrine/wwwroot/demande.html`, `js/demande.js`, `database/migration/cloud/113_version_legere_demandes.sql`, `database/migration/qarib/007_demandes_tracodex.sql`
@@ -4661,6 +4664,40 @@ Trois compléments de Pilotage › Rapports, sur la période choisie à l'écran
 - À l'activation avec un code de passage (officine encore légère), une base qui ne porte pas cet identifiant est refusée AVANT toute signature de certificat (journal « legere_mise_a_niveau_refusee »).
 - Tous les refus d'activation après un code valable donnent le MÊME message : il énumère ce qu'il faut vérifier avec l'éditeur (code déjà utilisé, code officine déjà inscrit ailleurs, passage non préparé, base installée sans le code d'officine) sans dire lequel s'applique : rien de plus n'est dévoilé à qui détient un code.
 - Après l'activation, le central joint la fiche de la version légère (nom, adresse, téléphone), seulement dans le jour qui suit le passage. Le poste en remplit la fiche publique de Tracodex Qarib SEULEMENT si elle est entièrement vide, jamais par-dessus une saisie, et SANS accord de publication : le titulaire relit et donne l'accord lui-même. Un champ que la règle du poste refuse reste vide ; un téléphone « +213… » est ramené au format national « 0… », un numéro étranger reste vide. Journal « vitrine_fiche_preremplie » (sans les valeurs). Un échec du pré-remplissage ne défait pas l'activation.
+
+## Synchronisation sous rôles séparés (2026-12-11, scripts 226 et 227 ; revue complète de develop)
+
+- Après la séparation des rôles (111b), activer la synchronisation, enregistrer ses réglages et avancer les n° après un retour en arrière restent possibles : `sync_installer_declencheurs` et `sync_avancer_sequences` s'exécutent avec les droits du propriétaire des tables (search_path fixé, exécution réservée au compte de l'API). Elles ne touchent que les déclencheurs `zz_sync_sortie` des tables classées dans `sync_table` et les séquences `id` de ces tables, jamais en arrière. Le droit TRIGGER n'est **pas** donné au compte de l'API.
+- Le classement des tables (`sync_table`) n'est modifiable que par les scripts numérotés : après 111b, le compte de l'API n'y garde que la lecture (un compte compromis ne peut pas désigner les tables sur lesquelles ces fonctions agissent). Avant 111b, rien n'est retiré.
+- Les scripts 127 et 149, rejoués depuis 001, remettent ces fonctions en droits de l'appelant : le 226, rejoué après eux, rétablit les attributs.
+
+## Pack G recentré : services de base sans le pack G (2026-12-11, « fais tout le pack G », scripts 228 et central 120)
+
+Décision du titulaire du 2026-12-11 (« ok recommandations pack G ») : **une officine équipée n'a jamais moins qu'une officine légère**.
+
+- **Sans le pack G**, la synchronisation peut être activée, réglée et lancée (« Synchroniser maintenant »). Seul le **périmètre réseau** part,
+  environ toutes les 5 minutes : `pharmacie` (colonnes filtrées par la famille « pharmacie »), `reseau_adhesion`, `reseau_exception`,
+  `vitrine_publication`, `vitrine_horaire`, `vitrine_exception`, `patient_reglage`, `patient_cle` (réglages et clé de l'officine, aucune
+  donnée de patient), `sync_ordre_resultat`. Aucune donnée de stock, de vente, de patient, fiscale ni de psychotrope.
+- **Périmètre réseau** (`sync_parametre.perimetre = 'reseau'`, posé par l'API à chaque passage sans le pack G) : les autres tables ne sont
+  plus inscrites dans la file (pas de déclencheur). **Rien n'est retiré de la file** (ajout seul, script 126) : les lignes inscrites avant
+  restent en attente et ne partent pas sans le pack G.
+- **Retour du pack G** : le passage suivant pose `complet`, reposant les déclencheurs sur toutes les tables montantes. Il demande ensuite un
+  **chargement complet** (motif `reactivation`), parti dans le même passage, car les modifications faites sans le pack G hors périmètre
+  n'ont pas été notées. Les lignes restées en file partent aussi.
+- **Ouvert sans le pack G** : réglages, activation et envoi de la synchronisation ; Administration › Réseau d'officines (localisation,
+  adhésions, exceptions, quitter un réseau, mes réseaux, communes) ; écran Échanges ; gardes, fiche publique et ordonnances Qarib.
+- **Reste au pack G** : rechargement, supervision, accès à distance, nouvelle époque ; groupe du titulaire (`/reseau/groupe*` et, dans les
+  réglages du réseau, **l'adhésion au groupe**, qui ne change pas sans le pack G : refus « pack G », les autres cercles s'enregistrent) ;
+  recherche de disponibilité (zone, cascade, équivalent ailleurs, lieux), consultations, reprises.
+- **Le stock d'une officine n'est jamais montré à un confrère** : la réponse est « disponible oui/non » pour la quantité demandée ; la
+  quantité exacte n'existe qu'entre les officines du titulaire (groupe).
+- **Signe de vie (script central 120)** : chaque échange descendant (toutes les 1 à 5 minutes) note `officine_epoque.dernier_contact_le`,
+  au plus une fois par heure. La règle « silencieuse » (`vitrine_reglage.officine_silence_jours`, 15 jours par défaut), qui retire la fiche
+  de Qarib et les ordonnances, prend **la plus récente** du dernier lot reçu et du dernier contact. Une officine sans le pack G qui n'envoie
+  presque plus de lots reste donc publiée tant qu'elle échange avec le central. Un échec de cette note ne prive jamais l'officine de ses
+  descendants.
+- **Sans le script 228** (base pas à jour), l'API garde l'ancienne voie réduite (résultats d'ordres seuls).
 
 ## Poste sous Windows 10 (2026-12-10, « go avertissement windows 10 »)
 

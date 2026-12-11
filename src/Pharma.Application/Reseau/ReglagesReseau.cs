@@ -160,7 +160,7 @@ public sealed class ListerCommunes(IReseauDepot depot, IPermissionService droits
 /// enregistrées ensemble ; inscrit au journal des actions sensibles avec la valeur avant et après (action « reseau_regle »), dans la même
 /// transaction que l'enregistrement (convention des opérations sensibles : pas de réglage sans trace, pas de trace sans réglage).
 /// </summary>
-public sealed class ModifierReseau(IReseauDepot depot, IPermissionService droits)
+public sealed class ModifierReseau(IReseauDepot depot, IPermissionService droits, Offre.IPacksOffre? packs = null)
 {
     public const string Action = "reseau_regle";
 
@@ -182,11 +182,20 @@ public sealed class ModifierReseau(IReseauDepot depot, IPermissionService droits
             r = r with { Localisation = r.Localisation with { WilayaCode = c.WilayaCode, Commune = c.Nom } };
         }
         var avant = await depot.LireAsync(ct);
+        // Pack G recentré (décision du titulaire du 2026-12-11) : réglages du réseau ouverts sans le pack G, sauf le groupe du titulaire (pack G) :
+        // son adhésion enregistrée ne change pas sans lui
+        if (packs is not null && !Pareil(Groupe(avant), Groupe(r)) && !await packs.InclusAsync(Offre.PacksOffre.MultiOfficines, ct))
+            throw new Offre.OptionNonIncluseException(Offre.PacksOffre.MultiOfficines);
         await depot.EnregistrerAsync(r, utilisateurId, new JournalDansTransaction(Action, "reseau_adhesion", null, new Dictionary<string, object?>
         {
             ["avant"] = Valeur(avant), ["apres"] = Valeur(r)
         }, Permissions.ReseauRegler), ct);
     }
+
+    private static AdhesionReseau? Groupe(ReglagesReseau r) => r.Adhesions.FirstOrDefault(a => a.Cercle == CerclesReseau.Groupe);
+
+    /// <summary>Adhésion au groupe inchangée ; absente et inactive valent pareil (rien de partagé dans les deux cas).</summary>
+    private static bool Pareil(AdhesionReseau? a, AdhesionReseau? b) => a == b || (a is null or { Actif: false }) && (b is null or { Actif: false });
 
     private static object Valeur(ReglagesReseau r) => new
     {

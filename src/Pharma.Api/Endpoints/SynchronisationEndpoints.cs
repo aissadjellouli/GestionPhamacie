@@ -114,11 +114,10 @@ public static class SynchronisationEndpoints
             return Results.Ok(new { numero = n });
         }).ExigerPack(PacksOffre.MultiOfficines);
 
-        // Décision du titulaire du 2026-11-27 (aucun blocage sans le central ni sans le pack G) : DÉSACTIVER la synchronisation reste permis sans le
-        // pack G (le titulaire qui ne veut plus du central en sort : plus de file, plus de réglage imposé) ; l'activer exige le pack G
-        s.MapPut("/reglages", async (ReglagesSynchronisationDto d, ReglerSync regler, IPacksOffre packs, ClaimsPrincipal user, CancellationToken ct) =>
+        // Pack G recentré (décision du titulaire du 2026-12-11) : réglages, activation et envoi ouverts sans le pack G ; sans lui, seul le périmètre
+        // réseau part (script 228 : réseaux, gardes, fiche et ordonnances Qarib). Supervision, rechargement, époque et accès distant restent au pack G.
+        s.MapPut("/reglages", async (ReglagesSynchronisationDto d, ReglerSync regler, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            if (d.Active && !await packs.InclusAsync(PacksOffre.MultiOfficines, ct)) return PackExtensions.Refus(PacksOffre.MultiOfficines);
             await regler.ExecuterAsync(new ReglagesSync(d.Active, d.Adresse, d.TextesLibres, d.EnvoyerMedecins, d.DelaiControleDemarrage), user.UtilisateurId(), ct);
             return Results.NoContent();
         });
@@ -134,17 +133,19 @@ public static class SynchronisationEndpoints
         {
             var c = await activer.ExecuterAsync(d.Code, user.UtilisateurId(), ct);
             return Results.Ok(new { echeance = c.EcheanceUtc, empreinte = c.Empreinte[..16] });
-        }).ExigerPack(PacksOffre.MultiOfficines);
+        });
 
-        s.MapPost("/envoyer", async (EnvoyerLotsSync envoyer, CancellationToken ct) =>
+        s.MapPost("/envoyer", async (EnvoyerLotsSync envoyer, IPacksOffre packs, CancellationToken ct) =>
         {
-            var r = await envoyer.ExecuterAsync(DateTime.UtcNow, ct: ct);
+            var r = await packs.InclusAsync(PacksOffre.MultiOfficines, ct)
+                ? await envoyer.ExecuterAsync(DateTime.UtcNow, ct: ct)
+                : await envoyer.ExecuterSansPackAsync(DateTime.UtcNow, true, ct);
             if (r.Arret == EnvoyerLotsSync.ArretEnCours) return Results.Problem(r.Arret, statusCode: StatusCodes.Status409Conflict);
             // Envoi suspendu (base revenue en arrière) : réponse normale, le poste montre le message comme un avertissement
             if (r.Suspendu) return Results.Ok(new ResultatEnvoiSynchronisationDto(r.LotsAccuses, null, null, r.Erreur));
             if (r.Erreur is not null) return Results.Problem(r.Erreur, statusCode: StatusCodes.Status502BadGateway);
             return Results.Ok(new ResultatEnvoiSynchronisationDto(r.LotsAccuses, r.Arret, r.Erreur));
-        }).ExigerPack(PacksOffre.MultiOfficines);
+        });
 
         // Lots S5.1 et S5.5 : ordres reçus du serveur central (liste : admin.parametres ; confirmation et refus : titulaire seul)
         s.MapGet("/ordres", async (string? statut, string? type, int? page, int? taille, IOrdresCentrauxDepot ordres,

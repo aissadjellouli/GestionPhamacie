@@ -16,11 +16,12 @@ internal static class ReseauEndpoints
     public static void MapReseau(this RouteGroupBuilder api)
     {
         var g = api.MapGroup("/reseau");
+        // Pack G recentré (décision du titulaire du 2026-12-11) : réglages, adhésions, exceptions, sortie d'un réseau et communes ouverts sans le
+        // pack G ; groupe du titulaire, recherche de disponibilité (zone, cascade, équivalent, lieux), consultations et reprises restent au pack G.
 
         g.MapGet("/reglages", async (ConsulterReseau c, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok(VersDto(await c.ExecuterAsync(user.UtilisateurId(), ct))))
-           .ExigerPermission(Permissions.ReseauRegler)
-           .ExigerPack(PacksOffre.MultiOfficines);
+           .ExigerPermission(Permissions.ReseauRegler);
 
         g.MapPut("/reglages", async (ReglagesReseauDto d, ModifierReseau m, ClaimsPrincipal user, CancellationToken ct) =>
             {
@@ -30,8 +31,7 @@ internal static class ReseauEndpoints
                         a.PlafondBoites, a.ReserveBoites, a.RecherchesJour)).ToList()), user.UtilisateurId(), ct);
                 return Results.NoContent();
             })
-           .ExigerPermission(Permissions.ReseauRegler)
-           .ExigerPack(PacksOffre.MultiOfficines);
+           .ExigerPermission(Permissions.ReseauRegler);
 
         // Script central 060 (décision M3) : le titulaire confirme, depuis le poste, que cette officine fait partie du groupe de son compte ;
         // le groupe n'est actif que si chaque officine du groupe a confirmé. L'enregistrement est fait par le serveur central.
@@ -49,15 +49,13 @@ internal static class ReseauEndpoints
         // Central injoignable ou synchronisation non activée : 200 avec Disponible faux (l'écran n'est jamais bloqué).
         g.MapGet("/mes-reseaux", async (ConsulterMesReseaux c, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok(VersDto(await c.ExecuterAsync(user.UtilisateurId(), ct))))
-           .ExigerPermission(Permissions.ReseauRegler)
-           .ExigerPack(PacksOffre.MultiOfficines);
+           .ExigerPermission(Permissions.ReseauRegler);
 
         // Exceptions de réglage par réseau (script 192) : le réglage de la catégorie (reglages) reste la valeur par défaut, une exception ne porte que
         // ce qui diffère ; la supprimer revient à la catégorie. Droit « reseau.regler », journal avant et après.
         g.MapGet("/exceptions", async (ConsulterExceptionsReseau c, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok((await c.ExecuterAsync(user.UtilisateurId(), ct)).Select(VersDto).ToList()))
-           .ExigerPermission(Permissions.ReseauRegler)
-           .ExigerPack(PacksOffre.MultiOfficines);
+           .ExigerPermission(Permissions.ReseauRegler);
 
         g.MapPut("/exceptions", async (ExceptionReseauDto d, EnregistrerExceptionReseau e, ClaimsPrincipal user, CancellationToken ct) =>
             {
@@ -65,29 +63,25 @@ internal static class ReseauEndpoints
                     d.RecherchesJour), user.UtilisateurId(), ct);
                 return Results.NoContent();
             })
-           .ExigerPermission(Permissions.ReseauRegler)
-           .ExigerPack(PacksOffre.MultiOfficines);
+           .ExigerPermission(Permissions.ReseauRegler);
 
         g.MapDelete("/exceptions", async (string reseau, RetirerExceptionReseau r, ClaimsPrincipal user, CancellationToken ct) =>
             {
                 await r.ExecuterAsync(reseau, user.UtilisateurId(), ct);
                 return Results.NoContent();
             })
-           .ExigerPermission(Permissions.ReseauRegler)
-           .ExigerPack(PacksOffre.MultiOfficines);
+           .ExigerPermission(Permissions.ReseauRegler);
 
         // Quitter un réseau (par défaut ou d'entraide) depuis le poste (script central 066) : droit « reseau.regler » ET mot de passe de l'employé
         // ressaisi ; le serveur central applique les règles de ses écrans. Rejoindre reste au central (charte, vote, invitation).
         g.MapPost("/quitter", async (DemandeQuitterReseauDto d, QuitterReseau q, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok(new ReponseQuitterReseauDto((await q.ExecuterAsync(d.Reseau, d.MotDePasse, user.UtilisateurId(), ct)).Dissous)))
-           .ExigerPermission(Permissions.ReseauRegler)
-           .ExigerPack(PacksOffre.MultiOfficines);
+           .ExigerPermission(Permissions.ReseauRegler);
 
         // Référentiel des communes (script 180) : communes d'une wilaya, pour choisir celle de la pharmacie
         g.MapGet("/communes", async (string? wilaya, ListerCommunes l, ClaimsPrincipal user, CancellationToken ct) =>
                 Results.Ok((await l.ExecuterAsync(wilaya, user.UtilisateurId(), ct)).Select(c => new CommuneDto(c.Id, c.Nom, c.Daira, c.DairaAConfirmer)).ToList()))
-           .ExigerPermission(Permissions.ReseauRegler)
-           .ExigerPack(PacksOffre.MultiOfficines);
+           .ExigerPermission(Permissions.ReseauRegler);
 
         // Lot RS2 (scripts 179 et central 046) : stock du groupe du titulaire ; qui a consulté mon stock
         g.MapGet("/groupe", async (long produitId, int? quantite, ChercherStockGroupe c, ClaimsPrincipal user, HttpRequest req, CancellationToken ct) =>

@@ -10,14 +10,14 @@ public class MesReseauxPosteTests
     private static string Lire(params string[] chemin) => File.ReadAllText(Path.Combine([BaseJetableM4.RacineDepot(), .. chemin]));
 
     [Fact]
-    public void Route_locale_en_lecture_seule_avec_le_droit_des_reglages_du_reseau_et_le_pack_G()
+    public void Route_locale_en_lecture_seule_avec_le_droit_des_reglages_du_reseau_sans_le_pack_G()
     {
         var source = Lire("src", "Pharma.Api", "Endpoints", "ReseauEndpoints.cs");
         var debut = source.IndexOf("g.MapGet(\"/mes-reseaux\"", StringComparison.Ordinal);
         Assert.True(debut > 0, "route GET /api/reseau/mes-reseaux introuvable");
         var bloc = source[debut..source.IndexOf("// Référentiel des communes", debut, StringComparison.Ordinal)];
         Assert.Contains("ExigerPermission(Permissions.ReseauRegler)", bloc);
-        Assert.Contains("ExigerPack(PacksOffre.MultiOfficines)", bloc);
+        Assert.DoesNotContain("ExigerPack", bloc);   // pack G recentré (2026-12-11) : service de base
         Assert.DoesNotContain("MapPut(\"/mes-reseaux\"", source);
         Assert.DoesNotContain("MapPost(\"/mes-reseaux\"", source);
     }

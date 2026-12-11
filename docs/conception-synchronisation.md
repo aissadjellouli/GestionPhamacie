@@ -2336,3 +2336,20 @@ Détail, routes et décisions : [ecrans-central.md](ecrans-central.md) § 3 noni
 - Miroirs au central : `002_tables_miroir.sql` régénéré (`--generer-miroir`). Le classement de conservation des trois miroirs (`cloud_conservation_miroir`, script 071), les index `ix_abs_…` (036) et tout le reste du central (interrupteur, charte, instantané, routes `GET /api/v1/vitrine/etat` et `/charte`) viennent au script central **080** (lots C1 et C2), qui n'est pas passé : rien n'est publié.
 - Le poste relit l'état de publication et la charte au central avec le certificat de l'officine (même client que la synchronisation) ; tant que le central n'a pas ces routes, l'accord est impossible (réponse 503 « pas encore disponible »). Règles : [regles-metier.md](regles-metier.md), section « Tracodex Qarib : vitrine publique ».
 - **Recette de bout en bout (lot M, 2026-12-01)** : sur copies jetables, les trois tables partent bien par la synchronisation montante (accord, fiche, horaires, exceptions) et alimentent `cloud_vitrine_evaluer` puis l'instantané signé. **Délais constatés** (au poste, l'état est relu au central) : accord ou retrait, du poste à la vitrine **4 min 44 s** et **4 min 56 s** (dont 26 s de synchronisation, puis le cycle de 5 minutes du central) ; pire cas calculé environ 5 min 45 s. **Lots en retard** : si le central n'a pas les lots déjà envoyés (copie de base sans les tables à RLS, restauration ancienne), le poste renvoie tout depuis le premier lot ; la limite de 60 lots par minute fait alors attendre l'accord de plusieurs minutes (essai : environ 520 lots) ; **un accord ou un retrait passe derrière les lots en retard** dans la file. Détail : [recette-vitrine.md](recette-vitrine.md).
+
+## 34. Périmètre réseau sans le pack G (2026-12-11, scripts 228 et central 120, « fais tout le pack G »)
+
+- `sync_table.perimetre_reseau` marque les 9 tables envoyées sans le pack G (`pharmacie`, `reseau_adhesion`, `reseau_exception`,
+  `vitrine_publication`, `vitrine_horaire`, `vitrine_exception`, `patient_reglage`, `patient_cle`, `sync_ordre_resultat`). Le classement
+  n'est modifiable que par les scripts (script 227).
+- `sync_parametre.perimetre` : `complet` (pack G, comme avant) ou `reseau`. L'API le pose à chaque passage par `sync_definir_perimetre`,
+  qui ne repose les déclencheurs que si la valeur change.
+- `sync_sens_effectif` décide pour le déclencheur, la pose des déclencheurs, `sync_tables_envoyees`, l'instantané et l'avance des séquences.
+  En `reseau`, une table hors périmètre passe de montante à jamais, et de bidirectionnelle à descendante.
+- **File en ajout seul conservée** : rien n'est retiré (scripts 126 et 140). Les lots sans le pack G sont formés sur la liste des tables
+  envoyées, et les autres lignes en file attendent.
+- **Retour du pack G** : `complet`, puis chargement complet (motif `reactivation`) dans le même passage. Le central ne marque absentes que
+  les lignes des tables annoncées.
+- **Signe de vie** : l'échange descendant appelle `cloud_noter_contact()` (au plus une fois par heure). La règle « silencieuse » de Qarib
+  prend la plus récente de `dernier_recu_le` et `dernier_contact_le`.
+

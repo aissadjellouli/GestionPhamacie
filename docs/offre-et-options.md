@@ -131,7 +131,7 @@ Faite à partir des 275 fonctionnalités de [fonctionnalites.md](fonctionnalites
 | D | `/tresorerie`, `/suivi-dettes`, `/financements`, `/pilotage/financier` ; facture à une entreprise ou un organisme | facture à un patient, rapports |
 | E | `/pilotage`, rapport quotidien envoyé tout de suite | alertes de sécurité |
 | F | réglages `/admin/second-serveur` (consultation permise) | vigie et bascule de la paire déjà installée |
-| G | activation, envoi, rechargement, réglages (sauf désactiver), supervision, accès à distance, nouvelle époque de `/admin/synchronisation` ; réglages du réseau d'officines `/api/reseau/reglages`, stock du groupe `/api/reseau/groupe` et consultations `/api/reseau/consultations` (2026-11-29) | statut, ordres reçus et leurs résultats, désactivation de la synchronisation (2026-11-27) |
+| G | rechargement, supervision, accès à distance, nouvelle époque de `/admin/synchronisation` ; groupe du titulaire `/api/reseau/groupe*` (stock du groupe, réponse gardée, confirmation), recherche de disponibilité (`/api/reseau/zone*`, `/cascade`, `/equivalent*`, `/lieux`), `/consultations`, `/reprises*` ; dans les réglages du réseau, l'adhésion au groupe ; synchronisation complète (toutes les tables montantes) | **pack G recentré le 2026-12-11** : activation, envoi, réglages de la synchronisation (périmètre réseau, script 228), réglages et adhésions des réseaux, mes réseaux, exceptions, quitter, communes ; écran Échanges ; gardes, fiche publique et ordonnances Qarib ; consultation de l'état |
 | H | `/ordonnances/analyser`, `/ordonnances/scans` (OCR) | lecture manuelle de l'ordonnance |
 
 **Limites connues** : le quota de **scanners mobiles** n'est pas compté (aucun registre des téléphones : seul le pack B ouvre `/mobile`) ;
@@ -317,12 +317,12 @@ Constats (code, scripts et base `pharmacie_dev`) :
 6. **Passage ultérieur au pack G** : le chargement complet (lot S6, « Recharger toutes les données ») envoie un instantané de toutes les
    tables : il couvre ce qui n'est jamais parti.
 
-Plan de code proposé (à valider, rien de codé) :
+Plan de code (« fais tout le pack G », codé le 2026-12-11 ; état ci-dessous, après les décisions) :
 
 | Lot | Contenu |
 |---|---|
-| B1 (officine, script 226 + retour + tests) | `sync_table.perimetre_reseau` (vrai pour `pharmacie`, `reseau_adhesion`, `reseau_exception`, `vitrine_publication`, `vitrine_horaire`, `vitrine_exception`, `patient_reglage`, `patient_cle`, `sync_ordre_resultat`) ; `sync_parametre.perimetre` (`reseau` ou `complet`, posé par l'API selon le pack G) ; `sync_inscrire` n'inscrit que le périmètre réseau quand `perimetre = 'reseau'` (la file ne grossit plus) |
-| B2 (central, script 119 + retour + tests) | Signe de vie : `officine_epoque.dernier_contact_le` mis à jour par l'échange descendant (toutes les 5 minutes) ; la règle « silencieuse » (vitrine et Qarib) prend la plus récente des deux dates |
+| B1 (officine, script 228 + retour + tests) | `sync_table.perimetre_reseau` (vrai pour `pharmacie`, `reseau_adhesion`, `reseau_exception`, `vitrine_publication`, `vitrine_horaire`, `vitrine_exception`, `patient_reglage`, `patient_cle`, `sync_ordre_resultat`) ; `sync_parametre.perimetre` (`reseau` ou `complet`, posé par l'API selon le pack G) ; `sync_inscrire` n'inscrit que le périmètre réseau quand `perimetre = 'reseau'` (la file ne grossit plus) |
+| B2 (central, script 120 + retour + tests) | Signe de vie : `officine_epoque.dernier_contact_le` mis à jour par l'échange descendant (toutes les 5 minutes) ; la règle « silencieuse » (vitrine et Qarib) prend la plus récente des deux dates |
 | B3 (API officine) | Activation, envoi et réglages de la synchronisation ouverts sans G en périmètre réseau ; tâche de fond : sans G, lots du périmètre réseau ; passage au pack G : périmètre complet puis chargement complet ; fin du pack G : retour au périmètre réseau |
 | B4 (routes) | Ouvertes sans G : réglages des réseaux, mes réseaux, exceptions, quitter. Restent G : recherche de disponibilité (zone, cascade, équivalent ailleurs, lieux, consultations, reprises), groupe du titulaire (`/reseau/groupe*`), accès à distance, supervision, rechargement, nouvelle époque. `PacksOffreRoutesTests` mis à jour |
 | B5 | Mon offre, docs (offre-et-options, regles-metier, fonctionnalites, conception-synchronisation, RAF), mesures clair et sombre, démo vivante, suites complètes |
@@ -331,6 +331,10 @@ Décisions à prendre :
 
 - **D1** : fin du pack G : les lignes déjà en file hors périmètre réseau sont-elles retirées de la file (elles restent dans la base de
   l'officine ; au retour du pack G, le chargement complet renvoie tout) ? Recommandation : oui, retirées.
+  **Modifié au codage et validé par le titulaire le 2026-12-11 (« ok D1 et groupe validés »)** : aucune ligne n'est retirée. Retirer des lignes aurait demandé d'assouplir
+  la protection « ajout seul » de la file (scripts 126 et 140), ce qui baisse la sécurité actuelle. À la place, en périmètre réseau, le
+  déclencheur n'inscrit plus que les tables du périmètre. Les lignes inscrites avant restent en file sans partir (lots formés sur la liste des
+  tables envoyées) et partent au retour du pack G, suivies du chargement complet.
 - **D2** : signe de vie par l'échange descendant (B2) plutôt qu'un lot vide envoyé tous les jours. Recommandation : B2.
 - **D3** : `pharmacie` dans le périmètre réseau (localisation et nom nécessaires aux réseaux) ; ses colonnes restent filtrées par la famille
   « pharmacie » (titulaire, adresse, téléphone, NIF, NIS, RC, article d'imposition ; envoyée par défaut). Recommandation : oui.
@@ -338,6 +342,24 @@ Décisions à prendre :
 **Nouveau flux de données signalé** (aujourd'hui, sans G, rien ne part hors résultats d'ordres) : 8 tables de réglages et d'identité de
 l'officine, aucune donnée de patient, de stock, de vente, fiscale ni de psychotrope ; parades inchangées (certificat, jeton, filtre des
 familles à l'envoi et à la réception).
+
+**Mise en œuvre (2026-12-11, « fais tout le pack G »)**
+
+- **B1, script officine 228** : `sync_table.perimetre_reseau` (9 tables), `sync_parametre.perimetre` (`complet` par défaut), `sync_sens_effectif`
+  (hors périmètre en `reseau` : montante devient jamais, bidirectionnelle devient descendante), `sync_definir_perimetre` (repose les
+  déclencheurs si la valeur change). Appliqué sur `pharmacie_dev` et `pharmacie_test` (deux fois), init à jour.
+- **B2, script central 120** : `officine_epoque.dernier_contact_le`, noté par `cloud_noter_contact()` (officine courante, dernière époque,
+  au plus une fois par heure) à chaque échange descendant (`DepotCentral.DescendantsAsync`, point de sauvegarde : un échec ne prive jamais
+  l'officine de ses descendants). `cloud_vitrine_evaluer` (motif « silencieuse ») et `cloud_patient_officine_adherente` (Qarib) prennent la
+  plus récente du dernier lot et du dernier contact. Appliqué sur `pharmacie_cloud_dev` et `pharmacie_cloud_legere_essai`, init à jour.
+- **B3, API officine** : sans le pack G, chaque passage (toutes les 5 minutes) pose le périmètre `reseau` et envoie les lots des tables
+  envoyées (`sync_tables_envoyees`). Avec le pack G, le passage pose `complet` ; s'il revient de `reseau`, il demande un chargement complet
+  (motif `reactivation`), qui part dans le même passage. Si le script 228 n'est pas passé, la voie réduite d'avant reste en place
+  (résultats d'ordres seuls). Le bouton « Envoyer maintenant » suit la même règle.
+- **B4, routes** : `PUT /reglages`, `POST /activation`, `POST /envoyer` de la synchronisation, et `/reseau/reglages`, `/mes-reseaux`,
+  `/exceptions` (3), `/quitter`, `/communes` ouverts sans le pack G (`PacksOffreRoutesTests` : 7 routes G dans la synchronisation et 13
+  dans le réseau). Dans les réglages du réseau, **l'adhésion au groupe du titulaire ne change pas sans le pack G** (refus 403 « pack G » ;
+  les autres cercles s'enregistrent ; validé par le titulaire le 2026-12-11).
 
 ## Décisions
 

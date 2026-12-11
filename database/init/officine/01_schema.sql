@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 227 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 228 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/officine/03_seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 227 ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 228 ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -5218,8 +5218,16 @@ CREATE TABLE public.sync_table (
     porteur boolean DEFAULT false NOT NULL,
     motif text,
     colonnes_texte text[] DEFAULT '{}'::text[] NOT NULL,
+    perimetre_reseau boolean DEFAULT false NOT NULL,
     CONSTRAINT sync_table_sens_check CHECK ((sens = ANY (ARRAY['montante'::text, 'descendante'::text, 'bidirectionnelle'::text, 'jamais'::text])))
 );
+
+
+--
+-- Name: COLUMN sync_table.perimetre_reseau; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sync_table.perimetre_reseau IS 'Script 228 : table envoyée aussi sans le pack G (périmètre « reseau » : réseaux, gardes, fiche et ordonnances Qarib).';
 
 
 --
@@ -5955,6 +5963,8 @@ CREATE TABLE public.sync_parametre (
     demarrage_le timestamp with time zone,
     controle_demarrage_le timestamp with time zone,
     controle_demarrage_delai_s integer DEFAULT 120 NOT NULL,
+    perimetre text DEFAULT 'complet'::text NOT NULL,
+    CONSTRAINT ck_sync_parametre_perimetre CHECK ((perimetre = ANY (ARRAY['complet'::text, 'reseau'::text]))),
     CONSTRAINT sync_parametre_adresse_serveur_check CHECK (((adresse_serveur IS NULL) OR (adresse_serveur ~ '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$'::text))),
     CONSTRAINT sync_parametre_check CHECK (((dernier_accuse >= 0) AND (dernier_accuse <= dernier_lot))),
     CONSTRAINT sync_parametre_controle_demarrage_delai_check CHECK (((controle_demarrage_delai_s >= 0) AND (controle_demarrage_delai_s <= 600))),
@@ -5971,6 +5981,13 @@ CREATE TABLE public.sync_parametre (
     CONSTRAINT sync_parametre_textes_libres_check CHECK ((textes_libres = ANY (ARRAY['filtres'::text, 'retires'::text]))),
     CONSTRAINT sync_parametre_version_contrat_check CHECK ((version_contrat ~ '^sync-v[0-9]+$'::text))
 );
+
+
+--
+-- Name: COLUMN sync_parametre.perimetre; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.sync_parametre.perimetre IS 'Script 228 : « complet » (pack G : toutes les tables montantes) ou « reseau » (sans le pack G : sync_table.perimetre_reseau seulement).';
 
 
 --
@@ -6050,8 +6067,39 @@ COMMENT ON COLUMN public.sync_parametre.controle_demarrage_delai_s IS 'Attente m
 CREATE FUNCTION public.sync_sens_effectif(p_table public.sync_table, p_param public.sync_parametre) RETURNS text
     LANGUAGE sql STABLE
     AS $$
-    SELECT CASE WHEN p_table.nom_table = 'medecin' AND p_param.envoyer_medecins THEN 'montante' ELSE p_table.sens END
+    SELECT CASE
+        WHEN coalesce(p_param.perimetre, 'complet') = 'reseau' AND NOT coalesce(p_table.perimetre_reseau, false) THEN
+            CASE b.sens WHEN 'montante' THEN 'jamais' WHEN 'bidirectionnelle' THEN 'descendante' ELSE b.sens END
+        ELSE b.sens END
+    FROM (SELECT CASE WHEN p_table.nom_table = 'medecin' AND p_param.envoyer_medecins THEN 'montante' ELSE p_table.sens END AS sens) b
 $$;
+
+
+--
+-- Name: sync_definir_perimetre(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.sync_definir_perimetre(p_perimetre text) RETURNS boolean
+    LANGUAGE plpgsql
+    AS $$
+DECLARE v_avant text;
+BEGIN
+    IF p_perimetre IS NULL OR p_perimetre NOT IN ('complet', 'reseau') THEN
+        RAISE EXCEPTION 'Synchronisation : périmètre inconnu : %', p_perimetre;
+    END IF;
+    SELECT perimetre INTO v_avant FROM sync_parametre WHERE id = 1 FOR UPDATE;
+    IF NOT FOUND OR v_avant = p_perimetre THEN RETURN false; END IF;
+    UPDATE sync_parametre SET perimetre = p_perimetre, modifie_le = now() WHERE id = 1;
+    PERFORM sync_installer_declencheurs();
+    RETURN true;
+END $$;
+
+
+--
+-- Name: FUNCTION sync_definir_perimetre(p_perimetre text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.sync_definir_perimetre(p_perimetre text) IS 'Script 228 : périmètre envoyé (complet avec le pack G, reseau sans lui) ; repose les déclencheurs si la valeur change.';
 
 
 --

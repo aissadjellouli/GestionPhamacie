@@ -40,6 +40,27 @@ public sealed class EnvoiSyncSql(NpgsqlDataSource db) : IEnvoiSyncDepot
 
     public Task NoterControleDemarrageAsync(CancellationToken ct = default) => ExecuterAsync("SELECT sync_noter_controle_demarrage()", ct);
 
+    // ---- Script 228 : périmètre réseau sans le pack G ----
+    public async Task<bool?> DefinirPerimetreAsync(string perimetre, CancellationToken ct = default)
+    {
+        try
+        {
+            await using var cmd = db.CreateCommand("SELECT sync_definir_perimetre($1)");
+            cmd.Parameters.AddWithValue(perimetre);
+            return await cmd.ExecuteScalarAsync(ct) is true;
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedFunction) { return null; }
+    }
+
+    public async Task<IReadOnlyList<string>> TablesEnvoyeesAsync(CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT x FROM sync_tables_envoyees() AS x ORDER BY 1");
+        var liste = new List<string>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) liste.Add(r.GetString(0));
+        return liste;
+    }
+
     public async Task<int> AttenteEncaissementAsync(CancellationToken ct = default)
     {
         await using var cmd = db.CreateCommand("SELECT encaissement_attente_secondes()");

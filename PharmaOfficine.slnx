@@ -369,6 +369,9 @@
     <File Path="database/migration/officine/223_demandes_confrere.sql" />
     <File Path="database/migration/officine/224_attente_max_par_poste.sql" />
     <File Path="database/migration/officine/225_demandes_confrere_reseau.sql" />
+    <File Path="database/migration/officine/226_synchronisation_droits_roles_separes.sql" />
+    <File Path="database/migration/officine/227_synchronisation_classement_protege.sql" />
+    <File Path="database/migration/officine/228_synchronisation_perimetre_reseau.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/retour/">
     <File Path="database/migration/officine/retour/162_deconnexion_inactivite_defaut_15_minutes_retour.sql" />
@@ -436,6 +439,9 @@
     <File Path="database/migration/officine/retour/223_demandes_confrere_retour.sql" />
     <File Path="database/migration/officine/retour/224_attente_max_par_poste_retour.sql" />
     <File Path="database/migration/officine/retour/225_demandes_confrere_reseau_retour.sql" />
+    <File Path="database/migration/officine/retour/226_synchronisation_droits_roles_separes_retour.sql" />
+    <File Path="database/migration/officine/retour/227_synchronisation_classement_protege_retour.sql" />
+    <File Path="database/migration/officine/retour/228_synchronisation_perimetre_reseau_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/tests/">
     <File Path="database/migration/officine/tests/101b_suppression_num_facture_chifa_tests.sql" />
@@ -541,6 +547,9 @@
     <File Path="database/migration/officine/tests/223_demandes_confrere_tests.sql" />
     <File Path="database/migration/officine/tests/224_attente_max_par_poste_tests.sql" />
     <File Path="database/migration/officine/tests/225_demandes_confrere_reseau_tests.sql" />
+    <File Path="database/migration/officine/tests/226_synchronisation_droits_roles_separes_tests.sql" />
+    <File Path="database/migration/officine/tests/227_synchronisation_classement_protege_tests.sql" />
+    <File Path="database/migration/officine/tests/228_synchronisation_perimetre_reseau_tests.sql" />
     <File Path="database/migration/officine/tests/rejeu_complet.ps1" />
   </Folder>
   <Folder Name="/database/migration/cloud/">
@@ -663,6 +672,8 @@
     <File Path="database/migration/cloud/116_version_legere_mise_a_niveau.sql" />
     <File Path="database/migration/cloud/117_version_legere_demandes_durcies.sql" />
     <File Path="database/migration/cloud/118_version_legere_passage_poste.sql" />
+    <File Path="database/migration/cloud/119_version_legere_demandes_usage_unique.sql" />
+    <File Path="database/migration/cloud/120_signe_de_vie_officine.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
     <File Path="database/migration/cloud/retour/045_reseau_disponibilite_retour.sql" />
@@ -739,6 +750,8 @@
     <File Path="database/migration/cloud/retour/116_version_legere_mise_a_niveau_retour.sql" />
     <File Path="database/migration/cloud/retour/117_version_legere_demandes_durcies_retour.sql" />
     <File Path="database/migration/cloud/retour/118_version_legere_passage_poste_retour.sql" />
+    <File Path="database/migration/cloud/retour/119_version_legere_demandes_usage_unique_retour.sql" />
+    <File Path="database/migration/cloud/retour/120_signe_de_vie_officine_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -858,6 +871,8 @@
     <File Path="database/migration/cloud/tests/116_version_legere_mise_a_niveau_tests.sql" />
     <File Path="database/migration/cloud/tests/117_version_legere_demandes_durcies_tests.sql" />
     <File Path="database/migration/cloud/tests/118_version_legere_passage_poste_tests.sql" />
+    <File Path="database/migration/cloud/tests/119_version_legere_demandes_usage_unique_tests.sql" />
+    <File Path="database/migration/cloud/tests/120_signe_de_vie_officine_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />

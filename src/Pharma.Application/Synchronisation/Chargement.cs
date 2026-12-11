@@ -120,6 +120,12 @@ public sealed class ChargementCompletSync(IChargementSyncDepot depot, IClientCha
     }
 
     /// <summary>Lots perdus par le serveur central et plus disponibles ici : rechargement complet (false s'il a déjà été essayé sans succès).</summary>
+    /// <summary>
+    /// Script 228 : retour du pack G après une période en périmètre réseau. Motif « reactivation » (il remplace un chargement en cours).
+    /// </summary>
+    public async Task<bool> DemanderPourRetourPackAsync(CancellationToken ct = default) =>
+        await depot.DemanderAsync(MotifsChargement.Reactivation, null, ct) is not null;
+
     public async Task<bool> DemanderPourLotsManquantsAsync(CancellationToken ct = default)
     {
         var c = await depot.DernierAsync(ct);

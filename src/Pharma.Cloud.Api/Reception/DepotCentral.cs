@@ -273,8 +273,30 @@ public sealed class DepotCentral(NpgsqlDataSource db, Microsoft.Extensions.Loggi
             }
         }
         var liste = Borner(lus, journal);
+        await NoterContactAsync(cnx, tx, ct);
         await tx.CommitAsync(ct);
         return Dater(new(Pharma.Shared.ChangementsDescendantsDto.ContratV1, max, liste), temps ?? TimeProvider.System);
+    }
+
+    /// <summary>
+    /// Script central 120 (pack G recentré, 2026-12-11) : l'échange descendant vaut signe de vie de l'officine (au plus une mise à jour par
+    /// heure), pour qu'une officine sans le pack G, qui n'envoie presque plus de lots, ne soit pas tenue pour « silencieuse ». Un échec ici
+    /// (script 120 absent, incident de base) ne prive jamais l'officine de ses descendants : point de sauvegarde, avertissement au journal.
+    /// </summary>
+    private async Task NoterContactAsync(NpgsqlConnection cnx, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        await tx.SaveAsync("contact", ct);
+        try
+        {
+            await using var cmd = new NpgsqlCommand("SELECT cloud_noter_contact()", cnx, tx);
+            await cmd.ExecuteScalarAsync(ct);
+            await tx.ReleaseAsync("contact", ct);
+        }
+        catch (PostgresException e)
+        {
+            await tx.RollbackAsync("contact", ct);
+            journal?.LogWarning("Signe de vie de l'officine non noté ({Code})", e.SqlState);
+        }
     }
 
     /// <summary>

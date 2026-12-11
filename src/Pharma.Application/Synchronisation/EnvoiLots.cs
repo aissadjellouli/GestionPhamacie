@@ -124,6 +124,21 @@ public interface IEnvoiSyncDepot
     Task<int> AttenteEncaissementAsync(CancellationToken ct = default) => Task.FromResult(0);
     /// <summary>Script 152 : attente maximale au démarrage, en secondes (0 à 600).</summary>
     Task ReglerControleDemarrageAsync(int secondes, CancellationToken ct = default) => Task.CompletedTask;
+    /// <summary>
+    /// Script 228 (pack G recentré, 2026-12-11) : périmètre envoyé, « complet » (pack G) ou « reseau » (sans lui). Vrai si la valeur a changé,
+    /// faux sinon, null si le script 228 n'est pas passé (l'appelant garde alors la voie réduite : résultats d'ordres seulement).
+    /// </summary>
+    Task<bool?> DefinirPerimetreAsync(string perimetre, CancellationToken ct = default) => Task.FromResult<bool?>(null);
+    /// <summary>Tables envoyées dans le périmètre courant (sync_tables_envoyees, script 228 : périmètre réseau sans le pack G).</summary>
+    Task<IReadOnlyList<string>> TablesEnvoyeesAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<string>>([EnvoyerLotsSync.TableResultatsOrdres]);
+}
+
+/// <summary>Périmètres d'envoi (script 228).</summary>
+public static class PerimetresSync
+{
+    public const string Complet = "complet";
+    public const string Reseau = "reseau";
 }
 
 /// <summary>Clé privée et certificat client de ce serveur : clé générée ici, jamais envoyée, stockée hors dépôt et hors base.</summary>
@@ -268,11 +283,13 @@ public sealed class EnvoyerLotsSync(IEnvoiSyncDepot depot, ConstitutionLotsSync 
     /// <summary>Date de ce serveur au passage en cours : borne du saut de la date du central (DateCentraleOffre).</summary>
     private DateTime? passageUtc;
 
-    public async Task<ResultatEnvoi> ExecuterAsync(DateTime maintenantUtc, int maxLots = 20, CancellationToken ct = default)
+    /// <param name="tables">null : toutes les lignes en file ; sinon seulement ces tables (sans le pack G : périmètre réseau, script 228 ; les
+    /// lignes d'autres tables restées en file attendent le retour du pack G).</param>
+    public async Task<ResultatEnvoi> ExecuterAsync(DateTime maintenantUtc, int maxLots = 20, CancellationToken ct = default, IReadOnlyList<string>? tables = null)
     {
         if (!verrou.Prendre()) return new(0, ArretEnCours, null);
         passageUtc = maintenantUtc;
-        try { return await PasserAsync(maintenantUtc, maxLots, ct); }
+        try { return await PasserAsync(maintenantUtc, maxLots, ct, tables); }
         finally { verrou.Rendre(); }
     }
 
@@ -305,6 +322,10 @@ public sealed class EnvoyerLotsSync(IEnvoiSyncDepot depot, ConstitutionLotsSync 
         var cert = certificat.Lire();
         if (p.InscriteLe is null || cert is null || p.OfficineId is not { } officine) return new(0, ArretNonActivee, null);
         if (cert.EcheanceUtc <= maintenantUtc) return await ErreurAsync(0, "Certificat de synchronisation échu : nouveau code d'activation nécessaire.", true, ct);
+        // Script 228 (pack G recentré, 2026-12-11) : périmètre réseau ; les tables des services gardés sans le pack G partent à chaque passage.
+        // Script 228 absent : voie réduite d'avant (résultats d'ordres seulement, quand l'appelant le demande).
+        var perimetre = await depot.DefinirPerimetreAsync(PerimetresSync.Reseau, ct);
+        IReadOnlyList<string> tables = perimetre is null ? [TableResultatsOrdres] : await depot.TablesEnvoyeesAsync(ct);
         var accuses = 0;
         try
         {
@@ -312,15 +333,15 @@ public sealed class EnvoyerLotsSync(IEnvoiSyncDepot depot, ConstitutionLotsSync 
             await EchangerDescendantsAsync(p.Adresse, ct);
             // Central injoignable : le passage n'est pas noté comme réussi (correction du 2026-11-28 ; sans lot à envoyer, rien d'autre ne le signalait)
             if (echecEchange is { } echec) return await ErreurAsync(0, echec, false, ct);
-            if (envoyerResultats)
+            if (envoyerResultats || perimetre is not null)
             {
                 interdites = (await depot.ParametresAsync(ct)).ColonnesInterdites ?? [];
-                await constitution.ConstituerAsync(10, ct, [TableResultatsOrdres]);
+                await constitution.ConstituerAsync(10, ct, tables);
                 foreach (var lot in await depot.LotsNonAccusesAsync(20, ct))
                 {
                     var a = await DeposerAsync(p.Adresse, officine, lot, ct);
                     if (a.Statut is not (StatutsLotSync.Accepte or StatutsLotSync.DejaRecu))
-                        return await ErreurAsync(accuses, $"Lot {lot.Epoque}/{lot.Numero} des résultats d'ordres non accepté par le serveur central ({a.Statut}) : "
+                        return await ErreurAsync(accuses, $"Lot {lot.Epoque}/{lot.Numero} non accepté par le serveur central ({a.Statut}) : "
                             + "nouvel essai au prochain passage.", false, ct);
                     await depot.EnregistrerAccuseAsync(lot.Epoque, lot.Numero, ct);
                     accuses++;
@@ -347,7 +368,7 @@ public sealed class EnvoyerLotsSync(IEnvoiSyncDepot depot, ConstitutionLotsSync 
         }
     }
 
-    private async Task<ResultatEnvoi> PasserAsync(DateTime maintenantUtc, int maxLots, CancellationToken ct)
+    private async Task<ResultatEnvoi> PasserAsync(DateTime maintenantUtc, int maxLots, CancellationToken ct, IReadOnlyList<string>? tables = null)
     {
         var p = await depot.ParametresAsync(ct);
         if (p.BaseEnLectureSeule) return new(0, ArretLectureSeule, null);
@@ -356,6 +377,10 @@ public sealed class EnvoyerLotsSync(IEnvoiSyncDepot depot, ConstitutionLotsSync 
         var cert = certificat.Lire();
         if (p.InscriteLe is null || cert is null || p.OfficineId is not { } officine) return new(0, ArretNonActivee, null);
         if (cert.EcheanceUtc <= maintenantUtc) return await ErreurAsync(0, "Certificat de synchronisation échu : nouveau code d'activation nécessaire.", true, ct);
+        // Script 228 : retour du pack G. Les modifications des tables hors du périmètre réseau n'ont pas été notées pendant son absence (aucune
+        // ligne retirée de la file : celles d'avant partent maintenant) : rechargement complet demandé, il part dans ce passage
+        if (await depot.DefinirPerimetreAsync(PerimetresSync.Complet, ct) is true && chargement is not null)
+            await chargement.DemanderPourRetourPackAsync(ct);
 
         var accuses = 0;
         try
@@ -374,7 +399,7 @@ public sealed class EnvoyerLotsSync(IEnvoiSyncDepot depot, ConstitutionLotsSync 
             if (await DeclarerEpoqueAsync(p, ct) is { } arret) return arret;
             // Chargement complet demandé : instantané puis annonce, AVANT de former les lots (lot S6)
             if (chargement is not null) await chargement.PreparerAsync(p.Adresse, p.DernierAccuse, ct);
-            await constitution.ConstituerAsync(10, ct);
+            await constitution.ConstituerAsync(10, ct, tables);
             foreach (var lot in await depot.LotsNonAccusesAsync(maxLots, ct))
             {
                 var a = await DeposerAsync(p.Adresse, officine, lot, ct);

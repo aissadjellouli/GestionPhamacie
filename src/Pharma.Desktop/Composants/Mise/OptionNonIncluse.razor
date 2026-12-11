@@ -5,7 +5,14 @@
 @if (ferme)
 {
     <div class="info-bandeau texte-attention" role="status" data-option="@Pack">
-        Option non incluse dans votre offre (pack @Pack, @Offre.Libelle(Pack))@(LectureSeule ? " : consultation seulement" : "").
+        @if (Garde is not null)
+        {
+            @:Pack @Pack non inclus dans votre offre (@Offre.Libelle(Pack)) : @Garde.
+        }
+        else
+        {
+            @:Option non incluse dans votre offre (pack @Pack, @Offre.Libelle(Pack))@(LectureSeule ? " : consultation seulement" : "").
+        }
         Voir Administration › <a href="admin/offre">Mon offre</a>.
     </div>
 }
@@ -14,6 +21,8 @@
     [Parameter, EditorRequired] public string Pack { get; set; } = "";
     /// <summary>Écran consultable sans le pack (B, C, D et réglages du 2e serveur).</summary>
     [Parameter] public bool LectureSeule { get; set; }
+    /// <summary>Écran en partie ouvert sans le pack (pack G recentré, 2026-12-11) : ce qui reste et ce qui demande le pack.</summary>
+    [Parameter] public string? Garde { get; set; }
 
     private bool ferme;
 

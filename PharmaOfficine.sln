@@ -413,6 +413,9 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "officine", "officine", "{4E
 		database\migration\officine\223_demandes_confrere.sql = database\migration\officine\223_demandes_confrere.sql
 		database\migration\officine\224_attente_max_par_poste.sql = database\migration\officine\224_attente_max_par_poste.sql
 		database\migration\officine\225_demandes_confrere_reseau.sql = database\migration\officine\225_demandes_confrere_reseau.sql
+		database\migration\officine\226_synchronisation_droits_roles_separes.sql = database\migration\officine\226_synchronisation_droits_roles_separes.sql
+		database\migration\officine\227_synchronisation_classement_protege.sql = database\migration\officine\227_synchronisation_classement_protege.sql
+		database\migration\officine\228_synchronisation_perimetre_reseau.sql = database\migration\officine\228_synchronisation_perimetre_reseau.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{B36F8688-D590-41DC-A48D-7E852540A344}"
@@ -482,6 +485,9 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{B36F86
 		database\migration\officine\retour\223_demandes_confrere_retour.sql = database\migration\officine\retour\223_demandes_confrere_retour.sql
 		database\migration\officine\retour\224_attente_max_par_poste_retour.sql = database\migration\officine\retour\224_attente_max_par_poste_retour.sql
 		database\migration\officine\retour\225_demandes_confrere_reseau_retour.sql = database\migration\officine\retour\225_demandes_confrere_reseau_retour.sql
+		database\migration\officine\retour\226_synchronisation_droits_roles_separes_retour.sql = database\migration\officine\retour\226_synchronisation_droits_roles_separes_retour.sql
+		database\migration\officine\retour\227_synchronisation_classement_protege_retour.sql = database\migration\officine\retour\227_synchronisation_classement_protege_retour.sql
+		database\migration\officine\retour\228_synchronisation_perimetre_reseau_retour.sql = database\migration\officine\retour\228_synchronisation_perimetre_reseau_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E42B2EF4-F561-4F9E-B1D4-E89DFFECEC22}"
@@ -589,6 +595,9 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E42B2EF4
 		database\migration\officine\tests\223_demandes_confrere_tests.sql = database\migration\officine\tests\223_demandes_confrere_tests.sql
 		database\migration\officine\tests\224_attente_max_par_poste_tests.sql = database\migration\officine\tests\224_attente_max_par_poste_tests.sql
 		database\migration\officine\tests\225_demandes_confrere_reseau_tests.sql = database\migration\officine\tests\225_demandes_confrere_reseau_tests.sql
+		database\migration\officine\tests\226_synchronisation_droits_roles_separes_tests.sql = database\migration\officine\tests\226_synchronisation_droits_roles_separes_tests.sql
+		database\migration\officine\tests\227_synchronisation_classement_protege_tests.sql = database\migration\officine\tests\227_synchronisation_classement_protege_tests.sql
+		database\migration\officine\tests\228_synchronisation_perimetre_reseau_tests.sql = database\migration\officine\tests\228_synchronisation_perimetre_reseau_tests.sql
 		database\migration\officine\tests\rejeu_complet.ps1 = database\migration\officine\tests\rejeu_complet.ps1
 	EndProjectSection
 EndProject
@@ -713,6 +722,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "cloud", "cloud", "{FACF3DDD
 		database\migration\cloud\116_version_legere_mise_a_niveau.sql = database\migration\cloud\116_version_legere_mise_a_niveau.sql
 		database\migration\cloud\117_version_legere_demandes_durcies.sql = database\migration\cloud\117_version_legere_demandes_durcies.sql
 		database\migration\cloud\118_version_legere_passage_poste.sql = database\migration\cloud\118_version_legere_passage_poste.sql
+		database\migration\cloud\119_version_legere_demandes_usage_unique.sql = database\migration\cloud\119_version_legere_demandes_usage_unique.sql
+		database\migration\cloud\120_signe_de_vie_officine.sql = database\migration\cloud\120_signe_de_vie_officine.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA48-C69B-4A14-B829-1B7E57B566A8}"
@@ -791,6 +802,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "retour", "retour", "{ABFCBA
 		database\migration\cloud\retour\116_version_legere_mise_a_niveau_retour.sql = database\migration\cloud\retour\116_version_legere_mise_a_niveau_retour.sql
 		database\migration\cloud\retour\117_version_legere_demandes_durcies_retour.sql = database\migration\cloud\retour\117_version_legere_demandes_durcies_retour.sql
 		database\migration\cloud\retour\118_version_legere_passage_poste_retour.sql = database\migration\cloud\retour\118_version_legere_passage_poste_retour.sql
+		database\migration\cloud\retour\119_version_legere_demandes_usage_unique_retour.sql = database\migration\cloud\retour\119_version_legere_demandes_usage_unique_retour.sql
+		database\migration\cloud\retour\120_signe_de_vie_officine_retour.sql = database\migration\cloud\retour\120_signe_de_vie_officine_retour.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D-E31E-4DDA-8C62-85440C5C48CA}"
@@ -912,6 +925,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{150B888D
 		database\migration\cloud\tests\116_version_legere_mise_a_niveau_tests.sql = database\migration\cloud\tests\116_version_legere_mise_a_niveau_tests.sql
 		database\migration\cloud\tests\117_version_legere_demandes_durcies_tests.sql = database\migration\cloud\tests\117_version_legere_demandes_durcies_tests.sql
 		database\migration\cloud\tests\118_version_legere_passage_poste_tests.sql = database\migration\cloud\tests\118_version_legere_passage_poste_tests.sql
+		database\migration\cloud\tests\119_version_legere_demandes_usage_unique_tests.sql = database\migration\cloud\tests\119_version_legere_demandes_usage_unique_tests.sql
+		database\migration\cloud\tests\120_signe_de_vie_officine_tests.sql = database\migration\cloud\tests\120_signe_de_vie_officine_tests.sql
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "qarib", "qarib", "{D02A7C61-3075-4023-A76A-9799DC3665EC}"
