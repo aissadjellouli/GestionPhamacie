@@ -88,6 +88,47 @@ internal static class EchangesEndpoints
                 Results.Ok(new IdentifiantDto(await enregistrer.AnnulerReglementAsync(id, req.Motif, user.UtilisateurId(), ct))))
            .ExigerPermission(Permissions.StockEchanger);
 
+        // Lot 6 H2-4 (scripts 236 et central 124) : règlements et échanges avec les officines légères reliées, vus du central ; contestation
+        g.MapGet("/legeres", async (bool? aTraiter, int? page, int? taille, GererMouvementsLegeres gerer, CancellationToken ct) =>
+                Results.Ok(Vers(await gerer.ListerAsync(aTraiter == true, DemandePage.Lire(page, taille), ct),
+                    m => new MouvementLegereLocalDto(m.Id, m.Nature, m.ConfrereId, m.Confrere, m.DeclarePar, m.Sens, m.Mode, m.Montant, m.Reference,
+                        m.DemandeNumero, m.Etat, m.Raison, m.DecisionEnAttente, m.DeclareLe, m.AConfirmer, m.Contestable))))
+           .ExigerPermission(Permissions.StockEchanger);
+        g.MapGet("/legeres/a-traiter", async (GererMouvementsLegeres gerer, CancellationToken ct) => Results.Ok(await gerer.ATraiterAsync(ct)))
+           .ExigerPermission(Permissions.StockEchanger);
+        g.MapPost("/legeres/{id:long}/contester", async (long id, ContestationMouvementLegereRequete req, GererMouvementsLegeres gerer, ClaimsPrincipal user,
+                    CancellationToken ct) =>
+            {
+                await gerer.ContesterAsync(id, req.Raison, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.StockEchanger);
+
+        // Lot 6 H2-7 (script central 128) : invitation d'une pharmacie hors Tracodex (données de l'officine seulement)
+        g.MapPost("/confreres/{id:long}/invitation", async (long id, InviterConfrereRequete req, InviterConfrere inviter, ClaimsPrincipal user,
+                CancellationToken ct) =>
+                Results.Ok(new InvitationConfrereDto(await inviter.ExecuterAsync(id, req.Telephone, req.TelephoneOfficine, user.UtilisateurId(), ct))))
+           .ExigerPermission(Permissions.StockEchanger);
+
+        // Lot 6 H2-6 (scripts 237 et central 127) : reprise des échanges de la version légère (une fois) et historique repris, en lecture
+        g.MapGet("/reprise-legere", async (ReprendreEchangesLegere reprise, CancellationToken ct) =>
+            {
+                var e = await reprise.EtatAsync(ct);
+                return Results.Ok(new RepriseLegereLocaleDto(e.Etat ?? RegleRepriseLegere.Aucune, e.Confreres, e.Lignes, e.FaiteLe, e.NoteeCentral));
+            })
+           .ExigerPermission(Permissions.StockEchanger);
+        g.MapPost("/reprise-legere", async (ReprendreEchangesLegere reprise, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var r = await reprise.ExecuterAsync(user.UtilisateurId(), ct);
+                return Results.Ok(new RepriseLegereLocaleDto(RegleRepriseLegere.Faite, r.Confreres, r.Lignes, null, r.NoteeCentral));
+            })
+           .ExigerPermission(Permissions.StockEchanger);
+        g.MapGet("/reprise-legere/historique", async (long? confrere, int? page, int? taille, ReprendreEchangesLegere reprise, CancellationToken ct) =>
+                Results.Ok(Vers(await reprise.HistoriqueAsync(confrere, DemandePage.Lire(page, taille), ct),
+                    h => new HistoriqueLegereDto(h.Id, h.ConfrereId, h.Confrere, h.Nature, h.Sens, h.Le, h.Numero, h.Montant, h.Etat, h.Mode, h.Reference,
+                        h.Detail, h.Raison))))
+           .ExigerPermission(Permissions.StockEchanger);
+
         // Décision du 2026-12-09 : balance par confrère (tableau) et échanges sans paiement non compensés d'un confrère
         g.MapGet("/balance/confreres", async (DateOnly du, DateOnly au, bool? nonRegles, int? page, int? taille, ConsulterEchanges consulter,
                 CancellationToken ct) =>
@@ -241,6 +282,20 @@ internal static class EchangesEndpoints
                 return Results.NoContent();
             })
            .ExigerPermission(Permissions.StockEchanger);
+        // H2-1 (script 235, central 121) : mise en relation de la fiche avec une officine légère (n° d'agrément), retrait
+        g.MapPost("/confreres/{id:long}/relation-legere", async (long id, DemandeRelationLegereRequete req, GererDemandesRecues gerer, ClaimsPrincipal user,
+                CancellationToken ct) =>
+            {
+                await gerer.DemanderRelationAsync(id, req.Agrement, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.StockEchanger);
+        g.MapPost("/confreres/{id:long}/relation-legere/retrait", async (long id, GererDemandesRecues gerer, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                await gerer.RetirerRelationAsync(id, user.UtilisateurId(), ct);
+                return Results.NoContent();
+            })
+           .ExigerPermission(Permissions.StockEchanger);
     }
 
     private static DemandeRecueDto VersDto(DemandeRecue d, DateTime maintenantUtc) => new(d.Id, d.Numero, d.OfficineNom, d.OfficineTelephone, d.OfficineWilaya,
@@ -299,7 +354,8 @@ internal static class EchangesEndpoints
     private static PageDto<TDto> Vers<T, TDto>(Page<T> p, Func<T, TDto> convertir) => new(p.Lignes.Select(convertir).ToList(), p.Total, p.Numero, p.Taille);
 
     private static ConfrereDto VersDto(Confrere c) => new(c.Id, c.Nom, c.Pharmacien, c.Adresse, c.WilayaCode, c.Wilaya, c.CommuneId, c.Commune,
-        c.Telephone, c.Email, c.EquipeTracodex, c.Note, c.Actif, c.Solde, c.OfficineReseau);
+        c.Telephone, c.Email, c.EquipeTracodex, c.Note, c.Actif, c.Solde, c.OfficineReseau,
+        c.OfficineLegere, c.RelationEtat);
 
     private static EchangeDto VersDto(Echange e) => new(e.Id, e.Numero, e.Le, e.ConfrereId, e.Confrere, e.Sens, e.Valorisation, e.Valeur, e.Boites,
         e.SousRegistre, e.NotifieLe, e.Employe, e.Commentaire,

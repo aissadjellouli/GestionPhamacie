@@ -327,10 +327,11 @@ public class ArchitectureEcransTests
                 Assert.False(texte.Contains(interdit, StringComparison.Ordinal), $"{Path.GetFileName(f)} contient « {interdit} »");
         }
         // Fichiers liés (liste fermée) : l'envoi SMTP, et pour le sous-lot 1f la clé de l'éditeur des premières demandes (paire P-256 propre,
-        // dossier des clés des écrans, jamais l'autorité) et le déchiffrement de l'enveloppe v1 ; aucun ne touche à l'autorité ni à la base
+        // dossier des clés des écrans, jamais l'autorité) et le déchiffrement de l'enveloppe v1 ; aucun ne touche à l'autorité ni à la base ;
+        // lot 6 H2-0 (script central 125) : le lecteur de classeur du poste, pour lire la nomenclature comme le poste (aucun accès disque ni base)
         var lies = Regex.Matches(csproj, @"Compile Include=""([^""]+)""").Select(m => m.Groups[1].Value).ToList();
         Assert.Equal([@"..\Pharma.Cloud.Api\Depart\CourrielSmtp.cs", @"..\Pharma.Cloud.Api\Depart\CleDemandeEditeur.cs",
-            @"..\Pharma.Application\Patients\Qarib\EnveloppeQarib.cs"], lies);
+            @"..\Pharma.Application\Patients\Qarib\EnveloppeQarib.cs", @"..\Pharma.Infrastructure\Catalogue\LecteurXlsx.cs"], lies);
         foreach (var lie in lies)
         {
             var texte = File.ReadAllText(Path.Combine(Projet, lie));

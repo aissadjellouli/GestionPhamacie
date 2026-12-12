@@ -421,7 +421,7 @@
                                     <td>@(c.Pharmacien ?? "—")</td>
                                     <td>@(c.WilayaCode is { } w ? (c.Wilaya is { } nw ? $"{w} · {nw}" : w) : "—")</td>
                                     <td>@(c.Telephone ?? "—")</td>
-                                    <td>@if (c.OfficineReseau is not null) { <span class="pastille info" title="Demandes envoyées par le serveur central">Groupe</span> } else { @(c.EquipeTracodex ? "Oui" : "Non") }</td>
+                                    <td>@if (c.OfficineLegere) { <span class="pastille info" title="Officine légère reliée : demandes par le serveur central, sans psychotropes">Légère</span> } else if (c.RelationEtat == "demandee") { <span class="pastille attention" title="Mise en relation avec une officine légère en attente de sa réponse">Légère en attente</span> } else if (c.OfficineReseau is not null) { <span class="pastille info" title="Demandes envoyées par le serveur central">Groupe</span> } else { @(c.EquipeTracodex ? "Oui" : "Non") }</td>
                                     <td class="nombre"><strong class="@ClasseSolde(c.Solde)" title="@Solde(c.Solde)">@Signe(c.Solde)</strong></td>
                                     <td style="white-space: nowrap"><span style="display: inline-flex; gap: 16px">
                                         <button type="button" class="lien-bouton" @onclick="() => OuvrirConfrere(c)">Modifier</button>
@@ -446,6 +446,18 @@
                     <div class="champ" style="flex: 0 0 145px"><label for="rg-du">Du</label><input id="rg-du" type="date" @bind="du" @bind:after="() => ChargerReglementsAsync(1, taille)" /></div>
                     <div class="champ" style="flex: 0 0 145px"><label for="rg-au">Au</label><input id="rg-au" type="date" @bind="au" @bind:after="() => ChargerReglementsAsync(1, taille)" /></div>
                     <button type="button" class="btn btn-principal" style="align-self: flex-end" data-champ="nouveau_reglement" @onclick="OuvrirReglement">Nouveau règlement</button>
+                    @if (legeresVisibles)
+                    {
+                        @* Lot 6 H2-4 (scripts 236 et central 124) : règlements et échanges avec les officines légères reliées, vus du central *@
+                        <button type="button" class="btn" style="align-self: flex-end" data-champ="officines_legeres" @onclick="() => OuvrirLegeresAsync(1)"><span>Officines légères</span>@if (legeresATraiter > 0)
+                            { <text> </text><span class="pastille attention">@legeresATraiter à confirmer</span> }</button>
+                    }
+                    @if (reprise is { Etat: "disponible" or "faite" } rp)
+                    {
+                        @* Lot 6 H2-6 (scripts 237 et central 127) : reprise des échanges de la version légère, puis historique en lecture *@
+                        <button type="button" class="btn" style="align-self: flex-end" data-champ="reprise_legere" @onclick="() => OuvrirRepriseAsync(1)"><span>Version légère</span>@if (rp.Etat == "disponible")
+                            { <text> </text><span class="pastille attention">à reprendre</span> }</button>
+                    }
                 </div>
                 <section class="tableau-cadre" aria-label="Règlements">
                     <table class="tableau">
@@ -463,7 +475,7 @@
                                     <td>@(r.Reference ?? "—")@if (r.AnnuleId is not null) { <br /><span class="pastille attention">annulation : @r.MotifAnnulation</span> }
                                         @if (r.Annule) { <br /><span class="pastille info">annulé</span> }</td>
                                     <td>@r.Employe</td>
-                                    <td>@if (!r.Annule && r.AnnuleId is null && (r.Source != "coffre" || Session.A("tresorerie.gerer")))
+                                    <td>@if (!r.Annule && r.AnnuleId is null && r.Mode != "reprise" && (r.Source != "coffre" || Session.A("tresorerie.gerer")))
                                         { <button type="button" class="lien-bouton" @onclick="() => OuvrirAnnulationReglement(r)">Annuler</button> }</td>
                                 </tr>
                             }
@@ -593,6 +605,8 @@
                         <div class="champ"><label for="cf-note">Note</label><input id="cf-note" type="text" data-champ="note" maxlength="500" @bind="fiche.Note" /></div>
                         @* Lot 2c : fiche reliée à une officine du groupe Tracodex : la demande d'un produit part par le serveur central. Vide : pharmacie
                            hors Tracodex ou hors groupe, circuit local (appel, échange saisi à la main). *@
+                        @if (!RelationLegereOuverte(confrereEdite))
+                        {
                         <div class="champ"><label for="cf-groupe">Officine de votre groupe Tracodex (demandes par le serveur central)</label>
                             <select id="cf-groupe" data-champ="officine" @bind="fiche.Officine" disabled="@(groupe is null)">
                                 <option value="">Aucune : demande par téléphone (pharmacie hors Tracodex)</option>
@@ -600,6 +614,50 @@
                                 @if (groupe is not null && fiche.Officine is { Length: > 0 } fo && groupe.All(o => o.Id.ToString("D") != fo)) { <option value="@fo">Officine reliée (hors du groupe actuel)</option> }
                             </select>
                             @if (groupeErreur is not null) { <span class="detail">@groupeErreur</span> }</div>
+                        }
+                        @* H2-1 (script 235, central 121) : mise en relation avec une officine LÉGÈRE (sans Tracodex au comptoir, sur le portail) par son
+                           n° d'agrément ; elle accepte ou refuse sur le portail. Psychotropes et stupéfiants toujours refusés avec une officine légère. *@
+                        @if (confrereEdite is { } ce)
+                        {
+                            @if (RelationLegereOuverte(ce))
+                            {
+                                <div class="achats-ligne relation-legere">
+                                    <div class="champ champ-relation-legere"><span class="libelle-relation">Officine légère (sur le portail Tracodex)</span>
+                                        <span><span class="pastille @(ce.OfficineLegere ? "ok" : "info")">@(ce.OfficineLegere ? "Reliée" : "En attente")</span>
+                                            @(ce.OfficineLegere ? " Demandes par le serveur central ; psychotropes et stupéfiants jamais échangés." : " L’officine légère doit accepter sur le portail.")</span></div>
+                                    <div class="champ champ-bouton">
+                                        @if (confirmerRetraitRelation)
+                                        {
+                                            <button type="button" class="btn btn-danger" disabled="@enCours" @onclick="RetirerRelationLegereAsync">Confirmer le retrait</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn" disabled="@enCours" @onclick="() => confirmerRetraitRelation = true">Retirer la mise en relation</button>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            else if (ce.OfficineReseau is null && string.IsNullOrEmpty(fiche.Officine))
+                            {
+                                <div class="achats-ligne relation-legere">
+                                    <div class="champ champ-relation-legere"><label for="cf-agrement">Officine légère : n° d’agrément (mise en relation)</label>
+                                        <input id="cf-agrement" type="text" data-champ="agrement" maxlength="40" autocomplete="off" @bind="agrementLegere" />
+                                        @if (ce.RelationEtat is "refusee" or "retiree") { <span class="detail">Dernière mise en relation : @(ce.RelationEtat == "refusee" ? "refusée par l’officine légère" : "retirée").</span> }</div>
+                                    <div class="champ champ-bouton"><button type="button" class="btn" disabled="@enCours" @onclick="DemanderRelationLegereAsync">Demander la mise en relation</button></div>
+                                </div>
+                            }
+                            @* H2-7 (script central 128, Q9) : invitation de cette pharmacie hors Tracodex ; seules les données de l'officine partent
+                               (nom, wilaya, commune, téléphone de la fiche enregistrée) ; une fois par fiche, 10 par jour *@
+                            @if (ce.Actif && !ce.EquipeTracodex && ce.OfficineReseau is null && !ce.OfficineLegere && ce.RelationEtat is null && string.IsNullOrEmpty(fiche.Officine))
+                            {
+                                <div class="achats-ligne relation-legere">
+                                    <div class="champ champ-relation-legere"><span class="libelle-relation">Inviter cette pharmacie sur Tracodex (l’éditeur la contacte)</span>
+                                        <label class="case"><input type="checkbox" data-champ="telephone_officine" @bind="telephoneOfficine" />
+                                            Le téléphone de la fiche (@(ce.Telephone ?? "aucun")) est celui de l’officine, pas un numéro personnel</label></div>
+                                    <div class="champ champ-bouton"><button type="button" class="btn" disabled="@enCours" data-champ="inviter" @onclick="InviterConfrereAsync">Inviter sur Tracodex</button></div>
+                                </div>
+                            }
+                        }
                         <div style="display: flex; gap: 8px; justify-content: flex-end">
                             <button type="button" class="btn" @onclick="FermerFenetre">Annuler</button>
                             <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerConfrereAsync">Enregistrer</button>
@@ -653,6 +711,118 @@
                         <div style="display: flex; gap: 8px; justify-content: flex-end">
                             <button type="button" class="btn" @onclick="FermerFenetre">Annuler</button>
                             <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="EnregistrerReglementAsync">Enregistrer</button>
+                        </div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "legeres")
+            {
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-legeres">
+                    <section class="panneau" style="max-width: 1100px; width: 100%; display: flex; flex-direction: column; gap: 10px">
+                        <h2 id="t-legeres" style="margin: 0">Officines légères : règlements et échanges vus du serveur central</h2>
+                        <p class="detail" style="margin: 0">Un règlement ou un échange avec une officine légère reliée lui est annoncé ; il n’entre dans son solde qu’une fois confirmé
+                            par elle. Un règlement déclaré par l’officine légère se confirme en l’enregistrant ici (même sens, même montant) ; il peut aussi être contesté.
+                            La valeur d’une remise de l’officine légère se conteste pendant 30 jours. Votre solde local ne change pas.</p>
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        <section class="tableau-cadre" aria-label="Mouvements avec les officines légères">
+                            <table class="tableau">
+                                <thead><tr><th scope="col">Date</th><th scope="col">Officine légère</th><th scope="col">Mouvement</th><th scope="col">Sens</th>
+                                    <th scope="col" class="nombre">Montant</th><th scope="col">Déclaré par</th><th scope="col">État au central</th>
+                                    <th scope="col"><span class="visuellement-cache">Actions</span></th></tr></thead>
+                                <tbody>
+                                    @foreach (var m in legeres?.Lignes ?? [])
+                                    {
+                                        <tr>
+                                            <td>@Libelles.DateHeureLocale(m.DeclareLe)</td>
+                                            <td>@m.Confrere</td>
+                                            <td>@(m.Nature == "reglement" ? $"Règlement{(m.Mode is { } md ? " · " + Mode(md) : "")}" : m.DemandeNumero is { } dn ? $"Remise {dn}" : $"Échange {m.Reference}")</td>
+                                            <td>@SensLegere(m)</td>
+                                            <td class="nombre">@Libelles.Dinars(m.Montant, 2)</td>
+                                            <td>@(m.DeclarePar == "poste" ? "Votre officine" : "L’officine légère")</td>
+                                            <td><span class="pastille @(m.Etat switch { "confirme" => "ok", "annonce" => "info", "conteste" or "refuse" => "attention", _ => "neutre" })">@EtatLegere(m.Etat)</span>
+                                                @if (m.Raison is { } rs) { <br /><span class="detail">@rs</span> }
+                                                @if (m.DecisionEnAttente) { <br /><span class="detail">contestation en cours d’envoi</span> }</td>
+                                            <td>@if (m.AConfirmer) { <button type="button" class="lien-bouton" @onclick="() => ConfirmerLegere(m)">Confirmer</button> }
+                                                @if (m.Contestable) { <text> </text><button type="button" class="lien-bouton" @onclick="() => OuvrirContestationLegere(m)">Contester</button> }</td>
+                                        </tr>
+                                    }
+                                    @if ((legeres?.Lignes.Count ?? 0) == 0 && erreur is null) { <tr><td colspan="8" class="vide">Aucun mouvement avec une officine légère.</td></tr> }
+                                </tbody>
+                            </table>
+                        </section>
+                        <Pagination Total="legeres?.Total ?? 0" Numero="legeres?.Numero ?? 1" Taille="10" Libelle="Pages des mouvements" OnChange="p => OuvrirLegeresAsync(p.Numero)" />
+                        <div style="display: flex; justify-content: flex-end"><button type="button" class="btn" @onclick="FermerFenetre">Fermer</button></div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "reprise_legere" && reprise is { } rl)
+            {
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-reprise-legere">
+                    <section class="panneau" style="max-width: 1100px; width: 100%; display: flex; flex-direction: column; gap: 10px">
+                        <h2 id="t-reprise-legere" style="margin: 0">Échanges de la version légère</h2>
+                        @if (rl.Etat == "disponible")
+                        {
+                            <p class="detail" style="margin: 0">Votre officine utilisait la version légère avant de passer au logiciel complet. La reprise crée la fiche de chaque
+                                confrère relié (ou reprend la fiche du même nom dans la même wilaya), pose son solde d’ouverture (mouvements confirmés seulement) et garde
+                                l’historique en lecture. Aucun mouvement de stock. Elle se fait une seule fois.</p>
+                            <p style="margin: 0">À reprendre : <strong>@(rl.Confreres ?? 0)</strong> confrère(s), <strong>@(rl.Lignes ?? 0)</strong> ligne(s) d’historique.</p>
+                        }
+                        else
+                        {
+                            <p class="detail" style="margin: 0">Reprise faite@(rl.FaiteLe is { } fl ? " le " + Libelles.DateHeureLocale(fl) : "") : @(rl.Confreres ?? 0) confrère(s),
+                                @(rl.Lignes ?? 0) ligne(s). Historique en lecture ; les soldes d’ouverture figurent dans les règlements (« Solde repris de la version légère »).
+                                @if (!rl.NoteeCentral) { <text> La reprise sera notée au serveur central à la prochaine relève.</text> }</p>
+                        }
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        @if (message is not null) { <div class="succes" role="status">@message</div> }
+                        @if (rl.Etat == "faite")
+                        {
+                            <section class="tableau-cadre" aria-label="Historique de la version légère">
+                                <table class="tableau">
+                                    <thead><tr><th scope="col">Date</th><th scope="col">Confrère</th><th scope="col">Mouvement</th><th scope="col">Sens</th>
+                                        <th scope="col" class="nombre">Montant</th><th scope="col">État</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var h in historiqueLegere?.Lignes ?? [])
+                                        {
+                                            <tr>
+                                                <td>@Libelles.DateHeureLocale(h.Le)</td>
+                                                <td>@h.Confrere</td>
+                                                <td>@(h.Nature == "reglement" ? $"Règlement · {Mode(h.Mode ?? "autre")}{(h.Reference is { } rf ? " · " + rf : "")}" : $"Échange{(h.Numero is { } n ? " " + n : "")}")
+                                                    @if (h.Detail is { } dt) { <br /><span class="detail">@dt</span> }</td>
+                                                <td>@SensHistorique(h)</td>
+                                                <td class="nombre">@Libelles.Dinars(h.Montant, 2)</td>
+                                                <td><span class="pastille @(h.Etat switch { "confirme" => "ok", "annonce" => "info", "conteste" => "attention", _ => "neutre" })">@EtatLegere(h.Etat)</span>
+                                                    @if (h.Raison is { } hr) { <br /><span class="detail">@hr</span> }</td>
+                                            </tr>
+                                        }
+                                        @if ((historiqueLegere?.Lignes.Count ?? 0) == 0 && erreur is null) { <tr><td colspan="6" class="vide">Aucune ligne reprise.</td></tr> }
+                                    </tbody>
+                                </table>
+                            </section>
+                            <Pagination Total="historiqueLegere?.Total ?? 0" Numero="historiqueLegere?.Numero ?? 1" Taille="10" Libelle="Pages de l’historique" OnChange="p => OuvrirRepriseAsync(p.Numero)" />
+                        }
+                        <div style="display: flex; justify-content: flex-end; gap: 8px">
+                            @if (rl.Etat == "disponible")
+                            {
+                                <button type="button" class="btn btn-principal" disabled="@enCours" data-champ="reprendre_legere" @onclick="ReprendreAsync">Reprendre les échanges de la version légère</button>
+                            }
+                            <button type="button" class="btn" @onclick="FermerFenetre">Fermer</button>
+                        </div>
+                    </section>
+                </div>
+            }
+            else if (fenetre == "contester_legere" && legereAContester is { } lc)
+            {
+                <div class="voile" role="dialog" aria-modal="true" aria-labelledby="t-contester-legere">
+                    <section class="panneau" style="max-width: 560px; width: 100%; display: flex; flex-direction: column; gap: 10px">
+                        <h2 id="t-contester-legere" style="margin: 0">Contester @(lc.Nature == "reglement" ? "le règlement" : "la valeur de la remise") de @Libelles.Dinars(lc.Montant, 2) (@lc.Confrere)</h2>
+                        <p class="detail" style="margin: 0">L’officine légère voit votre raison ; le mouvement n’entre pas dans son solde. Rien ne change dans votre registre local.</p>
+                        @if (erreur is not null) { <div class="erreur" role="alert">@erreur</div> }
+                        <div class="champ"><label for="cl-raison" class="requis">Raison</label>
+                            <input id="cl-raison" type="text" data-champ="raison" maxlength="300" @bind="raisonContestationLegere" /></div>
+                        <div style="display: flex; gap: 8px; justify-content: flex-end">
+                            <button type="button" class="btn" @onclick="() => OuvrirLegeresAsync(legeres?.Numero ?? 1)">Retour</button>
+                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="ContesterLegereAsync">Contester</button>
                         </div>
                     </section>
                 </div>
@@ -1017,7 +1187,105 @@
         var (p, e) = await Api.ReglementsEchangesAsync(filtreConfrere > 0 ? filtreConfrere : null, du, au, numero, nouvelleTaille);
         erreur = e;
         if (p is not null) (reglements, page, taille) = (p, p.Numero, p.Taille);
+        await ChargerCompteurLegeresAsync();
     }
+
+    // ---- Lot 6 H2-6 : reprise des échanges de la version légère (une fois), historique en lecture ----
+    private RepriseLegereLocaleDto? reprise;
+    private PageDto<HistoriqueLegereDto>? historiqueLegere;
+
+    private async Task OuvrirRepriseAsync(int numero)
+    {
+        (fenetre, erreur, message) = ("reprise_legere", null, null);
+        if (reprise?.Etat != "faite") return;
+        var (p, e) = await Api.HistoriqueLegereAsync(numero, 10);
+        (erreur, historiqueLegere) = (e, p ?? historiqueLegere);
+    }
+
+    private async Task ReprendreAsync()
+    {
+        enCours = true;
+        var (r, e) = await Api.ReprendreLegereAsync();
+        enCours = false;
+        if (e is not null || r is null) { erreur = e ?? "Reprise impossible."; return; }
+        reprise = r;
+        await OuvrirRepriseAsync(1);
+        message = $"Reprise faite : {r.Confreres ?? 0} confrère(s), {r.Lignes ?? 0} ligne(s)."
+                  + (r.NoteeCentral ? "" : " Elle sera notée au serveur central à la prochaine relève.");
+        var (rp, _) = await Api.RepriseLegereAsync();
+        reprise = rp ?? reprise;
+        await ChargerReglementsAsync(1, taille);
+    }
+
+    private static string SensHistorique(HistoriqueLegereDto h) => (h.Nature, h.Sens) switch
+    {
+        ("reglement", "recu") => "Argent reçu du confrère",
+        ("reglement", _) => "Argent versé au confrère",
+        (_, "donne") => "Donné au confrère",
+        _ => "Reçu du confrère",
+    };
+
+    // ---- Lot 6 H2-4 : mouvements avec les officines légères reliées ----
+    private PageDto<MouvementLegereLocalDto>? legeres;
+    private int legeresATraiter;
+    private bool legeresVisibles;
+    private MouvementLegereLocalDto? legereAContester;
+    private string? raisonContestationLegere;
+
+    /// <summary>Bouton « Officines légères » : seulement si une fiche est reliée à une légère ou qu'un mouvement existe.</summary>
+    private async Task ChargerCompteurLegeresAsync()
+    {
+        var (rp, _) = await Api.RepriseLegereAsync();
+        reprise = rp ?? reprise;
+        var (n, _) = await Api.MouvementsLegeresATraiterAsync();
+        legeresATraiter = n;
+        var (p, _) = await Api.MouvementsLegeresAsync(false, 1, 5);
+        legeresVisibles = n > 0 || (p?.Total ?? 0) > 0 || confreresListe.Any(c => c.OfficineLegere);
+    }
+
+    private async Task OuvrirLegeresAsync(int numero)
+    {
+        var (p, e) = await Api.MouvementsLegeresAsync(false, numero, 10);
+        (fenetre, erreur, message, legeres) = ("legeres", e, null, p ?? legeres);
+    }
+
+    /// <summary>Confirmer un règlement de la légère : le même règlement est enregistré ici ; le central les rapproche (même sens, même montant).</summary>
+    private void ConfirmerLegere(MouvementLegereLocalDto m)
+    {
+        (fenetre, erreur, message) = ("reglement", null, null);
+        reglement = new SaisieReglement { ConfrereId = m.ConfrereId, Sens = m.Sens, Mode = m.Mode ?? "autre", Montant = m.Montant, Reference = m.Reference,
+            Commentaire = "Règlement déclaré par l’officine légère, confirmé" };
+    }
+
+    private void OuvrirContestationLegere(MouvementLegereLocalDto m) =>
+        (fenetre, erreur, message, legereAContester, raisonContestationLegere) = ("contester_legere", null, null, m, null);
+
+    private async Task ContesterLegereAsync()
+    {
+        if (legereAContester is not { } m) return;
+        var r = (raisonContestationLegere ?? "").Trim();
+        if (r.Length < 3) { erreur = Api.SignalerChamp("raison", "Indiquez la raison de la contestation (3 caractères au moins)."); return; }
+        enCours = true;
+        var e = await Api.ContesterMouvementLegereAsync(m.Id, r);
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        await OuvrirLegeresAsync(legeres?.Numero ?? 1);
+        message = "Contestation enregistrée : elle part au serveur central à la prochaine relève (quelques secondes).";
+        await ChargerCompteurLegeresAsync();
+    }
+
+    private static string SensLegere(MouvementLegereLocalDto m) => (m.Nature, m.Sens) switch
+    {
+        ("reglement", "recu") => "Reçu de l’officine légère",
+        ("reglement", _) => "Versé à l’officine légère",
+        (_, "donne") => "Donné à l’officine légère",
+        _ => "Reçu de l’officine légère",
+    };
+
+    private static string EtatLegere(string etat) => etat switch
+    {
+        "annonce" => "à confirmer", "confirme" => "confirmé", "conteste" => "contesté", "annule" => "annulé", "refuse" => "non transmis", _ => etat,
+    };
 
     private Task ChoisirPeriodeAsync()
     {
@@ -1163,9 +1431,12 @@
     };
 
     private static string Valorisation(string v) => v switch { "achat" => "prix d’achat", "public" => "prix public", _ => "montant libre" };
-    private static string Mode(string m) => m switch { "especes" => "Espèces", "cheque" => "Chèque", "virement" => "Virement", _ => "Autre" };
+    private static string Mode(string m) => m switch
+    {
+        "especes" => "Espèces", "cheque" => "Chèque", "virement" => "Virement", "reprise" => "Solde repris de la version légère", _ => "Autre"
+    };
 
-    private void FermerFenetre() => (fenetre, erreur) = (null, null);
+    private void FermerFenetre() => (fenetre, erreur, telephoneOfficine) = (null, null, false);
 
     // ---- Demandes à un confrère (script 223) ----
     private async Task ChargerDemandesAsync(int numero, int nouvelleTaille)
@@ -1429,6 +1700,7 @@
     private void OuvrirConfrere(ConfrereDto? c)
     {
         (fenetre, erreur, message, confrereEdite) = ("confrere", null, null, c);
+        (agrementLegere, confirmerRetraitRelation) = (null, false);
         fiche = c is null ? new FicheConfrere() : new FicheConfrere
         {
             Nom = c.Nom, Pharmacien = c.Pharmacien, Adresse = c.Adresse, WilayaCode = c.WilayaCode, Telephone = c.Telephone, Email = c.Email,
@@ -1447,6 +1719,51 @@
         if (e is not null) groupeErreur = "Groupe Tracodex indisponible : " + e;
         else groupe = g;
         StateHasChanged();
+    }
+
+    // H2-1 : mise en relation avec une officine légère (n° d'agrément) ; la saisie est gardée après un refus
+    private string? agrementLegere;
+    private bool confirmerRetraitRelation;
+    private static bool RelationLegereOuverte(ConfrereDto? c) => c is { RelationEtat: "demandee" or "acceptee" };
+
+    // ---- Lot 6 H2-7 : invitation d'une pharmacie hors Tracodex ----
+    private bool telephoneOfficine;
+
+    private async Task InviterConfrereAsync()
+    {
+        if (confrereEdite is not { } c) return;
+        if (!telephoneOfficine) { erreur = Api.SignalerChamp("telephone_officine", "Confirmez que c’est le téléphone de l’officine, pas un numéro personnel."); return; }
+        enCours = true;
+        var (r, e) = await Api.InviterConfrereAsync(c.Id, null, telephoneOfficine);
+        enCours = false;
+        if (e is not null || r is null) { erreur = e ?? "Invitation impossible."; return; }
+        (fenetre, erreur, message, telephoneOfficine) = (null, null, r.Message, false);
+    }
+
+    private async Task DemanderRelationLegereAsync()
+    {
+        if (confrereEdite is not { } c) return;
+        if (string.IsNullOrWhiteSpace(agrementLegere)) { erreur = Api.SignalerChamp("agrement", "Indiquez le n° d’agrément de l’officine légère."); return; }
+        enCours = true;
+        var e = await Api.DemanderRelationLegereAsync(c.Id, agrementLegere);
+        enCours = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, erreur, message) = (null, null, $"Mise en relation demandée pour {c.Nom} : l’officine légère doit l’accepter sur le portail.");
+        await ChargerListeConfreresAsync();
+        await ChargerConfreresAsync(page, taille);
+    }
+
+    private async Task RetirerRelationLegereAsync()
+    {
+        if (confrereEdite is not { } c) return;
+        enCours = true;
+        var e = await Api.RetirerRelationLegereAsync(c.Id);
+        enCours = false;
+        confirmerRetraitRelation = false;
+        if (e is not null) { erreur = e; return; }
+        (fenetre, erreur, message) = (null, null, $"Mise en relation de {c.Nom} avec l’officine légère retirée ; les demandes en cours sont annulées.");
+        await ChargerListeConfreresAsync();
+        await ChargerConfreresAsync(page, taille);
     }
 
     private async Task EnregistrerConfrereAsync()

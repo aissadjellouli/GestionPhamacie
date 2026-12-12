@@ -1,0 +1,158 @@
+@page "/legeres/invitations"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Lot 6 H2-7 (script central 128, Q9), ÉDITEUR seulement : pharmacies hors Tracodex invitées depuis le poste d'une officine équipée (nom,
+   wilaya, commune et téléphone de l'officine seulement). Liste filtrée par état côté base, paginée, nouvelles d'abord ; l'invitation s'ouvre
+   en fenêtre : prise en charge, ou écartée avec une raison (une seule fois, journal des accès). L'officine légère se crée ensuite par
+   l'écran existant, après les vérifications habituelles (n° d'agrément, rappel au numéro officiel). *@
+<PageTitle>Invitations des postes · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Invitations des postes</h1>
+            <p class="sous-titre">Pharmacies hors Tracodex que des officines équipées proposent d'inviter : contactez-les au numéro de l'officine, puis créez l'officine légère après vos vérifications.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="legeres/nouvelle">Créer une officine légère</a>
+            <a class="btn btn-contour" href="legeres">Officines légères</a>
+        </div>
+    </div>
+    <Message Erreur="@(Choisie is null ? Erreur : null)" Ok="@(Choisie is null ? Saisie.OkAffiche(Ok) : null)" />
+    <form method="get" action="legeres/invitations" class="filtres-liste" role="search">
+        <div class="champ">
+            <label for="filtre-etat">État</label>
+            <select id="filtre-etat" name="etat">
+                <option value="" selected="@(Etat is null)">Tous</option>
+                @foreach (var e in ActionsInvitationsLegere.Etats)
+                {
+                    <option value="@e" selected="@(Etat == e)">@ActionsInvitationsLegere.Etat(e)</option>
+                }
+            </select>
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn btn-contour">Filtrer</button>
+            @if (Etat is not null)
+            {
+                <a class="btn btn-contour" href="legeres/invitations">Effacer</a>
+            }
+        </div>
+    </form>
+    @if (Table.Lignes.Count == 0)
+    {
+        <EtatVide Contenu="@(new ContenuVide(Etat is null ? "Aucune invitation" : "Aucune invitation dans cet état", "Les invitations arrivent des postes des officines équipées (fiche d'un confrère hors Tracodex).", []))" />
+    }
+    else
+    {
+        <div class="tableau-cadre">
+            <table class="tableau tableau-serre tableau-central">
+                <thead>
+                    <tr>
+                        <th scope="col">Reçue le</th>
+                        <th scope="col">Pharmacie invitée</th>
+                        <th scope="col">Wilaya</th>
+                        <th scope="col">Commune</th>
+                        <th scope="col">Téléphone de l'officine</th>
+                        <th scope="col">Invitée par</th>
+                        <th scope="col">État</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in Table.Lignes)
+                    {
+                        var etat = Table.Valeur(l, "etat") as string;
+                        <tr>
+                            <td>@Rubriques.Afficher("le", Table.Valeur(l, "cree_le"))</td>
+                            <td><a class="lien" href="@($"legeres/invitations?invitation={Table.Valeur(l, "id")}{Suite}&page={PageCourante}")">@Table.Valeur(l, "nom")</a>
+                                @if (Table.Valeur(l, "invitations_meme_nom") is long n && n > 1)
+                                {
+                                    <span class="pastille info">@n invitations</span>
+                                }</td>
+                            <td>@Table.Valeur(l, "wilaya_code") · @Table.Valeur(l, "wilaya")</td>
+                            <td>@(Table.Valeur(l, "commune") ?? "—")</td>
+                            <td>@Table.Valeur(l, "telephone")</td>
+                            <td>@Table.Valeur(l, "invitee_par")</td>
+                            <td><span class="pastille @(etat switch { "nouvelle" => "attention", "traitee" => "ok", _ => "neutre" })">@ActionsInvitationsLegere.Etat(etat)</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@AdresseListe" />
+    }
+    @if (Choisie is { } c)
+    {
+        var etat = Table.Valeur(c, "etat") as string;
+        <FenetreFiche Titre="t-invitation" Fermer="@AdresseRetour" Erreur="@Erreur">
+            <h2 id="t-invitation">@Table.Valeur(c, "nom") · @ActionsInvitationsLegere.Etat(etat)</h2>
+            <dl class="fiche-infos">
+                <dt>Wilaya</dt><dd>@Table.Valeur(c, "wilaya_code") · @Table.Valeur(c, "wilaya")</dd>
+                <dt>Commune</dt><dd>@(Table.Valeur(c, "commune") ?? "—")</dd>
+                <dt>Téléphone de l'officine</dt><dd>@Table.Valeur(c, "telephone")</dd>
+                <dt>Invitée par</dt><dd>@Table.Valeur(c, "invitee_par")@(Table.Valeur(c, "invitee_par_wilaya") is string iw ? $" (wilaya {iw} · {Wilaya(iw)})" : "")</dd>
+                <dt>Reçue le</dt><dd>@Rubriques.Afficher("le", Table.Valeur(c, "cree_le"))</dd>
+                @if (etat != "nouvelle")
+                {
+                    <dt>Traitée le</dt><dd>@Rubriques.Afficher("le", Table.Valeur(c, "traitee_le"))</dd>
+                    @if (Table.Valeur(c, "raison") is string r)
+                    {
+                        <dt>Raison</dt><dd>@r</dd>
+                    }
+                }
+            </dl>
+            @if (etat == "nouvelle")
+            {
+                <form method="post" action="actions/legeres/invitations/traiter" class="formulaire-action">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="formulaire" value="@FT" />
+                    <input type="hidden" name="invitation" value="@Table.Valeur(c, "id")" />
+                    <input type="hidden" name="liste" value="@("/" + AdresseListe)" />
+                    <fieldset class="champ">
+                        <legend class="requis">Suite donnée</legend>
+                        <label class="case"><input type="radio" name="etat" value="traitee" checked="@(!Saisie.Choisi(FT, "etat", "ecartee"))" /> Prise en charge (je contacte la pharmacie)</label>
+                        <label class="case"><input type="radio" name="etat" value="ecartee" checked="@Saisie.Choisi(FT, "etat", "ecartee")" /> Écartée</label>
+                    </fieldset>
+                    <div class="champ">
+                        <label for="raison">Raison de la mise à l'écart (3 à 200 caractères)</label>
+                        <ZoneTexte Id="raison" Nom="raison" Max="200" Valeur="@Saisie.Texte(FT, "raison")" />
+                    </div>
+                    <div class="actions"><button type="submit" class="btn btn-principal">Enregistrer</button></div>
+                </form>
+            }
+        </FenetreFiche>
+    }
+</div>
+
+@code {
+    private const string FT = "invitation-traiter";
+    private const int Taille = 20;
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? EtatSaisi { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "invitation")] private Guid? InvitationId { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private IReadOnlyDictionary<string, string> Wilayas { get; set; } = new Dictionary<string, string>();
+
+    private string? Etat => ActionsInvitationsLegere.Etats.Contains(EtatSaisi) ? EtatSaisi : null;
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string Suite => Etat is null ? "" : "&etat=" + Etat;
+    private string AdresseListe => $"legeres/invitations?page={PageCourante}{Suite}";
+    private string AdresseRetour => AdresseListe;
+    private object?[]? Choisie => InvitationId is { } id ? Table.Lignes.FirstOrDefault(l => Table.Valeur(l, "id") is Guid g && g == id) : null;
+    private string Wilaya(string code) => Wilayas.TryGetValue(code, out var n) ? n : "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Table = await Depot.LegereInvitationsAsync(jeton, Etat, PageCourante, Taille, Contexte.RequestAborted);
+        Wilayas = await Depot.WilayasAsync(jeton, Contexte.RequestAborted);
+    }
+}

@@ -264,6 +264,9 @@ Décision du titulaire (2026-11-16, « ok proposition familles ») : `parametre_
 | `campagne_rayon_employe` | jamais | campagne_id, rayon, utilisateur_id | - | - | Script 230 : rayons d'un inventaire complet attribués ou aidés |
 | `demande_confrere_recue` | jamais | id | - | - | Script 225 : demandes reçues d'une officine du groupe par le serveur central (relève de l'officine, jamais renvoyées) |
 | `confrere_releve` | jamais | id | - | - | Script 225 : curseur de la relève des demandes entre officines |
+| `legere_historique` | jamais | id | - | - | Script 237 : historique de la version légère repris du serveur central par une officine passée au logiciel complet, en lecture (ajout seul) |
+| `legere_mouvement` | jamais | id | - | - | Script 236 : règlements et échanges avec les officines légères vus du serveur central (lien avec le règlement ou l'échange local, état relu à la relève) |
+| `legere_reprise` | jamais | id | - | - | Script 237 : état de la reprise des échanges de la version légère (une ligne : vu du central, faite, notée au central) |
 | `parametre_integrite` | jamais | id | - | - | Technique, local |
 | `patient_ordonnance_locale` | jamais | id | - | - | Script 212 : Tracodex Qarib, enveloppes chiffrées d'ordonnances reçues (la photo n'est jamais en clair), effacement 7 jours au plus ; jamais synchronisée et exclue des sauvegardes de l'application |
 | `patient_ordonnance_ouverture` | jamais | id | - | - | Script 212 : Tracodex Qarib, journal local en ajout seul des ouvertures de photo, jugements et effacements |

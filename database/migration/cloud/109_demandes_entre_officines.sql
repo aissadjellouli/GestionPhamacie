@@ -151,6 +151,13 @@ BEGIN
 END $$;
 
 -- ---- 3. Poste : officines à qui demander (groupe du titulaire, groupe confirmé par les deux officines) ----
+-- Garde de rejeu (2026-12-11) : définition remplacée par le script 121 (relations avec une officine légère) ; rejouer ce script
+-- après 121 ne la ramène pas en arrière.
+DO $rejeu$ BEGIN
+    IF (SELECT p.prosrc FROM pg_proc p WHERE p.oid = to_regprocedure('public.cloud_poste_confrere_officines(text)')) LIKE '%relation_legere%' THEN
+        RAISE NOTICE 'cloud_poste_confrere_officines : définition plus récente (script 121) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_confrere_officines(p_certificat text)
 RETURNS TABLE (officine_id uuid, nom text, telephone text, wilaya_code text, commune text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -163,11 +170,21 @@ BEGIN
     JOIN officine f ON f.id = g.g
     LEFT JOIN reseau_officine o ON o.officine_id = g.g
     ORDER BY lower(coalesce(o.nom, f.libelle)), g.g;
-END $$;
+END $$
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 4. Poste : envoyer une demande ----
 -- Statuts : ok (demande déposée, ou déjà déposée sous ce n° : même demande rendue), destinataire (officine inconnue ou la sienne),
 -- indisponible_rs4, hors_groupe, numero, employe, lignes, limite (30 par jour), ouvertes (20 ouvertes vers cette officine).
+-- Garde de rejeu (2026-12-11) : définition remplacée par le script 121 (relations avec une officine légère) ; rejouer ce script
+-- après 121 ne la ramène pas en arrière.
+DO $rejeu$ BEGIN
+    IF (SELECT p.prosrc FROM pg_proc p WHERE p.oid = to_regprocedure('public.cloud_poste_confrere_demander(text,uuid,text,text,boolean,jsonb)')) LIKE '%cloud_relation_legere_acceptee%' THEN
+        RAISE NOTICE 'cloud_poste_confrere_demander : définition plus récente (script 121) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_confrere_demander(p_certificat text, p_destinataire uuid, p_numero text, p_employe text,
                                                          p_patient_attend boolean, p_lignes jsonb)
 RETURNS TABLE (statut text, demande_id uuid)
@@ -200,10 +217,20 @@ BEGIN
     PERFORM cloud_journaliser(v_off, p_certificat, 'confrere_demande_envoyee', format('demande %s envoyée à l''officine %s (%s ligne(s))', p_numero, p_destinataire, jsonb_array_length(v_lignes)));
     PERFORM cloud_journaliser(p_destinataire, NULL, 'confrere_demande_recue', format('demande %s reçue de l''officine %s', p_numero, v_off));
     RETURN QUERY SELECT 'ok'::text, v_id;
-END $$;
+END $$
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 5. Poste : file des demandes (reçues et envoyées) modifiées depuis p_depuis ----
 -- sens : « recue » (l'officine du certificat est la destinataire) ou « envoyee ». L'autre officine : nom et téléphone (groupe).
+-- Garde de rejeu (2026-12-11) : définition remplacée par le script 121 (relations avec une officine légère) ; rejouer ce script
+-- après 121 ne la ramène pas en arrière.
+DO $rejeu$ BEGIN
+    IF (SELECT p.prosrc FROM pg_proc p WHERE p.oid = to_regprocedure('public.cloud_poste_confrere_file(text,timestamptz)')) LIKE '%officine_legere%' THEN
+        RAISE NOTICE 'cloud_poste_confrere_file : définition plus récente (script 121) gardée';
+    ELSE
+        EXECUTE $def$
 CREATE OR REPLACE FUNCTION cloud_poste_confrere_file(p_certificat text, p_depuis timestamptz DEFAULT NULL)
 RETURNS TABLE (sens text, demande_id uuid, numero text, officine_id uuid, officine_nom text, officine_telephone text, officine_wilaya text,
                employe text, patient_attend boolean, lignes jsonb, etat text, raison text, reponse jsonb, remise jsonb,
@@ -226,7 +253,10 @@ BEGIN
     WHERE (d.emettrice = v_off OR d.destinataire = v_off) AND (p_depuis IS NULL OR d.modifie_le > p_depuis)
     ORDER BY d.modifie_le, d.id
     LIMIT 500;
-END $$;
+END $$
+$def$;
+    END IF;
+END $rejeu$;
 
 -- ---- 6. Poste de l'officine destinataire : répondre ----
 -- Statuts : ok, inconnu (pas une demande reçue par cette officine), fige (déjà répondue, close), expiree, raison (refus sans raison
@@ -328,9 +358,21 @@ BEGIN
     END LOOP;
 END $droits_fonctions$;
 
-COMMENT ON FUNCTION cloud_poste_confrere_officines(text) IS 'Lot 2c (script 109) : officines du groupe du titulaire à qui demander un produit (nom, téléphone, wilaya, commune).';
-COMMENT ON FUNCTION cloud_poste_confrere_demander(text, uuid, text, text, boolean, jsonb) IS 'Lot 2c (script 109) : demande d''un produit à une officine du groupe (24 heures), idempotente par n° DEM.';
-COMMENT ON FUNCTION cloud_poste_confrere_file(text, timestamptz) IS 'Lot 2c (script 109) : demandes reçues et envoyées de l''officine du certificat, modifiées depuis une date ; demandes échues expirées, closes depuis 90 jours effacées.';
+DO $rejeu$ BEGIN
+    IF NOT coalesce((SELECT p.prosrc FROM pg_proc p WHERE p.oid = to_regprocedure('public.cloud_poste_confrere_officines(text)')) LIKE '%relation_legere%', false) THEN
+        EXECUTE $com$COMMENT ON FUNCTION cloud_poste_confrere_officines(text) IS 'Lot 2c (script 109) : officines du groupe du titulaire à qui demander un produit (nom, téléphone, wilaya, commune).'$com$;
+    END IF;
+END $rejeu$;
+DO $rejeu$ BEGIN
+    IF NOT coalesce((SELECT p.prosrc FROM pg_proc p WHERE p.oid = to_regprocedure('public.cloud_poste_confrere_demander(text,uuid,text,text,boolean,jsonb)')) LIKE '%cloud_relation_legere_acceptee%', false) THEN
+        EXECUTE $com$COMMENT ON FUNCTION cloud_poste_confrere_demander(text, uuid, text, text, boolean, jsonb) IS 'Lot 2c (script 109) : demande d''un produit à une officine du groupe (24 heures), idempotente par n° DEM.'$com$;
+    END IF;
+END $rejeu$;
+DO $rejeu$ BEGIN
+    IF NOT coalesce((SELECT p.prosrc FROM pg_proc p WHERE p.oid = to_regprocedure('public.cloud_poste_confrere_file(text,timestamptz)')) LIKE '%officine_legere%', false) THEN
+        EXECUTE $com$COMMENT ON FUNCTION cloud_poste_confrere_file(text, timestamptz) IS 'Lot 2c (script 109) : demandes reçues et envoyées de l''officine du certificat, modifiées depuis une date ; demandes échues expirées, closes depuis 90 jours effacées.'$com$;
+    END IF;
+END $rejeu$;
 COMMENT ON FUNCTION cloud_poste_confrere_repondre(text, uuid, boolean, text, jsonb) IS 'Lot 2c (script 109) : réponse de l''officine destinataire (quantités accordées, ou refus avec raison).';
 COMMENT ON FUNCTION cloud_poste_confrere_remettre(text, uuid, jsonb) IS 'Lot 2c (script 109) : remise annoncée par l''officine destinataire (lots et péremptions de l''échange donné).';
 COMMENT ON FUNCTION cloud_poste_confrere_annuler(text, uuid, text) IS 'Lot 2c (script 109) : annulation par l''officine qui demande (envoyée ou acceptée), raison obligatoire.';

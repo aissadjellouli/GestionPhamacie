@@ -1,0 +1,247 @@
+@page "/legeres/produits"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+@* Lot 6 H2-0 (script central 125, Q15), ÉDITEUR seulement : référentiel des produits au central, construit à partir d'un fichier de
+   nomenclature déjà gardé (script 015) et classé avec la règle du poste (substance surveillée dans la DCI, sinon liste I / II, sinon libre).
+   État du référentiel chargé, recherche paginée filtrée côté serveur ; « Charger un fichier » ouvre la liste des fichiers gardés (paginée),
+   puis la confirmation (code « legere », journal de sécurité). Le référentiel sert à l'envoi de demandes par une officine légère (H2-5). *@
+<PageTitle>Référentiel des produits · écrans du central</PageTitle>
+
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Référentiel des produits</h1>
+            <p class="sous-titre">Nomenclature chargée au central, classée comme au poste : les officines légères y choisissent les produits demandés ; les psychotropes y sont refusés.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="legeres">Officines légères</a>
+            <a class="btn btn-principal" href="@($"legeres/produits?fichiers=1{Suite}")">Charger un fichier</a>
+        </div>
+    </div>
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Saisie.OkAffiche(Ok))" />
+    @if (Etat.Lignes.Count == 0)
+    {
+        <EtatVide Contenu="@(new ContenuVide("Aucun référentiel chargé", "Chargez un fichier de nomenclature déjà gardé au central (« Charger un fichier »). Tant qu'il manque, les officines légères reçoivent et répondent seulement.", []))" />
+    }
+    else
+    {
+        <section class="panneau referentiel-etat" aria-labelledby="t-etat">
+            <h2 id="t-etat" class="visuellement-cache">Référentiel chargé</h2>
+            <dl class="referentiel-chiffres">
+                <div><dt>Fichier</dt><dd title="@Valeur("fichier")">@Valeur("libelle")</dd></div>
+                <div><dt>Chargé le</dt><dd>@Rubriques.Afficher("le", Valeur("charge_le")) par @Valeur("auteur")</dd></div>
+                <div><dt>En vigueur</dt><dd>@Valeur("en_vigueur")</dd></div>
+                <div><dt>Non renouvelés</dt><dd>@Valeur("non_renouveles")</dd></div>
+                <div><dt>Retirés</dt><dd>@Valeur("retraits")</dd></div>
+                <div><dt>Psychotropes</dt><dd>@(Convert.ToInt64(Valeur("psychotropes") ?? 0L) + Convert.ToInt64(Valeur("stupefiants") ?? 0L))</dd></div>
+                <div><dt>Liste I</dt><dd>@Valeur("liste_i")</dd></div>
+                <div><dt>Liste II</dt><dd>@Valeur("liste_ii")</dd></div>
+                <div><dt>Libres</dt><dd>@Valeur("libres")</dd></div>
+            </dl>
+        </section>
+        <form method="get" action="legeres/produits" class="filtres-liste" role="search">
+            <div class="champ">
+                <label for="filtre-texte">Marque, DCI ou n° d'enregistrement</label>
+                <input id="filtre-texte" name="texte" maxlength="60" value="@Texte" />
+            </div>
+            <div class="champ">
+                <label for="filtre-classe">Classe</label>
+                <select id="filtre-classe" name="classe">
+                    <option value="" selected="@(Classe is null)">Toutes</option>
+                    @foreach (var c in Classes)
+                    {
+                        <option value="@c" selected="@(Classe == c)">@ActionsReferentielProduits.Classe(c)</option>
+                    }
+                </select>
+            </div>
+            <div class="champ">
+                <label for="filtre-situation">Situation</label>
+                <select id="filtre-situation" name="situation">
+                    <option value="" selected="@(Situation is null)">Toutes</option>
+                    @foreach (var s in Situations)
+                    {
+                        <option value="@s" selected="@(Situation == s)">@ActionsReferentielProduits.Situation(s)</option>
+                    }
+                </select>
+            </div>
+            <div class="actions">
+                <button type="submit" class="btn btn-contour">Filtrer</button>
+                <a class="btn btn-contour" href="legeres/produits">Effacer</a>
+            </div>
+        </form>
+        @if (Table.Lignes.Count == 0)
+        {
+            <EtatVide Contenu="@(new ContenuVide("Aucun produit trouvé", "Changez le texte ou les filtres.", []))" />
+        }
+        else
+        {
+            <div class="tableau-cadre">
+                <table class="tableau tableau-serre tableau-central">
+                    <thead>
+                        <tr>
+                            <th scope="col">Marque</th>
+                            <th scope="col">DCI</th>
+                            <th scope="col">Dosage</th>
+                            <th scope="col">Forme</th>
+                            <th scope="col">N° d'enregistrement</th>
+                            <th scope="col">Classe</th>
+                            <th scope="col">Situation</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Table.Lignes)
+                        {
+                            var classe = Table.Valeur(l, "classe") as string;
+                            <tr>
+                                <td>@(Table.Valeur(l, "marque") ?? "—")</td>
+                                <td>@(Table.Valeur(l, "dci") ?? "—")</td>
+                                <td>@(Table.Valeur(l, "dosage") ?? "—")</td>
+                                <td>@(Table.Valeur(l, "forme") ?? "—")</td>
+                                <td>@(Table.Valeur(l, "num_enregistrement") ?? "—")</td>
+                                <td>
+                                    @if (classe is "psychotrope" or "stupefiant")
+                                    {
+                                        <span class="pastille urgent">@ActionsReferentielProduits.Classe(classe)</span>
+                                    }
+                                    else
+                                    {
+                                        <span>@ActionsReferentielProduits.Classe(classe)</span>
+                                    }
+                                </td>
+                                <td>@ActionsReferentielProduits.Situation(Table.Valeur(l, "situation") as string)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@("legeres/produits" + (Suite.Length > 0 ? "?" + Suite.TrimStart('&') : ""))" />
+        }
+    }
+    @if (Choisi is { } f)
+    {
+        <FenetreFiche Titre="t-charger" Fermer="@AdresseListe" Erreur="@Erreur">
+            <h2 id="t-charger">Charger « @Fichiers.Valeur(f, "libelle") »</h2>
+            <dl class="fiche-infos">
+                <dt>Fichier</dt><dd>@Fichiers.Valeur(f, "fichier") (@Poids(Fichiers.Valeur(f, "octets")))</dd>
+                <dt>Gardé le</dt><dd>@Rubriques.Afficher("le", Fichiers.Valeur(f, "importe_le")) par @Fichiers.Valeur(f, "auteur")</dd>
+                <dt>Référentiel</dt><dd>@(Fichiers.Valeur(f, "charge") is true ? "c'est le fichier déjà chargé : il sera relu" : "remplace le référentiel actuel")</dd>
+            </dl>
+            <p class="detail">Le classeur est lu comme au poste (feuilles en vigueur, non renouvelés, retraits) ; chaque produit reçoit la classe du poste. Le chargement est noté au journal de sécurité.</p>
+            <form method="post" action="actions/legeres/produits/charger" class="formulaire-action">
+                <AntiforgeryToken />
+                <SoumissionParDefaut />
+                <input type="hidden" name="fichier" value="@Fichiers.Valeur(f, "id")" />
+                <ChampCode Action="legere" Id="code" Formulaire="@FC" Retour="@($"/legeres/produits?fichier={FichierId}")" Saisie="@Saisie" />
+                <div class="actions">
+                    <a class="btn btn-contour" href="@($"legeres/produits?fichiers=1&fpage={PageFichiers}")">Autre fichier</a>
+                    <button type="submit" class="btn btn-principal">Charger le référentiel</button>
+                </div>
+            </form>
+        </FenetreFiche>
+    }
+    else if (FenetreOuverte)
+    {
+        <FenetreFiche Titre="t-fichiers" Fermer="@AdresseListe" Erreur="@Erreur">
+            <h2 id="t-fichiers">Fichiers de nomenclature gardés</h2>
+            @if (Fichiers.Lignes.Count == 0)
+            {
+                <EtatVide Contenu="@(new ContenuVide("Aucun fichier gardé", "Le fichier officiel est d'abord gardé au central par la console de l'API du central (--importer-nomenclature).", []))" />
+            }
+            else
+            {
+                <div class="tableau-cadre">
+                    <table class="tableau tableau-serre tableau-central">
+                        <thead>
+                            <tr>
+                                <th scope="col">Libellé</th>
+                                <th scope="col">Fichier</th>
+                                <th scope="col">Gardé le</th>
+                                <th scope="col">Référentiel</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Fichiers.Lignes)
+                            {
+                                <tr>
+                                    <td><a class="lien" href="@($"legeres/produits?fichier={Fichiers.Valeur(l, "id")}&fpage={PageFichiers}")">@Fichiers.Valeur(l, "libelle")</a></td>
+                                    <td>@Fichiers.Valeur(l, "fichier")</td>
+                                    <td>@Rubriques.Afficher("le", Fichiers.Valeur(l, "importe_le"))</td>
+                                    <td>
+                                        @if (Fichiers.Valeur(l, "charge") is true)
+                                        {
+                                            <span class="pastille ok">Chargé</span>
+                                        }
+                                        else
+                                        {
+                                            <span>—</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <PaginationEcran Page="@PageFichiers" Taille="@TailleFichiers" Total="@Fichiers.Total" Base="legeres/produits?fichiers=1" Nom="fpage" />
+            }
+        </FenetreFiche>
+    }
+</div>
+
+@code {
+    private const string FC = "produits-charger";
+    private const int Taille = 20;
+    private const int TailleFichiers = 5;
+    private static readonly string[] Classes = ["psychotrope", "stupefiant", "liste_i", "liste_ii", "libre"];
+    private static readonly string[] Situations = ["en_vigueur", "non_renouvele", "retire"];
+
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "texte")] private string? TexteFiltre { get; set; }
+    [SupplyParameterFromQuery(Name = "classe")] private string? ClasseSaisie { get; set; }
+    [SupplyParameterFromQuery(Name = "situation")] private string? SituationSaisie { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "fichiers")] private int? ListeFichiers { get; set; }
+    [SupplyParameterFromQuery(Name = "fpage")] private int? NumeroFichiers { get; set; }
+    [SupplyParameterFromQuery(Name = "fichier")] private long? FichierId { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Etat { get; set; } = TableEcran.Vide;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Fichiers { get; set; } = TableEcran.Vide;
+
+    private string? Texte => string.IsNullOrWhiteSpace(TexteFiltre) ? null : TexteFiltre.Trim();
+    private string? Classe => Classes.Contains(ClasseSaisie) ? ClasseSaisie : null;
+    private string? Situation => Situations.Contains(SituationSaisie) ? SituationSaisie : null;
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private int PageFichiers => Math.Clamp(NumeroFichiers ?? 1, 1, 10_000);
+    private bool FenetreOuverte => ListeFichiers == 1 || FichierId is not null;
+    private string Suite => (Texte is null ? "" : "&texte=" + Uri.EscapeDataString(Texte)) + (Classe is null ? "" : "&classe=" + Classe)
+                            + (Situation is null ? "" : "&situation=" + Situation);
+    private string AdresseListe => "legeres/produits" + (Suite.Length > 0 ? "?" + Suite.TrimStart('&') : "");
+    private object?[]? Choisi => FichierId is { } id ? Fichiers.Lignes.FirstOrDefault(l => Fichiers.Valeur(l, "id") is long g && g == id) : null;
+    private object? Valeur(string colonne) => Etat.Lignes.Count == 1 ? Etat.Valeur(Etat.Lignes[0], colonne) : null;
+
+    private static string Poids(object? octets) => octets is int o ? (o >= 1_048_576 ? $"{o / 1_048_576.0:0.0} Mo" : $"{Math.Max(1, o / 1024)} Ko") : "—";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Etat = await Depot.ReferentielProduitsEtatAsync(jeton, Contexte.RequestAborted);
+        if (Etat.Lignes.Count == 1)
+            Table = await Depot.ReferentielProduitsAsync(jeton, Texte, Classe, Situation, PageCourante, Taille, Contexte.RequestAborted);
+        if (FenetreOuverte)
+        {
+            Fichiers = await Depot.ReferentielFichiersAsync(jeton, PageFichiers, TailleFichiers, Contexte.RequestAborted);
+            // Fichier choisi hors de la page affichée : on cherche sur les pages suivantes (liste courte, 5 par page)
+            for (var p = 1; FichierId is { } id && Choisi is null && p <= 20 && (p - 1) * TailleFichiers < Math.Max(Fichiers.Total, 0); p++)
+            {
+                var autre = await Depot.ReferentielFichiersAsync(jeton, p, TailleFichiers, Contexte.RequestAborted);
+                if (autre.Lignes.Any(l => autre.Valeur(l, "id") is long g && g == id)) { Fichiers = autre; break; }
+            }
+        }
+    }
+}

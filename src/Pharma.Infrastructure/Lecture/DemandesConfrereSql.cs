@@ -33,7 +33,7 @@ public sealed class DemandesConfrereSql(NpgsqlDataSource db, Pharma.Application.
     public async Task<IReadOnlyList<ConfrereProposable>> ConfreresAsync(CancellationToken ct = default)
     {
         await using var cmd = db.CreateCommand("""
-            SELECT c.id, c.nom, c.wilaya_code, w.nom, c.telephone, c.officine_reseau IS NOT NULL FROM confrere c LEFT JOIN wilaya w ON w.code = c.wilaya_code
+            SELECT c.id, c.nom, c.wilaya_code, w.nom, c.telephone, c.officine_reseau IS NOT NULL, c.officine_legere FROM confrere c LEFT JOIN wilaya w ON w.code = c.wilaya_code
             WHERE c.actif ORDER BY lower(c.nom), c.id LIMIT $1
             """);
         cmd.Parameters.AddWithValue(RegleDemandesConfrere.ConfreresMax);
@@ -41,7 +41,7 @@ public sealed class DemandesConfrereSql(NpgsqlDataSource db, Pharma.Application.
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
             liste.Add(new(r.GetInt64(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3),
-                r.IsDBNull(4) ? null : r.GetString(4), r.GetBoolean(5)));
+                r.IsDBNull(4) ? null : r.GetString(4), r.GetBoolean(5), r.GetBoolean(6)));
         return liste;
     }
 

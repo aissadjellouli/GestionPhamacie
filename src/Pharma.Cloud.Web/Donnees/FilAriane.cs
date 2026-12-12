@@ -18,7 +18,7 @@ public static class FilAriane
     private static readonly string[] PagesReseaux = ["reseaux", "charte", "entraide", "entraide-liste", "entraide-votes"];
 
     /// <summary>Pages d'une officine qui portent un fil d'Ariane (liste fermée) ; « retirer » garde son propre bouton « Annuler ».</summary>
-    private static readonly string[] PagesAvecFil = [.. PagesReseaux, "referentiels", "journal", "ordres", "gardes"];
+    private static readonly string[] PagesAvecFil = [.. PagesReseaux, "referentiels", "journal", "ordres", "gardes", "relations", "demandes-recues", "echanges", "echange-imprimable", "reglements", "demander", "demandes-envoyees"];
 
     /// <summary>Onglet du menu du titulaire à marquer actif : « reseaux », « mes-officines », ou null (autre onglet ou autre page).</summary>
     public static string? Onglet(string? chemin)
@@ -64,6 +64,13 @@ public static class FilAriane
             "referentiels" => [mes, officine, new("Référentiels", null)],
             "journal" => [mes, officine, new("Journal des accès", null)],
             "gardes" => [mes, officine, new("Pharmacies de garde", null)],
+            "relations" => [mes, officine, new("Mises en relation", null)],
+            "demandes-recues" => [mes, officine, new("Demandes reçues de confrères", null)],
+            "echanges" => [mes, officine, new("Échanges avec les confrères", null)],
+            "reglements" => [mes, officine, new("Règlements avec les confrères", null)],
+            "demander" => [mes, officine, new("Demander à un confrère", null)],
+            "demandes-envoyees" => [mes, officine, new("Demandes envoyées", null)],
+            "echange-imprimable" => [mes, officine, new("Échanges avec les confrères", $"mes-officines/{id:D}/echanges"), new("Échange à imprimer", null)],
             _ => [mes, officine, new("Ordres", null)],
         };
     }

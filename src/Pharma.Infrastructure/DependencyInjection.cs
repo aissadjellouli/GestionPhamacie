@@ -105,6 +105,8 @@ public static class DependencyInjection
         services.AddScoped<Pharma.Application.Caisse.IAnciennesOrdonnances, Pharma.Infrastructure.Caisse.AnciennesOrdonnancesSql>();   // script 233
         services.AddScoped<Pharma.Application.Stock.IDemandesConfrere, DemandesConfrereSql>();
         services.AddScoped<Pharma.Application.Stock.IDemandesConfrereReseau, DemandesConfrereReseauSql>();
+        services.AddScoped<Pharma.Application.Stock.IMouvementsLegeres, MouvementsLegeresSql>();
+        services.AddScoped<Pharma.Application.Stock.IRepriseLegere, RepriseLegereSql>();
         services.AddScoped<Pharma.Application.Stock.IEntreesStock, EntreesStockSql>();
         services.AddScoped<Pharma.Application.Achats.IGrossistes, Achats.GrossistesSql>();
         services.AddScoped<Pharma.Application.Achats.ISaisons, Achats.SaisonsSql>();

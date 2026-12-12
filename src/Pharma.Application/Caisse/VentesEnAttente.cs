@@ -172,6 +172,7 @@ public sealed class GererVentesEnAttente(IVentesEnAttente attente, Surveillance.
         foreach (var d in dus)
         {
             var produit = await echanges.ProduitAsync(d.ProduitId, ct) ?? throw new RegleMetierException($"{d.Nom} : produit introuvable.", "produits_dus");
+            Stock.RegleEchanges.ExigerHorsLegere(produit.SousRegistre, c, d.Nom, "produits_dus");
             if (produit.SousRegistre && !parametres.PsychotropesAutorises)
                 throw new RegleMetierException($"{d.Nom} : psychotrope ou stupéfiant, il ne se demande pas à un confrère (réglage du titulaire).", "produits_dus");
             if (produit.StockVendable > 0) enStock.Add($"{produit.Produit} : {produit.StockVendable} boîte(s)");

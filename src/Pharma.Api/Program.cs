@@ -209,6 +209,10 @@ builder.Services.AddSingleton<Pharma.Application.Patients.Qarib.IClientQaribRese
 builder.Services.AddSingleton<Pharma.Application.Patients.Qarib.IClientQaribRefus>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 // Lot 2c (script central 109) : demandes entre officines du groupe par le central, même client, même certificat
 builder.Services.AddSingleton<Pharma.Application.Stock.IClientConfreresCentral>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+// Lot 6 H2-4 (script central 124) : règlements et échanges hors demande avec les officines légères reliées, même client, même certificat
+builder.Services.AddSingleton<Pharma.Application.Stock.IClientLegeresCentral>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+builder.Services.AddSingleton<Pharma.Application.Stock.IClientRepriseLegere>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
+builder.Services.AddSingleton<Pharma.Application.Stock.IClientInvitationLegere>(sp => sp.GetRequiredService<Pharma.Api.Synchronisation.ClientServeurCentralHttp>());
 builder.Services.AddScoped<Pharma.Application.Synchronisation.ITelechargementReferentiel, Pharma.Api.Synchronisation.TelechargementReferentielHttp>();
 if (veille)
 {

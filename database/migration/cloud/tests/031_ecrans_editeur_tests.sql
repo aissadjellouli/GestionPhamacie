@@ -52,7 +52,23 @@ DO $$ BEGIN
                                 'cloud_ecran_titulaire_legere',
                                 -- Script 115 : demandes de démonstration, ÉDITEUR seulement : téléphone professionnel de l'officine (rappel) et motif de
                                 -- traitement saisi par l'éditeur ; jamais le message du titulaire dans le journal
-                                'cloud_ecran_legere_passage_liste')
+                                'cloud_ecran_legere_passage_liste',
+                                -- Script 121 (H2-1) : le titulaire d'une officine légère voit le nom et le téléphone PROFESSIONNELS de l'officine équipée
+                                -- qui lui demande une mise en relation (pour décider) ; aucun patient, employé ni compte
+                                'cloud_ecran_titulaire_legere_relations',
+                                -- Script 122 (H2-2) : demandes reçues par SA légère : nom et téléphone professionnels de l'officine qui demande, n° DEM et nom
+                                -- de l'employé qui demande (Q5, comme pour un confrère du groupe) ; aucune donnée du patient
+                                'cloud_ecran_titulaire_legere_demandes',
+                                -- Script 125 (H2-0) : référentiel des produits, ÉDITEUR seulement : identifiant de l'auteur d'un fichier gardé ou d'un
+                                -- chargement, et contenu d'un fichier de la nomenclature (lu par le serveur des écrans, jamais affiché)
+                                'cloud_ecran_editeur_referentiel_fichiers', 'cloud_ecran_editeur_referentiel_fichier_contenu',
+                                'cloud_ecran_editeur_referentiel_produits_etat',
+                                -- Script 126 (H2-5) : demandes envoyées par SA légère : nom et téléphone professionnels du confrère destinataire ;
+                                -- aucune donnée du patient
+                                'cloud_ecran_titulaire_legere_demandes_envoyees',
+                                -- Script 128 (H2-7) : invitations des postes, ÉDITEUR seulement : nom et téléphone de l'OFFICINE invitée (confirmé
+                                -- « de l'officine » au poste) pour la rappeler ; aucun patient, employé ni compte
+                                'cloud_ecran_editeur_legere_invitations')
           AND p.proargmodes IS NOT NULL AND p.proargmodes[a.n] IN ('o', 't')
           AND a.nom IN ('donnees', 'contenu', 'attendu', 'trouve', 'cle_ligne', 'empreinte_code', 'code', 'empreinte', 'motif_revocation',
                         'motif', 'cible', 'auteur', 'fins_chaine', 'titulaire_id', 'montant_ttc', 'telephone', 'email', 'nom',
@@ -103,6 +119,10 @@ DO $$ BEGIN
             AND p.proname NOT LIKE 'cloud\_ecran\_%\_filtre'
             -- Référentiel des wilayas (script 090) : compté par son propre test
             AND p.proname <> 'cloud_ecran_wilayas'
+            -- Référentiel des produits au central (script 125, H2-0) : compté par son propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_editeur\_referentiel\_%'
+            -- Invitations des postes (script 128, H2-7) : comptées par leur propre test
+            AND p.proname NOT LIKE 'cloud\_ecran\_editeur\_legere\_invitation%'
             -- Version légère (scripts 110 et 111) : comptées par leur propre test
             AND p.proname NOT LIKE 'cloud\_ecran\_legere\_%'
             AND p.proname NOT IN ('cloud_ecran_officine_agrement', 'cloud_ecran_officines_types', 'cloud_ecran_officine_identite', 'cloud_ecran_communes')

@@ -745,7 +745,7 @@ Les publications étant autonomes (.NET inclus), Windows Update ne corrige **pas
     ```
     - Publication de l'API et du poste, et nettoyage de la copie livrée (voir 4.1).
   - Copier `<dossier de livraison>` (les scripts numérotés y sont **à plat** dans `Api\database\`, l'init dans `Api\database\init\officine\` : `Pharma.Api.csproj`), dossier `scripts` de la livraison compris, sur la clé USB (plus le dossier `scripts` du dépôt). Les scripts d'administrateur (`111b`, `163b`, `166b`) sont dans `Api\database\init\officine\` du dossier publié : rien à copier à part.
-  - **Attendu** : `Api\Tracodex.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`234_boites_instance_mouvements_inventaire.sql` à ce jour : le numéro le plus haut de `database\migration\officine` du dépôt), `Api\database\init\officine\04_111b_roles_integrite.sql` et `Poste\Tracodex.exe` sont présents sur la clé.
+  - **Attendu** : `Api\Tracodex.Api.exe`, le **dernier script numéroté** dans `Api\database\` (`237_reprise_officine_legere.sql` à ce jour : le numéro le plus haut de `database\migration\officine` du dépôt), `Api\database\init\officine\04_111b_roles_integrite.sql` et `Poste\Tracodex.exe` sont présents sur la clé.
 - [ ] **2.** Si l'officine est synchronisée avec le serveur central : **mettre le serveur central à jour d'abord** (parcours E, étape 10), puis l'officine.
 - [ ] **3.** Arrêter le service. **Où** : PC serveur. **Compte** : administrateur Windows. Le script de l'étape 4 refuse de travailler si le service tourne.
   ```powershell
@@ -1231,6 +1231,7 @@ Les scripts de la base centrale sont dans `database\migration\cloud\` (001 au de
     $env:TRACODEX_CENTRAL_SMTP_EXPEDITEUR = "<adresse d'expédition>"
     ```
     Les cinq variables sont obligatoires pour envoyer ; s'il en manque une, la commande le dit et n'envoie rien (le mot de passe reste affiché). **[À CONFIRMER : compte SMTP de l'éditeur à créer (fournisseur, adresse d'expédition) ; aucun envoi réel essayé le 2026-11-20.]**
+  - **Courriels aux officines légères** (lot 6 H2-2, script central 122) : le **service** de l'API centrale lit les mêmes cinq variables `TRACODEX_CENTRAL_SMTP_*` pour prévenir le titulaire d'une officine légère d'une demande de confrère (arrivée, rappel 2 heures avant l'échéance). Sans elles, aucun courriel : le journal du service l'avertit une fois et le portail seul signale les demandes. Le lien du portail dans ces courriels vient du réglage `Confreres:AdressePortail` (adresse publique des écrans du central, sans secret ; absent : le courriel donne seulement le chemin « Mes officines, fiche de votre officine, lien « Demandes reçues » »). **[À CONFIRMER : adresse publique du portail, liée à l'hébergement du central (R4).]**
   - Pour le **service** qui tourne en continu, ces variables doivent être réglées au niveau de la machine ou du compte de service. **[À CONFIRMER : le code ne fournit pas de service Windows pour le serveur central ; mode de lancement et compte du service à définir.]**
 - [ ] **3.3** Publier le serveur central. **Où** : PC des sources. **Compte** : administrateur Windows. **[À CONFIRMER : même forme que l'API, `dotnet publish src\Pharma.Cloud.Api -c Release -r win-x64 --self-contained true -o "<dossier>\Cloud"`, à valider.]**
 

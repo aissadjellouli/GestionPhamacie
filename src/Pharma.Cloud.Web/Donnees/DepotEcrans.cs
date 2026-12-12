@@ -1761,6 +1761,101 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     public Task<TableEcran> TitulaireLegereServicesAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_services($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
 
+    // ---- H2-1 (script central 121) : mises en relation d'une officine légère avec des officines équipées ----
+
+    /// <summary>Mises en relation de son officine légère (demandes à accepter d'abord), filtre d'état côté base ; vide si le service « echanges » est fermé.</summary>
+    public Task<TableEcran> TitulaireLegereRelationsAsync(string empreinteJeton, Guid officine, string? etat, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_relations($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Uuid(officine), Texte(etat), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Accepter (code « relation ») ou refuser (sans code) une demande de mise en relation.</summary>
+    public Task<string> TitulaireLegereRelationRepondreAsync(string empreinteJeton, string? empreinteCode, Guid officine, Guid relation, bool? accepte,
+        CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_titulaire_legere_relation_repondre($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Uuid(officine), Uuid(relation),
+             new NpgsqlParameter { Value = (object?)accepte ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Boolean }], ct);
+
+    /// <summary>Retirer une mise en relation acceptée (code « relation ») ; les demandes ouvertes entre les deux officines sont annulées.</summary>
+    public Task<string> TitulaireLegereRelationRetirerAsync(string empreinteJeton, string? empreinteCode, Guid officine, Guid relation, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_titulaire_legere_relation_retirer($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Uuid(officine), Uuid(relation)], ct);
+
+    /// <summary>Script 122 (H2-2) : demandes reçues par SON officine légère (filtre d'état, paginées ; vide si le service « echanges » est fermé).</summary>
+    public Task<TableEcran> TitulaireLegereDemandesAsync(string empreinteJeton, Guid officine, string? etat, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_demandes($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Uuid(officine), Texte(etat), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Script 122 (H2-2) : accepter (boîtes accordées par rang) ou refuser (raison de la liste fixe, texte pour « autre ») ; sans code (Q2).</summary>
+    public Task<string> TitulaireLegereDemandeRepondreAsync(string empreinteJeton, Guid officine, Guid demande, bool? accepte, string? raison, string? autre,
+        string? quantitesJson, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_titulaire_legere_demande_repondre($1, $2, $3, $4, $5, $6, $7)",
+            [Texte(empreinteJeton), Uuid(officine), Uuid(demande),
+             new NpgsqlParameter { Value = (object?)accepte ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Boolean },
+             Texte(Borne(raison, 20)), Texte(Borne(autre, 400)),
+             new NpgsqlParameter { Value = (object?)quantitesJson ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Jsonb }], ct);
+
+    /// <summary>Script 122 (H2-2) : nombre de demandes à traiter ; null si la session n'est pas celle d'un titulaire de l'officine. Ne prolonge
+    /// pas la session et n'écrit rien (appelé hors du contrôle d'accès, qui, lui, prolonge la session).</summary>
+    public async Task<int?> TitulaireLegereDemandesCompteurAsync(string empreinteJeton, Guid officine, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT cloud_ecran_titulaire_legere_demandes_compteur($1, $2)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] { Texte(empreinteJeton), Uuid(officine) });
+        return await cmd.ExecuteScalarAsync(ct) is int n ? n : null;
+    }
+
+    /// <summary>Script 123 (H2-3) : remise d'une demande acceptée (lots, péremptions, prix par boîte) ; code de l'action « echange ».</summary>
+    public Task<string> TitulaireLegereDemandeRemettreAsync(string empreinteJeton, string? empreinteCode, Guid officine, Guid demande, string? lotsJson,
+        string? prixJson, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_titulaire_legere_demande_remettre($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Uuid(officine), Uuid(demande),
+             new NpgsqlParameter { Value = (object?)lotsJson ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Jsonb },
+             new NpgsqlParameter { Value = (object?)prixJson ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Jsonb }], ct);
+
+    /// <summary>Script 123 (H2-3) : registre des échanges de SON officine légère (filtres confrère, sens, période ; paginé ; solde après chaque ligne).</summary>
+    public Task<TableEcran> TitulaireLegereEchangesAsync(string empreinteJeton, Guid officine, Guid? confrere, string? sens, DateOnly? du, DateOnly? au,
+        int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_echanges($1, $2, $3, $4, $5, $6, $7, $8)",
+            [Texte(empreinteJeton), Uuid(officine), UuidNul(confrere), Texte(sens is "donne" or "recu" or "reglement" ? sens : null), Date(du), Date(au), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Script 123 (H2-3) : un échange de SON officine légère, avec les deux officines (page imprimable).</summary>
+    public Task<TableEcran> TitulaireLegereEchangeAsync(string empreinteJeton, Guid officine, Guid echange, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_echange($1, $2, $3)", [Texte(empreinteJeton), Uuid(officine), Uuid(echange)], ct);
+
+    /// <summary>Script 123 (H2-3) : balance par confrère sur une période (donné, reçu, contesté ; solde à la fin de la période ; paginée).</summary>
+    public Task<TableEcran> TitulaireLegereBalanceAsync(string empreinteJeton, Guid officine, DateOnly? du, DateOnly? au, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_balance($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Uuid(officine), Date(du), Date(au), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Script 124 (H2-4) : confrères équipés reliés (relation acceptée) de SON officine légère, avec la wilaya (code et nom).</summary>
+    public Task<TableEcran> TitulaireLegereConfreresAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_confreres($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+
+    /// <summary>Script 124 (H2-4) : règlement déclaré par la légère (sens vu d'elle : recu ou verse), à confirmer par le confrère ; code « echange ».</summary>
+    public Task<string> TitulaireLegereReglementDeclarerAsync(string empreinteJeton, string? empreinteCode, Guid officine, Guid? confrere, string? sens,
+        string? mode, decimal? montant, string? reference, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_titulaire_legere_reglement_declarer($1, $2, $3, $4, $5, $6, $7, $8)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Uuid(officine), UuidNul(confrere), Texte(sens), Texte(mode), Numerique(montant), Texte(reference)], ct);
+
+    /// <summary>Script 124 (H2-4) : réponse de la légère à un mouvement (reglement ou echange) : confirmer (code « echange »), contester (raison) ou
+    /// annuler son propre règlement encore sans réponse.</summary>
+    public Task<string> TitulaireLegereMouvementTraiterAsync(string empreinteJeton, string? empreinteCode, Guid officine, string? nature, Guid mouvement,
+        string? decision, string? raison, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_titulaire_legere_mouvement_traiter($1, $2, $3, $4, $5, $6, $7)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Uuid(officine), Texte(nature), Uuid(mouvement), Texte(decision), Texte(raison)], ct);
+
+    /// <summary>Script 124 (H2-4) : règlements de SON officine légère (filtres confrère, état, période ; paginés).</summary>
+    public Task<TableEcran> TitulaireLegereReglementsAsync(string empreinteJeton, Guid officine, Guid? confrere, string? etat, DateOnly? du, DateOnly? au,
+        int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_reglements($1, $2, $3, $4, $5, $6, $7, $8)",
+            [Texte(empreinteJeton), Uuid(officine), UuidNul(confrere), Texte(etat), Date(du), Date(au), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Script 124 (H2-4) : règlements et échanges annoncés par les confrères, à confirmer ou contester par la légère.</summary>
+    public async Task<(long Reglements, long Echanges)> TitulaireLegereAConfirmerAsync(string empreinteJeton, Guid officine, CancellationToken ct)
+    {
+        var t = await LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_a_confirmer($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
+        return t.Lignes.Count == 1 ? (t.Valeur(t.Lignes[0], "reglements") as long? ?? 0, t.Valeur(t.Lignes[0], "echanges") as long? ?? 0) : (0, 0);
+    }
+
     /// <summary>Script 116 (éditeur) : état de la mise à niveau d'une officine légère vers la version équipée.</summary>
     public Task<TableEcran> MiseANiveauAsync(string empreinteJeton, Guid officine, CancellationToken ct) =>
         LireAsync(null, null, "SELECT * FROM cloud_ecran_legere_mise_a_niveau($1, $2)", [Texte(empreinteJeton), Uuid(officine)], ct);
@@ -1803,6 +1898,79 @@ public sealed class DepotEcrans(NpgsqlDataSource db)
     /// <summary>Script 115 (éditeur) : texte d'offre de passage (vide = retiré ; code « legere », motif).</summary>
     public Task<string> PassageOffreAsync(string empreinteJeton, string? empreinteCode, string? texte, string? motif, CancellationToken ct) =>
         StatutAsync("SELECT cloud_ecran_legere_passage_offre($1, $2, $3, $4)", [Texte(empreinteJeton), Texte(empreinteCode), Texte(Borne(texte, 400)), Texte(Borne(motif, 400))], ct);
+
+    /// <summary>Lot 6 H2-5, script central 126 (titulaire léger) : recherche dans le référentiel, sans psychotrope, stupéfiant ni retiré.</summary>
+    public Task<TableEcran> TitulaireLegereProduitsAsync(string empreinteJeton, Guid officine, string? texte, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_produits($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Uuid(officine), Texte(Borne(texte, 60)), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Script central 126 : produits choisis pour la demande en cours (mêmes exclusions), dans l'ordre donné.</summary>
+    public Task<TableEcran> TitulaireLegereProduitsChoisisAsync(string empreinteJeton, Guid officine, IReadOnlyList<long> ids, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_produits_choisis($1, $2, $3)",
+            [Texte(empreinteJeton), Uuid(officine), new NpgsqlParameter { Value = ids.Take(20).ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Bigint }], ct);
+
+    /// <summary>Script central 126 : envoi d'une demande à un confrère relié (sans code) ; statut et n° DEM.</summary>
+    public async Task<(string Statut, string? Numero)> TitulaireLegereDemandeEnvoyerAsync(string empreinteJeton, Guid officine, Guid? destinataire, bool? patientAttend,
+        string lignesJson, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT statut, numero FROM cloud_ecran_titulaire_legere_demande_envoyer($1, $2, $3, $4, $5)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] { Texte(empreinteJeton), Uuid(officine), UuidNul(destinataire),
+            new() { Value = (object?)patientAttend ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Boolean }, Json(lignesJson) });
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return (r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1));
+    }
+
+    /// <summary>Script central 126 : demandes envoyées par l'officine légère (filtre d'état), paginées.</summary>
+    public Task<TableEcran> TitulaireLegereDemandesEnvoyeesAsync(string empreinteJeton, Guid officine, string? etat, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_titulaire_legere_demandes_envoyees($1, $2, $3, $4, $5)",
+            [Texte(empreinteJeton), Uuid(officine), Texte(etat), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Script central 126 : annulation d'une demande envoyée ou acceptée (raison).</summary>
+    public Task<string> TitulaireLegereDemandeAnnulerAsync(string empreinteJeton, Guid officine, Guid demande, string? raison, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_titulaire_legere_demande_annuler($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Uuid(officine), Uuid(demande), Texte(Borne(raison, 300))], ct);
+
+    /// <summary>Script central 126 : « reçu » d'une demande remise par le confrère.</summary>
+    public Task<string> TitulaireLegereDemandeRecueAsync(string empreinteJeton, Guid officine, Guid demande, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_titulaire_legere_demande_recue($1, $2, $3)", [Texte(empreinteJeton), Uuid(officine), Uuid(demande)], ct);
+
+    /// <summary>Lot 6 H2-0, script central 125 (éditeur) : état du référentiel des produits (dernière version chargée), aucune ligne si rien.</summary>
+    public Task<TableEcran> ReferentielProduitsEtatAsync(string empreinteJeton, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_editeur_referentiel_produits_etat($1)", [Texte(empreinteJeton)], ct);
+
+    /// <summary>Script central 125 (éditeur) : fichiers de nomenclature gardés (les plus récents d'abord), paginés.</summary>
+    public Task<TableEcran> ReferentielFichiersAsync(string empreinteJeton, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_editeur_referentiel_fichiers($1, $2, $3)", [Texte(empreinteJeton), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Script central 125 (éditeur) : recherche dans le référentiel (texte, classe, situation), paginée.</summary>
+    public Task<TableEcran> ReferentielProduitsAsync(string empreinteJeton, string? texte, string? classe, string? situation, int page, int taille,
+        CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_editeur_referentiel_produits($1, $2, $3, $4, $5, $6)",
+            [Texte(empreinteJeton), Texte(Borne(texte, 60)), Texte(classe), Texte(situation), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Script central 125 (éditeur) : contenu d'un fichier de nomenclature gardé ; null si inconnu.</summary>
+    public async Task<byte[]?> ReferentielFichierContenuAsync(string empreinteJeton, long fichier, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT contenu FROM cloud_ecran_editeur_referentiel_fichier_contenu($1, $2)");
+        cmd.Parameters.AddRange(new NpgsqlParameter[] { Texte(empreinteJeton), Bigint(fichier) });
+        return await cmd.ExecuteScalarAsync(ct) as byte[];
+    }
+
+    /// <summary>Lot 6 H2-7, script central 128 (éditeur) : invitations reçues des postes, filtre d'état, paginées (nouvelles d'abord).</summary>
+    public Task<TableEcran> LegereInvitationsAsync(string empreinteJeton, string? etat, int page, int taille, CancellationToken ct) =>
+        LireAsync(null, null, "SELECT * FROM cloud_ecran_editeur_legere_invitations($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Texte(etat), Entier(page), Entier(taille)], ct);
+
+    /// <summary>Script central 128 (éditeur) : invitation prise en charge (traitee) ou écartée (raison) ; rend le statut.</summary>
+    public Task<string> LegereInvitationTraiterAsync(string empreinteJeton, Guid invitation, string? etat, string? raison, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_editeur_legere_invitation_traiter($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Uuid(invitation), Texte(etat), Texte(Borne(raison, 200))], ct);
+
+    /// <summary>Script central 125 (éditeur) : chargement des lignes lues dans le fichier (code « legere »).</summary>
+    public Task<string> ReferentielProduitsChargerAsync(string empreinteJeton, string? empreinteCode, long fichier, string lignesJson, CancellationToken ct) =>
+        StatutAsync("SELECT cloud_ecran_editeur_referentiel_produits_charger($1, $2, $3, $4)",
+            [Texte(empreinteJeton), Texte(empreinteCode), Bigint(fichier), Json(lignesJson)], ct);
 
     /// <summary>Destinataires d'un courriel de changement (éditeur) : titulaire de l'officine, ou de toutes les officines légères non
     /// résiliées (officine null). L'adresse ne sert qu'à l'envoi : jamais affichée, jamais notée.</summary>

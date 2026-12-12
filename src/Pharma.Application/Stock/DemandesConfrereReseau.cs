@@ -17,8 +17,14 @@ namespace Pharma.Application.Stock;
 // Le central ne voit jamais de donnée du patient : produits, quantités, patient qui attend ou revient, nom de l'employé qui demande.
 // =====================================================================================================================================
 
-/// <summary>Officine du groupe du titulaire, proposée pour relier une fiche confrère.</summary>
-public sealed record OfficineGroupe(Guid Id, string Nom, string? Telephone, string? WilayaCode, string? Commune);
+/// <summary>Officine du groupe du titulaire, proposée pour relier une fiche confrère. Relation (central 121) : « groupe », ou « legere » pour une
+/// officine légère reliée par une mise en relation acceptée.</summary>
+public sealed record OfficineGroupe(Guid Id, string Nom, string? Telephone, string? WilayaCode, string? Commune, string Relation = RegleRelationsLegeres.Groupe);
+
+/// <summary>Mise en relation avec une officine légère, vue au central (H2-1, central 121). Identité de la légère seulement une fois acceptée.
+/// RetireePar : « equipee » ou « legere ».</summary>
+public sealed record RelationLegereCentrale(Guid Id, string Etat, Guid? Legere, string? Nom, string? Telephone, string? WilayaCode, string? Commune,
+    string? RetireePar, DateTime ModifieLeUtc);
 
 /// <summary>Produit d'une demande entre officines : rang (1, 2…), nom, n° d'enregistrement et code-barres (reconnaissance chez l'autre officine), boîtes.</summary>
 public sealed record LigneDemandeReseau(int Rang, string Produit, string? NumEnregistrement, string? CodeBarre, int Quantite);
@@ -81,6 +87,13 @@ public interface IClientConfreresCentral
     Task<string> RemettreAsync(string adresse, Guid id, IReadOnlyList<LotRemis> lots, CancellationToken ct = default);
     Task<string> AnnulerAsync(string adresse, Guid id, string raison, CancellationToken ct = default);
     Task<string> CloturerAsync(string adresse, Guid id, CancellationToken ct = default);
+
+    /// <summary>H2-1 : demande de mise en relation avec une officine légère par son n° d'agrément (statut : envoyee, non_trouvee, deja_reliee, limite).</summary>
+    Task<(string Statut, Guid? Id)> DemanderRelationAsync(string adresse, string agrement, CancellationToken ct = default);
+    /// <summary>H2-1 : retrait d'une mise en relation en attente ou acceptée (statut : ok, inconnu).</summary>
+    Task<string> RetirerRelationAsync(string adresse, Guid id, CancellationToken ct = default);
+    /// <summary>H2-1 : mises en relation de l'officine avec des officines légères (200 au plus, les plus récentes).</summary>
+    Task<IReadOnlyList<RelationLegereCentrale>> RelationsAsync(string adresse, CancellationToken ct = default);
 }
 
 /// <summary>Dépôt local des demandes entre officines par le central (script 225).</summary>
@@ -119,6 +132,54 @@ public interface IDemandesConfrereReseau
 
     /// <summary>Fiche confrère reliée (ou déliée : null) à une officine du groupe ; une officine n'est reliée qu'à une fiche.</summary>
     Task RelierAsync(long confrereId, Guid? officine, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default);
+
+    /// <summary>H2-1 : mise en relation demandée depuis la fiche (état « demandee »), journal dans la même transaction.</summary>
+    Task EnregistrerRelationAsync(long confrereId, Guid relation, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default);
+    /// <summary>H2-1 : mise en relation retirée depuis la fiche : état « retiree », fiche déliée de la légère, journal dans la même transaction.</summary>
+    Task RetirerRelationAsync(long confrereId, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default);
+    /// <summary>H2-1 : une fiche a-t-elle une mise en relation en attente ou acceptée (la relève lit alors les relations au central) ?</summary>
+    Task<bool> RelationsASuivreAsync(CancellationToken ct = default);
+    /// <summary>H2-1 : état des mises en relation lu au central appliqué aux fiches (acceptée : reliée à la légère ; refusée ou retirée :
+    /// déliée), journal sans utilisateur ; rend le nombre de fiches changées.</summary>
+    Task<int> AppliquerRelationsAsync(IReadOnlyList<RelationLegereCentrale> relations, CancellationToken ct = default);
+}
+
+/// <summary>Règles de la mise en relation avec une officine légère (H2-1, central 121 et officine 235), sans accès à la base.</summary>
+public static class RegleRelationsLegeres
+{
+    public const string Groupe = "groupe", Legere = "legere";
+    public const string Demandee = "demandee", Acceptee = "acceptee", Refusee = "refusee", Retiree = "retiree";
+    public static readonly string[] Etats = [Demandee, Acceptee, Refusee, Retiree];
+    public const int AgrementMax = 40;
+
+    /// <summary>N° d'agrément saisi : obligatoire, 40 caractères au plus (normalisé au central : majuscules, espaces retirés).</summary>
+    public static string Agrement(string? saisi)
+    {
+        var a = saisi?.Trim();
+        if (string.IsNullOrEmpty(a)) throw new RegleMetierException("Indiquez le n° d'agrément de l'officine légère.", "agrement");
+        if (a.Length > AgrementMax) throw new RegleMetierException($"N° d'agrément : {AgrementMax} caractères au plus.", "agrement");
+        return a;
+    }
+
+    /// <summary>Refus du central à la demande : même message pour une officine inconnue, équipée ou au service fermé (aucune énumération).</summary>
+    public static string? MessageDemande(string statut) => statut switch
+    {
+        "envoyee" => null,
+        "non_trouvee" => "Aucune officine légère n'accepte de mise en relation avec ce n° d'agrément : vérifiez-le auprès du confrère.",
+        "deja_reliee" => "Une mise en relation avec cette officine est déjà en attente ou acceptée (peut-être depuis une autre fiche).",
+        "limite" => "Trop de recherches de n° d'agrément aujourd'hui (10 au plus) : réessayez demain.",
+        _ => $"Refus du central ({statut})."
+    };
+
+    /// <summary>Libellé de l'état pour le journal et l'écran.</summary>
+    public static string Libelle(string? etat) => etat switch
+    {
+        Demandee => "en attente de la réponse de l'officine légère",
+        Acceptee => "acceptée",
+        Refusee => "refusée par l'officine légère",
+        Retiree => "retirée",
+        _ => "aucune"
+    };
 }
 
 /// <summary>Règles des demandes entre officines par le central, sans accès à la base (testées seules).</summary>
@@ -144,6 +205,8 @@ public static class RegleDemandesReseau
         "lignes" => "Produits refusés par le central (1 à 20 lignes, quantités 1 à 999).",
         "employe" => "Nom de l'employé refusé par le central.",
         "numero" => "N° de demande refusé par le central.",
+        "relation" => "Mise en relation avec cette officine légère retirée ou pas encore acceptée : appelez le confrère.",
+        "service_ferme" => "Les échanges de cette officine légère sont fermés pour le moment : appelez le confrère.",
         _ => $"Refus du central ({statut})."
     };
 
@@ -237,7 +300,8 @@ public static class RegleDemandesReseau
 /// central arrête la relève sans rien perdre : tout ce qui reste à transmettre l'est au passage suivant.
 /// </summary>
 public sealed class ReleverDemandesConfrere(IDemandesConfrereReseau depot, IClientConfreresCentral client, IEnvoiSyncDepot sync, ICertificatSync certificat,
-    IHorloge horloge, Caisse.ISignauxCaisse? signaux = null)
+    IHorloge horloge, Caisse.ISignauxCaisse? signaux = null, ReleverMouvementsLegeres? legeres = null,
+    ReleverRepriseLegere? reprise = null)
 {
     /// <summary>Chevauchement de la relève : la file est relue depuis le curseur moins 2 secondes (application idempotente), aucune modification perdue.</summary>
     public static readonly TimeSpan Chevauchement = TimeSpan.FromSeconds(2);
@@ -277,6 +341,14 @@ public sealed class ReleverDemandesConfrere(IDemandesConfrereReseau depot, IClie
             var nouveau = plusRecent is { } m && (curseur is null || m > curseur) ? m : curseur;
             var bilan = file.Count == 0 ? new BilanFileConfreres(0, 0) : await depot.AppliquerAsync(file, nouveau, ct);
             changees += bilan.Changees;
+            // H2-1 : mises en relation avec une officine légère, lues seulement quand une fiche en attend une réponse ou en a une acceptée
+            if (await depot.RelationsASuivreAsync(ct))
+                changees += await depot.AppliquerRelationsAsync(await client.RelationsAsync(adresse, ct), ct);
+            // H2-4 (scripts 236 et central 124) : règlements et échanges hors demande avec les légères reliées, en dernier (une panne du
+            // central ici n'empêche rien de ce qui précède)
+            if (legeres is not null) changees += await legeres.ExecuterAsync(adresse, ct);
+            // H2-6 (scripts 237 et central 127) : état de la reprise de la version légère (lu tant qu'il n'est pas connu), reprise à noter
+            if (reprise is not null) changees += await reprise.ExecuterAsync(adresse, ct);
             if (bilan.Recues > 0 || changees > 0) signaux?.Signaler(Caisse.SortesSignal.Confreres);
             return new(envoyees, bilan.Recues, changees, null);
         }
@@ -313,6 +385,15 @@ public sealed class GererDemandesRecues(IDemandesConfrereReseau depot, IClientCo
         await GererConfreres.ExigerAsync(droits, utilisateurId, ct);
         var d = await ATraiterAsync(id, ct);
         var q = RegleDemandesReseau.Quantites(d, quantites);
+        // H2-5 (central 126) : demande d'une officine légère (fiche reliée) : psychotropes et stupéfiants refusés dès l'acceptation, en plus du
+        // refus du central (référentiel) et de celui de la remise (double contrôle, H-S3)
+        if (d.ConfrereId is { } confrereId && await echanges.ConfrereAsync(confrereId, ct) is { OfficineLegere: true } legere)
+        {
+            var produits = await depot.ProduitsLocauxAsync(d.Lignes, ct);
+            foreach (var l in d.Lignes.Where(l => q.Any(x => x.Rang == l.Rang && x.Quantite > 0)))
+                if (produits.TryGetValue(l.Rang, out var pid))
+                    RegleEchanges.ExigerHorsLegere((await echanges.ProduitAsync(pid, ct))?.SousRegistre == true, legere, l.Produit, "quantites");
+        }
         await EcrireAsync(d, true, null, q, utilisateurId, "demande_recue_acceptee", new Dictionary<string, object?>
         {
             ["numero"] = d.Numero, ["officine"] = d.OfficineNom, ["employe_demandeur"] = d.Employe,
@@ -409,15 +490,64 @@ public sealed class GererDemandesRecues(IDemandesConfrereReseau depot, IClientCo
     {
         await GererConfreres.ExigerAsync(droits, utilisateurId, ct);
         var adresse = await AdresseAsync(ct);
-        try { return await client.OfficinesAsync(adresse, ct); }
+        try { return (await client.OfficinesAsync(adresse, ct)).Where(o => o.Relation == RegleRelationsLegeres.Groupe).ToList(); }
         catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } motif) { throw new RegleMetierException(MessageCentral(motif)); }
     }
+
+    /// <summary>
+    /// H2-1 : demande de mise en relation de la fiche avec une officine légère, par son n° d'agrément. La légère accepte (avec son code) ou
+    /// refuse sur le portail ; la relève lit la réponse. Fiche reliée à une officine du groupe, ou déjà en relation : refusée.
+    /// </summary>
+    public async Task DemanderRelationAsync(long confrereId, string? agrement, long utilisateurId, CancellationToken ct = default)
+    {
+        await GererConfreres.ExigerAsync(droits, utilisateurId, ct);
+        var c = await echanges.ConfrereAsync(confrereId, ct) ?? throw new RegleMetierException("Confrère introuvable.", "confrere");
+        if (!c.Actif) throw new RegleMetierException($"{c.Nom} est désactivé : réactivez sa fiche d'abord.", "confrere");
+        if (c.RelationOuverte) throw new RegleMetierException($"{c.Nom} : mise en relation déjà {RegleRelationsLegeres.Libelle(c.RelationEtat)}.", "agrement");
+        if (c.OfficineReseau is not null)
+            throw new RegleMetierException($"{c.Nom} est reliée à une officine de votre groupe : déliez-la d'abord.", "agrement");
+        var a = RegleRelationsLegeres.Agrement(agrement);
+        var adresse = await AdresseAsync(ct);
+        (string Statut, Guid? Id) r;
+        try { r = await client.DemanderRelationAsync(adresse, a, ct); }
+        catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } motif) { throw new RegleMetierException(MessageRelation(motif)); }
+        if (RegleRelationsLegeres.MessageDemande(r.Statut) is { } message) throw new RegleMetierException(message, "agrement");
+        if (r.Id is not { } relation) throw new RegleMetierException("Réponse du central incomplète, réessayez.", "agrement");
+        await depot.EnregistrerRelationAsync(confrereId, relation, utilisateurId, new JournalDansTransaction("confrere_relation_legere_demandee", "confrere",
+            confrereId, new Dictionary<string, object?> { ["confrere"] = c.Nom, ["agrement"] = a }, Permissions.StockEchanger), ct);
+        signaux?.Signaler(Caisse.SortesSignal.Confreres);
+    }
+
+    /// <summary>H2-1 : retrait de la mise en relation (en attente ou acceptée) depuis la fiche ; les demandes en cours avec la légère sont annulées au central.</summary>
+    public async Task RetirerRelationAsync(long confrereId, long utilisateurId, CancellationToken ct = default)
+    {
+        await GererConfreres.ExigerAsync(droits, utilisateurId, ct);
+        var c = await echanges.ConfrereAsync(confrereId, ct) ?? throw new RegleMetierException("Confrère introuvable.", "confrere");
+        if (!c.RelationOuverte || c.RelationLegere is not { } relation)
+            throw new RegleMetierException($"{c.Nom} n'a pas de mise en relation en cours avec une officine légère.", "confrere");
+        var adresse = await AdresseAsync(ct);
+        string statut;
+        try { statut = await client.RetirerRelationAsync(adresse, relation, ct); }
+        catch (Exception e) when (CentralVitrine.Motif(e, ct) is { } motif) { throw new RegleMetierException(MessageRelation(motif)); }
+        // inconnu : déjà refusée ou retirée par l'officine légère ; la fiche est déliée de la même façon
+        if (statut is not ("ok" or "inconnu")) throw new RegleMetierException($"Refus du central ({statut}).");
+        await depot.RetirerRelationAsync(confrereId, utilisateurId, new JournalDansTransaction("confrere_relation_legere_retiree", "confrere", confrereId,
+            new Dictionary<string, object?> { ["confrere"] = c.Nom, ["etat_avant"] = c.RelationEtat, ["deja_close_au_central"] = statut == "inconnu" ? true : null },
+            Permissions.StockEchanger), ct);
+        signaux?.Signaler(Caisse.SortesSignal.Confreres);
+    }
+
+    private static string MessageRelation(string motif) => motif == CentralVitrine.ServiceAbsent
+        ? "La mise en relation avec une officine légère n'est pas encore disponible sur le serveur central."
+        : "Serveur central injoignable, réessayez dans un instant.";
 
     /// <summary>Relie la fiche à une officine du groupe (vérifiée au central), ou la délie (null : circuit local, pharmacie hors Tracodex).</summary>
     public async Task RelierAsync(long confrereId, Guid? officine, long utilisateurId, CancellationToken ct = default)
     {
         await GererConfreres.ExigerAsync(droits, utilisateurId, ct);
         var c = await echanges.ConfrereAsync(confrereId, ct) ?? throw new RegleMetierException("Confrère introuvable.", "confrere");
+        if (c.OfficineLegere || c.RelationOuverte)
+            throw new RegleMetierException($"{c.Nom} a une mise en relation avec une officine légère : retirez-la d'abord.", "officine");
         string? nom = null;
         if (officine is { } o)
         {

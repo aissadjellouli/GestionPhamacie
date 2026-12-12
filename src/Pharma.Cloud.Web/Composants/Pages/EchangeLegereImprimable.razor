@@ -1,0 +1,103 @@
+@page "/mes-officines/{Id:guid}/echange-imprimable"
+@inject DepotEcrans Depot
+
+<PageTitle>Échange à imprimer · écrans du central</PageTitle>
+
+@* H2-3 (« go all H2 » du 2026-12-11, script central 123 ; Q8) : page imprimable d'un échange de l'officine légère (pas de PDF au central).
+   Les deux officines (la légère avec son n° d'agrément), les lignes (produit, n° d'enregistrement, lot, péremption, boîtes, prix par
+   boîte, montant), la valeur et l'état ; cadres de signature et de cachet des deux officines. Le bon officiel reste celui de l'officine
+   équipée, imprimé en deux exemplaires sur son poste. Bouton « Imprimer » : ecrans.js ([data-imprimer]) ; l'impression masque l'en-tête,
+   le menu et les boutons (app.css, @media print). *@
+<div class="page page-serree page-decharge">
+    <div class="titre-page ne-pas-imprimer">
+        <div>
+            <h1>Échange à imprimer</h1>
+            <p class="sous-titre">Décharge de votre registre, à signer et cacheter par les deux officines.</p>
+        </div>
+        <div class="actions">
+            @if (Echange is not null)
+            {
+                <button type="button" class="btn btn-principal" data-imprimer>Imprimer</button>
+            }
+            <a class="btn btn-contour" href="@($"mes-officines/{Id:D}/echanges?vue=historique")">Retour au registre</a>
+        </div>
+    </div>
+    @if (Echange is not { } e)
+    {
+        <Message Erreur="echange_inconnu" />
+    }
+    else
+    {
+        var donne = Table.Valeur(e, "sens") as string == "donne";
+        var lignes = ActionsEchangesLegere.Lignes(Table.Valeur(e, "lignes"));
+        <article class="decharge-feuille" aria-labelledby="t-decharge">
+            <h2 id="t-decharge">Échange entre officines · @(Table.Valeur(e, "demande_numero") as string ?? "hors demande")</h2>
+            <p class="detail">Le @HeureAlger.Texte(Table.Valeur(e, "echange_le")) · psychotropes et stupéfiants exclus · produits vérifiés à la réception
+                (la boîte fait foi).</p>
+            <div class="decharge-officines">
+                <section aria-label="Officine qui remet">
+                    <h3>@(donne ? "Remis par" : "Reçu par")</h3>
+                    <p><strong>@Table.Valeur(e, "legere_nom")</strong><br />
+                        @Table.Valeur(e, "legere_adresse")<br />
+                        @(Table.Valeur(e, "legere_commune") as string ?? "—") (wilaya @Wilaya("legere_wilaya_code", "legere_wilaya"))<br />
+                        Tél. @Table.Valeur(e, "legere_telephone") · agrément n° @(Table.Valeur(e, "legere_agrement") as string ?? "—")</p>
+                </section>
+                <section aria-label="Confrère">
+                    <h3>@(donne ? "Reçu par" : "Remis par")</h3>
+                    <p><strong>@Table.Valeur(e, "officine")</strong><br />
+                        @(Table.Valeur(e, "commune") as string ?? "—") (wilaya @Wilaya("wilaya_code", "wilaya"))<br />
+                        Tél. @(Table.Valeur(e, "confrere_telephone") as string ?? "—")</p>
+                </section>
+            </div>
+            <table class="tableau tableau-serre">
+                <thead>
+                    <tr>
+                        <th scope="col">Produit</th><th scope="col">N° d'enregistrement</th><th scope="col">Lot</th><th scope="col">Péremption</th>
+                        <th scope="col" class="nombre">Boîtes</th><th scope="col" class="nombre">Prix par boîte</th><th scope="col" class="nombre">Montant</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in lignes)
+                    {
+                        <tr>
+                            <td>@l.Produit</td><td>@(l.NumEnregistrement ?? "—")</td><td>@l.Lot</td><td>@l.Peremption</td>
+                            <td class="nombre">@l.Quantite</td><td class="nombre">@ActionsEchangesLegere.Montant(l.Prix)</td>
+                            <td class="nombre">@ActionsEchangesLegere.Montant(l.Montant)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr><th scope="row" colspan="6">Valeur de l'échange</th><td class="nombre"><strong>@ActionsEchangesLegere.Montant(Table.Valeur(e, "valeur"))</strong></td></tr>
+                </tfoot>
+            </table>
+            @if (Table.Valeur(e, "etat") as string == "contestee")
+            {
+                <p class="avertissement">Valeur contestée : @Table.Valeur(e, "conteste_raison"). Cet échange n'entre pas dans le solde.</p>
+            }
+            <div class="decharge-signatures">
+                <div>Signature et cachet de l'officine qui remet</div>
+                <div>Signature et cachet de l'officine qui reçoit</div>
+            </div>
+        </article>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "echange")] private Guid? EchangeDemande { get; set; }
+
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private object?[]? Echange => Table.Lignes.Count > 0 ? Table.Lignes[0] : null;
+
+    /// <summary>Wilaya toujours avec son nom (jamais le code seul).</summary>
+    private string Wilaya(string colonneCode, string colonneNom) => Echange is { } e && Table.Valeur(e, colonneCode) is string code
+        ? Table.Valeur(e, colonneNom) is string nom ? $"{code} · {nom}" : code + " · nom inconnu"
+        : "—";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Contexte?.EmpreinteJeton() is not { } jeton || EchangeDemande is not { } echange) return;
+        Table = await Depot.TitulaireLegereEchangeAsync(jeton, Id, echange, Contexte.RequestAborted);
+    }
+}

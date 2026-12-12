@@ -81,6 +81,14 @@ builder.Services.AddHostedService(sp => new Pharma.Cloud.Api.Patients.MoteurRela
     sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<Pharma.Cloud.Api.Patients.MoteurRelaisPatient>>()));
 builder.Services.AddHostedService(sp => new Pharma.Cloud.Api.Patients.MinuteursPatient(optionsPatient, sp.GetRequiredService<Pharma.Cloud.Api.Patients.IDepotRelaisPatient>(),
     sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<Pharma.Cloud.Api.Patients.MinuteursPatient>>()));
+// Lot 6 H2-2 (script central 122) : courriels d'arrivée et de rappel des demandes reçues par une officine légère, chaque minute ; compte SMTP du
+// central (variables TRACODEX_CENTRAL_SMTP_*), sinon rien n'est envoyé ; Confreres:AdressePortail (adresse publique du portail) ajoutée au texte
+builder.Services.AddHostedService(sp => new Pharma.Cloud.Api.Confreres.ServiceAvisDemandesLegere(new Pharma.Cloud.Api.Confreres.AvisDemandesLegere(
+    new Pharma.Cloud.Api.Confreres.DepotAvisLegereSql(sp.GetRequiredService<NpgsqlDataSource>()),
+    () => Pharma.Cloud.Api.Depart.ReglagesSmtpCentral.Lire(Environment.GetEnvironmentVariable).Reglages is { } smtp
+        ? new Pharma.Cloud.Api.Depart.EnvoiCourrielSmtp(smtp) : null,
+    builder.Configuration["Confreres:AdressePortail"],
+    sp.GetRequiredService<ILogger<Pharma.Cloud.Api.Confreres.ServiceAvisDemandesLegere>>())));
 builder.Services.AddSingleton(sp => new SuiviChargementCentral(sp.GetRequiredService<DepotCentral>().ChargementEnCoursAsync, TimeProvider.System));
 var lotsParMinute = builder.Configuration.GetValue("Cloud:LotsParMinute", 60);
 var lotsParMinuteChargement = builder.Configuration.GetValue("Cloud:LotsParMinuteChargement", 600);

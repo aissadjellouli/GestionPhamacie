@@ -4652,6 +4652,210 @@ Trois compléments de Pilotage › Rapports, sur la période choisie à l'écran
   la boîte fait foi). L'échange reçu clôt la demande ; la relève la clôt aussi au central (« reçue »).
 
 
+### Mise en relation avec une officine légère (2026-12-11, lot 6 H2-1, scripts 235 et central 121 ; « go all H2 »)
+- **Demande depuis le poste** : Échanges › Confrères, fiche d'un confrère (droit `stock.echanger`) : « Officine légère : n° d'agrément »
+  puis « Demander la mise en relation ». Refusée si la fiche est désactivée, déjà reliée à une officine du groupe (la délier d'abord) ou
+  a déjà une mise en relation en attente ou acceptée ; n° d'agrément obligatoire, 40 caractères au plus (le central le compare après
+  majuscules et sans espaces ; les tirets comptent). Journal local `confrere_relation_legere_demandee` (confrère, n° d'agrément).
+- **Aucune énumération** : le central répond la même chose (« Aucune officine légère n'accepte de mise en relation avec ce n° d'agrément »)
+  pour un n° inconnu, une officine équipée ou une légère dont le service « Échanges entre officines » est fermé ; **10 essais par jour**
+  (jour d'Algérie) par officine équipée, comptés au journal de sécurité du central. Une mise en relation déjà en attente ou acceptée entre
+  les deux officines (même depuis une autre fiche) : « déjà en attente ou acceptée ».
+- **Réponse de la légère** : sur le portail du central, page « Mises en relation » de son officine (lien depuis la fiche, pastille
+  « N à accepter ») : liste paginée, filtrée par état côté base, demandes à accepter en tête ; confrère (nom, wilaya avec son nom, commune,
+  téléphone). **Accepter** exige le code de confirmation de l'action « relation » (journal de sécurité) et le service « echanges » ouvert ;
+  **Refuser** se fait sans code (journal des accès). Liste vide et acceptation refusée quand le service est fermé.
+- **Retrait** des deux côtés : depuis la fiche au poste (« Retirer la mise en relation », confirmation ; demande en attente ou acceptée)
+  ou sur le portail (relation acceptée, code « relation », permis même service fermé). Les demandes de produits ouvertes entre les deux
+  officines (envoyées ou acceptées, dans les deux sens) sont annulées au central avec la raison « Relation retirée ». Une relation close
+  ne se rouvre jamais : il faut une nouvelle demande.
+- **Relève** : la relève des confrères (15 s) lit les mises en relation au central seulement si une fiche en a une en attente ou acceptée ;
+  acceptée : la fiche est reliée à la légère (`officine_reseau`, `officine_legere`) et ses demandes reçues pointent vers elle ; refusée ou
+  retirée : la fiche est déliée. Les états ne font qu'avancer (jamais de retour à « en attente »). Journal local sans utilisateur
+  (`confrere_relation_legere_acceptee`, `_refusee`, `_retiree`).
+- **Fiche reliée à une légère** : pastille « Légère » dans la liste (« Légère en attente » tant qu'elle n'a pas répondu) ; la liste des
+  officines du groupe n'est plus proposée sur la fiche ; les demandes de produits partent par le serveur central comme pour le groupe ; le
+  central refuse une demande vers une légère sans relation acceptée (« retirée ou pas encore acceptée ») ou au service fermé.
+- **Psychotropes et stupéfiants toujours refusés** avec une fiche reliée à une officine légère, **quel que soit le réglage E3** du
+  titulaire : demande à la Caisse, relance, échange donné ou reçu, achat au confrère. La légère n'a pas de registre des psychotropes.
+- **Côté central**, l'auteur de la demande est l'officine (certificat) ; l'employé reste au journal local du poste. Le stock de l'officine
+  n'est jamais montré à la légère.
+
+### Demandes reçues par une officine légère (2026-12-11, lot 6 H2-2, script central 122 ; « go all H2 »)
+- **Page « Demandes reçues de confrères »** du portail (lien « Demandes reçues » depuis la fiche de l'officine, pastille « N à traiter »),
+  titulaire de l'officine légère seulement, service « Échanges entre officines » ouvert : tableau paginé, filtré par état côté base
+  (« À traiter » = envoyée, acceptée, remise, reçue, refusée, annulée, expirée) ; demandes à traiter en tête, par échéance ; colonnes :
+  n°, confrère, wilaya avec son nom, téléphone, nombre de produits, patient qui attend, reçue le, échéance, état. Les demandes échues
+  passent « expirée » à chaque lecture.
+- **Fenêtre d'une demande** : confrère, commune (wilaya avec son nom), **nom de l'employé qui demande** (Q5), patient qui attend ou non,
+  dates ; lignes : produit, n° d'enregistrement, quantité demandée. Jamais le stock, les prix ni l'identité du patient.
+- **Répondre sans code** (Q2), avant l'échéance (24 heures) :
+  - **Accepter** : une quantité accordée par ligne, de 0 à la quantité demandée, au moins une boîte en tout ; sinon « quantités ».
+  - **Refuser** : raison choisie dans une **liste fixe** (Q7) : Produit indisponible, Quantité insuffisante, Péremption trop courte,
+    Hors horaires, Autre ; « Autre » exige un texte de 3 à 200 caractères, sans balise ni caractère de contrôle.
+  - Refus de la base : demande inconnue ou d'une autre officine, service fermé, demande expirée, déjà répondue ou close, mise en relation
+    plus acceptée, ni accepter ni refuser, raison, quantités ; chaque refus a son message, **la saisie est gardée**.
+  - Le confrère voit la réponse sur son poste à la relève (boîtes accordées ou raison), comme pour une officine du groupe.
+- **Alerte sur le portail** : compteur des demandes à traiter lu toutes les 30 secondes sur les pages de l'officine (fiche, mises en
+  relation, demandes reçues) : « (N) » devant le titre de l'onglet, bandeau « N demande(s) de confrère(s) à traiter » (lien vers la page),
+  **son** (deux bips) quand le nombre augmente, seulement après un premier clic ou une touche dans la page. Ce compteur ne prolonge pas la
+  session (l'inactivité la ferme toujours) ; il s'arrête quand la session est close.
+- **Courriels au titulaire** (Q6), à l'adresse de son compte : à l'arrivée d'une demande, puis un **rappel 2 heures avant l'échéance**
+  si elle est toujours sans réponse ; un courriel par demande ; **sans nom de produit ni donnée du patient** (nom de l'officine qui
+  demande, échéance à l'heure d'Algérie, chemin du portail). Service fermé, relation retirée ou compte sans adresse : aucun courriel.
+  Échec d'envoi : nouvel essai 15 minutes plus tard, **3 essais au plus** ; chaque envoi ou échec est noté au journal de l'officine
+  (n° de la demande, jamais l'adresse). Sans compte SMTP au central : aucun courriel, le portail seul signale les demandes.
+- **Poste** : à la Caisse, une fiche reliée à une légère est marquée « officine légère » dans la liste des confrères, et le message dit
+  « l'officine légère est prévenue sur son portail et par courriel ».
+- **Remise** : faite en H2-3 (section suivante).
+
+### Remise par une officine légère et registre de ses échanges (2026-12-11, lot 6 H2-3, script central 123 ; « go all H2 »)
+- **Qui** : le titulaire de la légère, sur la fiche d'une demande **acceptée** (« Demandes reçues »), service « Échanges entre confrères »
+  ouvert, relation acceptée avec le confrère, demande non échue. Une remise par demande (répétée : refusée, « déjà traitée »).
+- **Saisie** : pour chaque produit accordé, **un** n° de lot (1 à 40 caractères), une péremption **future** et un **prix par boîte** de
+  0,01 à 999 999,99 DA (deux décimales, virgule ou point). Le nombre de boîtes remises est celui accordé (pas de remise partielle).
+  **Code de confirmation de l'action « echange »** (Q2) ; sans code ou code faux : refus, la saisie est gardée.
+- **Effet** : la demande passe « remise » ; le poste la voit par la relève (« remis par le confrère, lots annoncés ») et ouvre la
+  réception pré-remplie (lot, péremption, boîtes) à vérifier sur les boîtes. Le prix d'achat au poste reste celui du poste (la valeur
+  de la légère n'est pas reprise). Journal de sécurité « legere_demande_remise » (n° DEM, valeur) et journal des deux officines.
+- **Registre** (`echange_legere`) : une ligne par remise, sens vu de la légère (« donné » ici), lignes (produit, n° d'enregistrement, lot,
+  péremption, boîtes, prix), **valeur = somme boîtes × prix, fixée par l'officine qui donne** (Q3), état « valide » ou « contesté »
+  (raison obligatoire). **Seuls les échanges valides entrent dans le solde** ; un échange contesté est montré à part.
+- **Solde** avec un confrère : donné moins reçu (valides). Positif : « X vous doit … » ; négatif : « Vous devez … à X » ; nul : « Soldé ».
+- **Écrans** (portail, titulaire seul) : « Échanges » (lien de la fiche et des demandes) : onglets **Balance par confrère** (donné, reçu,
+  contesté, nombre, solde ; période du/au en jours d'Algérie, raccourcis « Aujourd'hui », « Ce mois », « Depuis le début ») et
+  **Historique** (date, confrère, wilaya « code · nom », sens, n° DEM, boîtes, valeur, solde après la ligne, état ; filtres période, sens,
+  confrère) ; tableaux paginés côté base. Registre lisible même service fermé. Chaque échange a sa **page imprimable** (Q8) : les deux
+  officines (agrément de la légère), lignes, valeur, état, cadres de signature et cachet ; l'impression masque menus et boutons.
+- **Courriel** au titulaire après chaque remise (n° DEM, confrère, date, valeur ; « si ce n'est pas vous, changez votre mot de passe et
+  prévenez l'éditeur ») ; jamais de produit ni de patient ; 3 essais au plus ; sans compte SMTP au central : aucun courriel.
+- **Conservation** (Q13) : tant que l'officine est inscrite, puis 6 ans après la résiliation (à confirmer avec le juriste) ; purge non codée.
+- **« Reçu » côté légère** : fait en H2-5 (section « Demandes envoyées par une officine légère »). Contestation de la valeur par l'équipée et règlements : faits en H2-4 (section suivante).
+
+### Règlements et échanges hors demande avec une officine légère (2026-12-11, lot 6 H2-4, scripts central 124 et officine 236 ; « go all H2 »)
+- **Principe (Q4)** : chaque mouvement est **déclaré par l'un et confirmé par l'autre** ; **seuls les mouvements confirmés entrent dans le
+  solde** de la légère (portail). Un mouvement « à confirmer », contesté ou annulé est montré à part. Au poste, le registre local et son
+  solde ne changent pas (ajout seul) : le poste montre en plus l'état de chaque mouvement au central.
+- **Règlement déclaré par la légère** (portail « Règlements », titulaire seul) : confrère relié (relation acceptée), sens (reçu du
+  confrère ou versé au confrère), mode (espèces, chèque, virement, autre), montant de 0,01 à 100 000 000 DA (deux décimales), référence
+  facultative (100 caractères, sans balise) ; **code de l'action « echange »** (Q2) ; service « Échanges entre confrères » ouvert. Refusé
+  (« double ») si le confrère a déjà annoncé le même règlement (même sens, même montant) encore à confirmer : la légère le confirme
+  au lieu de le déclarer. Tant que le confrère n'a pas répondu, la légère peut **l'annuler** (sans code).
+- **Règlement annoncé par le poste** : tout règlement enregistré au poste (Échanges › Règlements) pour une fiche reliée à une légère, après
+  l'acceptation de la relation, est annoncé au central à la relève suivante (15 s) ; sans réponse du central (réseau), il est réannoncé.
+  **Rapprochement** : si la légère a déjà déclaré le même règlement (même sens vu de chaque côté, même montant), il est confirmé
+  d'office et relié, rien n'est créé en double. Un contre-règlement (annulation au poste) retire l'annonce encore sans réponse, ou
+  annonce le mouvement inverse si elle était déjà confirmée.
+- **Confirmer au poste un règlement déclaré par la légère** : bouton « Confirmer » de la fenêtre « Officines légères » : il ouvre le
+  formulaire de règlement pré-rempli (même sens, même mode, même montant) ; l'enregistrer au poste confirme le règlement au central
+  (rapprochement). **Contester** : raison de 3 à 300 caractères, droit `stock.echanger`.
+- **Échange hors demande annoncé par le poste** : tout échange local (ECH-) avec une fiche reliée, sans demande Tracodex, est annoncé
+  avec ses lignes (produit, n° d'enregistrement, lot, péremption, boîtes, prix) et sa valeur ; la légère le **confirme (code)** ou le
+  **conteste (raison)**. Un échange lié à une demande n'est pas annoncé (la demande passe déjà par le central).
+- **Contestation d'une remise de la légère par le poste** (valeur fixée par la légère, Q3) : pendant **30 jours** après la remise,
+  raison obligatoire ; la remise sort du solde (contestée).
+- **Réponses de la légère** : confirmer (code « echange »), contester (raison de 3 à 300 caractères, sans code) ; un mouvement déjà
+  confirmé, contesté ou annulé est **figé**. Le portail montre « N à confirmer » sur la fiche de l'officine et sur « Règlements ».
+- **Solde** (vu de la légère) : échanges donnés + règlements versés − échanges reçus − règlements reçus, **confirmés seulement**.
+  Balance par confrère : donné, reçu, contesté, argent reçu, argent versé, nombre à confirmer, solde. Historique : échanges et
+  règlements mêlés, solde après chaque ligne (filtre « Règlements »).
+- **Courriels au titulaire léger** : mouvement annoncé par un confrère (à confirmer) ; règlement déclaré depuis son compte (alerte « si ce
+  n'est pas vous ») ; nom du confrère, sens, montant, date ; jamais de produit ni de patient ; 3 essais au plus.
+- **Journal** : journal de sécurité de chaque déclaration et réponse (montant, confrère, décision ; jamais de produit ni d'employé),
+  journal des deux officines ; au poste, journal d'audit de chaque état relu et de chaque contestation.
+- **À confirmer par le titulaire** : rapprochement automatique par sens et montant ; délai de 30 jours ; échanges antérieurs à
+  l'acceptation de la relation non annoncés ; code exigé pour déclarer et confirmer seulement.
+
+### Référentiel des produits au central (2026-12-11, lot 6 H2-0, script central 125 ; « go all H2 », Q15)
+- **Source** : un fichier de la nomenclature nationale **déjà gardé au central** (script 015, gardé par la console de l'API du central,
+  `--importer-nomenclature`). L'éditeur le **charge** dans le référentiel depuis l'écran « Référentiel des produits » (domaine Officines) :
+  **code de l'action « legere »**, journal de sécurité (fichier, nombre de produits et de psychotropes).
+- **Lecture comme au poste** : même lecteur de classeur (`LecteurXlsx`, fichier partagé) et même lecture des feuilles
+  (`Nomenclature.Lire` : en vigueur, non renouvelés, retraits ; colonnes reconnues par leur intitulé) ; même contrôle : au moins
+  100 médicaments en vigueur, sinon « pas une nomenclature » et rien n'est chargé.
+- **Classement identique au poste** (règle de `v_nomenclature`, script officine 023) : psychotrope si la DCI (majuscules, sans accents)
+  contient une des huit substances de l'arrêté interministériel du 11 août 2021 (buprénorphine, tramadol, clonazépam, prégabaline,
+  trihexyphénidyle, clorazépate, midazolam, zolpidem) ; sinon liste I (« LISTE I » ou « LISTE 1 »), liste II (« LISTE II » ou
+  « LISTE 2 »), sinon libre. Vérifié sur le fichier officiel de juin 2026 : 9 555 lignes, mêmes classes ligne à ligne que le poste.
+- **Dernière version seulement** (comme au poste) : un chargement remplace tous les produits ; l'historique des chargements est gardé
+  (fichier, date, auteur, comptes par situation et nombre de psychotropes).
+- **Refus** (rien n'est chargé) : fichier inconnu, classeur illisible ou pas une nomenclature, aucune ligne ou plus de 100 000,
+  situation inconnue, code absent ou faux.
+- **Recherche** (éditeur) : marque, DCI, n° d'enregistrement, dosage ou forme, sans tenir compte des majuscules ni des accents
+  (2 caractères au moins) ; filtres classe et situation ; 20 par page.
+- **Usage** : produits proposés à une officine légère pour ses demandes (H2-5) ; tout produit psychotrope (ou stupéfiant) y est refusé.
+- — `database/migration/cloud/125_referentiel_produits_central.sql`, `src/Pharma.Cloud.Web/Composants/Pages/ReferentielProduits.razor`,
+  `Points/ActionsReferentielProduits.cs`
+
+### Demandes envoyées par une officine légère (2026-12-11, lot 6 H2-5, script central 126 ; « go all H2 », Q2, Q5, Q10, Q16, H-S3)
+- **Où** : portail, titulaire de l'officine légère seul, pages « Demander à un confrère » et « Demandes envoyées » (lien « Envoyées » de
+  la fiche) ; service « Échanges entre officines » ouvert exigé.
+- **Destinataire** : un confrère **équipé relié** (mise en relation acceptée) ; jamais une autre officine légère (Q16).
+- **Produits** : choisis dans le référentiel des produits du central (H2-0), recherche par marque, DCI ou n° d'enregistrement à partir de
+  **3 caractères**, 10 par page ; la demande ne porte que des n° du référentiel, **jamais de texte libre**. **Psychotropes, stupéfiants et
+  produits retirés ne sont jamais proposés** ; la base les refuse à l'envoi (« psychotrope », « retire »). Les produits non renouvelés
+  restent proposés (signalés).
+- **Demande** : 1 à 20 produits différents, 1 à 999 boîtes chacun ; patient qui attend ou reviendra (obligatoire). La demande en cours
+  est portée par l'adresse de la page ; après un refus, produits, boîtes, confrère et patient sont gardés.
+- **Sans code** (Q2 : une demande n'engage pas le solde). N° DEM donné par le central (`DEM-AAAA-NNNNN`, suite de l'officine légère par
+  année) ; nom de l'employé qui demande : nom du compte du titulaire (Q5). Échéance : 24 heures.
+- **Limites** (script 109, aucun plafond mensuel, Q10) : 30 demandes par jour ; 20 demandes ouvertes vers un même confrère.
+- **Suivi** : liste paginée (20), filtre d'état (en attente, acceptées, remises, reçues, refusées, annulées, expirées), remises en
+  premier ; la demande s'ouvre en fenêtre (produits demandés, accordés, lots remis, raison). **Annuler** (sans code, raison de 3 à 200
+  caractères) tant que la demande est envoyée ou acceptée ; **« Boîtes reçues »** quand le confrère a remis (état « reçue »).
+- **Poste de l'officine équipée** : reçoit la demande par la relève existante ; **refuse d'accorder un psychotrope ou un stupéfiant** à une
+  officine légère dès l'acceptation (en plus de la remise) ; la remise (échange donné relié à la demande) est **annoncée** à la légère et
+  entre à son registre comme échange à confirmer (« Règlements », H2-4), avec la valeur fixée par le poste.
+- **Journal** : les deux officines (n° DEM, nombre de lignes ; sans produit ni employé) ; journal des accès pour chaque lecture et action.
+- — `database/migration/cloud/126_demandes_envoyees_officine_legere.sql`, `src/Pharma.Cloud.Web/Composants/Pages/DemanderConfrere.razor`,
+  `DemandesEnvoyeesLegere.razor`, `Points/ActionsDemandesEnvoyeesLegere.cs` ; poste : `DemandesConfrereReseau.cs` (`AccepterAsync`),
+  `MouvementsLegeresSql.cs`
+
+### Reprise des échanges de la version légère au passage (2026-12-12, lot 6 H2-6, scripts officine 237 et central 127 ; « go all H2 », Q12)
+- **Quand** : après le passage sur place d'une officine légère au logiciel complet (MN1, script central 116). Le poste demande l'état au
+  central à la relève des confrères tant qu'il ne le connaît pas : « aucune » (officine jamais légère, ou rien à reprendre : la relève ne
+  le redemande plus), « disponible » (nombres de confrères et de lignes), « faite ».
+- **Qui** : un employé qui a le droit `stock.echanger`, depuis Échanges › Règlements › « Version légère » (pastille « à reprendre »),
+  bouton « Reprendre les échanges de la version légère ». **Une seule fois** (verrou au poste et au central).
+- **Confrères repris** : relation acceptée, ou retirée après acceptation, et tout confrère avec un mouvement ; une relation refusée sans
+  mouvement est exclue. Au poste, la fiche du **même nom dans la même wilaya** est reprise ; sinon une fiche est créée (équipée de
+  Tracodex ; wilaya posée seulement si elle existe au poste ; téléphone de 30 caractères au plus ; commune et date de reprise dans la
+  note). Les fiches reprises **ne sont pas reliées au central** (circuit local) : voir les points à confirmer.
+- **Solde d'ouverture** : solde des seuls mouvements **confirmés** (échanges validés, règlements confirmés) vu de l'officine : positif, le
+  confrère doit à l'officine. Écrit en un règlement de mode **« reprise »** (« Solde repris de la version légère ») : sens « versé » si le
+  confrère doit, « reçu » sinon, aucune ligne si le solde est nul. Il entre dans tous les soldes et balances du poste ; **ni caisse, ni
+  coffre, ni trésorerie** ; il **ne s'annule pas** (refus au poste et par la base).
+- **Historique en lecture** : tous les échanges et règlements de la version légère (confirmés, à confirmer, contestés, annulés), sens vu de
+  l'officine, n° DEM ou ECH, produits (« produit (quantité) », 1 000 caractères au plus), mode, référence, raison ; jamais modifié ni
+  supprimé. Les mouvements à confirmer ou contestés restent **hors du solde** (gelés).
+- **Aucun mouvement de stock**, aucun patient, aucun employé repris. Plus de 5 000 lignes : rien n'est rendu (« volume »), l'éditeur fait
+  la reprise avec l'officine.
+- **Contrôles du poste avant écriture** : forme de chaque ligne (nature, sens, mode, état, montant, confrère connu) ; tout ou rien en une
+  transaction, journalisée (`legere_reprise` : nombres de confrères, de lignes et de fiches créées).
+- **Au central** : la reprise est notée une fois (date, nombres) ; si l'appel échoue, la relève la note. Journal de sécurité : nombres
+  seulement (`legere_reprise_lue`, `legere_reprise_faite`). Le registre de la légère n'est jamais modifié.
+- **Portail** : question fréquente « Et mes échanges avec les confrères ? » dans la fiche de l'officine légère.
+- — `database/migration/officine/237_reprise_officine_legere.sql`, `database/migration/cloud/127_reprise_officine_legere.sql`,
+  `src/Pharma.Application/Stock/RepriseLegere.cs`, `src/Pharma.Infrastructure/Lecture/RepriseLegereSql.cs`,
+  `src/Pharma.Cloud.Api/Confreres/ConfreresPoste.cs`, `src/Pharma.Desktop/Composants/Pages/Echanges.razor`
+
+### Invitation d'une pharmacie hors Tracodex depuis le poste (2026-12-12, lot 6 H2-7, script central 128 ; « go all H2 », Q9)
+- **Où** : poste, Échanges › Confrères, fiche d'un confrère : « Inviter sur Tracodex », droit `stock.echanger`. Proposé seulement pour
+  une fiche **active**, d'une pharmacie **hors Tracodex** (ni équipée, ni reliée à une officine du groupe, ni mise en relation avec une
+  officine légère, quel que soit l'état de la relation).
+- **Données envoyées** : seulement celles de l'**officine** (Q9) : nom, wilaya (obligatoire dans la fiche), commune, téléphone de la fiche
+  enregistrée. L'employé **confirme** que c'est le téléphone de l'officine, pas un numéro personnel (case obligatoire). Jamais le nom du
+  pharmacien, son courriel, l'adresse ni la note.
+- **Limites (central)** : une invitation par fiche (« déjà invitée ») ; **10 par jour** et par officine ; officine équipée non résiliée.
+- **Éditeur** : écran « Invitations des postes » (nouvelles d'abord, nombre de postes qui ont invité la même pharmacie) ; « Prise en
+  charge » ou « Écartée » avec une raison (3 à 200 caractères), une seule fois, sans code. L'officine légère se crée ensuite par l'écran
+  existant, avec ses vérifications (n° d'agrément, rappel au numéro officiel, code « legere »).
+- **Journal** : poste (`confrere_invite` : nom et wilaya de la fiche) ; central : journal de l'officine avec la **wilaya seulement**,
+  journal des accès pour le traitement.
+- — `database/migration/cloud/128_invitation_officine_legere.sql`, `src/Pharma.Application/Stock/InvitationLegere.cs`,
+  `src/Pharma.Cloud.Web/Composants/Pages/LegereInvitations.razor`, `Points/ActionsInvitationsLegere.cs`,
+  `src/Pharma.Desktop/Composants/Pages/Echanges.razor`
+
 ## Version légère : socle (2026-12-10, script central 110 ; « go étape 1 » du titulaire)
 
 - **Type d'officine** : `equipee` (toutes les officines existantes, par défaut) ou `legere` ; le type est **figé** (le passage au logiciel complet n'est pas étudié).

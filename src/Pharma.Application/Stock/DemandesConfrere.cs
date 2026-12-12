@@ -29,7 +29,7 @@ public sealed record DemandeConfrere(long Id, string Numero, DateTime CreeLe, lo
 
 /// <summary>Confrère proposé à la Caisse (droit de vendre) : nom, wilaya et téléphone, jamais le solde.</summary>
 /// <remarks>Reseau (script 225) : fiche reliée à une officine du groupe, la demande part par le central.</remarks>
-public sealed record ConfrereProposable(long Id, string Nom, string? WilayaCode, string? Wilaya, string? Telephone, bool Reseau = false);
+public sealed record ConfrereProposable(long Id, string Nom, string? WilayaCode, string? Wilaya, string? Telephone, bool Reseau = false, bool OfficineLegere = false);
 
 /// <summary>Filtre : état (ouvertes, expirees, recues, annulees ; null : toutes), confrère, période de création (dates incluses).</summary>
 public sealed record FiltreDemandesConfrere(string? Etat = null, long? ConfrereId = null, DateOnly? Du = null, DateOnly? Au = null);
@@ -152,6 +152,10 @@ public sealed class GererDemandesConfrere(IDemandesConfrere demandes, IEchangesO
         if (d.PanierAttenteId is null) throw new RegleMetierException("La vente en attente n’existe plus : rien à relancer.");
         var c = await echanges.ConfrereAsync(confrereId, ct) ?? throw new RegleMetierException("Choisissez le confrère.", "confrere");
         if (!c.Actif) throw new RegleMetierException($"{c.Nom} est désactivé : réactivez sa fiche d’abord.", "confrere");
+        // H2-1 : psychotropes toujours refusés vers une officine légère, même à la relance
+        if (c.OfficineLegere)
+            foreach (var l in d.Lignes)
+                RegleEchanges.ExigerHorsLegere((await echanges.ProduitAsync(l.ProduitId, ct))?.SousRegistre == true, c, l.Produit, "confrere");
         var (_, numero) = await demandes.RelancerAsync(id, c.Id, utilisateurId, n => new JournalDansTransaction("demande_confrere_relancee",
             "demande_confrere", n.Id, new Dictionary<string, object?>
             {
@@ -185,6 +189,8 @@ public sealed class GererDemandesConfrere(IDemandesConfrere demandes, IEchangesO
             var demande = d.Lignes.FirstOrDefault(x => x.ProduitId == l.ProduitId)
                 ?? throw new RegleMetierException("Seuls les produits demandés au confrère s’achètent ici.", "produit");
             var produit = await echanges.ProduitAsync(l.ProduitId, ct) ?? throw new RegleMetierException("Produit introuvable.", "produit");
+            if (produit.SousRegistre && await echanges.ConfrereAsync(d.ConfrereId, ct) is { } confrere)
+                RegleEchanges.ExigerHorsLegere(true, confrere, produit.Produit);
             if (produit.SousRegistre && !parametres.PsychotropesAutorises)
                 throw new RegleMetierException($"{produit.Produit} : psychotrope ou stupéfiant, non permis entre officines (réglage du titulaire).", "produit");
             RegleEchanges.Quantite(l.Quantite, demande.Produit);

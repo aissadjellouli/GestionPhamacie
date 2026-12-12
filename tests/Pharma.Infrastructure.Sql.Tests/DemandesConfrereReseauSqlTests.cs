@@ -268,4 +268,72 @@ public sealed class DemandesConfrereReseauSqlTests(CopieSql copie) : IClassFixtu
         await copie.Donnees.ExecuterAsync("UPDATE demande_confrere SET statut = 'annulee', raison_annulation = 'essai', cloturee_le = now() WHERE panier_attente_id = @p", ("p", panier));
         Assert.Equal(avant, await demandes.ServiesAsync());
     }
+
+    // ---- H2-1 (script 235, central 121) : mise en relation d'une fiche avec une officine légère ----
+
+    [FactSql]
+    public async Task Relation_legere_demandee_acceptee_a_la_releve_puis_retiree()
+    {
+        var sql = new DemandesConfrereReseauSql(copie.Source);
+        var echanges = new EchangesOfficinesSql(copie.Source);
+        var u = await copie.Donnees.UtilisateurAsync("Amina Benali");
+        var nom = "Pharmacie Légère " + Donnees.Suivant();
+        var c = await copie.Donnees.InsererAsync("INSERT INTO confrere (nom, cree_par) VALUES (@n, @u) RETURNING id", ("n", nom), ("u", u));
+        var relation = Guid.NewGuid();
+        var legere = Guid.NewGuid();
+
+        await sql.EnregistrerRelationAsync(c, relation, u, new JournalDansTransaction("confrere_relation_legere_demandee", "confrere", c,
+            new Dictionary<string, object?> { ["agrement"] = "AG-1" }, null));
+        var f = await echanges.ConfrereAsync(c);
+        Assert.Equal(("demandee", false, relation), (f!.RelationEtat, f.OfficineLegere, f.RelationLegere));
+        Assert.True(await sql.RelationsASuivreAsync());
+        // Une fiche en attente ne reçoit pas une seconde demande
+        await Assert.ThrowsAsync<RegleMetierException>(() => sql.EnregistrerRelationAsync(c, Guid.NewGuid(), u,
+            new JournalDansTransaction("confrere_relation_legere_demandee", "confrere", c, new Dictionary<string, object?>(), null)));
+
+        // Relève : « demandee » ne s'applique jamais ; acceptée : fiche reliée à la légère, journal sans utilisateur
+        var t = DateTime.UtcNow;
+        Assert.Equal(0, await sql.AppliquerRelationsAsync([new(relation, "demandee", null, null, null, null, null, null, t)]));
+        Assert.Equal(1, await sql.AppliquerRelationsAsync([new(relation, "acceptee", legere, nom, null, "31", null, null, t)]));
+        Assert.Equal(0, await sql.AppliquerRelationsAsync([new(relation, "acceptee", legere, nom, null, "31", null, null, t)]));   // idempotente
+        f = await echanges.ConfrereAsync(c);
+        Assert.Equal(("acceptee", true, (Guid?)legere), (f!.RelationEtat, f.OfficineLegere, f.OfficineReseau));
+        Assert.Equal(1L, await copie.Donnees.LireAsync<long>(
+            "SELECT count(*) FROM journal_audit WHERE action = 'confrere_relation_legere_acceptee' AND enregistrement_id = @c AND utilisateur_id IS NULL", ("c", c)));
+        // La liste paginée relit les colonnes de la fiche (total après les 18 colonnes)
+        var page = await echanges.ConfreresAsync(nom, false, new DemandePage(1, 15));
+        Assert.True(Assert.Single(page.Lignes).OfficineLegere);
+        Assert.Equal(1, page.Total);
+
+        // Retrait depuis la fiche : déliée, état « retiree » ; une relève en retard ne la rouvre pas
+        await sql.RetirerRelationAsync(c, u, new JournalDansTransaction("confrere_relation_legere_retiree", "confrere", c, new Dictionary<string, object?>(), null));
+        Assert.Equal(0, await sql.AppliquerRelationsAsync([new(relation, "acceptee", legere, nom, null, "31", null, null, t)]));
+        f = await echanges.ConfrereAsync(c);
+        Assert.Equal(("retiree", false, (Guid?)null), (f!.RelationEtat, f.OfficineLegere, f.OfficineReseau));
+        Assert.False(f.RelationOuverte);
+    }
+
+    [FactSql]
+    public async Task Relation_legere_refusee_ou_retiree_par_la_legere_delie_la_fiche()
+    {
+        var sql = new DemandesConfrereReseauSql(copie.Source);
+        var echanges = new EchangesOfficinesSql(copie.Source);
+        var u = await copie.Donnees.UtilisateurAsync("Amina Benali");
+        var (c1, c2) = (await copie.Donnees.InsererAsync("INSERT INTO confrere (nom, cree_par) VALUES (@n, @u) RETURNING id", ("n", "Légère A " + Donnees.Suivant()), ("u", u)),
+            await copie.Donnees.InsererAsync("INSERT INTO confrere (nom, cree_par) VALUES (@n, @u) RETURNING id", ("n", "Légère B " + Donnees.Suivant()), ("u", u)));
+        var (r1, r2, legere) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var j = new JournalDansTransaction("confrere_relation_legere_demandee", "confrere", null, new Dictionary<string, object?>(), null);
+        await sql.EnregistrerRelationAsync(c1, r1, u, j);
+        await sql.EnregistrerRelationAsync(c2, r2, u, j);
+        var t = DateTime.UtcNow;
+        Assert.Equal(2, await sql.AppliquerRelationsAsync([new(r1, "refusee", null, null, null, null, null, null, t),
+            new(r2, "acceptee", legere, "L", null, null, null, null, t)]));
+        Assert.Equal("refusee", (await echanges.ConfrereAsync(c1))!.RelationEtat);
+        Assert.Equal(1, await sql.AppliquerRelationsAsync([new(r2, "retiree", null, null, null, null, null, "legere", t.AddMinutes(1))]));
+        var f = await echanges.ConfrereAsync(c2);
+        Assert.Equal(("retiree", false, (Guid?)null), (f!.RelationEtat, f.OfficineLegere, f.OfficineReseau));
+        // Nouvelle demande permise après une relation close
+        await sql.EnregistrerRelationAsync(c1, Guid.NewGuid(), u, j);
+        Assert.Equal("demandee", (await echanges.ConfrereAsync(c1))!.RelationEtat);
+    }
 }

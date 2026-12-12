@@ -136,6 +136,8 @@ BEGIN
 END $$;
 
 -- ---- Retour (deux fois) puis aller de nouveau (deux fois) ----
+-- Le 122 (H2-2 : demande_legere_avis référence demande_officine) est retiré d'abord s'il est passé (transaction annulée : rien ne reste).
+\ir ../retour/122_reponse_officine_legere_retour.sql
 \ir ../retour/109_demandes_entre_officines_retour.sql
 \ir ../retour/109_demandes_entre_officines_retour.sql
 DO $$ BEGIN

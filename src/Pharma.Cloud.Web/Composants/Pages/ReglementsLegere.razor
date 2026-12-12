@@ -1,0 +1,378 @@
+@page "/mes-officines/{Id:guid}/reglements"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Règlements avec les confrères · écrans du central</PageTitle>
+
+@* H2-4 (« go all H2 » du 2026-12-11, script central 124) : règlements entre l'officine légère du titulaire et ses confrères équipés reliés,
+   et réponse aux échanges hors demande annoncés par un confrère (Q4 : déclaré par l'un, confirmé par l'autre ; seuls les mouvements
+   confirmés entrent dans le solde). Le titulaire déclare un règlement (code de l'action « echange », Q2), confirme (code) ou conteste
+   (raison) ce que le confrère annonce, annule ce qu'il a déclaré tant que le confrère n'a pas répondu. Liste paginée, filtrée côté base ;
+   formulaires en fenêtre (la page ne défile pas). *@
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Règlements avec les confrères</h1>
+            <p class="sous-titre">Argent reçu ou versé pour solder les échanges. Un règlement entre dans le solde quand l'autre officine le confirme.</p>
+        </div>
+        <div class="actions">
+            @if (ServiceOuvert && Confreres.Lignes.Count > 0)
+            {
+                <a class="btn btn-principal" href="@($"{AdresseListe}&declarer=1")">Déclarer un règlement</a>
+            }
+            <a class="btn btn-contour" href="@($"mes-officines/{Id:D}/echanges")">Échanges</a>
+            <a class="btn btn-contour" href="@($"mes-officines/{Id:D}")">Fiche de l'officine</a>
+        </div>
+    </div>
+    <Message Erreur="@(FenetreOuverte ? null : Erreur)" Ok="@(FenetreOuverte ? null : Ok)" />
+    @if (Fiche.Lignes.Count == 0)
+    {
+        <Message Erreur="reglement_legere_refuse" />
+    }
+    else
+    {
+        @if (!ServiceOuvert)
+        {
+            <p class="avertissement" role="status">Le service « Échanges entre officines » n'est pas ouvert pour votre officine : les règlements restent
+                lisibles, aucun ne peut être déclaré ni confirmé. Il s'ouvre avec l'éditeur.</p>
+        }
+        @if (AConfirmer.Reglements + AConfirmer.Echanges > 0)
+        {
+            <p class="detail" role="status">À traiter :
+                @if (AConfirmer.Reglements > 0)
+                {
+                    <a class="lien" href="@($"mes-officines/{Id:D}/reglements?etat=annonce&page=1")"><span class="pastille info">@AConfirmer.Reglements règlement(s) à confirmer</span></a>
+                }
+                @if (AConfirmer.Echanges > 0)
+                {
+                    <text> </text><a class="lien" href="@($"mes-officines/{Id:D}/echanges?vue=historique&page=1")"><span class="pastille info">@AConfirmer.Echanges échange(s) à confirmer</span></a>
+                }
+            </p>
+        }
+        <form method="get" action="@($"mes-officines/{Id:D}/reglements")" class="filtres-liste" role="search">
+            <div class="champ">
+                <label for="filtre-confrere">Confrère</label>
+                <select id="filtre-confrere" name="confrere">
+                    <option value="">Tous</option>
+                    @foreach (var c in Confreres.Lignes)
+                    {
+                        <option value="@Confreres.Valeur(c, "confrere")" selected="@(ConfrereChoisi is { } g && Confreres.Valeur(c, "confrere") is Guid v && v == g)">@Confreres.Valeur(c, "officine")</option>
+                    }
+                </select>
+            </div>
+            <div class="champ">
+                <label for="filtre-etat">État</label>
+                <select id="filtre-etat" name="etat">
+                    <option value="">Tous</option>
+                    @foreach (var (cle, libelle) in ActionsReglementsLegere.Etats)
+                    {
+                        <option value="@cle" selected="@(Etat == cle)">@libelle</option>
+                    }
+                </select>
+            </div>
+            <div class="champ">
+                <label for="du">Du</label>
+                <input id="du" name="du" type="date" value="@Du?.ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="champ">
+                <label for="au">Au</label>
+                <input id="au" name="au" type="date" value="@Au?.ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="actions"><button type="submit" class="btn btn-contour">Filtrer</button></div>
+        </form>
+        @if (Table.Lignes.Count == 0)
+        {
+            <EtatVide Contenu="@(new ContenuVide("Aucun règlement", "Déclarez l'argent reçu d'un confrère ou versé à un confrère ; un règlement saisi par le confrère sur son poste apparaît ici, à confirmer.", []))" />
+        }
+        else
+        {
+            <div class="tableau-cadre">
+                <table class="tableau tableau-serre tableau-central">
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Confrère</th>
+                            <th scope="col">Wilaya</th>
+                            <th scope="col">Sens</th>
+                            <th scope="col">Mode</th>
+                            <th scope="col" class="nombre">Montant</th>
+                            <th scope="col">Référence</th>
+                            <th scope="col">Déclaré par</th>
+                            <th scope="col">État</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Table.Lignes)
+                        {
+                            var etat = Table.Valeur(l, "etat") as string;
+                            <tr>
+                                <td>@HeureAlger.Texte(Table.Valeur(l, "declare_le"))</td>
+                                <td>@Table.Valeur(l, "officine")</td>
+                                <td>@Wilaya(Table, l)</td>
+                                <td>@ActionsReglementsLegere.LibelleSens(Table.Valeur(l, "sens") as string)</td>
+                                <td>@ActionsReglementsLegere.LibelleMode(Table.Valeur(l, "mode") as string)</td>
+                                <td class="nombre">@ActionsEchangesLegere.Montant(Table.Valeur(l, "montant"))</td>
+                                <td>@(Table.Valeur(l, "reference") as string ?? "—")</td>
+                                <td>@ActionsReglementsLegere.LibelleDeclarePar(Table.Valeur(l, "declare_par") as string)</td>
+                                <td>
+                                    <span class="pastille @ActionsReglementsLegere.Pastille(etat)" title="@(Table.Valeur(l, "raison") as string)">@ActionsReglementsLegere.LibelleEtat(etat)</span>
+                                    @if (Table.Valeur(l, "a_traiter") is true)
+                                    {
+                                        <text> </text><a class="lien" href="@($"{AdresseListe}&nature=reglement&mouvement={Table.Valeur(l, "id")}")">Répondre</a>
+                                    }
+                                    else if (Table.Valeur(l, "annulable") is true)
+                                    {
+                                        <text> </text><a class="lien" href="@($"{AdresseListe}&nature=reglement&mouvement={Table.Valeur(l, "id")}")">Annuler</a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@BasePagination" />
+        }
+    }
+
+    @if (Declarer && Fiche.Lignes.Count > 0)
+    {
+        <FenetreFiche Titre="t-declarer" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
+            <h2 id="t-declarer">Déclarer un règlement</h2>
+            @if (!ServiceOuvert || Confreres.Lignes.Count == 0)
+            {
+                <p class="detail">Il faut le service « Échanges entre officines » ouvert et au moins un confrère relié (mise en relation acceptée).</p>
+            }
+            else
+            {
+                <form method="post" action="@($"actions/mes-officines/{Id:D}/reglement-declarer")" class="formulaire-action">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    <input type="hidden" name="liste" value="@("/" + AdresseListe)" />
+                    <div class="champ">
+                        <label for="r-confrere" class="requis">Confrère</label>
+                        <select id="r-confrere" name="confrere" required>
+                            <option value="">Choisir…</option>
+                            @foreach (var c in Confreres.Lignes)
+                            {
+                                var cle = Confreres.Valeur(c, "confrere")?.ToString() ?? "";
+                                <option value="@cle" selected="@Saisie.Choisi(FDeclarer, "confrere", cle)">@Confreres.Valeur(c, "officine") · @Wilaya(Confreres, c)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="r-sens" class="requis">Sens</label>
+                        <select id="r-sens" name="sens" required>
+                            <option value="">Choisir…</option>
+                            @foreach (var (cle, libelle) in ActionsReglementsLegere.Sens)
+                            {
+                                <option value="@cle" selected="@Saisie.Choisi(FDeclarer, "sens", cle)">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="r-mode" class="requis">Mode</label>
+                        <select id="r-mode" name="mode" required>
+                            @foreach (var (cle, libelle) in ActionsReglementsLegere.Modes)
+                            {
+                                <option value="@cle" selected="@Saisie.Choisi(FDeclarer, "mode", cle)">@libelle</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="r-montant" class="requis">Montant (DA)</label>
+                        <input id="r-montant" name="montant" inputmode="decimal" maxlength="13" required autocomplete="off" value="@Saisie.Texte(FDeclarer, "montant")" />
+                    </div>
+                    <div class="champ">
+                        <label for="r-reference">Référence (n° de chèque, de virement…)</label>
+                        <input id="r-reference" name="reference" maxlength="100" autocomplete="off" value="@Saisie.Texte(FDeclarer, "reference")" />
+                    </div>
+                    <ChampCode Action="echange" Id="code-reglement" Formulaire="@FDeclarer" Retour="@("/" + AdresseListe + "&declarer=1")" Saisie="@Saisie" />
+                    <div class="actions">
+                        <button type="submit" class="btn btn-principal">Déclarer</button>
+                    </div>
+                </form>
+            }
+        </FenetreFiche>
+    }
+    else if (Mouvement is { } m && Fiche.Lignes.Count > 0)
+    {
+        <FenetreFiche Titre="t-mouvement" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
+            @if (Nature == "echange" && Echange.Lignes.Count == 1)
+            {
+                var e = Echange.Lignes[0];
+                var lignes = ActionsEchangesLegere.Lignes(Echange.Valeur(e, "lignes"));
+                <h2 id="t-mouvement">Échange annoncé par @Echange.Valeur(e, "officine")</h2>
+                <dl class="fiche-infos">
+                    <dt>Date</dt><dd>@HeureAlger.Texte(Echange.Valeur(e, "echange_le"))</dd>
+                    <dt>Sens</dt><dd>@ActionsEchangesLegere.LibelleSens(Echange.Valeur(e, "sens") as string) par votre officine</dd>
+                    <dt>Valeur</dt><dd>@ActionsEchangesLegere.Montant(Echange.Valeur(e, "valeur"))</dd>
+                    <dt>État</dt><dd>@ActionsReglementsLegere.LibelleEtat(Echange.Valeur(e, "etat") as string)</dd>
+                </dl>
+                <table class="tableau tableau-serre lignes-demande">
+                    <thead><tr><th scope="col">Produit</th><th scope="col">Lot</th><th scope="col">Boîtes</th><th scope="col" class="nombre">Prix par boîte</th></tr></thead>
+                    <tbody>
+                        @foreach (var x in lignes)
+                        {
+                            <tr><td>@x.Produit</td><td>@(x.Lot.Length > 0 ? x.Lot : "—")</td><td>@x.Quantite</td><td class="nombre">@ActionsEchangesLegere.Montant(x.Prix)</td></tr>
+                        }
+                    </tbody>
+                </table>
+                @if (Echange.Valeur(e, "etat") as string == "annonce")
+                {
+                    @Reponses(m, "echange", false)
+                }
+            }
+            else if (Nature == "reglement" && Choisi is { } r)
+            {
+                <h2 id="t-mouvement">Règlement de @ActionsEchangesLegere.Montant(Table.Valeur(r, "montant")) avec @Table.Valeur(r, "officine")</h2>
+                <dl class="fiche-infos">
+                    <dt>Date</dt><dd>@HeureAlger.Texte(Table.Valeur(r, "declare_le"))</dd>
+                    <dt>Sens</dt><dd>@ActionsReglementsLegere.LibelleSens(Table.Valeur(r, "sens") as string) par votre officine · @ActionsReglementsLegere.LibelleMode(Table.Valeur(r, "mode") as string)</dd>
+                    <dt>Référence</dt><dd>@(Table.Valeur(r, "reference") as string ?? "—")</dd>
+                    <dt>Déclaré par</dt><dd>@ActionsReglementsLegere.LibelleDeclarePar(Table.Valeur(r, "declare_par") as string)</dd>
+                    <dt>État</dt><dd>@ActionsReglementsLegere.LibelleEtat(Table.Valeur(r, "etat") as string)@if (Table.Valeur(r, "raison") is string raison)
+                        {
+                            <text> · @raison</text>
+                        }</dd>
+                </dl>
+                @if (Table.Valeur(r, "a_traiter") is true)
+                {
+                    @Reponses(m, "reglement", false)
+                }
+                else if (Table.Valeur(r, "annulable") is true)
+                {
+                    @Reponses(m, "reglement", true)
+                }
+            }
+            else
+            {
+                <h2 id="t-mouvement">Mouvement introuvable</h2>
+                <p class="detail">Ce mouvement n'est plus dans la liste : il a peut-être déjà reçu une réponse.</p>
+            }
+        </FenetreFiche>
+    }
+</div>
+
+@code {
+    private const int Taille = 20;
+    private const string FDeclarer = "reglement-declarer";
+    private const string FContester = "mouvement-contester";
+    private const string FConfirmer = "mouvement-confirmer";
+
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "confrere")] private Guid? ConfrereChoisi { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? EtatDemande { get; set; }
+    [SupplyParameterFromQuery(Name = "du")] private string? DuTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "au")] private string? AuTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "declarer")] private string? DeclarerDemande { get; set; }
+    [SupplyParameterFromQuery(Name = "nature")] private string? NatureDemandee { get; set; }
+    [SupplyParameterFromQuery(Name = "mouvement")] private Guid? Mouvement { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Fiche { get; set; } = TableEcran.Vide;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private TableEcran Confreres { get; set; } = TableEcran.Vide;
+    private TableEcran Echange { get; set; } = TableEcran.Vide;
+    private bool ServiceOuvert { get; set; }
+    private (long Reglements, long Echanges) AConfirmer { get; set; }
+
+    private bool Declarer => DeclarerDemande == "1";
+    private string Nature => NatureDemandee == "echange" ? "echange" : "reglement";
+    private bool FenetreOuverte => Declarer || Mouvement is not null;
+    private string? Etat => ActionsReglementsLegere.Etats.Any(e => e.Cle == EtatDemande) ? EtatDemande : null;
+    private DateOnly? Du => ActionsEchangesLegere.Jour(DuTexte);
+    private DateOnly? Au => ActionsEchangesLegere.Jour(AuTexte);
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+
+    /// <summary>Adresse de la liste avec ses filtres (page, confrère, état, période), sans fenêtre ouverte.</summary>
+    private string AdresseListe => $"mes-officines/{Id:D}/reglements?page={PageCourante}" + (ConfrereChoisi is { } c ? $"&confrere={c:D}" : "")
+        + (Etat is { } e ? $"&etat={e}" : "") + (Du is { } du ? $"&du={du:yyyy-MM-dd}" : "") + (Au is { } au ? $"&au={au:yyyy-MM-dd}" : "");
+
+    private string BasePagination => AdresseListe.Replace($"page={PageCourante}&", "", StringComparison.Ordinal).Replace($"?page={PageCourante}", "?", StringComparison.Ordinal).TrimEnd('?');
+
+    private object?[]? Choisi { get; set; }
+
+    /// <summary>Wilaya toujours avec son nom (jamais le code seul).</summary>
+    private static string Wilaya(TableEcran t, object?[] ligne) => t.Valeur(ligne, "wilaya_code") is string code
+        ? t.Valeur(ligne, "wilaya") is string nom ? $"{code} · {nom}" : code + " · nom inconnu"
+        : "—";
+
+    /// <summary>Réponses possibles à un mouvement : confirmer (code) et contester (raison), ou annuler son propre règlement.</summary>
+    private RenderFragment Reponses(Guid mouvement, string nature, bool annulation) => __builder =>
+    {
+        var retour = $"/{AdresseListe}&nature={nature}&mouvement={mouvement:D}";
+        if (annulation)
+        {
+            <form method="post" action="@($"actions/mes-officines/{Id:D}/mouvement-traiter")" class="formulaire-action">
+                <AntiforgeryToken />
+                <input type="hidden" name="liste" value="@("/" + AdresseListe)" />
+                <input type="hidden" name="nature" value="@nature" />
+                <input type="hidden" name="mouvement" value="@mouvement" />
+                <input type="hidden" name="decision" value="annuler" />
+                <p class="detail">Le confrère n'a pas encore répondu : vous pouvez retirer ce règlement.</p>
+                <div class="actions"><button type="submit" class="btn btn-contour">Annuler ce règlement</button></div>
+            </form>
+            return;
+        }
+        <form method="post" action="@($"actions/mes-officines/{Id:D}/mouvement-traiter")" class="formulaire-action">
+            <AntiforgeryToken />
+            <SoumissionParDefaut />
+            <input type="hidden" name="liste" value="@("/" + AdresseListe)" />
+            <input type="hidden" name="nature" value="@nature" />
+            <input type="hidden" name="mouvement" value="@mouvement" />
+            <input type="hidden" name="decision" value="confirmer" />
+            <ChampCode Action="echange" Id="code-confirmer" Formulaire="@FConfirmer" Retour="@retour" Saisie="@Saisie" />
+            <div class="actions"><button type="submit" class="btn btn-principal">Confirmer</button></div>
+        </form>
+        <form method="post" action="@($"actions/mes-officines/{Id:D}/mouvement-traiter")" class="formulaire-action formulaire-refus">
+            <AntiforgeryToken />
+            <input type="hidden" name="formulaire" value="@FContester" />
+            <input type="hidden" name="retour" value="@retour" />
+            <input type="hidden" name="liste" value="@("/" + AdresseListe)" />
+            <input type="hidden" name="nature" value="@nature" />
+            <input type="hidden" name="mouvement" value="@mouvement" />
+            <input type="hidden" name="decision" value="contester" />
+            <div class="champ">
+                <label for="raison-contestation" class="requis">Raison de la contestation (3 à 300 caractères)</label>
+                <ZoneTexte Id="raison-contestation" Nom="raison" Max="300" Min="3" Requis="true" Valeur="@Saisie.Texte(FContester, "raison")" />
+            </div>
+            <div class="actions"><button type="submit" class="btn btn-contour">Contester</button></div>
+        </form>
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Fiche = await Depot.TitulaireLegereAsync(jeton, Id, ct);
+        if (Fiche.Lignes.Count == 0) return;
+        var services = await Depot.TitulaireLegereServicesAsync(jeton, Id, ct);
+        ServiceOuvert = services.Lignes.Any(l => services.Valeur(l, "service") as string == "echanges" && services.Valeur(l, "etat") as string == "ouvert");
+        Confreres = await Depot.TitulaireLegereConfreresAsync(jeton, Id, ct);
+        AConfirmer = await Depot.TitulaireLegereAConfirmerAsync(jeton, Id, ct);
+        Table = await Depot.TitulaireLegereReglementsAsync(jeton, Id, ConfrereChoisi, Etat, Du, Au, PageCourante, Taille, ct);
+        if (Mouvement is not { } m) return;
+        if (Nature == "echange")
+        {
+            Echange = await Depot.TitulaireLegereEchangeAsync(jeton, Id, m, ct);
+            return;
+        }
+        Choisi = Table.Lignes.FirstOrDefault(l => Table.Valeur(l, "id") is Guid g && g == m);
+        if (Choisi is null)
+        {
+            // Mouvement hors de la page affichée (lien depuis l'historique des échanges) : recherché parmi les 100 plus récents
+            var recents = await Depot.TitulaireLegereReglementsAsync(jeton, Id, null, null, null, null, 1, 100, ct);
+            if (recents.Lignes.FirstOrDefault(l => recents.Valeur(l, "id") is Guid g && g == m) is { } trouve)
+            {
+                Table = recents;
+                Choisi = trouve;
+            }
+        }
+    }
+}

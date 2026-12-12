@@ -1437,6 +1437,17 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
         PostAsync<ReglementEchangeRequete, IdentifiantDto>("api/echanges/reglements", r);
     public async Task<string?> AnnulerReglementEchangeAsync(long id, string? motif) =>
         (await PostAsync<AnnulationReglementEchangeRequete, IdentifiantDto>($"api/echanges/reglements/{id}/annuler", new(motif))).Item2;
+    // Lot 6 H2-4 (scripts 236 et central 124) : mouvements avec les officines légères reliées, vus du central ; contestation
+    public Task<(PageDto<MouvementLegereLocalDto>?, string?)> MouvementsLegeresAsync(bool aTraiter, int page, int taille) =>
+        GetAsync<PageDto<MouvementLegereLocalDto>?>("api/echanges/legeres?" + Requete(("aTraiter", aTraiter ? "true" : null), ("page", page), ("taille", taille)), null);
+    public Task<(int, string?)> MouvementsLegeresATraiterAsync() => GetAsync("api/echanges/legeres/a-traiter", 0);
+    public async Task<string?> ContesterMouvementLegereAsync(long id, string? raison) =>
+        (await EnvoyerCorpsAsync<ContestationMouvementLegereRequete, object>(HttpMethod.Post, $"api/echanges/legeres/{id}/contester", new(raison))).Item2;
+    // Lot 6 H2-6 (scripts 237 et central 127) : reprise des échanges de la version légère et historique en lecture
+    public Task<(RepriseLegereLocaleDto?, string?)> RepriseLegereAsync() => GetAsync<RepriseLegereLocaleDto?>("api/echanges/reprise-legere", null);
+    public Task<(RepriseLegereLocaleDto?, string?)> ReprendreLegereAsync() => PostAsync<object, RepriseLegereLocaleDto>("api/echanges/reprise-legere", new());
+    public Task<(PageDto<HistoriqueLegereDto>?, string?)> HistoriqueLegereAsync(int page, int taille) =>
+        GetAsync<PageDto<HistoriqueLegereDto>?>("api/echanges/reprise-legere/historique?" + Requete(("page", page), ("taille", taille)), null);
     public Task<(BalanceParConfrereDto?, string?)> BalanceParConfrereAsync(DateOnly du, DateOnly au, bool nonRegles, int page, int taille) =>
         GetAsync<BalanceParConfrereDto?>("api/echanges/balance/confreres?" + Requete(("du", du.ToString("yyyy-MM-dd")), ("au", au.ToString("yyyy-MM-dd")),
             ("nonRegles", nonRegles ? "true" : null), ("page", page), ("taille", taille)), null);
@@ -1538,6 +1549,14 @@ public sealed class ApiClient(HttpClient http, SessionPoste session, DemandesAut
     public Task<(List<OfficineGroupePosteDto>, string?)> OfficinesGroupeAsync() => GetAsync<List<OfficineGroupePosteDto>>("api/echanges/groupe", []);
     public async Task<string?> RelierConfrereAsync(long id, Guid? officine) =>
         (await EnvoyerCorpsAsync<LienOfficineRequete, object>(HttpMethod.Put, $"api/echanges/confreres/{id}/officine", new(officine))).Item2;
+    // H2-1 (script 235, central 121) : mise en relation de la fiche avec une officine légère, retrait
+    // Lot 6 H2-7 (script central 128) : invitation d'une pharmacie hors Tracodex
+    public Task<(InvitationConfrereDto?, string?)> InviterConfrereAsync(long id, string? telephone, bool telephoneOfficine) =>
+        PostAsync<InviterConfrereRequete, InvitationConfrereDto>($"api/echanges/confreres/{id}/invitation", new(telephone, telephoneOfficine));
+    public async Task<string?> DemanderRelationLegereAsync(long id, string? agrement) =>
+        (await PostAsync<DemandeRelationLegereRequete, object>($"api/echanges/confreres/{id}/relation-legere", new(agrement))).Item2;
+    public async Task<string?> RetirerRelationLegereAsync(long id) =>
+        (await PostAsync<object, object>($"api/echanges/confreres/{id}/relation-legere/retrait", new())).Item2;
 
     // ---- Motifs réglables (script 094) ----
     /// <summary>Motifs actifs d'une liste (tiroir, attente, charge, sortie_stock, retour_fournisseur), proposés à la saisie.</summary>

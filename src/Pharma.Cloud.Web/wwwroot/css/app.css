@@ -1234,3 +1234,50 @@ textarea.texte-charte { width: 100%; box-sizing: border-box; line-height: 22px; 
 .passage-questions dt { font-weight: 600; grid-column: 1; }
 .passage-questions dd { margin: 0; grid-column: 2; }
 @media (max-width: 900px) { .passage-tete { flex-direction: column; } .passage-questions dl { grid-template-columns: minmax(0, 1fr); } .passage-questions dt, .passage-questions dd { grid-column: 1; } }
+
+/* Script central 122 (H2-2) : demandes reçues par une officine légère. Bandeau flottant des demandes à traiter (hors du flux : la page ne
+   défile jamais à cause de lui), produits de la demande et boîtes accordées dans la fenêtre, formulaire de refus séparé */
+.alerte-demandes { position: fixed; right: 24px; bottom: 24px; z-index: 30; max-width: 360px; padding: 12px 16px; border-radius: 10px;
+  background: var(--avert-fond); border: 1px solid var(--avert-bord); box-shadow: 0 6px 18px rgba(16, 24, 40, 0.22); font-weight: 600; }
+.alerte-demandes[hidden] { display: none; }
+.alerte-demandes .lien { color: var(--attention); }
+.lignes-demande { margin: 8px 0 12px; }
+.lignes-demande .quantite-accordee { width: 90px; }
+/* H2-3 : formulaire de remise : tableau et aide sur toute la largeur, code et bouton sur une ligne */
+.formulaire-remise { display: flex; flex-wrap: wrap; align-items: flex-end; }
+.formulaire-remise > .champ-code { flex: 0 1 360px; }
+.formulaire-remise > table, .formulaire-remise > p { flex: 1 1 100%; margin: 0; }
+.formulaire-remise > .actions { flex: 0 0 auto; }
+.formulaire-remise input.saisie-lot, .formulaire-remise input[type=date], .formulaire-remise input.quantite-accordee { width: 100%; box-sizing: border-box; }
+/* H2-3 (script central 123) : page imprimable d'un échange de l'officine légère (Q8) */
+.decharge-feuille { background: var(--surface); border: 1px solid var(--bordure); border-radius: 12px; padding: 16px 20px; }
+.decharge-feuille h2 { margin: 0 0 4px; }
+.decharge-officines { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0; }
+.decharge-officines h3 { margin: 0 0 4px; font-size: 14px; }
+.decharge-officines p { margin: 0; }
+.decharge-signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+.decharge-signatures > div { min-height: 72px; border: 1px dashed var(--bordure); border-radius: 8px; padding: 8px; font-size: 13px; color: var(--texte-2); }
+@media print {
+    .page-decharge .ne-pas-imprimer, .fil-ariane, .nav-laterale { display: none !important; }
+    .decharge-feuille { border: 0; padding: 12mm; color: #000000; background: #ffffff; }
+}
+.formulaire-refus { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--bordure); }
+
+/* Lot 6 H2-0 (script central 125) : référentiel des produits au central (éditeur) : chiffres du référentiel chargé sur une ligne */
+.referentiel-etat { padding: 10px 16px; margin-bottom: 12px; }
+.referentiel-chiffres { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 0; }
+.referentiel-chiffres > div { display: flex; flex-direction: column; min-width: 0; }
+.referentiel-chiffres dt { font-size: 12px; color: var(--texte-2); }
+.referentiel-chiffres dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Lot 6 H2-5 (script central 126) : demande d'une officine légère à un confrère : recherche à gauche, demande en cours à droite ; seuls les tableaux défilent */
+.demande-legere { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.demande-legere-panier { margin: 0; }
+.demande-legere-panier h2 { margin: 0; font-size: 16px; }
+.ajout-produit { display: flex; gap: 8px; align-items: center; margin: 0; }
+.ajout-produit input[type="number"], .demande-legere .quantite-demandee { width: 76px; }
+.demande-legere .tableau { min-width: 0; }
+.demande-legere .tableau td { white-space: normal; overflow-wrap: anywhere; }
+.demande-legere .tableau td.colonne-boites, .demande-legere .tableau td.colonne-retirer { white-space: nowrap; overflow-wrap: normal; width: 1%; }
+.demande-legere .produit-dci { display: block; font-size: 13px; }
+@media (max-width: 1100px) { .demande-legere { grid-template-columns: minmax(0, 1fr); } }

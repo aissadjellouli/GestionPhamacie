@@ -1,14 +1,14 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DE LA BASE CENTRALE (installation neuve)
 --
--- Équivaut aux scripts database/migration/cloud/001 à 120 appliqués dans l'ordre (vérifié par le test
+-- Équivaut aux scripts database/migration/cloud/001 à 128 appliqués dans l'ordre (vérifié par le test
 -- InitCentralEquivalentScriptsTests : même structure, mêmes droits, mêmes données de référence). Pour une base centrale déjà
 -- installée, rejouer les scripts database/migration/cloud numérotés à partir du premier non passé, jamais ce fichier.
 --
 -- Base vide uniquement. S'arrête sans rien faire si la base contient déjà le schéma central.
 -- Ordre (00_creer_base_centrale.ps1) : 01_roles_central.sql, 02_schema_central.sql, 03_complements_central.sql, avec le compte propriétaire.
 --
--- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à 120,
+-- Fichier produit par scripts/dev/generer_init_central.ps1 (pg_dump --no-owner d'une base construite par les scripts 001 à 128,
 -- partitions mensuelles de lot_recu et journalières de reseau_consultation_detail, clés vitrine_cle_id_public et patient_cle_code exclues) ; à régénérer à chaque nouveau script central. Ne pas modifier à la main.
 -- =====================================================================
 
@@ -2082,6 +2082,231 @@ BEGIN
     END IF;
     session_id := v.session_id; compte_id := v.compte_id;
 END $$;
+
+
+--
+-- Name: cloud_ecran_editeur_legere_invitation_traiter(text, uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_editeur_legere_invitation_traiter(p_empreinte_jeton text, p_id uuid, p_etat text, p_raison text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v record; i invitation_legere%ROWTYPE; v_raison text := nullif(btrim(p_raison), ''); r text;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    SELECT * INTO i FROM invitation_legere x WHERE x.id = p_id FOR UPDATE;
+    r := CASE WHEN i.id IS NULL THEN 'inconnu'
+              WHEN p_etat IS NULL OR p_etat NOT IN ('traitee', 'ecartee') THEN 'etat'
+              WHEN p_etat = 'ecartee' AND (v_raison IS NULL OR char_length(v_raison) NOT BETWEEN 3 AND 200) THEN 'raison'
+              WHEN i.etat <> 'nouvelle' THEN 'deja' END;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, i.officine, 'legere_invitation_traitee', 'refus', r);
+        RETURN r;
+    END IF;
+    UPDATE invitation_legere x SET etat = p_etat, raison = CASE WHEN p_etat = 'ecartee' THEN v_raison END, traitee_le = now(), traitee_par = v.compte_id
+    WHERE x.id = p_id;
+    PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, i.officine, 'legere_invitation_traitee', 'ok', p_etat);
+    RETURN 'ok';
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_editeur_legere_invitation_traiter(p_empreinte_jeton text, p_id uuid, p_etat text, p_raison text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_editeur_legere_invitation_traiter(p_empreinte_jeton text, p_id uuid, p_etat text, p_raison text) IS 'Lot 6 H2-7 (script 128) : invitation prise en charge ou écartée par l''éditeur (une fois, journal des accès).';
+
+
+--
+-- Name: cloud_ecran_editeur_legere_invitations(text, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_editeur_legere_invitations(p_empreinte_jeton text, p_etat text, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id uuid, cree_le timestamp with time zone, nom text, wilaya_code text, wilaya text, commune text, telephone text, etat text, raison text, traitee_le timestamp with time zone, invitee_par text, invitee_par_wilaya text, invitations_meme_nom bigint)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record; v_taille int := least(greatest(coalesce(p_taille, 20), 5), 50); v_page int := greatest(coalesce(p_page, 1), 1);
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY
+    SELECT count(*) OVER (), i.id, i.cree_le, i.nom, i.wilaya_code, w.nom, i.commune, i.telephone, i.etat, i.raison, i.traitee_le,
+           coalesce(r.nom, o.libelle), r.wilaya_code,
+           (SELECT count(*) FROM invitation_legere j WHERE lower(btrim(j.nom)) = lower(btrim(i.nom)) AND j.wilaya_code = i.wilaya_code)
+    FROM invitation_legere i
+    JOIN ref_wilaya w ON w.code = i.wilaya_code
+    JOIN officine o ON o.id = i.officine
+    LEFT JOIN reseau_officine r ON r.officine_id = i.officine
+    WHERE p_etat IS NULL OR i.etat = p_etat
+    ORDER BY i.etat = 'nouvelle' DESC, CASE WHEN i.etat = 'nouvelle' THEN i.cree_le END ASC, i.cree_le DESC, i.id
+    OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_editeur_legere_invitations(p_empreinte_jeton text, p_etat text, p_page integer, p_taille integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_editeur_legere_invitations(p_empreinte_jeton text, p_etat text, p_page integer, p_taille integer) IS 'Lot 6 H2-7 (script 128) : invitations reçues des postes (éditeur), filtre d''état, paginées.';
+
+
+--
+-- Name: cloud_ecran_editeur_referentiel_fichier_contenu(text, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_editeur_referentiel_fichier_contenu(p_empreinte_jeton text, p_fichier bigint) RETURNS TABLE(libelle text, contenu bytea)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY SELECT f.libelle, f.contenu FROM referentiel_fichier f WHERE f.id = p_fichier AND f.nature = 'nomenclature';
+END $$;
+
+
+--
+-- Name: cloud_ecran_editeur_referentiel_fichiers(text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_editeur_referentiel_fichiers(p_empreinte_jeton text, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id bigint, libelle text, fichier text, octets integer, auteur text, importe_le timestamp with time zone, charge boolean)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record; v_taille int := least(greatest(coalesce(p_taille, 5), 5), 50); v_page int := greatest(coalesce(p_page, 1), 1);
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY
+    SELECT count(*) OVER (), f.id, f.libelle, f.fichier, f.octets, f.auteur, f.importe_le,
+           f.id IS NOT DISTINCT FROM (SELECT r.fichier_id FROM referentiel_produit_version r WHERE r.id = (SELECT max(p.version_id) FROM referentiel_produit p))
+    FROM referentiel_fichier f WHERE f.nature = 'nomenclature'
+    ORDER BY f.importe_le DESC, f.id DESC OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: cloud_ecran_editeur_referentiel_produits(text, text, text, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_editeur_referentiel_produits(p_empreinte_jeton text, p_texte text, p_classe text, p_situation text, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id bigint, situation text, num_enregistrement text, dci text, marque text, forme text, dosage text, conditionnement text, liste text, classe text)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := greatest(coalesce(p_page, 1), 1);
+        v_texte text := cloud_majuscule_sans_accent(btrim(left(coalesce(p_texte, ''), 60)));
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY
+    SELECT count(*) OVER (), p.id, p.situation, p.num_enregistrement, p.dci, p.marque, p.forme, p.dosage, p.conditionnement, p.liste, p.classe
+    FROM referentiel_produit p
+    WHERE (char_length(v_texte) < 2 OR p.recherche LIKE '%' || replace(replace(replace(v_texte, '\', '\\'), '%', '\%'), '_', '\_') || '%')
+      AND (p_classe IS NULL OR p.classe = p_classe)
+      AND (p_situation IS NULL OR p.situation = p_situation)
+    ORDER BY p.marque NULLS LAST, p.dosage NULLS LAST, p.id OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_editeur_referentiel_produits(p_empreinte_jeton text, p_texte text, p_classe text, p_situation text, p_page integer, p_taille integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_editeur_referentiel_produits(p_empreinte_jeton text, p_texte text, p_classe text, p_situation text, p_page integer, p_taille integer) IS 'Lot 6 H2-0 (script 125) : recherche dans le référentiel des produits (éditeur)';
+
+
+--
+-- Name: cloud_ecran_editeur_referentiel_produits_charger(text, text, bigint, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_editeur_referentiel_produits_charger(p_empreinte_jeton text, p_empreinte_code text, p_fichier bigint, p_lignes jsonb) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v record; r text; f referentiel_fichier%ROWTYPE; v_id bigint; v_total int; v_psy int;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    SELECT * INTO f FROM referentiel_fichier x WHERE x.id = p_fichier AND x.nature = 'nomenclature';
+    r := CASE WHEN f.id IS NULL THEN 'inconnu'
+              WHEN p_lignes IS NULL OR jsonb_typeof(p_lignes) <> 'array' OR jsonb_array_length(p_lignes) = 0
+                   OR jsonb_array_length(p_lignes) > 100000 THEN 'vide'
+              WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(p_lignes) e
+                           WHERE jsonb_typeof(e) <> 'object' OR e ->> 'situation' IS NULL
+                              OR e ->> 'situation' NOT IN ('en_vigueur', 'non_renouvele', 'retire')) THEN 'situation' END;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(v.compte_id, v.session_id, NULL, 'referentiel_produits_charge', 'refus', r);
+        RETURN r;
+    END IF;
+    r := cloud_ecran_controler_code(v.session_id, 'action', p_empreinte_code);
+    IF r <> 'ok' THEN
+        PERFORM cloud_ecran_noter_action(v.compte_id, v.session_id, NULL, 'referentiel_produits_charge', 'refus', r, NULL);
+        RETURN r;
+    END IF;
+    INSERT INTO referentiel_produit_version (fichier_id, libelle, en_vigueur, non_renouveles, retraits, psychotropes, auteur)
+    VALUES (f.id, left(btrim(f.libelle), 120), 0, 0, 0, 0,
+            left(coalesce((SELECT c.identifiant FROM compte_distant c WHERE c.id = v.compte_id), 'éditeur'), 100))
+    RETURNING id INTO v_id;
+    DELETE FROM referentiel_produit;
+    INSERT INTO referentiel_produit (version_id, situation, num_enregistrement, code, dci, marque, forme, dosage, conditionnement, liste, classe, recherche)
+    -- Textes gardés tels que lus (comme au poste) : leur taille est bornée par celle du fichier gardé (20 Mo)
+    SELECT v_id, x.situation, nullif(btrim(x.num_enregistrement), ''), nullif(btrim(x.code), ''), nullif(btrim(x.dci), ''),
+           nullif(btrim(x.marque), ''), nullif(btrim(x.forme), ''), nullif(btrim(x.dosage), ''),
+           nullif(btrim(x.conditionnement), ''), nullif(btrim(x.liste), ''),
+           cloud_referentiel_classe(x.dci, x.liste),
+           cloud_majuscule_sans_accent(concat_ws(' ', x.marque, x.dci, x.num_enregistrement, x.dosage, x.forme))
+    FROM jsonb_to_recordset(p_lignes) AS x(situation text, num_enregistrement text, code text, dci text, marque text, forme text, dosage text,
+                                           conditionnement text, liste text);
+    SELECT count(*), count(*) FILTER (WHERE p.classe IN ('psychotrope', 'stupefiant')) INTO v_total, v_psy FROM referentiel_produit p;
+    UPDATE referentiel_produit_version x SET
+        en_vigueur = (SELECT count(*) FROM referentiel_produit p WHERE p.situation = 'en_vigueur'),
+        non_renouveles = (SELECT count(*) FROM referentiel_produit p WHERE p.situation = 'non_renouvele'),
+        retraits = (SELECT count(*) FROM referentiel_produit p WHERE p.situation = 'retire'),
+        psychotropes = v_psy
+    WHERE x.id = v_id;
+    PERFORM cloud_ecran_noter_action(v.compte_id, v.session_id, NULL, 'referentiel_produits_charge', 'ok', 'fichier:' || f.id,
+        format('référentiel des produits chargé depuis le fichier n° %s (%s) : %s produits dont %s psychotropes ou stupéfiants', f.id, f.libelle, v_total, v_psy));
+    RETURN 'ok';
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_editeur_referentiel_produits_charger(p_empreinte_jeton text, p_empreinte_code text, p_fichier bigint, p_lignes jsonb); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_editeur_referentiel_produits_charger(p_empreinte_jeton text, p_empreinte_code text, p_fichier bigint, p_lignes jsonb) IS 'Lot 6 H2-0 (script 125) : chargement du référentiel des produits par l''éditeur (code « editeur »)';
+
+
+--
+-- Name: cloud_ecran_editeur_referentiel_produits_etat(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_editeur_referentiel_produits_etat(p_empreinte_jeton text) RETURNS TABLE(version_id bigint, libelle text, fichier text, charge_le timestamp with time zone, auteur text, en_vigueur integer, non_renouveles integer, retraits integer, psychotropes bigint, stupefiants bigint, liste_i bigint, liste_ii bigint, libres bigint)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v record;
+BEGIN
+    SELECT * INTO v FROM cloud_ecran_editeur(p_empreinte_jeton);
+    RETURN QUERY
+    SELECT r.id, r.libelle, f.fichier, r.charge_le, r.auteur, r.en_vigueur, r.non_renouveles, r.retraits,
+           (SELECT count(*) FROM referentiel_produit p WHERE p.classe = 'psychotrope'),
+           (SELECT count(*) FROM referentiel_produit p WHERE p.classe = 'stupefiant'),
+           (SELECT count(*) FROM referentiel_produit p WHERE p.classe = 'liste_i'),
+           (SELECT count(*) FROM referentiel_produit p WHERE p.classe = 'liste_ii'),
+           (SELECT count(*) FROM referentiel_produit p WHERE p.classe = 'libre')
+    FROM referentiel_produit_version r JOIN referentiel_fichier f ON f.id = r.fichier_id
+    WHERE r.id = (SELECT max(p.version_id) FROM referentiel_produit p);
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_editeur_referentiel_produits_etat(p_empreinte_jeton text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_editeur_referentiel_produits_etat(p_empreinte_jeton text) IS 'Lot 6 H2-0 (script 125) : état du référentiel des produits (éditeur)';
 
 
 --
@@ -8052,6 +8277,582 @@ END $$;
 
 
 --
+-- Name: cloud_ecran_titulaire_legere_a_confirmer(text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_a_confirmer(p_empreinte_jeton text, p_officine uuid) RETURNS TABLE(reglements bigint, echanges bigint)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE t record;
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_a_confirmer');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN; END IF;
+    RETURN QUERY
+    SELECT (SELECT count(*) FROM reglement_legere g WHERE g.legere = p_officine AND g.etat = 'annonce' AND g.declare_par = 'equipee'),
+           (SELECT count(*) FROM echange_legere e WHERE e.legere = p_officine AND e.etat = 'annonce');
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_a_confirmer(p_empreinte_jeton text, p_officine uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_a_confirmer(p_empreinte_jeton text, p_officine uuid) IS 'Lot 6 H2-4 (script 124) : nombre de règlements et d''échanges annoncés par un confrère, à confirmer par la légère.';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_balance(text, uuid, date, date, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_balance(p_empreinte_jeton text, p_officine uuid, p_du date, p_au date, p_page integer, p_taille integer) RETURNS TABLE(total bigint, confrere uuid, officine text, wilaya_code text, wilaya text, donne numeric, recu numeric, contestee numeric, echanges bigint, solde numeric, argent_recu numeric, argent_verse numeric, a_confirmer bigint)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE t record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := greatest(coalesce(p_page, 1), 1);
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_balance');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN; END IF;
+    RETURN QUERY
+    WITH m AS (
+        SELECT x.confrere, 'echange'::text AS nature, x.sens, x.valeur AS montant,
+               CASE x.etat WHEN 'valide' THEN 'confirme' WHEN 'contestee' THEN 'conteste' ELSE x.etat END AS etat,
+               (x.echange_le AT TIME ZONE 'Africa/Algiers')::date AS jour
+        FROM echange_legere x WHERE x.legere = p_officine
+        UNION ALL
+        SELECT g.confrere, 'reglement', g.sens, g.montant, g.etat, (g.declare_le AT TIME ZONE 'Africa/Algiers')::date
+        FROM reglement_legere g WHERE g.legere = p_officine
+    ), b AS (
+        SELECT m.confrere,
+               coalesce(sum(m.montant) FILTER (WHERE m.nature = 'echange' AND m.etat = 'confirme' AND m.sens = 'donne' AND (p_du IS NULL OR m.jour >= p_du)), 0) AS donne,
+               coalesce(sum(m.montant) FILTER (WHERE m.nature = 'echange' AND m.etat = 'confirme' AND m.sens = 'recu' AND (p_du IS NULL OR m.jour >= p_du)), 0) AS recu,
+               coalesce(sum(m.montant) FILTER (WHERE m.nature = 'echange' AND m.etat = 'conteste' AND (p_du IS NULL OR m.jour >= p_du)), 0) AS contestee,
+               count(*) FILTER (WHERE m.nature = 'echange' AND m.etat <> 'annule' AND (p_du IS NULL OR m.jour >= p_du)) AS echanges,
+               coalesce(sum(CASE WHEN m.etat <> 'confirme' THEN 0
+                                 WHEN m.sens IN ('donne', 'verse') THEN m.montant ELSE -m.montant END), 0) AS solde,
+               coalesce(sum(m.montant) FILTER (WHERE m.nature = 'reglement' AND m.etat = 'confirme' AND m.sens = 'recu' AND (p_du IS NULL OR m.jour >= p_du)), 0) AS argent_recu,
+               coalesce(sum(m.montant) FILTER (WHERE m.nature = 'reglement' AND m.etat = 'confirme' AND m.sens = 'verse' AND (p_du IS NULL OR m.jour >= p_du)), 0) AS argent_verse,
+               count(*) FILTER (WHERE m.etat = 'annonce') AS a_confirmer
+        FROM m WHERE p_au IS NULL OR m.jour <= p_au GROUP BY m.confrere
+    )
+    SELECT count(*) OVER (), b.confrere, coalesce(o.nom, f.libelle), o.wilaya_code, w.nom, b.donne, b.recu, b.contestee, b.echanges, b.solde,
+           b.argent_recu, b.argent_verse, b.a_confirmer
+    FROM b
+    JOIN officine f ON f.id = b.confrere
+    LEFT JOIN reseau_officine o ON o.officine_id = b.confrere
+    LEFT JOIN ref_wilaya w ON w.code = o.wilaya_code
+    ORDER BY abs(b.solde) DESC, coalesce(o.nom, f.libelle), b.confrere
+    OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_balance(p_empreinte_jeton text, p_officine uuid, p_du date, p_au date, p_page integer, p_taille integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_balance(p_empreinte_jeton text, p_officine uuid, p_du date, p_au date, p_page integer, p_taille integer) IS 'Lot 6 H2-3 (123), H2-4 (124) : balance par confrère (échanges, argent, à confirmer ; solde des mouvements confirmés).';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_confreres(text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_confreres(p_empreinte_jeton text, p_officine uuid) RETURNS TABLE(confrere uuid, officine text, wilaya_code text, wilaya text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE t record;
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_confreres');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN; END IF;
+    RETURN QUERY
+    SELECT r.equipee, coalesce(o.nom, f.libelle), o.wilaya_code, w.nom
+    FROM relation_legere r
+    JOIN officine f ON f.id = r.equipee
+    LEFT JOIN reseau_officine o ON o.officine_id = r.equipee
+    LEFT JOIN ref_wilaya w ON w.code = o.wilaya_code
+    WHERE r.legere = p_officine AND r.etat = 'acceptee'
+    ORDER BY coalesce(o.nom, f.libelle), r.equipee
+    LIMIT 200;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_confreres(p_empreinte_jeton text, p_officine uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_confreres(p_empreinte_jeton text, p_officine uuid) IS 'Lot 6 H2-4 (script 124) : confrères équipés reliés (relation acceptée) de l''officine légère, pour déclarer un règlement.';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_demande_annuler(text, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_demande_annuler(p_empreinte_jeton text, p_officine uuid, p_demande uuid, p_raison text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE t record; d demande_officine; r text; v_raison text := cloud_confrere_texte(p_raison);
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_demande_annulation');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN 'refuse'; END IF;
+    PERFORM cloud_confrere_expirer();
+    SELECT * INTO d FROM demande_officine x WHERE x.id = p_demande AND x.emettrice = p_officine FOR UPDATE;
+    r := CASE WHEN d.id IS NULL THEN 'inconnue'
+              WHEN NOT cloud_legere_service_ouvert(p_officine, 'echanges') THEN 'service'
+              WHEN d.etat NOT IN ('envoyee', 'acceptee') THEN 'fige'
+              WHEN v_raison IS NULL OR char_length(v_raison) NOT BETWEEN 3 AND 200 OR v_raison ~ '[[:cntrl:]<>]' THEN 'raison' END;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_demande_annulation', 'refus', r);
+        RETURN r;
+    END IF;
+    UPDATE demande_officine x SET etat = 'annulee', raison = v_raison, modifie_le = now() WHERE x.id = p_demande;
+    PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_demande_annulee', 'ok', 'demande:' || lower(d.numero));
+    PERFORM cloud_journaliser(p_officine, NULL, 'confrere_demande_annulee', format('demande %s annulée par le titulaire', d.numero));
+    PERFORM cloud_journaliser(d.destinataire, NULL, 'confrere_demande_annulee', format('demande %s annulée par l''officine qui demande', d.numero));
+    RETURN 'ok';
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demande_annuler(p_empreinte_jeton text, p_officine uuid, p_demande uuid, p_raison text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_demande_annuler(p_empreinte_jeton text, p_officine uuid, p_demande uuid, p_raison text) IS 'Lot 6 H2-5 (script 126) : annulation d''une demande envoyée ou acceptée par l''officine légère (raison)';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_demande_envoyer(text, uuid, uuid, boolean, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_demande_envoyer(p_empreinte_jeton text, p_officine uuid, p_destinataire uuid, p_patient_attend boolean, p_lignes jsonb) RETURNS TABLE(statut text, demande_id uuid, numero text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+#variable_conflict use_column
+DECLARE t record; r text; v_type text; v_lignes jsonb; v_id uuid; v_numero text; v_employe text; v_annee text := to_char(now() AT TIME ZONE 'Africa/Algiers', 'YYYY');
+        v_jour date := (now() AT TIME ZONE 'Africa/Algiers')::date; v_suite bigint; e jsonb; v_ids bigint[] := '{}'; v_qtes int[] := '{}';
+        v_forme boolean := true;
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_demande_envoi');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN QUERY SELECT 'refuse'::text, NULL::uuid, NULL::text; RETURN; END IF;
+    PERFORM cloud_confrere_expirer();
+    SELECT o.type INTO v_type FROM officine o WHERE o.id = p_destinataire AND o.resiliee_le IS NULL;
+    -- Forme des lignes, une à une (aucune conversion avant le contrôle de forme) : objet {produit, quantite} sans autre clé
+    IF p_lignes IS NULL OR jsonb_typeof(p_lignes) <> 'array' OR jsonb_array_length(p_lignes) NOT BETWEEN 1 AND 20 THEN
+        v_forme := false;
+    ELSE
+        FOR e IN SELECT x FROM jsonb_array_elements(p_lignes) x LOOP
+            IF jsonb_typeof(e) <> 'object' OR EXISTS (SELECT 1 FROM jsonb_object_keys(e) k WHERE k NOT IN ('produit', 'quantite'))
+               OR jsonb_typeof(e -> 'produit') IS DISTINCT FROM 'number' OR (e ->> 'produit') !~ '^[0-9]{1,18}$'
+               OR jsonb_typeof(e -> 'quantite') IS DISTINCT FROM 'number' OR (e ->> 'quantite') !~ '^[0-9]{1,3}$' THEN
+                v_forme := false; EXIT;
+            END IF;
+            IF (e ->> 'quantite')::int NOT BETWEEN 1 AND 999 OR (e ->> 'produit')::bigint = ANY (v_ids)
+               OR NOT EXISTS (SELECT 1 FROM referentiel_produit p WHERE p.id = (e ->> 'produit')::bigint) THEN
+                v_forme := false; EXIT;
+            END IF;
+            v_ids := v_ids || (e ->> 'produit')::bigint;
+            v_qtes := v_qtes || (e ->> 'quantite')::int;
+        END LOOP;
+    END IF;
+    r := CASE WHEN NOT cloud_legere_service_ouvert(p_officine, 'echanges') THEN 'service'
+              WHEN p_destinataire IS NULL OR p_destinataire = p_officine OR v_type IS DISTINCT FROM 'equipee' THEN 'destinataire'
+              WHEN NOT cloud_relation_legere_acceptee(p_destinataire, p_officine) THEN 'relation'
+              WHEN NOT v_forme THEN 'lignes'
+              WHEN EXISTS (SELECT 1 FROM referentiel_produit p WHERE p.id = ANY (v_ids) AND p.classe IN ('psychotrope', 'stupefiant')) THEN 'psychotrope'
+              WHEN EXISTS (SELECT 1 FROM referentiel_produit p WHERE p.id = ANY (v_ids) AND p.situation = 'retire') THEN 'retire'
+              WHEN p_patient_attend IS NULL THEN 'patient'
+              WHEN (SELECT count(*) FROM demande_officine d WHERE d.emettrice = p_officine AND (d.cree_le AT TIME ZONE 'Africa/Algiers')::date = v_jour) >= 30 THEN 'limite'
+              WHEN (SELECT count(*) FROM demande_officine d WHERE d.emettrice = p_officine AND d.destinataire = p_destinataire
+                                                              AND d.etat IN ('envoyee', 'acceptee', 'remise')) >= 20 THEN 'ouvertes' END;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_demande_envoi', 'refus', r);
+        IF r = 'psychotrope' THEN
+            PERFORM cloud_journaliser(p_officine, NULL, 'confrere_demande_refusee', 'demande à un confrère refusée (psychotrope ou stupéfiant)');
+        END IF;
+        RETURN QUERY SELECT r, NULL::uuid, NULL::text; RETURN;
+    END IF;
+    -- Lignes au format du script 109 : nom du produit (marque, dosage, forme), n° d'enregistrement, quantité ; contrôle cloud_confrere_lignes
+    SELECT jsonb_agg(jsonb_build_object(
+               'produit', left(btrim(regexp_replace(concat_ws(' ', p.marque, p.dosage, p.forme), '[[:cntrl:]<>]', ' ', 'g')), 120),
+               'num_enregistrement', CASE WHEN char_length(p.num_enregistrement) <= 40 AND p.num_enregistrement !~ '[[:cntrl:]<>]' THEN p.num_enregistrement END,
+               'quantite', v_qtes[a.n]) ORDER BY a.n)
+      INTO v_lignes
+      FROM unnest(v_ids) WITH ORDINALITY AS a(pid, n) JOIN referentiel_produit p ON p.id = a.pid;
+    v_lignes := cloud_confrere_lignes(v_lignes);
+    IF v_lignes IS NULL THEN
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_demande_envoi', 'refus', 'lignes');
+        RETURN QUERY SELECT 'lignes'::text, NULL::uuid, NULL::text; RETURN;
+    END IF;
+    SELECT coalesce(nullif(regexp_replace(left(btrim(c.nom), 80), '[[:cntrl:]<>]', ' ', 'g'), ''), 'Titulaire') INTO v_employe
+      FROM compte_distant c WHERE c.id = t.compte_id;
+    IF char_length(btrim(coalesce(v_employe, ''))) < 2 THEN v_employe := 'Titulaire'; END IF;
+    v_employe := btrim(v_employe);
+    -- N° DEM : suite de l'officine légère dans l'année (verrou sur l'officine : deux envois simultanés ne prennent pas le même n°)
+    PERFORM 1 FROM officine o WHERE o.id = p_officine FOR UPDATE;
+    SELECT coalesce(max(substring(d.numero FROM '^DEM-[0-9]{4}-([0-9]+)$')::bigint), 0) + 1 INTO v_suite
+      FROM demande_officine d WHERE d.emettrice = p_officine AND d.numero LIKE 'DEM-' || v_annee || '-%';
+    v_numero := 'DEM-' || v_annee || '-' || lpad(v_suite::text, 5, '0');
+    INSERT INTO demande_officine (emettrice, destinataire, numero, employe, patient_attend, lignes, echeance)
+    VALUES (p_officine, p_destinataire, v_numero, v_employe, p_patient_attend, v_lignes, now() + interval '24 hours')
+    RETURNING demande_officine.id INTO v_id;
+    PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_demande_envoyee', 'ok', 'demande:' || lower(v_numero));
+    PERFORM cloud_journaliser(p_officine, NULL, 'confrere_demande_envoyee', format('demande %s envoyée à l''officine %s (%s ligne(s))', v_numero, p_destinataire, jsonb_array_length(v_lignes)));
+    PERFORM cloud_journaliser(p_destinataire, NULL, 'confrere_demande_recue', format('demande %s reçue de l''officine légère %s', v_numero, p_officine));
+    RETURN QUERY SELECT 'ok'::text, v_id, v_numero;
+END $_$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demande_envoyer(p_empreinte_jeton text, p_officine uuid, p_destinataire uuid, p_patient_attend boolean, p_lignes jsonb); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_demande_envoyer(p_empreinte_jeton text, p_officine uuid, p_destinataire uuid, p_patient_attend boolean, p_lignes jsonb) IS 'Lot 6 H2-5 (script 126) : demande d''une officine légère à un confrère équipé relié (produits du référentiel, psychotropes refusés, sans code)';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_demande_recue(text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_demande_recue(p_empreinte_jeton text, p_officine uuid, p_demande uuid) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE t record; d demande_officine; r text;
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_demande_recue');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN 'refuse'; END IF;
+    SELECT * INTO d FROM demande_officine x WHERE x.id = p_demande AND x.emettrice = p_officine FOR UPDATE;
+    r := CASE WHEN d.id IS NULL THEN 'inconnue'
+              WHEN NOT cloud_legere_service_ouvert(p_officine, 'echanges') THEN 'service'
+              WHEN d.etat <> 'remise' THEN 'fige' END;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_demande_recue', 'refus', r);
+        RETURN r;
+    END IF;
+    UPDATE demande_officine x SET etat = 'recue', modifie_le = now() WHERE x.id = p_demande;
+    PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_demande_recue', 'ok', 'demande:' || lower(d.numero));
+    PERFORM cloud_journaliser(p_officine, NULL, 'confrere_demande_recue_cloturee', format('demande %s : produits reçus', d.numero));
+    PERFORM cloud_journaliser(d.destinataire, NULL, 'confrere_demande_recue_cloturee', format('demande %s : produits reçus par l''officine qui demande', d.numero));
+    RETURN 'ok';
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demande_recue(p_empreinte_jeton text, p_officine uuid, p_demande uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_demande_recue(p_empreinte_jeton text, p_officine uuid, p_demande uuid) IS 'Lot 6 H2-5 (script 126) : « reçu » d''une demande remise par le confrère';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_demande_remettre(text, text, uuid, uuid, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_demande_remettre(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_demande uuid, p_lots jsonb, p_prix jsonb) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE t record; d demande_officine; r text; v_r jsonb; v_p jsonb; v_lignes jsonb; v_valeur numeric(12,2); v_confrere text;
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_demande_remise');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN 'refuse'; END IF;
+    PERFORM cloud_confrere_expirer();
+    SELECT * INTO d FROM demande_officine x WHERE x.id = p_demande AND x.destinataire = p_officine FOR UPDATE;
+    r := CASE WHEN d.id IS NULL THEN 'inconnue'
+              WHEN NOT cloud_legere_service_ouvert(p_officine, 'echanges') THEN 'service'
+              WHEN d.etat = 'expiree' THEN 'expiree'
+              WHEN d.etat <> 'acceptee' THEN 'fige'
+              WHEN NOT cloud_relation_legere_acceptee(d.emettrice, p_officine) THEN 'relation' END;
+    IF r IS NULL THEN
+        v_r := cloud_confrere_remise(d.reponse, p_lots);
+        IF v_r IS NULL THEN r := 'lots'; END IF;
+    END IF;
+    IF r IS NULL THEN
+        v_p := cloud_legere_prix_remise(d.reponse, p_prix);
+        IF v_p IS NULL THEN r := 'prix'; END IF;
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_demande_remise', 'refus', r);
+        RETURN r;
+    END IF;
+    r := cloud_ecran_controler_code(t.session_id, 'action', p_empreinte_code);
+    IF r <> 'ok' THEN
+        PERFORM cloud_ecran_noter_action(t.compte_id, t.session_id, p_officine, 'legere_demande_remise', 'refus', r, NULL);
+        RETURN r;
+    END IF;
+    -- Lignes du registre : un élément par lot remis, avec le produit de la demande et le prix par boîte de sa ligne
+    SELECT jsonb_agg(jsonb_build_object('rang', (x ->> 'rang')::int, 'produit', l ->> 'produit', 'num_enregistrement', l ->> 'num_enregistrement',
+                                        'lot', x ->> 'lot', 'peremption', x ->> 'peremption', 'quantite', (x ->> 'quantite')::int,
+                                        'prix', (p ->> 'prix')::numeric) ORDER BY (x ->> 'rang')::int, x ->> 'lot'),
+           sum((x ->> 'quantite')::int * (p ->> 'prix')::numeric)
+      INTO v_lignes, v_valeur
+      FROM jsonb_array_elements(v_r) x
+      JOIN jsonb_array_elements(d.lignes) l ON l ->> 'rang' = x ->> 'rang'
+      JOIN jsonb_array_elements(v_p) p ON p ->> 'rang' = x ->> 'rang';
+    UPDATE demande_officine x SET etat = 'remise', remise = v_r, modifie_le = now() WHERE x.id = p_demande;
+    INSERT INTO echange_legere (legere, confrere, sens, demande_id, demande_numero, lignes, valeur)
+    VALUES (p_officine, d.emettrice, 'donne', d.id, d.numero, v_lignes, v_valeur);
+    SELECT coalesce(o.nom, f.libelle) INTO v_confrere FROM officine f LEFT JOIN reseau_officine o ON o.officine_id = f.id WHERE f.id = d.emettrice;
+    PERFORM cloud_ecran_noter_action(t.compte_id, t.session_id, p_officine, 'legere_demande_remise', 'ok', 'demande:' || lower(d.numero),
+        format('demande %s remise à %s par le titulaire de l''officine légère (%s lot(s), valeur %s DA)', d.numero, v_confrere,
+               jsonb_array_length(v_r), to_char(v_valeur, 'FM999999990.00')));
+    PERFORM cloud_journaliser(p_officine, NULL, 'confrere_demande_remise', format('demande %s remise (%s lot(s))', d.numero, jsonb_array_length(v_r)));
+    PERFORM cloud_journaliser(d.emettrice, NULL, 'confrere_demande_remise', format('demande %s remise par le confrère', d.numero));
+    RETURN 'ok';
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demande_remettre(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_demande uuid, p_lots jsonb, p_prix jsonb); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_demande_remettre(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_demande uuid, p_lots jsonb, p_prix jsonb) IS 'Lot 6 H2-3 (script 123) : remise d''une demande acceptée par le titulaire léger (lots, péremptions, prix par boîte), code « echange » ; ligne « donné » au registre.';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_demande_repondre(text, uuid, uuid, boolean, text, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_demande_repondre(p_empreinte_jeton text, p_officine uuid, p_demande uuid, p_accepte boolean, p_raison text, p_autre text, p_quantites jsonb) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE t record; d demande_officine; r text; v_raison text; v_q jsonb;
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_demande_reponse');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN 'refuse'; END IF;
+    PERFORM cloud_confrere_expirer();
+    SELECT * INTO d FROM demande_officine x WHERE x.id = p_demande AND x.destinataire = p_officine FOR UPDATE;
+    r := CASE WHEN d.id IS NULL THEN 'inconnue'
+              WHEN NOT cloud_legere_service_ouvert(p_officine, 'echanges') THEN 'service'
+              WHEN d.etat = 'expiree' THEN 'expiree'
+              WHEN d.etat <> 'envoyee' THEN 'fige'
+              WHEN NOT cloud_relation_legere_acceptee(d.emettrice, p_officine) THEN 'relation'
+              WHEN p_accepte IS NULL THEN 'choix' END;
+    IF r IS NULL AND NOT p_accepte THEN
+        v_raison := cloud_legere_raison_refus(p_raison, p_autre);
+        IF v_raison IS NULL THEN r := 'raison'; END IF;
+    ELSIF r IS NULL THEN
+        v_q := cloud_confrere_accordees(d.lignes, p_quantites);
+        IF v_q IS NULL THEN r := 'quantites'; END IF;
+    END IF;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_demande_reponse', 'refus', r);
+        RETURN r;
+    END IF;
+    IF p_accepte THEN
+        UPDATE demande_officine x SET etat = 'acceptee', reponse = v_q, modifie_le = now() WHERE x.id = p_demande;
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_demande_acceptee', 'ok', 'demande:' || lower(d.numero));
+        PERFORM cloud_journaliser(p_officine, NULL, 'confrere_demande_acceptee', format('demande %s acceptée par le titulaire', d.numero));
+        PERFORM cloud_journaliser(d.emettrice, NULL, 'confrere_demande_acceptee', format('demande %s acceptée par le confrère', d.numero));
+    ELSE
+        UPDATE demande_officine x SET etat = 'refusee', raison = v_raison, modifie_le = now() WHERE x.id = p_demande;
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_demande_refusee', 'ok', 'demande:' || lower(d.numero));
+        PERFORM cloud_journaliser(p_officine, NULL, 'confrere_demande_refusee_destinataire', format('demande %s refusée par le titulaire', d.numero));
+        PERFORM cloud_journaliser(d.emettrice, NULL, 'confrere_demande_refusee_destinataire', format('demande %s refusée par le confrère', d.numero));
+    END IF;
+    RETURN 'ok';
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demande_repondre(p_empreinte_jeton text, p_officine uuid, p_demande uuid, p_accepte boolean, p_raison text, p_autre text, p_quantites jsonb); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_demande_repondre(p_empreinte_jeton text, p_officine uuid, p_demande uuid, p_accepte boolean, p_raison text, p_autre text, p_quantites jsonb) IS 'Lot 6 H2-2 (script 122) : le titulaire léger accepte (boîtes accordées) ou refuse (raison de la liste) une demande reçue, sans code (Q2).';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_demandes(text, uuid, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_demandes(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id uuid, numero text, officine text, wilaya_code text, wilaya text, commune text, telephone text, employe text, patient_attend boolean, lignes jsonb, etat text, raison text, reponse jsonb, echeance timestamp with time zone, cree_le timestamp with time zone, modifie_le timestamp with time zone)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE t record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := greatest(coalesce(p_page, 1), 1);
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_demandes');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) OR NOT cloud_legere_service_ouvert(p_officine, 'echanges') THEN RETURN; END IF;
+    PERFORM cloud_confrere_expirer();
+    RETURN QUERY
+    SELECT count(*) OVER (), d.id, d.numero, coalesce(o.nom, f.libelle), o.wilaya_code, w.nom, o.commune, o.telephone, d.employe,
+           d.patient_attend, d.lignes, d.etat, d.raison, d.reponse, d.echeance, d.cree_le, d.modifie_le
+    FROM demande_officine d
+    JOIN officine f ON f.id = d.emettrice
+    LEFT JOIN reseau_officine o ON o.officine_id = d.emettrice
+    LEFT JOIN ref_wilaya w ON w.code = o.wilaya_code
+    WHERE d.destinataire = p_officine AND (p_etat IS NULL OR d.etat = p_etat)
+    ORDER BY (d.etat = 'envoyee') DESC, CASE WHEN d.etat = 'envoyee' THEN d.echeance END, d.modifie_le DESC, d.id
+    OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demandes(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_demandes(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer) IS 'Lot 6 H2-2 (script 122) : demandes reçues par l''officine légère du titulaire (paginées, filtre d''état) ; aucune donnée du patient.';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_demandes_compteur(text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_demandes_compteur(p_empreinte_jeton text, p_officine uuid) RETURNS integer
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+BEGIN
+    IF p_empreinte_jeton IS NULL OR p_empreinte_jeton !~ '^[0-9a-f]{64}$' OR p_officine IS NULL THEN RETURN NULL; END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM session_distante s
+        JOIN compte_distant c ON c.id = s.compte_id AND c.actif AND c.role = 'titulaire'
+        JOIN compte_officine x ON x.compte_id = c.id AND x.officine_id = p_officine AND x.retire_le IS NULL AND 'consulter' = ANY (x.droits)
+        WHERE s.empreinte_jeton = p_empreinte_jeton AND s.fin_le IS NULL AND s.etape = 'ouverte'
+          AND s.derniere_activite_le > now() - cloud_inactivite_session(c.role)) OR NOT cloud_legere_existe(p_officine) THEN
+        RETURN NULL;
+    END IF;
+    IF NOT cloud_legere_service_ouvert(p_officine, 'echanges') THEN RETURN 0; END IF;
+    RETURN (SELECT count(*) FROM demande_officine d WHERE d.destinataire = p_officine AND d.etat = 'envoyee' AND d.echeance > now());
+END $_$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demandes_compteur(p_empreinte_jeton text, p_officine uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_demandes_compteur(p_empreinte_jeton text, p_officine uuid) IS 'Lot 6 H2-2 (script 122) : nombre de demandes à traiter pour le bandeau et le son du portail ; ne prolonge pas la session, n''écrit rien.';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_demandes_envoyees(text, uuid, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_demandes_envoyees(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id uuid, numero text, officine text, wilaya_code text, wilaya text, commune text, telephone text, patient_attend boolean, lignes jsonb, etat text, raison text, reponse jsonb, remise jsonb, echeance timestamp with time zone, cree_le timestamp with time zone, modifie_le timestamp with time zone)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE t record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := greatest(coalesce(p_page, 1), 1);
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_demandes_envoyees');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) OR NOT cloud_legere_service_ouvert(p_officine, 'echanges') THEN RETURN; END IF;
+    PERFORM cloud_confrere_expirer();
+    RETURN QUERY
+    SELECT count(*) OVER (), d.id, d.numero, coalesce(o.nom, f.libelle), o.wilaya_code, w.nom, o.commune, o.telephone,
+           d.patient_attend, d.lignes, d.etat, d.raison, d.reponse, d.remise, d.echeance, d.cree_le, d.modifie_le
+    FROM demande_officine d
+    JOIN officine f ON f.id = d.destinataire
+    LEFT JOIN reseau_officine o ON o.officine_id = d.destinataire
+    LEFT JOIN ref_wilaya w ON w.code = o.wilaya_code
+    WHERE d.emettrice = p_officine AND (p_etat IS NULL OR d.etat = p_etat)
+    ORDER BY (d.etat = 'remise') DESC, d.modifie_le DESC, d.id
+    OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demandes_envoyees(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_demandes_envoyees(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer) IS 'Lot 6 H2-5 (script 126) : demandes envoyées par l''officine légère (paginées, filtre d''état)';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_echange(text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_echange(p_empreinte_jeton text, p_officine uuid, p_echange uuid) RETURNS TABLE(id uuid, echange_le timestamp with time zone, sens text, demande_numero text, lignes jsonb, valeur numeric, etat text, conteste_raison text, legere_nom text, legere_adresse text, legere_commune text, legere_wilaya_code text, legere_wilaya text, legere_telephone text, legere_agrement text, officine text, commune text, wilaya_code text, wilaya text, confrere_telephone text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE t record;
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_echange');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN; END IF;
+    RETURN QUERY
+    SELECT e.id, e.echange_le, e.sens, e.demande_numero, e.lignes, e.valeur, e.etat, e.conteste_raison,
+           ol.nom, ol.adresse, rc.nom, ol.wilaya_code, wl.nom, ol.telephone, fl.agrement_numero,
+           coalesce(o.nom, f.libelle), o.commune, o.wilaya_code, w.nom, o.telephone
+    FROM echange_legere e
+    JOIN officine fl ON fl.id = e.legere
+    JOIN officine_legere ol ON ol.officine_id = e.legere
+    LEFT JOIN ref_commune rc ON rc.id = ol.commune_id
+    LEFT JOIN ref_wilaya wl ON wl.code = ol.wilaya_code
+    JOIN officine f ON f.id = e.confrere
+    LEFT JOIN reseau_officine o ON o.officine_id = e.confrere
+    LEFT JOIN ref_wilaya w ON w.code = o.wilaya_code
+    WHERE e.id = p_echange AND e.legere = p_officine;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_echange(p_empreinte_jeton text, p_officine uuid, p_echange uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_echange(p_empreinte_jeton text, p_officine uuid, p_echange uuid) IS 'Lot 6 H2-3 (script 123) : un échange de l''officine légère avec les deux officines, pour la page imprimable (Q8).';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_echanges(text, uuid, uuid, text, date, date, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_echanges(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_sens text, p_du date, p_au date, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id uuid, echange_le timestamp with time zone, confrere uuid, officine text, wilaya_code text, wilaya text, sens text, demande_numero text, boites bigint, valeur numeric, etat text, conteste_raison text, solde_apres numeric, nature text, mode text, origine text, a_traiter boolean)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE t record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := greatest(coalesce(p_page, 1), 1);
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_echanges');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN; END IF;
+    RETURN QUERY
+    WITH m AS (
+        SELECT x.id, x.echange_le AS le, x.confrere, x.sens, x.demande_numero,
+               (SELECT coalesce(sum((l ->> 'quantite')::int), 0) FROM jsonb_array_elements(x.lignes) l)::bigint AS boites,
+               x.valeur AS montant, x.etat, x.conteste_raison AS raison, 'echange'::text AS nature, NULL::text AS mode, x.origine,
+               x.etat = 'annonce' AS a_traiter
+        FROM echange_legere x WHERE x.legere = p_officine
+        UNION ALL
+        SELECT g.id, g.declare_le, g.confrere, g.sens, NULL, NULL, g.montant,
+               CASE g.etat WHEN 'confirme' THEN 'valide' WHEN 'conteste' THEN 'contestee' ELSE g.etat END, g.raison, 'reglement', g.mode, g.declare_par,
+               g.etat = 'annonce' AND g.declare_par = 'equipee'
+        FROM reglement_legere g WHERE g.legere = p_officine
+    ), s AS (
+        SELECT m.*, sum(CASE WHEN m.etat <> 'valide' THEN 0 WHEN m.sens IN ('donne', 'verse') THEN m.montant ELSE -m.montant END)
+                        OVER (PARTITION BY m.confrere ORDER BY m.le, m.id) AS solde
+        FROM m
+    )
+    SELECT count(*) OVER (), s.id, s.le, s.confrere, coalesce(o.nom, f.libelle), o.wilaya_code, w.nom, s.sens, s.demande_numero, s.boites,
+           s.montant, s.etat, s.raison, s.solde, s.nature, s.mode, s.origine, s.a_traiter
+    FROM s
+    JOIN officine f ON f.id = s.confrere
+    LEFT JOIN reseau_officine o ON o.officine_id = s.confrere
+    LEFT JOIN ref_wilaya w ON w.code = o.wilaya_code
+    WHERE (p_confrere IS NULL OR s.confrere = p_confrere)
+      AND (p_sens IS NULL OR (p_sens = 'reglement' AND s.nature = 'reglement') OR (p_sens IN ('donne', 'recu') AND s.nature = 'echange' AND s.sens = p_sens))
+      AND (p_du IS NULL OR (s.le AT TIME ZONE 'Africa/Algiers')::date >= p_du)
+      AND (p_au IS NULL OR (s.le AT TIME ZONE 'Africa/Algiers')::date <= p_au)
+    ORDER BY s.le DESC, s.id DESC
+    OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_echanges(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_sens text, p_du date, p_au date, p_page integer, p_taille integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_echanges(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_sens text, p_du date, p_au date, p_page integer, p_taille integer) IS 'Lot 6 H2-3 (123), H2-4 (124) : historique des échanges et règlements de l''officine légère avec le solde après chaque ligne.';
+
+
+--
 -- Name: cloud_ecran_titulaire_legere_etats(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8075,6 +8876,74 @@ END $$;
 --
 
 COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_etats(p_empreinte_jeton text) IS 'Version légère (script 112) : état de chacune des officines légères du titulaire (Mes officines, menu de l''officine).';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_mouvement_traiter(text, text, uuid, text, uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_mouvement_traiter(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_nature text, p_id uuid, p_decision text, p_raison text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE t record; r text; g reglement_legere; e echange_legere; v_confrere uuid; v_etat text; v_par text; v_montant numeric;
+        v_raison text := nullif(btrim(p_raison), ''); v_nouvel text;
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_mouvement_traiter');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN 'refuse'; END IF;
+    IF p_nature = 'reglement' THEN
+        SELECT * INTO g FROM reglement_legere x WHERE x.id = p_id AND x.legere = p_officine FOR UPDATE;
+        v_confrere := g.confrere; v_etat := g.etat; v_par := g.declare_par; v_montant := g.montant;
+    ELSIF p_nature = 'echange' THEN
+        SELECT * INTO e FROM echange_legere x WHERE x.id = p_id AND x.legere = p_officine AND x.origine = 'poste' FOR UPDATE;
+        v_confrere := e.confrere; v_etat := e.etat; v_par := CASE WHEN e.id IS NOT NULL THEN 'equipee' END; v_montant := e.valeur;
+    END IF;
+    r := CASE WHEN v_confrere IS NULL THEN 'inconnu'
+              WHEN v_etat <> 'annonce' THEN 'fige'
+              WHEN p_decision IN ('confirmer', 'contester') AND v_par <> 'equipee' THEN 'decision'
+              WHEN p_decision = 'annuler' AND (p_nature <> 'reglement' OR v_par <> 'legere') THEN 'decision'
+              WHEN p_decision IS NULL OR p_decision NOT IN ('confirmer', 'contester', 'annuler') THEN 'decision'
+              WHEN p_decision = 'contester' AND (v_raison IS NULL OR char_length(v_raison) NOT BETWEEN 3 AND 300 OR v_raison ~ '[<>\r\n]') THEN 'raison'
+              WHEN p_decision = 'confirmer' AND NOT cloud_legere_service_ouvert(p_officine, 'echanges') THEN 'service'
+              WHEN p_decision = 'confirmer' AND NOT cloud_relation_legere_acceptee(v_confrere, p_officine) THEN 'relation' END;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_mouvement_traiter', 'refus', r);
+        RETURN r;
+    END IF;
+    IF p_decision = 'confirmer' THEN
+        r := cloud_ecran_controler_code(t.session_id, 'action', p_empreinte_code);
+        IF r <> 'ok' THEN
+            PERFORM cloud_ecran_noter_action(t.compte_id, t.session_id, p_officine, 'legere_mouvement_traiter', 'refus', r, NULL);
+            RETURN r;
+        END IF;
+    END IF;
+    IF p_nature = 'reglement' THEN
+        v_nouvel := CASE p_decision WHEN 'confirmer' THEN 'confirme' WHEN 'contester' THEN 'conteste' ELSE 'annule' END;
+        UPDATE reglement_legere x SET etat = v_nouvel, raison = CASE WHEN p_decision = 'contester' THEN v_raison END, traite_le = now(), modifie_le = now()
+        WHERE x.id = p_id;
+    ELSE
+        v_nouvel := CASE p_decision WHEN 'confirmer' THEN 'valide' ELSE 'contestee' END;
+        UPDATE echange_legere x SET etat = v_nouvel,
+            conteste_raison = CASE WHEN p_decision = 'contester' THEN v_raison END, conteste_le = CASE WHEN p_decision = 'contester' THEN now() END,
+            traite_le = now(), modifie_le = now()
+        WHERE x.id = p_id;
+    END IF;
+    PERFORM cloud_ecran_noter_action(t.compte_id, t.session_id, p_officine, 'legere_mouvement_traiter', 'ok', p_nature || ':' || p_id::text,
+        format('%s de %s DA avec %s : %s par le titulaire de l''officine légère', CASE p_nature WHEN 'reglement' THEN 'règlement' ELSE 'échange' END,
+               to_char(v_montant, 'FM999999990.00'), cloud_legere_nom_officine(v_confrere),
+               CASE p_decision WHEN 'confirmer' THEN 'confirmé' WHEN 'contester' THEN 'contesté' ELSE 'annulé' END));
+    PERFORM cloud_journaliser(v_confrere, NULL, 'legere_mouvement_' || v_nouvel,
+        format('%s de %s DA %s par l''officine légère', CASE p_nature WHEN 'reglement' THEN 'règlement' ELSE 'échange' END,
+               to_char(v_montant, 'FM999999990.00'), CASE p_decision WHEN 'confirmer' THEN 'confirmé' WHEN 'contester' THEN 'contesté' ELSE 'annulé' END));
+    RETURN 'ok';
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_mouvement_traiter(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_nature text, p_id uuid, p_decision text, p_raison text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_mouvement_traiter(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_nature text, p_id uuid, p_decision text, p_raison text) IS 'Lot 6 H2-4 (script 124) : le titulaire léger confirme (code), conteste (raison) ou annule (le sien, sans réponse) un règlement ou un échange hors demande.';
 
 
 --
@@ -8134,6 +9003,267 @@ END $$;
 --
 
 COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_passage_demander(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_creneau text, p_message text) IS 'Script 115 : demande de démonstration du logiciel complet par le titulaire léger (code « passage », une ouverte, 3 sur 30 jours ; message jamais journalisé).';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_produits(text, uuid, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_produits(p_empreinte_jeton text, p_officine uuid, p_texte text, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id bigint, marque text, dci text, dosage text, forme text, conditionnement text, num_enregistrement text, situation text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE t record; v_taille int := least(greatest(coalesce(p_taille, 10), 10), 50); v_page int := greatest(coalesce(p_page, 1), 1);
+        v_texte text := cloud_majuscule_sans_accent(btrim(left(coalesce(p_texte, ''), 60)));
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_produits');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) OR NOT cloud_legere_service_ouvert(p_officine, 'echanges') OR char_length(v_texte) < 3 THEN
+        RETURN;
+    END IF;
+    RETURN QUERY
+    SELECT count(*) OVER (), p.id, p.marque, p.dci, p.dosage, p.forme, p.conditionnement, p.num_enregistrement, p.situation
+    FROM referentiel_produit p
+    WHERE p.classe NOT IN ('psychotrope', 'stupefiant') AND p.situation <> 'retire'
+      AND p.recherche LIKE '%' || replace(replace(replace(v_texte, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+    ORDER BY p.marque NULLS LAST, p.dosage NULLS LAST, p.id OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_produits(p_empreinte_jeton text, p_officine uuid, p_texte text, p_page integer, p_taille integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_produits(p_empreinte_jeton text, p_officine uuid, p_texte text, p_page integer, p_taille integer) IS 'Lot 6 H2-5 (script 126) : recherche du titulaire léger dans le référentiel des produits, sans psychotrope, stupéfiant ni produit retiré';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_produits_choisis(text, uuid, bigint[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_produits_choisis(p_empreinte_jeton text, p_officine uuid, p_ids bigint[]) RETURNS TABLE(id bigint, marque text, dci text, dosage text, forme text, conditionnement text, num_enregistrement text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE t record;
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_produits');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) OR NOT cloud_legere_service_ouvert(p_officine, 'echanges')
+       OR p_ids IS NULL OR cardinality(p_ids) > 20 THEN
+        RETURN;
+    END IF;
+    RETURN QUERY
+    SELECT p.id, p.marque, p.dci, p.dosage, p.forme, p.conditionnement, p.num_enregistrement
+    FROM referentiel_produit p
+    WHERE p.id = ANY (p_ids) AND p.classe NOT IN ('psychotrope', 'stupefiant') AND p.situation <> 'retire'
+    ORDER BY array_position(p_ids, p.id);
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_produits_choisis(p_empreinte_jeton text, p_officine uuid, p_ids bigint[]); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_produits_choisis(p_empreinte_jeton text, p_officine uuid, p_ids bigint[]) IS 'Lot 6 H2-5 (script 126) : produits choisis pour une demande en cours de saisie (mêmes exclusions)';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_reglement_declarer(text, text, uuid, uuid, text, text, numeric, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_reglement_declarer(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_confrere uuid, p_sens text, p_mode text, p_montant numeric, p_reference text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE t record; r text; v_ref text := nullif(btrim(p_reference), ''); v_id uuid; v_nom text;
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_reglement_declarer');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN 'refuse'; END IF;
+    r := CASE WHEN NOT cloud_legere_service_ouvert(p_officine, 'echanges') THEN 'service'
+              WHEN p_confrere IS NULL OR NOT cloud_relation_legere_acceptee(p_confrere, p_officine) THEN 'relation'
+              WHEN p_sens IS NULL OR p_sens NOT IN ('recu', 'verse') THEN 'sens'
+              WHEN p_mode IS NULL OR p_mode NOT IN ('especes', 'cheque', 'virement', 'autre') THEN 'mode'
+              WHEN p_montant IS NULL OR p_montant <= 0 OR p_montant > 100000000 OR p_montant * 100 <> trunc(p_montant * 100) THEN 'montant'
+              WHEN v_ref IS NOT NULL AND (char_length(v_ref) > 100 OR v_ref ~ '[<>\r\n]') THEN 'reference'
+              WHEN EXISTS (SELECT 1 FROM reglement_legere x WHERE x.legere = p_officine AND x.confrere = p_confrere AND x.declare_par = 'equipee'
+                           AND x.etat = 'annonce' AND x.sens = p_sens AND x.montant = p_montant) THEN 'double' END;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_reglement_declarer', 'refus', r);
+        RETURN r;
+    END IF;
+    r := cloud_ecran_controler_code(t.session_id, 'action', p_empreinte_code);
+    IF r <> 'ok' THEN
+        PERFORM cloud_ecran_noter_action(t.compte_id, t.session_id, p_officine, 'legere_reglement_declarer', 'refus', r, NULL);
+        RETURN r;
+    END IF;
+    INSERT INTO reglement_legere (legere, confrere, sens, mode, montant, reference, declare_par)
+    VALUES (p_officine, p_confrere, p_sens, p_mode, p_montant, v_ref, 'legere') RETURNING id INTO v_id;
+    v_nom := cloud_legere_nom_officine(p_confrere);
+    PERFORM cloud_ecran_noter_action(t.compte_id, t.session_id, p_officine, 'legere_reglement_declarer', 'ok', 'reglement:' || v_id::text,
+        format('règlement de %s DA %s %s déclaré par le titulaire de l''officine légère (à confirmer par le confrère)',
+               to_char(p_montant, 'FM999999990.00'), CASE p_sens WHEN 'recu' THEN 'reçu de' ELSE 'versé à' END, v_nom));
+    PERFORM cloud_journaliser(p_officine, NULL, 'legere_reglement_declare', format('règlement de %s DA déclaré, à confirmer par le confrère', to_char(p_montant, 'FM999999990.00')));
+    PERFORM cloud_journaliser(p_confrere, NULL, 'legere_reglement_declare', format('règlement de %s DA déclaré par une officine légère reliée, à confirmer', to_char(p_montant, 'FM999999990.00')));
+    RETURN 'ok';
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_reglement_declarer(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_confrere uuid, p_sens text, p_mode text, p_montant numeric, p_reference text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_reglement_declarer(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_confrere uuid, p_sens text, p_mode text, p_montant numeric, p_reference text) IS 'Lot 6 H2-4 (script 124) : règlement déclaré par le titulaire léger (code « echange ») ; à confirmer par le confrère.';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_reglements(text, uuid, uuid, text, date, date, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_reglements(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_etat text, p_du date, p_au date, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id uuid, declare_le timestamp with time zone, confrere uuid, officine text, wilaya_code text, wilaya text, sens text, mode text, montant numeric, reference text, declare_par text, etat text, raison text, traite_le timestamp with time zone, a_traiter boolean, annulable boolean)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE t record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := greatest(coalesce(p_page, 1), 1);
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_reglements');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN; END IF;
+    RETURN QUERY
+    SELECT count(*) OVER (), g.id, g.declare_le, g.confrere, coalesce(o.nom, f.libelle), o.wilaya_code, w.nom, g.sens, g.mode, g.montant, g.reference,
+           g.declare_par, g.etat, g.raison, g.traite_le, g.etat = 'annonce' AND g.declare_par = 'equipee', g.etat = 'annonce' AND g.declare_par = 'legere'
+    FROM reglement_legere g
+    JOIN officine f ON f.id = g.confrere
+    LEFT JOIN reseau_officine o ON o.officine_id = g.confrere
+    LEFT JOIN ref_wilaya w ON w.code = o.wilaya_code
+    WHERE g.legere = p_officine AND (p_confrere IS NULL OR g.confrere = p_confrere)
+      AND (p_etat IS NULL OR g.etat = p_etat OR (p_etat = 'a_traiter' AND g.etat = 'annonce' AND g.declare_par = 'equipee'))
+      AND (p_du IS NULL OR (g.declare_le AT TIME ZONE 'Africa/Algiers')::date >= p_du)
+      AND (p_au IS NULL OR (g.declare_le AT TIME ZONE 'Africa/Algiers')::date <= p_au)
+    ORDER BY g.declare_le DESC, g.id DESC
+    OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_reglements(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_etat text, p_du date, p_au date, p_page integer, p_taille integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_reglements(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_etat text, p_du date, p_au date, p_page integer, p_taille integer) IS 'Lot 6 H2-4 (script 124) : règlements de l''officine légère (paginés, filtres confrère, état, période).';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_relation_repondre(text, text, uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_relation_repondre(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_relation uuid, p_accepte boolean) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE t record; r text; x relation_legere; v_evt text := CASE WHEN p_accepte THEN 'legere_relation_acceptee' ELSE 'legere_relation_refusee' END;
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_relation_reponse');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN 'refuse'; END IF;
+    SELECT * INTO x FROM relation_legere y WHERE y.id = p_relation AND y.legere = p_officine FOR UPDATE;
+    r := CASE WHEN x.id IS NULL THEN 'inconnue'
+              WHEN NOT cloud_legere_service_ouvert(p_officine, 'echanges') THEN 'service'
+              WHEN x.etat <> 'demandee' THEN 'fige'
+              WHEN p_accepte IS NULL THEN 'choix' END;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_relation_reponse', 'refus', r);
+        RETURN r;
+    END IF;
+    IF p_accepte THEN
+        r := cloud_ecran_controler_code(t.session_id, 'action', p_empreinte_code);
+        IF r <> 'ok' THEN
+            PERFORM cloud_ecran_noter_action(t.compte_id, t.session_id, p_officine, v_evt, 'refus', r, NULL);
+            RETURN r;
+        END IF;
+    END IF;
+    UPDATE relation_legere y SET etat = CASE WHEN p_accepte THEN 'acceptee' ELSE 'refusee' END, repondue_le = now(), repondue_par = t.compte_id,
+        modifie_le = now() WHERE y.id = p_relation;
+    IF p_accepte THEN
+        PERFORM cloud_ecran_noter_action(t.compte_id, t.session_id, p_officine, v_evt, 'ok', 'relation:' || left(p_relation::text, 8),
+            'mise en relation ' || left(p_relation::text, 8) || ' acceptée par le titulaire de l''officine légère');
+    ELSE
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, v_evt, 'ok', 'relation:' || left(p_relation::text, 8));
+    END IF;
+    PERFORM cloud_journaliser(p_officine, NULL, 'relation_legere_' || CASE WHEN p_accepte THEN 'acceptee' ELSE 'refusee' END,
+        format('mise en relation %s %s par le titulaire', left(p_relation::text, 8), CASE WHEN p_accepte THEN 'acceptée' ELSE 'refusée' END));
+    PERFORM cloud_journaliser(x.equipee, NULL, 'relation_legere_' || CASE WHEN p_accepte THEN 'acceptee' ELSE 'refusee' END,
+        format('mise en relation %s %s par l''officine légère', left(p_relation::text, 8), CASE WHEN p_accepte THEN 'acceptée' ELSE 'refusée' END));
+    RETURN 'ok';
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_relation_repondre(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_relation uuid, p_accepte boolean); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_relation_repondre(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_relation uuid, p_accepte boolean) IS 'Lot 6 H2-1 (script 121) : le titulaire léger accepte (code) ou refuse une demande de mise en relation.';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_relation_retirer(text, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_relation_retirer(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_relation uuid) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE t record; r text; x relation_legere; n integer;
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_relation_retrait');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) THEN RETURN 'refuse'; END IF;
+    SELECT * INTO x FROM relation_legere y WHERE y.id = p_relation AND y.legere = p_officine FOR UPDATE;
+    r := CASE WHEN x.id IS NULL THEN 'inconnue' WHEN x.etat <> 'acceptee' THEN 'fige' END;
+    IF r IS NOT NULL THEN
+        PERFORM cloud_ecran_journaliser(t.compte_id, t.session_id, p_officine, 'legere_relation_retiree', 'refus', r);
+        RETURN r;
+    END IF;
+    r := cloud_ecran_controler_code(t.session_id, 'action', p_empreinte_code);
+    IF r <> 'ok' THEN
+        PERFORM cloud_ecran_noter_action(t.compte_id, t.session_id, p_officine, 'legere_relation_retiree', 'refus', r, NULL);
+        RETURN r;
+    END IF;
+    n := cloud_relation_legere_retirer(p_relation, 'legere', t.compte_id, NULL);
+    PERFORM cloud_ecran_noter_action(t.compte_id, t.session_id, p_officine, 'legere_relation_retiree', 'ok', 'relation:' || left(p_relation::text, 8),
+        'mise en relation ' || left(p_relation::text, 8) || ' retirée par le titulaire de l''officine légère (' || n || ' demande(s) ouverte(s) annulée(s))');
+    RETURN 'ok';
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_relation_retirer(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_relation uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_ecran_titulaire_legere_relation_retirer(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_relation uuid) IS 'Lot 6 H2-1 (script 121) : le titulaire léger retire une relation acceptée (code) ; demandes ouvertes annulées.';
+
+
+--
+-- Name: cloud_ecran_titulaire_legere_relations(text, uuid, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_ecran_titulaire_legere_relations(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer) RETURNS TABLE(total bigint, id uuid, etat text, officine text, wilaya_code text, wilaya text, commune text, telephone text, demandee_le timestamp with time zone, repondue_le timestamp with time zone, retiree_le timestamp with time zone, retiree_par text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE t record; v_taille int := least(greatest(coalesce(p_taille, 20), 10), 100); v_page int := greatest(coalesce(p_page, 1), 1);
+BEGIN
+    SELECT * INTO t FROM cloud_ecran_ouvrir_titulaire(p_empreinte_jeton, p_officine, 'consulter', 'legere_relations');
+    IF NOT t.ouverte OR NOT cloud_legere_existe(p_officine) OR NOT cloud_legere_service_ouvert(p_officine, 'echanges') THEN RETURN; END IF;
+    RETURN QUERY
+    SELECT count(*) OVER (), r.id, r.etat, coalesce(o.nom, f.libelle), o.wilaya_code, w.nom, o.commune, o.telephone,
+           r.demandee_le, r.repondue_le, r.retiree_le, r.retiree_par
+    FROM relation_legere r
+    JOIN officine f ON f.id = r.equipee
+    LEFT JOIN reseau_officine o ON o.officine_id = r.equipee
+    LEFT JOIN ref_wilaya w ON w.code = o.wilaya_code
+    WHERE r.legere = p_officine AND (p_etat IS NULL OR r.etat = p_etat)
+    ORDER BY (r.etat = 'demandee') DESC, r.modifie_le DESC, r.id
+    OFFSET (v_page - 1) * v_taille LIMIT v_taille;
+END $$;
 
 
 --
@@ -11854,6 +12984,132 @@ $$;
 
 
 --
+-- Name: cloud_legere_avis_a_envoyer(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_legere_avis_a_envoyer(p_limite integer) RETURNS TABLE(demande_id uuid, nature text, email text, officine text, echeance timestamp with time zone)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+BEGIN
+    PERFORM cloud_confrere_expirer();
+    RETURN QUERY
+    SELECT a.id, a.nature, cd.email, coalesce(o.nom, f.libelle), a.echeance
+    FROM (SELECT d.id, n.nature, d.emettrice, d.destinataire, d.echeance
+          FROM demande_officine d
+          CROSS JOIN (VALUES ('arrivee'), ('rappel')) AS n(nature)
+          JOIN officine l ON l.id = d.destinataire AND l.type = 'legere'
+          WHERE d.etat = 'envoyee' AND d.echeance > now()
+            AND (n.nature = 'arrivee' OR d.echeance <= now() + interval '2 hours')
+            AND NOT EXISTS (SELECT 1 FROM demande_legere_avis v WHERE v.demande_id = d.id AND v.nature = n.nature
+                            AND (v.envoye_le IS NOT NULL OR v.essais >= 3 OR v.prochain_essai > now()))
+            AND cloud_legere_service_ouvert(d.destinataire, 'echanges')
+            AND cloud_relation_legere_acceptee(d.emettrice, d.destinataire)) a
+    JOIN officine f ON f.id = a.emettrice
+    LEFT JOIN reseau_officine o ON o.officine_id = a.emettrice
+    JOIN compte_officine x ON x.officine_id = a.destinataire AND x.retire_le IS NULL
+    JOIN compte_distant cd ON cd.id = x.compte_id AND cd.actif AND cd.role = 'titulaire' AND cd.email IS NOT NULL
+    ORDER BY a.echeance, a.id, a.nature
+    LIMIT least(greatest(coalesce(p_limite, 50), 1), 200);
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_legere_avis_a_envoyer(p_limite integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_legere_avis_a_envoyer(p_limite integer) IS 'Lot 6 H2-2 (script 122) : courriels d''arrivée et de rappel (2 h avant l''échéance) à envoyer au titulaire léger ; aucun produit ni patient.';
+
+
+--
+-- Name: cloud_legere_avis_noter(uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_legere_avis_noter(p_demande uuid, p_nature text, p_ok boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE d demande_officine;
+BEGIN
+    IF p_nature IS NULL OR p_nature NOT IN ('arrivee', 'rappel') OR p_ok IS NULL THEN RETURN; END IF;
+    SELECT * INTO d FROM demande_officine x WHERE x.id = p_demande;
+    IF d.id IS NULL THEN RETURN; END IF;
+    INSERT INTO demande_legere_avis AS v (demande_id, nature, essais, prochain_essai, envoye_le)
+    VALUES (p_demande, p_nature, 1, now() + interval '15 minutes', CASE WHEN p_ok THEN now() END)
+    ON CONFLICT (demande_id, nature) DO UPDATE
+        SET essais = least(v.essais + 1, 3), prochain_essai = now() + interval '15 minutes', envoye_le = coalesce(v.envoye_le, EXCLUDED.envoye_le);
+    PERFORM cloud_journaliser(d.destinataire, NULL, CASE WHEN p_ok THEN 'confrere_avis_courriel' ELSE 'confrere_avis_courriel_echec' END,
+        format('courriel %s de la demande %s %s', CASE WHEN p_nature = 'arrivee' THEN 'd''arrivée' ELSE 'de rappel' END, d.numero,
+               CASE WHEN p_ok THEN 'envoyé au titulaire' ELSE 'non envoyé' END));
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_legere_avis_noter(p_demande uuid, p_nature text, p_ok boolean); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_legere_avis_noter(p_demande uuid, p_nature text, p_ok boolean) IS 'Lot 6 H2-2 (script 122) : envoi ou échec d''un courriel à la légère (3 essais au plus) ; journal sans adresse.';
+
+
+--
+-- Name: cloud_legere_echanges_avis_a_envoyer(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_legere_echanges_avis_a_envoyer(p_limite integer) RETURNS TABLE(echange_id uuid, email text, officine text, demande_numero text, valeur numeric, echange_le timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+BEGIN
+    RETURN QUERY
+    SELECT e.id, cd.email, coalesce(o.nom, f.libelle), e.demande_numero, e.valeur, e.echange_le
+    FROM echange_legere e
+    JOIN officine f ON f.id = e.confrere
+    LEFT JOIN reseau_officine o ON o.officine_id = e.confrere
+    JOIN compte_officine x ON x.officine_id = e.legere AND x.retire_le IS NULL
+    JOIN compte_distant cd ON cd.id = x.compte_id AND cd.actif AND cd.role = 'titulaire' AND cd.email IS NOT NULL
+    WHERE e.origine = 'remise' AND e.sens = 'donne' AND e.avis_envoye_le IS NULL AND e.avis_essais < 3 AND e.avis_prochain <= now()
+    ORDER BY e.echange_le, e.id
+    LIMIT least(greatest(coalesce(p_limite, 50), 1), 200);
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_legere_echanges_avis_a_envoyer(p_limite integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_legere_echanges_avis_a_envoyer(p_limite integer) IS 'Lot 6 H2-3 (123), H2-4 (124) : courriels de remise à envoyer au titulaire léger (remises seulement) ; aucun produit ni patient.';
+
+
+--
+-- Name: cloud_legere_echanges_avis_noter(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_legere_echanges_avis_noter(p_echange uuid, p_ok boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE e echange_legere;
+BEGIN
+    IF p_ok IS NULL THEN RETURN; END IF;
+    UPDATE echange_legere x SET avis_essais = least(x.avis_essais + 1, 3), avis_prochain = now() + interval '15 minutes',
+        avis_envoye_le = coalesce(x.avis_envoye_le, CASE WHEN p_ok THEN now() END)
+    WHERE x.id = p_echange AND x.avis_envoye_le IS NULL RETURNING * INTO e;
+    IF e.id IS NULL THEN RETURN; END IF;
+    PERFORM cloud_journaliser(e.legere, NULL, CASE WHEN p_ok THEN 'confrere_avis_courriel' ELSE 'confrere_avis_courriel_echec' END,
+        format('courriel de remise de la demande %s %s', coalesce(e.demande_numero, '?'), CASE WHEN p_ok THEN 'envoyé au titulaire' ELSE 'non envoyé' END));
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_legere_echanges_avis_noter(p_echange uuid, p_ok boolean); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_legere_echanges_avis_noter(p_echange uuid, p_ok boolean) IS 'Lot 6 H2-3 (script 123) : envoi ou échec du courriel de remise (3 essais au plus) ; journal sans adresse.';
+
+
+--
 -- Name: cloud_legere_existe(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11954,6 +13210,220 @@ CREATE FUNCTION public.cloud_legere_mise_a_niveau_ouverte(p_officine uuid) RETUR
                    WHERE o.id = p_officine AND o.type = 'legere' AND o.resiliee_le IS NULL AND l.etat = 'active'
                      AND l.mise_a_niveau_jusqu_au > now())
 $$;
+
+
+--
+-- Name: cloud_legere_mouvements_avis_a_envoyer(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_legere_mouvements_avis_a_envoyer(p_limite integer) RETURNS TABLE(mouvement_id uuid, nature text, email text, officine text, sens text, montant numeric, le timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+BEGIN
+    RETURN QUERY
+    SELECT * FROM (
+        SELECT g.id, CASE g.declare_par WHEN 'equipee' THEN 'reglement_annonce' ELSE 'reglement_declare' END, cd.email,
+               coalesce(o.nom, f.libelle), g.sens, g.montant, g.declare_le
+        FROM reglement_legere g
+        JOIN officine f ON f.id = g.confrere
+        LEFT JOIN reseau_officine o ON o.officine_id = g.confrere
+        JOIN compte_officine x ON x.officine_id = g.legere AND x.retire_le IS NULL
+        JOIN compte_distant cd ON cd.id = x.compte_id AND cd.actif AND cd.role = 'titulaire' AND cd.email IS NOT NULL
+        WHERE g.avis_envoye_le IS NULL AND g.avis_essais < 3 AND g.avis_prochain <= now()
+          AND (g.declare_par = 'legere' OR g.etat = 'annonce')
+        UNION ALL
+        SELECT e.id, 'echange_annonce', cd.email, coalesce(o.nom, f.libelle), e.sens, e.valeur, e.echange_le
+        FROM echange_legere e
+        JOIN officine f ON f.id = e.confrere
+        LEFT JOIN reseau_officine o ON o.officine_id = e.confrere
+        JOIN compte_officine x ON x.officine_id = e.legere AND x.retire_le IS NULL
+        JOIN compte_distant cd ON cd.id = x.compte_id AND cd.actif AND cd.role = 'titulaire' AND cd.email IS NOT NULL
+        WHERE e.origine = 'poste' AND e.etat = 'annonce' AND e.avis_envoye_le IS NULL AND e.avis_essais < 3 AND e.avis_prochain <= now()
+    ) a
+    ORDER BY 7, 1
+    LIMIT least(greatest(coalesce(p_limite, 50), 1), 200);
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_legere_mouvements_avis_a_envoyer(p_limite integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_legere_mouvements_avis_a_envoyer(p_limite integer) IS 'Lot 6 H2-4 (script 124) : courriels au titulaire léger (mouvement annoncé par un confrère, règlement déclaré depuis son compte) ; montant et confrère seulement.';
+
+
+--
+-- Name: cloud_legere_mouvements_avis_noter(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_legere_mouvements_avis_noter(p_mouvement uuid, p_ok boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_legere uuid; v_quoi text;
+BEGIN
+    IF p_ok IS NULL THEN RETURN; END IF;
+    UPDATE reglement_legere x SET avis_essais = least(x.avis_essais + 1, 3), avis_prochain = now() + interval '15 minutes',
+        avis_envoye_le = coalesce(x.avis_envoye_le, CASE WHEN p_ok THEN now() END)
+    WHERE x.id = p_mouvement AND x.avis_envoye_le IS NULL RETURNING x.legere, 'règlement' INTO v_legere, v_quoi;
+    IF v_legere IS NULL THEN
+        UPDATE echange_legere x SET avis_essais = least(x.avis_essais + 1, 3), avis_prochain = now() + interval '15 minutes',
+            avis_envoye_le = coalesce(x.avis_envoye_le, CASE WHEN p_ok THEN now() END)
+        WHERE x.id = p_mouvement AND x.origine = 'poste' AND x.avis_envoye_le IS NULL RETURNING x.legere, 'échange' INTO v_legere, v_quoi;
+    END IF;
+    IF v_legere IS NULL THEN RETURN; END IF;
+    PERFORM cloud_journaliser(v_legere, NULL, CASE WHEN p_ok THEN 'confrere_avis_courriel' ELSE 'confrere_avis_courriel_echec' END,
+        format('courriel de %s %s', v_quoi, CASE WHEN p_ok THEN 'envoyé au titulaire' ELSE 'non envoyé' END));
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_legere_mouvements_avis_noter(p_mouvement uuid, p_ok boolean); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_legere_mouvements_avis_noter(p_mouvement uuid, p_ok boolean) IS 'Lot 6 H2-4 (script 124) : envoi ou échec d''un courriel de mouvement (3 essais au plus) ; journal sans adresse.';
+
+
+--
+-- Name: cloud_legere_nom_officine(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_legere_nom_officine(p_officine uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT coalesce(o.nom, ol.nom, f.libelle) FROM officine f
+    LEFT JOIN reseau_officine o ON o.officine_id = f.id LEFT JOIN officine_legere ol ON ol.officine_id = f.id WHERE f.id = p_officine
+$$;
+
+
+--
+-- Name: FUNCTION cloud_legere_nom_officine(p_officine uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_legere_nom_officine(p_officine uuid) IS 'Lot 6 H2-4 (script 124) : nom d''une officine (réseau, légère ou libellé) pour le journal et les courriels ; interne.';
+
+
+--
+-- Name: cloud_legere_prix_remise(jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_legere_prix_remise(p_accordees jsonb, p jsonb) RETURNS jsonb
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE a jsonb; e jsonb; v numeric; r jsonb := '[]'::jsonb;
+BEGIN
+    IF p IS NULL OR jsonb_typeof(p) <> 'array' OR p_accordees IS NULL THEN RETURN NULL; END IF;
+    IF (SELECT count(*) FROM jsonb_array_elements(p)) <> (SELECT count(*) FROM jsonb_array_elements(p_accordees) x WHERE (x ->> 'quantite')::int > 0) THEN
+        RETURN NULL;
+    END IF;
+    FOR a IN SELECT x FROM jsonb_array_elements(p_accordees) x WHERE (x ->> 'quantite')::int > 0 LOOP
+        SELECT x INTO e FROM jsonb_array_elements(p) x WHERE x ->> 'rang' = a ->> 'rang';
+        IF e IS NULL OR jsonb_typeof(e -> 'prix') IS DISTINCT FROM 'number' THEN RETURN NULL; END IF;
+        v := (e ->> 'prix')::numeric;
+        IF v < 0.01 OR v > 999999.99 OR v * 100 <> trunc(v * 100) THEN RETURN NULL; END IF;
+        r := r || jsonb_build_array(jsonb_build_object('rang', (a ->> 'rang')::int, 'prix', v));
+    END LOOP;
+    RETURN r;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_legere_prix_remise(p_accordees jsonb, p jsonb); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_legere_prix_remise(p_accordees jsonb, p jsonb) IS 'Lot 6 H2-3 (script 123) : prix par boîte de chaque ligne accordée (0,01 à 999 999,99 DA) ; interne.';
+
+
+--
+-- Name: cloud_legere_raison_refus(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_legere_raison_refus(p_code text, p_autre text) RETURNS text
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v text := nullif(btrim(p_autre), '');
+BEGIN
+    IF p_code = 'autre' THEN
+        RETURN CASE WHEN v IS NOT NULL AND char_length(v) BETWEEN 3 AND 200 AND v !~ '[[:cntrl:]<>]' THEN v END;
+    END IF;
+    RETURN (SELECT r.libelle FROM cloud_legere_raisons_refus() r WHERE r.cle = p_code AND r.cle <> 'autre');
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_legere_raison_refus(p_code text, p_autre text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_legere_raison_refus(p_code text, p_autre text) IS 'Lot 6 H2-2 (script 122) : raison enregistrée (libellé de la liste, ou texte de 3 à 200 caractères pour « autre ») ; interne.';
+
+
+--
+-- Name: cloud_legere_raisons_refus(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_legere_raisons_refus() RETURNS TABLE(cle text, libelle text)
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT * FROM (VALUES ('indisponible', 'Produit indisponible'), ('quantite', 'Quantité insuffisante'),
+                          ('peremption', 'Péremption trop courte'), ('horaires', 'Hors horaires'), ('autre', 'Autre')) AS r(cle, libelle)
+$$;
+
+
+--
+-- Name: FUNCTION cloud_legere_raisons_refus(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_legere_raisons_refus() IS 'Lot 6 H2-2 (script 122) : raisons de refus d''une demande par une officine légère (liste fixe, Q7).';
+
+
+--
+-- Name: cloud_legere_reprise_confreres(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_legere_reprise_confreres(p_officine uuid) RETURNS TABLE(confrere uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT r.equipee FROM relation_legere r WHERE r.legere = p_officine AND (r.etat = 'acceptee' OR (r.etat = 'retiree' AND r.repondue_le IS NOT NULL))
+    UNION
+    SELECT e.confrere FROM echange_legere e WHERE e.legere = p_officine
+    UNION
+    SELECT g.confrere FROM reglement_legere g WHERE g.legere = p_officine
+$$;
+
+
+--
+-- Name: FUNCTION cloud_legere_reprise_confreres(p_officine uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_legere_reprise_confreres(p_officine uuid) IS 'Lot 6 H2-6 (script 127) : confrères d''une officine légère à reprendre (relation acceptée ou mouvement) ; interne.';
+
+
+--
+-- Name: cloud_legere_reprise_officine(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_legere_reprise_officine(p_officine uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT coalesce((SELECT CASE WHEN l.reprise_le IS NOT NULL THEN 'faite' ELSE 'disponible' END
+                     FROM officine o JOIN officine_legere l ON l.officine_id = o.id
+                     WHERE o.id = p_officine AND o.type = 'equipee' AND o.resiliee_le IS NULL AND l.passee_equipee_le IS NOT NULL), 'aucune')
+$$;
+
+
+--
+-- Name: FUNCTION cloud_legere_reprise_officine(p_officine uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_legere_reprise_officine(p_officine uuid) IS 'Lot 6 H2-6 (script 127) : reprise des échanges d''une officine passée à la version équipée : aucune, disponible ou faite ; interne.';
 
 
 --
@@ -12158,6 +13628,18 @@ CREATE FUNCTION public.cloud_lot_sans_colonnes(p_lot jsonb, p_colonnes text[]) R
                                   ELSE x END ORDER BY o)
             FROM jsonb_array_elements(p_lot -> 'lignes') WITH ORDINALITY AS e(x, o)), '[]'::jsonb))
     END
+$$;
+
+
+--
+-- Name: cloud_majuscule_sans_accent(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_majuscule_sans_accent(t text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT translate(upper(coalesce(t, '')), 'ÀÂÄÁÃÇÉÈÊËÍÎÏÌÑÓÔÖÒÕÚÛÜÙÝŸ', 'AAAAACEEEEIIIINOOOOOUUUUYY')
 $$;
 
 
@@ -15314,22 +16796,28 @@ CREATE FUNCTION public.cloud_poste_confrere_demander(p_certificat text, p_destin
     AS $_$
 #variable_conflict use_column
 DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat); v_lignes jsonb; v_id uuid; v_employe text := cloud_confrere_texte(p_employe);
-        r text; v_jour date := (now() AT TIME ZONE 'Africa/Algiers')::date;
+        r text; v_jour date := (now() AT TIME ZONE 'Africa/Algiers')::date; v_type text;
 BEGIN
     PERFORM cloud_confrere_expirer();
     SELECT d.id INTO v_id FROM demande_officine d WHERE d.emettrice = v_off AND d.numero = p_numero;
     IF v_id IS NOT NULL THEN RETURN QUERY SELECT 'ok'::text, v_id; RETURN; END IF;
     v_lignes := cloud_confrere_lignes(p_lignes);
-    r := CASE
-        WHEN p_destinataire IS NULL OR p_destinataire = v_off OR NOT EXISTS (SELECT 1 FROM officine o WHERE o.id = p_destinataire AND o.resiliee_le IS NULL) THEN 'destinataire'
-        WHEN NOT EXISTS (SELECT 1 FROM cloud_reseau_groupe_officines(v_off) g WHERE g = p_destinataire)
-            THEN CASE WHEN coalesce((SELECT s.active FROM reseau_rs4_reglage s WHERE s.id = 1), false) THEN 'hors_groupe' ELSE 'indisponible_rs4' END
+    SELECT o.type INTO v_type FROM officine o WHERE o.id = p_destinataire AND o.resiliee_le IS NULL;
+    IF p_destinataire IS NULL OR p_destinataire = v_off OR v_type IS NULL THEN
+        r := 'destinataire';
+    ELSIF v_type = 'legere' THEN
+        r := CASE WHEN NOT cloud_relation_legere_acceptee(v_off, p_destinataire) THEN 'relation'
+                  WHEN NOT cloud_legere_service_ouvert(p_destinataire, 'echanges') THEN 'service_ferme' END;
+    ELSIF NOT EXISTS (SELECT 1 FROM cloud_reseau_groupe_officines(v_off) g WHERE g = p_destinataire) THEN
+        r := CASE WHEN coalesce((SELECT s.active FROM reseau_rs4_reglage s WHERE s.id = 1), false) THEN 'hors_groupe' ELSE 'indisponible_rs4' END;
+    END IF;
+    r := coalesce(r, CASE
         WHEN p_numero IS NULL OR p_numero !~ '^DEM-[0-9]{4}-[0-9]{5,}$' THEN 'numero'
         WHEN v_employe IS NULL OR char_length(v_employe) NOT BETWEEN 2 AND 80 OR v_employe ~ '[[:cntrl:]<>]' THEN 'employe'
         WHEN p_patient_attend IS NULL OR v_lignes IS NULL THEN 'lignes'
         WHEN (SELECT count(*) FROM demande_officine d WHERE d.emettrice = v_off AND (d.cree_le AT TIME ZONE 'Africa/Algiers')::date = v_jour) >= 30 THEN 'limite'
         WHEN (SELECT count(*) FROM demande_officine d WHERE d.emettrice = v_off AND d.destinataire = p_destinataire AND d.etat IN ('envoyee', 'acceptee', 'remise')) >= 20 THEN 'ouvertes'
-    END;
+    END);
     IF r IS NOT NULL THEN
         PERFORM cloud_journaliser(v_off, p_certificat, 'confrere_demande_refusee', format('demande à un confrère refusée (%s)', r));
         RETURN QUERY SELECT r, NULL::uuid; RETURN;
@@ -15347,7 +16835,7 @@ END $_$;
 -- Name: FUNCTION cloud_poste_confrere_demander(p_certificat text, p_destinataire uuid, p_numero text, p_employe text, p_patient_attend boolean, p_lignes jsonb); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.cloud_poste_confrere_demander(p_certificat text, p_destinataire uuid, p_numero text, p_employe text, p_patient_attend boolean, p_lignes jsonb) IS 'Lot 2c (script 109) : demande d''un produit à une officine du groupe (24 heures), idempotente par n° DEM.';
+COMMENT ON FUNCTION public.cloud_poste_confrere_demander(p_certificat text, p_destinataire uuid, p_numero text, p_employe text, p_patient_attend boolean, p_lignes jsonb) IS 'Lot 2c (109), lot 6 H2-1 (121) : demande d''un produit à une officine du groupe ou à une officine légère reliée (24 heures), idempotente par n° DEM.';
 
 
 --
@@ -15367,11 +16855,12 @@ BEGIN
         AND d.etat IN ('refusee', 'annulee', 'expiree', 'recue') AND d.modifie_le < now() - interval '90 days';
     RETURN QUERY
     SELECT CASE WHEN d.destinataire = v_off THEN 'recue' ELSE 'envoyee' END, d.id, d.numero,
-           a.id, coalesce(o.nom, a.libelle), o.telephone, o.wilaya_code,
+           a.id, coalesce(o.nom, l.nom, a.libelle), coalesce(o.telephone, l.telephone), coalesce(o.wilaya_code, l.wilaya_code),
            d.employe, d.patient_attend, d.lignes, d.etat, d.raison, d.reponse, d.remise, d.echeance, d.cree_le, d.modifie_le
     FROM demande_officine d
     JOIN officine a ON a.id = CASE WHEN d.destinataire = v_off THEN d.emettrice ELSE d.destinataire END
     LEFT JOIN reseau_officine o ON o.officine_id = a.id
+    LEFT JOIN officine_legere l ON l.officine_id = a.id AND a.type = 'legere'
     WHERE (d.emettrice = v_off OR d.destinataire = v_off) AND (p_depuis IS NULL OR d.modifie_le > p_depuis)
     ORDER BY d.modifie_le, d.id
     LIMIT 500;
@@ -15382,14 +16871,14 @@ END $$;
 -- Name: FUNCTION cloud_poste_confrere_file(p_certificat text, p_depuis timestamp with time zone); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.cloud_poste_confrere_file(p_certificat text, p_depuis timestamp with time zone) IS 'Lot 2c (script 109) : demandes reçues et envoyées de l''officine du certificat, modifiées depuis une date ; demandes échues expirées, closes depuis 90 jours effacées.';
+COMMENT ON FUNCTION public.cloud_poste_confrere_file(p_certificat text, p_depuis timestamp with time zone) IS 'Lot 2c (109), lot 6 H2-1 (121) : demandes reçues et envoyées de l''officine du certificat ; fiche d''une légère lue dans officine_legere.';
 
 
 --
 -- Name: cloud_poste_confrere_officines(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.cloud_poste_confrere_officines(p_certificat text) RETURNS TABLE(officine_id uuid, nom text, telephone text, wilaya_code text, commune text)
+CREATE FUNCTION public.cloud_poste_confrere_officines(p_certificat text) RETURNS TABLE(officine_id uuid, nom text, telephone text, wilaya_code text, commune text, relation text)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
@@ -15397,11 +16886,18 @@ CREATE FUNCTION public.cloud_poste_confrere_officines(p_certificat text) RETURNS
 DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat);
 BEGIN
     RETURN QUERY
-    SELECT g.g, coalesce(o.nom, f.libelle), o.telephone, o.wilaya_code, o.commune
-    FROM cloud_reseau_groupe_officines(v_off) AS g(g)
-    JOIN officine f ON f.id = g.g
-    LEFT JOIN reseau_officine o ON o.officine_id = g.g
-    ORDER BY lower(coalesce(o.nom, f.libelle)), g.g;
+    SELECT x.officine_id, x.nom, x.telephone, x.wilaya_code, x.commune, x.relation FROM (
+        SELECT g.g AS officine_id, coalesce(o.nom, f.libelle) AS nom, o.telephone, o.wilaya_code, o.commune, 'groupe'::text AS relation
+        FROM cloud_reseau_groupe_officines(v_off) AS g(g)
+        JOIN officine f ON f.id = g.g
+        LEFT JOIN reseau_officine o ON o.officine_id = g.g
+        UNION ALL
+        SELECT r.legere, l.nom, l.telephone, l.wilaya_code, c.nom, 'legere'::text
+        FROM relation_legere r
+        JOIN officine_legere l ON l.officine_id = r.legere
+        LEFT JOIN ref_commune c ON c.id = l.commune_id
+        WHERE r.equipee = v_off AND r.etat = 'acceptee') x
+    ORDER BY lower(x.nom), x.officine_id;
 END $$;
 
 
@@ -15409,7 +16905,7 @@ END $$;
 -- Name: FUNCTION cloud_poste_confrere_officines(p_certificat text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.cloud_poste_confrere_officines(p_certificat text) IS 'Lot 2c (script 109) : officines du groupe du titulaire à qui demander un produit (nom, téléphone, wilaya, commune).';
+COMMENT ON FUNCTION public.cloud_poste_confrere_officines(p_certificat text) IS 'Lot 2c (109), lot 6 H2-1 (121) : officines du groupe du titulaire et officines légères reliées à qui demander un produit (relation : groupe ou legere).';
 
 
 --
@@ -15516,6 +17012,366 @@ END $$;
 --
 
 COMMENT ON FUNCTION public.cloud_poste_garde_etat(p_certificat text) IS 'Pharmacies de garde pour le poste (script 063) : gardes du jour de la zone de l''officine du certificat et gardes à venir de l''officine ; lecture seule, informations publiques.';
+
+
+--
+-- Name: cloud_poste_legere_echange_annoncer(text, uuid, bigint, text, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_legere_echange_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_numero text, p_sens text, p_lignes jsonb) RETURNS TABLE(statut text, id uuid)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+#variable_conflict use_column
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat); v_id uuid; v_sens text; v_lignes jsonb; v_valeur numeric(12,2); v_ok boolean;
+BEGIN
+    SELECT x.id INTO v_id FROM echange_legere x WHERE x.confrere = v_off AND x.poste_ref = p_ref;
+    IF v_id IS NOT NULL THEN RETURN QUERY SELECT 'ok'::text, v_id; RETURN; END IF;
+    v_sens := CASE p_sens WHEN 'donne' THEN 'recu' WHEN 'recu' THEN 'donne' END;
+    IF p_ref IS NULL OR p_ref <= 0 OR (p_numero IS NOT NULL AND p_numero !~ '^ECH-[0-9]{4}-[0-9]{5,}$') THEN RETURN QUERY SELECT 'reference'::text, NULL::uuid; RETURN; END IF;
+    IF p_legere IS NULL OR NOT cloud_relation_legere_acceptee(v_off, p_legere) THEN RETURN QUERY SELECT 'relation'::text, NULL::uuid; RETURN; END IF;
+    IF NOT cloud_legere_service_ouvert(p_legere, 'echanges') THEN RETURN QUERY SELECT 'service'::text, NULL::uuid; RETURN; END IF;
+    IF v_sens IS NULL THEN RETURN QUERY SELECT 'sens'::text, NULL::uuid; RETURN; END IF;
+    v_ok := p_lignes IS NOT NULL AND jsonb_typeof(p_lignes) = 'array' AND jsonb_array_length(p_lignes) BETWEEN 1 AND 60
+        AND NOT EXISTS (
+            SELECT 1 FROM jsonb_array_elements(p_lignes) l
+            WHERE jsonb_typeof(l) <> 'object' OR jsonb_typeof(l -> 'produit') IS DISTINCT FROM 'string'
+               OR char_length(btrim(l ->> 'produit')) NOT BETWEEN 1 AND 200 OR (l ->> 'produit') ~ '[<>\r\n]'
+               OR jsonb_typeof(l -> 'quantite') IS DISTINCT FROM 'number' OR jsonb_typeof(l -> 'prix') IS DISTINCT FROM 'number'
+               OR (l ->> 'quantite')::numeric NOT BETWEEN 1 AND 100000 OR (l ->> 'quantite')::numeric <> trunc((l ->> 'quantite')::numeric)
+               OR (l ->> 'prix')::numeric NOT BETWEEN 0 AND 10000000
+               OR (l ? 'lot' AND jsonb_typeof(l -> 'lot') NOT IN ('string', 'null'))
+               OR char_length(coalesce(l ->> 'lot', '')) > 40 OR coalesce(l ->> 'lot', '') ~ '[<>\r\n]'
+               OR char_length(coalesce(l ->> 'num_enregistrement', '')) > 60 OR coalesce(l ->> 'num_enregistrement', '') ~ '[<>\r\n]'
+               OR (l ->> 'peremption' IS NOT NULL AND (l ->> 'peremption') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    IF NOT v_ok THEN RETURN QUERY SELECT 'lignes'::text, NULL::uuid; RETURN; END IF;
+    SELECT jsonb_agg(jsonb_build_object('rang', n, 'produit', btrim(l ->> 'produit'), 'num_enregistrement', nullif(l ->> 'num_enregistrement', ''),
+                                        'lot', nullif(l ->> 'lot', ''), 'peremption', l ->> 'peremption', 'quantite', (l ->> 'quantite')::int,
+                                        'prix', round((l ->> 'prix')::numeric, 2)) ORDER BY n),
+           sum((l ->> 'quantite')::int * round((l ->> 'prix')::numeric, 2))
+      INTO v_lignes, v_valeur
+      FROM jsonb_array_elements(p_lignes) WITH ORDINALITY AS a(l, n);
+    INSERT INTO echange_legere (legere, confrere, sens, lignes, valeur, etat, origine, poste_ref, poste_numero, avis_essais)
+    VALUES (p_legere, v_off, v_sens, v_lignes, v_valeur, 'annonce', 'poste', p_ref, p_numero, 0) RETURNING echange_legere.id INTO v_id;
+    PERFORM cloud_journaliser(p_legere, NULL, 'legere_echange_annonce', format('échange hors demande de %s DA annoncé par un confrère, à confirmer', to_char(v_valeur, 'FM999999990.00')));
+    PERFORM cloud_journaliser(v_off, p_certificat, 'legere_echange_annonce', format('échange %s annoncé à une officine légère (%s DA)', coalesce(p_numero, '?'), to_char(v_valeur, 'FM999999990.00')));
+    RETURN QUERY SELECT 'ok'::text, v_id;
+END $_$;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_echange_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_numero text, p_sens text, p_lignes jsonb); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_legere_echange_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_numero text, p_sens text, p_lignes jsonb) IS 'Lot 6 H2-4 (script 124) : échange hors demande du poste avec une officine légère reliée (idempotent), à confirmer par la légère.';
+
+
+--
+-- Name: cloud_poste_legere_inviter(text, bigint, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_legere_inviter(p_certificat text, p_ref bigint, p_nom text, p_wilaya text, p_commune text, p_telephone text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat); v_tel text := btrim(p_telephone); v_commune text := nullif(btrim(p_commune), '');
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM officine o WHERE o.id = v_off AND o.type = 'equipee' AND o.resiliee_le IS NULL) THEN RETURN 'officine'; END IF;
+    IF p_ref IS NULL OR p_ref <= 0 OR p_nom IS NULL OR char_length(btrim(p_nom)) NOT BETWEEN 2 AND 120 THEN RETURN 'nom'; END IF;
+    IF p_wilaya IS NULL OR NOT EXISTS (SELECT 1 FROM ref_wilaya w WHERE w.code = btrim(p_wilaya)) THEN RETURN 'wilaya'; END IF;
+    IF v_commune IS NOT NULL AND char_length(v_commune) > 80 THEN RETURN 'commune'; END IF;
+    IF v_tel IS NULL OR v_tel !~ '^[0-9+][0-9 .]{5,19}$' THEN RETURN 'telephone'; END IF;
+    -- Une fiche n'est invitée qu'une fois ; verrou sur l'officine pour la limite du jour
+    PERFORM 1 FROM officine o WHERE o.id = v_off FOR UPDATE;
+    IF EXISTS (SELECT 1 FROM invitation_legere i WHERE i.officine = v_off AND i.poste_ref = p_ref) THEN RETURN 'deja'; END IF;
+    IF (SELECT count(*) FROM invitation_legere i WHERE i.officine = v_off AND i.cree_le > now() - interval '1 day') >= 10 THEN
+        PERFORM cloud_journaliser(v_off, p_certificat, 'legere_invitation_refusee', 'limite de 10 invitations par jour atteinte');
+        RETURN 'limite';
+    END IF;
+    INSERT INTO invitation_legere (officine, poste_ref, nom, wilaya_code, commune, telephone)
+    VALUES (v_off, p_ref, btrim(p_nom), btrim(p_wilaya), v_commune, v_tel);
+    PERFORM cloud_journaliser(v_off, p_certificat, 'legere_invitation', format('pharmacie invitée sur Tracodex (wilaya %s)', btrim(p_wilaya)));
+    RETURN 'ok';
+END $_$;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_inviter(p_certificat text, p_ref bigint, p_nom text, p_wilaya text, p_commune text, p_telephone text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_legere_inviter(p_certificat text, p_ref bigint, p_nom text, p_wilaya text, p_commune text, p_telephone text) IS 'Lot 6 H2-7 (script 128) : invitation d''une pharmacie hors Tracodex par le poste d''une officine équipée (nom, wilaya, commune, téléphone de l''officine ; une fois par fiche ; 10 par jour).';
+
+
+--
+-- Name: cloud_poste_legere_mouvements(text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_legere_mouvements(p_certificat text, p_depuis timestamp with time zone) RETURNS TABLE(nature text, id uuid, legere uuid, legere_nom text, sens text, mode text, montant numeric, reference text, declare_par text, etat text, raison text, poste_ref bigint, demande_numero text, declare_le timestamp with time zone, modifie_le timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat);
+BEGIN
+    RETURN QUERY
+    SELECT * FROM (
+        SELECT 'reglement'::text, g.id, g.legere, ol.nom, CASE g.sens WHEN 'recu' THEN 'verse' ELSE 'recu' END, g.mode, g.montant, g.reference,
+               CASE g.declare_par WHEN 'equipee' THEN 'poste' ELSE 'legere' END, g.etat, g.raison, g.poste_ref, NULL::text, g.declare_le, g.modifie_le
+        FROM reglement_legere g JOIN officine_legere ol ON ol.officine_id = g.legere
+        WHERE g.confrere = v_off AND (p_depuis IS NULL OR g.modifie_le > p_depuis)
+        UNION ALL
+        SELECT 'echange', e.id, e.legere, ol.nom, CASE e.sens WHEN 'donne' THEN 'recu' ELSE 'donne' END, NULL, e.valeur, e.poste_numero,
+               CASE e.origine WHEN 'poste' THEN 'poste' ELSE 'legere' END,
+               CASE e.etat WHEN 'valide' THEN 'confirme' WHEN 'contestee' THEN 'conteste' ELSE e.etat END, e.conteste_raison, e.poste_ref,
+               e.demande_numero, e.echange_le, e.modifie_le
+        FROM echange_legere e JOIN officine_legere ol ON ol.officine_id = e.legere
+        WHERE e.confrere = v_off AND (p_depuis IS NULL OR e.modifie_le > p_depuis)
+          AND (e.origine = 'poste' OR e.etat = 'contestee' OR e.echange_le >= now() - interval '30 days')
+    ) x
+    ORDER BY 15, 2
+    LIMIT 500;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_mouvements(p_certificat text, p_depuis timestamp with time zone); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_legere_mouvements(p_certificat text, p_depuis timestamp with time zone) IS 'Lot 6 H2-4 (script 124) : règlements et échanges du poste avec ses légères reliées modifiés depuis un curseur (sens vu du poste) ; sans produit.';
+
+
+--
+-- Name: cloud_poste_legere_reglement_annoncer(text, uuid, bigint, text, text, numeric, text, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_legere_reglement_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_sens text, p_mode text, p_montant numeric, p_reference text, p_annule_ref bigint) RETURNS TABLE(statut text, id uuid)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat); g reglement_legere; v_sens text; v_ref text := nullif(btrim(p_reference), '');
+BEGIN
+    SELECT * INTO g FROM reglement_legere x WHERE x.confrere = v_off AND x.poste_ref = p_ref;
+    IF g.id IS NOT NULL THEN
+        RETURN QUERY SELECT CASE WHEN g.declare_par = 'legere' THEN 'confirme' ELSE 'ok' END, g.id; RETURN;
+    END IF;
+    v_sens := CASE p_sens WHEN 'recu' THEN 'verse' WHEN 'verse' THEN 'recu' END;
+    IF p_ref IS NULL OR p_ref <= 0 THEN RETURN QUERY SELECT 'reference'::text, NULL::uuid; RETURN; END IF;
+    IF p_legere IS NULL OR NOT cloud_relation_legere_acceptee(v_off, p_legere) THEN RETURN QUERY SELECT 'relation'::text, NULL::uuid; RETURN; END IF;
+    IF v_sens IS NULL THEN RETURN QUERY SELECT 'sens'::text, NULL::uuid; RETURN; END IF;
+    IF p_mode IS NULL OR p_mode NOT IN ('especes', 'cheque', 'virement', 'autre') THEN RETURN QUERY SELECT 'mode'::text, NULL::uuid; RETURN; END IF;
+    IF p_montant IS NULL OR p_montant <= 0 OR p_montant > 100000000 OR p_montant * 100 <> trunc(p_montant * 100) THEN
+        RETURN QUERY SELECT 'montant'::text, NULL::uuid; RETURN;
+    END IF;
+    IF v_ref IS NOT NULL AND (char_length(v_ref) > 100 OR v_ref ~ '[<>\r\n]') THEN v_ref := left(regexp_replace(v_ref, '[<>\r\n]', ' ', 'g'), 100); END IF;
+    -- Annulation locale d'un règlement : encore sans réponse au central, il y est retiré ; contesté, annulé ou jamais annoncé, rien à
+    -- défaire (statut annule, aucun mouvement) ; confirmé, l'annulation est annoncée comme un règlement inverse, à confirmer.
+    IF p_annule_ref IS NOT NULL THEN
+        SELECT * INTO g FROM reglement_legere x WHERE x.confrere = v_off AND x.poste_ref = p_annule_ref FOR UPDATE;
+        IF g.id IS NULL OR g.etat IN ('conteste', 'annule') THEN RETURN QUERY SELECT 'annule'::text, g.id; RETURN; END IF;
+        IF g.etat = 'annonce' AND g.declare_par = 'equipee' THEN
+            UPDATE reglement_legere x SET etat = 'annule', traite_le = now(), modifie_le = now() WHERE x.id = g.id;
+            PERFORM cloud_journaliser(p_legere, NULL, 'legere_mouvement_annule', format('règlement de %s DA annulé par le confrère avant confirmation', to_char(g.montant, 'FM999999990.00')));
+            RETURN QUERY SELECT 'annule'::text, g.id; RETURN;
+        END IF;
+        g := NULL;
+    END IF;
+    IF NOT cloud_legere_service_ouvert(p_legere, 'echanges') THEN RETURN QUERY SELECT 'service'::text, NULL::uuid; RETURN; END IF;
+    -- Double déclaration : la légère a déjà déclaré ce règlement (même sens, même montant, sans réponse) : le règlement local le confirme
+    SELECT * INTO g FROM reglement_legere x
+    WHERE x.legere = p_legere AND x.confrere = v_off AND x.declare_par = 'legere' AND x.etat = 'annonce' AND x.sens = v_sens AND x.montant = p_montant
+    ORDER BY x.declare_le LIMIT 1 FOR UPDATE;
+    IF g.id IS NOT NULL THEN
+        UPDATE reglement_legere x SET etat = 'confirme', poste_ref = p_ref, traite_le = now(), modifie_le = now() WHERE x.id = g.id;
+        PERFORM cloud_journaliser(p_legere, NULL, 'legere_mouvement_confirme', format('règlement de %s DA confirmé par le confrère', to_char(p_montant, 'FM999999990.00')));
+        PERFORM cloud_journaliser(v_off, p_certificat, 'legere_mouvement_confirme', format('règlement de %s DA de l''officine légère confirmé', to_char(p_montant, 'FM999999990.00')));
+        RETURN QUERY SELECT 'confirme'::text, g.id; RETURN;
+    END IF;
+    INSERT INTO reglement_legere (legere, confrere, sens, mode, montant, reference, declare_par, poste_ref)
+    VALUES (p_legere, v_off, v_sens, p_mode, p_montant, v_ref, 'equipee', p_ref) RETURNING * INTO g;
+    PERFORM cloud_journaliser(p_legere, NULL, 'legere_reglement_annonce', format('règlement de %s DA annoncé par un confrère, à confirmer', to_char(p_montant, 'FM999999990.00')));
+    PERFORM cloud_journaliser(v_off, p_certificat, 'legere_reglement_annonce', format('règlement de %s DA annoncé à une officine légère', to_char(p_montant, 'FM999999990.00')));
+    RETURN QUERY SELECT 'ok'::text, g.id;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_reglement_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_sens text, p_mode text, p_montant numeric, p_reference text, p_annule_ref bigint); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_legere_reglement_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_sens text, p_mode text, p_montant numeric, p_reference text, p_annule_ref bigint) IS 'Lot 6 H2-4 (script 124) : règlement du poste avec une officine légère reliée (idempotent) ; double déclaration confirmée ; annulation avant réponse.';
+
+
+--
+-- Name: cloud_poste_legere_reprise(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_legere_reprise(p_certificat text) RETURNS TABLE(statut text, confreres jsonb, historique jsonb)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat); v_statut text; v_confreres jsonb; v_historique jsonb; v_lignes bigint;
+BEGIN
+    v_statut := cloud_legere_reprise_officine(v_off);
+    IF v_statut <> 'disponible' THEN RETURN QUERY SELECT v_statut, NULL::jsonb, NULL::jsonb; RETURN; END IF;
+    v_lignes := (SELECT count(*) FROM echange_legere e WHERE e.legere = v_off) + (SELECT count(*) FROM reglement_legere g WHERE g.legere = v_off);
+    IF v_lignes > 5000 THEN
+        PERFORM cloud_journaliser(v_off, p_certificat, 'legere_reprise_volume', format('reprise des échanges refusée : %s lignes (5 000 au plus)', v_lignes));
+        RETURN QUERY SELECT 'volume'::text, NULL::jsonb, NULL::jsonb; RETURN;
+    END IF;
+    -- Mouvements : sens vu de la légère (donne, recu ; recu, verse), états ramenés à confirme, annonce, conteste, annule
+    WITH m AS (
+        SELECT e.id, e.confrere, 'echange'::text AS nature, e.sens, e.echange_le AS le, coalesce(e.demande_numero, e.poste_numero) AS numero,
+               e.valeur AS montant, CASE e.etat WHEN 'valide' THEN 'confirme' WHEN 'contestee' THEN 'conteste' ELSE e.etat END AS etat,
+               NULL::text AS mode, NULL::text AS reference,
+               left((SELECT string_agg((l ->> 'produit') || ' (' || (l ->> 'quantite') || ')', ' · ' ORDER BY (l ->> 'rang')::int NULLS LAST)
+                     FROM jsonb_array_elements(e.lignes) l), 1000) AS detail,
+               e.conteste_raison AS raison
+        FROM echange_legere e WHERE e.legere = v_off
+        UNION ALL
+        SELECT g.id, g.confrere, 'reglement', g.sens, g.declare_le, NULL, g.montant, g.etat, g.mode, g.reference, NULL, g.raison
+        FROM reglement_legere g WHERE g.legere = v_off
+    ), s AS (
+        SELECT m.confrere, coalesce(sum(CASE WHEN m.etat <> 'confirme' THEN 0 WHEN m.sens IN ('donne', 'verse') THEN m.montant ELSE -m.montant END), 0) AS solde
+        FROM m GROUP BY m.confrere
+    )
+    SELECT (SELECT coalesce(jsonb_agg(jsonb_build_object(
+                'officine', c.confrere, 'nom', coalesce(o.nom, f.libelle), 'telephone', o.telephone, 'wilaya_code', o.wilaya_code,
+                'commune', o.commune,
+                'relation', CASE WHEN EXISTS (SELECT 1 FROM relation_legere r WHERE r.legere = v_off AND r.equipee = c.confrere AND r.etat = 'acceptee')
+                                 THEN 'acceptee' ELSE 'retiree' END,
+                'solde', coalesce(s.solde, 0)) ORDER BY lower(coalesce(o.nom, f.libelle)), c.confrere), '[]'::jsonb)
+            FROM cloud_legere_reprise_confreres(v_off) c
+            JOIN officine f ON f.id = c.confrere
+            LEFT JOIN reseau_officine o ON o.officine_id = c.confrere
+            LEFT JOIN s ON s.confrere = c.confrere),
+           (SELECT coalesce(jsonb_agg(jsonb_build_object(
+                'id', m.id, 'confrere', m.confrere, 'nature', m.nature, 'sens', m.sens, 'le', m.le, 'numero', m.numero, 'montant', m.montant,
+                'etat', m.etat, 'mode', m.mode, 'reference', m.reference, 'detail', m.detail, 'raison', m.raison) ORDER BY m.le, m.id), '[]'::jsonb)
+            FROM m)
+      INTO v_confreres, v_historique;
+    PERFORM cloud_journaliser(v_off, p_certificat, 'legere_reprise_lue',
+        format('reprise des échanges lue : %s confrère(s), %s ligne(s)', jsonb_array_length(v_confreres), jsonb_array_length(v_historique)));
+    RETURN QUERY SELECT 'ok'::text, v_confreres, v_historique;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_reprise(p_certificat text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_legere_reprise(p_certificat text) IS 'Lot 6 H2-6 (script 127) : confrères (solde d''ouverture des mouvements confirmés) et historique en lecture de l''ancienne officine légère ; sans patient ni employé.';
+
+
+--
+-- Name: cloud_poste_legere_reprise_etat(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_legere_reprise_etat(p_certificat text) RETURNS TABLE(statut text, confreres integer, lignes integer, reprise_le timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat); v_statut text;
+BEGIN
+    v_statut := cloud_legere_reprise_officine(v_off);
+    IF v_statut = 'aucune' THEN RETURN QUERY SELECT 'aucune'::text, NULL::integer, NULL::integer, NULL::timestamptz; RETURN; END IF;
+    IF v_statut = 'faite' THEN
+        RETURN QUERY SELECT 'faite'::text, l.reprise_confreres, l.reprise_lignes, l.reprise_le FROM officine_legere l WHERE l.officine_id = v_off;
+        RETURN;
+    END IF;
+    RETURN QUERY SELECT 'disponible'::text, (SELECT count(*)::integer FROM cloud_legere_reprise_confreres(v_off)),
+        ((SELECT count(*) FROM echange_legere e WHERE e.legere = v_off) + (SELECT count(*) FROM reglement_legere g WHERE g.legere = v_off))::integer,
+        NULL::timestamptz;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_reprise_etat(p_certificat text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_legere_reprise_etat(p_certificat text) IS 'Lot 6 H2-6 (script 127) : état de la reprise des échanges de la version légère pour le poste (aucune, disponible, faite) avec les nombres.';
+
+
+--
+-- Name: cloud_poste_legere_reprise_noter(text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_legere_reprise_noter(p_certificat text, p_confreres integer, p_lignes integer) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat); v_statut text;
+BEGIN
+    PERFORM 1 FROM officine_legere l WHERE l.officine_id = v_off FOR UPDATE;
+    v_statut := cloud_legere_reprise_officine(v_off);
+    IF v_statut <> 'disponible' THEN RETURN v_statut; END IF;
+    IF p_confreres IS NULL OR p_lignes IS NULL OR p_confreres NOT BETWEEN 0 AND 10000 OR p_lignes NOT BETWEEN 0 AND 5000 THEN RETURN 'nombres'; END IF;
+    UPDATE officine_legere l SET reprise_le = now(), reprise_confreres = p_confreres, reprise_lignes = p_lignes WHERE l.officine_id = v_off;
+    PERFORM cloud_journaliser(v_off, p_certificat, 'legere_reprise_faite',
+        format('échanges de la version légère repris par le poste : %s confrère(s), %s ligne(s)', p_confreres, p_lignes));
+    RETURN 'ok';
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_reprise_noter(p_certificat text, p_confreres integer, p_lignes integer); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_legere_reprise_noter(p_certificat text, p_confreres integer, p_lignes integer) IS 'Lot 6 H2-6 (script 127) : reprise des échanges faite par le poste, notée une seule fois.';
+
+
+--
+-- Name: cloud_poste_legere_traiter(text, text, uuid, text, text, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_legere_traiter(p_certificat text, p_nature text, p_id uuid, p_decision text, p_raison text, p_ref bigint) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat); g reglement_legere; e echange_legere; v_raison text := nullif(btrim(p_raison), '');
+BEGIN
+    IF p_decision = 'contester' AND (v_raison IS NULL OR char_length(v_raison) NOT BETWEEN 3 AND 300 OR v_raison ~ '[<>\r\n]') THEN RETURN 'raison'; END IF;
+    IF p_nature = 'reglement' THEN
+        SELECT * INTO g FROM reglement_legere x WHERE x.id = p_id AND x.confrere = v_off FOR UPDATE;
+        IF g.id IS NULL THEN RETURN 'inconnu'; END IF;
+        IF g.declare_par <> 'legere' OR p_decision IS NULL OR p_decision NOT IN ('confirmer', 'contester') THEN RETURN 'decision'; END IF;
+        -- Renvoi d'une confirmation déjà prise (même règlement local) : ok
+        IF g.etat = 'confirme' AND p_decision = 'confirmer' AND g.poste_ref = p_ref THEN RETURN 'ok'; END IF;
+        IF g.etat = 'conteste' AND p_decision = 'contester' THEN RETURN 'ok'; END IF;
+        IF g.etat <> 'annonce' THEN RETURN 'fige'; END IF;
+        IF p_decision = 'confirmer' THEN
+            IF p_ref IS NULL OR p_ref <= 0 OR EXISTS (SELECT 1 FROM reglement_legere x WHERE x.confrere = v_off AND x.poste_ref = p_ref) THEN RETURN 'reference'; END IF;
+            UPDATE reglement_legere x SET etat = 'confirme', poste_ref = p_ref, traite_le = now(), modifie_le = now() WHERE x.id = p_id;
+        ELSE
+            UPDATE reglement_legere x SET etat = 'conteste', raison = v_raison, traite_le = now(), modifie_le = now() WHERE x.id = p_id;
+        END IF;
+        PERFORM cloud_journaliser(g.legere, NULL, CASE WHEN p_decision = 'confirmer' THEN 'legere_mouvement_confirme' ELSE 'legere_mouvement_conteste' END,
+            format('règlement de %s DA %s par le confrère', to_char(g.montant, 'FM999999990.00'), CASE WHEN p_decision = 'confirmer' THEN 'confirmé' ELSE 'contesté' END));
+        PERFORM cloud_journaliser(v_off, p_certificat, CASE WHEN p_decision = 'confirmer' THEN 'legere_mouvement_confirme' ELSE 'legere_mouvement_conteste' END,
+            format('règlement de %s DA de l''officine légère %s', to_char(g.montant, 'FM999999990.00'), CASE WHEN p_decision = 'confirmer' THEN 'confirmé' ELSE 'contesté' END));
+        RETURN 'ok';
+    ELSIF p_nature = 'echange' THEN
+        SELECT * INTO e FROM echange_legere x WHERE x.id = p_id AND x.confrere = v_off FOR UPDATE;
+        IF e.id IS NULL THEN RETURN 'inconnu'; END IF;
+        IF e.origine <> 'remise' OR p_decision IS DISTINCT FROM 'contester' THEN RETURN 'decision'; END IF;
+        IF e.etat = 'contestee' THEN RETURN 'ok'; END IF;
+        IF e.etat <> 'valide' OR e.echange_le < now() - interval '30 days' THEN RETURN 'fige'; END IF;
+        UPDATE echange_legere x SET etat = 'contestee', conteste_raison = v_raison, conteste_le = now(), modifie_le = now() WHERE x.id = p_id;
+        PERFORM cloud_journaliser(e.legere, NULL, 'legere_mouvement_conteste', format('valeur de la remise %s (%s DA) contestée par le confrère', coalesce(e.demande_numero, '?'), to_char(e.valeur, 'FM999999990.00')));
+        PERFORM cloud_journaliser(v_off, p_certificat, 'legere_mouvement_conteste', format('valeur de la remise %s de l''officine légère contestée', coalesce(e.demande_numero, '?')));
+        RETURN 'ok';
+    END IF;
+    RETURN 'decision';
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_traiter(p_certificat text, p_nature text, p_id uuid, p_decision text, p_raison text, p_ref bigint); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_legere_traiter(p_certificat text, p_nature text, p_id uuid, p_decision text, p_raison text, p_ref bigint) IS 'Lot 6 H2-4 (script 124) : le poste confirme ou conteste un règlement de la légère, ou conteste la valeur d''une remise (30 jours).';
 
 
 --
@@ -16752,6 +18608,117 @@ BEGIN
     PERFORM cloud_journaliser(v_off, p_certificat, 'referentiels_empreintes', format('empreintes des référentiels reçues : %s écart(s)', n));
     RETURN QUERY SELECT 'ok'::text, n;
 END $_$;
+
+
+--
+-- Name: cloud_poste_relation_demander(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_relation_demander(p_certificat text, p_agrement text) RETURNS TABLE(statut text, relation_id uuid)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat); v_leg uuid; v_id uuid; v_etat text;
+        v_agr text := upper(regexp_replace(coalesce(p_agrement, ''), '\s', '', 'g'));
+        v_jour timestamptz := date_trunc('day', now() AT TIME ZONE 'Africa/Algiers') AT TIME ZONE 'Africa/Algiers';
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtextextended('relation_legere:' || v_off::text, 0));
+    IF (SELECT count(*) FROM journal_securite j WHERE j.officine_id = v_off AND j.le >= v_jour
+        AND j.evenement IN ('relation_legere_demandee', 'relation_legere_non_trouvee', 'relation_legere_deja')) >= 10 THEN
+        PERFORM cloud_journaliser(v_off, p_certificat, 'relation_legere_limite', 'mise en relation refusée : 10 essais par jour atteints');
+        RETURN QUERY SELECT 'limite'::text, NULL::uuid; RETURN;
+    END IF;
+    IF length(v_agr) BETWEEN 3 AND 40 AND v_agr !~ '[[:cntrl:]]'
+       AND EXISTS (SELECT 1 FROM officine e WHERE e.id = v_off AND e.type = 'equipee' AND e.resiliee_le IS NULL) THEN
+        SELECT o.id INTO v_leg FROM officine o
+        WHERE o.type = 'legere' AND o.agrement_numero IS NOT NULL AND upper(regexp_replace(o.agrement_numero, '\s', '', 'g')) = v_agr
+          AND cloud_legere_service_ouvert(o.id, 'echanges');
+    END IF;
+    IF v_leg IS NULL THEN
+        PERFORM cloud_journaliser(v_off, p_certificat, 'relation_legere_non_trouvee', 'mise en relation : aucune officine légère trouvée');
+        RETURN QUERY SELECT 'non_trouvee'::text, NULL::uuid; RETURN;
+    END IF;
+    SELECT r.id, r.etat INTO v_id, v_etat FROM relation_legere r WHERE r.equipee = v_off AND r.legere = v_leg AND r.etat IN ('demandee', 'acceptee');
+    IF v_etat = 'acceptee' THEN
+        PERFORM cloud_journaliser(v_off, p_certificat, 'relation_legere_deja', format('relation %s déjà acceptée', left(v_id::text, 8)));
+        RETURN QUERY SELECT 'deja_reliee'::text, v_id; RETURN;
+    END IF;
+    IF v_id IS NULL THEN
+        INSERT INTO relation_legere (equipee, legere) VALUES (v_off, v_leg) RETURNING id INTO v_id;
+        PERFORM cloud_journaliser(v_leg, NULL, 'relation_legere_recue', format('demande de mise en relation %s reçue d''une officine équipée', left(v_id::text, 8)));
+    END IF;
+    PERFORM cloud_journaliser(v_off, p_certificat, 'relation_legere_demandee', format('demande de mise en relation %s envoyée', left(v_id::text, 8)));
+    RETURN QUERY SELECT 'envoyee'::text, v_id;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_relation_demander(p_certificat text, p_agrement text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_relation_demander(p_certificat text, p_agrement text) IS 'Lot 6 H2-1 (script 121) : demande de mise en relation par n° d''agrément exact ; envoyee ou non_trouvee (aucune énumération), 10 essais par jour.';
+
+
+--
+-- Name: cloud_poste_relation_retirer(text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_relation_retirer(p_certificat text, p_relation uuid) RETURNS TABLE(statut text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat);
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM relation_legere r WHERE r.id = p_relation AND r.equipee = v_off) THEN
+        RETURN QUERY SELECT 'inconnu'::text; RETURN;
+    END IF;
+    PERFORM cloud_relation_legere_retirer(p_relation, 'equipee', NULL, p_certificat);
+    RETURN QUERY SELECT 'ok'::text;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_relation_retirer(p_certificat text, p_relation uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_relation_retirer(p_certificat text, p_relation uuid) IS 'Lot 6 H2-1 (script 121) : retrait d''une relation par l''officine équipée ; demandes ouvertes entre les deux annulées.';
+
+
+--
+-- Name: cloud_poste_relations(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_poste_relations(p_certificat text) RETURNS TABLE(relation_id uuid, etat text, legere uuid, nom text, telephone text, wilaya_code text, commune text, retiree_par text, modifie_le timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+DECLARE v_off uuid := cloud_reseau_exiger_certificat(p_certificat);
+BEGIN
+    RETURN QUERY
+    SELECT r.id, r.etat,
+           CASE WHEN r.etat = 'acceptee' THEN r.legere END,
+           CASE WHEN r.etat = 'acceptee' THEN l.nom END,
+           CASE WHEN r.etat = 'acceptee' THEN l.telephone END,
+           CASE WHEN r.etat = 'acceptee' THEN l.wilaya_code END,
+           CASE WHEN r.etat = 'acceptee' THEN c.nom END,
+           r.retiree_par, r.modifie_le
+    FROM relation_legere r
+    JOIN officine_legere l ON l.officine_id = r.legere
+    LEFT JOIN ref_commune c ON c.id = l.commune_id
+    WHERE r.equipee = v_off
+    ORDER BY r.modifie_le DESC, r.id
+    LIMIT 200;
+END $$;
+
+
+--
+-- Name: FUNCTION cloud_poste_relations(p_certificat text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_poste_relations(p_certificat text) IS 'Lot 6 H2-1 (script 121) : relations de l''officine équipée ; identité de la légère seulement une fois la relation acceptée.';
 
 
 --
@@ -18138,6 +20105,31 @@ COMMENT ON FUNCTION public.cloud_purger_miroir_simulation() IS 'Conservation des
 
 
 --
+-- Name: cloud_referentiel_classe(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_referentiel_classe(p_dci text, p_liste text) RETURNS text
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT COALESCE(
+        (SELECT s.classe FROM referentiel_substance_surveillee s
+         WHERE cloud_majuscule_sans_accent(p_dci) LIKE '%' || s.motif || '%'
+         ORDER BY s.classe DESC LIMIT 1),
+        CASE WHEN upper(btrim(p_liste)) IN ('LISTE I', 'LISTE 1') THEN 'liste_i'
+             WHEN upper(btrim(p_liste)) IN ('LISTE II', 'LISTE 2') THEN 'liste_ii'
+             ELSE 'libre' END)
+$$;
+
+
+--
+-- Name: FUNCTION cloud_referentiel_classe(p_dci text, p_liste text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.cloud_referentiel_classe(p_dci text, p_liste text) IS 'Lot 6 H2-0 (script 125) : classe d''un produit, même règle que v_nomenclature du poste (script officine 023)';
+
+
+--
 -- Name: cloud_referentiel_colonnes_permises(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -18445,6 +20437,48 @@ BEGIN
     INSERT INTO journal_securite (evenement, detail)
     VALUES ('reglage_purge_miroir', CASE WHEN p_active THEN 'purge de conservation des tables miroir (6 ans civils) OUVERTE'
                                          ELSE 'purge de conservation des tables miroir fermée' END);
+END $$;
+
+
+--
+-- Name: cloud_relation_legere_acceptee(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_relation_legere_acceptee(p_equipee uuid, p_legere uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+    SELECT EXISTS (SELECT 1 FROM relation_legere r WHERE r.equipee = p_equipee AND r.legere = p_legere AND r.etat = 'acceptee')
+$$;
+
+
+--
+-- Name: cloud_relation_legere_retirer(uuid, text, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cloud_relation_legere_retirer(p_relation uuid, p_par text, p_compte uuid, p_certificat text) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE r relation_legere; n integer := 0;
+BEGIN
+    SELECT * INTO r FROM relation_legere x WHERE x.id = p_relation AND x.etat IN ('demandee', 'acceptee') FOR UPDATE;
+    IF NOT FOUND THEN RETURN 0; END IF;
+    UPDATE relation_legere x SET etat = 'retiree', retiree_le = now(), retiree_par = p_par, retiree_compte = p_compte, modifie_le = now()
+    WHERE x.id = p_relation;
+    IF r.etat = 'acceptee' THEN
+        UPDATE demande_officine d SET etat = 'annulee', raison = 'Relation retirée', modifie_le = now()
+        WHERE ((d.emettrice = r.equipee AND d.destinataire = r.legere) OR (d.emettrice = r.legere AND d.destinataire = r.equipee))
+          AND d.etat IN ('envoyee', 'acceptee');
+        GET DIAGNOSTICS n = ROW_COUNT;
+    END IF;
+    PERFORM cloud_journaliser(r.equipee, CASE WHEN p_par = 'equipee' THEN p_certificat END, 'relation_legere_retiree',
+        format('relation %s retirée par %s (%s demande(s) ouverte(s) annulée(s))', left(p_relation::text, 8),
+               CASE WHEN p_par = 'equipee' THEN 'l''officine équipée' ELSE 'l''officine légère' END, n));
+    PERFORM cloud_journaliser(r.legere, NULL, 'relation_legere_retiree',
+        format('relation %s retirée par %s (%s demande(s) ouverte(s) annulée(s))', left(p_relation::text, 8),
+               CASE WHEN p_par = 'equipee' THEN 'l''officine équipée' ELSE 'l''officine légère' END, n));
+    RETURN n;
 END $$;
 
 
@@ -22433,6 +24467,28 @@ COMMENT ON TABLE public.demande_cle_editeur IS 'Script 113 : clé PUBLIQUE de l'
 
 
 --
+-- Name: demande_legere_avis; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.demande_legere_avis (
+    demande_id uuid NOT NULL,
+    nature text NOT NULL,
+    essais integer DEFAULT 0 NOT NULL,
+    prochain_essai timestamp with time zone DEFAULT now() NOT NULL,
+    envoye_le timestamp with time zone,
+    CONSTRAINT ck_demande_legere_avis_essais CHECK (((essais >= 0) AND (essais <= 3))),
+    CONSTRAINT ck_demande_legere_avis_nature CHECK ((nature = ANY (ARRAY['arrivee'::text, 'rappel'::text])))
+);
+
+
+--
+-- Name: TABLE demande_legere_avis; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.demande_legere_avis IS 'Lot 6 H2-2 (script 122) : courriels d''arrivée et de rappel d''une demande reçue par une officine légère (envoi, essais) ; aucune adresse ; aucun droit direct.';
+
+
+--
 -- Name: demande_lien; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -22655,6 +24711,48 @@ CREATE TABLE public.ecart_caisse_vu (
 );
 
 ALTER TABLE ONLY public.ecart_caisse_vu FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: echange_legere; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.echange_legere (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    legere uuid NOT NULL,
+    confrere uuid NOT NULL,
+    sens text NOT NULL,
+    demande_id uuid,
+    demande_numero text,
+    lignes jsonb NOT NULL,
+    valeur numeric(12,2) NOT NULL,
+    etat text DEFAULT 'valide'::text NOT NULL,
+    conteste_raison text,
+    conteste_le timestamp with time zone,
+    echange_le timestamp with time zone DEFAULT now() NOT NULL,
+    avis_essais integer DEFAULT 0 NOT NULL,
+    avis_prochain timestamp with time zone DEFAULT now() NOT NULL,
+    avis_envoye_le timestamp with time zone,
+    origine text DEFAULT 'remise'::text NOT NULL,
+    poste_ref bigint,
+    poste_numero text,
+    traite_le timestamp with time zone,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_echange_legere_avis_essais CHECK (((avis_essais >= 0) AND (avis_essais <= 3))),
+    CONSTRAINT ck_echange_legere_contestation CHECK (((etat = 'contestee'::text) = ((conteste_raison IS NOT NULL) AND (conteste_le IS NOT NULL)))),
+    CONSTRAINT ck_echange_legere_etat CHECK ((etat = ANY (ARRAY['annonce'::text, 'valide'::text, 'contestee'::text, 'annule'::text]))),
+    CONSTRAINT ck_echange_legere_lignes CHECK (((jsonb_typeof(lignes) = 'array'::text) AND ((jsonb_array_length(lignes) >= 1) AND (jsonb_array_length(lignes) <= 60)))),
+    CONSTRAINT ck_echange_legere_origine CHECK ((((origine = 'remise'::text) AND (poste_ref IS NULL) AND (poste_numero IS NULL) AND (etat = ANY (ARRAY['valide'::text, 'contestee'::text]))) OR ((origine = 'poste'::text) AND (poste_ref IS NOT NULL) AND (demande_id IS NULL) AND ((poste_numero IS NULL) OR (poste_numero ~ '^ECH-[0-9]{4}-[0-9]{5,}$'::text))))),
+    CONSTRAINT ck_echange_legere_sens CHECK ((sens = ANY (ARRAY['donne'::text, 'recu'::text]))),
+    CONSTRAINT ck_echange_legere_valeur CHECK ((valeur >= (0)::numeric))
+);
+
+
+--
+-- Name: TABLE echange_legere; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.echange_legere IS 'Lot 6 H2-3 (script 123) : registre des échanges d''une officine légère avec ses confrères équipés reliés (sens vu de la légère, lignes, valeur, contestation) ; aucun droit direct.';
 
 
 --
@@ -23110,6 +25208,34 @@ CREATE TABLE public.inventaire (
 );
 
 ALTER TABLE ONLY public.inventaire FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: invitation_legere; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.invitation_legere (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    officine uuid NOT NULL,
+    poste_ref bigint NOT NULL,
+    nom text NOT NULL,
+    wilaya_code text NOT NULL,
+    commune text,
+    telephone text NOT NULL,
+    etat text DEFAULT 'nouvelle'::text NOT NULL,
+    raison text,
+    cree_le timestamp with time zone DEFAULT now() NOT NULL,
+    traitee_le timestamp with time zone,
+    traitee_par uuid,
+    CONSTRAINT ck_invitation_legere CHECK (((poste_ref > 0) AND ((char_length(btrim(nom)) >= 2) AND (char_length(btrim(nom)) <= 120)) AND ((commune IS NULL) OR (char_length(commune) <= 80)) AND (telephone ~ '^[0-9+][0-9 .]{5,19}$'::text) AND (etat = ANY (ARRAY['nouvelle'::text, 'traitee'::text, 'ecartee'::text])) AND ((etat = 'nouvelle'::text) = ((traitee_le IS NULL) AND (traitee_par IS NULL))) AND ((etat = 'ecartee'::text) = (raison IS NOT NULL)) AND ((raison IS NULL) OR ((char_length(btrim(raison)) >= 3) AND (char_length(btrim(raison)) <= 200)))))
+);
+
+
+--
+-- Name: TABLE invitation_legere; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.invitation_legere IS 'Lot 6 H2-7 (script 128) : pharmacie hors Tracodex invitée depuis le poste d''une officine équipée (données de l''officine seulement) ; traitée ou écartée par l''éditeur ; aucun droit direct.';
 
 
 --
@@ -24722,11 +26848,15 @@ CREATE TABLE public.officine_legere (
     mise_a_niveau_jusqu_au timestamp with time zone,
     mise_a_niveau_par uuid,
     passee_equipee_le timestamp with time zone,
+    reprise_le timestamp with time zone,
+    reprise_confreres integer,
+    reprise_lignes integer,
     CONSTRAINT ck_officine_legere_adresse CHECK (((length(btrim(adresse)) >= 5) AND (length(btrim(adresse)) <= 300))),
     CONSTRAINT ck_officine_legere_etat CHECK ((etat = ANY (ARRAY['active'::text, 'suspendue'::text, 'resiliee'::text]))),
     CONSTRAINT ck_officine_legere_etat_motif CHECK (((etat_motif IS NULL) OR ((length(etat_motif) >= 5) AND (length(etat_motif) <= 300)))),
     CONSTRAINT ck_officine_legere_nom CHECK (((length(btrim(nom)) >= 1) AND (length(btrim(nom)) <= 200))),
     CONSTRAINT ck_officine_legere_rappel CHECK (rappel_fait),
+    CONSTRAINT ck_officine_legere_reprise CHECK ((((reprise_le IS NULL) AND (reprise_confreres IS NULL) AND (reprise_lignes IS NULL)) OR ((reprise_le IS NOT NULL) AND (passee_equipee_le IS NOT NULL) AND ((reprise_confreres >= 0) AND (reprise_confreres <= 10000)) AND ((reprise_lignes >= 0) AND (reprise_lignes <= 5000))))),
     CONSTRAINT ck_officine_legere_telephone CHECK ((telephone ~ '^\+?[0-9]{8,15}$'::text))
 );
 
@@ -24750,6 +26880,27 @@ COMMENT ON COLUMN public.officine_legere.mise_a_niveau_jusqu_au IS 'Script 116 :
 --
 
 COMMENT ON COLUMN public.officine_legere.passee_equipee_le IS 'Script 116 : date de l''activation qui a fait passer l''officine à la version équipée (la fiche légère reste pour l''historique).';
+
+
+--
+-- Name: COLUMN officine_legere.reprise_le; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.officine_legere.reprise_le IS 'Script 127 (H2-6) : date de la reprise des échanges par le poste de l''officine passée à la version équipée (une seule fois).';
+
+
+--
+-- Name: COLUMN officine_legere.reprise_confreres; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.officine_legere.reprise_confreres IS 'Script 127 (H2-6) : nombre de confrères repris par le poste.';
+
+
+--
+-- Name: COLUMN officine_legere.reprise_lignes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.officine_legere.reprise_lignes IS 'Script 127 (H2-6) : nombre de lignes d''historique reprises par le poste.';
 
 
 --
@@ -26711,6 +28862,89 @@ ALTER TABLE public.referentiel_fichier ALTER COLUMN id ADD GENERATED ALWAYS AS I
 
 
 --
+-- Name: referentiel_produit; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.referentiel_produit (
+    id bigint NOT NULL,
+    version_id bigint CONSTRAINT referentiel_produit_version_id_not_null1 NOT NULL,
+    situation text NOT NULL,
+    num_enregistrement text,
+    code text,
+    dci text,
+    marque text,
+    forme text,
+    dosage text,
+    conditionnement text,
+    liste text,
+    classe text NOT NULL,
+    recherche text NOT NULL,
+    CONSTRAINT ck_referentiel_produit_classe CHECK ((classe = ANY (ARRAY['psychotrope'::text, 'stupefiant'::text, 'liste_i'::text, 'liste_ii'::text, 'libre'::text]))),
+    CONSTRAINT ck_referentiel_produit_situation CHECK ((situation = ANY (ARRAY['en_vigueur'::text, 'non_renouvele'::text, 'retire'::text])))
+);
+
+
+--
+-- Name: TABLE referentiel_produit; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.referentiel_produit IS 'Produits de la dernière nomenclature chargée au central, avec la classe du poste (script 125, lot 6 H2-0) ; recherche : marque, DCI et n° en majuscules sans accents';
+
+
+--
+-- Name: referentiel_produit_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.referentiel_produit ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.referentiel_produit_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: referentiel_produit_version; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.referentiel_produit_version (
+    id bigint NOT NULL,
+    fichier_id bigint NOT NULL,
+    libelle text NOT NULL,
+    en_vigueur integer NOT NULL,
+    non_renouveles integer NOT NULL,
+    retraits integer NOT NULL,
+    psychotropes integer NOT NULL,
+    auteur text NOT NULL,
+    charge_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_referentiel_produit_version_textes CHECK ((((char_length(btrim(libelle)) >= 1) AND (char_length(btrim(libelle)) <= 120)) AND ((char_length(btrim(auteur)) >= 1) AND (char_length(btrim(auteur)) <= 100)) AND (en_vigueur >= 0) AND (non_renouveles >= 0) AND (retraits >= 0) AND (psychotropes >= 0)))
+);
+
+
+--
+-- Name: TABLE referentiel_produit_version; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.referentiel_produit_version IS 'Chargements du référentiel des produits au central depuis un fichier de nomenclature gardé (script 125, lot 6 H2-0)';
+
+
+--
+-- Name: referentiel_produit_version_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.referentiel_produit_version ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.referentiel_produit_version_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: referentiel_reception; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -26731,6 +28965,25 @@ CREATE TABLE public.referentiel_reception (
 --
 
 COMMENT ON TABLE public.referentiel_reception IS 'Dernières empreintes reçues de chaque officine, par référentiel (script 051) ; aucune donnée personnelle.';
+
+
+--
+-- Name: referentiel_substance_surveillee; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.referentiel_substance_surveillee (
+    motif text NOT NULL,
+    classe text NOT NULL,
+    source text NOT NULL,
+    CONSTRAINT ck_referentiel_substance_classe CHECK ((classe = ANY (ARRAY['psychotrope'::text, 'stupefiant'::text])))
+);
+
+
+--
+-- Name: TABLE referentiel_substance_surveillee; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.referentiel_substance_surveillee IS 'Substances surveillées reconnues dans la DCI (script 125, lot 6 H2-0) : même liste que substance_surveillee du poste (script officine 023)';
 
 
 --
@@ -26939,6 +29192,46 @@ ALTER TABLE ONLY public.reglement_fournisseur FORCE ROW LEVEL SECURITY;
 
 
 --
+-- Name: reglement_legere; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reglement_legere (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    legere uuid NOT NULL,
+    confrere uuid NOT NULL,
+    sens text NOT NULL,
+    mode text NOT NULL,
+    montant numeric(12,2) NOT NULL,
+    reference text,
+    declare_par text NOT NULL,
+    poste_ref bigint,
+    etat text DEFAULT 'annonce'::text NOT NULL,
+    raison text,
+    declare_le timestamp with time zone DEFAULT now() NOT NULL,
+    traite_le timestamp with time zone,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    avis_essais integer DEFAULT 0 NOT NULL,
+    avis_prochain timestamp with time zone DEFAULT now() NOT NULL,
+    avis_envoye_le timestamp with time zone,
+    CONSTRAINT ck_reglement_legere_avis_essais CHECK (((avis_essais >= 0) AND (avis_essais <= 3))),
+    CONSTRAINT ck_reglement_legere_declare_par CHECK (((declare_par = ANY (ARRAY['legere'::text, 'equipee'::text])) AND ((declare_par = 'legere'::text) OR (poste_ref IS NOT NULL)))),
+    CONSTRAINT ck_reglement_legere_etat CHECK ((etat = ANY (ARRAY['annonce'::text, 'confirme'::text, 'conteste'::text, 'annule'::text]))),
+    CONSTRAINT ck_reglement_legere_mode CHECK ((mode = ANY (ARRAY['especes'::text, 'cheque'::text, 'virement'::text, 'autre'::text]))),
+    CONSTRAINT ck_reglement_legere_montant CHECK (((montant > (0)::numeric) AND (montant <= (100000000)::numeric))),
+    CONSTRAINT ck_reglement_legere_raison CHECK ((((etat = 'conteste'::text) = (raison IS NOT NULL)) AND ((raison IS NULL) OR ((char_length(raison) >= 3) AND (char_length(raison) <= 300))) AND ((etat = 'annonce'::text) = (traite_le IS NULL)))),
+    CONSTRAINT ck_reglement_legere_reference CHECK (((reference IS NULL) OR (((char_length(reference) >= 1) AND (char_length(reference) <= 100)) AND (reference !~ '[<>\r\n]'::text)))),
+    CONSTRAINT ck_reglement_legere_sens CHECK ((sens = ANY (ARRAY['recu'::text, 'verse'::text])))
+);
+
+
+--
+-- Name: TABLE reglement_legere; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.reglement_legere IS 'Lot 6 H2-4 (script 124) : règlements en argent entre une officine légère et un confrère équipé relié (sens vu de la légère), déclarés par l''un, confirmés ou contestés par l''autre ; aucun droit direct.';
+
+
+--
 -- Name: regularisation_part_organisme; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -26977,6 +29270,35 @@ CREATE TABLE public.regularisation_part_organisme (
 );
 
 ALTER TABLE ONLY public.regularisation_part_organisme FORCE ROW LEVEL SECURITY;
+
+
+--
+-- Name: relation_legere; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.relation_legere (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    equipee uuid NOT NULL,
+    legere uuid NOT NULL,
+    etat text DEFAULT 'demandee'::text NOT NULL,
+    demandee_le timestamp with time zone DEFAULT now() NOT NULL,
+    repondue_le timestamp with time zone,
+    repondue_par uuid,
+    retiree_le timestamp with time zone,
+    retiree_par text,
+    retiree_compte uuid,
+    modifie_le timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_relation_legere_deux_officines CHECK ((equipee <> legere)),
+    CONSTRAINT ck_relation_legere_etat CHECK ((etat = ANY (ARRAY['demandee'::text, 'acceptee'::text, 'refusee'::text, 'retiree'::text]))),
+    CONSTRAINT ck_relation_legere_retrait CHECK ((((etat = 'retiree'::text) = (retiree_le IS NOT NULL)) AND ((retiree_par IS NULL) OR (retiree_par = ANY (ARRAY['equipee'::text, 'legere'::text]))) AND ((etat <> 'retiree'::text) OR (retiree_par IS NOT NULL))))
+);
+
+
+--
+-- Name: TABLE relation_legere; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.relation_legere IS 'Lot 6 H2-1 (script 121) : mise en relation d''une officine équipée avec une officine légère (demandée par le poste, acceptée par le titulaire léger avec un code) ; aucun droit direct.';
 
 
 --
@@ -29450,12 +31772,12 @@ COPY public.cloud_epoque_changement (id, officine_id, ancienne_epoque, nouvelle_
 --
 
 COPY public.cloud_famille (famille, libelle, envoyee, modifie_le) FROM stdin;
-employes	Noms et identifiants du personnel	f	2026-12-11 01:45:44.668056+01
-fournisseurs	Coordonnées des fournisseurs	t	2026-12-11 01:45:44.668056+01
-courriel_commandes	Adresse courriel des commandes envoyées	t	2026-12-11 01:45:44.668056+01
-clients_factures	Adresse des clients facturés	f	2026-12-11 01:45:46.469482+01
-pharmacie	Nom, titulaire, identifiants fiscaux et coordonnées de la pharmacie	t	2026-12-11 01:45:44.668056+01
-banque	Coordonnées bancaires (n° de compte, banque, références, prêteur)	f	2026-12-11 01:45:46.469482+01
+employes	Noms et identifiants du personnel	f	2026-12-12 00:59:15.139183+01
+fournisseurs	Coordonnées des fournisseurs	t	2026-12-12 00:59:15.139183+01
+courriel_commandes	Adresse courriel des commandes envoyées	t	2026-12-12 00:59:15.139183+01
+clients_factures	Adresse des clients facturés	f	2026-12-12 00:59:15.603648+01
+pharmacie	Nom, titulaire, identifiants fiscaux et coordonnées de la pharmacie	t	2026-12-12 00:59:15.139183+01
+banque	Coordonnées bancaires (n° de compte, banque, références, prêteur)	f	2026-12-12 00:59:15.603648+01
 \.
 
 
@@ -29585,17 +31907,17 @@ COPY public.cloud_parametre (id, quota_octets_jour, renouveler_avant_j, conserva
 --
 
 COPY public.cloud_reglage_modele (perimetre, nom_table, mode, valeur, version_modele, ajouts_locaux, modifie_le, modifie_par) FROM stdin;
-tous	parametre_fiscal	impose	\N	0	t	2026-12-11 01:45:48.481112+01	script 010
-tous	regle_alerte_psychotrope	propose	\N	0	t	2026-12-11 01:45:48.481112+01	script 010
-tous	parametre_tracabilite	impose	\N	0	t	2026-12-11 01:45:48.481112+01	script 010
-tous	parametre_serialisation	impose	\N	0	t	2026-12-11 01:45:48.481112+01	script 010
-tous	parametre_substitution	propose	\N	0	t	2026-12-11 01:45:48.481112+01	script 010
-tous	motif_reglable	propose	\N	0	t	2026-12-11 01:45:48.481112+01	script 010
-tous	parametre_formulaire_sms	propose	\N	0	t	2026-12-11 01:45:48.481112+01	script 010
-tous	parametre_surveillance	propose	\N	0	t	2026-12-11 01:45:48.481112+01	script 010
-tous	parametre_alerte	propose	\N	0	t	2026-12-11 01:45:48.481112+01	script 010
-tous	parametre_inventaire	propose	\N	0	t	2026-12-11 01:45:48.481112+01	script 010
-tous	remise_automatique	propose	\N	0	t	2026-12-11 01:45:48.481112+01	script 010
+tous	parametre_fiscal	impose	\N	0	t	2026-12-12 00:59:16.04706+01	script 010
+tous	regle_alerte_psychotrope	propose	\N	0	t	2026-12-12 00:59:16.04706+01	script 010
+tous	parametre_tracabilite	impose	\N	0	t	2026-12-12 00:59:16.04706+01	script 010
+tous	parametre_serialisation	impose	\N	0	t	2026-12-12 00:59:16.04706+01	script 010
+tous	parametre_substitution	propose	\N	0	t	2026-12-12 00:59:16.04706+01	script 010
+tous	motif_reglable	propose	\N	0	t	2026-12-12 00:59:16.04706+01	script 010
+tous	parametre_formulaire_sms	propose	\N	0	t	2026-12-12 00:59:16.04706+01	script 010
+tous	parametre_surveillance	propose	\N	0	t	2026-12-12 00:59:16.04706+01	script 010
+tous	parametre_alerte	propose	\N	0	t	2026-12-12 00:59:16.04706+01	script 010
+tous	parametre_inventaire	propose	\N	0	t	2026-12-12 00:59:16.04706+01	script 010
+tous	remise_automatique	propose	\N	0	t	2026-12-12 00:59:16.04706+01	script 010
 \.
 
 
@@ -29910,6 +32232,14 @@ COPY public.demande_cle_editeur (cle_id, publique, creee_le, active, retiree_le)
 
 
 --
+-- Data for Name: demande_legere_avis; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.demande_legere_avis (demande_id, nature, essais, prochain_essai, envoye_le) FROM stdin;
+\.
+
+
+--
 -- Data for Name: demande_lien; Type: TABLE DATA; Schema: public; Owner: -
 --
 
@@ -29962,6 +32292,14 @@ COPY public.descendant (officine_id, nom_table, cle, version, donnees, modifie_l
 --
 
 COPY public.ecart_caisse_vu (officine_id, session_id, sync_epoque, sync_numero, sync_recu_le, vu_le, vu_par, sync_chargement, sync_absente_le) FROM stdin;
+\.
+
+
+--
+-- Data for Name: echange_legere; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.echange_legere (id, legere, confrere, sens, demande_id, demande_numero, lignes, valeur, etat, conteste_raison, conteste_le, echange_le, avis_essais, avis_prochain, avis_envoye_le, origine, poste_ref, poste_numero, traite_le, modifie_le) FROM stdin;
 \.
 
 
@@ -30086,6 +32424,14 @@ COPY public.inventaire (officine_id, id, sync_epoque, sync_numero, sync_recu_le,
 
 
 --
+-- Data for Name: invitation_legere; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.invitation_legere (id, officine, poste_ref, nom, wilaya_code, commune, telephone, etat, raison, cree_le, traitee_le, traitee_par) FROM stdin;
+\.
+
+
+--
 -- Data for Name: journal_acces_distant; Type: TABLE DATA; Schema: public; Owner: -
 --
 
@@ -30130,7 +32476,7 @@ COPY public.journal_sauvegarde (officine_id, id, sync_epoque, sync_numero, sync_
 --
 
 COPY public.journal_securite (id, le, officine_id, certificat_empreinte, evenement, detail) FROM stdin;
-1	2026-12-11 01:46:20.024051+01	\N	\N	reseau_journal_reprise	journal des consultations converti (script 069) : 0 ligne(s) reprise(s) dans reseau_consultation_detail
+1	2026-12-12 00:59:25.834911+01	\N	\N	reseau_journal_reprise	journal des consultations converti (script 069) : 0 ligne(s) reprise(s) dans reseau_consultation_detail
 \.
 
 
@@ -30347,42 +32693,42 @@ COPY public.materiel_intervention_suivi (id, intervention_id, le, par, evenement
 --
 
 COPY public.materiel_marque (id, nom, origine, cree_le, cree_par) FROM stdin;
-1	Acer	referentiel	2026-12-11 01:46:38.12927+01	\N
-2	APC	referentiel	2026-12-11 01:46:38.12927+01	\N
-3	APG	referentiel	2026-12-11 01:46:38.12927+01	\N
-4	ASUS	referentiel	2026-12-11 01:46:38.12927+01	\N
-5	Azkoyen	referentiel	2026-12-11 01:46:38.12927+01	\N
-6	Bixolon	referentiel	2026-12-11 01:46:38.12927+01	\N
-7	Brother	referentiel	2026-12-11 01:46:38.12927+01	\N
-8	CashDro	referentiel	2026-12-11 01:46:38.12927+01	\N
-9	Castles Technology	referentiel	2026-12-11 01:46:38.12927+01	\N
-10	Citizen	referentiel	2026-12-11 01:46:38.12927+01	\N
-11	CyberPower	referentiel	2026-12-11 01:46:38.12927+01	\N
-12	Datalogic	referentiel	2026-12-11 01:46:38.12927+01	\N
-13	Dell	referentiel	2026-12-11 01:46:38.12927+01	\N
-14	Eaton	referentiel	2026-12-11 01:46:38.12927+01	\N
-15	Epson	referentiel	2026-12-11 01:46:38.12927+01	\N
-16	Glory	referentiel	2026-12-11 01:46:38.12927+01	\N
-17	Godex	referentiel	2026-12-11 01:46:38.12927+01	\N
-18	Honeywell	referentiel	2026-12-11 01:46:38.12927+01	\N
-19	HP	referentiel	2026-12-11 01:46:38.12927+01	\N
-20	HPRT	referentiel	2026-12-11 01:46:38.12927+01	\N
-21	Ingenico	referentiel	2026-12-11 01:46:38.12927+01	\N
-22	Legrand	referentiel	2026-12-11 01:46:38.12927+01	\N
-23	Lenovo	referentiel	2026-12-11 01:46:38.12927+01	\N
-24	Newland	referentiel	2026-12-11 01:46:38.12927+01	\N
-25	Partner Tech	referentiel	2026-12-11 01:46:38.12927+01	\N
-26	PAX	referentiel	2026-12-11 01:46:38.12927+01	\N
-27	Posiflex	referentiel	2026-12-11 01:46:38.12927+01	\N
-28	Riello	referentiel	2026-12-11 01:46:38.12927+01	\N
-29	Rongta	referentiel	2026-12-11 01:46:38.12927+01	\N
-30	Safescan	referentiel	2026-12-11 01:46:38.12927+01	\N
-31	Star Micronics	referentiel	2026-12-11 01:46:38.12927+01	\N
-32	Strongpoint	referentiel	2026-12-11 01:46:38.12927+01	\N
-33	TSC	referentiel	2026-12-11 01:46:38.12927+01	\N
-34	Verifone	referentiel	2026-12-11 01:46:38.12927+01	\N
-35	Xprinter	referentiel	2026-12-11 01:46:38.12927+01	\N
-36	Zebra	referentiel	2026-12-11 01:46:38.12927+01	\N
+1	Acer	referentiel	2026-12-12 00:59:32.03468+01	\N
+2	APC	referentiel	2026-12-12 00:59:32.03468+01	\N
+3	APG	referentiel	2026-12-12 00:59:32.03468+01	\N
+4	ASUS	referentiel	2026-12-12 00:59:32.03468+01	\N
+5	Azkoyen	referentiel	2026-12-12 00:59:32.03468+01	\N
+6	Bixolon	referentiel	2026-12-12 00:59:32.03468+01	\N
+7	Brother	referentiel	2026-12-12 00:59:32.03468+01	\N
+8	CashDro	referentiel	2026-12-12 00:59:32.03468+01	\N
+9	Castles Technology	referentiel	2026-12-12 00:59:32.03468+01	\N
+10	Citizen	referentiel	2026-12-12 00:59:32.03468+01	\N
+11	CyberPower	referentiel	2026-12-12 00:59:32.03468+01	\N
+12	Datalogic	referentiel	2026-12-12 00:59:32.03468+01	\N
+13	Dell	referentiel	2026-12-12 00:59:32.03468+01	\N
+14	Eaton	referentiel	2026-12-12 00:59:32.03468+01	\N
+15	Epson	referentiel	2026-12-12 00:59:32.03468+01	\N
+16	Glory	referentiel	2026-12-12 00:59:32.03468+01	\N
+17	Godex	referentiel	2026-12-12 00:59:32.03468+01	\N
+18	Honeywell	referentiel	2026-12-12 00:59:32.03468+01	\N
+19	HP	referentiel	2026-12-12 00:59:32.03468+01	\N
+20	HPRT	referentiel	2026-12-12 00:59:32.03468+01	\N
+21	Ingenico	referentiel	2026-12-12 00:59:32.03468+01	\N
+22	Legrand	referentiel	2026-12-12 00:59:32.03468+01	\N
+23	Lenovo	referentiel	2026-12-12 00:59:32.03468+01	\N
+24	Newland	referentiel	2026-12-12 00:59:32.03468+01	\N
+25	Partner Tech	referentiel	2026-12-12 00:59:32.03468+01	\N
+26	PAX	referentiel	2026-12-12 00:59:32.03468+01	\N
+27	Posiflex	referentiel	2026-12-12 00:59:32.03468+01	\N
+28	Riello	referentiel	2026-12-12 00:59:32.03468+01	\N
+29	Rongta	referentiel	2026-12-12 00:59:32.03468+01	\N
+30	Safescan	referentiel	2026-12-12 00:59:32.03468+01	\N
+31	Star Micronics	referentiel	2026-12-12 00:59:32.03468+01	\N
+32	Strongpoint	referentiel	2026-12-12 00:59:32.03468+01	\N
+33	TSC	referentiel	2026-12-12 00:59:32.03468+01	\N
+34	Verifone	referentiel	2026-12-12 00:59:32.03468+01	\N
+35	Xprinter	referentiel	2026-12-12 00:59:32.03468+01	\N
+36	Zebra	referentiel	2026-12-12 00:59:32.03468+01	\N
 \.
 
 
@@ -30391,150 +32737,150 @@ COPY public.materiel_marque (id, nom, origine, cree_le, cree_par) FROM stdin;
 --
 
 COPY public.materiel_modele (id, marque_id, type_materiel, nom, origine, cree_le, cree_par) FROM stdin;
-1	1	ordinateur	Veriton N2590G	referentiel	2026-12-11 01:46:38.131701+01	\N
-2	1	ordinateur	Veriton N4710GT	referentiel	2026-12-11 01:46:38.131701+01	\N
-3	2	onduleur	Back-UPS 1200	referentiel	2026-12-11 01:46:38.131701+01	\N
-4	2	onduleur	Back-UPS 700	referentiel	2026-12-11 01:46:38.131701+01	\N
-5	2	onduleur	Easy UPS BVX 1200	referentiel	2026-12-11 01:46:38.131701+01	\N
-6	2	onduleur	Easy UPS BVX 700	referentiel	2026-12-11 01:46:38.131701+01	\N
-7	3	tiroir_caisse	Series 100	referentiel	2026-12-11 01:46:38.131701+01	\N
-8	3	tiroir_caisse	Series 4000	referentiel	2026-12-11 01:46:38.131701+01	\N
-9	3	tiroir_caisse	Vasario 1616	referentiel	2026-12-11 01:46:38.131701+01	\N
-10	4	ordinateur	ExpertCenter PN54	referentiel	2026-12-11 01:46:38.131701+01	\N
-11	4	ordinateur	ExpertCenter PN64	referentiel	2026-12-11 01:46:38.131701+01	\N
-12	4	ordinateur	ExpertCenter PN65	referentiel	2026-12-11 01:46:38.131701+01	\N
-13	5	monnayeur	Cashlogy POS 1000	referentiel	2026-12-11 01:46:38.131701+01	\N
-14	5	monnayeur	Cashlogy POS 1500	referentiel	2026-12-11 01:46:38.131701+01	\N
-15	5	monnayeur	Cashlogy POSafe	referentiel	2026-12-11 01:46:38.131701+01	\N
-16	6	afficheur_client	BCD-2000	referentiel	2026-12-11 01:46:38.131701+01	\N
-17	6	afficheur_client	BCD-3000	referentiel	2026-12-11 01:46:38.131701+01	\N
-18	6	imprimante_ticket	SRP-330III	referentiel	2026-12-11 01:46:38.131701+01	\N
-19	6	imprimante_ticket	SRP-350plusV	referentiel	2026-12-11 01:46:38.131701+01	\N
-20	6	imprimante_ticket	SRP-E300	referentiel	2026-12-11 01:46:38.131701+01	\N
-21	7	imprimante_etiquettes	QL-800	referentiel	2026-12-11 01:46:38.131701+01	\N
-22	7	imprimante_etiquettes	QL-820NWBc	referentiel	2026-12-11 01:46:38.131701+01	\N
-23	7	imprimante_etiquettes	TD-4420DN	referentiel	2026-12-11 01:46:38.131701+01	\N
-24	8	monnayeur	CashDro 3	referentiel	2026-12-11 01:46:38.131701+01	\N
-25	8	monnayeur	CashDro 5	referentiel	2026-12-11 01:46:38.131701+01	\N
-26	8	monnayeur	CashDro 7	referentiel	2026-12-11 01:46:38.131701+01	\N
-27	9	lecteur_carte	Saturn 1000F2	referentiel	2026-12-11 01:46:38.131701+01	\N
-28	9	lecteur_carte	VEGA3000	referentiel	2026-12-11 01:46:38.131701+01	\N
-29	10	imprimante_ticket	CT-E301	referentiel	2026-12-11 01:46:38.131701+01	\N
-30	10	imprimante_ticket	CT-E351	referentiel	2026-12-11 01:46:38.131701+01	\N
-31	10	imprimante_ticket	CT-E601	referentiel	2026-12-11 01:46:38.131701+01	\N
-32	10	imprimante_ticket	CT-S801III	referentiel	2026-12-11 01:46:38.131701+01	\N
-33	11	onduleur	UT1000EG	referentiel	2026-12-11 01:46:38.131701+01	\N
-34	11	onduleur	Value 1000EILCD	referentiel	2026-12-11 01:46:38.131701+01	\N
-35	11	onduleur	Value Pro VP1000ELCD	referentiel	2026-12-11 01:46:38.131701+01	\N
-36	12	scanner_douchette	Gryphon GD4590	referentiel	2026-12-11 01:46:38.131701+01	\N
-37	12	scanner_douchette	Magellan 1500i	referentiel	2026-12-11 01:46:38.131701+01	\N
-38	12	scanner_douchette	QuickScan QD2590	referentiel	2026-12-11 01:46:38.131701+01	\N
-39	13	ordinateur	Dell Pro Micro	referentiel	2026-12-11 01:46:38.131701+01	\N
-40	13	ordinateur	Dell Pro Slim	referentiel	2026-12-11 01:46:38.131701+01	\N
-41	13	ordinateur	OptiPlex 7010 Micro	referentiel	2026-12-11 01:46:38.131701+01	\N
-42	13	ordinateur	OptiPlex 7020 Micro	referentiel	2026-12-11 01:46:38.131701+01	\N
-43	13	ordinateur	OptiPlex 7020 Small Form Factor	referentiel	2026-12-11 01:46:38.131701+01	\N
-44	14	onduleur	3S 700	referentiel	2026-12-11 01:46:38.131701+01	\N
-45	14	onduleur	5E Gen2 700	referentiel	2026-12-11 01:46:38.131701+01	\N
-46	14	onduleur	5P 650	referentiel	2026-12-11 01:46:38.131701+01	\N
-47	14	onduleur	Ellipse PRO 650	referentiel	2026-12-11 01:46:38.131701+01	\N
-48	15	afficheur_client	DM-D30	referentiel	2026-12-11 01:46:38.131701+01	\N
-49	15	afficheur_client	DM-D70	referentiel	2026-12-11 01:46:38.131701+01	\N
-50	15	imprimante_ticket	TM-m30III	referentiel	2026-12-11 01:46:38.131701+01	\N
-51	15	imprimante_ticket	TM-T20III	referentiel	2026-12-11 01:46:38.131701+01	\N
-52	15	imprimante_ticket	TM-T20IV	referentiel	2026-12-11 01:46:38.131701+01	\N
-53	15	imprimante_ticket	TM-T82III	referentiel	2026-12-11 01:46:38.131701+01	\N
-54	15	imprimante_ticket	TM-T82IV	referentiel	2026-12-11 01:46:38.131701+01	\N
-55	15	imprimante_ticket	TM-T88VII	referentiel	2026-12-11 01:46:38.131701+01	\N
-56	16	monnayeur	CI-10X	referentiel	2026-12-11 01:46:38.131701+01	\N
-57	16	monnayeur	CI-300X	referentiel	2026-12-11 01:46:38.131701+01	\N
-58	16	monnayeur	CI-5	referentiel	2026-12-11 01:46:38.131701+01	\N
-59	17	imprimante_etiquettes	DT2x	referentiel	2026-12-11 01:46:38.131701+01	\N
-60	17	imprimante_etiquettes	DT4x	referentiel	2026-12-11 01:46:38.131701+01	\N
-61	17	imprimante_etiquettes	G500	referentiel	2026-12-11 01:46:38.131701+01	\N
-62	17	imprimante_etiquettes	GE300	referentiel	2026-12-11 01:46:38.131701+01	\N
-63	17	imprimante_etiquettes	RT200i	referentiel	2026-12-11 01:46:38.131701+01	\N
-64	18	imprimante_etiquettes	PC42d	referentiel	2026-12-11 01:46:38.131701+01	\N
-65	18	imprimante_etiquettes	PC42t Plus	referentiel	2026-12-11 01:46:38.131701+01	\N
-66	18	imprimante_etiquettes	PC45d	referentiel	2026-12-11 01:46:38.131701+01	\N
-67	18	imprimante_etiquettes	PC45t	referentiel	2026-12-11 01:46:38.131701+01	\N
-68	18	scanner_douchette	Genesis XP 7680g	referentiel	2026-12-11 01:46:38.131701+01	\N
-69	18	scanner_douchette	Voyager XP 1470g	referentiel	2026-12-11 01:46:38.131701+01	\N
-70	18	scanner_douchette	Voyager XP 1472g	referentiel	2026-12-11 01:46:38.131701+01	\N
-71	18	scanner_douchette	Xenon Ultra 1960g	referentiel	2026-12-11 01:46:38.131701+01	\N
-72	19	ordinateur	Elite Mini 600 G9	referentiel	2026-12-11 01:46:38.131701+01	\N
-73	19	ordinateur	Elite Mini 800 G9	referentiel	2026-12-11 01:46:38.131701+01	\N
-74	19	ordinateur	Pro Mini 400 G9	referentiel	2026-12-11 01:46:38.131701+01	\N
-75	19	ordinateur	Pro Tower 400 G9	referentiel	2026-12-11 01:46:38.131701+01	\N
-76	20	imprimante_ticket	TP809	referentiel	2026-12-11 01:46:38.131701+01	\N
-77	20	imprimante_ticket	TP80K	referentiel	2026-12-11 01:46:38.131701+01	\N
-78	20	imprimante_ticket	TP80N	referentiel	2026-12-11 01:46:38.131701+01	\N
-79	21	lecteur_carte	AXIUM DX4000	referentiel	2026-12-11 01:46:38.131701+01	\N
-80	21	lecteur_carte	AXIUM DX8000	referentiel	2026-12-11 01:46:38.131701+01	\N
-81	21	lecteur_carte	Desk/3500	referentiel	2026-12-11 01:46:38.131701+01	\N
-82	21	lecteur_carte	Desk/5000	referentiel	2026-12-11 01:46:38.131701+01	\N
-83	21	lecteur_carte	Lane/5000	referentiel	2026-12-11 01:46:38.131701+01	\N
-84	21	lecteur_carte	Move/5000	referentiel	2026-12-11 01:46:38.131701+01	\N
-85	22	onduleur	Keor Multiplug 600	referentiel	2026-12-11 01:46:38.131701+01	\N
-86	22	onduleur	Keor SP 1000	referentiel	2026-12-11 01:46:38.131701+01	\N
-87	22	onduleur	Keor SPE Tower 1000	referentiel	2026-12-11 01:46:38.131701+01	\N
-88	23	ordinateur	ThinkCentre M70q Gen 5	referentiel	2026-12-11 01:46:38.131701+01	\N
-89	23	ordinateur	ThinkCentre M70s Gen 5	referentiel	2026-12-11 01:46:38.131701+01	\N
-90	23	ordinateur	ThinkCentre M90q Gen 5	referentiel	2026-12-11 01:46:38.131701+01	\N
-91	23	ordinateur	ThinkCentre neo 50q Gen 4	referentiel	2026-12-11 01:46:38.131701+01	\N
-92	23	ordinateur	ThinkCentre neo 50q Gen 5	referentiel	2026-12-11 01:46:38.131701+01	\N
-93	24	lecteur_carte	N910	referentiel	2026-12-11 01:46:38.131701+01	\N
-94	24	lecteur_carte	N950	referentiel	2026-12-11 01:46:38.131701+01	\N
-95	24	scanner_douchette	HR22 Dorada II	referentiel	2026-12-11 01:46:38.131701+01	\N
-96	24	scanner_douchette	HR23 Dorada	referentiel	2026-12-11 01:46:38.131701+01	\N
-97	24	scanner_douchette	HR32 Marlin	referentiel	2026-12-11 01:46:38.131701+01	\N
-98	25	afficheur_client	CD-7220	referentiel	2026-12-11 01:46:38.131701+01	\N
-99	26	lecteur_carte	A35	referentiel	2026-12-11 01:46:38.131701+01	\N
-100	26	lecteur_carte	A80	referentiel	2026-12-11 01:46:38.131701+01	\N
-101	26	lecteur_carte	A920Pro	referentiel	2026-12-11 01:46:38.131701+01	\N
-102	27	afficheur_client	PD-2600	referentiel	2026-12-11 01:46:38.131701+01	\N
-103	27	afficheur_client	PD-2800UE	referentiel	2026-12-11 01:46:38.131701+01	\N
-104	27	tiroir_caisse	CR-2200	referentiel	2026-12-11 01:46:38.131701+01	\N
-105	27	tiroir_caisse	CR-3100	referentiel	2026-12-11 01:46:38.131701+01	\N
-106	27	tiroir_caisse	CR-4000	referentiel	2026-12-11 01:46:38.131701+01	\N
-107	28	onduleur	iPlug 600	referentiel	2026-12-11 01:46:38.131701+01	\N
-108	28	onduleur	Vision Dual VSD 1100	referentiel	2026-12-11 01:46:38.131701+01	\N
-109	29	imprimante_etiquettes	RP310D	referentiel	2026-12-11 01:46:38.131701+01	\N
-110	29	imprimante_etiquettes	RP400A	referentiel	2026-12-11 01:46:38.131701+01	\N
-111	29	imprimante_etiquettes	RP400H	referentiel	2026-12-11 01:46:38.131701+01	\N
-112	29	imprimante_ticket	ACE H2	referentiel	2026-12-11 01:46:38.131701+01	\N
-113	29	imprimante_ticket	RP326	referentiel	2026-12-11 01:46:38.131701+01	\N
-114	29	imprimante_ticket	RP331	referentiel	2026-12-11 01:46:38.131701+01	\N
-115	30	tiroir_caisse	LD-3336	referentiel	2026-12-11 01:46:38.131701+01	\N
-116	30	tiroir_caisse	LD-4141	referentiel	2026-12-11 01:46:38.131701+01	\N
-117	30	tiroir_caisse	SD-4141	referentiel	2026-12-11 01:46:38.131701+01	\N
-118	31	afficheur_client	SCD222U	referentiel	2026-12-11 01:46:38.131701+01	\N
-119	31	imprimante_ticket	mC-Print3	referentiel	2026-12-11 01:46:38.131701+01	\N
-120	31	imprimante_ticket	TSP143IV	referentiel	2026-12-11 01:46:38.131701+01	\N
-121	31	imprimante_ticket	TSP654II	referentiel	2026-12-11 01:46:38.131701+01	\N
-122	31	tiroir_caisse	CD3-1616	referentiel	2026-12-11 01:46:38.131701+01	\N
-123	32	monnayeur	CashGuard Core	referentiel	2026-12-11 01:46:38.131701+01	\N
-124	32	monnayeur	CashGuard Premium	referentiel	2026-12-11 01:46:38.131701+01	\N
-125	32	monnayeur	CashGuard Uni	referentiel	2026-12-11 01:46:38.131701+01	\N
-126	33	imprimante_etiquettes	DA210	referentiel	2026-12-11 01:46:38.131701+01	\N
-127	33	imprimante_etiquettes	TE210	referentiel	2026-12-11 01:46:38.131701+01	\N
-128	33	imprimante_etiquettes	TE310	referentiel	2026-12-11 01:46:38.131701+01	\N
-129	33	imprimante_etiquettes	TX210	referentiel	2026-12-11 01:46:38.131701+01	\N
-130	34	lecteur_carte	P400 Plus	referentiel	2026-12-11 01:46:38.131701+01	\N
-131	34	lecteur_carte	V200c Plus	referentiel	2026-12-11 01:46:38.131701+01	\N
-132	34	lecteur_carte	V400c Plus	referentiel	2026-12-11 01:46:38.131701+01	\N
-133	34	lecteur_carte	V400m	referentiel	2026-12-11 01:46:38.131701+01	\N
-134	35	imprimante_ticket	XP-80T	referentiel	2026-12-11 01:46:38.131701+01	\N
-135	35	imprimante_ticket	XP-Q200	referentiel	2026-12-11 01:46:38.131701+01	\N
-136	36	imprimante_etiquettes	ZD230	referentiel	2026-12-11 01:46:38.131701+01	\N
-137	36	imprimante_etiquettes	ZD411	referentiel	2026-12-11 01:46:38.131701+01	\N
-138	36	imprimante_etiquettes	ZD421	referentiel	2026-12-11 01:46:38.131701+01	\N
-139	36	imprimante_etiquettes	ZD621	referentiel	2026-12-11 01:46:38.131701+01	\N
-140	36	scanner_douchette	DS2208	referentiel	2026-12-11 01:46:38.131701+01	\N
-141	36	scanner_douchette	DS2278	referentiel	2026-12-11 01:46:38.131701+01	\N
-142	36	scanner_douchette	DS4608	referentiel	2026-12-11 01:46:38.131701+01	\N
-143	36	scanner_douchette	DS4678	referentiel	2026-12-11 01:46:38.131701+01	\N
-144	36	scanner_douchette	DS9308	referentiel	2026-12-11 01:46:38.131701+01	\N
+1	1	ordinateur	Veriton N2590G	referentiel	2026-12-12 00:59:32.037126+01	\N
+2	1	ordinateur	Veriton N4710GT	referentiel	2026-12-12 00:59:32.037126+01	\N
+3	2	onduleur	Back-UPS 1200	referentiel	2026-12-12 00:59:32.037126+01	\N
+4	2	onduleur	Back-UPS 700	referentiel	2026-12-12 00:59:32.037126+01	\N
+5	2	onduleur	Easy UPS BVX 1200	referentiel	2026-12-12 00:59:32.037126+01	\N
+6	2	onduleur	Easy UPS BVX 700	referentiel	2026-12-12 00:59:32.037126+01	\N
+7	3	tiroir_caisse	Series 100	referentiel	2026-12-12 00:59:32.037126+01	\N
+8	3	tiroir_caisse	Series 4000	referentiel	2026-12-12 00:59:32.037126+01	\N
+9	3	tiroir_caisse	Vasario 1616	referentiel	2026-12-12 00:59:32.037126+01	\N
+10	4	ordinateur	ExpertCenter PN54	referentiel	2026-12-12 00:59:32.037126+01	\N
+11	4	ordinateur	ExpertCenter PN64	referentiel	2026-12-12 00:59:32.037126+01	\N
+12	4	ordinateur	ExpertCenter PN65	referentiel	2026-12-12 00:59:32.037126+01	\N
+13	5	monnayeur	Cashlogy POS 1000	referentiel	2026-12-12 00:59:32.037126+01	\N
+14	5	monnayeur	Cashlogy POS 1500	referentiel	2026-12-12 00:59:32.037126+01	\N
+15	5	monnayeur	Cashlogy POSafe	referentiel	2026-12-12 00:59:32.037126+01	\N
+16	6	afficheur_client	BCD-2000	referentiel	2026-12-12 00:59:32.037126+01	\N
+17	6	afficheur_client	BCD-3000	referentiel	2026-12-12 00:59:32.037126+01	\N
+18	6	imprimante_ticket	SRP-330III	referentiel	2026-12-12 00:59:32.037126+01	\N
+19	6	imprimante_ticket	SRP-350plusV	referentiel	2026-12-12 00:59:32.037126+01	\N
+20	6	imprimante_ticket	SRP-E300	referentiel	2026-12-12 00:59:32.037126+01	\N
+21	7	imprimante_etiquettes	QL-800	referentiel	2026-12-12 00:59:32.037126+01	\N
+22	7	imprimante_etiquettes	QL-820NWBc	referentiel	2026-12-12 00:59:32.037126+01	\N
+23	7	imprimante_etiquettes	TD-4420DN	referentiel	2026-12-12 00:59:32.037126+01	\N
+24	8	monnayeur	CashDro 3	referentiel	2026-12-12 00:59:32.037126+01	\N
+25	8	monnayeur	CashDro 5	referentiel	2026-12-12 00:59:32.037126+01	\N
+26	8	monnayeur	CashDro 7	referentiel	2026-12-12 00:59:32.037126+01	\N
+27	9	lecteur_carte	Saturn 1000F2	referentiel	2026-12-12 00:59:32.037126+01	\N
+28	9	lecteur_carte	VEGA3000	referentiel	2026-12-12 00:59:32.037126+01	\N
+29	10	imprimante_ticket	CT-E301	referentiel	2026-12-12 00:59:32.037126+01	\N
+30	10	imprimante_ticket	CT-E351	referentiel	2026-12-12 00:59:32.037126+01	\N
+31	10	imprimante_ticket	CT-E601	referentiel	2026-12-12 00:59:32.037126+01	\N
+32	10	imprimante_ticket	CT-S801III	referentiel	2026-12-12 00:59:32.037126+01	\N
+33	11	onduleur	UT1000EG	referentiel	2026-12-12 00:59:32.037126+01	\N
+34	11	onduleur	Value 1000EILCD	referentiel	2026-12-12 00:59:32.037126+01	\N
+35	11	onduleur	Value Pro VP1000ELCD	referentiel	2026-12-12 00:59:32.037126+01	\N
+36	12	scanner_douchette	Gryphon GD4590	referentiel	2026-12-12 00:59:32.037126+01	\N
+37	12	scanner_douchette	Magellan 1500i	referentiel	2026-12-12 00:59:32.037126+01	\N
+38	12	scanner_douchette	QuickScan QD2590	referentiel	2026-12-12 00:59:32.037126+01	\N
+39	13	ordinateur	Dell Pro Micro	referentiel	2026-12-12 00:59:32.037126+01	\N
+40	13	ordinateur	Dell Pro Slim	referentiel	2026-12-12 00:59:32.037126+01	\N
+41	13	ordinateur	OptiPlex 7010 Micro	referentiel	2026-12-12 00:59:32.037126+01	\N
+42	13	ordinateur	OptiPlex 7020 Micro	referentiel	2026-12-12 00:59:32.037126+01	\N
+43	13	ordinateur	OptiPlex 7020 Small Form Factor	referentiel	2026-12-12 00:59:32.037126+01	\N
+44	14	onduleur	3S 700	referentiel	2026-12-12 00:59:32.037126+01	\N
+45	14	onduleur	5E Gen2 700	referentiel	2026-12-12 00:59:32.037126+01	\N
+46	14	onduleur	5P 650	referentiel	2026-12-12 00:59:32.037126+01	\N
+47	14	onduleur	Ellipse PRO 650	referentiel	2026-12-12 00:59:32.037126+01	\N
+48	15	afficheur_client	DM-D30	referentiel	2026-12-12 00:59:32.037126+01	\N
+49	15	afficheur_client	DM-D70	referentiel	2026-12-12 00:59:32.037126+01	\N
+50	15	imprimante_ticket	TM-m30III	referentiel	2026-12-12 00:59:32.037126+01	\N
+51	15	imprimante_ticket	TM-T20III	referentiel	2026-12-12 00:59:32.037126+01	\N
+52	15	imprimante_ticket	TM-T20IV	referentiel	2026-12-12 00:59:32.037126+01	\N
+53	15	imprimante_ticket	TM-T82III	referentiel	2026-12-12 00:59:32.037126+01	\N
+54	15	imprimante_ticket	TM-T82IV	referentiel	2026-12-12 00:59:32.037126+01	\N
+55	15	imprimante_ticket	TM-T88VII	referentiel	2026-12-12 00:59:32.037126+01	\N
+56	16	monnayeur	CI-10X	referentiel	2026-12-12 00:59:32.037126+01	\N
+57	16	monnayeur	CI-300X	referentiel	2026-12-12 00:59:32.037126+01	\N
+58	16	monnayeur	CI-5	referentiel	2026-12-12 00:59:32.037126+01	\N
+59	17	imprimante_etiquettes	DT2x	referentiel	2026-12-12 00:59:32.037126+01	\N
+60	17	imprimante_etiquettes	DT4x	referentiel	2026-12-12 00:59:32.037126+01	\N
+61	17	imprimante_etiquettes	G500	referentiel	2026-12-12 00:59:32.037126+01	\N
+62	17	imprimante_etiquettes	GE300	referentiel	2026-12-12 00:59:32.037126+01	\N
+63	17	imprimante_etiquettes	RT200i	referentiel	2026-12-12 00:59:32.037126+01	\N
+64	18	imprimante_etiquettes	PC42d	referentiel	2026-12-12 00:59:32.037126+01	\N
+65	18	imprimante_etiquettes	PC42t Plus	referentiel	2026-12-12 00:59:32.037126+01	\N
+66	18	imprimante_etiquettes	PC45d	referentiel	2026-12-12 00:59:32.037126+01	\N
+67	18	imprimante_etiquettes	PC45t	referentiel	2026-12-12 00:59:32.037126+01	\N
+68	18	scanner_douchette	Genesis XP 7680g	referentiel	2026-12-12 00:59:32.037126+01	\N
+69	18	scanner_douchette	Voyager XP 1470g	referentiel	2026-12-12 00:59:32.037126+01	\N
+70	18	scanner_douchette	Voyager XP 1472g	referentiel	2026-12-12 00:59:32.037126+01	\N
+71	18	scanner_douchette	Xenon Ultra 1960g	referentiel	2026-12-12 00:59:32.037126+01	\N
+72	19	ordinateur	Elite Mini 600 G9	referentiel	2026-12-12 00:59:32.037126+01	\N
+73	19	ordinateur	Elite Mini 800 G9	referentiel	2026-12-12 00:59:32.037126+01	\N
+74	19	ordinateur	Pro Mini 400 G9	referentiel	2026-12-12 00:59:32.037126+01	\N
+75	19	ordinateur	Pro Tower 400 G9	referentiel	2026-12-12 00:59:32.037126+01	\N
+76	20	imprimante_ticket	TP809	referentiel	2026-12-12 00:59:32.037126+01	\N
+77	20	imprimante_ticket	TP80K	referentiel	2026-12-12 00:59:32.037126+01	\N
+78	20	imprimante_ticket	TP80N	referentiel	2026-12-12 00:59:32.037126+01	\N
+79	21	lecteur_carte	AXIUM DX4000	referentiel	2026-12-12 00:59:32.037126+01	\N
+80	21	lecteur_carte	AXIUM DX8000	referentiel	2026-12-12 00:59:32.037126+01	\N
+81	21	lecteur_carte	Desk/3500	referentiel	2026-12-12 00:59:32.037126+01	\N
+82	21	lecteur_carte	Desk/5000	referentiel	2026-12-12 00:59:32.037126+01	\N
+83	21	lecteur_carte	Lane/5000	referentiel	2026-12-12 00:59:32.037126+01	\N
+84	21	lecteur_carte	Move/5000	referentiel	2026-12-12 00:59:32.037126+01	\N
+85	22	onduleur	Keor Multiplug 600	referentiel	2026-12-12 00:59:32.037126+01	\N
+86	22	onduleur	Keor SP 1000	referentiel	2026-12-12 00:59:32.037126+01	\N
+87	22	onduleur	Keor SPE Tower 1000	referentiel	2026-12-12 00:59:32.037126+01	\N
+88	23	ordinateur	ThinkCentre M70q Gen 5	referentiel	2026-12-12 00:59:32.037126+01	\N
+89	23	ordinateur	ThinkCentre M70s Gen 5	referentiel	2026-12-12 00:59:32.037126+01	\N
+90	23	ordinateur	ThinkCentre M90q Gen 5	referentiel	2026-12-12 00:59:32.037126+01	\N
+91	23	ordinateur	ThinkCentre neo 50q Gen 4	referentiel	2026-12-12 00:59:32.037126+01	\N
+92	23	ordinateur	ThinkCentre neo 50q Gen 5	referentiel	2026-12-12 00:59:32.037126+01	\N
+93	24	lecteur_carte	N910	referentiel	2026-12-12 00:59:32.037126+01	\N
+94	24	lecteur_carte	N950	referentiel	2026-12-12 00:59:32.037126+01	\N
+95	24	scanner_douchette	HR22 Dorada II	referentiel	2026-12-12 00:59:32.037126+01	\N
+96	24	scanner_douchette	HR23 Dorada	referentiel	2026-12-12 00:59:32.037126+01	\N
+97	24	scanner_douchette	HR32 Marlin	referentiel	2026-12-12 00:59:32.037126+01	\N
+98	25	afficheur_client	CD-7220	referentiel	2026-12-12 00:59:32.037126+01	\N
+99	26	lecteur_carte	A35	referentiel	2026-12-12 00:59:32.037126+01	\N
+100	26	lecteur_carte	A80	referentiel	2026-12-12 00:59:32.037126+01	\N
+101	26	lecteur_carte	A920Pro	referentiel	2026-12-12 00:59:32.037126+01	\N
+102	27	afficheur_client	PD-2600	referentiel	2026-12-12 00:59:32.037126+01	\N
+103	27	afficheur_client	PD-2800UE	referentiel	2026-12-12 00:59:32.037126+01	\N
+104	27	tiroir_caisse	CR-2200	referentiel	2026-12-12 00:59:32.037126+01	\N
+105	27	tiroir_caisse	CR-3100	referentiel	2026-12-12 00:59:32.037126+01	\N
+106	27	tiroir_caisse	CR-4000	referentiel	2026-12-12 00:59:32.037126+01	\N
+107	28	onduleur	iPlug 600	referentiel	2026-12-12 00:59:32.037126+01	\N
+108	28	onduleur	Vision Dual VSD 1100	referentiel	2026-12-12 00:59:32.037126+01	\N
+109	29	imprimante_etiquettes	RP310D	referentiel	2026-12-12 00:59:32.037126+01	\N
+110	29	imprimante_etiquettes	RP400A	referentiel	2026-12-12 00:59:32.037126+01	\N
+111	29	imprimante_etiquettes	RP400H	referentiel	2026-12-12 00:59:32.037126+01	\N
+112	29	imprimante_ticket	ACE H2	referentiel	2026-12-12 00:59:32.037126+01	\N
+113	29	imprimante_ticket	RP326	referentiel	2026-12-12 00:59:32.037126+01	\N
+114	29	imprimante_ticket	RP331	referentiel	2026-12-12 00:59:32.037126+01	\N
+115	30	tiroir_caisse	LD-3336	referentiel	2026-12-12 00:59:32.037126+01	\N
+116	30	tiroir_caisse	LD-4141	referentiel	2026-12-12 00:59:32.037126+01	\N
+117	30	tiroir_caisse	SD-4141	referentiel	2026-12-12 00:59:32.037126+01	\N
+118	31	afficheur_client	SCD222U	referentiel	2026-12-12 00:59:32.037126+01	\N
+119	31	imprimante_ticket	mC-Print3	referentiel	2026-12-12 00:59:32.037126+01	\N
+120	31	imprimante_ticket	TSP143IV	referentiel	2026-12-12 00:59:32.037126+01	\N
+121	31	imprimante_ticket	TSP654II	referentiel	2026-12-12 00:59:32.037126+01	\N
+122	31	tiroir_caisse	CD3-1616	referentiel	2026-12-12 00:59:32.037126+01	\N
+123	32	monnayeur	CashGuard Core	referentiel	2026-12-12 00:59:32.037126+01	\N
+124	32	monnayeur	CashGuard Premium	referentiel	2026-12-12 00:59:32.037126+01	\N
+125	32	monnayeur	CashGuard Uni	referentiel	2026-12-12 00:59:32.037126+01	\N
+126	33	imprimante_etiquettes	DA210	referentiel	2026-12-12 00:59:32.037126+01	\N
+127	33	imprimante_etiquettes	TE210	referentiel	2026-12-12 00:59:32.037126+01	\N
+128	33	imprimante_etiquettes	TE310	referentiel	2026-12-12 00:59:32.037126+01	\N
+129	33	imprimante_etiquettes	TX210	referentiel	2026-12-12 00:59:32.037126+01	\N
+130	34	lecteur_carte	P400 Plus	referentiel	2026-12-12 00:59:32.037126+01	\N
+131	34	lecteur_carte	V200c Plus	referentiel	2026-12-12 00:59:32.037126+01	\N
+132	34	lecteur_carte	V400c Plus	referentiel	2026-12-12 00:59:32.037126+01	\N
+133	34	lecteur_carte	V400m	referentiel	2026-12-12 00:59:32.037126+01	\N
+134	35	imprimante_ticket	XP-80T	referentiel	2026-12-12 00:59:32.037126+01	\N
+135	35	imprimante_ticket	XP-Q200	referentiel	2026-12-12 00:59:32.037126+01	\N
+136	36	imprimante_etiquettes	ZD230	referentiel	2026-12-12 00:59:32.037126+01	\N
+137	36	imprimante_etiquettes	ZD411	referentiel	2026-12-12 00:59:32.037126+01	\N
+138	36	imprimante_etiquettes	ZD421	referentiel	2026-12-12 00:59:32.037126+01	\N
+139	36	imprimante_etiquettes	ZD621	referentiel	2026-12-12 00:59:32.037126+01	\N
+140	36	scanner_douchette	DS2208	referentiel	2026-12-12 00:59:32.037126+01	\N
+141	36	scanner_douchette	DS2278	referentiel	2026-12-12 00:59:32.037126+01	\N
+142	36	scanner_douchette	DS4608	referentiel	2026-12-12 00:59:32.037126+01	\N
+143	36	scanner_douchette	DS4678	referentiel	2026-12-12 00:59:32.037126+01	\N
+144	36	scanner_douchette	DS9308	referentiel	2026-12-12 00:59:32.037126+01	\N
 \.
 
 
@@ -30622,7 +32968,7 @@ COPY public.officine_famille (officine_id, famille, envoyee, modifie_le) FROM st
 -- Data for Name: officine_legere; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.officine_legere (officine_id, rappel_fait, verifie_par, verifie_le, nom, adresse, telephone, wilaya_code, commune_id, accord_publication, etat, etat_motif, etat_le, modifie_le, mise_a_niveau_le, mise_a_niveau_jusqu_au, mise_a_niveau_par, passee_equipee_le) FROM stdin;
+COPY public.officine_legere (officine_id, rappel_fait, verifie_par, verifie_le, nom, adresse, telephone, wilaya_code, commune_id, accord_publication, etat, etat_motif, etat_le, modifie_le, mise_a_niveau_le, mise_a_niveau_jusqu_au, mise_a_niveau_par, passee_equipee_le, reprise_le, reprise_confreres, reprise_lignes) FROM stdin;
 \.
 
 
@@ -30695,7 +33041,7 @@ COPY public.parametre_caisse (officine_id, id, sync_epoque, sync_numero, sync_re
 --
 
 COPY public.parametre_envoi_codes (id, canal, smtp_serveur, smtp_port, smtp_tls, smtp_identifiant, smtp_expediteur, smtp_mot_de_passe_chiffre, modifie_par, modifie_le, duree_provisoire_jours, inactivite_editeur_minutes, inactivite_titulaire_minutes, provisoire_controle_depuis) FROM stdin;
-1	courriel	\N	\N	starttls	\N	\N	\N	\N	\N	7	15	30	2026-12-11 01:46:05.655583+01
+1	courriel	\N	\N	starttls	\N	\N	\N	\N	\N	7	15	30	2026-12-12 00:59:21.006649+01
 \.
 
 
@@ -30989,7 +33335,7 @@ COPY public.patient_reglage (officine_id, id, sync_epoque, sync_numero, sync_rec
 --
 
 COPY public.patient_reglage_editeur (id, active, case_r1, case_r4, case_r7, case_juriste, case_anpdp, active_le, active_par, charte_version_exigee, delai_choix_minutes, delai_proposition_minutes, delai_confirmation_minutes, delai_accord_minutes, refus_confirmation_max, refus_seuil_cloture, refus_periode_jours, blocage_signalement_jours, blocage_cloture_jours, infirmes_seuil, infirmes_jours, recours_jours, renvois_max, photo_jours_max, horaire_defaut_debut_min, horaire_defaut_fin_min, conservation_dossier_jours, code_faux_max, code_faux_minutes, modifie_le, modifie_par, non_retiree_seuil_rappel, non_retiree_seuil_suspension, non_retiree_periode_jours, non_retiree_suspension_jours, ordonnances_actives_max, ordonnances_jour_max) FROM stdin;
-1	f	f	f	f	f	f	\N	\N	\N	30	15	30	30	3	5	30	730	365	3	90	7	2	7	480	1200	30	10	15	2026-12-11 01:46:31.447371+01	\N	3	5	30	30	3	10
+1	f	f	f	f	f	f	\N	\N	\N	30	15	30	30	3	5	30	730	365	3	90	7	2	7	480	1200	30	10	15	2026-12-12 00:59:29.518051+01	\N	3	5	30	30	3	10
 \.
 
 
@@ -31046,7 +33392,7 @@ COPY public.patient_stat_jour (officine_id, jour, indicateur, motif, wilaya_code
 --
 
 COPY public.patient_stat_meta (cle, valeur, pose_le) FROM stdin;
-reprise_100	faite	2026-12-11 01:46:36.077518+01
+reprise_100	faite	2026-12-12 00:59:31.191193+01
 \.
 
 
@@ -33310,6 +35656,22 @@ COPY public.referentiel_fichier (id, nature, libelle, fichier, contenu, empreint
 
 
 --
+-- Data for Name: referentiel_produit; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.referentiel_produit (id, version_id, situation, num_enregistrement, code, dci, marque, forme, dosage, conditionnement, liste, classe, recherche) FROM stdin;
+\.
+
+
+--
+-- Data for Name: referentiel_produit_version; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.referentiel_produit_version (id, fichier_id, libelle, en_vigueur, non_renouveles, retraits, psychotropes, auteur, charge_le) FROM stdin;
+\.
+
+
+--
 -- Data for Name: referentiel_reception; Type: TABLE DATA; Schema: public; Owner: -
 --
 
@@ -33318,11 +35680,27 @@ COPY public.referentiel_reception (officine_id, referentiel, recue_le, colonnes,
 
 
 --
+-- Data for Name: referentiel_substance_surveillee; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.referentiel_substance_surveillee (motif, classe, source) FROM stdin;
+BUPRENORPHINE	psychotrope	Arrêté interministériel du 11 août 2021 (JO n° 61) : psychotropes à risque avéré d'abus
+TRAMADOL	psychotrope	Arrêté interministériel du 11 août 2021 (JO n° 61) : psychotropes à risque avéré d'abus
+CLONAZEPAM	psychotrope	Arrêté interministériel du 11 août 2021 (JO n° 61) : psychotropes à risque avéré d'abus
+PREGABALINE	psychotrope	Arrêté interministériel du 11 août 2021 (JO n° 61) : psychotropes à risque avéré d'abus
+TRIHEXYPHENIDYLE	psychotrope	Arrêté interministériel du 11 août 2021 (JO n° 61) : psychotropes à risque avéré d'abus
+CLORAZEPATE	psychotrope	Arrêté interministériel du 11 août 2021 (JO n° 61) : psychotropes à risque avéré d'abus
+MIDAZOLAM	psychotrope	Arrêté interministériel du 11 août 2021 (JO n° 61) : psychotropes à risque avéré d'abus
+ZOLPIDEM	psychotrope	Arrêté interministériel du 11 août 2021 (JO n° 61) : psychotropes à risque avéré d'abus
+\.
+
+
+--
 -- Data for Name: referentiel_version; Type: TABLE DATA; Schema: public; Owner: -
 --
 
 COPY public.referentiel_version (id, version, source, publiee_le) FROM stdin;
-1	1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-11 01:46:10.798716+01
+1	1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-12 00:59:22.75246+01
 \.
 
 
@@ -33331,7 +35709,7 @@ COPY public.referentiel_version (id, version, source, publiee_le) FROM stdin;
 --
 
 COPY public.referentiel_version_historique (version, source, publiee_le, compte_id) FROM stdin;
-1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-11 01:46:10.798716+01	\N
+1	Script central 047 : loi 26-06 (JO 2026), loi 19-12 (JO 2019), fichier public algeria-cities	2026-12-12 00:59:22.75246+01	\N
 \.
 
 
@@ -33384,10 +35762,26 @@ COPY public.reglement_fournisseur (officine_id, id, sync_epoque, sync_numero, sy
 
 
 --
+-- Data for Name: reglement_legere; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.reglement_legere (id, legere, confrere, sens, mode, montant, reference, declare_par, poste_ref, etat, raison, declare_le, traite_le, modifie_le, avis_essais, avis_prochain, avis_envoye_le) FROM stdin;
+\.
+
+
+--
 -- Data for Name: regularisation_part_organisme; Type: TABLE DATA; Schema: public; Owner: -
 --
 
 COPY public.regularisation_part_organisme (officine_id, id, sync_epoque, sync_numero, sync_recu_le, vente_id, organisme_id, part_organisme_vente, part_organisme_chifa, ecart, sort, montant_patient, montant_dette_diminuee, montant_a_rendre, montant_pharmacie, credit_mouvement_id, utilisateur_id, valide_par, cree_le, statut, annulee_le, annulee_par, motif_annulation, annulation_credit_mouvement_id, annulation_dette_annulee, annulation_trop_paye_impute, annulation_rembourse, annulation_mouvement_tiroir_id, part_organisme_rendue_avant, sync_chargement, sync_absente_le) FROM stdin;
+\.
+
+
+--
+-- Data for Name: relation_legere; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.relation_legere (id, equipee, legere, etat, demandee_le, repondue_le, repondue_par, retiree_le, retiree_par, retiree_compte, modifie_le) FROM stdin;
 \.
 
 
@@ -33452,8 +35846,8 @@ COPY public.reseau_cercle (officine_id, cercle, actif, niveau, exclure_psychotro
 --
 
 COPY public.reseau_charte (version, texte, publiee_le, signatures_anterieures_valables) FROM stdin;
-1	Charte d'entraide des réseaux d'officines — version 1\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n7) Respecter la réciprocité : celui qui consulte accepte d'être consultable.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés, consultation sans réciprocité. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; tant qu'elle n'est pas signée, aucune nouvelle recherche ni adhésion. Le texte signé reste consultable à tout moment.	2026-12-11 01:46:08.662921+01	f
-2	Charte d'entraide des réseaux d'officines — version 2\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; si elle ajoute une obligation, aucune nouvelle recherche ni adhésion tant qu'elle n'est pas signée ; si elle ne fait qu'en retirer, aucune nouvelle signature n'est exigée. Le texte signé reste consultable à tout moment.	2026-12-11 01:46:24.902564+01	t
+1	Charte d'entraide des réseaux d'officines — version 1\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n7) Respecter la réciprocité : celui qui consulte accepte d'être consultable.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés, consultation sans réciprocité. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; tant qu'elle n'est pas signée, aucune nouvelle recherche ni adhésion. Le texte signé reste consultable à tout moment.	2026-12-12 00:59:22.057293+01	f
+2	Charte d'entraide des réseaux d'officines — version 2\r\n\r\nElle vaut pour tous les réseaux : réseaux par défaut (national, région, wilaya, daïra, commune), ouverts à tous, et réseaux d'entraide nommés par leurs membres, publics ou privés.\r\n\r\nPréambule\r\nUn réseau réunit des pharmacies qui s'entraident. Son seul but est d'améliorer et de faciliter le service rendu, et d'aider les pharmaciens, les patients et les médecins. Il n'a aucun autre objet.\r\n\r\n1. Objet\r\nUn réseau permet de : savoir si un confrère peut fournir un produit qui manque, sans connaître son stock ; orienter un patient vers une officine qui peut le servir ; demander ou rendre un dépannage urgent ; proposer des produits proches de la péremption, pour éviter leur destruction.\r\n\r\n2. Engagements de chaque membre\r\n1) Utiliser le réseau uniquement pour l'entraide décrite à l'article 1.\r\n2) Faire des recherches seulement pour un besoin réel : un patient à servir, une rupture, une urgence.\r\n3) Honorer ses engagements : un dépannage accepté est fourni, une offre réservée est remise ou annulée à temps.\r\n4) Répondre aux demandes de dépannage dans le délai affiché, ou les laisser expirer.\r\n5) Garder confidentiel ce qu'il apprend d'un confrère.\r\n6) Respecter la réglementation : délivrance, ordonnances, psychotropes, cession entre officines.\r\n\r\n3. Usages interdits\r\nProspection ou démarchage commercial auprès des membres, de leurs patients ou de leurs médecins ; comparaison des prix, étude de la concurrence, estimation du stock ou du chiffre d'un confrère ; recherches répétées pour deviner une quantité, ou sans besoin réel ; recherche, sollicitation ou détournement des patients ou des médecins d'un confrère ; revente, publication ou transmission à un tiers d'une information obtenue par le réseau ; toute utilisation contraire à la déontologie pharmaceutique.\r\n\r\n4. Ce que le logiciel partage, et ce qu'il ne partage jamais\r\nPartagé : « disponible oui/non » pour la quantité demandée, les offres et les demandes de dépannage, et les coordonnées de l'officine une fois l'échange accepté. Jamais partagé : la quantité en stock, les prix d'achat et les fournisseurs, les ventes et le chiffre d'affaires, les patients et les médecins. Chaque officine voit qui a consulté son stock, et quand.\r\n\r\n5. Contrôles automatiques\r\nLe logiciel limite les recherches et signale les comportements anormaux : limites dépassées plusieurs jours, essais de quantités successifs, dépannages ou offres non honorés. Ces signalements sont visibles des membres, sans aucun détail de stock.\r\n\r\n6. Entrée dans un réseau\r\nLa pharmacie signe d'abord cette charte et renseigne sa localisation (la wilaya au moins). Réseau par défaut : ouvert à tous, entrée immédiate après la signature. Réseau d'entraide : entrée seulement si tous les membres acceptent la demande (réseau public : demande depuis la liste ; réseau privé : code d'invitation donné par un membre).\r\n\r\n7. Manquements et sanctions\r\nL'entrée dans un réseau, même par défaut, reste au choix du pharmacien. Une plainte d'un membre est vérifiée par le logiciel dans les journaux du serveur central, qui la confirme ou l'infirme, faits à l'appui ; les plaintes répétées et infirmées valent un rappel à l'ordre à leur auteur. Jamais d'exclusion sans rappel à l'ordre préalable ; le rappel prévient que la récidive peut mener à l'exclusion et au signalement aux membres du réseau. Premier signalement : rappel à l'ordre. Deuxième signalement en 30 jours : recherches suspendues 7 jours dans ce réseau. Réseau par défaut, en cas de récidive : décision de l'éditeur (exclusion de ce réseau, motif notifié par le serveur central). Réseau d'entraide : vote d'expulsion (droit de réponse, 72 heures, vote secret, majorité des membres sans compter le membre visé) ; le membre exclu ne peut pas redemander à entrer avant 6 mois.\r\n\r\n8. Départ\r\nUn membre peut quitter un réseau à tout moment ; ses offres et demandes ouvertes sont alors retirées. Un réseau d'entraide de deux membres disparaît au départ de l'un d'eux.\r\n\r\n9. Signature et modifications\r\nLa charte est signée dans le logiciel, en cochant « J'ai lu la charte et je m'engage à la respecter ». La signature est enregistrée au serveur central avec la pharmacie, le titulaire signataire, la date et l'heure, et la version de la charte. Une nouvelle version est proposée à tous ; si elle ajoute une obligation, aucune nouvelle recherche ni adhésion tant qu'elle n'est pas signée ; si elle ne fait qu'en retirer, aucune nouvelle signature n'est exigée. Le texte signé reste consultable à tout moment.	2026-12-12 00:59:27.43699+01	t
 \.
 
 
@@ -33470,7 +35864,7 @@ COPY public.reseau_charte_lecture (officine_id, version, compte_id, partie, affi
 --
 
 COPY public.reseau_charte_reglage (id, lecture_minimale_secondes, exige_depuis, relecture_anterieures, lecture_partie_secondes) FROM stdin;
-t	120	2026-12-11 01:46:13.796021+01	f	15
+t	120	2026-12-12 00:59:23.746667+01	f	15
 \.
 
 
@@ -33704,7 +36098,7 @@ COPY public.reseau_recherche_jour (officine_cherche, jour, recherches, recherche
 --
 
 COPY public.reseau_rs4_reglage (id, active, limite_jour, limite_minute, essais_quantites, plafond_defaut, resultats_max, modifie_le, modifie_par) FROM stdin;
-1	f	50	10	3	5	20	2026-12-11 01:46:16.519661+01	\N
+1	f	50	10	3	5	20	2026-12-12 00:59:24.647499+01	\N
 \.
 
 
@@ -33922,7 +36316,7 @@ COPY public.vitrine_alerte (id, publication_active, pouls_le, alerte_depuis, cou
 --
 
 COPY public.vitrine_charte (version, texte_fr, texte_ar, texte_en, empreinte_fr, empreinte_ar, empreinte_en, ajoute_obligation, publiee_le, publiee_par) FROM stdin;
-1	Charte de publication de Tracodex Qarib (version 1, texte provisoire à relire par le juriste avant toute ouverture au public).\n\n1. Objet. Tracodex Qarib montre au public le nom, l'adresse, les numéros de téléphone, les horaires et l'état (ouverte, fermée, de garde) des officines qui l'ont accepté. Rien d'autre n'est publié : aucune donnée de patient, de stock, de prix ni de comptabilité.\n\n2. Accord. Seul le pharmacien titulaire donne l'accord, après avoir lu cette charte en entier. L'accord est daté et conservé avec la version lue.\n\n3. Exactitude. L'officine s'engage à publier des informations exactes et à les tenir à jour : horaires, fermetures exceptionnelles, téléphones.\n\n4. Retrait. L'officine peut retirer son accord à tout moment depuis son logiciel ; elle disparaît de Tracodex Qarib en quelques minutes.\n\n5. Données publiques. Les informations publiées sont visibles de tous et peuvent être recopiées par des tiers que l'éditeur ne contrôle pas.\n\n6. Aucune publicité. Tracodex Qarib ne contient aucune publicité et ne classe pas les officines contre rémunération.\n\n7. Gardes. Les pharmacies de garde figurent dans les gardes avec leur nom, leur adresse, leur téléphone et leurs horaires de garde, même sans accord de publication.\n\n8. Retrait par l'éditeur. L'éditeur peut retirer une officine dont les informations sont fausses ou abusives, et masque une officine qui n'a plus de contact avec le serveur depuis plusieurs jours (15 jours par défaut).	ميثاق النشر في «تراكودكس قريب» (الإصدار 1، نص مؤقت يراجعه المستشار القانوني قبل أي فتح للجمهور).\n\n1. الغرض. يعرض «تراكودكس قريب» للجمهور اسم الصيدلية وعنوانها وأرقام هاتفها ومواقيت عملها وحالتها (مفتوحة، مغلقة، مناوبة) متى وافقت على ذلك. لا يُنشر أي شيء آخر: لا معطيات المرضى ولا المخزون ولا الأسعار ولا المحاسبة.\n\n2. الموافقة. لا يعطي الموافقة إلا الصيدلي المالك بعد قراءة هذا الميثاق كاملاً. تُسجَّل الموافقة بتاريخها ومعها الإصدار الذي قُرئ.\n\n3. الدقة. تلتزم الصيدلية بنشر معلومات صحيحة وتحديثها: مواقيت العمل وحالات الغلق الاستثنائي وأرقام الهاتف.\n\n4. السحب. يمكن للصيدلية سحب موافقتها في أي وقت من برنامجها، وتختفي من «تراكودكس قريب» في دقائق.\n\n5. معطيات عمومية. المعلومات المنشورة مرئية للجميع ويمكن لأطراف لا يتحكم فيها الناشر نسخها.\n\n6. لا إشهار. لا يتضمن «تراكودكس قريب» أي إشهار ولا يرتّب الصيدليات مقابل مال.\n\n7. المناوبات. تظهر الصيدليات المناوبة في قائمة المناوبات باسمها وعنوانها وهاتفها ومواقيت مناوبتها، حتى دون موافقة على النشر.\n\n8. السحب من الناشر. يمكن للناشر سحب صيدلية تكون معلوماتها خاطئة أو مسيئة، ويُخفي الصيدلية التي انقطع اتصالها بالخادم منذ عدة أيام (15 يوماً افتراضياً).	Tracodex Qarib publication charter (version 1, provisional text to be reviewed by the legal adviser before any opening to the public).\n\n1. Purpose. Tracodex Qarib shows the public the name, address, phone numbers, opening hours and status (open, closed, on duty) of the pharmacies that have agreed to it. Nothing else is published: no patient data, no stock, no prices, no accounting.\n\n2. Agreement. Only the owner pharmacist gives the agreement, after reading this charter in full. The agreement is dated and kept together with the version that was read.\n\n3. Accuracy. The pharmacy undertakes to publish accurate information and to keep it up to date: opening hours, exceptional closures, phone numbers.\n\n4. Withdrawal. The pharmacy may withdraw its agreement at any time from its software; it disappears from Tracodex Qarib within minutes.\n\n5. Public data. Published information is visible to everyone and may be copied by third parties that the publisher does not control.\n\n6. No advertising. Tracodex Qarib contains no advertising and does not rank pharmacies for payment.\n\n7. Duty pharmacies. Pharmacies on duty appear in the duty list with their name, address, phone number and duty hours, even without a publication agreement.\n\n8. Withdrawal by the publisher. The publisher may remove a pharmacy whose information is false or abusive, and hides a pharmacy that has had no contact with the server for several days (15 days by default).	458358c2efce7c034a7915ca3cfc2850af2dc9fcaa2a68ecfa6e6ff21e8cadad	e319a5dc068fc44c254af8bd8240f4eadbe0ed3a4d79f2b50287fc228e252ece	6a1e1dc3d8257f5fd3bb910b9feb81cdfe7fb8874d7f32187998775d47dcc721	f	2026-12-11 01:46:25.913189+01	\N
+1	Charte de publication de Tracodex Qarib (version 1, texte provisoire à relire par le juriste avant toute ouverture au public).\n\n1. Objet. Tracodex Qarib montre au public le nom, l'adresse, les numéros de téléphone, les horaires et l'état (ouverte, fermée, de garde) des officines qui l'ont accepté. Rien d'autre n'est publié : aucune donnée de patient, de stock, de prix ni de comptabilité.\n\n2. Accord. Seul le pharmacien titulaire donne l'accord, après avoir lu cette charte en entier. L'accord est daté et conservé avec la version lue.\n\n3. Exactitude. L'officine s'engage à publier des informations exactes et à les tenir à jour : horaires, fermetures exceptionnelles, téléphones.\n\n4. Retrait. L'officine peut retirer son accord à tout moment depuis son logiciel ; elle disparaît de Tracodex Qarib en quelques minutes.\n\n5. Données publiques. Les informations publiées sont visibles de tous et peuvent être recopiées par des tiers que l'éditeur ne contrôle pas.\n\n6. Aucune publicité. Tracodex Qarib ne contient aucune publicité et ne classe pas les officines contre rémunération.\n\n7. Gardes. Les pharmacies de garde figurent dans les gardes avec leur nom, leur adresse, leur téléphone et leurs horaires de garde, même sans accord de publication.\n\n8. Retrait par l'éditeur. L'éditeur peut retirer une officine dont les informations sont fausses ou abusives, et masque une officine qui n'a plus de contact avec le serveur depuis plusieurs jours (15 jours par défaut).	ميثاق النشر في «تراكودكس قريب» (الإصدار 1، نص مؤقت يراجعه المستشار القانوني قبل أي فتح للجمهور).\n\n1. الغرض. يعرض «تراكودكس قريب» للجمهور اسم الصيدلية وعنوانها وأرقام هاتفها ومواقيت عملها وحالتها (مفتوحة، مغلقة، مناوبة) متى وافقت على ذلك. لا يُنشر أي شيء آخر: لا معطيات المرضى ولا المخزون ولا الأسعار ولا المحاسبة.\n\n2. الموافقة. لا يعطي الموافقة إلا الصيدلي المالك بعد قراءة هذا الميثاق كاملاً. تُسجَّل الموافقة بتاريخها ومعها الإصدار الذي قُرئ.\n\n3. الدقة. تلتزم الصيدلية بنشر معلومات صحيحة وتحديثها: مواقيت العمل وحالات الغلق الاستثنائي وأرقام الهاتف.\n\n4. السحب. يمكن للصيدلية سحب موافقتها في أي وقت من برنامجها، وتختفي من «تراكودكس قريب» في دقائق.\n\n5. معطيات عمومية. المعلومات المنشورة مرئية للجميع ويمكن لأطراف لا يتحكم فيها الناشر نسخها.\n\n6. لا إشهار. لا يتضمن «تراكودكس قريب» أي إشهار ولا يرتّب الصيدليات مقابل مال.\n\n7. المناوبات. تظهر الصيدليات المناوبة في قائمة المناوبات باسمها وعنوانها وهاتفها ومواقيت مناوبتها، حتى دون موافقة على النشر.\n\n8. السحب من الناشر. يمكن للناشر سحب صيدلية تكون معلوماتها خاطئة أو مسيئة، ويُخفي الصيدلية التي انقطع اتصالها بالخادم منذ عدة أيام (15 يوماً افتراضياً).	Tracodex Qarib publication charter (version 1, provisional text to be reviewed by the legal adviser before any opening to the public).\n\n1. Purpose. Tracodex Qarib shows the public the name, address, phone numbers, opening hours and status (open, closed, on duty) of the pharmacies that have agreed to it. Nothing else is published: no patient data, no stock, no prices, no accounting.\n\n2. Agreement. Only the owner pharmacist gives the agreement, after reading this charter in full. The agreement is dated and kept together with the version that was read.\n\n3. Accuracy. The pharmacy undertakes to publish accurate information and to keep it up to date: opening hours, exceptional closures, phone numbers.\n\n4. Withdrawal. The pharmacy may withdraw its agreement at any time from its software; it disappears from Tracodex Qarib within minutes.\n\n5. Public data. Published information is visible to everyone and may be copied by third parties that the publisher does not control.\n\n6. No advertising. Tracodex Qarib contains no advertising and does not rank pharmacies for payment.\n\n7. Duty pharmacies. Pharmacies on duty appear in the duty list with their name, address, phone number and duty hours, even without a publication agreement.\n\n8. Withdrawal by the publisher. The publisher may remove a pharmacy whose information is false or abusive, and hides a pharmacy that has had no contact with the server for several days (15 days by default).	458358c2efce7c034a7915ca3cfc2850af2dc9fcaa2a68ecfa6e6ff21e8cadad	e319a5dc068fc44c254af8bd8240f4eadbe0ed3a4d79f2b50287fc228e252ece	6a1e1dc3d8257f5fd3bb910b9feb81cdfe7fb8874d7f32187998775d47dcc721	f	2026-12-12 00:59:27.851007+01	\N
 \.
 
 
@@ -33939,7 +36333,7 @@ COPY public.vitrine_cle_publique (cle_id, alg, cle_publique, role, ajoutee_le, r
 --
 
 COPY public.vitrine_diffusion (id, adresse_officielle, qr_ticket, texte_fr, texte_ar, modifie_le, modifie_par) FROM stdin;
-1	\N	f	Pharmacies ouvertes et de garde près de chez vous	الصيدليات المفتوحة والمناوبة بالقرب منك	2026-12-11 01:46:27.897187+01	\N
+1	\N	f	Pharmacies ouvertes et de garde près de chez vous	الصيدليات المفتوحة والمناوبة بالقرب منك	2026-12-12 00:59:28.487584+01	\N
 \.
 
 
@@ -33996,7 +36390,7 @@ COPY public.vitrine_jour_ferie (jour, libelle_fr, libelle_ar, libelle_en, ajoute
 --
 
 COPY public.vitrine_mentions (id, ed_raison_sociale, ed_forme_juridique, ed_adresse, ed_rc, ed_nif, ed_directeur, ed_telephone, ed_courriel, heb_nom, heb_adresse, heb_telephone, droits_adresse, droits_courriel, journal_proxy_jours, modifie_le, modifie_par) FROM stdin;
-1	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	2026-12-11 01:46:28.386466+01	\N
+1	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	2026-12-12 00:59:28.634018+01	\N
 \.
 
 
@@ -34013,7 +36407,7 @@ COPY public.vitrine_publication (officine_id, id, sync_epoque, sync_numero, sync
 --
 
 COPY public.vitrine_reglage (id, active, conditions_levees, active_le, active_par, charte_version_exigee, gardes_validite_heures, officine_silence_jours, modifie_le, modifie_par) FROM stdin;
-1	f	f	\N	\N	1	6	15	2026-12-11 01:46:25.923097+01	\N
+1	f	f	\N	\N	1	6	15	2026-12-12 00:59:27.862583+01	\N
 \.
 
 
@@ -34316,6 +36710,20 @@ SELECT pg_catalog.setval('public.patient_signalement_id_seq', 1, false);
 --
 
 SELECT pg_catalog.setval('public.referentiel_fichier_id_seq', 1, false);
+
+
+--
+-- Name: referentiel_produit_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.referentiel_produit_id_seq', 1, false);
+
+
+--
+-- Name: referentiel_produit_version_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.referentiel_produit_version_id_seq', 1, false);
 
 
 --
@@ -34905,6 +37313,14 @@ ALTER TABLE ONLY public.demande_cle_editeur
 
 
 --
+-- Name: demande_legere_avis demande_legere_avis_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_legere_avis
+    ADD CONSTRAINT demande_legere_avis_pkey PRIMARY KEY (demande_id, nature);
+
+
+--
 -- Name: demande_lien demande_lien_jeton_sha256_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -34974,6 +37390,14 @@ ALTER TABLE ONLY public.descendant
 
 ALTER TABLE ONLY public.ecart_caisse_vu
     ADD CONSTRAINT ecart_caisse_vu_pkey PRIMARY KEY (officine_id, session_id);
+
+
+--
+-- Name: echange_legere echange_legere_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_legere
+    ADD CONSTRAINT echange_legere_pkey PRIMARY KEY (id);
 
 
 --
@@ -35094,6 +37518,14 @@ ALTER TABLE ONLY public.integrite_prise_acte
 
 ALTER TABLE ONLY public.inventaire
     ADD CONSTRAINT inventaire_pkey PRIMARY KEY (officine_id, id);
+
+
+--
+-- Name: invitation_legere invitation_legere_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitation_legere
+    ADD CONSTRAINT invitation_legere_pkey PRIMARY KEY (id);
 
 
 --
@@ -35977,11 +38409,35 @@ ALTER TABLE ONLY public.referentiel_fichier
 
 
 --
+-- Name: referentiel_produit referentiel_produit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.referentiel_produit
+    ADD CONSTRAINT referentiel_produit_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: referentiel_produit_version referentiel_produit_version_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.referentiel_produit_version
+    ADD CONSTRAINT referentiel_produit_version_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: referentiel_reception referentiel_reception_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.referentiel_reception
     ADD CONSTRAINT referentiel_reception_pkey PRIMARY KEY (officine_id, referentiel);
+
+
+--
+-- Name: referentiel_substance_surveillee referentiel_substance_surveillee_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.referentiel_substance_surveillee
+    ADD CONSTRAINT referentiel_substance_surveillee_pkey PRIMARY KEY (motif);
 
 
 --
@@ -36049,11 +38505,27 @@ ALTER TABLE ONLY public.reglement_fournisseur
 
 
 --
+-- Name: reglement_legere reglement_legere_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reglement_legere
+    ADD CONSTRAINT reglement_legere_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: regularisation_part_organisme regularisation_part_organisme_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.regularisation_part_organisme
     ADD CONSTRAINT regularisation_part_organisme_pkey PRIMARY KEY (officine_id, id);
+
+
+--
+-- Name: relation_legere relation_legere_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.relation_legere
+    ADD CONSTRAINT relation_legere_pkey PRIMARY KEY (id);
 
 
 --
@@ -37819,6 +40291,27 @@ CREATE INDEX ix_descendant_version ON public.descendant USING btree (officine_id
 
 
 --
+-- Name: ix_echange_legere_avis; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_echange_legere_avis ON public.echange_legere USING btree (avis_prochain) WHERE (avis_envoye_le IS NULL);
+
+
+--
+-- Name: ix_echange_legere_confrere_maj; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_echange_legere_confrere_maj ON public.echange_legere USING btree (confrere, modifie_le);
+
+
+--
+-- Name: ix_echange_legere_legere; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_echange_legere_legere ON public.echange_legere USING btree (legere, echange_le DESC);
+
+
+--
 -- Name: ix_garde_officine; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -37830,6 +40323,13 @@ CREATE INDEX ix_garde_officine ON public.garde USING btree (officine_id, fin) WH
 --
 
 CREATE INDEX ix_garde_zone ON public.garde USING btree (zone_niveau, zone_code, fin) WHERE (retiree_le IS NULL);
+
+
+--
+-- Name: ix_invitation_legere_etat; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_invitation_legere_etat ON public.invitation_legere USING btree (etat, cree_le);
 
 
 --
@@ -38344,10 +40844,66 @@ CREATE INDEX ix_ref_commune_daira ON public.ref_commune USING btree (daira_id);
 
 
 --
+-- Name: ix_referentiel_produit_num; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_referentiel_produit_num ON public.referentiel_produit USING btree (num_enregistrement);
+
+
+--
+-- Name: ix_referentiel_produit_version; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_referentiel_produit_version ON public.referentiel_produit USING btree (version_id);
+
+
+--
+-- Name: ix_referentiel_produit_version_fichier; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_referentiel_produit_version_fichier ON public.referentiel_produit_version USING btree (fichier_id);
+
+
+--
 -- Name: ix_reglage_modele_table; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_reglage_modele_table ON public.cloud_reglage_modele USING btree (nom_table);
+
+
+--
+-- Name: ix_reglement_legere_avis; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_reglement_legere_avis ON public.reglement_legere USING btree (avis_prochain) WHERE (avis_envoye_le IS NULL);
+
+
+--
+-- Name: ix_reglement_legere_confrere_maj; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_reglement_legere_confrere_maj ON public.reglement_legere USING btree (confrere, modifie_le);
+
+
+--
+-- Name: ix_reglement_legere_legere; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_reglement_legere_legere ON public.reglement_legere USING btree (legere, declare_le DESC);
+
+
+--
+-- Name: ix_relation_legere_equipee; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_relation_legere_equipee ON public.relation_legere USING btree (equipee, modifie_le);
+
+
+--
+-- Name: ix_relation_legere_legere; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_relation_legere_legere ON public.relation_legere USING btree (legere, etat, modifie_le);
 
 
 --
@@ -38652,6 +41208,20 @@ CREATE UNIQUE INDEX ux_demande_cle_active ON public.demande_cle_editeur USING bt
 
 
 --
+-- Name: ux_echange_legere_demande; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_echange_legere_demande ON public.echange_legere USING btree (demande_id) WHERE (demande_id IS NOT NULL);
+
+
+--
+-- Name: ux_echange_legere_poste; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_echange_legere_poste ON public.echange_legere USING btree (confrere, poste_ref) WHERE (poste_ref IS NOT NULL);
+
+
+--
 -- Name: ux_garde_officine_type_debut; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -38663,6 +41233,13 @@ CREATE UNIQUE INDEX ux_garde_officine_type_debut ON public.garde USING btree (of
 --
 
 CREATE UNIQUE INDEX ux_garde_responsable_actif ON public.garde_responsable USING btree (compte_id, niveau, code) WHERE (retire_le IS NULL);
+
+
+--
+-- Name: ux_invitation_legere_fiche; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_invitation_legere_fiche ON public.invitation_legere USING btree (officine, poste_ref);
 
 
 --
@@ -38754,6 +41331,20 @@ CREATE UNIQUE INDEX ux_passage_ouverte ON public.legere_passage_demande USING bt
 --
 
 CREATE UNIQUE INDEX ux_patient_recours_ref ON public.patient_recours USING btree (ref_externe) WHERE (ref_externe IS NOT NULL);
+
+
+--
+-- Name: ux_reglement_legere_poste; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_reglement_legere_poste ON public.reglement_legere USING btree (confrere, poste_ref) WHERE (poste_ref IS NOT NULL);
+
+
+--
+-- Name: ux_relation_legere_ouverte; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_relation_legere_ouverte ON public.relation_legere USING btree (equipee, legere) WHERE (etat = ANY (ARRAY['demandee'::text, 'acceptee'::text]));
 
 
 --
@@ -40526,6 +43117,14 @@ ALTER TABLE ONLY public.compte_officine
 
 
 --
+-- Name: demande_legere_avis demande_legere_avis_demande_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.demande_legere_avis
+    ADD CONSTRAINT demande_legere_avis_demande_id_fkey FOREIGN KEY (demande_id) REFERENCES public.demande_officine(id) ON DELETE CASCADE;
+
+
+--
 -- Name: demande_lien demande_lien_cle_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -40595,6 +43194,22 @@ ALTER TABLE ONLY public.demande_premiere
 
 ALTER TABLE ONLY public.demande_premiere
     ADD CONSTRAINT demande_premiere_officine_id_fkey FOREIGN KEY (officine_id) REFERENCES public.officine(id);
+
+
+--
+-- Name: echange_legere echange_legere_confrere_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_legere
+    ADD CONSTRAINT echange_legere_confrere_fkey FOREIGN KEY (confrere) REFERENCES public.officine(id);
+
+
+--
+-- Name: echange_legere echange_legere_legere_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.echange_legere
+    ADD CONSTRAINT echange_legere_legere_fkey FOREIGN KEY (legere) REFERENCES public.officine(id);
 
 
 --
@@ -40779,6 +43394,30 @@ ALTER TABLE ONLY public.garde
 
 ALTER TABLE ONLY public.garde
     ADD CONSTRAINT garde_saisie_par_fkey FOREIGN KEY (saisie_par) REFERENCES public.compte_distant(id);
+
+
+--
+-- Name: invitation_legere invitation_legere_officine_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitation_legere
+    ADD CONSTRAINT invitation_legere_officine_fkey FOREIGN KEY (officine) REFERENCES public.officine(id);
+
+
+--
+-- Name: invitation_legere invitation_legere_traitee_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitation_legere
+    ADD CONSTRAINT invitation_legere_traitee_par_fkey FOREIGN KEY (traitee_par) REFERENCES public.compte_distant(id);
+
+
+--
+-- Name: invitation_legere invitation_legere_wilaya_code_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.invitation_legere
+    ADD CONSTRAINT invitation_legere_wilaya_code_fkey FOREIGN KEY (wilaya_code) REFERENCES public.ref_wilaya(code);
 
 
 --
@@ -41590,6 +44229,22 @@ ALTER TABLE ONLY public.referentiel_ecart
 
 
 --
+-- Name: referentiel_produit_version referentiel_produit_version_fichier_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.referentiel_produit_version
+    ADD CONSTRAINT referentiel_produit_version_fichier_id_fkey FOREIGN KEY (fichier_id) REFERENCES public.referentiel_fichier(id);
+
+
+--
+-- Name: referentiel_produit referentiel_produit_version_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.referentiel_produit
+    ADD CONSTRAINT referentiel_produit_version_id_fkey FOREIGN KEY (version_id) REFERENCES public.referentiel_produit_version(id);
+
+
+--
 -- Name: referentiel_reception referentiel_reception_officine_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -41603,6 +44258,54 @@ ALTER TABLE ONLY public.referentiel_reception
 
 ALTER TABLE ONLY public.referentiel_version_historique
     ADD CONSTRAINT referentiel_version_historique_compte_id_fkey FOREIGN KEY (compte_id) REFERENCES public.compte_distant(id);
+
+
+--
+-- Name: reglement_legere reglement_legere_confrere_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reglement_legere
+    ADD CONSTRAINT reglement_legere_confrere_fkey FOREIGN KEY (confrere) REFERENCES public.officine(id);
+
+
+--
+-- Name: reglement_legere reglement_legere_legere_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reglement_legere
+    ADD CONSTRAINT reglement_legere_legere_fkey FOREIGN KEY (legere) REFERENCES public.officine(id);
+
+
+--
+-- Name: relation_legere relation_legere_equipee_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.relation_legere
+    ADD CONSTRAINT relation_legere_equipee_fkey FOREIGN KEY (equipee) REFERENCES public.officine(id);
+
+
+--
+-- Name: relation_legere relation_legere_legere_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.relation_legere
+    ADD CONSTRAINT relation_legere_legere_fkey FOREIGN KEY (legere) REFERENCES public.officine(id);
+
+
+--
+-- Name: relation_legere relation_legere_repondue_par_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.relation_legere
+    ADD CONSTRAINT relation_legere_repondue_par_fkey FOREIGN KEY (repondue_par) REFERENCES public.compte_distant(id);
+
+
+--
+-- Name: relation_legere relation_legere_retiree_compte_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.relation_legere
+    ADD CONSTRAINT relation_legere_retiree_compte_fkey FOREIGN KEY (retiree_compte) REFERENCES public.compte_distant(id);
 
 
 --
@@ -43440,6 +46143,12 @@ ALTER TABLE public.credit_ouverture ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.demande_cle_editeur ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: demande_legere_avis; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.demande_legere_avis ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: demande_lien; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -43480,6 +46189,12 @@ ALTER TABLE public.descendant ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.ecart_caisse_vu ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: echange_legere; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.echange_legere ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: echeance_pret; Type: ROW SECURITY; Schema: public; Owner: -
@@ -43570,6 +46285,12 @@ ALTER TABLE public.integrite_prise_acte ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.inventaire ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: invitation_legere; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.invitation_legere ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: journal_audit; Type: ROW SECURITY; Schema: public; Owner: -
@@ -44186,10 +46907,22 @@ ALTER TABLE public.reglement_facture_client ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reglement_fournisseur ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: reglement_legere; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.reglement_legere ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: regularisation_part_organisme; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
 ALTER TABLE public.regularisation_part_organisme ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: relation_legere; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.relation_legere ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: remboursement_anticipe_pret; Type: ROW SECURITY; Schema: public; Owner: -
@@ -45160,6 +47893,62 @@ REVOKE ALL ON FUNCTION public.cloud_ecran_duree_session(p_role text) FROM PUBLIC
 --
 
 REVOKE ALL ON FUNCTION public.cloud_ecran_editeur(p_empreinte_jeton text, OUT session_id bigint, OUT compte_id uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_ecran_editeur_legere_invitation_traiter(p_empreinte_jeton text, p_id uuid, p_etat text, p_raison text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_editeur_legere_invitation_traiter(p_empreinte_jeton text, p_id uuid, p_etat text, p_raison text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_editeur_legere_invitation_traiter(p_empreinte_jeton text, p_id uuid, p_etat text, p_raison text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_editeur_legere_invitations(p_empreinte_jeton text, p_etat text, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_editeur_legere_invitations(p_empreinte_jeton text, p_etat text, p_page integer, p_taille integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_editeur_legere_invitations(p_empreinte_jeton text, p_etat text, p_page integer, p_taille integer) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_editeur_referentiel_fichier_contenu(p_empreinte_jeton text, p_fichier bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_editeur_referentiel_fichier_contenu(p_empreinte_jeton text, p_fichier bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_editeur_referentiel_fichier_contenu(p_empreinte_jeton text, p_fichier bigint) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_editeur_referentiel_fichiers(p_empreinte_jeton text, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_editeur_referentiel_fichiers(p_empreinte_jeton text, p_page integer, p_taille integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_editeur_referentiel_fichiers(p_empreinte_jeton text, p_page integer, p_taille integer) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_editeur_referentiel_produits(p_empreinte_jeton text, p_texte text, p_classe text, p_situation text, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_editeur_referentiel_produits(p_empreinte_jeton text, p_texte text, p_classe text, p_situation text, p_page integer, p_taille integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_editeur_referentiel_produits(p_empreinte_jeton text, p_texte text, p_classe text, p_situation text, p_page integer, p_taille integer) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_editeur_referentiel_produits_charger(p_empreinte_jeton text, p_empreinte_code text, p_fichier bigint, p_lignes jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_editeur_referentiel_produits_charger(p_empreinte_jeton text, p_empreinte_code text, p_fichier bigint, p_lignes jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_editeur_referentiel_produits_charger(p_empreinte_jeton text, p_empreinte_code text, p_fichier bigint, p_lignes jsonb) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_editeur_referentiel_produits_etat(p_empreinte_jeton text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_editeur_referentiel_produits_etat(p_empreinte_jeton text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_editeur_referentiel_produits_etat(p_empreinte_jeton text) TO pharma_cloud_ecrans;
 
 
 --
@@ -46748,11 +49537,123 @@ GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere(p_empreinte_jeton text
 
 
 --
+-- Name: FUNCTION cloud_ecran_titulaire_legere_a_confirmer(p_empreinte_jeton text, p_officine uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_a_confirmer(p_empreinte_jeton text, p_officine uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_a_confirmer(p_empreinte_jeton text, p_officine uuid) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_balance(p_empreinte_jeton text, p_officine uuid, p_du date, p_au date, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_balance(p_empreinte_jeton text, p_officine uuid, p_du date, p_au date, p_page integer, p_taille integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_balance(p_empreinte_jeton text, p_officine uuid, p_du date, p_au date, p_page integer, p_taille integer) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_confreres(p_empreinte_jeton text, p_officine uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_confreres(p_empreinte_jeton text, p_officine uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_confreres(p_empreinte_jeton text, p_officine uuid) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demande_annuler(p_empreinte_jeton text, p_officine uuid, p_demande uuid, p_raison text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demande_annuler(p_empreinte_jeton text, p_officine uuid, p_demande uuid, p_raison text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demande_annuler(p_empreinte_jeton text, p_officine uuid, p_demande uuid, p_raison text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demande_envoyer(p_empreinte_jeton text, p_officine uuid, p_destinataire uuid, p_patient_attend boolean, p_lignes jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demande_envoyer(p_empreinte_jeton text, p_officine uuid, p_destinataire uuid, p_patient_attend boolean, p_lignes jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demande_envoyer(p_empreinte_jeton text, p_officine uuid, p_destinataire uuid, p_patient_attend boolean, p_lignes jsonb) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demande_recue(p_empreinte_jeton text, p_officine uuid, p_demande uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demande_recue(p_empreinte_jeton text, p_officine uuid, p_demande uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demande_recue(p_empreinte_jeton text, p_officine uuid, p_demande uuid) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demande_remettre(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_demande uuid, p_lots jsonb, p_prix jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demande_remettre(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_demande uuid, p_lots jsonb, p_prix jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demande_remettre(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_demande uuid, p_lots jsonb, p_prix jsonb) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demande_repondre(p_empreinte_jeton text, p_officine uuid, p_demande uuid, p_accepte boolean, p_raison text, p_autre text, p_quantites jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demande_repondre(p_empreinte_jeton text, p_officine uuid, p_demande uuid, p_accepte boolean, p_raison text, p_autre text, p_quantites jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demande_repondre(p_empreinte_jeton text, p_officine uuid, p_demande uuid, p_accepte boolean, p_raison text, p_autre text, p_quantites jsonb) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demandes(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demandes(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demandes(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demandes_compteur(p_empreinte_jeton text, p_officine uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demandes_compteur(p_empreinte_jeton text, p_officine uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demandes_compteur(p_empreinte_jeton text, p_officine uuid) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_demandes_envoyees(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demandes_envoyees(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_demandes_envoyees(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_echange(p_empreinte_jeton text, p_officine uuid, p_echange uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_echange(p_empreinte_jeton text, p_officine uuid, p_echange uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_echange(p_empreinte_jeton text, p_officine uuid, p_echange uuid) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_echanges(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_sens text, p_du date, p_au date, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_echanges(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_sens text, p_du date, p_au date, p_page integer, p_taille integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_echanges(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_sens text, p_du date, p_au date, p_page integer, p_taille integer) TO pharma_cloud_ecrans;
+
+
+--
 -- Name: FUNCTION cloud_ecran_titulaire_legere_etats(p_empreinte_jeton text); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_etats(p_empreinte_jeton text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_etats(p_empreinte_jeton text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_mouvement_traiter(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_nature text, p_id uuid, p_decision text, p_raison text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_mouvement_traiter(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_nature text, p_id uuid, p_decision text, p_raison text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_mouvement_traiter(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_nature text, p_id uuid, p_decision text, p_raison text) TO pharma_cloud_ecrans;
 
 
 --
@@ -46769,6 +49670,62 @@ GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_passage(p_empreinte_je
 
 REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_passage_demander(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_creneau text, p_message text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_passage_demander(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_creneau text, p_message text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_produits(p_empreinte_jeton text, p_officine uuid, p_texte text, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_produits(p_empreinte_jeton text, p_officine uuid, p_texte text, p_page integer, p_taille integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_produits(p_empreinte_jeton text, p_officine uuid, p_texte text, p_page integer, p_taille integer) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_produits_choisis(p_empreinte_jeton text, p_officine uuid, p_ids bigint[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_produits_choisis(p_empreinte_jeton text, p_officine uuid, p_ids bigint[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_produits_choisis(p_empreinte_jeton text, p_officine uuid, p_ids bigint[]) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_reglement_declarer(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_confrere uuid, p_sens text, p_mode text, p_montant numeric, p_reference text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_reglement_declarer(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_confrere uuid, p_sens text, p_mode text, p_montant numeric, p_reference text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_reglement_declarer(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_confrere uuid, p_sens text, p_mode text, p_montant numeric, p_reference text) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_reglements(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_etat text, p_du date, p_au date, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_reglements(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_etat text, p_du date, p_au date, p_page integer, p_taille integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_reglements(p_empreinte_jeton text, p_officine uuid, p_confrere uuid, p_etat text, p_du date, p_au date, p_page integer, p_taille integer) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_relation_repondre(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_relation uuid, p_accepte boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_relation_repondre(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_relation uuid, p_accepte boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_relation_repondre(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_relation uuid, p_accepte boolean) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_relation_retirer(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_relation uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_relation_retirer(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_relation uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_relation_retirer(p_empreinte_jeton text, p_empreinte_code text, p_officine uuid, p_relation uuid) TO pharma_cloud_ecrans;
+
+
+--
+-- Name: FUNCTION cloud_ecran_titulaire_legere_relations(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_ecran_titulaire_legere_relations(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_ecran_titulaire_legere_relations(p_empreinte_jeton text, p_officine uuid, p_etat text, p_page integer, p_taille integer) TO pharma_cloud_ecrans;
 
 
 --
@@ -47585,6 +50542,38 @@ REVOKE ALL ON FUNCTION public.cloud_legere_agrement_pris(p text, p_sauf uuid) FR
 
 
 --
+-- Name: FUNCTION cloud_legere_avis_a_envoyer(p_limite integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_legere_avis_a_envoyer(p_limite integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_legere_avis_a_envoyer(p_limite integer) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_legere_avis_noter(p_demande uuid, p_nature text, p_ok boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_legere_avis_noter(p_demande uuid, p_nature text, p_ok boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_legere_avis_noter(p_demande uuid, p_nature text, p_ok boolean) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_legere_echanges_avis_a_envoyer(p_limite integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_legere_echanges_avis_a_envoyer(p_limite integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_legere_echanges_avis_a_envoyer(p_limite integer) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_legere_echanges_avis_noter(p_echange uuid, p_ok boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_legere_echanges_avis_noter(p_echange uuid, p_ok boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_legere_echanges_avis_noter(p_echange uuid, p_ok boolean) TO pharma_cloud_api;
+
+
+--
 -- Name: FUNCTION cloud_legere_existe(p_officine uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -47624,6 +50613,64 @@ REVOKE ALL ON FUNCTION public.cloud_legere_garde_type() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION public.cloud_legere_mise_a_niveau_ouverte(p_officine uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_legere_mouvements_avis_a_envoyer(p_limite integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_legere_mouvements_avis_a_envoyer(p_limite integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_legere_mouvements_avis_a_envoyer(p_limite integer) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_legere_mouvements_avis_noter(p_mouvement uuid, p_ok boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_legere_mouvements_avis_noter(p_mouvement uuid, p_ok boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_legere_mouvements_avis_noter(p_mouvement uuid, p_ok boolean) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_legere_nom_officine(p_officine uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_legere_nom_officine(p_officine uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_legere_prix_remise(p_accordees jsonb, p jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_legere_prix_remise(p_accordees jsonb, p jsonb) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_legere_raison_refus(p_code text, p_autre text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_legere_raison_refus(p_code text, p_autre text) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_legere_raisons_refus(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_legere_raisons_refus() FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_legere_reprise_confreres(p_officine uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_legere_reprise_confreres(p_officine uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_legere_reprise_officine(p_officine uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_legere_reprise_officine(p_officine uuid) FROM PUBLIC;
 
 
 --
@@ -47675,6 +50722,13 @@ GRANT ALL ON FUNCTION public.cloud_lignes_remplacees(p_epoque integer, p_depuis 
 --
 
 GRANT ALL ON FUNCTION public.cloud_lot_sans_colonnes(p_lot jsonb, p_colonnes text[]) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_majuscule_sans_accent(t text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_majuscule_sans_accent(t text) FROM PUBLIC;
 
 
 --
@@ -48509,6 +51563,70 @@ GRANT ALL ON FUNCTION public.cloud_poste_garde_etat(p_certificat text) TO pharma
 
 
 --
+-- Name: FUNCTION cloud_poste_legere_echange_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_numero text, p_sens text, p_lignes jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_legere_echange_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_numero text, p_sens text, p_lignes jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_legere_echange_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_numero text, p_sens text, p_lignes jsonb) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_inviter(p_certificat text, p_ref bigint, p_nom text, p_wilaya text, p_commune text, p_telephone text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_legere_inviter(p_certificat text, p_ref bigint, p_nom text, p_wilaya text, p_commune text, p_telephone text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_legere_inviter(p_certificat text, p_ref bigint, p_nom text, p_wilaya text, p_commune text, p_telephone text) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_mouvements(p_certificat text, p_depuis timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_legere_mouvements(p_certificat text, p_depuis timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_legere_mouvements(p_certificat text, p_depuis timestamp with time zone) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_reglement_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_sens text, p_mode text, p_montant numeric, p_reference text, p_annule_ref bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_legere_reglement_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_sens text, p_mode text, p_montant numeric, p_reference text, p_annule_ref bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_legere_reglement_annoncer(p_certificat text, p_legere uuid, p_ref bigint, p_sens text, p_mode text, p_montant numeric, p_reference text, p_annule_ref bigint) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_reprise(p_certificat text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_legere_reprise(p_certificat text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_legere_reprise(p_certificat text) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_reprise_etat(p_certificat text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_legere_reprise_etat(p_certificat text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_legere_reprise_etat(p_certificat text) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_reprise_noter(p_certificat text, p_confreres integer, p_lignes integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_legere_reprise_noter(p_certificat text, p_confreres integer, p_lignes integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_legere_reprise_noter(p_certificat text, p_confreres integer, p_lignes integer) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_poste_legere_traiter(p_certificat text, p_nature text, p_id uuid, p_decision text, p_raison text, p_ref bigint); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_legere_traiter(p_certificat text, p_nature text, p_id uuid, p_decision text, p_raison text, p_ref bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_legere_traiter(p_certificat text, p_nature text, p_id uuid, p_decision text, p_raison text, p_ref bigint) TO pharma_cloud_api;
+
+
+--
 -- Name: FUNCTION cloud_poste_materiel_demande_lignes(p_certificat text, p_demande bigint); Type: ACL; Schema: public; Owner: -
 --
 
@@ -48780,6 +51898,30 @@ GRANT ALL ON FUNCTION public.cloud_poste_referentiels_empreintes(p_certificat te
 
 
 --
+-- Name: FUNCTION cloud_poste_relation_demander(p_certificat text, p_agrement text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_relation_demander(p_certificat text, p_agrement text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_relation_demander(p_certificat text, p_agrement text) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_poste_relation_retirer(p_certificat text, p_relation uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_relation_retirer(p_certificat text, p_relation uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_relation_retirer(p_certificat text, p_relation uuid) TO pharma_cloud_api;
+
+
+--
+-- Name: FUNCTION cloud_poste_relations(p_certificat text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_poste_relations(p_certificat text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cloud_poste_relations(p_certificat text) TO pharma_cloud_api;
+
+
+--
 -- Name: FUNCTION cloud_poste_reseau_appartenance(p_certificat text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -48981,6 +52123,13 @@ REVOKE ALL ON FUNCTION public.cloud_purger_miroir_simulation() FROM PUBLIC;
 
 
 --
+-- Name: FUNCTION cloud_referentiel_classe(p_dci text, p_liste text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_referentiel_classe(p_dci text, p_liste text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION cloud_referentiel_colonnes_permises(p_referentiel text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -49071,6 +52220,20 @@ REVOKE ALL ON FUNCTION public.cloud_regler_purge_journaux(p_active boolean) FROM
 --
 
 REVOKE ALL ON FUNCTION public.cloud_regler_purge_miroir(p_active boolean) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_relation_legere_acceptee(p_equipee uuid, p_legere uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_relation_legere_acceptee(p_equipee uuid, p_legere uuid) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION cloud_relation_legere_retirer(p_relation uuid, p_par text, p_compte uuid, p_certificat text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cloud_relation_legere_retirer(p_relation uuid, p_par text, p_compte uuid, p_certificat text) FROM PUBLIC;
 
 
 --

@@ -13,9 +13,15 @@ namespace Pharma.Application.Stock;
 // wilaya. Droit « stock.echanger » (E4).
 // =====================================================================================================================================
 
-/// <summary>Fiche d'un confrère. Commune : nom (lu avec la fiche). Solde : positif = le confrère nous doit.</summary>
+/// <summary>Fiche d'un confrère. Commune : nom (lu avec la fiche). Solde : positif = le confrère nous doit. OfficineLegere (script 235) : fiche
+/// reliée à une officine légère par une mise en relation acceptée ; RelationEtat : état de la mise en relation vu à la dernière relève.</summary>
 public sealed record Confrere(long Id, string Nom, string? Pharmacien, string? Adresse, string? WilayaCode, string? Wilaya, int? CommuneId,
-    string? Commune, string? Telephone, string? Email, bool EquipeTracodex, string? Note, bool Actif, decimal Solde = 0, Guid? OfficineReseau = null);
+    string? Commune, string? Telephone, string? Email, bool EquipeTracodex, string? Note, bool Actif, decimal Solde = 0, Guid? OfficineReseau = null,
+    bool OfficineLegere = false, string? RelationEtat = null, Guid? RelationLegere = null)
+{
+    /// <summary>Mise en relation en attente de la réponse de l'officine légère, ou acceptée.</summary>
+    public bool RelationOuverte => RelationEtat is "demandee" or "acceptee";
+}
 
 public sealed record SaisieConfrere(string? Nom, string? Pharmacien, string? Adresse, string? WilayaCode, int? CommuneId, string? Telephone,
     string? Email, bool EquipeTracodex, string? Note);
@@ -175,12 +181,26 @@ public interface IEchangesOfficines
 /// <summary>Règles des échanges, sans accès à la base (testées seules).</summary>
 public static class RegleEchanges
 {
+    /// <summary>
+    /// H2-1 (décision du 2026-12-09) : une officine légère n'a pas de registre des psychotropes dans Tracodex ; psychotropes et stupéfiants
+    /// sont toujours refusés avec une fiche reliée à une officine légère (demande, relance, échange donné ou reçu, achat), quel que soit le
+    /// réglage E3 du titulaire.
+    /// </summary>
+    public static void ExigerHorsLegere(bool sousRegistre, Confrere confrere, string produit, string champ = "produit")
+    {
+        if (sousRegistre && confrere.OfficineLegere)
+            throw new RegleMetierException(
+                $"{produit} : psychotrope ou stupéfiant, jamais échangé avec une officine légère ({confrere.Nom}).", champ);
+    }
+
     public const string Donne = "donne", Recu = "recu";
     public static readonly string[] Sens = [Donne, Recu];
     public const string Achat = "achat", Public = "public", Libre = "libre";
     public static readonly string[] Valorisations = [Achat, Public, Libre];
     public static readonly string[] SensReglement = ["recu", "verse"];
     public static readonly string[] Modes = ["especes", "cheque", "virement", "autre"];
+    /// <summary>H2-6 (script 237) : solde d'ouverture repris de la version légère ; jamais saisi ni annulé.</summary>
+    public const string ModeReprise = "reprise";
     /// <summary>Espèces (décision du titulaire du 2026-12-09) : tiroir de la caisse ouverte du poste ou coffre, au choix à chaque règlement.</summary>
     public const string Tiroir = "tiroir", Coffre = "coffre";
     public static readonly string[] Sources = [Tiroir, Coffre];
@@ -370,6 +390,7 @@ public sealed class EnregistrerEchange(IEchangesOfficines echanges, IPermissionS
                 if (l.Quantite > lot.Quantite) throw new RegleMetierException($"{lot.Produit}, lot {lot.NumeroLot} : {lot.Quantite} boîte(s) en stock.", "quantite");
                 if (lot.Bloque) throw new RegleMetierException($"{lot.Produit}, lot {lot.NumeroLot} : lot bloqué, il ne peut pas être donné.", "lot");
                 if (lot.DatePeremption <= aujourdhui) throw new RegleMetierException($"{lot.Produit}, lot {lot.NumeroLot} : lot périmé, il ne peut pas être donné.", "lot");
+                RegleEchanges.ExigerHorsLegere(lot.SousRegistre, confrere, lot.Produit, "lot");
                 ExigerRegistre(lot.SousRegistre, parametres, lot.Produit);
                 var prix = RegleEchanges.PrixUnitaire(valorisation, lot.PrixAchat, lot.PrixPublic, l.PrixUnitaire, lot.Produit);
                 lignes.Add(new(lot.LotId, lot.ProduitId, lot.Produit, lot.NumeroLot, lot.DatePeremption, l.Quantite, prix, lot.PrixAchat));
@@ -382,6 +403,7 @@ public sealed class EnregistrerEchange(IEchangesOfficines echanges, IPermissionS
                 var (numero, peremption) = RegleEchanges.LotRecu(l.NumeroLot, l.DatePeremption, aujourdhui, produit.Produit);
                 if (lignes.Any(x => x.ProduitId == produit.ProduitId && x.NumeroLot == numero && x.DatePeremption == peremption))
                     throw new RegleMetierException($"{produit.Produit}, lot {numero} : déjà dans l’échange.", "lot");
+                RegleEchanges.ExigerHorsLegere(produit.SousRegistre, confrere, produit.Produit);
                 ExigerRegistre(produit.SousRegistre, parametres, produit.Produit);
                 var prix = RegleEchanges.PrixUnitaire(valorisation, produit.DernierPrixAchat, produit.PrixPublic, l.PrixUnitaire, produit.Produit);
                 // Prix d'achat du lot reçu (décision du 2026-12-09) : proposé (dernier prix d'achat connu, sinon prix public), modifiable avec
@@ -496,6 +518,8 @@ public sealed class EnregistrerEchange(IEchangesOfficines echanges, IPermissionS
         var r = await echanges.ReglementAsync(id, ct) ?? throw new RegleMetierException("Règlement introuvable.");
         if (r.AnnuleId is not null) throw new RegleMetierException("Une annulation ne s’annule pas.");
         if (r.Annule) throw new RegleMetierException("Ce règlement est déjà annulé.");
+        // H2-6 (script 237) : le solde d'ouverture repris de la version légère ne s'annule pas (la base le refuse aussi)
+        if (r.Mode == RegleEchanges.ModeReprise) throw new RegleMetierException("Un solde repris de la version légère ne s’annule pas.");
         if (r.Source == RegleEchanges.Coffre)
             await droits.ExigerAsync(utilisateurId, Permissions.TresorerieGerer, "annuler un règlement d’un confrère passé par le coffre", ct);
         if (r.Source == RegleEchanges.Tiroir && !r.SessionOuverte)

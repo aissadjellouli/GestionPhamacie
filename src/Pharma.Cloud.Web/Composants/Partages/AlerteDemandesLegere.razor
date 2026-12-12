@@ -1,0 +1,16 @@
+@* H2-2 (script central 122, plan 2.3) : alerte des demandes de confrères à traiter pour le titulaire d'une officine légère. Bandeau flottant
+   (hors du flux de la page : jamais de défilement ajouté), compteur dans le titre de l'onglet et son à chaque nouvelle demande, mis à jour
+   par ecrans.js toutes les 30 secondes (compteur lu sans prolonger la session). Le son ne part qu'après un premier clic dans la page
+   (règle des navigateurs) ; page fermée : le courriel prévient. *@
+<div class="alerte-demandes" role="status" aria-live="polite" data-alerte-demandes data-compteur="@($"mes-officines/{Officine:D}/demandes-recues/compteur")"
+     data-n="@Nombre" hidden="@(Nombre <= 0)">
+    <a class="lien" href="@($"mes-officines/{Officine:D}/demandes-recues?etat=envoyee")" data-alerte-texte>@Texte(Nombre)</a>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid Officine { get; set; }
+    /// <summary>Demandes à traiter au chargement de la page.</summary>
+    [Parameter] public long Nombre { get; set; }
+
+    public static string Texte(long n) => n <= 1 ? "1 demande de confrère à traiter" : $"{n} demandes de confrères à traiter";
+}

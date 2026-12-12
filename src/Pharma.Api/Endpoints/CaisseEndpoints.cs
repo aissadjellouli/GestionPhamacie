@@ -220,7 +220,7 @@ internal static class CaisseEndpoints
         // Script 223 : confrères proposés au motif « Demandé à un confrère » (nom, wilaya, téléphone ; jamais le solde)
         caisse.MapDemandesConfrereCaisse();
         caisse.MapGet("/confreres", async (Pharma.Application.Stock.IDemandesConfrere demandes, CancellationToken ct) =>
-                Results.Ok((await demandes.ConfreresAsync(ct)).Select(c => new ConfrereProposableDto(c.Id, c.Nom, c.WilayaCode, c.Wilaya, c.Telephone, c.Reseau))))
+                Results.Ok((await demandes.ConfreresAsync(ct)).Select(c => new ConfrereProposableDto(c.Id, c.Nom, c.WilayaCode, c.Wilaya, c.Telephone, c.Reseau, c.OfficineLegere))))
            .ExigerPermission(Permissions.CaisseVendre);
 
         // « Libérer » (titulaire, 2026-11-29) : vente en cours sur un poste éteint ou planté (aucun signe depuis 2 minutes), libre de nouveau

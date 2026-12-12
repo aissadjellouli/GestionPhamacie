@@ -317,6 +317,112 @@ public sealed class DemandesConfrereReseauSql(NpgsqlDataSource db, Pharma.Applic
         await tx.CommitAsync(ct);
     }
 
+    // ---- H2-1 (script 235, central 121) : mise en relation d'une fiche confrère avec une officine légère ----
+
+    public async Task EnregistrerRelationAsync(long confrereId, Guid relation, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default)
+    {
+        await using var cx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cx.BeginTransactionAsync(ct);
+        await using (var cmd = new NpgsqlCommand("""
+            UPDATE confrere SET relation_legere = $2, relation_etat = 'demandee', relation_maj = now(), officine_legere = false,
+                                modifie_le = now(), modifie_par = $3
+            WHERE id = $1 AND officine_reseau IS NULL AND coalesce(relation_etat, '') NOT IN ('demandee', 'acceptee')
+            """, cx, tx))
+        {
+            cmd.Parameters.AddWithValue(confrereId);
+            cmd.Parameters.AddWithValue(relation);
+            cmd.Parameters.AddWithValue(utilisateurId);
+            // Fiche changée entre la lecture et l'écriture : la demande reste au central, elle se retire depuis la fiche qui l'a
+            if (await cmd.ExecuteNonQueryAsync(ct) == 0) throw new RegleMetierException("La fiche a changé entre-temps : rouvrez-la.", "confrere");
+        }
+        await Securite.JournalSql.EcrireAsync(cx, tx, utilisateurId, journal.Action, journal.TableCible, journal.EnregistrementId, journal.Details,
+            journal.PermissionCode, ct, autorisation?.AutoriseParId);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task RetirerRelationAsync(long confrereId, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default)
+    {
+        await using var cx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cx.BeginTransactionAsync(ct);
+        await using (var cmd = new NpgsqlCommand("""
+            UPDATE confrere SET relation_etat = 'retiree', relation_maj = now(),
+                                officine_reseau = CASE WHEN officine_legere THEN NULL ELSE officine_reseau END, officine_legere = false,
+                                modifie_le = now(), modifie_par = $2
+            WHERE id = $1 AND relation_etat IN ('demandee', 'acceptee')
+            """, cx, tx))
+        {
+            cmd.Parameters.AddWithValue(confrereId);
+            cmd.Parameters.AddWithValue(utilisateurId);
+            if (await cmd.ExecuteNonQueryAsync(ct) == 0) return; // déjà close (relève passée entre-temps) : rien à journaliser
+        }
+        await Securite.JournalSql.EcrireAsync(cx, tx, utilisateurId, journal.Action, journal.TableCible, journal.EnregistrementId, journal.Details,
+            journal.PermissionCode, ct, autorisation?.AutoriseParId);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task<bool> RelationsASuivreAsync(CancellationToken ct = default)
+    {
+        await using var cmd = db.CreateCommand("SELECT EXISTS (SELECT 1 FROM confrere WHERE relation_etat IN ('demandee', 'acceptee'))");
+        return await cmd.ExecuteScalarAsync(ct) is true;
+    }
+
+    public async Task<int> AppliquerRelationsAsync(IReadOnlyList<RelationLegereCentrale> relations, CancellationToken ct = default)
+    {
+        if (relations.Count == 0) return 0;
+        await using var cx = await db.OpenConnectionAsync(ct);
+        await using var tx = await cx.BeginTransactionAsync(ct);
+        var changees = 0;
+        foreach (var r in relations)
+        {
+            // Acceptée : fiche reliée à la légère (sauf si une autre fiche l'est déjà) ; refusée ou retirée : fiche déliée. Les états ne font
+            // qu'avancer (demandee → acceptee → retiree ; demandee → refusee ou retiree) : « demandee » ne s'applique jamais, une relation
+            // close ne se rouvre jamais (une relève en retard ne revient pas en arrière, sans comparer l'heure du poste à celle du central).
+            if (r.Etat == RegleRelationsLegeres.Demandee) continue;
+            var acceptee = r.Etat == RegleRelationsLegeres.Acceptee && r.Legere is not null;
+            await using var cmd = new NpgsqlCommand("""
+                UPDATE confrere c SET relation_etat = $2, relation_maj = $3,
+                    officine_reseau = CASE WHEN $4 THEN $5 WHEN c.officine_legere THEN NULL ELSE c.officine_reseau END,
+                    officine_legere = $4
+                WHERE c.relation_legere = $1 AND c.relation_etat IN ('demandee', 'acceptee') AND c.relation_etat IS DISTINCT FROM $2
+                  AND (NOT $4 OR NOT EXISTS (SELECT 1 FROM confrere x WHERE x.officine_reseau = $5 AND x.id <> c.id))
+                RETURNING c.id, c.nom
+                """, cx, tx);
+            cmd.Parameters.AddWithValue(r.Id);
+            cmd.Parameters.AddWithValue(r.Etat);
+            cmd.Parameters.AddWithValue(r.ModifieLeUtc);
+            cmd.Parameters.AddWithValue(acceptee);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)r.Legere ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            long? id = null; string? nom = null;
+            await using (var lu = await cmd.ExecuteReaderAsync(ct))
+                if (await lu.ReadAsync(ct)) { id = lu.GetInt64(0); nom = lu.GetString(1); }
+            if (id is not { } confrereId) continue;
+            changees++;
+            if (acceptee)
+            {
+                // Les demandes reçues de la légère pointent vers la fiche (solde des échanges)
+                await using var recues = new NpgsqlCommand(
+                    "UPDATE demande_confrere_recue SET confrere_id = $2 WHERE officine_reseau = $1 AND confrere_id IS DISTINCT FROM $2", cx, tx);
+                recues.Parameters.AddWithValue(r.Legere!.Value);
+                recues.Parameters.AddWithValue(confrereId);
+                await recues.ExecuteNonQueryAsync(ct);
+            }
+            // Journal sans utilisateur local : la réponse vient de l'officine légère (ou d'un retrait), lue au central
+            await using var j = new NpgsqlCommand("""
+                INSERT INTO journal_audit (utilisateur_id, action, table_cible, enregistrement_id, details) VALUES (NULL, $1, 'confrere', $2, $3)
+                """, cx, tx);
+            j.Parameters.AddWithValue("confrere_relation_legere_" + r.Etat);
+            j.Parameters.AddWithValue(confrereId);
+            JsonB(j, JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["confrere"] = nom, ["etat"] = RegleRelationsLegeres.Libelle(r.Etat), ["officine_legere"] = acceptee ? r.Nom : null,
+                ["retiree_par"] = r.RetireePar
+            }, Json));
+            await j.ExecuteNonQueryAsync(ct);
+        }
+        await tx.CommitAsync(ct);
+        return changees;
+    }
+
     private static async Task<List<DemandeRecue>> LireRecuesAsync(NpgsqlCommand cmd, CancellationToken ct)
     {
         var liste = new List<DemandeRecue>();

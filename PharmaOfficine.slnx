@@ -380,6 +380,9 @@
     <File Path="database/migration/officine/232_tiers_payant_reste_ordonnance.sql" />
     <File Path="database/migration/officine/233_delivrance_ancienne_ordonnance.sql" />
     <File Path="database/migration/officine/234_boites_instance_mouvements_inventaire.sql" />
+    <File Path="database/migration/officine/235_confrere_relie_officine_legere.sql" />
+    <File Path="database/migration/officine/236_mouvements_officine_legere.sql" />
+    <File Path="database/migration/officine/237_reprise_officine_legere.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/retour/">
     <File Path="database/migration/officine/retour/162_deconnexion_inactivite_defaut_15_minutes_retour.sql" />
@@ -456,6 +459,9 @@
     <File Path="database/migration/officine/retour/232_tiers_payant_reste_ordonnance_retour.sql" />
     <File Path="database/migration/officine/retour/233_delivrance_ancienne_ordonnance_retour.sql" />
     <File Path="database/migration/officine/retour/234_boites_instance_mouvements_inventaire_retour.sql" />
+    <File Path="database/migration/officine/retour/235_confrere_relie_officine_legere_retour.sql" />
+    <File Path="database/migration/officine/retour/236_mouvements_officine_legere_retour.sql" />
+    <File Path="database/migration/officine/retour/237_reprise_officine_legere_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/officine/tests/">
     <File Path="database/migration/officine/tests/101b_suppression_num_facture_chifa_tests.sql" />
@@ -570,6 +576,9 @@
     <File Path="database/migration/officine/tests/232_tiers_payant_reste_ordonnance_tests.sql" />
     <File Path="database/migration/officine/tests/233_delivrance_ancienne_ordonnance_tests.sql" />
     <File Path="database/migration/officine/tests/234_boites_instance_mouvements_inventaire_tests.sql" />
+    <File Path="database/migration/officine/tests/235_confrere_relie_officine_legere_tests.sql" />
+    <File Path="database/migration/officine/tests/236_mouvements_officine_legere_tests.sql" />
+    <File Path="database/migration/officine/tests/237_reprise_officine_legere_tests.sql" />
     <File Path="database/migration/officine/tests/rejeu_complet.ps1" />
   </Folder>
   <Folder Name="/database/migration/cloud/">
@@ -694,6 +703,14 @@
     <File Path="database/migration/cloud/118_version_legere_passage_poste.sql" />
     <File Path="database/migration/cloud/119_version_legere_demandes_usage_unique.sql" />
     <File Path="database/migration/cloud/120_signe_de_vie_officine.sql" />
+    <File Path="database/migration/cloud/121_relations_officine_legere.sql" />
+    <File Path="database/migration/cloud/122_reponse_officine_legere.sql" />
+    <File Path="database/migration/cloud/123_remise_registre_officine_legere.sql" />
+    <File Path="database/migration/cloud/124_reglements_officine_legere.sql" />
+    <File Path="database/migration/cloud/125_referentiel_produits_central.sql" />
+    <File Path="database/migration/cloud/126_demandes_envoyees_officine_legere.sql" />
+    <File Path="database/migration/cloud/127_reprise_officine_legere.sql" />
+    <File Path="database/migration/cloud/128_invitation_officine_legere.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/retour/">
     <File Path="database/migration/cloud/retour/045_reseau_disponibilite_retour.sql" />
@@ -772,6 +789,14 @@
     <File Path="database/migration/cloud/retour/118_version_legere_passage_poste_retour.sql" />
     <File Path="database/migration/cloud/retour/119_version_legere_demandes_usage_unique_retour.sql" />
     <File Path="database/migration/cloud/retour/120_signe_de_vie_officine_retour.sql" />
+    <File Path="database/migration/cloud/retour/121_relations_officine_legere_retour.sql" />
+    <File Path="database/migration/cloud/retour/122_reponse_officine_legere_retour.sql" />
+    <File Path="database/migration/cloud/retour/123_remise_registre_officine_legere_retour.sql" />
+    <File Path="database/migration/cloud/retour/124_reglements_officine_legere_retour.sql" />
+    <File Path="database/migration/cloud/retour/125_referentiel_produits_central_retour.sql" />
+    <File Path="database/migration/cloud/retour/126_demandes_envoyees_officine_legere_retour.sql" />
+    <File Path="database/migration/cloud/retour/127_reprise_officine_legere_retour.sql" />
+    <File Path="database/migration/cloud/retour/128_invitation_officine_legere_retour.sql" />
   </Folder>
   <Folder Name="/database/migration/cloud/tests/">
     <File Path="database/migration/cloud/tests/001_base_centrale_tests.sql" />
@@ -893,6 +918,14 @@
     <File Path="database/migration/cloud/tests/118_version_legere_passage_poste_tests.sql" />
     <File Path="database/migration/cloud/tests/119_version_legere_demandes_usage_unique_tests.sql" />
     <File Path="database/migration/cloud/tests/120_signe_de_vie_officine_tests.sql" />
+    <File Path="database/migration/cloud/tests/121_relations_officine_legere_tests.sql" />
+    <File Path="database/migration/cloud/tests/122_reponse_officine_legere_tests.sql" />
+    <File Path="database/migration/cloud/tests/123_remise_registre_officine_legere_tests.sql" />
+    <File Path="database/migration/cloud/tests/124_reglements_officine_legere_tests.sql" />
+    <File Path="database/migration/cloud/tests/125_referentiel_produits_central_tests.sql" />
+    <File Path="database/migration/cloud/tests/126_demandes_envoyees_officine_legere_tests.sql" />
+    <File Path="database/migration/cloud/tests/127_reprise_officine_legere_tests.sql" />
+    <File Path="database/migration/cloud/tests/128_invitation_officine_legere_tests.sql" />
   </Folder>
   <Folder Name="/database/migration/qarib/">
     <File Path="database/migration/qarib/001_schema_patient.sql" />

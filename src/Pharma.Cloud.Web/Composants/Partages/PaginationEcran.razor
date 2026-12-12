@@ -20,7 +20,9 @@
     [Parameter] public long Total { get; set; }
     /// <summary>Adresse de base avec ses filtres, sans le numéro de page (ex. « officines?texte=a&amp;etat=toutes »).</summary>
     [Parameter, EditorRequired] public string Base { get; set; } = "";
+    /// <summary>Nom du paramètre du numéro de page (« page » par défaut ; script central 125 : seconde liste paginée d'un même écran).</summary>
+    [Parameter] public string Nom { get; set; } = "page";
 
     private long Pages => Math.Max(1, (Total + Taille - 1) / Taille);
-    private string Lien(int page) => Base + (Base.Contains('?') ? "&" : "?") + "page=" + page;
+    private string Lien(int page) => Base + (Base.Contains('?') ? "&" : "?") + Nom + "=" + page;
 }

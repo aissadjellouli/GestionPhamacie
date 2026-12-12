@@ -31,6 +31,13 @@ DO $$ BEGIN
           AND p.proname <> 'cloud_ecran_titulaire_garde_tableau'
           -- Script 110 (version légère) : fiche de SA propre officine légère (nom, adresse, téléphone professionnels saisis par l'éditeur)
           AND p.proname <> 'cloud_ecran_titulaire_legere'
+          -- Script 121 (H2-1) : mises en relation de SA légère : nom et téléphone professionnels de l'officine équipée qui demande
+          AND p.proname <> 'cloud_ecran_titulaire_legere_relations'
+          -- Script 122 (H2-2) : demandes reçues par SA légère : nom, téléphone et n° DEM de l'officine qui demande, employé qui demande (Q5)
+          AND p.proname <> 'cloud_ecran_titulaire_legere_demandes'
+          -- Script 126 (H2-5) : demandes envoyées par SA légère : n° DEM donné par le central, nom et téléphone professionnels du confrère
+          -- destinataire ; aucune donnée du patient
+          AND p.proname NOT IN ('cloud_ecran_titulaire_legere_demande_envoyer', 'cloud_ecran_titulaire_legere_demandes_envoyees')
           AND p.proargmodes IS NOT NULL AND p.proargmodes[a.n] IN ('o', 't')
           AND a.nom IN ('donnees', 'contenu', 'attendu', 'trouve', 'cle_ligne', 'empreinte_code', 'code', 'empreinte', 'motif', 'cible', 'auteur',
                         'telephone', 'email', 'nom', 'identifiant', 'patient_id', 'utilisateur_id', 'nom_complet', 'numero', 'message',

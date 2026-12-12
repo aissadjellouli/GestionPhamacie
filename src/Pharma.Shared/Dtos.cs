@@ -1595,7 +1595,8 @@ public sealed record GardesPosteDto(bool Disponible, string? Indisponible, DateT
 
 /// <summary>Fiche d'un confrère. Solde : positif = le confrère nous doit ; négatif = nous lui devons.</summary>
 public sealed record ConfrereDto(long Id, string Nom, string? Pharmacien, string? Adresse, string? WilayaCode, string? Wilaya, int? CommuneId,
-    string? Commune, string? Telephone, string? Email, bool EquipeTracodex, string? Note, bool Actif, decimal Solde, Guid? OfficineReseau = null);
+    string? Commune, string? Telephone, string? Email, bool EquipeTracodex, string? Note, bool Actif, decimal Solde, Guid? OfficineReseau = null,
+    bool OfficineLegere = false, string? RelationEtat = null);
 
 public sealed record ConfrereRequete(string? Nom, string? Pharmacien, string? Adresse, string? WilayaCode, int? CommuneId, string? Telephone,
     string? Email, bool EquipeTracodex, string? Note);
@@ -1660,7 +1661,8 @@ public sealed record ParametresEchangeDto(bool PsychotropesAutorises, string Val
 // ---- Honorer l'ordonnance avec un confrère (script 223, décisions du titulaire du 2026-12-09, O1 à O3) --------------------------------
 
 /// <summary>Confrère proposé à la Caisse : nom, wilaya (code et nom), téléphone ; jamais le solde.</summary>
-public sealed record ConfrereProposableDto(long Id, string Nom, string? WilayaCode, string? Wilaya, string? Telephone, bool Reseau = false);
+/// <summary>OfficineLegere (H2-2) : fiche reliée à une officine légère (prévenue sur son portail et par courriel).</summary>
+public sealed record ConfrereProposableDto(long Id, string Nom, string? WilayaCode, string? Wilaya, string? Telephone, bool Reseau = false, bool OfficineLegere = false);
 
 /// <summary>Dernière demande à un confrère d'une vente en attente. Statut : ouverte, recue, annulee ; Expiree : ouverte depuis plus de 24 h.</summary>
 public sealed record DemandeDeLaVenteDto(string Numero, string Confrere, bool PatientAttend, DateTime ExpireLe, string Statut, bool Expiree, long Id = 0,

@@ -2455,3 +2455,6 @@ td.nombre.ecart-positif { color: var(--accent-texte); }
 .fenetre-anciennes-ordonnances .produit-non-delivrable { color: var(--texte-inactif); }
 .panier-a .panier-pied { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
 .panier-pied .ancienne-rattachee { margin-left: auto; color: var(--accent-texte); font-weight: 600; }
+/* Mise en relation d'une fiche confrère avec une officine légère (H2-1, 2026-12-11) */
+.relation-legere > .champ.champ-relation-legere { flex: 1 1 320px; min-width: 0; }
+.relation-legere .libelle-relation { font-size: 13px; color: var(--texte-2); }

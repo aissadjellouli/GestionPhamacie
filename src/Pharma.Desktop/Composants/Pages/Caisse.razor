@@ -1043,13 +1043,13 @@
                                         <option value="0">— choisir —</option>
                                         @foreach (var c in confreresAttente)
                                         {
-                                            <option value="@c.Id">@c.Nom@(c.WilayaCode is { } w ? $" · {w}{(c.Wilaya is { } nw ? $" {nw}" : "")}" : "")@(c.Telephone is { } t ? $" · {t}" : "")@(c.Reseau ? " · groupe Tracodex" : "")</option>
+                                            <option value="@c.Id">@c.Nom@(c.WilayaCode is { } w ? $" · {w}{(c.Wilaya is { } nw ? $" {nw}" : "")}" : "")@(c.Telephone is { } t ? $" · {t}" : "")@(c.OfficineLegere ? " · officine légère" : c.Reseau ? " · groupe Tracodex" : "")</option>
                                         }
                                     </select></div>
                                 @* Lot 2c : confrère du groupe Tracodex : la demande part par le serveur central (il est prévenu sur son poste) ; sinon, appelez-le *@
                                 @if (confreresAttente.FirstOrDefault(c => c.Id == confrereAttente) is { } choisiDemande)
                                 {
-                                    <p class="detail" style="margin: 0" data-zone="canal-demande">@(choisiDemande.Reseau ? "Demande envoyée par le serveur central : le confrère est prévenu sur son poste." : "Pharmacie hors Tracodex : appelez le confrère.")</p>
+                                    <p class="detail" style="margin: 0" data-zone="canal-demande">@(choisiDemande.OfficineLegere ? "Demande envoyée par le serveur central : l’officine légère est prévenue sur son portail et par courriel." : choisiDemande.Reseau ? "Demande envoyée par le serveur central : le confrère est prévenu sur son poste." : "Pharmacie hors Tracodex : appelez le confrère.")</p>
                                 }
                                 @if (confreresAttente.Count == 0)
                                 {

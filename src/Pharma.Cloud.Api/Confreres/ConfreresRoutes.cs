@@ -35,7 +35,63 @@ public static class ConfreresRoutes
 
         v1.MapPost("/confreres/demandes/{id:guid}/cloture", (Guid id, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
             Ecrire(ctx, appelantAsync, ct, "clôture", a => ConfreresPoste.CloturerAsync(db, a.Officine, a.EmpreinteCertificat, id, ct))).RequireRateLimiting("officine");
+
+        // H2-1 (script 121) : mise en relation avec une officine légère par son n° d'agrément (jamais écrit dans les journaux), retrait, liste
+        v1.MapGet("/confreres/relations", (HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Poste(ctx, appelantAsync, ct, a => ConfreresPoste.RelationsAsync(db, a.Officine, a.EmpreinteCertificat, ct))).RequireRateLimiting("officine");
+
+        v1.MapPost("/confreres/relations", (DemandeRelationLegereRequete d, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Relation(ctx, appelantAsync, ct, "demande", a => ConfreresPoste.DemanderRelationAsync(db, a.Officine, a.EmpreinteCertificat, d, ct))).RequireRateLimiting("officine");
+
+        v1.MapPost("/confreres/relations/{id:guid}/retrait", (Guid id, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Relation(ctx, appelantAsync, ct, "retrait", a => ConfreresPoste.RetirerRelationAsync(db, a.Officine, a.EmpreinteCertificat, id, ct))).RequireRateLimiting("officine");
+
+        // H2-4 (script 124) : règlements et échanges hors demande avec une officine légère reliée ; montant ni produit dans les journaux
+        v1.MapPost("/confreres/legeres/reglements", (AnnonceReglementLegereRequete r, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Mouvement(ctx, appelantAsync, ct, "règlement annoncé", a => ConfreresPoste.AnnoncerReglementAsync(db, a.Officine, a.EmpreinteCertificat, r, ct))).RequireRateLimiting("officine");
+
+        v1.MapPost("/confreres/legeres/echanges", (AnnonceEchangeLegereRequete e, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Mouvement(ctx, appelantAsync, ct, "échange annoncé", a => ConfreresPoste.AnnoncerEchangeAsync(db, a.Officine, a.EmpreinteCertificat, e, ct))).RequireRateLimiting("officine");
+
+        v1.MapPost("/confreres/legeres/mouvements/{id:guid}/traitement", (Guid id, TraitementMouvementLegereRequete t, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Mouvement(ctx, appelantAsync, ct, "réponse", a => ConfreresPoste.TraiterAsync(db, a.Officine, a.EmpreinteCertificat, id, t, ct))).RequireRateLimiting("officine");
+
+        v1.MapGet("/confreres/legeres/mouvements", (DateTimeOffset? depuis, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Poste(ctx, appelantAsync, ct, a => ConfreresPoste.MouvementsAsync(db, a.Officine, a.EmpreinteCertificat, depuis, ct))).RequireRateLimiting("officine");
+
+        // H2-6 (script 127) : reprise des échanges d'une ancienne officine légère par son poste (une seule fois) ; nombres seulement au journal
+        v1.MapGet("/confreres/legeres/reprise/etat", (HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Poste(ctx, appelantAsync, ct, a => ConfreresPoste.RepriseEtatAsync(db, a.Officine, a.EmpreinteCertificat, ct))).RequireRateLimiting("officine");
+
+        v1.MapGet("/confreres/legeres/reprise", (HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Poste(ctx, appelantAsync, ct, a => ConfreresPoste.RepriseAsync(db, a.Officine, a.EmpreinteCertificat, ct))).RequireRateLimiting("officine");
+
+        v1.MapPost("/confreres/legeres/reprise/notee", (RepriseLegereNoteeRequete r, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Mouvement(ctx, appelantAsync, ct, "reprise notée", a => ConfreresPoste.RepriseNoterAsync(db, a.Officine, a.EmpreinteCertificat, r, ct))).RequireRateLimiting("officine");
+
+        // H2-7 (script 128) : invitation d'une pharmacie hors Tracodex (nom, wilaya, commune, téléphone de l'officine ; 10 par jour)
+        v1.MapPost("/confreres/legeres/invitations", (InvitationLegereRequete r, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct) =>
+            Mouvement(ctx, appelantAsync, ct, "invitation", a => ConfreresPoste.InviterAsync(db, a.Officine, a.EmpreinteCertificat, r, ct))).RequireRateLimiting("officine");
     }
+
+    private static Task<IResult> Mouvement(HttpContext ctx, PatientsRoutes.Authentifier appelantAsync, CancellationToken ct, string action,
+        Func<AppelantSync, Task<ReponseMouvementLegereDto>> ecriture) =>
+        Poste(ctx, appelantAsync, ct, async a =>
+        {
+            var r = await ecriture(a);
+            Journal(ctx).LogInformation("Officine {Officine} : mouvement avec une officine légère, {Action}, statut {Statut}", a.Officine, action, r.Statut);
+            return r;
+        });
+
+
+    private static Task<IResult> Relation(HttpContext ctx, PatientsRoutes.Authentifier appelantAsync, CancellationToken ct, string action,
+        Func<AppelantSync, Task<ReponseRelationLegereDto>> ecriture) =>
+        Poste(ctx, appelantAsync, ct, async a =>
+        {
+            var r = await ecriture(a);
+            Journal(ctx).LogInformation("Officine {Officine} : mise en relation avec une officine légère, {Action}, statut {Statut}", a.Officine, action, r.Statut);
+            return r;
+        });
 
     private static ILogger Journal(HttpContext ctx) => ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Pharma.Cloud.Confreres");
 

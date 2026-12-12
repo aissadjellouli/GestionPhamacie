@@ -19,6 +19,7 @@ namespace Pharma.Application.Tests.Stock;
 public partial class EchangesOfficinesTests
 {
     private static readonly Guid OfficineGroupeA = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
+    private static readonly Guid OfficineLegereA = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000001");
 
     private sealed class ReseauFaux : IDemandesConfrereReseau
     {
@@ -75,6 +76,27 @@ public partial class EchangesOfficinesTests
             Lien = (confrereId, officine, journal);
             return Task.CompletedTask;
         }
+        // H2-1 : mise en relation avec une officine légère
+        public (long Confrere, Guid Relation, JournalDansTransaction J)? RelationEnregistree { get; private set; }
+        public (long Confrere, JournalDansTransaction J)? RelationRetiree { get; private set; }
+        public bool ASuivre { get; set; }
+        public List<RelationLegereCentrale> RelationsAppliquees { get; } = [];
+        public Task EnregistrerRelationAsync(long confrereId, Guid relation, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default)
+        {
+            RelationEnregistree = (confrereId, relation, journal);
+            return Task.CompletedTask;
+        }
+        public Task RetirerRelationAsync(long confrereId, long utilisateurId, JournalDansTransaction journal, CancellationToken ct = default)
+        {
+            RelationRetiree = (confrereId, journal);
+            return Task.CompletedTask;
+        }
+        public Task<bool> RelationsASuivreAsync(CancellationToken ct = default) => Task.FromResult(ASuivre);
+        public Task<int> AppliquerRelationsAsync(IReadOnlyList<RelationLegereCentrale> relations, CancellationToken ct = default)
+        {
+            RelationsAppliquees.AddRange(relations);
+            return Task.FromResult(relations.Count);
+        }
     }
 
     private sealed class CentralConfreres : IClientConfreresCentral
@@ -91,7 +113,8 @@ public partial class EchangesOfficinesTests
         public Task<IReadOnlyList<OfficineGroupe>> OfficinesAsync(string adresse, CancellationToken ct = default)
         {
             Appel("officines");
-            return Task.FromResult<IReadOnlyList<OfficineGroupe>>([new(OfficineGroupeA, "Pharmacie du Groupe", "021", "16", "Alger-Centre")]);
+            return Task.FromResult<IReadOnlyList<OfficineGroupe>>([new(OfficineGroupeA, "Pharmacie du Groupe", "021", "16", "Alger-Centre"),
+                new(OfficineLegereA, "Pharmacie Légère", null, "31", null, RegleRelationsLegeres.Legere)]);
         }
         public Task<(string Statut, Guid? Id)> DemanderAsync(string adresse, DemandeReseauAEnvoyer demande, CancellationToken ct = default)
         {
@@ -119,6 +142,22 @@ public partial class EchangesOfficinesTests
         }
         public Task<string> AnnulerAsync(string adresse, Guid id, string raison, CancellationToken ct = default) { Appel("annuler:" + raison); return Task.FromResult(StatutEcriture); }
         public Task<string> CloturerAsync(string adresse, Guid id, CancellationToken ct = default) { Appel("cloturer"); return Task.FromResult(StatutEcriture); }
+        // H2-1
+        public string StatutRelation { get; set; } = "envoyee";
+        public string? AgrementDemande { get; private set; }
+        public List<RelationLegereCentrale> Relations { get; } = [];
+        public Task<(string Statut, Guid? Id)> DemanderRelationAsync(string adresse, string agrement, CancellationToken ct = default)
+        {
+            Appel("relation");
+            AgrementDemande = agrement;
+            return Task.FromResult((StatutRelation, StatutRelation == "envoyee" ? Guid.NewGuid() : (Guid?)null));
+        }
+        public Task<string> RetirerRelationAsync(string adresse, Guid id, CancellationToken ct = default) { Appel("retrait_relation"); return Task.FromResult(StatutEcriture); }
+        public Task<IReadOnlyList<RelationLegereCentrale>> RelationsAsync(string adresse, CancellationToken ct = default)
+        {
+            Appel("relations");
+            return Task.FromResult<IReadOnlyList<RelationLegereCentrale>>(Relations);
+        }
     }
 
     private sealed class CertificatReseau(bool present) : ICertificatSync

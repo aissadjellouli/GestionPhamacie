@@ -28,6 +28,31 @@ public partial class EchangesOfficinesTests
     }
 
     [Fact]
+    public async Task Accepter_la_demande_d_une_legere_refuse_un_psychotrope_accorde()
+    {
+        // H2-5 (central 126) : une demande reçue d'une officine légère (fiche reliée) ne peut pas faire accorder un psychotrope ou un stupéfiant
+        var (cas, depot, central, b) = CreerRemise(DemandeRecueEssai() with { ConfrereId = 10 });
+        b.Confreres[10] = b.Confreres[10] with { OfficineLegere = true };
+        depot.ProduitsLocaux[1] = 1;
+        depot.ProduitsLocaux[2] = 2;   // Rivotril 2 mg : sous registre
+        var e = await Assert.ThrowsAsync<RegleMetierException>(() => cas.AccepterAsync(3, [new(1, 3), new(2, 1)], Assistant));
+        Assert.Contains("officine légère", e.Message);
+        Assert.Empty(central.Appels);
+
+        await cas.AccepterAsync(3, [new(1, 3), new(2, 0)], Assistant);   // psychotrope non accordé : la réponse part
+        Assert.True(central.Reponse!.Value.Accepte);
+    }
+
+    [Fact]
+    public async Task Accepter_la_demande_d_un_confrere_equipe_garde_le_psychotrope()
+    {
+        var (cas, depot, central, _) = CreerRemise(DemandeRecueEssai() with { ConfrereId = 10 });
+        depot.ProduitsLocaux[2] = 2;
+        await cas.AccepterAsync(3, [new(1, 3), new(2, 1)], Assistant);
+        Assert.True(central.Reponse!.Value.Accepte);
+    }
+
+    [Fact]
     public async Task Remettre_ecrit_l_echange_donne_relie_puis_annonce_les_lots_au_central()
     {
         var (cas, depot, central, b) = CreerRemise();

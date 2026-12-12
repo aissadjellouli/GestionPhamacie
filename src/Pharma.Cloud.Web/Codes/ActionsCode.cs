@@ -35,6 +35,10 @@ public static class ActionsCode
     public const string Demande = "demande";
     /// <summary>Version légère (script central 115) : demande de démonstration du logiciel complet par le titulaire d'une officine légère.</summary>
     public const string Passage = "passage";
+    /// <summary>H2-1 (script central 121) : le titulaire d'une officine légère accepte ou retire une mise en relation avec une officine équipée.</summary>
+    public const string Relation = "relation";
+    /// <summary>H2-3 (script central 123) : le titulaire d'une officine légère remet les boîtes d'une demande (lots, prix) ; H2-4 : règlements.</summary>
+    public const string Echange = "echange";
 
     public static readonly IReadOnlyList<ActionCode> Toutes =
     [
@@ -54,6 +58,8 @@ public static class ActionsCode
         new(Legere, "Code pour une action de la version légère", "version légère (création d'une officine, fiche, état ou services)"),
         new(Demande, "Code pour une première demande d'adhésion", "première demande d'adhésion (lien, photo de l'agrément, décision ou effacement)"),
         new(Passage, "Code pour demander une démonstration", "demande de démonstration du logiciel complet"),
+        new(Relation, "Code pour une mise en relation avec un confrère", "mise en relation avec une officine équipée (acceptation ou retrait)"),
+        new(Echange, "Code pour une remise ou un règlement avec un confrère", "remise de produits ou règlement avec un confrère (valeur au registre)"),
     ];
 
     /// <summary>L'action de la liste fermée, ou null si la valeur est inconnue (jamais une valeur libre).</summary>

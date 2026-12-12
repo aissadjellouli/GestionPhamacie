@@ -677,3 +677,51 @@
     Array.prototype.forEach.call(zones, function (z) { if (z.getAttribute("data-pose") === id || z.getAttribute("data-mois") === id) calculer(z); });
   });
 })();
+// Demandes de confrères à traiter (H2-2, script central 122) : sur les écrans d'une officine légère, [data-alerte-demandes] lit le compteur
+// toutes les 30 secondes (data-compteur, lu SANS prolonger la session : l'inactivité déconnecte toujours), montre le bandeau flottant,
+// met le nombre dans le titre de l'onglet « (2) … » et joue un son court à chaque nouvelle demande. Le son n'est possible qu'après un
+// premier clic ou une touche dans la page (règle des navigateurs). Session fermée (401) : la lecture s'arrête.
+(function () {
+  const zone = document.querySelector("[data-alerte-demandes]");
+  if (!zone || !window.fetch) return;
+  const lien = zone.querySelector("[data-alerte-texte]");
+  const titre = document.title.replace(/^\(\d+\) /, "");
+  let dernier = parseInt(zone.getAttribute("data-n"), 10) || 0;
+  let audio = null;
+  function preparerSon() {
+    if (audio || !(window.AudioContext || window.webkitAudioContext)) return;
+    try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audio = null; }
+  }
+  document.addEventListener("pointerdown", preparerSon, { capture: true, passive: true });
+  document.addEventListener("keydown", preparerSon, { capture: true, passive: true });
+  function sonner() {
+    if (!audio) return;
+    if (audio.state === "suspended") audio.resume();
+    [0, 0.22].forEach(function (decale) {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + decale;
+      o.type = "sine"; o.frequency.value = decale ? 1046 : 880;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + 0.2);
+    });
+  }
+  function afficher(n) {
+    zone.hidden = n <= 0;
+    if (lien) lien.textContent = n <= 1 ? "1 demande de confrère à traiter" : n + " demandes de confrères à traiter";
+    document.title = n > 0 ? "(" + n + ") " + titre : titre;
+  }
+  afficher(dernier);
+  const minuteur = window.setInterval(function () {
+    fetch(new URL(zone.getAttribute("data-compteur"), document.baseURI), { credentials: "same-origin", cache: "no-store" })
+      .then(function (r) {
+        if (r.status === 401) { window.clearInterval(minuteur); return null; }
+        return r.ok ? r.json() : null;
+      })
+      .then(function (d) {
+        if (!d || typeof d.n !== "number") return;
+        if (d.n > dernier) sonner();
+        dernier = d.n;
+        afficher(d.n);
+      })
+      .catch(function () { /* réseau coupé : nouvel essai au tour suivant */ });
+  }, 30000);
+})();

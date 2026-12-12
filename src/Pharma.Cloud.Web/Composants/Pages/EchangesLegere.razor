@@ -1,0 +1,210 @@
+@page "/mes-officines/{Id:guid}/echanges"
+@inject DepotEcrans Depot
+
+<PageTitle>Échanges avec les confrères · écrans du central</PageTitle>
+
+@* H2-3 (« go all H2 » du 2026-12-11, script central 123) : registre des échanges de l'officine légère du titulaire avec ses confrères
+   équipés reliés (plan 2.6). Deux onglets : « Balance » (par confrère : donné, reçu, contesté sur la période, solde à la fin de la
+   période) et « Historique » (une ligne par échange, solde avec ce confrère après la ligne). Période côté base (jours d'Algérie) ;
+   tableaux paginés. Solde : échanges valides seulement ; une ligne contestée est montrée à part. Lecture seule ; lisible même service
+   fermé. Chaque échange a sa page imprimable (Q8). *@
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Échanges avec les confrères</h1>
+            <p class="sous-titre">Produits donnés et reçus, et règlements, avec les confrères reliés. Seuls les mouvements confirmés entrent dans le
+                solde ; un mouvement contesté ou à confirmer est montré à part.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="@($"mes-officines/{Id:D}/reglements")">Règlements</a>
+            <a class="btn btn-contour" href="@($"mes-officines/{Id:D}/demandes-recues")">Demandes reçues</a>
+            <a class="btn btn-contour" href="@($"mes-officines/{Id:D}")">Fiche de l'officine</a>
+        </div>
+    </div>
+    @if (Fiche.Lignes.Count == 0)
+    {
+        <Message Erreur="demande_recue_refuse" />
+    }
+    else
+    {
+        <nav class="actions" aria-label="Onglets">
+            <a class="puce" href="@Adresse("balance", 1, ConfrereChoisi)" aria-current="@(Vue == "balance" ? "page" : null)">Balance par confrère</a>
+            <a class="puce" href="@Adresse("historique", 1, ConfrereChoisi)" aria-current="@(Vue == "historique" ? "page" : null)">Historique</a>
+        </nav>
+        <form method="get" action="@($"mes-officines/{Id:D}/echanges")" class="filtres-liste" role="search">
+            <input type="hidden" name="vue" value="@Vue" />
+            @if (ConfrereChoisi is { } cf)
+            {
+                <input type="hidden" name="confrere" value="@cf" />
+            }
+            <div class="champ">
+                <label for="du">Du</label>
+                <input id="du" name="du" type="date" value="@Du?.ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="champ">
+                <label for="au">Au</label>
+                <input id="au" name="au" type="date" value="@Au?.ToString("yyyy-MM-dd")" />
+            </div>
+            @if (Vue == "historique")
+            {
+                <div class="champ">
+                    <label for="filtre-sens">Sens</label>
+                    <select id="filtre-sens" name="sens">
+                        <option value="">Tous</option>
+                        @foreach (var (cle, libelle) in ActionsEchangesLegere.Sens)
+                        {
+                            <option value="@cle" selected="@(Sens == cle)">@libelle</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="actions">
+                <button type="submit" class="btn btn-contour">Filtrer</button>
+                <a class="lien" href="@Periode(Aujourdhui, Aujourdhui)">Aujourd'hui</a>
+                <a class="lien" href="@Periode(new DateOnly(Aujourdhui.Year, Aujourdhui.Month, 1), Aujourdhui)">Ce mois</a>
+                <a class="lien" href="@Periode(null, null)">Depuis le début</a>
+            </div>
+        </form>
+        @if (ConfrereChoisi is not null && Table.Lignes.Count > 0 && Vue == "historique")
+        {
+            <p class="detail">Confrère : <strong>@Table.Valeur(Table.Lignes[0], "officine")</strong> · <a class="lien" href="@Adresse("historique", 1, null)">tous les confrères</a></p>
+        }
+        @if (Table.Lignes.Count == 0)
+        {
+            <EtatVide Contenu="@(new ContenuVide("Aucun échange", "Un échange entre au registre quand vous remettez les boîtes d'une demande acceptée, ou quand un confrère annonce un échange ou un règlement.", []))" />
+        }
+        else if (Vue == "balance")
+        {
+            <div class="tableau-cadre">
+                <table class="tableau tableau-serre tableau-central">
+                    <thead>
+                        <tr>
+                            <th scope="col">Confrère</th>
+                            <th scope="col">Wilaya</th>
+                            <th scope="col" class="nombre">Donné</th>
+                            <th scope="col" class="nombre">Reçu</th>
+                            <th scope="col" class="nombre">Contesté</th>
+                            <th scope="col" class="nombre">Argent reçu</th>
+                            <th scope="col" class="nombre">Argent versé</th>
+                            <th scope="col" class="nombre" title="Règlements et échanges annoncés par le confrère, à confirmer par vous">À confirmer</th>
+                            <th scope="col">Solde</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Table.Lignes)
+                        {
+                            <tr>
+                                <td><a class="lien" href="@Adresse("historique", 1, Table.Valeur(l, "confrere") as Guid?)">@Table.Valeur(l, "officine")</a></td>
+                                <td>@Wilaya(l)</td>
+                                <td class="nombre">@ActionsEchangesLegere.Montant(Table.Valeur(l, "donne"))</td>
+                                <td class="nombre">@ActionsEchangesLegere.Montant(Table.Valeur(l, "recu"))</td>
+                                <td class="nombre">@ActionsEchangesLegere.Montant(Table.Valeur(l, "contestee"))</td>
+                                <td class="nombre">@ActionsEchangesLegere.Montant(Table.Valeur(l, "argent_recu"))</td>
+                                <td class="nombre">@ActionsEchangesLegere.Montant(Table.Valeur(l, "argent_verse"))</td>
+                                <td class="nombre">@Table.Valeur(l, "a_confirmer")</td>
+                                <td>@ActionsEchangesLegere.Solde(Table.Valeur(l, "solde"), Table.Valeur(l, "officine") as string)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@BasePagination" />
+        }
+        else
+        {
+            <div class="tableau-cadre">
+                <table class="tableau tableau-serre tableau-central">
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Confrère</th>
+                            <th scope="col">Wilaya</th>
+                            <th scope="col">Sens</th>
+                            <th scope="col">N° ou mode</th>
+                            <th scope="col" class="nombre">Boîtes</th>
+                            <th scope="col" class="nombre">Valeur</th>
+                            <th scope="col" class="nombre">Solde après</th>
+                            <th scope="col">État</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Table.Lignes)
+                        {
+                            var etat = Table.Valeur(l, "etat") as string;
+                            var nature = Table.Valeur(l, "nature") as string;
+                            var reglement = nature == "reglement";
+                            <tr>
+                                <td><a class="lien" href="@(reglement ? $"mes-officines/{Id:D}/reglements?page=1&nature=reglement&mouvement={Table.Valeur(l, "id")}" : $"mes-officines/{Id:D}/echange-imprimable?echange={Table.Valeur(l, "id")}")">@HeureAlger.Texte(Table.Valeur(l, "echange_le"))</a></td>
+                                <td>@Table.Valeur(l, "officine")</td>
+                                <td>@Wilaya(l)</td>
+                                <td>@ActionsEchangesLegere.LibelleLigne(nature, Table.Valeur(l, "sens") as string)</td>
+                                <td>@(reglement ? ActionsReglementsLegere.LibelleMode(Table.Valeur(l, "mode") as string) : Table.Valeur(l, "demande_numero") as string ?? "Hors demande")</td>
+                                <td class="nombre">@(reglement ? "—" : Table.Valeur(l, "boites"))</td>
+                                <td class="nombre">@ActionsEchangesLegere.Montant(Table.Valeur(l, "valeur"))</td>
+                                <td class="nombre">@ActionsEchangesLegere.Montant(Table.Valeur(l, "solde_apres"))</td>
+                                <td>
+                                    <span class="pastille @ActionsReglementsLegere.Pastille(etat)" title="@(Table.Valeur(l, "conteste_raison") as string)">@ActionsReglementsLegere.LibelleEtat(etat)</span>
+                                    @if (Table.Valeur(l, "a_traiter") is true)
+                                    {
+                                        <text> </text><a class="lien" href="@($"mes-officines/{Id:D}/reglements?page=1&nature={nature}&mouvement={Table.Valeur(l, "id")}")">Répondre</a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@BasePagination" />
+        }
+    }
+</div>
+
+@code {
+    private const int Taille = 20;
+
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "vue")] private string? VueDemandee { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "confrere")] private Guid? ConfrereChoisi { get; set; }
+    [SupplyParameterFromQuery(Name = "sens")] private string? SensDemande { get; set; }
+    [SupplyParameterFromQuery(Name = "du")] private string? DuTexte { get; set; }
+    [SupplyParameterFromQuery(Name = "au")] private string? AuTexte { get; set; }
+
+    private TableEcran Fiche { get; set; } = TableEcran.Vide;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+
+    private string Vue => VueDemandee == "historique" ? "historique" : "balance";
+    private string? Sens => ActionsEchangesLegere.Sens.Any(s => s.Cle == SensDemande) ? SensDemande : null;
+    private DateOnly? Du => ActionsEchangesLegere.Jour(DuTexte);
+    private DateOnly? Au => ActionsEchangesLegere.Jour(AuTexte);
+    private static DateOnly Aujourdhui => HeureAlger.Aujourdhui(DateTimeOffset.UtcNow);
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+
+    /// <summary>Adresse de la page avec les filtres gardés (vue, confrère, sens, période).</summary>
+    private string Adresse(string vue, int page, Guid? confrere) =>
+        $"mes-officines/{Id:D}/echanges?vue={vue}&page={page}" + (confrere is { } c ? $"&confrere={c:D}" : "")
+        + (vue == "historique" && Sens is { } s ? $"&sens={s}" : "") + (Du is { } du ? $"&du={du:yyyy-MM-dd}" : "") + (Au is { } au ? $"&au={au:yyyy-MM-dd}" : "");
+
+    private string Periode(DateOnly? du, DateOnly? au) =>
+        $"mes-officines/{Id:D}/echanges?vue={Vue}&page=1" + (ConfrereChoisi is { } c ? $"&confrere={c:D}" : "") + (Vue == "historique" && Sens is { } s ? $"&sens={s}" : "")
+        + (du is { } d ? $"&du={d:yyyy-MM-dd}" : "") + (au is { } a ? $"&au={a:yyyy-MM-dd}" : "");
+
+    /// <summary>Base de la pagination : l'adresse sans le numéro de page (PaginationEcran l'ajoute).</summary>
+    private string BasePagination => Adresse(Vue, 1, ConfrereChoisi).Replace("&page=1", "", StringComparison.Ordinal);
+
+    /// <summary>Wilaya toujours avec son nom (jamais le code seul).</summary>
+    private string Wilaya(object?[] ligne) => Table.Valeur(ligne, "wilaya_code") is string code
+        ? Table.Valeur(ligne, "wilaya") is string nom ? $"{code} · {nom}" : code + " · nom inconnu"
+        : "—";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Fiche = await Depot.TitulaireLegereAsync(jeton, Id, Contexte.RequestAborted);
+        if (Fiche.Lignes.Count == 0) return;
+        Table = Vue == "balance"
+            ? await Depot.TitulaireLegereBalanceAsync(jeton, Id, Du, Au, PageCourante, Taille, Contexte.RequestAborted)
+            : await Depot.TitulaireLegereEchangesAsync(jeton, Id, ConfrereChoisi, Sens, Du, Au, PageCourante, Taille, Contexte.RequestAborted);
+    }
+}

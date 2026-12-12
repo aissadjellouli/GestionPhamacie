@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pharma Officine : CRÉATION COMPLÈTE DU SCHÉMA (installation neuve)
 --
--- Équivaut aux scripts database/migration/officine/001 à 234 appliqués dans l'ordre (vérifié :
+-- Équivaut aux scripts database/migration/officine/001 à 237 appliqués dans l'ordre (vérifié :
 -- même structure), puis au script 101b (colonne obsolète vente.num_facture_chifa absente :
 -- décision du titulaire du 2026-11-26 ; une base neuve n'a jamais besoin de 101b). Pour une base déjà installée, rejouer TOUTE la suite
 -- database/migration/officine depuis le script 001 (mettre_a_jour_base_officine.ps1), jamais ce fichier ni un script isolé.
@@ -13,7 +13,7 @@
 --
 -- Puis : database/init/officine/03_seed_referentiel.sql (référentiel de départ).
 -- Fichier produit par pg_dump --schema-only à partir d'une base construite
--- par les scripts 001 à 233 (233 et 234 ajoutés à la main, en fin de fichier) ; à régénérer à chaque nouveau script.
+-- par les scripts 001 à 233 (233, 234, 235, 236 et 237 ajoutés à la main, en fin de fichier) ; à régénérer à chaque nouveau script.
 -- =====================================================================
 
 SELECT to_regclass('public.utilisateur') IS NOT NULL AS schema_deja_present \gset
@@ -8731,6 +8731,10 @@ CREATE TABLE public.confrere (
     modifie_par bigint,
     fournisseur_id bigint,
     officine_reseau uuid,
+    officine_legere boolean DEFAULT false NOT NULL,
+    relation_legere uuid,
+    relation_etat text,
+    relation_maj timestamp with time zone,
     CONSTRAINT ck_confrere_textes CHECK ((((length(btrim(nom)) >= 2) AND (length(btrim(nom)) <= 120)) AND ((pharmacien IS NULL) OR (length(pharmacien) <= 120)) AND ((adresse IS NULL) OR (length(adresse) <= 300)) AND ((telephone IS NULL) OR (length(telephone) <= 30)) AND ((email IS NULL) OR (length(email) <= 200)) AND ((note IS NULL) OR (length(note) <= 500))))
 );
 
@@ -8778,6 +8782,7 @@ CREATE TABLE public.confrere_releve (
     id smallint DEFAULT 1 NOT NULL,
     depuis timestamp with time zone,
     maj_le timestamp with time zone DEFAULT now() NOT NULL,
+    legere_depuis timestamp with time zone,
     CONSTRAINT confrere_releve_id_check CHECK ((id = 1))
 );
 
@@ -9470,7 +9475,10 @@ CREATE TABLE public.echange_reglement (
     CONSTRAINT ck_echange_reglement_source CHECK (((source IS NULL) OR ((mode = 'especes'::text) AND (source = ANY (ARRAY['tiroir'::text, 'coffre'::text]))))),
     CONSTRAINT ck_echange_reglement_tiroir CHECK (((source IS DISTINCT FROM 'tiroir'::text) OR ((session_caisse_id IS NOT NULL) AND (mouvement_tiroir_id IS NOT NULL) AND (part_tiroir = (0)::numeric)))),
     CONSTRAINT echange_reglement_commentaire_check CHECK (((commentaire IS NULL) OR (length(commentaire) <= 300))),
-    CONSTRAINT echange_reglement_mode_check CHECK ((mode = ANY (ARRAY['especes'::text, 'cheque'::text, 'virement'::text, 'autre'::text]))),
+    CONSTRAINT echange_reglement_mode_check CHECK (mode IN ('especes', 'cheque', 'virement', 'autre', 'reprise')),
+    CONSTRAINT ck_echange_reglement_reprise CHECK (
+            mode <> 'reprise' OR (source IS NULL AND session_caisse_id IS NULL AND part_tiroir = 0 AND mouvement_tiroir_id IS NULL
+                                  AND mouvement_tresorerie_id IS NULL AND annule_id IS NULL)),
     CONSTRAINT echange_reglement_montant_check CHECK (((montant > (0)::numeric) AND (montant <= (100000000)::numeric))),
     CONSTRAINT echange_reglement_reference_check CHECK (((reference IS NULL) OR (length(reference) <= 100))),
     CONSTRAINT echange_reglement_sens_check CHECK ((sens = ANY (ARRAY['recu'::text, 'verse'::text])))
@@ -27334,6 +27342,125 @@ END $$;
 CREATE TRIGGER trg_mouvement_pendant_comptage AFTER INSERT ON public.mouvement_stock FOR EACH ROW EXECUTE FUNCTION public.noter_mouvement_pendant_comptage();
 
 
+
+--
+-- Script 235 : fiche confrère reliée à une officine légère (ajouté à la main, mêmes objets que le script 235 ; base neuve : aucune donnée)
+--
+
+-- Colonnes officine_legere, relation_legere, relation_etat et relation_maj : dans CREATE TABLE public.confrere ci-dessus
+ALTER TABLE public.confrere ADD CONSTRAINT ck_confrere_relation_legere CHECK (
+    (relation_etat IS NULL OR relation_etat = ANY (ARRAY['demandee', 'acceptee', 'refusee', 'retiree']))
+    AND (relation_etat IS NULL) = (relation_legere IS NULL)
+    AND (NOT officine_legere OR (officine_reseau IS NOT NULL AND coalesce(relation_etat, '') = 'acceptee')));
+CREATE UNIQUE INDEX ux_confrere_relation_legere ON public.confrere USING btree (relation_legere) WHERE (relation_legere IS NOT NULL);
+COMMENT ON COLUMN public.confrere.officine_legere IS 'Script 235 : fiche reliée (officine_reseau) à une officine légère par une mise en relation acceptée ; psychotropes toujours refusés';
+COMMENT ON COLUMN public.confrere.relation_legere IS 'Script 235 : identifiant de la mise en relation avec une officine légère au central (script central 121)';
+COMMENT ON COLUMN public.confrere.relation_etat IS 'Script 235 : état de la mise en relation vu à la relève (demandee, acceptee, refusee, retiree)';
+COMMENT ON COLUMN public.confrere.relation_maj IS 'Script 235 : date de l''état de la mise en relation au central';
+
+
+--
+-- Script 236 : règlements et échanges avec une officine légère vus du central (ajouté à la main, mêmes objets que le script 236 ;
+-- base neuve : aucune donnée ; classement sync_table dans 03_seed_referentiel.sql)
+--
+
+-- Colonne confrere_releve.legere_depuis : dans CREATE TABLE public.confrere_releve ci-dessus
+COMMENT ON COLUMN public.confrere_releve.legere_depuis IS 'Script 236 : dernière modification relevée au central des règlements et échanges avec les officines légères';
+
+CREATE TABLE public.legere_mouvement (
+    id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    central_id      uuid          UNIQUE,
+    nature          text          NOT NULL,
+    confrere_id     bigint        NOT NULL REFERENCES public.confrere (id),
+    reglement_id    bigint        UNIQUE REFERENCES public.echange_reglement (id),
+    echange_id      bigint        UNIQUE REFERENCES public.echange_officine (id),
+    declare_par     text          NOT NULL,
+    sens            text          NOT NULL,
+    mode            text,
+    montant         numeric(12,2) NOT NULL,
+    reference       text,
+    demande_numero  text,
+    etat            text          NOT NULL,
+    raison          text,
+    decision        text,
+    decision_raison text,
+    decision_par    bigint        REFERENCES public.utilisateur (id),
+    declare_le      timestamptz   NOT NULL,
+    central_maj     timestamptz,
+    cree_le         timestamptz   NOT NULL DEFAULT now()
+);
+ALTER TABLE public.legere_mouvement ADD CONSTRAINT ck_legere_mouvement_nature CHECK (
+        (nature = 'reglement' AND sens IN ('recu', 'verse') AND echange_id IS NULL)
+        OR (nature = 'echange' AND sens IN ('donne', 'recu') AND reglement_id IS NULL));
+ALTER TABLE public.legere_mouvement ADD CONSTRAINT ck_legere_mouvement_declare_par CHECK (declare_par IN ('poste', 'legere'));
+ALTER TABLE public.legere_mouvement ADD CONSTRAINT ck_legere_mouvement_etat CHECK (
+        etat IN ('annonce', 'confirme', 'conteste', 'annule', 'refuse') AND (etat IN ('refuse', 'annule') OR central_id IS NOT NULL));
+ALTER TABLE public.legere_mouvement ADD CONSTRAINT ck_legere_mouvement_textes CHECK (
+        montant >= 0 AND (mode IS NULL OR mode IN ('especes', 'cheque', 'virement', 'autre'))
+        AND (reference IS NULL OR char_length(reference) <= 100) AND (demande_numero IS NULL OR char_length(demande_numero) <= 30)
+        AND (raison IS NULL OR char_length(raison) <= 300));
+ALTER TABLE public.legere_mouvement ADD CONSTRAINT ck_legere_mouvement_decision CHECK (
+        (decision IS NULL AND decision_raison IS NULL AND decision_par IS NULL)
+        OR (decision = 'contester' AND char_length(btrim(decision_raison)) BETWEEN 3 AND 300 AND decision_par IS NOT NULL));
+CREATE INDEX ix_legere_mouvement_confrere ON public.legere_mouvement (confrere_id, declare_le DESC);
+CREATE INDEX ix_legere_mouvement_decision ON public.legere_mouvement (id) WHERE decision IS NOT NULL;
+COMMENT ON TABLE public.legere_mouvement IS 'Règlements et échanges avec une officine légère reliée, vus du central (script 236, lot 6 H2-4) : lien avec le règlement ou l''échange local, état relu à la relève ; jamais supprimé';
+
+
+--
+-- Script 237 : reprise des échanges de la version légère (ajouté à la main, mêmes objets que le script 237 ; base neuve : aucune donnée ;
+-- classement sync_table dans 03_seed_referentiel.sql). Mode « reprise » et contrainte ck_echange_reglement_reprise : dans CREATE TABLE
+-- public.echange_reglement ci-dessus.
+--
+
+CREATE TABLE public.legere_reprise (
+    id              smallint      PRIMARY KEY DEFAULT 1,
+    etat            text          NOT NULL,
+    confreres       integer,
+    lignes          integer,
+    verifie_le      timestamptz   NOT NULL DEFAULT now(),
+    faite_le        timestamptz,
+    faite_par       bigint        REFERENCES public.utilisateur (id),
+    notee_le        timestamptz
+);
+ALTER TABLE public.legere_reprise ADD CONSTRAINT ck_legere_reprise CHECK (
+        id = 1 AND etat IN ('aucune', 'disponible', 'faite')
+        AND (confreres IS NULL OR confreres BETWEEN 0 AND 10000) AND (lignes IS NULL OR lignes BETWEEN 0 AND 5000)
+        AND ((etat = 'faite') = (faite_le IS NOT NULL AND faite_par IS NOT NULL))
+        AND (notee_le IS NULL OR etat = 'faite'));
+COMMENT ON TABLE public.legere_reprise IS 'Reprise des échanges de la version légère (script 237, lot 6 H2-6) : état vu du central, reprise faite (date, employé, nombres), notée au central ; une ligne';
+
+CREATE TABLE public.legere_historique (
+    id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    central_id      uuid          NOT NULL UNIQUE,
+    confrere_id     bigint        NOT NULL REFERENCES public.confrere (id),
+    nature          text          NOT NULL,
+    sens            text          NOT NULL,
+    le              timestamptz   NOT NULL,
+    numero          text,
+    montant         numeric(12,2) NOT NULL,
+    etat            text          NOT NULL,
+    mode            text,
+    reference       text,
+    detail          text,
+    raison          text,
+    repris_le       timestamptz   NOT NULL DEFAULT now()
+);
+ALTER TABLE public.legere_historique ADD CONSTRAINT ck_legere_historique CHECK (
+        ((nature = 'echange' AND sens IN ('donne', 'recu') AND mode IS NULL)
+         OR (nature = 'reglement' AND sens IN ('recu', 'verse') AND mode IN ('especes', 'cheque', 'virement', 'autre')))
+        AND etat IN ('confirme', 'annonce', 'conteste', 'annule') AND montant >= 0
+        AND (numero IS NULL OR char_length(numero) <= 30) AND (reference IS NULL OR char_length(reference) <= 100)
+        AND (detail IS NULL OR char_length(detail) <= 1000) AND (raison IS NULL OR char_length(raison) <= 300));
+CREATE INDEX ix_legere_historique_confrere ON public.legere_historique (confrere_id, le DESC);
+COMMENT ON TABLE public.legere_historique IS 'Historique des échanges et règlements de la version légère repris du central (script 237, lot 6 H2-6) : en lecture, ajout seul ; aucun mouvement de stock';
+
+CREATE FUNCTION public.legere_historique_ajout_seul() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+    RAISE EXCEPTION 'Historique de la version légère : en lecture, jamais modifié ni supprimé (script 237).';
+END $$;
+CREATE TRIGGER trg_legere_historique_ajout_seul BEFORE UPDATE OR DELETE ON public.legere_historique FOR EACH ROW EXECUTE FUNCTION public.legere_historique_ajout_seul();
 
 --
 -- Script 226 : exécution des deux fonctions de synchronisation à droits du propriétaire réservée au compte de l'API

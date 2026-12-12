@@ -108,7 +108,9 @@ public static class ControleAcces
         // Script central 115 : demandes de démonstration des titulaires légers et texte d'offre de passage
         "/legeres/passage", "/actions/legeres/passage/traiter", "/actions/legeres/passage/offre",
         // Script central 116 (lot MN1) : passage d'une officine légère à la version équipée
-        "/actions/legeres/mise-a-niveau/preparer", "/actions/legeres/mise-a-niveau/annuler"];
+        "/actions/legeres/mise-a-niveau/preparer", "/actions/legeres/mise-a-niveau/annuler",
+        // Script central 125 (lot 6 H2-0) : référentiel des produits au central (fichiers gardés, chargement, recherche)
+        "/legeres/produits", "/actions/legeres/produits/charger", "/legeres/invitations", "/actions/legeres/invitations/traiter"];
 
     /// <summary>Script central 106 : écrans du technicien (liste fermée) : ses interventions et son rapport ; rien d'autre (ni officines, ni prix,
     /// ni code de confirmation : son rapport n'en demande pas).</summary>
@@ -160,7 +162,17 @@ public static class ControleAcces
                        // Script central 053 (RS3c) : votes, signalements et plaintes
                        or "entraide-votes"
                        // Script central 063 (lot RSG) : gardes de l'officine, tableau de sa zone, confirmation
-                       or "gardes");
+                       or "gardes"
+                       // Script central 121 (H2-1) : mises en relation d'une officine légère avec des officines équipées
+                       or "relations"
+                       // Script central 122 (H2-2) : demandes de produits reçues par une officine légère
+                       or "demandes-recues"
+                       // Script central 123 (H2-3) : registre et balance des échanges d'une officine légère, échange à imprimer
+                       or "echanges" or "echange-imprimable"
+                       // Script central 124 (H2-4) : règlements avec les confrères reliés
+                       or "reglements"
+                       // Script central 126 (H2-5) : demande de produits à un confrère relié, demandes envoyées
+                       or "demander" or "demandes-envoyees");
     }
 
     /// <summary>Lot S7.3 : envoi d'un ordre du titulaire, /actions/mes-officines/{uuid}/ordre (POST) ; script central 038 : retrait du
@@ -181,7 +193,17 @@ public static class ControleAcces
                    // Script central 060 : demande d'expulsion pour faute grave
                    or "faute-grave"
                    // Script central 063 (lot RSG) : confirmation d'une garde de l'officine
-                   or "garde-confirmer";
+                   or "garde-confirmer"
+                   // Script central 121 (H2-1) : réponse à une demande de mise en relation (accepter avec code, refuser) et retrait (code)
+                   or "relation-repondre" or "relation-retirer"
+                   // Script central 122 (H2-2) : réponse à une demande de produit (accepter, refuser ; sans code)
+                   or "demande-repondre"
+                   // Script central 123 (H2-3) : remise des boîtes accordées (code « echange »)
+                   or "demande-remettre"
+                   // Script central 124 (H2-4) : règlement déclaré (code « echange ») ; réponse à un mouvement (confirmer avec code, contester, annuler)
+                   or "reglement-declarer" or "mouvement-traiter"
+                   // Script central 126 (H2-5) : envoi d'une demande, annulation, « reçu » (sans code)
+                   or "demande-envoyer" or "demande-envoyee-annuler" or "demande-envoyee-recue";
     }
 
     /// <summary>Adresse de redirection, ou null si la requête peut passer (règle pure, testée).</summary>
@@ -210,6 +232,13 @@ public static class ControleAcces
 
     public static async Task Appliquer(HttpContext ctx, RequestDelegate suite)
     {
+        // Script central 122 (H2-2) : compteur des demandes reçues (lu toutes les 30 secondes par la page) : PAS de lecture de la session ici,
+        // qui la prolongerait ; la base revérifie la session sans la prolonger (cloud_ecran_titulaire_legere_demandes_compteur)
+        if (HttpMethods.IsGet(ctx.Request.Method) && Points.ActionsDemandesRecues.EstCompteur(ctx.Request.Path.Value, out _))
+        {
+            await suite(ctx);
+            return;
+        }
         SessionEcran? session = null;
         string? empreinte = null;
         if (!Statique(ctx.Request.Path) && ctx.Request.Cookies[Jetons.Cookie] is { Length: > 20 and < 100 } jeton)

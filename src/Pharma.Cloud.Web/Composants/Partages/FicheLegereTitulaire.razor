@@ -70,6 +70,27 @@ else
                 {
                     <text> </text><a href="@($"mes-officines/{Id:D}?passage=1")">Aller plus loin avec Tracodex</a>
                 }</p>
+            @* H2-1 (script central 121) : demandes de mise en relation des confrères équipés (service « echanges ») *@
+            <p class="detail relations-lien"><a class="lien" href="@($"mes-officines/{Id:D}/relations")" title="Mises en relation avec des confrères">Mises en relation</a>@if (RelationsAAccepter > 0)
+                {
+                    <text> </text><span class="pastille attention">@RelationsAAccepter à accepter</span>
+                }
+                @* H2-2 (script central 122) : demandes de produits reçues des confrères reliés (même ligne : la page ne défile pas à 1 366 × 768 ;
+                   H2-4 : libellé court « Mises en relation » pour garder les quatre liens sur une ligne) *@
+                <text> · </text><a class="lien" href="@($"mes-officines/{Id:D}/demandes-recues")" title="Demandes reçues de confrères">Demandes reçues</a>@if (DemandesATraiter > 0)
+                {
+                    <text> </text><span class="pastille attention">@DemandesATraiter à traiter</span>
+                }
+                @* H2-5 (script central 126) : demandes envoyées à un confrère relié (et « Demander » depuis cette page) *@
+                <text> · </text><a class="lien" href="@($"mes-officines/{Id:D}/demandes-envoyees")" title="Demandes envoyées à des confrères">Envoyées</a>
+                @* H2-3 (script central 123) : registre et balance des échanges avec les confrères *@
+                <text> · </text><a class="lien" href="@($"mes-officines/{Id:D}/echanges")" title="Échanges avec les confrères (registre et balance)">Échanges</a>
+                @* H2-4 (script central 124) : règlements avec les confrères ; mouvements annoncés par un confrère à confirmer *@
+                <text> · </text><a class="lien" href="@($"mes-officines/{Id:D}/reglements")" title="Règlements avec les confrères">Règlements</a>@if (MouvementsAConfirmer > 0)
+                {
+                    <text> </text><span class="pastille info">@MouvementsAConfirmer à confirmer</span>
+                }</p>
+            <AlerteDemandesLegere Officine="@Id" Nombre="@DemandesATraiter" />
         </section>
     </div>
     @if (Val("etat") != "resiliee" && (!Replie || PassageDemande))
@@ -112,6 +133,10 @@ else
                     <dd>Votre compte de titulaire est gardé ; l'éditeur vous accompagne pour l'installation et la reprise de vos données.</dd>
                     <dt>Et les données de mon officine ?</dt>
                     <dd>L'éditeur estime gratuitement la reprise de vos données avant toute décision.</dd>
+                    @* H2-6 (scripts 237 et central 127) : reprise par le poste, une fois, après le passage sur place *@
+                    <dt>Et mes échanges avec les confrères ?</dt>
+                    <dd>Vos confrères reliés et vos soldes (mouvements confirmés seulement) sont repris dans le logiciel complet, avec l'historique en lecture.
+                        Aucun stock n'est repris.</dd>
                     <dt>Combien de temps pour démarrer ?</dt>
                     <dd>Une démonstration en ligne d'abord, puis un essai sur place : vous décidez ensuite.</dd>
                     <dt>Puis-je rester en version légère ?</dt>
@@ -180,6 +205,12 @@ else
 
     private TableEcran Table { get; set; } = TableEcran.Vide;
     private TableEcran Services { get; set; } = TableEcran.Vide;
+    /// <summary>H2-1 : demandes de mise en relation en attente de la réponse du titulaire (0 si le service « echanges » est fermé).</summary>
+    private long RelationsAAccepter { get; set; }
+    /// <summary>H2-2 : demandes de produits reçues et pas encore répondues (0 si le service « echanges » est fermé).</summary>
+    private long DemandesATraiter { get; set; }
+    /// <summary>H2-4 : règlements et échanges annoncés par un confrère, à confirmer ou contester par le titulaire.</summary>
+    private long MouvementsAConfirmer { get; set; }
     private object?[]? Fiche => Table.Lignes.Count == 1 ? Table.Lignes[0] : null;
 
     protected override async Task OnInitializedAsync()
@@ -189,6 +220,10 @@ else
         if (Fiche is null) return;
         Services = await Depot.TitulaireLegereServicesAsync(jeton, Id, Contexte.RequestAborted);
         Passage = await Depot.TitulaireLegerePassageAsync(jeton, Id, Contexte.RequestAborted);
+        RelationsAAccepter = (await Depot.TitulaireLegereRelationsAsync(jeton, Id, "demandee", 1, 10, Contexte.RequestAborted)).Total;
+        DemandesATraiter = (await Depot.TitulaireLegereDemandesAsync(jeton, Id, "envoyee", 1, 10, Contexte.RequestAborted)).Total;
+        var aConfirmer = await Depot.TitulaireLegereAConfirmerAsync(jeton, Id, Contexte.RequestAborted);
+        MouvementsAConfirmer = aConfirmer.Reglements + aConfirmer.Echanges;
         Saisie = Saisies.Lire(Sref, Contexte);
     }
 

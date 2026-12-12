@@ -252,6 +252,11 @@ public static class DependencyInjection
         // Lot 2c (script 225) : demandes entre officines du groupe par le central (relève et demandes reçues)
         services.AddScoped<Stock.ReleverDemandesConfrere>();
         services.AddScoped<Stock.GererDemandesRecues>();
+        services.AddScoped<Stock.ReleverMouvementsLegeres>();
+        services.AddScoped<Stock.GererMouvementsLegeres>();
+        services.AddScoped<Stock.ReleverRepriseLegere>();
+        services.AddScoped<Stock.ReprendreEchangesLegere>();
+        services.AddScoped<Stock.InviterConfrere>();
         services.AddScoped<Stock.ConsulterEchanges>();
         services.AddScoped<Stock.ImprimerBonEchange>();
         services.AddScoped<Stock.ReglerEchanges>();

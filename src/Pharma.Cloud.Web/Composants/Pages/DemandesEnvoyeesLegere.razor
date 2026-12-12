@@ -1,0 +1,205 @@
+@page "/mes-officines/{Id:guid}/demandes-envoyees"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Demandes envoyées · écrans du central</PageTitle>
+
+@* H2-5 (« go all H2 » du 2026-12-11, script central 126) : demandes de produits envoyées par l'officine légère à ses confrères équipés
+   reliés. Liste paginée, filtrée par état côté base ; la demande s'ouvre en fenêtre : produits demandés, accordés et remis (lots), raison ;
+   annuler (raison, sans code) tant que le confrère n'a pas remis ; « reçu » quand il a remis (la valeur entre au registre par l'annonce
+   du confrère, à confirmer dans « Règlements »). *@
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Demandes envoyées</h1>
+            <p class="sous-titre">Produits demandés à vos confrères reliés. Le confrère répond et remet depuis son poste ; marquez « reçu » quand les boîtes
+                sont arrivées.</p>
+        </div>
+        <div class="actions">
+            @if (ServiceOuvert)
+            {
+                <a class="btn btn-principal" href="@($"mes-officines/{Id:D}/demander")">Demander à un confrère</a>
+            }
+            <a class="btn btn-contour" href="@($"mes-officines/{Id:D}/demandes-recues")">Demandes reçues</a>
+            <a class="btn btn-contour" href="@($"mes-officines/{Id:D}")">Fiche de l'officine</a>
+        </div>
+    </div>
+    <Message Erreur="@(Choisie is null ? Erreur : null)" Ok="@(Choisie is null ? Ok : null)" />
+    @if (Fiche.Lignes.Count == 0)
+    {
+        <Message Erreur="demande_envoyee_refuse" />
+    }
+    else
+    {
+        @if (!ServiceOuvert)
+        {
+            <p class="avertissement" role="status">Le service « Échanges entre officines » n'est pas ouvert pour votre officine : les demandes ne se
+                lisent pas et aucune ne peut partir. Il s'ouvre avec l'éditeur.</p>
+        }
+        <form method="get" action="@($"mes-officines/{Id:D}/demandes-envoyees")" class="filtres-liste" role="search">
+            <div class="champ">
+                <label for="filtre-etat">État</label>
+                <select id="filtre-etat" name="etat">
+                    <option value="" selected="@(Etat is null)">Toutes</option>
+                    @foreach (var (cle, libelle) in ActionsDemandesEnvoyeesLegere.Etats)
+                    {
+                        <option value="@cle" selected="@(Etat == cle)">@libelle</option>
+                    }
+                </select>
+            </div>
+            <div class="actions"><button type="submit" class="btn btn-contour">Filtrer</button></div>
+        </form>
+        @if (Table.Lignes.Count == 0)
+        {
+            <EtatVide Contenu="@(new ContenuVide("Aucune demande envoyée", "« Demander à un confrère » : choisissez les produits dans la nomenclature et un confrère relié.", []))" />
+        }
+        else
+        {
+            <div class="tableau-cadre">
+                <table class="tableau tableau-serre tableau-central">
+                    <thead>
+                        <tr>
+                            <th scope="col">N°</th>
+                            <th scope="col">Confrère</th>
+                            <th scope="col">Wilaya</th>
+                            <th scope="col">Produits</th>
+                            <th scope="col">Patient</th>
+                            <th scope="col">Envoyée le</th>
+                            <th scope="col">Échéance</th>
+                            <th scope="col">État</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Table.Lignes)
+                        {
+                            var etat = Table.Valeur(l, "etat") as string;
+                            <tr>
+                                <td><a class="lien" href="@($"{AdresseListe}&demande={Table.Valeur(l, "id")}")">@Table.Valeur(l, "numero")</a></td>
+                                <td>@Table.Valeur(l, "officine")</td>
+                                <td>@Wilaya(l)</td>
+                                <td>@ActionsDemandesRecues.Lignes(Table.Valeur(l, "lignes")).Count</td>
+                                <td>@(Table.Valeur(l, "patient_attend") is true ? "Attend" : "Reviendra")</td>
+                                <td>@Rubriques.Afficher("le", Table.Valeur(l, "cree_le"))</td>
+                                <td>@(etat is "envoyee" or "acceptee" ? Rubriques.Afficher("le", Table.Valeur(l, "echeance")) : "—")</td>
+                                <td><span class="pastille @ActionsDemandesEnvoyeesLegere.Pastille(etat)">@ActionsDemandesEnvoyeesLegere.Libelle(etat)</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@($"mes-officines/{Id:D}/demandes-envoyees" + (Etat is { } e ? $"?etat={e}" : ""))" />
+        }
+    }
+    @if (Choisie is { } c)
+    {
+        var etat = Table.Valeur(c, "etat") as string;
+        var lignes = ActionsDemandesRecues.Lignes(Table.Valeur(c, "lignes"));
+        var accordees = ActionsDemandesRecues.Accordees(Table.Valeur(c, "reponse"));
+        var remis = ActionsDemandesEnvoyeesLegere.Remise(Table.Valeur(c, "remise"));
+        <FenetreFiche Titre="t-demande" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
+            <h2 id="t-demande">@Table.Valeur(c, "numero") · @ActionsDemandesEnvoyeesLegere.Libelle(etat).ToLowerInvariant()</h2>
+            <dl class="fiche-infos">
+                <dt>Confrère</dt><dd>@Table.Valeur(c, "officine") · @(Table.Valeur(c, "telephone") as string ?? "téléphone inconnu")</dd>
+                <dt>Commune</dt><dd>@(Table.Valeur(c, "commune") as string ?? "—") (wilaya @Wilaya(c))</dd>
+                <dt>Patient</dt><dd>@(Table.Valeur(c, "patient_attend") is true ? "attend à l'officine" : "reviendra")</dd>
+                <dt>Envoyée le</dt><dd>@Rubriques.Afficher("le", Table.Valeur(c, "cree_le"))@if (etat is "envoyee" or "acceptee")
+                    {
+                        <span> · échéance @Rubriques.Afficher("le", Table.Valeur(c, "echeance"))</span>
+                    }</dd>
+                @if (Table.Valeur(c, "raison") is string raison)
+                {
+                    <dt>Raison</dt><dd>@raison</dd>
+                }
+            </dl>
+            <table class="tableau tableau-serre lignes-demande">
+                <thead>
+                    <tr><th scope="col">Produit</th><th scope="col">N° d'enregistrement</th><th scope="col">Demandées</th><th scope="col">Accordées</th><th scope="col">Remises (lots)</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var x in lignes)
+                    {
+                        var lots = remis.Where(r => r.Rang == x.Rang).ToList();
+                        <tr>
+                            <td>@x.Produit</td>
+                            <td>@(x.NumEnregistrement ?? "—")</td>
+                            <td>@x.Quantite</td>
+                            <td>@(accordees.TryGetValue(x.Rang, out var a) ? a.ToString() : "—")</td>
+                            <td>@(lots.Count == 0 ? "—" : string.Join(" ; ", lots.Select(r => $"{r.Quantite} · lot {r.Lot}" + (r.Peremption is { } p ? $" ({p})" : ""))))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (ServiceOuvert && etat == "remise")
+            {
+                <form method="post" action="@($"actions/mes-officines/{Id:D}/demande-envoyee-recue")" class="formulaire-action">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="demande" value="@Table.Valeur(c, "id")" />
+                    <input type="hidden" name="liste" value="@("/" + AdresseListe)" />
+                    <p class="detail">La valeur des boîtes entre au registre quand le confrère l'annonce : vous la confirmez dans « Règlements ».</p>
+                    <div class="actions"><button type="submit" class="btn btn-principal">Boîtes reçues</button></div>
+                </form>
+            }
+            else if (ServiceOuvert && etat is "envoyee" or "acceptee")
+            {
+                <form method="post" action="@($"actions/mes-officines/{Id:D}/demande-envoyee-annuler")" class="formulaire-action formulaire-refus">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="formulaire" value="@FAnnuler" />
+                    <input type="hidden" name="demande" value="@Table.Valeur(c, "id")" />
+                    <input type="hidden" name="liste" value="@("/" + AdresseListe)" />
+                    <div class="champ">
+                        <label for="raison-annulation" class="requis">Raison de l'annulation (3 à 200 caractères)</label>
+                        <ZoneTexte Id="raison-annulation" Nom="raison" Min="3" Max="200" Requis="true" Valeur="@Saisie.Texte(FAnnuler, "raison")" />
+                    </div>
+                    <div class="actions"><button type="submit" class="btn btn-contour">Annuler la demande</button></div>
+                </form>
+            }
+        </FenetreFiche>
+    }
+</div>
+
+@code {
+    private const int Taille = 20;
+    private const string FAnnuler = "demande-envoyee-annuler";
+
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? EtatDemande { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "demande")] private Guid? Demande { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Fiche { get; set; } = TableEcran.Vide;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private bool ServiceOuvert { get; set; }
+
+    private string? Etat => ActionsDemandesEnvoyeesLegere.Etats.Any(e => e.Cle == EtatDemande) ? EtatDemande : null;
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string AdresseListe => $"mes-officines/{Id:D}/demandes-envoyees?page={PageCourante}" + (Etat is { } e ? $"&etat={e}" : "");
+    private object?[]? Choisie => Demande is { } d ? Table.Lignes.FirstOrDefault(l => Table.Valeur(l, "id") is Guid g && g == d) : null;
+
+    /// <summary>Wilaya toujours avec son nom (jamais le code seul).</summary>
+    private string Wilaya(object?[] ligne) => Table.Valeur(ligne, "wilaya_code") is string code
+        ? Table.Valeur(ligne, "wilaya") is string nom ? $"{code} · {nom}" : code + " · nom inconnu"
+        : "—";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Fiche = await Depot.TitulaireLegereAsync(jeton, Id, ct);
+        if (Fiche.Lignes.Count == 0) return;
+        var services = await Depot.TitulaireLegereServicesAsync(jeton, Id, ct);
+        ServiceOuvert = services.Lignes.Any(l => services.Valeur(l, "service") as string == "echanges" && services.Valeur(l, "etat") as string == "ouvert");
+        Table = await Depot.TitulaireLegereDemandesEnvoyeesAsync(jeton, Id, Etat, PageCourante, Taille, ct);
+        if (Demande is { } d && Choisie is null)
+        {
+            // Demande hors de la page affichée : recherchée parmi les 100 plus récentes
+            var recentes = await Depot.TitulaireLegereDemandesEnvoyeesAsync(jeton, Id, null, 1, 100, ct);
+            if (recentes.Lignes.Any(l => recentes.Valeur(l, "id") is Guid g && g == d)) Table = recentes;
+        }
+    }
+}

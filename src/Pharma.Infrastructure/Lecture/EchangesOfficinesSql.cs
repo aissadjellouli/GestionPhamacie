@@ -18,13 +18,13 @@ public sealed class EchangesOfficinesSql(NpgsqlDataSource db, Pharma.Application
 
     private const string ColonnesConfrere = """
         c.id, c.nom, c.pharmacien, c.adresse, c.wilaya_code, w.nom, c.commune_id, co.nom, c.telephone, c.email, c.equipe_tracodex, c.note, c.actif,
-        echange_solde(c.id, 'infinity'), c.officine_reseau
+        echange_solde(c.id, 'infinity'), c.officine_reseau, c.officine_legere, c.relation_etat, c.relation_legere
         """;
     private const string DepuisConfrere = "FROM confrere c LEFT JOIN wilaya w ON w.code = c.wilaya_code LEFT JOIN commune co ON co.id = c.commune_id";
 
     private static Confrere LireConfrere(NpgsqlDataReader r) => new(r.GetInt64(0), r.GetString(1), Texte(r, 2), Texte(r, 3), Texte(r, 4), Texte(r, 5),
         r.IsDBNull(6) ? null : r.GetInt32(6), Texte(r, 7), Texte(r, 8), Texte(r, 9), r.GetBoolean(10), Texte(r, 11), r.GetBoolean(12), r.GetDecimal(13),
-        r.IsDBNull(14) ? null : r.GetGuid(14));
+        r.IsDBNull(14) ? null : r.GetGuid(14), r.GetBoolean(15), Texte(r, 16), r.IsDBNull(17) ? null : r.GetGuid(17));
 
     private static string? Texte(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
 
@@ -43,7 +43,7 @@ public sealed class EchangesOfficinesSql(NpgsqlDataSource db, Pharma.Application
         cmd.Parameters.Add(P(texte, NpgsqlDbType.Text));
         cmd.Parameters.Add(P(inactifs, NpgsqlDbType.Boolean));
         PaginationSql.Parametres(cmd, page);
-        return await PaginationSql.LireAsync(cmd, page, 15, LireConfrere, ct);
+        return await PaginationSql.LireAsync(cmd, page, 18, LireConfrere, ct);   // colonne du total après les 18 colonnes de la fiche (script 235)
     }
 
     public async Task<Confrere?> ConfrereAsync(long id, CancellationToken ct = default)

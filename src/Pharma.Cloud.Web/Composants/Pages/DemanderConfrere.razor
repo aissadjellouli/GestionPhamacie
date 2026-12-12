@@ -1,0 +1,230 @@
+@page "/mes-officines/{Id:guid}/demander"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Demander à un confrère · écrans du central</PageTitle>
+
+@* H2-5 (« go all H2 » du 2026-12-11, script central 126) : l'officine légère demande des produits à un confrère équipé relié. Produits
+   cherchés dans le référentiel du central (H2-0), jamais en texte libre : psychotropes, stupéfiants et produits retirés ne sont jamais
+   proposés, et la base les refuse. La demande en cours est portée par l'adresse (« l ») ; confrère et patient sont gardés après un refus
+   (saisie gardée). Sans code (Q2). Recherche paginée côté base ; la page ne défile pas, seuls les tableaux défilent. *@
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Demander à un confrère</h1>
+            <p class="sous-titre">Cherchez les produits dans la nomenclature, indiquez les boîtes, puis envoyez la demande à un confrère relié. Il répond
+                depuis son poste avant 24 heures. Psychotropes et stupéfiants jamais demandés.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="@($"mes-officines/{Id:D}/demandes-envoyees")">Demandes envoyées</a>
+            <a class="btn btn-contour" href="@($"mes-officines/{Id:D}")">Fiche de l'officine</a>
+        </div>
+    </div>
+    <Message Erreur="@Erreur" />
+    @if (Fiche.Lignes.Count == 0)
+    {
+        <Message Erreur="demande_envoyee_refuse" />
+    }
+    else if (!ServiceOuvert)
+    {
+        <p class="avertissement" role="status">Le service « Échanges entre officines » n'est pas ouvert pour votre officine : aucune demande ne peut
+            partir. Il s'ouvre avec l'éditeur.</p>
+    }
+    else if (Confreres.Lignes.Count == 0)
+    {
+        <EtatVide Contenu="@(new ContenuVide("Aucun confrère relié", "Un confrère équipé vous propose une mise en relation depuis son poste ; acceptez-la dans « Mises en relation ».", []))" />
+    }
+    else
+    {
+        <div class="demande-legere">
+            <section class="demande-legere-recherche" aria-labelledby="t-recherche">
+                <h2 id="t-recherche" class="visuellement-cache">Chercher un produit</h2>
+                <form method="get" action="@($"mes-officines/{Id:D}/demander")" class="filtres-liste" role="search">
+                    <input type="hidden" name="l" value="@PanierTexte" />
+                    <div class="champ">
+                        <label for="texte">Marque, DCI ou n° d'enregistrement (3 caractères au moins)</label>
+                        <input id="texte" name="texte" maxlength="60" minlength="3" value="@Texte" autocomplete="off" />
+                    </div>
+                    <div class="actions"><button type="submit" class="btn btn-contour">Chercher</button></div>
+                </form>
+                @if (Texte is null)
+                {
+                    <EtatVide Contenu="@(new ContenuVide("Cherchez un produit", "Tapez au moins 3 caractères de la marque, de la DCI ou du n° d'enregistrement.", []))" />
+                }
+                else if (Resultats.Lignes.Count == 0)
+                {
+                    <EtatVide Contenu="@(new ContenuVide("Aucun produit trouvé", "Changez le texte. Psychotropes, stupéfiants et produits retirés ne sont jamais proposés.", []))" />
+                }
+                else
+                {
+                    <div class="tableau-cadre">
+                        <table class="tableau tableau-serre tableau-central">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Produit (DCI)</th>
+                                    <th scope="col">N° d'enregistrement</th>
+                                    <th scope="col">Boîtes</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in Resultats.Lignes)
+                                {
+                                    var pid = Convert.ToInt64(Resultats.Valeur(r, "id"));
+                                    <tr>
+                                        <td><span>@NomProduit(Resultats, r)</span>@if (Resultats.Valeur(r, "situation") as string == "non_renouvele")
+                                            {
+                                                <span class="detail"> (non renouvelé)</span>
+                                            }
+                                            <span class="detail produit-dci">@(Resultats.Valeur(r, "dci") ?? "—")</span></td>
+                                        <td>@(Resultats.Valeur(r, "num_enregistrement") ?? "—")</td>
+                                        <td class="colonne-boites">
+                                            <form method="get" action="@($"mes-officines/{Id:D}/demander")" class="ajout-produit">
+                                                <input type="hidden" name="l" value="@PanierTexte" />
+                                                <input type="hidden" name="texte" value="@Texte" />
+                                                <input type="hidden" name="page" value="@PageCourante" />
+                                                <input type="hidden" name="ajouter" value="@pid" />
+                                                <input name="q" type="number" min="1" max="999" step="1" value="@QuantiteDe(pid)"
+                                                       aria-label="@($"Boîtes : {NomProduit(Resultats, r)}")" required />
+                                                <button type="submit" class="btn btn-contour" disabled="@(Panier.Count >= ActionsDemandesEnvoyeesLegere.ProduitsMax && Panier.All(x => x.Produit != pid))">@(Panier.Any(x => x.Produit == pid) ? "Changer" : "Ajouter")</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Resultats.Total" Base="@($"mes-officines/{Id:D}/demander?texte={Uri.EscapeDataString(Texte)}&l={PanierTexte}")" />
+                }
+            </section>
+            <section class="panneau demande-legere-panier" aria-labelledby="t-panier">
+                <h2 id="t-panier">Ma demande (@Panier.Count produit@(Panier.Count > 1 ? "s" : ""))</h2>
+                <form method="post" action="@($"actions/mes-officines/{Id:D}/demande-envoyer")" class="formulaire-action">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    <input type="hidden" name="formulaire" value="@FEnvoyer" />
+                    <input type="hidden" name="l" value="@PanierTexte" />
+                    <div class="legere-paire">
+                        <div class="champ">
+                            <label for="d-confrere" class="requis">Confrère</label>
+                            <select id="d-confrere" name="confrere" required>
+                                <option value="">Choisir…</option>
+                                @foreach (var c in Confreres.Lignes)
+                                {
+                                    var cle = Confreres.Valeur(c, "confrere")?.ToString() ?? "";
+                                    <option value="@cle" selected="@Saisie.Choisi(FEnvoyer, "confrere", cle)">@Confreres.Valeur(c, "officine") · @Wilaya(Confreres, c)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="champ">
+                            <label for="d-patient" class="requis">Le patient</label>
+                            <select id="d-patient" name="patient" required>
+                                <option value="">Choisir…</option>
+                                <option value="attend" selected="@Saisie.Choisi(FEnvoyer, "patient", "attend")">Attend à l'officine</option>
+                                <option value="revient" selected="@Saisie.Choisi(FEnvoyer, "patient", "revient")">Reviendra</option>
+                            </select>
+                        </div>
+                    </div>
+                    @if (Choisis.Lignes.Count == 0)
+                    {
+                        <p class="detail">Aucun produit : cherchez-le à gauche, puis « Ajouter ».</p>
+                    }
+                    else
+                    {
+                        <div class="tableau-cadre">
+                            <table class="tableau tableau-serre lignes-demande">
+                                <thead>
+                                    <tr><th scope="col">Produit</th><th scope="col">Boîtes</th><th scope="col"><span class="visuellement-cache">Retirer</span></th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var c in Choisis.Lignes)
+                                    {
+                                        var pid = Convert.ToInt64(Choisis.Valeur(c, "id"));
+                                        <tr>
+                                            <td>@NomProduit(Choisis, c)<input type="hidden" name="p" value="@pid" /></td>
+                                            <td class="colonne-boites"><input name="@($"q{pid}")" type="number" min="1" max="999" step="1" class="quantite-demandee"
+                                                       value="@(Saisie.Texte(FEnvoyer, $"q{pid}") ?? Panier.First(x => x.Produit == pid).Quantite.ToString())"
+                                                       aria-label="@($"Boîtes demandées : {NomProduit(Choisis, c)}")" required /></td>
+                                            <td class="colonne-retirer"><a class="lien" href="@Sans(pid)">Retirer</a></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    <div class="actions">
+                        <button type="submit" class="btn btn-principal" disabled="@(Choisis.Lignes.Count == 0)">Envoyer la demande</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    private const int Taille = 10;
+    private const string FEnvoyer = "demande-envoyer";
+
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "texte")] private string? TexteRecherche { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "l")] private string? PanierBrut { get; set; }
+    [SupplyParameterFromQuery(Name = "ajouter")] private long? Ajouter { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] private int? QuantiteAjoutee { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Fiche { get; set; } = TableEcran.Vide;
+    private TableEcran Confreres { get; set; } = TableEcran.Vide;
+    private TableEcran Resultats { get; set; } = TableEcran.Vide;
+    private TableEcran Choisis { get; set; } = TableEcran.Vide;
+    private bool ServiceOuvert { get; set; }
+    private List<(long Produit, int Quantite)> Panier { get; set; } = [];
+
+    private string? Texte => TexteRecherche?.Trim() is { Length: >= 3 } t ? t : null;
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string PanierTexte => ActionsDemandesEnvoyeesLegere.Texte(Panier);
+    private int QuantiteDe(long produit) => Panier.FirstOrDefault(x => x.Produit == produit).Quantite is var q and > 0 ? q : 1;
+
+    /// <summary>Adresse sans un produit de la demande (texte et page de la recherche gardés).</summary>
+    private string Sans(long produit) => $"mes-officines/{Id:D}/demander?l={ActionsDemandesEnvoyeesLegere.Texte(Panier.Where(x => x.Produit != produit))}"
+        + (Texte is { } t ? $"&texte={Uri.EscapeDataString(t)}&page={PageCourante}" : "");
+
+    private static string NomProduit(TableEcran t, object?[] l) =>
+        string.Join(' ', new[] { t.Valeur(l, "marque") as string, t.Valeur(l, "dosage") as string, t.Valeur(l, "forme") as string }.Where(x => !string.IsNullOrWhiteSpace(x)))
+        is { Length: > 0 } nom ? nom : "—";
+
+    /// <summary>Wilaya toujours avec son nom (jamais le code seul).</summary>
+    private static string Wilaya(TableEcran t, object?[] ligne) => t.Valeur(ligne, "wilaya_code") is string code
+        ? t.Valeur(ligne, "wilaya") is string nom ? $"{code} · {nom}" : code + " · nom inconnu"
+        : "wilaya inconnue";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        var ct = Contexte.RequestAborted;
+        Fiche = await Depot.TitulaireLegereAsync(jeton, Id, ct);
+        if (Fiche.Lignes.Count == 0) return;
+        var services = await Depot.TitulaireLegereServicesAsync(jeton, Id, ct);
+        ServiceOuvert = services.Lignes.Any(l => services.Valeur(l, "service") as string == "echanges" && services.Valeur(l, "etat") as string == "ouvert");
+        if (!ServiceOuvert) return;
+        Confreres = await Depot.TitulaireLegereConfreresAsync(jeton, Id, ct);
+        Panier = [.. ActionsDemandesEnvoyeesLegere.Panier(PanierBrut)];
+        if (Ajouter is { } a && a > 0 && QuantiteAjoutee is >= 1 and <= 999)
+        {
+            var i = Panier.FindIndex(x => x.Produit == a);
+            if (i >= 0) Panier[i] = (a, QuantiteAjoutee.Value);
+            else if (Panier.Count < ActionsDemandesEnvoyeesLegere.ProduitsMax) Panier.Add((a, QuantiteAjoutee.Value));
+        }
+        if (Panier.Count > 0)
+        {
+            // Seuls les produits encore proposables restent (jamais de psychotrope, de stupéfiant ni de retiré)
+            Choisis = await Depot.TitulaireLegereProduitsChoisisAsync(jeton, Id, Panier.Select(x => x.Produit).ToList(), ct);
+            var gardes = Choisis.Lignes.Select(l => Convert.ToInt64(Choisis.Valeur(l, "id"))).ToHashSet();
+            Panier = Panier.Where(x => gardes.Contains(x.Produit)).ToList();
+        }
+        if (Texte is { } t) Resultats = await Depot.TitulaireLegereProduitsAsync(jeton, Id, t, PageCourante, Taille, ct);
+    }
+}

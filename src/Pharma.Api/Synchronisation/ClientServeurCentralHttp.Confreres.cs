@@ -14,7 +14,8 @@ public sealed partial class ClientServeurCentralHttp : IClientConfreresCentral
 
     public async Task<IReadOnlyList<OfficineGroupe>> OfficinesAsync(string adresse, CancellationToken ct = default) =>
         (await LireGetAsync<List<OfficineGroupeDto>>(adresse, RacineConfreres + "/officines", ct) ?? [])
-            .Select(o => new OfficineGroupe(o.OfficineId, o.Nom, o.Telephone, o.WilayaCode, o.Commune)).ToList();
+            .Select(o => new OfficineGroupe(o.OfficineId, o.Nom, o.Telephone, o.WilayaCode, o.Commune,
+                o.Relation == RegleRelationsLegeres.Legere ? RegleRelationsLegeres.Legere : RegleRelationsLegeres.Groupe)).ToList();
 
     public async Task<(string Statut, Guid? Id)> DemanderAsync(string adresse, DemandeReseauAEnvoyer d, CancellationToken ct = default)
     {
@@ -55,4 +56,21 @@ public sealed partial class ClientServeurCentralHttp : IClientConfreresCentral
 
     public async Task<string> CloturerAsync(string adresse, Guid id, CancellationToken ct = default) =>
         (await PosterAsync<ReponseDemandeOfficineDto>(adresse, $"{RacineConfreres}/demandes/{id:D}/cloture", new StringContent(""), ct)).Statut;
+
+    // ---- H2-1 (script central 121) : mise en relation avec une officine légère ----
+
+    public async Task<(string Statut, Guid? Id)> DemanderRelationAsync(string adresse, string agrement, CancellationToken ct = default)
+    {
+        var r = await PosterAsync<DemandeRelationLegereRequete, ReponseRelationLegereDto>(adresse, RacineConfreres + "/relations", new(agrement), ct);
+        return (r.Statut, r.RelationId);
+    }
+
+    public async Task<string> RetirerRelationAsync(string adresse, Guid id, CancellationToken ct = default) =>
+        (await PosterAsync<ReponseRelationLegereDto>(adresse, $"{RacineConfreres}/relations/{id:D}/retrait", new StringContent(""), ct)).Statut;
+
+    public async Task<IReadOnlyList<RelationLegereCentrale>> RelationsAsync(string adresse, CancellationToken ct = default) =>
+        (await LireGetAsync<List<RelationLegereDto>>(adresse, RacineConfreres + "/relations", ct) ?? [])
+            .Where(r => RegleRelationsLegeres.Etats.Contains(r.Etat))
+            .Select(r => new RelationLegereCentrale(r.RelationId, r.Etat, r.Legere, r.Nom, r.Telephone, r.WilayaCode, r.Commune, r.RetireePar,
+                r.ModifieLe.UtcDateTime)).ToList();
 }

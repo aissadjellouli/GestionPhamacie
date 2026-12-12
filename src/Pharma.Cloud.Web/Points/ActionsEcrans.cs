@@ -523,6 +523,63 @@ public static class Messages
         ["demande_cle_absente"] = "Photo illisible ici : la clé privée de l'éditeur est absente du dossier des clés de ces écrans (ou n'est pas la bonne).",
         ["demande_illisible"] = "Photo illisible : l'enveloppe est abîmée ou ne s'ouvre pas avec la clé de l'éditeur. Rien n'est affiché.",
         ["demande_type_refuse"] = "Photo refusée à l'affichage : ce n'est pas une image JPEG ou PNG propre. Rien n'est affiché.",
+        ["relation_refuse"] = "Action impossible : cette officine n'est pas une officine légère de votre compte.",
+        ["relation_service"] = "Le service « Échanges entre officines » est fermé pour votre officine : la demande ne peut pas être acceptée.",
+        ["relation_inconnue"] = "Mise en relation introuvable : rien n'est changé.",
+        ["relation_fige"] = "Cette mise en relation a déjà changé (répondue ou retirée) : la liste est à jour.",
+        ["relation_choix"] = "Choisissez : accepter ou refuser.",
+        // Script central 122 (H2-2) : réponse du titulaire léger à une demande de produit
+        ["demande_recue_refuse"] = "Action impossible : cette officine n'est pas une officine légère de votre compte.",
+        ["demande_recue_service"] = "Le service « Échanges entre officines » est fermé pour votre officine : la demande ne peut pas recevoir de réponse.",
+        ["demande_recue_inconnue"] = "Demande introuvable : rien n'est changé.",
+        ["demande_recue_expiree"] = "Cette demande a expiré (24 heures sans réponse) : le confrère le voit sur son poste.",
+        ["demande_recue_fige"] = "Cette demande a déjà changé (répondue ou annulée par le confrère) : la liste est à jour.",
+        ["demande_recue_relation"] = "La mise en relation avec ce confrère n'est plus acceptée : la demande ne peut pas recevoir de réponse.",
+        ["demande_recue_choix"] = "Choisissez : accepter ou refuser.",
+        ["demande_recue_raison"] = "Choisissez une raison de refus ; pour « Autre », écrivez-la en 3 à 200 caractères, sans balise.",
+        ["demande_recue_quantites"] = "Quantités à revoir : pour chaque produit, de 0 à la quantité demandée, et au moins une boîte en tout.",
+        ["echange_inconnu"] = "Échange introuvable dans le registre de cette officine.",
+        ["demande_recue_lots"] = "Remise à revoir : pour chaque produit accordé, un n° de lot (40 caractères au plus) et une péremption à venir.",
+        ["demande_recue_prix"] = "Prix à revoir : pour chaque produit accordé, un prix par boîte de 0,01 à 999 999,99 DA (deux décimales au plus).",
+        // Script central 124 (H2-4) : règlements et échanges hors demande d'une officine légère
+        ["reglement_legere_refuse"] = "Action impossible : cette officine n'est pas une officine légère de votre compte.",
+        ["reglement_legere_service"] = "Le service « Échanges entre officines » est fermé pour votre officine : rien n'est enregistré.",
+        ["reglement_legere_relation"] = "Choisissez un confrère relié à votre officine (mise en relation acceptée).",
+        ["reglement_legere_sens"] = "Choisissez le sens : reçu du confrère ou versé au confrère.",
+        ["reglement_legere_mode"] = "Choisissez le mode : espèces, chèque, virement ou autre.",
+        ["reglement_legere_montant"] = "Montant à revoir : de 0,01 à 100 000 000 DA, deux décimales au plus.",
+        ["reglement_legere_reference"] = "Référence à revoir : 100 caractères au plus, sans balise.",
+        ["reglement_legere_double"] = "Ce confrère a déjà annoncé ce règlement (même sens, même montant) : confirmez-le dans la liste au lieu de le déclarer.",
+        ["reglement_legere_inconnu"] = "Mouvement introuvable : rien n'est changé.",
+        ["reglement_legere_fige"] = "Ce mouvement a déjà reçu une réponse (confirmé, contesté ou annulé) : la liste est à jour.",
+        ["reglement_legere_decision"] = "Action impossible sur ce mouvement : vous confirmez ou contestez ce que le confrère annonce, vous annulez ce que vous avez déclaré.",
+        ["reglement_legere_raison"] = "Écrivez la raison de la contestation en 3 à 300 caractères, sans balise.",
+        // H2-5 (script central 126) : demandes envoyées par une officine légère
+        ["demande_envoyee_refuse"] = "Action impossible : cette officine n'est pas une officine légère de votre compte.",
+        ["demande_envoyee_service"] = "Le service « Échanges entre officines » est fermé pour votre officine : aucune demande ne peut partir.",
+        ["demande_envoyee_destinataire"] = "Choisissez un confrère relié à votre officine (officine équipée).",
+        ["demande_envoyee_relation"] = "Ce confrère n'est pas relié à votre officine (mise en relation acceptée exigée).",
+        ["demande_envoyee_lignes"] = "Choisissez de 1 à 20 produits différents dans la liste, de 1 à 999 boîtes chacun.",
+        ["demande_envoyee_quantites"] = "Indiquez pour chaque produit un nombre de boîtes entre 1 et 999.",
+        ["demande_envoyee_psychotrope"] = "Psychotropes et stupéfiants ne se demandent jamais à un confrère depuis la version légère : retirez ce produit.",
+        ["demande_envoyee_retire"] = "Un produit est retiré du marché : il ne se demande pas.",
+        ["demande_envoyee_patient"] = "Indiquez si le patient attend ou reviendra.",
+        ["demande_envoyee_limite"] = "30 demandes envoyées aujourd'hui : c'est le maximum par jour.",
+        ["demande_envoyee_ouvertes"] = "20 demandes sont déjà en cours chez ce confrère : attendez ses réponses.",
+        ["demande_envoyee_inconnue"] = "Demande introuvable.",
+        ["demande_envoyee_fige"] = "Cette demande ne peut plus changer (déjà close, ou pas encore remise par le confrère).",
+        ["demande_envoyee_raison"] = "Écrivez la raison de l'annulation en 3 à 200 caractères, sans balise.",
+        // Lot 6 H2-0 (script central 125) : référentiel des produits au central (éditeur)
+        ["produits_inconnu"] = "Fichier de nomenclature introuvable : choisissez un fichier de la liste.",
+        ["produits_illisible"] = "Ce fichier n'est pas un classeur de nomenclature lisible (aucune feuille reconnue) : rien n'est chargé.",
+        ["produits_vide"] = "Aucune ligne de nomenclature dans ce fichier (ou plus de 100 000) : rien n'est chargé.",
+        ["produits_situation"] = "Une ligne du fichier a une situation inconnue : rien n'est chargé.",
+        ["produits_refuse"] = "Chargement impossible : rien n'est chargé.",
+        ["invitation_inconnu"] = "Invitation introuvable : choisissez-la dans la liste.",
+        ["invitation_etat"] = "Choisissez « Prise en charge » ou « Écartée ».",
+        ["invitation_raison"] = "Indiquez la raison de la mise à l'écart (3 à 200 caractères).",
+        ["invitation_deja"] = "Cette invitation a déjà été traitée.",
+        ["invitation_refuse"] = "Action impossible sur cette invitation.",
         ["passage_refuse"] = "Demande impossible : cette officine n'est pas une officine légère de votre compte.",
         ["passage_resiliee"] = "Officine résiliée : la demande de démonstration n'est plus possible. Contactez l'éditeur.",
         ["passage_creneau"] = "Choisissez le moment qui vous convient pour être rappelé.",
@@ -682,8 +739,25 @@ public static class Messages
         ["demande_decidee"] = "Décision enregistrée (notée au journal de sécurité).",
         ["demande_piece_effacee"] = "Photo de l'agrément effacée (la demande reste).",
         ["demande_effacee"] = "Demande effacée, photo comprise (notée au journal de sécurité).",
+        ["relation_acceptee"] = "Mise en relation acceptée (notée au journal de sécurité) : ce confrère peut maintenant vous demander des produits.",
+        ["relation_refusee"] = "Demande de mise en relation refusée : le confrère le voit sur son poste.",
+        ["demande_recue_acceptee"] = "Demande acceptée : le confrère voit sur son poste les boîtes que vous lui accordez.",
+        ["demande_recue_refusee"] = "Demande refusée : le confrère voit la raison sur son poste.",
+        ["demande_recue_remise"] = "Remise enregistrée : le confrère la voit sur son poste (réception pré-remplie) et l'échange entre à votre registre.",
+        // Script central 124 (H2-4) : règlements et échanges hors demande
+        ["reglement_legere_declare"] = "Règlement déclaré : il entre dans le solde quand le confrère le confirme sur son poste.",
+        ["mouvement_legere_confirme"] = "Confirmé : le mouvement entre dans le solde, le confrère le voit sur son poste.",
+        ["mouvement_legere_conteste"] = "Contesté : le mouvement reste hors du solde ; le confrère voit votre raison sur son poste.",
+        ["mouvement_legere_annule"] = "Règlement annulé : il ne sera pas proposé au confrère.",
+        ["relation_retiree"] = "Mise en relation retirée (notée au journal de sécurité) ; les demandes en cours avec ce confrère sont annulées.",
         ["passage_demandee"] = "Demande envoyée : l'éditeur vous rappelle pour convenir de la démonstration. Rien ne change pour votre officine.",
         ["passage_traitee"] = "Demande de démonstration traitée (notée au journal de sécurité).",
+        ["demande_envoyee"] = "Demande envoyée : le confrère la reçoit sur son poste et vous répond avant 24 heures.",
+        ["demande_envoyee_annulee"] = "Demande annulée : le confrère en est prévenu sur son poste.",
+        ["demande_envoyee_recue"] = "Produits marqués reçus. Leur valeur entre au registre quand le confrère l'annonce (à confirmer dans « Règlements »).",
+        ["produits_charge"] = "Référentiel des produits chargé (noté au journal de sécurité) : il remplace le précédent.",
+        ["invitation_traitee"] = "Invitation prise en charge (notée au journal des accès) : créez l'officine légère après vos vérifications habituelles.",
+        ["invitation_ecartee"] = "Invitation écartée (notée au journal des accès).",
         ["passage_offre"] = "Texte d'offre enregistré (noté au journal de sécurité) : il s'affiche aussitôt chez les titulaires des officines légères.",
         ["demande_modifiee"] = "Demande corrigée (notée au journal de sécurité) : la saisie d'origine du pharmacien reste gardée.",
         ["demande_piece_ouverte"] = "Photo de l'agrément déchiffrée en mémoire : visible 2 minutes, pour vous seul.",
@@ -1200,6 +1274,17 @@ public static class ActionsEcrans
         ActionsDemandes.MapperImage(app);
         // Script central 115 : passage en douceur vers le logiciel complet (titulaire léger : demande de démonstration ; éditeur : suivi, texte d'offre)
         ActionsPassage.Mapper(g);
+        // Script central 121 (H2-1) : mises en relation d'une officine légère (accepter avec code, refuser, retirer avec code)
+        ActionsRelations.Mapper(g);
+        // Script central 122 (H2-2) : réponse du titulaire léger aux demandes de produits (sans code) ; compteur des demandes à traiter (GET, hors
+        // du contrôle d'accès : ne prolonge pas la session)
+        ActionsDemandesRecues.Mapper(g);
+        ActionsDemandesRecues.MapperCompteur(app);
+        // Script central 124 (H2-4) : règlements avec les confrères reliés (déclarer avec code ; confirmer avec code, contester, annuler)
+        ActionsReglementsLegere.Mapper(g);
+        ActionsReferentielProduits.Mapper(g);
+        ActionsInvitationsLegere.Mapper(g);
+        ActionsDemandesEnvoyeesLegere.Mapper(g);
         // Script central 038 : remise à zéro du mot de passe d'un autre compte, éditeur seulement
         ActionsEnvoiCodes.MapperRemise(g);
     }

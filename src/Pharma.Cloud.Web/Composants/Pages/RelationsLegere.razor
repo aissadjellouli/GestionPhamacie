@@ -1,0 +1,191 @@
+@page "/mes-officines/{Id:guid}/relations"
+@inject DepotEcrans Depot
+@inject SaisiesGardees Saisies
+
+<PageTitle>Mises en relation · écrans du central</PageTitle>
+
+@* H2-1 (« go all H2 » du 2026-12-11, script central 121) : demandes de mise en relation des officines équipées vers l'officine légère du
+   titulaire. Accepter (code « relation ») ouvre les demandes de produits de ce confrère ; refuser se fait sans code ; une mise en relation
+   acceptée se retire (code « relation »), les demandes en cours entre les deux officines sont alors annulées. Liste paginée, filtrée par
+   état côté base ; vide quand le service « Échanges entre officines » est fermé pour l'officine. *@
+<div class="page page-serree">
+    <div class="titre-page">
+        <div>
+            <h1>Mises en relation</h1>
+            <p class="sous-titre">Confrères équipés de Tracodex qui demandent à échanger des produits avec votre officine. Psychotropes et stupéfiants exclus.</p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-contour" href="@($"mes-officines/{Id:D}")">Fiche de l'officine</a>
+        </div>
+    </div>
+    <Message Erreur="@(Choisie is null ? Erreur : null)" Ok="@(Choisie is null ? Saisie.OkAffiche(Ok) : null)" />
+    @if (Fiche.Lignes.Count == 0)
+    {
+        <Message Erreur="relation_refuse" />
+    }
+    else
+    {
+        @if (!ServiceOuvert)
+        {
+            <p class="avertissement" role="status">Le service « Échanges entre officines » n'est pas ouvert pour votre officine : aucune mise en relation
+                n'est affichée ni acceptée. Il s'ouvre avec l'éditeur.</p>
+        }
+        else
+        {
+            @* H2-2 (script central 122) : alerte des demandes de produits à traiter *@
+            <AlerteDemandesLegere Officine="@Id" Nombre="@DemandesATraiter" />
+        }
+        <form method="get" action="@($"mes-officines/{Id:D}/relations")" class="filtres-liste" role="search">
+            <div class="champ">
+                <label for="filtre-etat">État</label>
+                <select id="filtre-etat" name="etat">
+                    <option value="" selected="@(Etat is null)">Toutes</option>
+                    @foreach (var (cle, libelle) in ActionsRelations.Etats)
+                    {
+                        <option value="@cle" selected="@(Etat == cle)">@libelle</option>
+                    }
+                </select>
+            </div>
+            <div class="actions"><button type="submit" class="btn btn-contour">Filtrer</button></div>
+        </form>
+        @if (Table.Lignes.Count == 0)
+        {
+            <EtatVide Contenu="@(new ContenuVide("Aucune mise en relation", "Un confrère équipé de Tracodex la demande depuis son poste avec le n° d'agrément de votre officine.", []))" />
+        }
+        else
+        {
+            <div class="tableau-cadre">
+                <table class="tableau tableau-serre tableau-central">
+                    <thead>
+                        <tr>
+                            <th scope="col">Confrère</th>
+                            <th scope="col">Wilaya</th>
+                            <th scope="col">Commune</th>
+                            <th scope="col">Téléphone</th>
+                            <th scope="col">Demandée le</th>
+                            <th scope="col">État</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Table.Lignes)
+                        {
+                            var etat = Table.Valeur(l, "etat") as string;
+                            <tr>
+                                <td><a class="lien" href="@($"mes-officines/{Id:D}/relations?relation={Table.Valeur(l, "id")}&page={PageCourante}{Suite}")">@Table.Valeur(l, "officine")</a></td>
+                                <td>@Wilaya(l)</td>
+                                <td>@(Table.Valeur(l, "commune") as string ?? "—")</td>
+                                <td>@(Table.Valeur(l, "telephone") as string ?? "—")</td>
+                                <td>@Rubriques.Afficher("le", Table.Valeur(l, "demandee_le"))</td>
+                                <td><span class="pastille @(etat switch { "demandee" => "attention", "acceptee" => "ok", _ => "info" })">@ActionsRelations.Libelle(etat)</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <PaginationEcran Page="@PageCourante" Taille="@Taille" Total="@Table.Total" Base="@($"mes-officines/{Id:D}/relations" + (Suite.Length > 0 ? "?" + Suite.TrimStart('&') : ""))" />
+        }
+    }
+    @if (Choisie is { } c)
+    {
+        var etat = Table.Valeur(c, "etat") as string;
+        <FenetreFiche Titre="t-relation" Fermer="@AdresseListe" Erreur="@Erreur" Ok="@(Saisie.OkAffiche(Ok))">
+            <h2 id="t-relation">@Table.Valeur(c, "officine") · @ActionsRelations.Libelle(etat).ToLowerInvariant()</h2>
+            <dl class="fiche-infos">
+                <dt>Confrère</dt><dd>@Table.Valeur(c, "officine")</dd>
+                <dt>Commune</dt><dd>@(Table.Valeur(c, "commune") as string ?? "—") (wilaya @Wilaya(c))</dd>
+                <dt>Téléphone</dt><dd>@(Table.Valeur(c, "telephone") as string ?? "—")</dd>
+                <dt>Demandée le</dt><dd>@Rubriques.Afficher("le", Table.Valeur(c, "demandee_le"))</dd>
+                @if (Table.Valeur(c, "repondue_le") is { } rep)
+                {
+                    <dt>Répondue le</dt><dd>@Rubriques.Afficher("le", rep)</dd>
+                }
+                @if (Table.Valeur(c, "retiree_le") is { } ret)
+                {
+                    <dt>Retirée le</dt><dd>@Rubriques.Afficher("le", ret) @(Table.Valeur(c, "retiree_par") as string == "legere" ? "par vous" : "par le confrère")</dd>
+                }
+            </dl>
+            @if (etat == "demandee")
+            {
+                <p class="detail">Accepter : ce confrère peut vous demander des produits par Tracodex (jamais de psychotrope ni de stupéfiant), et vous à lui.
+                    Votre stock n'est jamais montré.</p>
+                <form method="post" action="@($"actions/mes-officines/{Id:D}/relation-repondre")" class="formulaire-action">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    <input type="hidden" name="relation" value="@Table.Valeur(c, "id")" />
+                    <input type="hidden" name="decision" value="accepter" />
+                    <ChampCode Action="relation" Id="code-accepter" Formulaire="@FA" Retour="@("/" + AdresseFiche)" Saisie="@Saisie" />
+                    <div class="actions">
+                        <button type="submit" class="btn btn-principal">Accepter la mise en relation</button>
+                    </div>
+                </form>
+                <form method="post" action="@($"actions/mes-officines/{Id:D}/relation-repondre")" class="formulaire-action">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="relation" value="@Table.Valeur(c, "id")" />
+                    <input type="hidden" name="decision" value="refuser" />
+                    <input type="hidden" name="retour" value="@("/" + AdresseFiche)" />
+                    <div class="actions">
+                        <button type="submit" class="btn btn-contour">Refuser</button>
+                    </div>
+                </form>
+            }
+            else if (etat == "acceptee")
+            {
+                <p class="detail">Retirer : les demandes en cours avec ce confrère sont annulées ; il devra vous redemander une mise en relation.</p>
+                <form method="post" action="@($"actions/mes-officines/{Id:D}/relation-retirer")" class="formulaire-action">
+                    <AntiforgeryToken />
+                    <SoumissionParDefaut />
+                    <input type="hidden" name="relation" value="@Table.Valeur(c, "id")" />
+                    <ChampCode Action="relation" Id="code-retirer" Formulaire="@FR" Retour="@("/" + AdresseFiche)" Saisie="@Saisie" />
+                    <div class="actions">
+                        <button type="submit" class="btn btn-danger">Retirer la mise en relation</button>
+                    </div>
+                </form>
+            }
+        </FenetreFiche>
+    }
+</div>
+
+@code {
+    private const string FA = "relation-accepter";
+    private const string FR = "relation-retirer";
+    private const int Taille = 20;
+
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private HttpContext? Contexte { get; set; }
+    [SupplyParameterFromQuery(Name = "etat")] private string? EtatDemande { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private int? Numero { get; set; }
+    [SupplyParameterFromQuery(Name = "relation")] private Guid? Relation { get; set; }
+    [SupplyParameterFromQuery(Name = "erreur")] private string? Erreur { get; set; }
+    [SupplyParameterFromQuery(Name = "ok")] private string? Ok { get; set; }
+    [SupplyParameterFromQuery(Name = "s")] private string? Sref { get; set; }
+
+    private SaisieLue Saisie { get; set; } = SaisieLue.Aucune;
+    private TableEcran Fiche { get; set; } = TableEcran.Vide;
+    private TableEcran Table { get; set; } = TableEcran.Vide;
+    private bool ServiceOuvert { get; set; }
+    private long DemandesATraiter { get; set; }
+
+    private string? Etat => ActionsRelations.Etats.Any(e => e.Cle == EtatDemande) ? EtatDemande : null;
+    private int PageCourante => Math.Clamp(Numero ?? 1, 1, 10_000);
+    private string Suite => Etat is null ? "" : $"&etat={Etat}";
+    private string AdresseListe => $"mes-officines/{Id:D}/relations?page={PageCourante}{Suite}";
+    private string AdresseFiche => $"mes-officines/{Id:D}/relations?relation={Relation}&page={PageCourante}{Suite}";
+    private object?[]? Choisie => Relation is { } r ? Table.Lignes.FirstOrDefault(l => Table.Valeur(l, "id") is Guid g && g == r) : null;
+
+    /// <summary>Wilaya toujours avec son nom (jamais le code seul).</summary>
+    private string Wilaya(object?[] ligne) => Table.Valeur(ligne, "wilaya_code") is string code
+        ? Table.Valeur(ligne, "wilaya") is string nom ? $"{code} · {nom}" : code + " · nom inconnu"
+        : "—";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Saisie = Saisies.Lire(Sref, Contexte);
+        if (Contexte?.EmpreinteJeton() is not { } jeton) return;
+        Fiche = await Depot.TitulaireLegereAsync(jeton, Id, Contexte.RequestAborted);
+        if (Fiche.Lignes.Count == 0) return;
+        var services = await Depot.TitulaireLegereServicesAsync(jeton, Id, Contexte.RequestAborted);
+        ServiceOuvert = services.Lignes.Any(l => services.Valeur(l, "service") as string == "echanges" && services.Valeur(l, "etat") as string == "ouvert");
+        Table = await Depot.TitulaireLegereRelationsAsync(jeton, Id, Etat, PageCourante, Taille, Contexte.RequestAborted);
+        if (ServiceOuvert) DemandesATraiter = (await Depot.TitulaireLegereDemandesAsync(jeton, Id, "envoyee", 1, 10, Contexte.RequestAborted)).Total;
+    }
+}

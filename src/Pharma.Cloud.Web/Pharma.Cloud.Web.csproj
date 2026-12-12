@@ -22,5 +22,7 @@
     <Compile Include="..\Pharma.Cloud.Api\Depart\CourrielSmtp.cs" Link="Codes\CourrielSmtp.cs" />
     <Compile Include="..\Pharma.Cloud.Api\Depart\CleDemandeEditeur.cs" Link="Codes\CleDemandeEditeur.cs" />
     <Compile Include="..\Pharma.Application\Patients\Qarib\EnveloppeQarib.cs" Link="Codes\EnveloppeQarib.cs" />
+    <!-- Lot 6 H2-0 (script central 125) : même lecteur de classeur que le poste pour charger le référentiel des produits -->
+    <Compile Include="..\Pharma.Infrastructure\Catalogue\LecteurXlsx.cs" Link="Donnees\LecteurXlsx.cs" />
   </ItemGroup>
 </Project>
