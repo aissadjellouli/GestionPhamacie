@@ -106,15 +106,32 @@ QR du volet scannés dans la zone patient renvoyés seuls à la zone produit, pa
 12 chiffres et « /NN » jamais renvoyé) ; libellé « Patient » et pictos personne / boîte, ligne patient en bandeau ; curseur ramené dans la
 zone produit (arrivée sur la caisse, vente encaissée, mise en attente, dernière ligne retirée, retour d'annulation, fermeture de chaque
 fenêtre). Aucun script SQL. Essayé en réel (copie m108). **À faire / à décider** :
-- **Zone produit écrasée quand les boutons « Attente / Instance / En attente (n) » sont larges** (constat antérieur au lot, captures du
-  lot Data Matrix) : à 1 366 × 768 avec 33 ventes en attente, le champ de recherche du produit n'a presque plus de largeur (≈ 0 à 34 px ;
-  ≈ 154 px à 1 536). Cause probable du produit tapé dans la zone patient. Non modifié (mise en page A validée) : proposition à valider
-  par le titulaire (boutons en icônes ou « En attente (n) » abrégé sous 1 400 px, champ produit d'au moins 240 px).
+- Zone produit écrasée par les boutons « Attente / Instance / En attente (n) » : **fait** par le lot « zone produit pleine largeur »
+  ci-dessous.
 - Un patient choisi ne ramène pas le curseur dans la zone produit (comportement antérieur gardé : « ne pas changer la recherche du
   patient quand un patient est trouvé ») [À DÉCIDER].
 - EAN-8 : un n° de téléphone fixe tapé sans son 0 (8 chiffres) serait renvoyé à la zone produit (règle demandée) ; aucun cas constaté
   [À VÉRIFIER au comptoir]. Data Matrix scanné en clavier AZERTY (caractères « àé&… » au lieu des chiffres) : non reconnu dans la zone
   patient (reste une recherche de patient).
+
+## Caisse : zone produit pleine largeur, menus en relief et hauteur commune (lot du 2026-12-14, « go » du titulaire) : codé, non commité
+
+Fait (règles en vigueur dans charte-graphique.md, sections « Contrôles », « En-tête et menu », « Caisse : zones patient et produit ») :
+zone produit seule sur sa ligne (740 px à 1 536, 585 px à 1 366), boutons montés sur la ligne du libellé ; champs patient et produit
+identiques ; coins 8 px à la caisse ; filet gauche bronze sur la zone active (patient ou produit), vert sinon (décision du 2026-12-14,
+remplace le filet ambre fixe) ; bronze gardé sur Espèces et les filtres (décision du 2026-12-14) ; relief vert au repos (bords gauche et
+bas gras), sélection = texte et bords en bronze, fond inchangé ; sous-menus en relief, sans bande de fond ; menu du haut espacé de 8 px ;
+hauteur commune de 44 px sur une rangée, menus compris (outil `hauteurs-rangees.mjs` : 174 menus hors règle par taille avant, 0 après) ;
+accueil des Réglages `/admin` sans défilement (4 colonnes de cartes, 0 px aux deux tailles au lieu de 24 et 62). Aucun script SQL.
+Décisions du titulaire du 2026-12-14 (« recommandations ok ») : textes courts « Prest. » / « Inst. », 6 px entre les entrées des longs
+sous-menus, 4 px dans le menu de gauche sous 800 px, bords blancs à 50 % du menu du haut, picto ⚙ à gauche de « Réglages », résumés
+hors de la règle des 44 px, panneau ouvert = zone active : validés. Contour du domaine ouvert du menu du haut en `--bronze`, même bronze que le menu
+vertical (choix confirmé malgré le contraste de 1,08 en clair et 2,62 en sombre). Groupes de boutons et d'onglets (Ordonnances Qarib, Échanges, Réseau de stock, onglets
+d'affichage, puces, bascules, connexion, rôles) au relief commun, sélection bronze à fond inchangé. Clic à côté d'un panneau de la caisse :
+curseur ramené dans la zone produit. À payer › Grossistes sans défilement (tableau à 140 px au moins). **Reste** :
+- Pendant le message « Code produit déplacé dans la zone produit. », à 1 366 le libellé passe sur 3 lignes (+ 21 px pris au panier,
+  rien ne défile hors du panier) [À DÉCIDER].
+- Ventes en attente à 3 chiffres avec les deux pastilles : non mesuré (la copie m108 en a 34) [À VÉRIFIER].
 
 ## Data Matrix « données en plus » (lots du 2026-12-13 et du 2026-12-14) : codé, commité le 2026-12-14
 

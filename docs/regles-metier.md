@@ -124,10 +124,31 @@ est trouvé, les raccourcis F6 et F7, la saisie gardée. — `src/Pharma.Desktop
   de la zone produit jusqu'à la frappe suivante. — `src/Pharma.Shared/SaisieZonePatient.cs` (`EstCodeProduit`)
 - **Deux zones distinctes** : libellé « Patient » (picto personne, touche F6) en tête de la ligne patient, ligne patient dans un bandeau
   (filet vert à gauche, fond `--surface-2`), 8 px de plus avant la zone produit, picto boîte devant « Produit, code-barres ou QR du volet ».
+- **Filet de la zone active** (décision du titulaire du 2026-12-14, remplace le filet ambre fixe de la zone produit) : la zone où se trouve
+  le curseur (ou dont un panneau est ouvert) a son filet gauche en bronze, l'autre en vert ; sans curseur dans aucune : les deux en vert.
+  Le clic ou F6 dans la zone patient la met en bronze ; F7, un scan, un code renvoyé de la zone patient ou le curseur ramené après une
+  fenêtre mettent la zone produit en bronze. Un clic à côté d'un panneau ouvert (patient, « En attente », informations) le ferme et
+  ramène le curseur dans la zone produit (décision du titulaire du 2026-12-14). — `app.css` (bloc « Filet de la zone active à la caisse »),
+  `Caisse.razor` (`FermerParClicACote`).
 - **Le curseur revient toujours dans la zone produit** : arrivée sur la caisse (poste.js place le curseur dans la recherche « autofocus »,
   la zone produit, et non plus dans la première recherche de l'écran, qui était la zone patient), vente encaissée, mise en attente, panier
   vidé ou dernière ligne retirée, retour d'« Annulation ou retour » et d'« Encaisser une dette », fermeture de **chaque** fenêtre de la caisse (règle commune :
   `FenetreOuRubriqueOuverte`), sauf quand la fermeture envoie elle-même le curseur ailleurs (montant reçu, porteur, fond de caisse).
+- **Zone produit pleine largeur** (2026-12-14, « go » du titulaire) : les boutons « + Prestation », « ⏸ Attente », « ⧗ Instance » et
+  « En attente (n) » (avec ses pastilles « dispo » et « servies », et sa liste déroulante) sont sur la ligne du libellé « Produit,
+  code-barres ou QR du volet », à droite ; la zone produit est seule sur sa ligne, de toute la largeur du panier. Comportement de chaque
+  bouton, raccourcis et rappels de touches (F7, « 3 * », « + − »), message de renvoi, curseur et saisie gardée inchangés. Jusqu'à
+  1 450 px de large, « Prest. » et « Inst. » (nom complet dans l'infobulle et pour les lecteurs d'écran). Boutons en relief (demande du
+  titulaire). Même jour : la zone produit a le champ de la zone patient (44 px), les boutons de la ligne patient ont le relief des
+  boutons de la zone produit (l'étiquette rouge « médecin exigé » reste rouge). Forme unique carrée : champs, étiquettes et boutons des
+  deux zones à 44 px, coins de 8 px ; la zone produit (libellé, boutons, champ) est dans le même bandeau que la zone patient (filet vert
+  à gauche, fond `--surface-2`) ; les deux zones restent distinguées par leur libellé et leur picto. Le libellé « Produit, code-barres
+  ou QR du volet » est écrit comme « Patient » (vert, gras).
+- **Sélection en bronze, partout** (2026-12-14, demande du titulaire) : menus de gauche, onglets, menu du haut, boutons, étiquettes et
+  puces ont le relief des boutons de la caisse ; l'élément sélectionné (écran ouvert, onglet affiché, panneau ouvert, choix fait) passe
+  du vert au bronze (sur l'en-tête vert : filet ambre, texte blanc). Boutons principaux, rouges et désactivés inchangés.
+  — `src/Pharma.Desktop/wwwroot/css/app.css` — `src/Pharma.Desktop/Composants/Pages/Caisse.razor`,
+  `src/Pharma.Desktop/wwwroot/css/app.css`
 
 ### Poste et caisse (session)
 - **Aucune écriture d'argent sur une caisse clôturée** (vente, paiement, annulation, retour, part du tiroir d'un règlement grossiste, argent porté au coffre pendant la journée) : la base la refuse, même lancée sur un autre poste pendant le comptage (« Cette caisse vient d'être clôturée »). — `database/migration/officine/064_caisse_cloturee.sql`
@@ -668,6 +689,7 @@ est trouvé, les raccourcis F6 et F7, la saisie gardée. — `src/Pharma.Desktop
 - **Pour un psychotrope, la base inscrit automatiquement la sortie au registre** : « Destruction (périmé) » ou « Casse ». — déclencheur `inscrire_mouvement_registre`, `database/init/officine/01_schema.sql`
 - **Chaque sortie est inscrite au journal** ; les casses et les dons relancent la surveillance des employés. — `src/Pharma.Application/Stock/SortieStock.cs`
 - **Les rapports (écran, PDF, CSV) ont une section « Sorties de stock sans vente »** : périmés, casses, dons et échantillons de la période, en boîtes et en valeur d'achat HT, au total, par employé, par produit et en détail (date, lot, employé, bénéficiaire ou raison). Les retours clients détruits et les manquants à la réception n'y figurent pas (ils ont leur propre suivi). — `src/Pharma.Application/Rapports/Rapports.cs`, `src/Pharma.Infrastructure/Lecture/RapportsSql.cs`
+- **« Pertes et dons » toujours affiché dans Pilotage › Rapports** (décision du titulaire du 2026-12-14) : le groupe « Pertes et dons » et ses rubriques « Récapitulatif » et « Détail des sorties » sont toujours dans la liste, même sur une période sans sortie (avant : seul « Activité » restait) ; période sans sortie : « Aucune perte ni don sur la période. », tuile « Pertes et dons » de la synthèse à 0. Inchangé : valeur d'achat seulement avec le droit `rapports.marges` (sans ce droit, aucune valeur, même à 0) ; « TVA à reverser » seulement quand la marge après pertes et dons et le réglage de TVA sont fournis ; PDF et CSV sans section de sorties quand il n'y en a pas. — `src/Pharma.Api/Endpoints/RapportsEndpoints.cs` (liste vide au lieu de rien), `src/Pharma.Desktop/Composants/Pages/Rapports.razor`
 - **Valeur d'une sortie = boîtes × prix d'achat HT retenu le jour de la sortie** (prix de la réception du lot, sinon prix du lot) ; la TVA n'y est pas comptée. Cette valeur est réservée au droit `rapports.marges` ; sans ce droit, seules les boîtes sont montrées. — `src/Pharma.Application/Rapports/Rapports.cs`, déclencheur de `mouvement_stock` (`database/init/officine/01_schema.sql`)
 - **Le tableau de bord du titulaire (Pilotage, mobile) montre les pertes et dons du jour et du mois** (boîtes par motif, valeur d'achat HT). — `src/Pharma.Infrastructure/Lecture/PilotageSql.cs`
 - **Une sortie sans vente n'est pas un mouvement d'argent : elle n'apparaît pas en trésorerie**. — `src/Pharma.Infrastructure/Lecture/RapportsSql.cs`

@@ -215,7 +215,7 @@
             @if (PanneauAffiche is { } panneauAffiche)
             {
                 @* Panneau ouvert sous la ligne patient : un clic ailleurs ou Échap le referme ; jamais vide (revue : patient ou volet retiré) *@
-                <div class="fond-attentes" aria-hidden="true" @onclick="FermerPanneau"></div>
+                <div class="fond-attentes" aria-hidden="true" @onclick="FermerParClicACote"></div>
                 <div class="panneau-ligne panneau-@panneauAffiche" role="group" aria-label="@TitrePanneau" @onkeydown="TouchePanneauAsync">
                     @switch (panneauAffiche)
                     {
@@ -691,8 +691,8 @@
                                     <span class="lecture-niveau" role="status">@LibelleAffichageLecture</span>
                                     <button type="button" class="btn btn-icone" title="Zoomer (Ctrl + +)" aria-label="Zoomer" data-lecture="plus" @onclick="() => ZoomerLecture(0.25)">+</button>
                                     <span class="separateur-outils" aria-hidden="true"></span>
-                                    <button type="button" class="btn @(affichageLecture == AffichagePage ? "btn-principal" : null)" aria-pressed="@(affichageLecture == AffichagePage ? "true" : "false")" title="Toute l’ordonnance dans la zone (Ctrl + 0)" data-lecture="page" @onclick="() => affichageLecture = AffichagePage">Page entière</button>
-                                    <button type="button" class="btn @(affichageLecture == AffichageLargeur ? "btn-principal" : null)" aria-pressed="@(affichageLecture == AffichageLargeur ? "true" : "false")" title="Ordonnance à la largeur de la zone" @onclick="() => affichageLecture = AffichageLargeur">Largeur</button>
+                                    <button type="button" class="btn" aria-pressed="@(affichageLecture == AffichagePage ? "true" : "false")" title="Toute l’ordonnance dans la zone (Ctrl + 0)" data-lecture="page" @onclick="() => affichageLecture = AffichagePage">Page entière</button>
+                                    <button type="button" class="btn" aria-pressed="@(affichageLecture == AffichageLargeur ? "true" : "false")" title="Ordonnance à la largeur de la zone" @onclick="() => affichageLecture = AffichageLargeur">Largeur</button>
                                     <span class="detail lecture-aide-zoom">Ctrl + molette · Ctrl + + − 0</span>
                                 </div>
                                 <div class="lecture-defilement @(affichageLecture == AffichagePage ? "mode-page" : null)">
@@ -749,23 +749,133 @@
                 <div class="ligne-scan">
                     <div class="champ recherche">
                         @* Maquette A (2026-12-01) : le nombre de produits et de boîtes passe sous le panier (pied du tableau) *@
-                        <label for="scan"><IconeMenu Cle="caisse:produit" Classe="icone-zone" />Produit, code-barres ou QR du volet <span class="touche-caisse">F7</span>
-                            @* Quantité au clavier (2026-11-27) : « 3 * » tapé avant le scan ou la recherche ; + et − sur la dernière ligne, champ vide *@
-                            @if (renvoiDepuisPatient)
+                        @* Zone produit élargie (2026-12-14) : les boutons Prestation, Attente, Instance et En attente (n) montent sur la ligne du
+                           libellé, à droite ; la zone produit est seule sur sa ligne, pleine largeur du panier *@
+                        <div class="entete-scan">
+                            <label for="scan"><IconeMenu Cle="caisse:produit" Classe="icone-zone" />Produit, code-barres ou QR du volet <span class="touche-caisse">F7</span>
+                                @* Quantité au clavier (2026-11-27) : « 3 * » tapé avant le scan ou la recherche ; + et − sur la dernière ligne, champ vide *@
+                                @if (renvoiDepuisPatient)
+                                {
+                                    @* Code produit scanné dans la zone patient et renvoyé ici (2026-12-14) : message discret, retiré à la frappe suivante *@
+                                    <span class="detail" role="status" data-champ="renvoi_produit">@SaisieZonePatient.MessageRenvoi</span>
+                                }
+                                else if (QuantiteSaisie > 1)
+                                {
+                                    <strong class="quantite-prefixe" role="status">× @QuantiteSaisie au prochain produit</strong>
+                                }
+                                else
+                                {
+                                    <span class="touche-caisse" title="Tapez 3 * avant le code-barres du produit ou la recherche : 3 boîtes du produit. Une étiquette de boîte se scanne boîte par boîte.">3 *</span>
+                                    <span class="touche-caisse" title="Champ vide : + ou − du pavé numérique change la quantité de la dernière ligne ajoutée">+ −</span>
+                                }
+                            </label>
+                        <div class="actions-attente">
+                            <button type="button" class="btn" data-champ="prestation" disabled="@enCours" @onclick="OuvrirPrestationsAsync" title="Vendre une prestation sans stock (prise de tension, glycémie, injection…)"
+                                    aria-label="Prestation"><span aria-hidden="true">+</span><span class="texte-long" aria-hidden="true">Prestation</span><span class="texte-court" aria-hidden="true">Prest.</span></button>
+                            <button type="button" class="btn" disabled="@(enCours || lignes.Count == 0 || cleEnDoute)" @onclick="DemanderMotifAttenteAsync" title="@(cleEnDoute ? MessageAttenteRefusee : "Mettre ce panier de côté pour servir un autre patient (motif demandé)")"
+                                    aria-label="Attente">⏸ Attente</button>
+                            @* Script 229 (2026-12-09) : vente en instance d'ordonnance, liste I ou II, rien payé ; droit vérifié par le serveur (code d'un ayant droit sinon) *@
+                            <button type="button" class="btn" data-champ="instance" disabled="@(enCours || lignes.Count == 0 || lignes.Any(l => !l.Envoyee || l.EstPrestation))" @onclick="OuvrirInstanceAsync"
+                                    title="Le patient prend ces médicaments de liste I ou II sans ordonnance, rien payé ; il revient avec l’ordonnance (bon remis)"
+                                    aria-label="Instance"><span aria-hidden="true">⧗</span><span class="texte-long" aria-hidden="true">Instance</span><span class="texte-court" aria-hidden="true">Inst.</span></button>
+                            @if (attentes.Count > 0)
                             {
-                                @* Code produit scanné dans la zone patient et renvoyé ici (2026-12-14) : message discret, retiré à la frappe suivante *@
-                                <span class="detail" role="status" data-champ="renvoi_produit">@SaisieZonePatient.MessageRenvoi</span>
+                                <button type="button" class="btn bouton-attentes" aria-expanded="@(attentesOuvertes ? "true" : "false")" @onclick="BasculerAttentesAsync">
+                                    @* Zone produit élargie (2026-12-14) : titre en haut, pastilles dessous (bouton sur deux rangées, même hauteur que les autres) *@
+                                    <span class="attentes-titre">En attente (@NombreLibres(attentes)) @(attentesOuvertes ? "▴" : "▾")</span>
+                                    @if (alertesDispo is { VentesEnAttente.Count: > 0 } || attentes.Any(v => v.Demande?.Servie == true))
+                                    {
+                                        <span class="attentes-pastilles">
+                                            @if (alertesDispo is { VentesEnAttente.Count: > 0 } adp)
+                                            {
+                                                @* Pastille (2026-11-28) : produits dus redevenus disponibles, même bandeau masqué *@
+                                                <span class="pastille-dispo" title="Produit(s) dû(s) redevenu(s) disponible(s)">@adp.VentesEnAttente.Count dispo</span>
+                                            }
+                                            @* 2c-4 (2026-12-09) : ventes dont le confrère a remis le produit demandé, à recevoir à son arrivée *@
+                                            @if (attentes.Count(v => v.Demande?.Servie == true) is > 0 and var nServies)
+                                            {
+                                                <span class="pastille-dispo" data-zone="attentes-servies" title="Produit(s) remis par le confrère : à recevoir à leur arrivée">@nServies @(nServies > 1 ? "servies" : "servie")</span>
+                                            }
+                                        </span>
+                                    }
+                                </button>
                             }
-                            else if (QuantiteSaisie > 1)
+                            @if (attentesOuvertes && attentes.Count > 0)
                             {
-                                <strong class="quantite-prefixe" role="status">× @QuantiteSaisie au prochain produit</strong>
+                                @* Liste déroulante au-dessus du panier : un clic ailleurs la referme, elle ne reste plus sur la ligne du panier (recette 2026-11-15) *@
+                                <div class="fond-attentes" aria-hidden="true" @onclick="() => { attentesOuvertes = false; focaliserScan = true; }"></div>
+                                <div class="liste-attentes" role="group" aria-label="Ventes en attente">
+                                    @{ var dusDispo = VentesSignalees(attentes, alertesDispo); }
+                                    @foreach (var v in OrdreAttentes(attentes, dusDispo.Keys))
+                                    {
+                                        @* Vente dont un produit dû est redevenu disponible (2026-11-29) : en tête, mise en avant, produit nommé *@
+                                        <div class="vente-attente @(dusDispo.ContainsKey(v.Id) || v.Demande?.Servie == true ? "signalee" : null) @(v.EnCours ? "en-cours" : null)">
+                                            <span>
+                                                @if (v.EnCours)
+                                                {
+                                                    @* Reprise sur un autre poste (scripts 176 et 177, décision du 2026-11-29) : grisée, ni reprise ni annulation *@
+                                                    <span class="en-cours-sur" role="status">⏵ @TexteEnCours(v, DateTime.Today)</span><br />
+                                                }
+                                                @if (dusDispo.TryGetValue(v.Id, out var dispos))
+                                                {
+                                                    <span class="dispo-signale" role="status">● @string.Join(", ", dispos) @(dispos.Count > 1 ? "redevenus disponibles" : "redevenu disponible")</span><br />
+                                                }
+                                                <strong>@v.Libelle</strong> · @v.Lignes produit(s) · <strong>@Libelles.Dinars(v.Total, 2)</strong><br />
+                                                @* Poste d'origine (2026-11-29) : toutes les ventes en attente se reprennent depuis n'importe quel poste *@
+                                                <span class="detail">mise en attente @(v.CreeLe.ToLocalTime().Date == DateTime.Today ? "à " + v.CreeLe.ToLocalTime().ToString("HH:mm") : "le " + v.CreeLe.ToLocalTime().ToString("dd/MM à HH:mm")) par @v.Employe@(v.AutrePoste ? $" · sur {v.Poste}" : "")</span>
+                                                @* Motif (2026-11-15, script 094) ; « produit manquant » : produits dus au patient (aucune commande créée) *@
+                                                @if (v.Motif is { } motifV) { <span class="motif-attente">Motif : @motifV</span> }
+                                                @* Script 223 : demande à un confrère (24 heures), sa suite (reçue, expirée, annulée) *@
+                                                @if (v.Demande is { } dc)
+                                                {
+                                                    <span class="demande-confrere @(dc.Servie ? "servie" : dc.Expiree ? "expiree" : null)">@TexteDemande(dc)</span>
+                                                    @* Décision du 2026-12-09 : le vendeur reçoit ici le produit du confrère (prix d'achat proposé, stock avant et après) *@
+                                                    @if (dc.Statut == "ouverte" && dc.Id > 0 && Session.A("caisse.vendre"))
+                                                    {
+                                                        <button type="button" class="lien-bouton recevoir-confrere" disabled="@enCours" @onclick="() => OuvrirReceptionConfrereAsync(dc.Id)">Produit reçu du confrère</button>
+                                                    }
+                                                }
+                                                @if (v.ProduitsDus is { Count: > 0 } dus)
+                                                {
+                                                    <ul class="produits-dus" aria-label="Produits dus au patient">
+                                                        @foreach (var d in dus) { <li>@d.Nom × @d.Quantite</li> }
+                                                    </ul>
+                                                }
+                                            </span>
+                                            @if (v.EnCours)
+                                            {
+                                                @if (Session.A("role.titulaire") && aLiberer == v.Id)
+                                                {
+                                                    <span class="detail">@($"Libérer ? Seulement si {v.RepriseSur} est éteint ou planté.")</span>
+                                                    <button type="button" class="lien-bouton danger" disabled="@enCours" @onclick="() => LibererAsync(v)">Oui, libérer</button>
+                                                    <button type="button" class="lien-bouton" @onclick="() => aLiberer = null">Non</button>
+                                                }
+                                                else if (Session.A("role.titulaire"))
+                                                {
+                                                    @* « Libérer » (titulaire) : poste éteint ou planté, la vente redevient libre partout sans attendre 15 minutes *@
+                                                    <button type="button" class="btn" disabled="@enCours" title="@($"Le poste {v.RepriseSur} est éteint ou planté : rendre la vente libre tout de suite")"
+                                                            @onclick="() => aLiberer = v.Id">Libérer</button>
+                                                }
+                                            }
+                                            else if (aAbandonner == v.Id)
+                                            {
+                                                @* Confirmation de l'annulation (2026-11-29) : la vente disparaît de tous les postes *@
+                                                <span class="detail">Annuler cette vente ?</span>
+                                                <button type="button" class="lien-bouton danger" @onclick="() => AbandonnerAsync(v)">Oui, annuler</button>
+                                                <button type="button" class="lien-bouton" @onclick="() => aAbandonner = null">Non, garder</button>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => ReprendreDepuisListeAsync(v)">@(v.AutrePoste ? "Reprendre ici" : "Reprendre")</button>
+                                                @* Annulation (×) sur toutes les ventes, de n'importe quel poste, avec confirmation (décision du titulaire du 2026-11-29) *@
+                                                <button type="button" class="btn btn-icone" aria-label="@($"Annuler la vente en attente {v.Libelle}")" title="Annuler cette vente" @onclick="() => aAbandonner = v.Id">×</button>
+                                            }
+                                        </div>
+                                    }
+                                </div>
                             }
-                            else
-                            {
-                                <span class="touche-caisse" title="Tapez 3 * avant le code-barres du produit ou la recherche : 3 boîtes du produit. Une étiquette de boîte se scanne boîte par boîte.">3 *</span>
-                                <span class="touche-caisse" title="Champ vide : + ou − du pavé numérique change la quantité de la dernière ligne ajoutée">+ −</span>
-                            }
-                        </label>
+                        </div>
+                        </div>
                         <input id="scan" data-champ="volet_chifa" class="grand" type="search" placeholder="Scanner ou rechercher : nom, DCI, code-barres, QR du volet Chifa" autofocus autocomplete="off" @ref="champScan"
                                role="combobox" aria-autocomplete="list" aria-expanded="@(suggestions.Count > 0 ? "true" : "false")" aria-controls="scan-liste"
                                aria-activedescendant="@(ActifScan >= 0 ? $"scan-opt-{ActifScan}" : null)"
@@ -860,104 +970,6 @@
                                     <li class="detail suggestion-autres" role="note" style="padding: 8px 12px">… autres résultats, précisez la recherche</li>
                                 }
                             </ul>
-                        }
-                    </div>
-                    <div class="actions-attente">
-                        <button type="button" class="btn" data-champ="prestation" disabled="@enCours" @onclick="OuvrirPrestationsAsync" title="Vendre une prestation sans stock (prise de tension, glycémie, injection…)">+ Prestation</button>
-                        <button type="button" class="btn" disabled="@(enCours || lignes.Count == 0 || cleEnDoute)" @onclick="DemanderMotifAttenteAsync" title="@(cleEnDoute ? MessageAttenteRefusee : "Mettre ce panier de côté pour servir un autre patient (motif demandé)")">⏸ Attente</button>
-                        @* Script 229 (2026-12-09) : vente en instance d'ordonnance, liste I ou II, rien payé ; droit vérifié par le serveur (code d'un ayant droit sinon) *@
-                        <button type="button" class="btn" data-champ="instance" disabled="@(enCours || lignes.Count == 0 || lignes.Any(l => !l.Envoyee || l.EstPrestation))" @onclick="OuvrirInstanceAsync"
-                                title="Le patient prend ces médicaments de liste I ou II sans ordonnance, rien payé ; il revient avec l’ordonnance (bon remis)">⧗ Instance</button>
-                        @if (attentes.Count > 0)
-                        {
-                            <button type="button" class="btn bouton-attentes" aria-expanded="@(attentesOuvertes ? "true" : "false")" @onclick="BasculerAttentesAsync">
-                                En attente (@NombreLibres(attentes))
-                                @if (alertesDispo is { VentesEnAttente.Count: > 0 } adp)
-                                {
-                                    @* Pastille (2026-11-28) : produits dus redevenus disponibles, même bandeau masqué *@
-                                    <span class="pastille-dispo" title="Produit(s) dû(s) redevenu(s) disponible(s)">@adp.VentesEnAttente.Count dispo</span>
-                                }
-                                @* 2c-4 (2026-12-09) : ventes dont le confrère a remis le produit demandé, à recevoir à son arrivée *@
-                                @if (attentes.Count(v => v.Demande?.Servie == true) is > 0 and var nServies)
-                                {
-                                    <span class="pastille-dispo" data-zone="attentes-servies" title="Produit(s) remis par le confrère : à recevoir à leur arrivée">@nServies @(nServies > 1 ? "servies" : "servie")</span>
-                                }
-                                @(attentesOuvertes ? "▴" : "▾")
-                            </button>
-                        }
-                        @if (attentesOuvertes && attentes.Count > 0)
-                        {
-                            @* Liste déroulante au-dessus du panier : un clic ailleurs la referme, elle ne reste plus sur la ligne du panier (recette 2026-11-15) *@
-                            <div class="fond-attentes" aria-hidden="true" @onclick="() => attentesOuvertes = false"></div>
-                            <div class="liste-attentes" role="group" aria-label="Ventes en attente">
-                                @{ var dusDispo = VentesSignalees(attentes, alertesDispo); }
-                                @foreach (var v in OrdreAttentes(attentes, dusDispo.Keys))
-                                {
-                                    @* Vente dont un produit dû est redevenu disponible (2026-11-29) : en tête, mise en avant, produit nommé *@
-                                    <div class="vente-attente @(dusDispo.ContainsKey(v.Id) || v.Demande?.Servie == true ? "signalee" : null) @(v.EnCours ? "en-cours" : null)">
-                                        <span>
-                                            @if (v.EnCours)
-                                            {
-                                                @* Reprise sur un autre poste (scripts 176 et 177, décision du 2026-11-29) : grisée, ni reprise ni annulation *@
-                                                <span class="en-cours-sur" role="status">⏵ @TexteEnCours(v, DateTime.Today)</span><br />
-                                            }
-                                            @if (dusDispo.TryGetValue(v.Id, out var dispos))
-                                            {
-                                                <span class="dispo-signale" role="status">● @string.Join(", ", dispos) @(dispos.Count > 1 ? "redevenus disponibles" : "redevenu disponible")</span><br />
-                                            }
-                                            <strong>@v.Libelle</strong> · @v.Lignes produit(s) · <strong>@Libelles.Dinars(v.Total, 2)</strong><br />
-                                            @* Poste d'origine (2026-11-29) : toutes les ventes en attente se reprennent depuis n'importe quel poste *@
-                                            <span class="detail">mise en attente @(v.CreeLe.ToLocalTime().Date == DateTime.Today ? "à " + v.CreeLe.ToLocalTime().ToString("HH:mm") : "le " + v.CreeLe.ToLocalTime().ToString("dd/MM à HH:mm")) par @v.Employe@(v.AutrePoste ? $" · sur {v.Poste}" : "")</span>
-                                            @* Motif (2026-11-15, script 094) ; « produit manquant » : produits dus au patient (aucune commande créée) *@
-                                            @if (v.Motif is { } motifV) { <span class="motif-attente">Motif : @motifV</span> }
-                                            @* Script 223 : demande à un confrère (24 heures), sa suite (reçue, expirée, annulée) *@
-                                            @if (v.Demande is { } dc)
-                                            {
-                                                <span class="demande-confrere @(dc.Servie ? "servie" : dc.Expiree ? "expiree" : null)">@TexteDemande(dc)</span>
-                                                @* Décision du 2026-12-09 : le vendeur reçoit ici le produit du confrère (prix d'achat proposé, stock avant et après) *@
-                                                @if (dc.Statut == "ouverte" && dc.Id > 0 && Session.A("caisse.vendre"))
-                                                {
-                                                    <button type="button" class="lien-bouton recevoir-confrere" disabled="@enCours" @onclick="() => OuvrirReceptionConfrereAsync(dc.Id)">Produit reçu du confrère</button>
-                                                }
-                                            }
-                                            @if (v.ProduitsDus is { Count: > 0 } dus)
-                                            {
-                                                <ul class="produits-dus" aria-label="Produits dus au patient">
-                                                    @foreach (var d in dus) { <li>@d.Nom × @d.Quantite</li> }
-                                                </ul>
-                                            }
-                                        </span>
-                                        @if (v.EnCours)
-                                        {
-                                            @if (Session.A("role.titulaire") && aLiberer == v.Id)
-                                            {
-                                                <span class="detail">@($"Libérer ? Seulement si {v.RepriseSur} est éteint ou planté.")</span>
-                                                <button type="button" class="lien-bouton danger" disabled="@enCours" @onclick="() => LibererAsync(v)">Oui, libérer</button>
-                                                <button type="button" class="lien-bouton" @onclick="() => aLiberer = null">Non</button>
-                                            }
-                                            else if (Session.A("role.titulaire"))
-                                            {
-                                                @* « Libérer » (titulaire) : poste éteint ou planté, la vente redevient libre partout sans attendre 15 minutes *@
-                                                <button type="button" class="btn" disabled="@enCours" title="@($"Le poste {v.RepriseSur} est éteint ou planté : rendre la vente libre tout de suite")"
-                                                        @onclick="() => aLiberer = v.Id">Libérer</button>
-                                            }
-                                        }
-                                        else if (aAbandonner == v.Id)
-                                        {
-                                            @* Confirmation de l'annulation (2026-11-29) : la vente disparaît de tous les postes *@
-                                            <span class="detail">Annuler cette vente ?</span>
-                                            <button type="button" class="lien-bouton danger" @onclick="() => AbandonnerAsync(v)">Oui, annuler</button>
-                                            <button type="button" class="lien-bouton" @onclick="() => aAbandonner = null">Non, garder</button>
-                                        }
-                                        else
-                                        {
-                                            <button type="button" class="btn btn-principal" disabled="@enCours" @onclick="() => ReprendreDepuisListeAsync(v)">@(v.AutrePoste ? "Reprendre ici" : "Reprendre")</button>
-                                            @* Annulation (×) sur toutes les ventes, de n'importe quel poste, avec confirmation (décision du titulaire du 2026-11-29) *@
-                                            <button type="button" class="btn btn-icone" aria-label="@($"Annuler la vente en attente {v.Libelle}")" title="Annuler cette vente" @onclick="() => aAbandonner = v.Id">×</button>
-                                        }
-                                    </div>
-                                }
-                            </div>
                         }
                     </div>
                 </div>
@@ -1902,7 +1914,7 @@
             }
             @if (infosOuvertes && (venteFaite is not null || infos.Count > 0))
             {
-                <div class="fond-attentes" aria-hidden="true" @onclick="() => infosOuvertes = false"></div>
+                <div class="fond-attentes" aria-hidden="true" @onclick="() => { infosOuvertes = false; focaliserScan = true; }"></div>
                 <div class="panneau-infos" role="group" aria-label="Détail des informations">
             @if (venteFaite is not null)
             {
@@ -2582,6 +2594,12 @@
     /// <summary>Ouvre le panneau sans jamais le refermer (raccourcis, F12 refusé) ; revue : F5 ne referme jamais le panneau du médecin.</summary>
     private void OuvrirPanneau(string nom) => panneauCaisse = nom;
     private void FermerPanneau() => panneauCaisse = null;
+
+    /// <summary>
+    /// Clic à côté d'un panneau ouvert (fond transparent qui couvre l'écran : le clic ne tombe sur aucun autre champ ni bouton) : le panneau
+    /// se ferme et le curseur revient dans la zone produit, qui reprend son filet bronze (décision du titulaire du 2026-12-14).
+    /// </summary>
+    private void FermerParClicACote() { panneauCaisse = null; focaliserScan = true; }
 
     /// <summary>
     /// Panneau réellement affiché : null si celui demandé n'a plus de contenu (patient retiré pour « patient », volet retiré pour

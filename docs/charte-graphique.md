@@ -35,9 +35,33 @@ CNAS », « Organismes repris », « Conflits de n° de facture », « Psychotro
 risque, solde du coffre, dû au titulaire, à recevoir, à payer, fond de caisse) sont des liens d'une ligne `a.nav-resume` vers leur
 écran de détail, le reste en infobulle ; pas de titre de thème dans le menu des Réglages (nom du thème dans l'infobulle de
 « ← Tous les réglages »). Contrôle : `demo-tracodex/outils/menus-texte.mjs` et `menus-largeur.mjs` sur les 129 adresses, 0 cas.
-**Relief des entrées** (même jour, demande du titulaire) : chaque entrée des menus de gauche est une petite touche (fond
-`--menu-entree`, un ton plus clair que la colonne, filet et ombre basse de 2 px `--menu-entree-bord`), survol teinté d'accent, entrée
-active en vert clair avec le trait ambre et un relief vert ; les onglets d'un écran ont le même relief (filet bas ambre pour l'actif).
+**Relief des entrées** (règle en vigueur, décision du titulaire du 2026-12-14) : chaque entrée des menus de gauche, chaque onglet et
+chaque entrée de sous-menu est une touche de 44 px en relief vert ; l'entrée affichée a son texte, son picto et ses bords gauche et bas
+en bronze, fond inchangé (tableau « Relief vert au repos, sélection en bronze », section « Contrôles »).
+**Sous-menus de 2e niveau** (`.puces-ecran`, ex. Achats › Autres : « Payer un grossiste / Traites à payer / Grossistes » ; décision du
+titulaire du 2026-12-14) : plus de bande de fond (le vert d'eau `--accent-clair` était lu comme du bleu) ; entrées en relief comme les
+autres menus, 8 px entre deux (6 px pour 8 entrées et plus jusqu'à 1 480 px de large, décision du titulaire du 2026-12-14). Bleus gardés car ils ont un sens :
+`--info-fond` (`.info`, `.indice`, `.badge-code`, étapes de la reprise, vente en attente « en cours »), `--bandeau-fond` (`.info-bandeau`,
+bandeaux d'information, vente en attente « signalée »).
+**Menu du haut** (décisions du titulaire du 2026-12-14 : « espace-les », puis « réduis un petit peu l'espace ») : 8 px entre deux
+domaines (12 px dans un premier temps, un tiers de moins) ; écart avec la recherche et les outils inchangé (`.entete-interieur`) ; boutons de l'en-tête à 44 px (marges de l'en-tête
+12 px : il ne grandit pas, 71 px au lieu de 72 à 73) ; sur le vert de l'en-tête, relief en blanc translucide (filet `--sur-accent` à
+28 %, bords gauche 4 px et bas 3 px à 50 %, décision du titulaire du 2026-12-14), nom du domaine centré en hauteur comme « Réglages » et la recherche (la lettre
+du raccourci, affichée au survol, se place tout en bas du bouton). **Domaine ouvert** (décisions du titulaire du 2026-12-14 : « il ne faut pas changer le texte, que le contour des boutons » et
+« garde le contour des boutons du menu principal bronze ») : **contour seul en `--bronze`**, même bronze que l'entrée ouverte du menu
+de gauche : filet fin et bords gauche 4 px et bas 3 px ; texte blanc et fond du repos inchangés ; pastille du compteur inchangée ; aucune
+mesure ne bouge. Contraste mesuré du contour sur le vert `--accent` : 1,08 en clair, 2,62 en sombre : choix confirmé du titulaire du
+2026-12-14 malgré ce contraste (ambre 2,04 / 2,56 et bronze clair 4,61 proposés, écartés par lui). Règle générale : menu du haut (fond
+vert) = contour seul en bronze ; menus et boutons sur fond clair = texte, picto et bords en `--bronze`, fond inchangé.
+**Bouton « Réglages »** (décision du titulaire du 2026-12-14 : « à aligner comme les autres boutons : style, couleur et filet
+bronze ») : style des domaines (44 px, majuscules grasses 14 px, texte blanc à 90 %, même relief) ; picto ⚙ à gauche du libellé (décision du titulaire du 2026-12-14 ; les
+domaines n'ont pas de picto au-dessus : l'ensemble est sur une ligne) ; dans les Réglages, sélectionné comme un domaine ouvert
+(contour seul en `--bronze`, texte blanc, fond inchangé) ; jusqu'à 1 250 px de large, picto seul. Recherche « Ctrl K », menu de l'employé et
+« ⇄ Changer » : 44 px comme le reste de la rangée ; leur style propre est gardé (cadre translucide, pastille du nom, pastille blanche
+de « Changer », voulue pour ne pas la confondre avec un écran). Mesuré : en-tête de 71 px, 0 px de débordement, une seule ligne,
+1 366 × 768 et 1 536 × 890, clair et sombre ; 63 px de marge de chaque côté du menu à 1 536, 89 px à 1 366. Menu des Réglages : 4 px entre deux entrées sous 800 px de haut, pour tenir sans défiler à
+1 366 × 768 ; menu de la caisse (deux groupes dépliés) : sous 800 px de haut, le lien d'aide partage la bande du bouton « « » (lien à
+gauche, bouton à droite, sans chevauchement) au lieu de réserver 52 px dessous : 0 px de débordement à 1 366 × 768 (34 px sinon).
 **Gras** : menu principal du haut en gras (700) ; onglets d'un écran en majuscules grasses, comme le menu principal. Bouton « « » fixé
 en bas de la colonne du menu, au-dessus de la barre d'état (le menu garde 52 px de place en bas). Bouton « « » : réduit le menu aux pictos (64 px, libellé en infobulle, rubriques masquées) ; **« » »** le rouvre ; un
 clic sur un thème ou un groupe d'un menu réduit le rouvre aussi. Choix retenu pour chaque employé tant que le poste est ouvert (commun aux
@@ -424,7 +448,7 @@ panneaux côte à côte, chaque tableau en cadre défilant et paginé). Registre
 ### Écran trop chargé : menu vertical de rubriques
 
 Un écran qui empile trop de panneaux est découpé en **rubriques**, avec le menu vertical de l'Administration (même rendu :
-liens à gauche, rubrique active surlignée avec le filet ambre).
+liens à gauche, rubrique active au texte et aux bords gauche et bas en bronze : décision du titulaire du 2026-12-14).
 
 **Le menu de gauche liste les écrans du domaine** (composant `NavDomaine`, docs/navigation.md) : titre du domaine (gris,
 majuscules), puis ses écrans ; l'écran affiché est écrit en vert, ses rubriques en retrait dessous (13 px), la rubrique affichée
@@ -613,7 +637,7 @@ contrôle › Règles, Ordonnances Qarib › Réglage, Saisons et commandes › 
 | Bouton d'action | `.btn` | 44 px, coins 8 px |
 | Action principale de l'écran | `.btn .btn-principal` | 44 px |
 | Action irréversible | `.btn .btn-danger` | 44 px |
-| Filtre, onglet | `.puce` | 44 px, arrondi complet |
+| Filtre, période, onglet | `.puce` | 44 px, coins 8 px (décision du titulaire du 2026-12-14 : « carré partout » ; plus de pilules) |
 | Action dans une ligne ou une phrase | `.lien-bouton`, `.lien` | texte seul |
 | Champ, liste déroulante, date | sans classe, dans `.champ` | 44 px, coins 8 px, texte 15 px |
 | Champ dans une cellule de tableau | sans classe | 36 px, coins 6 px |
@@ -621,6 +645,40 @@ contrôle › Règles, Ordonnances Qarib › Réglage, Saisons et commandes › 
 | Pied de liste | composant `Pagination` | boutons et liste de 36 px |
 
 Seule exception de taille : « Encaisser » à la caisse (`.btn-large`, 52 px).
+
+**Hauteur commune sur une rangée** (décision du titulaire du 2026-12-14 : « la hauteur des boutons alignés sur le même écran doit être
+identique », « y compris les menus ») : sur une même rangée (barre d'actions, en-tête, ligne patient, ligne du libellé produit,
+onglets, sous-menus, barres de filtres), boutons, étiquettes, puces, listes déroulantes **et entrées de menu** ont la même hauteur :
+44 px. Les entrées d'un même menu ont toutes 44 px (libellé sur une ligne, `nowrap` ; un libellé trop long est raccourci dans le menu,
+nom complet au titre de l'écran) : menu de gauche, onglets, sous-menus et boutons de l'en-tête. Exceptions de la charte gardées, jamais
+mêlées à d'autres hauteurs sur une rangée : « Encaisser » 52 px, champs de tableau 36 px, pagination 36 px. Les résumés du menu de
+gauche (`a.nav-resume`, montant et libellé) ne sont pas des entrées et gardent leur hauteur (décision du titulaire du 2026-12-14). Contrôle :
+`demo-tracodex/outils/hauteurs-rangees.mjs` (éléments cliquables d'une même rangée, centres à ± 4 px, et entrées de chaque menu) sur
+70 adresses du poste aux deux tailles : avant 174 menus hors règle par taille (menu de gauche 39 px, onglets 39 px, sous-menus 32 px,
+en-tête 37 et 38 px) ; après 0 rangée mélangée et 0 menu hors règle, menu de gauche sans débordement ; défilement : 0 px partout, À payer › Grossistes compris
+(son tableau accepte 140 px, `data-hauteur-min="140"`, décision du titulaire du 2026-12-14 ; 79 px avant).
+
+**Relief vert au repos, sélection en bronze** (décision du titulaire du 2026-12-14) : règle commune aux entrées du menu de gauche, aux
+onglets, aux sous-menus, aux boutons de la ligne produit et aux étiquettes et boutons de la ligne patient :
+
+| État | Fond | Texte et picto | Bords |
+| --- | --- | --- | --- |
+| Repos | `--menu-entree` | `--accent-texte` | filet fin `--accent` en haut et à droite ; bord gauche 4 px et bord bas 3 px `--accent` (ombres intérieures) |
+| Survol, focus | `--accent-clair` | `--accent-texte` | mêmes bords |
+| Clic | inchangé | inchangé | mêmes bords, aucun déplacement |
+| Sélectionné (entrée ouverte, onglet affiché, `aria-pressed`, `aria-expanded`, `aria-current`, `aria-selected`, `aria-checked`, radio cochée) | **inchangé** (fond du repos, aussi au survol) | `--bronze` | filet fin `--bronze` ; bord gauche 4 px et bord bas 3 px `--bronze` |
+
+Seule la couleur change entre les états : aucune mesure ni position de texte ne bouge (mesuré : 0 décalage). Boutons et puces hors de
+ces menus : au repos, leur règle propre (`.btn`, `.puce`) ; sélectionnés : fond du repos (`--surface`), texte et bords gauche et bas en
+bronze. Contraste du texte `--bronze` : 5,36 en clair et 7,04 en sombre sur `--menu-entree`, 5,36 / 7,75 sur `--surface`. Jamais touchés :
+boutons principaux, rouges, désactivés (pointillés), étiquette « médecin exigé ». **Groupes de boutons et d'onglets** (décision du titulaire du 2026-12-14 : « le style du bouton est à mettre à jour ») : même relief au repos
+et même sélection (texte et bords gauche et bas en `--bronze`, fond du repos) pour les rubriques en boutons (`.groupe-rubriques` :
+Ordonnances Qarib, Échanges, Réseau de stock ; l'onglet affiché porte `aria-current="page"` ou `aria-pressed="true"`, plus de
+`.btn-principal`), les boutons bascule (`.btn[aria-pressed]`, ex. « Page » / « Largeur » de la lecture d'ordonnance), les puces
+(filtres, périodes, choix), les onglets d'affichage (`.onglets-vue`), les onglets de la connexion, les niveaux des rôles (`.niveaux`) et
+les cartes de rôle (`.carte-role`). 44 px, coins 8 px, 8 px entre deux. Plus aucune sélection pleine (vert foncé, texte blanc).
+Restent à leur règle : cases à cocher, boutons radio et interrupteurs (contrôles natifs, pas des boutons) ; puces de `.choix-regle`
+(36 px, choix dans une ligne de réglage) ; boutons principaux, rouges et désactivés.
 
 **Listes ouvertes : même rendu que les propositions pendant la frappe** (décision du titulaire du 2026-11-30, poste et central, règles
 communes dans les deux `app.css`, aucun écran modifié) :
@@ -1055,8 +1113,8 @@ l'intérieur est en flex, le panier prend la place qui reste. Menu de la caisse 
 - **Rendu** en bronze : bloc d'une ligne, montant de 28 px (24) ; `--rendu-texte`, `--rendu-fond`, `--rendu-trait` (clair #6B3F14 /
   #F6E6D4 / #A86A32 ; sombre #F0C08A / #3A2615 / #A86A32). Les variables `--bronze*` du rendu rappelé après la vente sont inchangées.
 - **ENCAISSER** : 60 px (52 px sous 800 px de haut), 20 px gras ; raison d'un bouton grisé au-dessus, en rouge quand le médecin exigé manque.
-- Boutons de la ligne patient et de la ligne d'informations à 36 px (`.btn-ligne`) au lieu de 44 px, pour tenir sur une ligne ; étiquettes
-  cliquables en pilule de 34 px (`.etiquette-caisse`), rouge (`.exige`) quand le médecin exigé manque.
+- Ligne patient : étiquettes (`.etiquette-caisse`, rouge `.exige` quand le médecin exigé manque) et boutons à 44 px, coins 8 px
+  (décision du titulaire du 2026-12-14, section « Caisse : zones patient et produit ») ; ligne d'informations : boutons `.btn-ligne` à 36 px.
 - **Pastille « MC »** (malade chronique, 2026-12-01) en **violet de la maquette**, texte blanc gras : `.pastille.pastille-mc`, variables
   `--mc-texte`, `--mc-fond` (clair #FFFFFF sur #5B3FA8, contraste 7,7:1 ; sombre #FFFFFF sur #6A4FC0, un peu éclairci sur le fond sombre,
   contraste 6,0:1 : AA). Même pastille dans la fiche du patient (fenêtre contact). Le violet est réservé à cette pastille.
@@ -1109,8 +1167,42 @@ débordement de la ligne patient :
 | EAN-13 renvoyé de la zone patient, une ligne au panier, message affiché | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
 | Patient choisi (« Patient », nom, « +75 ans », « Anciennes ordonnances (3) », « Modifier le patient ») | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
 
-Constat antérieur au lot (non modifié, signalé au reste à faire) : avec 33 ventes en attente, les boutons « + Prestation », « Attente »,
-« Instance » et « En attente (33) » laissent ≈ 154 px au champ du produit à 1 536 et presque rien à 1 366.
+Constat antérieur au lot : avec 33 ventes en attente, les boutons « + Prestation », « Attente », « Instance » et « En attente (33) »
+laissaient ≈ 154 px au champ du produit à 1 536 et presque rien à 1 366 ; corrigé par le lot suivant.
+
+### Caisse : zones patient et produit (règles en vigueur, décision du titulaire du 2026-12-14)
+
+- **Zone produit pleine largeur** : « + Prestation », « ⏸ Attente », « ⧗ Instance » et « En attente (n) » sont sur la ligne du libellé
+  « Produit, code-barres ou QR du volet F7 3 * + − » (`.entete-scan`, à droite) ; `#scan` est seul sur sa ligne (740 px à 1 536 × 890,
+  585 px à 1 366 × 768, dans le bandeau). « En attente (n) ▾ » sur deux rangées : titre, puis pastilles « dispo » et « servies » (11 px).
+  Jusqu'à 1 450 px de large : « + Prest. » et « ⧗ Inst. » (`.texte-court`), police 13 px, nom complet dans `aria-label` et `title`
+  (décision du titulaire du 2026-12-14).
+- **Champs patient et produit identiques** : 44 px, coins 8 px, marges 14 px, Poppins 15 px, bordure de la règle commune.
+- **Coins de 8 px partout à la caisse** (comme sur tout le poste : `.puce` à 8 px) : étiquettes (patient, Vente libre, Médecin,
+  Ordonnance, « médecin exigé »), boutons et puces de la caisse ; plus de pilules. Hauteur 44 px (sauf « Encaisser », 52 px).
+- **Deux bandeaux de même habillage** : ligne patient et ligne produit (libellé, boutons et champ) : fond `--surface-2`, bordure
+  `--bordure`, coins 12 px, marges 6 × 14 px (4 px en hauteur sous 800 px), filet gauche de 4 px.
+- **Filet gauche de la zone active** : bronze (`--bronze`) sur la zone qui a le curseur (`:focus-within`) ou dont un panneau est ouvert
+  (ligne patient `.panneau-ouvert`, décision du titulaire du 2026-12-14) ; vert `--accent-texte` sur l'autre ; les deux en vert sans curseur dans aucune. Seule la couleur
+  change (transition 120 ms), aucune mesure ne bouge. Vérifié en vrai (copie m108) : F6 ou clic patient → patient bronze ; F7, clic ou
+  code produit renvoyé de la zone patient → produit bronze ; panneau « Type de vente » ouvert → patient bronze ; curseur ramené dans
+  `#scan` → produit bronze. Fermeture d'un panneau (patient, « En attente », informations) par un clic à côté : le curseur revient dans
+  `#scan`, filet produit en bronze (décision du titulaire du 2026-12-14 ; le fond transparent du panneau reçoit le clic, aucun autre
+  champ ni bouton n'est touché).
+- **Libellés des deux zones** : « Patient » et « Produit, code-barres ou QR du volet » en `--accent-texte`, 15 px, gras 700, picto de
+  la même couleur (personne / boîte) ; contraste sur `--surface-2` : 5,82 en clair, 7,89 en sombre.
+- **Boutons en relief** : boutons de la ligne produit, étiquettes et « Modifier le patient » de la ligne patient ont le relief des
+  menus (section « Contrôles », relief vert et sélection bronze). Jamais touchés : « médecin exigé » (`.exige`, rouge), liens, boutons
+  principaux, rouges et désactivés.
+- **Espèces et filtres choisis en bronze** (décision du titulaire du 2026-12-14 : bronze gardé) : texte et bords gauche et bas en bronze,
+  fond inchangé.
+
+Mesures (copie d'essai m108, API 5083, poste piloté par CDP ; outils `demo-tracodex/outils/essai-largeur-scan-1214.mjs`,
+`essai-filet-actif-1214.mjs` ; captures clair et sombre dans `C:\MesAtlassian\demo-tracodex\outils\captures-largeur-scan-1214\`) :
+panier vide avec 34 ventes en attente, liste « En attente » ouverte, patient choisi et panier de 3 lignes, « 3 * » tapé, code produit
+renvoyé de la zone patient : 0 px de défilement de page, 0 px horizontal, 0 px de débordement des lignes patient et produit, aux deux
+tailles, clair et sombre. Pendant le message « Code produit déplacé dans la zone produit. » à 1 366, le libellé passe sur 3 lignes et
+seules les lignes du panier défilent.
 
 ### Mesures du 2026-12-01 : Finances › Chifa « CHIFA non traitées » et contrôle avant signature (lot B)
 

@@ -19,10 +19,10 @@
                 <h1>Échanges entre officines<AideEcran Cle="echanges" /></h1>
                 <p class="sous-titre">Produits donnés à un confrère ou reçus d’un confrère, et solde de chacun</p>
             </div>
-            <div class="actions" role="group" aria-label="Rubriques">
+            <div class="actions groupe-rubriques" role="group" aria-label="Rubriques">
                 @foreach (var (id, libelle) in Rubriques.Where(r => r.Id != "reglages" || Session.A("role.titulaire")).Select(r => (r.Id, r.Libelle)))
                 {
-                    <button type="button" class="btn @(rubrique == id ? "btn-principal" : null)" data-champ="@($"rubrique_{id}")" @onclick="() => OuvrirAsync(id)">@libelle</button>
+                    <button type="button" class="btn" aria-pressed="@(rubrique == id ? "true" : "false")" data-champ="@($"rubrique_{id}")" @onclick="() => OuvrirAsync(id)">@libelle</button>
                 }
             </div>
         </div>

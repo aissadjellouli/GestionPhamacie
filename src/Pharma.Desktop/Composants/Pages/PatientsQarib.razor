@@ -19,26 +19,26 @@
                 <h1>Ordonnances Qarib<AideEcran Cle="patients/qarib" /></h1>
                 <p class="sous-titre">Ordonnances envoyées par les patients à votre officine : ouvrir, juger, désigner les produits, compléter.</p>
             </div>
-            <div class="actions" role="group" aria-label="Rubriques">
+            <div class="actions groupe-rubriques" role="group" aria-label="Rubriques">
                 @if (Session.A("patients.consulter"))
                 {
-                    <a class="btn @(rubrique == "file" ? "btn-principal" : null)" href="patients/qarib" aria-current="@(rubrique == "file" ? "page" : null)">Ordonnances@(etat is { AJuger: > 0 } e ? $" ({e.AJuger})" : "")</a>
+                    <a class="btn" href="patients/qarib" aria-current="@(rubrique == "file" ? "page" : null)">Ordonnances@(etat is { AJuger: > 0 } e ? $" ({e.AJuger})" : "")</a>
                 }
                 @if (Session.A("patients.completer"))
                 {
-                    <a class="btn @(rubrique == "complements" ? "btn-principal" : null)" href="patients/qarib?rubrique=complements" aria-current="@(rubrique == "complements" ? "page" : null)">Compléments à confirmer</a>
+                    <a class="btn" href="patients/qarib?rubrique=complements" aria-current="@(rubrique == "complements" ? "page" : null)">Compléments à confirmer</a>
                 }
                 @if (Session.A("patients.retirer"))
                 {
-                    <a class="btn @(rubrique == "reservations" ? "btn-principal" : null)" href="patients/qarib?rubrique=reservations" aria-current="@(rubrique == "reservations" ? "page" : null)">Réservations à retirer</a>
+                    <a class="btn" href="patients/qarib?rubrique=reservations" aria-current="@(rubrique == "reservations" ? "page" : null)">Réservations à retirer</a>
                 }
                 @if (Session.A("patients.juger"))
                 {
-                    <a class="btn @(rubrique == "refus" ? "btn-principal" : null)" href="patients/qarib?rubrique=refus" aria-current="@(rubrique == "refus" ? "page" : null)">Refus à la réception</a>
+                    <a class="btn" href="patients/qarib?rubrique=refus" aria-current="@(rubrique == "refus" ? "page" : null)">Refus à la réception</a>
                 }
                 @if (Session.A("patients.activer"))
                 {
-                    <a class="btn @(rubrique == "activation" ? "btn-principal" : null)" href="patients/qarib?rubrique=activation" aria-current="@(rubrique == "activation" ? "page" : null)">Activer un compte</a>
+                    <a class="btn" href="patients/qarib?rubrique=activation" aria-current="@(rubrique == "activation" ? "page" : null)">Activer un compte</a>
                 }
             </div>
         </div>

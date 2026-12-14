@@ -31,18 +31,18 @@
                 <OptionNonIncluse Pack="G" />
                 <p class="sous-titre">Stock de vos autres officines (groupe du titulaire), par le serveur central</p>
             </div>
-            <div class="actions" role="group" aria-label="Rubriques">
-                <button type="button" class="btn @(rubrique == "chercher" ? "btn-principal" : null)" @onclick="OuvrirChercherAsync">Chercher un produit</button>
+            <div class="actions groupe-rubriques" role="group" aria-label="Rubriques">
+                <button type="button" class="btn" aria-pressed="@(rubrique == "chercher" ? "true" : "false")" @onclick="OuvrirChercherAsync">Chercher un produit</button>
                 @if (ZoneActive)
                 {
-                    <button type="button" class="btn @(rubrique == "zone" ? "btn-principal" : null)" data-champ="rubrique_zone" @onclick="OuvrirZone">Dans mes réseaux</button>
+                    <button type="button" class="btn" aria-pressed="@(rubrique == "zone" ? "true" : "false")" data-champ="rubrique_zone" @onclick="OuvrirZone">Dans mes réseaux</button>
                 }
                 else if (etatZone is { Actif: true } && Blocage is { } bz)
                 {
                     <button type="button" class="btn" data-champ="rubrique_zone" disabled title="@bz">Dans mes réseaux</button>
                 }
-                <button type="button" class="btn @(rubrique == "stock" ? "btn-principal" : null)" data-champ="rubrique_stock" @onclick="OuvrirStockAsync">Stock du groupe</button>
-                <button type="button" class="btn @(rubrique == "consultations" ? "btn-principal" : null)" @onclick="OuvrirConsultationsAsync">Qui a consulté mon stock</button>
+                <button type="button" class="btn" aria-pressed="@(rubrique == "stock" ? "true" : "false")" data-champ="rubrique_stock" @onclick="OuvrirStockAsync">Stock du groupe</button>
+                <button type="button" class="btn" aria-pressed="@(rubrique == "consultations" ? "true" : "false")" @onclick="OuvrirConsultationsAsync">Qui a consulté mon stock</button>
             </div>
         </div>
 
