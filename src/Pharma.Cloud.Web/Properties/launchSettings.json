@@ -6,7 +6,8 @@
       "launchUrl": "connexion",
       "applicationUrl": "https://127.0.0.1:5094",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Ecrans__AdresseDemande": "https://localhost:5096/"
       }
     }
   }

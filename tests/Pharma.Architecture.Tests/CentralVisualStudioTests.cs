@@ -182,6 +182,9 @@ public partial class CentralVisualStudioTests
             var profilEcrans = docEcrans.RootElement.GetProperty("profiles").GetProperty("Pharma.Cloud.Web");
             Assert.True(profilEcrans.GetProperty("launchBrowser").GetBoolean());
             Assert.Equal("connexion", profilEcrans.GetProperty("launchUrl").GetString());
+            // 2026-12-14 : lien de première demande essayable en développement : page publique de la vitrine servie en https
+            // (profil « Vitrine (dev réelle) », Vitrine:Public:HttpsDeveloppement) ; réglage du profil de lancement seulement, jamais en production
+            Assert.Equal("https://localhost:5096/", profilEcrans.GetProperty("environmentVariables").GetProperty("Ecrans__AdresseDemande").GetString());
         }
         Assert.DoesNotMatch(@"(?i)password|mot_de_passe|PHARMA_CLOUD|ConnectionStrings", ecrans);
         Assert.Equal(new[] { @"src\Pharma.Api\Pharma.Api.csproj", @"src\Pharma.Desktop\Pharma.Desktop.csproj" },
